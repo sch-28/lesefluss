@@ -1,0 +1,288 @@
+// @vitest-environment node
+//
+// The sync capability gate against a real Postgres database.
+// Skipped when DATABASE_URL is unset; point it at a throwaway database.
+import { randomUUID } from "node:crypto";
+import type {
+	SyncBook,
+	SyncBookmark,
+	SyncGlossaryEntry,
+	SyncHighlight,
+	SyncPayload,
+	SyncResponse,
+} from "@lesefluss/core";
+import { and, eq, inArray } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { db } from "~/db";
+import { user } from "~/db/auth-schema";
+import {
+	syncBookCopy,
+	syncBookmarks,
+	syncBooks,
+	syncGlossaryEntries,
+	syncHighlights,
+} from "~/db/schema";
+import { copyBookForUser } from "~/lib/social/copy-book";
+import { Route as SyncRoute } from "~/routes/api/sync";
+
+vi.mock("~/lib/mailer", () => ({ sendMail: vi.fn(async () => {}) }));
+vi.mock("~/lib/session-middleware", () => ({ requireAuth: {} }));
+
+const hasDb = Boolean(process.env.DATABASE_URL);
+
+type Handler = (ctx: { request: Request; context: { user: { id: string } } }) => Promise<Response>;
+const syncHandlers = (SyncRoute.options.server as unknown as { handlers: Record<string, Handler> })
+	.handlers;
+
+const V2 = { "X-Sync-Capabilities": "tokenizer:v2" };
+const V1_BOOK = "aaaa0001";
+const V2_BOOK = "bbbb0002";
+
+describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
+	const run = randomUUID().slice(0, 8);
+	const userId = `test-caps-a-${run}`;
+	const friend = `test-caps-b-${run}`;
+	const all = [userId, friend];
+
+	async function wipe() {
+		await db.delete(syncHighlights).where(inArray(syncHighlights.userId, all));
+		await db.delete(syncGlossaryEntries).where(inArray(syncGlossaryEntries.userId, all));
+		await db.delete(syncBookmarks).where(inArray(syncBookmarks.userId, all));
+		await db.delete(syncBookCopy).where(inArray(syncBookCopy.userId, all));
+		await db.delete(syncBooks).where(inArray(syncBooks.userId, all));
+	}
+
+	beforeAll(async () => {
+		vi.stubEnv("ORIGIN_KEY_SECRET", "test");
+		await db
+			.insert(user)
+			.values(all.map((id) => ({ id, name: `Name ${id}`, email: `${id}@example.test` })));
+	});
+
+	beforeEach(wipe);
+
+	afterAll(async () => {
+		vi.unstubAllEnvs();
+		await wipe();
+		await db.delete(user).where(inArray(user.id, all));
+	});
+
+	async function push(
+		extra: Partial<SyncPayload>,
+		headers: Record<string, string> = {},
+		as = userId,
+	) {
+		const payload: SyncPayload = {
+			books: [],
+			settings: null,
+			highlights: [],
+			glossaryEntries: [],
+			series: [],
+			readingSessions: [],
+			...extra,
+		};
+		const res = await syncHandlers.POST({
+			request: new Request("https://lesefluss.test/api/sync", {
+				method: "POST",
+				headers: { "Content-Type": "application/json", ...headers },
+				body: JSON.stringify(payload),
+			}),
+			context: { user: { id: as } },
+		});
+		expect(res.ok).toBe(true);
+	}
+
+	async function pull(headers: Record<string, string> = {}, as = userId): Promise<SyncResponse> {
+		const res = await syncHandlers.GET({
+			request: new Request("https://lesefluss.test/api/sync", { headers }),
+			context: { user: { id: as } },
+		});
+		expect(res.ok).toBe(true);
+		return (await res.json()) as SyncResponse;
+	}
+
+	function book(bookId: string, overrides: Partial<SyncBook> = {}): SyncBook {
+		return {
+			bookId,
+			title: `Book ${bookId}`,
+			author: null,
+			fileSize: 11,
+			wordCount: 2,
+			wordPosition: 0,
+			content: "Hello world",
+			chapterStatus: "fetched",
+			deleted: false,
+			updatedAt: 1_000,
+			...overrides,
+		};
+	}
+
+	function highlight(bookId: string): SyncHighlight {
+		return {
+			highlightId: `h-${bookId}`,
+			bookId,
+			startWord: 0,
+			startCharInWord: 0,
+			endWord: 1,
+			endCharInWord: 5,
+			color: "yellow",
+			note: null,
+			text: "Hello world",
+			deleted: false,
+			createdAt: 1_000,
+			updatedAt: 1_000,
+		};
+	}
+
+	function glossary(bookId: string | null): SyncGlossaryEntry {
+		return {
+			entryId: `g-${bookId ?? "global"}`,
+			bookId,
+			label: "Hello",
+			notes: null,
+			color: "blue",
+			hideMarker: false,
+			deleted: false,
+			createdAt: 1_000,
+			updatedAt: 1_000,
+		};
+	}
+
+	function mark(bookId: string): SyncBookmark {
+		return {
+			bookmarkId: `m-${bookId}`,
+			bookId,
+			word: 1,
+			label: null,
+			deleted: false,
+			createdAt: 1_000,
+			updatedAt: 1_000,
+		};
+	}
+
+	/** A library with one v1 and one v2 book, each with a highlight, glossary entry and bookmark. */
+	async function seedMixedLibrary() {
+		await push(
+			{
+				books: [book(V1_BOOK), book(V2_BOOK, { tokenizerVersion: 2 })],
+				highlights: [highlight(V1_BOOK), highlight(V2_BOOK)],
+				glossaryEntries: [glossary(V1_BOOK), glossary(V2_BOOK), glossary(null)],
+				bookmarks: [mark(V1_BOOK), mark(V2_BOOK)],
+			},
+			V2,
+		);
+	}
+
+	async function liveRows(table: typeof syncHighlights | typeof syncGlossaryEntries) {
+		const rows = await db
+			.select({ bookId: table.bookId })
+			.from(table)
+			.where(and(eq(table.userId, userId), eq(table.deleted, false)));
+		return rows.map((r) => r.bookId).sort();
+	}
+
+	test("a client without tokenizer:v2 does not receive a v2 book or anything tied to it", async () => {
+		await seedMixedLibrary();
+		const data = await pull();
+		expect(data.books.map((b) => b.bookId)).toEqual([V1_BOOK]);
+		expect(data.highlights.map((h) => h.bookId)).toEqual([V1_BOOK]);
+		expect(data.glossaryEntries?.map((g) => g.bookId).sort()).toEqual([V1_BOOK, null].sort());
+		expect(data.bookmarks?.map((m) => m.bookId)).toEqual([V1_BOOK]);
+	});
+
+	test("a client that declares tokenizer:v2 receives the v2 book with its version", async () => {
+		await seedMixedLibrary();
+		const data = await pull(V2);
+		const byId = new Map(data.books.map((b) => [b.bookId, b]));
+		expect(byId.get(V1_BOOK)?.tokenizerVersion).toBe(1);
+		expect(byId.get(V2_BOOK)?.tokenizerVersion).toBe(2);
+		expect(byId.get(V2_BOOK)?.content).toBe("Hello world");
+		expect(data.highlights.map((h) => h.bookId).sort()).toEqual([V1_BOOK, V2_BOOK]);
+		expect(data.bookmarks?.map((m) => m.bookId).sort()).toEqual([V1_BOOK, V2_BOOK]);
+	});
+
+	test("a push from a client that cannot see the v2 book leaves its highlights and glossary alive", async () => {
+		await seedMixedLibrary();
+		// What a 2.1 client sends back: only what it pulled.
+		await push({
+			books: [book(V1_BOOK, { content: undefined, updatedAt: 2_000 })],
+			highlights: [highlight(V1_BOOK)],
+			glossaryEntries: [glossary(V1_BOOK), glossary(null)],
+		});
+		expect(await liveRows(syncHighlights)).toEqual([V1_BOOK, V2_BOOK]);
+		expect(await liveRows(syncGlossaryEntries)).toEqual([V1_BOOK, V2_BOOK, null].sort());
+	});
+
+	test("an empty push from such a client still tombstones only what it could see", async () => {
+		await seedMixedLibrary();
+		await push({ books: [], highlights: [], glossaryEntries: [] });
+		expect(await liveRows(syncHighlights)).toEqual([V2_BOOK]);
+		expect(await liveRows(syncGlossaryEntries)).toEqual([V2_BOOK]);
+	});
+
+	test("a push from a client that sees the v2 book tombstones what it omits there too", async () => {
+		await seedMixedLibrary();
+		await push({ books: [], highlights: [], glossaryEntries: [] }, V2);
+		expect(await liveRows(syncHighlights)).toEqual([]);
+		expect(await liveRows(syncGlossaryEntries)).toEqual([]);
+	});
+
+	test("a 2.1 client with only v1 books syncs exactly as before", async () => {
+		await push({
+			books: [book(V1_BOOK)],
+			highlights: [highlight(V1_BOOK)],
+			glossaryEntries: [glossary(null)],
+			bookmarks: [mark(V1_BOOK)],
+		});
+		const legacy = await pull();
+		const declared = await pull(V2);
+		expect(legacy.books).toEqual(declared.books);
+		expect(legacy.highlights).toEqual(declared.highlights);
+		expect(legacy.glossaryEntries).toEqual(declared.glossaryEntries);
+		expect(legacy.bookmarks).toEqual(declared.bookmarks);
+		expect(legacy.books[0]).toMatchObject({ bookId: V1_BOOK, tokenizerVersion: 1 });
+		// A highlight removed on the 2.1 client is still tombstoned by omission.
+		await push({ books: [book(V1_BOOK, { content: undefined })], highlights: [] });
+		expect(await liveRows(syncHighlights)).toEqual([]);
+	});
+
+	test("the version moves only with pushed content", async () => {
+		await push({ books: [book(V2_BOOK, { tokenizerVersion: 2 })] }, V2);
+		// A metadata-only push (no content) claiming another version is ignored.
+		await push(
+			{ books: [book(V2_BOOK, { content: undefined, tokenizerVersion: 1, updatedAt: 2_000 })] },
+			V2,
+		);
+		const [row] = await db
+			.select({ v: syncBooks.tokenizerVersion })
+			.from(syncBooks)
+			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, V2_BOOK)));
+		expect(row?.v).toBe(2);
+		// Re-uploaded content takes its own version.
+		await push(
+			{ books: [book(V2_BOOK, { content: "Hello again", tokenizerVersion: 1, updatedAt: 3_000 })] },
+			V2,
+		);
+		const [after] = await db
+			.select({ v: syncBooks.tokenizerVersion })
+			.from(syncBooks)
+			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, V2_BOOK)));
+		expect(after?.v).toBe(1);
+	});
+
+	test("a shared copy of a v2 book stays v2 and is withheld from the recipient's 2.1 client", async () => {
+		await push({ books: [book(V2_BOOK, { tokenizerVersion: 2 })] }, V2);
+		const copy = await db.transaction((tx) =>
+			copyBookForUser(tx, {
+				sourceUserId: userId,
+				sourceBookId: V2_BOOK,
+				recipientId: friend,
+				via: "share",
+			}),
+		);
+		expect(copy.created).toBe(true);
+		expect((await pull({}, friend)).books).toEqual([]);
+		const [received] = (await pull(V2, friend)).books;
+		expect(received).toMatchObject({ bookId: copy.bookId, tokenizerVersion: 2 });
+	});
+});

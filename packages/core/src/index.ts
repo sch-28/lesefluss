@@ -18,5 +18,6 @@ export * from "./social";
 export * from "./speed-model";
 export * from "./streak";
 export * from "./sync";
+export * from "./sync-capabilities";
 export * from "./utf8";
 export * from "./word-index";

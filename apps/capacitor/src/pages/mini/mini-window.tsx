@@ -125,6 +125,7 @@ function MiniReading({
 		onLookup: () => {},
 		onWpmChange: (wpm) => client.wpm(wpm),
 		bookWordIndex: start.wordIndex,
+		tokenizerVersion: start.tokenizerVersion,
 		visibilityDocument: host === "pip" ? win.document : undefined,
 		timerWindow: host === "pip" ? win : undefined,
 	});

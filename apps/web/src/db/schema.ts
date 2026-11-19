@@ -59,6 +59,8 @@ export const syncBooks = pgTable(
 		// Start of the first real sitting, which is what puts a book on Reading
 		// (bookStatus() in @lesefluss/core). Earliest wins on merge.
 		firstSittingAt: timestamp("first_sitting_at"),
+		// TokenizerVersion the book's word positions count by; belongs to `content`.
+		tokenizerVersion: integer("tokenizer_version").notNull().default(1),
 		// When the book entered the library. Nullable: rows last written by a client
 		// that pre-dates the column have none, and a restoring client falls back to
 		// the row revision for those.

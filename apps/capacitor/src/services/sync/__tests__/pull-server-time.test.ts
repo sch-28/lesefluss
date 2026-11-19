@@ -1,4 +1,4 @@
-import type { SyncResponse } from "@lesefluss/core";
+import { SYNC_CAPABILITIES_HEADER, type SyncResponse } from "@lesefluss/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const preferenceStore = new Map<string, string>();
@@ -49,6 +49,7 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 }));
 
 const { pullSync } = await import("../index");
+const { authedFetch } = await import("../../authed-fetch");
 const { _resetForTests, serverClockOffset } = await import("../server-clock");
 
 beforeEach(() => {
@@ -69,6 +70,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.mocked(authedFetch).mockClear();
 });
 
 describe("the pull", () => {
@@ -76,6 +78,12 @@ describe("the pull", () => {
 		pullResponse.serverTime = SERVER;
 		await pullSync();
 		expect(serverClockOffset()).toBe(-HOUR);
+	});
+
+	it("lists what this build reads, so the server can withhold what it cannot", async () => {
+		await pullSync();
+		const [, init] = vi.mocked(authedFetch).mock.calls[0];
+		expect(new Headers(init?.headers).get(SYNC_CAPABILITIES_HEADER)).toBe("tokenizer:v2");
 	});
 
 	it("leaves the offset alone when the server sends no time", async () => {

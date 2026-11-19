@@ -18,6 +18,7 @@ import {
 	SYNCED_SETTING_KEYS,
 } from "./settings";
 import { SPEED_WINDOWS } from "./speed-model";
+import { SUPPORTED_TOKENIZER_VERSIONS } from "./tokenizer";
 
 /**
  * Max plain-text content size (UTF-8 bytes) a book may have to be eligible for
@@ -79,6 +80,16 @@ export const SyncBookSchema = z.object({
 	// Start of the book's first real sitting (see bookStatus()). Earliest wins on
 	// merge; optional for the same reason as `finishedAt`.
 	firstSittingAt: z.number().int().nonnegative().nullable().optional(),
+	// Tokenizer the book's word positions are counted by (TokenizerVersion). It
+	// belongs to `content` and changes only with it. Optional: a client that
+	// pre-dates the field omits it, read as 1.
+	// Only versions this server can count: an unknown one would sit hidden from
+	// every client yet still use quota and travel through shares.
+	tokenizerVersion: z
+		.number()
+		.int()
+		.refine((v) => (SUPPORTED_TOKENIZER_VERSIONS as readonly number[]).includes(v))
+		.optional(),
 	// Reader-editable metadata. All optional for the same reason as `finishedAt`:
 	// an older client omits them entirely, and absent must not read as "cleared".
 	description: z.string().max(20_000).nullable().optional(),

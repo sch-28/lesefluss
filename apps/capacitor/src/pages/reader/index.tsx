@@ -17,6 +17,7 @@ import {
 	paragraphIndexForWord,
 	SETTING_CONSTRAINTS,
 	timeLeftWpm,
+	tokenizerVersionOf,
 	utf8ByteLength,
 	utf8ByteLengthOfCodePoint,
 	wordPos,
@@ -1995,6 +1996,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 						title: book.title,
 						content,
 						wordIndex: host === "pip" ? (wordIndex ?? null) : null,
+						tokenizerVersion: tokenizerVersionOf(book.tokenizerVersion),
 						startWord: browse.anchor ?? lastWordRef.current ?? 0,
 						settings: rsvpSettings,
 						focalColor: miniFocalColor,
@@ -3056,6 +3058,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 							onWpmChange={handleRsvpWpmChange}
 							onLookup={openDictionaryModal}
 							bookWordIndex={wordIndex}
+							tokenizerVersion={tokenizerVersionOf(book?.tokenizerVersion)}
 							linkHrefAt={findLinkAt}
 							onLinkTap={handleLinkTap}
 							isSessionPaused={isSessionPaused}

@@ -16,7 +16,13 @@ export interface WordEntry {
 
 // Re-export so callers can keep using `import { ... } from "./engine"` while
 // the implementation lives in tokenizer.ts.
-export { buildWordIndexFromTokenizer as buildWordIndex } from "./tokenizer";
+export {
+	buildWordIndexFromTokenizer as buildWordIndex,
+	IMPORT_TOKENIZER_VERSION,
+	SUPPORTED_TOKENIZER_VERSIONS,
+	type TokenizerVersion,
+	tokenizerVersionOf,
+} from "./tokenizer";
 
 export interface RsvpSettings {
 	wpm: number;

@@ -6,12 +6,14 @@ import {
 	type DeleteAccountRefusal,
 	type DeleteAccountRequest,
 	DeletedSessionIdsSchema,
+	formatSyncCapabilities,
 	isDeleteAccountRefusal,
 	isSyncEligible,
 	MAX_SYNCED_CONTENT_BYTES,
 	MAX_SYNCED_COVER_CHARS,
 	MAX_SYNCED_JSON_CHARS,
 	pick,
+	SYNC_CAPABILITIES_HEADER,
 	SYNCED_SETTING_KEYS,
 	type SyncBook,
 	type SyncGlossaryEntry,
@@ -227,7 +229,11 @@ async function postPush(body: string): Promise<{
 	stamps: SyncPushStamps | null;
 }> {
 	try {
-		const res = await authedFetch("/api/sync", { method: "POST", body });
+		const res = await authedFetch("/api/sync", {
+			method: "POST",
+			body,
+			headers: { [SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities() },
+		});
 		// 204 when no stamp was clamped, and from servers that pre-date stamps.
 		return {
 			quotaRejection: null,
@@ -508,6 +514,7 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 		finishedAt: book.finishedAt,
 		addedAt: book.addedAt,
 		firstSittingAt: book.firstSittingAt,
+		tokenizerVersion: book.tokenizerVersion,
 		// A tombstone carries no reader-written text, same rule as content above:
 		// a deleted book's private notes have no business outliving it on a server.
 		...(book.deleted
@@ -753,7 +760,7 @@ export function lastReadBackfill(
 	return seededLastRead(serverBook);
 }
 
-function buildBookRowFromServer(
+export function buildBookRowFromServer(
 	serverBook: SyncResponseBook,
 	chapterStatus: NonNullable<Book["chapterStatus"]>,
 ): Book {
@@ -777,6 +784,7 @@ function buildBookRowFromServer(
 		lastRead: seededLastRead(serverBook),
 		finishedAt: serverBook.finishedAt ?? null,
 		firstSittingAt: serverBook.firstSittingAt ?? null,
+		tokenizerVersion: serverBook.tokenizerVersion ?? 1,
 		description: serverBook.description ?? null,
 		language: serverBook.language ?? null,
 		status: serverBook.status ?? null,
@@ -826,7 +834,10 @@ export async function pullSync(): Promise<Set<string>> {
 		const tombstonesSince = await getSessionTombstoneWatermark();
 		const sentAt = Date.now();
 		const res = await syncFetch(`/api/sync?sessionTombstonesSince=${tombstonesSince}`, {
-			headers: { "X-Sync-Have": haveHeader },
+			headers: {
+				"X-Sync-Have": haveHeader,
+				[SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities(),
+			},
 		});
 		const receivedAt = Date.now();
 		const data: SyncResponse = await res.json();

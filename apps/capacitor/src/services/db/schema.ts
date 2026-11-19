@@ -128,6 +128,8 @@ export const books = sqliteTable("books", {
 	 *  book on Reading; a scroll that only saves a position leaves it null. Only
 	 *  ever set, earliest wins across devices. */
 	firstSittingAt: integer("first_sitting_at"),
+	/** TokenizerVersion the book's word positions count by; set with its content. */
+	tokenizerVersion: integer("tokenizer_version").notNull().default(1),
 	source: text("source"), // 'gutenberg' | 'standard_ebooks' | 'url' | 'serial' | null (null = locally imported)
 	catalogId: text("catalog_id"), // e.g. 'gutenberg:1342', 'se:mary-shelley/frankenstein'
 	sourceUrl: text("source_url"), // original URL for source='url' imports

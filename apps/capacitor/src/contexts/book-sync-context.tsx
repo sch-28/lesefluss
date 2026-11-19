@@ -10,7 +10,7 @@
 
 import { BleClient } from "@capacitor-community/bluetooth-le";
 import { multibook } from "@lesefluss/ble-config";
-import { WordIndex, wordPos } from "@lesefluss/core";
+import { tokenizerVersionOf, WordIndex, wordPos } from "@lesefluss/core";
 import type React from "react";
 import {
 	createContext,
@@ -584,7 +584,10 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 				// but not internal whitespace introduced by ellipsis-across-newline
 				// merges). Building from content runs the tokenizer state machine
 				// which guarantees no whitespace inside any word.
-				const uploadWordIndex = WordIndex.build(content.content);
+				const uploadWordIndex = WordIndex.build(
+					content.content,
+					tokenizerVersionOf(bookMeta?.tokenizerVersion),
+				);
 
 				const onProgressBoth = (pct: number) => {
 					setTransferProgress(pct);

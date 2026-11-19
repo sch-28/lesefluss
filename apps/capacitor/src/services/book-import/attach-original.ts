@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { type BookPayload, utf8ByteLength } from "@lesefluss/book-import";
-import { WordIndex } from "@lesefluss/core";
+import { type TokenizerVersion, tokenizerVersionOf, WordIndex } from "@lesefluss/core";
 import { log } from "../../utils/log";
 import { queries } from "../db/queries";
 import type { Book } from "../db/schema";
@@ -19,12 +19,17 @@ export async function findAttachCandidate(payload: BookPayload): Promise<Book | 
 	if (payload.fileFormat !== "epub") return null;
 	const native = Capacitor.isNativePlatform();
 	const size = utf8ByteLength(payload.content);
-	let wordCount: number | null = null;
+	const wordCounts = new Map<TokenizerVersion, number>();
 	for (const book of await queries.getBooks()) {
 		if (book.filePath || isSavingOriginal(book.id)) continue;
 		if (book.size !== size) {
 			if (book.size !== 0 || book.wordCount === 0) continue;
-			wordCount ??= WordIndex.build(payload.content).wordCount;
+			const version = tokenizerVersionOf(book.tokenizerVersion);
+			let wordCount = wordCounts.get(version);
+			if (wordCount === undefined) {
+				wordCount = WordIndex.build(payload.content, version).wordCount;
+				wordCounts.set(version, wordCount);
+			}
 			if (book.wordCount !== wordCount) continue;
 		}
 		const stored = await queries.getBookContent(book.id);

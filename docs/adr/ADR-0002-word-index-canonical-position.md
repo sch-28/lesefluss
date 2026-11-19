@@ -56,7 +56,7 @@ Two-release sequence. Code is single-variant from day one of Release N — there
 - **Code reads/writes word columns only.** Reader, highlights, sessions, sync, single-book BLE all consume `WordPosition`. Byte columns are present in the schema but no production code path reads them. The library "started?" badge (`book.position > 0`) becomes `book.wordPosition > 0` and remains a unit-agnostic nonzero check.
 - **Single-book BLE conversion** lives in `BookSyncContext`, adjacent to the codec, not inside it. Codec stays a pure JSON↔DataView seam. `BookSyncContext` reads the active book's `WordIndex` and calls `byteOf` / `wordOf` at the moment it pushes to or receives from the codec.
 - **Cloud sync writes both shapes.** Upload payloads from a Release N client carry word fields (canonical) *and* byte fields (recomputed via `WordIndex.byteOf`). Old clients see populated byte fields and remain functional. New clients ignore byte fields on download.
-- **Cloud sync accepts both shapes.** The `/api/sync` endpoint accepts uploads from old clients (byte only) and new clients (both). No min-version gate.
+- **Cloud sync accepts both shapes.** The `/api/sync` endpoint accepts uploads from old clients (byte only) and new clients (both). No min-version gate. (Later: a change of tokenizer is a capability, not a version; the server withholds a book from a client whose `X-Sync-Capabilities` lacks its tokenizer, see CONTEXT.md "Tokenization rule".)
 
 ### Release N+1 (cleanup)
 

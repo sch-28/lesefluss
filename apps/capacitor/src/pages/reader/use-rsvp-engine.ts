@@ -11,6 +11,7 @@ import {
 	calcDelay,
 	type RsvpSettings,
 	splitLongWord,
+	type TokenizerVersion,
 	type WordEntry,
 	type WordIndex,
 } from "@lesefluss/core";
@@ -65,6 +66,8 @@ interface Options {
 	 * `content`.
 	 */
 	bookWordIndex?: WordIndex | null;
+	/** The book's tokenizer, for that rebuild. */
+	tokenizerVersion?: TokenizerVersion;
 	/** The document whose hiding pauses playback: a pop-up's own, which stays visible over a hidden tab. */
 	visibilityDocument?: Document;
 	/** The window whose clock and frames drive playback: a pop-up's own, which a hidden tab doesn't throttle. */
@@ -80,6 +83,7 @@ export function useRsvpEngine({
 	onLookup,
 	onWpmChange,
 	bookWordIndex,
+	tokenizerVersion = 1,
 	visibilityDocument,
 	timerWindow,
 }: Options) {
@@ -149,7 +153,9 @@ export function useRsvpEngine({
 	// Synchronous rebuild on a cache miss keeps the reader functional for
 	// fresh imports whose inline backfill hasn't committed yet.
 	useEffect(() => {
-		const w = bookWordIndex ? bookWordIndex.listEntries().slice() : buildWordIndex(content);
+		const w = bookWordIndex
+			? bookWordIndex.listEntries().slice()
+			: buildWordIndex(content, tokenizerVersion);
 		const previous = wordsRef.current;
 		setWords(w);
 		wordsRef.current = w;
@@ -183,7 +189,7 @@ export function useRsvpEngine({
 		wordIndexRef.current = idx;
 		displayedWordRef.current = w.length > 0 ? idx : null;
 		setCurrentWord(w[idx] ?? null);
-	}, [content, bookWordIndex, cancelPendingSave, stopCatchUp]);
+	}, [content, bookWordIndex, tokenizerVersion, cancelPendingSave, stopCatchUp]);
 
 	// ── Tick ─────────────────────────────────────────────────────────────
 	const tick = useCallback(() => {

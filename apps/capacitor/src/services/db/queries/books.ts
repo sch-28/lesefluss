@@ -8,8 +8,10 @@ import type { OpfSeries } from "@lesefluss/book-import/parsers/opf-series";
 import {
 	byteRangeToWordRange,
 	FINISHED_PERCENT_THRESHOLD,
+	IMPORT_TOKENIZER_VERSION,
 	MAX_SYNCED_CONTENT_BYTES,
 	type SerializedWordIndex,
+	tokenizerVersionOf,
 	WordIndex,
 	type WordPosition,
 	wordPos,
@@ -216,7 +218,11 @@ export async function loadBookWordIndex(id: string): Promise<WordIndex | null> {
 			// Fall through to rebuild from content.
 		}
 	}
-	return WordIndex.build(content);
+	const [row] = await db
+		.select({ tokenizerVersion: books.tokenizerVersion })
+		.from(books)
+		.where(eq(books.id, id));
+	return WordIndex.build(content, tokenizerVersionOf(row?.tokenizerVersion));
 }
 
 /** A JSON-array column, or an empty array when null or unparseable. */
@@ -443,7 +449,7 @@ export async function addBookWithContent(
 	// Build WordIndex once at import so chapter + link byte offsets convert to
 	// word offsets in the same pass + the serialized blob lands in book_content
 	// for fast reader open without a rebuild.
-	const wi = WordIndex.build(content);
+	const wi = WordIndex.build(content, IMPORT_TOKENIZER_VERSION);
 	const dbChapters: Chapter[] = (importChapters ?? []).map((ch) => ({
 		title: ch.title,
 		startWord: wi.firstShownWord(ch.startByte),
@@ -459,13 +465,17 @@ export async function addBookWithContent(
 		? JSON.stringify(toDbAnchors(wi, importImageAnchors))
 		: null;
 
-	await commitBookContent({ ...book, wordCount: wi.wordCount }, content, {
-		coverImage: coverImage ?? null,
-		chapters: dbChapters.length ? JSON.stringify(dbChapters) : null,
-		linkRanges: dbLinks.length ? JSON.stringify(dbLinks) : null,
-		imageAnchors: imageAnchorsJson,
-		wordIndexJson: wordIndexJsonFor(book, wi),
-	});
+	await commitBookContent(
+		{ ...book, wordCount: wi.wordCount, tokenizerVersion: IMPORT_TOKENIZER_VERSION },
+		content,
+		{
+			coverImage: coverImage ?? null,
+			chapters: dbChapters.length ? JSON.stringify(dbChapters) : null,
+			linkRanges: dbLinks.length ? JSON.stringify(dbLinks) : null,
+			imageAnchors: imageAnchorsJson,
+			wordIndexJson: wordIndexJsonFor(book, wi),
+		},
+	);
 
 	return book.id;
 }
@@ -482,7 +492,7 @@ export async function addServerBookWithContent(
 	chaptersJson?: string | null,
 	linkRangesJson?: string | null,
 ): Promise<string> {
-	const wi = WordIndex.build(content);
+	const wi = WordIndex.build(content, tokenizerVersionOf(book.tokenizerVersion));
 	const wordCount = book.wordCount && book.wordCount > 0 ? book.wordCount : wi.wordCount;
 	await commitBookContent({ ...book, wordCount }, content, {
 		coverImage: coverImage ?? null,

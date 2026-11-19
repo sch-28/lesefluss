@@ -8,7 +8,7 @@ import {
 	runImportPipeline,
 	utf8ByteLength,
 } from "@lesefluss/book-import";
-import { byteRangeToWordRange, WordIndex } from "@lesefluss/core";
+import { byteRangeToWordRange, IMPORT_TOKENIZER_VERSION, WordIndex } from "@lesefluss/core";
 import { and, eq } from "drizzle-orm";
 import { DOMParser as LinkedomDOMParser } from "linkedom";
 import { z } from "zod";
@@ -195,6 +195,7 @@ export async function handleArticleImportRequest(
 			fileSize: utf8ByteLength(payload.content),
 			wordCount: countWords(payload.content),
 			content: payload.content,
+			tokenizerVersion: IMPORT_TOKENIZER_VERSION,
 			coverImage: payload.coverImage ?? null,
 			// HTML parser doesn't emit chapters today; defensive for future parsers.
 			chapters: payload.chapters ? JSON.stringify(payload.chapters) : null,
@@ -275,7 +276,7 @@ function createLinkedomParser(): DomParserLike {
  */
 function serializeLinkRanges(payload: BookPayload): string | null {
 	if (!payload.linkRanges?.length) return null;
-	const wi = WordIndex.build(payload.content);
+	const wi = WordIndex.build(payload.content, IMPORT_TOKENIZER_VERSION);
 	const ranges = payload.linkRanges.map((l) => ({
 		href: l.href,
 		...byteRangeToWordRange(wi, l.startByte, l.endByte),

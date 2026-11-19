@@ -39,6 +39,7 @@ function makeBook(overrides: Partial<Book> = {}): Book {
 		review: null,
 		tags: null,
 		hideFromProfile: false,
+		tokenizerVersion: 1,
 		originKey: null,
 		updatedAt: 0,
 		metadataUpdatedAt: 0,

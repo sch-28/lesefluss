@@ -68,9 +68,11 @@ no shares to non-friends, no sharing of books that are not synced.
   (`addServerBookWithContent`); a share is just a row appearing server-side.
 - **Proportionate legal posture.** Private 1:1 sharing between accepted friends plus a working
   notice mechanism keeps us inside hosting-provider safe harbour without E2E's UX costs.
-- **Origin over hash.** Origin is exact, free to compute, and survives tokenizer changes (both copies
-  re-tokenize the same content). A hash would be needed only for books imported independently,
-  which buddy reading deliberately does not support.
+- **Origin over hash.** Origin is exact and free to compute. It names the content, not the word
+  stream: a copy carries its source's `tokenizer_version`, so the two compare exactly, but a copy
+  moved to another tokenizer version counts its words differently under the same origin. Position
+  equality needs the same origin and the same tokenizer version. A hash would be needed only for
+  books imported independently, which buddy reading deliberately does not support.
 
 ## Consequences
 

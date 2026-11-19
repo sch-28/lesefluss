@@ -43,11 +43,13 @@ The unit a given surface speaks at the BLE seam. Two values exist: `"byte"` (les
 
 ### Word index
 
-The precomputed mapping between a book's word positions and the underlying content. Per-book, persisted in `book_content.wordIndex`. Built once from `book_content.content` using the canonical [tokenization rule](#tokenization-rule). Answers: which word starts at byte N, what byte does word K start at, how many words between two positions. Invalidated (nulled) when the book's content changes.
+The precomputed mapping between a book's word positions and the underlying content. Per-book, persisted in `book_content.wordIndex`. Built once from `book_content.content` using the book's version of the [tokenization rule](#tokenization-rule). Answers: which word starts at byte N, what byte does word K start at, how many words between two positions. Invalidated (nulled) when the book's content changes.
 
 ### Tokenization rule
 
 The canonical word-splitting rule used to build a [word index](#word-index). Defined once in `@lesefluss/core` and shared by every consumer (reader, sync, highlights, sessions, conversion helpers). Current rule: split on `/(\s+)/` over UTF-8 plain text; preserve hyphenated and dash-joined sequences as single words; mark a word `breakBefore` when preceded by two or more newlines. Soft hyphens, em-dashes, and en-dashes do not split words. The rule is what makes two word positions over the same content portable.
+
+The rule is versioned: each book stores the `tokenizerVersion` its positions are counted by, and it changes only with the content. Version 1 is the rule above: it folds text to an ASCII/Latin-1 approximation (Łódź reads "Lód", © reads "(c)") and drops what it cannot fold, so Cyrillic, Greek, CJK and most symbols fall out of the word stream. Version 2 keeps every script (each CJK ideograph its own word, never hyphen-joined), symbol-only tokens and the original spelling; it is frozen like version 1, and a change needs a version 3. New imports still use version 1. A sync client lists what it reads in `X-Sync-Capabilities` (`tokenizer:v2`); the server withholds a book from a client that cannot read its version, with everything tied to it, and a client that sends no header (every release up to 2.2) reads version 1 only.
 
 ### Highlight anchor
 
@@ -295,8 +297,10 @@ The `(origin_user_id, origin_book_id)` on every `sync_books` row: the row itself
 the first uploader's row for every copy made from it (a copy of a copy keeps the first origin).
 Server-authoritative, backfilled for existing rows, never set by a push; a `sync_book_copy`
 record lets a copy keep its origin when it is pushed back after Clear cloud data. Clients receive
-only `originKey`, an HMAC of the pair: equal keys mean the same word stream, which is what buddy
-reading needs (ADR-0002, ADR-0004), and nothing about who uploaded it.
+only `originKey`, an HMAC of the pair: equal keys mean the same content, and nothing about who
+uploaded it. The same word stream, which is what buddy reading needs (ADR-0002, ADR-0004), also
+takes the same [tokenizer version](#tokenization-rule): a copy carries its source's, and equal origin
+keys mean equal word positions only at the same tokenizer version.
 
 ### Notice
 

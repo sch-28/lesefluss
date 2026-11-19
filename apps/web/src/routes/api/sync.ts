@@ -1,6 +1,8 @@
 import {
 	type BookStatus,
+	parseSyncCapabilities,
 	pick,
+	SYNC_CAPABILITIES_HEADER,
 	SYNCED_SETTING_KEYS,
 	type SyncBook,
 	type SyncBookmark,
@@ -21,7 +23,8 @@ import {
 	type SyncWishlistItem,
 } from "@lesefluss/core";
 import { createFileRoute } from "@tanstack/react-router";
-import { and, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, notInArray, or, type SQL, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { type DbExecutor, db } from "~/db";
 import {
 	syncBookCopy,
@@ -54,6 +57,7 @@ import { requireAuth } from "~/lib/session-middleware";
 import { settleBuddyReads } from "~/lib/social/buddy-reads";
 import { upsertSyncBooks, withFirstSittings } from "~/lib/sync-book-upsert";
 import { tombstoneBookmarksOfDeletedBooks, upsertSyncBookmarks } from "~/lib/sync-bookmark-upsert";
+import { withheldBookIds, withheldFrom } from "~/lib/sync-capability-gate";
 import { upsertSyncCollectionBooks, upsertSyncCollections } from "~/lib/sync-collection-upsert";
 import { upsertSyncGoals } from "~/lib/sync-goal-upsert";
 import { upsertSyncSettings } from "~/lib/sync-settings-upsert";
@@ -129,6 +133,12 @@ async function withoutDuplicateOrigins(
 	});
 }
 
+/** Rows not tied to any of `bookIds`; book-less rows (global glossary entries) included. */
+function outsideBooks(column: AnyPgColumn, bookIds: string[]): SQL | undefined {
+	if (bookIds.length === 0) return undefined;
+	return or(isNull(column), notInArray(column, bookIds));
+}
+
 /** Convert a Postgres Date to Unix ms */
 function toMs(d: Date): number {
 	return d.getTime();
@@ -148,11 +158,13 @@ const TOMBSTONE_SKEW_MS = 5 * 60_000;
 /** Query all sync data for a user and return as SyncResponse (Unix ms timestamps).
  *  Books in `excludeContentFor` will have content/coverImage/chapters omitted.
  *  Session tombstones are listed only when `sessionTombstonesSince` is given,
- *  and then only those stamped after it. */
+ *  and then only those stamped after it. A book the `capabilities` cannot read
+ *  is left out with everything that belongs to it. */
 async function getUserSyncData(
 	userId: string,
 	excludeContentFor: Set<string> = new Set(),
 	sessionTombstonesSince: number | null = null,
+	capabilities: ReadonlySet<string> = new Set(),
 ): Promise<SyncResponse> {
 	const asOf = Date.now();
 	// Fetch metadata for all books (lightweight - no content columns)
@@ -169,6 +181,7 @@ async function getUserSyncData(
 		finishedAt: syncBooks.finishedAt,
 		firstSittingAt: syncBooks.firstSittingAt,
 		addedAt: syncBooks.addedAt,
+		tokenizerVersion: syncBooks.tokenizerVersion,
 		seriesId: syncBooks.seriesId,
 		chapterIndex: syncBooks.chapterIndex,
 		chapterSourceUrl: syncBooks.chapterSourceUrl,
@@ -193,18 +206,18 @@ async function getUserSyncData(
 		hasContent: sql<boolean>`${syncBooks.content} IS NOT NULL`,
 	};
 	const [
-		books,
+		allBooks,
 		settingsRows,
-		highlights,
-		glossaryRows,
+		allHighlights,
+		allGlossaryRows,
 		seriesRows,
-		readingSessionRows,
+		allReadingSessionRows,
 		deletedSessionRows,
-		goalRows,
+		allGoalRows,
 		collectionRows,
-		collectionBookRows,
+		allCollectionBookRows,
 		smartShelfRows,
-		bookmarkRows,
+		allBookmarkRows,
 		wishlistRows,
 		speedTestRows,
 		usedBytes,
@@ -242,6 +255,17 @@ async function getUserSyncData(
 		db.select().from(syncSpeedTests).where(eq(syncSpeedTests.userId, userId)),
 		contentUsage(db, userId),
 	]);
+
+	const withheld = withheldFrom(allBooks, capabilities);
+	const readable = <T extends { bookId: string | null }>(rows: T[]) =>
+		withheld.size === 0 ? rows : rows.filter((r) => r.bookId === null || !withheld.has(r.bookId));
+	const books = readable(allBooks);
+	const highlights = readable(allHighlights);
+	const glossaryRows = readable(allGlossaryRows);
+	const readingSessionRows = readable(allReadingSessionRows);
+	const goalRows = readable(allGoalRows);
+	const collectionBookRows = readable(allCollectionBookRows);
+	const bookmarkRows = readable(allBookmarkRows);
 
 	// Fetch content only for books the client doesn't have locally and which aren't tombstoned
 	const needContentIds = books
@@ -291,6 +315,7 @@ async function getUserSyncData(
 				finishedAt: b.finishedAt ? toMs(b.finishedAt) : null,
 				firstSittingAt: b.firstSittingAt ? toMs(b.firstSittingAt) : null,
 				addedAt: b.addedAt ? toMs(b.addedAt) : null,
+				tokenizerVersion: b.tokenizerVersion,
 				seriesId: b.seriesId,
 				chapterIndex: b.chapterIndex,
 				chapterSourceUrl: b.chapterSourceUrl,
@@ -522,6 +547,7 @@ export const Route = createFileRoute("/api/sync")({
 					userId,
 					haveIds,
 					Number.isSafeInteger(since) && since >= 0 ? since : null,
+					parseSyncCapabilities(request.headers.get(SYNC_CAPABILITIES_HEADER)),
 				);
 				return Response.json({ ...data, serverTime: Date.now() } satisfies SyncResponse);
 			},
@@ -546,6 +572,7 @@ export const Route = createFileRoute("/api/sync")({
 				}
 
 				const payload: SyncPush = parsed.data;
+				const capabilities = parseSyncCapabilities(request.headers.get(SYNC_CAPABILITIES_HEADER));
 
 				const { fitted: quotaFit, stamps } = await db.transaction(async (tx) => {
 					// First, so a share accepted meanwhile cannot land a live copy of an
@@ -579,6 +606,7 @@ export const Route = createFileRoute("/api/sync")({
 					const glossaryEntries = payload.glossaryEntries.filter(
 						(e) => e.bookId === null || e.bookId === undefined || !takenDown.has(e.bookId),
 					);
+					const withheld = [...(await withheldBookIds(tx, userId, capabilities))];
 
 					// --- Books: batched upsert ---
 					// Grouped by what the payload claims (reader-editable columns, the
@@ -696,6 +724,7 @@ export const Route = createFileRoute("/api/sync")({
 									eq(syncHighlights.userId, userId),
 									eq(syncHighlights.deleted, false),
 									notInArray(syncHighlights.highlightId, pushIds),
+									outsideBooks(syncHighlights.bookId, withheld),
 								),
 							);
 					} else {
@@ -703,7 +732,13 @@ export const Route = createFileRoute("/api/sync")({
 						await tx
 							.update(syncHighlights)
 							.set({ deleted: true, updatedAt: new Date() })
-							.where(and(eq(syncHighlights.userId, userId), eq(syncHighlights.deleted, false)));
+							.where(
+								and(
+									eq(syncHighlights.userId, userId),
+									eq(syncHighlights.deleted, false),
+									outsideBooks(syncHighlights.bookId, withheld),
+								),
+							);
 					}
 
 					// --- Glossary entries: batched upsert + tombstone missing ---
@@ -746,6 +781,7 @@ export const Route = createFileRoute("/api/sync")({
 									eq(syncGlossaryEntries.userId, userId),
 									eq(syncGlossaryEntries.deleted, false),
 									notInArray(syncGlossaryEntries.entryId, pushIds),
+									outsideBooks(syncGlossaryEntries.bookId, withheld),
 								),
 							);
 					} else {
@@ -753,7 +789,11 @@ export const Route = createFileRoute("/api/sync")({
 							.update(syncGlossaryEntries)
 							.set({ deleted: true, updatedAt: new Date() })
 							.where(
-								and(eq(syncGlossaryEntries.userId, userId), eq(syncGlossaryEntries.deleted, false)),
+								and(
+									eq(syncGlossaryEntries.userId, userId),
+									eq(syncGlossaryEntries.deleted, false),
+									outsideBooks(syncGlossaryEntries.bookId, withheld),
+								),
 							);
 					}
 

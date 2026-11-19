@@ -1,5 +1,5 @@
 import { normalizeCoverDataUrl } from "@lesefluss/book-import";
-import { WordIndex } from "@lesefluss/core";
+import { IMPORT_TOKENIZER_VERSION, tokenizerVersionOf, WordIndex } from "@lesefluss/core";
 import { log } from "../../utils/log";
 import { queries } from "../db/queries";
 import type { NewBook, NewSeries, Series } from "../db/schema";
@@ -63,6 +63,7 @@ function buildChapterRow(
 		chapterIndex: ch.index,
 		chapterSourceUrl: ch.sourceUrl,
 		chapterStatus: "pending",
+		tokenizerVersion: IMPORT_TOKENIZER_VERSION,
 	};
 }
 
@@ -105,7 +106,10 @@ export async function commitChapter(chapterId: string, result: ChapterFetchResul
 	switch (result.status) {
 		case "fetched": {
 			const size = new TextEncoder().encode(result.content).byteLength;
-			const wi = WordIndex.build(result.content);
+			// The server keeps no chapter text, so its row's version never follows a
+			// refetch: every device counts the chapter by the version already on it.
+			const chapter = await queries.getBook(chapterId);
+			const wi = WordIndex.build(result.content, tokenizerVersionOf(chapter?.tokenizerVersion));
 			await queries.updateBook(
 				chapterId,
 				{

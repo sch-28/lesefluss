@@ -31,6 +31,7 @@ function makeLocal(overrides: Partial<Book> = {}): Book {
 		review: "Local review",
 		tags: '["local"]',
 		hideFromProfile: false,
+		tokenizerVersion: 1,
 		originKey: null,
 		source: null,
 		catalogId: null,

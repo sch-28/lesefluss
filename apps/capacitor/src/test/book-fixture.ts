@@ -28,6 +28,7 @@ export function makeBook(overrides: Partial<Book> = {}): Book {
 		review: null,
 		tags: null,
 		hideFromProfile: false,
+		tokenizerVersion: 1,
 		originKey: null,
 		source: null,
 		catalogId: null,

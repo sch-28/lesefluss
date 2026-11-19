@@ -35,6 +35,7 @@ export function bookInsertValues(userId: string, book: SyncBook, origin?: BookOr
 		content: book.deleted || book.seriesId ? null : (book.content ?? null),
 		coverImage: book.deleted || book.seriesId ? null : (book.coverImage ?? null),
 		chapters: book.deleted || book.seriesId ? null : (book.chapters ?? null),
+		tokenizerVersion: book.tokenizerVersion ?? 1,
 		source: book.source ?? null,
 		catalogId: book.catalogId ?? null,
 		sourceUrl: book.sourceUrl ?? null,
@@ -237,6 +238,9 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 	content: sql`CASE WHEN sync_books.deleted OR excluded.deleted OR excluded.series_id IS NOT NULL THEN NULL ELSE COALESCE(excluded.content, sync_books.content) END`,
 	coverImage: sql`CASE WHEN sync_books.deleted OR excluded.deleted OR excluded.series_id IS NOT NULL THEN NULL ELSE COALESCE(excluded.cover_image, sync_books.cover_image) END`,
 	chapters: sql`CASE WHEN sync_books.deleted OR excluded.deleted OR excluded.series_id IS NOT NULL THEN NULL ELSE COALESCE(excluded.chapters, sync_books.chapters) END`,
+	// The version belongs to the text it counts words in, so it moves only with
+	// pushed content; a metadata-only push from any client leaves it alone.
+	tokenizerVersion: sql`CASE WHEN excluded.content IS NOT NULL THEN excluded.tokenizer_version ELSE sync_books.tokenizer_version END`,
 	source: sql`COALESCE(excluded.source, sync_books.source)`,
 	catalogId: sql`COALESCE(excluded.catalog_id, sync_books.catalog_id)`,
 	sourceUrl: sql`COALESCE(excluded.source_url, sync_books.source_url)`,

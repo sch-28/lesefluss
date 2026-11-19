@@ -6,7 +6,7 @@ import {
 } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import type { Book, BookContent } from "../../db/schema";
-import { bookToSync, shouldPushBook } from "../index";
+import { bookToSync, buildBookRowFromServer, shouldPushBook } from "../index";
 
 function makeBook(overrides: Partial<Book> = {}): Book {
 	return {
@@ -168,5 +168,29 @@ describe("shouldPushBook", () => {
 
 	it("always includes standalone book regardless of chapterStatus", () => {
 		expect(shouldPushBook(makeBook({ seriesId: null, chapterStatus: "pending" }))).toBe(true);
+	});
+});
+
+describe("tokenizer version through sync", () => {
+	it("pushes the book's version with it", () => {
+		expect(bookToSync(makeBook({ tokenizerVersion: 2 }), content).tokenizerVersion).toBe(2);
+	});
+
+	it("stores a pulled book under the server's version, v1 when the server sends none", () => {
+		const server = {
+			bookId: "deadbeef",
+			title: "T",
+			author: null,
+			fileSize: 10,
+			wordCount: 2,
+			wordPosition: 0,
+			chapterStatus: "fetched" as const,
+			deleted: false,
+			updatedAt: 1,
+		};
+		expect(
+			buildBookRowFromServer({ ...server, tokenizerVersion: 2 }, "fetched").tokenizerVersion,
+		).toBe(2);
+		expect(buildBookRowFromServer(server, "fetched").tokenizerVersion).toBe(1);
 	});
 });

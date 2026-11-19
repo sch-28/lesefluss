@@ -6,7 +6,12 @@
  * words (clickable to scrub), a control bar, and a dictionary-lookup button.
  */
 
-import { calcOrpIndex, type RsvpSettings, type WordIndex } from "@lesefluss/core";
+import {
+	calcOrpIndex,
+	type RsvpSettings,
+	type TokenizerVersion,
+	type WordIndex,
+} from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import {
 	Drawer,
@@ -95,6 +100,7 @@ export interface RsvpViewProps {
 	onLookup: (word: string) => void;
 	/** Cached WordIndex. When present, the engine skips rebuild. */
 	bookWordIndex?: WordIndex | null;
+	tokenizerVersion?: TokenizerVersion;
 	/** Href of an external link covering this word, if any. */
 	linkHrefAt?: (wordIdx: number) => string | undefined;
 	/** Open an external link (paused context tap). */
@@ -122,6 +128,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 		onWpmChange,
 		onLookup,
 		bookWordIndex,
+		tokenizerVersion,
 		linkHrefAt,
 		onLinkTap,
 		isSessionPaused = false,
@@ -163,6 +170,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 		onLookup,
 		onWpmChange,
 		bookWordIndex,
+		tokenizerVersion,
 	});
 
 	const speed = voice
