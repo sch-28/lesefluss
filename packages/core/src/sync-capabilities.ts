@@ -1,3 +1,4 @@
+import { FIRST_CONTENT_REV } from "./book-revisions";
 import { SUPPORTED_TOKENIZER_VERSIONS } from "./tokenizer";
 
 /**
@@ -8,7 +9,13 @@ import { SUPPORTED_TOKENIZER_VERSIONS } from "./tokenizer";
  */
 export const SYNC_CAPABILITIES_HEADER = "X-Sync-Capabilities";
 
-export type SyncCapability = `tokenizer:v${number}`;
+export type SyncCapability = `tokenizer:v${number}` | typeof BOOK_REVISIONS_CAPABILITY;
+
+/**
+ * Reads a book past its first content revision: replaces its text when a newer
+ * revision arrives and remaps local anchors through the revision map.
+ */
+export const BOOK_REVISIONS_CAPABILITY = "book-revisions";
 
 /** What this build reads; sent on every sync request. */
 export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] =
@@ -28,16 +35,20 @@ export function parseSyncCapabilities(header: string | null | undefined): Readon
 	return caps;
 }
 
+type GatedBook = { tokenizerVersion?: number | null; contentRev?: number | null };
+
 /** What a client must be able to read to receive this book. */
-export function requiredSyncCapabilities(book: { tokenizerVersion?: number | null }): string[] {
+export function requiredSyncCapabilities(book: GatedBook): string[] {
+	const required: string[] = [];
 	const version = book.tokenizerVersion ?? 1;
-	return version > 1 ? [`tokenizer:v${version}`] : [];
+	if (version > 1) required.push(`tokenizer:v${version}`);
+	if ((book.contentRev ?? FIRST_CONTENT_REV) > FIRST_CONTENT_REV) {
+		required.push(BOOK_REVISIONS_CAPABILITY);
+	}
+	return required;
 }
 
-export function canReceiveBook(
-	book: { tokenizerVersion?: number | null },
-	capabilities: ReadonlySet<string>,
-): boolean {
+export function canReceiveBook(book: GatedBook, capabilities: ReadonlySet<string>): boolean {
 	return requiredSyncCapabilities(book).every((cap) => capabilities.has(cap));
 }
 

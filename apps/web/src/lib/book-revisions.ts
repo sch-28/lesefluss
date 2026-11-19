@@ -1,0 +1,247 @@
+import { createHash } from "node:crypto";
+import {
+	BOOK_REVISIONS_CAPABILITY,
+	type BookRevisionMap,
+	type EqualRun,
+	FIRST_CONTENT_REV,
+	type SyncBook,
+} from "@lesefluss/core";
+import { and, eq, gt, inArray, lte } from "drizzle-orm";
+import type { DbExecutor } from "~/db";
+import { syncBookRevisions, syncBooks } from "~/db/schema";
+import type { BookOrigin } from "./origin";
+
+// Room for the few runs a short text needs; past that a map is no larger than its text.
+const MAP_SLACK_CHARS = 1024;
+
+type StoredRow = BookOrigin & { contentRev: number; wordCount: number | null; deleted: boolean };
+
+export type NewRevision = BookOrigin & {
+	bookId: string;
+	rev: number;
+	fromRev: number;
+	runs: EqualRun[];
+	contentHash: string;
+};
+
+/**
+ * The push's content claims, minus every one the server must not take, and the
+ * revisions this push introduces. Record those with `recordRevisions` once the
+ * quota has had its say, so a map never outlives content that was not stored.
+ */
+export async function admitContentRevisions(
+	exec: DbExecutor,
+	userId: string,
+	books: SyncBook[],
+	origins: ReadonlyMap<string, BookOrigin>,
+	capabilities: ReadonlySet<string>,
+): Promise<{ books: SyncBook[]; introduced: NewRevision[] }> {
+	const capable = capabilities.has(BOOK_REVISIONS_CAPABILITY);
+	// A client that does not declare revisions only ever holds the first one.
+	const claimed = books.map((book) => (capable ? book : withoutRevisionClaim(book)));
+	const stored = await storedRows(
+		exec,
+		userId,
+		claimed.filter((b) => b.content != null).map((b) => b.bookId),
+	);
+	const originOf = (book: SyncBook): BookOrigin =>
+		stored.get(book.bookId) ??
+		origins.get(book.bookId) ?? { originUserId: userId, originBookId: book.bookId };
+	const hashes = await revisionHashes(
+		exec,
+		claimed.filter((b) => (b.contentRev ?? FIRST_CONTENT_REV) > FIRST_CONTENT_REV).map(originOf),
+	);
+
+	const pushes = new Map<string, number>();
+	for (const book of claimed) pushes.set(book.bookId, (pushes.get(book.bookId) ?? 0) + 1);
+
+	const admitted: SyncBook[] = [];
+	const introduced: NewRevision[] = [];
+	for (const book of claimed) {
+		const row = stored.get(book.bookId);
+		// Entries of one book land in separate statements, so a revision is judged
+		// only when it is the book's sole entry.
+		const ambiguous = (pushes.get(book.bookId) ?? 0) > 1;
+		if (book.content == null || book.deleted || book.seriesId || row?.deleted || ambiguous) {
+			admitted.push(withoutRevisionClaim(book));
+			continue;
+		}
+		const rev = book.contentRev ?? FIRST_CONTENT_REV;
+		const storedRev = row?.contentRev ?? FIRST_CONTENT_REV;
+		if (rev < storedRev) {
+			admitted.push(withoutContent(book));
+			continue;
+		}
+		// Released clients only ever hold the first revision, and its text has
+		// always been replaceable; every later one is fixed by its recorded hash.
+		if (rev === FIRST_CONTENT_REV) {
+			admitted.push({ ...book, revisionMap: undefined });
+			continue;
+		}
+		const origin = originOf(book);
+		const contentHash = hashContent(book.content);
+		const knownHash = hashes.get(revisionKey(origin, rev));
+		if (knownHash !== undefined) {
+			// The stored row already holds this revision, chapters and tokenizer version included.
+			const takes = knownHash === contentHash && rev > storedRev;
+			admitted.push(takes ? { ...book, revisionMap: undefined } : withoutContent(book));
+			continue;
+		}
+		const map = book.revisionMap;
+		if (rev > storedRev && map && canIntroduce(userId, origin, rev, map, book, row, hashes)) {
+			admitted.push({ ...book, revisionMap: undefined });
+			introduced.push({
+				...origin,
+				bookId: book.bookId,
+				rev,
+				fromRev: map.fromRev,
+				runs: map.runs,
+				contentHash,
+			});
+		} else {
+			admitted.push(withoutContent(book));
+		}
+	}
+	return { books: admitted, introduced };
+}
+
+/**
+ * Only the origin's owner introduces a revision, and only as the direct
+ * successor of one the origin already has, so every revision stays reachable
+ * from the first through stored maps. A map is no larger than the text it maps
+ * onto, and the owner's stored maps count against the content quota.
+ */
+function canIntroduce(
+	userId: string,
+	origin: BookOrigin,
+	rev: number,
+	map: BookRevisionMap,
+	book: SyncBook,
+	row: StoredRow | undefined,
+	hashes: ReadonlyMap<string, string>,
+): boolean {
+	if (map.fromRev !== rev - 1) return false;
+	if (origin.originUserId !== userId || origin.originBookId !== book.bookId) return false;
+	if (map.fromRev > FIRST_CONTENT_REV && !hashes.has(revisionKey(origin, map.fromRev)))
+		return false;
+	const { wordCount } = book;
+	if (wordCount == null || wordCount > (book.content?.length ?? 0)) return false;
+	if (JSON.stringify(map.runs).length > (book.content?.length ?? 0) + MAP_SLACK_CHARS) return false;
+	const last = map.runs.at(-1);
+	if (!last) return true;
+	if (last.to + last.length > wordCount) return false;
+	return row?.wordCount == null || last.from + last.length <= row.wordCount;
+}
+
+/** Stores the maps of introduced revisions whose content the push actually writes. */
+export async function recordRevisions(
+	exec: DbExecutor,
+	introduced: NewRevision[],
+	written: SyncBook[],
+): Promise<void> {
+	const writes = new Set(
+		written.filter((b) => b.content != null && !b.deleted && !b.seriesId).map((b) => b.bookId),
+	);
+	const values = introduced
+		.filter((r) => writes.has(r.bookId))
+		.map(({ bookId: _, ...revision }) => revision);
+	if (values.length === 0) return;
+	await exec.insert(syncBookRevisions).values(values).onConflictDoNothing();
+}
+
+function withoutRevisionClaim(book: SyncBook): SyncBook {
+	return { ...book, contentRev: undefined, revisionMap: undefined };
+}
+
+function withoutContent(book: SyncBook): SyncBook {
+	return {
+		...withoutRevisionClaim(book),
+		content: undefined,
+		chapters: undefined,
+		tokenizerVersion: undefined,
+		fileSize: null,
+		wordCount: null,
+	};
+}
+
+function hashContent(content: string): string {
+	return createHash("sha256").update(content).digest("hex");
+}
+
+function revisionKey(origin: BookOrigin, rev: number): string {
+	return `${origin.originUserId}\0${origin.originBookId}\0${rev}`;
+}
+
+async function storedRows(
+	exec: DbExecutor,
+	userId: string,
+	bookIds: string[],
+): Promise<Map<string, StoredRow>> {
+	if (bookIds.length === 0) return new Map();
+	const rows = await exec
+		.select({
+			bookId: syncBooks.bookId,
+			originUserId: syncBooks.originUserId,
+			originBookId: syncBooks.originBookId,
+			contentRev: syncBooks.contentRev,
+			wordCount: syncBooks.wordCount,
+			deleted: syncBooks.deleted,
+		})
+		.from(syncBooks)
+		.where(and(eq(syncBooks.userId, userId), inArray(syncBooks.bookId, bookIds)));
+	return new Map(rows.map((r) => [r.bookId, r]));
+}
+
+/** Content hash of every recorded revision of these origins, by `revisionKey`. */
+async function revisionHashes(
+	exec: DbExecutor,
+	origins: BookOrigin[],
+): Promise<Map<string, string>> {
+	if (origins.length === 0) return new Map();
+	const wanted = new Set(origins.map((o) => revisionKey(o, 0)));
+	const rows = await exec
+		.select({
+			originUserId: syncBookRevisions.originUserId,
+			originBookId: syncBookRevisions.originBookId,
+			rev: syncBookRevisions.rev,
+			contentHash: syncBookRevisions.contentHash,
+		})
+		.from(syncBookRevisions)
+		.where(
+			and(
+				inArray(syncBookRevisions.originUserId, [...new Set(origins.map((o) => o.originUserId))]),
+				inArray(syncBookRevisions.originBookId, [...new Set(origins.map((o) => o.originBookId))]),
+			),
+		);
+	return new Map(
+		rows
+			.filter((r) => wanted.has(revisionKey(r, 0)))
+			.map((r) => [revisionKey(r, r.rev), r.contentHash]),
+	);
+}
+
+/**
+ * The maps that carry positions of `fromRev` to `toRev`, oldest first, for
+ * `translateThroughRevisions`; null when the origin lacks one of them.
+ */
+export async function revisionMapsBetween(
+	exec: DbExecutor,
+	origin: BookOrigin,
+	fromRev: number,
+	toRev: number,
+): Promise<EqualRun[][] | null> {
+	if (toRev <= fromRev) return [];
+	const rows = await exec
+		.select({ rev: syncBookRevisions.rev, runs: syncBookRevisions.runs })
+		.from(syncBookRevisions)
+		.where(
+			and(
+				eq(syncBookRevisions.originUserId, origin.originUserId),
+				eq(syncBookRevisions.originBookId, origin.originBookId),
+				gt(syncBookRevisions.rev, fromRev),
+				lte(syncBookRevisions.rev, toRev),
+			),
+		)
+		.orderBy(syncBookRevisions.rev);
+	return rows.length === toRev - fromRev ? rows.map((r) => r.runs) : null;
+}

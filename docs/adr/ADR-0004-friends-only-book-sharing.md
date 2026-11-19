@@ -44,8 +44,8 @@ no shares to non-friends, no sharing of books that are not synced.
 - The recipient's row gets a fresh server-generated `bookId` unique within their account. The
   recipient's existing sync pull materialises it like any server-side book (no new client path).
 - Every copy records its **content origin**: the `(userId, bookId)` of the row the content was first
-  imported into. A copy of a copy inherits the original origin. Two books with the same origin have
-  byte-identical content and therefore comparable word positions. This is the book identity used by
+  imported into. A copy of a copy inherits the original origin. Two books with the same origin and the same
+  content revision have byte-identical content and therefore comparable word positions. This is the book identity used by
   buddy reading. No content hashing is introduced.
 - Catalog books (Gutenberg / Standard Ebooks) use the same mechanism. There is one sharing path, not
   two; the archived "share public-domain books from catalog" task is subsumed.
@@ -71,7 +71,8 @@ no shares to non-friends, no sharing of books that are not synced.
 - **Origin over hash.** Origin is exact and free to compute. It names the content, not the word
   stream: a copy carries its source's `tokenizer_version`, so the two compare exactly, but a copy
   moved to another tokenizer version counts its words differently under the same origin. Position
-  equality needs the same origin and the same tokenizer version. A hash would be needed only for
+  equality needs the same origin and the same content revision, which also covers the tokenizer
+  version. A hash would be needed only for
   books imported independently, which buddy reading deliberately does not support.
 
 ## Consequences

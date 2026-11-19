@@ -1,0 +1,87 @@
+import { z } from "zod";
+
+/** The revision every book starts at; content without a stated revision is this one. */
+export const FIRST_CONTENT_REV = 1;
+export const MAX_CONTENT_REV = 10_000;
+
+/** Old words `[from, from + length)` are new words `[to, to + length)`. */
+export const EqualRunSchema = z.object({
+	from: z.number().int().nonnegative(),
+	to: z.number().int().nonnegative(),
+	length: z.number().int().positive(),
+});
+export type EqualRun = z.infer<typeof EqualRunSchema>;
+
+const MAX_EQUAL_RUNS = 100_000;
+
+function isMonotone(runs: readonly EqualRun[]): boolean {
+	for (let i = 1; i < runs.length; i++) {
+		const prev = runs[i - 1] as EqualRun;
+		const run = runs[i] as EqualRun;
+		if (run.from < prev.from + prev.length || run.to < prev.to + prev.length) return false;
+	}
+	return true;
+}
+
+/**
+ * How word positions of revision `fromRev` land in the revision it leads to:
+ * the equal runs the aligner found, ascending and non-overlapping on both
+ * sides. Words outside every run were deleted (old side) or added (new side).
+ */
+export const BookRevisionMapSchema = z.object({
+	fromRev: z.number().int().min(FIRST_CONTENT_REV),
+	runs: z.array(EqualRunSchema).max(MAX_EQUAL_RUNS).refine(isMonotone, {
+		message: "runs must ascend without overlap on both sides",
+	}),
+});
+export type BookRevisionMap = z.infer<typeof BookRevisionMapSchema>;
+
+/** `exact` is false when the word was deleted and the position snapped to the nearest surviving one. */
+export type TranslatedPosition = { position: number; exact: boolean };
+
+/** Where an old-revision word position lands in the next revision. */
+export function translateWordPosition(
+	runs: readonly EqualRun[],
+	position: number,
+): TranslatedPosition {
+	let lo = 0;
+	let hi = runs.length - 1;
+	let before: EqualRun | undefined;
+	while (lo <= hi) {
+		const mid = (lo + hi) >> 1;
+		const run = runs[mid] as EqualRun;
+		if (run.from <= position) {
+			before = run;
+			lo = mid + 1;
+		} else {
+			hi = mid - 1;
+		}
+	}
+	if (before && position < before.from + before.length) {
+		return { position: before.to + (position - before.from), exact: true };
+	}
+	const after = runs[lo];
+	if (!before && !after) return { position: 0, exact: false };
+	if (!after)
+		return { position: (before as EqualRun).to + (before as EqualRun).length - 1, exact: false };
+	if (!before) return { position: after.to, exact: false };
+	const behind = position - (before.from + before.length - 1);
+	const ahead = after.from - position;
+	return {
+		position: behind < ahead ? before.to + before.length - 1 : after.to,
+		exact: false,
+	};
+}
+
+/** Translates through consecutive maps, oldest first; inexact once any step snapped. */
+export function translateThroughRevisions(
+	maps: readonly Pick<BookRevisionMap, "runs">[],
+	position: number,
+): TranslatedPosition {
+	let result: TranslatedPosition = { position, exact: true };
+	for (const map of maps) {
+		const step = translateWordPosition(map.runs, result.position);
+		result = { position: step.position, exact: result.exact && step.exact };
+	}
+	return result;
+}

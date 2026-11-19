@@ -1,4 +1,5 @@
 import {
+	FIRST_CONTENT_REV,
 	REAL_SITTING_MS,
 	type SyncBook,
 	type SyncPushStamps,
@@ -36,6 +37,10 @@ export function bookInsertValues(userId: string, book: SyncBook, origin?: BookOr
 		coverImage: book.deleted || book.seriesId ? null : (book.coverImage ?? null),
 		chapters: book.deleted || book.seriesId ? null : (book.chapters ?? null),
 		tokenizerVersion: book.tokenizerVersion ?? 1,
+		contentRev:
+			book.content != null && !book.deleted && !book.seriesId
+				? (book.contentRev ?? FIRST_CONTENT_REV)
+				: FIRST_CONTENT_REV,
 		source: book.source ?? null,
 		catalogId: book.catalogId ?? null,
 		sourceUrl: book.sourceUrl ?? null,
@@ -111,6 +116,9 @@ export function claimsSeries(book: SyncBook): boolean {
 		book.seriesUpdatedAt !== undefined
 	);
 }
+
+const CLEARS_CONTENT = "sync_books.deleted OR excluded.deleted OR excluded.series_id IS NOT NULL";
+const CONTENT_REV_NOT_OLDER = "excluded.content_rev >= sync_books.content_rev";
 
 const SERIES_REVISION_NEWER =
 	"COALESCE(excluded.series_updated_at, 'epoch'::timestamp) > COALESCE(sync_books.series_updated_at, 'epoch'::timestamp)";
@@ -224,10 +232,15 @@ function toColumn(field: string): string {
 export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks> = {
 	title: lastWriteWins("title"),
 	author: lastWriteWins("author"),
-	fileSize: sql`excluded.file_size`,
+	// Size and count describe the text, so a push from an older revision keeps the stored ones.
+	fileSize: sql.raw(
+		`CASE WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.file_size, sync_books.file_size) ELSE sync_books.file_size END`,
+	),
 	// A client that has not counted the book yet pushes null; the count comes
 	// from the text, so a known one stays until a push brings a new count.
-	wordCount: sql`COALESCE(excluded.word_count, sync_books.word_count)`,
+	wordCount: sql.raw(
+		`CASE WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.word_count, sync_books.word_count) ELSE sync_books.word_count END`,
+	),
 	// `updated_at` is the position's revision, which is what every released
 	// client takes it to mean, so the position gate is unchanged from before the
 	// metadata columns existed.
@@ -235,12 +248,26 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 	// Once a row is deleted on the server, content stays null — no client push can refill it.
 	// Chapter rows (series_id set) are re-derivable from upstream; never store body content
 	// for them, regardless of what an old client pushes or what was there before.
-	content: sql`CASE WHEN sync_books.deleted OR excluded.deleted OR excluded.series_id IS NOT NULL THEN NULL ELSE COALESCE(excluded.content, sync_books.content) END`,
-	coverImage: sql`CASE WHEN sync_books.deleted OR excluded.deleted OR excluded.series_id IS NOT NULL THEN NULL ELSE COALESCE(excluded.cover_image, sync_books.cover_image) END`,
-	chapters: sql`CASE WHEN sync_books.deleted OR excluded.deleted OR excluded.series_id IS NOT NULL THEN NULL ELSE COALESCE(excluded.chapters, sync_books.chapters) END`,
+	// Compare-and-set on the content revision: content of a lower revision than
+	// the stored one (an old client re-uploading its copy) never replaces it.
+	content: sql.raw(
+		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.content, sync_books.content) ELSE sync_books.content END`,
+	),
+	coverImage: sql.raw(
+		`CASE WHEN ${CLEARS_CONTENT} THEN NULL ELSE COALESCE(excluded.cover_image, sync_books.cover_image) END`,
+	),
+	// Chapter starts are word positions of one revision.
+	chapters: sql.raw(
+		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.chapters, sync_books.chapters) ELSE sync_books.chapters END`,
+	),
 	// The version belongs to the text it counts words in, so it moves only with
-	// pushed content; a metadata-only push from any client leaves it alone.
-	tokenizerVersion: sql`CASE WHEN excluded.content IS NOT NULL THEN excluded.tokenizer_version ELSE sync_books.tokenizer_version END`,
+	// accepted content; a metadata-only push from any client leaves it alone.
+	tokenizerVersion: sql.raw(
+		`CASE WHEN excluded.content IS NOT NULL AND ${CONTENT_REV_NOT_OLDER} THEN excluded.tokenizer_version ELSE sync_books.tokenizer_version END`,
+	),
+	contentRev: sql.raw(
+		`CASE WHEN excluded.content IS NOT NULL AND NOT (${CLEARS_CONTENT}) THEN GREATEST(excluded.content_rev, sync_books.content_rev) ELSE sync_books.content_rev END`,
+	),
 	source: sql`COALESCE(excluded.source, sync_books.source)`,
 	catalogId: sql`COALESCE(excluded.catalog_id, sync_books.catalog_id)`,
 	sourceUrl: sql`COALESCE(excluded.source_url, sync_books.source_url)`,

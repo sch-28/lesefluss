@@ -300,7 +300,19 @@ record lets a copy keep its origin when it is pushed back after Clear cloud data
 only `originKey`, an HMAC of the pair: equal keys mean the same content, and nothing about who
 uploaded it. The same word stream, which is what buddy reading needs (ADR-0002, ADR-0004), also
 takes the same [tokenizer version](#tokenization-rule): a copy carries its source's, and equal origin
-keys mean equal word positions only at the same tokenizer version.
+keys mean equal word positions only at the same [content revision](#content-revision), which also
+covers the tokenizer version.
+
+### Content revision
+
+`content_rev` on a `sync_books` row, starting at 1. From revision 2 on, text, chapters and
+tokenizer version are fixed per (content origin, revision); revision 1 stays replaceable, as it
+always was for released clients. Only the origin's owner introduces the next revision, pushed with
+a revision map (equal runs of words from the previous revision) that the server keeps per origin in
+`sync_book_revisions` with a hash of the revision's text, so every copy translates old positions
+through the same map and a push claiming that revision must carry the same text.
+A push never replaces content with a lower revision, and a book past revision 1 is withheld from
+clients that do not declare `book-revisions`.
 
 ### Notice
 

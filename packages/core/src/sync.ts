@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BookRevisionMapSchema, FIRST_CONTENT_REV, MAX_CONTENT_REV } from "./book-revisions";
 import { BOOK_STATUSES } from "./books";
 import { isDayKey } from "./day-key";
 import { READING_MODES } from "./reading-credit";
@@ -90,6 +91,13 @@ export const SyncBookSchema = z.object({
 		.int()
 		.refine((v) => (SUPPORTED_TOKENIZER_VERSIONS as readonly number[]).includes(v))
 		.optional(),
+	// Content revision (see book-revisions.ts): text, chapters and tokenizer
+	// version are immutable per (origin, contentRev). Optional: a client that
+	// pre-dates the field omits it, read as FIRST_CONTENT_REV.
+	contentRev: z.number().int().min(FIRST_CONTENT_REV).max(MAX_CONTENT_REV).optional(),
+	// Pushed with content of a new revision: how the previous revision's word
+	// positions land in it. Ignored once the server knows that revision.
+	revisionMap: BookRevisionMapSchema.optional(),
 	// Reader-editable metadata. All optional for the same reason as `finishedAt`:
 	// an older client omits them entirely, and absent must not read as "cleared".
 	description: z.string().max(20_000).nullable().optional(),

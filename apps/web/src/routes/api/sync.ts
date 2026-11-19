@@ -42,6 +42,7 @@ import {
 	syncSpeedTests,
 	syncWishlist,
 } from "~/db/schema";
+import { admitContentRevisions, recordRevisions } from "~/lib/book-revisions";
 import {
 	contentQuotaBytes,
 	contentQuotaExceededResponse,
@@ -182,6 +183,7 @@ async function getUserSyncData(
 		firstSittingAt: syncBooks.firstSittingAt,
 		addedAt: syncBooks.addedAt,
 		tokenizerVersion: syncBooks.tokenizerVersion,
+		contentRev: syncBooks.contentRev,
 		seriesId: syncBooks.seriesId,
 		chapterIndex: syncBooks.chapterIndex,
 		chapterSourceUrl: syncBooks.chapterSourceUrl,
@@ -316,6 +318,7 @@ async function getUserSyncData(
 				firstSittingAt: b.firstSittingAt ? toMs(b.firstSittingAt) : null,
 				addedAt: b.addedAt ? toMs(b.addedAt) : null,
 				tokenizerVersion: b.tokenizerVersion,
+				contentRev: b.contentRev,
 				seriesId: b.seriesId,
 				chapterIndex: b.chapterIndex,
 				chapterSourceUrl: b.chapterSourceUrl,
@@ -594,11 +597,15 @@ export const Route = createFileRoute("/api/sync")({
 						userId,
 						pushedBooks.map((b) => b.bookId),
 					);
-					const fitted = await fitPushToContentQuota(
+					const revisions = await admitContentRevisions(
 						tx,
 						userId,
 						await withoutDuplicateOrigins(tx, userId, pushedBooks, origins),
+						origins,
+						capabilities,
 					);
+					const fitted = await fitPushToContentQuota(tx, userId, revisions.books);
+					await recordRevisions(tx, revisions.introduced, fitted.books);
 					// Before the upsert, so a first sitting in this push is already a
 					// want-to-reading transition for the feed.
 					const books = withFirstSittings(fitted.books, payload.readingSessions);

@@ -7,7 +7,7 @@ import {
 } from "@lesefluss/core";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DbExecutor, Tx } from "~/db";
-import { syncBooks } from "~/db/schema";
+import { syncBookRevisions, syncBooks } from "~/db/schema";
 
 /**
  * Per-account cap on the bytes live `sync_books` rows hold in their blob
@@ -73,6 +73,15 @@ export async function contentUsage(exec: DbExecutor, userId: string): Promise<nu
 		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.deleted, false)));
+	return Number(row?.used ?? 0) + (await revisionMapBytes(exec, userId));
+}
+
+/** Maps of the account's own origins: they outlive the text they were pushed with. */
+async function revisionMapBytes(exec: DbExecutor, userId: string): Promise<number> {
+	const [row] = await exec
+		.select({ used: sql<string>`COALESCE(SUM(octet_length(${syncBookRevisions.runs}::text)), 0)` })
+		.from(syncBookRevisions)
+		.where(eq(syncBookRevisions.originUserId, userId));
 	return Number(row?.used ?? 0);
 }
 

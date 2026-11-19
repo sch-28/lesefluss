@@ -428,6 +428,13 @@
       "when": 1785110400000,
       "tag": "0060_tokenizer_version",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1785196800000,
+      "tag": "0061_book_revisions",
+      "breakpoints": true
     }
   ]
 }

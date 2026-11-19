@@ -1,4 +1,5 @@
 import {
+	type EqualRun,
 	FEED_EVENT_TYPES,
 	FRIEND_REQUEST_STATES,
 	NOTICE_REASONS,
@@ -36,7 +37,7 @@ import { session, user } from "./auth-schema";
 /**
  * sync_books - book data keyed by (user_id, book_id).
  * Includes content (plain text), cover image, and chapters for full device restore.
- * Content is immutable per bookId - only pushed once.
+ * Content is fixed per (content origin, content_rev) past the first revision.
  */
 export const syncBooks = pgTable(
 	"sync_books",
@@ -61,6 +62,9 @@ export const syncBooks = pgTable(
 		firstSittingAt: timestamp("first_sitting_at"),
 		// TokenizerVersion the book's word positions count by; belongs to `content`.
 		tokenizerVersion: integer("tokenizer_version").notNull().default(1),
+		// Revision of `content`, `chapters` and `tokenizer_version` (book-revisions.ts);
+		// a push never replaces them with a lower one.
+		contentRev: integer("content_rev").notNull().default(1),
 		// When the book entered the library. Nullable: rows last written by a client
 		// that pre-dates the column have none, and a restoring client falls back to
 		// the row revision for those.
@@ -870,6 +874,27 @@ export const syncBookCopy = pgTable(
 		createdAt: timestamp("created_at").notNull().defaultNow(),
 	},
 	(t) => [primaryKey({ columns: [t.userId, t.bookId] })],
+);
+
+/**
+ * How a content origin's revision `fromRev` maps onto `rev`, written once by
+ * the origin's owner when the revision first arrives and never changed, so
+ * every copy of the origin translates through the same map. No FK to the
+ * owner: copies outlive the owner's account and still need the map.
+ */
+export const syncBookRevisions = pgTable(
+	"sync_book_revisions",
+	{
+		originUserId: text("origin_user_id").notNull(),
+		originBookId: text("origin_book_id").notNull(),
+		rev: integer("rev").notNull(),
+		fromRev: integer("from_rev").notNull(),
+		runs: jsonb("runs").$type<EqualRun[]>().notNull(),
+		/** sha256 of the revision's text: a later push claiming this revision must carry the same text. */
+		contentHash: text("content_hash").notNull(),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+	},
+	(t) => [primaryKey({ columns: [t.originUserId, t.originBookId, t.rev] })],
 );
 
 export const SHARE_STATUSES = ["pending", "accepted", "declined", "expired", "revoked"] as const;
