@@ -25,7 +25,7 @@ export function createCoversRoute(covers: CoverService) {
 
 		if (result.kind === "no-cover") return c.json({ error: "no cover" }, 404);
 		if (result.kind === "upstream-failed") {
-			// Clients and CDNs must not hold on to the failure; the next request retries.
+			// Clients and CDNs must not hold on to the failure; a later request retries.
 			c.header("Cache-Control", "no-store");
 			return c.json({ error: "upstream failed" }, 502);
 		}

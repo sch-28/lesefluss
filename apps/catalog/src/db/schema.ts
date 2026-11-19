@@ -1,4 +1,4 @@
-import { boolean, customType, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
  * catalog_books — unified index of public-domain books from Gutenberg + Standard Ebooks.
@@ -50,22 +50,6 @@ export const catalogBooks = pgTable(
 
 export type CatalogBook = typeof catalogBooks.$inferSelect;
 export type NewCatalogBook = typeof catalogBooks.$inferInsert;
-
-const bytea = customType<{ data: Buffer; driverData: Buffer }>({
-	dataType: () => "bytea",
-});
-
-/** Upstream cover bytes per book, kept by lib/cover-cache.ts. Columns mirror drizzle/0008_cover_cache.sql. */
-export const catalogCoverCache = pgTable("catalog_cover_cache", {
-	bookId: text("book_id")
-		.primaryKey()
-		.references(() => catalogBooks.id, { onDelete: "cascade" }),
-	coverUrl: text("cover_url").notNull(),
-	contentType: text("content_type").notNull(),
-	bytes: bytea("bytes").notNull(),
-	byteSize: integer("byte_size").notNull(),
-	fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
-});
 
 /** Display label per tag id. Labels are the normalizer's canonical form, written at sync. */
 export const catalogTags = pgTable("catalog_tags", {

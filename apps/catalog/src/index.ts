@@ -1,14 +1,15 @@
 import { type HttpBindings, serve } from "@hono/node-server";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import cron from "node-cron";
 import { db } from "./db/index.js";
 import { migrate } from "./db/migrate.js";
+import { catalogBooks } from "./db/schema.js";
 import { env } from "./env.js";
 import { createCoverService, fetchCoverImage } from "./lib/cover-cache.js";
-import { pgCoverStore } from "./lib/cover-store.js";
+import { diskCoverStore } from "./lib/cover-store.js";
 import { captureException, flushErrorTracking } from "./lib/error-tracking.js";
 import { warmGenreCounts } from "./lib/genre-counts.js";
 import { coversRateLimit, dictRateLimit, rateLimit } from "./middleware/rate-limit.js";
@@ -29,8 +30,24 @@ import { backfillDerivedColumns, cleanStoredTitles } from "./sync/backfill.js";
 import { runSync } from "./sync/orchestrator.js";
 import { crawlConfig, runWordCountCrawler } from "./sync/word-count-crawler.js";
 
+async function bookCoverUrl(bookId: string): Promise<string | null> {
+	const [row] = await db
+		.select({ coverUrl: catalogBooks.coverUrl })
+		.from(catalogBooks)
+		.where(eq(catalogBooks.id, bookId))
+		.limit(1);
+	return row?.coverUrl ?? null;
+}
+
 async function main() {
 	await migrate();
+
+	if (process.env.NODE_ENV === "production" && !env.COVER_CACHE_DIR_SET) {
+		console.warn(
+			`[covers] COVER_CACHE_DIR unset: covers cached in ${env.COVER_CACHE_DIR} are lost on redeploy`,
+		);
+	}
+	const coverStore = diskCoverStore(env.COVER_CACHE_DIR);
 
 	const app = new Hono<{ Bindings: HttpBindings }>();
 
@@ -93,7 +110,10 @@ async function main() {
 	// would tip the 60/min API bucket into 429s. Mount before the shared limiter
 	// so the two don't stack.
 	app.use("/covers/*", coversRateLimit);
-	app.route("/covers", createCoversRoute(createCoverService(pgCoverStore(db), fetchCoverImage)));
+	app.route(
+		"/covers",
+		createCoversRoute(createCoverService(bookCoverUrl, coverStore, fetchCoverImage)),
+	);
 
 	// Image proxy shares the cover-image use case (web-novel search grids fire
 	// 10–20 cover loads on first paint), so reuse the generous covers bucket

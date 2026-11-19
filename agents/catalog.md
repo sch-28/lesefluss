@@ -79,16 +79,6 @@ catalog_tags
 ```
 
 ```
-catalog_cover_cache
-  book_id       text PK       -- FK catalog_books.id, ON DELETE CASCADE
-  cover_url     text          -- the upstream URL these bytes came from; a mismatch with catalog_books.cover_url means refetch
-  content_type  text          -- image/jpeg | png | webp | gif
-  bytes         bytea
-  byte_size     integer       -- summed for the 4 GB cap
-  fetched_at    timestamptz
-```
-
-```
 catalog_dict_entry
   lang         text          -- dictionary edition: 'en', 'de'. Glosses are written in this language.
   word_key     text          -- normalizeWord(word) — the lookup key
@@ -186,11 +176,13 @@ Returns 202 immediately; poll `GET /admin/stats` for the `dict` key. Run one lan
 
 All covers served via `/covers/:source/:id` — consistent for the client, no hotlinking logic needed in the app. Proxy strips the `Referer` header and returns images with `Cache-Control: public, max-age=604800`.
 
-**Server-side cache** (`lib/cover-cache.ts`, table `catalog_cover_cache`, migration `0008`): the first request for a cover fetches it upstream and stores the bytes in Postgres, one row per book, tagged with the `cover_url` they came from. Later requests are served from the row, so covers survive an upstream outage (Gutenberg was down with 503s on 2026-11-17, LESE-212). When the book's `cover_url` changed or the row is older than 30 days, the old row is served at once and refetched in the background (stale-while-revalidate); a failed refetch keeps the old row. A failed fetch for an uncached cover is never stored: it answers 502 with `Cache-Control: no-store` and the next request tries again. Concurrent requests for the same uncached cover share one upstream fetch.
+**Server-side cache** (`lib/cover-cache.ts`, store `lib/cover-store.ts`): the first request for a cover fetches it upstream and writes it to the directory `COVER_CACHE_DIR`, one file per book, tagged with the `cover_url` the bytes came from. Later requests are served from the file, so covers survive an upstream outage (Gutenberg was down with 503s on 2026-11-17, LESE-212). When the book's `cover_url` changed or the cover is older than its refresh age (30 days plus up to 10 days of jitter, stable per book, so covers fetched together don't go stale together), the old copy is served at once and refetched in the background (stale-while-revalidate); unchanged bytes only bump the fetch time, and a failed refetch keeps the old copy. A failed fetch for an uncached cover is never stored: it answers 502 with `Cache-Control: no-store`. After any failed fetch the book waits 2 minutes before the upstream is tried again. Concurrent requests for the same cover share one upstream fetch; at most 8 upstream fetches run at once, up to 64 uncached covers wait for a slot and the rest fail fast, and a background refresh only takes a free slot, never a queue place.
 
-Upstream fetches go through `safeFetch` (SSRF checks per redirect hop), only to `gutenberg.org` and `standardebooks.org` hosts (checked on the first and the final URL), with a 10 s timeout and the `lesefluss-catalog/1.0 cover cache` User-Agent. Only `image/jpeg`, `png`, `webp` and `gif` up to 2 MB are accepted (no SVG: it could run script on the catalog origin); responses carry `X-Content-Type-Options: nosniff`. The whole cache is capped at 4 GB: past that, new covers are served but not stored, reported once per process. A failed store is logged and sent to error tracking.
+Upstream fetches go through `safeFetch` (SSRF checks per redirect hop), only to `gutenberg.org` and `standardebooks.org` hosts (checked on the first and the final URL), with a 10 s timeout and the `lesefluss-catalog/1.0 cover cache` User-Agent. Only `image/jpeg`, `png`, `webp` and `gif` up to 2 MB are accepted (no SVG: it could run script on the catalog origin); responses carry `X-Content-Type-Options: nosniff`.
 
-Postgres, not the bucket the handbook's `assets` concern prescribes: the catalog container has no volume or bucket. The cost is that this rebuildable cache (realistically ~2–3 GB once every cover is fetched) sits in the instance shared with `apps/web` user data, so whole-instance dumps carry it.
+**On disk:** each file is a JSON header line (`coverUrl`, `contentType`, `size`) followed by the bytes; its mtime is the fetch time. File names are the SHA-256 of the book id, so no id or URL becomes a path. Writes go to a temp file renamed into place, so a crash never leaves a torn cover; damaged covers are deleted, and so are temp files older than 10 minutes at startup (a younger one may be the write of the instance a rolling deploy replaces). The whole cache is capped at 4 GB: a new cover evicts the oldest-fetched covers until it fits. The size total and the eviction order live in memory, seeded once from the directory at startup, so only one catalog process may write a directory; during a rolling deploy the two overlapping instances briefly undercount each other's writes, which the next restart corrects. Store failures are logged each time but reported to error tracking once per process. Covers of deleted books are not removed; eviction takes them in time.
+
+Disk, not Postgres or the bucket the handbook's `assets` concern prescribes: the user chose a Coolify volume (2026-11-19) so rebuildable cover bytes stay out of the Postgres instance shared with `apps/web` and its dumps. Migration `0008` created a `catalog_cover_cache` table for an earlier version; `0009` drops it.
 
 ## Rate Limiting
 
@@ -229,11 +221,12 @@ SE_EMAIL                # Standard Ebooks patron account email
 SE_PASSWORD             # Standard Ebooks patron account password
 CATALOG_ADMIN_SECRET    # shared secret for admin trigger endpoint
 PORT                    # default 2999
+COVER_CACHE_DIR         # cover cache directory; production mounts a Coolify volume here (default: a temp dir, lost with the container)
 ```
 
 ## Deployment
 
-Separate Coolify service pointing at the same Postgres. Dockerfile at `apps/catalog/Dockerfile`.
+Separate Coolify service pointing at the same Postgres. Dockerfile at `apps/catalog/Dockerfile`. A persistent volume mounted at `/data/covers` with `COVER_CACHE_DIR=/data/covers` holds the cover cache.
 
 **Migrations:** committed SQL files applied via `drizzle-kit migrate` on startup (not `push`) — `apps/web` shares this Postgres and schema drift from `push` would be dangerous. Generated-column migrations (tsvector) are authored as raw SQL since drizzle-kit doesn't emit `GENERATED ALWAYS AS (to_tsvector(...)) STORED` natively.
 
@@ -251,7 +244,7 @@ Separate Coolify service pointing at the same Postgres. Dockerfile at `apps/cata
 - [x] SE deduplication (pg_trgm similarity + SE slug author hint, single-query CTE + LATERAL pass, 0.8 threshold)
 - [x] `GET /search?q=&lang=&page=&limit=` — tsvector + pg_trgm, BCP-47 language prefix match (`en` covers `en-GB`/`en-US`), pagination
 - [x] `GET /books/:id{.+}` — single book detail (named-wildcard route for slash-containing ids)
-- [x] `GET /covers/:source/:rest{.+}` — cover proxy, streams upstream body, `Cache-Control: public, max-age=604800` (Node `fetch` doesn't send `Referer`)
+- [x] `GET /covers/:source/:rest{.+}` — cover proxy with a server-side cache, `Cache-Control: public, max-age=604800`
 - [x] `GET /health` — returns 200 immediately, does not wait on sync
 - [x] `POST /admin/sync` — bearer-auth with `timingSafeEqual`, enqueues manual sync, optional `{source}` body
 - [x] `GET /admin/stats` — sync state (running / last started / last finished / last error), plus dictionary import state under `dict`
