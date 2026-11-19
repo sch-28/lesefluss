@@ -11,7 +11,15 @@ import {
 	wordPos,
 } from "@lesefluss/core";
 import { sql } from "drizzle-orm";
-import { check, integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+	check,
+	index,
+	integer,
+	primaryKey,
+	real,
+	sqliteTable,
+	text,
+} from "drizzle-orm/sqlite-core";
 
 // NOTE: id is a random 8-char hex string generated at import time.
 // It doubles as the book identity on the ESP32 (stored in book.hash after transfer).
@@ -269,6 +277,29 @@ export const bookContent = sqliteTable("book_content", {
 	 */
 	imageAnchors: text("image_anchors"),
 });
+
+/**
+ * The revision of a book's text a paired single-book ESP32 holds, as this app
+ * last sent it there. Device-local, never synced. While the book moves past that revision, the
+ * row keeps what the device's byte offsets still need: the held revision's
+ * serialized WordIndex and the maps that lead from it to the book's current
+ * revision. Sending the device a book replaces its row.
+ */
+export const deviceBookRevisions = sqliteTable(
+	"device_book_revisions",
+	{
+		/** `${deviceId} ${bookId}`: the long-text helpers address a row by one column. */
+		id: text("id").primaryKey(),
+		deviceId: text("device_id").notNull(),
+		bookId: text("book_id").notNull(),
+		contentRev: integer("content_rev").notNull(),
+		/** SerializedWordIndex JSON of `contentRev`; null while that is the book's current revision. */
+		wordIndex: text("word_index"),
+		/** JSON `EqualRun[][]`, one map per revision from `contentRev + 1` on. */
+		maps: text("maps").notNull().default("[]"),
+	},
+	(t) => [index("device_book_revisions_book_idx").on(t.bookId)],
+);
 
 /**
  * Body image bytes, one row per distinct image file in a book. Separate from

@@ -13,10 +13,13 @@
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { DatabaseSync as Database, SQLInputValue } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/sqlite-proxy";
 import * as schema from "../schema";
+
+// Vite cannot bundle node:sqlite for a DOM test, so a component test over a real database loads it at run time.
+const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
 
 const MIGRATIONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "../../../../drizzle");
 
@@ -48,7 +51,7 @@ export function assertNamedColumns(row: Record<string, unknown> | undefined, sql
 }
 
 /** Runs one migration file the way the app's runner splits it. */
-export function applyMigration(raw: DatabaseSync, tag: string): void {
+export function applyMigration(raw: Database, tag: string): void {
 	const sql = readFileSync(join(MIGRATIONS_DIR, `${tag}.sql`), "utf8");
 	// drizzle separates statements within one migration by this marker.
 	for (const statement of sql.split("--> statement-breakpoint")) {

@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
 		updateBook: vi.fn(async () => {}),
 		setActiveBook: vi.fn(async () => {}),
 		markFirstSitting: vi.fn(async () => {}),
+		getDeviceRev: vi.fn(async () => null),
+		recordDeviceBookRevision: vi.fn(async () => {}),
 	},
 	warn: vi.fn(),
 }));

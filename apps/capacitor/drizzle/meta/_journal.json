@@ -449,6 +449,13 @@
       "when": 1784160000000,
       "tag": "0063_content_rev",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "6",
+      "when": 1784246400000,
+      "tag": "0064_device_book_revisions",
+      "breakpoints": true
     }
   ]
 }

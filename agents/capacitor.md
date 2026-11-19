@@ -194,7 +194,7 @@ await ble.transferBook(content, "book.txt", onProgress);
 ```
 
 - Scans for "Lesefluss", auto-connects when exactly 1 device found
-- On connect: position sync runs automatically (device vs app - furthest wins)
+- On connect: position sync runs automatically (device vs app - furthest wins); when the single-book device holds an older content revision than the app, its offset is mapped onto the current revision and the current text is sent again
 - Saves last connected device to SQLite
 - BLE status badge (bluetooth icon) between the two tab bar tabs
 

@@ -23,6 +23,8 @@ import {
 	readingGoals,
 	readingSessions,
 } from "../schema";
+import { loadBookWordIndex } from "./books";
+import { carryDeviceBookRevisions, isBookOnDeviceAtRev } from "./device-book-revisions";
 
 /** A later revision of a book's text, as a pull delivers it. */
 export type BookRevisionIntake = {
@@ -49,8 +51,9 @@ class Unclaimed extends Error {}
 /**
  * Replaces a book's text with a later revision and carries every anchor of the
  * book onto it: the position, highlights, bookmarks, sittings, goals and image
- * anchors. A word that is gone moves to the nearest one left; a highlight's
- * ends move inward so it never grows. One transaction, so a crash leaves the
+ * anchors; a device revision row keeps what the device's offsets in the old text
+ * need. A word that is gone moves to the nearest one left; a highlight's ends
+ * move inward so it never grows. One transaction, so a crash leaves the
  * old text with the old anchors. No `updated_at` moves: the words are the same
  * ones, and a stamp would pass the carried position off as a newer read.
  * False, and nothing written, when the book is gone or holds another revision.
@@ -65,6 +68,7 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 	const size = new TextEncoder().encode(intake.content).length;
 	const wordIndexJson = size > MAX_SYNCED_CONTENT_BYTES ? null : JSON.stringify(wi.serialize());
 	const contentHash = revisionContentHash(intake.content, tokenizerVersion);
+	const heldIndexJson = await heldRevisionIndexJson(intake.bookId, intake.fromRev);
 
 	const written = writeTransaction(async (tx) => {
 		const [book] = await tx
@@ -95,6 +99,7 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 			.where(eq(books.id, intake.bookId));
 		await writeContent(tx, intake, shiftedImageAnchors(shift, content.imageAnchors), wordIndexJson);
 		await shiftAnchors(tx, intake.bookId, shift);
+		await carryDeviceBookRevisions(tx, intake.bookId, intake.fromRev, heldIndexJson, intake.maps);
 		if (intake.claim && !intake.claim()) throw new Unclaimed();
 		return true;
 	});
@@ -102,6 +107,13 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 		if (err instanceof Unclaimed) return false;
 		throw err;
 	});
+}
+
+/** The index of the text being replaced, when the device holds exactly that text. */
+async function heldRevisionIndexJson(bookId: string, fromRev: number): Promise<string | null> {
+	if (!(await isBookOnDeviceAtRev(bookId, fromRev))) return null;
+	const index = await loadBookWordIndex(bookId);
+	return index ? JSON.stringify(index.serialize()) : null;
 }
 
 async function writeContent(

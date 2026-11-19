@@ -81,6 +81,11 @@ import {
 	upsertCollections,
 } from "./collections";
 import { getOversizedCovers, getStoredCover, replaceStoredCover } from "./covers";
+import {
+	getDeviceBookRevision,
+	getDeviceRev,
+	recordDeviceBookRevision,
+} from "./device-book-revisions";
 import { clearAllDevices, forgetDevice, getPairedDevices, saveDevice } from "./devices";
 import {
 	addEntry,
@@ -208,6 +213,9 @@ export const queries = {
 	getPairedDevices,
 	forgetDevice,
 	clearAllDevices,
+	getDeviceBookRevision,
+	getDeviceRev,
+	recordDeviceBookRevision,
 
 	// Books
 	getBooks,

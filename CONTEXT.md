@@ -332,7 +332,8 @@ A device states the revision of each book it holds past 1 (`X-Sync-Have-Revs`, `
 sends a book whose row is at a later revision with its text and the maps from the device's
 revision, and the device **takes the revision in**: text, word index and every stored anchor move
 onto it in one transaction, without restamping. A book a device cannot take in yet (an open reader
-holds its text, or text or maps are missing) is **held back**: nothing of the pull about that book
+holds its text, a transfer to or position sync with the single-book ESP32 is running, or text or
+maps are missing) is **held back**: nothing of the pull about that book
 merges, and the next sync tries again. A copy follows its origin: a pull from a `book-revisions`
 client raises each of the account's copies whose owner row is at a later revision, anchors
 remapped, unless the origin was taken down, the owner's sharing is suspended, either side blocked
@@ -424,6 +425,12 @@ The capacitor-app UI component that dispatches between device-specific sync flow
 The convention by which a lesefluss book (UUID-keyed) correlates with the same book on a device (hash-keyed). The app uploads books with the filename `{lesefluss-uuid}.rsvp` so the device-side FNV-1a hash of the SD path is reproducible client-side without a lookup.
 
 The single-book ESP32 keeps the library id the book was sent under (`book_hash`) and its title. When a re-import changed the id, the app finds the book by its title (exactly one library book, compared as lowercase ASCII letters and digits) and stores a **single-book link** (device `book_hash` → library id, device-local) so later syncs follow the link directly.
+
+The single-book ESP32 counts positions as byte offsets into the text it was sent and never reports
+which revision that was. The app keeps, per paired device, the **device revision** it last sent there
+(device-local); while the book moves past it, that row keeps the old revision's word index and the
+maps onward. On the next connect the app maps the device's offset through them onto the current
+revision, keeps it when it is ahead, and sends the current text again.
 
 ---
 

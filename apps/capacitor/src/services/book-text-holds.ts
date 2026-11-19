@@ -1,9 +1,10 @@
 const holds = new Map<string, number>();
 
 /**
- * Marks a book's text as in use by an open reader, which counts its positions
- * in the revision it loaded: a pull leaves the book at that revision until the
- * last hold is released, and takes the new one on a later sync. Returns the release.
+ * Marks a book's text as in use by something that counts positions in the
+ * revision it loaded (an open reader, a transfer to or position sync with the
+ * single-book device): a pull leaves the book at that revision until the last
+ * hold is released, and takes the new one on a later sync. Returns the release.
  */
 export function holdBookText(bookId: string): () => void {
 	holds.set(bookId, (holds.get(bookId) ?? 0) + 1);
