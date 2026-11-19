@@ -7,12 +7,14 @@ import cron from "node-cron";
 import { db } from "./db/index.js";
 import { migrate } from "./db/migrate.js";
 import { env } from "./env.js";
+import { createCoverService, fetchCoverImage } from "./lib/cover-cache.js";
+import { pgCoverStore } from "./lib/cover-store.js";
 import { captureException, flushErrorTracking } from "./lib/error-tracking.js";
 import { warmGenreCounts } from "./lib/genre-counts.js";
 import { coversRateLimit, dictRateLimit, rateLimit } from "./middleware/rate-limit.js";
 import { adminRoute } from "./routes/admin.js";
 import { booksRoute } from "./routes/books.js";
-import { coversRoute } from "./routes/covers.js";
+import { createCoversRoute } from "./routes/covers.js";
 import { dictionaryRoute } from "./routes/dictionary.js";
 import { genresRoute } from "./routes/genres.js";
 import { healthRoute } from "./routes/health.js";
@@ -91,7 +93,7 @@ async function main() {
 	// would tip the 60/min API bucket into 429s. Mount before the shared limiter
 	// so the two don't stack.
 	app.use("/covers/*", coversRateLimit);
-	app.route("/covers", coversRoute);
+	app.route("/covers", createCoversRoute(createCoverService(pgCoverStore(db), fetchCoverImage)));
 
 	// Image proxy shares the cover-image use case (web-novel search grids fire
 	// 10–20 cover loads on first paint), so reuse the generous covers bucket

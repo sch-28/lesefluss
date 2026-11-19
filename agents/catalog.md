@@ -32,7 +32,7 @@ pnpm dev
 | `GET /books/:id{.+}` | Single book detail — full metadata + download URL. Named-wildcard so SE ids with `/` match. |
 | `GET /books/similar/:id{.+}` | Up to 12 books sharing the most tags with the given book, same primary language, excluding the book and its author (by author key), then by popularity. Registered before the detail wildcard so `similar/...` is not read as an id. |
 | `GET /books/epub/:id{.+}` | EPUB proxy — streams upstream EPUB bytes to the client. Avoids CORS issues hitting Gutenberg/SE directly from the browser and keeps all catalog traffic same-origin. |
-| `GET /covers/:source/:rest{.+}` | Cover proxy for all sources. Strips `Referer`, caches aggressively. Wildcard segment carries the source-specific id (SE ids contain `/`). |
+| `GET /covers/:source/:rest{.+}` | Cover proxy for all sources, served from a server-side cache (see Cover Images). Strips `Referer`. Wildcard segment carries the source-specific id (SE ids contain `/`). |
 | `GET /dictionary?w=&lang=` | Word lookup. `w` is the word with its original casing, unnormalised — the server owns the lookup-key rule. `lang` is the book's own language, passed through unvalidated. An unknown word is **200 with `entry: null`**, never 404, so the client's error state keeps meaning "network or server broke". Own 240/min rate-limit bucket. |
 | `GET /dictionary/languages` | Loaded editions, entry counts, and the CC BY-SA statement. Counts cached 60s — the underlying `GROUP BY` scans millions of rows. |
 | `GET /health` | Simple health check — returns 200 immediately, does not wait for sync. |
@@ -76,6 +76,16 @@ catalog_books
 catalog_tags
   id     text PK   -- tag id, as stored in catalog_books.tags
   label  text      -- canonical display label
+```
+
+```
+catalog_cover_cache
+  book_id       text PK       -- FK catalog_books.id, ON DELETE CASCADE
+  cover_url     text          -- the upstream URL these bytes came from; a mismatch with catalog_books.cover_url means refetch
+  content_type  text          -- image/jpeg | png | webp | gif
+  bytes         bytea
+  byte_size     integer       -- summed for the 4 GB cap
+  fetched_at    timestamptz
 ```
 
 ```
@@ -175,6 +185,12 @@ Returns 202 immediately; poll `GET /admin/stats` for the `dict` key. Run one lan
 ## Cover Images
 
 All covers served via `/covers/:source/:id` — consistent for the client, no hotlinking logic needed in the app. Proxy strips the `Referer` header and returns images with `Cache-Control: public, max-age=604800`.
+
+**Server-side cache** (`lib/cover-cache.ts`, table `catalog_cover_cache`, migration `0008`): the first request for a cover fetches it upstream and stores the bytes in Postgres, one row per book, tagged with the `cover_url` they came from. Later requests are served from the row, so covers survive an upstream outage (Gutenberg was down with 503s on 2026-11-17, LESE-212). When the book's `cover_url` changed or the row is older than 30 days, the old row is served at once and refetched in the background (stale-while-revalidate); a failed refetch keeps the old row. A failed fetch for an uncached cover is never stored: it answers 502 with `Cache-Control: no-store` and the next request tries again. Concurrent requests for the same uncached cover share one upstream fetch.
+
+Upstream fetches go through `safeFetch` (SSRF checks per redirect hop), only to `gutenberg.org` and `standardebooks.org` hosts (checked on the first and the final URL), with a 10 s timeout and the `lesefluss-catalog/1.0 cover cache` User-Agent. Only `image/jpeg`, `png`, `webp` and `gif` up to 2 MB are accepted (no SVG: it could run script on the catalog origin); responses carry `X-Content-Type-Options: nosniff`. The whole cache is capped at 4 GB: past that, new covers are served but not stored, reported once per process. A failed store is logged and sent to error tracking.
+
+Postgres, not the bucket the handbook's `assets` concern prescribes: the catalog container has no volume or bucket. The cost is that this rebuildable cache (realistically ~2–3 GB once every cover is fetched) sits in the instance shared with `apps/web` user data, so whole-instance dumps carry it.
 
 ## Rate Limiting
 
