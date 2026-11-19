@@ -159,7 +159,7 @@ function SettingsLanding() {
 					<NavRow
 						icon={Download}
 						title="Backup & export"
-						subtitle="Full backup · Highlights as Markdown, CSV"
+						subtitle="Full backup · Restore · Highlights as Markdown, CSV"
 						to="/tabs/settings/export"
 					/>
 				</SettingsSection>

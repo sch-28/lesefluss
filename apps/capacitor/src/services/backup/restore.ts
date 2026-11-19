@@ -181,7 +181,7 @@ export async function runRestore(): Promise<void> {
 				onBook: (book, books) => setJob({ status: "running", preview, book, books }),
 			});
 			counts = { ...result.counts, deletedHere: result.counts.deletedHere + dropped };
-			if (counts.sessionsAdded > 0) {
+			if (counts.sessionsAdded + counts.sessionsUpdated > 0) {
 				// Sessions push from a watermark and restored ones are older than it;
 				// reset under the lock so a queued push cannot write the old one back.
 				await resetSessionPushWatermark();

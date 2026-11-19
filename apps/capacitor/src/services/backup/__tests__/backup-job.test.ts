@@ -88,15 +88,17 @@ describe("backup job", () => {
 	});
 
 	it("reports book progress while running", async () => {
+		let whileRunning: ReturnType<typeof getBackupJob> | undefined;
 		write.impl = async (_zip, options) => {
 			options.onProgress?.({ book: 3, books: 10, bytes: 99 });
-			expect(getBackupJob()).toEqual({
-				status: "running",
-				progress: { book: 3, books: 10, bytes: 99 },
-			});
+			whileRunning = getBackupJob();
 			return {};
 		};
 		await startBackup(deps());
+		expect(whileRunning).toEqual({
+			status: "running",
+			progress: { book: 3, books: 10, bytes: 99 },
+		});
 	});
 
 	it("goes back to idle and drops the partial file on cancel", async () => {

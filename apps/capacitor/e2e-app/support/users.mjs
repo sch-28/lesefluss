@@ -17,6 +17,9 @@ export const USERS = {
 	eve: { id: "e2e-eve", name: "Eve", email: "eve@e2e.lesefluss.test", handle: "eve_e2e" },
 	/** Signs in from onboarding and on the website's link-device page. */
 	fay: { id: "e2e-fay", name: "Fay", email: "fay@e2e.lesefluss.test", handle: null },
+	/** Exports a backup that hal, a fresh account, restores. */
+	gus: { id: "e2e-gus", name: "Gus", email: "gus@e2e.lesefluss.test", handle: null },
+	hal: { id: "e2e-hal", name: "Hal", email: "hal@e2e.lesefluss.test", handle: null },
 };
 
 export const DB_PREFIX = "lesefluss_e2e_app_";

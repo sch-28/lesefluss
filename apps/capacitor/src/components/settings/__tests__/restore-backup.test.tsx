@@ -38,6 +38,7 @@ const summary = (over: Partial<RestoreSummary> = {}): RestoreSummary => ({
 	glossaryAdded: 0,
 	glossaryUpdated: 0,
 	sessionsAdded: 0,
+	sessionsUpdated: 0,
 	otherRestored: 0,
 	settingsRestored: false,
 	keptNewer: 0,
@@ -53,7 +54,11 @@ const rows = (el: Element | null) =>
 describe("RestoreBackup", () => {
 	it("confirms with the backup's counts and says nothing is removed", async () => {
 		state.job = { status: "picked", preview };
+		const scrollIntoView = vi
+			.spyOn(Element.prototype, "scrollIntoView")
+			.mockImplementation(() => {});
 		const view = await render(<RestoreBackup />);
+		expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", behavior: "smooth" });
 		expect(rows(view.container.querySelector("[data-testid=restore-preview]"))).toEqual([
 			"Books in the backup: 3",
 			"New to this library: 2",
@@ -64,6 +69,7 @@ describe("RestoreBackup", () => {
 		await click(view.getButton("Restore"));
 		expect(runRestore).toHaveBeenCalledTimes(1);
 		view.unmount();
+		scrollIntoView.mockRestore();
 	});
 
 	it("sums up only what changed, books deleted here and settings included", async () => {

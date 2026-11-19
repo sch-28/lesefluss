@@ -29,6 +29,12 @@ export class BackupReadError extends Error {}
 
 class BackupDamagedError extends BackupReadError {}
 
+const ManifestSchema = z.looseObject({
+	format: z.literal(BACKUP_FORMAT),
+	version: z.number().int(),
+	exportedAt: z.number().int().nonnegative().max(8.64e15),
+});
+
 /** Per book, what the backup holds beyond its sync row. */
 export type BackupBookExtras = { lastRead: number | null; fileFormat: string };
 
@@ -140,10 +146,11 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		}
 	};
 
-	const manifest = (await readJson("manifest.json")) as Partial<BackupManifest> | undefined;
-	if (!manifest || manifest.format !== BACKUP_FORMAT || typeof manifest.version !== "number") {
+	const parsedManifest = ManifestSchema.safeParse(await readJson("manifest.json"));
+	if (!parsedManifest.success) {
 		throw new BackupReadError("This file is not a Lesefluss backup.");
 	}
+	const manifest = parsedManifest.data;
 	if (manifest.version > BACKUP_VERSION) {
 		throw new BackupReadError(
 			"This backup was made by a newer version of Lesefluss. Update the app to restore it.",

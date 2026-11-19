@@ -647,7 +647,7 @@ export function pushableGoals(goals: ReadingGoal[], pushedBookIds: ReadonlySet<s
 
 let _syncQueue: Promise<void> = Promise.resolve();
 
-/** Also held by the backup export, so a pull cannot land between the rows it reads. */
+/** One holder at a time: anything that reads or writes the library as one snapshot takes it. */
 export async function withSyncLock<T>(fn: () => Promise<T>): Promise<T> {
 	const prev = _syncQueue;
 	let resolve: (() => void) | undefined;

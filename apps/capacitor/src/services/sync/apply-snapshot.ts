@@ -201,6 +201,7 @@ export type SnapshotCounts = {
 	glossaryAdded: number;
 	glossaryUpdated: number;
 	sessionsAdded: number;
+	sessionsUpdated: number;
 	/** Bookmarks, goals, collections, shelves, wishlist items and speed tests added or updated. */
 	otherRestored: number;
 	settingsRestored: boolean;
@@ -243,6 +244,7 @@ export async function applySnapshot(
 		glossaryAdded: 0,
 		glossaryUpdated: 0,
 		sessionsAdded: 0,
+		sessionsUpdated: 0,
 		otherRestored: 0,
 		settingsRestored: false,
 		keptNewer: 0,
@@ -664,8 +666,14 @@ export async function applySnapshot(
 		if (rejected > 0) log("sync", `pull: skipped ${rejected} malformed session(s)`);
 		if (incoming.length > 0) {
 			if (backup) {
-				const known = new Set((await queries.getAllReadingSessions()).map((r) => r.id));
-				counts.sessionsAdded = incoming.filter((r) => !known.has(r.id)).length;
+				const known = new Map(
+					(await queries.getAllReadingSessions()).map((r) => [r.id, r.updatedAt]),
+				);
+				for (const row of incoming) {
+					const localUpdatedAt = known.get(row.id);
+					if (localUpdatedAt === undefined) counts.sessionsAdded++;
+					else if (localUpdatedAt < row.updatedAt) counts.sessionsUpdated++;
+				}
 			}
 			await queries.upsertReadingSessions(incoming);
 			changed = true;

@@ -3,6 +3,7 @@ import { Progress } from "@lesefluss/ui/progress";
 import { useNavigate } from "@tanstack/react-router";
 import { ArchiveRestore, Loader2 } from "lucide-react";
 import type React from "react";
+import { useEffect, useRef } from "react";
 import { CARD_TILE, Card } from "@/components/card";
 import { useToast } from "@/components/toast";
 import {
@@ -66,6 +67,7 @@ function summaryRows(summary: RestoreSummary): [string, number][] {
 		["Glossary entries added", summary.glossaryAdded],
 		["Glossary entries updated", summary.glossaryUpdated],
 		["Reading sessions added", summary.sessionsAdded],
+		["Reading sessions updated", summary.sessionsUpdated],
 		["Other items restored", summary.otherRestored],
 		["Kept because newer here", summary.keptNewer],
 		["Deleted here, not restored", summary.deletedHere],
@@ -79,6 +81,14 @@ export function RestoreBackup() {
 	const job = useRestoreJob();
 	const navigate = useNavigate();
 	const { showToast } = useToast();
+	const stepRef = useRef<HTMLDivElement>(null);
+
+	// The confirm and the summary grow the card below the fold, under the tab bar on a short screen.
+	useEffect(() => {
+		if (job.status === "picked" || job.status === "done") {
+			stepRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+		}
+	}, [job.status]);
 
 	const pick = () => {
 		pickBackupFile()
@@ -173,7 +183,9 @@ export function RestoreBackup() {
 			subtitle="Choose a Lesefluss backup zip. Restoring adds books and data from the backup and updates older entries. Nothing in your library is removed."
 			data-testid="restore-backup"
 		>
-			{body}
+			<div ref={stepRef} className="flex scroll-mb-24 flex-col gap-3">
+				{body}
+			</div>
 		</Card>
 	);
 }

@@ -108,7 +108,7 @@ async function seedSource() {
 	source.raw.exec("UPDATE settings SET wpm = 520, updated_at = 1000");
 }
 
-async function exportBackup(manifestVersion?: number): Promise<File> {
+async function exportBackup(manifest?: object): Promise<File> {
 	const out: { file?: Blob } = {};
 	const archive = new BackupArchive(inThreadChannel(), {
 		format: "file",
@@ -118,11 +118,8 @@ async function exportBackup(manifestVersion?: number): Promise<File> {
 		},
 	});
 	await archive.open("b.zip", new Date());
-	if (manifestVersion !== undefined) {
-		await archive.add("manifest.json", {
-			kind: "text",
-			value: JSON.stringify({ format: "lesefluss-backup", version: manifestVersion }),
-		});
+	if (manifest) {
+		await archive.add("manifest.json", { kind: "text", value: JSON.stringify(manifest) });
 	} else {
 		await writeBackup(archive, { appVersion: "9.9.9", now: new Date(Date.UTC(2026, 10, 19)) });
 	}
@@ -208,8 +205,8 @@ describe("restoring a backup", () => {
 		expect((await queries.getSettings()).updatedAt).toBeGreaterThanOrEqual(before);
 	});
 
-	it("resets both session watermarks when it adds sessions, and only then", async () => {
-		useLibrary();
+	it("resets both session watermarks when it adds or updates sessions, and only then", async () => {
+		const library = useLibrary();
 		const seed = async () => {
 			await Preferences.set({ key: "sync_sessions_pushed_at", value: "5000" });
 			await Preferences.set({ key: "sync_session_tombstones_at", value: "5000" });
@@ -222,9 +219,14 @@ describe("restoring a backup", () => {
 
 		await seed();
 		const { summary } = await restore(backup);
-		expect(summary.sessionsAdded).toBe(0);
+		expect(summary).toMatchObject({ sessionsAdded: 0, sessionsUpdated: 0 });
 		expect(await value("sync_sessions_pushed_at")).toBe("5000");
 		expect(await value("sync_session_tombstones_at")).toBe("5000");
+
+		library.raw.prepare("UPDATE reading_sessions SET updated_at = 1").run();
+		const updated = await restore(backup);
+		expect(updated.summary).toMatchObject({ sessionsAdded: 0, sessionsUpdated: 1 });
+		expect(await value("sync_sessions_pushed_at")).toBeNull();
 	});
 
 	it("leaves out what the account deleted since the backup was made", async () => {
@@ -351,16 +353,26 @@ describe("restoring a backup", () => {
 		expect((await queries.getAllReadingSessions()).map((s) => s.id)).toEqual(["r9"]);
 	});
 
-	it("refuses a backup from a newer app version and a file that is not a backup", async () => {
+	it("refuses a backup from a newer app version, a file that is not a backup and a broken manifest", async () => {
 		useLibrary();
 		resetRestore();
-		await openBackupFile(await exportBackup(2));
+		await openBackupFile(
+			await exportBackup({ format: "lesefluss-backup", version: 2, exportedAt: Date.now() }),
+		);
 		expect(getRestoreJob()).toMatchObject({
 			status: "failed",
 			message: expect.stringMatching(/newer version/),
 		});
 		resetRestore();
 		await openBackupFile(new File(["not a zip"], "notes.zip"));
+		expect(getRestoreJob()).toMatchObject({
+			status: "failed",
+			message: "This file is not a Lesefluss backup.",
+		});
+		resetRestore();
+		await openBackupFile(
+			await exportBackup({ format: "lesefluss-backup", version: 1, exportedAt: 1e20 }),
+		);
 		expect(getRestoreJob()).toMatchObject({
 			status: "failed",
 			message: "This file is not a Lesefluss backup.",
