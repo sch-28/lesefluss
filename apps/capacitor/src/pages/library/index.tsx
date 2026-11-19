@@ -179,9 +179,11 @@ const Library: React.FC = () => {
 		seriesLengths,
 		isLoading: isLibraryPending,
 	} = useLibraryItems();
+	const withheld = useWithheldNotice();
 	// The Collection facet and its pruning need both; mid-load every collection looks deleted.
 	const isPending =
 		isLibraryPending ||
+		withheld.isLoading ||
 		isFirstLoad(collectionsQuery) ||
 		isFirstLoad(membershipsQuery) ||
 		(!!shelfId && smart.isLoading);
@@ -194,7 +196,6 @@ const Library: React.FC = () => {
 	const [noticeDismissed, setNoticeDismissed] = useState(
 		() => localStorage.getItem(LOCAL_NOTICE_KEY) === "1",
 	);
-	const withheld = useWithheldNotice(isLoggedIn);
 	const setCollectionView = queryHooks.useSetCollectionView();
 	const shelfViewTarget: ShelfViewTarget | null =
 		activeCollection && !isOrderedView

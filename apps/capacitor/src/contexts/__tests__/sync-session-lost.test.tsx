@@ -48,6 +48,7 @@ vi.mock("../../services/sync", () => ({
 }));
 
 const { SyncProvider } = await import("../sync-context");
+const { adoptSyncIdentity } = await import("../../services/sync");
 
 function serveSession(user: { email: string } | null) {
 	vi.stubGlobal(
@@ -67,6 +68,7 @@ afterEach(() => {
 	view?.unmount();
 	view = null;
 	toastError.mockClear();
+	vi.mocked(adoptSyncIdentity).mockClear();
 	vi.unstubAllGlobals();
 });
 
@@ -87,5 +89,24 @@ describe("SyncProvider when a request answers 401", () => {
 		toastError.mockClear();
 		await loseSession();
 		expect(toastError).not.toHaveBeenCalled();
+	});
+});
+
+describe("SyncProvider restoring a web session", () => {
+	it("drops the previous account's state once the site says nobody is signed in", async () => {
+		serveSession(null);
+		view = await render(<SyncProvider>{null}</SyncProvider>);
+		await act(async () => {});
+		expect(adoptSyncIdentity).toHaveBeenCalledWith(null);
+	});
+
+	it("keeps it when the session check itself fails", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(() => Promise.resolve(new Response("", { status: 503 }))),
+		);
+		view = await render(<SyncProvider>{null}</SyncProvider>);
+		await act(async () => {});
+		expect(adoptSyncIdentity).not.toHaveBeenCalled();
 	});
 });

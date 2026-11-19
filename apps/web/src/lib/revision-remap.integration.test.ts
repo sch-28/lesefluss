@@ -516,8 +516,10 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 			REVS,
 		);
 		expect(await bookRow()).toMatchObject({ contentRev: 2, wordPosition: THREE.rev2 });
+		// What the client lacks of revision 2, like "h-four", is no deletion: it never pulled it.
 		expect(await highlightRows()).toEqual([
 			expect.objectContaining({ id: "h-cap", startWord: FIVE.rev2, anchorSnapped: true }),
+			expect.objectContaining({ id: "h-four", startWord: 5, anchorSnapped: false }),
 		]);
 	});
 

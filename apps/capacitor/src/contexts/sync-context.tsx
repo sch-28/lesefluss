@@ -184,7 +184,13 @@ function useRestoreSession(
 						typeof data === "object" && data !== null
 							? (data as { user?: unknown }).user
 							: undefined;
-					if (!hasEmail(user) || cancelled) return;
+					if (cancelled) return;
+					if (!hasEmail(user)) {
+						// A sign-out from the site header clears nothing in the app, so the
+						// previous account's state (its withheld-book hint) goes here.
+						await adoptSyncIdentity(null);
+						return;
+					}
 					// Before any sync runs: drops caches describing the previous
 					// account's server state if a different user signed in.
 					await adoptSyncIdentity(user.email);

@@ -376,12 +376,15 @@ export async function upsertSyncBooks(
 			const stamps = rows[i] && clampedStamps(book, rows[i]);
 			if (stamps) clamped.push(stamps);
 		});
-		const merged = await tx
-			.insert(syncBooks)
-			.values(rows)
-			.onConflictDoUpdate({ target: bookUpsertTarget, set: bookUpsertSetFor(first) })
-			.returning(feedBookColumns);
-		after.push(...merged);
+		// A push may carry more rows than fit Postgres' 65535 bound parameters.
+		for (let i = 0; i < rows.length; i += 1000) {
+			const merged = await tx
+				.insert(syncBooks)
+				.values(rows.slice(i, i + 1000))
+				.onConflictDoUpdate({ target: bookUpsertTarget, set: bookUpsertSetFor(first) })
+				.returning(feedBookColumns);
+			after.push(...merged);
+		}
 	}
 	await recordFeedEvents(tx, userId, before, after, now);
 	return clamped;

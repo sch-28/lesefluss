@@ -34,12 +34,15 @@ describe("libraryNotice", () => {
 			"app-update",
 		);
 		expect(libraryNotice({ ...app, withheldBookCount: 2, isSubPage: true })).toBeNull();
-		expect(libraryNotice({ ...app, withheldBookCount: 2, isLoggedIn: false })).toBeNull();
+	});
+
+	it("hints before the session is checked: sign-out clears the count, so a stored one is this account's", () => {
+		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: false };
+		expect(libraryNotice({ ...app, withheldBookCount: 2 })).toBe("app-update");
 	});
 
 	it("shows no update hint when nothing is withheld", () => {
 		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: true };
 		expect(libraryNotice(app)).toBeNull();
-		expect(libraryNotice({ ...web, isLoggedIn: true })).toBe("web-limits");
 	});
 });

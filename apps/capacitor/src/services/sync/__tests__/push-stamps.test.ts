@@ -1,4 +1,4 @@
-import type { SyncPushStamps } from "@lesefluss/core";
+import { SYNC_CAPABILITIES_HEADER, type SyncPushStamps } from "@lesefluss/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@capacitor/preferences", () => {
@@ -79,7 +79,7 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 }));
 
 import { decideExternalPosition } from "../../../pages/reader/external-position";
-import { AuthedFetchError } from "../../authed-fetch";
+import { AuthedFetchError, authedFetch } from "../../authed-fetch";
 import { bookKeys } from "../../db/hooks/query-keys";
 import type { Book } from "../../db/schema";
 import { isOwnRevision, onLoweredRevision } from "../../position-revisions";
@@ -189,6 +189,16 @@ describe("push from a clock running ahead", () => {
 });
 
 describe("push from a correct clock, or to an older server", () => {
+	it("lists what this build reads, so the server knows which revisions it may remap", async () => {
+		vi.mocked(authedFetch).mockClear();
+		answer.current = () => new Response(null, { status: 204 });
+		await pushSync(new Set(["b1"]));
+		const [, init] = vi.mocked(authedFetch).mock.calls[0];
+		expect(new Headers(init?.headers).get(SYNC_CAPABILITIES_HEADER)).toBe(
+			"tokenizer:v2,book-revisions",
+		);
+	});
+
 	it("changes no stamp on a 204", async () => {
 		answer.current = () => new Response(null, { status: 204 });
 		await pushSync(new Set(["b1"]));

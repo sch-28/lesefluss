@@ -46,6 +46,11 @@ export type AnchorsAtRowRevisions = {
 	bookmarks?: SnapFlagged<SyncBookmark>[];
 	/** Books whose anchors were left out: their revision could not be placed. */
 	unplaced: Set<string>;
+	/**
+	 * Books the client still holds at an older revision. It has not pulled what
+	 * other devices did on the newer one, so its anchors there are no full set.
+	 */
+	behind: Set<string>;
 };
 
 export type Shift = RevisionTranslator;
@@ -178,7 +183,7 @@ export async function anchorsAtRowRevisions(
 	const moving = [...placements.values()].filter(
 		(p) => p.fromRev !== p.toRev || (p.storedRev !== null && p.storedRev !== p.toRev),
 	);
-	if (moving.length === 0) return { ...unflagged(push), unplaced: new Set() };
+	if (moving.length === 0) return { ...unflagged(push), unplaced: new Set(), behind: new Set() };
 
 	const stored = await revisionMapsOf(
 		exec,
@@ -247,10 +252,11 @@ export async function anchorsAtRowRevisions(
 				return { ...b, word: moved.position, anchorSnapped: !moved.exact };
 			}),
 		unplaced,
+		behind: new Set(shifts.keys()),
 	};
 }
 
-function unflagged(push: PushedAnchors): Omit<AnchorsAtRowRevisions, "unplaced"> {
+function unflagged(push: PushedAnchors): Omit<AnchorsAtRowRevisions, "unplaced" | "behind"> {
 	return {
 		...push,
 		highlights: push.highlights.map((h) => ({ ...h, anchorSnapped: false })),

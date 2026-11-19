@@ -15,7 +15,6 @@ export function libraryNotice(state: {
 	if (state.isSubPage) return null;
 	if (state.isWebBuild && !state.isLoggedIn && !state.isLocalNoticeDismissed)
 		return "local-storage";
-	if (state.isLoggedIn && state.withheldBookCount > state.dismissedWithheldCount)
-		return "app-update";
+	if (state.withheldBookCount > state.dismissedWithheldCount) return "app-update";
 	return state.isWeb ? "web-limits" : null;
 }

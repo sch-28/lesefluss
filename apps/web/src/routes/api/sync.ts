@@ -146,6 +146,9 @@ async function withoutDuplicateOrigins(
 	});
 }
 
+// Rows per statement: a push may carry more rows than fit Postgres' 65535 bound parameters.
+const SYNC_CHUNK_SIZE = 1000;
+
 /** Rows not tied to any of `bookIds`; book-less rows (global glossary entries) included. */
 function outsideBooks(column: AnyPgColumn, bookIds: string[]): SQL | undefined {
 	if (bookIds.length === 0) return undefined;
@@ -733,10 +736,15 @@ export const Route = createFileRoute("/api/sync")({
 						(e) => e.bookId === null || e.bookId === undefined || !takenDown.has(e.bookId),
 					);
 					// A book whose anchors were left out is as unknown to this push as a
-					// withheld one: what it lacks of them is no deletion.
+					// withheld one: what it lacks of them is no deletion, and it may not
+					// revert newer rows.
 					const withheld = [
 						...new Set([...(await withheldBookIds(tx, userId, capabilities)), ...anchors.unplaced]),
 					];
+					// So is a book the client holds at an older revision, for its highlights:
+					// the client's intake keeps the newer ones from it until it catches up.
+					// Its glossary is not held back, so that stays a full set.
+					const highlightsUnknownFor = [...new Set([...withheld, ...anchors.behind])];
 
 					// --- Books: batched upsert ---
 					// Grouped by what the payload claims (reader-editable columns, the
@@ -809,44 +817,46 @@ export const Route = createFileRoute("/api/sync")({
 
 					// --- Highlights: batched upsert + tombstone missing ---
 					if (highlights.length > 0) {
-						await tx
-							.insert(syncHighlights)
-							.values(
-								highlights.map((h) => ({
-									userId,
-									highlightId: h.highlightId,
-									bookId: h.bookId,
-									startWord: h.startWord,
-									startCharInWord: h.startCharInWord,
-									endWord: h.endWord,
-									endCharInWord: h.endCharInWord,
-									color: h.color,
-									note: h.note,
-									text: h.text ?? null,
-									anchorSnapped: h.anchorSnapped,
-									deleted: h.deleted,
-									createdAt: toDate(h.createdAt),
-									updatedAt: toDate(h.updatedAt),
-								})),
-							)
-							.onConflictDoUpdate({
-								target: [syncHighlights.userId, syncHighlights.highlightId],
-								set: {
-									bookId: sql`excluded.book_id`,
-									startWord: sql`excluded.start_word`,
-									startCharInWord: sql`excluded.start_char_in_word`,
-									endWord: sql`excluded.end_word`,
-									endCharInWord: sql`excluded.end_char_in_word`,
-									color: sql`excluded.color`,
-									note: sql`excluded.note`,
-									text: sql`COALESCE(excluded.text, sync_highlights.text)`,
-									// The flag is server-only, so a push that leaves the anchor where the remap put it keeps it.
-									anchorSnapped: sql`CASE WHEN (sync_highlights.start_word, sync_highlights.start_char_in_word, sync_highlights.end_word, sync_highlights.end_char_in_word) = (excluded.start_word, excluded.start_char_in_word, excluded.end_word, excluded.end_char_in_word) THEN sync_highlights.anchor_snapped OR excluded.anchor_snapped ELSE excluded.anchor_snapped END`,
-									deleted: sql`excluded.deleted`,
-									updatedAt: sql`excluded.updated_at`,
-								},
-								...notOlderForBooks("sync_highlights", withheld),
-							});
+						for (let i = 0; i < highlights.length; i += SYNC_CHUNK_SIZE) {
+							await tx
+								.insert(syncHighlights)
+								.values(
+									highlights.slice(i, i + SYNC_CHUNK_SIZE).map((h) => ({
+										userId,
+										highlightId: h.highlightId,
+										bookId: h.bookId,
+										startWord: h.startWord,
+										startCharInWord: h.startCharInWord,
+										endWord: h.endWord,
+										endCharInWord: h.endCharInWord,
+										color: h.color,
+										note: h.note,
+										text: h.text ?? null,
+										anchorSnapped: h.anchorSnapped,
+										deleted: h.deleted,
+										createdAt: toDate(h.createdAt),
+										updatedAt: toDate(h.updatedAt),
+									})),
+								)
+								.onConflictDoUpdate({
+									target: [syncHighlights.userId, syncHighlights.highlightId],
+									set: {
+										bookId: sql`excluded.book_id`,
+										startWord: sql`excluded.start_word`,
+										startCharInWord: sql`excluded.start_char_in_word`,
+										endWord: sql`excluded.end_word`,
+										endCharInWord: sql`excluded.end_char_in_word`,
+										color: sql`excluded.color`,
+										note: sql`excluded.note`,
+										text: sql`COALESCE(excluded.text, sync_highlights.text)`,
+										// The flag is server-only, so a push that leaves the anchor where the remap put it keeps it.
+										anchorSnapped: sql`CASE WHEN (sync_highlights.start_word, sync_highlights.start_char_in_word, sync_highlights.end_word, sync_highlights.end_char_in_word) = (excluded.start_word, excluded.start_char_in_word, excluded.end_word, excluded.end_char_in_word) THEN sync_highlights.anchor_snapped OR excluded.anchor_snapped ELSE excluded.anchor_snapped END`,
+										deleted: sql`excluded.deleted`,
+										updatedAt: sql`excluded.updated_at`,
+									},
+									...notOlderForBooks("sync_highlights", highlightsUnknownFor),
+								});
+						}
 
 						// Mark server-only highlights as deleted
 						const pushIds = highlights.map((h) => h.highlightId);
@@ -858,7 +868,7 @@ export const Route = createFileRoute("/api/sync")({
 									eq(syncHighlights.userId, userId),
 									eq(syncHighlights.deleted, false),
 									notInArray(syncHighlights.highlightId, pushIds),
-									outsideBooks(syncHighlights.bookId, withheld),
+									outsideBooks(syncHighlights.bookId, highlightsUnknownFor),
 								),
 							);
 					} else {
@@ -870,7 +880,7 @@ export const Route = createFileRoute("/api/sync")({
 								and(
 									eq(syncHighlights.userId, userId),
 									eq(syncHighlights.deleted, false),
-									outsideBooks(syncHighlights.bookId, withheld),
+									outsideBooks(syncHighlights.bookId, highlightsUnknownFor),
 								),
 							);
 					}
@@ -939,11 +949,11 @@ export const Route = createFileRoute("/api/sync")({
 					// delete-session and wipe-sessions endpoints instead, and a tombstoned
 					// row is left untouched here, so a device still holding a copy (any
 					// client version) cannot bring it back.
-					if (anchors.readingSessions.length > 0) {
+					for (let i = 0; i < anchors.readingSessions.length; i += SYNC_CHUNK_SIZE) {
 						await tx
 							.insert(syncReadingSessions)
 							.values(
-								anchors.readingSessions.map((r) => ({
+								anchors.readingSessions.slice(i, i + SYNC_CHUNK_SIZE).map((r) => ({
 									userId,
 									sessionId: r.sessionId,
 									bookId: r.bookId,
