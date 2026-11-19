@@ -1,7 +1,8 @@
 /**
  * OPFS layout of the web build. The SQLite pool owns `/lesefluss/sahpool`
  * (every file in it is managed by the VFS); other stores (original EPUBs,
- * image blobs) go next to it under `/lesefluss`, never inside it.
+ * image blobs, the backup export's temp file) go next to it under `/lesefluss`,
+ * never inside it, so a data reset removes them too.
  */
 const OPFS_ROOT_DIR = "lesefluss";
 export const SAHPOOL_DIRECTORY = `/${OPFS_ROOT_DIR}/sahpool`;
@@ -14,6 +15,7 @@ export const OPFS_DB_FILE = "/leseflussSQLite.db";
  * it is missing, the legacy IndexedDB store is the source of truth.
  */
 const ACTIVE_MARKER = "opfs-active";
+const BACKUP_DIR = "backups";
 
 export function hasOpfsApi(): boolean {
 	return typeof navigator !== "undefined" && typeof navigator.storage?.getDirectory === "function";
@@ -23,6 +25,18 @@ async function rootDir(create: boolean): Promise<FileSystemDirectoryHandle | nul
 	const opfs = await navigator.storage.getDirectory();
 	try {
 		return await opfs.getDirectoryHandle(OPFS_ROOT_DIR, { create });
+	} catch (err) {
+		if ((err as DOMException).name === "NotFoundError") return null;
+		throw err;
+	}
+}
+
+/** `/lesefluss/backups`; null when it does not exist and `create` is false. */
+export async function backupDirectory(create: boolean): Promise<FileSystemDirectoryHandle | null> {
+	const dir = await rootDir(create);
+	if (!dir) return null;
+	try {
+		return await dir.getDirectoryHandle(BACKUP_DIR, { create });
 	} catch (err) {
 		if ((err as DOMException).name === "NotFoundError") return null;
 		throw err;

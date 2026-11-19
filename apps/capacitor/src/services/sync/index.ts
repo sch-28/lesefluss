@@ -575,7 +575,7 @@ if (import.meta.env.DEV) {
 	});
 }
 
-function settingsToSync(s: Settings): SyncSettings {
+export function settingsToSync(s: Settings): SyncSettings {
 	// Cast: SQLite columns widen enum fields to `string`; SyncSettings narrows
 	// them to literal unions. Values originate from validated UI/Zod input.
 	return { ...pick(s, SYNCED_SETTING_KEYS), updatedAt: s.updatedAt } as SyncSettings;
@@ -723,7 +723,8 @@ export function pushableGoals(goals: ReadingGoal[], pushedBookIds: ReadonlySet<s
 
 let _syncQueue: Promise<void> = Promise.resolve();
 
-async function withSyncLock(fn: () => Promise<void>): Promise<void> {
+/** Also held by the backup export, so a pull cannot land between the rows it reads. */
+export async function withSyncLock<T>(fn: () => Promise<T>): Promise<T> {
 	const prev = _syncQueue;
 	let resolve: (() => void) | undefined;
 	_syncQueue = new Promise((r) => {
@@ -731,7 +732,7 @@ async function withSyncLock(fn: () => Promise<void>): Promise<void> {
 	});
 	try {
 		await prev;
-		await fn();
+		return await fn();
 	} finally {
 		resolve?.();
 	}

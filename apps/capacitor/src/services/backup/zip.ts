@@ -7,7 +7,7 @@
 
 export type ZipChunkWriter = (chunk: Uint8Array) => Promise<void>;
 
-type CentralEntry = {
+export type CentralEntry = {
 	name: Uint8Array;
 	crc: number;
 	method: number;
@@ -117,40 +117,7 @@ export class ZipWriter {
 	async finish(): Promise<number> {
 		const centralStart = this.offset;
 		for (const entry of this.entries) await this.emit(centralRecord(entry, this.stamp));
-		const centralSize = this.offset - centralStart;
-		const count = this.entries.length;
-
-		const needsZip64 = count >= MAX_16 || centralStart >= MAX_32 || centralSize >= MAX_32;
-		if (needsZip64) {
-			const zip64End = this.offset;
-			const end64 = new Uint8Array(56);
-			const v = new DataView(end64.buffer);
-			v.setUint32(0, 0x06064b50, true);
-			v.setBigUint64(4, 44n, true);
-			v.setUint16(12, 45, true);
-			v.setUint16(14, 45, true);
-			v.setBigUint64(24, BigInt(count), true);
-			v.setBigUint64(32, BigInt(count), true);
-			v.setBigUint64(40, BigInt(centralSize), true);
-			v.setBigUint64(48, BigInt(centralStart), true);
-			await this.emit(end64);
-
-			const locator = new Uint8Array(20);
-			const l = new DataView(locator.buffer);
-			l.setUint32(0, 0x07064b50, true);
-			l.setBigUint64(8, BigInt(zip64End), true);
-			l.setUint32(16, 1, true);
-			await this.emit(locator);
-		}
-
-		const end = new Uint8Array(22);
-		const e = new DataView(end.buffer);
-		e.setUint32(0, 0x06054b50, true);
-		e.setUint16(8, Math.min(count, MAX_16), true);
-		e.setUint16(10, Math.min(count, MAX_16), true);
-		e.setUint32(12, Math.min(centralSize, MAX_32), true);
-		e.setUint32(16, Math.min(centralStart, MAX_32), true);
-		await this.emit(end);
+		await this.emit(endRecords(this.entries.length, centralStart, this.offset - centralStart));
 		return this.offset;
 	}
 
@@ -160,7 +127,10 @@ export class ZipWriter {
 	}
 }
 
-function centralRecord(entry: CentralEntry, stamp: { time: number; date: number }): Uint8Array {
+export function centralRecord(
+	entry: CentralEntry,
+	stamp: { time: number; date: number },
+): Uint8Array {
 	const zip64Offset = entry.offset >= MAX_32;
 	const extra = zip64Offset ? 12 : 0;
 	const record = new Uint8Array(46 + entry.name.length + extra);
@@ -186,4 +156,36 @@ function centralRecord(entry: CentralEntry, stamp: { time: number; date: number 
 		v.setBigUint64(at + 4, BigInt(entry.offset), true);
 	}
 	return record;
+}
+
+/**
+ * The end of central directory, preceded by the ZIP64 end record and its
+ * locator when the entry count or a central directory offset outgrows 16/32 bits.
+ */
+export function endRecords(count: number, centralStart: number, centralSize: number): Uint8Array {
+	const needsZip64 = count >= MAX_16 || centralStart >= MAX_32 || centralSize >= MAX_32;
+	const zip64Bytes = needsZip64 ? 56 + 20 : 0;
+	const out = new Uint8Array(zip64Bytes + 22);
+	const v = new DataView(out.buffer);
+	if (needsZip64) {
+		const zip64End = centralStart + centralSize;
+		v.setUint32(0, 0x06064b50, true);
+		v.setBigUint64(4, 44n, true);
+		v.setUint16(12, 45, true);
+		v.setUint16(14, 45, true);
+		v.setBigUint64(24, BigInt(count), true);
+		v.setBigUint64(32, BigInt(count), true);
+		v.setBigUint64(40, BigInt(centralSize), true);
+		v.setBigUint64(48, BigInt(centralStart), true);
+		v.setUint32(56, 0x07064b50, true);
+		v.setBigUint64(64, BigInt(zip64End), true);
+		v.setUint32(72, 1, true);
+	}
+	const e = zip64Bytes;
+	v.setUint32(e, 0x06054b50, true);
+	v.setUint16(e + 8, Math.min(count, MAX_16), true);
+	v.setUint16(e + 10, Math.min(count, MAX_16), true);
+	v.setUint32(e + 12, Math.min(centralSize, MAX_32), true);
+	v.setUint32(e + 16, Math.min(centralStart, MAX_32), true);
+	return out;
 }

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { crc32, ZipWriter } from "../zip";
+import { centralRecord, crc32, endRecords, ZipWriter } from "../zip";
 
 async function build(add: (zip: ZipWriter) => Promise<void>): Promise<Uint8Array> {
 	const chunks: Uint8Array[] = [];
@@ -75,5 +75,48 @@ describe("ZipWriter", () => {
 		expect(Number(view.getBigUint64(zip64End + 32, true))).toBe(count);
 		const read = await JSZip.loadAsync(bytes);
 		expect(Object.keys(read.files)).toHaveLength(count);
+	});
+
+	it("points at an entry past 4 GB through a ZIP64 extra field", () => {
+		const offset = 5 * 2 ** 30 + 7;
+		const name = new TextEncoder().encode("books/b1/original.epub");
+		const record = centralRecord(
+			{ name, crc: 1, method: 0, compressedSize: 10, size: 10, offset },
+			{ time: 0, date: 0 },
+		);
+		const view = new DataView(record.buffer);
+		expect(view.getUint16(6, true)).toBe(45);
+		expect(view.getUint32(42, true)).toBe(0xffffffff);
+		expect(view.getUint16(30, true)).toBe(12);
+		const extra = 46 + name.length;
+		expect(view.getUint16(extra, true)).toBe(0x0001);
+		expect(view.getUint16(extra + 2, true)).toBe(8);
+		expect(Number(view.getBigUint64(extra + 4, true))).toBe(offset);
+	});
+
+	it("keeps an entry below 4 GB without the extra field", () => {
+		const name = new TextEncoder().encode("a");
+		const record = centralRecord(
+			{ name, crc: 1, method: 0, compressedSize: 1, size: 1, offset: 2 ** 32 - 2 },
+			{ time: 0, date: 0 },
+		);
+		expect(record.length).toBe(46 + 1);
+		expect(new DataView(record.buffer).getUint32(42, true)).toBe(2 ** 32 - 2);
+	});
+
+	it("writes ZIP64 end records when the central directory starts past 4 GB", () => {
+		const centralStart = 4 * 2 ** 30 + 100;
+		const records = endRecords(3, centralStart, 200);
+		const view = new DataView(records.buffer);
+		expect(view.getUint32(0, true)).toBe(0x06064b50);
+		expect(Number(view.getBigUint64(32, true))).toBe(3);
+		expect(Number(view.getBigUint64(48, true))).toBe(centralStart);
+		expect(view.getUint32(56, true)).toBe(0x07064b50);
+		expect(Number(view.getBigUint64(64, true))).toBe(centralStart + 200);
+		const end = records.length - 22;
+		expect(view.getUint32(end, true)).toBe(0x06054b50);
+		expect(view.getUint16(end + 10, true)).toBe(3);
+		expect(view.getUint32(end + 16, true)).toBe(0xffffffff);
+		expect(endRecords(3, 100, 200)).toHaveLength(22);
 	});
 });

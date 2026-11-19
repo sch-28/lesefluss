@@ -3,7 +3,7 @@
  * The full backup against a real SQLite library holding a row in every table,
  * read back with an independent zip reader.
  */
-import { SyncBookSchema } from "@lesefluss/core";
+import { SYNCED_SETTING_KEYS, SyncBookSchema } from "@lesefluss/core";
 import JSZip from "jszip";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../../db/__tests__/test-db";
@@ -20,7 +20,24 @@ afterAll(close);
 
 const { addBookImages, addBookWithContent } = await import("../../db/queries/books");
 const { writeBackup } = await import("../write-backup");
-const { ZipWriter } = await import("../zip");
+const { BackupArchive, inThreadChannel } = await import("../archive-client");
+
+/** The same archive path the job takes, held in memory: node has no OPFS. */
+function memoryArchive(signal?: AbortSignal) {
+	const out: { file?: Blob } = {};
+	const archive = new BackupArchive(
+		inThreadChannel(),
+		{
+			format: "file",
+			append: async () => {},
+			close: async (file) => {
+				out.file = file;
+			},
+		},
+		signal,
+	);
+	return { archive, out };
+}
 
 const CONTENT = "# One\n\nFirst paragraph here.\n\nSecond paragraph here.";
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
@@ -42,7 +59,12 @@ function book(id: string, over: Record<string, unknown> = {}) {
 
 async function seed() {
 	await addBookWithContent(
-		book("b1b1b1b1", { filePath: "books/b1b1b1b1.epub", wordPosition: 4 }),
+		book("b1b1b1b1", {
+			filePath: "books/b1b1b1b1.epub",
+			wordPosition: 4,
+			originKey: "gutenberg:84",
+			chapterError: "toc unreadable",
+		}),
 		CONTENT,
 		null,
 		[{ title: "One", startByte: 0 }],
@@ -98,11 +120,9 @@ const originalsRead: string[] = [];
 
 beforeAll(async () => {
 	await seed();
-	const chunks: Uint8Array[] = [];
-	const zip = new ZipWriter(async (chunk) => {
-		chunks.push(chunk);
-	});
-	manifest = await writeBackup(zip, {
+	const { archive, out } = memoryArchive();
+	await archive.open("b.zip", new Date());
+	manifest = await writeBackup(archive, {
 		appVersion: "9.9.9",
 		now: new Date(Date.UTC(2026, 10, 19)),
 		onProgress: ({ book, books }) => progress.push({ book, books }),
@@ -111,8 +131,8 @@ beforeAll(async () => {
 			return ORIGINAL.buffer.slice(ORIGINAL.byteOffset, ORIGINAL.byteOffset + ORIGINAL.length);
 		},
 	});
-	await zip.finish();
-	read = await JSZip.loadAsync(Buffer.concat(chunks), { checkCRC32: true });
+	await archive.finish();
+	read = await JSZip.loadAsync(await (out.file as Blob).arrayBuffer(), { checkCRC32: true });
 });
 
 const data = async <T = Record<string, unknown>[]>(name: string): Promise<T> =>
@@ -128,6 +148,8 @@ describe("writeBackup", () => {
 			wordPosition: 4,
 			tokenizerVersion: expect.any(Number),
 			fileFormat: "epub",
+			originKey: "gutenberg:84",
+			chapterError: "toc unreadable",
 		});
 		expect(b1b1b1b1).not.toHaveProperty("content");
 	});
@@ -144,9 +166,14 @@ describe("writeBackup", () => {
 		expect(await data("collections")).toHaveLength(1);
 		expect(await data("collectionBooks")).toHaveLength(1);
 		expect(await data("smartShelves")).toHaveLength(1);
-		const settings = await data<Record<string, unknown>>("settings");
-		expect(settings).toHaveProperty("wpm");
-		expect(settings).not.toHaveProperty("id");
+		const settings = await data<Record<string, Record<string, unknown>>>("settings");
+		expect(Object.keys(settings.synced).sort()).toEqual(
+			[...SYNCED_SETTING_KEYS, "updatedAt"].sort(),
+		);
+		expect(settings.localOnly).toHaveProperty("onboardingCompleted");
+		expect(settings.localOnly).toHaveProperty("devMode");
+		expect(settings.localOnly).not.toHaveProperty("wpm");
+		expect(settings.localOnly).not.toHaveProperty("id");
 		expect(read.file("data/devices.json")).toBeNull();
 	});
 
@@ -198,18 +225,24 @@ describe("writeBackup", () => {
 		expect(manifest.schemaTag).toMatch(/^\d{4}_/);
 	});
 
-	it("stops at the next book once cancelled", async () => {
+	it("stops at the next file once cancelled, inside a book too", async () => {
 		const controller = new AbortController();
-		const zip = new ZipWriter(async () => {});
-		const run = writeBackup(zip, {
+		const { archive } = memoryArchive(controller.signal);
+		await archive.open("b.zip", new Date());
+		const seen: number[] = [];
+		const run = writeBackup(archive, {
 			appVersion: "x",
 			now: new Date(),
 			signal: controller.signal,
-			onProgress: ({ book }) => {
-				if (book === 1) controller.abort();
+			onProgress: ({ book }) => seen.push(book),
+			readOriginal: async () => {
+				controller.abort();
+				return new ArrayBuffer(4);
 			},
 		});
 		await expect(run).rejects.toThrow();
-		expect(zip.bytesWritten).toBeGreaterThan(0);
+		expect(archive.bytesWritten).toBeGreaterThan(0);
+		// Aborted while reading the first book's original: that book never completes.
+		expect(seen).toEqual([0]);
 	});
 });

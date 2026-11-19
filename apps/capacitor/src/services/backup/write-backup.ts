@@ -6,7 +6,7 @@ import {
 	getBookImages,
 	getBookWordIndexJson,
 } from "../db/queries/books";
-import type { Book } from "../db/schema";
+import type { Book, Settings } from "../db/schema";
 import { bookmarkToSync } from "../sync/bookmark-sync";
 import { collectionBookToSync, collectionToSync } from "../sync/collection-sync";
 import {
@@ -16,11 +16,12 @@ import {
 	highlightToSync,
 	seriesToSync,
 	sessionToSync,
+	settingsToSync,
 } from "../sync/index";
 import { smartShelfToSync } from "../sync/smart-shelf-sync";
 import { speedTestToSync } from "../sync/speed-test-sync";
 import { wishlistItemToSync } from "../sync/wishlist-sync";
-import type { ZipWriter } from "./zip";
+import type { BackupArchive } from "./archive-client";
 
 export const BACKUP_FORMAT = "lesefluss-backup";
 export const BACKUP_VERSION = 1;
@@ -60,24 +61,31 @@ const TEXT_FORMATS = new Set(["txt", "html", "md"]);
 
 const isLive = (row: { deleted?: boolean }) => !row.deleted;
 
-const json = (value: unknown) => JSON.stringify(value);
-
-function base64ToBytes(base64: string): Uint8Array {
-	const binary = atob(base64);
-	const bytes = new Uint8Array(binary.length);
-	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-	return bytes;
-}
+const json = (value: unknown) => ({ kind: "json", value }) as const;
 
 const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 /**
- * The account's whole library into `zip`: every live row in its sync shape under
+ * `synced` is what sync carries between devices, and all a restore applies;
+ * `localOnly` (onboarding, dev mode, BLE, the per-device sync opt-outs) is kept
+ * for reference only.
+ */
+export function settingsForBackup(settings: Settings) {
+	const synced = settingsToSync(settings);
+	const syncedKeys = new Set<string>(Object.keys(synced));
+	const localOnly = Object.fromEntries(
+		Object.entries(settings).filter(([key]) => key !== "id" && !syncedKeys.has(key)),
+	);
+	return { synced, localOnly };
+}
+
+/**
+ * The account's whole library into `archive`: every live row in its sync shape under
  * `data/`, and per book its content columns verbatim, its body images and its
  * original file under `books/<id>/`. Tombstones and paired devices stay out.
  */
 export async function writeBackup(
-	zip: ZipWriter,
+	archive: BackupArchive,
 	options: WriteBackupOptions,
 ): Promise<BackupManifest> {
 	const { signal, onProgress, readOriginal } = options;
@@ -112,9 +120,14 @@ export async function writeBackup(
 	]);
 	signal?.throwIfAborted();
 
-	const { id: _settingsId, ...settingsRow } = settings;
 	const data: Record<string, unknown[] | object> = {
-		books: books.map((b) => ({ ...bookToSync(b), lastRead: b.lastRead, fileFormat: b.fileFormat })),
+		books: books.map((b) => ({
+			...bookToSync(b),
+			lastRead: b.lastRead,
+			fileFormat: b.fileFormat,
+			originKey: b.originKey,
+			chapterError: b.chapterError,
+		})),
 		series: series.map(seriesToSync).filter(isLive),
 		highlights: highlights.map(highlightToSync),
 		glossary: glossary.map(entryToSync),
@@ -126,11 +139,11 @@ export async function writeBackup(
 		smartShelves: smartShelves.map(smartShelfToSync).filter(isLive),
 		wishlist: wishlist.map(wishlistItemToSync).filter(isLive),
 		speedTests: speedTests.map(speedTestToSync),
-		settings: settingsRow,
+		settings: settingsForBackup(settings),
 	};
 	const counts: Record<string, number> = {};
 	for (const [name, rows] of Object.entries(data)) {
-		await zip.add(`data/${name}.json`, json(rows), true);
+		await archive.add(`data/${name}.json`, json(rows), true);
 		if (Array.isArray(rows)) counts[name] = rows.length;
 	}
 
@@ -138,12 +151,12 @@ export async function writeBackup(
 	counts.images = 0;
 	counts.originals = 0;
 	const report = (book: number) =>
-		onProgress?.({ book, books: books.length, bytes: zip.bytesWritten });
+		onProgress?.({ book, books: books.length, bytes: archive.bytesWritten });
 	report(0);
 	for (const [i, book] of books.entries()) {
 		await yieldToUi();
 		signal?.throwIfAborted();
-		const written = await writeBook(zip, book, readOriginal);
+		const written = await writeBook(archive, book, readOriginal);
 		counts.bookContents += written.content ? 1 : 0;
 		counts.images += written.images;
 		counts.originals += written.original ? 1 : 0;
@@ -158,12 +171,16 @@ export async function writeBackup(
 		exportedAt: options.now.getTime(),
 		counts,
 	};
-	await zip.add("manifest.json", JSON.stringify(manifest, null, 2), true);
+	await archive.add(
+		"manifest.json",
+		{ kind: "text", value: JSON.stringify(manifest, null, 2) },
+		true,
+	);
 	return manifest;
 }
 
 async function writeBook(
-	zip: ZipWriter,
+	archive: BackupArchive,
 	book: Book,
 	readOriginal: WriteBackupOptions["readOriginal"],
 ): Promise<{ content: boolean; images: number; original: boolean }> {
@@ -182,7 +199,7 @@ async function writeBook(
 		const dataUrl = await getBookImageData(book.id, image.key);
 		if (!dataUrl) continue;
 		const file = `images/${n}.${IMAGE_EXT[image.mime] ?? "bin"}`;
-		await zip.add(`${dir}/${file}`, base64ToBytes(dataUrl.slice(dataUrl.indexOf(",") + 1)));
+		await archive.add(`${dir}/${file}`, { kind: "dataUrl", value: dataUrl });
 		imageFiles.push({ ...image, file });
 	}
 	if (content) {
@@ -196,7 +213,7 @@ async function writeBook(
 			imageAnchors: content.imageAnchors,
 			images: imageFiles,
 		};
-		await zip.add(`${dir}/content.json`, json(record), true);
+		await archive.add(`${dir}/content.json`, json(record), true);
 	}
 
 	let original = false;
@@ -205,7 +222,11 @@ async function writeBook(
 		const bytes = await readOriginal(book.filePath).catch(() => null);
 		if (bytes) {
 			const path = `${dir}/original.${book.fileFormat}`;
-			await zip.add(path, new Uint8Array(bytes), TEXT_FORMATS.has(book.fileFormat));
+			await archive.add(
+				path,
+				{ kind: "bytes", value: new Uint8Array(bytes) },
+				TEXT_FORMATS.has(book.fileFormat),
+			);
 			original = true;
 		}
 	}

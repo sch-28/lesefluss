@@ -1,13 +1,11 @@
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
-import { arrayBufferToBase64 } from "@lesefluss/book-import";
+import { backupDirectory, hasOpfsApi } from "../db/driver/web/opfs-layout";
 import { downloadBlob } from "../export";
+import type { ArchiveSink } from "./archive-client";
 
-/** Where the zip's bytes go while it is written, and how the finished file reaches the user. */
-export interface BackupSink {
-	write(chunk: Uint8Array): Promise<void>;
-	close(): Promise<void>;
-	/** Drops a half-written file after a cancel or a failure. */
+export interface BackupSink extends ArchiveSink {
+	/** Drops a half-written or no longer wanted file. */
 	discard(): Promise<void>;
 	/** Resolves false when the user dismissed the share sheet. */
 	deliver(): Promise<boolean>;
@@ -15,49 +13,37 @@ export interface BackupSink {
 
 const ZIP_MIME = "application/zip";
 
-/** Folding parts into a Blob every few MB lets the browser page a large archive out to disk. */
-const WEB_FOLD_BYTES = 8 * 1024 * 1024;
+async function removeOpfsBackup(fileName: string): Promise<void> {
+	if (!hasOpfsApi()) return;
+	try {
+		await (await backupDirectory(false))?.removeEntry(fileName);
+	} catch {
+		// Nothing there: the archive was held in memory, or never written.
+	}
+}
 
+/** The archive arrives as one file, on disk in OPFS where the worker could write it there. */
 export function createWebSink(fileName: string): BackupSink {
-	const blobs: Blob[] = [];
-	let parts: Uint8Array[] = [];
-	let partBytes = 0;
 	let file: Blob | null = null;
-	const fold = () => {
-		if (parts.length === 0) return;
-		blobs.push(new Blob(parts as BlobPart[]));
-		parts = [];
-		partBytes = 0;
-	};
 	return {
-		async write(chunk) {
-			parts.push(chunk);
-			partBytes += chunk.length;
-			if (partBytes >= WEB_FOLD_BYTES) fold();
-		},
-		async close() {
-			fold();
-			file = new Blob(blobs, { type: ZIP_MIME });
-			blobs.length = 0;
+		format: "file",
+		async append() {},
+		async close(finished) {
+			if (!finished) throw new Error("Backup archive came back empty");
+			file = finished;
 		},
 		async discard() {
-			parts = [];
-			blobs.length = 0;
 			file = null;
+			await removeOpfsBackup(fileName);
 		},
 		async deliver() {
 			if (!file) throw new Error("Backup is not finished");
-			downloadBlob(file, fileName, ZIP_MIME);
+			// Wrapping keeps an OPFS file on disk: the Blob only references it.
+			downloadBlob(new Blob([file], { type: ZIP_MIME }), fileName, ZIP_MIME);
 			return true;
 		},
 	};
 }
-
-/**
- * A multiple of 3, so every flush base64-encodes without interior padding and the
- * appended pieces decode back into one valid file (see writeFileInChunks).
- */
-const NATIVE_FLUSH_BYTES = 3 * 1024 * 1024;
 
 const BACKUP_FILE = /^lesefluss-backup-.*\.zip$/;
 
@@ -74,55 +60,25 @@ async function clearOldBackups(): Promise<void> {
 	}
 }
 
+/** The archive arrives in base64 pieces (encoded off the main thread) and is appended to a cache file. */
 export function createNativeSink(fileName: string): BackupSink {
 	const target = { path: fileName, directory: Directory.Cache };
-	let pending: Uint8Array[] = [];
-	let pendingBytes = 0;
 	let started = false;
-
-	const take = (count: number): Uint8Array => {
-		const out = new Uint8Array(count);
-		let filled = 0;
-		while (filled < count) {
-			const head = pending[0];
-			const need = count - filled;
-			if (head.length <= need) {
-				out.set(head, filled);
-				filled += head.length;
-				pending.shift();
-			} else {
-				out.set(head.subarray(0, need), filled);
-				pending[0] = head.subarray(need);
-				filled += need;
-			}
-		}
-		pendingBytes -= count;
-		return out;
-	};
-	const flush = async (count: number) => {
-		if (count === 0 && started) return;
-		const data = arrayBufferToBase64(take(count).buffer as ArrayBuffer);
-		if (started) {
-			await Filesystem.appendFile({ ...target, data });
-		} else {
-			await clearOldBackups();
-			await Filesystem.writeFile({ ...target, data });
-		}
-		started = true;
-	};
-
 	return {
-		async write(chunk) {
-			pending.push(chunk);
-			pendingBytes += chunk.length;
-			while (pendingBytes >= NATIVE_FLUSH_BYTES) await flush(NATIVE_FLUSH_BYTES);
+		format: "base64",
+		async append(pieces) {
+			for (const data of pieces) {
+				if (started) {
+					await Filesystem.appendFile({ ...target, data });
+				} else {
+					await clearOldBackups();
+					await Filesystem.writeFile({ ...target, data });
+					started = true;
+				}
+			}
 		},
-		async close() {
-			await flush(pendingBytes);
-		},
+		async close() {},
 		async discard() {
-			pending = [];
-			pendingBytes = 0;
 			await Filesystem.deleteFile(target).catch(() => undefined);
 		},
 		async deliver() {

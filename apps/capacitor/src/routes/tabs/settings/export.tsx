@@ -193,7 +193,7 @@ function BackupState({
 	);
 }
 
-/** Cancel takes effect between books, which can be seconds away on a large original. */
+/** Cancel takes effect between files of the archive, which can be a moment away on a large original. */
 function CancelButton() {
 	const [cancelling, setCancelling] = useState(false);
 	return (

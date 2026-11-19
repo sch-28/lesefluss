@@ -2,9 +2,10 @@ import { App } from "@capacitor/app";
 import { useSyncExternalStore } from "react";
 import { IS_WEB } from "../../utils/platform";
 import { readOriginalFile } from "../book-import/sources/read-file";
+import { withSyncLock } from "../sync/index";
+import { type ArchiveChannel, BackupArchive, openArchiveChannel } from "./archive-client";
 import { type BackupSink, createNativeSink, createWebSink } from "./sinks";
 import { type BackupProgress, writeBackup } from "./write-backup";
-import { ZipWriter } from "./zip";
 
 export type BackupJob =
 	| { status: "idle" }
@@ -14,6 +15,9 @@ export type BackupJob =
 
 export type BackupDeps = {
 	createSink: (fileName: string) => BackupSink;
+	openChannel: () => Promise<ArchiveChannel>;
+	/** Holds sync off for the whole read, so the archive is one snapshot. */
+	exclusive: <T>(fn: () => Promise<T>) => Promise<T>;
 	appVersion: () => Promise<string>;
 	readOriginal?: (filePath: string) => Promise<ArrayBuffer>;
 	now: () => Date;
@@ -21,6 +25,8 @@ export type BackupDeps = {
 
 const defaultDeps = (): BackupDeps => ({
 	createSink: IS_WEB ? createWebSink : createNativeSink,
+	openChannel: openArchiveChannel,
+	exclusive: withSyncLock,
 	appVersion: () =>
 		App.getInfo()
 			.then((info) => info.version)
@@ -73,25 +79,32 @@ export async function startBackup(deps: BackupDeps = defaultDeps()): Promise<voi
 	controller = ownController;
 	sink = ownSink;
 	setJob({ status: "running", progress: { book: 0, books: 0, bytes: 0 } });
+	let channel: ArchiveChannel | null = null;
+	let archive: BackupArchive | null = null;
 	try {
 		// Same file name on the same day: the old file must go before the new one is written.
 		await previous?.discard();
-		const zip = new ZipWriter((chunk) => ownSink.write(chunk), now);
-		await writeBackup(zip, {
-			appVersion: await deps.appVersion(),
-			now,
-			signal: ownController.signal,
-			readOriginal: deps.readOriginal,
-			onProgress: (progress) => {
-				if (!ownController.signal.aborted) setJob({ status: "running", progress });
-			},
-		});
-		ownController.signal.throwIfAborted();
-		const bytes = await zip.finish();
-		await ownSink.close();
+		channel = await deps.openChannel();
+		const ownArchive = new BackupArchive(channel, ownSink, ownController.signal);
+		archive = ownArchive;
+		await ownArchive.open(fileName, now);
+		const appVersion = await deps.appVersion();
+		await deps.exclusive(() =>
+			writeBackup(ownArchive, {
+				appVersion,
+				now,
+				signal: ownController.signal,
+				readOriginal: deps.readOriginal,
+				onProgress: (progress) => {
+					if (!ownController.signal.aborted) setJob({ status: "running", progress });
+				},
+			}),
+		);
+		const bytes = await ownArchive.finish();
 		ownController.signal.throwIfAborted();
 		setJob({ status: "done", fileName, bytes });
 	} catch (err) {
+		await archive?.abort();
 		await ownSink.discard();
 		if (sink === ownSink) sink = null;
 		if (ownController.signal.aborted) {
@@ -101,6 +114,7 @@ export async function startBackup(deps: BackupDeps = defaultDeps()): Promise<voi
 		setJob({ status: "failed", message: err instanceof Error ? err.message : String(err) });
 		return;
 	} finally {
+		channel?.close();
 		if (controller === ownController) controller = null;
 	}
 	await deliverBackup();
