@@ -46,8 +46,8 @@ const ShelfFrame: React.FC<Props> = ({
 	return (
 		<section className="mb-6" data-testid={testId}>
 			{/* Wraps: at a large font scale the title takes its own line rather than truncate.
-			    min-h-7 is See all's height, so the header keeps one height with or without it. */}
-			<header className="mb-2 flex min-h-7 flex-wrap items-center justify-between gap-2">
+			    min-h-8 is See all's height, so the header keeps one height with or without it. */}
+			<header className="mb-2 flex min-h-8 flex-wrap items-center justify-between gap-2">
 				<h2 id={titleId} className={cn(SECTION_TITLE, "min-w-0 flex-[1_1_8rem] break-words")}>
 					{title}
 				</h2>
