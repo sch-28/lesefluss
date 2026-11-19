@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as SpeedTestRouteImport } from './routes/speed-test'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as InstallRouteImport } from './routes/install'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as TabsStatsRouteImport } from './routes/tabs/stats'
 import { Route as TabsSocialIndexRouteImport } from './routes/tabs/social/index'
@@ -64,6 +65,11 @@ const SpeedTestRoute = SpeedTestRouteImport.update({
 const OnboardingRoute = OnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InstallRoute = InstallRouteImport.update({
+  id: '/install',
+  path: '/install',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -296,6 +302,7 @@ const TabsLibraryBookIdEditRoute = TabsLibraryBookIdEditRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/install': typeof InstallRoute
   '/onboarding': typeof OnboardingRoute
   '/speed-test': typeof SpeedTestRoute
   '/tabs/stats': typeof TabsStatsRoute
@@ -344,6 +351,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/install': typeof InstallRoute
   '/onboarding': typeof OnboardingRoute
   '/speed-test': typeof SpeedTestRoute
   '/tabs/stats': typeof TabsStatsRoute
@@ -393,6 +401,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/install': typeof InstallRoute
   '/onboarding': typeof OnboardingRoute
   '/speed-test': typeof SpeedTestRoute
   '/tabs/stats': typeof TabsStatsRoute
@@ -443,6 +452,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/install'
     | '/onboarding'
     | '/speed-test'
     | '/tabs/stats'
@@ -491,6 +501,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/install'
     | '/onboarding'
     | '/speed-test'
     | '/tabs/stats'
@@ -539,6 +550,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/install'
     | '/onboarding'
     | '/speed-test'
     | '/tabs/stats'
@@ -588,6 +600,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  InstallRoute: typeof InstallRoute
   OnboardingRoute: typeof OnboardingRoute
   SpeedTestRoute: typeof SpeedTestRoute
   TabsStatsRoute: typeof TabsStatsRoute
@@ -649,6 +662,13 @@ declare module '@tanstack/react-router' {
       path: '/onboarding'
       fullPath: '/onboarding'
       preLoaderRoute: typeof OnboardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/install': {
+      id: '/install'
+      path: '/install'
+      fullPath: '/install'
+      preLoaderRoute: typeof InstallRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -964,6 +984,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  InstallRoute: InstallRoute,
   OnboardingRoute: OnboardingRoute,
   SpeedTestRoute: SpeedTestRoute,
   TabsStatsRoute: TabsStatsRoute,

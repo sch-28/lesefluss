@@ -1,5 +1,6 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { resetInstallGuide, shouldOfferInstallGuide } from "@/components/install-guide/dismissal";
 import { queryHooks } from "@/services/db/hooks";
 import { queries } from "@/services/db/queries";
 import { launchHasIntent } from "@/services/launch-intent";
@@ -19,10 +20,13 @@ function RootRedirect() {
 	useEffect(() => {
 		if (isPending || !settings) return;
 		let cancelled = false;
+		// The website's iPhone button asks for the guide again, even after a dismissal.
+		if (new URLSearchParams(window.location.search).get("install") === "ios") resetInstallGuide();
 		const launchSettings = hasAutoOpened ? { ...settings, autoOpenLastBook: false } : settings;
 		void resolveLaunchRoute(launchSettings, {
 			getLastReadBookId: queries.getLastReadBookId,
 			launchHasIntent,
+			offerInstallGuide: shouldOfferInstallGuide,
 		}).then(async (route) => {
 			// A deep link or share intent that navigated away during the lookup wins.
 			if (cancelled || router.latestLocation.pathname !== "/") return;

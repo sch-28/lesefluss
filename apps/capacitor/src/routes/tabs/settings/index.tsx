@@ -19,6 +19,7 @@ import {
 	ShieldCheck,
 	SlidersHorizontal,
 	Sparkles,
+	SquarePlus,
 	Target,
 	Users,
 	Zap,
@@ -48,7 +49,7 @@ import {
 } from "@/services/telemetry";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
 import { openLink } from "@/utils/open-link";
-import { IS_WEB } from "@/utils/platform";
+import { IS_WEB, installGuideKind } from "@/utils/platform";
 
 export const Route = createFileRoute("/tabs/settings/")({
 	component: SettingsLanding,
@@ -171,6 +172,14 @@ function SettingsLanding() {
 						subtitle={`${themeLabel} theme · Startup · Reading mode`}
 						to="/tabs/settings/general"
 					/>
+					{installGuideKind() && (
+						<NavRow
+							icon={SquarePlus}
+							title="Add to Home Screen"
+							subtitle="Full screen, offline, your library kept safe"
+							to="/install"
+						/>
+					)}
 				</SettingsSection>
 
 				{showDevicesAndSync && (

@@ -35,6 +35,19 @@ const SINCE = {
 	speedAndDiagnostics: "3b775e98",
 };
 
+const IPHONE_SAFARI_UA =
+	"Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
+
+// Init scripts outlive the screen in the shared context, so the override only fires on a URL that asks for it.
+async function emulateIphoneSafari(page: Page): Promise<void> {
+	await page.addInitScript((ua) => {
+		if (!new URLSearchParams(location.search).has("shot-iphone")) return;
+		Object.defineProperty(navigator, "userAgent", { get: () => ua });
+		Object.defineProperty(navigator, "platform", { get: () => "iPhone" });
+		Object.defineProperty(navigator, "maxTouchPoints", { get: () => 5 });
+	}, IPHONE_SAFARI_UA);
+}
+
 const NEEDS_ACCOUNT = "needs a signed-in account; the capture has no sync server";
 
 // Tailwind variants like motion-safe:animate-spin keep the name only inside the class.
@@ -338,6 +351,15 @@ export default defineShots<Page>({
 			route: "/onboarding",
 			url: fixed("/onboarding"),
 			paths: [routeFile("onboarding.tsx"), ...pages("onboarding")],
+		}),
+		screen({
+			id: "install",
+			area: "onboarding",
+			route: "/install",
+			url: fixed("/install?shot-iphone"),
+			paths: [routeFile("install.tsx"), ...pages("install")],
+			before: emulateIphoneSafari,
+			wait: heading("Add Lesefluss to your Home Screen"),
 		}),
 		screen({
 			id: "speed-test",

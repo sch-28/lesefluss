@@ -90,11 +90,12 @@ vi.mock("@/pages/library/reading-goal/goal-sheet-for", () => ({
 	),
 	GoalEditSheet: () => null,
 }));
-const platform = vi.hoisted(() => ({ web: false }));
+const platform = vi.hoisted(() => ({ web: false, installGuide: null as "safari" | null }));
 vi.mock("@/utils/platform", () => ({
 	get IS_WEB() {
 		return platform.web;
 	},
+	installGuideKind: () => platform.installGuide,
 }));
 vi.mock("@/services/db/hooks", () => ({
 	queryHooks: {
@@ -166,6 +167,7 @@ beforeEach(() => {
 	state.plans = [];
 	state.highlightCounts = undefined;
 	platform.web = false;
+	platform.installGuide = null;
 });
 afterEach(() => {
 	view?.unmount();
@@ -209,6 +211,16 @@ describe("Settings root", () => {
 		const goals = link("/tabs/settings/goals");
 		expect(goals?.textContent).toContain("Daily goals");
 		expect(goals?.textContent).not.toContain("Reminders");
+	});
+
+	it("offers Add to Home Screen only where the guide applies, an iOS browser tab", async () => {
+		platform.web = true;
+		view = await renderPage(settingsRoot);
+		expect(link("/install")).toBeNull();
+		view.unmount();
+		platform.installGuide = "safari";
+		view = await renderPage(settingsRoot);
+		expect(link("/install")?.textContent).toContain("Add to Home Screen");
 	});
 });
 

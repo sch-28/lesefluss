@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Bluetooth, BookMarked, BookOpen, Globe, Highlighter, Library, Zap } from "lucide-react";
 import { FeatureCard } from "~/components/feature-card";
 import { GooglePlayBadge } from "~/components/google-play-badge";
+import { IphoneSection } from "~/components/iphone-section";
 import { StatCard } from "~/components/stat-card";
 import { seo } from "~/utils/seo";
 
@@ -104,6 +105,8 @@ function DownloadPage() {
 					</div>
 				</div>
 			</section>
+
+			<IphoneSection />
 
 			{/* ── Feature Grid ─────────────────────────────────────────── */}
 			<section className="bg-muted/30 py-20">

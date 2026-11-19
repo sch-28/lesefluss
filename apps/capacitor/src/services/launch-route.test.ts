@@ -7,6 +7,7 @@ function deps(overrides: Partial<LaunchRouteDeps> = {}): LaunchRouteDeps {
 	return {
 		getLastReadBookId: vi.fn(async () => "b1"),
 		launchHasIntent: vi.fn(async () => false),
+		offerInstallGuide: vi.fn(() => false),
 		...overrides,
 	};
 }
@@ -50,6 +51,15 @@ describe("resolveLaunchRoute", () => {
 		expect(await resolveLaunchRoute(AUTO_OPEN, deps({ launchHasIntent: failing }))).toEqual({
 			to: "/tabs/reader/$id",
 			bookId: "b1",
+		});
+	});
+
+	it("shows the Add to Home Screen guide after onboarding, before the library or the last book", async () => {
+		const d = deps({ offerInstallGuide: () => true });
+		expect(await resolveLaunchRoute(AUTO_OPEN, d)).toEqual({ to: "/install" });
+		expect(d.getLastReadBookId).not.toHaveBeenCalled();
+		expect(await resolveLaunchRoute({ ...AUTO_OPEN, onboardingCompleted: false }, d)).toEqual({
+			to: "/onboarding",
 		});
 	});
 });
