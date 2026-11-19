@@ -43,7 +43,7 @@ import {
 	syncSpeedTests,
 	syncWishlist,
 } from "~/db/schema";
-import { admitContentRevisions, recordRevisions } from "~/lib/book-revisions";
+import { admitContentRevisions, recordRevisions, revisionMapBytes } from "~/lib/book-revisions";
 import {
 	contentQuotaBytes,
 	contentQuotaExceededResponse,
@@ -140,6 +140,26 @@ async function withoutDuplicateOrigins(
 function outsideBooks(column: AnyPgColumn, bookIds: string[]): SQL | undefined {
 	if (bookIds.length === 0) return undefined;
 	return or(isNull(column), notInArray(column, bookIds));
+}
+
+/**
+ * Upsert guard for rows of books withheld from this client: it never pulls
+ * their newer state, so a stale local copy may add a row or carry an edit at
+ * least as new, but never revert one.
+ */
+function notOlderForBooks(
+	table: "sync_highlights" | "sync_glossary_entries",
+	bookIds: string[],
+): { setWhere: SQL } | Record<string, never> {
+	if (bookIds.length === 0) return {};
+	const t = sql.raw(table);
+	const ids = sql.join(
+		bookIds.map((id) => sql`${id}`),
+		sql`, `,
+	);
+	return {
+		setWhere: sql`${t}.book_id IS NULL OR ${t}.book_id NOT IN (${ids}) OR excluded.updated_at >= ${t}.updated_at`,
+	};
 }
 
 /** Convert a Postgres Date to Unix ms */
@@ -606,7 +626,12 @@ export const Route = createFileRoute("/api/sync")({
 						origins,
 						capabilities,
 					);
-					const fitted = await fitPushToContentQuota(tx, userId, revisions.books);
+					const fitted = await fitPushToContentQuota(
+						tx,
+						userId,
+						revisions.books,
+						revisionMapBytes(revisions.introduced),
+					);
 					await recordRevisions(tx, revisions.introduced, fitted.books);
 					const anchors = await anchorsAtRowRevisions(
 						tx,
@@ -737,6 +762,7 @@ export const Route = createFileRoute("/api/sync")({
 									deleted: sql`excluded.deleted`,
 									updatedAt: sql`excluded.updated_at`,
 								},
+								...notOlderForBooks("sync_highlights", withheld),
 							});
 
 						// Mark server-only highlights as deleted
@@ -795,6 +821,7 @@ export const Route = createFileRoute("/api/sync")({
 									deleted: sql`excluded.deleted`,
 									updatedAt: sql`excluded.updated_at`,
 								},
+								...notOlderForBooks("sync_glossary_entries", withheld),
 							});
 
 						const pushIds = glossaryEntries.map((e) => e.entryId);

@@ -79,10 +79,10 @@ export async function admitContentRevisions(
 			continue;
 		}
 		const origin = originOf(book);
-		const contentHash = hashContent(book.content);
+		const contentHash = hashRevision(book.content, book.tokenizerVersion);
 		const knownHash = hashes.get(revisionKey(origin, rev));
 		if (knownHash !== undefined) {
-			// The stored row already holds this revision, chapters and tokenizer version included.
+			// A copy catches up to a recorded revision only with its exact text and tokenizer version.
 			const takes = knownHash === contentHash && rev > storedRev;
 			admitted.push(takes ? { ...book, revisionMap: undefined } : withoutContent(book));
 			continue;
@@ -133,6 +133,18 @@ function canIntroduce(
 	return row?.wordCount == null || last.from + last.length <= row.wordCount;
 }
 
+/**
+ * What each introduced map adds to its book's quota charge if its content lands,
+ * in the bytes `contentUsage` measures: Postgres prints jsonb with ": " and ", ".
+ */
+export function revisionMapBytes(introduced: NewRevision[]): Map<string, number> {
+	return new Map(introduced.map((r) => [r.bookId, jsonbTextBytes(r.runs)]));
+}
+
+function jsonbTextBytes(runs: EqualRun[]): number {
+	return JSON.stringify(runs).replaceAll(":", ": ").replaceAll(",", ", ").length;
+}
+
 /** Stores the maps of introduced revisions whose content the push actually writes. */
 export async function recordRevisions(
 	exec: DbExecutor,
@@ -164,8 +176,11 @@ function withoutContent(book: SyncBook): SyncBook {
 	};
 }
 
-function hashContent(content: string): string {
-	return createHash("sha256").update(content).digest("hex");
+// The tokenizer version is hashed with the text: both decide what a word position means.
+function hashRevision(content: string, tokenizerVersion: number | undefined): string {
+	return createHash("sha256")
+		.update(`${tokenizerVersion ?? 1}\0${content}`)
+		.digest("hex");
 }
 
 function revisionKey(origin: BookOrigin, rev: number): string {

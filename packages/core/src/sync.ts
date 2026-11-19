@@ -91,8 +91,8 @@ export const SyncBookSchema = z.object({
 		.int()
 		.refine((v) => (SUPPORTED_TOKENIZER_VERSIONS as readonly number[]).includes(v))
 		.optional(),
-	// Content revision (see book-revisions.ts): text, chapters and tokenizer
-	// version are immutable per (origin, contentRev). Optional: a client that
+	// Content revision (see book-revisions.ts): past the first, text and tokenizer
+	// version are fixed per (origin, contentRev). Optional: a client that
 	// pre-dates the field omits it, read as FIRST_CONTENT_REV.
 	contentRev: z.number().int().min(FIRST_CONTENT_REV).max(MAX_CONTENT_REV).optional(),
 	// Pushed with content of a new revision: how the previous revision's word

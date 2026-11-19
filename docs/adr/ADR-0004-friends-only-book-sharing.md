@@ -45,8 +45,9 @@ no shares to non-friends, no sharing of books that are not synced.
   recipient's existing sync pull materialises it like any server-side book (no new client path).
 - Every copy records its **content origin**: the `(userId, bookId)` of the row the content was first
   imported into. A copy of a copy inherits the original origin. Two books with the same origin and the same
-  content revision have byte-identical content and therefore comparable word positions. This is the book identity used by
-  buddy reading. No content hashing is introduced.
+  content revision past the first have identical content and therefore comparable word positions (revision 1 stays
+  replaceable for released clients). This is the book identity used by buddy reading. The origin is the identity; the
+  hash `sync_book_revisions` keeps per revision only guards that a push claiming it carries its text.
 - Catalog books (Gutenberg / Standard Ebooks) use the same mechanism. There is one sharing path, not
   two; the archived "share public-domain books from catalog" task is subsumed.
 - **Profiles are friends-only, and there is no user discovery.** A profile is private or visible to

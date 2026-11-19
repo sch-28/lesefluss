@@ -308,12 +308,13 @@ covers the tokenizer version.
 
 ### Content revision
 
-`content_rev` on a `sync_books` row, starting at 1. From revision 2 on, text, chapters and
-tokenizer version are fixed per (content origin, revision); revision 1 stays replaceable, as it
-always was for released clients. Only the origin's owner introduces the next revision, pushed with
+`content_rev` on a `sync_books` row, starting at 1. From revision 2 on, text and tokenizer
+version are fixed per (content origin, revision); revision 1 stays replaceable, as it always was
+for released clients. Only the origin's owner introduces the next revision, pushed with
 a revision map (equal runs of words from the previous revision) that the server keeps per origin in
-`sync_book_revisions` with a hash of the revision's text, so every copy translates old positions
-through the same map and a push claiming that revision must carry the same text.
+`sync_book_revisions` with a hash of the revision's text and tokenizer version, so every copy
+translates old positions through the same map and a push claiming that revision must carry the
+same text and version.
 A push never replaces content with a lower revision, and a book past revision 1 is withheld from
 clients that do not declare `book-revisions`.
 When a row moves to a higher revision, the server **remaps** its anchors in the same push:

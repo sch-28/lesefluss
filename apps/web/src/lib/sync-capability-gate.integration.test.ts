@@ -213,6 +213,45 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 		expect(await liveRows(syncGlossaryEntries)).toEqual([V1_BOOK, V2_BOOK, null].sort());
 	});
 
+	test("a stale copy on such a client never reverts a newer highlight or glossary edit", async () => {
+		await seedMixedLibrary();
+		const edited = { color: "pink", updatedAt: 5_000 } as const;
+		await push(
+			{
+				books: [],
+				highlights: [
+					{ ...highlight(V1_BOOK), ...edited },
+					{ ...highlight(V2_BOOK), ...edited },
+				],
+				glossaryEntries: [
+					{ ...glossary(V1_BOOK), ...edited },
+					{ ...glossary(V2_BOOK), ...edited },
+					glossary(null),
+				],
+			},
+			V2,
+		);
+		// The 2.1 device still holds its 1_000 copies; it only re-pulls the v1 book's rows.
+		await push({
+			highlights: [highlight(V1_BOOK), highlight(V2_BOOK)],
+			glossaryEntries: [glossary(V1_BOOK), glossary(V2_BOOK), glossary(null)],
+		});
+		const colors = async (table: typeof syncHighlights | typeof syncGlossaryEntries) =>
+			Object.fromEntries(
+				(
+					await db
+						.select({ bookId: table.bookId, color: table.color })
+						.from(table)
+						.where(eq(table.userId, userId))
+				).map((r) => [r.bookId ?? "global", r.color]),
+			);
+		expect(await colors(syncHighlights)).toEqual({ [V1_BOOK]: "yellow", [V2_BOOK]: "pink" });
+		expect(await colors(syncGlossaryEntries)).toMatchObject({
+			[V1_BOOK]: "blue",
+			[V2_BOOK]: "pink",
+		});
+	});
+
 	test("an empty push from such a client still tombstones only what it could see", async () => {
 		await seedMixedLibrary();
 		await push({ books: [], highlights: [], glossaryEntries: [] });

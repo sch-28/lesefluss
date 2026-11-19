@@ -426,7 +426,9 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 					endCharInWord: 2,
 					updatedAt: 3_000,
 				}),
+				// The re-import tombstoned "h-four"; this device's stale copy cannot bring it back.
 				highlight({ highlightId: "h-four", startWord: FOUR_REV1, endWord: FOUR_REV1 }),
+				highlight({ highlightId: "h-four-new", startWord: FOUR_REV1, endWord: FOUR_REV1 }),
 				highlight({ highlightId: "h-old", startWord: 0, endWord: 1, endCharInWord: 2 }),
 			],
 			readingSessions: [
@@ -436,7 +438,7 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 		});
 		expect(await bookRow()).toMatchObject({ contentRev: 2, wordPosition: THREE.rev2 });
 		expect(await highlightRows()).toEqual([
-			expect.objectContaining({ id: "h-four", startWord: FIVE.rev2, anchorSnapped: true }),
+			expect.objectContaining({ id: "h-four-new", startWord: FIVE.rev2, anchorSnapped: true }),
 			{
 				id: "h-old",
 				startWord: 0,

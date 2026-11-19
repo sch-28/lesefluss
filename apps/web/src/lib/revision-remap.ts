@@ -116,7 +116,10 @@ export async function anchorsAtRowRevisions(
 ): Promise<AnchorsAtRowRevisions> {
 	const raising = push.books.filter(
 		(b) =>
-			b.content != null && !b.deleted && !b.seriesId && (b.contentRev ?? FIRST_CONTENT_REV) > 1,
+			b.content != null &&
+			!b.deleted &&
+			!b.seriesId &&
+			(b.contentRev ?? FIRST_CONTENT_REV) > FIRST_CONTENT_REV,
 	);
 	const claimed = new Map<string, SyncBook>();
 	if (revisionsCapable) {

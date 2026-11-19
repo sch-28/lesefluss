@@ -11,12 +11,12 @@ import {
 	type SyncResponse,
 	translateThroughRevisions,
 } from "@lesefluss/core";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { db } from "~/db";
 import { user } from "~/db/auth-schema";
 import { syncBookCopy, syncBookRevisions, syncBooks, syncHighlights } from "~/db/schema";
-import { revisionMapsBetween } from "~/lib/book-revisions";
+import { revisionMapBytes, revisionMapsBetween } from "~/lib/book-revisions";
 import { copyBookForUser } from "~/lib/social/copy-book";
 import { upsertSyncBooks } from "~/lib/sync-book-upsert";
 import { Route as SyncRoute } from "~/routes/api/sync";
@@ -324,6 +324,79 @@ describe.skipIf(!hasDb)("book revisions (integration)", () => {
 		await push([rev2()], REVS);
 		await push([rev2({ bookId: copy.bookId, revisionMap: undefined })], REVS, friend);
 		expect(await stored(copy.bookId, friend)).toMatchObject({ content: REV2_TEXT, contentRev: 2 });
+	});
+
+	test("a copy still on the first revision takes the owner's next one only with its text and version", async () => {
+		await push([book()], REVS);
+		const copy = await db.transaction((tx) =>
+			copyBookForUser(tx, {
+				sourceUserId: userId,
+				sourceBookId: BOOK,
+				recipientId: friend,
+				via: "share",
+			}),
+		);
+		await push([rev2()], REVS);
+		const caughtUp = (overrides: Partial<SyncBook>) =>
+			rev2({ bookId: copy.bookId, revisionMap: undefined, ...overrides });
+
+		await push([caughtUp({ content: "one two forged three five six" })], REVS, friend);
+		expect(await stored(copy.bookId, friend)).toMatchObject({ content: REV1_TEXT, contentRev: 1 });
+		await push([caughtUp({ tokenizerVersion: 2 })], REVS, friend);
+		expect(await stored(copy.bookId, friend)).toMatchObject({
+			content: REV1_TEXT,
+			contentRev: 1,
+			tokenizerVersion: 1,
+		});
+		await push([caughtUp({})], REVS, friend);
+		expect(await stored(copy.bookId, friend)).toMatchObject({ content: REV2_TEXT, contentRev: 2 });
+	});
+
+	test("a map is charged the bytes its stored form counts against the quota", async () => {
+		await push([book()], REVS);
+		await push([rev2()], REVS);
+		const [row] = await db
+			.select({
+				revision: syncBookRevisions,
+				bytes: sql<number>`octet_length(${syncBookRevisions.runs}::text)`,
+			})
+			.from(syncBookRevisions)
+			.where(eq(syncBookRevisions.originUserId, userId));
+		expect(row).toBeDefined();
+		if (!row) return;
+		expect(revisionMapBytes([{ ...row.revision, bookId: BOOK }]).get(BOOK)).toBe(row.bytes);
+	});
+
+	test("a new revision whose map does not fit the quota is stored without it", async () => {
+		await push([book()], REVS);
+		// Room for the longer text, not for the map that comes with it.
+		vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", String(REV2_TEXT.length + 10));
+		try {
+			const res = await syncHandlers.POST({
+				request: new Request("https://lesefluss.test/api/sync", {
+					method: "POST",
+					headers: { "Content-Type": "application/json", ...REVS },
+					body: JSON.stringify({
+						books: [rev2()],
+						settings: null,
+						highlights: [],
+						glossaryEntries: [],
+						series: [],
+						readingSessions: [],
+					} satisfies SyncPayload),
+				}),
+				context: { user: { id: userId } },
+			});
+			expect(res.status).toBe(413);
+		} finally {
+			vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", "");
+		}
+		expect(await stored()).toMatchObject({ content: REV1_TEXT, contentRev: 1 });
+		const maps = await db
+			.select()
+			.from(syncBookRevisions)
+			.where(eq(syncBookRevisions.originUserId, userId));
+		expect(maps).toEqual([]);
 	});
 
 	test("a copy of a revised book carries its revision", async () => {

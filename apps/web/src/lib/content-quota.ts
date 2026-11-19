@@ -170,6 +170,7 @@ export function planContentQuota(
 	stored: ReadonlyMap<string, StoredBlobBytes>,
 	usedBytes: number,
 	quotaBytes: number,
+	addedBytes: ReadonlyMap<string, number> = new Map(),
 ): { rejected: Map<string, number>; usedBytes: number } {
 	const entriesById = Map.groupBy(books, (book) => book.bookId);
 	let projected = usedBytes;
@@ -177,7 +178,9 @@ export function planContentQuota(
 	for (const [bookId, entries] of entriesById) {
 		const before = stored.get(bookId);
 		const delta =
-			bytesAfterMerge(entries, before) - (before && !before.deleted ? storedTotal(before) : 0);
+			bytesAfterMerge(entries, before) -
+			(before && !before.deleted ? storedTotal(before) : 0) +
+			(addedBytes.get(bookId) ?? 0);
 		if (delta <= 0) projected += delta;
 		else growing.push({ bookId, delta });
 	}
@@ -193,6 +196,9 @@ export function planContentQuota(
  * Applies the quota to a sync push. The caller must hold `lockContentQuota`
  * for the whole push transaction, so the upsert writes under the same check.
  *
+ * `addedBytes` is what else a book's content brings along when it lands (the
+ * map of a revision it introduces), charged to that book.
+ *
  * A rejected book is still upserted, minus its content, so its position,
  * metadata and highlights keep syncing. A server row without content is skipped
  * by other devices' pull, so it never shows up there as an empty book.
@@ -201,6 +207,7 @@ export async function fitPushToContentQuota(
 	tx: Tx,
 	userId: string,
 	books: SyncBook[],
+	addedBytes: ReadonlyMap<string, number> = new Map(),
 	quotaBytes = contentQuotaBytes(),
 ): Promise<{ books: SyncBook[]; rejected: Map<string, number>; quota: ContentQuota }> {
 	const usedBytes = await contentUsage(tx, userId);
@@ -238,6 +245,7 @@ export async function fitPushToContentQuota(
 		stored,
 		usedBytes,
 		quotaBytes,
+		addedBytes,
 	);
 	return {
 		books: books.map((book) =>

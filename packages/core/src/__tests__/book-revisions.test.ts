@@ -98,6 +98,15 @@ describe("BookRevisionMapSchema", () => {
 		).toBe(false);
 	});
 
+	it("rejects a run whose positions could overflow a database integer", () => {
+		const parse = (run: { from: number; to: number; length: number }) =>
+			BookRevisionMapSchema.safeParse({ fromRev: 1, runs: [run] }).success;
+		expect(parse({ from: 2 ** 30, to: 2 ** 30, length: 2 ** 30 })).toBe(true);
+		expect(parse({ from: 2 ** 31, to: 0, length: 1 })).toBe(false);
+		expect(parse({ from: 0, to: 2 ** 31, length: 1 })).toBe(false);
+		expect(parse({ from: 0, to: 0, length: 2 ** 31 })).toBe(false);
+	});
+
 	it("rides on a pushed book, whose revision starts at 1", () => {
 		const book = {
 			bookId: "abcd1234",

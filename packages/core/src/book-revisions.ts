@@ -4,11 +4,14 @@ import { z } from "zod";
 export const FIRST_CONTENT_REV = 1;
 export const MAX_CONTENT_REV = 10_000;
 
+// Each field at most 2^30, so every translated position (at most `to + length - 1`) fits a Postgres integer.
+const MAX_RUN_FIELD = 2 ** 30;
+
 /** Old words `[from, from + length)` are new words `[to, to + length)`. */
 export const EqualRunSchema = z.object({
-	from: z.number().int().nonnegative(),
-	to: z.number().int().nonnegative(),
-	length: z.number().int().positive(),
+	from: z.number().int().nonnegative().max(MAX_RUN_FIELD),
+	to: z.number().int().nonnegative().max(MAX_RUN_FIELD),
+	length: z.number().int().positive().max(MAX_RUN_FIELD),
 });
 export type EqualRun = z.infer<typeof EqualRunSchema>;
 
