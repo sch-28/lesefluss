@@ -1,5 +1,6 @@
 import { Button } from "@lesefluss/ui/button";
 import { Label } from "@lesefluss/ui/label";
+import { Progress } from "@lesefluss/ui/progress";
 import { RadioGroup, RadioGroupItem } from "@lesefluss/ui/radio-group";
 import {
 	Select,
@@ -10,16 +11,30 @@ import {
 } from "@lesefluss/ui/select";
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Download, Highlighter, Loader2 } from "lucide-react";
+import { Archive, Download, Highlighter, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
+import { Card } from "@/components/card";
 import { EmptyState } from "@/components/empty-state";
 import { PageBody } from "@/components/page-body";
+import { Section } from "@/components/section-header";
 import { SettingsRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { useToast } from "@/components/toast";
+import {
+	type BackupJob,
+	cancelBackup,
+	deliverBackup,
+	getBackupJob,
+	resetBackup,
+	startBackup,
+	useBackupJob,
+} from "@/services/backup";
 import { queryHooks } from "@/services/db/hooks";
 import { type ExportFormat, type ExportScope, exportHighlights } from "@/services/export";
+import { formatBytes } from "@/utils/format-bytes";
+import { formatCount } from "@/utils/format-number";
+import { IS_WEB } from "@/utils/platform";
 
 export const Route = createFileRoute("/tabs/settings/export")({
 	component: ExportSettings,
@@ -52,25 +67,147 @@ function ExportSettings() {
 
 	return (
 		<div className="bg-background">
-			<PageHeader width="text" title="Export highlights" icon={Download} />
+			<PageHeader width="text" title="Backup & export" icon={Download} />
 			<PageBody width="text">
-				{hasNoHighlights ? (
-					<NoHighlights />
-				) : (
-					<ExportForm
-						books={books}
-						seriesList={seriesList}
-						selectValue={selectValue}
-						onSelectValue={setSelectValue}
-						format={format}
-						onFormat={setFormat}
-						isExporting={exportMutation.isPending}
-						canExport={!!counts.data}
-						onExport={() => exportMutation.mutate()}
-					/>
-				)}
+				<FullBackup bookCount={books?.length} />
+				<Section
+					title="Highlights only"
+					subtitle="Markdown or CSV, for notes apps and spreadsheets."
+					headerClassName="px-4"
+				>
+					{hasNoHighlights ? (
+						<NoHighlights />
+					) : (
+						<ExportForm
+							books={books}
+							seriesList={seriesList}
+							selectValue={selectValue}
+							onSelectValue={setSelectValue}
+							format={format}
+							onFormat={setFormat}
+							isExporting={exportMutation.isPending}
+							canExport={!!counts.data}
+							onExport={() => exportMutation.mutate()}
+						/>
+					)}
+				</Section>
 			</PageBody>
 		</div>
+	);
+}
+
+function FullBackup({ bookCount }: { bookCount: number | undefined }) {
+	const job = useBackupJob();
+	const { showToast } = useToast();
+	const fail = (err: unknown) =>
+		showToast(err instanceof Error && err.message ? err.message : "Backup failed", "danger");
+	const start = () => {
+		startBackup()
+			.then(() => {
+				const ended = getBackupJob();
+				if (ended.status === "failed") showToast(ended.message || "Backup failed", "danger");
+			})
+			.catch(fail);
+	};
+	const deliver = () => {
+		deliverBackup().catch(fail);
+	};
+
+	return (
+		<Card
+			title="Full backup"
+			subtitle="Every book, highlight, note, bookmark, reading position, stat and setting in one zip file. Keep it in your own cloud."
+			data-testid="full-backup"
+		>
+			<BackupState job={job} bookCount={bookCount} onStart={start} onDeliver={deliver} />
+		</Card>
+	);
+}
+const BACKUP_LINE = "m-0 text-sm";
+const BACKUP_MUTED = `${BACKUP_LINE} text-muted-foreground`;
+const BACKUP_ACTIONS = "flex flex-wrap gap-2";
+
+function BackupState({
+	job,
+	bookCount,
+	onStart,
+	onDeliver,
+}: {
+	job: BackupJob;
+	bookCount: number | undefined;
+	onStart: () => void;
+	onDeliver: () => void;
+}) {
+	if (job.status === "running") {
+		const { book, books, bytes } = job.progress;
+		return (
+			<div className="flex flex-col gap-2" role="status" data-testid="backup-running">
+				<p className={BACKUP_LINE}>
+					{books > 0
+						? `Exporting… Book ${formatCount(Math.min(book + 1, books))} of ${formatCount(books)}`
+						: "Exporting…"}
+				</p>
+				<Progress value={books > 0 ? (book / books) * 100 : 0} aria-label="Backup progress" />
+				<div className="flex items-center justify-between gap-3">
+					<p className={BACKUP_MUTED}>You can keep using the app.</p>
+					<span className="text-muted-foreground text-sm tabular-nums">{formatBytes(bytes)}</span>
+				</div>
+				<div className={BACKUP_ACTIONS}>
+					<CancelButton />
+				</div>
+			</div>
+		);
+	}
+	if (job.status === "done") {
+		return (
+			<div className="flex flex-col gap-2" data-testid="backup-done">
+				<p className={BACKUP_LINE}>Backup ready · {formatBytes(job.bytes)}</p>
+				<p className={`${BACKUP_MUTED} break-all`}>{job.fileName}</p>
+				<div className={BACKUP_ACTIONS}>
+					<Button onClick={onDeliver}>{IS_WEB ? "Download again" : "Save or share"}</Button>
+					<Button variant="ghost" onClick={() => void resetBackup()}>
+						New backup
+					</Button>
+				</div>
+			</div>
+		);
+	}
+	return (
+		<div className="flex flex-col gap-2">
+			{job.status === "failed" ? (
+				<p className={`${BACKUP_LINE} text-destructive`}>Backup failed: {job.message}</p>
+			) : (
+				<p className={BACKUP_MUTED}>
+					{bookCount === undefined
+						? "\u00a0"
+						: `${formatCount(bookCount)} ${bookCount === 1 ? "book" : "books"}`}
+				</p>
+			)}
+			<div className={BACKUP_ACTIONS}>
+				<Button onClick={onStart} disabled={bookCount === undefined}>
+					<Archive />
+					{job.status === "failed" ? "Try again" : "Export full backup"}
+				</Button>
+			</div>
+		</div>
+	);
+}
+
+/** Cancel takes effect between books, which can be seconds away on a large original. */
+function CancelButton() {
+	const [cancelling, setCancelling] = useState(false);
+	return (
+		<Button
+			variant="outline"
+			disabled={cancelling}
+			onClick={() => {
+				setCancelling(true);
+				cancelBackup();
+			}}
+		>
+			{cancelling ? <Loader2 className="animate-spin" /> : null}
+			{cancelling ? "Cancelling…" : "Cancel"}
+		</Button>
 	);
 }
 
@@ -80,7 +217,6 @@ function NoHighlights() {
 		<EmptyState
 			icon={Highlighter}
 			title="No highlights yet"
-			page
 			data-testid="export-empty"
 			action={
 				<Button variant="outline" onClick={() => void navigate({ to: "/tabs/library" })}>
@@ -164,7 +300,7 @@ function ExportForm({
 				className="mt-6 w-full md:w-fit"
 			>
 				{isExporting ? <Loader2 className="animate-spin" /> : null}
-				{isExporting ? "Exporting..." : "Export"}
+				{isExporting ? "Exporting..." : "Export highlights"}
 			</Button>
 		</>
 	);

@@ -225,6 +225,11 @@ export async function loadBookWordIndex(id: string): Promise<WordIndex | null> {
 	return WordIndex.build(content, tokenizerVersionOf(row?.tokenizerVersion));
 }
 
+/** The stored WordIndex JSON as written, without parsing or rebuilding it. */
+export function getBookWordIndexJson(id: string): Promise<string | null> {
+	return readLongText(longText, bookContent, bookContent.wordIndex, bookContent.bookId, id);
+}
+
 /** A JSON-array column, or an empty array when null or unparseable. */
 function parseJsonColumn<T>(raw: string | null): T[] {
 	if (!raw) return [];

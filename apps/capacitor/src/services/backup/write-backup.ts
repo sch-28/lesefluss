@@ -1,0 +1,213 @@
+import journal from "../../../drizzle/meta/_journal.json";
+import { queries } from "../db/queries";
+import {
+	getBookContent,
+	getBookImageData,
+	getBookImages,
+	getBookWordIndexJson,
+} from "../db/queries/books";
+import type { Book } from "../db/schema";
+import { bookmarkToSync } from "../sync/bookmark-sync";
+import { collectionBookToSync, collectionToSync } from "../sync/collection-sync";
+import {
+	bookToSync,
+	entryToSync,
+	goalToSync,
+	highlightToSync,
+	seriesToSync,
+	sessionToSync,
+} from "../sync/index";
+import { smartShelfToSync } from "../sync/smart-shelf-sync";
+import { speedTestToSync } from "../sync/speed-test-sync";
+import { wishlistItemToSync } from "../sync/wishlist-sync";
+import type { ZipWriter } from "./zip";
+
+export const BACKUP_FORMAT = "lesefluss-backup";
+export const BACKUP_VERSION = 1;
+
+export type BackupProgress = { book: number; books: number; bytes: number };
+
+export type BackupManifest = {
+	format: typeof BACKUP_FORMAT;
+	version: typeof BACKUP_VERSION;
+	appVersion: string;
+	/** The last local migration, so a restore knows which column set the rows carry. */
+	schemaTag: string;
+	exportedAt: number;
+	counts: Record<string, number>;
+};
+
+export type WriteBackupOptions = {
+	appVersion: string;
+	now: Date;
+	signal?: AbortSignal;
+	onProgress?: (progress: BackupProgress) => void;
+	/** Reads a book's original file; left out where originals are not kept (the web). */
+	readOriginal?: (filePath: string) => Promise<ArrayBuffer>;
+};
+
+const IMAGE_EXT: Record<string, string> = {
+	"image/jpeg": "jpg",
+	"image/png": "png",
+	"image/gif": "gif",
+	"image/webp": "webp",
+	"image/svg+xml": "svg",
+	"image/avif": "avif",
+	"image/bmp": "bmp",
+};
+
+const TEXT_FORMATS = new Set(["txt", "html", "md"]);
+
+const isLive = (row: { deleted?: boolean }) => !row.deleted;
+
+const json = (value: unknown) => JSON.stringify(value);
+
+function base64ToBytes(base64: string): Uint8Array {
+	const binary = atob(base64);
+	const bytes = new Uint8Array(binary.length);
+	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+	return bytes;
+}
+
+const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/**
+ * The account's whole library into `zip`: every live row in its sync shape under
+ * `data/`, and per book its content columns verbatim, its body images and its
+ * original file under `books/<id>/`. Tombstones and paired devices stay out.
+ */
+export async function writeBackup(
+	zip: ZipWriter,
+	options: WriteBackupOptions,
+): Promise<BackupManifest> {
+	const { signal, onProgress, readOriginal } = options;
+	const [
+		books,
+		settings,
+		series,
+		highlights,
+		glossary,
+		sessions,
+		goals,
+		bookmarks,
+		collections,
+		collectionBooks,
+		smartShelves,
+		wishlist,
+		speedTests,
+	] = await Promise.all([
+		queries.getAllBooks(),
+		queries.getSettings(),
+		queries.getSeriesForSync(),
+		queries.getAllHighlights(),
+		queries.getAllEntries(),
+		queries.getAllReadingSessions(),
+		queries.getAllGoalsForSync(),
+		queries.getAllBookmarksForSync(),
+		queries.getAllCollectionsForSync(),
+		queries.getAllCollectionBooksForSync(),
+		queries.getAllSmartShelvesForSync(),
+		queries.getAllWishlistForSync(),
+		queries.getSpeedTests(),
+	]);
+	signal?.throwIfAborted();
+
+	const { id: _settingsId, ...settingsRow } = settings;
+	const data: Record<string, unknown[] | object> = {
+		books: books.map((b) => ({ ...bookToSync(b), lastRead: b.lastRead, fileFormat: b.fileFormat })),
+		series: series.map(seriesToSync).filter(isLive),
+		highlights: highlights.map(highlightToSync),
+		glossary: glossary.map(entryToSync),
+		readingSessions: sessions.map(sessionToSync),
+		readingGoals: goals.map(goalToSync).filter(isLive),
+		bookmarks: bookmarks.map(bookmarkToSync).filter(isLive),
+		collections: collections.map(collectionToSync).filter(isLive),
+		collectionBooks: collectionBooks.map(collectionBookToSync).filter(isLive),
+		smartShelves: smartShelves.map(smartShelfToSync).filter(isLive),
+		wishlist: wishlist.map(wishlistItemToSync).filter(isLive),
+		speedTests: speedTests.map(speedTestToSync),
+		settings: settingsRow,
+	};
+	const counts: Record<string, number> = {};
+	for (const [name, rows] of Object.entries(data)) {
+		await zip.add(`data/${name}.json`, json(rows), true);
+		if (Array.isArray(rows)) counts[name] = rows.length;
+	}
+
+	counts.bookContents = 0;
+	counts.images = 0;
+	counts.originals = 0;
+	const report = (book: number) =>
+		onProgress?.({ book, books: books.length, bytes: zip.bytesWritten });
+	report(0);
+	for (const [i, book] of books.entries()) {
+		await yieldToUi();
+		signal?.throwIfAborted();
+		const written = await writeBook(zip, book, readOriginal);
+		counts.bookContents += written.content ? 1 : 0;
+		counts.images += written.images;
+		counts.originals += written.original ? 1 : 0;
+		report(i + 1);
+	}
+
+	const manifest: BackupManifest = {
+		format: BACKUP_FORMAT,
+		version: BACKUP_VERSION,
+		appVersion: options.appVersion,
+		schemaTag: journal.entries.at(-1)?.tag ?? "unknown",
+		exportedAt: options.now.getTime(),
+		counts,
+	};
+	await zip.add("manifest.json", JSON.stringify(manifest, null, 2), true);
+	return manifest;
+}
+
+async function writeBook(
+	zip: ZipWriter,
+	book: Book,
+	readOriginal: WriteBackupOptions["readOriginal"],
+): Promise<{ content: boolean; images: number; original: boolean }> {
+	const dir = `books/${book.id}`;
+	const content = await getBookContent(book.id);
+	const images = content ? await getBookImages(book.id) : [];
+	const imageFiles: {
+		key: string;
+		file: string;
+		mime: string;
+		width: number;
+		height: number;
+		isLineArt: boolean;
+	}[] = [];
+	for (const [n, image] of images.entries()) {
+		const dataUrl = await getBookImageData(book.id, image.key);
+		if (!dataUrl) continue;
+		const file = `images/${n}.${IMAGE_EXT[image.mime] ?? "bin"}`;
+		await zip.add(`${dir}/${file}`, base64ToBytes(dataUrl.slice(dataUrl.indexOf(",") + 1)));
+		imageFiles.push({ ...image, file });
+	}
+	if (content) {
+		const record = {
+			bookId: book.id,
+			content: content.content,
+			coverImage: content.coverImage,
+			chapters: content.chapters,
+			wordIndex: await getBookWordIndexJson(book.id),
+			linkRanges: content.linkRanges,
+			imageAnchors: content.imageAnchors,
+			images: imageFiles,
+		};
+		await zip.add(`${dir}/content.json`, json(record), true);
+	}
+
+	let original = false;
+	if (readOriginal && book.filePath) {
+		// The content above already holds the whole book; a lost original only costs a re-parse.
+		const bytes = await readOriginal(book.filePath).catch(() => null);
+		if (bytes) {
+			const path = `${dir}/original.${book.fileFormat}`;
+			await zip.add(path, new Uint8Array(bytes), TEXT_FORMATS.has(book.fileFormat));
+			original = true;
+		}
+	}
+	return { content: !!content, images: imageFiles.length, original };
+}

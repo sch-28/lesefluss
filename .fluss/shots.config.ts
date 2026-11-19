@@ -329,7 +329,7 @@ export default defineShots<Page>({
 		settings("notifications", "Notifications"),
 		settings("sync", "Cloud sync"),
 		settings("social", /Social/),
-		settings("export", /Export/),
+		settings("export", "Backup & export"),
 		settings("diagnostics", /Diagnostics/, SINCE.speedAndDiagnostics),
 		settings("licenses", "Open source licenses"),
 		screen({

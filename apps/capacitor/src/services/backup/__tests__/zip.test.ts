@@ -1,0 +1,79 @@
+// @vitest-environment node
+import JSZip from "jszip";
+import { describe, expect, it } from "vitest";
+import { crc32, ZipWriter } from "../zip";
+
+async function build(add: (zip: ZipWriter) => Promise<void>): Promise<Uint8Array> {
+	const chunks: Uint8Array[] = [];
+	const zip = new ZipWriter(
+		async (chunk) => {
+			chunks.push(chunk);
+		},
+		new Date(2026, 10, 19, 4, 30, 10),
+	);
+	await add(zip);
+	const total = await zip.finish();
+	const out = new Uint8Array(total);
+	let at = 0;
+	for (const chunk of chunks) {
+		out.set(chunk, at);
+		at += chunk.length;
+	}
+	expect(at).toBe(total);
+	return out;
+}
+
+describe("crc32", () => {
+	it("matches the reference check value", () => {
+		expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
+	});
+});
+
+describe("ZipWriter", () => {
+	it("writes an archive another zip reader opens, stored and deflated entries alike", async () => {
+		const text = "Kafka am Strand. ".repeat(500);
+		const binary = new Uint8Array(256).map((_, i) => i);
+		const bytes = await build(async (zip) => {
+			await zip.add("data/books.json", text, true);
+			await zip.add("books/b1/images/0.png", binary);
+			await zip.add("books/ü/empty.txt", "", true);
+		});
+		const read = await JSZip.loadAsync(bytes, { checkCRC32: true });
+		expect(Object.keys(read.files).sort()).toEqual([
+			"books/b1/images/0.png",
+			"books/ü/empty.txt",
+			"data/books.json",
+		]);
+		expect(await read.file("data/books.json")?.async("string")).toBe(text);
+		expect(await read.file("books/b1/images/0.png")?.async("uint8array")).toEqual(binary);
+		expect(await read.file("books/ü/empty.txt")?.async("string")).toBe("");
+		expect(bytes.length).toBeLessThan(text.length);
+	});
+
+	it("keeps an entry stored when deflate would not make it smaller", async () => {
+		const noise = new Uint8Array(64).map((_, i) => (i * 167 + 13) % 251);
+		const bytes = await build((zip) => zip.add("noise.bin", noise, true));
+		const method = new DataView(bytes.buffer).getUint16(8, true);
+		expect(method).toBe(0);
+		const read = await JSZip.loadAsync(bytes, { checkCRC32: true });
+		expect(await read.file("noise.bin")?.async("uint8array")).toEqual(noise);
+	});
+
+	it("switches to ZIP64 end records past 65535 entries", async () => {
+		const count = 65_540;
+		const bytes = await build(async (zip) => {
+			for (let i = 0; i < count; i++) await zip.add(`f/${i}`, "x");
+		});
+		const view = new DataView(bytes.buffer);
+		const end = bytes.length - 22;
+		expect(view.getUint32(end, true)).toBe(0x06054b50);
+		expect(view.getUint16(end + 10, true)).toBe(0xffff);
+		const locator = end - 20;
+		expect(view.getUint32(locator, true)).toBe(0x07064b50);
+		const zip64End = Number(view.getBigUint64(locator + 8, true));
+		expect(view.getUint32(zip64End, true)).toBe(0x06064b50);
+		expect(Number(view.getBigUint64(zip64End + 32, true))).toBe(count);
+		const read = await JSZip.loadAsync(bytes);
+		expect(Object.keys(read.files)).toHaveLength(count);
+	});
+});

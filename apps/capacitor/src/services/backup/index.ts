@@ -1,0 +1,125 @@
+import { App } from "@capacitor/app";
+import { useSyncExternalStore } from "react";
+import { IS_WEB } from "../../utils/platform";
+import { readOriginalFile } from "../book-import/sources/read-file";
+import { type BackupSink, createNativeSink, createWebSink } from "./sinks";
+import { type BackupProgress, writeBackup } from "./write-backup";
+import { ZipWriter } from "./zip";
+
+export type BackupJob =
+	| { status: "idle" }
+	| { status: "running"; progress: BackupProgress }
+	| { status: "done"; fileName: string; bytes: number }
+	| { status: "failed"; message: string };
+
+export type BackupDeps = {
+	createSink: (fileName: string) => BackupSink;
+	appVersion: () => Promise<string>;
+	readOriginal?: (filePath: string) => Promise<ArrayBuffer>;
+	now: () => Date;
+};
+
+const defaultDeps = (): BackupDeps => ({
+	createSink: IS_WEB ? createWebSink : createNativeSink,
+	appVersion: () =>
+		App.getInfo()
+			.then((info) => info.version)
+			.catch(() => "web"),
+	readOriginal: IS_WEB ? undefined : readOriginalFile,
+	now: () => new Date(),
+});
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+export function backupFileName(date: Date): string {
+	return `lesefluss-backup-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.zip`;
+}
+
+/*
+ * The job lives outside React so it keeps running, and keeps its result, when the
+ * Export page unmounts: the user is told they can keep using the app.
+ */
+let job: BackupJob = { status: "idle" };
+let controller: AbortController | null = null;
+let sink: BackupSink | null = null;
+const listeners = new Set<() => void>();
+
+function setJob(next: BackupJob) {
+	job = next;
+	for (const listener of listeners) listener();
+}
+
+export function getBackupJob(): BackupJob {
+	return job;
+}
+
+export function subscribeBackupJob(listener: () => void): () => void {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+}
+
+export function useBackupJob(): BackupJob {
+	return useSyncExternalStore(subscribeBackupJob, getBackupJob);
+}
+
+/** Resolves once the job has ended and, when done, been handed to the user. A start while one runs is a no-op. */
+export async function startBackup(deps: BackupDeps = defaultDeps()): Promise<void> {
+	if (job.status === "running") return;
+	const previous = sink;
+	const now = deps.now();
+	const fileName = backupFileName(now);
+	const ownController = new AbortController();
+	const ownSink = deps.createSink(fileName);
+	controller = ownController;
+	sink = ownSink;
+	setJob({ status: "running", progress: { book: 0, books: 0, bytes: 0 } });
+	try {
+		// Same file name on the same day: the old file must go before the new one is written.
+		await previous?.discard();
+		const zip = new ZipWriter((chunk) => ownSink.write(chunk), now);
+		await writeBackup(zip, {
+			appVersion: await deps.appVersion(),
+			now,
+			signal: ownController.signal,
+			readOriginal: deps.readOriginal,
+			onProgress: (progress) => {
+				if (!ownController.signal.aborted) setJob({ status: "running", progress });
+			},
+		});
+		ownController.signal.throwIfAborted();
+		const bytes = await zip.finish();
+		await ownSink.close();
+		ownController.signal.throwIfAborted();
+		setJob({ status: "done", fileName, bytes });
+	} catch (err) {
+		await ownSink.discard();
+		if (sink === ownSink) sink = null;
+		if (ownController.signal.aborted) {
+			setJob({ status: "idle" });
+			return;
+		}
+		setJob({ status: "failed", message: err instanceof Error ? err.message : String(err) });
+		return;
+	} finally {
+		if (controller === ownController) controller = null;
+	}
+	await deliverBackup();
+}
+
+export function cancelBackup(): void {
+	controller?.abort();
+}
+
+/** Hands the finished zip to the user again: a download on the web, the share sheet on Android. */
+export async function deliverBackup(): Promise<boolean> {
+	if (job.status !== "done" || !sink) return false;
+	return sink.deliver();
+}
+
+/** Forgets a finished or failed job so the page offers a fresh export. */
+export async function resetBackup(): Promise<void> {
+	if (job.status === "running") return;
+	await sink?.discard();
+	sink = null;
+	setJob({ status: "idle" });
+}

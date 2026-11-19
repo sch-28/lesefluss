@@ -536,7 +536,7 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 	};
 }
 
-function seriesToSync(s: Series): SyncSeries {
+export function seriesToSync(s: Series): SyncSeries {
 	return {
 		seriesId: s.id,
 		title: s.title,
@@ -579,7 +579,7 @@ function settingsToSync(s: Settings): SyncSettings {
 	return { ...pick(s, SYNCED_SETTING_KEYS), updatedAt: s.updatedAt } as SyncSettings;
 }
 
-function highlightToSync(h: Highlight): SyncHighlight {
+export function highlightToSync(h: Highlight): SyncHighlight {
 	return {
 		highlightId: h.id,
 		bookId: h.bookId,
@@ -596,7 +596,7 @@ function highlightToSync(h: Highlight): SyncHighlight {
 	};
 }
 
-function sessionToSync(s: ReadingSession): SyncReadingSession {
+export function sessionToSync(s: ReadingSession): SyncReadingSession {
 	return {
 		sessionId: s.id,
 		bookId: s.bookId,
@@ -615,7 +615,7 @@ function sessionToSync(s: ReadingSession): SyncReadingSession {
 	};
 }
 
-function entryToSync(e: GlossaryEntry): SyncGlossaryEntry {
+export function entryToSync(e: GlossaryEntry): SyncGlossaryEntry {
 	return {
 		entryId: e.id,
 		bookId: e.bookId,

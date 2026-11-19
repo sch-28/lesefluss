@@ -362,17 +362,22 @@ describe("Goals page", () => {
 });
 
 describe("Export page", () => {
-	const exportButton = () =>
+	const button = (label: string) =>
 		[...(view?.container.querySelectorAll("button") ?? [])].find((b) =>
-			b.textContent?.includes("Export"),
+			b.textContent?.includes(label),
 		);
+	const exportButton = () => button("Export highlights");
 
-	it("shows one empty state with a way on and no form without highlights", async () => {
+	it("keeps the full backup on top and shows the highlights empty state inline", async () => {
 		state.highlightCounts = new Map();
+		state.books = [book("a"), book("b")];
 		view = await renderPage(exportPage);
-		expect(view.container.querySelector("[data-testid=export-empty]")?.textContent).toContain(
-			"Open library",
-		);
+		const backup = view.container.querySelector("[data-testid=full-backup]");
+		expect(backup?.textContent).toContain("2 books");
+		expect(button("Export full backup")?.disabled).toBe(false);
+		const empty = view.container.querySelector("[data-testid=export-empty]");
+		expect(empty?.textContent).toContain("Open library");
+		expect(empty?.getAttribute("data-empty-state")).toBe("inline");
 		expect(view.container.querySelector("#export-scope")).toBeNull();
 		expect(exportButton()).toBeUndefined();
 	});

@@ -1,0 +1,215 @@
+// @vitest-environment node
+/**
+ * The full backup against a real SQLite library holding a row in every table,
+ * read back with an independent zip reader.
+ */
+import { SyncBookSchema } from "@lesefluss/core";
+import JSZip from "jszip";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createTestDb } from "../../db/__tests__/test-db";
+
+const { db, raw, close } = createTestDb();
+vi.mock("../../db/index", () => ({
+	get db() {
+		return db;
+	},
+}));
+// sync/index registers an e2e hook on `window` at import; the mappers are all this test needs.
+vi.mock("../../../test-hooks/sync", () => ({ exposeRemoteSettingsApply: () => {} }));
+afterAll(close);
+
+const { addBookImages, addBookWithContent } = await import("../../db/queries/books");
+const { writeBackup } = await import("../write-backup");
+const { ZipWriter } = await import("../zip");
+
+const CONTENT = "# One\n\nFirst paragraph here.\n\nSecond paragraph here.";
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+const ORIGINAL = Buffer.from("PK epub bytes");
+
+function book(id: string, over: Record<string, unknown> = {}) {
+	return {
+		id,
+		title: `Book ${id}`,
+		fileFormat: "epub",
+		size: Buffer.byteLength(CONTENT),
+		isActive: false,
+		addedAt: 1,
+		updatedAt: 1,
+		metadataUpdatedAt: 1,
+		...over,
+	};
+}
+
+async function seed() {
+	await addBookWithContent(
+		book("b1b1b1b1", { filePath: "books/b1b1b1b1.epub", wordPosition: 4 }),
+		CONTENT,
+		null,
+		[{ title: "One", startByte: 0 }],
+		null,
+		[{ key: "/i/map.png", alt: "map", startByte: 0 }],
+	);
+	await addBookImages("b1b1b1b1", [
+		{
+			key: "/i/map.png",
+			mime: "image/png",
+			dataUrl: `data:image/png;base64,${PNG.toString("base64")}`,
+			width: 2,
+			height: 3,
+			isLineArt: true,
+		},
+	]);
+	await addBookWithContent(
+		book("b2b2b2b2", { fileFormat: "txt" }),
+		CONTENT,
+		null,
+		null,
+		null,
+		null,
+	);
+	await addBookWithContent(book("deaddead", { deleted: true }), CONTENT, null, null, null, null);
+	raw.exec(`
+		INSERT INTO series (id, title, source_url, toc_url, provider, created_at, updated_at) VALUES
+			('s1', 'Serial', 'https://x', 'https://x/toc', 'rss', 1, 1),
+			('s0', 'Dropped', 'https://y', 'https://y/toc', 'rss', 1, 1);
+		UPDATE series SET deleted = 1 WHERE id = 's0';
+		INSERT INTO highlights (id, book_id, start_word, end_word, note, created_at, updated_at)
+			VALUES ('h1', 'b1b1b1b1', 1, 2, 'a note', 1, 1);
+		INSERT INTO glossary_entries (id, book_id, label, color, created_at, updated_at)
+			VALUES ('g1', 'b1b1b1b1', 'Gregor', 'blue', 1, 1);
+		INSERT INTO reading_sessions (id, book_id, mode, started_at, ended_at, duration_ms, words_read, updated_at)
+			VALUES ('r1', 'b1b1b1b1', 'scroll', 1, 2, 60000, 200, 2);
+		INSERT INTO reading_goals (id, book_id, mode, started_at, start_word, plan_start_date, plan_start_word, target_date, daily_percent, created_at, updated_at)
+			VALUES ('goal1', 'b1b1b1b1', 'deadline', 1, 0, '2026-11-01', 0, '2026-12-01', 5, 1, 1);
+		INSERT INTO bookmarks (id, book_id, word, created_at, updated_at) VALUES ('bm1', 'b1b1b1b1', 3, 1, 1);
+		INSERT INTO bookmarks (id, book_id, word, deleted, created_at, updated_at) VALUES ('bm0', 'b1b1b1b1', 4, 1, 1, 1);
+		INSERT INTO wishlist (id, kind, ref, title, created_at, updated_at) VALUES ('w1', 'catalog', 'gutenberg:1', 'Wish', 1, 1);
+		INSERT INTO speed_tests (id, reading_wpm, passage_id, created_at, updated_at) VALUES ('t1', 250, 'p1', 1, 1);
+		INSERT INTO collections (id, name, sort_order, created_at, updated_at) VALUES ('c1', 'Shelf', 0, 1, 1);
+		INSERT INTO collection_books (collection_id, book_id, updated_at) VALUES ('c1', 'b1b1b1b1', 1);
+		INSERT INTO smart_shelves (id, name, conditions, sort_order, created_at, updated_at) VALUES ('ss1', 'Smart', '[]', 0, 1, 1);
+	`);
+}
+
+let read: JSZip;
+let manifest: Awaited<ReturnType<typeof writeBackup>>;
+const progress: { book: number; books: number }[] = [];
+const originalsRead: string[] = [];
+
+beforeAll(async () => {
+	await seed();
+	const chunks: Uint8Array[] = [];
+	const zip = new ZipWriter(async (chunk) => {
+		chunks.push(chunk);
+	});
+	manifest = await writeBackup(zip, {
+		appVersion: "9.9.9",
+		now: new Date(Date.UTC(2026, 10, 19)),
+		onProgress: ({ book, books }) => progress.push({ book, books }),
+		readOriginal: async (path) => {
+			originalsRead.push(path);
+			return ORIGINAL.buffer.slice(ORIGINAL.byteOffset, ORIGINAL.byteOffset + ORIGINAL.length);
+		},
+	});
+	await zip.finish();
+	read = await JSZip.loadAsync(Buffer.concat(chunks), { checkCRC32: true });
+});
+
+const data = async <T = Record<string, unknown>[]>(name: string): Promise<T> =>
+	JSON.parse((await read.file(`data/${name}.json`)?.async("string")) ?? "null");
+
+describe("writeBackup", () => {
+	it("holds every live book in its sync shape, plus what only the device knows", async () => {
+		const books = await data("books");
+		expect(books.map((b) => b.bookId).sort()).toEqual(["b1b1b1b1", "b2b2b2b2"]);
+		const b1b1b1b1 = books.find((b) => b.bookId === "b1b1b1b1");
+		expect(SyncBookSchema.safeParse(b1b1b1b1).error?.issues).toBeUndefined();
+		expect(b1b1b1b1).toMatchObject({
+			wordPosition: 4,
+			tokenizerVersion: expect.any(Number),
+			fileFormat: "epub",
+		});
+		expect(b1b1b1b1).not.toHaveProperty("content");
+	});
+
+	it("holds every annotation, progress, stat and setting table, tombstones left out", async () => {
+		expect((await data("series")).map((r) => r.seriesId)).toEqual(["s1"]);
+		expect(await data("highlights")).toMatchObject([{ highlightId: "h1", note: "a note" }]);
+		expect(await data("glossary")).toMatchObject([{ entryId: "g1", label: "Gregor" }]);
+		expect(await data("readingSessions")).toMatchObject([{ sessionId: "r1", wordsRead: 200 }]);
+		expect(await data("readingGoals")).toMatchObject([{ goalId: "goal1" }]);
+		expect((await data("bookmarks")).map((r) => r.bookmarkId)).toEqual(["bm1"]);
+		expect(await data("wishlist")).toHaveLength(1);
+		expect(await data("speedTests")).toHaveLength(1);
+		expect(await data("collections")).toHaveLength(1);
+		expect(await data("collectionBooks")).toHaveLength(1);
+		expect(await data("smartShelves")).toHaveLength(1);
+		const settings = await data<Record<string, unknown>>("settings");
+		expect(settings).toHaveProperty("wpm");
+		expect(settings).not.toHaveProperty("id");
+		expect(read.file("data/devices.json")).toBeNull();
+	});
+
+	it("writes each book's content verbatim, its images as files and its original", async () => {
+		const content = JSON.parse(
+			(await read.file("books/b1b1b1b1/content.json")?.async("string")) ?? "{}",
+		);
+		expect(content.content).toBe(CONTENT);
+		expect(content.chapters).toBe('[{"title":"One","startWord":0}]');
+		expect(JSON.parse(content.wordIndex)).toBeTruthy();
+		expect(JSON.parse(content.imageAnchors)).toEqual([{ word: 0, key: "/i/map.png", alt: "map" }]);
+		expect(content.images).toEqual([
+			{
+				bookId: "b1b1b1b1",
+				key: "/i/map.png",
+				file: "images/0.png",
+				mime: "image/png",
+				width: 2,
+				height: 3,
+				isLineArt: true,
+			},
+		]);
+		expect(
+			Buffer.from((await read.file("books/b1b1b1b1/images/0.png")?.async("uint8array")) ?? []),
+		).toEqual(PNG);
+		expect(
+			Buffer.from((await read.file("books/b1b1b1b1/original.epub")?.async("uint8array")) ?? []),
+		).toEqual(ORIGINAL);
+		expect(originalsRead).toEqual(["books/b1b1b1b1.epub"]);
+		expect(read.file("books/b2b2b2b2/content.json")).not.toBeNull();
+		expect(read.file("books/deaddead/content.json")).toBeNull();
+	});
+
+	it("reports book by book and closes with a manifest that counts what it wrote", async () => {
+		expect(progress).toEqual([
+			{ book: 0, books: 2 },
+			{ book: 1, books: 2 },
+			{ book: 2, books: 2 },
+		]);
+		const written = JSON.parse((await read.file("manifest.json")?.async("string")) ?? "{}");
+		expect(written).toEqual(manifest);
+		expect(manifest).toMatchObject({
+			format: "lesefluss-backup",
+			version: 1,
+			appVersion: "9.9.9",
+			exportedAt: Date.UTC(2026, 10, 19),
+			counts: { books: 2, highlights: 1, bookContents: 2, images: 1, originals: 1, bookmarks: 1 },
+		});
+		expect(manifest.schemaTag).toMatch(/^\d{4}_/);
+	});
+
+	it("stops at the next book once cancelled", async () => {
+		const controller = new AbortController();
+		const zip = new ZipWriter(async () => {});
+		const run = writeBackup(zip, {
+			appVersion: "x",
+			now: new Date(),
+			signal: controller.signal,
+			onProgress: ({ book }) => {
+				if (book === 1) controller.abort();
+			},
+		});
+		await expect(run).rejects.toThrow();
+		expect(zip.bytesWritten).toBeGreaterThan(0);
+	});
+});
