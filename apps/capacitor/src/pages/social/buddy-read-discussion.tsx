@@ -33,8 +33,8 @@ export function DiscussionPanel({ id }: { id: string }) {
 	const isOnline = useIsOnline();
 	const isOffline = !isOnline;
 	const read = useBuddyRead(id);
-	const discussion = useDiscussion(id);
 	const { data: myBook } = queryHooks.useBook(read.data?.myBookId ?? "");
+	const discussion = useDiscussion(id, { contentRev: myBook?.contentRev });
 	const { chapters } = useBookChapters(read.data?.myBookId ?? "");
 	const post = usePostComment(id);
 	const settings = useDiscussionSettings(id);
@@ -137,9 +137,9 @@ export function DiscussionPanel({ id }: { id: string }) {
 						onCancel={() => setIsComposing(false)}
 						onSubmit={(body, done) => {
 							const anchor = anchorFor();
-							if (!anchor) return;
+							if (!anchor || !myBook) return;
 							post.mutate(
-								{ buddyReadId: id, anchor, body },
+								{ buddyReadId: id, anchor, body, contentRev: myBook.contentRev },
 								{
 									onSuccess: () => {
 										done();

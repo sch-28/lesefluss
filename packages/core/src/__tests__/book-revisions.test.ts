@@ -134,10 +134,11 @@ describe("BookRevisionMapSchema", () => {
 });
 
 describe("book-revisions capability", () => {
-	it("withholds a book past its first revision from every current build", () => {
+	it("withholds a book past its first revision only from a client that cannot take it in", () => {
 		const caps = new Set<string>(CLIENT_SYNC_CAPABILITIES);
-		expect(canReceiveBook({ contentRev: 1 }, caps)).toBe(true);
-		expect(canReceiveBook({ contentRev: 2 }, caps)).toBe(false);
-		expect(canReceiveBook({ contentRev: 2 }, new Set([...caps, "book-revisions"]))).toBe(true);
+		expect(canReceiveBook({ contentRev: 2 }, caps)).toBe(true);
+		const without = new Set([...caps].filter((c) => c !== "book-revisions"));
+		expect(canReceiveBook({ contentRev: 1 }, without)).toBe(true);
+		expect(canReceiveBook({ contentRev: 2 }, without)).toBe(false);
 	});
 });

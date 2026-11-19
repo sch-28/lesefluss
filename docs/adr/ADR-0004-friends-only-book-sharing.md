@@ -48,6 +48,9 @@ no shares to non-friends, no sharing of books that are not synced.
   content revision past the first have identical content and therefore comparable word positions (revision 1 stays
   replaceable for released clients). This is the book identity used by buddy reading. The origin is the identity; the
   hash `sync_book_revisions` keeps per revision only guards that a push claiming it carries its text.
+- A copy follows its origin's later revisions: the recipient's next sync from a client that reads
+  revisions raises it to the owner's revision, its anchors remapped. Takedown, a suspension of the
+  owner's sharing, a block either way and the recipient's quota each stop that delivery.
 - Catalog books (Gutenberg / Standard Ebooks) use the same mechanism. There is one sharing path, not
   two; the archived "share public-domain books from catalog" task is subsumed.
 - **Profiles are friends-only, and there is no user discovery.** A profile is private or visible to

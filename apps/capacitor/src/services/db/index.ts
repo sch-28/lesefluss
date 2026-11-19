@@ -111,8 +111,12 @@ export function activeDriver(): DbDriver | null {
 	return _ready;
 }
 
+const adapter = createDrizzleAdapter(() => _ready);
+
 /** Drizzle ORM over the active driver, via the sqlite-proxy adapter. */
-export const db = createDrizzleAdapter(() => _ready);
+export const db = adapter.db;
+
+export const writeTransaction = adapter.writeTransaction;
 
 // Recovery wipe — each step is independent so a partial failure still leaves the app launchable.
 export async function resetAppData(): Promise<void> {

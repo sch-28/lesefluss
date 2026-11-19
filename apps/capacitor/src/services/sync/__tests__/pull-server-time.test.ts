@@ -83,7 +83,9 @@ describe("the pull", () => {
 	it("lists what this build reads, so the server can withhold what it cannot", async () => {
 		await pullSync();
 		const [, init] = vi.mocked(authedFetch).mock.calls[0];
-		expect(new Headers(init?.headers).get(SYNC_CAPABILITIES_HEADER)).toBe("tokenizer:v2");
+		expect(new Headers(init?.headers).get(SYNC_CAPABILITIES_HEADER)).toBe(
+			"tokenizer:v2,book-revisions",
+		);
 	});
 
 	it("leaves the offset alone when the server sends no time", async () => {

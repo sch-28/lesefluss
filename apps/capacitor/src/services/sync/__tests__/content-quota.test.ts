@@ -114,6 +114,8 @@ function makeBook(id: string): Book {
 		tags: null,
 		hideFromProfile: false,
 		tokenizerVersion: 1,
+		contentRev: 1,
+		contentHash: null,
 		originKey: null,
 		updatedAt: 0,
 		metadataUpdatedAt: 0,

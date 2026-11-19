@@ -81,6 +81,7 @@ import { useElementWidth } from "../../hooks/use-element-width";
 import { useIsForeground } from "../../hooks/use-is-foreground";
 import { repairMissingImages } from "../../services/book-import/repair-images";
 import { needsImageUpgrade, upgradeBookImages } from "../../services/book-import/upgrade-images";
+import { holdBookText } from "../../services/book-text-holds";
 import { externalSourceUrl } from "../../services/catalog/client";
 import { queryHooks } from "../../services/db/hooks";
 import { queries } from "../../services/db/queries";
@@ -247,6 +248,8 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	const qc = useQueryClient();
 	const router = useRouter();
 	const bookActions = useBookActions({ surface: "reader" });
+
+	useEffect(() => holdBookText(id), [id]);
 
 	// ── Data queries ──────────────────────────────────────────────────────
 	const { data: book, isPending: bookPending } = queryHooks.useBook(id);
@@ -1480,6 +1483,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	const isOnline = useIsOnline();
 	const discussion = useDiscussion(discussionRead?.id ?? null, {
 		poll: isForeground && isOnline,
+		contentRev: book?.contentRev,
 	});
 	const refetchDiscussionAsYouRead = useRefetchDiscussionAsYouRead(
 		discussionRead?.id ?? null,
@@ -3390,6 +3394,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 						/>
 						<CommentComposerSheet
 							buddyReadId={discussionRead.id}
+							contentRev={book.contentRev}
 							selection={commentSelection}
 							onClose={() => setCommentSelection(null)}
 							theme={theme}

@@ -1,12 +1,15 @@
 import {
 	type EqualRun,
 	FIRST_CONTENT_REV,
+	type RangeAnchor,
 	type RevisionTranslator,
 	type SyncBook,
 	type SyncBookmark,
 	type SyncHighlight,
 	type SyncReadingGoal,
 	type SyncReadingSession,
+	shiftedRange,
+	shiftedSession,
 	translatorBetweenRevisions,
 } from "@lesefluss/core";
 import { and, eq, gt, inArray, lte, or } from "drizzle-orm";
@@ -286,40 +289,8 @@ async function rowRevisions(
 	return new Map(rows.map((r) => [r.bookId, r]));
 }
 
-export type RangeAnchor = Pick<
-	SyncHighlight,
-	"startWord" | "startCharInWord" | "endWord" | "endCharInWord"
->;
-
-/**
- * A snapped end lands on another word, so its character offset becomes the
- * whole word (0). Snapped ends move inward, so a range never grows over words
- * it did not cover.
- */
-export function shiftedRange(shift: Shift, h: RangeAnchor): SnapFlagged<RangeAnchor> {
-	const start = shift(h.startWord, "forward");
-	const end = shift(h.endWord, "backward");
-	return {
-		startWord: start.position,
-		startCharInWord: start.exact ? h.startCharInWord : 0,
-		endWord: Math.max(start.position, end.position),
-		endCharInWord: end.exact ? h.endCharInWord : 0,
-		anchorSnapped: !start.exact || !end.exact,
-	};
-}
-
-type SessionAnchor = { startWord: number; endWord: number; furthestWord?: number | null };
-
-function shiftedSession(shift: Shift, s: SessionAnchor): SessionAnchor {
-	return {
-		startWord: shift(s.startWord).position,
-		endWord: shift(s.endWord).position,
-		furthestWord: s.furthestWord == null ? s.furthestWord : shift(s.furthestWord).position,
-	};
-}
-
 /** Remaps one book's stored anchors in place; only rows that move are written. */
-async function remapStoredAnchors(
+export async function remapStoredAnchors(
 	exec: DbExecutor,
 	userId: string,
 	bookId: string,

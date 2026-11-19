@@ -75,11 +75,14 @@ export type CommentSelection = { startWord: number; endWord: number; snippet: st
 /** A comment on the passage selected in the reader. */
 export function CommentComposerSheet({
 	buddyReadId,
+	contentRev,
 	selection,
 	onClose,
 	theme,
 }: {
 	buddyReadId: string;
+	/** The revision of the open book's text the selection counts words in. */
+	contentRev: number;
 	selection: CommentSelection | null;
 	onClose: () => void;
 	theme?: string;
@@ -123,6 +126,7 @@ export function CommentComposerSheet({
 										endCharInWord: 0,
 									},
 									body,
+									contentRev,
 								},
 								{
 									onSuccess: () => {

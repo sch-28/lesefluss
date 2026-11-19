@@ -194,3 +194,39 @@ describe("tokenizer version through sync", () => {
 		expect(buildBookRowFromServer(server, "fetched").tokenizerVersion).toBe(1);
 	});
 });
+
+describe("text revision through sync", () => {
+	it("pushes the revision the book's anchors count words in, with its hash past the first", () => {
+		expect(bookToSync(makeBook({ contentRev: 1, contentHash: null }), content)).toMatchObject({
+			contentRev: 1,
+		});
+		expect(
+			bookToSync(makeBook({ contentRev: 1, contentHash: null }), content).contentHash,
+		).toBeUndefined();
+		expect(bookToSync(makeBook({ contentRev: 3, contentHash: "h" }), content)).toMatchObject({
+			contentRev: 3,
+			contentHash: "h",
+		});
+	});
+
+	it("stores a pulled book under the server's revision, the first when it sends none", () => {
+		const server = {
+			bookId: "deadbeef",
+			title: "T",
+			author: null,
+			fileSize: 10,
+			wordCount: 2,
+			wordPosition: 0,
+			chapterStatus: "fetched" as const,
+			deleted: false,
+			updatedAt: 1,
+		};
+		expect(buildBookRowFromServer(server, "fetched")).toMatchObject({
+			contentRev: 1,
+			contentHash: null,
+		});
+		expect(
+			buildBookRowFromServer({ ...server, contentRev: 2, contentHash: "h" }, "fetched"),
+		).toMatchObject({ contentRev: 2, contentHash: "h" });
+	});
+});

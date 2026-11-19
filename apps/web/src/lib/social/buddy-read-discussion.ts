@@ -8,6 +8,7 @@ import {
 	type DiscussionPage,
 	type DiscussionReply,
 	type ReactionSummary,
+	shiftedRange,
 } from "@lesefluss/core";
 import { and, asc, count, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
@@ -27,7 +28,6 @@ import {
 	syncHighlights,
 } from "~/db/schema";
 import { isSharingSuspended } from "~/lib/moderation/restrictions";
-import { shiftedRange } from "~/lib/revision-remap";
 import { loadState, type ReadState, visibleTo } from "./buddy-reads";
 import {
 	canSeeAuthor,

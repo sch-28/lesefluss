@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { BookRevisionMapSchema, FIRST_CONTENT_REV, MAX_CONTENT_REV } from "./book-revisions";
+import {
+	type BookRevisionMap,
+	BookRevisionMapSchema,
+	FIRST_CONTENT_REV,
+	MAX_CONTENT_REV,
+} from "./book-revisions";
 import { BOOK_STATUSES } from "./books";
 import { isDayKey } from "./day-key";
 import { READING_MODES } from "./reading-credit";
@@ -573,7 +578,15 @@ export type SyncPushStamps = z.infer<typeof SyncPushStampsSchema>;
  * content's origin (same key = same source book, whoever holds a copy); a
  * client stores it and never sends it back.
  */
-export type SyncResponseBook = SyncBook & { originKey?: string };
+export type SyncResponseBook = SyncBook & {
+	originKey?: string;
+	/**
+	 * With the content of a later revision than the one the client stated it
+	 * holds (`SYNC_HAVE_REVS_HEADER`): the maps that lead there, one per step,
+	 * oldest first.
+	 */
+	revisionMaps?: BookRevisionMap[];
+};
 
 /** Server response shape - same as SyncPayload but settings is always present or null */
 export type SyncResponse = {

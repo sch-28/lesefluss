@@ -123,6 +123,43 @@ export function translatorBetweenRevisions(
 	return (position, snap) => translateThroughRevisions(steps, position, snap);
 }
 
+export type RangeAnchor = {
+	startWord: number;
+	startCharInWord: number;
+	endWord: number;
+	endCharInWord: number;
+};
+
+/**
+ * A highlight-like range carried into another revision. A snapped end lands on
+ * another word, so its character offset becomes the whole word (0). Snapped
+ * ends move inward, so a range never grows over words it did not cover.
+ */
+export function shiftedRange(
+	shift: RevisionTranslator,
+	h: RangeAnchor,
+): RangeAnchor & { anchorSnapped: boolean } {
+	const start = shift(h.startWord, "forward");
+	const end = shift(h.endWord, "backward");
+	return {
+		startWord: start.position,
+		startCharInWord: start.exact ? h.startCharInWord : 0,
+		endWord: Math.max(start.position, end.position),
+		endCharInWord: end.exact ? h.endCharInWord : 0,
+		anchorSnapped: !start.exact || !end.exact,
+	};
+}
+
+export type SessionAnchor = { startWord: number; endWord: number; furthestWord?: number | null };
+
+export function shiftedSession(shift: RevisionTranslator, s: SessionAnchor): SessionAnchor {
+	return {
+		startWord: shift(s.startWord).position,
+		endWord: shift(s.endWord).position,
+		furthestWord: s.furthestWord == null ? s.furthestWord : shift(s.furthestWord).position,
+	};
+}
+
 /** One-off {@link translatorBetweenRevisions}. */
 export function translateBetweenRevisions(
 	mapsByRev: ReadonlyMap<number, readonly EqualRun[]>,

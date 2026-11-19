@@ -1,9 +1,13 @@
 import {
 	BOOK_REVISIONS_CAPABILITY,
+	type BookRevisionMap,
 	type BookStatus,
+	FIRST_CONTENT_REV,
+	parseHaveRevs,
 	parseSyncCapabilities,
 	pick,
 	SYNC_CAPABILITIES_HEADER,
+	SYNC_HAVE_REVS_HEADER,
 	SYNCED_SETTING_KEYS,
 	type SyncBook,
 	type SyncBookmark,
@@ -43,7 +47,12 @@ import {
 	syncSpeedTests,
 	syncWishlist,
 } from "~/db/schema";
-import { admitContentRevisions, recordRevisions, revisionMapBytes } from "~/lib/book-revisions";
+import {
+	admitContentRevisions,
+	recordRevisions,
+	revisionMapBytes,
+	revisionMapsBetween,
+} from "~/lib/book-revisions";
 import {
 	contentQuotaBytes,
 	contentQuotaExceededResponse,
@@ -51,6 +60,7 @@ import {
 	fitPushToContentQuota,
 	lockContentQuota,
 } from "~/lib/content-quota";
+import { catchUpCopies } from "~/lib/copy-revisions";
 import { cors } from "~/lib/cors-middleware";
 import { takenDownBookIds } from "~/lib/moderation/takedown";
 import { type BookOrigin, originKey } from "~/lib/origin";
@@ -178,16 +188,51 @@ function toDate(ms: number): Date {
  */
 const TOMBSTONE_SKEW_MS = 5 * 60_000;
 
+/**
+ * The maps from the revision the client holds to the row's, per book it holds
+ * at an older one. A book whose maps are incomplete is left out: its client
+ * keeps the text it has.
+ */
+async function revisionCatchUpFor(
+	held: readonly {
+		bookId: string;
+		contentRev: number;
+		deleted: boolean;
+		hasContent: boolean;
+		seriesId: string | null;
+		originUserId: string;
+		originBookId: string;
+	}[],
+	haveRevs: ReadonlyMap<string, number>,
+): Promise<Map<string, BookRevisionMap[]>> {
+	const catchUp = new Map<string, BookRevisionMap[]>();
+	for (const b of held) {
+		const fromRev = haveRevs.get(b.bookId) ?? FIRST_CONTENT_REV;
+		if (b.deleted || !b.hasContent || b.seriesId || b.contentRev <= fromRev) continue;
+		const maps = await revisionMapsBetween(db, b, fromRev, b.contentRev);
+		if (maps)
+			catchUp.set(
+				b.bookId,
+				maps.map((runs, i) => ({ fromRev: fromRev + i, runs })),
+			);
+	}
+	return catchUp;
+}
+
 /** Query all sync data for a user and return as SyncResponse (Unix ms timestamps).
  *  Books in `excludeContentFor` will have content/coverImage/chapters omitted.
  *  Session tombstones are listed only when `sessionTombstonesSince` is given,
  *  and then only those stamped after it. A book the `capabilities` cannot read
- *  is left out with everything that belongs to it. */
+ *  is left out with everything that belongs to it. A book in `excludeContentFor`
+ *  the client holds at an older revision (`haveRevs`, else the first) comes with
+ *  the text of the row's and the maps that lead there, for a client that can
+ *  take them in. */
 async function getUserSyncData(
 	userId: string,
 	excludeContentFor: Set<string> = new Set(),
 	sessionTombstonesSince: number | null = null,
 	capabilities: ReadonlySet<string> = new Set(),
+	haveRevs: ReadonlyMap<string, number> = new Map(),
 ): Promise<SyncResponse> {
 	const asOf = Date.now();
 	// Fetch metadata for all books (lightweight - no content columns)
@@ -298,9 +343,19 @@ async function getUserSyncData(
 	const collectionBookRows = readable(allCollectionBookRows);
 	const bookmarkRows = readable(allBookmarkRows);
 
-	// Fetch content only for books the client doesn't have locally and which aren't tombstoned
+	const revisionCatchUp = capabilities.has(BOOK_REVISIONS_CAPABILITY)
+		? await revisionCatchUpFor(
+				books.filter((b) => excludeContentFor.has(b.bookId) && !withheld.has(b.bookId)),
+				haveRevs,
+			)
+		: new Map<string, BookRevisionMap[]>();
+
+	// Fetch content only for books the client doesn't have locally (or holds at
+	// an older revision) and which aren't tombstoned
 	const needContentIds = books
-		.filter((b) => !b.deleted && !excludeContentFor.has(b.bookId))
+		.filter(
+			(b) => !b.deleted && (!excludeContentFor.has(b.bookId) || revisionCatchUp.has(b.bookId)),
+		)
 		.map((b) => b.bookId);
 
 	const contentMap = new Map<
@@ -339,6 +394,7 @@ async function getUserSyncData(
 		books: books.map((b) => {
 			const content = contentMap.get(b.bookId);
 			const tombstoneOfWithheld = withheld.has(b.bookId);
+			const revisionMaps = revisionCatchUp.get(b.bookId);
 			return {
 				bookId: b.bookId,
 				title: b.title,
@@ -378,6 +434,7 @@ async function getUserSyncData(
 							coverImage: content.coverImage,
 							chapters: content.chapters,
 							linkRanges: content.linkRanges,
+							...(revisionMaps ? { revisionMaps } : {}),
 						}
 					: {}),
 				updatedAt: toMs(b.updatedAt),
@@ -581,11 +638,20 @@ export const Route = createFileRoute("/api/sync")({
 				// Absent from older clients, which get no tombstones at all.
 				const sinceParam = new URL(request.url).searchParams.get("sessionTombstonesSince");
 				const since = sinceParam === null ? Number.NaN : Number(sinceParam);
+				const capabilities = parseSyncCapabilities(request.headers.get(SYNC_CAPABILITIES_HEADER));
+				if (capabilities.has(BOOK_REVISIONS_CAPABILITY)) {
+					try {
+						await db.transaction((tx) => catchUpCopies(tx, userId));
+					} catch (err) {
+						console.error("sync: copy catch-up failed", err);
+					}
+				}
 				const data = await getUserSyncData(
 					userId,
 					haveIds,
 					Number.isSafeInteger(since) && since >= 0 ? since : null,
-					parseSyncCapabilities(request.headers.get(SYNC_CAPABILITIES_HEADER)),
+					capabilities,
+					parseHaveRevs(request.headers.get(SYNC_HAVE_REVS_HEADER)),
 				);
 				return Response.json({ ...data, serverTime: Date.now() } satisfies SyncResponse);
 			},

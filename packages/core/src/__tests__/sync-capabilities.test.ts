@@ -3,7 +3,9 @@ import { SyncBookSchema } from "../sync";
 import {
 	CLIENT_SYNC_CAPABILITIES,
 	canReceiveBook,
+	formatHaveRevs,
 	formatSyncCapabilities,
+	parseHaveRevs,
 	parseSyncCapabilities,
 } from "../sync-capabilities";
 
@@ -27,9 +29,26 @@ describe("parseSyncCapabilities", () => {
 
 	it("round-trips what this build sends", () => {
 		expect(CLIENT_SYNC_CAPABILITIES).toContain("tokenizer:v2");
+		expect(CLIENT_SYNC_CAPABILITIES).toContain("book-revisions");
 		expect(parseSyncCapabilities(formatSyncCapabilities())).toEqual(
 			new Set(CLIENT_SYNC_CAPABILITIES),
 		);
+	});
+});
+
+describe("have revisions", () => {
+	it("lists only books past the first revision, and reads back what it wrote", () => {
+		const header = formatHaveRevs([
+			{ id: "aaaa1111", contentRev: 1 },
+			{ id: "bbbb2222", contentRev: 3 },
+		]);
+		expect(header).toBe("bbbb2222@3");
+		expect(parseHaveRevs(header)).toEqual(new Map([["bbbb2222", 3]]));
+	});
+
+	it("drops malformed, first and out-of-range revisions", () => {
+		expect(parseHaveRevs(null)).toEqual(new Map());
+		expect(parseHaveRevs("a@1,b@0,c@x,d@10001,@4,e@2@3, f@2 ")).toEqual(new Map([["f", 2]]));
 	});
 });
 

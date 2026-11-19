@@ -205,7 +205,8 @@ Pending for 30 days, then expired; the sender can revoke it, the recipient accep
 a decline is never shown to the sender. Accepting copies the sender's row server-side into the
 recipient's library with a fresh book id ([content origin](#content-origin) inherited), or links
 to a copy the recipient already holds. The copy is then the recipient's: only a
-[takedown](#takedown) removes it. At most one open offer per sender, recipient and origin; 20
+[takedown](#takedown) removes it, and it follows the origin's later
+[revisions](#content-revision). At most one open offer per sender, recipient and origin; 20
 shares per sender per day; the first share records a one-time rights confirmation. Refused for
 non-friends, suspended senders, local-only, unsynced, deleted or series books and taken-down
 origins.
@@ -327,6 +328,16 @@ client of that account can hold its text, so the book's anchors are left out and
 A deleted book's anchors are stored as pushed and never translated: its words are gone, and its
 reading sessions keep counting in stats on every client, so they are sent even to clients the book
 itself is withheld from.
+A device states the revision of each book it holds past 1 (`X-Sync-Have-Revs`, `id@rev`); a pull
+sends a book whose row is at a later revision with its text and the maps from the device's
+revision, and the device **takes the revision in**: text, word index and every stored anchor move
+onto it in one transaction, without restamping. A book a device cannot take in yet (an open reader
+holds its text, or text or maps are missing) is **held back**: nothing of the pull about that book
+merges, and the next sync tries again. A copy follows its origin: a pull from a `book-revisions`
+client raises each of the account's copies whose owner row is at a later revision, anchors
+remapped, unless the origin was taken down, the owner's sharing is suspended, either side blocked
+the other or the new text does not fit the account's quota. A raised copy is then withheld from the
+account's devices without `book-revisions`, which keep the copy they hold.
 
 ### Notice
 

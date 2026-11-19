@@ -22,7 +22,7 @@ export const cors = createMiddleware().server(async ({ next }) => {
 				"Access-Control-Allow-Origin": origin,
 				"Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 				"Access-Control-Allow-Headers":
-					"Content-Type, Authorization, X-Sync-Have, X-Sync-Capabilities",
+					"Content-Type, Authorization, X-Sync-Have, X-Sync-Have-Revs, X-Sync-Capabilities",
 				"Access-Control-Allow-Credentials": "true",
 				"Access-Control-Max-Age": "86400",
 			},

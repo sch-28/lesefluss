@@ -130,6 +130,10 @@ export const books = sqliteTable("books", {
 	firstSittingAt: integer("first_sitting_at"),
 	/** TokenizerVersion the book's word positions count by; set with its content. */
 	tokenizerVersion: integer("tokenizer_version").notNull().default(1),
+	/** Revision of the text in `book_content` (see @lesefluss/core book-revisions); set with it. */
+	contentRev: integer("content_rev").notNull().default(1),
+	/** `revisionContentHash` of that text, kept past the first revision so a push can name it. */
+	contentHash: text("content_hash"),
 	source: text("source"), // 'gutenberg' | 'standard_ebooks' | 'url' | 'serial' | null (null = locally imported)
 	catalogId: text("catalog_id"), // e.g. 'gutenberg:1342', 'se:mary-shelley/frankenstein'
 	sourceUrl: text("source_url"), // original URL for source='url' imports

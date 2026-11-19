@@ -1,11 +1,14 @@
 import { Preferences } from "@capacitor/preferences";
 import {
+	BOOK_REVISIONS_CAPABILITY,
+	CLIENT_SYNC_CAPABILITIES,
 	type ContentQuotaExceeded,
 	DELETE_ACCOUNT_REFUSAL_MESSAGES,
 	DELETE_SESSIONS_BATCH_MAX,
 	type DeleteAccountRefusal,
 	type DeleteAccountRequest,
 	DeletedSessionIdsSchema,
+	formatHaveRevs,
 	formatSyncCapabilities,
 	isDeleteAccountRefusal,
 	isSyncEligible,
@@ -14,6 +17,7 @@ import {
 	MAX_SYNCED_JSON_CHARS,
 	pick,
 	SYNC_CAPABILITIES_HEADER,
+	SYNC_HAVE_REVS_HEADER,
 	SYNCED_SETTING_KEYS,
 	type SyncBook,
 	type SyncGlossaryEntry,
@@ -510,6 +514,9 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 		addedAt: book.addedAt,
 		firstSittingAt: book.firstSittingAt,
 		tokenizerVersion: book.tokenizerVersion,
+		// The revision every anchor of this entry counts words in.
+		contentRev: book.contentRev,
+		...(book.contentHash ? { contentHash: book.contentHash } : {}),
 		// A tombstone carries no reader-written text, same rule as content above:
 		// a deleted book's private notes have no business outliving it on a server.
 		...(book.deleted
@@ -685,10 +692,8 @@ export async function pullSync(): Promise<Set<string>> {
 		// them in `have` is pointless and bloats the header. Heavy serial readers
 		// can have 10k+ chapter rows — large enough to blow past HTTP/2's per-header
 		// frame limit and trigger ERR_HTTP2_PROTOCOL_ERROR. (TASK-102)
-		const haveHeader = localBooks
-			.filter((b) => !b.seriesId && !b.deleted)
-			.map((b) => b.id)
-			.join(",");
+		const haveBooks = localBooks.filter((b) => !b.seriesId && !b.deleted);
+		const haveHeader = haveBooks.map((b) => b.id).join(",");
 		log("sync", `pull request haveCount=${localBooks.length} haveHeaderBytes=${haveHeader.length}`);
 
 		const tombstonesSince = await getSessionTombstoneWatermark();
@@ -696,6 +701,7 @@ export async function pullSync(): Promise<Set<string>> {
 		const res = await syncFetch(`/api/sync?sessionTombstonesSince=${tombstonesSince}`, {
 			headers: {
 				"X-Sync-Have": haveHeader,
+				[SYNC_HAVE_REVS_HEADER]: formatHaveRevs(haveBooks),
 				[SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities(),
 			},
 		});
@@ -756,7 +762,11 @@ export async function fetchAccountTombstones(
 		const res = await syncFetch("/api/sync?sessionTombstonesSince=0", {
 			headers: {
 				"X-Sync-Have": haveBookIds.join(","),
-				[SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities(),
+				// Without revisions the server sends no texts and raises no copies for a
+				// probe that reads tombstones only; a withheld book's tombstone still comes.
+				[SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities(
+					CLIENT_SYNC_CAPABILITIES.filter((c) => c !== BOOK_REVISIONS_CAPABILITY),
+				),
 			},
 			// Runs inside the sync lock: a hanging request must not stall sync and the restore.
 			signal: AbortSignal.timeout(15_000),

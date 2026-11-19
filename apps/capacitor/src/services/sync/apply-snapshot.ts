@@ -1,6 +1,8 @@
 import {
 	DeletedSessionIdsSchema,
+	FIRST_CONTENT_REV,
 	pick,
+	revisionContentHash,
 	SYNCED_SETTING_KEYS,
 	type SyncBook,
 	type SyncReadingGoal,
@@ -32,6 +34,7 @@ import { reportEvent } from "../telemetry";
 import { buildBookMergeUpdate } from "./book-merge";
 import { buildBookmarkMerge } from "./bookmark-sync";
 import { buildCollectionMerge } from "./collection-sync";
+import { takeInRevisions, withoutBooks } from "./revision-intake";
 import { markServerSettingsAdopted, setSessionTombstoneWatermark } from "./session";
 import { buildSmartShelfMerge } from "./smart-shelf-sync";
 import { buildSpeedTestMerge } from "./speed-test-sync";
@@ -127,6 +130,15 @@ export function lastReadBackfill(
 	return seededLastRead(serverBook);
 }
 
+/** Known only past the first revision, where a push has to name the text it counts words in. */
+function contentHashOf(serverBook: SyncResponseBook): string | null {
+	if ((serverBook.contentRev ?? FIRST_CONTENT_REV) === FIRST_CONTENT_REV) return null;
+	if (serverBook.contentHash) return serverBook.contentHash;
+	return serverBook.content
+		? revisionContentHash(serverBook.content, serverBook.tokenizerVersion)
+		: null;
+}
+
 export function buildBookRowFromServer(
 	serverBook: SyncResponseBook,
 	chapterStatus: NonNullable<Book["chapterStatus"]>,
@@ -152,6 +164,8 @@ export function buildBookRowFromServer(
 		finishedAt: serverBook.finishedAt ?? null,
 		firstSittingAt: serverBook.firstSittingAt ?? null,
 		tokenizerVersion: serverBook.tokenizerVersion ?? 1,
+		contentRev: serverBook.contentRev ?? FIRST_CONTENT_REV,
+		contentHash: contentHashOf(serverBook),
 		description: serverBook.description ?? null,
 		language: serverBook.language ?? null,
 		status: serverBook.status ?? null,
@@ -225,12 +239,18 @@ export type SnapshotResult = {
  * backup's data. The caller holds the sync lock.
  */
 export async function applySnapshot(
-	data: SyncResponse,
+	snapshot: SyncResponse,
 	localBooks: Book[],
 	options: ApplySnapshotOptions,
 ): Promise<SnapshotResult> {
 	const backup = options.source === "backup" ? options : null;
 	const localBookMap = new Map(localBooks.map((b) => [b.id, b]));
+	const intake = await takeInRevisions(snapshot, localBookMap, !backup);
+	for (const book of intake.takenIn) localBookMap.set(book.id, book);
+	const data = withoutBooks(snapshot, intake.heldBack);
+	if (intake.heldBack.size > 0) {
+		log("sync", `pull: ${intake.heldBack.size} book(s) left at their revision for now`);
+	}
 	const authoritativeContentIds = data.contentBookIds;
 	const serverHasContent = new Set<string>();
 	const counts: SnapshotCounts = {
@@ -250,7 +270,7 @@ export async function applySnapshot(
 		keptNewer: 0,
 		deletedHere: 0,
 	};
-	let changed = false;
+	let changed = intake.takenIn.length > 0;
 
 	// --- Merge series (before books, so chapter rows can FK-reference them) ---
 	const localSeries = await queries.getSeriesForSync();

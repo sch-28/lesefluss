@@ -1,0 +1,111 @@
+import { translatorBetweenRevisions } from "@lesefluss/core";
+import { and, eq, gt, isNotNull, isNull, ne, type SQL, sql } from "drizzle-orm";
+import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
+import type { Tx } from "~/db";
+import { syncBooks } from "~/db/schema";
+import { revisionMapsBetween } from "./book-revisions";
+import { contentQuotaBytes, contentUsage, lockContentQuota } from "./content-quota";
+import { isSharingSuspended } from "./moderation/restrictions";
+import { isOriginTakenDown } from "./moderation/takedown";
+import { remapStoredAnchors } from "./revision-remap";
+import { hasBlockEitherWay } from "./social/relationship";
+
+const owner = alias(syncBooks, "owner");
+
+/**
+ * Brings each of `userId`'s copies of someone else's book up to the revision
+ * the owner's row holds, with every stored anchor of the copy carried onto it,
+ * so the account's devices take the new text in on their pull. A copy stays at
+ * its revision where no map leads on, the owner's book was taken down, the
+ * owner's sharing is suspended, either side blocked the other, or the new text
+ * does not fit the account's quota. Only for a client that can read revisions:
+ * the row it raises is withheld from one that cannot, which keeps the copy it
+ * has. Moves no `updated_at`.
+ */
+export async function catchUpCopies(tx: Tx, userId: string): Promise<void> {
+	if ((await copiesBehind(tx, userId)).length === 0) return;
+	await lockContentQuota(tx, userId);
+	// Read again under the lock: a push may have replaced a copy's text meanwhile.
+	const behind = await copiesBehind(tx, userId);
+	let room = contentQuotaBytes() - (await contentUsage(tx, userId));
+	for (const copy of behind) {
+		const addedBytes = Number(copy.addedBytes);
+		if (addedBytes > room) continue;
+		try {
+			if (await tx.transaction((sp) => catchUpCopy(sp, userId, copy))) room -= addedBytes;
+		} catch (err) {
+			console.error(`sync: catching up copy ${copy.bookId} failed`, err);
+		}
+	}
+}
+
+type CopyBehind = Awaited<ReturnType<typeof copiesBehind>>[number];
+
+function copiesBehind(tx: Tx, userId: string) {
+	return tx
+		.select({
+			bookId: syncBooks.bookId,
+			originUserId: syncBooks.originUserId,
+			originBookId: syncBooks.originBookId,
+			fromRev: syncBooks.contentRev,
+			toRev: owner.contentRev,
+			addedBytes: sql<string>`${textBytes(owner)} - ${textBytes(syncBooks)}`,
+		})
+		.from(syncBooks)
+		.innerJoin(
+			owner,
+			and(eq(owner.userId, syncBooks.originUserId), eq(owner.bookId, syncBooks.originBookId)),
+		)
+		.where(
+			and(
+				eq(syncBooks.userId, userId),
+				ne(syncBooks.originUserId, userId),
+				eq(syncBooks.deleted, false),
+				isNotNull(syncBooks.content),
+				isNull(syncBooks.seriesId),
+				eq(owner.deleted, false),
+				isNotNull(owner.content),
+				isNull(owner.seriesId),
+				gt(owner.contentRev, syncBooks.contentRev),
+			),
+		);
+}
+
+async function catchUpCopy(tx: Tx, userId: string, copy: CopyBehind): Promise<boolean> {
+	if (await isOriginTakenDown(copy.originUserId, copy.originBookId, tx)) return false;
+	if (await isSharingSuspended(copy.originUserId, new Date(), tx)) return false;
+	if (await hasBlockEitherWay(tx, userId, copy.originUserId)) return false;
+	const maps = await revisionMapsBetween(tx, copy, copy.fromRev, copy.toRev);
+	const shift =
+		maps &&
+		translatorBetweenRevisions(
+			new Map(maps.map((runs, i) => [copy.fromRev + i + 1, runs])),
+			copy.fromRev,
+			copy.toRev,
+		);
+	if (!shift) return false;
+	const updated = await tx.execute(sql`
+		UPDATE ${syncBooks} AS copy SET
+			content = owner.content, chapters = owner.chapters, link_ranges = owner.link_ranges,
+			word_count = owner.word_count, file_size = owner.file_size,
+			tokenizer_version = owner.tokenizer_version, content_rev = owner.content_rev
+		FROM ${syncBooks} AS owner
+		WHERE copy.user_id = ${userId} AND copy.book_id = ${copy.bookId}
+		  AND copy.content_rev = ${copy.fromRev} AND NOT copy.deleted AND copy.content IS NOT NULL
+		  AND owner.user_id = ${copy.originUserId} AND owner.book_id = ${copy.originBookId}
+		  AND owner.content_rev = ${copy.toRev} AND NOT owner.deleted AND owner.content IS NOT NULL
+	`);
+	if ((updated.rowCount ?? 0) === 0) return false;
+	await remapStoredAnchors(tx, userId, copy.bookId, shift);
+	return true;
+}
+
+/** The quota bytes of what a catch-up replaces; the copy keeps its own cover. */
+function textBytes(t: {
+	content: AnyPgColumn;
+	chapters: AnyPgColumn;
+	linkRanges: AnyPgColumn;
+}): SQL {
+	const bytes = (c: unknown) => sql`COALESCE(octet_length(${c}), 0)`;
+	return sql`(${bytes(t.content)} + ${bytes(t.chapters)} + ${bytes(t.linkRanges)})`;
+}

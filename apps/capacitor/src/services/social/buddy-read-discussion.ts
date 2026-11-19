@@ -1,7 +1,6 @@
 import type { BuddyReaction, DiscussionAnchor, DiscussionPage } from "@lesefluss/core";
 import {
 	discussionErrorMessage,
-	FIRST_CONTENT_REV,
 	formatSyncCapabilities,
 	SOCIAL_API,
 	SYNC_CAPABILITIES_HEADER,
@@ -15,9 +14,6 @@ import type { Highlight } from "../db/schema";
 import { socialQueryDefaults } from "./cache";
 import { socialErrorBody } from "./profile";
 
-// The app takes in no later revision of a book's text yet, so it always reads
-// the first; a capable client that states none is judged on the account's row.
-const APP_CONTENT_REV = FIRST_CONTENT_REV;
 // Without it the server takes this client for one that only holds a book's first revision.
 const capabilityHeaders = () => ({ [SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities() });
 
@@ -31,18 +27,25 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const discussionClient = {
-	get: async (buddyReadId: string) => {
+	/**
+	 * `contentRev` is the revision of the viewer's copy, which every word in the
+	 * page counts in; left out, the server takes the viewer to hold its own row's.
+	 */
+	get: async (buddyReadId: string, contentRev?: number) => {
+		const rev = contentRev === undefined ? "" : `&rev=${contentRev}`;
 		const res = await authedFetch(
-			`${SOCIAL_API.buddyReadDiscussion}?id=${encodeURIComponent(buddyReadId)}&rev=${APP_CONTENT_REV}`,
+			`${SOCIAL_API.buddyReadDiscussion}?id=${encodeURIComponent(buddyReadId)}${rev}`,
 			{ headers: capabilityHeaders() },
 		);
 		return res.json() as Promise<DiscussionPage>;
 	},
-	post: (body: { buddyReadId: string; anchor: DiscussionAnchor; body: string }) =>
-		postJson<{ commentId: string }>(SOCIAL_API.buddyReadComment, {
-			...body,
-			contentRev: APP_CONTENT_REV,
-		}),
+	post: (body: {
+		buddyReadId: string;
+		anchor: DiscussionAnchor;
+		body: string;
+		/** The revision of the viewer's copy the anchor counts words in. */
+		contentRev: number;
+	}) => postJson<{ commentId: string }>(SOCIAL_API.buddyReadComment, body),
 	reply: (body: { parentId: string; body: string }) =>
 		postJson<{ commentId: string }>(SOCIAL_API.buddyReadCommentReply, body),
 	edit: (body: { commentId: string; body: string }) =>
@@ -79,10 +82,13 @@ export function discussionFailureMessage(err: unknown): string {
 	return discussionErrorMessage(undefined);
 }
 
-export function useDiscussion(buddyReadId: string | null, options: { poll?: boolean } = {}) {
+export function useDiscussion(
+	buddyReadId: string | null,
+	options: { poll?: boolean; contentRev?: number } = {},
+) {
 	return useQuery({
-		queryKey: socialKeys.buddyReadDiscussion(buddyReadId ?? ""),
-		queryFn: () => discussionClient.get(buddyReadId ?? ""),
+		queryKey: [...socialKeys.buddyReadDiscussion(buddyReadId ?? ""), options.contentRev ?? null],
+		queryFn: () => discussionClient.get(buddyReadId ?? "", options.contentRev),
 		enabled: buddyReadId !== null,
 		...socialQueryDefaults,
 		refetchInterval: options.poll ? 60_000 : false,
