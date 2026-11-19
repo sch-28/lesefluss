@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FIRST_CONTENT_REV, MAX_CONTENT_REV } from "./book-revisions";
 import { FINISHED_PERCENT_THRESHOLD } from "./books";
 import type { Milestones } from "./milestones";
 
@@ -847,6 +848,9 @@ export const PostCommentBodySchema = z.object({
 	buddyReadId: uuidField,
 	anchor: DiscussionAnchorSchema,
 	body: commentBody,
+	// The revision the anchor is counted in; heeded only from a client that
+	// declares book-revisions (the rest only ever hold the first).
+	contentRev: z.number().int().min(FIRST_CONTENT_REV).max(MAX_CONTENT_REV).optional(),
 });
 export const ReplyCommentBodySchema = z.object({ parentId: uuidField, body: commentBody });
 export const EditCommentBodySchema = z.object({ commentId: uuidField, body: commentBody });

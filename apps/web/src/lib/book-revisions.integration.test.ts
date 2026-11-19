@@ -98,6 +98,7 @@ describe.skipIf(!hasDb)("book revisions (integration)", () => {
 			context: { user: { id: as } },
 		});
 		expect(res.ok).toBe(true);
+		return res;
 	}
 
 	async function pull(headers: Record<string, string> = {}, as = userId): Promise<SyncResponse> {
@@ -230,6 +231,8 @@ describe.skipIf(!hasDb)("book revisions (integration)", () => {
 		await push([rev2({ wordCount: null })], REVS);
 		// A word count the text cannot hold.
 		await push([rev2({ wordCount: 1_000 })], REVS);
+		// A map with no surviving word, which would pile every anchor onto word 0.
+		await push([rev2({ revisionMap: { fromRev: 1, runs: [] } })], REVS);
 		// The refused text's size and count do not land on the row either.
 		expect(await stored()).toMatchObject({
 			content: REV1_TEXT,
@@ -397,6 +400,105 @@ describe.skipIf(!hasDb)("book revisions (integration)", () => {
 			.from(syncBookRevisions)
 			.where(eq(syncBookRevisions.originUserId, userId));
 		expect(maps).toEqual([]);
+	});
+
+	test("anchors counted by another tokenizer than the stored text's are left out", async () => {
+		await push([book({ tokenizerVersion: 1 })], REVS);
+		const anchor: SyncHighlight = {
+			highlightId: "h-other-tokenizer",
+			bookId: BOOK,
+			startWord: 2,
+			startCharInWord: 0,
+			endWord: 2,
+			endCharInWord: 5,
+			color: "yellow",
+			note: null,
+			text: "three",
+			deleted: false,
+			createdAt: 2_000,
+			updatedAt: 2_000,
+		};
+		const res = await push(
+			[book({ content: undefined, tokenizerVersion: 2, contentRev: 1, updatedAt: 2_000 })],
+			REVS,
+			userId,
+			[anchor],
+		);
+		const body = (await res.json()) as { unplacedAnchorBookIds?: string[] };
+		expect(body.unplacedAnchorBookIds).toEqual([BOOK]);
+		const highlights = await db
+			.select({ id: syncHighlights.highlightId })
+			.from(syncHighlights)
+			.where(eq(syncHighlights.userId, userId));
+		expect(highlights).toEqual([]);
+	});
+
+	describe("anchors pushed with a revision whose content the quota refuses", () => {
+		const ahead: SyncHighlight = {
+			highlightId: "h-ahead",
+			bookId: BOOK,
+			startWord: 3,
+			startCharInWord: 0,
+			endWord: 3,
+			endCharInWord: 4,
+			color: "yellow",
+			note: null,
+			text: "three",
+			deleted: false,
+			createdAt: 2_000,
+			updatedAt: 2_000,
+		};
+
+		async function pushOverQuota(books: SyncBook[]) {
+			vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", "1");
+			try {
+				const res = await syncHandlers.POST({
+					request: new Request("https://lesefluss.test/api/sync", {
+						method: "POST",
+						headers: { "Content-Type": "application/json", ...REVS },
+						body: JSON.stringify({
+							books,
+							settings: null,
+							highlights: [ahead],
+							glossaryEntries: [],
+							series: [],
+							readingSessions: [],
+						} satisfies SyncPayload),
+					}),
+					context: { user: { id: userId } },
+				});
+				expect(res.status).toBe(413);
+				return (await res.json()) as { stamps?: { unplacedAnchorBookIds?: string[] } };
+			} finally {
+				vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", "");
+			}
+		}
+
+		async function liveHighlights() {
+			return db
+				.select({ id: syncHighlights.highlightId })
+				.from(syncHighlights)
+				.where(and(eq(syncHighlights.userId, userId), eq(syncHighlights.deleted, false)));
+		}
+
+		test("over a stored first revision, the anchors are left out and the position stays", async () => {
+			await push([book({ wordPosition: 2 })], REVS);
+			const body = await pushOverQuota([rev2({ wordPosition: 3 })]);
+			expect(body.stamps?.unplacedAnchorBookIds).toEqual([BOOK]);
+			const [row] = await db
+				.select({ contentRev: syncBooks.contentRev, wordPosition: syncBooks.wordPosition })
+				.from(syncBooks)
+				.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, BOOK)));
+			expect(row).toEqual({ contentRev: 1, wordPosition: 2 });
+			expect(await liveHighlights()).toEqual([]);
+		});
+
+		test("with no stored row, the anchors are left out as well", async () => {
+			const body = await pushOverQuota([rev2({ wordPosition: 3 })]);
+			expect(body.stamps?.unplacedAnchorBookIds).toEqual([BOOK]);
+			expect(await stored()).toMatchObject({ content: null, contentRev: 1 });
+			expect(await liveHighlights()).toEqual([]);
+		});
 	});
 
 	test("a copy of a revised book carries its revision", async () => {

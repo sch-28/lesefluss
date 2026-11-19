@@ -27,6 +27,7 @@ import {
 	syncHighlights,
 } from "~/db/schema";
 import { isSharingSuspended } from "~/lib/moderation/restrictions";
+import { shiftedRange } from "~/lib/revision-remap";
 import { loadState, type ReadState, visibleTo } from "./buddy-reads";
 import {
 	canSeeAuthor,
@@ -141,31 +142,36 @@ function visibleToRecipient(recipientId: string, userColumn: AnyPgColumn, now: D
 		AND NOT EXISTS (SELECT 1 FROM ${socialBlock} WHERE (${socialBlock.blockerId} = ${recipientId} AND ${socialBlock.blockedId} = ${userColumn}) OR (${socialBlock.blockedId} = ${recipientId} AND ${socialBlock.blockerId} = ${userColumn}))`;
 }
 
+/** `clientRev` is the revision the caller's copy holds; see `refreshFurthestWord`. */
 export async function postComment(
 	userId: string,
 	input: { buddyReadId: string; anchor: DiscussionAnchor; body: string },
 	now = new Date(),
+	clientRev?: number,
 ): Promise<{ commentId: string }> {
 	return db.transaction(async (tx) => {
 		const { me } = await openAsMember(tx, userId, input.buddyReadId, now);
-		const viewer = await refreshFurthestWord(tx, input.buddyReadId, userId);
+		const viewer = await refreshFurthestWord(tx, input.buddyReadId, userId, clientRev);
 		if (!viewer) throw new SocialError("not_found");
 		await validateAnchor(tx, userId, me.bookId, input.anchor);
 		const a = input.anchor;
 		const shifts = await revisionShiftsFor(tx, viewer.read, [viewer.contentRev]);
 		const toPinned = shifts(viewer.contentRev, viewer.read.contentRev);
-		const start = toPinned(a.startWord);
-		const end = a.kind === "range" ? toPinned(a.endWord) : start;
+		const point = toPinned(a.startWord).position;
+		const placed =
+			a.kind === "range"
+				? shiftedRange(toPinned, a)
+				: { startWord: point, startCharInWord: 0, endWord: point, endCharInWord: 0 };
 		const [row] = await tx
 			.insert(buddyReadComment)
 			.values({
 				buddyReadId: input.buddyReadId,
 				authorId: userId,
 				anchorKind: a.kind,
-				startWord: start.position,
-				startCharInWord: a.kind === "range" && start.exact ? a.startCharInWord : 0,
-				endWord: Math.max(start.position, end.position),
-				endCharInWord: a.kind === "range" && end.exact ? a.endCharInWord : 0,
+				startWord: placed.startWord,
+				startCharInWord: placed.startCharInWord,
+				endWord: placed.endWord,
+				endCharInWord: placed.endCharInWord,
 				body: input.body,
 				createdAt: now,
 			})
@@ -625,10 +631,11 @@ export async function getDiscussion(
 	viewerId: string,
 	buddyReadId: string,
 	now = new Date(),
+	clientRev?: number,
 ): Promise<DiscussionPage> {
 	return db.transaction(async (tx) => {
 		const { state } = await openAsMember(tx, viewerId, buddyReadId, now);
-		const viewer = await refreshFurthestWord(tx, buddyReadId, viewerId);
+		const viewer = await refreshFurthestWord(tx, buddyReadId, viewerId, clientRev);
 		if (!viewer) throw new SocialError("not_found");
 		await materializeShareAll(tx, state, now);
 		const [myFlags] = await tx
@@ -686,11 +693,15 @@ export async function getDiscussion(
 		const shareAnchor = (s: (typeof liveShares)[number]) => {
 			const authorRev = revOf.get(s.userId) ?? pinnedRev;
 			const pinned = shifts(authorRev, pinnedRev);
-			const seen = shifts(authorRev, viewer.contentRev);
+			const seen = shiftedRange(shifts(authorRev, viewer.contentRev), {
+				...s,
+				startCharInWord: 0,
+				endCharInWord: 0,
+			});
 			return {
 				gate: { authorId: s.userId, startWord: pinned(s.startWord).position },
-				startWord: seen(s.startWord).position,
-				endWord: seen(s.endWord).position,
+				startWord: seen.startWord,
+				endWord: seen.endWord,
 			};
 		};
 
@@ -783,12 +794,12 @@ export async function getDiscussion(
 			hiddenReactors,
 		);
 
-		const toReply = (r: BuddyReadComment): DiscussionReply => ({
+		const toReply = (r: BuddyReadComment, seen = shiftedRange(toViewer, r)): DiscussionReply => ({
 			id: r.id,
 			author: r.body === null ? null : identity(r.authorId),
 			isOwn: r.authorId === viewerId,
-			startWord: toViewer(r.startWord).position,
-			endWord: toViewer(r.endWord).position,
+			startWord: seen.startWord,
+			endWord: seen.endWord,
 			createdAt: r.createdAt.getTime(),
 			reactions: reactions.get(r.id) ?? [],
 			body: r.body,
@@ -796,16 +807,19 @@ export async function getDiscussion(
 			removed: r.body === null,
 		});
 		const items: DiscussionItem[] = [
-			...visibleComments.map(
-				(c): DiscussionComment => ({
-					...toReply(c),
+			...visibleComments.map((c): DiscussionComment => {
+				const seen = shiftedRange(toViewer, c);
+				return {
+					...toReply(c, seen),
 					kind: "comment",
 					anchorKind: c.anchorKind,
-					startCharInWord: toViewer(c.startWord).exact ? c.startCharInWord : 0,
-					endCharInWord: toViewer(c.endWord).exact ? c.endCharInWord : 0,
-					replies: (repliesByParent.get(c.id) ?? []).filter((r) => r.body !== null).map(toReply),
-				}),
-			),
+					startCharInWord: seen.startCharInWord,
+					endCharInWord: seen.endCharInWord,
+					replies: (repliesByParent.get(c.id) ?? [])
+						.filter((r) => r.body !== null)
+						.map((r) => toReply(r)),
+				};
+			}),
 			...visibleShares.map(
 				(s): DiscussionHighlight => ({
 					kind: "highlight",

@@ -9,6 +9,8 @@ import type {
 	SyncGlossaryEntry,
 	SyncHighlight,
 	SyncPayload,
+	SyncReadingGoal,
+	SyncReadingSession,
 	SyncResponse,
 } from "@lesefluss/core";
 import { and, eq, inArray } from "drizzle-orm";
@@ -19,8 +21,12 @@ import {
 	syncBookCopy,
 	syncBookmarks,
 	syncBooks,
+	syncCollectionBooks,
+	syncCollections,
 	syncGlossaryEntries,
 	syncHighlights,
+	syncReadingGoals,
+	syncReadingSessions,
 } from "~/db/schema";
 import { copyBookForUser } from "~/lib/social/copy-book";
 import { Route as SyncRoute } from "~/routes/api/sync";
@@ -48,6 +54,10 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 		await db.delete(syncHighlights).where(inArray(syncHighlights.userId, all));
 		await db.delete(syncGlossaryEntries).where(inArray(syncGlossaryEntries.userId, all));
 		await db.delete(syncBookmarks).where(inArray(syncBookmarks.userId, all));
+		await db.delete(syncReadingSessions).where(inArray(syncReadingSessions.userId, all));
+		await db.delete(syncReadingGoals).where(inArray(syncReadingGoals.userId, all));
+		await db.delete(syncCollectionBooks).where(inArray(syncCollectionBooks.userId, all));
+		await db.delete(syncCollections).where(inArray(syncCollections.userId, all));
 		await db.delete(syncBookCopy).where(inArray(syncBookCopy.userId, all));
 		await db.delete(syncBooks).where(inArray(syncBooks.userId, all));
 	}
@@ -90,6 +100,7 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 			context: { user: { id: as } },
 		});
 		expect(res.ok).toBe(true);
+		return res;
 	}
 
 	async function pull(headers: Record<string, string> = {}, as = userId): Promise<SyncResponse> {
@@ -160,7 +171,45 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 		};
 	}
 
-	/** A library with one v1 and one v2 book, each with a highlight, glossary entry and bookmark. */
+	function sitting(bookId: string): SyncReadingSession {
+		return {
+			sessionId: `s-${bookId}`,
+			bookId,
+			mode: "scroll",
+			startedAt: 1_000,
+			endedAt: 2_000,
+			durationMs: 1_000,
+			wordsRead: 1,
+			startWord: 0,
+			endWord: 1,
+			furthestWord: null,
+			wpmAvg: 200,
+			updatedAt: 1_000,
+		};
+	}
+
+	function goal(bookId: string): SyncReadingGoal {
+		return {
+			goalId: `goal-${bookId}`,
+			bookId,
+			mode: "pace",
+			status: "active",
+			startedAt: 1_000,
+			startWord: 0,
+			planStartDate: "2026-11-01",
+			planStartWord: 0,
+			targetDate: "2026-12-01",
+			dailyPercent: 1,
+			carriedDaysMet: 0,
+			completedAt: null,
+			reminderTime: null,
+			deleted: false,
+			createdAt: 1_000,
+			updatedAt: 1_000,
+		};
+	}
+
+	/** A library with one v1 and one v2 book, each with every kind of row that belongs to a book. */
 	async function seedMixedLibrary() {
 		await push(
 			{
@@ -168,6 +217,24 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 				highlights: [highlight(V1_BOOK), highlight(V2_BOOK)],
 				glossaryEntries: [glossary(V1_BOOK), glossary(V2_BOOK), glossary(null)],
 				bookmarks: [mark(V1_BOOK), mark(V2_BOOK)],
+				readingSessions: [sitting(V1_BOOK), sitting(V2_BOOK)],
+				readingGoals: [goal(V1_BOOK), goal(V2_BOOK)],
+				collections: [
+					{
+						collectionId: "shelf",
+						name: "Shelf",
+						sortOrder: 0,
+						deleted: false,
+						createdAt: 1_000,
+						updatedAt: 1_000,
+					},
+				],
+				collectionBooks: [V1_BOOK, V2_BOOK].map((bookId) => ({
+					collectionId: "shelf",
+					bookId,
+					deleted: false,
+					updatedAt: 1_000,
+				})),
 			},
 			V2,
 		);
@@ -188,6 +255,53 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 		expect(data.highlights.map((h) => h.bookId)).toEqual([V1_BOOK]);
 		expect(data.glossaryEntries?.map((g) => g.bookId).sort()).toEqual([V1_BOOK, null].sort());
 		expect(data.bookmarks?.map((m) => m.bookId)).toEqual([V1_BOOK]);
+		expect(data.readingSessions?.map((r) => r.bookId)).toEqual([V1_BOOK]);
+		expect(data.readingGoals?.map((g) => g.bookId)).toEqual([V1_BOOK]);
+		expect(data.collectionBooks?.map((c) => c.bookId)).toEqual([V1_BOOK]);
+	});
+
+	test("the withheld book still counts as stored, so a released client does not re-upload it", async () => {
+		await seedMixedLibrary();
+		const data = await pull();
+		expect(data.contentBookIds?.sort()).toEqual([V1_BOOK, V2_BOOK]);
+		expect(data.withheldBookCount).toBe(1);
+		expect((await pull(V2)).withheldBookCount).toBe(0);
+	});
+
+	test("the deletion of a withheld book reaches the client as a content-free tombstone", async () => {
+		await seedMixedLibrary();
+		await push(
+			{ books: [book(V2_BOOK, { deleted: true, content: undefined, updatedAt: 3_000 })] },
+			V2,
+		);
+		const data = await pull();
+		const tombstone = data.books.find((b) => b.bookId === V2_BOOK);
+		expect(tombstone).toMatchObject({ deleted: true });
+		expect(tombstone?.content).toBeUndefined();
+		expect(tombstone?.tokenizerVersion).toBeUndefined();
+		expect(data.withheldBookCount).toBe(0);
+		expect(data.highlights.map((h) => h.bookId)).toEqual([V1_BOOK]);
+	});
+
+	test("a serial chapter row stays on tokenizer v1 whatever a client pushes", async () => {
+		await push(
+			{
+				books: [
+					book("cccc0003", {
+						content: undefined,
+						seriesId: "dddd0004",
+						chapterIndex: 0,
+						tokenizerVersion: 2,
+					}),
+				],
+			},
+			V2,
+		);
+		const data = await pull();
+		expect(data.books).toEqual([
+			expect.objectContaining({ bookId: "cccc0003", tokenizerVersion: 1 }),
+		]);
+		expect(data.withheldBookCount).toBe(0);
 	});
 
 	test("a client that declares tokenizer:v2 receives the v2 book with its version", async () => {
@@ -285,7 +399,7 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 		expect(await liveRows(syncHighlights)).toEqual([]);
 	});
 
-	test("the version moves only with pushed content", async () => {
+	test("the version moves with neither a metadata push nor a re-upload of the same revision", async () => {
 		await push({ books: [book(V2_BOOK, { tokenizerVersion: 2 })] }, V2);
 		// A metadata-only push (no content) claiming another version is ignored.
 		await push(
@@ -297,7 +411,7 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 			.from(syncBooks)
 			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, V2_BOOK)));
 		expect(row?.v).toBe(2);
-		// Re-uploaded content takes its own version.
+		// The tokenizer fixes what a word position means, so it changes only with a new revision.
 		await push(
 			{ books: [book(V2_BOOK, { content: "Hello again", tokenizerVersion: 1, updatedAt: 3_000 })] },
 			V2,
@@ -306,7 +420,7 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 			.select({ v: syncBooks.tokenizerVersion })
 			.from(syncBooks)
 			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, V2_BOOK)));
-		expect(after?.v).toBe(1);
+		expect(after?.v).toBe(2);
 	});
 
 	test("a shared copy of a v2 book stays v2 and is withheld from the recipient's 2.1 client", async () => {

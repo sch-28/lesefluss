@@ -45,11 +45,15 @@ export function unlockWordOf(item: GatedAnchor): number {
  * synced position and the furthest recorded session. Never lowers it, so a
  * jump back or a session wipe keeps what was unlocked. Null when the user is
  * not a current member.
+ *
+ * `clientRev` is the revision the calling client holds (see `requestClientRev`);
+ * left out, the viewer is taken to hold the row's.
  */
 export async function refreshFurthestWord(
 	exec: DbExecutor,
 	buddyReadId: string,
 	userId: string,
+	clientRev?: number,
 ): Promise<GateViewer | null> {
 	const [member] = await exec
 		.select({
@@ -114,7 +118,9 @@ export async function refreshFurthestWord(
 		userId,
 		furthestWord,
 		showEverything: member.showEverything,
-		contentRev: position.contentRev,
+		// The client's copy can lag its row; a revision it does not hold yet means nothing to it.
+		contentRev:
+			clientRev === undefined ? position.contentRev : Math.min(clientRev, position.contentRev),
 		read,
 	};
 }

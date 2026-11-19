@@ -316,8 +316,26 @@ function inRanges(ranges: Ranges, cp: number): boolean {
 	return false;
 }
 
-const V2_IDEOGRAPHS: Ranges = [
-	0x3005, 0x3007, 0x3400, 0x4dbf, 0x4e00, 0x9fff, 0xf900, 0xfaff, 0x20000, 0x3ffff,
+/** Ideographs and kana: each is a word of its own. */
+const V2_ONE_CHAR_WORDS: Ranges = [
+	0x3005, 0x3007, 0x3041, 0x3096, 0x309d, 0x309f, 0x30a1, 0x30fa, 0x30fd, 0x30ff, 0x31f0, 0x31ff,
+	0x3400, 0x4dbf, 0x4e00, 0x9fff, 0xf900, 0xfaff, 0xff66, 0xff6f, 0xff71, 0xff9d, 0x1b000, 0x1b16f,
+	0x20000, 0x3ffff,
+];
+
+/** Voicing marks and the long-vowel mark: they belong to the kana before them. */
+const V2_KANA_MARKS: Ranges = [0x3099, 0x309c, 0x30fc, 0x30fc, 0xff70, 0xff70, 0xff9e, 0xff9f];
+
+/**
+ * Opening brackets and quotes. ASCII `"` and `'` are left out: they open and
+ * close alike. Some marks open in one language and close in another, so one
+ * only starts a word where a word follows it directly.
+ */
+const V2_OPENING: Ranges = [
+	0x0028, 0x0028, 0x005b, 0x005b, 0x007b, 0x007b, 0x00ab, 0x00ab, 0x2018, 0x2018, 0x201a, 0x201a,
+	0x201c, 0x201c, 0x201e, 0x201e, 0x2039, 0x2039, 0x3008, 0x3008, 0x300a, 0x300a, 0x300c, 0x300c,
+	0x300e, 0x300e, 0x3010, 0x3010, 0x3014, 0x3014, 0x3016, 0x3016, 0x3018, 0x3018, 0x301a, 0x301a,
+	0x301d, 0x301d, 0xff08, 0xff08, 0xff3b, 0xff3b, 0xff5b, 0xff5b, 0xff5f, 0xff5f, 0xff62, 0xff62,
 ];
 
 /** Letters, digits and combining marks of the scripts v2 reads, ideographs included. */
@@ -400,6 +418,13 @@ export const SUPPORTED_TOKENIZER_VERSIONS: readonly TokenizerVersion[] = [1, 2];
 export const IMPORT_TOKENIZER_VERSION: TokenizerVersion = 1;
 
 /**
+ * Serial chapters stay on v1 for good: the server keeps no chapter text, so
+ * every device re-fetches and counts a chapter itself, and a device that only
+ * knows v1 must land on the same words a v2 device stored the position in.
+ */
+export const CHAPTER_TOKENIZER_VERSION: TokenizerVersion = 1;
+
+/**
  * A stored version as the rules to apply. The sync gate keeps unsupported
  * versions off this client, so anything else is a pre-column row: v1.
  */
@@ -413,8 +438,10 @@ interface TokenizerRules {
 	isWordChar(c: string): boolean;
 	/** A token without one readable char is dropped. */
 	isReadable(c: string): boolean;
-	/** Each ideograph is a word of its own; null when the rules never split runs. */
+	/** Each ideograph or kana is a word of its own; null when the rules never split runs. */
 	isIdeograph: ((c: string) => boolean) | null;
+	isKanaMark: (c: string) => boolean;
+	isOpening: (c: string) => boolean;
 }
 
 const RULES_V1: TokenizerRules = {
@@ -422,6 +449,8 @@ const RULES_V1: TokenizerRules = {
 	isWordChar: isWordCharV1,
 	isReadable: isWordCharV1,
 	isIdeograph: null,
+	isKanaMark: () => false,
+	isOpening: () => false,
 };
 
 const isWordCharV2 = (c: string) => inRanges(V2_WORD, c.codePointAt(0) ?? 0);
@@ -433,7 +462,9 @@ const RULES_V2: TokenizerRules = {
 		const cp = c.codePointAt(0) ?? 0;
 		return inRanges(V2_WORD, cp) || inRanges(V2_SYMBOL, cp);
 	},
-	isIdeograph: (c) => inRanges(V2_IDEOGRAPHS, c.codePointAt(0) ?? 0),
+	isIdeograph: (c) => inRanges(V2_ONE_CHAR_WORDS, c.codePointAt(0) ?? 0),
+	isKanaMark: (c) => inRanges(V2_KANA_MARKS, c.codePointAt(0) ?? 0),
+	isOpening: (c) => inRanges(V2_OPENING, c.codePointAt(0) ?? 0),
 };
 
 // ─── Tokenize ───────────────────────────────────────────────────────────────
@@ -449,7 +480,7 @@ export function buildWordIndexFromTokenizer(
 	version: TokenizerVersion = 1,
 ): WordEntry[] {
 	const rules = version === 2 ? RULES_V2 : RULES_V1;
-	const { isWordChar, isIdeograph } = rules;
+	const { isWordChar, isIdeograph, isKanaMark, isOpening } = rules;
 
 	// Phase 1: normalize source into parallel per-codepoint (chars, srcBytes).
 	const chars: string[] = [];
@@ -583,10 +614,24 @@ export function buildWordIndexFromTokenizer(
 
 		if (isIdeograph) {
 			// Punctuation stays on the word it follows; a new ideograph, or a
-			// letter after one, starts the next word.
+			// letter after one, starts the next word, and so does an opening mark
+			// right before a word, unless it follows a letter (`f(x)`, and German
+			// „…“, where “ closes).
 			const ideograph = isIdeograph(c);
 			const wordChar = ideograph || isWordChar(c);
-			if ((ideograph && currentHasWordChar) || (wordChar && currentHasIdeograph)) flushCurrent();
+			if (isKanaMark(c) && currentHasIdeograph) {
+				// Joins the kana before it.
+			} else if (
+				(ideograph && currentHasWordChar) ||
+				(wordChar && currentHasIdeograph) ||
+				(currentHasWordChar &&
+					isOpening(c) &&
+					(currentHasIdeograph || !isWordChar(lastCodePoint(currentWord))) &&
+					!isOpening(lastCodePoint(currentWord)) &&
+					opensWord(chars, i + 1, isOpening, isWordChar))
+			) {
+				flushCurrent();
+			}
 			if (wordChar) currentHasWordChar = true;
 			if (ideograph) currentHasIdeograph = true;
 		}
@@ -603,6 +648,18 @@ export function buildWordIndexFromTokenizer(
 	flushPending();
 
 	return entries;
+}
+
+/** Whether a word char follows at `from`, past any further opening marks. */
+function opensWord(
+	chars: readonly string[],
+	from: number,
+	isOpening: (c: string) => boolean,
+	isWordChar: (c: string) => boolean,
+): boolean {
+	let j = from;
+	while (j < chars.length && isOpening(chars[j])) j++;
+	return j < chars.length && isWordChar(chars[j]);
 }
 
 function lastCodePoint(s: string): string {

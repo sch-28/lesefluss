@@ -1,5 +1,5 @@
 import { normalizeCoverDataUrl } from "@lesefluss/book-import";
-import { IMPORT_TOKENIZER_VERSION, tokenizerVersionOf, WordIndex } from "@lesefluss/core";
+import { CHAPTER_TOKENIZER_VERSION, tokenizerVersionOf, WordIndex } from "@lesefluss/core";
 import { log } from "../../utils/log";
 import { queries } from "../db/queries";
 import type { NewBook, NewSeries, Series } from "../db/schema";
@@ -63,7 +63,7 @@ function buildChapterRow(
 		chapterIndex: ch.index,
 		chapterSourceUrl: ch.sourceUrl,
 		chapterStatus: "pending",
-		tokenizerVersion: IMPORT_TOKENIZER_VERSION,
+		tokenizerVersion: CHAPTER_TOKENIZER_VERSION,
 	};
 }
 

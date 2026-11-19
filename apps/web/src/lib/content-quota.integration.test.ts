@@ -195,6 +195,33 @@ describe.skipIf(!hasDb)("content quota (integration)", () => {
 		expect(await contentUsage(db, owner)).toBe(912);
 	});
 
+	test("sync push: refused content leaves the row's word count, size and tokenizer as they were", async () => {
+		await seed(owner, 900);
+		const stored = await seed(owner, 0, {
+			content: null,
+			wordCount: 150,
+			fileSize: 900,
+			tokenizerVersion: 1,
+		});
+		const res = await push(owner, [
+			syncBook(stored, {
+				content: "y".repeat(200),
+				wordCount: 40,
+				fileSize: 200,
+				tokenizerVersion: 2,
+				wordPosition: 12,
+			}),
+		]);
+		expect(res.status).toBe(413);
+		expect(await row(owner, stored)).toMatchObject({
+			content: null,
+			wordCount: 150,
+			fileSize: 900,
+			tokenizerVersion: 1,
+			wordPosition: 12,
+		});
+	});
+
 	test("sync push: two parallel pushes that together exceed the cap admit exactly one", async () => {
 		await seed(owner, 400);
 		const [a, b] = [bookId(), bookId()];

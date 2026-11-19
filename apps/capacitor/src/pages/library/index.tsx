@@ -59,6 +59,7 @@ import { isFirstLoad } from "../../services/query-client";
 import { IS_WEB_BUILD } from "../../services/sync";
 import { IS_WEB } from "../../utils/platform";
 import { isLeavingReader } from "../reader/leave-invalidation";
+import { AppUpdateNotice, useWithheldNotice } from "./app-update-notice";
 import BatchImportSheet from "./batch-import";
 import { toExistingTitles } from "./batch-import/use-folder-import";
 import { useBookActions } from "./book-actions/use-book-actions";
@@ -193,6 +194,7 @@ const Library: React.FC = () => {
 	const [noticeDismissed, setNoticeDismissed] = useState(
 		() => localStorage.getItem(LOCAL_NOTICE_KEY) === "1",
 	);
+	const withheld = useWithheldNotice(isLoggedIn);
 	const setCollectionView = queryHooks.useSetCollectionView();
 	const shelfViewTarget: ShelfViewTarget | null =
 		activeCollection && !isOrderedView
@@ -701,6 +703,8 @@ const Library: React.FC = () => {
 		isWeb: IS_WEB,
 		isLoggedIn,
 		isLocalNoticeDismissed: noticeDismissed,
+		withheldBookCount: withheld.withheldBookCount,
+		dismissedWithheldCount: withheld.dismissedWithheldCount,
 	});
 	const filterLabel = filterCount > 0 ? `Filter, ${filterCount} active` : "Filter";
 	const filterButton = (
@@ -1068,6 +1072,9 @@ const Library: React.FC = () => {
 						</Link>{" "}
 						to keep them safe across devices.
 					</NoticeBar>
+				)}
+				{notice === "app-update" && (
+					<AppUpdateNotice count={withheld.withheldBookCount} onDismiss={withheld.dismiss} />
 				)}
 				{notice === "web-limits" && <WebLimitsLine />}
 			</div>

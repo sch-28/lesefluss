@@ -7,6 +7,8 @@ const web = {
 	isWeb: true,
 	isLoggedIn: false,
 	isLocalNoticeDismissed: false,
+	withheldBookCount: 0,
+	dismissedWithheldCount: 0,
 };
 
 describe("libraryNotice", () => {
@@ -22,5 +24,22 @@ describe("libraryNotice", () => {
 	it("shows nothing on a collection or shelf sub-page, or in the app", () => {
 		expect(libraryNotice({ ...web, isSubPage: true })).toBeNull();
 		expect(libraryNotice({ ...web, isWebBuild: false, isWeb: false })).toBeNull();
+	});
+
+	it("hints at an app update while the server withholds books, until dismissed at that count", () => {
+		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: true };
+		expect(libraryNotice({ ...app, withheldBookCount: 2 })).toBe("app-update");
+		expect(libraryNotice({ ...app, withheldBookCount: 2, dismissedWithheldCount: 2 })).toBeNull();
+		expect(libraryNotice({ ...app, withheldBookCount: 3, dismissedWithheldCount: 2 })).toBe(
+			"app-update",
+		);
+		expect(libraryNotice({ ...app, withheldBookCount: 2, isSubPage: true })).toBeNull();
+		expect(libraryNotice({ ...app, withheldBookCount: 2, isLoggedIn: false })).toBeNull();
+	});
+
+	it("shows no update hint when nothing is withheld", () => {
+		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: true };
+		expect(libraryNotice(app)).toBeNull();
+		expect(libraryNotice({ ...web, isLoggedIn: true })).toBe("web-limits");
 	});
 });

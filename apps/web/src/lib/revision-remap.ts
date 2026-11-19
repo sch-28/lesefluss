@@ -1,12 +1,12 @@
 import {
 	type EqualRun,
 	FIRST_CONTENT_REV,
+	type RevisionTranslator,
 	type SyncBook,
 	type SyncBookmark,
 	type SyncHighlight,
 	type SyncReadingGoal,
 	type SyncReadingSession,
-	type TranslatedPosition,
 	translatorBetweenRevisions,
 } from "@lesefluss/core";
 import { and, eq, gt, inArray, lte, or } from "drizzle-orm";
@@ -19,6 +19,7 @@ import {
 	syncReadingGoals,
 	syncReadingSessions,
 } from "~/db/schema";
+import type { RevisionClaim } from "./book-revisions";
 import { type BookOrigin, originKey } from "./origin";
 
 /** Revision maps of one origin, keyed by the revision each leads to. */
@@ -40,9 +41,11 @@ export type AnchorsAtRowRevisions = {
 	readingSessions: SyncReadingSession[];
 	readingGoals?: SyncReadingGoal[];
 	bookmarks?: SnapFlagged<SyncBookmark>[];
+	/** Books whose anchors were left out: their revision could not be placed. */
+	unplaced: Set<string>;
 };
 
-export type Shift = (position: number) => TranslatedPosition;
+export type Shift = RevisionTranslator;
 
 const exactly: Shift = (position) => ({ position, exact: true });
 
@@ -84,14 +87,18 @@ export async function revisionMapsOf(
 
 /**
  * Translation between two revisions of one origin. With a map missing it is
- * the identity: an anchor left where it was beats one dropped.
+ * the identity: for anchors already stored, one left where it was beats one
+ * dropped.
  */
 export function shiftBetween(maps: OriginMaps | undefined, fromRev: number, toRev: number): Shift {
 	if (fromRev === toRev || !maps) return exactly;
 	return translatorBetweenRevisions(maps, fromRev, toRev) ?? exactly;
 }
 
-type RowRevision = BookOrigin & { bookId: string; contentRev: number };
+type RowRevision = BookOrigin & { bookId: string; contentRev: number; wordPosition: number };
+
+/** A book's anchors in the push: the revision they are counted in, and the one the row holds after it. */
+type Placement = BookOrigin & { fromRev: number | null; toRev: number; storedRev: number | null };
 
 /**
  * Carries a push onto the revisions its books are stored at, in the push's
@@ -99,9 +106,12 @@ type RowRevision = BookOrigin & { bookId: string; contentRev: number };
  *
  * - a book whose content this push raises to a later revision has the
  *   account's stored anchors remapped to it first;
- * - anchors the push itself carries are in the revision the client holds (the
+ * - anchors the push itself carries are in the revision `claims` names (the
  *   first, for a client that does not declare revisions) and are translated
- *   to the revision the row holds once the push has landed.
+ *   to the revision the row holds once the push has landed, through stored
+ *   maps only. Where the claim is untrusted or no map leads to the row's
+ *   revision, the book's entry and anchors are left out and reported in
+ *   `unplaced`: anchors on the wrong words are worse than none.
  *
  * Neither moves an `updated_at`: a remap is no edit, and on `sync_books` that
  * stamp is the position's own revision. Anchors that snap out of deleted text
@@ -111,35 +121,16 @@ export async function anchorsAtRowRevisions(
 	exec: DbExecutor,
 	userId: string,
 	push: PushedAnchors,
-	claimedBooks: SyncBook[],
+	claims: ReadonlyMap<string, RevisionClaim>,
 	revisionsCapable: boolean,
 ): Promise<AnchorsAtRowRevisions> {
-	const raising = push.books.filter(
-		(b) =>
-			b.content != null &&
-			!b.deleted &&
-			!b.seriesId &&
-			(b.contentRev ?? FIRST_CONTENT_REV) > FIRST_CONTENT_REV,
-	);
-	const claimed = new Map<string, SyncBook>();
-	if (revisionsCapable) {
-		for (const b of claimedBooks) if (!claimed.has(b.bookId)) claimed.set(b.bookId, b);
+	const raisingTo = new Map<string, number>();
+	for (const b of push.books) {
+		const rev = b.contentRev ?? FIRST_CONTENT_REV;
+		if (b.content != null && !b.deleted && !b.seriesId && rev > FIRST_CONTENT_REV) {
+			raisingTo.set(b.bookId, Math.max(rev, raisingTo.get(b.bookId) ?? rev));
+		}
 	}
-	const clientRevOf = (bookId: string, rowRev: number) =>
-		revisionsCapable
-			? (claimed.get(bookId)?.contentRev ?? (claimed.has(bookId) ? FIRST_CONTENT_REV : rowRev))
-			: FIRST_CONTENT_REV;
-	const rows = await rowRevisions(exec, userId, [
-		...raising.map((b) => b.bookId),
-		...[...claimed.values()]
-			.filter((b) => (b.contentRev ?? FIRST_CONTENT_REV) > FIRST_CONTENT_REV)
-			.map((b) => b.bookId),
-	]);
-	const bumps = raising.flatMap((book) => {
-		const row = rows.get(book.bookId);
-		const toRev = book.contentRev ?? FIRST_CONTENT_REV;
-		return row && row.contentRev < toRev ? [{ row, toRev }] : [];
-	});
 	const anchored = new Set([
 		...push.books.filter((b) => !b.deleted).map((b) => b.bookId),
 		...push.highlights.map((h) => h.bookId),
@@ -147,84 +138,100 @@ export async function anchorsAtRowRevisions(
 		...(push.readingGoals ?? []).map((g) => g.bookId),
 		...(push.bookmarks ?? []).map((b) => b.bookId),
 	]);
-	const toRevOf = new Map(bumps.map((b) => [b.row.bookId, b.toRev]));
-	const rowRevAfter = (r: RowRevision) => toRevOf.get(r.bookId) ?? r.contentRev;
-	const revised = [...rows.values()].filter(
-		(r) =>
-			toRevOf.has(r.bookId) ||
-			(anchored.has(r.bookId) && clientRevOf(r.bookId, r.contentRev) !== r.contentRev),
+	const rows = await rowRevisions(exec, userId, [
+		...raisingTo.keys(),
+		...[...claims].filter(([, c]) => c.rev !== FIRST_CONTENT_REV).map(([id]) => id),
+	]);
+
+	const placements = new Map<string, Placement>();
+	for (const bookId of anchored) {
+		const row = rows.get(bookId);
+		const claim = claims.get(bookId);
+		const toRev = Math.max(row?.contentRev ?? FIRST_CONTENT_REV, raisingTo.get(bookId) ?? 0);
+		let fromRev: number | null = FIRST_CONTENT_REV;
+		if (revisionsCapable) {
+			// Without an entry the client did not say which text it holds.
+			fromRev = claim ? claim.rev : toRev === FIRST_CONTENT_REV ? FIRST_CONTENT_REV : null;
+		}
+		const origin: BookOrigin = row ?? claim ?? { originUserId: userId, originBookId: bookId };
+		placements.set(bookId, { ...origin, fromRev, toRev, storedRev: row?.contentRev ?? null });
+	}
+	const moving = [...placements.values()].filter(
+		(p) => p.fromRev !== p.toRev || (p.storedRev !== null && p.storedRev !== p.toRev),
 	);
-	if (revised.length === 0) return unflagged(push);
+	if (moving.length === 0) return { ...unflagged(push), unplaced: new Set() };
 
 	const stored = await revisionMapsOf(
 		exec,
-		revised.map((r) => {
-			const revs = [r.contentRev, rowRevAfter(r), clientRevOf(r.bookId, rowRevAfter(r))];
-			return { ...r, minRev: Math.min(...revs), maxRev: Math.max(...revs) };
+		moving.map((p) => {
+			const revs = [p.toRev, p.fromRev ?? p.toRev, p.storedRev ?? p.toRev];
+			return { ...p, minRev: Math.min(...revs), maxRev: Math.max(...revs) };
 		}),
 	);
-	/**
-	 * A claim above the row's revision whose content did not land (over quota,
-	 * not admitted) is translated back through the map that push carried, so its
-	 * anchors are stored in the row's revision and not shifted twice later.
-	 */
-	const mapsOf = (row: RowRevision): OriginMaps | undefined => {
-		const maps = stored.get(originKey(row));
-		const book = claimed.get(row.bookId);
-		const rev = book?.contentRev;
-		const pushed = book?.revisionMap;
-		if (!pushed || rev === undefined || pushed.fromRev !== rev - 1 || maps?.has(rev)) return maps;
-		return new Map([...(maps ?? []), [rev, pushed.runs]]);
-	};
-	for (const { row, toRev } of bumps) {
-		await remapStoredAnchors(
-			exec,
-			userId,
-			row.bookId,
-			shiftBetween(stored.get(originKey(row)), row.contentRev, toRev),
-		);
+	for (const [bookId, p] of placements) {
+		if (p.storedRev !== null && p.storedRev < p.toRev) {
+			await remapStoredAnchors(
+				exec,
+				userId,
+				bookId,
+				shiftBetween(stored.get(originKey(p)), p.storedRev, p.toRev),
+			);
+		}
 	}
 
 	const shifts = new Map<string, Shift>();
-	const shiftFor = (bookId: string): Shift => {
-		const row = rows.get(bookId);
-		if (!row || !revised.includes(row)) return exactly;
-		let shift = shifts.get(bookId);
-		if (!shift) {
-			const toRev = rowRevAfter(row);
-			shift = shiftBetween(mapsOf(row), clientRevOf(bookId, toRev), toRev);
-			shifts.set(bookId, shift);
-		}
-		return shift;
-	};
+	const unplaced = new Set<string>();
+	for (const [bookId, p] of placements) {
+		if (p.fromRev === p.toRev) continue;
+		const shift =
+			p.fromRev === null
+				? null
+				: translatorBetweenRevisions(stored.get(originKey(p)) ?? new Map(), p.fromRev, p.toRev);
+		if (shift) shifts.set(bookId, shift);
+		else unplaced.add(bookId);
+	}
+	const shiftFor = (bookId: string): Shift => shifts.get(bookId) ?? exactly;
+	const placed = <T extends { bookId: string }>(anchors: T[]) =>
+		anchors.filter((a) => !unplaced.has(a.bookId));
 
 	return {
-		books: push.books.map((b) => {
-			if (b.deleted) return b;
+		books: push.books.flatMap((b) => {
+			if (b.deleted) return [b];
+			// The rest of the entry needs no placement, so only the position stays as stored.
+			if (unplaced.has(b.bookId))
+				return [{ ...b, wordPosition: rows.get(b.bookId)?.wordPosition ?? 0 }];
 			const wordPosition = shiftFor(b.bookId)(b.wordPosition).position;
-			return wordPosition === b.wordPosition ? b : { ...b, wordPosition };
+			return [wordPosition === b.wordPosition ? b : { ...b, wordPosition }];
 		}),
-		highlights: push.highlights.map((h) => ({ ...h, ...shiftedHighlight(shiftFor(h.bookId), h) })),
-		readingSessions: push.readingSessions.map((s) => ({
+		highlights: placed(push.highlights).map((h) => ({
+			...h,
+			...shiftedRange(shiftFor(h.bookId), h),
+		})),
+		readingSessions: placed(push.readingSessions).map((s) => ({
 			...s,
 			...shiftedSession(shiftFor(s.bookId), s),
 		})),
-		readingGoals: push.readingGoals?.map((g) => {
-			const shift = shiftFor(g.bookId);
-			return {
-				...g,
-				startWord: shift(g.startWord).position,
-				planStartWord: shift(g.planStartWord).position,
-			};
-		}),
-		bookmarks: push.bookmarks?.map((b) => {
-			const moved = shiftFor(b.bookId)(b.word);
-			return { ...b, word: moved.position, anchorSnapped: !moved.exact };
-		}),
+		readingGoals:
+			push.readingGoals &&
+			placed(push.readingGoals).map((g) => {
+				const shift = shiftFor(g.bookId);
+				return {
+					...g,
+					startWord: shift(g.startWord).position,
+					planStartWord: shift(g.planStartWord).position,
+				};
+			}),
+		bookmarks:
+			push.bookmarks &&
+			placed(push.bookmarks).map((b) => {
+				const moved = shiftFor(b.bookId)(b.word);
+				return { ...b, word: moved.position, anchorSnapped: !moved.exact };
+			}),
+		unplaced,
 	};
 }
 
-function unflagged(push: PushedAnchors): AnchorsAtRowRevisions {
+function unflagged(push: PushedAnchors): Omit<AnchorsAtRowRevisions, "unplaced"> {
 	return {
 		...push,
 		highlights: push.highlights.map((h) => ({ ...h, anchorSnapped: false })),
@@ -247,6 +254,7 @@ async function rowRevisions(
 			originUserId: syncBooks.originUserId,
 			originBookId: syncBooks.originBookId,
 			contentRev: syncBooks.contentRev,
+			wordPosition: syncBooks.wordPosition,
 		})
 		.from(syncBooks)
 		.where(
@@ -261,15 +269,19 @@ async function rowRevisions(
 	return new Map(rows.map((r) => [r.bookId, r]));
 }
 
-type HighlightAnchor = Pick<
+export type RangeAnchor = Pick<
 	SyncHighlight,
 	"startWord" | "startCharInWord" | "endWord" | "endCharInWord"
 >;
 
-/** A snapped end lands on another word, so its character offset becomes the whole word (0). */
-function shiftedHighlight(shift: Shift, h: HighlightAnchor): SnapFlagged<HighlightAnchor> {
-	const start = shift(h.startWord);
-	const end = shift(h.endWord);
+/**
+ * A snapped end lands on another word, so its character offset becomes the
+ * whole word (0). Snapped ends move inward, so a range never grows over words
+ * it did not cover.
+ */
+export function shiftedRange(shift: Shift, h: RangeAnchor): SnapFlagged<RangeAnchor> {
+	const start = shift(h.startWord, "forward");
+	const end = shift(h.endWord, "backward");
 	return {
 		startWord: start.position,
 		startCharInWord: start.exact ? h.startCharInWord : 0,
@@ -328,7 +340,7 @@ async function remapStoredAnchors(
 			),
 		);
 	for (const h of highlights) {
-		const moved = shiftedHighlight(shift, h);
+		const moved = shiftedRange(shift, h);
 		const anchorSnapped = h.anchorSnapped || moved.anchorSnapped;
 		if (sameHighlight(h, moved) && anchorSnapped === h.anchorSnapped) continue;
 		await exec
@@ -417,7 +429,7 @@ async function remapStoredAnchors(
 	}
 }
 
-function sameHighlight(a: HighlightAnchor, b: HighlightAnchor): boolean {
+function sameHighlight(a: RangeAnchor, b: RangeAnchor): boolean {
 	return (
 		a.startWord === b.startWord &&
 		a.startCharInWord === b.startCharInWord &&

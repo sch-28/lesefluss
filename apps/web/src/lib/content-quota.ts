@@ -8,6 +8,7 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DbExecutor, Tx } from "~/db";
 import { syncBookRevisions, syncBooks } from "~/db/schema";
+import { withoutContent } from "~/lib/book-revisions";
 
 /**
  * Per-account cap on the bytes live `sync_books` rows hold in their blob
@@ -192,6 +193,11 @@ export function planContentQuota(
 	return { rejected, usedBytes: projected };
 }
 
+/** A refused book keeps none of its blobs, nor what describes the refused text. */
+function withoutRejectedContent(book: SyncBook): SyncBook {
+	return { ...withoutContent(book), coverImage: undefined };
+}
+
 /**
  * Applies the quota to a sync push. The caller must hold `lockContentQuota`
  * for the whole push transaction, so the upsert writes under the same check.
@@ -249,9 +255,7 @@ export async function fitPushToContentQuota(
 	);
 	return {
 		books: books.map((book) =>
-			plan.rejected.has(book.bookId)
-				? { ...book, content: undefined, coverImage: undefined, chapters: undefined }
-				: book,
+			plan.rejected.has(book.bookId) ? withoutRejectedContent(book) : book,
 		),
 		rejected: plan.rejected,
 		quota: { usedBytes: plan.usedBytes, quotaBytes },

@@ -283,7 +283,10 @@ async function getUserSyncData(
 	const withheld = withheldFrom(allBooks, capabilities);
 	const readable = <T extends { bookId: string | null }>(rows: T[]) =>
 		withheld.size === 0 ? rows : rows.filter((r) => r.bookId === null || !withheld.has(r.bookId));
-	const books = readable(allBooks);
+	// A withheld book's deletion still reaches the client, as a tombstone that
+	// says nothing about the content it cannot read.
+	const withheldTombstones = allBooks.filter((b) => b.deleted && withheld.has(b.bookId));
+	const books = [...readable(allBooks), ...withheldTombstones];
 	const highlights = readable(allHighlights);
 	const glossaryRows = readable(allGlossaryRows);
 	const readingSessionRows = readable(allReadingSessionRows);
@@ -322,10 +325,16 @@ async function getUserSyncData(
 	}
 
 	return {
-		contentBookIds: books.filter((b) => !b.deleted && b.hasContent).map((b) => b.bookId),
+		// Withheld books included: a released client re-uploads the text of every
+		// book missing here, and is withheld exactly those it has locally.
+		contentBookIds: allBooks.filter((b) => !b.deleted && b.hasContent).map((b) => b.bookId),
+		withheldBookCount: allBooks.filter(
+			(b) => !b.deleted && b.hasContent && !b.seriesId && withheld.has(b.bookId),
+		).length,
 		contentQuota: { usedBytes, quotaBytes: contentQuotaBytes() },
 		books: books.map((b) => {
 			const content = contentMap.get(b.bookId);
+			const tombstoneOfWithheld = withheld.has(b.bookId);
 			return {
 				bookId: b.bookId,
 				title: b.title,
@@ -339,8 +348,8 @@ async function getUserSyncData(
 				finishedAt: b.finishedAt ? toMs(b.finishedAt) : null,
 				firstSittingAt: b.firstSittingAt ? toMs(b.firstSittingAt) : null,
 				addedAt: b.addedAt ? toMs(b.addedAt) : null,
-				tokenizerVersion: b.tokenizerVersion,
-				contentRev: b.contentRev,
+				tokenizerVersion: tombstoneOfWithheld ? undefined : b.tokenizerVersion,
+				contentRev: tombstoneOfWithheld ? undefined : b.contentRev,
 				seriesId: b.seriesId,
 				chapterIndex: b.chapterIndex,
 				chapterSourceUrl: b.chapterSourceUrl,
@@ -643,7 +652,7 @@ export const Route = createFileRoute("/api/sync")({
 							readingGoals: payload.readingGoals?.filter((g) => !takenDown.has(g.bookId)),
 							bookmarks: payload.bookmarks?.filter((b) => !takenDown.has(b.bookId)),
 						},
-						payload.books,
+						revisions.claims,
 						capabilities.has(BOOK_REVISIONS_CAPABILITY),
 					);
 					// Before the upsert, so a first sitting in this push is already a
@@ -653,7 +662,11 @@ export const Route = createFileRoute("/api/sync")({
 					const glossaryEntries = payload.glossaryEntries.filter(
 						(e) => e.bookId === null || e.bookId === undefined || !takenDown.has(e.bookId),
 					);
-					const withheld = [...(await withheldBookIds(tx, userId, capabilities))];
+					// A book whose anchors were left out is as unknown to this push as a
+					// withheld one: what it lacks of them is no deletion.
+					const withheld = [
+						...new Set([...(await withheldBookIds(tx, userId, capabilities)), ...anchors.unplaced]),
+					];
 
 					// --- Books: batched upsert ---
 					// Grouped by what the payload claims (reader-editable columns, the
@@ -937,10 +950,14 @@ export const Route = createFileRoute("/api/sync")({
 					const stamps: SyncPushStamps = {
 						books: clampedBooks,
 						settingsUpdatedAt: clampedSettings,
+						...(anchors.unplaced.size > 0 && { unplacedAnchorBookIds: [...anchors.unplaced] }),
 					};
 					return { fitted, stamps };
 				});
-				const hasClamped = stamps.books.length > 0 || stamps.settingsUpdatedAt !== null;
+				const hasClamped =
+					stamps.books.length > 0 ||
+					stamps.settingsUpdatedAt !== null ||
+					stamps.unplacedAnchorBookIds !== undefined;
 
 				try {
 					await settleBuddyReads(

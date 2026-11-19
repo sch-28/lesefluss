@@ -32,6 +32,14 @@ describe("translateWordPosition", () => {
 		expect(translateWordPosition(late, 50)).toEqual({ position: 4, exact: false });
 		expect(translateWordPosition([], 7)).toEqual({ position: 0, exact: false });
 	});
+
+	it("snaps a range's start forward and its end backward, so the range never grows", () => {
+		expect(translateWordPosition(runs, 11, "forward")).toEqual({ position: 13, exact: false });
+		expect(translateWordPosition(runs, 14, "backward")).toEqual({ position: 9, exact: false });
+		const late = [{ from: 5, to: 2, length: 3 }];
+		expect(translateWordPosition(late, 0, "backward")).toEqual({ position: 2, exact: false });
+		expect(translateWordPosition(late, 50, "forward")).toEqual({ position: 4, exact: false });
+	});
 });
 
 describe("translateThroughRevisions", () => {

@@ -39,13 +39,21 @@ export const BookRevisionMapSchema = z.object({
 });
 export type BookRevisionMap = z.infer<typeof BookRevisionMapSchema>;
 
-/** `exact` is false when the word was deleted and the position snapped to the nearest surviving one. */
+/** `exact` is false when the word was deleted and the position snapped to a surviving one. */
 export type TranslatedPosition = { position: number; exact: boolean };
+
+/**
+ * Where a deleted word snaps to: the nearest surviving word, or the next one
+ * after it (a range's start) or before it (a range's end), so a range never
+ * grows over words it did not cover.
+ */
+export type SnapDirection = "nearest" | "forward" | "backward";
 
 /** Where an old-revision word position lands in the next revision. */
 export function translateWordPosition(
 	runs: readonly EqualRun[],
 	position: number,
+	snap: SnapDirection = "nearest",
 ): TranslatedPosition {
 	let lo = 0;
 	let hi = runs.length - 1;
@@ -65,29 +73,31 @@ export function translateWordPosition(
 	}
 	const after = runs[lo];
 	if (!before && !after) return { position: 0, exact: false };
-	if (!after)
-		return { position: (before as EqualRun).to + (before as EqualRun).length - 1, exact: false };
-	if (!before) return { position: after.to, exact: false };
+	const lastOfBefore = before ? before.to + before.length - 1 : undefined;
+	if (!after || (before && snap === "backward")) {
+		return { position: lastOfBefore as number, exact: false };
+	}
+	if (!before || snap === "forward") return { position: after.to, exact: false };
 	const behind = position - (before.from + before.length - 1);
 	const ahead = after.from - position;
-	return {
-		position: behind < ahead ? before.to + before.length - 1 : after.to,
-		exact: false,
-	};
+	return { position: behind < ahead ? (lastOfBefore as number) : after.to, exact: false };
 }
 
 /** Translates through consecutive maps, oldest first; inexact once any step snapped. */
 export function translateThroughRevisions(
 	maps: readonly Pick<BookRevisionMap, "runs">[],
 	position: number,
+	snap: SnapDirection = "nearest",
 ): TranslatedPosition {
 	let result: TranslatedPosition = { position, exact: true };
 	for (const map of maps) {
-		const step = translateWordPosition(map.runs, result.position);
+		const step = translateWordPosition(map.runs, result.position, snap);
 		result = { position: step.position, exact: result.exact && step.exact };
 	}
 	return result;
 }
+
+export type RevisionTranslator = (position: number, snap?: SnapDirection) => TranslatedPosition;
 
 /**
  * Translation of words of `fromRev` into `toRev`, in either direction, given
@@ -98,7 +108,7 @@ export function translatorBetweenRevisions(
 	mapsByRev: ReadonlyMap<number, readonly EqualRun[]>,
 	fromRev: number,
 	toRev: number,
-): ((position: number) => TranslatedPosition) | null {
+): RevisionTranslator | null {
 	const steps: Pick<BookRevisionMap, "runs">[] = [];
 	for (let rev = fromRev + 1; rev <= toRev; rev++) {
 		const runs = mapsByRev.get(rev);
@@ -110,7 +120,7 @@ export function translatorBetweenRevisions(
 		if (!runs) return null;
 		steps.push({ runs: runs.map((r) => ({ from: r.to, to: r.from, length: r.length })) });
 	}
-	return (position) => translateThroughRevisions(steps, position);
+	return (position, snap) => translateThroughRevisions(steps, position, snap);
 }
 
 /** One-off {@link translatorBetweenRevisions}. */

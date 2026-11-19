@@ -1,4 +1,5 @@
 import {
+	CHAPTER_TOKENIZER_VERSION,
 	FIRST_CONTENT_REV,
 	REAL_SITTING_MS,
 	type SyncBook,
@@ -36,7 +37,7 @@ export function bookInsertValues(userId: string, book: SyncBook, origin?: BookOr
 		content: book.deleted || book.seriesId ? null : (book.content ?? null),
 		coverImage: book.deleted || book.seriesId ? null : (book.coverImage ?? null),
 		chapters: book.deleted || book.seriesId ? null : (book.chapters ?? null),
-		tokenizerVersion: book.tokenizerVersion ?? 1,
+		tokenizerVersion: book.seriesId ? CHAPTER_TOKENIZER_VERSION : (book.tokenizerVersion ?? 1),
 		contentRev:
 			book.content != null && !book.deleted && !book.seriesId
 				? (book.contentRev ?? FIRST_CONTENT_REV)

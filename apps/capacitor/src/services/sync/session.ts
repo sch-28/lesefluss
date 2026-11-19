@@ -13,6 +13,7 @@ import { clearSocialQueries } from "../social/cache";
 import { SYNC_URL } from "./auth-client";
 import { clearContentQuota, clearQuotaBlock } from "./content-quota";
 import { clearServerContentIds } from "./server-content-cache";
+import { clearWithheldBooks } from "./withheld-books";
 
 /** True when the capacitor app is hosted inside the website (same origin, cookie auth). */
 export const IS_WEB_BUILD = import.meta.env.VITE_WEB_BUILD === "true";
@@ -90,6 +91,7 @@ export async function clearAccountScopedState(): Promise<void> {
 	await clearServerContentIds();
 	await clearQuotaBlock();
 	await clearContentQuota();
+	await clearWithheldBooks();
 	await resetSessionPushWatermark();
 	await Preferences.remove({ key: SESSION_TOMBSTONES_KEY });
 	await Preferences.remove({ key: SETTINGS_ADOPTED_KEY });

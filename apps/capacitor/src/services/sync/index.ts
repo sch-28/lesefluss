@@ -97,6 +97,7 @@ import {
 import { buildSmartShelfMerge, pushableSmartShelves } from "./smart-shelf-sync";
 import { buildSpeedTestMerge, pushableSpeedTests } from "./speed-test-sync";
 import { buildWishlistMerge, pushableWishlist } from "./wishlist-sync";
+import { setWithheldBookCount } from "./withheld-books";
 
 export { openBrowserSignIn } from "./browser-sign-in";
 export {
@@ -133,6 +134,7 @@ export {
 } from "./session";
 export { SIGN_IN_FAILED_MESSAGE } from "./sign-in-copy";
 export { webSignInHref } from "./web-sign-in";
+export { dismissWithheldNotice, getWithheldBooks } from "./withheld-books";
 
 const PENDING_SIGN_OUT_KEY = "sync_pending_sign_out";
 
@@ -1340,6 +1342,7 @@ export async function pullSync(): Promise<Set<string>> {
 		// the server holds. Without this every push re-uploads the whole library.
 		await setServerContentIds(serverHasContent);
 		await reconcileQuotaBlock(data.contentQuota, serverHasContent, liveBookIds);
+		await setWithheldBookCount(data.withheldBookCount);
 		queryClient.invalidateQueries({ queryKey: syncKeys.all });
 
 		// Invalidate React Query cache so UI reflects pulled changes

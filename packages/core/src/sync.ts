@@ -95,6 +95,14 @@ export const SyncBookSchema = z.object({
 	// version are fixed per (origin, contentRev). Optional: a client that
 	// pre-dates the field omits it, read as FIRST_CONTENT_REV.
 	contentRev: z.number().int().min(FIRST_CONTENT_REV).max(MAX_CONTENT_REV).optional(),
+	// Proves which text a `contentRev` past the first means when the entry
+	// carries no content: sha256 hex of `${tokenizerVersion ?? 1}\0${content}`.
+	// Without it, or with a hash the server has not recorded for that revision,
+	// the entry's anchors are not stored (see SyncPushStamps).
+	contentHash: z
+		.string()
+		.regex(/^[0-9a-f]{64}$/)
+		.optional(),
 	// Pushed with content of a new revision: how the previous revision's word
 	// positions land in it. Ignored once the server knows that revision.
 	revisionMap: BookRevisionMapSchema.optional(),
@@ -519,6 +527,14 @@ export const SyncPushStampsSchema = z.object({
 		)
 		.max(50_000),
 	settingsUpdatedAt: epochMs().nullable(),
+	/**
+	 * Books whose anchors (position, highlights, bookmarks, sessions, goals)
+	 * this push left out: the server could not place their stated revision,
+	 * because the entry's hash did not match it or no map leads from it to the
+	 * stored one. The rest of the book's entry is stored; the stored anchors
+	 * stay as they were.
+	 */
+	unplacedAnchorBookIds: z.array(z.string()).max(50_000).optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -598,6 +614,12 @@ export type SyncResponse = {
 	 * server can fall back instead of treating every book as missing.
 	 */
 	contentBookIds?: string[];
+	/**
+	 * How many of the account's books this client was not sent because it
+	 * cannot read them (see sync-capabilities.ts); an app update brings them.
+	 * Optional: older servers do not send it.
+	 */
+	withheldBookCount?: number;
 	/** Optional so a client pointed at an older server can do without it. */
 	contentQuota?: ContentQuota;
 	/**

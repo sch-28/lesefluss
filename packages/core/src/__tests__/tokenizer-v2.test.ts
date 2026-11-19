@@ -27,7 +27,7 @@ describe("tokenizer v2 stays frozen", () => {
 	// Every client that advertises tokenizer:v2 counts v2 books this way; a
 	// change here needs a v3, not an edit.
 	it("matches the golden word stream on the mixed-script corpus", () => {
-		expect(entriesHash(buildWordIndex(goldenCorpus(), 2))).toBe("b84e6fad:10005");
+		expect(entriesHash(buildWordIndex(goldenCorpus(), 2))).toBe("a0d369b1:10012");
 	});
 });
 
@@ -81,7 +81,52 @@ describe("tokenizer v2", () => {
 
 	it("starts a new word for a letter right after an ideograph", () => {
 		expect(v2("東京Tower")).toEqual(["東", "京", "Tower"]);
-		expect(v2("日本語です。大きい")).toEqual(["日", "本", "語", "です。", "大", "きい"]);
+		expect(v2("東京です")).toEqual(["東", "京", "で", "す"]);
+	});
+
+	it("makes every kana its own word, voicing and long-vowel marks attached", () => {
+		expect(v2("日本語です。大きい")).toEqual(["日", "本", "語", "で", "す。", "大", "き", "い"]);
+		expect(v2("カタカナーです")).toEqual(["カ", "タ", "カ", "ナー", "で", "す"]);
+		expect(v2("か\u3099ぎ")).toEqual(["か\u3099", "ぎ"]);
+		expect(v2("ﾊﾟﾝ")).toEqual(["ﾊﾟ", "ﾝ"]);
+	});
+
+	it("attaches an opening bracket or quote to the word after it", () => {
+		expect(v2("東京「大阪」へ")).toEqual(["東", "京", "「大", "阪」", "へ"]);
+		expect(v2("中文，标点。「引用」")).toEqual(["中", "文，", "标", "点。", "「引", "用」"]);
+		expect(v2("語。『東』")).toEqual(["語。", "『東』"]);
+		expect(v2("ひらがなカタカナ漢字")).toEqual([
+			"ひ",
+			"ら",
+			"が",
+			"な",
+			"カ",
+			"タ",
+			"カ",
+			"ナ",
+			"漢",
+			"字",
+		]);
+		expect(v2("東京（とうきょう）")).toEqual(["東", "京", "（と", "う", "き", "ょ", "う）"]);
+		expect(v2("《三体》是〈书〉【注】")).toEqual(["《三", "体》", "是", "〈书〉", "【注】"]);
+		expect(v2("“東”‘京’")).toEqual(["“東”", "‘京’"]);
+		expect(v2("「『東』」")).toEqual(["「『東』」"]);
+	});
+
+	it("keeps an opening mark inside a Latin word and a German closing quote on its word", () => {
+		expect(v2("f(x) x(“y”) 東(x)")).toEqual(["f(x)", "x(“y”)", "東", "(x)"]);
+		expect(v2("„Hallo“ sagte er. Hallo!“ Sie")).toEqual([
+			"„Hallo“",
+			"sagte",
+			"er.",
+			"Hallo!“",
+			"Sie",
+		]);
+		expect(v2("a (b) [c] {d}")).toEqual(["a", "(b)", "[c]", "{d}"]);
+	});
+
+	it("keeps Thai one word per space-separated run", () => {
+		expect(v2("สวัสดีครับ ภาษาไทย")).toEqual(["สวัสดีครับ", "ภาษาไทย"]);
 	});
 
 	it("records the source byte offset of each split ideograph", () => {

@@ -6,7 +6,7 @@ import {
 	FIRST_CONTENT_REV,
 	type SyncBook,
 } from "@lesefluss/core";
-import { and, eq, gt, inArray, lte } from "drizzle-orm";
+import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
 import { syncBookRevisions, syncBooks } from "~/db/schema";
 import type { BookOrigin } from "./origin";
@@ -14,7 +14,20 @@ import type { BookOrigin } from "./origin";
 // Room for the few runs a short text needs; past that a map is no larger than its text.
 const MAP_SLACK_CHARS = 1024;
 
-type StoredRow = BookOrigin & { contentRev: number; wordCount: number | null; deleted: boolean };
+type StoredRow = BookOrigin & {
+	contentRev: number;
+	wordCount: number | null;
+	deleted: boolean;
+	hasContent: boolean;
+	tokenizerVersion: number;
+};
+
+/**
+ * The revision a pushed book's anchors (position, highlights, bookmarks,
+ * sessions, goals) are counted in, or null when the server cannot trust the
+ * claim: a revision past the first counts only with its recorded text hash.
+ */
+export type RevisionClaim = BookOrigin & { rev: number | null };
 
 export type NewRevision = BookOrigin & {
 	bookId: string;
@@ -35,14 +48,18 @@ export async function admitContentRevisions(
 	books: SyncBook[],
 	origins: ReadonlyMap<string, BookOrigin>,
 	capabilities: ReadonlySet<string>,
-): Promise<{ books: SyncBook[]; introduced: NewRevision[] }> {
+): Promise<{
+	books: SyncBook[];
+	introduced: NewRevision[];
+	claims: Map<string, RevisionClaim>;
+}> {
 	const capable = capabilities.has(BOOK_REVISIONS_CAPABILITY);
 	// A client that does not declare revisions only ever holds the first one.
 	const claimed = books.map((book) => (capable ? book : withoutRevisionClaim(book)));
 	const stored = await storedRows(
 		exec,
 		userId,
-		claimed.filter((b) => b.content != null).map((b) => b.bookId),
+		claimed.map((b) => b.bookId),
 	);
 	const originOf = (book: SyncBook): BookOrigin =>
 		stored.get(book.bookId) ??
@@ -69,6 +86,15 @@ export async function admitContentRevisions(
 		const rev = book.contentRev ?? FIRST_CONTENT_REV;
 		const storedRev = row?.contentRev ?? FIRST_CONTENT_REV;
 		if (rev < storedRev) {
+			admitted.push(withoutContent(book));
+			continue;
+		}
+		if (
+			rev === storedRev &&
+			row?.hasContent &&
+			(book.tokenizerVersion ?? 1) !== row.tokenizerVersion
+		) {
+			// The tokenizer decides what a word position means, so it is as fixed as the text.
 			admitted.push(withoutContent(book));
 			continue;
 		}
@@ -102,7 +128,46 @@ export async function admitContentRevisions(
 			admitted.push(withoutContent(book));
 		}
 	}
-	return { books: admitted, introduced };
+	const introducing = new Set(introduced.map((r) => r.bookId));
+	const claims = new Map<string, RevisionClaim>();
+	for (const book of claimed) {
+		if (book.deleted) continue;
+		const origin = originOf(book);
+		const rev = trustedRev(book, origin, stored.get(book.bookId), hashes, introducing);
+		const previous = claims.get(book.bookId);
+		claims.set(book.bookId, { ...origin, rev: previous && previous.rev !== rev ? null : rev });
+	}
+	return { books: admitted, introduced, claims };
+}
+
+/**
+ * The client's revision of this book, if the server can tell which text it
+ * means: the first, one this push introduces, or a recorded one whose hash
+ * the entry presents, from its content or its `contentHash`. A chapter row
+ * only ever has the first. Words counted by another tokenizer than the row's,
+ * in the row's own revision, mean other words.
+ */
+function trustedRev(
+	book: SyncBook,
+	origin: BookOrigin,
+	row: StoredRow | undefined,
+	hashes: ReadonlyMap<string, string>,
+	introducing: ReadonlySet<string>,
+): number | null {
+	const rev = book.contentRev ?? FIRST_CONTENT_REV;
+	const otherTokenizer =
+		row?.hasContent &&
+		!book.seriesId &&
+		rev === row.contentRev &&
+		book.tokenizerVersion !== undefined &&
+		book.tokenizerVersion !== row.tokenizerVersion;
+	if (otherTokenizer && !introducing.has(book.bookId)) return null;
+	if (rev === FIRST_CONTENT_REV) return rev;
+	if (book.seriesId) return null;
+	if (introducing.has(book.bookId)) return rev;
+	const presented =
+		book.content != null ? hashRevision(book.content, book.tokenizerVersion) : book.contentHash;
+	return presented !== undefined && presented === hashes.get(revisionKey(origin, rev)) ? rev : null;
 }
 
 /**
@@ -128,7 +193,8 @@ function canIntroduce(
 	if (wordCount == null || wordCount > (book.content?.length ?? 0)) return false;
 	if (JSON.stringify(map.runs).length > (book.content?.length ?? 0) + MAP_SLACK_CHARS) return false;
 	const last = map.runs.at(-1);
-	if (!last) return true;
+	// With no surviving word every anchor would land on word 0.
+	if (!last) return false;
 	if (last.to + last.length > wordCount) return false;
 	return row?.wordCount == null || last.from + last.length <= row.wordCount;
 }
@@ -165,7 +231,11 @@ function withoutRevisionClaim(book: SyncBook): SyncBook {
 	return { ...book, contentRev: undefined, revisionMap: undefined };
 }
 
-function withoutContent(book: SyncBook): SyncBook {
+/**
+ * The entry without its text and all that describes it, so the stored row's
+ * size, count, tokenizer and revision still match the text it holds.
+ */
+export function withoutContent(book: SyncBook): SyncBook {
 	return {
 		...withoutRevisionClaim(book),
 		content: undefined,
@@ -201,6 +271,8 @@ async function storedRows(
 			contentRev: syncBooks.contentRev,
 			wordCount: syncBooks.wordCount,
 			deleted: syncBooks.deleted,
+			hasContent: sql<boolean>`${syncBooks.content} IS NOT NULL`,
+			tokenizerVersion: syncBooks.tokenizerVersion,
 		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), inArray(syncBooks.bookId, bookIds)));

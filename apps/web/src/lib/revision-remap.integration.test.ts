@@ -3,7 +3,7 @@
 // The revision drill: anchors of every kind, from clients on either revision,
 // land on the same words after a book is re-imported as a new revision.
 // Skipped when DATABASE_URL is unset; point it at a throwaway database.
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type {
 	BookRevisionMap,
 	SyncBook,
@@ -64,6 +64,9 @@ const REV2_MAP: BookRevisionMap = {
 		{ from: 4, to: 4, length: 1 },
 	],
 };
+/** What a client that holds a revision presents for it when it pushes without the text. */
+const hashOf = (text: string) => createHash("sha256").update(`1\0${text}`).digest("hex");
+const REV2_HASH = hashOf(REV2_TEXT);
 const THREE = { rev1: 2, rev2: 3 };
 const FIVE = { rev1: 4, rev2: 4 };
 const FOUR_REV1 = 3;
@@ -102,6 +105,7 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 			context: { user: { id: as } },
 		});
 		expect(res.ok).toBe(true);
+		return res;
 	}
 
 	function book(overrides: Partial<SyncBook> = {}): SyncBook {
@@ -371,7 +375,7 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 					tx,
 					bob,
 					{ books: [raise], highlights: [], readingSessions: [] },
-					[raise],
+					new Map([[bobBook, { originUserId: alice, originBookId: BOOK, rev: 2 }]]),
 					true,
 				);
 				const rows = await tx
@@ -472,7 +476,15 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 		await push(
 			alice,
 			{
-				books: [book({ content: undefined, contentRev: 2, wordPosition: 5, updatedAt: 4_000 })],
+				books: [
+					book({
+						content: undefined,
+						contentRev: 2,
+						contentHash: REV2_HASH,
+						wordPosition: 5,
+						updatedAt: 4_000,
+					}),
+				],
 				highlights: [highlight({ highlightId: "h-four", startWord: 5, endWord: 5 })],
 			},
 			REVS,
@@ -512,7 +524,13 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 			alice,
 			{
 				books: [
-					book({ content: undefined, contentRev: 2, wordPosition: THREE.rev2, updatedAt: 6_000 }),
+					book({
+						content: undefined,
+						contentRev: 2,
+						contentHash: REV2_HASH,
+						wordPosition: THREE.rev2,
+						updatedAt: 6_000,
+					}),
 				],
 				highlights: [
 					highlight({
@@ -532,7 +550,13 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 			alice,
 			{
 				books: [
-					book({ content: undefined, contentRev: 2, wordPosition: THREE.rev2, updatedAt: 7_000 }),
+					book({
+						content: undefined,
+						contentRev: 2,
+						contentHash: REV2_HASH,
+						wordPosition: THREE.rev2,
+						updatedAt: 7_000,
+					}),
 				],
 				highlights: [
 					highlight({ highlightId: "h-cap", startWord: THREE.rev2, endWord: THREE.rev2 }),
@@ -654,6 +678,44 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 			["highlight", THREE.rev1],
 			["comment", FIVE.rev1],
 		]);
+		// Alice on a released app holds revision 1 whatever her row says, and is shown its words.
+		const forAliceOnOldApp = await getDiscussion(alice, buddyReadId, new Date(), 1);
+		expect(forAliceOnOldApp.items.map((i) => [i.kind, i.startWord])).toEqual([
+			["comment", THREE.rev1],
+			["highlight", THREE.rev1],
+			["comment", FIVE.rev1],
+		]);
+		// Her comment from that app is counted in revision 1, and a range over the
+		// word revision 2 dropped shrinks onto the words that survive.
+		await postComment(
+			alice,
+			{
+				buddyReadId,
+				anchor: { ...range, startWord: THREE.rev1, endWord: FOUR_REV1 },
+				body: "alice on three and four",
+			},
+			new Date(),
+			1,
+		);
+		const [oldApp] = await db
+			.select()
+			.from(buddyReadComment)
+			.where(
+				and(
+					eq(buddyReadComment.buddyReadId, buddyReadId),
+					eq(buddyReadComment.body, "alice on three and four"),
+				),
+			);
+		expect(oldApp).toMatchObject({
+			startWord: THREE.rev2,
+			startCharInWord: 1,
+			endWord: THREE.rev2,
+			endCharInWord: 0,
+		});
+		const seenByBob = (await getDiscussion(bob, buddyReadId)).items.find(
+			(i) => i.kind === "comment" && i.body === "alice on three and four",
+		);
+		expect(seenByBob).toMatchObject({ startWord: THREE.rev1, endWord: THREE.rev1 });
 		// Bob's furthest word is kept in the pinned revision and shown in his.
 		expect(forBob.furthestWord).toBe(THREE.rev1);
 		const [member] = await db
@@ -663,10 +725,10 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 		expect(member?.furthestWord).toBe(THREE.rev2);
 	});
 
-	test("anchors claimed in a revision whose content did not land are stored in the row's", async () => {
+	test("anchors claimed in a revision the server cannot place are left out and reported", async () => {
 		// Bob's copy is on revision 1; only the origin's owner may introduce revision 3,
-		// so his content is not taken, but his anchors arrive in revision 3's words.
-		await push(
+		// so his content is not taken, and nothing leads from revision 3's words to the row's.
+		const res = await push(
 			bob,
 			{
 				books: [
@@ -692,9 +754,70 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 			},
 			REVS,
 		);
+		await expect(res.json()).resolves.toMatchObject({ unplacedAnchorBookIds: [bobBook] });
 		expect(await bookRow(bob, bobBook)).toMatchObject({ contentRev: 1, wordPosition: THREE.rev1 });
-		expect(await highlightRows(bob)).toEqual([
-			expect.objectContaining({ id: "bob-ahead", startWord: THREE.rev1, anchorSnapped: false }),
-		]);
+		expect((await highlightRows(bob)).map((h) => h.id)).not.toContain("bob-ahead");
+	});
+
+	test("a claim of a recorded revision with another text's hash moves no anchor but keeps the rest", async () => {
+		const before = await bookRow();
+		const highlightsBefore = await highlightRows();
+		const res = await push(
+			alice,
+			{
+				books: [
+					book({
+						content: undefined,
+						contentRev: 2,
+						contentHash: hashOf("another importer's revision 2"),
+						title: "Renamed elsewhere",
+						wordPosition: 0,
+						updatedAt: 20_000,
+					}),
+				],
+				highlights: [highlight({ highlightId: "h-wrong-text", startWord: 1, endWord: 1 })],
+				bookmarks: [bookmark({ bookmarkId: "b-wrong-text", word: 1 })],
+			},
+			REVS,
+		);
+		await expect(res.json()).resolves.toMatchObject({ unplacedAnchorBookIds: [BOOK] });
+		expect(await bookRow()).toMatchObject({
+			contentRev: before?.contentRev,
+			wordPosition: before?.wordPosition,
+		});
+		const [{ title }] = await db
+			.select({ title: syncBooks.title })
+			.from(syncBooks)
+			.where(and(eq(syncBooks.userId, alice), eq(syncBooks.bookId, BOOK)));
+		expect(title).toBe("Renamed elsewhere");
+		// What the push lacks of the book's highlights is no deletion either.
+		expect(await highlightRows()).toEqual(highlightsBefore);
+		const marks = await db.select().from(syncBookmarks).where(eq(syncBookmarks.userId, alice));
+		expect(marks.map((m) => m.bookmarkId)).not.toContain("b-wrong-text");
+	});
+
+	test("a range over deleted words shrinks onto the words that survive", async () => {
+		// "three four" in revision 1; "four" is gone in revision 2, so the range ends on "three".
+		await push(alice, {
+			books: [book({ content: undefined, wordPosition: THREE.rev1, updatedAt: 21_000 })],
+			highlights: [
+				highlight({
+					highlightId: "h-inward",
+					startWord: THREE.rev1,
+					startCharInWord: 1,
+					endWord: FOUR_REV1,
+					endCharInWord: 2,
+					updatedAt: 21_000,
+				}),
+			],
+		});
+		expect((await highlightRows()).find((h) => h.id === "h-inward")).toEqual({
+			id: "h-inward",
+			startWord: THREE.rev2,
+			startCharInWord: 1,
+			endWord: THREE.rev2,
+			endCharInWord: 0,
+			anchorSnapped: true,
+		});
 	});
 });
