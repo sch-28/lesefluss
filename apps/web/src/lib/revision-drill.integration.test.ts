@@ -1,9 +1,9 @@
 // @vitest-environment node
 //
 // The revision drill (LESE-80.3): a book is re-imported with a changed importer
-// as a new revision, and every anchor is checked against the words themselves,
-// not against hand-computed positions. Skipped when DATABASE_URL is unset;
-// point it at a throwaway database.
+// as a new revision, twice, and every anchor is checked against the words
+// themselves, not against hand-computed positions. Skipped when DATABASE_URL is
+// unset; point it at a throwaway database.
 import { randomUUID } from "node:crypto";
 import { extractParagraphs } from "@lesefluss/book-import/utils/dom-paragraphs";
 import {
@@ -11,9 +11,10 @@ import {
 	type SyncBook,
 	type SyncHighlight,
 	type SyncPayload,
+	type SyncResponse,
+	shiftedRange,
 	translatorBetweenRevisions,
 	WordIndex,
-	wordPos,
 } from "@lesefluss/core";
 import { and, eq, inArray } from "drizzle-orm";
 import { Window } from "happy-dom";
@@ -87,16 +88,18 @@ function importWithCurrentImporter(html: string): string {
 }
 
 /**
- * The changed importer: puts a space at `<br>`, keeps asides, figure captions
- * and table rows, and drops page-number paragraphs.
+ * The changed importer: puts a space at `<br>`, keeps figure captions, table
+ * rows and optionally asides, and drops page-number paragraphs.
  */
-function importWithChangedImporter(html: string): string {
+function importChanged(html: string, opts: { keepAsides: boolean }): string {
 	const body = parseBody(html);
 	const doc = body.ownerDocument;
 	for (const br of Array.from(body.querySelectorAll("p br")))
 		br.replaceWith(doc.createTextNode(" "));
 	for (const p of Array.from(body.querySelectorAll("p.pagenum"))) p.remove();
-	for (const aside of Array.from(body.querySelectorAll("aside"))) retag(aside, "div");
+	if (opts.keepAsides) {
+		for (const aside of Array.from(body.querySelectorAll("aside"))) retag(aside, "div");
+	}
 	for (const figure of Array.from(body.querySelectorAll("figure"))) {
 		for (const caption of Array.from(figure.querySelectorAll("figcaption"))) retag(caption, "p");
 		retag(figure, "div");
@@ -114,7 +117,17 @@ function importWithChangedImporter(html: string): string {
 	return extractParagraphs(body);
 }
 
-/** Equal runs of a longest common subsequence of the two word lists. */
+/** Revision 2: the importer changed once. */
+const importWithChangedImporter = (html: string) => importChanged(html, { keepAsides: true });
+
+/** Revision 3: changed again, asides dropped once more. */
+const importWithThirdImporter = (html: string) => importChanged(html, { keepAsides: false });
+
+/**
+ * Equal runs of a longest common subsequence of the two word lists. A
+ * stand-in: the production aligner that will make these maps is still to come
+ * (LESE-109), so this one stays test-local until then.
+ */
 function alignWords(oldWords: readonly string[], newWords: readonly string[]): EqualRun[] {
 	const n = oldWords.length;
 	const m = newWords.length;
@@ -179,7 +192,8 @@ function textOf(rev: Revision, span: Span): string {
 	);
 }
 
-describe.skipIf(!hasDb)("revision drill: a re-import with a changed importer", () => {
+// Each step builds on the state the steps before it left, so the order is part of the drill.
+describe.skipIf(!hasDb).sequential("revision drill: re-imports with a changed importer", () => {
 	const run = randomUUID().slice(0, 8);
 	const alice = `test-drill-a-${run}`;
 	const bob = `test-drill-b-${run}`;
@@ -188,21 +202,28 @@ describe.skipIf(!hasDb)("revision drill: a re-import with a changed importer", (
 
 	const rev1 = revisionOf(importWithCurrentImporter(SOURCE_HTML));
 	const rev2 = revisionOf(importWithChangedImporter(SOURCE_HTML));
-	const map = { fromRev: 1, runs: alignWords(rev1.words, rev2.words) };
-	const translator = translatorBetweenRevisions(new Map([[2, map.runs]]), 1, 2);
-	if (!translator) throw new Error("the drill's map is missing");
-	const toRev2 = translator;
+	const rev3 = revisionOf(importWithThirdImporter(SOURCE_HTML));
+	const map2 = { fromRev: 1, runs: alignWords(rev1.words, rev2.words) };
+	const map3 = { fromRev: 2, runs: alignWords(rev2.words, rev3.words) };
 
 	const READING_AT = "drifted out into the fog";
 	const SPAN = { from: "lantern post leaned", to: "toward the water." };
 	const COMMENT_ON = "sealed with green wax,";
-	const SESSION = { from: "Mara walked", to: "her own name." };
+	const SESSION = { from: "the old ferryman waited", to: "her own name." };
+	const RELAYED_AT = "The ferryman untied";
+	const BOB_SPAN = { from: "both of them", to: "them aboard." };
 
 	const spanIn = (rev: Revision): Span => ({
 		startWord: wordIn(rev, SPAN.from),
 		startCharInWord: 2,
 		endWord: wordIn(rev, SPAN.to, 2),
 		endCharInWord: 5,
+	});
+	const bobSpanIn = (rev: Revision): Span => ({
+		startWord: wordIn(rev, BOB_SPAN.from),
+		startCharInWord: 0,
+		endWord: wordIn(rev, BOB_SPAN.to, 1),
+		endCharInWord: 6,
 	});
 
 	let bobBook = "";
@@ -231,6 +252,15 @@ describe.skipIf(!hasDb)("revision drill: a re-import with a changed importer", (
 		expect(res.ok).toBe(true);
 	}
 
+	async function pull(as: string, headers: Record<string, string>): Promise<SyncResponse> {
+		const res = await syncHandlers.GET({
+			request: new Request("https://lesefluss.test/api/sync", { headers }),
+			context: { user: { id: as } },
+		});
+		expect(res.ok).toBe(true);
+		return res.json();
+	}
+
 	function book(rev: Revision, overrides: Partial<SyncBook> = {}): SyncBook {
 		return {
 			bookId: BOOK,
@@ -247,10 +277,10 @@ describe.skipIf(!hasDb)("revision drill: a re-import with a changed importer", (
 		};
 	}
 
-	function highlight(id: string, span: Span, rev: Revision): SyncHighlight {
+	function highlight(id: string, span: Span, rev: Revision, bookId = BOOK): SyncHighlight {
 		return {
 			highlightId: id,
-			bookId: BOOK,
+			bookId,
 			...span,
 			color: "yellow",
 			note: null,
@@ -261,18 +291,38 @@ describe.skipIf(!hasDb)("revision drill: a re-import with a changed importer", (
 		};
 	}
 
-	const rev1Highlights = () => [
+	/**
+	 * Highlights travel as a full snapshot, so the re-importing app sends its own,
+	 * moved onto the new revision the way its revision intake moves them.
+	 */
+	function movedByApp(highlights: SyncHighlight[], map: { fromRev: number; runs: EqualRun[] }) {
+		const toRev = map.fromRev + 1;
+		const shift = translatorBetweenRevisions(new Map([[toRev, map.runs]]), map.fromRev, toRev);
+		if (!shift) throw new Error("the drill's map is missing");
+		return highlights.map((h) => {
+			const { anchorSnapped: _, ...moved } = shiftedRange(shift, h);
+			return { ...h, ...moved };
+		});
+	}
+
+	// One end of each sits in a page number the changed importer drops.
+	const startInDropped = (rev: Revision): Span => ({
+		startWord: wordIn(rev, "12"),
+		startCharInWord: 1,
+		endWord: wordIn(rev, "She kept a lantern", 3),
+		endCharInWord: 3,
+	});
+	const endInDropped = (rev: Revision): Span => ({
+		startWord: wordIn(rev, "cracked along"),
+		startCharInWord: 2,
+		endWord: wordIn(rev, "13"),
+		endCharInWord: 2,
+	});
+
+	const aliceRev1Highlights = () => [
 		highlight("h-span", spanIn(rev1), rev1),
-		highlight(
-			"h-pagenum",
-			{
-				startWord: wordIn(rev1, "13"),
-				startCharInWord: 0,
-				endWord: wordIn(rev1, "13"),
-				endCharInWord: 2,
-			},
-			rev1,
-		),
+		highlight("h-start-dropped", startInDropped(rev1), rev1),
+		highlight("h-end-dropped", endInDropped(rev1), rev1),
 	];
 
 	async function storedPosition() {
@@ -283,12 +333,30 @@ describe.skipIf(!hasDb)("revision drill: a re-import with a changed importer", (
 		return row;
 	}
 
-	async function storedHighlight(id: string) {
+	async function storedHighlight(id: string, of = alice) {
 		const [row] = await db
 			.select()
 			.from(syncHighlights)
-			.where(and(eq(syncHighlights.userId, alice), eq(syncHighlights.highlightId, id)));
+			.where(and(eq(syncHighlights.userId, of), eq(syncHighlights.highlightId, id)));
 		return row;
+	}
+
+	async function storedSession() {
+		const [row] = await db
+			.select()
+			.from(syncReadingSessions)
+			.where(eq(syncReadingSessions.userId, alice));
+		return row;
+	}
+
+	async function storedBookmark() {
+		const [row] = await db.select().from(syncBookmarks).where(eq(syncBookmarks.userId, alice));
+		return row;
+	}
+
+	async function commentFor(userId: string) {
+		const page = await getDiscussion(userId, buddyReadId);
+		return page.items.find((i) => i.kind === "comment") as unknown as Span;
 	}
 
 	beforeAll(async () => {
@@ -306,7 +374,7 @@ describe.skipIf(!hasDb)("revision drill: a re-import with a changed importer", (
 			alice,
 			{
 				books: [book(rev1, { wordPosition: wordIn(rev1, READING_AT, 4) })],
-				highlights: rev1Highlights(),
+				highlights: aliceRev1Highlights(),
 				readingSessions: [
 					{
 						sessionId: "s",
@@ -344,10 +412,20 @@ describe.skipIf(!hasDb)("revision drill: a re-import with a changed importer", (
 		);
 		const inviteId = invite?.subject?.kind === "buddy_read_invite" ? invite.subject.inviteId : "";
 		bobBook = (await respondToBuddyReadInvite(bob, inviteId, "accept")).bookId ?? "";
-		await db
-			.update(syncBooks)
-			.set({ wordPosition: wordIn(rev1, READING_AT) })
-			.where(and(eq(syncBooks.userId, bob), eq(syncBooks.bookId, bobBook)));
+		await push(bob, {
+			books: [
+				book(rev1, {
+					bookId: bobBook,
+					content: undefined,
+					wordPosition: wordIn(rev1, READING_AT),
+					updatedAt: Date.now() + 60_000,
+				}),
+			],
+			highlights: [
+				highlight("h-bob", bobSpanIn(rev1), rev1, bobBook),
+				highlight("h-bob-dropped", endInDropped(rev1), rev1, bobBook),
+			],
+		});
 		await postComment(bob, {
 			buddyReadId,
 			anchor: {
@@ -360,24 +438,14 @@ describe.skipIf(!hasDb)("revision drill: a re-import with a changed importer", (
 			body: "green wax again",
 		});
 
-		// The re-import. The book entry is older than the stored position, so only
-		// the server's remap can move that; highlights travel in full, and the
-		// re-importing client holds the map, so it sends its own in revision 2.
+		// The book entry is older than the stored position and no session or
+		// bookmark travels with the re-import, so those land where the server's
+		// remap puts them.
 		await push(
 			alice,
 			{
-				books: [book(rev2, { contentRev: 2, revisionMap: map, updatedAt: 500 })],
-				highlights: rev1Highlights().map((h) => {
-					const start = toRev2(h.startWord);
-					const end = toRev2(h.endWord);
-					return {
-						...h,
-						startWord: start.position,
-						startCharInWord: start.exact ? h.startCharInWord : 0,
-						endWord: end.position,
-						endCharInWord: end.exact ? h.endCharInWord : 0,
-					};
-				}),
+				books: [book(rev2, { contentRev: 2, revisionMap: map2, updatedAt: 500 })],
+				highlights: movedByApp(aliceRev1Highlights(), map2),
 			},
 			REVS,
 		);
@@ -399,14 +467,22 @@ describe.skipIf(!hasDb)("revision drill: a re-import with a changed importer", (
 			.where(inArray(socialHandle.handle, [`drilla_${run}`, `drillb_${run}`]));
 	});
 
-	test("the changed importer renumbers the words", () => {
+	test("each changed importer renumbers the words every anchor sits on", () => {
 		expect(rev1.words).toContain("right,and");
 		expect(rev2.words).not.toContain("right,and");
 		expect(rev1.words).not.toContain("log");
 		expect(rev2.words).toContain("log");
+		expect(rev3.words).not.toContain("log");
+		expect(rev2.words).not.toContain("12");
 		expect(rev2.words).not.toContain("13");
-		expect(wordIn(rev2, READING_AT)).not.toBe(wordIn(rev1, READING_AT));
-		expect(wordIn(rev2, COMMENT_ON)).not.toBe(wordIn(rev1, COMMENT_ON));
+		for (const phrase of [READING_AT, SPAN.from, COMMENT_ON, SESSION.from, RELAYED_AT]) {
+			expect(wordIn(rev2, phrase), `"${phrase}" moves in revision 2`).not.toBe(
+				wordIn(rev1, phrase),
+			);
+			expect(wordIn(rev3, phrase), `"${phrase}" moves in revision 3`).not.toBe(
+				wordIn(rev2, phrase),
+			);
+		}
 	});
 
 	test("the reading position lands on the same word", async () => {
@@ -416,64 +492,132 @@ describe.skipIf(!hasDb)("revision drill: a re-import with a changed importer", (
 		expect(wordsAt(rev2, (row?.wordPosition ?? 0) - 4, 5)).toBe(READING_AT);
 	});
 
-	test("a highlight covers the same text", async () => {
+	test("a highlight the re-importing app moves covers the same text", async () => {
 		const row = await storedHighlight("h-span");
-		expect(row).toMatchObject({ ...spanIn(rev2), anchorSnapped: false });
+		expect(row).toMatchObject({ ...spanIn(rev2), anchorSnapped: false, deleted: false });
 		expect(textOf(rev2, row as Span)).toBe(textOf(rev1, spanIn(rev1)));
 	});
 
-	test("a reading session spans the same words", async () => {
-		const [s] = await db
-			.select()
-			.from(syncReadingSessions)
-			.where(eq(syncReadingSessions.userId, alice));
-		expect(s).toMatchObject({
+	test("a reading session that starts after a change spans the same words", async () => {
+		expect(await storedSession()).toMatchObject({
 			startWord: wordIn(rev2, SESSION.from),
 			endWord: wordIn(rev2, SESSION.to, 2),
 		});
 	});
 
-	test("anchors on text the changed importer split or dropped snap to a neighbour and are flagged", async () => {
-		const [b] = await db.select().from(syncBookmarks).where(eq(syncBookmarks.userId, alice));
-		expect(b?.anchorSnapped).toBe(true);
-		// Both are ties between two neighbours; a tie goes forward.
-		expect(b?.word).toBe(wordIn(rev2, "the letter was not"));
+	test("a highlight edge inside dropped text moves inward and the server flags it", async () => {
+		// The app cannot send the flag: it is set by the server's own remap.
+		const start = await storedHighlight("h-start-dropped");
+		expect(start).toMatchObject({
+			startWord: wordIn(rev2, "She kept"),
+			startCharInWord: 0,
+			anchorSnapped: true,
+			deleted: false,
+		});
+		expect(textOf(rev2, start as Span)).toBe("She kept a lan");
 
-		const pagenum = await storedHighlight("h-pagenum");
-		expect(pagenum?.anchorSnapped).toBe(true);
-		expect(pagenum?.startWord).toBe(wordIn(rev2, "Mara read"));
+		const end = await storedHighlight("h-end-dropped");
+		expect(end).toMatchObject({
+			startWord: wordIn(rev2, "cracked along"),
+			startCharInWord: 2,
+			endWord: wordIn(rev2, "one edge.", 1),
+			endCharInWord: 0,
+			anchorSnapped: true,
+			deleted: false,
+		});
+	});
+
+	test("a bookmark on a word the changed importer split snaps forward and is flagged", async () => {
+		const b = await storedBookmark();
+		expect(b?.anchorSnapped).toBe(true);
+		expect(b?.word).toBe(wordIn(rev2, "the letter was not"));
 	});
 
 	test("a buddy comment made on revision 1 sits on the same words for the host on revision 2", async () => {
-		const forAlice = await getDiscussion(alice, buddyReadId);
-		const comment = forAlice.items.find((i) => i.kind === "comment");
-		expect(comment).toMatchObject({
-			startWord: wordIn(rev2, COMMENT_ON, 2),
-			endWord: wordIn(rev2, COMMENT_ON, 3),
-		});
-		expect(textOf(rev2, comment as Span)).toBe("green wax");
-
-		const forBob = await getDiscussion(bob, buddyReadId);
-		const own = forBob.items.find((i) => i.kind === "comment");
-		expect(textOf(rev1, own as Span)).toBe("green wax");
+		expect(textOf(rev2, await commentFor(alice))).toBe("green wax");
+		// bob's copy stays on revision 1 until his client can read revisions.
+		expect(textOf(rev1, await commentFor(bob))).toBe("green wax");
 	});
 
-	test("the ESP32 position relayed by an app on revision 1 lands on the same word", async () => {
-		// The device holds a byte offset into revision 1, inside "ferryman" of the last paragraph.
-		const ferryman = wordIn(rev1, "The ferryman untied", 1);
-		const deviceByte = rev1.index.byteOf(wordPos(ferryman)) + 3;
-		const relayed = rev1.index.wordOf(deviceByte);
-		expect(relayed).toBe(ferryman);
-
-		// An app without book revisions pushes its whole state in revision 1.
+	test("a position and highlight pushed by an app still on revision 1 land on the same words", async () => {
+		// An app released before revisions: it relays an ESP32 byte offset as a
+		// revision-1 word. A revision-capable app instead reads that offset against
+		// its newer index and misplaces it until LESE-72.8 re-uploads the book.
+		const relayed = wordIn(rev1, RELAYED_AT, 1);
+		const untied = {
+			startWord: wordIn(rev1, "untied the boat"),
+			startCharInWord: 0,
+			endWord: wordIn(rev1, "untied the boat", 2),
+			endCharInWord: 4,
+		};
 		await push(alice, {
 			books: [book(rev1, { content: undefined, wordPosition: relayed, updatedAt: 3_000 })],
-			highlights: rev1Highlights(),
+			highlights: [...aliceRev1Highlights(), highlight("h-relay", untied, rev1)].map((h) => ({
+				...h,
+				updatedAt: 3_000,
+			})),
 		});
 		const row = await storedPosition();
-		expect(row?.wordPosition).toBe(wordIn(rev2, "The ferryman untied", 1));
+		expect(row?.wordPosition).toBe(wordIn(rev2, RELAYED_AT, 1));
+		expect(textOf(rev2, (await storedHighlight("h-relay")) as Span)).toBe("untied the boat");
 		expect(textOf(rev2, (await storedHighlight("h-span")) as Span)).toBe(
 			textOf(rev1, spanIn(rev1)),
 		);
+	});
+
+	test("a second re-import carries every anchor through 1 -> 2 -> 3", async () => {
+		const pulled = await pull(alice, {
+			...REVS,
+			"X-Sync-Have": BOOK,
+			"X-Sync-Have-Revs": `${BOOK}@2`,
+		});
+		await push(
+			alice,
+			{
+				books: [book(rev3, { contentRev: 3, revisionMap: map3, updatedAt: 400 })],
+				highlights: movedByApp(
+					pulled.highlights.filter((h) => h.bookId === BOOK && !h.deleted),
+					map3,
+				),
+			},
+			REVS,
+		);
+		const row = await storedPosition();
+		expect(row?.contentRev).toBe(3);
+		expect(row?.wordPosition).toBe(wordIn(rev3, RELAYED_AT, 1));
+		expect(textOf(rev3, (await storedHighlight("h-span")) as Span)).toBe(
+			textOf(rev1, spanIn(rev1)),
+		);
+		expect(textOf(rev3, (await storedHighlight("h-relay")) as Span)).toBe("untied the boat");
+		expect(await storedSession()).toMatchObject({
+			startWord: wordIn(rev3, SESSION.from),
+			endWord: wordIn(rev3, SESSION.to, 2),
+		});
+		expect(textOf(rev3, await commentFor(alice))).toBe("green wax");
+	});
+
+	test("a copy holder catching up goes from revision 1 to 3, remapped by the server alone", async () => {
+		// bob never pushes again: everything of his copy moves only by the server's catch-up.
+		const data = await pull(bob, { ...REVS, "X-Sync-Have": bobBook });
+		const copy = data.books.find((b) => b.bookId === bobBook);
+		expect(copy).toMatchObject({
+			contentRev: 3,
+			content: rev3.content,
+			wordPosition: wordIn(rev3, READING_AT),
+		});
+		expect(copy?.revisionMaps).toEqual([map2, map3]);
+		const own = await storedHighlight("h-bob", bob);
+		expect(own).toMatchObject({ anchorSnapped: false, deleted: false });
+		expect(textOf(rev3, own as Span)).toBe(textOf(rev1, bobSpanIn(rev1)));
+		expect(data.highlights.find((h) => h.highlightId === "h-bob")).toMatchObject(bobSpanIn(rev3));
+		expect(await storedHighlight("h-bob-dropped", bob)).toMatchObject({
+			startWord: wordIn(rev3, "cracked along"),
+			startCharInWord: 2,
+			endWord: wordIn(rev3, "one edge.", 1),
+			endCharInWord: 0,
+			anchorSnapped: true,
+			deleted: false,
+		});
+		expect(textOf(rev3, await commentFor(bob))).toBe("green wax");
 	});
 });
