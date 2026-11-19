@@ -305,7 +305,7 @@ only `originKey`, an HMAC of the pair: equal keys mean the same content, and not
 uploaded it. The same word stream, which is what buddy reading needs (ADR-0002, ADR-0004), also
 takes the same [tokenizer version](#tokenization-rule): a copy carries its source's, and equal origin
 keys mean equal word positions only at the same [content revision](#content-revision), which also
-covers the tokenizer version.
+covers the tokenizer version (ADR-0006, ADR-0007).
 
 ### Content revision
 

@@ -1,0 +1,78 @@
+# ADR-0007: Tokenizer versions and the sync capability gate
+
+Date: 2026-11-19
+Status: Accepted
+
+## Context
+
+ADR-0002 made the [word position](../../CONTEXT.md#word-position) canonical, so the
+[tokenization rule](../../CONTEXT.md#tokenization-rule) is load-bearing: every client rebuilds
+`WordIndex` locally, and two copies of a book compare positions only when they tokenize the same
+text the same way (ADR-0004). The original rule folds text to an ASCII/Latin-1 approximation and drops
+what it cannot fold. Cyrillic, Greek, CJK and most symbols fall out of the word stream. That is the
+likely source of the author's "missing symbols".
+
+Changing the rule renumbers words. A book tokenized under a new rule that reaches a 2.x client
+(through sync, a share or a buddy read) would get different word numbers there. ADR-0002 shipped with
+no min-version gate, so nothing stopped that.
+
+LESE-72 built the groundwork on the 3.0.0 branch, where it stays dormant (`IMPORT_TOKENIZER_VERSION` is 1); no released app has it. The E1 gate's fidelity test (LESE-80.2) measured
+tokenizer v2 on 17.2M characters across Latin, Cyrillic, CJK, MathML and code: 99.99997% of letter,
+digit and symbol code points land inside a word. The 6 misses are lone backticks (U+0060), which are
+missing from `V2_SYMBOL`.
+
+## Decision
+
+**The tokenizer is versioned per book, and sync gates on what a client can read.**
+- Each book stores `tokenizerVersion`. It changes only with the content, and a share copy carries
+  its source's version.
+- Version 1 is today's rule. Version 2 keeps every script, symbol-only tokens and the original
+  spelling. It has self-contained, deterministic rules: one word per CJK ideograph and kana, and
+  explicit attach rules for brackets and quotes. It does not use `Intl.Segmenter`, whose output
+  depends on each engine's ICU data.
+- A version is frozen: a golden test pins its word stream, and a change needs a new version.
+- A sync client lists what it reads in `X-Sync-Capabilities` (`tokenizer:v2`, `book-revisions`). The
+  server withholds a book a client cannot read, with everything tied to it. A client that sends no
+  header reads version 1 only.
+- A tokenizer change for an existing book is a [content revision](../../CONTEXT.md#content-revision)
+  (ADR-0006) and goes through the same remap.
+- New imports switch to version 2 only once most clients can read it. Until then
+  `IMPORT_TOKENIZER_VERSION` stays 1. Web serial chapters stay on version 1 for good
+  (`CHAPTER_TOKENIZER_VERSION`): every device fetches and counts a chapter itself, and a device that
+  knows only version 1 must land on the same words.
+- **The U+0060 gap (LESE-221) is closed before any book is tokenized under version 2**, by import or
+  by a re-tokenizing revision. Version 2 is frozen by its golden test, but no book and no released
+  client uses it yet. Whether LESE-221 amends version 2 and re-pins its golden hash (with CONTEXT.md
+  saying so), or becomes version 3, is the author's call on LESE-80.4's brief.
+- Device folding stays at the device seam: the ESP32 gets its plain text and rsvpnano gets the app's
+  word list.
+
+## Reasons
+
+- **Positions stay portable.** Equal (origin, revision) means an equal tokenizer version, so word
+  positions compare exactly across copies, devices and buddy reads.
+- **Old clients stay correct.** Withholding is safer than letting an old client renumber a book it
+  cannot tokenize.
+- **Deterministic beats engine-dependent.** `Intl.Segmenter` would give different words on
+  different WebViews and browsers, which breaks the canonical unit.
+- **The gate measured it.** Coverage is complete except one known range, so version 2 is ready for
+  its first books once that range is in.
+
+## Consequences
+
+- A book tokenized under version 2 is invisible to clients up to 2.2 until they update.
+- Legacy version 1 books with mostly dropped characters can be re-tokenized once, as a revision.
+- Every tokenizer change from here on is a new version plus a revision, never an in-place change.
+- ADR-0002's "no min-version gate" is superseded for tokenizer versions: the gate is a capability,
+  not an app version.
+
+## Not revisiting
+
+Architecture passes should not re-propose:
+
+- Changing a tokenizer version in place once a book or a released client uses it.
+- `Intl.Segmenter` or any engine-dependent segmentation for the canonical word stream.
+- An app-version gate in place of capabilities.
+
+Reopen only if: a script or symbol class turns out to need a rule that version 2 cannot express
+(then version 3), or a device needs words that cannot be produced at its seam.

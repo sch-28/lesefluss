@@ -78,6 +78,7 @@ no shares to non-friends, no sharing of books that are not synced.
   equality needs the same origin and the same content revision, which also covers the tokenizer
   version. A hash would be needed only for
   books imported independently, which buddy reading deliberately does not support.
+  Revisions and tokenizer versions are recorded in ADR-0006 and ADR-0007.
 
 ## Consequences
 
