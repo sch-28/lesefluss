@@ -15,11 +15,11 @@ ADR-0005 commits to drawing the canonical words from the book format (ADR-0006).
 was whether an own renderer reaches zero drift and good performance on long books without
 virtualization. The E1 gate's renderer prototype (LESE-80.1, `docs/e1-gate-report.md`) answered it on
 *In Search of Lost Time* (1.22M words) and *Morning Star*:
-- 0 drift in 73 checks per book: fast turns, 1 fps, double mount, reopen, font change with 30+
+- 0 drift in 51 drift checks per book (plus 22 threshold checks): fast turns, 1 fps, double mount, reopen, font change with 30+
   sections mounted, rotation, read-aloud follow and the RSVP switch.
 - Every measured threshold met at 1x and at 4x CPU throttle. Fling at 59.9 fps with no long tasks;
   page-turn p95 at most 34 ms; open in at most 39 ms; font change with 33 sections mounted in at most
-  408 ms; heap at most 21 MB with 0.1 MB growth over a 30-section session.
+  408 ms; heap at most 21.4 MB with 0.1 MB growth over a 30-section session.
 - The Pixel and Boox were not measured. The author ruled the headless columns enough for the gate
   (LESE-80.1 brief d-1).
 
@@ -53,7 +53,7 @@ virtualization. The E1 gate's renderer prototype (LESE-80.1, `docs/e1-gate-repor
   compensation shifts stayed at or below 0.4 px.
 - **Intent, not sampling.** A controller without DOM runs the position case matrix as fast unit tests,
   and relayouts cannot move the saved word.
-- **Fast enough without virtualization.** A whole Proust volume opened with 21 MB of heap; memory
+- **Fast enough without virtualization.** A whole Proust volume opened with 21.4 MB of heap; memory
   stays bounded by trimming sections above at idle.
 - **Static text gains nothing from reconciliation.** Imperative DOM avoids reconciling thousands of
   paragraphs.
@@ -63,7 +63,9 @@ virtualization. The E1 gate's renderer prototype (LESE-80.1, `docs/e1-gate-repor
 - The device budgets (Pixel, Boox: open time, frame rate, page-turn latency, memory) remain a 3.0 exit
   criterion (LESE-92 ac-2). The gate measured none of them on a device.
 - The prototype's open findings join the position harness (LESE-103.3): catch-and-flick can lose the
-  second fling's save, there is no database round trip on reopen, and synchronous page turns at 1 fps.
+  second fling's save, the double-mount check never reads its stale seed, the scroll checks compare
+  the save with the function that made it, there is no database round trip on reopen, and page
+  turns at 1 fps are synchronous.
 - `caretPositionFromPoint` needs a fallback for old Boox WebViews.
 - Highlight API cost grows with registered ranges; ranges are registered only for mounted sections.
 - Not carried over: `scroll-view`, `use-anchor-hold`, virtua, the settle / browse sampling logic,

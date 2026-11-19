@@ -15,8 +15,8 @@ live beside the content. Today's importer injects `# <TOC label>` heading lines 
 glues words across `<br>`.
 
 The E1 gate (`docs/e1-gate-report.md`) tested both parts:
-- **Fidelity (LESE-80.2):** a never-drop-text importer with a computed-style pass lost 0 of 17.2M
-  characters on 22 EPUBs and kept every styled character. A blind A/B found structural losses:
+- **Fidelity (LESE-80.2):** a never-drop-text importer with a computed-style pass lost 0 of 18.1M
+  reference characters on 20 distinct reflowable EPUBs and kept every styled character. A blind A/B found structural losses:
   ruby, MathML, tables and verse lines. In-band `#` headings broke Pro Git's code.
 - **Revisions (LESE-80.3):** a book re-imported through a 1 → 2 → 3 chain kept its position,
   highlights, bookmark, session, buddy comment and copy holders on the right words. With an identity
@@ -55,6 +55,9 @@ word stream, tokenized by the book's [tokenizer version](../../CONTEXT.md#tokeni
 [content origin](../../CONTEXT.md#content-origin), never a new copy:
 - From revision 2 on, content is fixed per (origin, revision). The comparability key is
   (`originKey`, revision); the revision also covers the tokenizer version.
+- Not decided here: whether markup may change within a revision (the upgrade pipeline's styling
+  pass) or whether every markup change is a revision. LESE-85.1 decides it before the format spec
+  is fixed.
 - Each bump stores a revision map (equal runs of words from the previous revision) per origin. The
   server remaps every anchor of a row in the same push: position, highlights, bookmarks, session
   start / end / furthest and goal start words. An anchor in deleted text snaps to the nearest

@@ -9,7 +9,7 @@ measure, with zero drift. The fidelity test lost no text, and its two misses are
 code point range in tokenizer v2 (LESE-221), and four structures (ruby, MathML, tables, verse) the
 format must carry as first-class nodes. The revision drill landed every anchor on the right words through a 1 → 2 → 3
 chain. The ESP32 leg of the drill landed separately (LESE-72.8). The author's answers on the
-subtask briefs settle the three open judgement calls (below). ADR-0005 to ADR-0008 record D1–D4.
+subtask briefs settle the open judgement calls (below). ADR-0005 to ADR-0008 record D1–D4.
 
 ## How the gate ran
 
@@ -25,10 +25,11 @@ reviewers, and their findings were fixed or recorded on the ticket. The spike co
 A hidden route renders today's stored text of *In Search of Lost Time* (1.22M words, 227 sections)
 and *Morning Star* (171k words, 75 sections). It uses the D4 scroll layout (real DOM per section,
 append below, changes above only at idle), a page layout and a DOM-free position controller (D5).
-A Playwright/CDP driver runs every scenario in both layouts at 1x, at 4x CPU throttle and at 1 fps
-(BeginFrameControl).
+A Playwright/CDP driver runs every scenario in both layouts at 1x and at 4x CPU throttle, and three
+of them (page turns, a scroll fling, a font change) at 1 fps (BeginFrameControl).
 
-**Hard gate, drift = 0: met.** 73 checks per book, 0 failed, max drift 0 words. The scenarios were:
+**Hard gate, drift = 0: met.** 51 drift checks per book (plus 22 threshold checks), 0 failed, max
+drift 0 words. The scenarios were:
 fast page turns, 1 fps scroll, turns and font change, double mount with a stale seed, reopen without
 input, font change mid-section with 30+ sections mounted, rotation, read-aloud follow, RSVP switch
 and back, fling save, tap stops a fling.
@@ -48,13 +49,19 @@ and back, fling save, tap stops a fling.
 
 Not measured: the Pixel and Boox columns (no device was attached). The pre-registered rule
 reports them as not measured, never as met. **The author ruled that the headless columns are enough
-for this gate** (80.1 brief d-1: "Yes, headless is enough (Recommended)"). The device budgets stay a
+for this gate** (80.1 brief d-1: "Yes, headless is enough (Recommended)"). The 4x fling column
+matches 1x exactly: the 600 px flings append no section, so throttling had nothing to slow down,
+and it says little about fling cost on a phone. The device budgets stay a
 3.0 exit criterion (LESE-92 ac-2).
 
 Left open, carried into E1:
 - Catch-and-flick can lose a save. A touch catches a fling, the finger flicks again, and the second
   fling's resting position is not saved. Found at re-review and not fixed. LESE-103's harness must
   cover it.
+- The double-mount check cannot fail on its seed: the remount always finds a live controller, so
+  the stale seed is never read. The scroll fling, tap and 30-section checks compare the save with
+  `firstVisibleWord`, the function that made it. LESE-103's harness needs independent expectations
+  for both.
 - Reopen has no database round trip; page turns at 1 fps were synchronous, so that segment says
   little about turns.
 - The prototype still reads today's in-band `#` heading lines. The format carries headings out of
@@ -62,15 +69,16 @@ Left open, carried into E1:
 
 ## 2. Format fidelity (LESE-80.2)
 
-A prototype importer (never drop text, computed-style pass, scripts never run) converted 26 files:
-22 reflowable EPUBs, one fixed-layout EPUB and 3 PDFs. Sources: Standard Ebooks, Gutenberg, IDPF
+A prototype importer (never drop text, computed-style pass, scripts never run) converted 25 files:
+21 reflowable EPUBs (20 distinct: one Downloads file is Morning Star again, so the totals count it
+twice), one fixed-layout EPUB and 3 PDFs. Sources: Standard Ebooks, Gutenberg, IDPF
 samples, Pro Git and the author's own EPUBs. The reference is each section rendered in Chromium
 with its publisher CSS, which is what Readest's foliate-js shows before its overrides. Readest itself
 was not installed; the proxy was pre-registered.
 
 | Metric | Result | Threshold | |
 |---|---|---|---|
-| Content loss | 0 chars of 17.2M, 0 skipped spine items, 0 render round-trip loss | 0 | met |
+| Content loss | 0 of 18.1M reference chars, 0 skipped spine items, 0 render round-trip loss | 0 | met |
 | Fixed layout refused | Page Blanche refused with `FIXED_LAYOUT` | refused | met |
 | Styled characters preserved, set / worst book | 100% / 100% (614,595 chars) | ≥ 95% / ≥ 90% | met |
 | Symbol coverage under tokenizer v2 | 99.99997% (6 lone U+0060 in Pro Git) | 100% | **missed** |
@@ -78,13 +86,16 @@ was not installed; the proxy was pre-registered.
 | Blind A/B: "reading experience acceptable" | 38 / 42 = 90% | ≥ 80% | met |
 | PDFs through today's importer | all 3 import; coverage 100% except the 6 backticks | reported | |
 
-**The misses and why they are fixes, not a no-go:**
+**The misses and why they are fixes, not a no-go.** The pre-registered rule gives GO when a miss
+"has a named cause that a prototype fix closes". Neither miss was closed in the prototype, so this
+GO rests on the author's rulings below, not on the rule alone:
 - **U+0060.** A lone backtick is not in `V2_SYMBOL` (`packages/core/src/tokenizer.ts`). The fix is
   one range, filed as **LESE-221**. **The author asked for its own ticket** (80.2 brief d-1:
   "Yes, own ticket (Recommended)"). Version 2 is pinned by a golden test (a change needs a version 3,
   per CONTEXT.md), but no book and no released client uses it yet. So LESE-221 must land before any
-  book is tokenized under v2, and whether it amends v2 or becomes v3 is a question on this ticket's
-  brief.
+  book is tokenized under v2. **The author ruled that LESE-221 amends v2** and re-pins its golden
+  hash, with CONTEXT.md updated to match, rather than adding a v3 (80.4 brief d-1: "Yes, amend v2
+  (Recommended)").
 - **A/B structural losses.** No text was lost. The structure was flattened:
   - ruby flattened and vertical writing lost (2 pairs);
   - MathML split into one token per line (1);
@@ -102,7 +113,7 @@ itself lost content in 4 pairs.
 Findings that shaped the format:
 - Headings must be out of band. In-band `#` markers turned Pro Git's `# comment` code lines into
   headings (213k chars of render loss before the fix).
-- Today's importer keeps fewer images than the prototype in 9 books. Its loss figures (0 to 900k
+- Today's importer keeps fewer images than the prototype in 9 books. Its loss figures (0 to 2.4M
   chars per book) are an unreliable upper bound, because its normalizations defeat the aligner.
 
 Gaps:
@@ -130,8 +141,9 @@ aligner exists (LESE-109). The test checks that every anchor lands on the right 
 remap and is not tautological.
 
 The ESP32 part of the drill's AC was deferred out of the drill and has since shipped:
-**LESE-72.8 (commit 27610103) keeps the ESP32's word across revisions**. The gate does not run the
-drill (it needs `DATABASE_URL`), so it guards nothing in CI yet.
+**LESE-72.8 (commit 27610103) keeps the ESP32's word across revisions**. The local fluss gate skips the
+drill (it needs `DATABASE_URL`); CI's sync-merge job runs it against Postgres. Its recorded 10/10
+is from commit 0a87756c, before LESE-72's close round (2e6199b8) changed the remap code it uses.
 
 ## Format requirements for E1 (LESE-85)
 
@@ -144,7 +156,10 @@ These come from the gate and are binding on the book format and importer:
 4. **Verse**: line groups that keep line breaks and indent levels i1–i3 (plan D2), never merged into
    paragraphs.
 5. **Headings out of band** in the markup, never as in-band `#` lines.
-6. **Tokenizer v2 covers U+0060** before any book is imported under v2 (LESE-221).
+6. **Tokenizer v2 covers U+0060** before any book is imported under v2 (LESE-221). The gate's set
+   proves coverage only for the symbols it contained; other `\p{S}` code points (e.g. U+0E3F,
+   U+FFE5, U+3012) are not in `V2_SYMBOL` either, so the one in-place amendment should cover them
+   too. Whether LESE-221 widens to that audit is open for the author.
 7. The fidelity suite (LESE-85.6) adds an A/B pair for each of 1–4 and an InDesign-style
    class-italics fixture, which the gate set missed.
 
@@ -156,6 +171,8 @@ These come from the gate and are binding on the book format and importer:
 | 80.2 d-1 | Should the U+0060 backtick fix become its own ticket? | yes: "Yes, own ticket (Recommended)" → LESE-221 |
 | 80.2 d-2 | Do ruby, MathML, tables and verse stanzas as first-class format nodes count as fixable format work, so the A/B miss reads as GO with fixes? | yes: "Yes, GO with fixes (Recommended)" |
 | 80.2 d-3 | A human A/B judge besides the model judge? | no: "No, model judge is enough (Recommended)" |
+| 80.4 d-1 | Should LESE-221 amend tokenizer v2 (re-pin the golden hash, update CONTEXT.md) rather than become a v3? | yes: "Yes, amend v2 (Recommended)" |
+| 80.4 d-2 | Should LESE-92 depend only on LESE-85.1, so the renderer can start while the importer is built? | yes: "Yes, narrow to 85.1 (Recommended)" |
 
 ## Re-estimate of the 3.0 epics
 
@@ -174,8 +191,7 @@ over a reader of about 26k lines.
 | Device pass (Pixel, Boox) | inside LESE-92 ac-2 | — | **1 week** | New: the gate skipped devices, so the first device run lands inside E1 |
 
 **Total: about 25–31 weeks of work** for one author with agents, partly in parallel: LESE-103 can start while LESE-85 is under way, and so could the first LESE-92
-subtasks, but in fluss LESE-92 depends on the whole of LESE-85, so that needs its dependency narrowed
-to LESE-85.1 first. A 3.0 release around **mid-2027**
+subtasks: LESE-92 now depends only on LESE-85.1 (80.4 brief d-2). A 3.0 release around **mid-2027**
 is realistic; earlier only if the labs flag dogfooding (D6) finds no position regressions on the
 first pass. Sequence: LESE-221 → LESE-85.1 (format spec, with the requirements above) → LESE-103.1
 and LESE-92.1–92.3 → the rest of LESE-85 → LESE-109 → LESE-92 breadth → device pass → flip.

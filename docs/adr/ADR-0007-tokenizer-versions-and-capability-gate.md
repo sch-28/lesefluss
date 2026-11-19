@@ -17,7 +17,7 @@ Changing the rule renumbers words. A book tokenized under a new rule that reache
 no min-version gate, so nothing stopped that.
 
 LESE-72 built the groundwork on the 3.0.0 branch, where it stays dormant (`IMPORT_TOKENIZER_VERSION` is 1); no released app has it. The E1 gate's fidelity test (LESE-80.2) measured
-tokenizer v2 on 17.2M characters across Latin, Cyrillic, CJK, MathML and code: 99.99997% of letter,
+tokenizer v2 on 17.2M letters, digits and symbols across Latin, Cyrillic, CJK, MathML and code: 99.99997% of letter,
 digit and symbol code points land inside a word. The 6 misses are lone backticks (U+0060), which are
 missing from `V2_SYMBOL`.
 
@@ -30,7 +30,8 @@ missing from `V2_SYMBOL`.
   spelling. It has self-contained, deterministic rules: one word per CJK ideograph and kana, and
   explicit attach rules for brackets and quotes. It does not use `Intl.Segmenter`, whose output
   depends on each engine's ICU data.
-- A version is frozen: a golden test pins its word stream, and a change needs a new version.
+- A version is frozen once a book or a released client uses it: a golden test pins its word
+  stream, and a change after that needs a new version.
 - A sync client lists what it reads in `X-Sync-Capabilities` (`tokenizer:v2`, `book-revisions`). The
   server withholds a book a client cannot read, with everything tied to it. A client that sends no
   header reads version 1 only.
@@ -42,8 +43,8 @@ missing from `V2_SYMBOL`.
   knows only version 1 must land on the same words.
 - **The U+0060 gap (LESE-221) is closed before any book is tokenized under version 2**, by import or
   by a re-tokenizing revision. Version 2 is frozen by its golden test, but no book and no released
-  client uses it yet. Whether LESE-221 amends version 2 and re-pins its golden hash (with CONTEXT.md
-  saying so), or becomes version 3, is the author's call on LESE-80.4's brief.
+  client uses it yet, so LESE-221 amends version 2 and re-pins its golden hash, with CONTEXT.md
+  saying so, rather than adding a version 3 (the author's answer on LESE-80.4's brief, d-1).
 - Device folding stays at the device seam: the ESP32 gets its plain text and rsvpnano gets the app's
   word list.
 
@@ -55,14 +56,16 @@ missing from `V2_SYMBOL`.
   cannot tokenize.
 - **Deterministic beats engine-dependent.** `Intl.Segmenter` would give different words on
   different WebViews and browsers, which breaks the canonical unit.
-- **The gate measured it.** Coverage is complete except one known range, so version 2 is ready for
-  its first books once that range is in.
+- **The gate measured it.** On the gate's book set, coverage is complete except one range. That
+  says nothing about symbols the set did not contain: other `\p{S}` code points are missing from
+  `V2_SYMBOL` too, and the in-place amendment is the cheap moment to add them.
 
 ## Consequences
 
 - A book tokenized under version 2 is invisible to clients up to 2.2 until they update.
 - Legacy version 1 books with mostly dropped characters can be re-tokenized once, as a revision.
-- Every tokenizer change from here on is a new version plus a revision, never an in-place change.
+- Once version 2 is in use, every tokenizer change is a new version plus a revision, never an
+  in-place change. LESE-221 is the one in-place amendment, made before any use.
 - ADR-0002's "no min-version gate" is superseded for tokenizer versions: the gate is a capability,
   not an app version.
 

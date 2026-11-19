@@ -42,7 +42,7 @@ needed for rendering.
 - **Every connected system stays on the word stream.** The ESP32 still gets plain text generated from
   the same stream; RSVP, read aloud, search, stats and buddy reads keep working unchanged.
 - **Nothing executable reaches the reader.** Book scripts never run, at import or in the reader.
-- **Fidelity is good enough.** The gate's importer lost 0 of 17.2M characters and kept 100% of styled
+- **Fidelity is good enough.** The gate's importer lost 0 of 18.1M reference characters and kept 100% of styled
   characters. Its structural misses (ruby, MathML, tables, verse) are format work, which the author
   accepted as fixable (LESE-80.2 brief d-2).
 

@@ -541,8 +541,7 @@ describe.skipIf(!hasDb).sequential("revision drill: re-imports with a changed im
 
 	test("a position and highlight pushed by an app still on revision 1 land on the same words", async () => {
 		// An app released before revisions: it relays an ESP32 byte offset as a
-		// revision-1 word. A revision-capable app instead reads that offset against
-		// its newer index and misplaces it until LESE-72.8 re-uploads the book.
+		// revision-1 word. The device byte path itself is LESE-72.8's drill.
 		const relayed = wordIn(rev1, RELAYED_AT, 1);
 		const untied = {
 			startWord: wordIn(rev1, "untied the boat"),
