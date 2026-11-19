@@ -31,7 +31,11 @@ function build(opts: {
 		author: opts.author,
 		source: opts.source,
 		body: opts.content,
-		chapters: opts.chapters,
+		// Imported chapter offsets land in the DB as the first shown word.
+		chapters: opts.chapters?.map((c) => ({
+			title: c.title,
+			startWord: idx.firstShownWord(c.startByte),
+		})),
 		wordIndex: idx,
 		version: 2,
 	});

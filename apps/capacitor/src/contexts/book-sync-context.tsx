@@ -29,7 +29,7 @@ import { MULTI_BOOK_DESCRIPTOR_ID, multiBookDescriptor } from "../services/devic
 import { computeOnDeviceHash, type DeviceCategory } from "../services/devices/hash";
 import { linkSingleBook, readSingleBookLinks } from "../services/devices/single-book/book-links";
 import { resolveSingleBookSyncTarget } from "../services/devices/single-book/sync-target";
-import { buildRsvpDocument, type RsvpChapter } from "../services/rsvp-format/builder";
+import { buildDeviceUpload } from "../services/rsvp-format/device-upload";
 import { log } from "../utils/log";
 import { useBLE } from "./ble-context";
 import { useDeviceLibrary } from "./device-library-context";
@@ -37,26 +37,6 @@ import { useDeviceLibrary } from "./device-library-context";
 const positionNotifyDecoder = new TextDecoder("utf-8");
 
 const DISCONNECTED_DEVICE_ACTIVE_HASH = "";
-
-function parseChapters(json: string | null | undefined): RsvpChapter[] {
-	if (!json) return [];
-	try {
-		const parsed = JSON.parse(json) as Array<{
-			title?: string;
-			startByte?: number;
-		}>;
-		if (!Array.isArray(parsed)) return [];
-		const out: RsvpChapter[] = [];
-		for (const c of parsed) {
-			if (typeof c?.title === "string" && typeof c?.startByte === "number") {
-				out.push({ title: c.title, startByte: c.startByte });
-			}
-		}
-		return out;
-	} catch {
-		return [];
-	}
-}
 
 interface BookSyncContextType {
 	/** ID (8-char hex) of the book currently marked as active (on device), or null. */
@@ -600,19 +580,17 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 					// controlled separately via the multibook `active` characteristic
 					// (set from the MultiBookSync component). Do NOT touch the app's
 					// activeBookId on upload here.
-					const parsedChapters = parseChapters(content.chapters);
-					log(
-						"booksync",
-						`multibook upload: bookId=${bookId} version=2 wordCount=${uploadWordIndex.wordCount} chapters=${parsedChapters.length}`,
-					);
-					const rsvpBytes = buildRsvpDocument({
+					const { bytes: rsvpBytes, chapterCount } = buildDeviceUpload({
 						title: bookMeta?.title ?? "",
 						author: bookMeta?.author,
 						body: content.content,
-						chapters: parsedChapters,
+						chaptersJson: content.chapters,
 						wordIndex: uploadWordIndex,
-						version: 2,
 					});
+					log(
+						"booksync",
+						`multibook upload: bookId=${bookId} version=2 wordCount=${uploadWordIndex.wordCount} chapters=${chapterCount}`,
+					);
 					const text = new TextDecoder().decode(rsvpBytes);
 					const blines = text.split("\n");
 					const wIdx = blines.findIndex((l) => l.startsWith("@words "));

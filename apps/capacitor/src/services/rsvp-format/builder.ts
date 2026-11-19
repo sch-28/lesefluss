@@ -42,23 +42,32 @@
 import type { WordIndex } from "@lesefluss/core";
 import { utf8ByteLength } from "@lesefluss/core";
 
-export type RsvpChapter = {
+/** A v1 chapter: where the body is cut into `@chapter` blocks. */
+export type RsvpV1Chapter = {
 	title: string;
 	startByte: number;
 };
 
-export type BuildRsvpDocumentInput = {
+/** A v2 chapter: an index into the shipped word list, the unit the device reads. */
+export type RsvpChapter = {
+	title: string;
+	startWord: number;
+};
+
+type CommonInput = {
 	title: string;
 	author?: string | null;
 	source?: string | null;
 	body: string;
-	/** Sorted ascending by startByte. Empty / undefined → single synthetic chapter (v1) or no chapter markers (v2). */
-	chapters?: RsvpChapter[];
-	/** Required for v2; ignored for v1. */
-	wordIndex?: WordIndex;
-	/** Defaults to 2 when wordIndex is supplied, else 1. */
-	version?: 1 | 2;
 };
+
+/** Empty / undefined chapters → a single synthetic chapter (v1) or no chapter markers (v2). */
+export type BuildRsvpDocumentInput =
+	| (CommonInput & { version?: 1; wordIndex?: undefined; chapters?: RsvpV1Chapter[] })
+	| (CommonInput & { version?: 2; wordIndex: WordIndex; chapters?: RsvpChapter[] });
+
+type V1Input = CommonInput & { chapters?: RsvpV1Chapter[] };
+type V2Input = CommonInput & { wordIndex: WordIndex; chapters?: RsvpChapter[] };
 
 const TEXT_ENCODER = new TextEncoder();
 const LF = "\n";
@@ -76,7 +85,7 @@ function sliceBody(body: string, start: number, end: number): string {
 	return body.slice(start, end).replace(/^\s+|\s+$/g, "");
 }
 
-function buildV1(input: BuildRsvpDocumentInput): Uint8Array {
+function buildV1(input: V1Input): Uint8Array {
 	const lines: string[] = [];
 	lines.push("@rsvp 1");
 	const title = directiveText(input.title || "Untitled");
@@ -113,7 +122,7 @@ function buildV1(input: BuildRsvpDocumentInput): Uint8Array {
 	return TEXT_ENCODER.encode(`${lines.join(LF)}${LF}`);
 }
 
-function buildV2(input: BuildRsvpDocumentInput & { wordIndex: WordIndex }): Uint8Array {
+function buildV2(input: V2Input): Uint8Array {
 	const idx = input.wordIndex;
 	const entries = idx.listEntries();
 
@@ -127,14 +136,12 @@ function buildV2(input: BuildRsvpDocumentInput & { wordIndex: WordIndex }): Uint
 		byte += utf8ByteLength(paragraphs[i]) + 2; // +2 = "\n\n" separator (always 2 bytes)
 	}
 
-	const sortedChapters = (input.chapters ?? [])
-		.filter((c) => Number.isFinite(c.startByte) && c.startByte >= 0)
-		.slice()
-		.sort((a, b) => a.startByte - b.startByte);
-	const chapterEntries = sortedChapters.map((c) => ({
-		wordIndex: idx.firstShownWord(c.startByte) as number,
-		title: directiveText(c.title || ""),
-	}));
+	const chapterEntries = (input.chapters ?? [])
+		.filter(
+			(c) => Number.isInteger(c.startWord) && c.startWord >= 0 && c.startWord < entries.length,
+		)
+		.map((c) => ({ wordIndex: c.startWord, title: directiveText(c.title || "") }))
+		.sort((a, b) => a.wordIndex - b.wordIndex);
 
 	const lines: string[] = [];
 	lines.push("@rsvp 2");
@@ -181,12 +188,5 @@ function buildV2(input: BuildRsvpDocumentInput & { wordIndex: WordIndex }): Uint
 }
 
 export function buildRsvpDocument(input: BuildRsvpDocumentInput): Uint8Array {
-	const version = input.version ?? (input.wordIndex ? 2 : 1);
-	if (version === 2) {
-		if (!input.wordIndex) {
-			throw new Error("buildRsvpDocument: v2 requires a wordIndex");
-		}
-		return buildV2(input as BuildRsvpDocumentInput & { wordIndex: WordIndex });
-	}
-	return buildV1(input);
+	return input.wordIndex ? buildV2(input) : buildV1(input);
 }
