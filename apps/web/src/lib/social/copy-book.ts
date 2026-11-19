@@ -37,7 +37,13 @@ export async function shareableSource(
 	userId: string,
 	bookId: string,
 ): Promise<
-	(BookOrigin & { title: string; author: string | null; wordCount: number | null }) | null
+	| (BookOrigin & {
+			title: string;
+			author: string | null;
+			wordCount: number | null;
+			contentRev: number;
+	  })
+	| null
 > {
 	const [row] = await exec
 		.select({
@@ -46,6 +52,7 @@ export async function shareableSource(
 			title: syncBooks.title,
 			author: syncBooks.author,
 			wordCount: syncBooks.wordCount,
+			contentRev: syncBooks.contentRev,
 		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId), isShareableRow()));

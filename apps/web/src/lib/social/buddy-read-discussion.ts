@@ -32,11 +32,13 @@ import {
 	canSeeAuthor,
 	type GatedAnchor,
 	isUnlockedFor,
+	pinnedAnchor,
 	refreshFurthestWord,
 	unlockWordOf,
 } from "./discussion-gate";
 import { SocialError } from "./errors";
 import { createNotification } from "./inbox";
+import { revisionShiftsFor } from "./pinned-revision";
 import { hasBlockEitherWay, identityOf, loadSocialUsers, type SocialUser } from "./relationship";
 
 type Member = ReadState["current"][number];
@@ -146,19 +148,24 @@ export async function postComment(
 ): Promise<{ commentId: string }> {
 	return db.transaction(async (tx) => {
 		const { me } = await openAsMember(tx, userId, input.buddyReadId, now);
-		await refreshFurthestWord(tx, input.buddyReadId, userId);
+		const viewer = await refreshFurthestWord(tx, input.buddyReadId, userId);
+		if (!viewer) throw new SocialError("not_found");
 		await validateAnchor(tx, userId, me.bookId, input.anchor);
 		const a = input.anchor;
+		const shifts = await revisionShiftsFor(tx, viewer.read, [viewer.contentRev]);
+		const toPinned = shifts(viewer.contentRev, viewer.read.contentRev);
+		const start = toPinned(a.startWord);
+		const end = a.kind === "range" ? toPinned(a.endWord) : start;
 		const [row] = await tx
 			.insert(buddyReadComment)
 			.values({
 				buddyReadId: input.buddyReadId,
 				authorId: userId,
 				anchorKind: a.kind,
-				startWord: a.startWord,
-				startCharInWord: a.kind === "range" ? a.startCharInWord : 0,
-				endWord: a.kind === "range" ? a.endWord : a.startWord,
-				endCharInWord: a.kind === "range" ? a.endCharInWord : 0,
+				startWord: start.position,
+				startCharInWord: a.kind === "range" && start.exact ? a.startCharInWord : 0,
+				endWord: Math.max(start.position, end.position),
+				endCharInWord: a.kind === "range" && end.exact ? a.endCharInWord : 0,
 				body: input.body,
 				createdAt: now,
 			})
@@ -451,7 +458,11 @@ async function resolveTarget(
 	return {
 		buddyReadId: share.buddyReadId,
 		authorId: share.userId,
-		anchor: { authorId: share.userId, startWord: highlight.startWord },
+		anchor: {
+			authorId: share.userId,
+			startWord: highlight.startWord,
+			contentRev: owner?.book?.contentRev,
+		},
 	};
 }
 
@@ -460,7 +471,11 @@ async function requireVisibleTarget(tx: Tx, userId: string, target: Target, now:
 	await openAsMember(tx, userId, target.buddyReadId, now);
 	const viewer = await refreshFurthestWord(tx, target.buddyReadId, userId);
 	const hidden = target.authorId ? !(await canSeeAuthor(tx, userId, target.authorId, now)) : false;
-	if (!viewer || hidden || !isUnlockedFor(viewer, target.anchor))
+	if (
+		!viewer ||
+		hidden ||
+		!isUnlockedFor(viewer, await pinnedAnchor(tx, viewer.read, target.anchor))
+	)
 		throw new SocialError("not_found");
 }
 
@@ -659,6 +674,25 @@ export async function getDiscussion(
 		const liveShares = shares.filter(
 			(s) => currentBooks.get(s.userId) === s.bookId && s.text !== null,
 		);
+		const pinnedRev = viewer.read.contentRev;
+		const revOf = new Map(
+			state.current.map((m) => [m.userId, m.book?.contentRev ?? pinnedRev] as const),
+		);
+		const shifts = await revisionShiftsFor(tx, viewer.read, [
+			viewer.contentRev,
+			...liveShares.map((s) => revOf.get(s.userId) ?? pinnedRev),
+		]);
+		const toViewer = shifts(pinnedRev, viewer.contentRev);
+		const shareAnchor = (s: (typeof liveShares)[number]) => {
+			const authorRev = revOf.get(s.userId) ?? pinnedRev;
+			const pinned = shifts(authorRev, pinnedRev);
+			const seen = shifts(authorRev, viewer.contentRev);
+			return {
+				gate: { authorId: s.userId, startWord: pinned(s.startWord).position },
+				startWord: seen(s.startWord).position,
+				endWord: seen(s.endWord).position,
+			};
+		};
 
 		const authorIds = new Set<string>();
 		for (const c of comments) if (c.authorId) authorIds.add(c.authorId);
@@ -700,9 +734,9 @@ export async function getDiscussion(
 		}
 		const visibleShares = liveShares.filter((s) => {
 			if (hiddenPeople.has(s.userId)) return false;
-			const anchor = { authorId: s.userId, startWord: s.startWord };
-			const unlocked = isUnlockedFor(viewer, anchor);
-			if (!unlocked) hide(anchor);
+			const { gate } = shareAnchor(s);
+			const unlocked = isUnlockedFor(viewer, gate);
+			if (!unlocked) hide(gate);
 			return unlocked;
 		});
 
@@ -753,8 +787,8 @@ export async function getDiscussion(
 			id: r.id,
 			author: r.body === null ? null : identity(r.authorId),
 			isOwn: r.authorId === viewerId,
-			startWord: r.startWord,
-			endWord: r.endWord,
+			startWord: toViewer(r.startWord).position,
+			endWord: toViewer(r.endWord).position,
 			createdAt: r.createdAt.getTime(),
 			reactions: reactions.get(r.id) ?? [],
 			body: r.body,
@@ -767,8 +801,8 @@ export async function getDiscussion(
 					...toReply(c),
 					kind: "comment",
 					anchorKind: c.anchorKind,
-					startCharInWord: c.startCharInWord,
-					endCharInWord: c.endCharInWord,
+					startCharInWord: toViewer(c.startWord).exact ? c.startCharInWord : 0,
+					endCharInWord: toViewer(c.endWord).exact ? c.endCharInWord : 0,
 					replies: (repliesByParent.get(c.id) ?? []).filter((r) => r.body !== null).map(toReply),
 				}),
 			),
@@ -778,8 +812,8 @@ export async function getDiscussion(
 					id: s.id,
 					author: identity(s.userId),
 					isOwn: s.userId === viewerId,
-					startWord: s.startWord,
-					endWord: s.endWord,
+					startWord: shareAnchor(s).startWord,
+					endWord: shareAnchor(s).endWord,
 					createdAt: s.createdAt.getTime(),
 					reactions: reactions.get(s.id) ?? [],
 					text: s.text ?? "",
@@ -792,8 +826,9 @@ export async function getDiscussion(
 		return {
 			items,
 			hiddenAhead,
-			nextUnlockWord,
-			furthestWord: viewer.furthestWord,
+			nextUnlockWord:
+				nextUnlockWord === null ? null : toViewer(Math.max(0, nextUnlockWord)).position,
+			furthestWord: toViewer(viewer.furthestWord).position,
 			showEverything: viewer.showEverything,
 			shareAllHighlights: myFlags?.shareAll ?? false,
 		};

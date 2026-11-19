@@ -57,7 +57,12 @@ type Member = {
 	finishArmed: boolean;
 	finishedAt: Date | null;
 	/** Null when the linked book is missing or tombstoned. */
-	book: { wordPosition: number; wordCount: number | null; updatedAt: Date } | null;
+	book: {
+		wordPosition: number;
+		wordCount: number | null;
+		updatedAt: Date;
+		contentRev: number;
+	} | null;
 };
 
 export type ReadState = {
@@ -92,6 +97,7 @@ async function loadMembers(exec: DbExecutor, readId: string): Promise<Member[]> 
 			wordPosition: syncBooks.wordPosition,
 			wordCount: syncBooks.wordCount,
 			updatedAt: syncBooks.updatedAt,
+			contentRev: syncBooks.contentRev,
 		})
 		.from(buddyReadMember)
 		.leftJoin(
@@ -112,8 +118,13 @@ async function loadMembers(exec: DbExecutor, readId: string): Promise<Member[]> 
 		finishArmed: r.finishArmed,
 		finishedAt: r.finishedAt,
 		book:
-			r.wordPosition !== null && r.updatedAt !== null
-				? { wordPosition: r.wordPosition, wordCount: r.wordCount, updatedAt: r.updatedAt }
+			r.wordPosition !== null && r.updatedAt !== null && r.contentRev !== null
+				? {
+						wordPosition: r.wordPosition,
+						wordCount: r.wordCount,
+						updatedAt: r.updatedAt,
+						contentRev: r.contentRev,
+					}
 				: null,
 	}));
 }
@@ -378,6 +389,7 @@ export async function createBuddyRead(
 				hostId,
 				title: source.title,
 				author: source.author,
+				contentRev: source.contentRev,
 				createdAt: now,
 			})
 			.returning();

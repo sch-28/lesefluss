@@ -232,6 +232,8 @@ export const syncHighlights = pgTable(
 		color: text("color").notNull().default("yellow"), // yellow | blue | orange | pink
 		note: text("note"),
 		text: text("text"), // extracted text snippet - null for pre-existing highlights
+		/** Set when a revision remap snapped the anchor out of deleted text. */
+		anchorSnapped: boolean("anchor_snapped").notNull().default(false),
 		deleted: boolean("deleted").notNull().default(false),
 		createdAt: timestamp("created_at").notNull(),
 		updatedAt: timestamp("updated_at").notNull(),
@@ -407,6 +409,8 @@ export const syncBookmarks = pgTable(
 		bookId: text("book_id").notNull(),
 		word: integer("word").notNull(),
 		label: text("label"),
+		/** Set when a revision remap snapped the anchor out of deleted text. */
+		anchorSnapped: boolean("anchor_snapped").notNull().default(false),
 		deleted: boolean("deleted").notNull().default(false),
 		createdAt: timestamp("created_at").notNull(),
 		updatedAt: timestamp("updated_at").notNull(),
@@ -960,6 +964,8 @@ export const buddyRead = pgTable(
 		hostId: text("host_id").references(() => user.id, { onDelete: "set null" }),
 		title: text("title").notNull(),
 		author: text("author"),
+		/** The revision comment anchors are stored in; members on another one translate. */
+		contentRev: integer("content_rev").notNull().default(1),
 		status: text("status", { enum: BUDDY_READ_STATUSES }).notNull().default("in_progress"),
 		targetDate: timestamp("target_date"),
 		createdAt: timestamp("created_at").notNull().defaultNow(),

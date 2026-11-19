@@ -246,7 +246,10 @@ A comment in a [buddy read](#buddy-read), anchored to a passage (word range) or 
 start (`buddy_read_comment`). Replies are one level deep and take over their parent's anchor. A
 member sees a comment only once their **furthest position** (the highest position ever synced or
 read in a session, never lowered) has passed the end of the passage or reached the chapter;
-their own items and a per-read "show everything" override skip that gate. Deleting a comment that
+their own items and a per-read "show everything" override skip that gate. A read is pinned to the
+host's [content revision](#content-revision) at creation (`buddy_read.content_rev`): comment
+anchors and furthest positions are stored in that revision, and members on another one see them
+translated onto their own. Deleting a comment that
 has replies leaves a removed placeholder. Comments of members who left stay; a comment's author
 may still delete it.
 
@@ -313,6 +316,12 @@ a revision map (equal runs of words from the previous revision) that the server 
 through the same map and a push claiming that revision must carry the same text.
 A push never replaces content with a lower revision, and a book past revision 1 is withheld from
 clients that do not declare `book-revisions`.
+When a row moves to a higher revision, the server **remaps** its anchors in the same push:
+position, highlights, bookmarks, session start / end / furthest and goal start words follow their
+words through the maps, without restamping them. Anchors pushed by a client on an older revision
+(every client without `book-revisions` holds revision 1) are translated onto the row's revision.
+An anchor inside deleted text snaps to the nearest surviving word; a snapped highlight or bookmark
+is flagged (`anchor_snapped`).
 
 ### Notice
 

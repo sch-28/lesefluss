@@ -1,11 +1,23 @@
 import { and, eq, max, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
-import { buddyReadMember, syncBooks, syncReadingSessions } from "~/db/schema";
+import { buddyRead, buddyReadMember, syncBooks, syncReadingSessions } from "~/db/schema";
+import { type PinnedRead, revisionShiftsFor } from "./pinned-revision";
 import { hasBlockEitherWay, isSociallyVisible, loadSocialUsers } from "./relationship";
 
-export type GatedAnchor = { authorId: string | null; startWord: number };
+/** `startWord` is in the read's pinned revision unless `contentRev` names another. */
+export type GatedAnchor = { authorId: string | null; startWord: number; contentRev?: number };
 
-export type GateViewer = { userId: string; furthestWord: number; showEverything: boolean };
+/**
+ * `furthestWord` is in the read's pinned revision; `contentRev` is the one the
+ * viewer's own copy holds.
+ */
+export type GateViewer = {
+	userId: string;
+	furthestWord: number;
+	showEverything: boolean;
+	contentRev: number;
+	read: PinnedRead;
+};
 
 /**
  * A saved position is roughly the first word on screen, so an item that starts
@@ -44,8 +56,12 @@ export async function refreshFurthestWord(
 			bookId: buddyReadMember.bookId,
 			furthestWord: buddyReadMember.furthestWord,
 			showEverything: buddyReadMember.showEverything,
+			originUserId: buddyRead.originUserId,
+			originBookId: buddyRead.originBookId,
+			pinnedRev: buddyRead.contentRev,
 		})
 		.from(buddyReadMember)
+		.innerJoin(buddyRead, eq(buddyRead.id, buddyReadMember.buddyReadId))
 		.where(
 			and(
 				eq(buddyReadMember.buddyReadId, buddyReadId),
@@ -55,7 +71,7 @@ export async function refreshFurthestWord(
 		);
 	if (!member) return null;
 	const [position] = await exec
-		.select({ wordPosition: syncBooks.wordPosition })
+		.select({ wordPosition: syncBooks.wordPosition, contentRev: syncBooks.contentRev })
 		.from(syncBooks)
 		.where(
 			and(
@@ -76,14 +92,46 @@ export async function refreshFurthestWord(
 				eq(syncReadingSessions.deleted, false),
 			),
 		);
-	const furthestWord = Math.max(member.furthestWord, position.wordPosition, sessions?.endWord ?? 0);
+	const read: PinnedRead = {
+		originUserId: member.originUserId,
+		originBookId: member.originBookId,
+		contentRev: member.pinnedRev,
+	};
+	const shifts = await revisionShiftsFor(exec, read, [position.contentRev]);
+	const toPinned = shifts(position.contentRev, read.contentRev);
+	const furthestWord = Math.max(
+		member.furthestWord,
+		toPinned(position.wordPosition).position,
+		sessions?.endWord == null ? 0 : toPinned(sessions.endWord).position,
+	);
 	if (furthestWord > member.furthestWord) {
 		await exec
 			.update(buddyReadMember)
 			.set({ furthestWord: sql`GREATEST(${buddyReadMember.furthestWord}, ${furthestWord})` })
 			.where(and(eq(buddyReadMember.buddyReadId, buddyReadId), eq(buddyReadMember.userId, userId)));
 	}
-	return { userId, furthestWord, showEverything: member.showEverything };
+	return {
+		userId,
+		furthestWord,
+		showEverything: member.showEverything,
+		contentRev: position.contentRev,
+		read,
+	};
+}
+
+/** The anchor in the read's pinned revision, as `isUnlockedFor` compares it. */
+export async function pinnedAnchor(
+	exec: DbExecutor,
+	read: PinnedRead,
+	anchor: GatedAnchor,
+): Promise<GatedAnchor> {
+	const rev = anchor.contentRev;
+	if (rev === undefined || rev === read.contentRev) return anchor;
+	const shifts = await revisionShiftsFor(exec, read, [rev]);
+	return {
+		authorId: anchor.authorId,
+		startWord: shifts(rev, read.contentRev)(anchor.startWord).position,
+	};
 }
 
 /** Matches the discussion list: an author who is banned, has no handle, or is in a block relation with the viewer is invisible. */
@@ -114,5 +162,5 @@ export async function isVisibleToViewer(
 	const viewer = await refreshFurthestWord(exec, buddyReadId, viewerId);
 	if (!viewer) return false;
 	if (anchor.authorId && !(await canSeeAuthor(exec, viewerId, anchor.authorId, now))) return false;
-	return isUnlockedFor(viewer, anchor);
+	return isUnlockedFor(viewer, await pinnedAnchor(exec, viewer.read, anchor));
 }

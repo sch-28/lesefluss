@@ -435,6 +435,13 @@
       "when": 1785196800000,
       "tag": "0061_book_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1785283200000,
+      "tag": "0062_revision_remap",
+      "breakpoints": true
     }
   ]
 }

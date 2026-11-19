@@ -1,4 +1,5 @@
 import {
+	BOOK_REVISIONS_CAPABILITY,
 	type BookStatus,
 	parseSyncCapabilities,
 	pick,
@@ -54,6 +55,7 @@ import { cors } from "~/lib/cors-middleware";
 import { takenDownBookIds } from "~/lib/moderation/takedown";
 import { type BookOrigin, originKey } from "~/lib/origin";
 import { checkLimit } from "~/lib/rate-limit";
+import { anchorsAtRowRevisions } from "~/lib/revision-remap";
 import { requireAuth } from "~/lib/session-middleware";
 import { settleBuddyReads } from "~/lib/social/buddy-reads";
 import { upsertSyncBooks, withFirstSittings } from "~/lib/sync-book-upsert";
@@ -606,10 +608,23 @@ export const Route = createFileRoute("/api/sync")({
 					);
 					const fitted = await fitPushToContentQuota(tx, userId, revisions.books);
 					await recordRevisions(tx, revisions.introduced, fitted.books);
+					const anchors = await anchorsAtRowRevisions(
+						tx,
+						userId,
+						{
+							books: fitted.books,
+							highlights: payload.highlights.filter((h) => !takenDown.has(h.bookId)),
+							readingSessions: payload.readingSessions,
+							readingGoals: payload.readingGoals?.filter((g) => !takenDown.has(g.bookId)),
+							bookmarks: payload.bookmarks?.filter((b) => !takenDown.has(b.bookId)),
+						},
+						payload.books,
+						capabilities.has(BOOK_REVISIONS_CAPABILITY),
+					);
 					// Before the upsert, so a first sitting in this push is already a
 					// want-to-reading transition for the feed.
-					const books = withFirstSittings(fitted.books, payload.readingSessions);
-					const highlights = payload.highlights.filter((h) => !takenDown.has(h.bookId));
+					const books = withFirstSittings(anchors.books, anchors.readingSessions);
+					const { highlights } = anchors;
 					const glossaryEntries = payload.glossaryEntries.filter(
 						(e) => e.bookId === null || e.bookId === undefined || !takenDown.has(e.bookId),
 					);
@@ -700,6 +715,7 @@ export const Route = createFileRoute("/api/sync")({
 									color: h.color,
 									note: h.note,
 									text: h.text ?? null,
+									anchorSnapped: h.anchorSnapped,
 									deleted: h.deleted,
 									createdAt: toDate(h.createdAt),
 									updatedAt: toDate(h.updatedAt),
@@ -716,6 +732,8 @@ export const Route = createFileRoute("/api/sync")({
 									color: sql`excluded.color`,
 									note: sql`excluded.note`,
 									text: sql`COALESCE(excluded.text, sync_highlights.text)`,
+									// The flag is server-only, so a push that leaves the anchor where the remap put it keeps it.
+									anchorSnapped: sql`CASE WHEN (sync_highlights.start_word, sync_highlights.start_char_in_word, sync_highlights.end_word, sync_highlights.end_char_in_word) = (excluded.start_word, excluded.start_char_in_word, excluded.end_word, excluded.end_char_in_word) THEN sync_highlights.anchor_snapped OR excluded.anchor_snapped ELSE excluded.anchor_snapped END`,
 									deleted: sql`excluded.deleted`,
 									updatedAt: sql`excluded.updated_at`,
 								},
@@ -811,11 +829,11 @@ export const Route = createFileRoute("/api/sync")({
 					// delete-session and wipe-sessions endpoints instead, and a tombstoned
 					// row is left untouched here, so a device still holding a copy (any
 					// client version) cannot bring it back.
-					if (payload.readingSessions.length > 0) {
+					if (anchors.readingSessions.length > 0) {
 						await tx
 							.insert(syncReadingSessions)
 							.values(
-								payload.readingSessions.map((r) => ({
+								anchors.readingSessions.map((r) => ({
 									userId,
 									sessionId: r.sessionId,
 									bookId: r.bookId,
@@ -855,12 +873,8 @@ export const Route = createFileRoute("/api/sync")({
 							});
 					}
 					// Absent from clients that pre-date goals: nothing to merge.
-					if (payload.readingGoals) {
-						await upsertSyncGoals(
-							tx,
-							userId,
-							payload.readingGoals.filter((g) => !takenDown.has(g.bookId)),
-						);
+					if (anchors.readingGoals) {
+						await upsertSyncGoals(tx, userId, anchors.readingGoals);
 					}
 					// Absent from clients that pre-date collections: nothing to merge.
 					if (payload.collections) {
@@ -873,12 +887,8 @@ export const Route = createFileRoute("/api/sync")({
 						await upsertSyncSmartShelves(tx, userId, payload.smartShelves);
 					}
 					// Absent from clients that pre-date bookmarks: nothing to merge.
-					if (payload.bookmarks) {
-						await upsertSyncBookmarks(
-							tx,
-							userId,
-							payload.bookmarks.filter((b) => !takenDown.has(b.bookId)),
-						);
+					if (anchors.bookmarks) {
+						await upsertSyncBookmarks(tx, userId, anchors.bookmarks);
 					}
 					// After the book and series upserts, so a book deleted in this push
 					// (by any client version) takes its bookmarks along.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	BookRevisionMapSchema,
+	translateBetweenRevisions,
 	translateThroughRevisions,
 	translateWordPosition,
 } from "../book-revisions";
@@ -45,6 +46,36 @@ describe("translateThroughRevisions", () => {
 			exact: false,
 		});
 		expect(translateThroughRevisions([], 12)).toEqual({ position: 12, exact: true });
+	});
+});
+
+describe("translateBetweenRevisions", () => {
+	const second = [{ from: 0, to: 100, length: 30 }];
+	const maps = new Map([
+		[2, runs],
+		[3, second],
+	]);
+
+	it("translates forward through every map up to the target revision", () => {
+		expect(translateBetweenRevisions(maps, 1, 3, 20)).toEqual({ position: 118, exact: true });
+		expect(translateBetweenRevisions(maps, 2, 3, 5)).toEqual({ position: 105, exact: true });
+	});
+
+	it("translates backward through the maps read in reverse", () => {
+		expect(translateBetweenRevisions(maps, 3, 1, 118)).toEqual({ position: 20, exact: true });
+		expect(translateBetweenRevisions(maps, 2, 1, 13)).toEqual({ position: 15, exact: true });
+	});
+
+	it("snaps a word the older revision lacks and flags it", () => {
+		expect(
+			translateBetweenRevisions(new Map([[2, [{ from: 0, to: 3, length: 5 }]]]), 2, 1, 1),
+		).toEqual({ position: 0, exact: false });
+	});
+
+	it("is the identity on the same revision and null when a map is missing", () => {
+		expect(translateBetweenRevisions(new Map(), 2, 2, 7)).toEqual({ position: 7, exact: true });
+		expect(translateBetweenRevisions(new Map([[3, second]]), 1, 3, 4)).toBeNull();
+		expect(translateBetweenRevisions(new Map([[3, second]]), 3, 1, 4)).toBeNull();
 	});
 });
 

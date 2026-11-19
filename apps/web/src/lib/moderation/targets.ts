@@ -287,6 +287,7 @@ async function sharedHighlightRow(exec: DbExecutor, sharedHighlightId: string) {
 			userId: buddyReadSharedHighlight.userId,
 			removedAt: buddyReadSharedHighlight.removedAt,
 			startWord: syncHighlights.startWord,
+			contentRev: syncBooks.contentRev,
 			text: syncHighlights.text,
 			note: syncHighlights.note,
 			deleted: syncHighlights.deleted,
@@ -298,6 +299,10 @@ async function sharedHighlightRow(exec: DbExecutor, sharedHighlightId: string) {
 				eq(syncHighlights.userId, buddyReadSharedHighlight.userId),
 				eq(syncHighlights.highlightId, buddyReadSharedHighlight.highlightId),
 			),
+		)
+		.leftJoin(
+			syncBooks,
+			and(eq(syncBooks.userId, syncHighlights.userId), eq(syncBooks.bookId, syncHighlights.bookId)),
 		)
 		.where(eq(buddyReadSharedHighlight.id, sharedHighlightId));
 	return row ?? null;
@@ -318,6 +323,7 @@ const buddyReadHighlightTarget: NoticeTarget = {
 		const visible = await isVisibleToViewer(exec, share.buddyReadId, reporterId, {
 			authorId: share.userId,
 			startWord: share.startWord,
+			contentRev: share.contentRev ?? undefined,
 		});
 		if (!visible) return null;
 		return {

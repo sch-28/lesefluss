@@ -85,3 +85,37 @@ export function translateThroughRevisions(
 	}
 	return result;
 }
+
+/**
+ * Translation of words of `fromRev` into `toRev`, in either direction, given
+ * each revision's map keyed by the revision it leads to; null when one is
+ * missing. Read backwards, a map's runs swap sides and stay monotone.
+ */
+export function translatorBetweenRevisions(
+	mapsByRev: ReadonlyMap<number, readonly EqualRun[]>,
+	fromRev: number,
+	toRev: number,
+): ((position: number) => TranslatedPosition) | null {
+	const steps: Pick<BookRevisionMap, "runs">[] = [];
+	for (let rev = fromRev + 1; rev <= toRev; rev++) {
+		const runs = mapsByRev.get(rev);
+		if (!runs) return null;
+		steps.push({ runs: runs as EqualRun[] });
+	}
+	for (let rev = fromRev; rev > toRev; rev--) {
+		const runs = mapsByRev.get(rev);
+		if (!runs) return null;
+		steps.push({ runs: runs.map((r) => ({ from: r.to, to: r.from, length: r.length })) });
+	}
+	return (position) => translateThroughRevisions(steps, position);
+}
+
+/** One-off {@link translatorBetweenRevisions}. */
+export function translateBetweenRevisions(
+	mapsByRev: ReadonlyMap<number, readonly EqualRun[]>,
+	fromRev: number,
+	toRev: number,
+	position: number,
+): TranslatedPosition | null {
+	return translatorBetweenRevisions(mapsByRev, fromRev, toRev)?.(position) ?? null;
+}
