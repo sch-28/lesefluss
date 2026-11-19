@@ -4,6 +4,7 @@ import {
 	type BookRevisionMap,
 	type EqualRun,
 	FIRST_CONTENT_REV,
+	revisionHashInput,
 	type SyncBook,
 } from "@lesefluss/core";
 import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
@@ -69,6 +70,7 @@ export async function admitContentRevisions(
 		claimed.filter((b) => (b.contentRev ?? FIRST_CONTENT_REV) > FIRST_CONTENT_REV).map(originOf),
 	);
 
+	const hashOf = contentHasher();
 	const pushes = new Map<string, number>();
 	for (const book of claimed) pushes.set(book.bookId, (pushes.get(book.bookId) ?? 0) + 1);
 
@@ -105,7 +107,7 @@ export async function admitContentRevisions(
 			continue;
 		}
 		const origin = originOf(book);
-		const contentHash = hashRevision(book.content, book.tokenizerVersion);
+		const contentHash = hashOf(book, book.content);
 		const knownHash = hashes.get(revisionKey(origin, rev));
 		if (knownHash !== undefined) {
 			// A copy catches up to a recorded revision only with its exact text and tokenizer version.
@@ -133,11 +135,37 @@ export async function admitContentRevisions(
 	for (const book of claimed) {
 		if (book.deleted) continue;
 		const origin = originOf(book);
-		const rev = trustedRev(book, origin, stored.get(book.bookId), hashes, introducing);
+		const rev = trustedRev(book, origin, stored.get(book.bookId), hashes, introducing, hashOf);
 		const previous = claims.get(book.bookId);
 		claims.set(book.bookId, { ...origin, rev: previous && previous.rev !== rev ? null : rev });
 	}
 	return { books: admitted, introduced, claims };
+}
+
+/** `revisionContentHash` on node's native sha256, same output. */
+export function nativeRevisionContentHash(content: string, tokenizerVersion?: number | null) {
+	return createHash("sha256")
+		.update(revisionHashInput(content, tokenizerVersion), "utf8")
+		.digest("hex");
+}
+
+type ContentHasher = (book: SyncBook, content: string) => string;
+
+/**
+ * The native content hash, once per entry: a push may
+ * carry many books of up to the content limit, and every one is hashed before
+ * the quota has had its say.
+ */
+function contentHasher(): ContentHasher {
+	const hashes = new WeakMap<SyncBook, string>();
+	return (book, content) => {
+		let hash = hashes.get(book);
+		if (hash === undefined) {
+			hash = nativeRevisionContentHash(content, book.tokenizerVersion);
+			hashes.set(book, hash);
+		}
+		return hash;
+	};
 }
 
 /**
@@ -153,6 +181,7 @@ function trustedRev(
 	row: StoredRow | undefined,
 	hashes: ReadonlyMap<string, string>,
 	introducing: ReadonlySet<string>,
+	hashOf: ContentHasher,
 ): number | null {
 	const rev = book.contentRev ?? FIRST_CONTENT_REV;
 	const otherTokenizer =
@@ -165,8 +194,7 @@ function trustedRev(
 	if (rev === FIRST_CONTENT_REV) return rev;
 	if (book.seriesId) return null;
 	if (introducing.has(book.bookId)) return rev;
-	const presented =
-		book.content != null ? hashRevision(book.content, book.tokenizerVersion) : book.contentHash;
+	const presented = book.content != null ? hashOf(book, book.content) : book.contentHash;
 	return presented !== undefined && presented === hashes.get(revisionKey(origin, rev)) ? rev : null;
 }
 
@@ -244,13 +272,6 @@ export function withoutContent(book: SyncBook): SyncBook {
 		fileSize: null,
 		wordCount: null,
 	};
-}
-
-// The tokenizer version is hashed with the text: both decide what a word position means.
-function hashRevision(content: string, tokenizerVersion: number | undefined): string {
-	return createHash("sha256")
-		.update(`${tokenizerVersion ?? 1}\0${content}`)
-		.digest("hex");
 }
 
 function revisionKey(origin: BookOrigin, rev: number): string {

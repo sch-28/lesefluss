@@ -1,5 +1,11 @@
 import type { BuddyReaction, DiscussionAnchor, DiscussionPage } from "@lesefluss/core";
-import { discussionErrorMessage, SOCIAL_API } from "@lesefluss/core";
+import {
+	discussionErrorMessage,
+	FIRST_CONTENT_REV,
+	formatSyncCapabilities,
+	SOCIAL_API,
+	SYNC_CAPABILITIES_HEADER,
+} from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
@@ -9,20 +15,34 @@ import type { Highlight } from "../db/schema";
 import { socialQueryDefaults } from "./cache";
 import { socialErrorBody } from "./profile";
 
+// The app takes in no later revision of a book's text yet, so it always reads
+// the first; a capable client that states none is judged on the account's row.
+const APP_CONTENT_REV = FIRST_CONTENT_REV;
+// Without it the server takes this client for one that only holds a book's first revision.
+const capabilityHeaders = () => ({ [SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities() });
+
 async function postJson<T>(path: string, body: unknown): Promise<T> {
-	const res = await authedFetch(path, { method: "POST", body: JSON.stringify(body) });
+	const res = await authedFetch(path, {
+		method: "POST",
+		body: JSON.stringify(body),
+		headers: capabilityHeaders(),
+	});
 	return res.json();
 }
 
 export const discussionClient = {
 	get: async (buddyReadId: string) => {
 		const res = await authedFetch(
-			`${SOCIAL_API.buddyReadDiscussion}?id=${encodeURIComponent(buddyReadId)}`,
+			`${SOCIAL_API.buddyReadDiscussion}?id=${encodeURIComponent(buddyReadId)}&rev=${APP_CONTENT_REV}`,
+			{ headers: capabilityHeaders() },
 		);
 		return res.json() as Promise<DiscussionPage>;
 	},
 	post: (body: { buddyReadId: string; anchor: DiscussionAnchor; body: string }) =>
-		postJson<{ commentId: string }>(SOCIAL_API.buddyReadComment, body),
+		postJson<{ commentId: string }>(SOCIAL_API.buddyReadComment, {
+			...body,
+			contentRev: APP_CONTENT_REV,
+		}),
 	reply: (body: { parentId: string; body: string }) =>
 		postJson<{ commentId: string }>(SOCIAL_API.buddyReadCommentReply, body),
 	edit: (body: { commentId: string; body: string }) =>

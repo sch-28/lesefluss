@@ -322,7 +322,11 @@ position, highlights, bookmarks, session start / end / furthest and goal start w
 words through the maps, without restamping them. Anchors pushed by a client on an older revision
 (every client without `book-revisions` holds revision 1) are translated onto the row's revision.
 An anchor inside deleted text snaps to the nearest surviving word; a snapped highlight or bookmark
-is flagged (`anchor_snapped`).
+is flagged (`anchor_snapped`). A claimed revision above the account's own row is never taken: no
+client of that account can hold its text, so the book's anchors are left out and reported.
+A deleted book's anchors are stored as pushed and never translated: its words are gone, and its
+reading sessions keep counting in stats on every client, so they are sent even to clients the book
+itself is withheld from.
 
 ### Notice
 

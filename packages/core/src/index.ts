@@ -3,6 +3,7 @@ export * from "./book-revisions";
 export * from "./books";
 export * from "./buddy-trailer";
 export * from "./changelog";
+export * from "./content-hash";
 export * from "./day-key";
 export * from "./device-link";
 export * from "./dictionary";

@@ -10,8 +10,10 @@ import type {
 	SyncBookmark,
 	SyncHighlight,
 	SyncPayload,
+	SyncPushStamps,
 	SyncReadingGoal,
 	SyncReadingSession,
+	SyncResponse,
 } from "@lesefluss/core";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
@@ -818,6 +820,106 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 			endWord: THREE.rev2,
 			endCharInWord: 0,
 			anchorSnapped: true,
+		});
+	});
+
+	test("a claim above the account's own revision is not taken, whatever hash it presents", async () => {
+		// Revision 2 is recorded for the origin, but Bob's copy never stored it, so
+		// none of his clients can hold it.
+		expect(await bookRow(bob, bobBook)).toMatchObject({ contentRev: 1 });
+		const res = await push(
+			bob,
+			{
+				books: [
+					book({
+						bookId: bobBook,
+						content: undefined,
+						contentRev: 2,
+						contentHash: REV2_HASH,
+						wordPosition: FIVE.rev2,
+						updatedAt: 30_000,
+					}),
+				],
+				highlights: [
+					highlight({
+						highlightId: "bob-above",
+						bookId: bobBook,
+						startWord: FIVE.rev2,
+						endWord: FIVE.rev2,
+					}),
+				],
+				readingSessions: [session({ sessionId: "bob-above", bookId: bobBook })],
+			},
+			REVS,
+		);
+		await expect(res.json()).resolves.toMatchObject({ unplacedAnchorBookIds: [bobBook] });
+		expect(await bookRow(bob, bobBook)).toMatchObject({ contentRev: 1, wordPosition: THREE.rev1 });
+		expect((await highlightRows(bob)).map((h) => h.id)).not.toContain("bob-above");
+		const sessions = await db
+			.select()
+			.from(syncReadingSessions)
+			.where(eq(syncReadingSessions.userId, bob));
+		expect(sessions).toEqual([]);
+	});
+
+	describe("a deleted revised book", () => {
+		async function sessionRow(sessionId: string) {
+			const [row] = await db
+				.select()
+				.from(syncReadingSessions)
+				.where(
+					and(eq(syncReadingSessions.userId, alice), eq(syncReadingSessions.sessionId, sessionId)),
+				);
+			return row;
+		}
+
+		// THREE moves between the revisions, so a translated sitting would show.
+		test("keeps the sittings pushed with its deletion, as counted", async () => {
+			const res = await push(alice, {
+				books: [book({ content: undefined, deleted: true, updatedAt: 40_000 })],
+				readingSessions: [
+					session({ sessionId: "s-deleting", startWord: 1, endWord: THREE.rev1, wordsRead: 2 }),
+				],
+			});
+			const body: Partial<SyncPushStamps> = res.status === 204 ? {} : await res.json();
+			expect(body.unplacedAnchorBookIds).toBeUndefined();
+			expect(await bookRow()).toMatchObject({ contentRev: 2 });
+			expect(await sessionRow("s-deleting")).toMatchObject({
+				startWord: 1,
+				endWord: THREE.rev1,
+				wordsRead: 2,
+			});
+		});
+
+		test("keeps later sittings from any client, untranslated", async () => {
+			await push(
+				alice,
+				{ readingSessions: [session({ sessionId: "s-after-cap", endWord: FIVE.rev2 })] },
+				REVS,
+			);
+			await push(alice, {
+				readingSessions: [session({ sessionId: "s-after-old", endWord: THREE.rev1 })],
+			});
+			expect(await sessionRow("s-after-cap")).toMatchObject({ endWord: FIVE.rev2 });
+			expect(await sessionRow("s-after-old")).toMatchObject({ endWord: THREE.rev1 });
+		});
+
+		test("sends its sittings to every client, with the tombstone", async () => {
+			const pull = async (headers: Record<string, string>) => {
+				const res = await syncHandlers.GET({
+					request: new Request("https://lesefluss.test/api/sync", { headers }),
+					context: { user: { id: alice } },
+				});
+				expect(res.ok).toBe(true);
+				return (await res.json()) as SyncResponse;
+			};
+			for (const headers of [{}, REVS]) {
+				const data = await pull(headers);
+				expect(data.books.find((b) => b.bookId === BOOK)).toMatchObject({ deleted: true });
+				expect((data.readingSessions ?? []).map((r) => r.sessionId)).toEqual(
+					expect.arrayContaining(["s1", "s2", "s-deleting", "s-after-cap", "s-after-old"]),
+				);
+			}
 		});
 	});
 });

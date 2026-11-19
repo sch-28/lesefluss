@@ -95,7 +95,12 @@ export function shiftBetween(maps: OriginMaps | undefined, fromRev: number, toRe
 	return translatorBetweenRevisions(maps, fromRev, toRev) ?? exactly;
 }
 
-type RowRevision = BookOrigin & { bookId: string; contentRev: number; wordPosition: number };
+type RowRevision = BookOrigin & {
+	bookId: string;
+	contentRev: number;
+	wordPosition: number;
+	deleted: boolean;
+};
 
 /** A book's anchors in the push: the revision they are counted in, and the one the row holds after it. */
 type Placement = BookOrigin & { fromRev: number | null; toRev: number; storedRev: number | null };
@@ -112,6 +117,12 @@ type Placement = BookOrigin & { fromRev: number | null; toRev: number; storedRev
  *   maps only. Where the claim is untrusted or no map leads to the row's
  *   revision, the book's entry and anchors are left out and reported in
  *   `unplaced`: anchors on the wrong words are worse than none.
+ *
+ * A deleted book's anchors (its row is a tombstone, or this push deletes it)
+ * are stored as pushed and never left out: its text is gone, so their word
+ * positions place nothing any more, while its sessions keep counting in stats
+ * by their words and time. Translating them would also shift them again on
+ * every push of a client that pulled them back.
  *
  * Neither moves an `updated_at`: a remap is no edit, and on `sync_books` that
  * stamp is the position's own revision. Anchors that snap out of deleted text
@@ -143,15 +154,20 @@ export async function anchorsAtRowRevisions(
 		...[...claims].filter(([, c]) => c.rev !== FIRST_CONTENT_REV).map(([id]) => id),
 	]);
 
+	const deletedInPush = new Set(push.books.filter((b) => b.deleted).map((b) => b.bookId));
 	const placements = new Map<string, Placement>();
 	for (const bookId of anchored) {
 		const row = rows.get(bookId);
+		if (row?.deleted || deletedInPush.has(bookId)) continue;
 		const claim = claims.get(bookId);
 		const toRev = Math.max(row?.contentRev ?? FIRST_CONTENT_REV, raisingTo.get(bookId) ?? 0);
 		let fromRev: number | null = FIRST_CONTENT_REV;
 		if (revisionsCapable) {
 			// Without an entry the client did not say which text it holds.
 			fromRev = claim ? claim.rev : toRev === FIRST_CONTENT_REV ? FIRST_CONTENT_REV : null;
+			// The account never stored text past its row, so no client of it can
+			// hold one, whatever hash it presents; this push's own raise counts.
+			if (fromRev !== null && fromRev > toRev) fromRev = null;
 		}
 		const origin: BookOrigin = row ?? claim ?? { originUserId: userId, originBookId: bookId };
 		placements.set(bookId, { ...origin, fromRev, toRev, storedRev: row?.contentRev ?? null });
@@ -240,8 +256,9 @@ function unflagged(push: PushedAnchors): Omit<AnchorsAtRowRevisions, "unplaced">
 }
 
 /**
- * The account's rows on a revision past the first, plus the named ones. The
- * first kind is normally empty, so a push without revisions pays one cheap query.
+ * The account's rows on a revision past the first, plus the named ones,
+ * tombstones included. The first kind is normally empty, so a push without
+ * revisions pays one cheap query.
  */
 async function rowRevisions(
 	exec: DbExecutor,
@@ -255,12 +272,12 @@ async function rowRevisions(
 			originBookId: syncBooks.originBookId,
 			contentRev: syncBooks.contentRev,
 			wordPosition: syncBooks.wordPosition,
+			deleted: syncBooks.deleted,
 		})
 		.from(syncBooks)
 		.where(
 			and(
 				eq(syncBooks.userId, userId),
-				eq(syncBooks.deleted, false),
 				bookIds.length > 0
 					? or(gt(syncBooks.contentRev, FIRST_CONTENT_REV), inArray(syncBooks.bookId, bookIds))
 					: gt(syncBooks.contentRev, FIRST_CONTENT_REV),

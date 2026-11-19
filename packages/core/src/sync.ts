@@ -96,7 +96,7 @@ export const SyncBookSchema = z.object({
 	// pre-dates the field omits it, read as FIRST_CONTENT_REV.
 	contentRev: z.number().int().min(FIRST_CONTENT_REV).max(MAX_CONTENT_REV).optional(),
 	// Proves which text a `contentRev` past the first means when the entry
-	// carries no content: sha256 hex of `${tokenizerVersion ?? 1}\0${content}`.
+	// carries no content: `revisionContentHash` of its text and tokenizer version.
 	// Without it, or with a hash the server has not recorded for that revision,
 	// the entry's anchors are not stored (see SyncPushStamps).
 	contentHash: z
@@ -530,9 +530,9 @@ export const SyncPushStampsSchema = z.object({
 	/**
 	 * Books whose anchors (position, highlights, bookmarks, sessions, goals)
 	 * this push left out: the server could not place their stated revision,
-	 * because the entry's hash did not match it or no map leads from it to the
-	 * stored one. The rest of the book's entry is stored; the stored anchors
-	 * stay as they were.
+	 * because the entry's hash did not match it, it lies past the account's
+	 * own revision, or no map leads from it to the stored one. The rest of the
+	 * book's entry is stored; the stored anchors stay as they were.
 	 */
 	unplacedAnchorBookIds: z.array(z.string()).max(50_000).optional(),
 });

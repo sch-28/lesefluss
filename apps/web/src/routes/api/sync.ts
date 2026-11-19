@@ -286,10 +286,14 @@ async function getUserSyncData(
 	// A withheld book's deletion still reaches the client, as a tombstone that
 	// says nothing about the content it cannot read.
 	const withheldTombstones = allBooks.filter((b) => b.deleted && withheld.has(b.bookId));
+	const withheldTombstoneIds = new Set(withheldTombstones.map((b) => b.bookId));
 	const books = [...readable(allBooks), ...withheldTombstones];
 	const highlights = readable(allHighlights);
 	const glossaryRows = readable(allGlossaryRows);
-	const readingSessionRows = readable(allReadingSessionRows);
+	// A deleted book has no words left to misplace, and its sittings still count in stats.
+	const readingSessionRows = allReadingSessionRows.filter(
+		(r) => !withheld.has(r.bookId) || withheldTombstoneIds.has(r.bookId),
+	);
 	const goalRows = readable(allGoalRows);
 	const collectionBookRows = readable(allCollectionBookRows);
 	const bookmarkRows = readable(allBookmarkRows);
