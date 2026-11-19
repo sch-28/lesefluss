@@ -1,0 +1,100 @@
+import { describe, expect, it, vi } from "vitest";
+import type { RestoreJob, RestorePreview, RestoreSummary } from "@/services/backup/restore";
+import { click, render } from "../../../test/render";
+import { RestoreBackup } from "../restore-backup";
+
+const state = vi.hoisted(() => ({ job: { status: "idle" } as RestoreJob }));
+const runRestore = vi.hoisted(() => vi.fn());
+
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@/components/toast", () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+vi.mock("@/services/backup/restore", () => ({
+	useRestoreJob: () => state.job,
+	openBackupFile: vi.fn(),
+	pickBackupFile: vi.fn(),
+	resetRestore: vi.fn(),
+	runRestore,
+}));
+
+const preview: RestorePreview = {
+	fileName: "lesefluss-backup.zip",
+	bytes: 2048,
+	exportedAt: Date.UTC(2026, 10, 19),
+	books: 3,
+	newBooks: 2,
+	highlights: 7,
+	sessions: 12,
+};
+
+const summary = (over: Partial<RestoreSummary> = {}): RestoreSummary => ({
+	fileName: "lesefluss-backup.zip",
+	booksAdded: 0,
+	chaptersAdded: 0,
+	booksSkipped: 0,
+	booksUpdated: 0,
+	positionsUpdated: 0,
+	highlightsAdded: 0,
+	highlightsUpdated: 0,
+	glossaryAdded: 0,
+	glossaryUpdated: 0,
+	sessionsAdded: 0,
+	otherRestored: 0,
+	settingsRestored: false,
+	keptNewer: 0,
+	deletedHere: 0,
+	...over,
+});
+
+const rows = (el: Element | null) =>
+	[...(el?.querySelectorAll("dt") ?? [])].map(
+		(dt) => `${dt.textContent}: ${dt.nextSibling?.textContent}`,
+	);
+
+describe("RestoreBackup", () => {
+	it("confirms with the backup's counts and says nothing is removed", async () => {
+		state.job = { status: "picked", preview };
+		const view = await render(<RestoreBackup />);
+		expect(rows(view.container.querySelector("[data-testid=restore-preview]"))).toEqual([
+			"Books in the backup: 3",
+			"New to this library: 2",
+			"Highlights: 7",
+			"Reading sessions: 12",
+		]);
+		expect(view.text()).toContain("This adds and updates. Nothing is removed.");
+		await click(view.getButton("Restore"));
+		expect(runRestore).toHaveBeenCalledTimes(1);
+		view.unmount();
+	});
+
+	it("sums up only what changed, books deleted here and settings included", async () => {
+		state.job = {
+			status: "done",
+			summary: summary({
+				booksAdded: 2,
+				glossaryAdded: 1,
+				keptNewer: 3,
+				deletedHere: 1,
+				booksSkipped: 1,
+				settingsRestored: true,
+			}),
+		};
+		const view = await render(<RestoreBackup />);
+		expect(rows(view.container.querySelector("[data-testid=restore-summary]"))).toEqual([
+			"Books added: 2",
+			"Glossary entries added: 1",
+			"Kept because newer here: 3",
+			"Deleted here, not restored: 1",
+			"Damaged in the backup, skipped: 1",
+		]);
+		expect(view.text()).toContain("Settings restored from the backup.");
+		expect(view.text()).not.toContain("already had everything");
+		view.unmount();
+	});
+
+	it("says so when the library already had everything", async () => {
+		state.job = { status: "done", summary: summary() };
+		const view = await render(<RestoreBackup />);
+		expect(view.text()).toContain("This library already had everything in the backup.");
+		view.unmount();
+	});
+});

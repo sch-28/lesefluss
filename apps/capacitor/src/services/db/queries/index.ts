@@ -17,6 +17,7 @@ import {
 import {
 	addBookImages,
 	addBookWithContent,
+	addRestoredBookWithContent,
 	addServerBookWithContent,
 	adoptBookStamps,
 	applyBookMerge,
@@ -219,6 +220,7 @@ export const queries = {
 	getBookImageData,
 	addBookWithContent,
 	addBookImages,
+	addRestoredBookWithContent,
 	addServerBookWithContent,
 	applyBookMerge,
 	adoptBookStamps,

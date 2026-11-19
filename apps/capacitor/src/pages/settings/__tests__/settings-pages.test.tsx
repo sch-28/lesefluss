@@ -375,6 +375,9 @@ describe("Export page", () => {
 		const backup = view.container.querySelector("[data-testid=full-backup]");
 		expect(backup?.textContent).toContain("2 books");
 		expect(button("Export full backup")?.disabled).toBe(false);
+		const restore = view.container.querySelector("[data-testid=restore-backup]");
+		expect(restore?.textContent).toContain("Nothing in your library is removed");
+		expect(button("Choose backup file")?.disabled).toBe(false);
 		const empty = view.container.querySelector("[data-testid=export-empty]");
 		expect(empty?.textContent).toContain("Open library");
 		expect(empty?.getAttribute("data-empty-state")).toBe("inline");

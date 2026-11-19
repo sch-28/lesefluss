@@ -509,6 +509,18 @@ export async function addServerBookWithContent(
 	return book.id;
 }
 
+/**
+ * Backup-restore insert: the content columns go in exactly as the backup holds
+ * them, so word positions, chapters and image anchors stay what they were.
+ */
+export async function addRestoredBookWithContent(
+	book: NewBook,
+	content: string,
+	cols: BookContentColumns,
+): Promise<void> {
+	await commitBookContent(book, content, cols);
+}
+
 /** The finished rule in SQL, for a book row at `position`. Same rule as `isFinishedPosition`. */
 /** Mirrors core `hasRealProgress`. */
 export function hasRealProgressSql(): SQL {

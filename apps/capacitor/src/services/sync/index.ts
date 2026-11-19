@@ -26,24 +26,13 @@ import {
 	type SyncReadingSession,
 	SyncReadingSessionSchema,
 	type SyncResponse,
-	type SyncResponseBook,
 	type SyncSeries,
 	type SyncSettings,
-	wordPos,
 } from "@lesefluss/core";
 import { exposeRemoteSettingsApply } from "../../test-hooks/sync";
 import { log } from "../../utils/log";
 import { AuthedFetchError, type AuthedFetchOptions, authedFetch } from "../authed-fetch";
-import { normalizeIncomingCover } from "../covers/shrink-legacy-covers";
-import {
-	bookKeys,
-	glossaryKeys,
-	readingSessionKeys,
-	serialKeys,
-	settingsKeys,
-	statsKeys,
-	syncKeys,
-} from "../db/hooks/query-keys";
+import { bookKeys, settingsKeys, syncKeys } from "../db/hooks/query-keys";
 import { queries } from "../db/queries";
 import type {
 	Book,
@@ -56,18 +45,16 @@ import type {
 	Settings,
 } from "../db/schema";
 import { requestReminderSync } from "../goal-reminders";
-import { reportLoweredRevision, reportMissedPosition } from "../position-revisions";
+import { reportLoweredRevision } from "../position-revisions";
 import { clearDeliveredPushes, unregisterPush } from "../push";
 import { queryClient } from "../query-client";
 import { sittingCarries } from "../reading-sessions/carry";
 import { notifySessionsDeleted } from "../reading-sessions/deleted";
-import { scheduleSeriesReconcile } from "../series-collections";
-import { reportEvent } from "../telemetry";
+import { adoptServerSettings, applySnapshot, invalidateMergedData } from "./apply-snapshot";
 import { SYNC_URL } from "./auth-client";
-import { buildBookMergeUpdate } from "./book-merge";
-import { buildBookmarkMerge, pushableBookmarks } from "./bookmark-sync";
+import { pushableBookmarks } from "./bookmark-sync";
 import { type NotBackedUpBook, reportBooksNotBackedUp } from "./cloud-storage";
-import { buildCollectionMerge, pushableCollections } from "./collection-sync";
+import { pushableCollections } from "./collection-sync";
 import {
 	forgetReported,
 	getQuotaBlock,
@@ -89,16 +76,21 @@ import {
 	hasAdoptedServerSettings,
 	isSyncReady,
 	LAST_SYNCED_KEY,
-	markServerSettingsAdopted,
 	SESSIONS_PUSHED_KEY,
 	SYNC_ENABLED,
-	setSessionTombstoneWatermark,
 } from "./session";
-import { buildSmartShelfMerge, pushableSmartShelves } from "./smart-shelf-sync";
-import { buildSpeedTestMerge, pushableSpeedTests } from "./speed-test-sync";
-import { buildWishlistMerge, pushableWishlist } from "./wishlist-sync";
+import { pushableSmartShelves } from "./smart-shelf-sync";
+import { pushableSpeedTests } from "./speed-test-sync";
+import { pushableWishlist } from "./wishlist-sync";
 import { setWithheldBookCount } from "./withheld-books";
 
+export {
+	buildBookRowFromServer,
+	buildGoalMerge,
+	lastReadBackfill,
+	seededLastRead,
+	shouldAdoptServerSettings,
+} from "./apply-snapshot";
 export { openBrowserSignIn } from "./browser-sign-in";
 export {
 	type CloudStorage,
@@ -130,6 +122,7 @@ export {
 	NATIVE_SYNC_ENABLED,
 	onSessionLost,
 	resetSessionPushWatermark,
+	resetSessionTombstoneWatermark,
 	SYNC_ENABLED,
 } from "./session";
 export { SIGN_IN_FAILED_MESSAGE } from "./sign-in-copy";
@@ -555,18 +548,6 @@ export function seriesToSync(s: Series): SyncSeries {
 	};
 }
 
-export function shouldAdoptServerSettings(
-	server: Pick<SyncSettings, "updatedAt">,
-	local: Pick<Settings, "updatedAt">,
-	isFirstPull: boolean,
-): boolean {
-	return isFirstPull || server.updatedAt > local.updatedAt;
-}
-
-async function adoptServerSettings(settings: SyncSettings): Promise<void> {
-	await queries.saveSettings(pick(settings, SYNCED_SETTING_KEYS), settings.updatedAt);
-}
-
 if (import.meta.env.DEV) {
 	exposeRemoteSettingsApply(async (patch) => {
 		const local = settingsToSync(await queries.getSettings());
@@ -653,63 +634,6 @@ export function goalToSync(g: ReadingGoal): SyncReadingGoal {
 	};
 }
 
-function goalFromSync(g: SyncReadingGoal): ReadingGoal {
-	return {
-		id: g.goalId,
-		bookId: g.bookId,
-		mode: g.mode,
-		status: g.status,
-		startedAt: g.startedAt,
-		startWord: wordPos(g.startWord),
-		planStartDate: g.planStartDate,
-		planStartWord: wordPos(g.planStartWord),
-		targetDate: g.targetDate,
-		dailyPercent: g.dailyPercent,
-		// A server row from before it dropped minutes on a legacy switch off pace can still carry them.
-		dailyMinutes: g.mode === "pace" ? (g.dailyMinutes ?? null) : null,
-		carriedDaysMet: g.carriedDaysMet,
-		completedAt: g.completedAt,
-		reminderTime: g.reminderTime,
-		deleted: g.deleted,
-		createdAt: g.createdAt,
-		updatedAt: g.updatedAt,
-	};
-}
-
-/**
- * Last-write-wins per goal, a delete included: a server tombstone at least as
- * new as the local row removes it, and a local edit made after a delete
- * elsewhere survives to be pushed. Live goals for books this device does not
- * hold are skipped. Pure so the rules can be tested without a database.
- */
-export function buildGoalMerge(
-	local: ReadingGoal[],
-	server: unknown[],
-	liveBookIds: ReadonlySet<string>,
-): { upserts: ReadingGoal[]; deletes: string[]; rejected: number } {
-	const localById = new Map(local.map((g) => [g.id, g]));
-	const upserts: ReadingGoal[] = [];
-	const deletes: string[] = [];
-	let rejected = 0;
-	for (const raw of server) {
-		const parsed = SyncReadingGoalSchema.safeParse(raw);
-		if (!parsed.success) {
-			rejected++;
-			continue;
-		}
-		const goal = parsed.data;
-		const mine = localById.get(goal.goalId);
-		if (goal.deleted) {
-			if (mine && goal.updatedAt >= mine.updatedAt) deletes.push(goal.goalId);
-			continue;
-		}
-		if (mine && goal.updatedAt <= mine.updatedAt) continue;
-		if (!liveBookIds.has(goal.bookId)) continue;
-		upserts.push(goalFromSync(goal));
-	}
-	return { upserts, deletes, rejected };
-}
-
 /** Same reasoning as `partitionPushableSessions`: one bad row would 400 the whole push. */
 export function pushableGoals(goals: ReadingGoal[], pushedBookIds: ReadonlySet<string>) {
 	const rows = goals.filter((g) => pushedBookIds.has(g.bookId)).map(goalToSync);
@@ -742,75 +666,6 @@ export async function withSyncLock<T>(fn: () => Promise<T>): Promise<T> {
 // Pull (GET /api/sync → merge into local DB)
 // ---------------------------------------------------------------------------
 
-/**
- * The local `lastRead` a server row implies: when its position last moved, if
- * it was ever read. `lastRead` itself never syncs, so without this a device
- * that pulls a library has no recent order and nothing to auto-open.
- */
-export function seededLastRead(
-	serverBook: Pick<SyncBook, "wordPosition" | "updatedAt">,
-): number | null {
-	return serverBook.wordPosition > 0 ? serverBook.updatedAt : null;
-}
-
-/** Backfills rows pulled before `seededLastRead` existed. */
-export function lastReadBackfill(
-	local: Pick<Book, "lastRead">,
-	serverBook: Pick<SyncBook, "wordPosition" | "updatedAt">,
-	merge: ReturnType<typeof buildBookMergeUpdate>,
-): number | null {
-	if (local.lastRead != null || merge?.lastRead != null) return null;
-	return seededLastRead(serverBook);
-}
-
-export function buildBookRowFromServer(
-	serverBook: SyncResponseBook,
-	chapterStatus: NonNullable<Book["chapterStatus"]>,
-): Book {
-	return {
-		id: serverBook.bookId,
-		title: serverBook.title,
-		author: serverBook.author ?? null,
-		fileFormat: "txt",
-		filePath: null,
-		size: serverBook.fileSize ?? 0,
-		wordPosition: wordPos(serverBook.wordPosition),
-		wordCount: serverBook.wordCount ?? 0,
-		isActive: false,
-		// A row pushed before `addedAt` travelled carries no add date, and the row
-		// revision is the closest thing the server holds to one.
-		addedAt: serverBook.addedAt ?? serverBook.updatedAt,
-		updatedAt: serverBook.updatedAt,
-		// A server row written by a client that pre-dates the column has no
-		// metadata stamp; fall back to the row revision.
-		metadataUpdatedAt: serverBook.metadataUpdatedAt ?? serverBook.updatedAt,
-		lastRead: seededLastRead(serverBook),
-		finishedAt: serverBook.finishedAt ?? null,
-		firstSittingAt: serverBook.firstSittingAt ?? null,
-		tokenizerVersion: serverBook.tokenizerVersion ?? 1,
-		description: serverBook.description ?? null,
-		language: serverBook.language ?? null,
-		status: serverBook.status ?? null,
-		rating: serverBook.rating ?? null,
-		review: serverBook.review ?? null,
-		tags: serverBook.tags ?? null,
-		hideFromProfile: serverBook.hideFromProfile ?? false,
-		seriesName: serverBook.seriesName ?? null,
-		seriesIndex: serverBook.seriesIndex ?? null,
-		seriesUpdatedAt: serverBook.seriesUpdatedAt ?? 0,
-		originKey: serverBook.originKey ?? null,
-		source: serverBook.source ?? null,
-		catalogId: serverBook.catalogId ?? null,
-		sourceUrl: serverBook.sourceUrl ?? null,
-		deleted: false,
-		seriesId: serverBook.seriesId ?? null,
-		chapterIndex: serverBook.chapterIndex ?? null,
-		chapterSourceUrl: serverBook.chapterSourceUrl ?? null,
-		chapterStatus,
-		chapterError: null,
-	};
-}
-
 /** Returns the set of bookIds the server has content for. */
 export async function pullSync(): Promise<Set<string>> {
 	const serverHasContent = new Set<string>();
@@ -820,8 +675,10 @@ export async function pullSync(): Promise<Set<string>> {
 		log("sync", "pulling...");
 
 		// Tell server which books we already have (including local tombstones — server can skip content)
-		const localBooks = await queries.getBooksForSync();
-		const localBookMap = new Map(localBooks.map((b) => [b.id, b]));
+		const [localBooks, hasAdoptedSettings] = await Promise.all([
+			queries.getBooksForSync(),
+			hasAdoptedServerSettings(),
+		]);
 
 		// Only standalone books carry content the server might omit; chapter rows
 		// (seriesId set) and tombstones never have body content stored, so including
@@ -853,488 +710,11 @@ export async function pullSync(): Promise<Set<string>> {
 		// servers omit the field; fall back to inferring it per book below.
 		const authoritativeContentIds = data.contentBookIds;
 
-		let changed = false;
-
-		// --- Merge series (before books, so chapter rows can FK-reference them) ---
-		const localSeries = await queries.getSeriesForSync();
-		const localSeriesMap = new Map(localSeries.map((s) => [s.id, s]));
-
-		// seriesId → bookIds index, built once so the tombstone-cascade branch
-		// below can drop entries from `localBookMap` in O(chapters) rather than
-		// rescanning every local book per tombstoned series. (TASK-102)
-		const localBooksBySeries = new Map<string, string[]>();
-		for (const b of localBooks) {
-			if (!b.seriesId) continue;
-			const arr = localBooksBySeries.get(b.seriesId);
-			if (arr) arr.push(b.id);
-			else localBooksBySeries.set(b.seriesId, [b.id]);
-		}
-
-		for (const serverSeries of data.series ?? []) {
-			const local = localSeriesMap.get(serverSeries.seriesId);
-
-			if (serverSeries.deleted) {
-				// Cascade: drop any local chapter rows for this series (and their
-				// content/highlights/glossary). The server cascade-tombstones them on
-				// push, but we don't need to keep local tombstones around either.
-				// (TASK-102)
-				const removedChapters = await queries.hardDeleteChaptersBySeriesId(serverSeries.seriesId);
-				if (removedChapters > 0) {
-					for (const id of localBooksBySeries.get(serverSeries.seriesId) ?? []) {
-						localBookMap.delete(id);
-					}
-					localBooksBySeries.delete(serverSeries.seriesId);
-					changed = true;
-				}
-				if (local) {
-					await queries.hardDeleteSeries(serverSeries.seriesId);
-					localSeriesMap.delete(serverSeries.seriesId);
-					changed = true;
-				}
-				continue;
-			}
-
-			if (!local) {
-				const coverImage = await normalizeIncomingCover(serverSeries.coverImage);
-				await queries.addSeries({
-					id: serverSeries.seriesId,
-					title: serverSeries.title,
-					author: serverSeries.author,
-					coverImage,
-					description: serverSeries.description,
-					sourceUrl: serverSeries.sourceUrl,
-					tocUrl: serverSeries.tocUrl,
-					provider: serverSeries.provider,
-					lastCheckedAt: serverSeries.lastCheckedAt,
-					createdAt: serverSeries.createdAt,
-					deleted: false,
-					updatedAt: serverSeries.updatedAt,
-				});
-				localSeriesMap.set(serverSeries.seriesId, {
-					id: serverSeries.seriesId,
-					title: serverSeries.title,
-					author: serverSeries.author,
-					coverImage,
-					description: serverSeries.description,
-					sourceUrl: serverSeries.sourceUrl,
-					tocUrl: serverSeries.tocUrl,
-					provider: serverSeries.provider,
-					lastCheckedAt: serverSeries.lastCheckedAt,
-					createdAt: serverSeries.createdAt,
-					deleted: false,
-					updatedAt: serverSeries.updatedAt,
-				});
-				changed = true;
-				continue;
-			}
-
-			// Local tombstone awaiting push: don't resurrect.
-			if (local.deleted) continue;
-
-			if (serverSeries.updatedAt > local.updatedAt) {
-				await queries.updateSeries(serverSeries.seriesId, {
-					title: serverSeries.title,
-					author: serverSeries.author,
-					coverImage: await normalizeIncomingCover(serverSeries.coverImage),
-					description: serverSeries.description,
-					tocUrl: serverSeries.tocUrl,
-					lastCheckedAt: serverSeries.lastCheckedAt,
-					updatedAt: serverSeries.updatedAt,
-				});
-				changed = true;
-			}
-		}
-
-		// --- Merge books ---
-		// Chapter rows from the server never carry content (bookToSync/server both suppress it),
-		// so inserting them via addBookWithContent one-by-one wastes 2N sequential DB round-trips.
-		// Buffer them here and bulk-insert below after the loop — same chunk strategy as
-		// addSeriesWithChapters. Standalone books with real content still use addBookWithContent.
-		const newChapterRows: Book[] = [];
-
-		for (const serverBook of data.books) {
-			const local = localBookMap.get(serverBook.bookId);
-
-			// Server tombstone: hard-delete locally if present, then move on (no content needed).
-			if (serverBook.deleted) {
-				if (local) {
-					await queries.hardDeleteBook(serverBook.bookId);
-					localBookMap.delete(serverBook.bookId);
-					changed = true;
-				}
-				continue;
-			}
-
-			// Fallback inference for servers that don't report `contentBookIds`. Only
-			// applies to standalone books: chapter rows are intentionally contentless in
-			// sync payloads, and marking them content-present would suppress future
-			// standalone uploads if schemas ever drift. Note this can only ever add ids:
-			// it treats "the server has a row and so do I" as proof the content is there,
-			// which is why the authoritative list is preferred.
-			if (
-				!authoritativeContentIds &&
-				!serverBook.seriesId &&
-				(serverBook.content || localBookMap.has(serverBook.bookId))
-			) {
-				serverHasContent.add(serverBook.bookId);
-			}
-
-			if (!local) {
-				// New book from server. Add if we have content, OR if it's a serial chapter
-				// (pending chapters have empty content but still need a row to drive the UI).
-				// Don't resurrect chapter rows for series the user has deleted locally
-				// (or that don't exist locally because we cascaded). Without this, an
-				// older server that hasn't cascade-tombstoned its chapter rows yet would
-				// keep refilling the local DB. (TASK-102)
-				if (serverBook.seriesId) {
-					const parentSeries = localSeriesMap.get(serverBook.seriesId);
-					if (!parentSeries || parentSeries.deleted) continue;
-				}
-				const isChapter = !!serverBook.seriesId;
-				if (serverBook.content || isChapter) {
-					const chapterStatus =
-						isChapter && !serverBook.content ? "pending" : (serverBook.chapterStatus ?? "fetched");
-					const row = buildBookRowFromServer(serverBook, chapterStatus);
-
-					if (isChapter && !serverBook.content) {
-						// Buffer for batch insert; no content to store. Map updated after flush
-						// so it only references rows that actually committed.
-						newChapterRows.push(row);
-					} else {
-						// Standalone book with content (or rare: chapter that carries content).
-						await queries.addServerBookWithContent(
-							row,
-							serverBook.content ?? "",
-							await normalizeIncomingCover(serverBook.coverImage),
-							serverBook.chapters ?? null,
-							serverBook.linkRanges ?? null,
-						);
-						localBookMap.set(serverBook.bookId, row);
-					}
-					changed = true;
-				}
-				continue;
-			}
-
-			// Local tombstone awaiting push: don't let server data resurrect or bump it.
-			// Remove from the local map so highlights for this book aren't merged either.
-			if (local.deleted) {
-				localBookMap.delete(serverBook.bookId);
-				continue;
-			}
-
-			// Independent of the updatedAt gate: a finish recorded on another device
-			// is a fact this one lacks, and it does not move the reading position.
-			// The server already holds it, so claiming a newer revision here would
-			// only shadow whatever else it has for us.
-			if (serverBook.finishedAt != null && local.finishedAt == null) {
-				await queries.updateBook(
-					serverBook.bookId,
-					{ finishedAt: serverBook.finishedAt },
-					Date.now(),
-					{ isDeviceLocal: true },
-				);
-				changed = true;
-			}
-
-			// Same as the finish above: a fact, merged earliest-wins on its own.
-			if (
-				serverBook.firstSittingAt != null &&
-				(local.firstSittingAt == null || serverBook.firstSittingAt < local.firstSittingAt)
-			) {
-				await queries.markFirstSitting(serverBook.bookId, serverBook.firstSittingAt);
-				changed = true;
-			}
-
-			// The origin key is the server's to assign and carries no revision: any
-			// difference (first pull after the column landed, a rotated secret) is
-			// adopted as is.
-			if (serverBook.originKey && serverBook.originKey !== local.originKey) {
-				await queries.updateBook(
-					serverBook.bookId,
-					{ originKey: serverBook.originKey },
-					Date.now(),
-					{ isDeviceLocal: true },
-				);
-				changed = true;
-			}
-
-			// Position and reader-editable metadata move as one revision of the row.
-			const update = buildBookMergeUpdate(local, serverBook);
-			if (update) {
-				// Stamped with the server's timestamp, not now: this replays a change
-				// made on another device, and a finish that happened in March must
-				// not be recorded as happening today.
-				const { unrouted, skippedPosition } = await queries.applyBookMerge(
-					serverBook.bookId,
-					update,
-					serverBook.updatedAt,
-				);
-				if (unrouted.length > 0) reportEvent("book_merge_unrouted", { extra: { keys: unrouted } });
-				if (skippedPosition) reportMissedPosition(serverBook.bookId, skippedPosition);
-				changed = true;
-			}
-
-			// Device-local, so the position revision stays where it is.
-			const seeded = lastReadBackfill(local, serverBook, update);
-			if (seeded != null) {
-				await queries.updateBook(serverBook.bookId, { lastRead: seeded }, Date.now(), {
-					isDeviceLocal: true,
-				});
-				changed = true;
-			}
-		}
-
-		// Flush buffered chapter rows as chunked bulk inserts. insertChapters uses
-		// onConflictDoNothing so this is safe even if rows arrive from the server twice.
-		// Only update localBookMap after the flush succeeds. The highlights merge below
-		// uses localBookMap.has() to guard against orphans, so rows that fail to commit
-		// must not appear there.
-		if (newChapterRows.length > 0) {
-			log("sync", `pull: batch-inserting ${newChapterRows.length} new chapter rows`);
-			await queries.insertChapters(newChapterRows);
-			for (const row of newChapterRows) localBookMap.set(row.id, row);
-		}
-
-		// --- Merge settings ---
-		const [localSettings, hasAdoptedSettings] = await Promise.all([
-			queries.getSettings(),
-			hasAdoptedServerSettings(),
-		]);
-		if (
-			data.settings &&
-			shouldAdoptServerSettings(data.settings, localSettings, !hasAdoptedSettings)
-		) {
-			await adoptServerSettings(data.settings);
-			changed = true;
-		}
-		if (!hasAdoptedSettings) await markServerSettingsAdopted();
-
-		// --- Merge highlights ---
-		if (localSettings.syncHighlights) {
-			const localHighlights = await queries.getAllHighlights();
-			const localHighlightMap = new Map(localHighlights.map((h) => [h.id, h]));
-
-			for (const serverHL of data.highlights) {
-				if (serverHL.deleted) {
-					// Server says deleted - remove locally if exists
-					if (localHighlightMap.has(serverHL.highlightId)) {
-						await queries.deleteHighlight(serverHL.highlightId);
-						changed = true;
-					}
-					continue;
-				}
-
-				// Skip highlights for books not in local DB (avoids orphans)
-				if (!localBookMap.has(serverHL.bookId)) continue;
-
-				const local = localHighlightMap.get(serverHL.highlightId);
-				if (!local) {
-					// New highlight from server - add locally. Pull canonical
-					// word anchors when present (ADR-0002 mirrored upload).
-					await queries.addHighlight({
-						id: serverHL.highlightId,
-						bookId: serverHL.bookId,
-						startWord: wordPos(serverHL.startWord),
-						startCharInWord: serverHL.startCharInWord,
-						endWord: wordPos(serverHL.endWord),
-						endCharInWord: serverHL.endCharInWord,
-						color: serverHL.color,
-						note: serverHL.note,
-						text: serverHL.text ?? null,
-						createdAt: serverHL.createdAt,
-						updatedAt: serverHL.updatedAt,
-					});
-					changed = true;
-				} else if (serverHL.updatedAt > local.updatedAt) {
-					// Server is newer - update locally
-					await queries.updateHighlight(serverHL.highlightId, {
-						color: serverHL.color,
-						note: serverHL.note,
-						updatedAt: serverHL.updatedAt,
-					});
-					changed = true;
-				}
-			}
-		}
-
-		// --- Merge glossary entries ---
-		if (localSettings.syncGlossary) {
-			const localEntries = await queries.getAllEntries();
-			const localEntryMap = new Map(localEntries.map((e) => [e.id, e]));
-
-			for (const serverEntry of data.glossaryEntries ?? []) {
-				if (serverEntry.deleted) {
-					if (localEntryMap.has(serverEntry.entryId)) {
-						await queries.deleteEntry(serverEntry.entryId);
-						changed = true;
-					}
-					continue;
-				}
-
-				// Book-scoped entries for unknown books are skipped (orphan guard);
-				// global entries (bookId === null) always merge.
-				if (serverEntry.bookId !== null && !localBookMap.has(serverEntry.bookId)) continue;
-
-				const local = localEntryMap.get(serverEntry.entryId);
-				if (!local) {
-					await queries.addEntry({
-						id: serverEntry.entryId,
-						bookId: serverEntry.bookId,
-						label: serverEntry.label,
-						notes: serverEntry.notes,
-						color: serverEntry.color,
-						hideMarker: serverEntry.hideMarker,
-						createdAt: serverEntry.createdAt,
-						updatedAt: serverEntry.updatedAt,
-					});
-					changed = true;
-				} else if (serverEntry.updatedAt > local.updatedAt) {
-					await queries.updateEntry(serverEntry.entryId, {
-						label: serverEntry.label,
-						notes: serverEntry.notes,
-						color: serverEntry.color,
-						bookId: serverEntry.bookId,
-						hideMarker: serverEntry.hideMarker,
-						updatedAt: serverEntry.updatedAt,
-					});
-					changed = true;
-				}
-			}
-		}
-
-		// --- Merge reading sessions ---
-		if (localSettings.syncStats) {
-			const incoming: ReadingSession[] = [];
-			let rejected = 0;
-			for (const serverSession of data.readingSessions ?? []) {
-				const parsed = SyncReadingSessionSchema.safeParse(serverSession);
-				if (!parsed.success) {
-					rejected++;
-					continue;
-				}
-				const row = parsed.data;
-				incoming.push({
-					id: row.sessionId,
-					bookId: row.bookId,
-					mode: row.mode,
-					startedAt: row.startedAt,
-					endedAt: row.endedAt,
-					durationMs: row.durationMs,
-					wordsRead: row.wordsRead,
-					startWord: wordPos(row.startWord),
-					endWord: wordPos(row.endWord),
-					furthestWord: row.furthestWord == null ? null : wordPos(row.furthestWord),
-					wpmAvg: row.wpmAvg,
-					fontSize: row.fontSize ?? null,
-					segmentWpm: row.segmentWpm ?? null,
-					updatedAt: row.updatedAt,
-				});
-			}
-			if (rejected > 0) log("sync", `pull: skipped ${rejected} malformed session(s)`);
-			if (incoming.length > 0) {
-				await queries.upsertReadingSessions(incoming);
-				changed = true;
-			}
-			if (data.deletedSessionIdsAsOf !== undefined) {
-				const deletedIds = DeletedSessionIdsSchema.parse(data.deletedSessionIds);
-				// Before the delete: an open sitting must move to a new id first, or its
-				// next checkpoint re-creates the row the server will never accept again.
-				notifySessionsDeleted(deletedIds);
-				await queries.deleteReadingSessions(deletedIds);
-				if (deletedIds.length > 0) changed = true;
-				await setSessionTombstoneWatermark(data.deletedSessionIdsAsOf);
-			}
-			// Absent from an older server: leave local speed tests alone.
-			if (data.speedTests) {
-				const merge = buildSpeedTestMerge(await queries.getSpeedTests(), data.speedTests);
-				if (merge.rejected > 0) {
-					log("sync", `pull: skipped ${merge.rejected} malformed speed test(s)`);
-				}
-				if (merge.upserts.length > 0) await queries.upsertSpeedTests(merge.upserts);
-				if (merge.deletes.length > 0) await queries.hardDeleteSpeedTests(merge.deletes);
-				if (merge.upserts.length > 0 || merge.deletes.length > 0) changed = true;
-			}
-		}
-
-		const liveBookIds = new Set(
-			[...localBookMap.values()].filter((b) => !b.deleted).map((b) => b.id),
-		);
-		// Goals are plans, not stats: they sync with stats sync off too.
-		// Absent from an older server: leave local goals alone.
-		if (data.readingGoals) {
-			const merge = buildGoalMerge(
-				await queries.getAllGoalsForSync(),
-				data.readingGoals,
-				liveBookIds,
-			);
-			if (merge.rejected > 0) log("sync", `pull: skipped ${merge.rejected} malformed goal(s)`);
-			if (merge.upserts.length > 0) await queries.upsertGoals(merge.upserts);
-			if (merge.deletes.length > 0) await queries.hardDeleteGoals(merge.deletes);
-			if (merge.upserts.length > 0 || merge.deletes.length > 0) {
-				await queries.resolveActiveGoalConflicts();
-				changed = true;
-			}
-		}
-		// Absent from an older server: leave local bookmarks alone.
-		if (data.bookmarks) {
-			const merge = buildBookmarkMerge(
-				await queries.getAllBookmarksForSync(),
-				data.bookmarks,
-				liveBookIds,
-			);
-			if (merge.rejected > 0) {
-				log("sync", `pull: skipped ${merge.rejected} malformed bookmark(s)`);
-			}
-			if (merge.upserts.length > 0) await queries.upsertBookmarks(merge.upserts);
-			if (merge.deletes.length > 0) await queries.hardDeleteBookmarks(merge.deletes);
-			if (merge.upserts.length > 0 || merge.deletes.length > 0) changed = true;
-		}
-		// Absent from an older server: leave the local wishlist alone.
-		if (data.wishlist) {
-			const merge = buildWishlistMerge(await queries.getAllWishlistForSync(), data.wishlist);
-			if (merge.rejected > 0) {
-				log("sync", `pull: skipped ${merge.rejected} malformed wishlist item(s)`);
-			}
-			if (merge.upserts.length > 0) await queries.upsertWishlist(merge.upserts);
-			if (merge.deletes.length > 0) await queries.hardDeleteWishlist(merge.deletes);
-			if (merge.upserts.length > 0 || merge.deletes.length > 0) changed = true;
-		}
-		// Absent from an older server: leave local collections alone.
-		if (data.collections || data.collectionBooks) {
-			const [localCollections, localCollectionBooks] = await Promise.all([
-				queries.getAllCollectionsForSync(),
-				queries.getAllCollectionBooksForSync(),
-			]);
-			const merge = buildCollectionMerge(
-				{ collections: localCollections, collectionBooks: localCollectionBooks },
-				{ collections: data.collections ?? [], collectionBooks: data.collectionBooks ?? [] },
-			);
-			if (merge.rejected > 0) {
-				log("sync", `pull: skipped ${merge.rejected} malformed collection row(s)`);
-			}
-			if (merge.collections.length > 0) await queries.upsertCollections(merge.collections);
-			if (merge.collectionBooks.length > 0) {
-				await queries.upsertCollectionBooks(merge.collectionBooks);
-			}
-			if (merge.collections.length > 0 || merge.collectionBooks.length > 0) changed = true;
-		}
-		// Absent from an older server: leave local shelves alone.
-		if (data.smartShelves) {
-			const merge = buildSmartShelfMerge(
-				await queries.getAllSmartShelvesForSync(),
-				data.smartShelves,
-			);
-			if (merge.rejected > 0) {
-				log("sync", `pull: skipped ${merge.rejected} malformed smart shelf row(s)`);
-			}
-			if (merge.shelves.length > 0) {
-				await queries.upsertSmartShelves(merge.shelves);
-				changed = true;
-			}
-		}
-		// Positions may have moved past the finish on another device or a reader.
-		await queries.completeFinishedGoals();
+		const { changed, inferredContentIds, liveBookIds } = await applySnapshot(data, localBooks, {
+			source: "sync",
+			isFirstPull: !hasAdoptedSettings,
+		});
+		for (const id of inferredContentIds) serverHasContent.add(id);
 
 		if (authoritativeContentIds) {
 			for (const id of authoritativeContentIds) serverHasContent.add(id);
@@ -1348,22 +728,50 @@ export async function pullSync(): Promise<Set<string>> {
 
 		// Invalidate React Query cache so UI reflects pulled changes
 		if (changed) {
-			queryClient.invalidateQueries({ queryKey: bookKeys.all });
-			queryClient.invalidateQueries({ queryKey: settingsKeys.all });
-			queryClient.invalidateQueries({ queryKey: glossaryKeys.all });
-			queryClient.invalidateQueries({ queryKey: serialKeys.all });
-			queryClient.invalidateQueries({ queryKey: readingSessionKeys.all });
-			queryClient.invalidateQueries({ queryKey: statsKeys.all });
-			// Not left to the invalidation alone: a query nobody is watching emits nothing more.
-			requestReminderSync();
-			// Pulled hints or collections can complete a series this device had only one book of.
-			void scheduleSeriesReconcile();
+			invalidateMergedData();
 		}
 
 		log("sync", "pull complete");
 	});
 
 	return serverHasContent;
+}
+
+export type AccountTombstones = {
+	bookIds: Set<string>;
+	seriesIds: Set<string>;
+	sessionIds: Set<string>;
+};
+
+/**
+ * What the signed-in account has deleted, so a restore does not bring it back.
+ * `haveBookIds` keeps the server from sending content. Null when sync is off or
+ * the server cannot be reached.
+ */
+export async function fetchAccountTombstones(
+	haveBookIds: string[],
+): Promise<AccountTombstones | null> {
+	if (!(await isSyncReady())) return null;
+	try {
+		const res = await syncFetch("/api/sync?sessionTombstonesSince=0", {
+			headers: {
+				"X-Sync-Have": haveBookIds.join(","),
+				[SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities(),
+			},
+			// Runs inside the sync lock: a hanging request must not stall sync and the restore.
+			signal: AbortSignal.timeout(15_000),
+		});
+		const data: SyncResponse = await res.json();
+		const sessions = DeletedSessionIdsSchema.safeParse(data.deletedSessionIds ?? []);
+		return {
+			bookIds: new Set(data.books.filter((b) => b.deleted).map((b) => b.bookId)),
+			seriesIds: new Set((data.series ?? []).filter((s) => s.deleted).map((s) => s.seriesId)),
+			sessionIds: new Set(sessions.success ? sessions.data : []),
+		};
+	} catch (err) {
+		log.warn("sync", "account tombstones unavailable:", err);
+		return null;
+	}
 }
 
 // ---------------------------------------------------------------------------

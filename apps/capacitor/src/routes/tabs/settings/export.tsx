@@ -18,6 +18,7 @@ import { Card } from "@/components/card";
 import { EmptyState } from "@/components/empty-state";
 import { PageBody } from "@/components/page-body";
 import { Section } from "@/components/section-header";
+import { RestoreBackup } from "@/components/settings/restore-backup";
 import { SettingsRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { useToast } from "@/components/toast";
@@ -69,7 +70,10 @@ function ExportSettings() {
 		<div className="bg-background">
 			<PageHeader width="text" title="Backup & export" icon={Download} />
 			<PageBody width="text">
-				<FullBackup bookCount={books?.length} />
+				<div className="flex flex-col gap-4">
+					<FullBackup bookCount={books?.length} />
+					<RestoreBackup />
+				</div>
 				<Section
 					title="Highlights only"
 					subtitle="Markdown or CSV, for notes apps and spreadsheets."

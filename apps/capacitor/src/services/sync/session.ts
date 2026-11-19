@@ -132,6 +132,11 @@ export async function getSessionTombstoneWatermark(): Promise<number> {
 	return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
 }
 
+/** The next pull then lists every session tombstone the account holds. */
+export async function resetSessionTombstoneWatermark(): Promise<void> {
+	await Preferences.remove({ key: SESSION_TOMBSTONES_KEY });
+}
+
 export async function setSessionTombstoneWatermark(asOf: number): Promise<void> {
 	await Preferences.set({ key: SESSION_TOMBSTONES_KEY, value: String(asOf) });
 }
