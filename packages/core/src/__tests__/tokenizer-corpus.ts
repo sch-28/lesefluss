@@ -85,8 +85,12 @@ const PIECES = [
 ];
 const SEPARATORS = [" ", " ", " ", " ", "\n", "\n\n", "\n\n\n", "", "\t", " \n "];
 
+/** Symbols v2 first missed (LESE-221), for its golden check only: v1's corpus stays as captured. */
+export const V2_SYMBOL_PIECES = ["`", "a`b`", "¸", "฿", "￥", "＄", "〒", "⺀", "𝄞", "␀", "䷀", "�"];
+
 /** Deterministic mixed-script corpus for golden tokenizer checks. */
-export function goldenCorpus(length = 60000): string {
+export function goldenCorpus(length = 60000, extraPieces: readonly string[] = []): string {
+	const pieces = [...PIECES, ...extraPieces];
 	let seed = 0x9e3779b9;
 	const next = () => {
 		seed ^= seed << 13;
@@ -96,7 +100,7 @@ export function goldenCorpus(length = 60000): string {
 	};
 	let out = "﻿";
 	while (out.length < length) {
-		out += PIECES[Math.floor(next() * PIECES.length)];
+		out += pieces[Math.floor(next() * pieces.length)];
 		out += SEPARATORS[Math.floor(next() * SEPARATORS.length)];
 	}
 	return out;

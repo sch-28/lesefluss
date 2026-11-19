@@ -42,7 +42,8 @@ missing from `V2_SYMBOL`.
   (`CHAPTER_TOKENIZER_VERSION`): every device fetches and counts a chapter itself, and a device that
   knows only version 1 must land on the same words.
 - **The U+0060 gap (LESE-221) is closed before any book is tokenized under version 2**, by import or
-  by a re-tokenizing revision. Version 2 is frozen by its golden test, but no book and no released
+  by a re-tokenizing revision, together with every other `\p{S}` code point (Unicode 16) that
+  `V2_SYMBOL` missed. Version 2 is frozen by its golden test, but no book and no released
   client uses it yet, so LESE-221 amends version 2 and re-pins its golden hash, with CONTEXT.md
   saying so, rather than adding a version 3 (the author's answer on LESE-80.4's brief, d-1).
 - Device folding stays at the device seam: the ESP32 gets its plain text and rsvpnano gets the app's

@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { buildWordIndex } from "../engine";
 import { tokenizerVersionOf } from "../tokenizer";
 import { WordIndex } from "../word-index";
-import { entriesHash, goldenCorpus } from "./tokenizer-corpus";
+import { entriesHash, goldenCorpus, V2_SYMBOL_PIECES } from "./tokenizer-corpus";
+import { UNICODE_16_SYMBOLS } from "./unicode16-symbols";
+
+// core has no Node types; vitest runs under Node.
+const engineUnicode = (globalThis as { process?: { versions?: { unicode?: string } } }).process
+	?.versions?.unicode;
 
 const v2 = (content: string) => buildWordIndex(content, 2).map((e) => e.word);
 
@@ -24,10 +29,14 @@ describe("tokenizer v1 stays frozen", () => {
 });
 
 describe("tokenizer v2 stays frozen", () => {
-	// Every client that advertises tokenizer:v2 counts v2 books this way; a
-	// change here needs a v3, not an edit.
+	// Every client that advertises tokenizer:v2 counts v2 books this way. Once a
+	// book or a released client uses v2, a change here needs a v3, not an edit
+	// (ADR-0007; LESE-221 was the one amendment before that).
 	it("matches the golden word stream on the mixed-script corpus", () => {
 		expect(entriesHash(buildWordIndex(goldenCorpus(), 2))).toBe("a0d369b1:10012");
+		expect(entriesHash(buildWordIndex(goldenCorpus(60000, V2_SYMBOL_PIECES), 2))).toBe(
+			"704b69cd:10836",
+		);
 	});
 });
 
@@ -150,6 +159,36 @@ describe("tokenizer v2", () => {
 			"#",
 			"%",
 		]);
+	});
+
+	it("keeps a standalone backtick as a word", () => {
+		expect(v2("run ` then `ls` and a`b")).toEqual(["run", "`", "then", "`ls`", "and", "a`b"]);
+	});
+
+	it("keeps every Unicode 16 symbol (\\p{S}) as a word of its own", () => {
+		const symbols: string[] = [];
+		for (let r = 0; r < UNICODE_16_SYMBOLS.length; r += 2) {
+			for (let cp = UNICODE_16_SYMBOLS[r]; cp <= UNICODE_16_SYMBOLS[r + 1]; cp++) {
+				symbols.push(String.fromCodePoint(cp));
+			}
+		}
+		expect(symbols).toHaveLength(8514);
+		const words = v2(symbols.join(" "));
+		expect(symbols.filter((c, i) => words[i] !== c)).toEqual([]);
+		expect(words).toHaveLength(symbols.length);
+	});
+
+	// v2 is frozen at Unicode 16: an engine on a newer Unicode skips this, and its new symbols stay out.
+	it.runIf(engineUnicode === "16.0")("lists exactly the engine's \\p{S} code points", () => {
+		const engine: number[] = [];
+		for (let cp = 0; cp <= 0x10ffff; cp++) {
+			if (cp >= 0xd800 && cp <= 0xdfff) continue;
+			if (!/\p{S}/u.test(String.fromCodePoint(cp))) continue;
+			const last = engine.length - 1;
+			if (last > 0 && engine[last] === cp - 1) engine[last] = cp;
+			else engine.push(cp, cp);
+		}
+		expect(engine).toEqual(UNICODE_16_SYMBOLS);
 	});
 
 	it("still drops punctuation-only tokens and scene breaks", () => {
