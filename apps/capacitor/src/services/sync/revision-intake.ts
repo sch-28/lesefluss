@@ -265,6 +265,8 @@ async function takeIn(serverBook: SyncResponseBook, local: Book): Promise<HeldRe
 			aligned: steps.aligned,
 			claim: () => {
 				claimRefused = !claimBookText(local.id);
+				// Now, while the hold is still taken: it may end during the rollback.
+				if (claimRefused) awaitingRelease.add(local.id);
 				return !claimRefused;
 			},
 		});

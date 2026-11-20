@@ -9,7 +9,7 @@ import {
 	type SyncBook,
 	tokenizerVersionOf,
 } from "@lesefluss/core";
-import { and, desc, eq, gt, inArray, isNotNull, lte, ne, notExists, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, lte, ne, notExists, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
 import { syncBookRevisions, syncBooks } from "~/db/schema";
 import type { BookOrigin } from "./origin";
@@ -156,7 +156,11 @@ export async function admitContentRevisions(
 		if (introduces && shared.has(book.bookId)) {
 			keepsSharedText =
 				sharedChecksLeft > 0 &&
-				keepsEnoughOfSharedText(map.runs, book, await storedText(exec, userId, book.bookId));
+				keepsEnoughOfSharedText(
+					map.runs,
+					book,
+					await storedText(exec, userId, book.bookId, map.fromRev),
+				);
 			sharedChecksLeft--;
 		}
 		if (introduces && keepsSharedText) {
@@ -458,8 +462,8 @@ function revisionsOf(origin: BookOrigin): string {
 
 /**
  * Copies follow their owner's revisions, so a shared book's revision must keep
- * at least this share of the stored text's words: an edition, never a different
- * book. Measured against the last revision only, so a series of pushes can
+ * at least this share of the words of the text it maps from: an edition, never a
+ * different book. Measured against that one revision only, so a series of pushes can
  * still walk a copy away from what was shared.
  */
 const MIN_SHARED_COVERAGE = 0.5;
@@ -513,20 +517,26 @@ async function booksWithCopies(
 }
 
 /**
- * The owner's stored text, else, after the owner cleared the cloud, the text of
- * the copy furthest along: a revision is measured against what was shared.
+ * The text at `rev`, the one the pushed words are counted against: the owner's,
+ * else, after the owner cleared the cloud, a copy's: a revision is measured
+ * against what was shared.
  */
 async function storedText(
 	exec: DbExecutor,
 	userId: string,
 	bookId: string,
+	rev: number,
 ): Promise<StoredText | undefined> {
 	const [own] = await exec
-		.select({ content: syncBooks.content, tokenizerVersion: syncBooks.tokenizerVersion })
+		.select({
+			content: syncBooks.content,
+			tokenizerVersion: syncBooks.tokenizerVersion,
+			contentRev: syncBooks.contentRev,
+		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
 	const [row] =
-		own?.content != null
+		own?.content != null && own.contentRev === rev
 			? [own]
 			: await exec
 					.select({ content: syncBooks.content, tokenizerVersion: syncBooks.tokenizerVersion })
@@ -537,10 +547,10 @@ async function storedText(
 							eq(syncBooks.originBookId, bookId),
 							ne(syncBooks.userId, userId),
 							eq(syncBooks.deleted, false),
+							eq(syncBooks.contentRev, rev),
 							isNotNull(syncBooks.content),
 						),
 					)
-					.orderBy(desc(syncBooks.contentRev))
 					.limit(1);
 	return row?.content == null
 		? undefined

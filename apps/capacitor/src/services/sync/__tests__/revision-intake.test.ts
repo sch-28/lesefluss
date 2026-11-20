@@ -286,6 +286,12 @@ const BACK_MAP = {
 describe("a book held back while a reader has it open", () => {
 	const held = (overrides: Partial<SyncResponseBook>) =>
 		serverBook({ revisionMaps: [BACK_MAP], updatedAt: 500, ...overrides });
+	// Earlier tests leave books awaiting a release no listener heard.
+	beforeEach(() => {
+		const stop = pullWhenHeldBookFreed(() => {});
+		holdBookText("b1")();
+		stop();
+	});
 
 	it("still merges the server's position, counted in the text the reader holds", async () => {
 		const release = holdBookText("b1");
@@ -339,6 +345,21 @@ describe("a book held back while a reader has it open", () => {
 		again();
 		holdBookText("b1")();
 		stop();
+		expect(pull).toHaveBeenCalledTimes(1);
+	});
+
+	it("pulls again when a reader that refused the intake lets the text go during its rollback", async () => {
+		const pull = vi.fn();
+		const stop = pullWhenHeldBookFreed(pull);
+		takeInBookRevision.mockImplementation(async (args) => {
+			const release = holdBookText("b1");
+			const claimed = args.claim?.() ?? true;
+			release();
+			return claimed;
+		});
+		const r = await takeInRevisions({ books: [held({})] }, local(), true);
+		stop();
+		expect(r.heldReasons.get("b1")).toBe("reader-open");
 		expect(pull).toHaveBeenCalledTimes(1);
 	});
 });

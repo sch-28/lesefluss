@@ -34,6 +34,21 @@ describe("UpdateAppButton on the web", () => {
 		await act(async () => settle());
 		expect(view.getButton(/Reload to update/).disabled).toBe(false);
 	});
+
+	it("keeps its width while reloading: the longer label stays laid out, only hidden", async () => {
+		let settle = () => {};
+		forceUpdate.mockImplementationOnce(() => new Promise<void>((resolve) => (settle = resolve)));
+		view = await render(<UpdateAppButton />);
+		const visibleLabels = () =>
+			[...(view?.getButton(/Reload/).querySelectorAll("span span") ?? [])].map((s) =>
+				s.classList.contains("invisible") ? null : s.textContent,
+			);
+		expect(visibleLabels()).toEqual(["Reload to update", null]);
+		await act(async () => view?.getButton(/Reload to update/).click());
+		expect(view.getButton("Reloading…").textContent).toContain("Reload to update");
+		expect(visibleLabels()).toEqual([null, "Reloading…"]);
+		await act(async () => settle());
+	});
 });
 
 describe("AppUpdateNotice", () => {

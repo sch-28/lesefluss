@@ -1,4 +1,5 @@
 import { Button } from "@lesefluss/ui/button";
+import { cn } from "@lesefluss/ui/utils";
 import { RefreshCw, Store } from "lucide-react";
 import { useState } from "react";
 import { NoticeAction, NoticeBar } from "../../components/notice-bar";
@@ -34,6 +35,7 @@ const needs = (count: number) =>
 	count === 1 ? "One book in your account needs" : `${count} books in your account need`;
 
 const UPDATE_LABEL = IS_WEB ? "Reload to update" : "Update in the Play Store";
+const RELOADING_LABEL = "Reloading…";
 
 /** A browser runs the build its service worker holds until the new one is activated (up to a 15 s install wait); the app updates through the store. */
 function useUpdateApp() {
@@ -43,7 +45,7 @@ function useUpdateApp() {
 		setReloading(true);
 		forceUpdate().finally(() => setReloading(false));
 	};
-	return { update, reloading, label: reloading ? "Reloading…" : UPDATE_LABEL };
+	return { update, reloading, label: reloading ? RELOADING_LABEL : UPDATE_LABEL };
 }
 
 export function AppUpdateNotice({ count, onDismiss }: { count: number; onDismiss: () => void }) {
@@ -70,9 +72,13 @@ export function withheldOnlyCopy(count: number) {
 export function UpdateAppButton() {
 	const { update, reloading, label } = useUpdateApp();
 	return (
-		<Button variant="outline" onClick={update} disabled={reloading}>
+		<Button variant="outline" onClick={update} disabled={reloading} aria-label={label}>
 			{IS_WEB ? <RefreshCw /> : <Store />}
-			{label}
+			{/* Both labels in one cell: the centered button keeps its width when the label switches. */}
+			<span className="grid">
+				<span className={cn("[grid-area:1/1]", reloading && "invisible")}>{UPDATE_LABEL}</span>
+				<span className={cn("[grid-area:1/1]", !reloading && "invisible")}>{RELOADING_LABEL}</span>
+			</span>
 		</Button>
 	);
 }

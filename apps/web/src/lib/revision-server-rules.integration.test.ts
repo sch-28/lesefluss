@@ -206,6 +206,50 @@ describe.skipIf(!hasDb)("revision server rules (integration)", () => {
 			expect(foreign?.revisionMaps).toBeUndefined();
 		});
 
+		test("answers a hashless entry next to a hashed one each by its own", async () => {
+			const other = "eeee0006";
+			await push([book(), book({ bookId: other })]);
+			await push([rev2(), rev2({ bookId: other })]);
+			const { books } = await pull({
+				...REVS,
+				"X-Sync-Have": `${BOOK},${other}`,
+				"X-Sync-Have-Revs": `${BOOK}@2,${other}@2:${FOREIGN}`,
+			});
+			expect(books.find((b) => b.bookId === BOOK)?.content).toBeUndefined();
+			expect(books.find((b) => b.bookId === other)).toMatchObject({ content: REV2_TEXT });
+		});
+
+		test("past the stored revision is the client's own, not yet pushed, and gets no text", async () => {
+			await push([book()]);
+			await push([rev2()]);
+			const [pulled] = (await pull(have(`${BOOK}@3:${FOREIGN}`))).books;
+			expect(pulled?.content).toBeUndefined();
+			expect(pulled?.revisionMaps).toBeUndefined();
+		});
+
+		test("of a row that stores no text is sent nothing in its place", async () => {
+			await push([book()]);
+			await push([rev2()]);
+			await db
+				.update(syncBooks)
+				.set({ content: null })
+				.where(and(eq(syncBooks.userId, owner), eq(syncBooks.bookId, BOOK)));
+			const [pulled] = (await pull(have(`${BOOK}@2:${FOREIGN}`))).books;
+			expect(pulled).toMatchObject({ contentRev: 2 });
+			expect(pulled).not.toHaveProperty("content");
+		});
+
+		test("of a serial chapter is answered by the chapter's own sync, not by its hash", async () => {
+			await push([book()]);
+			await push([rev2()]);
+			await db
+				.update(syncBooks)
+				.set({ seriesId: "serial" })
+				.where(and(eq(syncBooks.userId, owner), eq(syncBooks.bookId, BOOK)));
+			const [pulled] = (await pull(have(`${BOOK}@2:${FOREIGN}`))).books;
+			expect(pulled?.content).toBeUndefined();
+		});
+
 		test("from a 2.2 client, without capabilities or revisions, is answered as before", async () => {
 			await push([book()], {});
 			const held = (await pull({ "X-Sync-Have": BOOK })).books[0];
@@ -466,6 +510,40 @@ describe.skipIf(!hasDb)("revision server rules (integration)", () => {
 
 			await push([rev2({ bookId: ids[3] })]);
 			expect(await row(owner, ids[3])).toMatchObject({ content: REV2_TEXT, contentRev: 2 });
+		});
+
+		// "four" stays in place against revision 1's text, but not against revision 2's.
+		const AGAINST_REV1 = "one two three four fivex x y";
+		const fromRev2 = () =>
+			book({
+				content: AGAINST_REV1,
+				fileSize: AGAINST_REV1.length,
+				wordCount: 7,
+				contentRev: 3,
+				revisionMap: { fromRev: 2, runs: [{ from: 0, to: 0, length: 6 }] },
+				updatedAt: 3_000,
+			});
+
+		test("after the owner cleared the cloud is refused without a copy of the revision it maps from", async () => {
+			await push([book()]);
+			await copyFor(friend);
+			await push([rev2()]);
+			await db.transaction((tx) => purgeCloudData(tx, owner));
+
+			await push([fromRev2()]);
+			expect((await row())?.content ?? null).toBeNull();
+			expect(await revisionRows()).toEqual([{ rev: 2 }]);
+		});
+
+		test("after the owner cleared the cloud is measured against a copy of the revision it maps from", async () => {
+			await push([book()]);
+			await copyFor(friend);
+			await push([rev2()]);
+			await copyFor(leaving);
+			await db.transaction((tx) => purgeCloudData(tx, owner));
+
+			await push([rev3()]);
+			expect(await row()).toMatchObject({ content: REV3_TEXT, contentRev: 3 });
 		});
 
 		test("is not held to the floor while the book has no copy", async () => {

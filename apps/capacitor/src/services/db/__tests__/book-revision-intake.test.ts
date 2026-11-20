@@ -258,6 +258,29 @@ describe("taking in a later revision of a book's text", () => {
 		expect(movedHighlightIds([{ id: "h2", startWord: 5, endWord: 6 }]).size).toBe(0);
 	});
 
+	it("restamps a re-found highlight that lands on the snapped words with other char offsets", async () => {
+		// "four" doubled: the revision drops the first copy, the one highlighted.
+		await seed("One two three four four five six seven eight nine ten.");
+		raw
+			.prepare(
+				"INSERT INTO highlights (id, book_id, start_word, start_char_in_word, end_word, end_char_in_word, text, created_at, updated_at) VALUES ('h4', ?, 3, 0, 3, 4, 'four', 1, 1)",
+			)
+			.run(ID);
+		const runs: EqualRun[] = [
+			{ from: 0, to: 0, length: 3 },
+			{ from: 4, to: 3, length: 7 },
+		];
+		expect(await intake({ content: REV1, maps: [runs] })).toBe(true);
+		const row = raw.prepare("SELECT * FROM highlights WHERE id = 'h4'").get();
+		expect(row).toMatchObject({
+			start_word: 3,
+			start_char_in_word: 0,
+			end_word: 3,
+			end_char_in_word: 4,
+		});
+		expect((row as { updated_at: number }).updated_at).toBeGreaterThan(1);
+	});
+
 	it("keeps a highlight whose text is gone where it snapped to, marked moved", async () => {
 		await seed();
 		raw.prepare("UPDATE highlights SET text = 'four five six' WHERE id = 'h'").run();

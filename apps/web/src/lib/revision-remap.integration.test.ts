@@ -856,6 +856,43 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 		expect(marks.map((m) => m.bookmarkId)).not.toContain("b-wrong-text");
 	});
 
+	test("a waiting entry from a client without metadata stamps still lands its rating on the device's stamp", async () => {
+		const stamps = () =>
+			db
+				.select({
+					updatedAt: syncBooks.updatedAt,
+					metadataUpdatedAt: syncBooks.metadataUpdatedAt,
+					rating: syncBooks.rating,
+				})
+				.from(syncBooks)
+				.where(and(eq(syncBooks.userId, alice), eq(syncBooks.bookId, BOOK)));
+		const [before] = await stamps();
+		const later =
+			Math.max(before.updatedAt.getTime(), before.metadataUpdatedAt?.getTime() ?? 0) + 1_000;
+		const res = await push(
+			alice,
+			{
+				books: [
+					book({
+						content: undefined,
+						contentRev: 2,
+						contentHash: hashOf("another importer's revision 2"),
+						rating: 7,
+						wordPosition: 0,
+						updatedAt: later,
+					}),
+				],
+			},
+			REVS,
+		);
+		await expect(res.json()).resolves.toMatchObject({ unplacedAnchorBookIds: [BOOK] });
+		expect((await stamps())[0]).toEqual({
+			updatedAt: before.updatedAt,
+			metadataUpdatedAt: new Date(later),
+			rating: 7,
+		});
+	});
+
 	test("a range over deleted words shrinks onto the words that survive", async () => {
 		// "three four" in revision 1; "four" is gone in revision 2, so the range ends on "three".
 		await push(alice, {
