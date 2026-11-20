@@ -7,6 +7,7 @@ import { saveOriginalFile } from "../book-import/commit";
 import { openWebFilePicker, pickOrCancel } from "../book-import/sources/pick-dialog";
 import { queries } from "../db/queries";
 import type { Book } from "../db/schema";
+import { canKeepOriginals } from "../originals";
 import { applySnapshot, invalidateMergedData, type SnapshotCounts } from "../sync/apply-snapshot";
 import {
 	type AccountTombstones,
@@ -186,7 +187,6 @@ async function addImages(
 	tally.imagesFailed += images.length - written;
 }
 
-/** Native only: the web app keeps no original files. */
 async function restoreOriginal(backup: OpenedBackup, bookId: string, tally: FileTally) {
 	const fileFormat = backup.extras.get(bookId)?.fileFormat;
 	if (!fileFormat || !backup.hasOriginal(bookId)) return;
@@ -218,7 +218,7 @@ async function addBookFrom(
 		imageAnchors: record.imageAnchors,
 	});
 	await addImages(backup, row.id, record, tally);
-	if (Capacitor.isNativePlatform()) await restoreOriginal(backup, row.id, tally);
+	if (canKeepOriginals()) await restoreOriginal(backup, row.id, tally);
 	else if (backup.hasOriginal(row.id)) tally.originalsNotKept++;
 	return book;
 }
@@ -236,7 +236,7 @@ async function completeBook(backup: OpenedBackup, local: Book, tally: FileTally)
 			await addImages(backup, local.id, record, tally, have);
 		}
 	}
-	if (Capacitor.isNativePlatform() && !local.filePath) {
+	if (canKeepOriginals() && !local.filePath) {
 		await restoreOriginal(backup, local.id, tally);
 	}
 }

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import type { BookPayload } from "@lesefluss/book-import";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../../db/__tests__/test-db";
@@ -18,6 +19,10 @@ const fs = vi.hoisted(() => ({
 	writeFile: vi.fn(async () => {}),
 	appendFile: vi.fn(async () => {}),
 	deleteFile: vi.fn(async () => {}),
+	rename: vi.fn(async () => {}),
+	stat: vi.fn(async () => {
+		throw new Error("absent");
+	}),
 }));
 vi.mock("@capacitor/filesystem", () => ({ Directory: { Data: "DATA" }, Filesystem: fs }));
 vi.mock("../store-images", () => ({
@@ -37,6 +42,9 @@ const { addBookWithContent, deleteBook, getBook, getBookContent } = await import
 );
 const { patchCachedAnchors, storeBookImages } = await import("../store-images");
 const { reportEvent } = await import("../../telemetry");
+
+/** Where `payload()`'s three zero bytes land: their SHA-256, the store's name. */
+const STORED_PATH = `originals/${createHash("sha256").update(Buffer.alloc(3)).digest("hex")}.epub`;
 
 const CONTENT = "# One\n\nFirst paragraph here.\n\nSecond paragraph there.";
 const IMAGE = {
@@ -127,6 +135,7 @@ describe("findAttachCandidate", () => {
 		fs.writeFile.mockImplementationOnce(() => new Promise<void>((r) => (finishWrite = r)));
 		const saving = saveOriginalFile("s8", { bytes: new ArrayBuffer(3), extension: "epub" });
 		expect(await findAttachCandidate(payload())).toBeNull();
+		await vi.waitFor(() => expect(fs.writeFile).toHaveBeenCalled());
 		finishWrite();
 		await saving;
 	});
@@ -136,7 +145,7 @@ describe("findAttachCandidate", () => {
 		expect(await findAttachCandidate(payload({ fileFormat: "txt" }))).toBeNull();
 	});
 
-	it("on the web build does not offer a book that already has images", async () => {
+	it("on a web build without OPFS does not offer a book that already has images", async () => {
 		isNative = false;
 		await seed("s10");
 		raw.exec(`UPDATE book_content SET image_anchors = '${ANCHORS_JSON}' WHERE book_id = 's10'`);
@@ -162,7 +171,9 @@ describe("attachOriginalToBook", () => {
 		expect(patchCachedAnchors).toHaveBeenCalledWith("a1", ANCHORS_JSON);
 		expect(storeBookImages).toHaveBeenCalledWith("a1", [IMAGE], "book_images_attach_error");
 		const book = await getBook("a1");
-		expect(book?.filePath).toBe("books/a1.epub");
+		expect(book?.filePath).toBe(STORED_PATH);
+		expect(book?.originalSha256).toBe(STORED_PATH.slice("originals/".length, -".epub".length));
+		expect(book?.originalFormat).toBe("epub");
 		expect(book?.fileFormat).toBe("epub");
 		expect(book?.wordPosition).toBe(3);
 		expect(book?.updatedAt).toBe(500);
@@ -181,7 +192,7 @@ describe("attachOriginalToBook", () => {
 		expect(book?.fileFormat).toBe("txt");
 	});
 
-	it("skips the file copy on the web build and still writes anchors", async () => {
+	it("skips the file copy on a web build without OPFS and still writes anchors", async () => {
 		isNative = false;
 		await seed("a3");
 		await attachOriginalToBook({ id: "a3" }, payload(), { awaitBackgroundWork: true });

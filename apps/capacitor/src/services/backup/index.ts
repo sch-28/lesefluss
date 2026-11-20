@@ -31,7 +31,7 @@ const defaultDeps = (): BackupDeps => ({
 		App.getInfo()
 			.then((info) => info.version)
 			.catch(() => "web"),
-	readOriginal: IS_WEB ? undefined : readOriginalFile,
+	readOriginal: readOriginalFile,
 	now: () => new Date(),
 });
 

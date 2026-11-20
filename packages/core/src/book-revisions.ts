@@ -23,7 +23,7 @@ export const EqualRunSchema = z.object({
 });
 export type EqualRun = z.infer<typeof EqualRunSchema>;
 
-const MAX_EQUAL_RUNS = 100_000;
+export const MAX_EQUAL_RUNS = 100_000;
 
 function isMonotone(runs: readonly EqualRun[]): boolean {
 	for (let i = 1; i < runs.length; i++) {

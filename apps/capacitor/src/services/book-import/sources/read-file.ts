@@ -1,5 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
+import { nameOfPath } from "../../originals/paths";
+import { webBackend } from "../../originals/web";
 
 /**
  * Upper bound on importable file size. `readData`-style whole-file base64
@@ -47,11 +49,16 @@ export function readWebFile(file: File): Promise<ArrayBuffer> {
 }
 
 /**
- * Read a book's original file (`books.filePath`, under `Directory.Data`).
- * Not `Filesystem.readFile`: base64-marshalling a whole EPUB over the bridge
- * allocates hundreds of MB natively and OOMs on a 5 MB file.
+ * Read a book's original file (`books.filePath`): under `Directory.Data` on
+ * native, in OPFS on web. Not `Filesystem.readFile`: base64-marshalling a whole
+ * EPUB over the bridge allocates hundreds of MB natively and OOMs on a 5 MB file.
  */
 export async function readOriginalFile(filePath: string): Promise<ArrayBuffer> {
+	if (!Capacitor.isNativePlatform()) {
+		const name = nameOfPath(filePath);
+		if (!name) throw new Error("FILE_READ_FAILED");
+		return webBackend.read(name);
+	}
 	const { uri } = await Filesystem.getUri({ path: filePath, directory: Directory.Data });
 	return readNativeFile(uri);
 }

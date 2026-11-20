@@ -16,6 +16,7 @@ export const OPFS_DB_FILE = "/leseflussSQLite.db";
  */
 const ACTIVE_MARKER = "opfs-active";
 const BACKUP_DIR = "backups";
+const ORIGINALS_DIR = "originals";
 
 export function hasOpfsApi(): boolean {
 	return typeof navigator !== "undefined" && typeof navigator.storage?.getDirectory === "function";
@@ -31,16 +32,28 @@ async function rootDir(create: boolean): Promise<FileSystemDirectoryHandle | nul
 	}
 }
 
-/** `/lesefluss/backups`; null when it does not exist and `create` is false. */
-export async function backupDirectory(create: boolean): Promise<FileSystemDirectoryHandle | null> {
+async function childDirectory(
+	name: string,
+	create: boolean,
+): Promise<FileSystemDirectoryHandle | null> {
 	const dir = await rootDir(create);
 	if (!dir) return null;
 	try {
-		return await dir.getDirectoryHandle(BACKUP_DIR, { create });
+		return await dir.getDirectoryHandle(name, { create });
 	} catch (err) {
 		if ((err as DOMException).name === "NotFoundError") return null;
 		throw err;
 	}
+}
+
+/** `/lesefluss/backups`; null when it does not exist and `create` is false. */
+export function backupDirectory(create: boolean): Promise<FileSystemDirectoryHandle | null> {
+	return childDirectory(BACKUP_DIR, create);
+}
+
+/** `/lesefluss/originals`; null when it does not exist and `create` is false. */
+export function originalsDirectory(create: boolean): Promise<FileSystemDirectoryHandle | null> {
+	return childDirectory(ORIGINALS_DIR, create);
 }
 
 export async function hasActiveMarker(): Promise<boolean> {

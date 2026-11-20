@@ -158,14 +158,12 @@ export async function resetAppData(): Promise<void> {
 	}
 
 	if (Capacitor.isNativePlatform()) {
-		try {
-			await Filesystem.rmdir({
-				path: "books",
-				directory: Directory.Data,
-				recursive: true,
-			});
-		} catch (err) {
-			log.warn("db", "remove books dir failed:", err);
+		for (const path of ["books", "originals"]) {
+			try {
+				await Filesystem.rmdir({ path, directory: Directory.Data, recursive: true });
+			} catch (err) {
+				log.warn("db", `remove ${path} dir failed:`, err);
+			}
 		}
 	}
 }

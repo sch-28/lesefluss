@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { extractParagraphs } from "@lesefluss/book-import/utils/dom-paragraphs";
 import {
+	alignTexts,
 	type EqualRun,
 	type SyncBook,
 	type SyncHighlight,
@@ -129,41 +130,10 @@ const importWithChangedImporter = (html: string) => importChanged(html, { keepAs
 /** Revision 3: changed again, asides dropped once more. */
 const importWithThirdImporter = (html: string) => importChanged(html, { keepAsides: false });
 
-/**
- * Equal runs of a longest common subsequence of the two word lists. A
- * stand-in: the production aligner that will make these maps is still to come
- * (LESE-109), so this one stays test-local until then.
- */
-function alignWords(oldWords: readonly string[], newWords: readonly string[]): EqualRun[] {
-	const n = oldWords.length;
-	const m = newWords.length;
-	const lcs = new Int32Array((n + 1) * (m + 1));
-	const at = (i: number, j: number) => i * (m + 1) + j;
-	for (let i = n - 1; i >= 0; i--) {
-		for (let j = m - 1; j >= 0; j--) {
-			lcs[at(i, j)] =
-				oldWords[i] === newWords[j]
-					? (lcs[at(i + 1, j + 1)] as number) + 1
-					: Math.max(lcs[at(i + 1, j)] as number, lcs[at(i, j + 1)] as number);
-		}
-	}
-	const runs: EqualRun[] = [];
-	let i = 0;
-	let j = 0;
-	while (i < n && j < m) {
-		if (oldWords[i] === newWords[j]) {
-			const last = runs[runs.length - 1];
-			if (last && last.from + last.length === i && last.to + last.length === j) last.length++;
-			else runs.push({ from: i, to: j, length: 1 });
-			i++;
-			j++;
-		} else if ((lcs[at(i + 1, j)] as number) >= (lcs[at(i, j + 1)] as number)) {
-			i++;
-		} else {
-			j++;
-		}
-	}
-	return runs;
+function alignRevisions(from: Revision, to: Revision): EqualRun[] {
+	const result = alignTexts({ text: from.content }, { text: to.content });
+	if (!result.ok) throw new Error(result.message);
+	return result.runs;
 }
 
 type Revision = { content: string; index: WordIndex; words: string[] };
@@ -209,8 +179,8 @@ describe.skipIf(!hasDb).sequential("revision drill: re-imports with a changed im
 	const rev1 = revisionOf(importWithCurrentImporter(SOURCE_HTML));
 	const rev2 = revisionOf(importWithChangedImporter(SOURCE_HTML));
 	const rev3 = revisionOf(importWithThirdImporter(SOURCE_HTML));
-	const map2 = { fromRev: 1, runs: alignWords(rev1.words, rev2.words) };
-	const map3 = { fromRev: 2, runs: alignWords(rev2.words, rev3.words) };
+	const map2 = { fromRev: 1, runs: alignRevisions(rev1, rev2) };
+	const map3 = { fromRev: 2, runs: alignRevisions(rev2, rev3) };
 
 	const READING_AT = "drifted out into the fog";
 	const SPAN = { from: "lantern post leaned", to: "toward the water." };
@@ -533,10 +503,10 @@ describe.skipIf(!hasDb).sequential("revision drill: re-imports with a changed im
 		});
 	});
 
-	test("a bookmark on a word the changed importer split snaps forward and is flagged", async () => {
+	test("a bookmark on a word the changed importer split lands on its first half", async () => {
 		const b = await storedBookmark();
-		expect(b?.anchorSnapped).toBe(true);
-		expect(b?.word).toBe(wordIn(rev2, "the letter was not"));
+		expect(b?.anchorSnapped).toBe(false);
+		expect(b?.word).toBe(wordIn(rev2, "right, and"));
 	});
 
 	test("a buddy comment made on revision 1 sits on the same words for the host on revision 2", async () => {

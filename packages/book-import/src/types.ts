@@ -112,7 +112,7 @@ export type BookPayload = {
 	imageAnchors?: ImportImageAnchor[] | null;
 	fileFormat: "txt" | "epub" | "html" | "pdf";
 	/**
-	 * Original file bytes to persist to disk (native only). Parsers set this
+	 * Original file bytes for the app to keep. Parsers set this
 	 * when the format is worth preserving for future re-parse (EPUB, PDF);
 	 * TXT leaves it null since `content` is already the source of truth.
 	 */

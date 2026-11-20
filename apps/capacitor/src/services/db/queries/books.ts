@@ -24,6 +24,7 @@ import {
 	gt,
 	isNotNull,
 	isNull,
+	like,
 	lt,
 	lte,
 	ne,
@@ -935,6 +936,44 @@ export async function backfillWordCounts(): Promise<number> {
 		}
 	}
 	return healed;
+}
+
+/** Live books other than `exceptId` whose original is the stored file at `filePath`. */
+export async function countLiveBooksUsingFile(
+	filePath: string,
+	exceptId: string | null,
+): Promise<number> {
+	const rows = await db
+		.select({ id: books.id })
+		.from(books)
+		.where(
+			and(
+				eq(books.filePath, filePath),
+				eq(books.deleted, false),
+				exceptId === null ? undefined : ne(books.id, exceptId),
+			),
+		);
+	return rows.length;
+}
+
+export async function getLiveOriginalPaths(): Promise<string[]> {
+	const rows = await db
+		.selectDistinct({ filePath: books.filePath })
+		.from(books)
+		.where(and(isNotNull(books.filePath), eq(books.deleted, false)));
+	return rows.flatMap((r) => (r.filePath ? [r.filePath] : []));
+}
+
+/** Rows still pointing at a pre-3.0 `books/<id>.<ext>` original, tombstones included. */
+export async function getLegacyOriginalRows(): Promise<
+	{ id: string; filePath: string; deleted: boolean }[]
+> {
+	const rows = await db
+		.select({ id: books.id, filePath: books.filePath, deleted: books.deleted })
+		.from(books)
+		.where(like(books.filePath, "books/%"))
+		.orderBy(asc(books.id));
+	return rows.flatMap((r) => (r.filePath ? [{ ...r, filePath: r.filePath }] : []));
 }
 
 /** Stored EPUB originals whose series was never set or cleared, in id order after `afterId`. */

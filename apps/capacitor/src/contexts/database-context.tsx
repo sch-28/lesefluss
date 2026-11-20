@@ -11,6 +11,7 @@ import {
 } from "../services/db/driver";
 import { bookKeys, statsKeys } from "../services/db/hooks/query-keys";
 import { queries } from "../services/db/queries";
+import { startOriginalsMaintenance } from "../services/originals";
 import { queryClient } from "../services/query-client";
 import { log } from "../utils/log";
 
@@ -129,6 +130,7 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 					setPhase("ready");
 					void healWordCounts();
 					startCoverShrink();
+					startOriginalsMaintenance();
 				})
 				.catch((err) => {
 					if (current !== attempt.current) return;

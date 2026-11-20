@@ -1,9 +1,7 @@
-import { Capacitor } from "@capacitor/core";
-import { Directory, Filesystem } from "@capacitor/filesystem";
 import {
-	arrayBufferToBase64,
 	type BookPayload,
 	generateBookId,
+	IMPORTER_VERSION,
 	normalizeCoverDataUrl,
 	utf8ByteLength,
 } from "@lesefluss/book-import";
@@ -11,21 +9,11 @@ import { FIELD_LIMITS } from "../../pages/library/book-fields";
 import { log } from "../../utils/log";
 import { queries } from "../db/queries";
 import type { Book, NewBook } from "../db/schema";
+import { keepOriginal, platformBackend, releaseOriginal } from "../originals";
 import { applyImportSeriesChoice, scheduleSeriesReconcile } from "../series-collections";
 import { errorMessage, reportEvent } from "../telemetry";
 import { storeBookImages } from "./store-images";
 import type { ImportExtras, ImportOverrides, ImportSeriesChoice } from "./types";
-
-/** Directory within app data where original book files (EPUB, …) are stored. */
-const BOOKS_DIR = "books";
-
-/**
- * Chunk size for writing the original file. A multiple of 3 so each slice
- * base64-encodes to a self-contained block with no interior `=` padding, which
- * keeps the on-disk concatenation valid. Bounds peak base64 string size (~4MB)
- * instead of encoding the whole file into one ~67MB string.
- */
-const CHUNK_BYTES = 3 * 1024 * 1024;
 
 const savingOriginal = new Set<string>();
 
@@ -71,6 +59,7 @@ export function buildImportedBookRow(
 		tags: overrides?.tags ?? null,
 		fileFormat: payload.fileFormat,
 		filePath: null,
+		importerVersion: IMPORTER_VERSION,
 		size,
 		isActive: false,
 		addedAt,
@@ -89,8 +78,8 @@ export function buildImportedBookRow(
 }
 
 /**
- * Persist a parsed `BookPayload` to the database and (on native) save the
- * original file bytes to disk. Single writer for all import paths.
+ * Persist a parsed `BookPayload` to the database and keep the original file
+ * bytes. Single writer for all import paths.
  */
 export async function commitBook(
 	payload: BookPayload,
@@ -148,9 +137,7 @@ export async function commitBook(
 }
 
 async function finishImportInBackground(id: string, payload: BookPayload): Promise<void> {
-	if (payload.original && Capacitor.isNativePlatform()) {
-		await saveOriginalFile(id, payload.original);
-	}
+	if (payload.original) await saveOriginalFile(id, payload.original);
 	const images = payload.images ?? [];
 	if (images.length === 0) return;
 	const startedAt = performance.now();
@@ -164,93 +151,72 @@ async function finishImportInBackground(id: string, payload: BookPayload): Promi
 }
 
 /**
- * Copy the original file into app storage and record it on the row. Returns
- * the stored path, or null when the book is gone or the copy failed.
+ * Keep the original file and record it, with its hash, on the row. Returns
+ * the stored path, or null when the book is gone, this build keeps no
+ * originals (web without OPFS) or the write failed.
  */
 export async function saveOriginalFile(
 	id: string,
 	original: NonNullable<BookPayload["original"]>,
 	fileFormat?: NewBook["fileFormat"],
 ): Promise<string | null> {
-	const filePath = `${BOOKS_DIR}/${id}.${original.extension}`;
+	const backend = platformBackend();
+	if (!backend) return null;
 	savingOriginal.add(id);
 	try {
-		await ensureBooksDir();
-		await writeFileInChunks(filePath, original.bytes);
-		// The copy runs after the commit returned, so the reader may have deleted
-		// the book meanwhile; a file recorded on a tombstone would never be unlinked.
-		const book = await queries.getBook(id);
-		if (!book || book.deleted) {
-			await Filesystem.deleteFile({ path: filePath, directory: Directory.Data }).catch(() => {});
-			return null;
+		const kept = await keepOriginal(original.bytes, original.extension, backend);
+		try {
+			// The copy runs after the commit returned, so the reader may have deleted
+			// the book meanwhile; a file recorded on a tombstone would never be unlinked.
+			const book = await queries.getBook(id);
+			if (!book || book.deleted) {
+				kept.done();
+				await releaseOriginal(kept.filePath, id, backend).catch(() => {});
+				return null;
+			}
+			// The original lives on this device only, so recording it must not
+			// make the row look freshly edited to sync.
+			await queries.updateBook(
+				id,
+				{
+					fileFormat,
+					filePath: kept.filePath,
+					originalSha256: kept.sha256,
+					originalFormat: original.extension,
+				},
+				Date.now(),
+				{ isDeviceLocal: true },
+			);
+			return kept.filePath;
+		} finally {
+			kept.done();
 		}
-		// The original file lives on this device only, so recording it must not
-		// make the row look freshly edited to sync.
-		await queries.updateBook(id, { fileFormat, filePath }, Date.now(), { isDeviceLocal: true });
-		return filePath;
 	} catch (err) {
-		// The book row + content are already committed and fully readable; the
-		// original file is only kept for re-parse. A partial chunked write would
-		// leave a corrupt file, so drop it and keep the book without a filePath
-		// (same state as txt imports, which never store an original).
+		// The book row and content are committed and readable; the original is
+		// only kept for re-parse, so the book stays without one, like a txt import.
 		log.warn("book-import", "Failed to save original file; keeping book without it:", err);
-		await Filesystem.deleteFile({ path: filePath, directory: Directory.Data }).catch(() => {});
 		return null;
 	} finally {
 		savingOriginal.delete(id);
 	}
 }
 
-/**
- * Remove a book: delete the file from disk (if it exists) then delete DB rows.
- */
+/** Remove a book, and its stored original once no other book uses it. */
 export async function removeBook(book: Pick<Book, "id" | "filePath">): Promise<void> {
 	// The caller's row may predate a file that landed later (deferred copy,
 	// attach), and a file recorded on a tombstone would never be unlinked.
 	const filePath = (await queries.getBook(book.id))?.filePath ?? book.filePath;
 	// Rows first. `deleteBook` can throw, and unlinking ahead of it would leave a
 	// book that still exists with its only local copy gone, so it could neither
-	// be opened nor re-parsed. A file left behind by a failed delete is just
-	// wasted space, and the retry removes it.
+	// be opened nor re-parsed. A file left behind by a failed delete is wasted
+	// space until the start-up sweep takes it.
 	await queries.deleteBook(book.id);
 
 	if (filePath) {
 		try {
-			await Filesystem.deleteFile({
-				path: filePath,
-				directory: Directory.Data,
-			});
+			await releaseOriginal(filePath, book.id);
 		} catch (err) {
 			log.warn("book-import", "Failed to delete book file:", err);
 		}
-	}
-}
-
-/**
- * Write `bytes` to `path` under `Directory.Data` in base64 chunks. The first
- * chunk creates/replaces the file, the rest append, so peak memory stays bounded
- * by `CHUNK_BYTES` rather than the whole file.
- */
-async function writeFileInChunks(path: string, bytes: ArrayBuffer): Promise<void> {
-	for (let offset = 0; offset < bytes.byteLength; offset += CHUNK_BYTES) {
-		const slice = bytes.slice(offset, offset + CHUNK_BYTES);
-		const data = arrayBufferToBase64(slice);
-		if (offset === 0) {
-			await Filesystem.writeFile({ path, data, directory: Directory.Data });
-		} else {
-			await Filesystem.appendFile({ path, data, directory: Directory.Data });
-		}
-	}
-}
-
-async function ensureBooksDir(): Promise<void> {
-	try {
-		await Filesystem.mkdir({
-			path: BOOKS_DIR,
-			directory: Directory.Data,
-			recursive: true,
-		});
-	} catch {
-		// Directory may already exist - that's fine
 	}
 }

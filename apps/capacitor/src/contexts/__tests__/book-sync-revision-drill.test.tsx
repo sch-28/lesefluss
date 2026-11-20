@@ -1,4 +1,4 @@
-import { type EqualRun, utf8ByteLength, WordIndex, wordPos } from "@lesefluss/core";
+import { alignTexts, type EqualRun, utf8ByteLength, WordIndex, wordPos } from "@lesefluss/core";
 import { act } from "react";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../../services/db/__tests__/test-db";
@@ -66,17 +66,19 @@ const { addServerBookWithContent, getBook, takeInBookRevision, getDeviceBookRevi
 	await import("../../services/db/queries").then((m) => m.queries);
 const { BookSyncProvider, useBookSync } = await import("../book-sync-context");
 
+function align(from: string, to: string): EqualRun[] {
+	const result = alignTexts({ text: from }, { text: to });
+	if (!result.ok) throw new Error(result.message);
+	return result.runs;
+}
+
 const REV1 = "One two three four five six seven eight nine ten.";
 // "four" is gone, "new words" came in before "eight".
 const REV2 = "One two three five six seven new words eight nine ten.";
-const REV1_TO_2: EqualRun[] = [
-	{ from: 0, to: 0, length: 3 },
-	{ from: 4, to: 3, length: 3 },
-	{ from: 7, to: 8, length: 3 },
-];
+const REV1_TO_2 = align(REV1, REV2);
 // A prologue in front: every word moves on by two.
 const REV3 = `Prologue here. ${REV2}`;
-const REV2_TO_3: EqualRun[] = [{ from: 0, to: 2, length: 11 }];
+const REV2_TO_3 = align(REV2, REV3);
 
 const index = (text: string) => WordIndex.build(text);
 const wordOf = (text: string, word: string) =>
@@ -175,6 +177,15 @@ afterEach(() => {
 });
 
 describe("single-book device after a revision bump (LESE-72.8)", () => {
+	it("works from the aligner's maps for the deleted, inserted and prepended words", () => {
+		expect(REV1_TO_2).toEqual([
+			{ from: 0, to: 0, length: 3 },
+			{ from: 4, to: 3, length: 3 },
+			{ from: 7, to: 8, length: 3 },
+		]);
+		expect(REV2_TO_3).toEqual([{ from: 0, to: 2, length: 11 }]);
+	});
+
 	it("stores the device's rev-1 word on the same word of rev 3, then sends rev 3", async () => {
 		await seed(2);
 		await sendBook();

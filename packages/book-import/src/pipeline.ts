@@ -2,6 +2,13 @@ import { pickParser } from "./parsers/registry";
 import type { BookPayload, ImportPipelineOptions, ProgressCallback, RawInput } from "./types";
 
 /**
+ * Bump when a parser change alters the text or markup an import produces.
+ * Each book records the version it was imported with, so the upgrade pipeline
+ * can tell which books an older importer made.
+ */
+export const IMPORTER_VERSION = 1;
+
+/**
  * The one and only path from a `RawInput` to a parsed `BookPayload`.
  *
  * Every public entry point in `index.ts` is a thin wrapper: acquire a

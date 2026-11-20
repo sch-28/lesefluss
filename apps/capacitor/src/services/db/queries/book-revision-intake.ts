@@ -105,6 +105,8 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 				tokenizerVersion,
 				contentRev: intake.toRev,
 				contentHash,
+				// Another device's importer made this text; the local original no longer produced it.
+				importerVersion: null,
 			})
 			.where(eq(books.id, intake.bookId));
 		await writeContent(tx, intake, shiftedImageAnchors(shift, content.imageAnchors), wordIndexJson);

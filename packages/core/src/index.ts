@@ -1,3 +1,4 @@
+export * from "./aligner";
 export * from "./auth-handoff";
 export * from "./book-revisions";
 export * from "./books";

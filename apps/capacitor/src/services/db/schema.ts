@@ -120,7 +120,17 @@ export const books = sqliteTable("books", {
 	title: text("title").notNull(),
 	author: text("author"),
 	fileFormat: text("file_format").notNull().default("txt"), // 'txt' | 'epub' | 'html' | 'pdf'
-	filePath: text("file_path"), // path to original file in app data dir, null for legacy/txt
+	/**
+	 * The kept original (see services/originals): `originals/<sha256>.<ext>`
+	 * under Directory.Data on native and under `/lesefluss` in OPFS on web, or a
+	 * pre-3.0 `books/<id>.<ext>` until the start-up move. Null for txt and books
+	 * that came through sync. Device-local, like the two columns below.
+	 */
+	filePath: text("file_path"),
+	originalSha256: text("original_sha256"),
+	originalFormat: text("original_format"),
+	/** `IMPORTER_VERSION` of the import that produced this row's text and markup; null when unknown. */
+	importerVersion: integer("importer_version"),
 	size: integer("size").notNull().default(0), // byte length of plain text content
 	/** Canonical reading position in word units. See ADR-0002. */
 	wordPosition: integer("word_position").$type<WordPosition>().notNull().default(wordPos(0)),
