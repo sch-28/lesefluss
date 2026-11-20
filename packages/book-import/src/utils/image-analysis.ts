@@ -1,5 +1,17 @@
 export type ImageDimensions = { width: number; height: number };
 
+/** Images larger than this are left out: one such row would dominate the
+ *  book's storage and the SQLite bridge round-trip. */
+export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+/**
+ * Per-book ceilings. Every loaded image is held as a data URL until commit and
+ * then becomes a SQLite row, so a zip full of highly compressible 4 MB images
+ * must stop somewhere short of the WebView's heap. An illustrated novel has
+ * tens of images; a comic or art book hits these limits and keeps its first N.
+ */
+export const MAX_IMAGES_PER_BOOK = 500;
+export const MAX_IMAGE_BYTES_PER_BOOK = 64 * 1024 * 1024;
+
 /**
  * Read intrinsic pixel size from the file header without decoding the image.
  * Covers PNG, JPEG, GIF, WebP and SVG (width/height or viewBox). Null when the

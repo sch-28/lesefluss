@@ -1,7 +1,5 @@
 import { Preferences } from "@capacitor/preferences";
 import {
-	BOOK_REVISIONS_CAPABILITY,
-	CLIENT_SYNC_CAPABILITIES,
 	type ContentQuotaExceeded,
 	DELETE_ACCOUNT_REFUSAL_MESSAGES,
 	DELETE_SESSIONS_BATCH_MAX,
@@ -747,36 +745,45 @@ export type AccountTombstones = {
 	bookIds: Set<string>;
 	seriesIds: Set<string>;
 	sessionIds: Set<string>;
+	highlightIds: Set<string>;
+	glossaryIds: Set<string>;
+	/** Books the account holds, live: their text revision is the account's to keep. */
+	liveBookIds: Set<string>;
 };
 
 /**
- * What the signed-in account has deleted, so a restore does not bring it back.
- * `haveBookIds` keeps the server from sending content. Null when sync is off or
- * the server cannot be reached.
+ * What the signed-in account has deleted, so a restore does not bring it back,
+ * and the books it holds. Null when sync is off or the server cannot be reached.
  */
 export async function fetchAccountTombstones(
-	haveBookIds: string[],
+	have: readonly { id: string; contentRev: number }[],
 ): Promise<AccountTombstones | null> {
 	if (!(await isSyncReady())) return null;
 	try {
 		const res = await syncFetch("/api/sync?sessionTombstonesSince=0", {
 			headers: {
-				"X-Sync-Have": haveBookIds.join(","),
-				// Without revisions the server sends no texts and raises no copies for a
-				// probe that reads tombstones only; a withheld book's tombstone still comes.
-				[SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities(
-					CLIENT_SYNC_CAPABILITIES.filter((c) => c !== BOOK_REVISIONS_CAPABILITY),
-				),
+				"X-Sync-Have": have.map((b) => b.id).join(","),
+				// Every capability, so no book and none of its highlights are withheld;
+				// the revisions held keep the texts out unless the account is ahead.
+				[SYNC_HAVE_REVS_HEADER]: formatHaveRevs(have),
+				[SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities(),
 			},
 			// Runs inside the sync lock: a hanging request must not stall sync and the restore.
 			signal: AbortSignal.timeout(15_000),
 		});
 		const data: SyncResponse = await res.json();
 		const sessions = DeletedSessionIdsSchema.safeParse(data.deletedSessionIds ?? []);
+		const deletedIds = <R extends { deleted?: boolean }>(
+			rows: R[] | undefined,
+			id: (r: R) => string,
+		) => new Set((rows ?? []).filter((r) => r.deleted).map(id));
 		return {
-			bookIds: new Set(data.books.filter((b) => b.deleted).map((b) => b.bookId)),
-			seriesIds: new Set((data.series ?? []).filter((s) => s.deleted).map((s) => s.seriesId)),
+			bookIds: deletedIds(data.books, (b) => b.bookId),
+			seriesIds: deletedIds(data.series, (s) => s.seriesId),
 			sessionIds: new Set(sessions.success ? sessions.data : []),
+			highlightIds: deletedIds(data.highlights, (h) => h.highlightId),
+			glossaryIds: deletedIds(data.glossaryEntries, (g) => g.entryId),
+			liveBookIds: new Set(data.books.filter((b) => !b.deleted).map((b) => b.bookId)),
 		};
 	} catch (err) {
 		log.warn("sync", "account tombstones unavailable:", err);

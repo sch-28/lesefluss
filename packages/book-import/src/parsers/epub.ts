@@ -18,7 +18,14 @@ import {
 } from "../utils/dom-paragraphs";
 import { utf8ByteLength } from "../utils/encoding";
 import { titleFromFileName } from "../utils/file-format";
-import { MAX_DECODE_PIXELS, prepareImage, sniffImageDimensions } from "../utils/image-analysis";
+import {
+	MAX_DECODE_PIXELS,
+	MAX_IMAGE_BYTES,
+	MAX_IMAGE_BYTES_PER_BOOK,
+	MAX_IMAGES_PER_BOOK,
+	prepareImage,
+	sniffImageDimensions,
+} from "../utils/image-analysis";
 import { assertBytes } from "../utils/raw-input";
 import { canParseEpub } from "./matchers";
 import { type OpfSeries, readOpfSeries } from "./opf-series";
@@ -93,17 +100,6 @@ function assertLooksLikeZip(buffer: ArrayBuffer): void {
 /** A body image whose bytes were loaded, positioned within its section's text. */
 type SectionImage = { key: string; alt: string; charOffset: number };
 
-/** Images larger than this are left out: one such row would dominate the
- *  book's storage and the SQLite bridge round-trip. */
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-/**
- * Per-book ceilings. Every loaded image is held as a data URL until commit and
- * then becomes a SQLite row, so a zip full of highly compressible 4 MB images
- * must stop somewhere short of the WebView's heap. An illustrated novel has
- * tens of images; a comic or art book hits these limits and keeps its first N.
- */
-const MAX_IMAGES_PER_BOOK = 500;
-const MAX_IMAGE_BYTES_PER_BOOK = 64 * 1024 * 1024;
 /** Anchor rows become one JSON column and one `<figure>` each. */
 const MAX_IMAGE_ANCHORS_PER_BOOK = 2000;
 /** Sources the archive cannot serve: remote URLs and inline data. */

@@ -69,9 +69,14 @@ function summaryRows(summary: RestoreSummary): [string, number][] {
 		["Reading sessions added", summary.sessionsAdded],
 		["Reading sessions updated", summary.sessionsUpdated],
 		["Other items restored", summary.otherRestored],
+		["Original files restored", summary.originalsRestored],
 		["Kept because newer here", summary.keptNewer],
+		["Books at another version here, not restored", summary.heldBack],
 		["Deleted here, not restored", summary.deletedHere],
 		["Damaged in the backup, skipped", summary.booksSkipped],
+		["Invalid items in the backup, skipped", summary.rejected],
+		["Pictures not restored", summary.imagesFailed],
+		["Original files not restored", summary.originalsFailed],
 	];
 	return rows.filter(([, value]) => value > 0);
 }
@@ -132,7 +137,7 @@ export function RestoreBackup() {
 		);
 	} else if (job.status === "done") {
 		const rows = summaryRows(job.summary);
-		const { settingsRestored } = job.summary;
+		const { settingsRestored, originalsNotKept } = job.summary;
 		body = (
 			<>
 				<div className="flex flex-col gap-1">
@@ -141,6 +146,12 @@ export function RestoreBackup() {
 				</div>
 				{rows.length > 0 ? <Counts rows={rows} testId="restore-summary" /> : null}
 				{settingsRestored ? <p className={MUTED}>Settings restored from the backup.</p> : null}
+				{originalsNotKept > 0 ? (
+					<p className={MUTED}>
+						The backup also holds the original book files. The web app reads books without them, so
+						they stay in the backup.
+					</p>
+				) : null}
 				{rows.length === 0 && !settingsRestored ? (
 					<p className={MUTED} data-testid="restore-summary">
 						This library already had everything in the backup.

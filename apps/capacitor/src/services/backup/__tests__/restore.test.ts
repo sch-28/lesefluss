@@ -3,9 +3,10 @@
  * The backup drill: a library exported with `writeBackup` and restored into
  * other real SQLite libraries, fresh and already holding data.
  */
-import type { SyncResponse } from "@lesefluss/core";
+import { Capacitor } from "@capacitor/core";
+import { revisionContentHash, type SyncResponse, WordIndex } from "@lesefluss/core";
 import JSZip from "jszip";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createTestDb } from "../../db/__tests__/test-db";
 
 const source = createTestDb();
@@ -35,15 +36,28 @@ vi.mock("../../sync/index", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	fetchAccountTombstones: accountTombstones,
 }));
+const saveOriginalFile = vi.hoisted(() =>
+	vi.fn(async (id: string, _original: { bytes: ArrayBuffer; extension: string }) => `books/${id}`),
+);
+vi.mock("../../book-import/commit", () => ({ saveOriginalFile }));
+const pickFiles = vi.hoisted(() => vi.fn());
+vi.mock("@capawesome/capacitor-file-picker", () => ({ FilePicker: { pickFiles } }));
 const { Preferences } = await import("@capacitor/preferences");
 
-const { addBookImages, addBookWithContent, getBookContent, getBookImageData } = await import(
-	"../../db/queries/books"
-);
+const {
+	addBookImages,
+	addBookWithContent,
+	getBookContent,
+	getBookImageData,
+	getBookImages,
+	getBookWordIndexJson,
+} = await import("../../db/queries/books");
 const { queries } = await import("../../db/queries");
 const { writeBackup } = await import("../write-backup");
 const { BackupArchive, inThreadChannel } = await import("../archive-client");
-const { openBackupFile, runRestore, getRestoreJob, resetRestore } = await import("../restore");
+const { openBackupFile, pickBackupFile, runRestore, getRestoreJob, resetRestore } = await import(
+	"../restore"
+);
 const { openBackup } = await import("../read-backup");
 const { applySnapshot } = await import("../../sync/apply-snapshot");
 
@@ -145,6 +159,47 @@ async function restore(file: File) {
 	return { picked, summary: done.summary };
 }
 
+function tombstones(over: Record<string, Set<string>> = {}) {
+	return {
+		bookIds: new Set(),
+		seriesIds: new Set(),
+		sessionIds: new Set(),
+		highlightIds: new Set(),
+		glossaryIds: new Set(),
+		liveBookIds: new Set(),
+		...over,
+	};
+}
+
+/** Sets the compressed size the central directory states for `name`. */
+function patchCompressedSize(zip: Uint8Array, name: string, size: number) {
+	const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+	const target = new TextEncoder().encode(name);
+	for (let at = 0; at + 46 <= zip.length; at++) {
+		if (view.getUint32(at, true) !== 0x02014b50) continue;
+		const at46 = at + 46;
+		if (
+			view.getUint16(at + 28, true) === target.length &&
+			target.every((c, i) => zip[at46 + i] === c)
+		) {
+			view.setUint32(at + 20, size, true);
+			return;
+		}
+	}
+	throw new Error(`no entry ${name}`);
+}
+
+/** The backup with some of its files rewritten; `edit` gets and sets parsed JSON. */
+async function tamper(
+	file: File,
+	// biome-ignore lint/suspicious/noExplicitAny: tests rewrite backup JSON of any shape
+	edit: (zip: JSZip, json: (name: string) => Promise<any>) => Promise<void>,
+): Promise<File> {
+	const zip = await JSZip.loadAsync(await file.arrayBuffer());
+	await edit(zip, async (name) => JSON.parse((await zip.file(name)?.async("string")) ?? "null"));
+	return new File([(await zip.generateAsync({ type: "uint8array" })) as BlobPart], "t.zip");
+}
+
 let backup: File;
 beforeAll(async () => {
 	await seedSource();
@@ -231,15 +286,26 @@ describe("restoring a backup", () => {
 
 	it("leaves out what the account deleted since the backup was made", async () => {
 		useLibrary();
-		accountTombstones.mockResolvedValueOnce({
-			bookIds: new Set(["b2b2b2b2"]),
-			seriesIds: new Set(),
-			sessionIds: new Set(["r1"]),
-		});
+		accountTombstones.mockResolvedValueOnce(
+			tombstones({
+				bookIds: new Set(["b2b2b2b2"]),
+				sessionIds: new Set(["r1"]),
+				highlightIds: new Set(["h1"]),
+				glossaryIds: new Set(["g1"]),
+			}),
+		);
 		const { summary } = await restore(backup);
-		expect(summary).toMatchObject({ booksAdded: 1, deletedHere: 1, sessionsAdded: 0 });
+		expect(summary).toMatchObject({
+			booksAdded: 1,
+			deletedHere: 1,
+			sessionsAdded: 0,
+			highlightsAdded: 0,
+			glossaryAdded: 0,
+		});
 		expect((await queries.getBooksForSync()).map((b) => b.id)).toEqual(["b1b1b1b1"]);
 		expect(await queries.getAllReadingSessions()).toEqual([]);
+		expect(await queries.getAllHighlights()).toEqual([]);
+		expect(await queries.getAllEntries()).toEqual([]);
 	});
 
 	it("skips a book whose content is damaged and restores the rest", async () => {
@@ -406,5 +472,273 @@ describe("restoring a backup", () => {
 		const { summary } = await restore(tampered);
 		expect(summary).toMatchObject({ booksAdded: 2, sessionsAdded: 1 });
 		expect(await getBookImageData("b1b1b1b1", "/i/map.png")).toBeNull();
+	});
+
+	it("caps free text at what sync carries instead of leaving the row out", async () => {
+		const long = "x".repeat(2100);
+		const tampered = await tamper(backup, async (zip, json) => {
+			const highlights = await json("data/highlights.json");
+			highlights[0].note = long;
+			zip.file("data/highlights.json", JSON.stringify(highlights));
+			const sessions = await json("data/readingSessions.json");
+			sessions[0].segmentWpm = Array.from({ length: 250 }, () => 300);
+			zip.file("data/readingSessions.json", JSON.stringify(sessions));
+		});
+		useLibrary();
+		const { summary } = await restore(tampered);
+		expect(summary).toMatchObject({ highlightsAdded: 1, sessionsAdded: 1, rejected: 0 });
+		expect((await queries.getAllHighlights())[0]?.note).toBe(long.slice(0, 2000));
+	});
+
+	it("counts the rows it still leaves out in the summary", async () => {
+		const tampered = await tamper(backup, async (zip, json) => {
+			const sessions = await json("data/readingSessions.json");
+			sessions.push({ ...sessions[0], sessionId: "r2", mode: "<script>" });
+			zip.file("data/readingSessions.json", JSON.stringify(sessions));
+		});
+		useLibrary();
+		const { summary } = await restore(tampered);
+		expect(summary.rejected).toBe(1);
+	});
+
+	it("restores a book at a later text revision the account does not hold as its first", async () => {
+		const tampered = await tamper(backup, async (zip, json) => {
+			const books = await json("data/books.json");
+			const b2 = books.find((b: { bookId: string }) => b.bookId === "b2b2b2b2");
+			Object.assign(b2, { contentRev: 3, contentHash: "a".repeat(64), tokenizerVersion: 2 });
+			b2.wordPosition = 5;
+			zip.file("data/books.json", JSON.stringify(books));
+			const record = await json("books/b2b2b2b2/content.json");
+			record.wordIndex = '{"not":"this text"}';
+			zip.file("books/b2b2b2b2/content.json", JSON.stringify(record));
+		});
+		useLibrary();
+		accountTombstones.mockResolvedValueOnce(tombstones());
+		await restore(tampered);
+		expect(await queries.getBook("b2b2b2b2")).toMatchObject({
+			contentRev: 1,
+			contentHash: null,
+			tokenizerVersion: 2,
+			wordPosition: 5,
+		});
+		expect(await getBookWordIndexJson("b2b2b2b2")).toBe(
+			JSON.stringify(WordIndex.build(CONTENT, 2).serialize()),
+		);
+
+		// The account holds it: its revision is the account's, so it stands.
+		useLibrary();
+		accountTombstones.mockResolvedValueOnce(tombstones({ liveBookIds: new Set(["b2b2b2b2"]) }));
+		await restore(tampered);
+		expect(await queries.getBook("b2b2b2b2")).toMatchObject({
+			contentRev: 3,
+			contentHash: "a".repeat(64),
+		});
+
+		// No account answered: a later sign-in may reach the one that holds it, so it stands.
+		useLibrary();
+		await restore(tampered);
+		expect(await queries.getBook("b2b2b2b2")).toMatchObject({
+			contentRev: 3,
+			contentHash: "a".repeat(64),
+		});
+	});
+
+	it("completes a book an interrupted run brought in as a first revision", async () => {
+		const tampered = await tamper(backup, async (zip, json) => {
+			const books = await json("data/books.json");
+			const b1 = books.find((b: { bookId: string }) => b.bookId === "b1b1b1b1");
+			Object.assign(b1, {
+				contentRev: 3,
+				contentHash: revisionContentHash(CONTENT, b1.tokenizerVersion),
+			});
+			zip.file("data/books.json", JSON.stringify(books));
+		});
+		const library = useLibrary();
+		accountTombstones.mockResolvedValueOnce(tombstones());
+		await restore(tampered);
+		library.raw.prepare("DELETE FROM book_images WHERE book_id = 'b1b1b1b1'").run();
+		library.raw.prepare("DELETE FROM highlights").run();
+
+		accountTombstones.mockResolvedValueOnce(tombstones({ liveBookIds: new Set(["b1b1b1b1"]) }));
+		const { summary } = await restore(tampered);
+		expect(summary).toMatchObject({ heldBack: 0, highlightsAdded: 1 });
+		expect(await getBookImages("b1b1b1b1")).toHaveLength(1);
+		expect((await queries.getBook("b1b1b1b1"))?.contentRev).toBe(1);
+	});
+
+	it("holds back a book this library has at another text revision and counts it", async () => {
+		const library = useLibrary();
+		await addBookWithContent(
+			book("b1b1b1b1", { wordPosition: 1 }),
+			CONTENT,
+			null,
+			null,
+			null,
+			null,
+		);
+		library.raw.prepare("UPDATE books SET content_rev = 2 WHERE id = 'b1b1b1b1'").run();
+		const { summary } = await restore(backup);
+		expect(summary).toMatchObject({ heldBack: 1, booksAdded: 1, highlightsAdded: 0 });
+		expect((await queries.getBook("b1b1b1b1"))?.wordPosition).toBe(1);
+	});
+
+	it("adds the pictures a book already here lacks, and counts the ones it cannot", async () => {
+		useLibrary();
+		await addBookWithContent(book("b1b1b1b1"), CONTENT, null, null, null, [
+			{ key: "/i/map.png", alt: "map", startByte: 0 },
+		]);
+		const { summary } = await restore(backup);
+		expect(summary.imagesFailed).toBe(0);
+		expect(await getBookImageData("b1b1b1b1", "/i/map.png")).toBe(
+			`data:image/png;base64,${PNG.toString("base64")}`,
+		);
+
+		const oversized = await tamper(backup, async (zip) => {
+			zip.file("books/b1b1b1b1/images/0.png", new Uint8Array(4 * 1024 * 1024 + 1));
+		});
+		useLibrary();
+		const again = await restore(oversized);
+		expect(again.summary).toMatchObject({ booksAdded: 2, imagesFailed: 1 });
+		expect(await getBookImages("b1b1b1b1")).toEqual([]);
+	});
+
+	it("keeps the import's limits on links, covers and the picture's own size", async () => {
+		const tampered = await tamper(backup, async (zip, json) => {
+			const record = await json("books/b1b1b1b1/content.json");
+			record.linkRanges = JSON.stringify([
+				{ href: "javascript:alert(1)", startWord: 0, endWord: 1 },
+				{ href: "https://example.org", startWord: 1, endWord: 2 },
+				{ href: "https://example.org", startWord: -1, endWord: 2 },
+			]);
+			record.coverImage = "javascript:alert(1)";
+			record.chapters = '[{"title":5}]';
+			Object.assign(record.images[0], { width: 99_999, height: 99_999 });
+			zip.file("books/b1b1b1b1/content.json", JSON.stringify(record));
+		});
+		useLibrary();
+		await restore(tampered);
+		const content = await getBookContent("b1b1b1b1");
+		expect(JSON.parse(content?.linkRanges ?? "null")).toEqual([
+			{ href: "https://example.org", startWord: 1, endWord: 2 },
+		]);
+		expect(content?.coverImage).toBeNull();
+		expect(content?.chapters).toBe("[]");
+		// The PNG's header is too short to read a size from, so the backup's width stands.
+		expect(await getBookImages("b1b1b1b1")).toMatchObject([
+			{ width: 99_999, height: 99_999, isLineArt: false },
+		]);
+	});
+
+	it("refuses a manifest at version 0 and a data file over its size", async () => {
+		useLibrary();
+		resetRestore();
+		await openBackupFile(
+			await exportBackup({ format: "lesefluss-backup", version: 0, exportedAt: 1 }),
+		);
+		expect(getRestoreJob()).toMatchObject({ message: "This file is not a Lesefluss backup." });
+
+		const huge = await tamper(backup, async (zip) => {
+			zip.file("data/wishlist.json", `[${" ".repeat(64 * 1024 * 1024)}]`, {
+				compression: "DEFLATE",
+			});
+		});
+		resetRestore();
+		await openBackupFile(huge);
+		expect(getRestoreJob()).toMatchObject({
+			status: "failed",
+			message: "The backup is damaged (data/wishlist.json).",
+		});
+	});
+
+	it("refuses a backup that would unpack past its budget", async () => {
+		const zip = new Uint8Array(await backup.arrayBuffer());
+		patchCompressedSize(zip, "data/wishlist.json", 0x3000_0000);
+		useLibrary();
+		resetRestore();
+		await openBackupFile(new File([zip], "b.zip"));
+		expect(getRestoreJob()).toMatchObject({
+			status: "failed",
+			message: "This backup unpacks to more than it could hold.",
+		});
+	});
+
+	describe("picking on a device", () => {
+		const pickOne = (size: number) =>
+			pickFiles.mockResolvedValueOnce({ files: [{ path: "/p/b.zip", name: "b.zip", size }] });
+
+		it("reads the picked zip, and refuses one too large or unreadable with a message", async () => {
+			const native = vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+			const fetch = vi.spyOn(globalThis, "fetch");
+			onTestFinished(() => {
+				native.mockRestore();
+				fetch.mockRestore();
+			});
+
+			pickOne(4);
+			fetch.mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3, 4])));
+			const file = await pickBackupFile();
+			expect(file?.name).toBe("b.zip");
+			expect(file?.size).toBe(4);
+			expect(pickFiles).toHaveBeenLastCalledWith(
+				expect.objectContaining({ types: expect.arrayContaining(["application/octet-stream"]) }),
+			);
+
+			resetRestore();
+			pickOne(1024 * 1024 * 1024 + 1);
+			expect(await pickBackupFile()).toBeNull();
+			expect(getRestoreJob()).toMatchObject({
+				status: "failed",
+				message: "This backup is larger than 1 GB, too large to restore on this device.",
+			});
+
+			resetRestore();
+			pickOne(4);
+			fetch.mockResolvedValueOnce(new Response("gone", { status: 404 }));
+			expect(await pickBackupFile()).toBeNull();
+			expect(getRestoreJob()).toMatchObject({
+				status: "failed",
+				message: "The file could not be read.",
+			});
+		});
+	});
+
+	describe("original files", () => {
+		const withOriginal = () =>
+			tamper(backup, async (zip) => {
+				zip.file("books/b1b1b1b1/original.epub", new Uint8Array([80, 75, 3, 4]));
+			});
+
+		it("writes them back on a device, for a new book and one already here without its file", async () => {
+			const native = vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+			onTestFinished(() => native.mockRestore());
+			const file = await withOriginal();
+			useLibrary();
+			saveOriginalFile.mockClear();
+			const { summary } = await restore(file);
+			expect(summary).toMatchObject({ originalsRestored: 1, originalsNotKept: 0 });
+			expect(saveOriginalFile).toHaveBeenCalledWith(
+				"b1b1b1b1",
+				{ bytes: expect.any(ArrayBuffer), extension: "epub" },
+				"epub",
+			);
+			const [, original] = saveOriginalFile.mock.calls[0] ?? [];
+			expect([...new Uint8Array(original?.bytes ?? new ArrayBuffer(0))]).toEqual([80, 75, 3, 4]);
+
+			useLibrary();
+			await addBookWithContent(book("b1b1b1b1"), CONTENT, null, null, null, null);
+			saveOriginalFile.mockClear();
+			const retry = await restore(file);
+			expect(retry.summary.originalsRestored).toBe(1);
+			expect(saveOriginalFile).toHaveBeenCalledTimes(1);
+		});
+
+		it("leaves them in the backup on the web and says so", async () => {
+			const file = await withOriginal();
+			useLibrary();
+			saveOriginalFile.mockClear();
+			const { summary } = await restore(file);
+			expect(summary).toMatchObject({ originalsRestored: 0, originalsNotKept: 1 });
+			expect(saveOriginalFile).not.toHaveBeenCalled();
+		});
 	});
 });

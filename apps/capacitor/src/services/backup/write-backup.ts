@@ -121,13 +121,6 @@ export async function writeBackup(
 	signal?.throwIfAborted();
 
 	const data: Record<string, unknown[] | object> = {
-		books: books.map((b) => ({
-			...bookToSync(b),
-			lastRead: b.lastRead,
-			fileFormat: b.fileFormat,
-			originKey: b.originKey,
-			chapterError: b.chapterError,
-		})),
 		series: series.map(seriesToSync).filter(isLive),
 		highlights: highlights.map(highlightToSync),
 		glossary: glossary.map(entryToSync),
@@ -153,6 +146,7 @@ export async function writeBackup(
 	const report = (book: number) =>
 		onProgress?.({ book, books: books.length, bytes: archive.bytesWritten });
 	report(0);
+	const bookRows: unknown[] = [];
 	for (const [i, book] of books.entries()) {
 		await yieldToUi();
 		signal?.throwIfAborted();
@@ -160,8 +154,21 @@ export async function writeBackup(
 		counts.bookContents += written.content ? 1 : 0;
 		counts.images += written.images;
 		counts.originals += written.original ? 1 : 0;
+		// A standalone book without its text was deleted while the backup ran.
+		if (written.content || book.seriesId) {
+			bookRows.push({
+				...bookToSync(book),
+				lastRead: book.lastRead,
+				fileFormat: book.fileFormat,
+				originKey: book.originKey,
+				chapterError: book.chapterError,
+			});
+		}
 		report(i + 1);
 	}
+	// Written after the books, so it lists only those whose text made it in.
+	await archive.add("data/books.json", json(bookRows), true);
+	counts.books = bookRows.length;
 
 	const manifest: BackupManifest = {
 		format: BACKUP_FORMAT,

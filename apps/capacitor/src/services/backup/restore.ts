@@ -1,7 +1,9 @@
 import { Capacitor } from "@capacitor/core";
 import { FilePicker } from "@capawesome/capacitor-file-picker";
+import { FIRST_CONTENT_REV, revisionContentHash } from "@lesefluss/core";
 import { useSyncExternalStore } from "react";
 import { log } from "../../utils/log";
+import { saveOriginalFile } from "../book-import/commit";
 import { openWebFilePicker, pickOrCancel } from "../book-import/sources/pick-dialog";
 import { queries } from "../db/queries";
 import type { Book } from "../db/schema";
@@ -14,7 +16,12 @@ import {
 	scheduleSyncPush,
 	withSyncLock,
 } from "../sync/index";
-import { BackupReadError, type OpenedBackup, openBackup } from "./read-backup";
+import {
+	type BackupBookContent,
+	BackupReadError,
+	type OpenedBackup,
+	openBackup,
+} from "./read-backup";
 
 export type RestorePreview = {
 	fileName: string;
@@ -26,7 +33,19 @@ export type RestorePreview = {
 	sessions: number;
 };
 
-export type RestoreSummary = SnapshotCounts & { fileName: string };
+/** What a restore did beyond the merge: the original files, and what it could not bring back. */
+export type RestoreFileCounts = {
+	/** Rows the backup holds that are invalid, left out. */
+	rejected: number;
+	imagesFailed: number;
+	originalsRestored: number;
+	/** Native: original files that were damaged, over the import size or failed to write. */
+	originalsFailed: number;
+	/** Web: original files the backup holds, which the web app does not keep. */
+	originalsNotKept: number;
+};
+
+export type RestoreSummary = SnapshotCounts & RestoreFileCounts & { fileName: string };
 
 export type RestoreJob =
 	| { status: "idle" }
@@ -61,16 +80,46 @@ export function useRestoreJob(): RestoreJob {
 const message = (err: unknown) =>
 	err instanceof BackupReadError ? err.message : "The backup could not be read.";
 
-/** Opens the system picker for a zip. Resolves null when the user backs out. */
+// Android reports a zip by any of these, or by none it knows.
+const ZIP_TYPES = [
+	"application/zip",
+	"application/x-zip-compressed",
+	"application/x-zip",
+	"multipart/x-zip",
+	"application/octet-stream",
+];
+/** The picked file is copied into the WebView whole; past this it may not fit. */
+const MAX_BACKUP_BYTES = 1024 * 1024 * 1024;
+const READ_TIMEOUT_MS = 120_000;
+const TOO_LARGE = "This backup is larger than 1 GB, too large to restore on this device.";
+
+async function readPickedFile(path: string, size: number): Promise<Blob> {
+	if (size > MAX_BACKUP_BYTES) throw new BackupReadError(TOO_LARGE);
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
+	let blob: Blob;
+	try {
+		const res = await fetch(Capacitor.convertFileSrc(path), { signal: controller.signal });
+		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		blob = await res.blob();
+	} catch (err) {
+		log.error("backup", "reading the picked file failed:", err);
+		throw new BackupReadError("The file could not be read.");
+	} finally {
+		clearTimeout(timer);
+	}
+	if (blob.size > MAX_BACKUP_BYTES) throw new BackupReadError(TOO_LARGE);
+	return blob;
+}
+
+/** Opens the system picker for a zip. Resolves null when the user backs out or the file cannot be read. */
 export async function pickBackupFile(): Promise<File | null> {
 	try {
 		if (Capacitor.isNativePlatform()) {
-			const result = await pickOrCancel(() =>
-				FilePicker.pickFiles({ types: ["application/zip"], limit: 1 }),
-			);
+			const result = await pickOrCancel(() => FilePicker.pickFiles({ types: ZIP_TYPES, limit: 1 }));
 			const picked = result.files?.[0];
 			if (!picked?.path) return null;
-			const blob = await (await fetch(Capacitor.convertFileSrc(picked.path))).blob();
+			const blob = await readPickedFile(picked.path, picked.size);
 			return new File([blob], picked.name, { type: "application/zip" });
 		}
 		const [file] = await openWebFilePicker((input) => {
@@ -79,6 +128,11 @@ export async function pickBackupFile(): Promise<File | null> {
 		return file ?? null;
 	} catch (err) {
 		if (err instanceof Error && err.message === "CANCELLED") return null;
+		if (err instanceof BackupReadError && job.status !== "running") {
+			opened = null;
+			setJob({ status: "failed", message: err.message });
+			return null;
+		}
 		throw err;
 	}
 }
@@ -112,7 +166,43 @@ export async function openBackupFile(file: File): Promise<void> {
 	}
 }
 
-async function addBookFrom(backup: OpenedBackup, row: Book): Promise<Book | null> {
+type FileTally = Omit<RestoreFileCounts, "rejected">;
+
+async function addImages(
+	backup: OpenedBackup,
+	bookId: string,
+	record: BackupBookContent,
+	tally: FileTally,
+	have?: ReadonlySet<string>,
+): Promise<void> {
+	const { images, failed } = await backup.readBookImages(bookId, record, have);
+	tally.imagesFailed += failed;
+	if (images.length === 0) return;
+	// The book is already in; losing its pictures must not stop the restore.
+	const written = await queries.addBookImages(bookId, images).catch((err) => {
+		log.error("backup", `images for ${bookId} not restored:`, err);
+		return 0;
+	});
+	tally.imagesFailed += images.length - written;
+}
+
+/** Native only: the web app keeps no original files. */
+async function restoreOriginal(backup: OpenedBackup, bookId: string, tally: FileTally) {
+	const fileFormat = backup.extras.get(bookId)?.fileFormat;
+	if (!fileFormat || !backup.hasOriginal(bookId)) return;
+	const bytes = await backup.readOriginal(bookId);
+	const path = bytes
+		? await saveOriginalFile(bookId, { bytes, extension: fileFormat }, fileFormat)
+		: null;
+	if (path) tally.originalsRestored++;
+	else tally.originalsFailed++;
+}
+
+async function addBookFrom(
+	backup: OpenedBackup,
+	row: Book,
+	tally: FileTally,
+): Promise<Book | null> {
 	const record = await backup.readBookContent(row.id);
 	if (!record) return null;
 	const extras = backup.extras.get(row.id);
@@ -126,16 +216,76 @@ async function addBookFrom(backup: OpenedBackup, row: Book): Promise<Book | null
 		chapters: record.chapters,
 		linkRanges: record.linkRanges,
 		imageAnchors: record.imageAnchors,
-		wordIndexJson: record.wordIndex,
 	});
-	const images = await backup.readBookImages(row.id, record);
-	if (images.length > 0) {
-		// The book is already in; losing its pictures must not stop the restore.
-		await queries
-			.addBookImages(row.id, images)
-			.catch((err) => log.error("backup", `images for ${row.id} not restored:`, err));
-	}
+	await addImages(backup, row.id, record, tally);
+	if (Capacitor.isNativePlatform()) await restoreOriginal(backup, row.id, tally);
+	else if (backup.hasOriginal(row.id)) tally.originalsNotKept++;
 	return book;
+}
+
+/**
+ * A book already here at the backup's text: the pictures it lacks and, on a
+ * device that keeps none for it, its original file. Nothing it has is replaced,
+ * so a restore that stopped partway finishes on the next try.
+ */
+async function completeBook(backup: OpenedBackup, local: Book, tally: FileTally): Promise<void> {
+	if (backup.hasImages(local.id)) {
+		const have = new Set((await queries.getBookImages(local.id)).map((image) => image.key));
+		const record = await backup.readBookContent(local.id);
+		if (record?.images.some((image) => !have.has(image.key))) {
+			await addImages(backup, local.id, record, tally, have);
+		}
+	}
+	if (Capacitor.isNativePlatform() && !local.filePath) {
+		await restoreOriginal(backup, local.id, tally);
+	}
+}
+
+/**
+ * The account's rules for a text revision past the first: it takes one only
+ * with a hash it already knows. A book it does not hold comes back as a first
+ * revision of the same text. `accountBooks` null means no account answered: the
+ * backup's revisions stand, since a later sign-in may reach the account that holds them.
+ */
+function asFirstRevisions(
+	data: OpenedBackup["data"],
+	localIds: ReadonlySet<string>,
+	accountBooks: ReadonlySet<string> | null,
+	restoredEarlier: ReadonlySet<string>,
+): OpenedBackup["data"] {
+	const asFirst = (b: OpenedBackup["data"]["books"][number]) =>
+		restoredEarlier.has(b.bookId) ||
+		(accountBooks !== null &&
+			!b.seriesId &&
+			!localIds.has(b.bookId) &&
+			!accountBooks.has(b.bookId));
+	const books = data.books.map((b) =>
+		asFirst(b) ? { ...b, contentRev: FIRST_CONTENT_REV, contentHash: undefined } : b,
+	);
+	return { ...data, books };
+}
+
+/**
+ * Books an earlier run of this restore brought in as a first revision: here at
+ * the first, holding the very text the backup names a later revision. Without
+ * this, a retry would hold them back and never complete them.
+ */
+async function restoredAsFirst(
+	data: OpenedBackup["data"],
+	localBooks: readonly Book[],
+): Promise<Set<string>> {
+	const local = new Map(localBooks.map((b) => [b.id, b]));
+	const ids = new Set<string>();
+	for (const b of data.books) {
+		const here = local.get(b.bookId);
+		if (!here || b.seriesId || !b.contentHash || here.contentRev !== FIRST_CONTENT_REV) continue;
+		if ((b.contentRev ?? FIRST_CONTENT_REV) === FIRST_CONTENT_REV) continue;
+		const content = await queries.getBookContent(b.bookId);
+		if (content && revisionContentHash(content.content, here.tokenizerVersion) === b.contentHash) {
+			ids.add(b.bookId);
+		}
+	}
+	return ids;
 }
 
 /** The backup without what the account has deleted since it was made. */
@@ -153,6 +303,8 @@ function withoutAccountDeletes(
 			...data,
 			books,
 			series: data.series?.filter((s) => !deleted.seriesIds.has(s.seriesId)),
+			highlights: data.highlights.filter((h) => !deleted.highlightIds.has(h.highlightId)),
+			glossaryEntries: data.glossaryEntries?.filter((g) => !deleted.glossaryIds.has(g.entryId)),
 			readingSessions: data.readingSessions?.filter((r) => !deleted.sessionIds.has(r.sessionId)),
 		},
 		dropped,
@@ -167,17 +319,38 @@ export async function runRestore(): Promise<void> {
 	setJob({ status: "running", preview, book: 0, books: backup.data.books.length });
 	try {
 		let counts: SnapshotCounts | undefined;
+		const tally: FileTally = {
+			imagesFailed: 0,
+			originalsRestored: 0,
+			originalsFailed: 0,
+			originalsNotKept: 0,
+		};
 		await withSyncLock(async () => {
 			const localBooks = await queries.getBooksForSync();
-			const have = new Set(localBooks.filter((b) => !b.seriesId && !b.deleted).map((b) => b.id));
-			for (const b of backup.data.books) if (!b.seriesId) have.add(b.bookId);
-			const tombstones = await fetchAccountTombstones([...have]);
-			const { data, dropped } = tombstones
+			const have = new Map<string, number>();
+			for (const b of localBooks) if (!b.seriesId && !b.deleted) have.set(b.id, b.contentRev);
+			for (const b of backup.data.books) {
+				if (!b.seriesId && !have.has(b.bookId)) {
+					have.set(b.bookId, b.contentRev ?? FIRST_CONTENT_REV);
+				}
+			}
+			const tombstones = await fetchAccountTombstones(
+				[...have].map(([id, contentRev]) => ({ id, contentRev })),
+			);
+			const { data: kept, dropped } = tombstones
 				? withoutAccountDeletes(backup.data, tombstones)
 				: { data: backup.data, dropped: 0 };
+			const localIds = new Set(localBooks.map((b) => b.id));
+			const data = asFirstRevisions(
+				kept,
+				localIds,
+				tombstones?.liveBookIds ?? null,
+				await restoredAsFirst(kept, localBooks),
+			);
 			const result = await applySnapshot(data, localBooks, {
 				source: "backup",
-				addBook: (row) => addBookFrom(backup, row),
+				addBook: (row) => addBookFrom(backup, row, tally),
+				completeBook: (local) => completeBook(backup, local, tally),
 				onBook: (book, books) => setJob({ status: "running", preview, book, books }),
 			});
 			counts = { ...result.counts, deletedHere: result.counts.deletedHere + dropped };
@@ -193,7 +366,10 @@ export async function runRestore(): Promise<void> {
 		if (!counts) throw new Error("restore did not run");
 		invalidateMergedData();
 		scheduleSyncPush();
-		setJob({ status: "done", summary: { ...counts, fileName: preview.fileName } });
+		setJob({
+			status: "done",
+			summary: { ...counts, ...tally, rejected: backup.rejected, fileName: preview.fileName },
+		});
 	} catch (err) {
 		log.error("backup", "restore failed:", err);
 		// What was written before the failure stays; show it and push it.

@@ -1,4 +1,11 @@
-import type { ImportImage } from "@lesefluss/book-import";
+import {
+	type ImportImage,
+	MAX_DECODE_PIXELS,
+	MAX_IMAGE_BYTES,
+	MAX_IMAGE_BYTES_PER_BOOK,
+	MAX_IMAGES_PER_BOOK,
+	sniffImageDimensions,
+} from "@lesefluss/book-import";
 import {
 	SyncBookmarkSchema,
 	SyncBookSchema,
@@ -16,6 +23,7 @@ import {
 	SyncWishlistItemSchema,
 } from "@lesefluss/core";
 import { z } from "zod";
+import { MAX_IMPORT_BYTES } from "../book-import/sources/read-file";
 import {
 	readZipEntries,
 	readZipEntry,
@@ -31,7 +39,7 @@ class BackupDamagedError extends BackupReadError {}
 
 const ManifestSchema = z.looseObject({
 	format: z.literal(BACKUP_FORMAT),
-	version: z.number().int(),
+	version: z.number().int().min(1),
 	exportedAt: z.number().int().nonnegative().max(8.64e15),
 });
 
@@ -45,8 +53,30 @@ export type OpenedBackup = {
 	/** Rows that failed validation and were left out. */
 	rejected: number;
 	readBookContent: (bookId: string) => Promise<BackupBookContent | null>;
-	readBookImages: (bookId: string, record: BackupBookContent) => Promise<ImportImage[]>;
+	/** The book's pictures within the import limits, those whose key is in `skip` left out. */
+	readBookImages: (
+		bookId: string,
+		record: BackupBookContent,
+		skip?: ReadonlySet<string>,
+	) => Promise<BackupImages>;
+	hasImages: (bookId: string) => boolean;
+	hasOriginal: (bookId: string) => boolean;
+	/** The original file's bytes, or null when the backup holds none or one over the import size. */
+	readOriginal: (bookId: string) => Promise<ArrayBuffer | null>;
 };
+
+/** `failed` counts the pictures the backup lists but that were damaged, missing or over a limit. */
+export type BackupImages = { images: ImportImage[]; failed: number };
+
+/** Manifest and data files are small; a large one is not one `writeBackup` made. */
+const MAX_DATA_FILE_BYTES = 64 * 1024 * 1024;
+/**
+ * The most a backup may inflate to, all entries together: the book text deflates
+ * a few times over, pictures and originals hardly at all, while a zip bomb gets a
+ * thousand times its size out of each entry.
+ */
+const MIN_INFLATE_BUDGET = 512 * 1024 * 1024;
+const INFLATE_RATIO = 32;
 
 // Only raster and vector types the importer itself stores: the mime ends up in a data URL.
 const IMAGE_MIMES = [
@@ -68,13 +98,57 @@ const BackupImageSchema = z.object({
 	isLineArt: z.boolean(),
 });
 
+const wordNumber = () => z.number().int().nonnegative();
+const ChapterSchema = z.object({
+	title: z.string().max(1000),
+	startWord: wordNumber(),
+	level: z.number().int().min(1).max(10).optional(),
+});
+// Like the importer, only web links: the reader opens a link's href as it is.
+const LinkRangeSchema = z.object({
+	href: z
+		.string()
+		.max(2000)
+		.regex(/^https?:\/\//i),
+	startWord: wordNumber(),
+	endWord: wordNumber(),
+});
+const ImageAnchorSchema = z.object({
+	word: wordNumber(),
+	key: z.string().min(1).max(2048),
+	alt: z.string().max(2000),
+});
+
+/** A JSON list column with its malformed items left out; null when the column is not a list. */
+function jsonList(schema: z.ZodType) {
+	return z
+		.string()
+		.nullable()
+		.catch(null)
+		.transform((raw) => {
+			if (raw === null) return null;
+			let items: unknown;
+			try {
+				items = JSON.parse(raw);
+			} catch {
+				return null;
+			}
+			if (!Array.isArray(items)) return null;
+			const valid = items.filter((item) => schema.safeParse(item).success);
+			return JSON.stringify(valid);
+		});
+}
+
 const BackupBookContentSchema = z.object({
 	content: z.string(),
-	coverImage: z.string().nullable().catch(null),
-	chapters: z.string().nullable().catch(null),
-	wordIndex: z.string().nullable().catch(null),
-	linkRanges: z.string().nullable().catch(null),
-	imageAnchors: z.string().nullable().catch(null),
+	coverImage: z
+		.string()
+		.nullable()
+		.catch(null)
+		.transform((cover) => (cover?.startsWith("data:image/") ? cover : null)),
+	chapters: jsonList(ChapterSchema),
+	linkRanges: jsonList(LinkRangeSchema),
+	imageAnchors: jsonList(ImageAnchorSchema),
 	images: z.array(z.unknown()).catch([]),
 });
 
@@ -105,12 +179,64 @@ function bytesToBase64(bytes: Uint8Array): string {
 	return btoa(binary);
 }
 
+// Text fields cut to what sync carries: a row over a cap would fail every push.
+const CLAMPED_TEXT = [
+	"title",
+	"author",
+	"description",
+	"review",
+	"note",
+	"text",
+	"label",
+	"notes",
+	"name",
+	"seriesName",
+] as const;
+
+type SchemaDef = { type: string; innerType?: z.ZodType; shape?: Record<string, z.ZodType> };
+const defOf = (schema: z.ZodType) => schema._zod.def as SchemaDef;
+
+/** The `.max()` of a string or list field, through optional, nullable and default. */
+function maxOf(field: z.ZodType | undefined, type: "string" | "array"): number | null {
+	let inner = field;
+	while (inner && ["optional", "nullable", "default"].includes(defOf(inner).type)) {
+		inner = defOf(inner).innerType;
+	}
+	if (!inner || defOf(inner).type !== type) return null;
+	return (inner._zod.bag as { maximum?: number }).maximum ?? null;
+}
+
+function clampText(text: string, max: number): string {
+	if (text.length <= max) return text;
+	const cut = text.slice(0, max);
+	// Never leave half a surrogate pair at the end.
+	return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
+/** The row with its free text and per-segment speeds cut to the schema's caps. */
+function clampRow(schema: z.ZodType, row: unknown): unknown {
+	const shape = defOf(schema).shape;
+	if (!shape || !row || typeof row !== "object" || Array.isArray(row)) return row;
+	const out: Record<string, unknown> = { ...(row as Record<string, unknown>) };
+	for (const key of CLAMPED_TEXT) {
+		const value = out[key];
+		const max = maxOf(shape[key], "string");
+		if (typeof value === "string" && max !== null) out[key] = clampText(value, max);
+	}
+	const segments = out.segmentWpm;
+	const maxSegments = maxOf(shape.segmentWpm, "array");
+	if (Array.isArray(segments) && maxSegments !== null) {
+		out.segmentWpm = segments.slice(0, maxSegments);
+	}
+	return out;
+}
+
 /** Valid live rows; invalid ones are counted, tombstones dropped (a restore never deletes). */
 function validRows<T>(schema: z.ZodType<T>, rows: unknown, onReject: () => void): T[] {
 	if (!Array.isArray(rows)) return [];
 	const out: T[] = [];
 	for (const row of rows) {
-		const parsed = schema.safeParse(row);
+		const parsed = schema.safeParse(clampRow(schema, row));
 		if (!parsed.success) onReject();
 		else if (!(parsed.data as { deleted?: boolean }).deleted) out.push(parsed.data);
 	}
@@ -132,11 +258,25 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		throw err;
 	}
 
-	const readJson = async (name: string): Promise<unknown> => {
+	let budget = Math.max(MIN_INFLATE_BUDGET, blob.size * INFLATE_RATIO);
+	const readEntry = async (entry: ZipEntry): Promise<Uint8Array> => {
+		// A stored entry is read at its compressed size, which it may overstate.
+		const cost = Math.max(entry.size, entry.compressedSize);
+		if (cost > budget) {
+			throw new BackupReadError("This backup unpacks to more than it could hold.");
+		}
+		budget -= cost;
+		return readZipEntry(blob, entry);
+	};
+
+	const readJson = async (name: string, maxBytes?: number): Promise<unknown> => {
 		const entry = entries.get(name);
 		if (!entry) return undefined;
+		if (maxBytes !== undefined && entry.size > maxBytes) {
+			throw new BackupDamagedError(`The backup is damaged (${name}).`);
+		}
 		try {
-			return JSON.parse(decoder.decode(await readZipEntry(blob, entry)));
+			return JSON.parse(decoder.decode(await readEntry(entry)));
 		} catch (err) {
 			if (err instanceof ZipUnsupportedError) throw new BackupReadError(err.message);
 			if (err instanceof ZipReadError || err instanceof SyntaxError) {
@@ -146,7 +286,9 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		}
 	};
 
-	const parsedManifest = ManifestSchema.safeParse(await readJson("manifest.json"));
+	const readData = (name: string) => readJson(name, MAX_DATA_FILE_BYTES);
+
+	const parsedManifest = ManifestSchema.safeParse(await readData("manifest.json"));
 	if (!parsedManifest.success) {
 		throw new BackupReadError("This file is not a Lesefluss backup.");
 	}
@@ -161,7 +303,7 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 	const reject = () => {
 		rejected++;
 	};
-	const rawBooks = await readJson("data/books.json");
+	const rawBooks = await readData("data/books.json");
 	const extras = new Map<string, BackupBookExtras>();
 	for (const raw of Array.isArray(rawBooks) ? rawBooks : []) {
 		const parsed = BookExtrasSchema.safeParse(raw);
@@ -170,9 +312,9 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		extras.set(bookId, { lastRead, fileFormat });
 	}
 	const books = validRows(SyncBookSchema, rawBooks, reject);
-	const settings = BackupSettingsSchema.safeParse(await readJson("data/settings.json"));
+	const settings = BackupSettingsSchema.safeParse(await readData("data/settings.json"));
 	const rows = async <T>(schema: z.ZodType<T>, name: string) =>
-		validRows(schema, await readJson(`data/${name}.json`), reject);
+		validRows(schema, await readData(`data/${name}.json`), reject);
 
 	const data: SyncResponse = {
 		books,
@@ -208,24 +350,71 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 	const readBookImages = async (
 		bookId: string,
 		record: BackupBookContent,
-	): Promise<ImportImage[]> => {
+		skip?: ReadonlySet<string>,
+	): Promise<BackupImages> => {
 		const images: ImportImage[] = [];
+		let failed = 0;
+		let bytesTaken = 0;
 		for (const image of record.images) {
+			if (skip?.has(image.key)) continue;
 			const entry = entries.get(`books/${bookId}/${image.file}`);
-			if (!entry) continue;
+			if (
+				!entry ||
+				entry.size > MAX_IMAGE_BYTES ||
+				images.length + (skip?.size ?? 0) >= MAX_IMAGES_PER_BOOK ||
+				bytesTaken + entry.size > MAX_IMAGE_BYTES_PER_BOOK
+			) {
+				failed++;
+				continue;
+			}
 			// A damaged image costs that picture, not the book.
-			const bytes = await readZipEntry(blob, entry).catch(() => null);
-			if (!bytes) continue;
+			const bytes = await readEntry(entry).catch((err) => {
+				if (err instanceof BackupReadError) throw err;
+				return null;
+			});
+			if (!bytes) {
+				failed++;
+				continue;
+			}
+			bytesTaken += bytes.length;
+			// The header's size over the backup's claim; past the decode cap the
+			// importer never analyses a picture, so it is never line art either.
+			const size = sniffImageDimensions(bytes);
+			const width = size?.width ?? image.width;
+			const height = size?.height ?? image.height;
 			images.push({
 				key: image.key,
 				mime: image.mime,
 				dataUrl: `data:${image.mime};base64,${bytesToBase64(bytes)}`,
-				width: image.width,
-				height: image.height,
-				isLineArt: image.isLineArt,
+				width,
+				height,
+				isLineArt: image.isLineArt && width * height <= MAX_DECODE_PIXELS,
 			});
 		}
-		return images;
+		return { images, failed };
+	};
+
+	const booksWithImages = new Set<string>();
+	for (const name of entries.keys()) {
+		const match = /^books\/([^/]+)\/images\//.exec(name);
+		if (match?.[1]) booksWithImages.add(match[1]);
+	}
+	const originalEntry = (bookId: string) => {
+		const fileFormat = extras.get(bookId)?.fileFormat;
+		return fileFormat ? entries.get(`books/${bookId}/original.${fileFormat}`) : undefined;
+	};
+
+	const readOriginal = async (bookId: string): Promise<ArrayBuffer | null> => {
+		const entry = originalEntry(bookId);
+		if (!entry || entry.size > MAX_IMPORT_BYTES) return null;
+		const bytes = await readEntry(entry).catch((err) => {
+			if (err instanceof BackupReadError) throw err;
+			return null;
+		});
+		if (!bytes) return null;
+		return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+			? (bytes.buffer as ArrayBuffer)
+			: (bytes.slice().buffer as ArrayBuffer);
 	};
 
 	return {
@@ -235,5 +424,8 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		rejected,
 		readBookContent,
 		readBookImages,
+		hasImages: (bookId) => booksWithImages.has(bookId),
+		hasOriginal: (bookId) => originalEntry(bookId) !== undefined,
+		readOriginal,
 	};
 }

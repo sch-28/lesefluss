@@ -200,6 +200,8 @@ export type ApplySnapshotOptions =
 			source: "backup";
 			/** Inserts a book the library lacks, with its content; null when the backup holds none. */
 			addBook: (row: Book) => Promise<Book | null>;
+			/** Adds what a book the library already holds at the same text still lacks. */
+			completeBook?: (local: Book) => Promise<void>;
 			onBook?: (done: number, total: number) => void;
 	  };
 
@@ -223,6 +225,8 @@ export type SnapshotCounts = {
 	keptNewer: number;
 	/** Books the snapshot holds that were deleted on this device; a delete is never undone. */
 	deletedHere: number;
+	/** Books this device holds at another text revision, so nothing of them merged. */
+	heldBack: number;
 };
 
 export type SnapshotResult = {
@@ -269,6 +273,7 @@ export async function applySnapshot(
 		settingsRestored: false,
 		keptNewer: 0,
 		deletedHere: 0,
+		heldBack: intake.heldBack.size,
 	};
 	let changed = intake.takenIn.length > 0;
 
@@ -463,6 +468,8 @@ export async function applySnapshot(
 			if (backup && !serverBook.seriesId) counts.deletedHere++;
 			continue;
 		}
+
+		if (backup?.completeBook && !serverBook.seriesId) await backup.completeBook(local);
 
 		// Independent of the updatedAt gate: a finish recorded on another device
 		// is a fact this one lacks, and it does not move the reading position.

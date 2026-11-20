@@ -43,6 +43,12 @@ const summary = (over: Partial<RestoreSummary> = {}): RestoreSummary => ({
 	settingsRestored: false,
 	keptNewer: 0,
 	deletedHere: 0,
+	heldBack: 0,
+	rejected: 0,
+	imagesFailed: 0,
+	originalsRestored: 0,
+	originalsFailed: 0,
+	originalsNotKept: 0,
 	...over,
 });
 
@@ -94,6 +100,32 @@ describe("RestoreBackup", () => {
 		]);
 		expect(view.text()).toContain("Settings restored from the backup.");
 		expect(view.text()).not.toContain("already had everything");
+		view.unmount();
+	});
+
+	it("names what the restore could not bring back, and why web keeps no originals", async () => {
+		state.job = {
+			status: "done",
+			summary: summary({
+				booksAdded: 1,
+				originalsRestored: 2,
+				heldBack: 1,
+				rejected: 4,
+				imagesFailed: 3,
+				originalsFailed: 1,
+				originalsNotKept: 2,
+			}),
+		};
+		const view = await render(<RestoreBackup />);
+		expect(rows(view.container.querySelector("[data-testid=restore-summary]"))).toEqual([
+			"Books added: 1",
+			"Original files restored: 2",
+			"Books at another version here, not restored: 1",
+			"Invalid items in the backup, skipped: 4",
+			"Pictures not restored: 3",
+			"Original files not restored: 1",
+		]);
+		expect(view.text()).toContain("so they stay in the backup.");
 		view.unmount();
 	});
 

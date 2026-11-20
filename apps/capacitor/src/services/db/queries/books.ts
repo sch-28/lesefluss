@@ -511,15 +511,20 @@ export async function addServerBookWithContent(
 }
 
 /**
- * Backup-restore insert: the content columns go in exactly as the backup holds
- * them, so word positions, chapters and image anchors stay what they were.
+ * Backup-restore insert: chapters, links and image anchors go in as the backup
+ * holds them, so word positions stay what they were. The word index is built
+ * here from the text: a backup's own copy is not trusted to match it.
  */
 export async function addRestoredBookWithContent(
 	book: NewBook,
 	content: string,
-	cols: BookContentColumns,
+	cols: Omit<BookContentColumns, "wordIndexJson">,
 ): Promise<void> {
-	await commitBookContent(book, content, cols);
+	const wi = WordIndex.build(content, tokenizerVersionOf(book.tokenizerVersion));
+	await commitBookContent({ ...book, wordCount: wi.wordCount }, content, {
+		...cols,
+		wordIndexJson: wordIndexJsonFor(book, wi),
+	});
 }
 
 /** The finished rule in SQL, for a book row at `position`. Same rule as `isFinishedPosition`. */

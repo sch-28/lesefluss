@@ -225,6 +225,24 @@ describe("writeBackup", () => {
 		expect(manifest.schemaTag).toMatch(/^\d{4}_/);
 	});
 
+	it("leaves out a book deleted while the backup ran, text and row alike", async () => {
+		const { archive, out } = memoryArchive();
+		await archive.open("b.zip", new Date());
+		const midway = await writeBackup(archive, {
+			appVersion: "x",
+			now: new Date(),
+			onProgress: ({ book }) => {
+				if (book === 1) raw.exec("DELETE FROM book_content WHERE book_id = 'b2b2b2b2'");
+			},
+		});
+		await archive.finish();
+		const zip = await JSZip.loadAsync(await (out.file as Blob).arrayBuffer());
+		const books = JSON.parse((await zip.file("data/books.json")?.async("string")) ?? "[]");
+		expect(books.map((b: { bookId: string }) => b.bookId)).toEqual(["b1b1b1b1"]);
+		expect(zip.file("books/b2b2b2b2/content.json")).toBeNull();
+		expect(midway.counts).toMatchObject({ books: 1, bookContents: 1 });
+	});
+
 	it("stops at the next file once cancelled, inside a book too", async () => {
 		const controller = new AbortController();
 		const { archive } = memoryArchive(controller.signal);
