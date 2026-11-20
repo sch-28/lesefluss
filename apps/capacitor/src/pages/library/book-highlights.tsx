@@ -2,12 +2,13 @@ import { Button } from "@lesefluss/ui/button";
 import { cn } from "@lesefluss/ui/utils";
 import { useMutation } from "@tanstack/react-query";
 import { Download, Loader2, Share2 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CARD, CARD_BODY } from "@/components/card";
 import { SECTION_TITLE } from "@/components/section-header";
 import { useToast } from "../../components/toast";
 import type { Highlight } from "../../services/db/schema";
 import { exportHighlights } from "../../services/export";
+import { MOVED_LABEL, movedHighlightIds } from "../../services/moved-highlights";
 import { formatRelative } from "../../utils/date-utils";
 import { IS_WEB } from "../../utils/platform";
 import type { HighlightColor } from "../reader/selection-toolbar";
@@ -30,6 +31,7 @@ export function BookHighlights({
 	highlights: Highlight[];
 }) {
 	const [isExpanded, setIsExpanded] = useState(false);
+	const moved = useMemo(() => movedHighlightIds(highlights), [highlights]);
 	const { showToast } = useToast();
 	const exportMutation = useMutation({
 		mutationFn: () => exportHighlights({ format: "markdown", scope: { type: "book", id: bookId } }),
@@ -86,6 +88,7 @@ export function BookHighlights({
 							)}
 							<p className="m-0 mt-1 text-2xs text-muted-foreground/70">
 								{formatRelative(highlight.createdAt)}
+								{moved.has(highlight.id) && ` · ${MOVED_LABEL}`}
 							</p>
 						</div>
 					</li>

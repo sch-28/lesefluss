@@ -30,7 +30,7 @@ import { reportMissedPosition } from "../position-revisions";
 import { queryClient } from "../query-client";
 import { notifySessionsDeleted } from "../reading-sessions/deleted";
 import { scheduleSeriesReconcile } from "../series-collections";
-import { reportEvent } from "../telemetry";
+import { errorMessage, reportEvent } from "../telemetry";
 import { buildBookMergeUpdate } from "./book-merge";
 import { buildBookmarkMerge } from "./bookmark-sync";
 import { buildCollectionMerge } from "./collection-sync";
@@ -252,9 +252,6 @@ export async function applySnapshot(
 	const intake = await takeInRevisions(snapshot, localBookMap, !backup);
 	for (const book of intake.takenIn) localBookMap.set(book.id, book);
 	const data = withoutBooks(snapshot, intake.heldBack, intake.heldViews);
-	if (intake.heldBack.size > 0) {
-		log("sync", `pull: ${intake.heldBack.size} book(s) left at their revision for now`);
-	}
 	const authoritativeContentIds = data.contentBookIds;
 	const serverHasContent = new Set<string>();
 	const counts: SnapshotCounts = {
@@ -567,6 +564,7 @@ export async function applySnapshot(
 	if (backup || localSettings.syncHighlights) {
 		const localHighlights = await queries.getAllHighlights();
 		const localHighlightMap = new Map(localHighlights.map((h) => [h.id, h]));
+		const snappedByBook = new Map<string, string[]>();
 
 		for (const serverHL of data.highlights) {
 			if (serverHL.deleted) {
@@ -600,6 +598,12 @@ export async function applySnapshot(
 				});
 				changed = true;
 				counts.highlightsAdded++;
+				if (serverHL.anchorSnapped) {
+					snappedByBook.set(serverHL.bookId, [
+						...(snappedByBook.get(serverHL.bookId) ?? []),
+						serverHL.highlightId,
+					]);
+				}
 			} else if (serverHL.updatedAt > local.updatedAt) {
 				// Server is newer - update locally
 				await queries.updateHighlight(serverHL.highlightId, {
@@ -612,6 +616,12 @@ export async function applySnapshot(
 			} else if (serverHL.updatedAt < local.updatedAt) {
 				counts.keptNewer++;
 			}
+		}
+		for (const [bookId, ids] of snappedByBook) {
+			// Best effort: a highlight not re-found stays where the server put it.
+			await queries.refindPulledHighlights(bookId, ids).catch((err: unknown) => {
+				log("sync", `pull: re-finding ${ids.length} highlight(s) failed: ${errorMessage(err)}`);
+			});
 		}
 	}
 

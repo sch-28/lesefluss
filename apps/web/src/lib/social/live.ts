@@ -2,7 +2,7 @@ import type { LiveReport, LiveSnapshot } from "@lesefluss/core";
 import { eq } from "drizzle-orm";
 import { db } from "~/db";
 import { buddyRead, socialProfile } from "~/db/schema";
-import { loadState, visibleTo } from "./buddy-reads";
+import { loadState, toViewerRevision, visibleTo } from "./buddy-reads";
 import { SocialError } from "./errors";
 import { LiveBoard } from "./live-board";
 
@@ -17,6 +17,8 @@ type Listener = {
 	/** Whether this viewer shares, and so sees, live activity. */
 	isLive: boolean;
 	visible: Set<string>;
+	/** Members read on their own revision; positions reach this viewer as words of theirs. */
+	toViewer: (fromRev: number, position: number) => number;
 };
 
 const listeners = new Map<string, Set<Listener>>();
@@ -36,7 +38,9 @@ async function memberView(userId: string, buddyReadId: string, now: Date) {
 	if (state.takenDown || !member?.book?.wordCount) throw new SocialError("not_found");
 	return {
 		wordCount: member.book.wordCount,
+		contentRev: member.book.contentRev,
 		visible: await visibleTo(db, userId, state.users, now),
+		toViewer: await toViewerRevision(db, state, userId),
 	};
 }
 
@@ -57,7 +61,7 @@ function isNotMember(err: unknown): boolean {
 
 export function snapshotFor(
 	buddyReadId: string,
-	viewer: Pick<Listener, "userId" | "isLive" | "visible">,
+	viewer: Pick<Listener, "userId" | "isLive" | "visible" | "toViewer">,
 ): LiveSnapshot {
 	return {
 		buddyReadId,
@@ -66,6 +70,10 @@ export function snapshotFor(
 			? liveBoard
 					.members(buddyReadId)
 					.filter((m) => m.userId !== viewer.userId && viewer.visible.has(m.userId))
+					.map(({ contentRev, ...m }) => ({
+						...m,
+						wordPosition: viewer.toViewer(contentRev, m.wordPosition),
+					}))
 			: [],
 	};
 }
@@ -106,8 +114,9 @@ export async function sweep(now: Date): Promise<void> {
 		for (const [buddyReadId, set] of listeners) {
 			for (const l of [...set]) {
 				try {
-					const { visible } = await liveChecks.memberView(l.userId, buddyReadId, now);
+					const { visible, toViewer } = await liveChecks.memberView(l.userId, buddyReadId, now);
 					l.visible = visible;
+					l.toViewer = toViewer;
 					l.isLive = await liveChecks.sharesLive(l.userId);
 				} catch (err) {
 					if (isNotMember(err)) l.close();
@@ -146,11 +155,11 @@ export async function reportLive(
 	report: LiveReport,
 	now = new Date(),
 ): Promise<void> {
-	const { wordCount } = await liveChecks.memberView(userId, buddyReadId, now);
+	const { wordCount, contentRev } = await liveChecks.memberView(userId, buddyReadId, now);
 	if (report.position > wordCount) throw new SocialError("invalid");
 	if (!(await liveChecks.sharesLive(userId))) return;
 	ensureTicker();
-	liveBoard.report(buddyReadId, userId, report, wordCount, now.getTime());
+	liveBoard.report(buddyReadId, userId, report, { wordCount, contentRev }, now.getTime());
 }
 
 export function stopLive(userId: string, buddyReadId: string, sentAt?: number): void {
@@ -171,7 +180,7 @@ export async function openLiveStream(
 	buddyReadId: string,
 	signal: AbortSignal,
 ): Promise<Response> {
-	const { visible } = await liveChecks.memberView(userId, buddyReadId, new Date());
+	const { visible, toViewer } = await liveChecks.memberView(userId, buddyReadId, new Date());
 	const isLive = await liveChecks.sharesLive(userId);
 	ensureTicker();
 	const encoder = new TextEncoder();
@@ -183,6 +192,7 @@ export async function openLiveStream(
 				userId,
 				isLive,
 				visible,
+				toViewer,
 				send: (chunk) => {
 					if (!isOpen) return;
 					try {

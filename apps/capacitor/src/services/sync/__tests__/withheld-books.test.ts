@@ -14,43 +14,67 @@ vi.mock("@capacitor/preferences", () => ({
 	},
 }));
 
-const { clearWithheldBooks, dismissWithheldNotice, getWithheldBooks, setWithheldBookCount } =
-	await import("../withheld-books");
+const {
+	clearWithheldBooks,
+	dismissWithheldNotice,
+	getWithheldBooks,
+	hasUndismissedWithheld,
+	setWithheldBooks,
+} = await import("../withheld-books");
+
+const none = { count: 0, ids: [], dismissedAt: 0, dismissedIds: [] };
 
 describe("withheld books", () => {
 	beforeEach(() => preferenceStore.clear());
 
-	it("keeps the count the last pull reported", async () => {
-		await setWithheldBookCount(3);
-		expect(await getWithheldBooks()).toEqual({ count: 3, dismissedAt: 0 });
-		await setWithheldBookCount(1);
-		expect((await getWithheldBooks()).count).toBe(1);
+	it("keeps the count and the ids the last pull reported", async () => {
+		await setWithheldBooks(3, ["a", "b", "c"]);
+		expect(await getWithheldBooks()).toEqual({ ...none, count: 3, ids: ["a", "b", "c"] });
+		await setWithheldBooks(1, ["b"]);
+		expect(await getWithheldBooks()).toMatchObject({ count: 1, ids: ["b"] });
 	});
 
-	it("reads zero when the server withholds nothing or does not say", async () => {
-		expect((await getWithheldBooks()).count).toBe(0);
-		await setWithheldBookCount(2);
-		await setWithheldBookCount(0);
-		expect((await getWithheldBooks()).count).toBe(0);
-		await setWithheldBookCount(2);
-		await setWithheldBookCount(undefined);
-		expect((await getWithheldBooks()).count).toBe(0);
+	it("reads nothing when the server withholds nothing or does not say", async () => {
+		expect(await getWithheldBooks()).toEqual(none);
+		await setWithheldBooks(2, ["a", "b"]);
+		await setWithheldBooks(0, []);
+		expect(await getWithheldBooks()).toEqual(none);
+		await setWithheldBooks(2, ["a", "b"]);
+		await setWithheldBooks(undefined, undefined);
+		expect(await getWithheldBooks()).toEqual(none);
 	});
 
-	it("keeps a dismissal while books stay withheld and drops it once none are", async () => {
-		await setWithheldBookCount(2);
-		await dismissWithheldNotice(2);
-		await setWithheldBookCount(3);
-		expect(await getWithheldBooks()).toEqual({ count: 3, dismissedAt: 2 });
-		await setWithheldBookCount(0);
-		await setWithheldBookCount(1);
-		expect(await getWithheldBooks()).toEqual({ count: 1, dismissedAt: 0 });
+	it("shows the hint again for a different withheld book, even at an equal or lower count", async () => {
+		await setWithheldBooks(2, ["a", "b"]);
+		expect(hasUndismissedWithheld(await getWithheldBooks())).toBe(true);
+		await dismissWithheldNotice(await getWithheldBooks());
+		expect(hasUndismissedWithheld(await getWithheldBooks())).toBe(false);
+		await setWithheldBooks(1, ["a"]);
+		expect(hasUndismissedWithheld(await getWithheldBooks())).toBe(false);
+		await setWithheldBooks(1, ["c"]);
+		expect(hasUndismissedWithheld(await getWithheldBooks())).toBe(true);
 	});
 
-	it("forgets the count and the dismissal with the account", async () => {
-		await setWithheldBookCount(4);
-		await dismissWithheldNotice(4);
+	it("falls back to the count with a server that sends no ids", async () => {
+		await setWithheldBooks(2, undefined);
+		await dismissWithheldNotice(await getWithheldBooks());
+		expect(hasUndismissedWithheld(await getWithheldBooks())).toBe(false);
+		await setWithheldBooks(3, undefined);
+		expect(hasUndismissedWithheld(await getWithheldBooks())).toBe(true);
+	});
+
+	it("drops a dismissal once nothing is withheld", async () => {
+		await setWithheldBooks(2, ["a", "b"]);
+		await dismissWithheldNotice(await getWithheldBooks());
+		await setWithheldBooks(0, []);
+		await setWithheldBooks(1, ["a"]);
+		expect(hasUndismissedWithheld(await getWithheldBooks())).toBe(true);
+	});
+
+	it("forgets the books and the dismissal with the account", async () => {
+		await setWithheldBooks(4, ["a"]);
+		await dismissWithheldNotice(await getWithheldBooks());
 		await clearWithheldBooks();
-		expect(await getWithheldBooks()).toEqual({ count: 0, dismissedAt: 0 });
+		expect(await getWithheldBooks()).toEqual(none);
 	});
 });

@@ -2,18 +2,21 @@ import {
 	type EqualRun,
 	MAX_SYNCED_CONTENT_BYTES,
 	type RevisionTranslator,
+	refindHighlightRange,
 	revisionContentHash,
 	shiftedRange,
 	shiftedSession,
 	tokenizerVersionOf,
 	translateThroughRevisions,
 	WordIndex,
+	type WordRange,
 	wordPos,
 } from "@lesefluss/core";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
+import { recordRefind } from "../../moved-highlights";
 import type { AppDatabase } from "../adapter";
-import { writeTransaction } from "../index";
+import { db, writeTransaction } from "../index";
 import { appendLongText, LONG_TEXT_CHUNK, type LongTextExecutor } from "../long-text";
 import {
 	bookContent,
@@ -54,9 +57,11 @@ class Unclaimed extends Error {}
  * book onto it: the position, highlights, bookmarks, sittings, goals and image
  * anchors; a device revision row keeps what the device's offsets in the old text
  * need. A word that is gone moves to the nearest one left; a highlight's ends
- * move inward so it never grows. One transaction, so a crash leaves the
- * old text with the old anchors. No `updated_at` moves: the words are the same
- * ones, and a stamp would pass the carried position off as a newer read.
+ * move inward so it never grows, and a highlight that lost a word is looked up
+ * by its text nearby (found: put there; not found: marked moved). One
+ * transaction, so a crash leaves the old text with the old anchors. No
+ * `updated_at` moves but a re-found highlight's: the words are the same ones,
+ * and a stamp would pass the carried position off as a newer read.
  * False, and nothing written, when the book is gone or holds another revision.
  */
 export async function takeInBookRevision(intake: BookRevisionIntake): Promise<boolean> {
@@ -70,8 +75,12 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 	const wordIndexJson = size > MAX_SYNCED_CONTENT_BYTES ? null : JSON.stringify(wi.serialize());
 	const contentHash = revisionContentHash(intake.content, tokenizerVersion);
 	const heldIndexJson = await heldRevisionIndexJson(intake.bookId, intake.fromRev);
+	const refind = (text: string | null, near: WordRange) =>
+		refindHighlightRange(wi, text, tokenizerVersion, near);
+	let refinds: Refinds = { lost: [], foundIds: [] };
 
 	const written = writeTransaction(async (tx) => {
+		refinds = { lost: [], foundIds: [] };
 		const [book] = await tx
 			.select({
 				wordPosition: books.wordPosition,
@@ -99,15 +108,61 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 			})
 			.where(eq(books.id, intake.bookId));
 		await writeContent(tx, intake, shiftedImageAnchors(shift, content.imageAnchors), wordIndexJson);
-		await shiftAnchors(tx, intake.bookId, shift);
+		await shiftAnchors(tx, intake.bookId, shift, refind, refinds);
 		await carryDeviceBookRevisions(tx, intake.bookId, intake.fromRev, heldIndexJson, intake.maps);
 		if (intake.claim && !intake.claim()) throw new Unclaimed();
 		return true;
 	});
-	return written.catch((err) => {
+	const taken = await written.catch((err) => {
 		if (err instanceof Unclaimed) return false;
 		throw err;
 	});
+	if (taken) recordRefind(refinds.lost, refinds.foundIds);
+	return taken;
+}
+
+/**
+ * Looks up, by their text, highlights a pull brought that the server's remap
+ * snapped (`anchorSnapped`): the same re-find an intake does for the device's own.
+ */
+export async function refindPulledHighlights(bookId: string, ids: string[]): Promise<void> {
+	if (ids.length === 0) return;
+	const [book] = await db
+		.select({ tokenizerVersion: books.tokenizerVersion })
+		.from(books)
+		.where(eq(books.id, bookId));
+	const index = book ? await loadBookWordIndex(bookId) : null;
+	if (!book || !index) return;
+	const version = tokenizerVersionOf(book.tokenizerVersion);
+	const rows = [];
+	for (let i = 0; i < ids.length; i += MAX_BOUND_PARAMS - 1) {
+		const chunk = ids.slice(i, i + MAX_BOUND_PARAMS - 1);
+		rows.push(
+			...(await db
+				.select({ id: highlights.id, text: highlights.text, ...rangeColumns })
+				.from(highlights)
+				.where(and(eq(highlights.bookId, bookId), inArray(highlights.id, chunk)))),
+		);
+	}
+	const refinds: Refinds = { lost: [], foundIds: [] };
+	for (const h of rows) {
+		const found = refindHighlightRange(index, h.text, version, h);
+		if (!found) {
+			refinds.lost.push({ id: h.id, startWord: h.startWord, endWord: h.endWord });
+			continue;
+		}
+		refinds.foundIds.push(h.id);
+		if (found.startWord === h.startWord && found.endWord === h.endWord) continue;
+		await db
+			.update(highlights)
+			.set({
+				startWord: wordPos(found.startWord),
+				endWord: wordPos(found.endWord),
+				updatedAt: Date.now(),
+			})
+			.where(eq(highlights.id, h.id));
+	}
+	recordRefind(refinds.lost, refinds.foundIds);
 }
 
 /** The index of the text being replaced, when the device holds exactly that text. */
@@ -172,36 +227,48 @@ function shiftedImageAnchors(shift: RevisionTranslator, raw: string | null): str
 	return JSON.stringify(anchors.map((a) => ({ ...a, word: shift(a.word, "forward").position })));
 }
 
+type Refinds = { lost: (WordRange & { id: string })[]; foundIds: string[] };
+
 async function shiftAnchors(
 	tx: AppDatabase,
 	bookId: string,
 	shift: RevisionTranslator,
+	refind: (text: string | null, near: WordRange) => WordRange | null,
+	refinds: Refinds,
 ): Promise<void> {
 	const at = (p: number) => wordPos(shift(p).position);
 
 	const marks = await tx
-		.select({ id: highlights.id, ...rangeColumns })
+		.select({ id: highlights.id, text: highlights.text, ...rangeColumns })
 		.from(highlights)
 		.where(eq(highlights.bookId, bookId));
+	const corrected: string[] = [];
 	await updateEach(
 		tx,
 		highlights,
 		highlights.id,
 		rangeColumns,
 		marks.map((h) => {
-			const moved = shiftedRange(shift, h);
-			return {
-				id: h.id,
-				from: h,
-				to: {
-					startWord: moved.startWord,
-					startCharInWord: moved.startCharInWord,
-					endWord: moved.endWord,
-					endCharInWord: moved.endCharInWord,
-				},
-			};
+			const { anchorSnapped, ...moved } = shiftedRange(shift, h);
+			const found = anchorSnapped ? refind(h.text, moved) : null;
+			if (anchorSnapped && !found) refinds.lost.push({ id: h.id, ...moved });
+			if (!found) return { id: h.id, from: h, to: moved };
+			refinds.foundIds.push(h.id);
+			const to = { ...found, startCharInWord: h.startCharInWord, endCharInWord: h.endCharInWord };
+			if ((Object.keys(to) as (keyof typeof to)[]).some((k) => to[k] !== moved[k])) {
+				corrected.push(h.id);
+			}
+			return { id: h.id, from: h, to };
 		}),
 	);
+	// A re-found range corrects the server's snapped one, so it has to win the next push.
+	const now = Date.now();
+	for (let i = 0; i < corrected.length; i += MAX_BOUND_PARAMS - 1) {
+		await tx
+			.update(highlights)
+			.set({ updatedAt: now })
+			.where(inArray(highlights.id, corrected.slice(i, i + MAX_BOUND_PARAMS - 1)));
+	}
 
 	const markedColumns = { word: bookmarks.word };
 	const marked = await tx

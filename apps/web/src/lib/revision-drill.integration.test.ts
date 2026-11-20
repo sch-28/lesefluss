@@ -33,10 +33,16 @@ import {
 	syncReadingSessions,
 } from "~/db/schema";
 import { getDiscussion, postComment } from "~/lib/social/buddy-read-discussion";
-import { createBuddyRead, respondToBuddyReadInvite } from "~/lib/social/buddy-reads";
+import {
+	createBuddyRead,
+	getBuddyRead,
+	getBuddyReadProgress,
+	respondToBuddyReadInvite,
+} from "~/lib/social/buddy-reads";
 import { createFriendship } from "~/lib/social/friends";
 import { claimHandle } from "~/lib/social/handle";
 import { listInbox } from "~/lib/social/inbox";
+import { liveChecks, reportLive, snapshotFor, stopLive } from "~/lib/social/live";
 import { Route as SyncRoute } from "~/routes/api/sync";
 
 vi.mock("~/lib/mailer", () => ({ sendMail: vi.fn(async () => {}) }));
@@ -537,6 +543,29 @@ describe.skipIf(!hasDb).sequential("revision drill: re-imports with a changed im
 		expect(textOf(rev2, await commentFor(alice))).toBe("green wax");
 		// bob's copy stays on revision 1 until his client can read revisions.
 		expect(textOf(rev1, await commentFor(bob))).toBe("green wax");
+	});
+
+	test("buddy progress markers sit on the same words for members on revisions 1 and 2", async () => {
+		const bobForAlice = (await getBuddyReadProgress(alice, buddyReadId)).participants[0];
+		expect(bobForAlice?.wordPosition).toBe(wordIn(rev2, READING_AT));
+		const aliceForBob = (await getBuddyReadProgress(bob, buddyReadId)).participants[0];
+		expect(aliceForBob?.wordPosition).toBe(wordIn(rev1, READING_AT, 4));
+		const detail = await getBuddyRead(alice, buddyReadId);
+		expect(detail.participants.find((p) => !p.isSelf)?.wordPosition).toBe(wordIn(rev2, READING_AT));
+	});
+
+	test("a member reading live on revision 1 shows on the same words to a viewer on revision 2", async () => {
+		const at = wordIn(rev1, READING_AT, 4);
+		await reportLive(bob, buddyReadId, { position: at, mode: "scroll", dialWpm: null });
+		try {
+			const view = await liveChecks.memberView(alice, buddyReadId, new Date());
+			const seen = snapshotFor(buddyReadId, { userId: alice, isLive: true, ...view });
+			expect(seen.members.map((m) => [m.userId, m.wordPosition])).toEqual([
+				[bob, wordIn(rev2, READING_AT, 4)],
+			]);
+		} finally {
+			stopLive(bob, buddyReadId);
+		}
 	});
 
 	test("a position and highlight pushed by an app still on revision 1 land on the same words", async () => {

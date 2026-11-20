@@ -33,6 +33,7 @@ import { SocialError } from "./errors";
 import { lockUsers } from "./friends";
 import { memberGoalStatuses } from "./goal-status";
 import { createNotification, deleteNotificationsForSubject, markSubjectRead } from "./inbox";
+import { revisionShiftsFor } from "./pinned-revision";
 import {
 	areFriends,
 	identityOf,
@@ -825,6 +826,36 @@ async function stateForMember(userId: string, readId: string, now: Date): Promis
 	return state;
 }
 
+/** Each member's position on the viewer's revision, so every viewer sees a marker on the same words. */
+/** A member's word on their revision, as the word it is on the viewer's. */
+export async function toViewerRevision(
+	exec: DbExecutor,
+	state: ReadState,
+	viewerId: string,
+): Promise<(fromRev: number, position: number) => number> {
+	const viewerRev = state.current.find((m) => m.userId === viewerId)?.book?.contentRev;
+	if (viewerRev === undefined) return (_, position) => position;
+	const shifts = await revisionShiftsFor(
+		exec,
+		{
+			originUserId: state.read.originUserId,
+			originBookId: state.read.originBookId,
+			contentRev: viewerRev,
+		},
+		state.current.flatMap((m) => (m.book ? [m.book.contentRev] : [])),
+	);
+	return (fromRev, position) => shifts(fromRev, viewerRev)(position).position;
+}
+
+async function positionOnViewerRevision(
+	exec: DbExecutor,
+	state: ReadState,
+	viewerId: string,
+): Promise<(m: Member) => number> {
+	const toViewer = await toViewerRevision(exec, state, viewerId);
+	return (m) => (m.book ? toViewer(m.book.contentRev, m.book.wordPosition) : 0);
+}
+
 /** Word counts that differ mean positions were tokenized differently and do not compare exactly. */
 function isApproximate(members: Member[]): boolean {
 	const counts = new Set(members.map((m) => m.book?.wordCount).filter((n) => n != null));
@@ -856,6 +887,7 @@ export async function getBuddyRead(
 		shown.map((m) => m.userId).filter((id) => id !== userId),
 		now,
 	);
+	const positionOf = await positionOnViewerRevision(db, state, userId);
 	const participants: BuddyReadParticipant[] = [];
 	for (const m of shown) {
 		const u = state.users.get(m.userId);
@@ -868,7 +900,7 @@ export async function getBuddyRead(
 			isFriend: relationship === "friends",
 			relationship,
 			percent: percentOf(m.book),
-			wordPosition: m.book?.wordPosition ?? 0,
+			wordPosition: positionOf(m),
 			wordCount: m.book?.wordCount ?? null,
 			// The revision is client-supplied; a device clock ahead of ours must not read as "in the future".
 			lastActiveAt: m.book ? Math.min(m.book.updatedAt.getTime(), now.getTime()) : null,
@@ -929,6 +961,7 @@ export async function getBuddyReadProgress(
 		console.warn("buddy-read: goal standings failed", err);
 		return new Map();
 	});
+	const positionOf = await positionOnViewerRevision(db, state, userId);
 	return {
 		approximate: isApproximate(shown),
 		participants: shown.flatMap((m) => {
@@ -940,7 +973,7 @@ export async function getBuddyReadProgress(
 					name: u.name,
 					handle: u.handle ?? "",
 					avatarUrl: identityOf(u).avatarUrl,
-					wordPosition: m.book.wordPosition,
+					wordPosition: positionOf(m),
 					wordCount: m.book.wordCount,
 					percent: percentOf(m.book),
 					goal: goals.get(m.userId) ?? null,

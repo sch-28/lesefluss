@@ -4,7 +4,7 @@
  * under one namespace so callers have a single import.
  */
 
-import { takeInBookRevision } from "./book-revision-intake";
+import { refindPulledHighlights, takeInBookRevision } from "./book-revision-intake";
 import {
 	addBookmark,
 	deleteBookmark,
@@ -234,6 +234,7 @@ export const queries = {
 	addRestoredBookWithContent,
 	addServerBookWithContent,
 	takeInBookRevision,
+	refindPulledHighlights,
 	applyBookMerge,
 	adoptBookStamps,
 	writeReaderPosition,

@@ -9,8 +9,7 @@ const web = {
 	isWeb: true,
 	isLoggedIn: false,
 	isLocalNoticeDismissed: false,
-	withheldBookCount: 0,
-	dismissedWithheldCount: 0,
+	hasNewWithheld: false,
 };
 
 describe("libraryNotice", () => {
@@ -28,19 +27,15 @@ describe("libraryNotice", () => {
 		expect(libraryNotice({ ...web, isWebBuild: false, isWeb: false })).toBeNull();
 	});
 
-	it("hints at an app update while the server withholds books, until dismissed at that count", () => {
+	it("hints at an app update while a book is withheld that the hint was not dismissed for", () => {
 		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: true };
-		expect(libraryNotice({ ...app, withheldBookCount: 2 })).toBe("app-update");
-		expect(libraryNotice({ ...app, withheldBookCount: 2, dismissedWithheldCount: 2 })).toBeNull();
-		expect(libraryNotice({ ...app, withheldBookCount: 3, dismissedWithheldCount: 2 })).toBe(
-			"app-update",
-		);
-		expect(libraryNotice({ ...app, withheldBookCount: 2, isSubPage: true })).toBeNull();
+		expect(libraryNotice({ ...app, hasNewWithheld: true })).toBe("app-update");
+		expect(libraryNotice({ ...app, hasNewWithheld: true, isSubPage: true })).toBeNull();
 	});
 
 	it("hints before the session is checked: sign-out clears the count, so a stored one is this account's", () => {
 		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: false };
-		expect(libraryNotice({ ...app, withheldBookCount: 2 })).toBe("app-update");
+		expect(libraryNotice({ ...app, hasNewWithheld: true })).toBe("app-update");
 	});
 
 	it("shows no update hint when nothing is withheld", () => {

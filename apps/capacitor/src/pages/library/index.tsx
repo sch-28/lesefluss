@@ -59,7 +59,12 @@ import { isFirstLoad } from "../../services/query-client";
 import { IS_WEB_BUILD } from "../../services/sync";
 import { IS_WEB } from "../../utils/platform";
 import { isLeavingReader } from "../reader/leave-invalidation";
-import { AppUpdateNotice, useWithheldNotice } from "./app-update-notice";
+import {
+	AppUpdateNotice,
+	UpdateAppButton,
+	useWithheldNotice,
+	withheldOnlyCopy,
+} from "./app-update-notice";
 import BatchImportSheet from "./batch-import";
 import { toExistingTitles } from "./batch-import/use-folder-import";
 import { useBookActions } from "./book-actions/use-book-actions";
@@ -698,14 +703,14 @@ const Library: React.FC = () => {
 	};
 
 	const isSubPage = !!activeCollection || !!activeShelf;
+	const isWithheldOnly = isEmptyLibrary && !isSubPage && withheld.withheldBookCount > 0;
 	const notice = libraryNotice({
 		isSubPage,
 		isWebBuild: IS_WEB_BUILD,
 		isWeb: IS_WEB,
 		isLoggedIn,
 		isLocalNoticeDismissed: noticeDismissed,
-		withheldBookCount: withheld.withheldBookCount,
-		dismissedWithheldCount: withheld.dismissedWithheldCount,
+		hasNewWithheld: withheld.hasNewWithheld && !isWithheldOnly,
 	});
 	const filterLabel = filterCount > 0 ? `Filter, ${filterCount} active` : "Filter";
 	const filterButton = (
@@ -1122,6 +1127,15 @@ const Library: React.FC = () => {
 					}
 				>
 					Pick books you already have, or import new ones straight into it.
+				</EmptyState>
+			) : isWithheldOnly ? (
+				<EmptyState
+					icon={BookOpen}
+					title={withheldOnlyCopy(withheld.withheldBookCount).title}
+					page
+					action={<UpdateAppButton />}
+				>
+					{withheldOnlyCopy(withheld.withheldBookCount).body}
 				</EmptyState>
 			) : books.length === 0 && series.length === 0 ? (
 				<EmptyState

@@ -523,6 +523,17 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 		]);
 	});
 
+	test("a pull tells the client which highlights the remap snapped", async () => {
+		const res = await syncHandlers.GET({
+			request: new Request("https://lesefluss.test/api/sync", { headers: REVS }),
+			context: { user: { id: alice } },
+		});
+		const data = (await res.json()) as SyncResponse;
+		const flags = Object.fromEntries(data.highlights.map((h) => [h.highlightId, h.anchorSnapped]));
+		expect(flags).toMatchObject({ "h-cap": true, "h-four": false });
+		expect(data.bookmarks?.find((b) => b.bookmarkId === "b-five")?.anchorSnapped).toBe(false);
+	});
+
 	test("a snapped highlight stays flagged while pushes leave it where the remap put it", async () => {
 		await push(
 			alice,

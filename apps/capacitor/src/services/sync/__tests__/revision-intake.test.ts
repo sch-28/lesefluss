@@ -16,6 +16,11 @@ vi.mock("../../db/queries", () => ({
 	},
 }));
 
+const reportEvent = vi.fn();
+vi.mock("../../telemetry", () => ({
+	reportEvent: (...args: unknown[]) => reportEvent(...args),
+}));
+
 const { pullWhenHeldBookFreed, takeInRevisions, withoutBooks } = await import("../revision-intake");
 
 const MAP = { fromRev: 1, runs: [{ from: 0, to: 0, length: 3 }] };
@@ -42,6 +47,7 @@ const local = (overrides: Partial<Book> = {}) =>
 	new Map([["b1", makeBook({ id: "b1", contentRev: 1, ...overrides })]]);
 
 beforeEach(() => {
+	reportEvent.mockReset();
 	takeInBookRevision.mockReset();
 	takeInBookRevision.mockImplementation(async (args) => args.claim?.() ?? true);
 });
@@ -91,6 +97,7 @@ describe("taking in revisions from a pull", () => {
 		const r = await takeInRevisions({ books: [serverBook()] }, local(), true);
 		release();
 		expect(r.heldBack).toEqual(new Set(["b1"]));
+		expect(r.heldReasons.get("b1")).toBe("reader-open");
 	});
 
 	it("holds back a book whose intake was refused or failed", async () => {
@@ -120,7 +127,12 @@ describe("taking in revisions from a pull", () => {
 		});
 		const atTextRev = await takeInRevisions({ books: [identity] }, local({ contentRev: 2 }), true);
 		const beforeIt = await takeInRevisions({ books: [identity] }, local({ contentRev: 1 }), true);
-		expect(atTextRev).toEqual({ takenIn: [], heldBack: new Set(), heldViews: new Map() });
+		expect(atTextRev).toEqual({
+			takenIn: [],
+			heldBack: new Set(),
+			heldViews: new Map(),
+			heldReasons: new Map(),
+		});
 		expect(beforeIt.heldBack).toEqual(new Set(["b1"]));
 		expect(takeInBookRevision).not.toHaveBeenCalled();
 	});
@@ -243,5 +255,68 @@ describe("a book held back while a reader has it open", () => {
 		holdBookText("b1")();
 		stop();
 		expect(pull).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("reporting books held back", () => {
+	// A pull where no book stays held back ends every reader-hold count.
+	beforeEach(() => takeInRevisions({ books: [] }, local(), true));
+
+	const reasonOf = async (book: SyncResponseBook, books = local()) =>
+		(await takeInRevisions({ books: [book] }, books, true)).heldReasons.get("b1");
+
+	it("names why each book stayed at its revision", async () => {
+		expect(await reasonOf(serverBook({ content: undefined }))).toBe("no-content");
+		expect(await reasonOf(serverBook({ revisionMaps: undefined }))).toBe("map-chain");
+		expect(await reasonOf(serverBook({ contentRev: 1 }), local({ contentRev: 2 }))).toBe(
+			"server-older",
+		);
+		takeInBookRevision.mockResolvedValueOnce(false);
+		expect(await reasonOf(serverBook())).toBe("intake-refused");
+		takeInBookRevision.mockRejectedValueOnce(new Error("disk"));
+		expect(await reasonOf(serverBook())).toBe("intake-failed");
+		const release = holdBookText("b1");
+		expect(await reasonOf(serverBook())).toBe("reader-open");
+		release();
+	});
+
+	it("reports a book held back by a failure, naming the reason, once per launch", async () => {
+		const stuck = serverBook({ bookId: "b2", revisionMaps: undefined });
+		const books = new Map([["b2", makeBook({ id: "b2", contentRev: 1 })]]);
+		await takeInRevisions({ books: [stuck] }, books, true);
+		await takeInRevisions({ books: [stuck] }, books, true);
+		expect(reportEvent.mock.calls).toEqual([
+			["revision_held_back", { message: "map-chain", extra: { "map-chain": 1 } }],
+		]);
+	});
+
+	it("reports a reader hold only once it lasted several pulls", async () => {
+		const open = serverBook({ bookId: "b3" });
+		const books = new Map([["b3", makeBook({ id: "b3", contentRev: 1 })]]);
+		const release = holdBookText("b3");
+		for (let i = 0; i < 2; i++) await takeInRevisions({ books: [open] }, books, true);
+		expect(reportEvent).not.toHaveBeenCalled();
+		await takeInRevisions({ books: [open] }, books, true);
+		release();
+		expect(reportEvent).toHaveBeenCalledWith("revision_held_back", {
+			message: "reader-open-long",
+			extra: { "reader-open-long": 1 },
+		});
+	});
+
+	it("starts the count again once the reader let the book go", async () => {
+		const first = holdBookText("b1");
+		for (let i = 0; i < 2; i++) await takeInRevisions({ books: [serverBook()] }, local(), true);
+		first();
+		await takeInRevisions({ books: [serverBook()] }, local(), true);
+		const second = holdBookText("b1");
+		for (let i = 0; i < 2; i++) await takeInRevisions({ books: [serverBook()] }, local(), true);
+		second();
+		expect(reportEvent).not.toHaveBeenCalled();
+	});
+
+	it("reports nothing for a backup, which is no source of revisions", async () => {
+		await takeInRevisions({ books: [serverBook({ content: undefined })] }, local(), false);
+		expect(reportEvent).not.toHaveBeenCalled();
 	});
 });

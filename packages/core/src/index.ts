@@ -8,6 +8,7 @@ export * from "./day-key";
 export * from "./device-link";
 export * from "./dictionary";
 export * from "./engine";
+export * from "./highlight-refind";
 export * from "./live-board";
 export * from "./milestones";
 export * from "./push";

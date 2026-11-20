@@ -46,6 +46,9 @@ missing from `V2_SYMBOL`.
   `V2_SYMBOL` missed. Version 2 is frozen by its golden test, but no book and no released
   client uses it yet, so LESE-221 amends version 2 and re-pins its golden hash, with CONTEXT.md
   saying so, rather than adding a version 3 (the author's answer on LESE-80.4's brief, d-1).
+- **A lone surrogate counts as U+FFFD under version 2 (LESE-222.7)**, the character storage turns
+  it into, so a book's word count is equal before and after a round trip. Still before any use, so
+  this second in-place amendment re-pins the golden hash too; version 1 is unchanged.
 - Device folding stays at the device seam: the ESP32 gets its plain text and rsvpnano gets the app's
   word list.
 
@@ -66,7 +69,7 @@ missing from `V2_SYMBOL`.
 - A book tokenized under version 2 is invisible to clients up to 2.2 until they update.
 - Legacy version 1 books with mostly dropped characters can be re-tokenized once, as a revision.
 - Once version 2 is in use, every tokenizer change is a new version plus a revision, never an
-  in-place change. LESE-221 is the one in-place amendment, made before any use.
+  in-place change. LESE-221 and LESE-222.7 are the only in-place amendments, made before any use.
 - ADR-0002's "no min-version gate" is superseded for tokenizer versions: the gate is a capability,
   not an app version.
 

@@ -268,7 +268,9 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 		const data = await pull();
 		expect(data.contentBookIds?.sort()).toEqual([V1_BOOK, V2_BOOK]);
 		expect(data.withheldBookCount).toBe(1);
+		expect(data.withheldBookIds).toEqual([V2_BOOK]);
 		expect((await pull(V2)).withheldBookCount).toBe(0);
+		expect((await pull(V2)).withheldBookIds).toEqual([]);
 	});
 
 	test("the deletion of a withheld book reaches the client as a content-free tombstone", async () => {

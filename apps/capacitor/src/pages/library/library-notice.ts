@@ -1,7 +1,7 @@
 /**
  * The one notice the library shows: the local-storage warning, then the books
  * this build cannot open, then the web-limits line. The update hint returns
- * once more books are withheld than when it was dismissed.
+ * once a book is withheld that it was not dismissed for.
  */
 export function libraryNotice(state: {
 	isSubPage: boolean;
@@ -9,12 +9,11 @@ export function libraryNotice(state: {
 	isWeb: boolean;
 	isLoggedIn: boolean;
 	isLocalNoticeDismissed: boolean;
-	withheldBookCount: number;
-	dismissedWithheldCount: number;
+	hasNewWithheld: boolean;
 }): "local-storage" | "app-update" | "web-limits" | null {
 	if (state.isSubPage) return null;
 	if (state.isWebBuild && !state.isLoggedIn && !state.isLocalNoticeDismissed)
 		return "local-storage";
-	if (state.withheldBookCount > state.dismissedWithheldCount) return "app-update";
+	if (state.hasNewWithheld) return "app-update";
 	return state.isWeb ? "web-limits" : null;
 }

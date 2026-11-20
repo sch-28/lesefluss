@@ -14,6 +14,7 @@ import { bookKeys } from "../db/hooks/query-keys";
 import { queries } from "../db/queries";
 import type { Book } from "../db/schema";
 import { queryClient } from "../query-client";
+import { reportEvent } from "../telemetry";
 
 export type RevisionIntakeResult = {
 	/** Books now at the server's revision, re-read with their carried anchors. */
@@ -29,7 +30,23 @@ export type RevisionIntakeResult = {
 	 * another device arrives while a reader keeps the old text open.
 	 */
 	heldViews: Map<string, SyncResponseBook>;
+	/** Why each book in `heldBack` stayed, where the snapshot is a source of revisions. */
+	heldReasons: Map<string, HeldReason>;
 };
+
+export type HeldReason =
+	| "reader-open"
+	| "server-older"
+	| "no-content"
+	| "map-chain"
+	| "intake-refused"
+	| "intake-failed";
+
+// An open reader holds a book back by design; one still held after this many pulls is reported too.
+const READER_HOLD_REPORT_AFTER = 3;
+const readerHeldPulls = new Map<string, number>();
+// The event budget is shared by every type, so a book stuck for good reports once per launch.
+const reported = new Set<string>();
 
 const awaitingRelease = new Set<string>();
 
@@ -57,14 +74,17 @@ export async function takeInRevisions(
 	const takenIn: Book[] = [];
 	const heldBack = new Set<string>();
 	const heldViews = new Map<string, SyncResponseBook>();
+	const heldReasons = new Map<string, HeldReason>();
 	for (const serverBook of data.books) {
 		const local = localBooks.get(serverBook.bookId);
 		if (!local || local.deleted || serverBook.deleted || serverBook.seriesId) continue;
 		const serverRev = serverBook.contentRev ?? FIRST_CONTENT_REV;
 		if (serverRev === local.contentRev) continue;
 		if (holdsCurrentText(serverBook, local)) continue;
-		if (canTakeIn && serverRev > local.contentRev && (await takeIn(serverBook, local))) {
-			const book = await queries.getBook(local.id);
+		let reason: HeldReason | null = "server-older";
+		if (canTakeIn && serverRev > local.contentRev) {
+			reason = await takeIn(serverBook, local);
+			const book = reason === null ? await queries.getBook(local.id) : undefined;
 			if (book) {
 				takenIn.push(book);
 				continue;
@@ -72,11 +92,40 @@ export async function takeInRevisions(
 		}
 		heldBack.add(serverBook.bookId);
 		if (!canTakeIn) continue;
+		heldReasons.set(serverBook.bookId, reason ?? "intake-refused");
 		if (isBookTextHeld(local.id)) awaitingRelease.add(local.id);
 		const view = heldView(serverBook, local);
 		if (view) heldViews.set(serverBook.bookId, view);
 	}
-	return { takenIn, heldBack, heldViews };
+	if (canTakeIn) reportHeldBack(heldReasons);
+	return { takenIn, heldBack, heldViews, heldReasons };
+}
+
+/** Logs every held-back book, and reports those an open reader does not explain. */
+function reportHeldBack(reasons: ReadonlyMap<string, HeldReason>): void {
+	for (const id of readerHeldPulls.keys()) {
+		if (reasons.get(id) !== "reader-open") readerHeldPulls.delete(id);
+	}
+	if (reasons.size === 0) return;
+	log(
+		"sync",
+		`pull: left at their revision: ${[...reasons].map(([id, r]) => `${id} (${r})`).join(", ")}`,
+	);
+	const counts: Partial<Record<HeldReason | "reader-open-long", number>> = {};
+	for (const [id, reason] of reasons) {
+		if (reason === "reader-open") {
+			const pulls = (readerHeldPulls.get(id) ?? 0) + 1;
+			readerHeldPulls.set(id, pulls);
+			if (pulls < READER_HOLD_REPORT_AFTER) continue;
+		}
+		const key = reason === "reader-open" ? "reader-open-long" : reason;
+		if (reported.has(`${id}:${key}`)) continue;
+		reported.add(`${id}:${key}`);
+		counts[key] = (counts[key] ?? 0) + 1;
+	}
+	const named = Object.keys(counts);
+	if (named.length === 0) return;
+	reportEvent("revision_held_back", { message: named.sort().join(","), extra: counts });
 }
 
 /**
@@ -133,10 +182,14 @@ function holdsCurrentText(serverBook: SyncResponseBook, local: Book): boolean {
 	);
 }
 
-async function takeIn(serverBook: SyncResponseBook, local: Book): Promise<boolean> {
+/** Null once the book holds the server's revision, else why it does not. */
+async function takeIn(serverBook: SyncResponseBook, local: Book): Promise<HeldReason | null> {
 	const toRev = serverBook.contentRev ?? FIRST_CONTENT_REV;
 	const maps = validMaps(serverBook, local.contentRev);
-	if (serverBook.content == null || !maps || isBookTextHeld(local.id)) return false;
+	if (isBookTextHeld(local.id)) return "reader-open";
+	if (serverBook.content == null) return "no-content";
+	if (!maps) return "map-chain";
+	let claimRefused = false;
 	try {
 		const taken = await queries.takeInBookRevision({
 			bookId: local.id,
@@ -147,22 +200,24 @@ async function takeIn(serverBook: SyncResponseBook, local: Book): Promise<boolea
 			linkRanges: serverBook.linkRanges ?? null,
 			tokenizerVersion: serverBook.tokenizerVersion ?? 1,
 			maps: maps.map((m) => m.runs),
-			claim: () => claimBookText(local.id),
+			claim: () => {
+				claimRefused = !claimBookText(local.id);
+				return !claimRefused;
+			},
 		});
-		if (taken) {
-			const steps = maps.map((m) => ({ runs: m.runs }));
-			carryPendingPosition(
-				local.id,
-				local.contentRev,
-				toRev,
-				(word) => translateThroughRevisions(steps, word).position,
-			);
-			void queryClient.invalidateQueries({ queryKey: bookKeys.detail(local.id) });
-		}
-		return taken;
+		if (!taken) return claimRefused ? "reader-open" : "intake-refused";
+		const steps = maps.map((m) => ({ runs: m.runs }));
+		carryPendingPosition(
+			local.id,
+			local.contentRev,
+			toRev,
+			(word) => translateThroughRevisions(steps, word).position,
+		);
+		void queryClient.invalidateQueries({ queryKey: bookKeys.detail(local.id) });
+		return null;
 	} catch (err) {
 		log.warn("sync", `taking in revision ${toRev} of ${local.id} failed:`, err);
-		return false;
+		return "intake-failed";
 	}
 }
 

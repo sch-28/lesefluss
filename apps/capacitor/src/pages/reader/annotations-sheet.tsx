@@ -22,6 +22,7 @@ import type React from "react";
 import { memo, useCallback, useMemo, useState } from "react";
 import { useMediaQuery } from "../../hooks/use-media-query";
 import type { Chapter, GlossaryEntry, Highlight } from "../../services/db/schema";
+import { MOVED_LABEL, movedHighlightIds } from "../../services/moved-highlights";
 import { SeriesChapterList } from "../library/series-chapter-list";
 import BookmarkList, { type BookmarkRow } from "./bookmark-list";
 import ContentsList from "./contents-list";
@@ -89,6 +90,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	const hasChapters = seriesId != null;
 	const hasBookmarks = bookmarks.length > 0;
 	const hasHighlights = highlights.length > 0;
+	const movedIds = useMemo(() => movedHighlightIds(highlights), [highlights]);
 
 	// Chapters wins over Contents when both apply (web-novel imports have both;
 	// the series chapter list is the more useful primary view for serial readers).
@@ -280,6 +282,9 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 														<p className="m-0 mt-1 text-muted-foreground text-xs italic">
 															{h.note}
 														</p>
+													)}
+													{movedIds.has(h.id) && (
+														<p className="m-0 mt-1 text-2xs text-muted-foreground">{MOVED_LABEL}</p>
 													)}
 												</div>
 											</button>

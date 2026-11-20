@@ -149,6 +149,16 @@ describe("a pull carrying a later revision", () => {
 		expect((await getBookContent(HELD))?.content).toBe(REV1);
 	});
 
+	it("puts a highlight the server's remap snapped back on its text", async () => {
+		pullResponse.highlights = [
+			{ ...serverHighlight(TAKEN), startWord: 4, endWord: 5, anchorSnapped: true },
+		];
+		await pullSync();
+		const row = () =>
+			raw.prepare("SELECT start_word, end_word FROM highlights WHERE id = ?").get(`h-${TAKEN}`);
+		await vi.waitFor(() => expect(row()).toEqual({ start_word: 6, end_word: 7 }));
+	});
+
 	it("states the revision it holds, and its text's hash, on the next pull", async () => {
 		await pullSync();
 		await pullSync();

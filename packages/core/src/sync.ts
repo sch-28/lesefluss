@@ -593,11 +593,19 @@ export type SyncResponseBook = SyncBook & {
 	textRev?: number;
 };
 
+/**
+ * Set by the server when a book revision moved an end of the anchor off a word
+ * that is gone. Pull only: a push cannot set it, and a pushed range clears it.
+ */
+type AnchorSnapped = { anchorSnapped?: boolean };
+export type SyncPulledHighlight = SyncHighlight & AnchorSnapped;
+export type SyncPulledBookmark = SyncBookmark & AnchorSnapped;
+
 /** Server response shape - same as SyncPayload but settings is always present or null */
 export type SyncResponse = {
 	books: SyncResponseBook[];
 	settings: SyncSettings | null;
-	highlights: SyncHighlight[];
+	highlights: SyncPulledHighlight[];
 	glossaryEntries: SyncGlossaryEntry[];
 	series: SyncSeries[];
 	/** Live sessions only; deleted ones are listed in `deletedSessionIds`. */
@@ -619,7 +627,7 @@ export type SyncResponse = {
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	smartShelves?: SyncSmartShelf[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
-	bookmarks?: SyncBookmark[];
+	bookmarks?: SyncPulledBookmark[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	wishlist?: SyncWishlistItem[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
@@ -638,6 +646,8 @@ export type SyncResponse = {
 	 * Optional: older servers do not send it.
 	 */
 	withheldBookCount?: number;
+	/** Those books' ids, sorted, so a client tells a newly withheld book from one it was told about. */
+	withheldBookIds?: string[];
 	/** Optional so a client pointed at an older server can do without it. */
 	contentQuota?: ContentQuota;
 	/**

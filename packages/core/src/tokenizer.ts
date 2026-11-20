@@ -418,6 +418,9 @@ function normalizeV2(cp: number): string {
 		return String.fromCharCode(cp);
 	}
 	if (cp < 0x20 || (cp >= 0x7f && cp <= 0x9f)) return "";
+	// Storage (Postgres, SQLite UTF-8) writes a lone surrogate as U+FFFD; counting it as that keeps
+	// the word count equal before and after a round trip.
+	if (cp >= 0xd800 && cp <= 0xdfff) return "\ufffd";
 	return V2_STRUCTURAL_FOLD.get(cp) ?? String.fromCodePoint(cp);
 }
 

@@ -7,13 +7,15 @@ export function NoticeBar({
 	icon,
 	children,
 	onDismiss,
+	role,
 }: {
 	icon?: ReactNode;
 	children: ReactNode;
 	onDismiss: () => void;
+	role?: "status";
 }) {
 	return (
-		<div className="border-border border-b bg-muted/60 text-sm">
+		<div role={role} className="border-border border-b bg-muted/60 text-sm">
 			<PageContainer width="grid" className="flex items-start gap-3 px-4 py-3">
 				{icon}
 				<span className="flex-1 text-muted-foreground">{children}</span>

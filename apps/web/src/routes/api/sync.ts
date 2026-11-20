@@ -11,11 +11,11 @@ import {
 	SYNC_HAVE_REVS_HEADER,
 	SYNCED_SETTING_KEYS,
 	type SyncBook,
-	type SyncBookmark,
 	type SyncCollection,
 	type SyncCollectionBook,
 	type SyncGlossaryEntry,
-	type SyncHighlight,
+	type SyncPulledBookmark,
+	type SyncPulledHighlight,
 	type SyncPush,
 	SyncPushSchema,
 	type SyncPushStamps,
@@ -177,6 +177,11 @@ function notOlderForBooks(
 	return {
 		setWhere: sql`${t}.book_id IS NULL OR ${t}.book_id NOT IN (${ids}) OR excluded.updated_at >= ${t}.updated_at`,
 	};
+}
+
+function withheldSummary(books: { bookId: string }[]) {
+	const withheldBookIds = books.map((b) => b.bookId).sort();
+	return { withheldBookCount: withheldBookIds.length, withheldBookIds };
 }
 
 /** Convert a Postgres Date to Unix ms */
@@ -468,9 +473,9 @@ async function readUserSyncData(
 		// Withheld books included: a released client re-uploads the text of every
 		// book missing here, and is withheld exactly those it has locally.
 		contentBookIds: allBooks.filter((b) => !b.deleted && b.hasContent).map((b) => b.bookId),
-		withheldBookCount: allBooks.filter(
-			(b) => !b.deleted && b.hasContent && !b.seriesId && withheld.has(b.bookId),
-		).length,
+		...withheldSummary(
+			allBooks.filter((b) => !b.deleted && b.hasContent && !b.seriesId && withheld.has(b.bookId)),
+		),
 		contentQuota: { usedBytes, quotaBytes: contentQuotaBytes() },
 		books: books.map((b) => {
 			const content = contentMap.get(b.bookId);
@@ -544,9 +549,10 @@ async function readUserSyncData(
 					note: h.note,
 					text: h.text,
 					deleted: h.deleted,
+					anchorSnapped: h.anchorSnapped,
 					createdAt: toMs(h.createdAt),
 					updatedAt: toMs(h.updatedAt),
-				}) as SyncHighlight,
+				}) as SyncPulledHighlight,
 		),
 		glossaryEntries: glossaryRows.map(
 			(e) =>
@@ -662,12 +668,13 @@ async function readUserSyncData(
 			}),
 		),
 		bookmarks: bookmarkRows.map(
-			(b): SyncBookmark => ({
+			(b): SyncPulledBookmark => ({
 				bookmarkId: b.bookmarkId,
 				bookId: b.bookId,
 				word: b.word,
 				label: b.label,
 				deleted: b.deleted,
+				anchorSnapped: b.anchorSnapped,
 				createdAt: toMs(b.createdAt),
 				updatedAt: toMs(b.updatedAt),
 			}),

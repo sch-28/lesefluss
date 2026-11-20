@@ -85,7 +85,7 @@ import {
 import { pushableSmartShelves } from "./smart-shelf-sync";
 import { pushableSpeedTests } from "./speed-test-sync";
 import { pushableWishlist } from "./wishlist-sync";
-import { setWithheldBookCount } from "./withheld-books";
+import { setWithheldBooks } from "./withheld-books";
 
 export {
 	buildBookRowFromServer,
@@ -728,7 +728,7 @@ export async function pullSync(): Promise<Set<string>> {
 		// the server holds. Without this every push re-uploads the whole library.
 		await setServerContentIds(serverHasContent);
 		await reconcileQuotaBlock(data.contentQuota, serverHasContent, liveBookIds);
-		await setWithheldBookCount(data.withheldBookCount);
+		await setWithheldBooks(data.withheldBookCount, data.withheldBookIds);
 		queryClient.invalidateQueries({ queryKey: syncKeys.all });
 
 		// Invalidate React Query cache so UI reflects pulled changes

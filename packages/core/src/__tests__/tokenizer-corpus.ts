@@ -88,6 +88,9 @@ const SEPARATORS = [" ", " ", " ", " ", "\n", "\n\n", "\n\n\n", "", "\t", " \n "
 /** Symbols v2 first missed (LESE-221), for its golden check only: v1's corpus stays as captured. */
 export const V2_SYMBOL_PIECES = ["`", "a`b`", "¸", "฿", "￥", "＄", "〒", "⺀", "𝄞", "␀", "䷀", "�"];
 
+/** Lone surrogates (LESE-222.7), which storage turns into U+FFFD. */
+export const LONE_SURROGATE_PIECES = ["\ud800", "a\udc00b", "\udbff\udbff", "x\ud83d"];
+
 /** Deterministic mixed-script corpus for golden tokenizer checks. */
 export function goldenCorpus(length = 60000, extraPieces: readonly string[] = []): string {
 	const pieces = [...PIECES, ...extraPieces];

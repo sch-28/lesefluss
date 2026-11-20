@@ -21,8 +21,16 @@ vi.mock("../index", () => ({
 	},
 }));
 afterAll(close);
+const stored = new Map<string, string>();
+vi.stubGlobal("localStorage", {
+	getItem: (k: string) => stored.get(k) ?? null,
+	setItem: (k: string, v: string) => stored.set(k, v),
+});
 
-const { takeInBookRevision } = await import("../queries/book-revision-intake");
+const { movedHighlightIds, recordRefind } = await import("../../moved-highlights");
+const { refindPulledHighlights, takeInBookRevision } = await import(
+	"../queries/book-revision-intake"
+);
 const { addServerBookWithContent, getBook, getBookContent, loadBookWordIndex } = await import(
 	"../queries/books"
 );
@@ -95,6 +103,7 @@ const intake = (overrides: Partial<Parameters<typeof takeInBookRevision>[0]> = {
 	});
 
 beforeEach(() => {
+	stored.clear();
 	raw.exec(
 		"DELETE FROM highlights; DELETE FROM bookmarks; DELETE FROM reading_sessions; DELETE FROM reading_goals; DELETE FROM book_content; DELETE FROM books;",
 	);
@@ -213,5 +222,63 @@ describe("taking in a later revision of a book's text", () => {
 			{ start_word: 1, end_word: 9, n: 225 },
 			{ start_word: 8, end_word: 9, n: 225 },
 		]);
+	});
+	it("puts a highlight whose words a revision moved back on its text", async () => {
+		await seed();
+		// A mark left by an earlier revision goes once the text is found.
+		recordRefind([{ id: "h2", startWord: 5, endWord: 6 }], []);
+		raw
+			.prepare(
+				"INSERT INTO highlights (id, book_id, start_word, start_char_in_word, end_word, end_char_in_word, text, created_at, updated_at) VALUES ('h2', ?, 3, 1, 4, 2, 'four five', 1, 1)",
+			)
+			.run(ID);
+		// "four five" moved behind "six seven"; the map sees them deleted and inserted.
+		const moved = "One two three six seven four five eight nine ten.";
+		const runs: EqualRun[] = [
+			{ from: 0, to: 0, length: 3 },
+			{ from: 5, to: 3, length: 2 },
+			{ from: 7, to: 7, length: 3 },
+		];
+		expect(await intake({ content: moved, maps: [runs] })).toBe(true);
+		const row = raw.prepare("SELECT * FROM highlights WHERE id = 'h2'").get();
+		expect(row).toMatchObject({
+			start_word: 5,
+			start_char_in_word: 1,
+			end_word: 6,
+			end_char_in_word: 2,
+		});
+		expect((row as { updated_at: number }).updated_at).toBeGreaterThan(1);
+		expect(movedHighlightIds([{ id: "h2", startWord: 5, endWord: 6 }]).size).toBe(0);
+	});
+
+	it("keeps a highlight whose text is gone where it snapped to, marked moved", async () => {
+		await seed();
+		raw.prepare("UPDATE highlights SET text = 'four five six' WHERE id = 'h'").run();
+		await intake();
+		const row = raw.prepare("SELECT start_word, end_word, updated_at FROM highlights").get();
+		expect(row).toMatchObject({ start_word: 3, end_word: 9, updated_at: 1 });
+		expect(movedHighlightIds([{ id: "h", startWord: 3, endWord: 9 }])).toEqual(new Set(["h"]));
+		// Resized by the user afterwards: no longer the range the revision left it at.
+		expect(movedHighlightIds([{ id: "h", startWord: 3, endWord: 4 }]).size).toBe(0);
+	});
+	it("re-finds a pulled highlight the server snapped, or marks it moved", async () => {
+		await seed();
+		const insert = raw.prepare(
+			"INSERT INTO highlights (id, book_id, start_word, start_char_in_word, end_word, end_char_in_word, text, created_at, updated_at) VALUES (?, ?, ?, 0, ?, 0, ?, 1, 1)",
+		);
+		insert.run("p-found", ID, 2, 2, "six seven");
+		insert.run("p-gone", ID, 2, 2, "eleven twelve");
+		await refindPulledHighlights(ID, ["p-found", "p-gone"]);
+		const rows = raw
+			.prepare(
+				"SELECT id, start_word, end_word, updated_at FROM highlights WHERE id GLOB 'p-*' ORDER BY id",
+			)
+			.all() as { id: string; start_word: number; end_word: number; updated_at: number }[];
+		expect(rows[0]).toMatchObject({ id: "p-found", start_word: 5, end_word: 6 });
+		expect(rows[0]?.updated_at).toBeGreaterThan(1);
+		expect(rows[1]).toMatchObject({ id: "p-gone", start_word: 2, end_word: 2, updated_at: 1 });
+		expect(movedHighlightIds([{ id: "p-gone", startWord: 2, endWord: 2 }])).toEqual(
+			new Set(["p-gone"]),
+		);
 	});
 });

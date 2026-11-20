@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { buildWordIndex } from "../engine";
 import { tokenizerVersionOf } from "../tokenizer";
 import { WordIndex } from "../word-index";
-import { entriesHash, goldenCorpus, V2_SYMBOL_PIECES } from "./tokenizer-corpus";
+import {
+	entriesHash,
+	goldenCorpus,
+	LONE_SURROGATE_PIECES,
+	V2_SYMBOL_PIECES,
+} from "./tokenizer-corpus";
 import { UNICODE_16_SYMBOLS } from "./unicode16-symbols";
 
 // core has no Node types; vitest runs under Node.
@@ -20,6 +25,9 @@ describe("tokenizer v1 stays frozen", () => {
 		expect(entriesHash(buildWordIndex(corpus, 1))).toBe("6301b8c8:6948");
 		expect(entriesHash(buildWordIndex(goldenCorpus(2000)))).toBe("745b2a8c:228");
 		expect(entriesHash(buildWordIndex(goldenCorpus(500)))).toBe("8c488964:61");
+		expect(entriesHash(buildWordIndex(goldenCorpus(60000, LONE_SURROGATE_PIECES), 1))).toBe(
+			"8587c573:7019",
+		);
 	});
 
 	it("serializes the same WordIndex blob", () => {
@@ -37,10 +45,23 @@ describe("tokenizer v2 stays frozen", () => {
 		expect(entriesHash(buildWordIndex(goldenCorpus(60000, V2_SYMBOL_PIECES), 2))).toBe(
 			"704b69cd:10836",
 		);
+		expect(
+			entriesHash(
+				buildWordIndex(goldenCorpus(60000, [...V2_SYMBOL_PIECES, ...LONE_SURROGATE_PIECES]), 2),
+			),
+		).toBe("871575b1:11004");
 	});
 });
 
 describe("tokenizer v2", () => {
+	it("counts a lone surrogate the same before and after a storage round trip", () => {
+		const text = "a \ud800 b x\udc00y \ud83d";
+		const stored = new TextDecoder().decode(new TextEncoder().encode(text));
+		expect(stored).not.toBe(text);
+		expect(buildWordIndex(text, 2)).toEqual(buildWordIndex(stored, 2));
+		expect(v2(text)).toEqual(["a", "\ufffd", "b", "x\ufffdy", "\ufffd"]);
+	});
+
 	it.each([
 		["Ethiopic", "ሰላም ዓለም", ["ሰላም", "ዓለም"]],
 		["Tibetan", "བཀྲ་ཤིས", ["བཀྲ་ཤིས"]],

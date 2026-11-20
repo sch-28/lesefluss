@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { dismissWithheldNotice, getWithheldBooks } from "../../sync";
 import { syncKeys } from "./query-keys";
 
-/** The books the server withholds from this build, and the count the reader dismissed the hint at. */
+/** The books the server withholds from this build, and the ones the reader dismissed the hint for. */
 export function useWithheldBooks() {
 	return useQuery({ queryKey: syncKeys.withheldBooks, queryFn: getWithheldBooks });
 }
