@@ -31,7 +31,7 @@ import { queryClient } from "../query-client";
 import { notifySessionsDeleted } from "../reading-sessions/deleted";
 import { scheduleSeriesReconcile } from "../series-collections";
 import { errorMessage, reportEvent } from "../telemetry";
-import { buildBookMergeUpdate } from "./book-merge";
+import { buildBookMergeUpdate, positionPastText } from "./book-merge";
 import { buildBookmarkMerge } from "./bookmark-sync";
 import { buildCollectionMerge } from "./collection-sync";
 import { takeInRevisions, withoutBooks } from "./revision-intake";
@@ -504,6 +504,13 @@ export async function applySnapshot(
 			changed = true;
 		}
 
+		if (serverBook.updatedAt > local.updatedAt && positionPastText(local, serverBook)) {
+			log.error(
+				"sync",
+				`pull: position ${serverBook.wordPosition} of ${serverBook.bookId} lies past its text, kept ours`,
+			);
+			reportEvent("pull_position_past_text");
+		}
 		// Position and reader-editable metadata move as one revision of the row.
 		const update = buildBookMergeUpdate(local, serverBook);
 		if (update) {

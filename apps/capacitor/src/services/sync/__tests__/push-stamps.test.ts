@@ -72,6 +72,9 @@ vi.mock("../../db/queries", () => ({
 	},
 }));
 
+const { reportEvent } = vi.hoisted(() => ({ reportEvent: vi.fn() }));
+vi.mock("../../telemetry", () => ({ reportEvent }));
+
 const { answer } = vi.hoisted(() => ({ answer: { current: (): Response => new Response() } }));
 vi.mock("../../authed-fetch", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../authed-fetch")>()),
@@ -85,6 +88,10 @@ import type { Book } from "../../db/schema";
 import { isOwnRevision, onLoweredRevision } from "../../position-revisions";
 import { queryClient } from "../../query-client";
 import { pushSync } from "../index";
+import { recordServerTime } from "../server-clock";
+
+// A clock compared with the server's already, so a push does not pull first.
+recordServerTime({ serverTime: 0, sentAt: 0, receivedAt: 0 });
 
 const stamps: SyncPushStamps = {
 	books: [{ bookId: "b1", updatedAt: CLAMPED, metadataUpdatedAt: CLAMPED }],
@@ -257,5 +264,36 @@ describe("push from a correct clock, or to an older server", () => {
 		await pushSync(new Set(["b1"]));
 		expect(adoptBookStamps).not.toHaveBeenCalled();
 		expect(adoptSettingsStamp).not.toHaveBeenCalled();
+	});
+});
+
+describe("push of a position the server holds a newer one of", () => {
+	it("pulls, so the newer word comes through the merge and the reader's decision", async () => {
+		vi.mocked(authedFetch).mockClear();
+		answer.current = () => Response.json({ ...stamps, stalePositionBookIds: ["b1"] });
+		await pushSync(new Set(["b1"]));
+		await vi.waitFor(() => expect(authedFetch).toHaveBeenCalledTimes(2));
+		const [path, init] = vi.mocked(authedFetch).mock.calls[1];
+		expect(path).toMatch(/^\/api\/sync\?/);
+		expect(init?.method ?? "GET").toBe("GET");
+	});
+
+	it("does not pull when every position landed", async () => {
+		vi.mocked(authedFetch).mockClear();
+		answer.current = () => Response.json(stamps);
+		await pushSync(new Set(["b1"]));
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(authedFetch).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("push of a position past the end of its text", () => {
+	it("reports the server's rejection", async () => {
+		reportEvent.mockClear();
+		answer.current = () => Response.json({ ...stamps, rejectedPositionBookIds: ["b1"] });
+		await pushSync(new Set(["b1"]));
+		expect(reportEvent).toHaveBeenCalledWith("position_rejected_by_server", {
+			extra: { books: 1 },
+		});
 	});
 });

@@ -84,6 +84,39 @@ export function recordServerTime(sample: ServerTimeSample): void {
 	storeOffset(next);
 }
 
+/** No pull on this install has compared the clock with the server's yet. */
+export async function isClockUnmeasured(): Promise<boolean> {
+	if (hasMeasured) return false;
+	const { value } = await Preferences.get({ key: KEY });
+	return value === null;
+}
+
+/**
+ * How far ahead of the server the stamps made so far run (a negative offset),
+ * when this sample is the clock's first measurement: until then every stamp
+ * was made on the device's own clock. 0 otherwise, and for a clock in sync or
+ * behind (a stamp too old loses no newer edit).
+ */
+export async function aheadOnFirstMeasurement(sample: ServerTimeSample): Promise<number> {
+	if (!(await isClockUnmeasured())) return 0;
+	return Math.min(nextServerClockOffset(sample, 0), 0);
+}
+
+/**
+ * Stores the first measurement before the stamps move, so a pull that fails or
+ * is killed while moving them does not move them again. False when it could not
+ * be stored: the stamps then stay where they are.
+ */
+export async function markFirstMeasurement(offset: number): Promise<boolean> {
+	try {
+		await Preferences.set({ key: KEY, value: String(offset) });
+		return true;
+	} catch (err) {
+		log.warn("sync", "could not store the first server clock measurement:", err);
+		return false;
+	}
+}
+
 /** Restores the offset from the last pull, so a cold start offline still stamps with it. */
 export async function loadServerClockOffset(): Promise<void> {
 	const { value } = await Preferences.get({ key: KEY });

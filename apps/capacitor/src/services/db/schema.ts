@@ -312,6 +312,19 @@ export const deviceBookRevisions = sqliteTable(
 );
 
 /**
+ * The position revisions this device stamped, a few per book, so a restart
+ * still tells its own rows from another device's. Device-local, never synced.
+ */
+export const ownPositionRevisions = sqliteTable(
+	"own_position_revisions",
+	{
+		bookId: text("book_id").notNull(),
+		rev: integer("rev").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.bookId, t.rev] })],
+);
+
+/**
  * Body image bytes, one row per distinct image file in a book. Separate from
  * `book_content` so opening a book never drags megabytes of base64 along with
  * the text. Device-local, never synced.

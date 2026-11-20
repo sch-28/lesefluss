@@ -226,9 +226,9 @@ describe("buildBookMergeUpdate: the two gates are independent", () => {
 	it("does not touch metadata when only the position is newer", () => {
 		const update = buildBookMergeUpdate(
 			makeLocal(),
-			makeServer({ wordPosition: 5000, updatedAt: 3000, rating: 10 }),
+			makeServer({ wordPosition: 50, updatedAt: 3000, rating: 10 }),
 		);
-		expect(update?.wordPosition).toBe(5000);
+		expect(update?.wordPosition).toBe(50);
 		expect(update?.updatedAt).toBe(3000);
 		expect(update?.lastRead).toBe(3000);
 		for (const key of METADATA_KEYS) expect(update).not.toHaveProperty(key);
@@ -237,9 +237,9 @@ describe("buildBookMergeUpdate: the two gates are independent", () => {
 	it("applies both when both are newer", () => {
 		const update = buildBookMergeUpdate(
 			makeLocal(),
-			makeServer({ wordPosition: 5000, updatedAt: 3000, metadataUpdatedAt: 3000, rating: 10 }),
+			makeServer({ wordPosition: 50, updatedAt: 3000, metadataUpdatedAt: 3000, rating: 10 }),
 		);
-		expect(update?.wordPosition).toBe(5000);
+		expect(update?.wordPosition).toBe(50);
 		expect(update?.rating).toBe(10);
 	});
 
@@ -248,9 +248,9 @@ describe("buildBookMergeUpdate: the two gates are independent", () => {
 	it("never moves lastRead backwards", () => {
 		const update = buildBookMergeUpdate(
 			makeLocal({ lastRead: 9000 }),
-			makeServer({ wordPosition: 300, updatedAt: 5000 }),
+			makeServer({ wordPosition: 30, updatedAt: 5000 }),
 		);
-		expect(update?.wordPosition).toBe(300);
+		expect(update?.wordPosition).toBe(30);
 		expect(update?.lastRead).toBe(9000);
 	});
 
@@ -351,5 +351,45 @@ describe("lastReadBackfill", () => {
 		expect(
 			lastReadBackfill({ lastRead: null }, { wordPosition: 0, updatedAt: 5000 }, null),
 		).toBeNull();
+	});
+});
+
+describe("a server position past the end of the text", () => {
+	it("is not taken, nor clamped, while the rest of the row still merges", () => {
+		const update = buildBookMergeUpdate(
+			makeLocal(),
+			makeServer({ updatedAt: 2000, metadataUpdatedAt: 2000, wordPosition: 101, rating: 8 }),
+		);
+		expect(update).not.toHaveProperty("wordPosition");
+		expect(update).not.toHaveProperty("updatedAt");
+		expect(update).not.toHaveProperty("lastRead");
+		expect(update).toMatchObject({ rating: 8 });
+	});
+
+	it("is measured against the server's own count when it has one", () => {
+		expect(
+			buildBookMergeUpdate(
+				makeLocal(),
+				makeServer({ updatedAt: 2000, wordPosition: 150, wordCount: 200 }),
+			),
+		).toMatchObject({ wordPosition: 150, wordCount: 200 });
+		expect(
+			buildBookMergeUpdate(
+				makeLocal(),
+				makeServer({ updatedAt: 2000, wordPosition: 150, wordCount: 120 }),
+			),
+		).toBeNull();
+	});
+
+	it("still lands at the very end of the book, and on a book nothing counted yet", () => {
+		expect(
+			buildBookMergeUpdate(makeLocal(), makeServer({ updatedAt: 2000, wordPosition: 100 })),
+		).toMatchObject({ wordPosition: 100 });
+		expect(
+			buildBookMergeUpdate(
+				makeLocal({ wordCount: 0 }),
+				makeServer({ updatedAt: 2000, wordPosition: 5000, wordCount: null }),
+			),
+		).toMatchObject({ wordPosition: 5000 });
 	});
 });

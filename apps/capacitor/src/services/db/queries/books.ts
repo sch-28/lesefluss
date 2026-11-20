@@ -55,6 +55,7 @@ import {
 	type LinkRange,
 	type NewBook,
 	type NewBookImage,
+	ownPositionRevisions,
 	readingGoals,
 	readingSessions,
 } from "../schema";
@@ -670,9 +671,19 @@ export function devicePositionWrite(wordPosition: WordPosition, now: number, row
 
 export async function writeReaderPosition(
 	id: string,
-	write: { wordPosition: WordPosition; lastRead: number; baseRev: number; contentRev: number },
+	write: {
+		wordPosition: WordPosition;
+		lastRead: number;
+		baseRev: number;
+		contentRev: number;
+		/** The revision stamped when the reader was there, for a save written later. */
+		stamp?: number;
+	},
 ): Promise<{ isWritten: boolean; row: PositionRow | null; stamp: number }> {
-	const stamp = nextPositionRevision(write.lastRead, write.baseRev);
+	const stamp = Math.max(
+		write.stamp ?? nextPositionRevision(write.lastRead, write.baseRev),
+		write.baseRev + 1,
+	);
 	await updateBook(
 		id,
 		{ wordPosition: write.wordPosition, lastRead: write.lastRead, updatedAt: stamp },
@@ -831,6 +842,43 @@ export async function adoptBookStamps(
 			.set({ seriesUpdatedAt: stored.seriesUpdatedAt })
 			.where(and(eq(books.id, id), eq(books.seriesUpdatedAt, pushed.seriesUpdatedAt)));
 	}
+}
+
+export type ShiftedBookStamps = {
+	id: string;
+	before: { updatedAt: number; metadataUpdatedAt: number; seriesUpdatedAt: number };
+	after: { updatedAt: number; metadataUpdatedAt: number; seriesUpdatedAt: number };
+};
+
+/**
+ * Moves every book's revisions by `offsetMs`, never below 0, for stamps made
+ * on a clock whose distance to the server's was not known yet. A series
+ * revision of 0 means none and stays.
+ */
+export async function shiftBookStamps(offsetMs: number): Promise<ShiftedBookStamps[]> {
+	const shift = (stamp: number) => Math.max(stamp + offsetMs, 0);
+	const rows = await db
+		.select({
+			id: books.id,
+			updatedAt: books.updatedAt,
+			metadataUpdatedAt: books.metadataUpdatedAt,
+			seriesUpdatedAt: books.seriesUpdatedAt,
+		})
+		.from(books);
+	await db.update(books).set({
+		updatedAt: sql`max(${books.updatedAt} + ${offsetMs}, 0)`,
+		metadataUpdatedAt: sql`max(${books.metadataUpdatedAt} + ${offsetMs}, 0)`,
+		seriesUpdatedAt: sql`CASE WHEN ${books.seriesUpdatedAt} > 0 THEN max(${books.seriesUpdatedAt} + ${offsetMs}, 0) ELSE ${books.seriesUpdatedAt} END`,
+	});
+	return rows.map(({ id, ...before }) => ({
+		id,
+		before,
+		after: {
+			updatedAt: shift(before.updatedAt),
+			metadataUpdatedAt: shift(before.metadataUpdatedAt),
+			seriesUpdatedAt: before.seriesUpdatedAt > 0 ? shift(before.seriesUpdatedAt) : 0,
+		},
+	}));
 }
 
 /** Nothing was read in this app before it existed, so a session stamped earlier
@@ -1058,6 +1106,7 @@ export async function deleteBook(id: string): Promise<void> {
 	await db.delete(bookContent).where(eq(bookContent.bookId, id));
 	await db.delete(bookImages).where(eq(bookImages.bookId, id));
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
+	await db.delete(ownPositionRevisions).where(eq(ownPositionRevisions.bookId, id));
 	// Tombstoned rather than deleted so the removal reaches the server.
 	await db
 		.update(readingGoals)
@@ -1104,5 +1153,6 @@ export async function hardDeleteBook(id: string): Promise<void> {
 	await db.delete(readingGoals).where(eq(readingGoals.bookId, id));
 	await db.delete(bookmarks).where(eq(bookmarks.bookId, id));
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
+	await db.delete(ownPositionRevisions).where(eq(ownPositionRevisions.bookId, id));
 	await db.delete(books).where(eq(books.id, id));
 }

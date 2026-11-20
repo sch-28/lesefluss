@@ -4,7 +4,7 @@ import {
 	type ReaderTheme,
 	SYNCED_SETTING_KEYS,
 } from "@lesefluss/core";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
 import { type Settings, settings } from "../schema";
@@ -113,6 +113,14 @@ export async function saveSettings(
 	await db
 		.update(settings)
 		.set(stamp === undefined ? patch : { ...patch, updatedAt: stamp })
+		.where(eq(settings.id, SETTINGS_ID));
+}
+
+/** Moves the settings revision by `offsetMs`, never below 0; see `shiftBookStamps`. */
+export async function shiftSettingsStamp(offsetMs: number): Promise<void> {
+	await db
+		.update(settings)
+		.set({ updatedAt: sql`max(${settings.updatedAt} + ${offsetMs}, 0)` })
 		.where(eq(settings.id, SETTINGS_ID));
 }
 

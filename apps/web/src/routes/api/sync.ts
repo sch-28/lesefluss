@@ -838,7 +838,7 @@ export const Route = createFileRoute("/api/sync")({
 					// it entirely, and `bookInsertValues` has to turn that into a default to
 					// build a row; merging those defaults would erase what an up-to-date
 					// device wrote the first time an older one pushed a newer position.
-					const clampedBooks = await upsertSyncBooks(
+					const upserted = await upsertSyncBooks(
 						tx,
 						userId,
 						books,
@@ -1120,17 +1120,30 @@ export const Route = createFileRoute("/api/sync")({
 					if (payload.speedTests) {
 						await upsertSyncSpeedTests(tx, userId, payload.speedTests);
 					}
+					if (upserted.rejectedPositions.length > 0) {
+						console.warn(
+							`sync: rejected ${upserted.rejectedPositions.length} positions past the text`,
+						);
+					}
 					const stamps: SyncPushStamps = {
-						books: clampedBooks,
+						books: upserted.clamped,
 						settingsUpdatedAt: clampedSettings,
 						...(anchors.unplaced.size > 0 && { unplacedAnchorBookIds: [...anchors.unplaced] }),
+						...(upserted.stalePositions.length > 0 && {
+							stalePositionBookIds: upserted.stalePositions,
+						}),
+						...(upserted.rejectedPositions.length > 0 && {
+							rejectedPositionBookIds: upserted.rejectedPositions,
+						}),
 					};
 					return { fitted, stamps };
 				});
 				const hasClamped =
 					stamps.books.length > 0 ||
 					stamps.settingsUpdatedAt !== null ||
-					stamps.unplacedAnchorBookIds !== undefined;
+					stamps.unplacedAnchorBookIds !== undefined ||
+					stamps.stalePositionBookIds !== undefined ||
+					stamps.rejectedPositionBookIds !== undefined;
 
 				try {
 					await settleBuddyReads(

@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
 	letGo: null as (() => Promise<void>) | null,
 	released: 0,
 	claims: [] as boolean[],
+	loadOwnRevisions: vi.fn(async () => {}),
 }));
 
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => false } }));
@@ -37,6 +38,7 @@ vi.mock("../driver/web/ownership", () => ({
 	},
 }));
 vi.mock("../migrations", () => ({ runMigrations: (d: DbDriver) => state.migrate(d) }));
+vi.mock("../../position-revisions", () => ({ loadOwnRevisions: state.loadOwnRevisions }));
 vi.mock("../queries/books", () => ({
 	backfillAddedAt: async () => {},
 	backfillFinishedAt: async () => {},
@@ -93,6 +95,13 @@ describe("initDb and resetAppData", () => {
 
 		await initDb();
 		expect(second.closed).toBe(false);
+	});
+
+	it("takes in the stored own position revisions before the app reads", async () => {
+		state.loadOwnRevisions.mockClear();
+		state.drivers = [fakeDriver()];
+		await initDb();
+		expect(state.loadOwnRevisions).toHaveBeenCalledTimes(1);
 	});
 
 	it("refuses queries until the migrations have run", async () => {

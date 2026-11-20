@@ -31,7 +31,9 @@ vi.mock("../../../services/telemetry", () => ({
 
 const { writeBookPosition, requestSyncPush } = await import("../position-write");
 const { readPendingPosition } = await import("../../../services/pending-position");
-const { isOwnRevision } = await import("../../../services/position-revisions");
+const { _resetOwnRevisionsForTests, isOwnRevision, loadOwnRevisions, recordOwnRevision } =
+	await import("../../../services/position-revisions");
+const { decideExternalPosition } = await import("../external-position");
 const { queries } = await import("../../../services/db/queries");
 const { bookKeys } = await import("../../../services/db/hooks/query-keys");
 
@@ -124,6 +126,106 @@ describe("writeBookPosition", () => {
 		);
 		expect(cached?.books[0].wordPosition).toBe(180);
 		expect(cached?.books[0].lastRead).toBeGreaterThan(1000);
+	});
+});
+
+describe("a position read offline and saved later", () => {
+	it("carries the revision and time of the reading, not of the save", async () => {
+		const write = writeBookPosition(new QueryClient(), {
+			bookId: "b1",
+			seriesId: null,
+			word: 150,
+			baseRev: 1000,
+			contentRev: 1,
+			readAt: 3000,
+			readStamp: 4000,
+		});
+		expect(write.stamp).toBe(4000);
+		expect(readPendingPosition("b1")).toMatchObject({ word: 150, at: 3000, stamp: 4000 });
+		expect(await write.outcome).toEqual({ kind: "written" });
+		expect(row()).toMatchObject({ word_position: 150, updated_at: 4000, last_read: 3000 });
+	});
+
+	it("still lands above the row it was based on", async () => {
+		const write = writeBookPosition(new QueryClient(), {
+			bookId: "b1",
+			seriesId: null,
+			word: 150,
+			baseRev: 1000,
+			contentRev: 1,
+			readAt: 900,
+			readStamp: 900,
+		});
+		expect(write.stamp).toBe(1001);
+		expect(readPendingPosition("b1")?.stamp).toBe(1001);
+		expect(await write.outcome).toEqual({ kind: "written" });
+		expect(row().updated_at).toBe(1001);
+	});
+});
+
+describe("own position revisions across a restart", () => {
+	const restart = async () => {
+		_resetOwnRevisionsForTests();
+		await loadOwnRevisions();
+	};
+
+	beforeEach(() => {
+		raw.exec("DELETE FROM own_position_revisions");
+		_resetOwnRevisionsForTests();
+	});
+
+	it("are still the device's own, so its older row is never taken for another device's", async () => {
+		const write = writeBookPosition(new QueryClient(), {
+			bookId: "b1",
+			seriesId: null,
+			word: 150,
+			baseRev: 1000,
+			contentRev: 1,
+		});
+		await write.outcome;
+
+		await restart();
+
+		expect(isOwnRevision("b1", write.stamp)).toBe(true);
+		const decision = decideExternalPosition(
+			{ wordPosition: 150, updatedAt: write.stamp },
+			{
+				seenRev: 1000,
+				isOwnRevision: (rev) => isOwnRevision("b1", rev),
+				ourWord: 400,
+				hasLocalMove: false,
+				isRsvpPlaying: false,
+				isReadAloudPlaying: false,
+				isSkippedForPlaybackSave: false,
+			},
+		);
+		expect(decision).toBe("advance");
+	});
+
+	it("keep the newest 32 per book, in memory and stored", async () => {
+		for (let rev = 1; rev <= 40; rev++) await recordOwnRevision("b1", rev);
+		await recordOwnRevision("b2", 7);
+
+		await restart();
+
+		expect(isOwnRevision("b1", 8)).toBe(false);
+		expect(isOwnRevision("b1", 9)).toBe(true);
+		expect(isOwnRevision("b1", 40)).toBe(true);
+		expect(isOwnRevision("b2", 7)).toBe(true);
+		const stored = raw
+			.prepare("SELECT count(*) AS n FROM own_position_revisions WHERE book_id = 'b1'")
+			.get() as { n: number };
+		expect(stored.n).toBe(32);
+	});
+
+	it("keep a revision recorded while the stored ones load", async () => {
+		await recordOwnRevision("b1", 5);
+		_resetOwnRevisionsForTests();
+		const load = loadOwnRevisions();
+		void recordOwnRevision("b1", 6);
+		await load;
+		expect(isOwnRevision("b1", 5)).toBe(true);
+		expect(isOwnRevision("b1", 6)).toBe(true);
 	});
 });
 

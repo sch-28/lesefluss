@@ -379,7 +379,7 @@ describe.skipIf(!hasDb)("sync_books upsert (integration)", () => {
 		const bookId = "5e1e0005";
 		const now = Date.now();
 		const ahead = now + 60 * 60 * 1000;
-		const clamped = await db.transaction((tx) =>
+		const { clamped } = await db.transaction((tx) =>
 			upsertSyncBooks(
 				tx,
 				userId,

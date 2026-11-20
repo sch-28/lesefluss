@@ -59,12 +59,16 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 import { localDateKey } from "../../../utils/date-utils";
 import { sittingCarries } from "../../reading-sessions/carry";
 import { pushSync } from "../index";
+import { recordServerTime } from "../server-clock";
 import {
 	clearAccountScopedState,
 	hasAdoptedServerSettings,
 	LAST_SYNCED_KEY,
 	markServerSettingsAdopted,
 } from "../session";
+
+// A clock compared with the server's already, so a push does not pull first.
+recordServerTime({ serverTime: 0, sentAt: 0, receivedAt: 0 });
 
 beforeEach(() => {
 	preferenceStore.clear();

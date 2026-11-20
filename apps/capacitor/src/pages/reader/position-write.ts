@@ -57,6 +57,10 @@ export type PositionWriteInput = {
 	baseRev: number;
 	/** The content revision whose words `word` counts; the write lands only while the row holds that text. */
 	contentRev: number;
+	/** When the reader was at `word`, for a save written later (a recovered one); now by default. */
+	readAt?: number;
+	/** The revision the reader's own save stamped at `readAt`, when it is known. */
+	readStamp?: number;
 };
 
 /**
@@ -67,13 +71,16 @@ export type PositionWriteInput = {
  */
 export function writeBookPosition(
 	qc: QueryClient,
-	{ bookId, seriesId, word, baseRev, contentRev }: PositionWriteInput,
+	{ bookId, seriesId, word, baseRev, contentRev, readAt, readStamp }: PositionWriteInput,
 ): PositionWrite {
-	const now = Date.now();
+	const now = readAt ?? Date.now();
 	const wordPosition = wordPos(word);
+	// From the moment of reading, not of the write: a save that lands late must
+	// not outrank a position another device stored meanwhile.
+	const stamp = Math.max(readStamp ?? nextPositionRevision(now, baseRev), baseRev + 1);
 
 	// Stamped with the `now` that becomes the row's lastRead, so recovery compares like with like.
-	writePendingPosition(bookId, word, now, contentRev);
+	writePendingPosition(bookId, word, now, contentRev, stamp);
 	if (import.meta.env.DEV) publishSaveRequest();
 
 	// The library lands already sorted on the way back instead of shifting after the refetch.
@@ -102,8 +109,7 @@ export function writeBookPosition(
 	}
 	setJustRead(seriesId ? `series:${seriesId}` : `book:${bookId}`);
 
-	const stamp = nextPositionRevision(now, baseRev);
-	recordOwnRevision(bookId, stamp);
+	void recordOwnRevision(bookId, stamp);
 
 	const outcome = (async (): Promise<PositionWriteOutcome> => {
 		// A wedged write queue or a stalled native bridge hangs without rejecting,
@@ -122,6 +128,7 @@ export function writeBookPosition(
 				lastRead: now,
 				baseRev,
 				contentRev,
+				stamp,
 			});
 		} catch {
 			// The adapter already reported db_write_error; the user learns it didn't save.
@@ -142,3 +149,8 @@ export function writeBookPosition(
 
 	return { stamp, outcome };
 }
+
+export type SaveOptions = { scheduleSync?: boolean } & Pick<
+	PositionWriteInput,
+	"readAt" | "readStamp"
+>;

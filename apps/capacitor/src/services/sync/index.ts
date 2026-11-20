@@ -47,11 +47,13 @@ import type {
 	Settings,
 } from "../db/schema";
 import { requestReminderSync } from "../goal-reminders";
+import { shiftPendingStamps } from "../pending-position";
 import { reportLoweredRevision } from "../position-revisions";
 import { clearDeliveredPushes, unregisterPush } from "../push";
 import { queryClient } from "../query-client";
 import { sittingCarries } from "../reading-sessions/carry";
 import { notifySessionsDeleted } from "../reading-sessions/deleted";
+import { reportEvent } from "../telemetry";
 import { adoptServerSettings, applySnapshot, invalidateMergedData } from "./apply-snapshot";
 import { SYNC_URL } from "./auth-client";
 import { pushableBookmarks } from "./bookmark-sync";
@@ -65,7 +67,12 @@ import {
 	recordQuotaRejection,
 } from "./content-quota";
 import { pullWhenHeldBookFreed } from "./revision-intake";
-import { recordServerTime } from "./server-clock";
+import {
+	aheadOnFirstMeasurement,
+	isClockUnmeasured,
+	markFirstMeasurement,
+	recordServerTime,
+} from "./server-clock";
 import {
 	addServerContentIds,
 	getServerContentIds,
@@ -681,7 +688,7 @@ export async function pullSync(): Promise<Set<string>> {
 		log("sync", "pulling...");
 
 		// Tell server which books we already have (including local tombstones — server can skip content)
-		const [localBooks, hasAdoptedSettings] = await Promise.all([
+		let [localBooks, hasAdoptedSettings] = await Promise.all([
 			queries.getBooksForSync(),
 			hasAdoptedServerSettings(),
 		]);
@@ -708,7 +715,14 @@ export async function pullSync(): Promise<Set<string>> {
 		const data: SyncResponse = await res.json();
 		// Older servers send no serverTime; the offset then stays as it was.
 		if (typeof data.serverTime === "number") {
-			recordServerTime({ serverTime: data.serverTime, sentAt, receivedAt });
+			const sample = { serverTime: data.serverTime, sentAt, receivedAt };
+			// Before the offset takes effect, so a save landing meanwhile is not moved twice.
+			const ahead = await aheadOnFirstMeasurement(sample);
+			if (ahead < 0 && (await markFirstMeasurement(ahead))) {
+				await correctStampsMadeAhead(ahead);
+				localBooks = await queries.getBooksForSync();
+			}
+			recordServerTime(sample);
 		}
 
 		// The server tells us outright which books it stores content for. Older
@@ -909,9 +923,52 @@ export async function pushSync(serverHasContent?: Set<string>): Promise<void> {
 	reportBooksNotBackedUp(await push(serverHasContent));
 }
 
+/**
+ * Moves the stamps this device made before it knew its clock runs ahead of the
+ * server's back by that much, so an edit made offline or before the first push
+ * cannot outrank what other devices wrote since. A position that loses then
+ * arrives in the reader as another device's, with the backward policy's Undo.
+ */
+async function correctStampsMadeAhead(offsetMs: number): Promise<void> {
+	log(
+		"sync",
+		`clock ahead of the server by ${-offsetMs}ms on its first measurement, moving stamps back`,
+	);
+	const shifted = await queries.shiftBookStamps(offsetMs);
+	await queries.shiftSettingsStamp(offsetMs);
+	shiftPendingStamps(offsetMs);
+	for (const { id, before, after } of shifted) {
+		adoptCachedBookStamps(id, before, { bookId: id, ...after });
+		if (after.updatedAt < before.updatedAt) {
+			reportLoweredRevision(id, before.updatedAt, after.updatedAt);
+		}
+	}
+	queryClient.invalidateQueries({ queryKey: settingsKeys.all });
+}
+
+const MAX_UNMEASURED_PUSH_WAITS = 3;
+let _unmeasuredPushWaits = 0;
+
+export function _resetUnmeasuredPushWaitsForTests(): void {
+	_unmeasuredPushWaits = 0;
+}
+
 /** @returns books refused for lack of room that the user has not been told about yet. */
 async function push(serverHasContent?: Set<string>): Promise<NotBackedUpBook[]> {
 	if (!(await isSyncReady())) return [];
+	// A clock never compared with the server's may run ahead: only a pull that
+	// measures it corrects the stamps, so none go out before one has. A clock
+	// that cannot be measured (slow pulls, a month off) still syncs after a few
+	// tries, with the server clamping its stamps as before.
+	if (_unmeasuredPushWaits < MAX_UNMEASURED_PUSH_WAITS && (await isClockUnmeasured())) {
+		await pullSync();
+		if (await isClockUnmeasured()) {
+			_unmeasuredPushWaits++;
+			log("sync", "push waits for a pull that compares the clock with the server's");
+			reportEvent("push_waits_for_clock_measurement");
+			return [];
+		}
+	}
 
 	let notBackedUp: NotBackedUpBook[] = [];
 	await withSyncLock(async () => {
@@ -1099,6 +1156,21 @@ async function push(serverHasContent?: Set<string>): Promise<NotBackedUpBook[]> 
 			await addServerContentIds(uploadedContentIds);
 			await forgetReported(uploadedContentIds);
 		}
+		const stale = stamps?.stalePositionBookIds ?? [];
+		if (stale.length > 0) {
+			// The server kept a newer position; only a pull brings it through the
+			// revision-safe merge and the reader's own decision.
+			log("sync", `push: server holds newer positions of [${stale.join(",")}]`);
+			schedulePull("for positions newer on the server", 0);
+		}
+		const rejectedPositions = stamps?.rejectedPositionBookIds ?? [];
+		if (rejectedPositions.length > 0) {
+			log.error(
+				"sync",
+				`push: server rejected positions past the text of [${rejectedPositions.join(",")}]`,
+			);
+			reportEvent("position_rejected_by_server", { extra: { books: rejectedPositions.length } });
+		}
 		const unplaced = new Set(stamps?.unplacedAnchorBookIds ?? []);
 		if (unplaced.size > 0) {
 			log("sync", `push: server could not place anchors of [${[...unplaced].join(",")}]`);
@@ -1156,12 +1228,14 @@ export function scheduleSyncPush(delayMs = 2000): void {
 const HELD_BOOK_PULL_DELAY_MS = 1500;
 let _pullTimer: ReturnType<typeof setTimeout> | null = null;
 
-// Debounced: a route transition releases and re-takes the reader's hold within a frame.
-pullWhenHeldBookFreed(() => {
+function schedulePull(reason: string, delayMs: number): void {
 	if (!SYNC_ENABLED) return;
 	if (_pullTimer) clearTimeout(_pullTimer);
 	_pullTimer = setTimeout(() => {
 		_pullTimer = null;
-		pullSync().catch((err) => log.error("sync", "pull after a held book was freed failed:", err));
-	}, HELD_BOOK_PULL_DELAY_MS);
-});
+		pullSync().catch((err) => log.error("sync", `pull ${reason} failed:`, err));
+	}, delayMs);
+}
+
+// Debounced: a route transition releases and re-takes the reader's hold within a frame.
+pullWhenHeldBookFreed(() => schedulePull("after a held book was freed", HELD_BOOK_PULL_DELAY_MS));

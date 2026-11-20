@@ -5,6 +5,7 @@ import {
 	claimsSeries,
 	groupBooksByMergeRules,
 	withFirstSittings,
+	withPositionsInText,
 } from "./sync-book-upsert";
 
 function makeBook(overrides: Partial<SyncBook> = {}): SyncBook {
@@ -106,5 +107,51 @@ describe("withFirstSittings", () => {
 	it("leaves books without a sitting in the push alone", () => {
 		const [book] = withFirstSittings([makeBook()], [session("other000", 100, 60_000)]);
 		expect(book.firstSittingAt).toBeUndefined();
+	});
+});
+
+describe("withPositionsInText", () => {
+	const stored = (wordCount: number | null, contentRev: number) =>
+		new Map([
+			[
+				"deadbeef",
+				{ wordPosition: 10, wordCount, contentRev, updatedAt: new Date(500), deleted: false },
+			],
+		]);
+	const pushed = (wordPosition: number, overrides: Partial<SyncBook> = {}) =>
+		makeBook({ wordPosition, wordCount: 1000, contentRev: 1, ...overrides });
+
+	it("measures a position translated from an older text against the stored, newer text", () => {
+		const { rejected } = withPositionsInText([pushed(1500)], stored(2000, 2));
+		expect(rejected).toEqual([]);
+	});
+
+	it("rejects a position past the stored text when the push comes from an older one", () => {
+		const { rejected } = withPositionsInText([pushed(2500)], stored(2000, 2));
+		expect(rejected).toEqual(["deadbeef"]);
+	});
+
+	it("measures against the pushed text when it is the stored one or newer", () => {
+		expect(withPositionsInText([pushed(1500)], stored(2000, 1)).rejected).toEqual(["deadbeef"]);
+		const newer = pushed(1500, { contentRev: 2, wordCount: 1600 });
+		expect(withPositionsInText([newer], stored(1000, 1)).rejected).toEqual([]);
+	});
+
+	it("keeps a tombstone's position within the column without rejecting it", () => {
+		const tombstone = pushed(2 ** 40, { deleted: true });
+		const { books, rejected } = withPositionsInText([tombstone], stored(1000, 1));
+		expect(rejected).toEqual([]);
+		expect(books[0].wordPosition).toBe(10);
+		expect(withPositionsInText([tombstone], new Map()).books[0].wordPosition).toBe(0);
+	});
+
+	it("falls back to the stored count when the push carries none", () => {
+		const { rejected } = withPositionsInText([pushed(1500, { wordCount: null })], stored(1000, 1));
+		expect(rejected).toEqual(["deadbeef"]);
+	});
+
+	it("keeps the stored word and revision of a rejected book", () => {
+		const { books } = withPositionsInText([pushed(2500, { updatedAt: 900 })], stored(2000, 2));
+		expect(books[0]).toMatchObject({ wordPosition: 10, updatedAt: 500, metadataUpdatedAt: 900 });
 	});
 });

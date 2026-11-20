@@ -125,6 +125,9 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 }));
 
 const { goalToSync, pullSync, pushSync } = await import("../index");
+const { recordServerTime } = await import("../server-clock");
+// A clock compared with the server's already, so a push does not pull first.
+recordServerTime({ serverTime: 0, sentAt: 0, receivedAt: 0 });
 const { speedTestToSync } = await import("../speed-test-sync");
 
 beforeEach(() => {

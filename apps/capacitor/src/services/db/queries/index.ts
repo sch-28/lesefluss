@@ -49,6 +49,7 @@ import {
 	setActiveBook,
 	setBookImageAnchors,
 	setMissingWordCount,
+	shiftBookStamps,
 	updateBook,
 	writeReaderPosition,
 } from "./books";
@@ -163,7 +164,7 @@ import {
 	updateChapterIndex,
 	updateSeries,
 } from "./series";
-import { adoptSettingsStamp, getSettings, saveSettings } from "./settings";
+import { adoptSettingsStamp, getSettings, saveSettings, shiftSettingsStamp } from "./settings";
 import {
 	createSmartShelf,
 	deleteSmartShelf,
@@ -211,6 +212,7 @@ export const queries = {
 	getSettings,
 	saveSettings,
 	adoptSettingsStamp,
+	shiftSettingsStamp,
 
 	// Devices
 	saveDevice,
@@ -240,6 +242,7 @@ export const queries = {
 	refindPulledHighlights,
 	applyBookMerge,
 	adoptBookStamps,
+	shiftBookStamps,
 	writeReaderPosition,
 	loadBookWordIndex,
 	backfillWordCounts,

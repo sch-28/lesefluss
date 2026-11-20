@@ -20,13 +20,16 @@ const {
 	applyBookMerge,
 	deleteBook,
 	getBooksForSync,
+	shiftBookStamps,
 	updateBook,
 	writeReaderPosition,
 } = await import("../queries/books");
 const { commitChapter } = await import("../../serial-scrapers/commit");
-const { getSettings, saveSettings } = await import("../queries/settings");
+const { getSettings, saveSettings, shiftSettingsStamp } = await import("../queries/settings");
 const { buildBookMergeUpdate } = await import("../../sync/book-merge");
-const { recordServerTime, _resetForTests } = await import("../../sync/server-clock");
+const { aheadOnFirstMeasurement, recordServerTime, _resetForTests } = await import(
+	"../../sync/server-clock"
+);
 
 const MINUTE = 60_000;
 /** Real (server) time 10:00. */
@@ -173,6 +176,89 @@ describe("a fast clock with no offset yet", () => {
 		);
 
 		expect(row()).toMatchObject({ word_position: 300, updated_at: TEN + 40 * MINUTE });
+	});
+});
+
+describe("a fast clock measured for the first time", () => {
+	/** The pull's stamp correction on a first measurement, without the cache and reader notices. */
+	async function firstPull(realMs: number, ahead: number): Promise<void> {
+		deviceClock(realMs, ahead);
+		const sample = {
+			serverTime: realMs,
+			sentAt: realMs + ahead - 100,
+			receivedAt: realMs + ahead + 100,
+		};
+		const offset = await aheadOnFirstMeasurement(sample);
+		if (offset < 0) {
+			await shiftBookStamps(offset);
+			await shiftSettingsStamp(offset);
+		}
+		recordServerTime(sample);
+	}
+
+	it("moves an offline position back, so another device's newer one wins", async () => {
+		deviceClock(TEN, HOUR_AHEAD);
+		expect(await readOffline(300)).toBe(TEN + HOUR_AHEAD);
+
+		await firstPull(TEN + 30 * MINUTE, HOUR_AHEAD);
+		expect(row().updated_at).toBe(TEN);
+
+		await pullBook(tablet({ wordPosition: 500, updatedAt: TEN + 20 * MINUTE }));
+		expect(row()).toMatchObject({ word_position: 500, updated_at: TEN + 20 * MINUTE });
+	});
+
+	it("still wins over a position another device read before it", async () => {
+		deviceClock(TEN, HOUR_AHEAD);
+		await readOffline(300);
+		await firstPull(TEN + 30 * MINUTE, HOUR_AHEAD);
+
+		await pullBook(tablet({ wordPosition: 500, updatedAt: TEN - 20 * MINUTE }));
+		expect(row().word_position).toBe(300);
+	});
+
+	it("moves offline metadata and settings back", async () => {
+		deviceClock(TEN, HOUR_AHEAD);
+		await updateBook("b1", { rating: 4 });
+		await getSettings();
+		await saveSettings({ readerFontSize: 20 });
+
+		await firstPull(TEN + 30 * MINUTE, HOUR_AHEAD);
+
+		expect(row().metadata_updated_at).toBe(TEN);
+		expect((await getSettings()).updatedAt).toBe(TEN);
+	});
+
+	it("moves nothing on a later measurement", async () => {
+		await firstPull(TEN - 10 * MINUTE, HOUR_AHEAD);
+		deviceClock(TEN, HOUR_AHEAD);
+		const stamp = await readOffline(300);
+
+		await firstPull(TEN + 30 * MINUTE, HOUR_AHEAD);
+		expect(row().updated_at).toBe(stamp);
+	});
+
+	it("never moves a stamp below 0", async () => {
+		raw.exec("UPDATE books SET updated_at = 1000, metadata_updated_at = 1000");
+		const [shifted] = await shiftBookStamps(-HOUR_AHEAD);
+		expect(row()).toMatchObject({ updated_at: 0, metadata_updated_at: 0 });
+		expect(shifted?.after).toMatchObject({ updatedAt: 0, metadataUpdatedAt: 0 });
+	});
+
+	it("reports the stamps it wrote", async () => {
+		const [shifted] = await shiftBookStamps(-HOUR_AHEAD);
+		expect(shifted?.before.updatedAt).toBe(SERVER_STAMP);
+		expect(shifted?.after.updatedAt).toBe(row().updated_at);
+		expect(shifted?.after.metadataUpdatedAt).toBe(row().metadata_updated_at);
+	});
+});
+
+describe("a clock measured behind or in sync for the first time", () => {
+	it("moves nothing", async () => {
+		const behind = TEN - HOUR_AHEAD;
+		const sample = { serverTime: TEN, sentAt: behind - 100, receivedAt: behind + 100 };
+		expect(await aheadOnFirstMeasurement(sample)).toBe(0);
+		const inSync = { serverTime: TEN, sentAt: TEN + 900, receivedAt: TEN + 1100 };
+		expect(await aheadOnFirstMeasurement(inSync)).toBe(0);
 	});
 });
 

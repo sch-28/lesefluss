@@ -6,7 +6,7 @@ import {
 	type SyncPushStamps,
 	type SyncReadingSession,
 } from "@lesefluss/core";
-import { sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { Tx } from "~/db";
 import { syncBooks } from "~/db/schema";
@@ -31,8 +31,7 @@ export function bookInsertValues(
 	const now = Date.now();
 	// A content-less entry keeps a revision only where `admitContentRevisions`
 	// found it names the stored text; it then counts for that text's columns.
-	const contentRev =
-		!book.deleted && !book.seriesId ? (book.contentRev ?? FIRST_CONTENT_REV) : FIRST_CONTENT_REV;
+	const contentRev = insertedContentRev(book);
 	return {
 		userId,
 		bookId: book.bookId,
@@ -371,26 +370,33 @@ export function withFirstSittings(
 	});
 }
 
+export type SyncBooksUpsert = {
+	/** Stamps clamped to the server's clock, for the pushing device to adopt. */
+	clamped: SyncPushStamps["books"];
+	/** Books whose stored position was newer than the pushed one and stayed. */
+	stalePositions: string[];
+	/** Books whose pushed position lay past their text and was not taken. */
+	rejectedPositions: string[];
+};
+
 /**
  * Writes the pushed books under the merge rules and records the feed events
  * they cause. Shared by the sync route and its tests so both run the same SQL.
- * Returns the stamps it clamped, for the pushing device to adopt.
  */
 export async function upsertSyncBooks(
 	tx: Tx,
 	userId: string,
-	books: SyncBook[],
+	pushed: SyncBook[],
 	origins: ReadonlyMap<string, BookOrigin>,
 	now = new Date(),
 	textRevs: ReadonlyMap<string, number> = new Map(),
-): Promise<SyncPushStamps["books"]> {
-	const before = await loadFeedBookStates(
-		tx,
-		userId,
-		books.map((b) => b.bookId),
-	);
+): Promise<SyncBooksUpsert> {
+	const ids = pushed.map((b) => b.bookId);
+	const before = await loadFeedBookStates(tx, userId, ids);
+	const { books, rejected } = withPositionsInText(pushed, await storedPositions(tx, userId, ids));
 	const after: FeedBookState[] = [];
 	const clamped: SyncPushStamps["books"] = [];
+	const stale: string[] = [];
 	for (const group of groupBooksByMergeRules(books)) {
 		const [first] = group;
 		if (!first) continue;
@@ -401,18 +407,113 @@ export async function upsertSyncBooks(
 			const stamps = rows[i] && clampedStamps(book, rows[i]);
 			if (stamps) clamped.push(stamps);
 		});
+		const inserted = new Map(rows.map((row) => [row.bookId, row]));
 		// A push may carry more rows than fit Postgres' 65535 bound parameters.
 		for (let i = 0; i < rows.length; i += 1000) {
 			const merged = await tx
 				.insert(syncBooks)
 				.values(rows.slice(i, i + 1000))
 				.onConflictDoUpdate({ target: bookUpsertTarget, set: bookUpsertSetFor(first) })
-				.returning(feedBookColumns);
-			after.push(...merged);
+				.returning({ ...feedBookColumns, updatedAt: syncBooks.updatedAt });
+			for (const { updatedAt, ...state } of merged) {
+				after.push(state);
+				const row = inserted.get(state.bookId);
+				if (row && keptNewerPosition(row, { ...state, updatedAt })) stale.push(state.bookId);
+			}
 		}
 	}
 	await recordFeedEvents(tx, userId, before, after, now);
-	return clamped;
+	return { clamped, stalePositions: stale, rejectedPositions: rejected };
+}
+
+/** The position merge takes the pushed word on `>=`, so a word other than the
+ *  pushed one survived only under a strictly newer stored revision. */
+function keptNewerPosition(
+	pushed: { wordPosition: number; updatedAt: Date },
+	stored: { wordPosition: number; updatedAt: Date; deleted: boolean },
+): boolean {
+	return (
+		!stored.deleted &&
+		stored.wordPosition !== pushed.wordPosition &&
+		stored.updatedAt.getTime() > pushed.updatedAt.getTime()
+	);
+}
+
+type StoredPosition = {
+	wordPosition: number;
+	wordCount: number | null;
+	contentRev: number;
+	updatedAt: Date;
+	deleted: boolean;
+};
+
+async function storedPositions(
+	tx: Tx,
+	userId: string,
+	bookIds: readonly string[],
+): Promise<Map<string, StoredPosition>> {
+	if (bookIds.length === 0) return new Map();
+	const rows = await tx
+		.select({
+			bookId: syncBooks.bookId,
+			wordPosition: syncBooks.wordPosition,
+			wordCount: syncBooks.wordCount,
+			contentRev: syncBooks.contentRev,
+			updatedAt: syncBooks.updatedAt,
+			deleted: syncBooks.deleted,
+		})
+		.from(syncBooks)
+		.where(and(eq(syncBooks.userId, userId), inArray(syncBooks.bookId, [...bookIds])));
+	return new Map(rows.map(({ bookId, ...row }) => [bookId, row]));
+}
+
+/** `word_position` is a Postgres integer; a larger value would fail the whole push. */
+const POSITION_CEILING = 2_147_483_647;
+
+/**
+ * The word count the row holds once the push lands, by the same content
+ * revision rule as the `word_count` merge. Null when nothing counted the text.
+ */
+function wordCountAfterPush(book: SyncBook, stored: StoredPosition | undefined): number | null {
+	if (stored && insertedContentRev(book) < stored.contentRev) return stored.wordCount;
+	return book.wordCount ?? stored?.wordCount ?? null;
+}
+
+function insertedContentRev(book: SyncBook): number {
+	return !book.deleted && !book.seriesId
+		? (book.contentRev ?? FIRST_CONTENT_REV)
+		: FIRST_CONTENT_REV;
+}
+
+/**
+ * Pushed positions past the end of their text are not taken: clamping one
+ * would invent a place the reader never was. Such a book keeps the stored
+ * position with its own stamp, like an unplaced one, so no device adopts it.
+ * A position equal to the word count still counts as the end of the book.
+ */
+export function withPositionsInText(
+	books: SyncBook[],
+	stored: ReadonlyMap<string, StoredPosition>,
+): { books: SyncBook[]; rejected: string[] } {
+	const rejected: string[] = [];
+	const checked = books.map((b) => {
+		const row = stored.get(b.bookId);
+		if (b.deleted || row?.deleted) {
+			return b.wordPosition > POSITION_CEILING ? { ...b, wordPosition: row?.wordPosition ?? 0 } : b;
+		}
+		const count = wordCountAfterPush(b, row);
+		const ceiling =
+			count !== null && count > 0 ? Math.min(count, POSITION_CEILING) : POSITION_CEILING;
+		if (b.wordPosition <= ceiling) return b;
+		rejected.push(b.bookId);
+		return {
+			...b,
+			wordPosition: row?.wordPosition ?? 0,
+			updatedAt: row?.updatedAt.getTime() ?? 0,
+			metadataUpdatedAt: b.metadataUpdatedAt ?? b.updatedAt,
+		};
+	});
+	return { books: checked, rejected };
 }
 
 function clampedStamps(

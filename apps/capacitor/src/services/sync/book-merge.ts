@@ -7,6 +7,16 @@ export function serverMetadataStamp(serverBook: SyncBook): number {
 	return serverBook.metadataUpdatedAt ?? serverBook.updatedAt;
 }
 
+/**
+ * A server position past the end of the text it would land in. It is not
+ * taken, and not clamped either: a clamp would invent a place the reader never
+ * was. Equal to the word count still counts as the end of the book.
+ */
+export function positionPastText(local: Book, serverBook: SyncBook): boolean {
+	const wordCount = serverBook.wordCount ?? local.wordCount;
+	return wordCount > 0 && serverBook.wordPosition > wordCount;
+}
+
 /** Every column a merge can write; `applyBookMerge` guards each by its own stamp. */
 export type BookMergeUpdate = Partial<
 	Pick<
@@ -51,7 +61,8 @@ export type BookMergeUpdate = Partial<
  * it. Only the second is written.
  */
 export function buildBookMergeUpdate(local: Book, serverBook: SyncBook): BookMergeUpdate | null {
-	const positionIsNewer = serverBook.updatedAt > local.updatedAt;
+	const positionIsNewer =
+		serverBook.updatedAt > local.updatedAt && !positionPastText(local, serverBook);
 	const metadataIsNewer = serverMetadataStamp(serverBook) > local.metadataUpdatedAt;
 	// A server row no series-aware client wrote has no series revision: keep ours.
 	const seriesIsNewer =

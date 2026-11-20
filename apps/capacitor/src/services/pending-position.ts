@@ -21,17 +21,27 @@ import { errorMessage, reportEvent } from "./telemetry";
 
 const PREFIX = "lesefluss:pending-pos:";
 
-/** `rev` is the content revision whose words `word` counts. */
-export type PendingPosition = { word: number; at: number; rev: number };
+/**
+ * `rev` is the content revision whose words `word` counts; `stamp` the position
+ * revision the save gave it when the reader was there, absent from entries
+ * written before it existed.
+ */
+export type PendingPosition = { word: number; at: number; rev: number; stamp?: number };
 
 /** Storage key for a book's pending position. Exposed for e2e assertions. */
 export function pendingPositionKey(bookId: string): string {
 	return `${PREFIX}${bookId}`;
 }
 
-export function writePendingPosition(bookId: string, word: number, at: number, rev: number): void {
+export function writePendingPosition(
+	bookId: string,
+	word: number,
+	at: number,
+	rev: number,
+	stamp?: number,
+): void {
 	try {
-		localStorage.setItem(pendingPositionKey(bookId), JSON.stringify({ word, at, rev }));
+		localStorage.setItem(pendingPositionKey(bookId), JSON.stringify({ word, at, rev, stamp }));
 	} catch (err) {
 		// Private mode / quota / disabled storage: durability is best-effort and
 		// must never interfere with the real (async) save path. If localStorage is
@@ -54,7 +64,9 @@ export function readPendingPosition(bookId: string): PendingPosition | null {
 			typeof parsed.rev === "number" && Number.isInteger(parsed.rev)
 				? parsed.rev
 				: FIRST_CONTENT_REV;
-		return { word: parsed.word, at: parsed.at, rev };
+		const stamp =
+			typeof parsed.stamp === "number" && Number.isFinite(parsed.stamp) ? parsed.stamp : undefined;
+		return { word: parsed.word, at: parsed.at, rev, ...(stamp !== undefined && { stamp }) };
 	} catch {
 		return null;
 	}
@@ -76,6 +88,23 @@ export function clearPendingPosition(bookId: string): void {
 		localStorage.removeItem(pendingPositionKey(bookId));
 	} catch {
 		// ignore
+	}
+}
+
+/** Moves the position revisions of every pending entry, as `shiftBookStamps` does the rows'. */
+export function shiftPendingStamps(offsetMs: number): void {
+	try {
+		const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+		for (const key of keys) {
+			if (!key?.startsWith(PREFIX)) continue;
+			const bookId = key.slice(PREFIX.length);
+			const pending = readPendingPosition(bookId);
+			if (pending?.stamp === undefined) continue;
+			const stamp = Math.max(pending.stamp + offsetMs, 0);
+			writePendingPosition(bookId, pending.word, pending.at, pending.rev, stamp);
+		}
+	} catch (err) {
+		reportEvent("localstorage_unavailable", { message: errorMessage(err) });
 	}
 }
 
@@ -120,7 +149,7 @@ export function carryPendingPosition(
 	const pending = readPendingPosition(bookId);
 	if (!pending) return;
 	if (pending.rev === fromRev) {
-		writePendingPosition(bookId, translate(pending.word), pending.at, toRev);
+		writePendingPosition(bookId, translate(pending.word), pending.at, toRev, pending.stamp);
 	} else if (pending.rev !== toRev) {
 		clearPendingPosition(bookId);
 	}

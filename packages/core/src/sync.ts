@@ -540,6 +540,13 @@ export const SyncPushStampsSchema = z.object({
 	 * book's entry is stored; the stored anchors stay as they were.
 	 */
 	unplacedAnchorBookIds: z.array(z.string()).max(50_000).optional(),
+	/**
+	 * Books whose pushed position the server did not take because it holds a
+	 * newer one. The device pulls to get it; it never applies it from here.
+	 */
+	stalePositionBookIds: z.array(z.string()).max(50_000).optional(),
+	/** Books whose pushed position lay past their text; the stored one stays. */
+	rejectedPositionBookIds: z.array(z.string()).max(50_000).optional(),
 });
 
 // ---------------------------------------------------------------------------

@@ -101,7 +101,7 @@ export async function commitChapter(chapterId: string, result: ChapterFetchResul
 	const revision = serverNow();
 	// lastRead moves the position's revision; this device made it, so the open
 	// chapter must not take it for a position from another device.
-	recordOwnRevision(chapterId, revision);
+	void recordOwnRevision(chapterId, revision);
 
 	switch (result.status) {
 		case "fetched": {

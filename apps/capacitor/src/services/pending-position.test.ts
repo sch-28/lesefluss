@@ -6,6 +6,7 @@ import {
 	pendingPositionKey,
 	readPendingPosition,
 	recoverPendingWord,
+	shiftPendingStamps,
 	writePendingPosition,
 } from "./pending-position";
 
@@ -111,5 +112,39 @@ describe("pending entries across a revision intake", () => {
 	it("reads an entry from before revisions as one of the first text", () => {
 		localStorage.setItem(pendingPositionKey(BOOK), JSON.stringify({ word: 5, at: 9 }));
 		expect(readPendingPosition(BOOK)).toEqual({ word: 5, at: 9, rev: 1 });
+	});
+});
+
+describe("the position revision of a pending entry", () => {
+	beforeEach(() => localStorage.clear());
+
+	it("is kept from the moment of reading", () => {
+		writePendingPosition(BOOK, 200, 2000, 1, 5000);
+		expect(readPendingPosition(BOOK)).toEqual({ word: 200, at: 2000, rev: 1, stamp: 5000 });
+	});
+
+	it("is absent from an entry written before it existed", () => {
+		localStorage.setItem(pendingPositionKey(BOOK), JSON.stringify({ word: 200, at: 2000, rev: 1 }));
+		expect(readPendingPosition(BOOK)).toEqual({ word: 200, at: 2000, rev: 1 });
+	});
+
+	it("survives carrying the entry onto a new text", () => {
+		writePendingPosition(BOOK, 200, 2000, 1, 5000);
+		carryPendingPosition(BOOK, 1, 2, (word) => word + 10);
+		expect(readPendingPosition(BOOK)).toEqual({ word: 210, at: 2000, rev: 2, stamp: 5000 });
+	});
+
+	it("moves back with a clock found running ahead, never below 0", () => {
+		writePendingPosition(BOOK, 200, 2000, 1, 5000);
+		writePendingPosition("book-2", 300, 2000, 1, 100);
+		writePendingPosition("book-3", 400, 2000, 1);
+		localStorage.setItem("other", "x");
+
+		shiftPendingStamps(-1000);
+
+		expect(readPendingPosition(BOOK)?.stamp).toBe(4000);
+		expect(readPendingPosition("book-2")?.stamp).toBe(0);
+		expect(readPendingPosition("book-3")).toEqual({ word: 400, at: 2000, rev: 1 });
+		expect(localStorage.getItem("other")).toBe("x");
 	});
 });

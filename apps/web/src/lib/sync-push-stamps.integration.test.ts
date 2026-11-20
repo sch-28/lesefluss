@@ -14,6 +14,7 @@ import type {
 } from "@lesefluss/core";
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { z } from "zod";
 import { db } from "~/db";
 import { user } from "~/db/auth-schema";
 import { syncBookCopy, syncBooks, syncSettings } from "~/db/schema";
@@ -125,6 +126,14 @@ describe.skipIf(!hasDb)("sync push stamps (integration)", () => {
 		});
 	}
 
+	async function storedBook() {
+		const [b] = await db
+			.select()
+			.from(syncBooks)
+			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
+		return b;
+	}
+
 	async function stored() {
 		const [b] = await db
 			.select()
@@ -151,7 +160,11 @@ describe.skipIf(!hasDb)("sync push stamps (integration)", () => {
 		vi.setSystemTime(SERVER_NOW + 120_000);
 		const adopted = stamps.books[0]?.updatedAt ?? 0;
 		const again = await push([book(100, adopted)], settings(400, stamps.settingsUpdatedAt ?? 0));
-		expect(again.status).toBe(204);
+		expect(await again.json()).toEqual({
+			books: [],
+			settingsUpdatedAt: null,
+			stalePositionBookIds: [bookId],
+		});
 		expect(await stored()).toEqual({ wordPosition: 500, wpm: 500 });
 	});
 
@@ -165,13 +178,17 @@ describe.skipIf(!hasDb)("sync push stamps (integration)", () => {
 		expect(await stored()).toEqual({ wordPosition: 100, wpm: 400 });
 	});
 
-	test("correct clocks: no stamps come back and the newer write wins", async () => {
+	test("correct clocks: no stamps come back, the newer write wins, and the older is told so", async () => {
 		const first = await push([book(100, SERVER_NOW - 2000)], settings(400, SERVER_NOW - 2000));
 		expect(first.status).toBe(204);
 		const newer = await push([book(500, SERVER_NOW - 1000)], settings(500, SERVER_NOW - 1000));
 		expect(newer.status).toBe(204);
 		const stale = await push([book(100, SERVER_NOW - 2000)], settings(400, SERVER_NOW - 2000));
-		expect(stale.status).toBe(204);
+		expect(await stale.json()).toEqual({
+			books: [],
+			settingsUpdatedAt: null,
+			stalePositionBookIds: [bookId],
+		});
 		expect(await stored()).toEqual({ wordPosition: 500, wpm: 500 });
 	});
 
@@ -189,7 +206,7 @@ describe.skipIf(!hasDb)("sync push stamps (integration)", () => {
 		await push([book(500, SERVER_NOW + 20 * 60_000)], settings(500, SERVER_NOW + 20 * 60_000));
 		vi.setSystemTime(SERVER_NOW + 40 * 60_000);
 		const late = await push([book(100, offlineEdit)], settings(400, offlineEdit));
-		expect(late.status).toBe(204);
+		expect(((await late.json()) as SyncPushStamps).stalePositionBookIds).toEqual([bookId]);
 		expect(await stored()).toEqual({ wordPosition: 500, wpm: 500 });
 	});
 
@@ -221,6 +238,129 @@ describe.skipIf(!hasDb)("sync push stamps (integration)", () => {
 		expect(body.stamps).toEqual({
 			books: [{ bookId, updatedAt: SERVER_NOW, metadataUpdatedAt: SERVER_NOW }],
 			settingsUpdatedAt: SERVER_NOW,
+		});
+	});
+
+	describe("a position compared with the stored one", () => {
+		test("a tie takes the pushed word and reports nothing", async () => {
+			const stamp = SERVER_NOW - 1000;
+			await push([book(100, stamp)]);
+			const res = await push([book(200, stamp)]);
+			expect(res.status).toBe(204);
+			expect((await stored()).wordPosition).toBe(200);
+		});
+
+		test("an older position is listed, and the stored word and revision stay", async () => {
+			await push([book(500, SERVER_NOW - 1000)]);
+			const res = await push([book(100, SERVER_NOW - 2000)]);
+			expect(((await res.json()) as SyncPushStamps).stalePositionBookIds).toEqual([bookId]);
+			const row = await storedBook();
+			expect(row?.wordPosition).toBe(500);
+			expect(row?.updatedAt.getTime()).toBe(SERVER_NOW - 1000);
+		});
+
+		test("an older push with the same word is not stale", async () => {
+			await push([book(500, SERVER_NOW - 1000)]);
+			const res = await push([book(500, SERVER_NOW - 2000)]);
+			expect(res.status).toBe(204);
+		});
+	});
+
+	describe("a position past the end of the text", () => {
+		test("is rejected on a stored book, which keeps its word and revision", async () => {
+			await push([book(100, SERVER_NOW - 2000)]);
+			const res = await push([book(5000, SERVER_NOW - 1000)]);
+			expect(res.status).toBe(200);
+			expect(((await res.json()) as SyncPushStamps).rejectedPositionBookIds).toEqual([bookId]);
+			const row = await storedBook();
+			expect(row?.wordPosition).toBe(100);
+			expect(row?.updatedAt.getTime()).toBe(SERVER_NOW - 2000);
+		});
+
+		test("still lets the book's metadata through", async () => {
+			await push([book(100, SERVER_NOW - 2000)]);
+			await push([{ ...book(5000, SERVER_NOW - 2000), metadataUpdatedAt: SERVER_NOW - 1000 }]);
+			const row = await storedBook();
+			expect(row?.metadataUpdatedAt?.getTime()).toBe(SERVER_NOW - 1000);
+			expect(row?.wordPosition).toBe(100);
+		});
+
+		test("is rejected on a new book, which starts at its first word", async () => {
+			const res = await push([book(5000, SERVER_NOW - 1000)]);
+			expect(((await res.json()) as SyncPushStamps).rejectedPositionBookIds).toEqual([bookId]);
+			const row = await storedBook();
+			expect(row?.wordPosition).toBe(0);
+			expect(row?.updatedAt.getTime()).toBe(0);
+		});
+
+		test("is accepted at the word count itself, the end of the book", async () => {
+			const res = await push([book(1000, SERVER_NOW - 1000)]);
+			expect(res.status).toBe(204);
+			expect((await stored()).wordPosition).toBe(1000);
+		});
+
+		test("beyond what the column holds is rejected without failing the push", async () => {
+			const huge = { ...book(3_000_000_000, SERVER_NOW - 1000), wordCount: null };
+			const res = await push([huge], settings(400, SERVER_NOW - 1000));
+			expect(res.status).toBe(200);
+			expect(((await res.json()) as SyncPushStamps).rejectedPositionBookIds).toEqual([bookId]);
+			expect(await stored()).toEqual({ wordPosition: 0, wpm: 400 });
+		});
+
+		test("does not matter on a deleted book", async () => {
+			const res = await push([{ ...book(5000, SERVER_NOW - 1000), deleted: true }]);
+			expect(res.status).toBe(204);
+		});
+	});
+
+	describe("a released 2.2 client", () => {
+		// Copied from v2.2.0 packages/core/src/sync.ts: what that build parses a 200 with.
+		const epochMs = () => z.number().int().nonnegative().max(8.64e15);
+		const pushStampsV22 = z.object({
+			books: z
+				.array(
+					z.object({
+						bookId: z.string(),
+						updatedAt: epochMs(),
+						metadataUpdatedAt: epochMs(),
+						seriesUpdatedAt: epochMs().optional(),
+					}),
+				)
+				.max(50_000),
+			settingsUpdatedAt: epochMs().nullable(),
+		});
+
+		/** A 2.2 push: client stamps, none of the fields added since. */
+		function bookV22(wordPosition: number, stamp: number): SyncBook {
+			const { contentRev: _rev, ...rest } = book(wordPosition, stamp) as SyncBook & {
+				contentRev?: number;
+			};
+			return rest;
+		}
+
+		test("reads the answer to a stale push, and the newer position stays", async () => {
+			await push([bookV22(500, SERVER_NOW - 1000)]);
+			const res = await push([bookV22(100, SERVER_NOW - 2000)], settings(400, SERVER_NOW - 2000));
+			const parsed = pushStampsV22.safeParse(await res.json());
+			expect(parsed.success).toBe(true);
+			expect(parsed.data).toEqual({ books: [], settingsUpdatedAt: null });
+			expect((await stored()).wordPosition).toBe(500);
+		});
+
+		test("reads the answer to a rejected position, which the server did not store", async () => {
+			await push([bookV22(100, SERVER_NOW - 2000)]);
+			const res = await push([bookV22(5000, SERVER_NOW - 1000)]);
+			expect(pushStampsV22.safeParse(await res.json()).success).toBe(true);
+			expect((await stored()).wordPosition).toBe(100);
+		});
+
+		test("keeps a newer position it pushes, with its own clock's stamp", async () => {
+			await push([bookV22(100, SERVER_NOW - 2000)]);
+			const res = await push([bookV22(300, SERVER_NOW - 1000)]);
+			expect(res.status).toBe(204);
+			const row = await storedBook();
+			expect(row?.wordPosition).toBe(300);
+			expect(row?.updatedAt.getTime()).toBe(SERVER_NOW - 1000);
 		});
 	});
 });

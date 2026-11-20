@@ -162,7 +162,7 @@ import { NextChapterFooter } from "./next-chapter-footer";
 import PageView from "./page-view";
 import type { ParagraphWordEntry } from "./paragraph";
 import { createPersistedWord } from "./persisted-word";
-import { requestSyncPush, writeBookPosition } from "./position-write";
+import { requestSyncPush, type SaveOptions, writeBookPosition } from "./position-write";
 import { ReadAloudControls } from "./read-aloud-controls";
 import { ReaderAnnouncer } from "./reader-announcer";
 import { ReaderApiContext } from "./reader-api/context";
@@ -510,7 +510,11 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	// Carries a position recovered from the durable localStorage fallback so a
 	// later effect can persist it to the DB once `savePosition` is in scope.
 	// null = nothing to recover.
-	const pendingRecoveredRef = useRef<number | null>(null);
+	const pendingRecoveredRef = useRef<{
+		word: number;
+		readAt: number;
+		readStamp?: number;
+	} | null>(null);
 
 	// Snapshot the durable fallback ONCE per book, during render, before any
 	// save in this session (e.g. a reload-time init-scroll settle) can overwrite
@@ -561,9 +565,13 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		let resolved = seedWord;
 		const pending = pendingSnapshotRef.current?.value ?? null;
 		const recovered = recoverPendingWord(seedWord, seedLastRead, seedContentRev, pending);
-		if (recovered !== null) {
+		if (recovered !== null && pending) {
 			resolved = wordPos(recovered);
-			pendingRecoveredRef.current = resolved;
+			pendingRecoveredRef.current = {
+				word: resolved,
+				readAt: pending.at,
+				readStamp: pending.stamp,
+			};
 			hasLocalMoveRef.current = true;
 		}
 		clearPendingPosition(id);
@@ -843,7 +851,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		async (
 			word: number,
 			source: SaveSource,
-			{ scheduleSync = true }: { scheduleSync?: boolean } = {},
+			{ scheduleSync = true, readAt, readStamp }: SaveOptions = {},
 		) => {
 			settledWordRef.current = word;
 			// The row already holds this word. Rewriting it would stamp a new updatedAt,
@@ -863,6 +871,8 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 				word,
 				baseRev,
 				contentRev: contentRevRef.current,
+				readAt,
+				readStamp,
 			});
 			// A write issued after this one builds on it.
 			baseRevRef.current = stamp;
@@ -898,7 +908,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 
 	const [navigateEmitter] = useState(createNavigateEmitter);
 	const writePosition = useCallback(
-		(word: number, source: SaveSource, opts?: { scheduleSync?: boolean }) => {
+		(word: number, source: SaveSource, opts?: SaveOptions) => {
 			const write = writePositionRow(word, source, opts);
 			navigateEmitter.emit(word, source);
 			return write;
@@ -907,7 +917,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	);
 
 	const savePosition = useCallback(
-		async (word: number, source: SaveSource, opts?: { scheduleSync?: boolean }) => {
+		async (word: number, source: SaveSource, opts?: SaveOptions) => {
 			// RSVP never browses: its saves always land, whatever state the anchor is in.
 			if (browse.isBrowsing && readerModeRef.current !== "rsvp") {
 				// Still the resting word: the settle clamp compares against it.
@@ -960,7 +970,10 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		const recovered = pendingRecoveredRef.current;
 		if (recovered === null) return;
 		pendingRecoveredRef.current = null;
-		void savePosition(recovered, "recovered");
+		void savePosition(recovered.word, "recovered", {
+			readAt: recovered.readAt,
+			readStamp: recovered.readStamp,
+		});
 	}, [seedWord, savePosition]);
 
 	// ── Shared helpers ────────────────────────────────────────────────────

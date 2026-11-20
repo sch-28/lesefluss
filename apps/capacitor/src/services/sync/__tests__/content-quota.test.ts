@@ -79,8 +79,12 @@ import {
 	reconcileQuotaBlock,
 } from "../content-quota";
 import { type NotBackedUpBook, onBooksNotBackedUp, pushSync } from "../index";
+import { recordServerTime } from "../server-clock";
 import { getServerContentIds } from "../server-content-cache";
 import { LAST_SYNCED_KEY } from "../session";
+
+// A clock compared with the server's already, so a push does not pull first.
+recordServerTime({ serverTime: 0, sentAt: 0, receivedAt: 0 });
 
 function makeBook(id: string): Book {
 	return {
