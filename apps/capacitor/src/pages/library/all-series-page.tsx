@@ -7,7 +7,6 @@ import { EmptyState } from "../../components/empty-state";
 import { PageBody } from "../../components/page-body";
 import { useMediaQuery } from "../../hooks/use-media-query";
 import { AllSeriesList } from "./all-series-list";
-import { seriesSummary } from "./series-nav";
 import { useOpenSeries, useSeriesEntries } from "./use-series-nav";
 
 const AllSeriesPage: React.FC = () => {
@@ -38,14 +37,6 @@ const AllSeriesPage: React.FC = () => {
 				}
 			/>
 			<PageBody width="grid">
-				{(isPending || entries.length > 0) && (
-					<p
-						className="m-0 mb-3 min-h-[1lh] text-muted-foreground text-sm"
-						data-testid="all-series-summary"
-					>
-						{isPending ? null : seriesSummary(entries)}
-					</p>
-				)}
 				{!isPending && entries.length === 0 ? (
 					<EmptyState
 						icon={Layers}

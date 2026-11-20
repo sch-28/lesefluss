@@ -167,13 +167,3 @@ export function progressLabel(e: Pick<SeriesEntry, "started" | "finished">): str
 	if (e.finished > 0) return `${e.finished} finished`;
 	return e.started > 0 ? `${e.started} started` : "New";
 }
-
-export function seriesSummary(entries: readonly Pick<SeriesEntry, "kind">[]): string {
-	const serials = entries.filter((e) => e.kind === "serial").length;
-	const books = entries.length - serials;
-	const parts = [
-		books > 0 && `${books} book series`,
-		serials > 0 && `${serials} ${serials === 1 ? "serial" : "serials"}`,
-	].filter(Boolean);
-	return parts.length > 0 ? parts.join(", ") : "No series yet";
-}

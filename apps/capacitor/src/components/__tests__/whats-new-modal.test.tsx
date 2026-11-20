@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 	isWide: true,
 	settings: { onboardingCompleted: true, lastSeenChangelogDate: "2026-11-01" },
 	lastReadBookId: "book-1" as string | null,
+	toastInfo: vi.fn(),
 }));
 
 vi.mock("@lesefluss/core", async (importOriginal) => {
@@ -45,7 +46,8 @@ vi.mock("@lesefluss/core", async (importOriginal) => {
 vi.mock("@tanstack/react-router", () => ({
 	useRouter: () => ({ navigate: mocks.navigate }),
 }));
-vi.mock("../../hooks/use-media-query", () => ({ useMediaQuery: () => mocks.isWide }));
+vi.mock("../../hooks/use-media-query", () => ({ useDesktopOverlay: () => mocks.isWide }));
+vi.mock("../toast", () => ({ toast: { info: mocks.toastInfo } }));
 vi.mock("../../services/db/hooks", () => ({
 	queryHooks: {
 		useSettings: () => ({ data: mocks.settings }),
@@ -115,7 +117,7 @@ describe("WhatsNewModal", () => {
 		expect(mocks.navigate).toHaveBeenCalledWith({ href: "/tabs/stats?tab=speed" });
 	});
 
-	it("Show me on RSVP opens the last book in RSVP, or the library with none", async () => {
+	it("Show me on RSVP opens the last book in RSVP, or the library with a toast when there is none", async () => {
 		view = await render(<WhatsNewModal />);
 		await click(button("Show me: RSVP tile"));
 		expect(mocks.navigate).toHaveBeenCalledWith({
@@ -123,12 +125,22 @@ describe("WhatsNewModal", () => {
 			params: { id: "book-1" },
 			search: { mode: "rsvp" },
 		});
+		expect(mocks.toastInfo).not.toHaveBeenCalled();
 		view.unmount();
 
 		mocks.lastReadBookId = null;
 		view = await render(<WhatsNewModal />);
 		await click(button("Show me: RSVP tile"));
 		expect(mocks.navigate).toHaveBeenLastCalledWith({ to: "/tabs/library" });
+		expect(mocks.toastInfo).toHaveBeenCalledWith(
+			"No book to open yet. Start one from your library.",
+		);
+	});
+
+	it("opens on its own without moving focus onto a Show me", async () => {
+		view = await render(<WhatsNewModal />);
+		await flush();
+		expect(document.activeElement).toBe(popup());
 	});
 
 	it("Got it marks the changelog seen", async () => {
@@ -155,6 +167,7 @@ describe("WhatsNewModal", () => {
 		expect(popup()?.querySelectorAll("ul li").length).toBe(appChanges.length);
 		expect(errors.mock.calls.flat().join(" ")).not.toContain("same key");
 		expect(button("Close")).toBeTruthy();
+		expect(document.activeElement).not.toBe(popup());
 	});
 
 	it("Full changelog switches the popup to the full list", async () => {

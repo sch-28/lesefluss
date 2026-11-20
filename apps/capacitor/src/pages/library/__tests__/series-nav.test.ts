@@ -13,7 +13,6 @@ import {
 	progressLabel,
 	type SeriesEntry,
 	type SeriesSources,
-	seriesSummary,
 } from "../series-nav";
 
 function collection(over: Partial<CollectionWithCount>): CollectionWithCount {
@@ -204,11 +203,6 @@ describe("labels", () => {
 		expect(progressLabel({ started: 0, finished: 0 })).toBe("New");
 		expect(progressLabel({ started: 2, finished: 0 })).toBe("2 started");
 		expect(progressLabel({ started: 3, finished: 3 })).toBe("3 finished");
-		expect(seriesSummary([{ kind: "book" }, { kind: "book" }, { kind: "serial" }])).toBe(
-			"2 book series, 1 serial",
-		);
-		expect(seriesSummary([{ kind: "book" }])).toBe("1 book series");
-		expect(seriesSummary([])).toBe("No series yet");
 	});
 });
 

@@ -129,7 +129,7 @@ export function HandleClaimStep({
 					Handle
 				</label>
 				<div className="relative">
-					<span className="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground text-sm">
+					<span className="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-muted-foreground text-sm">
 						@
 					</span>
 					<InputHitArea>

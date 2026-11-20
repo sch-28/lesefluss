@@ -32,9 +32,10 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMediaQuery } from "../hooks/use-media-query";
+import { useDesktopOverlay } from "../hooks/use-media-query";
 import { queryHooks } from "../services/db/hooks";
 import { formatDayKey } from "../utils/date-utils";
+import { toast } from "./toast";
 import { whatsNewLayout } from "./whats-new-layout";
 
 const RELEVANT_TAGS = new Set<ChangelogTag>(["App", "ESP32"]);
@@ -189,7 +190,7 @@ const WhatsNewModal: React.FC = () => {
 	const saveSettings = queryHooks.useSaveSettings();
 	const { data: lastReadBookId } = queryHooks.useLastReadBookId();
 	const router = useRouter();
-	const isWide = useMediaQuery("(min-width: 768px)");
+	const isWide = useDesktopOverlay();
 	const [manualOpen, setManualOpen] = useState(false);
 	// Closes at once: the saved date only reaches `settings` after the write and refetch.
 	const [isAutoDismissed, setIsAutoDismissed] = useState(false);
@@ -220,13 +221,16 @@ const WhatsNewModal: React.FC = () => {
 	const handleShowMe = (link: ChangelogLink) => {
 		handleDismiss();
 		if (link === "rsvp") {
-			void (lastReadBookId
-				? router.navigate({
-						to: "/tabs/reader/$id",
-						params: { id: lastReadBookId },
-						search: { mode: "rsvp" },
-					})
-				: router.navigate({ to: "/tabs/library" }));
+			if (lastReadBookId) {
+				void router.navigate({
+					to: "/tabs/reader/$id",
+					params: { id: lastReadBookId },
+					search: { mode: "rsvp" },
+				});
+			} else {
+				toast.info("No book to open yet. Start one from your library.");
+				void router.navigate({ to: "/tabs/library" });
+			}
 			return;
 		}
 		void router.navigate({ href: link });
@@ -279,6 +283,14 @@ const WhatsNewModal: React.FC = () => {
 		if (!open) handleDismiss();
 	};
 
+	// An auto open comes without any user input, so focusing the first Show me would draw its
+	// focus ring; the panel takes focus instead and Tab still reaches the tiles.
+	const focusPanelOnAutoOpen = (e: Event) => {
+		if (manualOpen) return;
+		e.preventDefault();
+		(e.currentTarget as HTMLElement | null)?.focus();
+	};
+
 	if (isWide) {
 		return (
 			<Dialog open={isOpen} onOpenChange={onOpenChange}>
@@ -286,6 +298,7 @@ const WhatsNewModal: React.FC = () => {
 					showCloseButton={false}
 					className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[460px]"
 					data-testid="whats-new"
+					onOpenAutoFocus={focusPanelOnAutoOpen}
 				>
 					{body}
 				</DialogContent>
@@ -295,7 +308,11 @@ const WhatsNewModal: React.FC = () => {
 
 	return (
 		<Drawer open={isOpen} onOpenChange={onOpenChange}>
-			<DrawerContent data-testid="whats-new" className="flex flex-col">
+			<DrawerContent
+				data-testid="whats-new"
+				className="flex flex-col"
+				onOpenAutoFocus={focusPanelOnAutoOpen}
+			>
 				{body}
 			</DrawerContent>
 		</Drawer>

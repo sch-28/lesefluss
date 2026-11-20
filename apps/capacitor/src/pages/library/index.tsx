@@ -967,6 +967,25 @@ const Library: React.FC = () => {
 				/>
 			)}
 
+			{/* Above the toolbar, so the filter bar opening below never moves it. */}
+			{notice === "local-storage" && (
+				<NoticeBar onDismiss={dismissNotice}>
+					Your books are stored locally in this browser only and will be lost if you clear browser
+					data.{" "}
+					<Link
+						to="/tabs/settings/sync"
+						className="relative font-medium text-primary underline-offset-4 before:absolute before:-inset-x-1 before:-inset-y-3 before:content-[''] hover:underline"
+					>
+						Sign in
+					</Link>{" "}
+					to keep them safe across devices.
+				</NoticeBar>
+			)}
+			{notice === "app-update" && (
+				<AppUpdateNotice count={withheld.withheldBookCount} onDismiss={withheld.dismiss} />
+			)}
+			{notice === "web-limits" && <WebLimitsLine />}
+
 			{selection.isSelecting && <BulkActionBar selection={selection} />}
 
 			<PageToolbar>
@@ -1058,27 +1077,6 @@ const Library: React.FC = () => {
 					aria-label="Applying to selected books"
 				/>
 			)}
-
-			{/* Content right under the toolbar starts flush, so a notice in between brings the gap below it. */}
-			<div className={cn("empty:hidden", hasToolbarRows && "mb-3")}>
-				{notice === "local-storage" && (
-					<NoticeBar onDismiss={dismissNotice}>
-						Your books are stored locally in this browser only and will be lost if you clear browser
-						data.{" "}
-						<Link
-							to="/tabs/settings/sync"
-							className="relative font-medium text-primary underline-offset-4 before:absolute before:-inset-x-1 before:-inset-y-3 before:content-[''] hover:underline"
-						>
-							Sign in
-						</Link>{" "}
-						to keep them safe across devices.
-					</NoticeBar>
-				)}
-				{notice === "app-update" && (
-					<AppUpdateNotice count={withheld.withheldBookCount} onDismiss={withheld.dismiss} />
-				)}
-				{notice === "web-limits" && <WebLimitsLine />}
-			</div>
 
 			{activeCollection?.ordered ? (
 				<OrderedCollectionView

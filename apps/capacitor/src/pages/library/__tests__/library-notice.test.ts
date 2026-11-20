@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { libraryNotice } from "../library-notice";
 
@@ -44,5 +46,26 @@ describe("libraryNotice", () => {
 	it("shows no update hint when nothing is withheld", () => {
 		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: true };
 		expect(libraryNotice(app)).toBeNull();
+	});
+});
+
+describe("library notice placement", () => {
+	// The library page is too large to render here; its source order is its layout order.
+	const page = readFileSync(resolve(__dirname, "../index.tsx"), "utf8");
+	const at = (needle: string) => {
+		const index = page.indexOf(needle);
+		expect(index, needle).toBeGreaterThan(-1);
+		return index;
+	};
+
+	it("puts every notice between the Library header and the toolbar, so the filter bar opens below it", () => {
+		const header = at('title="Library"');
+		const toolbar = at("<PageToolbar>");
+		for (const kind of ["local-storage", "app-update", "web-limits"]) {
+			const notice = at(`notice === "${kind}"`);
+			expect(notice).toBeGreaterThan(header);
+			expect(notice).toBeLessThan(toolbar);
+		}
+		expect(at("<FilterBar")).toBeGreaterThan(toolbar);
 	});
 });
