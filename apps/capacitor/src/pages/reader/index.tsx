@@ -14,6 +14,7 @@ import { App as CapacitorApp } from "@capacitor/app";
 import type { DiscussionItem, RsvpSettings } from "@lesefluss/core";
 import {
 	DEFAULT_SETTINGS,
+	FIRST_CONTENT_REV,
 	paragraphIndexForWord,
 	SETTING_CONSTRAINTS,
 	timeLeftWpm,
@@ -428,6 +429,8 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	// The revision this reader's writes build on: the newest of the row it has seen.
 	// A write lands only on it, so a position written meanwhile is never replaced.
 	const baseRevRef = useRef(0);
+	// The content revision the seeded book row held; this reader's words count that text.
+	const contentRevRef = useRef(FIRST_CONTENT_REV);
 	const lastLandedRevRef = useRef(0);
 	// Counts the reader's moves, so a landed write knows whether one came after it.
 	const localMoveCountRef = useRef(0);
@@ -542,6 +545,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	const seedWord = book?.wordPosition ?? null;
 	const seedLastRead = book?.lastRead ?? 0;
 	const seedRev = book?.updatedAt ?? 0;
+	const seedContentRev = book?.contentRev ?? FIRST_CONTENT_REV;
 
 	useEffect(() => {
 		if (didSeedOffsetsRef.current || seedWord === null) return;
@@ -556,7 +560,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		// clobber, and seeding is not a user move). Consume the entry either way.
 		let resolved = seedWord;
 		const pending = pendingSnapshotRef.current?.value ?? null;
-		const recovered = recoverPendingWord(seedWord, seedLastRead, pending);
+		const recovered = recoverPendingWord(seedWord, seedLastRead, seedContentRev, pending);
 		if (recovered !== null) {
 			resolved = wordPos(recovered);
 			pendingRecoveredRef.current = resolved;
@@ -564,6 +568,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		}
 		clearPendingPosition(id);
 		baseRevRef.current = seedRev;
+		contentRevRef.current = seedContentRev;
 		decidedRevRef.current = seedRev;
 
 		setActiveWord(resolved);
@@ -573,7 +578,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		settledWordRef.current = resolved;
 		seededWordRef.current = resolved;
 		persistedWordRef.current.set(seedWord);
-	}, [seedWord, seedLastRead, id, seedRev]);
+	}, [seedWord, seedLastRead, id, seedRev, seedContentRev]);
 
 	// Assigned once the mini window's follow is set up (further down).
 	const miniTakeoverRef = useRef<(word: number) => void>(() => {});
@@ -857,6 +862,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 				seriesId: book?.seriesId ?? null,
 				word,
 				baseRev,
+				contentRev: contentRevRef.current,
 			});
 			// A write issued after this one builds on it.
 			baseRevRef.current = stamp;
@@ -2001,6 +2007,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 						content,
 						wordIndex: host === "pip" ? (wordIndex ?? null) : null,
 						tokenizerVersion: tokenizerVersionOf(book.tokenizerVersion),
+						contentRev: contentRevRef.current,
 						startWord: browse.anchor ?? lastWordRef.current ?? 0,
 						settings: rsvpSettings,
 						focalColor: miniFocalColor,
@@ -2602,7 +2609,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 				// in-savePosition fallback and is lost on reopen. Mirror it to the
 				// durable fallback directly; the timestamp-gated reconcile recovers it
 				// next open and can't clobber a newer committed/synced value.
-				writePendingPosition(id, word, Date.now());
+				writePendingPosition(id, word, Date.now(), contentRevRef.current);
 				// Report it too so the field confirms this is the lost-progress path.
 				reportEvent("position_flush_skipped", {
 					extra: { origin: "unmount", word, seed: seededWordRef.current },
@@ -2634,7 +2641,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 			) {
 				// Same safety net as the unmount path: durably mirror a moved-but-
 				// skipped position so a background teardown can't lose it.
-				writePendingPosition(id, word, Date.now());
+				writePendingPosition(id, word, Date.now(), contentRevRef.current);
 				reportEvent("position_flush_skipped", {
 					extra: { origin: "background", word, seed: seededWordRef.current },
 				});

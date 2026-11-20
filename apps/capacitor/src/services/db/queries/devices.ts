@@ -1,6 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import { db } from "../index";
-import { type Device, devices, type NewDevice } from "../schema";
+import { type Device, deviceBookRevisions, devices, type NewDevice } from "../schema";
 
 /**
  * Upsert a device record - inserts or replaces based on primary key (id).
@@ -28,6 +28,7 @@ export async function getPairedDevices(): Promise<Device[]> {
 }
 
 export async function forgetDevice(id: string): Promise<void> {
+	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.deviceId, id));
 	await db.delete(devices).where(eq(devices.id, id));
 }
 
@@ -36,5 +37,6 @@ export async function forgetDevice(id: string): Promise<void> {
  * explicit-pair flow.
  */
 export async function clearAllDevices(): Promise<void> {
+	await db.delete(deviceBookRevisions);
 	await db.delete(devices);
 }

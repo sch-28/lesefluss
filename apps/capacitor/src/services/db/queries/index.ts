@@ -85,6 +85,7 @@ import {
 	getDeviceBookRevision,
 	getDeviceRev,
 	recordDeviceBookRevision,
+	recordMultiBookRevision,
 } from "./device-book-revisions";
 import { clearAllDevices, forgetDevice, getPairedDevices, saveDevice } from "./devices";
 import {
@@ -216,6 +217,7 @@ export const queries = {
 	getDeviceBookRevision,
 	getDeviceRev,
 	recordDeviceBookRevision,
+	recordMultiBookRevision,
 
 	// Books
 	getBooks,

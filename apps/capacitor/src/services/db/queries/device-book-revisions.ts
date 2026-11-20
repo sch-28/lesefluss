@@ -106,6 +106,23 @@ export async function recordDeviceBookRevision(
 	});
 }
 
+/** The multi-book device `deviceId` now holds `bookId` at `contentRev`, beside its other books. */
+export async function recordMultiBookRevision(
+	deviceId: string,
+	bookId: string,
+	contentRev: number,
+): Promise<void> {
+	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.id, rowId(deviceId, bookId)));
+	await db.insert(deviceBookRevisions).values({
+		id: rowId(deviceId, bookId),
+		deviceId,
+		bookId,
+		contentRev,
+		wordIndex: null,
+		maps: "[]",
+	});
+}
+
 /**
  * Inside a revision intake from `fromRev`, for every device holding the book:
  * a row at `fromRev` keeps that revision's index and the new maps, a row

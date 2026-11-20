@@ -1,5 +1,6 @@
 // @vitest-environment node
 import type { SyncResponse, SyncResponseBook } from "@lesefluss/core";
+import { QueryObserver } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeBook } from "../../../test/book-fixture";
 import { holdBookText } from "../../book-text-holds";
@@ -15,7 +16,7 @@ vi.mock("../../db/queries", () => ({
 	},
 }));
 
-const { takeInRevisions, withoutBooks } = await import("../revision-intake");
+const { pullWhenHeldBookFreed, takeInRevisions, withoutBooks } = await import("../revision-intake");
 
 const MAP = { fromRev: 1, runs: [{ from: 0, to: 0, length: 3 }] };
 
@@ -119,7 +120,7 @@ describe("taking in revisions from a pull", () => {
 		});
 		const atTextRev = await takeInRevisions({ books: [identity] }, local({ contentRev: 2 }), true);
 		const beforeIt = await takeInRevisions({ books: [identity] }, local({ contentRev: 1 }), true);
-		expect(atTextRev).toEqual({ takenIn: [], heldBack: new Set() });
+		expect(atTextRev).toEqual({ takenIn: [], heldBack: new Set(), heldViews: new Map() });
 		expect(beforeIt.heldBack).toEqual(new Set(["b1"]));
 		expect(takeInBookRevision).not.toHaveBeenCalled();
 	});
@@ -145,5 +146,102 @@ describe("taking in revisions from a pull", () => {
 		expect(kept.readingSessions).toEqual([]);
 		expect(kept.readingGoals).toEqual([]);
 		expect(kept.bookmarks).toEqual([row("b2")]);
+	});
+
+	it("replaces a held-back entry by its view and still leaves out its anchors", () => {
+		const row = (bookId: string) => ({ bookId }) as never;
+		const view = { bookId: "b1", wordPosition: 4 } as SyncResponseBook;
+		const data = {
+			books: [row("b1"), row("b2")],
+			highlights: [row("b1")],
+			readingSessions: [],
+		} as unknown as SyncResponse;
+		const kept = withoutBooks(data, new Set(["b1"]), new Map([["b1", view]]));
+		expect(kept.books).toEqual([view, row("b2")]);
+		expect(kept.highlights).toEqual([]);
+	});
+
+	it("keeps a screen that shows the book on the cache the intake refreshes", async () => {
+		queryClient.setQueryData(bookKeys.detail("b1"), { title: "before" });
+		const observer = new QueryObserver(queryClient, {
+			queryKey: bookKeys.detail("b1"),
+			queryFn: async () => ({ title: "after" }),
+			staleTime: Number.POSITIVE_INFINITY,
+		});
+		const unsubscribe = observer.subscribe(() => {});
+		await takeInRevisions({ books: [serverBook()] }, local(), true);
+		await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual({ title: "after" }));
+		unsubscribe();
+		queryClient.clear();
+	});
+});
+
+// Rev 2 dropped "four" (rev 1 word 3) and put two words before "eight".
+const BACK_MAP = {
+	fromRev: 1,
+	runs: [
+		{ from: 0, to: 0, length: 3 },
+		{ from: 4, to: 3, length: 3 },
+		{ from: 7, to: 8, length: 3 },
+	],
+};
+
+describe("a book held back while a reader has it open", () => {
+	const held = (overrides: Partial<SyncResponseBook>) =>
+		serverBook({ revisionMaps: [BACK_MAP], updatedAt: 500, ...overrides });
+
+	it("still merges the server's position, counted in the text the reader holds", async () => {
+		const release = holdBookText("b1");
+		const r = await takeInRevisions(
+			{ books: [held({ wordPosition: 8 })] },
+			local({ wordCount: 10 }),
+			true,
+		);
+		release();
+		expect(r.heldBack).toEqual(new Set(["b1"]));
+		expect(r.heldViews.get("b1")).toMatchObject({
+			wordPosition: 7,
+			updatedAt: 500,
+			contentRev: 1,
+			wordCount: 10,
+			content: undefined,
+		});
+	});
+
+	it("ranks a position on a word the held text lacks below the server's", async () => {
+		const release = holdBookText("b1");
+		const r = await takeInRevisions({ books: [held({ wordPosition: 6 })] }, local(), true);
+		release();
+		expect(r.heldViews.get("b1")).toMatchObject({ updatedAt: 499, contentRev: 1 });
+	});
+
+	it("merges nothing without the maps back, or from a backup", async () => {
+		const release = holdBookText("b1");
+		const noMaps = await takeInRevisions(
+			{ books: [held({ revisionMaps: undefined })] },
+			local(),
+			true,
+		);
+		const backup = await takeInRevisions({ books: [held({})] }, local(), false);
+		release();
+		expect([noMaps.heldViews.size, backup.heldViews.size]).toEqual([0, 0]);
+	});
+
+	it("pulls again once the reader lets the text go, and only for a book it held back", async () => {
+		const pull = vi.fn();
+		const stop = pullWhenHeldBookFreed(pull);
+		const other = holdBookText("b2");
+		other();
+		expect(pull).not.toHaveBeenCalled();
+		const release = holdBookText("b1");
+		const again = holdBookText("b1");
+		await takeInRevisions({ books: [held({})] }, local(), true);
+		release();
+		expect(pull).not.toHaveBeenCalled();
+		again();
+		again();
+		holdBookText("b1")();
+		stop();
+		expect(pull).toHaveBeenCalledTimes(1);
 	});
 });

@@ -251,7 +251,7 @@ export async function applySnapshot(
 	const localBookMap = new Map(localBooks.map((b) => [b.id, b]));
 	const intake = await takeInRevisions(snapshot, localBookMap, !backup);
 	for (const book of intake.takenIn) localBookMap.set(book.id, book);
-	const data = withoutBooks(snapshot, intake.heldBack);
+	const data = withoutBooks(snapshot, intake.heldBack, intake.heldViews);
 	if (intake.heldBack.size > 0) {
 		log("sync", `pull: ${intake.heldBack.size} book(s) left at their revision for now`);
 	}

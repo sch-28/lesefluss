@@ -69,6 +69,7 @@ async function bootstrap() {
 					wordPosition: word as WordPosition,
 					lastRead: Date.now(),
 					baseRev: book.updatedAt,
+					contentRev: book.contentRev,
 				});
 				const ms = performance.now() - start;
 				if (!result.isWritten) throw new Error(`Position save for ${bookId} did not land`);

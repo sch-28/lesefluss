@@ -60,6 +60,7 @@ async function readOffline(word: number): Promise<number> {
 		wordPosition: wordPos(word),
 		lastRead: Date.now(),
 		baseRev: row().updated_at,
+		contentRev: 1,
 	});
 	return stamp;
 }

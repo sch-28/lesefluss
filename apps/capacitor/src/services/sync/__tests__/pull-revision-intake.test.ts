@@ -41,7 +41,8 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 }));
 
 const { pullSync } = await import("../index");
-const { addServerBookWithContent, getBook, getBookContent } = await import(
+const { holdBookText } = await import("../../book-text-holds");
+const { addServerBookWithContent, getBook, getBookContent, writeReaderPosition } = await import(
 	"../../db/queries/books"
 );
 
@@ -146,5 +147,37 @@ describe("a pull carrying a later revision", () => {
 		await pullSync();
 		const [, init] = authedFetch.mock.calls[1];
 		expect(new Headers(init?.headers).get("X-Sync-Have-Revs")).toBe(`${TAKEN}@2`);
+	});
+});
+
+describe("device B resumed in the reader at an older revision", () => {
+	// Device A read on to "eight" in revision 2 after B last saved.
+	const fromA = { ...serverBook(HELD, true), wordPosition: 8, updatedAt: 500 };
+
+	it("gets A's newer position and never overwrites it with its own older one", async () => {
+		pullResponse = { ...pullResponse, books: [fromA], highlights: [] };
+		const seeded = await getBook(HELD);
+		if (!seeded) throw new Error("not seeded");
+		const release = holdBookText(HELD);
+
+		await pullSync();
+		// "eight" in the text B's reader holds.
+		expect(await getBook(HELD)).toMatchObject({ contentRev: 1, wordPosition: 7, updatedAt: 500 });
+		expect((await getBookContent(HELD))?.content).toBe(REV1);
+
+		const older = await writeReaderPosition(HELD, {
+			wordPosition: wordPos(5),
+			lastRead: Date.now(),
+			baseRev: seeded.updatedAt,
+			contentRev: seeded.contentRev,
+		});
+		expect(older.isWritten).toBe(false);
+
+		release();
+		await vi.waitFor(
+			async () => expect(await getBook(HELD)).toMatchObject({ contentRev: 2, wordPosition: 8 }),
+			{ timeout: 5000 },
+		);
+		expect((await getBookContent(HELD))?.content).toBe(REV2);
 	});
 });

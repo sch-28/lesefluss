@@ -669,14 +669,20 @@ export function devicePositionWrite(wordPosition: WordPosition, now: number, row
 
 export async function writeReaderPosition(
 	id: string,
-	write: { wordPosition: WordPosition; lastRead: number; baseRev: number },
+	write: { wordPosition: WordPosition; lastRead: number; baseRev: number; contentRev: number },
 ): Promise<{ isWritten: boolean; row: PositionRow | null; stamp: number }> {
 	const stamp = nextPositionRevision(write.lastRead, write.baseRev);
 	await updateBook(
 		id,
 		{ wordPosition: write.wordPosition, lastRead: write.lastRead, updatedAt: stamp },
 		write.lastRead,
-		{ onlyIf: lte(books.updatedAt, write.baseRev) },
+		{
+			onlyIf: and(
+				lte(books.updatedAt, write.baseRev),
+				// A word of the text the writer read means another word in a later revision.
+				eq(books.contentRev, write.contentRev),
+			),
+		},
 	);
 	const [row] = await db
 		.select({ wordPosition: books.wordPosition, updatedAt: books.updatedAt })

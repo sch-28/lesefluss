@@ -24,9 +24,9 @@ afterAll(close);
 
 const { takeInBookRevision } = await import("../queries/book-revision-intake");
 const { addServerBookWithContent, deleteBook, hardDeleteBook } = await import("../queries/books");
-const { getDeviceBookRevision, getDeviceRev, recordDeviceBookRevision } = await import(
-	"../queries/device-book-revisions"
-);
+const { getDeviceBookRevision, getDeviceRev, recordDeviceBookRevision, recordMultiBookRevision } =
+	await import("../queries/device-book-revisions");
+const { clearAllDevices, forgetDevice } = await import("../queries/devices");
 
 const REV1 = "One two three four five.";
 const REV2 = "One two four five.";
@@ -142,6 +142,22 @@ describe("device book revisions", () => {
 		await hardDeleteBook("bbbbbbbb");
 		expect(await getDeviceBookRevision(D1, "aaaaaaaa")).toBeNull();
 		expect(await getDeviceBookRevision(D2, "bbbbbbbb")).toBeNull();
+	});
+
+	it("keeps a multi-book device's other books when it is sent one", async () => {
+		await recordMultiBookRevision("m", "a", 1);
+		await recordMultiBookRevision("m", "b", 2);
+		await recordMultiBookRevision("m", "a", 3);
+		expect([await getDeviceRev("m", "a"), await getDeviceRev("m", "b")]).toEqual([3, 2]);
+	});
+
+	it("drops a device's rows when it is forgotten, and every row on clear-all", async () => {
+		await recordMultiBookRevision("m", "a", 1);
+		await recordDeviceBookRevision("s", "a", 1);
+		await forgetDevice("m");
+		expect([await getDeviceRev("m", "a"), await getDeviceRev("s", "a")]).toEqual([null, 1]);
+		await clearAllDevices();
+		expect(await getDeviceRev("s", "a")).toBeNull();
 	});
 
 	it("reads unreadable stored maps as none, so they cannot reach a revision", async () => {

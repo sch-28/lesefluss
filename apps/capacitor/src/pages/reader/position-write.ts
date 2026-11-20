@@ -55,6 +55,8 @@ export type PositionWriteInput = {
 	word: number;
 	/** The newest row revision the writer has seen; the write lands only while the row is no newer. */
 	baseRev: number;
+	/** The content revision whose words `word` counts; the write lands only while the row holds that text. */
+	contentRev: number;
 };
 
 /**
@@ -65,13 +67,13 @@ export type PositionWriteInput = {
  */
 export function writeBookPosition(
 	qc: QueryClient,
-	{ bookId, seriesId, word, baseRev }: PositionWriteInput,
+	{ bookId, seriesId, word, baseRev, contentRev }: PositionWriteInput,
 ): PositionWrite {
 	const now = Date.now();
 	const wordPosition = wordPos(word);
 
 	// Stamped with the `now` that becomes the row's lastRead, so recovery compares like with like.
-	writePendingPosition(bookId, word, now);
+	writePendingPosition(bookId, word, now, contentRev);
 	if (import.meta.env.DEV) publishSaveRequest();
 
 	// The library lands already sorted on the way back instead of shifting after the refetch.
@@ -119,6 +121,7 @@ export function writeBookPosition(
 				wordPosition,
 				lastRead: now,
 				baseRev,
+				contentRev,
 			});
 		} catch {
 			// The adapter already reported db_write_error; the user learns it didn't save.
@@ -129,7 +132,7 @@ export function writeBookPosition(
 			clearTimeout(watchdog);
 		}
 		// The row is no longer this write's to recover over, either way.
-		clearOwnPendingPosition(bookId, { word, at: now });
+		clearOwnPendingPosition(bookId, { word, at: now, rev: contentRev });
 		if (!result.isWritten) {
 			void qc.invalidateQueries({ queryKey: bookKeys.all });
 			return { kind: "stale", row: result.row };

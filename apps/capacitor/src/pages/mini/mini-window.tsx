@@ -155,7 +155,7 @@ function MiniReading({
 			e.showWord(at);
 			// The main tab went silent without saying where it saved: keep the
 			// word for its next open, which recovers it like any unsaved move.
-			if (word === null) writePendingPosition(start.bookId, at, Date.now());
+			if (word === null) writePendingPosition(start.bookId, at, Date.now(), start.contentRev);
 			setStoppedAt(at);
 		},
 	};

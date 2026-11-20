@@ -57,7 +57,13 @@ beforeEach(() => {
 describe("writeBookPosition", () => {
 	it("writes the row, clears the pending mirror once it lands, and records its own revision", async () => {
 		const qc = new QueryClient();
-		const write = writeBookPosition(qc, { bookId: "b1", seriesId: null, word: 150, baseRev: 1000 });
+		const write = writeBookPosition(qc, {
+			bookId: "b1",
+			seriesId: null,
+			word: 150,
+			baseRev: 1000,
+			contentRev: 1,
+		});
 		// Mirrored before the async write, so a teardown mid-write can recover it.
 		expect(readPendingPosition("b1")?.word).toBe(150);
 
@@ -75,6 +81,7 @@ describe("writeBookPosition", () => {
 			seriesId: null,
 			word: 150,
 			baseRev: 1000,
+			contentRev: 1,
 		});
 		expect(await write.outcome).toEqual({
 			kind: "stale",
@@ -91,6 +98,7 @@ describe("writeBookPosition", () => {
 			seriesId: null,
 			word: 170,
 			baseRev: 1000,
+			contentRev: 1,
 		});
 		expect(await write.outcome).toEqual({ kind: "failed" });
 		expect(readPendingPosition("b1")?.word).toBe(170);
@@ -104,7 +112,13 @@ describe("writeBookPosition", () => {
 			books: [{ id: "b1", wordPosition: 100, lastRead: 1000 }],
 			covers: new Map(),
 		});
-		void writeBookPosition(qc, { bookId: "b1", seriesId: null, word: 180, baseRev: 1000 }).outcome;
+		void writeBookPosition(qc, {
+			bookId: "b1",
+			seriesId: null,
+			word: 180,
+			baseRev: 1000,
+			contentRev: 1,
+		}).outcome;
 		const cached = qc.getQueryData<{ books: { wordPosition: number; lastRead: number }[] }>(
 			bookKeys.all,
 		);

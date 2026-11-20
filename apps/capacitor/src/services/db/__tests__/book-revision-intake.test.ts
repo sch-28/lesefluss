@@ -186,4 +186,32 @@ describe("taking in a later revision of a book's text", () => {
 		expect((await getBookContent(ID))?.content).toBe(next);
 		expect((await loadBookWordIndex(ID))?.wordCount).toBe(120_002);
 	});
+
+	it("moves hundreds of highlights in a few statements, each on its own words", async () => {
+		await seed();
+		const insert = raw.prepare(
+			"INSERT INTO highlights (id, book_id, start_word, start_char_in_word, end_word, end_char_in_word, created_at, updated_at) VALUES (?, ?, ?, 0, ?, 0, 1, 1)",
+		);
+		for (let i = 0; i < 450; i++) insert.run(`h${i}`, ID, i % 2 ? 7 : 1, 8);
+		const prepare = raw.prepare.bind(raw);
+		const statements: string[] = [];
+		const spy = vi.spyOn(raw, "prepare").mockImplementation((q: string) => {
+			statements.push(q);
+			return prepare(q);
+		});
+		await intake();
+		spy.mockRestore();
+		const highlightUpdates = statements.filter((q) => /^update "highlights"/i.test(q));
+		// 451 highlights, 100 per statement.
+		expect(highlightUpdates.length).toBe(5);
+		const moved = raw
+			.prepare(
+				"SELECT start_word, end_word, COUNT(*) AS n FROM highlights WHERE id GLOB 'h[0-9]*' GROUP BY 1, 2",
+			)
+			.all();
+		expect(moved).toEqual([
+			{ start_word: 1, end_word: 9, n: 225 },
+			{ start_word: 8, end_word: 9, n: 225 },
+		]);
+	});
 });

@@ -64,6 +64,7 @@ import {
 	reconcileQuotaBlock,
 	recordQuotaRejection,
 } from "./content-quota";
+import { pullWhenHeldBookFreed } from "./revision-intake";
 import { recordServerTime } from "./server-clock";
 import {
 	addServerContentIds,
@@ -1151,3 +1152,16 @@ export function scheduleSyncPush(delayMs = 2000): void {
 		pushSync().catch((err) => log.error("sync", "debounced push failed:", err));
 	}, delayMs);
 }
+
+const HELD_BOOK_PULL_DELAY_MS = 1500;
+let _pullTimer: ReturnType<typeof setTimeout> | null = null;
+
+// Debounced: a route transition releases and re-takes the reader's hold within a frame.
+pullWhenHeldBookFreed(() => {
+	if (!SYNC_ENABLED) return;
+	if (_pullTimer) clearTimeout(_pullTimer);
+	_pullTimer = setTimeout(() => {
+		_pullTimer = null;
+		pullSync().catch((err) => log.error("sync", "pull after a held book was freed failed:", err));
+	}, HELD_BOOK_PULL_DELAY_MS);
+});

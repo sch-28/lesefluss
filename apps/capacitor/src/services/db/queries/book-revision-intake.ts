@@ -10,7 +10,8 @@ import {
 	WordIndex,
 	wordPos,
 } from "@lesefluss/core";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { AppDatabase } from "../adapter";
 import { writeTransaction } from "../index";
 import { appendLongText, LONG_TEXT_CHUNK, type LongTextExecutor } from "../long-text";
@@ -182,64 +183,128 @@ async function shiftAnchors(
 		.select({ id: highlights.id, ...rangeColumns })
 		.from(highlights)
 		.where(eq(highlights.bookId, bookId));
-	for (const h of marks) {
-		const moved = shiftedRange(shift, h);
-		await tx
-			.update(highlights)
-			.set({
-				startWord: wordPos(moved.startWord),
-				startCharInWord: moved.startCharInWord,
-				endWord: wordPos(moved.endWord),
-				endCharInWord: moved.endCharInWord,
-			})
-			.where(eq(highlights.id, h.id));
-	}
+	await updateEach(
+		tx,
+		highlights,
+		highlights.id,
+		rangeColumns,
+		marks.map((h) => {
+			const moved = shiftedRange(shift, h);
+			return {
+				id: h.id,
+				from: h,
+				to: {
+					startWord: moved.startWord,
+					startCharInWord: moved.startCharInWord,
+					endWord: moved.endWord,
+					endCharInWord: moved.endCharInWord,
+				},
+			};
+		}),
+	);
 
+	const markedColumns = { word: bookmarks.word };
 	const marked = await tx
-		.select({ id: bookmarks.id, word: bookmarks.word })
+		.select({ id: bookmarks.id, ...markedColumns })
 		.from(bookmarks)
 		.where(and(eq(bookmarks.bookId, bookId), eq(bookmarks.deleted, false)));
-	for (const b of marked) {
-		await tx
-			.update(bookmarks)
-			.set({ word: at(b.word) })
-			.where(eq(bookmarks.id, b.id));
-	}
+	await updateEach(
+		tx,
+		bookmarks,
+		bookmarks.id,
+		markedColumns,
+		marked.map((b) => ({ id: b.id, from: b, to: { word: at(b.word) } })),
+	);
 
+	const sittingColumns = {
+		startWord: readingSessions.startWord,
+		endWord: readingSessions.endWord,
+		furthestWord: readingSessions.furthestWord,
+	};
 	const sittings = await tx
-		.select({
-			id: readingSessions.id,
-			startWord: readingSessions.startWord,
-			endWord: readingSessions.endWord,
-			furthestWord: readingSessions.furthestWord,
-		})
+		.select({ id: readingSessions.id, ...sittingColumns })
 		.from(readingSessions)
 		.where(eq(readingSessions.bookId, bookId));
-	for (const s of sittings) {
-		const moved = shiftedSession(shift, s);
-		await tx
-			.update(readingSessions)
-			.set({
-				startWord: wordPos(moved.startWord),
-				endWord: wordPos(moved.endWord),
-				furthestWord: moved.furthestWord == null ? null : wordPos(moved.furthestWord),
-			})
-			.where(eq(readingSessions.id, s.id));
-	}
+	await updateEach(
+		tx,
+		readingSessions,
+		readingSessions.id,
+		sittingColumns,
+		sittings.map((s) => {
+			const moved = shiftedSession(shift, s);
+			return {
+				id: s.id,
+				from: s,
+				to: {
+					startWord: moved.startWord,
+					endWord: moved.endWord,
+					furthestWord: moved.furthestWord ?? null,
+				},
+			};
+		}),
+	);
 
+	const goalColumns = {
+		startWord: readingGoals.startWord,
+		planStartWord: readingGoals.planStartWord,
+	};
 	const goals = await tx
-		.select({
-			id: readingGoals.id,
-			startWord: readingGoals.startWord,
-			planStartWord: readingGoals.planStartWord,
-		})
+		.select({ id: readingGoals.id, ...goalColumns })
 		.from(readingGoals)
 		.where(and(eq(readingGoals.bookId, bookId), eq(readingGoals.deleted, false)));
-	for (const g of goals) {
+	await updateEach(
+		tx,
+		readingGoals,
+		readingGoals.id,
+		goalColumns,
+		goals.map((g) => ({
+			id: g.id,
+			from: g,
+			to: { startWord: at(g.startWord), planStartWord: at(g.planStartWord) },
+		})),
+	);
+}
+
+type AnchorValues<K extends string> = Record<K, number | null>;
+
+// Below the 999 bound parameters of the SQLite builds older Android ships.
+const MAX_BOUND_PARAMS = 900;
+
+/**
+ * Writes the moved rows of one table, a chunk of rows per statement: an intake
+ * holds the one write queue, and a statement per anchor of a long-read book
+ * kept the reader's position save waiting past its watchdog.
+ */
+async function updateEach<K extends string>(
+	tx: AppDatabase,
+	table: SQLiteTable,
+	idColumn: SQLiteColumn,
+	columns: Record<K, SQLiteColumn>,
+	rows: { id: string; from: AnchorValues<NoInfer<K>>; to: AnchorValues<NoInfer<K>> }[],
+): Promise<void> {
+	const keys = Object.keys(columns) as K[];
+	const moved = rows.filter((r) => keys.some((k) => r.from[k] !== r.to[k]));
+	const perStatement = Math.floor(MAX_BOUND_PARAMS / (2 * keys.length + 1));
+	for (let i = 0; i < moved.length; i += perStatement) {
+		const chunk = moved.slice(i, i + perStatement);
+		const set = Object.fromEntries(
+			keys.map((k) => [
+				k,
+				sql`CASE ${idColumn} ${sql.join(
+					chunk.map((r) => sql`WHEN ${r.id} THEN ${r.to[k]}`),
+					sql` `,
+				)} END`,
+			]),
+		);
 		await tx
-			.update(readingGoals)
-			.set({ startWord: at(g.startWord), planStartWord: at(g.planStartWord) })
-			.where(eq(readingGoals.id, g.id));
+			.update(table)
+			.set(set)
+			.where(
+				inArray(
+					idColumn,
+					chunk.map((r) => r.id),
+				),
+			);
 	}
 }
 

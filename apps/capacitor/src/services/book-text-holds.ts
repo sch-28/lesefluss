@@ -1,4 +1,5 @@
 const holds = new Map<string, number>();
+const freedListeners = new Set<(bookId: string) => void>();
 
 /**
  * Marks a book's text as in use by something that counts positions in the
@@ -13,11 +14,23 @@ export function holdBookText(bookId: string): () => void {
 		if (released) return;
 		released = true;
 		const left = (holds.get(bookId) ?? 1) - 1;
-		if (left > 0) holds.set(bookId, left);
-		else holds.delete(bookId);
+		if (left > 0) {
+			holds.set(bookId, left);
+			return;
+		}
+		holds.delete(bookId);
+		for (const listener of freedListeners) listener(bookId);
 	};
 }
 
 export function isBookTextHeld(bookId: string): boolean {
 	return holds.has(bookId);
+}
+
+/** Called each time the last hold on a book's text is released. Returns the unsubscribe. */
+export function onBookTextFreed(listener: (bookId: string) => void): () => void {
+	freedListeners.add(listener);
+	return () => {
+		freedListeners.delete(listener);
+	};
 }

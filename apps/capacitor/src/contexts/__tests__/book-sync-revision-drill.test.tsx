@@ -322,4 +322,35 @@ describe("single-book device after a revision bump (LESE-72.8)", () => {
 		expect(heldDuring).toEqual([true, true, true, true]);
 		expect(isBookTextHeld(ID)).toBe(false);
 	});
+
+	it("reads no offset from a device with no record of its revision, sends the current text, and maps after the next bump", async () => {
+		await seed(wordOf(REV1, "three"));
+		expect(await intake(1, 2, REV2, [REV1_TO_2])).toBe(true);
+
+		await deviceReportsByte(byteAt(REV1, "nine"));
+
+		expect(mocks.ble.readPosition).not.toHaveBeenCalled();
+		expect(wordAt(REV2, (await getBook(ID))?.wordPosition ?? -1)).toBe("three");
+		expect(mocks.ble.transferBook).toHaveBeenCalledWith(REV2, ID, expect.any(Function), TITLE);
+		expect(await getDeviceBookRevision(D1, ID)).toMatchObject({ contentRev: 2 });
+
+		expect(await intake(2, 3, REV3, [REV2_TO_3])).toBe(true);
+		await deviceReportsByte(byteAt(REV2, "eight"));
+		expect(wordAt(REV3, (await getBook(ID))?.wordPosition ?? -1)).toBe("eight");
+	});
+
+	it("stops re-sending a book whose transfer keeps failing and asks for it to be sent", async () => {
+		await seed();
+		await sendBook();
+		await takeInRev2AndRev3OnLaterSyncs();
+		mocks.ble.transferBook.mockClear();
+		mocks.ble.transferBook.mockResolvedValue({ success: false });
+
+		for (let i = 0; i < 5; i++) await deviceReportsByte(byteAt(REV1, "five"));
+
+		expect(mocks.ble.transferBook).toHaveBeenCalledTimes(3);
+		expect(ctx.error).toMatch(/Send the book to the device again/);
+		expect(wordAt(REV3, (await getBook(ID))?.wordPosition ?? -1)).toBe("five");
+		mocks.ble.transferBook.mockResolvedValue({ success: true });
+	});
 });

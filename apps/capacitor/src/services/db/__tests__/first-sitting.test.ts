@@ -41,6 +41,7 @@ describe("an Automatic book and its first real sitting", () => {
 			wordPosition: wordPos(400),
 			lastRead: 2000,
 			baseRev: 1000,
+			contentRev: 1,
 		});
 
 		expect(result.isWritten).toBe(true);
@@ -54,6 +55,7 @@ describe("an Automatic book and its first real sitting", () => {
 			wordPosition: wordPos(400),
 			lastRead: 2000,
 			baseRev: 1000,
+			contentRev: 1,
 		});
 		await markFirstSitting("b1", 1500);
 
@@ -77,6 +79,7 @@ describe("an Automatic book and its first real sitting", () => {
 			wordPosition: wordPos(800),
 			lastRead: 3000,
 			baseRev: 1000,
+			contentRev: 1,
 		});
 		expect(result.isWritten).toBe(true);
 		expect((await getBook("b1"))?.wordPosition).toBe(800);

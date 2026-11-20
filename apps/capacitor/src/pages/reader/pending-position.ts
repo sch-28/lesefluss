@@ -16,20 +16,22 @@
  * one book's fallback never bleeds into another.
  */
 
+import { FIRST_CONTENT_REV } from "@lesefluss/core";
 import { errorMessage, reportEvent } from "../../services/telemetry";
 
 const PREFIX = "lesefluss:pending-pos:";
 
-export type PendingPosition = { word: number; at: number };
+/** `rev` is the content revision whose words `word` counts. */
+export type PendingPosition = { word: number; at: number; rev: number };
 
 /** Storage key for a book's pending position. Exposed for e2e assertions. */
 export function pendingPositionKey(bookId: string): string {
 	return `${PREFIX}${bookId}`;
 }
 
-export function writePendingPosition(bookId: string, word: number, at: number): void {
+export function writePendingPosition(bookId: string, word: number, at: number, rev: number): void {
 	try {
-		localStorage.setItem(pendingPositionKey(bookId), JSON.stringify({ word, at }));
+		localStorage.setItem(pendingPositionKey(bookId), JSON.stringify({ word, at, rev }));
 	} catch (err) {
 		// Private mode / quota / disabled storage: durability is best-effort and
 		// must never interfere with the real (async) save path. If localStorage is
@@ -47,7 +49,12 @@ export function readPendingPosition(bookId: string): PendingPosition | null {
 		if (typeof parsed?.word !== "number" || typeof parsed?.at !== "number") return null;
 		if (!Number.isFinite(parsed.word) || parsed.word < 0) return null;
 		if (!Number.isFinite(parsed.at)) return null;
-		return { word: parsed.word, at: parsed.at };
+		// Entries written before revisions existed count words of the first text.
+		const rev =
+			typeof parsed.rev === "number" && Number.isInteger(parsed.rev)
+				? parsed.rev
+				: FIRST_CONTENT_REV;
+		return { word: parsed.word, at: parsed.at, rev };
 	} catch {
 		return null;
 	}
@@ -59,7 +66,9 @@ export function readPendingPosition(bookId: string): PendingPosition | null {
  */
 export function clearOwnPendingPosition(bookId: string, entry: PendingPosition): void {
 	const current = readPendingPosition(bookId);
-	if (current?.word === entry.word && current.at === entry.at) clearPendingPosition(bookId);
+	if (current?.word === entry.word && current.at === entry.at && current.rev === entry.rev) {
+		clearPendingPosition(bookId);
+	}
 }
 
 export function clearPendingPosition(bookId: string): void {
@@ -77,15 +86,41 @@ export function clearPendingPosition(bookId: string): void {
  * Prefer the pending entry ONLY when it is strictly newer than the row's
  * `lastRead` AND points somewhere different, so a committed save or a cloud sync
  * from another device always wins, and writing the seed back to the fallback can
- * never clobber a real position on the next open.
+ * never clobber a real position on the next open. An entry counting words of
+ * another revision than the row's text is never a word of it.
  */
 export function recoverPendingWord(
 	seedWord: number,
 	seedLastRead: number,
+	seedRev: number,
 	pending: PendingPosition | null,
 ): number | null {
-	if (pending && pending.at > seedLastRead && pending.word !== seedWord) {
+	if (
+		pending &&
+		pending.rev === seedRev &&
+		pending.at > seedLastRead &&
+		pending.word !== seedWord
+	) {
 		return pending.word;
 	}
 	return null;
+}
+
+/**
+ * After a revision intake from `fromRev` to `toRev`: an entry of `fromRev` is
+ * carried onto the new text, one of any other text dropped.
+ */
+export function carryPendingPosition(
+	bookId: string,
+	fromRev: number,
+	toRev: number,
+	translate: (word: number) => number,
+): void {
+	const pending = readPendingPosition(bookId);
+	if (!pending || pending.rev === toRev) return;
+	if (pending.rev === fromRev) {
+		writePendingPosition(bookId, translate(pending.word), pending.at, toRev);
+	} else {
+		clearPendingPosition(bookId);
+	}
 }

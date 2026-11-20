@@ -14,6 +14,8 @@ export type MiniStart = {
 	wordIndex: WordIndex | null;
 	/** What a popup rebuilds `wordIndex` with. */
 	tokenizerVersion: TokenizerVersion;
+	/** The content revision `content` is; a word the mini keeps counts it. */
+	contentRev: number;
 	startWord: number;
 	settings: RsvpSettings;
 	focalColor: string;
