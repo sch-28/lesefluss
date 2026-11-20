@@ -108,7 +108,8 @@ export function recoverPendingWord(
 
 /**
  * After a revision intake from `fromRev` to `toRev`: an entry of `fromRev` is
- * carried onto the new text, one of any other text dropped.
+ * carried onto the new text, one of any other text dropped. `fromRev` may
+ * equal `toRev` when another text of the same number replaced the device's.
  */
 export function carryPendingPosition(
 	bookId: string,
@@ -117,10 +118,10 @@ export function carryPendingPosition(
 	translate: (word: number) => number,
 ): void {
 	const pending = readPendingPosition(bookId);
-	if (!pending || pending.rev === toRev) return;
+	if (!pending) return;
 	if (pending.rev === fromRev) {
 		writePendingPosition(bookId, translate(pending.word), pending.at, toRev);
-	} else {
+	} else if (pending.rev !== toRev) {
 		clearPendingPosition(bookId);
 	}
 }

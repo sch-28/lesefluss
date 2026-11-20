@@ -108,22 +108,29 @@ describe.skipIf(!hasDb)("sync route bookmarks (integration)", () => {
 		};
 	}
 
+	/** A pulled bookmark also says whether a revision raise moved it off its word. */
+	function pulled(
+		overrides: Partial<SyncBookmark> = {},
+	): SyncBookmark & { anchorSnapped: boolean } {
+		return { ...mark(overrides), anchorSnapped: false };
+	}
+
 	test("a pushed bookmark comes back on pull with its word and label", async () => {
 		await push({ books: [book()], bookmarks: [mark({ label: "Chapter 3" })] });
-		expect(await pull()).toEqual([mark({ label: "Chapter 3" })]);
+		expect(await pull()).toEqual([pulled({ label: "Chapter 3" })]);
 	});
 
 	test("a push without bookmarks, as from an older app, leaves them intact", async () => {
 		await push({ books: [book()], bookmarks: [mark()] });
 		await push({ books: [book({ wordPosition: 50, updatedAt: 2_000 })] });
-		expect(await pull()).toEqual([mark()]);
+		expect(await pull()).toEqual([pulled()]);
 	});
 
 	test("a newer edit wins and an older push does not undo it", async () => {
 		await push({ books: [book()], bookmarks: [mark()] });
 		await push({ books: [book()], bookmarks: [mark({ label: "Renamed", updatedAt: 2_000 })] });
 		await push({ books: [book()], bookmarks: [mark()] });
-		expect(await pull()).toEqual([mark({ label: "Renamed", updatedAt: 2_000 })]);
+		expect(await pull()).toEqual([pulled({ label: "Renamed", updatedAt: 2_000 })]);
 	});
 
 	test("a deleted bookmark stays deleted when a device still holding it pushes it later", async () => {

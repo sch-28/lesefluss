@@ -1,6 +1,8 @@
 import {
 	type BookRevisionMap,
+	type EqualRun,
 	FIRST_CONTENT_REV,
+	revisionContentHash,
 	type SyncResponse,
 	type SyncResponseBook,
 	translateThroughRevisions,
@@ -15,6 +17,7 @@ import { queries } from "../db/queries";
 import type { Book } from "../db/schema";
 import { queryClient } from "../query-client";
 import { reportEvent } from "../telemetry";
+import { alignOffThread } from "./align-off-thread";
 
 export type RevisionIntakeResult = {
 	/** Books now at the server's revision, re-read with their carried anchors. */
@@ -38,7 +41,7 @@ export type HeldReason =
 	| "reader-open"
 	| "server-older"
 	| "no-content"
-	| "map-chain"
+	| "texts-differ"
 	| "intake-refused"
 	| "intake-failed";
 
@@ -61,9 +64,10 @@ export function pullWhenHeldBookFreed(pull: () => void): () => void {
 }
 
 /**
- * Brings every book this device holds at an older revision than the pull's up
- * to it, when the pull carries the text and the maps that lead there and no
- * open reader is counting words in the old text. `canTakeIn` is false where
+ * Brings every book this device holds at an older revision than the pull's, or
+ * as another text of the same revision, onto the pull's text when it carries
+ * one and no open reader is counting words in the old text: through the maps
+ * that lead there, else through the device's own alignment of the two texts. `canTakeIn` is false where
  * the snapshot is no source of text revisions (a backup).
  */
 export async function takeInRevisions(
@@ -79,10 +83,11 @@ export async function takeInRevisions(
 		const local = localBooks.get(serverBook.bookId);
 		if (!local || local.deleted || serverBook.deleted || serverBook.seriesId) continue;
 		const serverRev = serverBook.contentRev ?? FIRST_CONTENT_REV;
-		if (serverRev === local.contentRev) continue;
+		const sameRev = serverRev === local.contentRev;
+		if (sameRev && !(canTakeIn && (await holdsOtherText(serverBook, local)))) continue;
 		if (holdsCurrentText(serverBook, local)) continue;
 		let reason: HeldReason | null = "server-older";
-		if (canTakeIn && serverRev > local.contentRev) {
+		if (canTakeIn && serverRev >= local.contentRev) {
 			reason = await takeIn(serverBook, local);
 			const book = reason === null ? await queries.getBook(local.id) : undefined;
 			if (book) {
@@ -182,15 +187,76 @@ function holdsCurrentText(serverBook: SyncResponseBook, local: Book): boolean {
 	);
 }
 
+/**
+ * The server sent a text at the revision this device holds, and it is another
+ * one: the device's own was made apart from it (a cloud clear and re-push from
+ * elsewhere), so the server's anchors count other words.
+ */
+async function holdsOtherText(serverBook: SyncResponseBook, local: Book): Promise<boolean> {
+	if (serverBook.content == null) return false;
+	const localHash = local.contentHash ?? (await localTextOf(local))?.hash;
+	return localHash != null && localHash !== serverTextHash(serverBook);
+}
+
+function serverTextHash(serverBook: SyncResponseBook): string {
+	return (
+		serverBook.contentHash ??
+		revisionContentHash(serverBook.content ?? "", serverBook.tokenizerVersion)
+	);
+}
+
+async function localTextOf(local: Book): Promise<{ text: string; hash: string } | null> {
+	const content = await queries.getBookContent(local.id);
+	if (!content) return null;
+	return {
+		text: content.content,
+		hash: revisionContentHash(content.content, local.tokenizerVersion),
+	};
+}
+
+type Steps = { maps: (readonly EqualRun[])[]; aligned: boolean };
+
+// An alignment that refused stays refused for the same two texts; a book seconds long to align is not redone every pull.
+const refusedAlignments = new Set<string>();
+
+/**
+ * The words of the device's text in the server's: the pull's maps when they
+ * lead there, else the device's own alignment of the two texts. Null when the
+ * texts are too far apart to tell which word is which.
+ */
+async function stepsTo(serverBook: SyncResponseBook, local: Book): Promise<Steps | null> {
+	const maps = validMaps(serverBook, local.contentRev);
+	if (maps && maps.length > 0) return { maps: maps.map((m) => m.runs), aligned: false };
+	const own = await localTextOf(local);
+	if (!own) return null;
+	const key = `${local.id}:${local.contentRev}:${own.hash}:${serverBook.contentRev}:${serverTextHash(serverBook)}`;
+	if (refusedAlignments.has(key)) return null;
+	const aligned = await alignOffThread(
+		{ text: own.text, tokenizerVersion: local.tokenizerVersion },
+		{ text: serverBook.content ?? "", tokenizerVersion: serverBook.tokenizerVersion ?? 1 },
+	);
+	if (aligned.ok) return { maps: [aligned.runs], aligned: true };
+	refusedAlignments.add(key);
+	log(
+		"sync",
+		`texts of ${local.id} too far apart to align (${aligned.reason}): ${aligned.message}`,
+	);
+	return null;
+}
+
 /** Null once the book holds the server's revision, else why it does not. */
 async function takeIn(serverBook: SyncResponseBook, local: Book): Promise<HeldReason | null> {
 	const toRev = serverBook.contentRev ?? FIRST_CONTENT_REV;
-	const maps = validMaps(serverBook, local.contentRev);
 	if (isBookTextHeld(local.id)) return "reader-open";
 	if (serverBook.content == null) return "no-content";
-	if (!maps) return "map-chain";
 	let claimRefused = false;
 	try {
+		// The intake refuses this anyway; aligning first would redo a whole-book alignment every pull.
+		if (toRev === local.contentRev && (await queries.hasDeviceBookRevisions(local.id))) {
+			return "intake-refused";
+		}
+		const steps = await stepsTo(serverBook, local);
+		if (!steps) return "texts-differ";
 		const taken = await queries.takeInBookRevision({
 			bookId: local.id,
 			fromRev: local.contentRev,
@@ -199,19 +265,20 @@ async function takeIn(serverBook: SyncResponseBook, local: Book): Promise<HeldRe
 			chapters: serverBook.chapters ?? null,
 			linkRanges: serverBook.linkRanges ?? null,
 			tokenizerVersion: serverBook.tokenizerVersion ?? 1,
-			maps: maps.map((m) => m.runs),
+			maps: steps.maps,
+			aligned: steps.aligned,
 			claim: () => {
 				claimRefused = !claimBookText(local.id);
 				return !claimRefused;
 			},
 		});
 		if (!taken) return claimRefused ? "reader-open" : "intake-refused";
-		const steps = maps.map((m) => ({ runs: m.runs }));
+		const translate = steps.maps.map((runs) => ({ runs: [...runs] }));
 		carryPendingPosition(
 			local.id,
 			local.contentRev,
 			toRev,
-			(word) => translateThroughRevisions(steps, word).position,
+			(word) => translateThroughRevisions(translate, word).position,
 		);
 		void queryClient.invalidateQueries({ queryKey: bookKeys.detail(local.id) });
 		return null;

@@ -23,7 +23,7 @@ import {
 	syncReadingGoals,
 	syncReadingSessions,
 } from "~/db/schema";
-import type { RevisionClaim } from "./book-revisions";
+import { leadsFromPrevious, type RevisionClaim } from "./book-revisions";
 import { parseLinkRanges, serializeLinkRanges } from "./link-ranges";
 import { type BookOrigin, originKey } from "./origin";
 
@@ -84,6 +84,7 @@ export async function revisionMapsOf(
 						eq(syncBookRevisions.originBookId, o.originBookId),
 						gt(syncBookRevisions.rev, o.minRev),
 						lte(syncBookRevisions.rev, o.maxRev),
+						leadsFromPrevious,
 					),
 				),
 			),

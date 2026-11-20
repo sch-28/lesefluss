@@ -102,6 +102,12 @@ describe("pending entries across a revision intake", () => {
 		expect(readPendingPosition(BOOK)).toEqual({ word: 500, at: 2000, rev: 3 });
 	});
 
+	it("carries an entry onto another text of the same revision", () => {
+		writePendingPosition(BOOK, 500, 2000, 2);
+		carryPendingPosition(BOOK, 2, 2, plusTen);
+		expect(readPendingPosition(BOOK)).toEqual({ word: 510, at: 2000, rev: 2 });
+	});
+
 	it("reads an entry from before revisions as one of the first text", () => {
 		localStorage.setItem(pendingPositionKey(BOOK), JSON.stringify({ word: 5, at: 9 }));
 		expect(readPendingPosition(BOOK)).toEqual({ word: 5, at: 9, rev: 1 });

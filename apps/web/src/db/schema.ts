@@ -888,7 +888,8 @@ export const syncBookCopy = pgTable(
  * How a content origin's revision `fromRev` maps onto `rev`, written once by
  * the origin's owner when the revision first arrives and never changed, so
  * every copy of the origin translates through the same map. No FK to the
- * owner: copies outlive the owner's account and still need the map.
+ * owner: copies outlive the owner's account and still need the map. A row with
+ * `fromRev = rev` is a baseline: the revision's text, with no map leading to it.
  */
 export const syncBookRevisions = pgTable(
 	"sync_book_revisions",

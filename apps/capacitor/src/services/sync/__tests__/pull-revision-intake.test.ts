@@ -60,6 +60,8 @@ const RUNS: EqualRun[] = [
 	{ from: 4, to: 3, length: 3 },
 	{ from: 7, to: 8, length: 3 },
 ];
+// Shares too few words with REV1 for the device to align the two.
+const UNRELATED = "Alpha beta gamma delta epsilon zeta eta theta iota kappa.";
 const TAKEN = "aaaaaaaa";
 const HELD = "bbbbbbbb";
 
@@ -126,7 +128,7 @@ beforeEach(async () => {
 	authedFetch.mockReset();
 	authedFetch.mockImplementation(async () => Response.json(pullResponse));
 	pullResponse = {
-		books: [serverBook(TAKEN, true), serverBook(HELD, false)],
+		books: [serverBook(TAKEN, true), { ...serverBook(HELD, false), content: UNRELATED }],
 		settings: null,
 		highlights: [serverHighlight(TAKEN), serverHighlight(HELD)],
 		glossaryEntries: [],
@@ -147,6 +149,37 @@ describe("a pull carrying a later revision", () => {
 		await pullSync();
 		expect(await getBook(HELD)).toMatchObject({ contentRev: 1, wordPosition: 5 });
 		expect((await getBookContent(HELD))?.content).toBe(REV1);
+	});
+
+	it("aligns its own text to one that comes without maps, and takes it in", async () => {
+		pullResponse.books = [serverBook(HELD, false)];
+		pullResponse.highlights = [serverHighlight(HELD)];
+		await pullSync();
+		expect(await getBook(HELD)).toMatchObject({ contentRev: 2, wordPosition: 4 });
+		expect((await getBookContent(HELD))?.content).toBe(REV2);
+		expect(raw.prepare("SELECT book_id, start_word FROM highlights").all()).toEqual([
+			{ book_id: HELD, start_word: 6 },
+		]);
+	});
+
+	it("takes another text of the revision it holds in the same way", async () => {
+		pullResponse.books = [{ ...serverBook(HELD, false), contentRev: 1 }];
+		pullResponse.highlights = [serverHighlight(HELD)];
+		await pullSync();
+		expect(await getBook(HELD)).toMatchObject({ contentRev: 1, wordPosition: 4 });
+		expect((await getBookContent(HELD))?.content).toBe(REV2);
+		expect(raw.prepare("SELECT book_id, start_word FROM highlights").all()).toEqual([
+			{ book_id: HELD, start_word: 6 },
+		]);
+	});
+
+	it("merges nothing of another text of its revision it cannot align", async () => {
+		pullResponse.books = [{ ...serverBook(HELD, false), contentRev: 1, content: UNRELATED }];
+		pullResponse.highlights = [serverHighlight(HELD)];
+		await pullSync();
+		expect(await getBook(HELD)).toMatchObject({ contentRev: 1, wordPosition: 5 });
+		expect((await getBookContent(HELD))?.content).toBe(REV1);
+		expect(raw.prepare("SELECT book_id FROM highlights").all()).toEqual([]);
 	});
 
 	it("puts a highlight the server's remap snapped back on its text", async () => {

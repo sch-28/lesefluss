@@ -321,6 +321,10 @@ at least half of the stored text's words, counted where both texts hold the same
 never follows its owner to a different book; one push has three such books checked, and the
 rest are refused until a later push sends them again. Revision rows go once no live row reads their origin:
 with Clear cloud data, account deletion or the tombstone purge of the last row.
+A content push from the origin's owner for an origin with no revision rows left, and no copy in
+another account, lays down a **baseline**: its text is stored at the revision it claims, with a
+row that has no map leading to it, so a device behind it gets the text alone and no map leads
+across it.
 A push never replaces content with a lower revision. An **identity revision** keeps the text: its
 map is one equal run over every word and its text and tokenizer version hash the same as the
 previous revision's (a markup-only change). The row's **text revision** (`text_rev`) is the last
@@ -331,8 +335,8 @@ position, highlights, bookmarks, session start / end / furthest, goal start word
 follow their words through the maps, without restamping them. Anchors pushed by a client on an older revision
 (every client without `book-revisions` holds revision 1) are translated onto the row's revision.
 An anchor inside deleted text snaps to the nearest surviving word; a snapped highlight or bookmark
-is flagged (`anchor_snapped`). A claimed revision above the account's own row is never taken: no
-client of that account can hold its text, so the book's anchors are left out and reported.
+is flagged (`anchor_snapped`). Past a baseline, a claimed revision above the account's own row is
+never taken: no client of that account can hold its text, so the book's anchors are left out and reported.
 A deleted book's anchors are stored as pushed and never translated: its words are gone, and its
 reading sessions keep counting in stats on every client, so they are sent even to clients the book
 itself is withheld from.
@@ -347,10 +351,12 @@ onto it in one transaction, without restamping. A highlight the maps cut (its an
 a word of it is gone) is looked up by its text within 2000 words of where it snapped and put there,
 restamped so that range wins the next push; where its text is gone it stays where it snapped and the
 device marks it moved for the reader. A pull flags the highlights the server's own remap snapped, and
-the device looks those up the same way. A book a device cannot take in yet (an open reader
-holds its text, a transfer to or position sync with the single-book ESP32 is running, or text or
-maps are missing) is **held back**: nothing of the pull about that book
-merges, and the next sync tries again. A device that already holds the row's text revision gets
+the device looks those up the same way. A text sent without maps (the device is behind a
+baseline, or holds another text under the same number) is **aligned** by the device to its own
+text, and the anchors move through that alignment the same way. A book a device cannot take in yet
+(an open reader holds its text, a transfer to or position sync with the single-book ESP32 is
+running, the text is missing, or the two texts are too far apart to align) is **held back**:
+nothing of the pull about that book merges, and the next sync tries again. A device that already holds the row's text revision gets
 neither text nor maps and keeps its own revision. A copy follows its origin: a pull from a `book-revisions`
 client raises each of the account's copies whose owner row is at a later revision, anchors
 remapped, unless the origin was taken down, the owner's sharing is suspended, either side blocked

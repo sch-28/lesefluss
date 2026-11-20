@@ -28,9 +28,13 @@ import {
 	readingSessions,
 } from "../schema";
 import { loadBookWordIndex } from "./books";
-import { carryDeviceBookRevisions, isBookOnDeviceAtRev } from "./device-book-revisions";
+import {
+	carryDeviceBookRevisions,
+	hasDeviceBookRevisions,
+	isBookOnDeviceAtRev,
+} from "./device-book-revisions";
 
-/** A later revision of a book's text, as a pull delivers it. */
+/** A later revision of a book's text, or another text of its revision, as a pull delivers it. */
 export type BookRevisionIntake = {
 	bookId: string;
 	/** The revision the device holds; the intake is refused once the row moved on from it. */
@@ -40,8 +44,13 @@ export type BookRevisionIntake = {
 	chapters: string | null;
 	linkRanges: string | null;
 	tokenizerVersion: number;
-	/** One map per step, `fromRev + 1` to `toRev`, in order. */
+	/**
+	 * One map per step, `fromRev + 1` to `toRev`, in order; when `aligned`, the
+	 * one map from the device's own text, which may hold `toRev` already as
+	 * another text of the same number.
+	 */
 	maps: readonly (readonly EqualRun[])[];
+	aligned?: boolean;
 	/**
 	 * Runs last inside the transaction, synchronously before the commit; false
 	 * rolls the intake back. Lets the caller re-check, at the one moment nothing
@@ -53,8 +62,8 @@ export type BookRevisionIntake = {
 class Unclaimed extends Error {}
 
 /**
- * Replaces a book's text with a later revision and carries every anchor of the
- * book onto it: the position, highlights, bookmarks, sittings, goals and image
+ * Replaces a book's text with a later revision (or, aligned, another text of
+ * its revision) and carries every anchor of the book onto it: the position, highlights, bookmarks, sittings, goals and image
  * anchors; a device revision row keeps what the device's offsets in the old text
  * need. A word that is gone moves to the nearest one left; a highlight's ends
  * move inward so it never grows, and a highlight that lost a word is looked up
@@ -62,10 +71,11 @@ class Unclaimed extends Error {}
  * transaction, so a crash leaves the old text with the old anchors. No
  * `updated_at` moves but a re-found highlight's: the words are the same ones,
  * and a stamp would pass the carried position off as a newer read.
- * False, and nothing written, when the book is gone or holds another revision.
+ * False, and nothing written, when the book is gone or holds another revision,
+ * or for another text of its revision while a device holds the book.
  */
 export async function takeInBookRevision(intake: BookRevisionIntake): Promise<boolean> {
-	if (intake.maps.length !== intake.toRev - intake.fromRev) return false;
+	if (!leadsToTarget(intake)) return false;
 	const steps = intake.maps.map((runs) => ({ runs: [...runs] }));
 	const shift: RevisionTranslator = (position, snap) =>
 		translateThroughRevisions(steps, position, snap);
@@ -95,6 +105,10 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 			.from(bookContent)
 			.where(eq(bookContent.bookId, intake.bookId));
 		if (!content) return false;
+		// A device row's maps count one per revision number, so a same-numbered text has no place in them.
+		if (intake.fromRev === intake.toRev && (await hasDeviceBookRevisions(intake.bookId, tx))) {
+			return false;
+		}
 
 		await tx
 			.update(books)
@@ -111,7 +125,13 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 			.where(eq(books.id, intake.bookId));
 		await writeContent(tx, intake, shiftedImageAnchors(shift, content.imageAnchors), wordIndexJson);
 		await shiftAnchors(tx, intake.bookId, shift, refind, refinds);
-		await carryDeviceBookRevisions(tx, intake.bookId, intake.fromRev, heldIndexJson, intake.maps);
+		await carryDeviceBookRevisions(
+			tx,
+			intake.bookId,
+			intake.fromRev,
+			heldIndexJson,
+			deviceMaps(intake, wi.wordCount),
+		);
 		if (intake.claim && !intake.claim()) throw new Unclaimed();
 		return true;
 	});
@@ -121,6 +141,24 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 	});
 	if (taken) recordRefind(refinds.lost, refinds.foundIds);
 	return taken;
+}
+
+function leadsToTarget({ maps, fromRev, toRev, aligned }: BookRevisionIntake): boolean {
+	return aligned ? maps.length === 1 && toRev >= fromRev : maps.length === toRev - fromRev;
+}
+
+/** One map per step for a device row: an aligned map spans every step, so the later ones keep each word. */
+function deviceMaps(
+	intake: BookRevisionIntake,
+	wordCount: number,
+): readonly (readonly EqualRun[])[] {
+	if (!intake.aligned) return intake.maps;
+	const identity = wordCount > 0 ? [{ from: 0, to: 0, length: wordCount }] : [];
+	const later = Array.from(
+		{ length: Math.max(0, intake.toRev - intake.fromRev - 1) },
+		() => identity,
+	);
+	return [...intake.maps, ...later];
 }
 
 /**

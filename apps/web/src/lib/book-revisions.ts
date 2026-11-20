@@ -76,10 +76,17 @@ export async function admitContentRevisions(
 		claimed.filter((b) => (b.contentRev ?? FIRST_CONTENT_REV) > FIRST_CONTENT_REV).map(originOf),
 	);
 
+	const revised = revisedOrigins(hashes);
 	const shared = await booksWithCopies(
 		exec,
 		userId,
-		claimed.filter((b) => b.content != null && b.revisionMap).map((b) => b.bookId),
+		claimed
+			.filter(
+				(b) =>
+					b.content != null &&
+					(b.revisionMap || (b.contentRev ?? FIRST_CONTENT_REV) > FIRST_CONTENT_REV),
+			)
+			.map((b) => b.bookId),
 	);
 	let sharedChecksLeft = MAX_SHARED_TEXT_CHECKS;
 
@@ -162,6 +169,9 @@ export async function admitContentRevisions(
 				runs: map.runs,
 				contentHash,
 			});
+		} else if (!shared.has(book.bookId) && startsBaseline(userId, origin, book, row, revised)) {
+			admitted.push({ ...book, revisionMap: undefined });
+			introduced.push({ ...origin, bookId: book.bookId, rev, fromRev: rev, runs: [], contentHash });
 		} else {
 			admitted.push(withoutContent(book));
 		}
@@ -391,7 +401,7 @@ function presentsStoredText(
 /**
  * Only the origin's owner introduces a revision, and only as the direct
  * successor of one the origin already has, so every revision stays reachable
- * from the first through stored maps. A map is no larger than the text it maps
+ * through stored maps from the origin's first revision or its baseline. A map is no larger than the text it maps
  * onto, and the owner's stored maps count against the content quota.
  */
 function canIntroduce(
@@ -415,6 +425,35 @@ function canIntroduce(
 	if (!last) return false;
 	if (last.to + last.length > wordCount) return false;
 	return !(row?.wordCount != null && last.from + last.length > row.wordCount);
+}
+
+/**
+ * A revision past the first for an origin with no recorded revision left (Clear
+ * cloud data, a tombstone purge) starts it again from the pushed text: nothing
+ * stored counts words of another text, since the account holds no row of it;
+ * the caller rules out a copy in another account. It is recorded with no map
+ * leading to it.
+ */
+function startsBaseline(
+	userId: string,
+	origin: BookOrigin,
+	book: SyncBook,
+	row: StoredRow | undefined,
+	revised: ReadonlySet<string>,
+): boolean {
+	if (row || revised.has(revisionsOf(origin))) return false;
+	if (origin.originUserId !== userId || origin.originBookId !== book.bookId) return false;
+	const { wordCount } = book;
+	return wordCount != null && wordCount <= (book.content?.length ?? 0);
+}
+
+/** The origins among `hashes` with any recorded revision, by `revisionsOf`. */
+function revisedOrigins(hashes: ReadonlyMap<string, string>): Set<string> {
+	return new Set([...hashes.keys()].map((key) => key.slice(0, key.lastIndexOf("\0"))));
+}
+
+function revisionsOf(origin: BookOrigin): string {
+	return `${origin.originUserId}\0${origin.originBookId}`;
 }
 
 /**
@@ -566,8 +605,11 @@ export function withoutContent(book: SyncBook): SyncBook {
 	};
 }
 
+/** A revision row that is a map; a baseline's (`fromRev = rev`) maps nothing onto it. */
+export const leadsFromPrevious = sql`${syncBookRevisions.fromRev} = ${syncBookRevisions.rev} - 1`;
+
 export function revisionKey(origin: BookOrigin, rev: number): string {
-	return `${origin.originUserId}\0${origin.originBookId}\0${rev}`;
+	return `${revisionsOf(origin)}\0${rev}`;
 }
 
 async function storedRows(
@@ -641,6 +683,7 @@ export async function revisionMapsBetween(
 				eq(syncBookRevisions.originBookId, origin.originBookId),
 				gt(syncBookRevisions.rev, fromRev),
 				lte(syncBookRevisions.rev, toRev),
+				leadsFromPrevious,
 			),
 		)
 		.orderBy(syncBookRevisions.rev);

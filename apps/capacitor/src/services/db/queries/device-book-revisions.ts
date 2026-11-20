@@ -85,6 +85,18 @@ export async function isBookOnDeviceAtRev(bookId: string, contentRev: number): P
 	return row !== undefined;
 }
 
+export async function hasDeviceBookRevisions(
+	bookId: string,
+	on: AppDatabase = db,
+): Promise<boolean> {
+	const [row] = await on
+		.select({ id: deviceBookRevisions.id })
+		.from(deviceBookRevisions)
+		.where(eq(deviceBookRevisions.bookId, bookId))
+		.limit(1);
+	return row !== undefined;
+}
+
 /**
  * The single-book device `deviceId` now holds `bookId` at `contentRev` and
  * nothing else, so its other row and this book's old index and maps go.

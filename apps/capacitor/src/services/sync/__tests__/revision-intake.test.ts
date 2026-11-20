@@ -1,5 +1,10 @@
 // @vitest-environment node
-import type { SyncResponse, SyncResponseBook } from "@lesefluss/core";
+import {
+	alignTexts,
+	revisionContentHash,
+	type SyncResponse,
+	type SyncResponseBook,
+} from "@lesefluss/core";
 import { QueryObserver } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { makeBook } from "../../../test/book-fixture";
@@ -9,11 +14,20 @@ import type { Book } from "../../db/schema";
 import { queryClient } from "../../query-client";
 
 const takeInBookRevision = vi.fn(async (args: { claim?: () => boolean }) => args.claim?.() ?? true);
+const hasDeviceBookRevisions = vi.fn(async (_bookId: string) => false);
+let localText: string | null = "one two three";
 vi.mock("../../db/queries", () => ({
 	queries: {
 		takeInBookRevision: (args: { claim?: () => boolean }) => takeInBookRevision(args),
 		getBook: async (id: string) => makeBook({ id, contentRev: 2 }),
+		getBookContent: async () => (localText === null ? undefined : { content: localText }),
+		hasDeviceBookRevisions: (bookId: string) => hasDeviceBookRevisions(bookId),
 	},
+}));
+
+const alignOffThread = vi.fn(alignTexts);
+vi.mock("../align-off-thread", () => ({
+	alignOffThread: (...args: Parameters<typeof alignTexts>) => alignOffThread(...args),
 }));
 
 const reportEvent = vi.fn();
@@ -46,7 +60,11 @@ function serverBook(overrides: Partial<SyncResponseBook> = {}): SyncResponseBook
 const local = (overrides: Partial<Book> = {}) =>
 	new Map([["b1", makeBook({ id: "b1", contentRev: 1, ...overrides })]]);
 
+const UNRELATED = "alpha beta gamma";
+
 beforeEach(() => {
+	localText = "one two three";
+	alignOffThread.mockClear();
 	reportEvent.mockReset();
 	takeInBookRevision.mockReset();
 	takeInBookRevision.mockImplementation(async (args) => args.claim?.() ?? true);
@@ -68,9 +86,8 @@ describe("taking in revisions from a pull", () => {
 	it("holds back a book it cannot take in", async () => {
 		const cases: [SyncResponseBook, Map<string, Book>, boolean][] = [
 			[serverBook({ content: undefined }), local(), true],
-			[serverBook({ revisionMaps: undefined }), local(), true],
-			[serverBook({ contentRev: 3 }), local(), true],
-			[serverBook({ revisionMaps: [{ ...MAP, fromRev: 2 }] }), local(), true],
+			[serverBook({ revisionMaps: undefined, content: UNRELATED }), local(), true],
+			[serverBook({ contentRev: 3, content: UNRELATED }), local(), true],
 			[serverBook({ contentRev: 1 }), local({ contentRev: 2 }), true],
 			[serverBook(), local(), false],
 		];
@@ -188,6 +205,84 @@ describe("taking in revisions from a pull", () => {
 	});
 });
 
+describe("a server text without maps that lead to it", () => {
+	const ownText = (overrides: Partial<Book> = {}) =>
+		local({ contentRev: 2, contentHash: revisionContentHash("one two three", 1), ...overrides });
+	const otherText = (overrides: Partial<SyncResponseBook> = {}) =>
+		serverBook({ content: "zero one two three", revisionMaps: undefined, ...overrides });
+
+	it("aligns the device's own text to it and takes it in", async () => {
+		const r = await takeInRevisions({ books: [otherText({ contentRev: 4 })] }, local(), true);
+		expect(r.heldBack.size).toBe(0);
+		expect(takeInBookRevision).toHaveBeenCalledWith(
+			expect.objectContaining({
+				fromRev: 1,
+				toRev: 4,
+				aligned: true,
+				maps: [[{ from: 0, to: 1, length: 3 }]],
+			}),
+		);
+	});
+
+	it("takes in another text of the same revision the same way", async () => {
+		const r = await takeInRevisions({ books: [otherText()] }, ownText(), true);
+		expect(r.heldBack.size).toBe(0);
+		expect(takeInBookRevision).toHaveBeenCalledWith(
+			expect.objectContaining({ fromRev: 2, toRev: 2, aligned: true }),
+		);
+	});
+
+	it("passes over the same text at the same revision without aligning", async () => {
+		const same = otherText({ content: "one two three" });
+		const r = await takeInRevisions({ books: [same] }, ownText(), true);
+		const hashless = await takeInRevisions({ books: [same] }, ownText({ contentHash: null }), true);
+		expect([r.heldBack.size, hashless.heldBack.size]).toEqual([0, 0]);
+		expect(alignOffThread).not.toHaveBeenCalled();
+		expect(takeInBookRevision).not.toHaveBeenCalled();
+	});
+
+	it("keeps its own text when the texts do not align, merging none of the server's anchors", async () => {
+		const unrelated = otherText({ content: UNRELATED });
+		const r = await takeInRevisions({ books: [unrelated] }, ownText(), true);
+		expect(r.heldBack).toEqual(new Set(["b1"]));
+		expect(r.heldReasons.get("b1")).toBe("texts-differ");
+		expect(r.heldViews.size).toBe(0);
+		expect(takeInBookRevision).not.toHaveBeenCalled();
+		await takeInRevisions({ books: [unrelated] }, ownText(), true);
+		expect(alignOffThread).toHaveBeenCalledTimes(1);
+	});
+
+	it("holds another text of the same revision back while a reader has the book open", async () => {
+		const release = holdBookText("b1");
+		const r = await takeInRevisions({ books: [otherText()] }, ownText(), true);
+		release();
+		expect(r.heldReasons.get("b1")).toBe("reader-open");
+		expect(r.heldViews.size).toBe(0);
+		expect(alignOffThread).not.toHaveBeenCalled();
+	});
+
+	it("does not align another text of its revision a paired device's row keeps it from taking in", async () => {
+		hasDeviceBookRevisions.mockResolvedValueOnce(true);
+		const r = await takeInRevisions({ books: [otherText()] }, ownText(), true);
+		expect(r.heldReasons.get("b1")).toBe("intake-refused");
+		expect(alignOffThread).not.toHaveBeenCalled();
+		expect(takeInBookRevision).not.toHaveBeenCalled();
+	});
+
+	it("leaves a backup's text at the same revision alone", async () => {
+		const r = await takeInRevisions({ books: [otherText()] }, ownText(), false);
+		expect(r.heldBack.size).toBe(0);
+	});
+
+	it("holds back a book whose alignment failed", async () => {
+		alignOffThread.mockImplementationOnce(() => {
+			throw new Error("worker died");
+		});
+		const r = await takeInRevisions({ books: [otherText()] }, ownText(), true);
+		expect(r.heldReasons.get("b1")).toBe("intake-failed");
+	});
+});
+
 // Rev 2 dropped "four" (rev 1 word 3) and put two words before "eight".
 const BACK_MAP = {
 	fromRev: 1,
@@ -267,7 +362,9 @@ describe("reporting books held back", () => {
 
 	it("names why each book stayed at its revision", async () => {
 		expect(await reasonOf(serverBook({ content: undefined }))).toBe("no-content");
-		expect(await reasonOf(serverBook({ revisionMaps: undefined }))).toBe("map-chain");
+		expect(await reasonOf(serverBook({ revisionMaps: undefined, content: UNRELATED }))).toBe(
+			"texts-differ",
+		);
 		expect(await reasonOf(serverBook({ contentRev: 1 }), local({ contentRev: 2 }))).toBe(
 			"server-older",
 		);
@@ -281,12 +378,12 @@ describe("reporting books held back", () => {
 	});
 
 	it("reports a book held back by a failure, naming the reason, once per launch", async () => {
-		const stuck = serverBook({ bookId: "b2", revisionMaps: undefined });
+		const stuck = serverBook({ bookId: "b2", revisionMaps: undefined, content: UNRELATED });
 		const books = new Map([["b2", makeBook({ id: "b2", contentRev: 1 })]]);
 		await takeInRevisions({ books: [stuck] }, books, true);
 		await takeInRevisions({ books: [stuck] }, books, true);
 		expect(reportEvent.mock.calls).toEqual([
-			["revision_held_back", { message: "map-chain", extra: { "map-chain": 1 } }],
+			["revision_held_back", { message: "texts-differ", extra: { "texts-differ": 1 } }],
 		]);
 	});
 

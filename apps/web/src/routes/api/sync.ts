@@ -213,8 +213,9 @@ type PulledBook = {
 
 /**
  * The maps from the revision the client holds to the row's, per book it holds
- * at an older one whose text changed since. A book whose maps are incomplete is
- * left out: its client keeps the text it has.
+ * at an older one whose text changed since. A book behind a baseline has no
+ * maps that lead there (an empty list): it is sent the text alone, which its
+ * client aligns to its own or leaves.
  */
 async function revisionCatchUpFor(
 	exec: DbExecutor,
@@ -227,11 +228,10 @@ async function revisionCatchUpFor(
 		if (b.deleted || !b.hasContent || b.seriesId || b.contentRev <= fromRev) continue;
 		if (!textChangedSince(b.textRev, fromRev)) continue;
 		const maps = await revisionMapsBetween(exec, b, fromRev, b.contentRev);
-		if (maps)
-			catchUp.set(
-				b.bookId,
-				maps.map((runs, i) => ({ fromRev: fromRev + i, runs })),
-			);
+		catchUp.set(
+			b.bookId,
+			(maps ?? []).map((runs, i) => ({ fromRev: fromRev + i, runs })),
+		);
 	}
 	return catchUp;
 }
@@ -271,8 +271,8 @@ async function foreignTextIds(
  *  and then only those stamped after it. A book the `capabilities` cannot read
  *  is left out with everything that belongs to it. A book in `excludeContentFor`
  *  the client holds at a revision older than the row's text revision (`haveRevs`,
- *  else the first) comes with the row's text and the maps that lead there, for a
- *  client that can take them in. Every read sees one snapshot, so text, maps and
+ *  else the first) comes with the row's text and the maps that lead there (none past a
+ *  baseline), for a client that can take them in. Every read sees one snapshot, so text, maps and
  *  anchors are of one revision even while a push raises the book. */
 function getUserSyncData(
 	userId: string,
@@ -521,7 +521,7 @@ async function readUserSyncData(
 							coverImage: content.coverImage,
 							chapters: content.chapters,
 							linkRanges: content.linkRanges,
-							...(revisionMaps ? { revisionMaps } : {}),
+							...(revisionMaps?.length ? { revisionMaps } : {}),
 						}
 					: {}),
 				updatedAt: toMs(b.updatedAt),

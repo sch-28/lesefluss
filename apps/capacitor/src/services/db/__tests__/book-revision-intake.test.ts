@@ -1,5 +1,11 @@
 // @vitest-environment node
-import { type EqualRun, revisionContentHash, WordIndex, wordPos } from "@lesefluss/core";
+import {
+	alignTexts,
+	type EqualRun,
+	revisionContentHash,
+	WordIndex,
+	wordPos,
+} from "@lesefluss/core";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "./test-db";
 
@@ -105,7 +111,7 @@ const intake = (overrides: Partial<Parameters<typeof takeInBookRevision>[0]> = {
 beforeEach(() => {
 	stored.clear();
 	raw.exec(
-		"DELETE FROM highlights; DELETE FROM bookmarks; DELETE FROM reading_sessions; DELETE FROM reading_goals; DELETE FROM book_content; DELETE FROM books;",
+		"DELETE FROM highlights; DELETE FROM bookmarks; DELETE FROM reading_sessions; DELETE FROM reading_goals; DELETE FROM device_book_revisions; DELETE FROM book_content; DELETE FROM books;",
 	);
 });
 
@@ -280,5 +286,72 @@ describe("taking in a later revision of a book's text", () => {
 		expect(movedHighlightIds([{ id: "p-gone", startWord: 2, endWord: 2 }])).toEqual(
 			new Set(["p-gone"]),
 		);
+	});
+});
+
+describe("taking in a text the device aligned itself", () => {
+	const ownAlignment = () => {
+		const aligned = alignTexts({ text: REV1 }, { text: REV2 });
+		if (!aligned.ok) throw new Error(aligned.message);
+		return [aligned.runs];
+	};
+	const deviceRow = (contentRev: number) =>
+		raw
+			.prepare(
+				"INSERT INTO device_book_revisions (id, device_id, book_id, content_rev, word_index, maps) VALUES ('d', 'esp', ?, ?, NULL, '[]')",
+			)
+			.run(ID, contentRev);
+
+	it("replaces another text of the same revision, every anchor on the same words", async () => {
+		await seed();
+		expect(await intake({ toRev: 1, maps: ownAlignment(), aligned: true })).toBe(true);
+		expect(await getBook(ID)).toMatchObject({
+			contentRev: 1,
+			contentHash: revisionContentHash(REV2, 1),
+			wordPosition: 4,
+		});
+		expect((await getBookContent(ID))?.content).toBe(REV2);
+		expect(raw.prepare("SELECT start_word, end_word FROM highlights").get()).toMatchObject({
+			start_word: 3,
+			end_word: 9,
+		});
+		expect(raw.prepare("SELECT word FROM bookmarks").get()).toMatchObject({ word: 3 });
+		expect(raw.prepare("SELECT * FROM reading_sessions").get()).toMatchObject({
+			start_word: 2,
+			end_word: 8,
+			furthest_word: 9,
+		});
+		expect(raw.prepare("SELECT start_word, plan_start_word FROM reading_goals").get()).toEqual({
+			start_word: 4,
+			plan_start_word: 9,
+		});
+	});
+
+	it("takes one map over several revisions, a device row keeping a map per step", async () => {
+		await seed();
+		deviceRow(1);
+		expect(await intake({ toRev: 3, maps: ownAlignment(), aligned: true })).toBe(true);
+		expect(await getBook(ID)).toMatchObject({ contentRev: 3, wordPosition: 4 });
+		const row = raw.prepare("SELECT maps FROM device_book_revisions").get() as { maps: string };
+		const wordCount = WordIndex.build(REV2).wordCount;
+		expect(JSON.parse(row.maps)).toEqual([
+			...ownAlignment(),
+			[{ from: 0, to: 0, length: wordCount }],
+		]);
+	});
+
+	it("keeps its own text at the same revision while a device holds the book", async () => {
+		await seed();
+		deviceRow(1);
+		expect(await intake({ toRev: 1, maps: ownAlignment(), aligned: true })).toBe(false);
+		expect((await getBookContent(ID))?.content).toBe(REV1);
+		expect(await getBook(ID)).toMatchObject({ contentRev: 1, wordPosition: 5 });
+	});
+
+	it("refuses an aligned intake that is not exactly one map", async () => {
+		await seed();
+		expect(await intake({ toRev: 3, maps: [RUNS, RUNS], aligned: true })).toBe(false);
+		expect(await intake({ toRev: 1, maps: [], aligned: true })).toBe(false);
+		expect((await getBookContent(ID))?.content).toBe(REV1);
 	});
 });
