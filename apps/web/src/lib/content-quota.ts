@@ -134,7 +134,7 @@ function carriesBlobs(book: SyncBook): boolean {
 /**
  * The row's blob bytes once this push is merged, mirroring `bookUpsertSet`: a
  * tombstone on either side clears the row, a chapter row stores no body, and an
- * absent field keeps the stored value. Pushed link ranges are not stored.
+ * absent field keeps the stored value. Pushed link ranges land only with content.
  *
  * Repeated entries for one book can land in separate upsert statements (one per
  * merge-rule group), so each column is charged its largest candidate rather than
@@ -143,11 +143,11 @@ function carriesBlobs(book: SyncBook): boolean {
 function bytesAfterMerge(entries: SyncBook[], stored: StoredBlobBytes | undefined): number {
 	const live = entries.filter((book) => !book.deleted);
 	if (live.length === 0 || stored?.deleted) return 0;
-	const largest = (field: "content" | "coverImage" | "chapters", kept: number) =>
+	const largest = (field: "content" | "coverImage" | "chapters" | "linkRanges", kept: number) =>
 		Math.max(
 			...live.map((book) => {
 				if (book.seriesId) return 0;
-				const pushed = book[field];
+				const pushed = field === "linkRanges" && book.content == null ? null : book[field];
 				return pushed != null ? utf8Bytes(pushed) : kept;
 			}),
 		);
@@ -155,7 +155,7 @@ function bytesAfterMerge(entries: SyncBook[], stored: StoredBlobBytes | undefine
 		largest("content", stored?.content ?? 0) +
 		largest("coverImage", stored?.coverImage ?? 0) +
 		largest("chapters", stored?.chapters ?? 0) +
-		(stored?.linkRanges ?? 0)
+		largest("linkRanges", stored?.linkRanges ?? 0)
 	);
 }
 

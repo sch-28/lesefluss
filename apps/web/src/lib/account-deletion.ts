@@ -18,6 +18,7 @@ import {
 	syncSpeedTests,
 	syncWishlist,
 } from "~/db/schema";
+import { purgeOrphanRevisions } from "./book-revisions";
 import { purgeDiscussionOf } from "./social/buddy-read-discussion";
 import { endBuddyReadsOf } from "./social/buddy-reads";
 import { releaseHandlesForDeletedUser } from "./social/handle";
@@ -29,7 +30,11 @@ import { releaseHandlesForDeletedUser } from "./social/handle";
 
 /** "Clear cloud data": the user keeps the account, its social profile and series. */
 export async function purgeCloudData(tx: Tx, userId: string): Promise<void> {
-	await tx.delete(syncBooks).where(eq(syncBooks.userId, userId));
+	const removed = await tx
+		.delete(syncBooks)
+		.where(eq(syncBooks.userId, userId))
+		.returning({ originUserId: syncBooks.originUserId });
+	await purgeOrphanRevisions(tx, [userId, ...removed.map((r) => r.originUserId)]);
 	// Without books the user no longer counts in any buddy read; a read nobody
 	// else is left in goes now rather than lingering until someone opens it.
 	await endBuddyReadsOf(tx, userId);

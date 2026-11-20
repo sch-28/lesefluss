@@ -209,7 +209,8 @@ to a copy the recipient already holds. The copy is then the recipient's: only a
 [revisions](#content-revision). At most one open offer per sender, recipient and origin; 20
 shares per sender per day; the first share records a one-time rights confirmation. Refused for
 non-friends, suspended senders, local-only, unsynced, deleted or series books and taken-down
-origins.
+origins. An accept from an app that cannot read the book's revision is refused with an update
+hint, and nothing is copied.
 
 ### Share card
 
@@ -315,15 +316,19 @@ for released clients. Only the origin's owner introduces the next revision, push
 a revision map (equal runs of words from the previous revision) that the server keeps per origin in
 `sync_book_revisions` with a hash of the revision's text and tokenizer version, so every copy
 translates old positions through the same map and a push claiming that revision must carry the
-same text and version.
+same text and version. A revision of a book that has a live copy in another account must keep
+at least half of the stored text's words, counted where both texts hold the same word, so a copy
+never follows its owner to a different book; one push has three such books checked, and the
+rest are refused until a later push sends them again. Revision rows go once no live row reads their origin:
+with Clear cloud data, account deletion or the tombstone purge of the last row.
 A push never replaces content with a lower revision. An **identity revision** keeps the text: its
 map is one equal run over every word and its text and tokenizer version hash the same as the
 previous revision's (a markup-only change). The row's **text revision** (`text_rev`) is the last
 revision whose text changed; a book whose text revision is past 1 is withheld from clients that do
 not declare `book-revisions`, so a book raised only by identity revisions still reaches them.
 When a row moves to a higher revision, the server **remaps** its anchors in the same push:
-position, highlights, bookmarks, session start / end / furthest and goal start words follow their
-words through the maps, without restamping them. Anchors pushed by a client on an older revision
+position, highlights, bookmarks, session start / end / furthest, goal start words and link ranges
+follow their words through the maps, without restamping them. Anchors pushed by a client on an older revision
 (every client without `book-revisions` holds revision 1) are translated onto the row's revision.
 An anchor inside deleted text snaps to the nearest surviving word; a snapped highlight or bookmark
 is flagged (`anchor_snapped`). A claimed revision above the account's own row is never taken: no
@@ -331,7 +336,11 @@ client of that account can hold its text, so the book's anchors are left out and
 A deleted book's anchors are stored as pushed and never translated: its words are gone, and its
 reading sessions keep counting in stats on every client, so they are sent even to clients the book
 itself is withheld from.
-A device states the revision of each book it holds past 1 (`X-Sync-Have-Revs`, `id@rev`); a pull
+A device states the revision of each book it holds past 1 and the start of its text's hash
+(`X-Sync-Have-Revs`, `id@rev:hash8`; older builds send `id@rev`, which is trusted). A hash the
+server has not recorded for that revision means another text under the same number: the device
+counts as holding none, gets the row's text and no maps. A content-less push that presents the
+stored revision's hash keeps that revision for word count, size and chapters. A pull
 sends a book whose row is at a later text revision with its text and the maps from the device's
 revision, and the device **takes the revision in**: text, word index and every stored anchor move
 onto it in one transaction, without restamping. A book a device cannot take in yet (an open reader

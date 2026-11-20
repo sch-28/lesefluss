@@ -1,4 +1,4 @@
-import { FIRST_CONTENT_REV, MAX_CONTENT_REV } from "./book-revisions";
+import { FIRST_CONTENT_REV, MAX_CONTENT_REV, textChangedSince } from "./book-revisions";
 import { SUPPORTED_TOKENIZER_VERSIONS } from "./tokenizer";
 
 /**
@@ -56,7 +56,7 @@ export function requiredSyncCapabilities(book: GatedBook): string[] {
 	const required: string[] = [];
 	const version = book.tokenizerVersion ?? 1;
 	if (version > 1) required.push(`tokenizer:v${version}`);
-	if ((book.textRev ?? book.contentRev ?? FIRST_CONTENT_REV) > FIRST_CONTENT_REV) {
+	if (textChangedSince(book.textRev ?? book.contentRev ?? FIRST_CONTENT_REV, FIRST_CONTENT_REV)) {
 		required.push(BOOK_REVISIONS_CAPABILITY);
 	}
 	return required;
@@ -71,31 +71,44 @@ export function formatSyncCapabilities(caps: readonly string[] = CLIENT_SYNC_CAP
 }
 
 /**
- * Request header of a pull, beside `X-Sync-Have`: `bookId@rev` for each listed
- * book the client holds past the first revision; every other listed book it
- * holds at the first. A client with `BOOK_REVISIONS_CAPABILITY` is sent the
- * text of a later revision, with the maps that lead to it.
+ * Request header of a pull, beside `X-Sync-Have`: `bookId@rev:hash` for each
+ * listed book the client holds past the first revision, `hash` the first
+ * `HAVE_REV_HASH_CHARS` of its `revisionContentHash`; every other listed book
+ * it holds at the first. A client with `BOOK_REVISIONS_CAPABILITY` is sent the
+ * text of a later revision, with the maps that lead to it. Builds before the
+ * hash send `bookId@rev`, which the server takes on trust.
  */
 export const SYNC_HAVE_REVS_HEADER = "X-Sync-Have-Revs";
 
-export function formatHaveRevs(books: readonly { id: string; contentRev: number }[]): string {
+export const HAVE_REV_HASH_CHARS = 8;
+
+export type HaveRev = { rev: number; hash: string | null };
+
+export function formatHaveRevs(
+	books: readonly { id: string; contentRev: number; contentHash?: string | null }[],
+): string {
 	return books
 		.filter((b) => b.contentRev > FIRST_CONTENT_REV)
-		.map((b) => `${b.id}@${b.contentRev}`)
+		.map((b) => {
+			const hash = b.contentHash?.slice(0, HAVE_REV_HASH_CHARS);
+			return hash ? `${b.id}@${b.contentRev}:${hash}` : `${b.id}@${b.contentRev}`;
+		})
 		.join(",");
 }
 
-const HAVE_REV_PATTERN = /^([^@,\s]+)@(\d{1,5})$/;
+const HAVE_REV_PATTERN = /^([^@,\s]+)@(\d{1,5})(?::([0-9a-f]{8,64}))?$/;
 
 /** The revision per book a `SYNC_HAVE_REVS_HEADER` states; malformed entries count as none. */
-export function parseHaveRevs(header: string | null | undefined): Map<string, number> {
-	const revs = new Map<string, number>();
+export function parseHaveRevs(header: string | null | undefined): Map<string, HaveRev> {
+	const revs = new Map<string, HaveRev>();
 	if (!header) return revs;
 	for (const raw of header.split(",")) {
 		const match = HAVE_REV_PATTERN.exec(raw.trim());
 		if (!match) continue;
 		const rev = Number(match[2]);
-		if (rev > FIRST_CONTENT_REV && rev <= MAX_CONTENT_REV) revs.set(match[1] as string, rev);
+		if (rev > FIRST_CONTENT_REV && rev <= MAX_CONTENT_REV) {
+			revs.set(match[1] as string, { rev, hash: match[3] ?? null });
+		}
 	}
 	return revs;
 }

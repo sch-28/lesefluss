@@ -3,6 +3,7 @@ import {
 	type BookRevisionMap,
 	type BookStatus,
 	FIRST_CONTENT_REV,
+	type HaveRev,
 	parseHaveRevs,
 	parseSyncCapabilities,
 	pick,
@@ -26,11 +27,12 @@ import {
 	type SyncSmartShelf,
 	type SyncSpeedTest,
 	type SyncWishlistItem,
+	textChangedSince,
 } from "@lesefluss/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { and, eq, gt, inArray, isNull, notInArray, or, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { type DbExecutor, db } from "~/db";
+import { type DbExecutor, db, type Tx } from "~/db";
 import {
 	syncBookCopy,
 	syncBookmarks,
@@ -50,6 +52,8 @@ import {
 import {
 	admitContentRevisions,
 	recordRevisions,
+	revisionHashes,
+	revisionKey,
 	revisionMapBytes,
 	revisionMapsBetween,
 } from "~/lib/book-revisions";
@@ -191,30 +195,33 @@ function toDate(ms: number): Date {
  */
 const TOMBSTONE_SKEW_MS = 5 * 60_000;
 
+type PulledBook = {
+	bookId: string;
+	contentRev: number;
+	textRev: number;
+	deleted: boolean;
+	hasContent: boolean;
+	seriesId: string | null;
+	originUserId: string;
+	originBookId: string;
+};
+
 /**
  * The maps from the revision the client holds to the row's, per book it holds
  * at an older one whose text changed since. A book whose maps are incomplete is
  * left out: its client keeps the text it has.
  */
 async function revisionCatchUpFor(
-	held: readonly {
-		bookId: string;
-		contentRev: number;
-		textRev: number;
-		deleted: boolean;
-		hasContent: boolean;
-		seriesId: string | null;
-		originUserId: string;
-		originBookId: string;
-	}[],
-	haveRevs: ReadonlyMap<string, number>,
+	exec: DbExecutor,
+	held: readonly PulledBook[],
+	haveRevs: ReadonlyMap<string, HaveRev>,
 ): Promise<Map<string, BookRevisionMap[]>> {
 	const catchUp = new Map<string, BookRevisionMap[]>();
 	for (const b of held) {
-		const fromRev = haveRevs.get(b.bookId) ?? FIRST_CONTENT_REV;
+		const fromRev = haveRevs.get(b.bookId)?.rev ?? FIRST_CONTENT_REV;
 		if (b.deleted || !b.hasContent || b.seriesId || b.contentRev <= fromRev) continue;
-		if (b.textRev <= fromRev) continue;
-		const maps = await revisionMapsBetween(db, b, fromRev, b.contentRev);
+		if (!textChangedSince(b.textRev, fromRev)) continue;
+		const maps = await revisionMapsBetween(exec, b, fromRev, b.contentRev);
 		if (maps)
 			catchUp.set(
 				b.bookId,
@@ -224,6 +231,35 @@ async function revisionCatchUpFor(
 	return catchUp;
 }
 
+/**
+ * Books the client names a revision of by a hash the server has not recorded
+ * for it: it holds another text under that number, so it counts as holding
+ * none and no map is applied to it. A revision past the row's is the client's
+ * own, not yet pushed, and is left alone.
+ */
+async function foreignTextIds(
+	exec: DbExecutor,
+	books: readonly PulledBook[],
+	haveRevs: ReadonlyMap<string, HaveRev>,
+): Promise<Set<string>> {
+	const named = books.flatMap((book) => {
+		const have = haveRevs.get(book.bookId);
+		const hash = have?.hash;
+		const holds = hash && !book.deleted && book.hasContent && !book.seriesId;
+		return holds && have.rev <= book.contentRev ? [{ book, rev: have.rev, hash }] : [];
+	});
+	if (named.length === 0) return new Set();
+	const recorded = await revisionHashes(
+		exec,
+		named.map((n) => n.book),
+	);
+	return new Set(
+		named
+			.filter(({ book, rev, hash }) => !recorded.get(revisionKey(book, rev))?.startsWith(hash))
+			.map(({ book }) => book.bookId),
+	);
+}
+
 /** Query all sync data for a user and return as SyncResponse (Unix ms timestamps).
  *  Books in `excludeContentFor` will have content/coverImage/chapters omitted.
  *  Session tombstones are listed only when `sessionTombstonesSince` is given,
@@ -231,13 +267,36 @@ async function revisionCatchUpFor(
  *  is left out with everything that belongs to it. A book in `excludeContentFor`
  *  the client holds at a revision older than the row's text revision (`haveRevs`,
  *  else the first) comes with the row's text and the maps that lead there, for a
- *  client that can take them in. */
-async function getUserSyncData(
+ *  client that can take them in. Every read sees one snapshot, so text, maps and
+ *  anchors are of one revision even while a push raises the book. */
+function getUserSyncData(
 	userId: string,
 	excludeContentFor: Set<string> = new Set(),
 	sessionTombstonesSince: number | null = null,
 	capabilities: ReadonlySet<string> = new Set(),
-	haveRevs: ReadonlyMap<string, number> = new Map(),
+	haveRevs: ReadonlyMap<string, HaveRev> = new Map(),
+): Promise<SyncResponse> {
+	return db.transaction(
+		(tx) =>
+			readUserSyncData(
+				tx,
+				userId,
+				excludeContentFor,
+				sessionTombstonesSince,
+				capabilities,
+				haveRevs,
+			),
+		{ isolationLevel: "repeatable read", accessMode: "read only" },
+	);
+}
+
+async function readUserSyncData(
+	tx: Tx,
+	userId: string,
+	excludeContentFor: Set<string>,
+	sessionTombstonesSince: number | null,
+	capabilities: ReadonlySet<string>,
+	haveRevs: ReadonlyMap<string, HaveRev>,
 ): Promise<SyncResponse> {
 	const asOf = Date.now();
 	// Fetch metadata for all books (lightweight - no content columns)
@@ -280,35 +339,29 @@ async function getUserSyncData(
 		// only for books the client says it doesn't have.
 		hasContent: sql<boolean>`${syncBooks.content} IS NOT NULL`,
 	};
-	const [
-		allBooks,
-		settingsRows,
-		allHighlights,
-		allGlossaryRows,
-		seriesRows,
-		allReadingSessionRows,
-		deletedSessionRows,
-		allGoalRows,
-		collectionRows,
-		allCollectionBookRows,
-		smartShelfRows,
-		allBookmarkRows,
-		wishlistRows,
-		speedTestRows,
-		usedBytes,
-	] = await Promise.all([
-		db.select(metadataCols).from(syncBooks).where(eq(syncBooks.userId, userId)),
-		db.select().from(syncSettings).where(eq(syncSettings.userId, userId)),
-		db.select().from(syncHighlights).where(eq(syncHighlights.userId, userId)),
-		db.select().from(syncGlossaryEntries).where(eq(syncGlossaryEntries.userId, userId)),
-		db.select().from(syncSeries).where(eq(syncSeries.userId, userId)),
-		db
-			.select()
-			.from(syncReadingSessions)
-			.where(and(eq(syncReadingSessions.userId, userId), eq(syncReadingSessions.deleted, false))),
+	// One after the other: a transaction holds one connection.
+	const allBooks = await tx
+		.select(metadataCols)
+		.from(syncBooks)
+		.where(eq(syncBooks.userId, userId));
+	const settingsRows = await tx.select().from(syncSettings).where(eq(syncSettings.userId, userId));
+	const allHighlights = await tx
+		.select()
+		.from(syncHighlights)
+		.where(eq(syncHighlights.userId, userId));
+	const allGlossaryRows = await tx
+		.select()
+		.from(syncGlossaryEntries)
+		.where(eq(syncGlossaryEntries.userId, userId));
+	const seriesRows = await tx.select().from(syncSeries).where(eq(syncSeries.userId, userId));
+	const allReadingSessionRows = await tx
+		.select()
+		.from(syncReadingSessions)
+		.where(and(eq(syncReadingSessions.userId, userId), eq(syncReadingSessions.deleted, false)));
+	const deletedSessionRows =
 		sessionTombstonesSince === null
 			? []
-			: db
+			: await tx
 					.select({ sessionId: syncReadingSessions.sessionId })
 					.from(syncReadingSessions)
 					.where(
@@ -320,16 +373,33 @@ async function getUserSyncData(
 								toDate(Math.max(0, sessionTombstonesSince - TOMBSTONE_SKEW_MS)),
 							),
 						),
-					),
-		db.select().from(syncReadingGoals).where(eq(syncReadingGoals.userId, userId)),
-		db.select().from(syncCollections).where(eq(syncCollections.userId, userId)),
-		db.select().from(syncCollectionBooks).where(eq(syncCollectionBooks.userId, userId)),
-		db.select().from(syncSmartShelves).where(eq(syncSmartShelves.userId, userId)),
-		db.select().from(syncBookmarks).where(eq(syncBookmarks.userId, userId)),
-		db.select().from(syncWishlist).where(eq(syncWishlist.userId, userId)),
-		db.select().from(syncSpeedTests).where(eq(syncSpeedTests.userId, userId)),
-		contentUsage(db, userId),
-	]);
+					);
+	const allGoalRows = await tx
+		.select()
+		.from(syncReadingGoals)
+		.where(eq(syncReadingGoals.userId, userId));
+	const collectionRows = await tx
+		.select()
+		.from(syncCollections)
+		.where(eq(syncCollections.userId, userId));
+	const allCollectionBookRows = await tx
+		.select()
+		.from(syncCollectionBooks)
+		.where(eq(syncCollectionBooks.userId, userId));
+	const smartShelfRows = await tx
+		.select()
+		.from(syncSmartShelves)
+		.where(eq(syncSmartShelves.userId, userId));
+	const allBookmarkRows = await tx
+		.select()
+		.from(syncBookmarks)
+		.where(eq(syncBookmarks.userId, userId));
+	const wishlistRows = await tx.select().from(syncWishlist).where(eq(syncWishlist.userId, userId));
+	const speedTestRows = await tx
+		.select()
+		.from(syncSpeedTests)
+		.where(eq(syncSpeedTests.userId, userId));
+	const usedBytes = await contentUsage(tx, userId);
 
 	const withheld = withheldFrom(allBooks, capabilities);
 	const readable = <T extends { bookId: string | null }>(rows: T[]) =>
@@ -349,19 +419,24 @@ async function getUserSyncData(
 	const collectionBookRows = readable(allCollectionBookRows);
 	const bookmarkRows = readable(allBookmarkRows);
 
+	const foreign = await foreignTextIds(
+		tx,
+		books.filter((b) => !withheld.has(b.bookId)),
+		haveRevs,
+	);
+	const holds = (bookId: string) => excludeContentFor.has(bookId) && !foreign.has(bookId);
 	const revisionCatchUp = capabilities.has(BOOK_REVISIONS_CAPABILITY)
 		? await revisionCatchUpFor(
-				books.filter((b) => excludeContentFor.has(b.bookId) && !withheld.has(b.bookId)),
+				tx,
+				books.filter((b) => holds(b.bookId) && !withheld.has(b.bookId)),
 				haveRevs,
 			)
 		: new Map<string, BookRevisionMap[]>();
 
 	// Fetch content only for books the client doesn't have locally (or holds at
-	// an older revision) and which aren't tombstoned
+	// an older revision or as another text) and which aren't tombstoned
 	const needContentIds = books
-		.filter(
-			(b) => !b.deleted && (!excludeContentFor.has(b.bookId) || revisionCatchUp.has(b.bookId)),
-		)
+		.filter((b) => !b.deleted && (!holds(b.bookId) || revisionCatchUp.has(b.bookId)))
 		.map((b) => b.bookId);
 
 	const contentMap = new Map<
@@ -374,7 +449,7 @@ async function getUserSyncData(
 		}
 	>();
 	if (needContentIds.length > 0) {
-		const contentRows = await db
+		const contentRows = await tx
 			.select({
 				bookId: syncBooks.bookId,
 				content: syncBooks.content,

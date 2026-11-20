@@ -122,6 +122,11 @@ export function socialGetById(options: {
 	});
 }
 
+/** What a social request's client reads; none for one that sends no header (every release up to 2.2). */
+export function requestCapabilities(request: Request): ReadonlySet<string> {
+	return parseSyncCapabilities(request.headers.get(SYNC_CAPABILITIES_HEADER));
+}
+
 /**
  * The revision of the book a social request's client holds: the first for a
  * client that does not declare `book-revisions` (every released one), else
@@ -129,8 +134,7 @@ export function socialGetById(options: {
  * its row's revision then stands in.
  */
 export function requestClientRev(request: Request, stated: unknown): number | undefined {
-	const capabilities = parseSyncCapabilities(request.headers.get(SYNC_CAPABILITIES_HEADER));
-	if (!capabilities.has(BOOK_REVISIONS_CAPABILITY)) return FIRST_CONTENT_REV;
+	if (!requestCapabilities(request).has(BOOK_REVISIONS_CAPABILITY)) return FIRST_CONTENT_REV;
 	const rev = typeof stated === "string" && /^\d{1,5}$/.test(stated) ? Number(stated) : stated;
 	if (typeof rev !== "number" || !Number.isInteger(rev)) return undefined;
 	return rev >= FIRST_CONTENT_REV && rev <= MAX_CONTENT_REV ? rev : undefined;

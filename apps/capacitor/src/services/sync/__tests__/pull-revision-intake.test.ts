@@ -1,5 +1,12 @@
 // @vitest-environment node
-import { type EqualRun, type SyncResponse, WordIndex, wordPos } from "@lesefluss/core";
+import {
+	type EqualRun,
+	HAVE_REV_HASH_CHARS,
+	revisionContentHash,
+	type SyncResponse,
+	WordIndex,
+	wordPos,
+} from "@lesefluss/core";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../../db/__tests__/test-db";
 
@@ -142,11 +149,12 @@ describe("a pull carrying a later revision", () => {
 		expect((await getBookContent(HELD))?.content).toBe(REV1);
 	});
 
-	it("states the revision it holds on the next pull", async () => {
+	it("states the revision it holds, and its text's hash, on the next pull", async () => {
 		await pullSync();
 		await pullSync();
 		const [, init] = authedFetch.mock.calls[1];
-		expect(new Headers(init?.headers).get("X-Sync-Have-Revs")).toBe(`${TAKEN}@2`);
+		const hash = revisionContentHash(REV2, 1).slice(0, HAVE_REV_HASH_CHARS);
+		expect(new Headers(init?.headers).get("X-Sync-Have-Revs")).toBe(`${TAKEN}@2:${hash}`);
 	});
 });
 

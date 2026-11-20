@@ -102,7 +102,7 @@ async function catchUpCopy(tx: Tx, userId: string, copy: CopyBehind): Promise<bo
 		  AND owner.content_rev = ${copy.toRev} AND NOT owner.deleted AND owner.content IS NOT NULL
 	`);
 	if ((updated.rowCount ?? 0) === 0) return false;
-	await remapStoredAnchors(tx, userId, copy.bookId, shift);
+	await remapStoredAnchors(tx, userId, copy.bookId, shift, { linkRangesMoved: true });
 	return true;
 }
 

@@ -56,6 +56,25 @@ describe("planContentQuota", () => {
 		expect(plan.rejected.size).toBe(1);
 	});
 
+	it("counts pushed link ranges that land with content, and keeps the stored ones otherwise", () => {
+		const links = "l".repeat(20);
+		const withText = planContentQuota(
+			[book("aaaaaaaa", { content: "x".repeat(5), linkRanges: links })],
+			none,
+			80,
+			100,
+		);
+		expect([...withText.rejected]).toEqual([["aaaaaaaa", 25]]);
+
+		const alone = planContentQuota(
+			[book("aaaaaaaa", { linkRanges: links })],
+			new Map([["aaaaaaaa", stored(10, { linkRanges: 4 })]]),
+			14,
+			100,
+		);
+		expect(alone.usedBytes).toBe(14);
+	});
+
 	it("counts only the difference when a stored book's content is replaced", () => {
 		const plan = planContentQuota(
 			[book("aaaaaaaa", { content: "x".repeat(60) })],

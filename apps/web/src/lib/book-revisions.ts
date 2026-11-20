@@ -2,12 +2,14 @@ import { createHash } from "node:crypto";
 import {
 	BOOK_REVISIONS_CAPABILITY,
 	type BookRevisionMap,
+	buildWordIndex,
 	type EqualRun,
 	FIRST_CONTENT_REV,
 	revisionHashInput,
 	type SyncBook,
+	tokenizerVersionOf,
 } from "@lesefluss/core";
-import { and, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lte, ne, notExists, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
 import { syncBookRevisions, syncBooks } from "~/db/schema";
 import type { BookOrigin } from "./origin";
@@ -74,6 +76,13 @@ export async function admitContentRevisions(
 		claimed.filter((b) => (b.contentRev ?? FIRST_CONTENT_REV) > FIRST_CONTENT_REV).map(originOf),
 	);
 
+	const shared = await booksWithCopies(
+		exec,
+		userId,
+		claimed.filter((b) => b.content != null && b.revisionMap).map((b) => b.bookId),
+	);
+	let sharedChecksLeft = MAX_SHARED_TEXT_CHECKS;
+
 	const hashOf = contentHasher();
 	const pushes = new Map<string, number>();
 	for (const book of claimed) pushes.set(book.bookId, (pushes.get(book.bookId) ?? 0) + 1);
@@ -86,6 +95,10 @@ export async function admitContentRevisions(
 		// Entries of one book land in separate statements, so a revision is judged
 		// only when it is the book's sole entry.
 		const ambiguous = (pushes.get(book.bookId) ?? 0) > 1;
+		if (book.content == null && !ambiguous && presentsStoredText(book, row, hashes)) {
+			admitted.push({ ...book, revisionMap: undefined });
+			continue;
+		}
 		if (book.content == null || book.deleted || book.seriesId || row?.deleted || ambiguous) {
 			admitted.push(withoutRevisionClaim(book));
 			continue;
@@ -130,7 +143,16 @@ export async function admitContentRevisions(
 			continue;
 		}
 		const map = book.revisionMap;
-		if (rev > storedRev && map && canIntroduce(userId, origin, rev, map, book, row, hashes)) {
+		let keepsSharedText = true;
+		const introduces =
+			rev > storedRev && map && canIntroduce(userId, origin, rev, map, book, row, hashes);
+		if (introduces && shared.has(book.bookId)) {
+			keepsSharedText =
+				sharedChecksLeft > 0 &&
+				keepsEnoughOfSharedText(map.runs, book, await storedText(exec, userId, book.bookId));
+			sharedChecksLeft--;
+		}
+		if (introduces && keepsSharedText) {
 			admitted.push({ ...book, revisionMap: undefined });
 			introduced.push({
 				...origin,
@@ -349,6 +371,24 @@ function trustedRev(
 }
 
 /**
+ * A content-less entry that names the stored revision past the first by its
+ * recorded hash: its count, size and chapters describe the stored text, so it
+ * keeps its revision and the merge rules take them.
+ */
+function presentsStoredText(
+	book: SyncBook,
+	row: StoredRow | undefined,
+	hashes: ReadonlyMap<string, string>,
+): boolean {
+	const rev = book.contentRev ?? FIRST_CONTENT_REV;
+	if (book.deleted || book.seriesId || !row?.hasContent || row.deleted) return false;
+	if (rev === FIRST_CONTENT_REV || rev !== row.contentRev || book.contentHash === undefined) {
+		return false;
+	}
+	return book.contentHash === hashes.get(revisionKey(row, rev));
+}
+
+/**
  * Only the origin's owner introduces a revision, and only as the direct
  * successor of one the origin already has, so every revision stays reachable
  * from the first through stored maps. A map is no larger than the text it maps
@@ -374,7 +414,77 @@ function canIntroduce(
 	// With no surviving word every anchor would land on word 0.
 	if (!last) return false;
 	if (last.to + last.length > wordCount) return false;
-	return row?.wordCount == null || last.from + last.length <= row.wordCount;
+	return !(row?.wordCount != null && last.from + last.length > row.wordCount);
+}
+
+/**
+ * Copies follow their owner's revisions, so a shared book's revision must keep
+ * at least this share of the stored text's words: an edition, never a different
+ * book. Measured against the stored text, so no series of shrinking pushes
+ * walks a copy away from what was shared.
+ */
+const MIN_SHARED_COVERAGE = 0.5;
+
+// Each check tokenizes two whole texts; the rest of a push's shared revisions wait for the next push.
+const MAX_SHARED_TEXT_CHECKS = 3;
+
+type StoredText = { content: string; tokenizerVersion: number };
+
+/**
+ * The map's runs are the client's claim, so the kept words are counted only
+ * where both texts hold the same word.
+ */
+function keepsEnoughOfSharedText(
+	runs: readonly EqualRun[],
+	book: SyncBook,
+	stored: StoredText | undefined,
+): boolean {
+	if (!stored || book.content == null) return true;
+	const before = buildWordIndex(stored.content, tokenizerVersionOf(stored.tokenizerVersion));
+	const after = buildWordIndex(book.content, tokenizerVersionOf(book.tokenizerVersion));
+	let kept = 0;
+	for (const run of runs) {
+		for (let i = 0; i < run.length; i++) {
+			const word = before[run.from + i]?.word;
+			if (word !== undefined && word === after[run.to + i]?.word) kept++;
+		}
+	}
+	return kept >= MIN_SHARED_COVERAGE * before.length;
+}
+
+/** Which of the user's own books have a live copy in another account. */
+async function booksWithCopies(
+	exec: DbExecutor,
+	userId: string,
+	bookIds: string[],
+): Promise<Set<string>> {
+	if (bookIds.length === 0) return new Set();
+	const rows = await exec
+		.selectDistinct({ bookId: syncBooks.originBookId })
+		.from(syncBooks)
+		.where(
+			and(
+				eq(syncBooks.originUserId, userId),
+				inArray(syncBooks.originBookId, bookIds),
+				ne(syncBooks.userId, userId),
+				eq(syncBooks.deleted, false),
+			),
+		);
+	return new Set(rows.map((r) => r.bookId));
+}
+
+async function storedText(
+	exec: DbExecutor,
+	userId: string,
+	bookId: string,
+): Promise<StoredText | undefined> {
+	const [row] = await exec
+		.select({ content: syncBooks.content, tokenizerVersion: syncBooks.tokenizerVersion })
+		.from(syncBooks)
+		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
+	return row?.content == null
+		? undefined
+		: { content: row.content, tokenizerVersion: row.tokenizerVersion };
 }
 
 /**
@@ -387,6 +497,37 @@ export function revisionMapBytes(introduced: NewRevision[]): Map<string, number>
 
 function jsonbTextBytes(runs: EqualRun[]): number {
 	return JSON.stringify(runs).replaceAll(":", ": ").replaceAll(",", ", ").length;
+}
+
+/**
+ * Deletes the revisions of every origin of these owners (all owners when
+ * omitted) that no live book row reads any more. Revisions have no foreign key
+ * because copies outlive their owner's row, so whatever removes book rows
+ * calls this after.
+ */
+export async function purgeOrphanRevisions(
+	exec: DbExecutor,
+	originUserIds?: readonly string[],
+): Promise<void> {
+	if (originUserIds?.length === 0) return;
+	const live = exec
+		.select({ one: sql`1` })
+		.from(syncBooks)
+		.where(
+			and(
+				eq(syncBooks.originUserId, syncBookRevisions.originUserId),
+				eq(syncBooks.originBookId, syncBookRevisions.originBookId),
+				eq(syncBooks.deleted, false),
+			),
+		);
+	await exec
+		.delete(syncBookRevisions)
+		.where(
+			and(
+				originUserIds && inArray(syncBookRevisions.originUserId, [...new Set(originUserIds)]),
+				notExists(live),
+			),
+		);
 }
 
 /** Stores the maps of introduced revisions whose content the push actually writes. */
@@ -418,13 +559,14 @@ export function withoutContent(book: SyncBook): SyncBook {
 		...withoutRevisionClaim(book),
 		content: undefined,
 		chapters: undefined,
+		linkRanges: undefined,
 		tokenizerVersion: undefined,
 		fileSize: null,
 		wordCount: null,
 	};
 }
 
-function revisionKey(origin: BookOrigin, rev: number): string {
+export function revisionKey(origin: BookOrigin, rev: number): string {
 	return `${origin.originUserId}\0${origin.originBookId}\0${rev}`;
 }
 
@@ -452,7 +594,7 @@ async function storedRows(
 }
 
 /** Content hash of every recorded revision of these origins, by `revisionKey`. */
-async function revisionHashes(
+export async function revisionHashes(
 	exec: DbExecutor,
 	origins: BookOrigin[],
 ): Promise<Map<string, string>> {

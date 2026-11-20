@@ -5,7 +5,13 @@ import type {
 	CreateBuddyReadBody,
 	RelationshipState,
 } from "@lesefluss/core";
-import { BUDDY_READ_PROGRESS_REFRESH_MS, buddyReadErrorMessage, SOCIAL_API } from "@lesefluss/core";
+import {
+	BUDDY_READ_PROGRESS_REFRESH_MS,
+	buddyReadErrorMessage,
+	formatSyncCapabilities,
+	SOCIAL_API,
+	SYNC_CAPABILITIES_HEADER,
+} from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDayKey, localDateKey } from "../../utils/date-utils";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
@@ -19,10 +25,17 @@ async function getJson<T>(path: string): Promise<T> {
 	return res.json();
 }
 
-async function postJson<T>(path: string, body: unknown): Promise<T> {
-	const res = await authedFetch(path, { method: "POST", body: JSON.stringify(body) });
+async function postJson<T>(
+	path: string,
+	body: unknown,
+	headers?: Record<string, string>,
+): Promise<T> {
+	const res = await authedFetch(path, { method: "POST", body: JSON.stringify(body), headers });
 	return res.json();
 }
+
+// Joining copies the book, refused when this build cannot read it; without it the server assumes a release that reads nothing new.
+const capabilityHeaders = () => ({ [SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities() });
 
 export const buddyReadsClient = {
 	list: () => getJson<BuddyReadSummary[]>(SOCIAL_API.buddyReads),
@@ -40,6 +53,7 @@ export const buddyReadsClient = {
 		postJson<{ buddyReadId: string; bookId: string | null }>(
 			SOCIAL_API.buddyReadInviteRespond,
 			body,
+			capabilityHeaders(),
 		),
 	leave: (buddyReadId: string) =>
 		postJson<{ ok: true }>(SOCIAL_API.buddyReadLeave, { buddyReadId }),

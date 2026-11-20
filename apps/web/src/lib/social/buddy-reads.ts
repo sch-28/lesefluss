@@ -483,6 +483,7 @@ export async function respondToBuddyReadInvite(
 	inviteId: string,
 	action: "accept" | "decline",
 	now = new Date(),
+	capabilities?: ReadonlySet<string>,
 ): Promise<{ buddyReadId: string; bookId: string | null }> {
 	return db.transaction(async (tx) => {
 		const [found] = await tx
@@ -533,6 +534,7 @@ export async function respondToBuddyReadInvite(
 					recipientId: userId,
 					via: "buddy_read",
 					now,
+					capabilities,
 				});
 				bookId = copy.bookId;
 			}

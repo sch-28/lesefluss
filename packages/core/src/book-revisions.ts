@@ -4,6 +4,14 @@ import { z } from "zod";
 export const FIRST_CONTENT_REV = 1;
 export const MAX_CONTENT_REV = 10_000;
 
+/**
+ * Whether a holder of revision `heldRev` reads other words than a row whose
+ * text last changed at `textRev`: identity revisions in between keep the words.
+ */
+export function textChangedSince(textRev: number, heldRev: number): boolean {
+	return textRev > heldRev;
+}
+
 // Each field at most 2^30, so every translated position (at most `to + length - 1`) fits a Postgres integer.
 const MAX_RUN_FIELD = 2 ** 30;
 

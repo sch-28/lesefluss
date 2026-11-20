@@ -43,12 +43,36 @@ describe("have revisions", () => {
 			{ id: "bbbb2222", contentRev: 3 },
 		]);
 		expect(header).toBe("bbbb2222@3");
-		expect(parseHaveRevs(header)).toEqual(new Map([["bbbb2222", 3]]));
+		expect(parseHaveRevs(header)).toEqual(new Map([["bbbb2222", { rev: 3, hash: null }]]));
+	});
+
+	it("names the text it holds by the start of its content hash", () => {
+		const hash = "0123456789abcdef".repeat(4);
+		const header = formatHaveRevs([
+			{ id: "aaaa1111", contentRev: 1, contentHash: hash },
+			{ id: "bbbb2222", contentRev: 2, contentHash: hash },
+			{ id: "cccc3333", contentRev: 4, contentHash: null },
+		]);
+		expect(header).toBe("bbbb2222@2:01234567,cccc3333@4");
+		expect(parseHaveRevs(header)).toEqual(
+			new Map([
+				["bbbb2222", { rev: 2, hash: "01234567" }],
+				["cccc3333", { rev: 4, hash: null }],
+			]),
+		);
 	});
 
 	it("drops malformed, first and out-of-range revisions", () => {
 		expect(parseHaveRevs(null)).toEqual(new Map());
-		expect(parseHaveRevs("a@1,b@0,c@x,d@10001,@4,e@2@3, f@2 ")).toEqual(new Map([["f", 2]]));
+		expect(parseHaveRevs("a@1,b@0,c@x,d@10001,@4,e@2@3, f@2 ")).toEqual(
+			new Map([["f", { rev: 2, hash: null }]]),
+		);
+		expect(parseHaveRevs("a@2:,b@2:0123,c@2:XYZ12345,d@2:0123456789abcdef0,e@3:abcdef01")).toEqual(
+			new Map([
+				["d", { rev: 2, hash: "0123456789abcdef0" }],
+				["e", { rev: 3, hash: "abcdef01" }],
+			]),
+		);
 	});
 });
 

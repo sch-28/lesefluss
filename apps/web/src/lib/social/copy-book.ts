@@ -1,4 +1,5 @@
 import { generateBookId } from "@lesefluss/book-import";
+import { canReceiveBook } from "@lesefluss/core";
 import { and, eq, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import type { Tx } from "~/db";
 import { type COPY_SOURCES, syncBookCopy, syncBooks } from "~/db/schema";
@@ -18,6 +19,8 @@ export type CopyInput = {
 	recipientId: string;
 	via: (typeof COPY_SOURCES)[number];
 	now?: Date;
+	/** What the accepting client reads (`parseSyncCapabilities`); left out, it is not checked. */
+	capabilities?: ReadonlySet<string>;
 };
 
 export type CopyResult = { bookId: string; created: boolean };
@@ -42,6 +45,8 @@ export async function shareableSource(
 			author: string | null;
 			wordCount: number | null;
 			contentRev: number;
+			textRev: number;
+			tokenizerVersion: number;
 	  })
 	| null
 > {
@@ -53,6 +58,8 @@ export async function shareableSource(
 			author: syncBooks.author,
 			wordCount: syncBooks.wordCount,
 			contentRev: syncBooks.contentRev,
+			textRev: syncBooks.textRev,
+			tokenizerVersion: syncBooks.tokenizerVersion,
 		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId), isShareableRow()));
@@ -109,6 +116,10 @@ export async function copyBookForUser(tx: Tx, input: CopyInput): Promise<CopyRes
 	const now = input.now ?? new Date();
 	const source = await shareableSource(tx, input.sourceUserId, input.sourceBookId);
 	if (!source) throw new SocialError("unavailable");
+	// A sync pull would withhold the copy from this client: a row it never sees, on its quota.
+	if (input.capabilities && !canReceiveBook(source, input.capabilities)) {
+		throw new SocialError("update_required");
+	}
 	// Before the live-copy check: the sync push holds the same lock across its own
 	// duplicate-origin check and upsert, so either side sees the other's row.
 	await lockContentQuota(tx, input.recipientId);

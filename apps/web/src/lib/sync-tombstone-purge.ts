@@ -3,6 +3,7 @@ import type { PgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Db, Tx } from "~/db";
 import { syncBookmarks, syncBooks, syncHighlights, syncWishlist } from "~/db/schema";
+import { purgeOrphanRevisions } from "./book-revisions";
 import { NO_TOMBSTONES, type TombstoneCounts, type UserTombstoneCounts } from "./tombstone-counts";
 
 // An empty id must not widen a one-user purge to everyone.
@@ -36,7 +37,11 @@ export async function purgeBookTombstones(tx: Tx, userId?: string) {
 	const removedBooks = await tx
 		.delete(syncBooks)
 		.where(where.books)
-		.returning({ bookId: syncBooks.bookId });
+		.returning({ bookId: syncBooks.bookId, originUserId: syncBooks.originUserId });
+	await purgeOrphanRevisions(
+		tx,
+		userId === undefined ? undefined : removedBooks.map((b) => b.originUserId),
+	);
 	const removedHighlights = await tx
 		.delete(syncHighlights)
 		.where(where.highlights)

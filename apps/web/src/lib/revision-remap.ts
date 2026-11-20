@@ -10,6 +10,7 @@ import {
 	type SyncReadingSession,
 	shiftedRange,
 	shiftedSession,
+	textChangedSince,
 	translatorBetweenRevisions,
 } from "@lesefluss/core";
 import { and, eq, gt, inArray, lte, or } from "drizzle-orm";
@@ -23,6 +24,7 @@ import {
 	syncReadingSessions,
 } from "~/db/schema";
 import type { RevisionClaim } from "./book-revisions";
+import { parseLinkRanges, serializeLinkRanges } from "./link-ranges";
 import { type BookOrigin, originKey } from "./origin";
 
 /** Revision maps of one origin, keyed by the revision each leads to. */
@@ -271,7 +273,7 @@ export async function anchorsAtRowRevisions(
 			[...shifts.keys()].filter((bookId) => {
 				const textRev = rows.get(bookId)?.textRev;
 				const fromRev = placements.get(bookId)?.fromRev ?? FIRST_CONTENT_REV;
-				return textRev === undefined || textRev > fromRev;
+				return textRev === undefined || textChangedSince(textRev, fromRev);
 			}),
 		),
 	};
@@ -318,23 +320,32 @@ async function rowRevisions(
 	return new Map(rows.map((r) => [r.bookId, r]));
 }
 
-/** Remaps one book's stored anchors in place; only rows that move are written. */
+/**
+ * Remaps one book's stored anchors in place; only rows that move are written.
+ * Its link ranges move too unless `linkRangesMoved` says they already count
+ * words of the new revision (a copy that took its owner's).
+ */
 export async function remapStoredAnchors(
 	exec: DbExecutor,
 	userId: string,
 	bookId: string,
 	shift: Shift,
+	{ linkRangesMoved = false }: { linkRangesMoved?: boolean } = {},
 ): Promise<void> {
 	const [book] = await exec
-		.select({ wordPosition: syncBooks.wordPosition })
+		.select({ wordPosition: syncBooks.wordPosition, linkRanges: syncBooks.linkRanges })
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
 	if (book) {
 		const wordPosition = shift(book.wordPosition).position;
-		if (wordPosition !== book.wordPosition) {
+		const linkRanges =
+			linkRangesMoved || book.linkRanges === null
+				? book.linkRanges
+				: shiftedLinkRanges(book.linkRanges, shift);
+		if (wordPosition !== book.wordPosition || linkRanges !== book.linkRanges) {
 			await exec
 				.update(syncBooks)
-				.set({ wordPosition })
+				.set({ wordPosition, linkRanges })
 				.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
 		}
 	}
@@ -444,6 +455,21 @@ export async function remapStoredAnchors(
 			.set({ startWord, planStartWord })
 			.where(and(eq(syncReadingGoals.userId, userId), eq(syncReadingGoals.goalId, g.goalId)));
 	}
+}
+
+/**
+ * Link ranges (inclusive word spans) carried into another revision, edges
+ * moving inward like a highlight's. A link whose words are all gone goes, and
+ * so does JSON that names no valid link to carry.
+ */
+export function shiftedLinkRanges(json: string, shift: Shift): string | null {
+	return serializeLinkRanges(
+		parseLinkRanges(json).flatMap((range) => {
+			const startWord = shift(range.startWord, "forward").position;
+			const endWord = shift(range.endWord, "backward").position;
+			return startWord <= endWord ? [{ ...range, startWord, endWord }] : [];
+		}),
+	);
 }
 
 function sameHighlight(a: RangeAnchor, b: RangeAnchor): boolean {

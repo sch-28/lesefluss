@@ -355,6 +355,8 @@ export function socialActionErrorMessage(reason: string | undefined): string {
 			return "Pick a handle first.";
 		case "quota_exceeded":
 			return "Your cloud library is full. Delete some synced books to make room.";
+		case "update_required":
+			return "Update the app to read this book.";
 		default:
 			return "Something went wrong. Please try again.";
 	}

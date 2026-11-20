@@ -10,6 +10,7 @@ import { sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import type { Tx } from "~/db";
 import { syncBooks } from "~/db/schema";
+import { storableLinkRanges } from "./link-ranges";
 import type { BookOrigin } from "./origin";
 import { feedBookColumns, loadFeedBookStates, recordFeedEvents } from "./social/feed";
 import type { FeedBookState } from "./social/feed-transitions";
@@ -28,10 +29,10 @@ export function bookInsertValues(
 	textRev?: number,
 ) {
 	const now = Date.now();
+	// A content-less entry keeps a revision only where `admitContentRevisions`
+	// found it names the stored text; it then counts for that text's columns.
 	const contentRev =
-		book.content != null && !book.deleted && !book.seriesId
-			? (book.contentRev ?? FIRST_CONTENT_REV)
-			: FIRST_CONTENT_REV;
+		!book.deleted && !book.seriesId ? (book.contentRev ?? FIRST_CONTENT_REV) : FIRST_CONTENT_REV;
 	return {
 		userId,
 		bookId: book.bookId,
@@ -48,6 +49,11 @@ export function bookInsertValues(
 		content: book.deleted || book.seriesId ? null : (book.content ?? null),
 		coverImage: book.deleted || book.seriesId ? null : (book.coverImage ?? null),
 		chapters: book.deleted || book.seriesId ? null : (book.chapters ?? null),
+		// Link ranges count words of the pushed text, so they land only with it.
+		linkRanges:
+			book.deleted || book.seriesId || book.content == null
+				? null
+				: storableLinkRanges(book.linkRanges),
 		tokenizerVersion: book.seriesId ? CHAPTER_TOKENIZER_VERSION : (book.tokenizerVersion ?? 1),
 		contentRev,
 		textRev: Math.min(textRev ?? contentRev, contentRev),
@@ -269,6 +275,10 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 	// Chapter starts are word positions of one revision.
 	chapters: sql.raw(
 		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.chapters, sync_books.chapters) ELSE sync_books.chapters END`,
+	),
+	// Word positions too; stored ones were carried to a raised revision before this upsert.
+	linkRanges: sql.raw(
+		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.link_ranges, sync_books.link_ranges) ELSE sync_books.link_ranges END`,
 	),
 	// The version belongs to the text it counts words in, so it moves only with
 	// accepted content; a metadata-only push from any client leaves it alone.
