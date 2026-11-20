@@ -453,7 +453,9 @@ The single-book ESP32 counts positions as byte offsets into the text it was sent
 which revision that was. The app keeps, per paired device, the **device revision** it last sent there
 (device-local); while the book moves past it, that row keeps the old revision's word index and the
 maps onward. On the next connect the app maps the device's offset through them onto the current
-revision, keeps it when it is ahead, and sends the current text again.
+revision, keeps it when it is ahead, and sends the current text again. The row's revision counts
+back from the book's by the maps it holds, so another text of the same revision (one aligned map, no
+new number) steps the device revision back one; the device's words still map onto the new text.
 
 ---
 

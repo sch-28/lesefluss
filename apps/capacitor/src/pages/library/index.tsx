@@ -37,7 +37,7 @@ import { setBooksDragData } from "../../components/collections/drag-data";
 import { ConfirmDialog } from "../../components/confirm-dialog";
 import { EmptyState } from "../../components/empty-state";
 import { HeaderGoalRing } from "../../components/header-goal-ring";
-import { NoticeBar } from "../../components/notice-bar";
+import { NOTICE_ACTION_CLASS, NoticeBar } from "../../components/notice-bar";
 import { PageToolbar, TOOLBAR_ROW } from "../../components/page-body";
 import { PageContainer } from "../../components/page-container";
 import { canSaveAsShelf, SaveShelfDialog } from "../../components/smart-shelves/save-shelf-dialog";
@@ -89,7 +89,7 @@ import { FilterPopover, FilterSheet, facetOptions } from "./filter-picker";
 import { displayOrder, groupLibrary, type SeriesMemberships, seriesBadge } from "./group-by";
 import { headerControls, type LibraryViewMode, selectControl } from "./header-controls";
 import ImportSheet from "./import-sheet";
-import { libraryNotice } from "./library-notice";
+import { isWithheldOnlyLibrary, libraryNotice } from "./library-notice";
 import LibraryTable from "./library-table";
 import OrderedCollectionView, { type OrderedCardOptions } from "./ordered-collection-view";
 import PasteTextModal from "./paste-text-modal";
@@ -703,7 +703,11 @@ const Library: React.FC = () => {
 	};
 
 	const isSubPage = !!activeCollection || !!activeShelf;
-	const isWithheldOnly = isEmptyLibrary && !isSubPage && withheld.withheldBookCount > 0;
+	const isWithheldOnly = isWithheldOnlyLibrary({
+		isEmptyLibrary,
+		isSubPage,
+		withheldBookCount: withheld.withheldBookCount,
+	});
 	const notice = libraryNotice({
 		isSubPage,
 		isWebBuild: IS_WEB_BUILD,
@@ -977,10 +981,7 @@ const Library: React.FC = () => {
 				<NoticeBar onDismiss={dismissNotice}>
 					Your books are stored locally in this browser only and will be lost if you clear browser
 					data.{" "}
-					<Link
-						to="/tabs/settings/sync"
-						className="relative font-medium text-primary underline-offset-4 before:absolute before:-inset-x-1 before:-inset-y-3 before:content-[''] hover:underline"
-					>
+					<Link to="/tabs/settings/sync" className={NOTICE_ACTION_CLASS}>
 						Sign in
 					</Link>{" "}
 					to keep them safe across devices.

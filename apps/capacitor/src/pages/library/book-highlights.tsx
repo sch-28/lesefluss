@@ -88,7 +88,9 @@ export function BookHighlights({
 							)}
 							<p className="m-0 mt-1 text-2xs text-muted-foreground/70">
 								{formatRelative(highlight.createdAt)}
-								{moved.has(highlight.id) && ` · ${MOVED_LABEL}`}
+								{moved.has(highlight.id) && (
+									<span className="text-muted-foreground"> · {MOVED_LABEL}</span>
+								)}
 							</p>
 						</div>
 					</li>

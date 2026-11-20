@@ -23,10 +23,20 @@ function read(): Moved {
 	}
 }
 
-/** Records the outcome of a re-find: `lost` ids are marked, `found` ids are cleared. */
-export function recordRefind(lost: (Range & { id: string })[], foundIds: string[]): void {
-	if (lost.length === 0 && foundIds.length === 0) return;
+/**
+ * Records the outcome of a re-find: `lost` ids are marked, `found` ids are
+ * cleared, and a marked highlight a later revision only `shifted` keeps its mark.
+ */
+export function recordRefind(
+	lost: (Range & { id: string })[],
+	foundIds: string[],
+	shifted: { id: string; from: Range; to: Range }[] = [],
+): void {
+	if (lost.length === 0 && foundIds.length === 0 && shifted.length === 0) return;
 	const moved = read();
+	const carried = shifted.filter((h) => moved[h.id] === rangeKey(h.from));
+	if (lost.length === 0 && foundIds.length === 0 && carried.length === 0) return;
+	for (const h of carried) moved[h.id] = rangeKey(h.to);
 	for (const h of lost) moved[h.id] = rangeKey(h);
 	for (const id of foundIds) delete moved[id];
 	try {

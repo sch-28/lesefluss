@@ -3,7 +3,7 @@ import { openBookFromLibrary, seedStrayAnchorBook } from "./helpers/seed";
 import { reader } from "./page-objects/reader";
 
 /**
- * Durable-resume layer (src/pages/reader/pending-position.ts). `savePosition`
+ * Durable-resume layer (src/services/pending-position.ts). `savePosition`
  * mirrors each write to localStorage synchronously; if the async DB write is
  * abandoned by a teardown, the next mount recovers it, but ONLY when the entry
  * is strictly newer than the row's lastRead, so a committed save or a cloud

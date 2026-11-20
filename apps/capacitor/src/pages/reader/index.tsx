@@ -90,6 +90,13 @@ import { devicePositionWrite, type PositionRow } from "../../services/db/queries
 import type { GlossaryEntry, Highlight } from "../../services/db/schema";
 import { requestReminderSync } from "../../services/goal-reminders";
 import {
+	clearPendingPosition,
+	type PendingPosition,
+	readPendingPosition,
+	recoverPendingWord,
+	writePendingPosition,
+} from "../../services/pending-position";
+import {
 	isOwnRevision,
 	onLoweredRevision,
 	onMissedPosition,
@@ -154,13 +161,6 @@ import { ReaderMoreMenu } from "./more-menu";
 import { NextChapterFooter } from "./next-chapter-footer";
 import PageView from "./page-view";
 import type { ParagraphWordEntry } from "./paragraph";
-import {
-	clearPendingPosition,
-	type PendingPosition,
-	readPendingPosition,
-	recoverPendingWord,
-	writePendingPosition,
-} from "./pending-position";
 import { createPersistedWord } from "./persisted-word";
 import { requestSyncPush, writeBookPosition } from "./position-write";
 import { ReadAloudControls } from "./read-aloud-controls";

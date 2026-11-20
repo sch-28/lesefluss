@@ -40,6 +40,7 @@ const { refindPulledHighlights, takeInBookRevision } = await import(
 const { addServerBookWithContent, getBook, getBookContent, loadBookWordIndex } = await import(
 	"../queries/books"
 );
+const { getDeviceBookRevision } = await import("../queries/device-book-revisions");
 
 const REV1 = "One two three four five six seven eight nine ten.";
 // "four" is gone, "new words" came in before "eight".
@@ -267,6 +268,23 @@ describe("taking in a later revision of a book's text", () => {
 		// Resized by the user afterwards: no longer the range the revision left it at.
 		expect(movedHighlightIds([{ id: "h", startWord: 3, endWord: 4 }]).size).toBe(0);
 	});
+	it("keeps a highlight marked moved when a later revision only shifts it", async () => {
+		await seed();
+		raw
+			.prepare(
+				"INSERT INTO highlights (id, book_id, start_word, start_char_in_word, end_word, end_char_in_word, text, created_at, updated_at) VALUES ('h3', ?, 5, 0, 6, 0, 'lost words', 1, 1)",
+			)
+			.run(ID);
+		recordRefind([{ id: "h3", startWord: 5, endWord: 6 }], []);
+		const prefixed = "Zero one two three four five six seven eight nine ten.";
+		expect(await intake({ content: prefixed, maps: [[{ from: 0, to: 1, length: 10 }]] })).toBe(
+			true,
+		);
+		expect(
+			raw.prepare("SELECT start_word, end_word FROM highlights WHERE id = 'h3'").get(),
+		).toEqual({ start_word: 6, end_word: 7 });
+		expect(movedHighlightIds([{ id: "h3", startWord: 6, endWord: 7 }])).toEqual(new Set(["h3"]));
+	});
 	it("re-finds a pulled highlight the server snapped, or marks it moved", async () => {
 		await seed();
 		const insert = raw.prepare(
@@ -298,9 +316,9 @@ describe("taking in a text the device aligned itself", () => {
 	const deviceRow = (contentRev: number) =>
 		raw
 			.prepare(
-				"INSERT INTO device_book_revisions (id, device_id, book_id, content_rev, word_index, maps) VALUES ('d', 'esp', ?, ?, NULL, '[]')",
+				"INSERT INTO device_book_revisions (id, device_id, book_id, content_rev, word_index, maps) VALUES (?, 'esp', ?, ?, NULL, '[]')",
 			)
-			.run(ID, contentRev);
+			.run(`esp ${ID}`, ID, contentRev);
 
 	it("replaces another text of the same revision, every anchor on the same words", async () => {
 		await seed();
@@ -340,12 +358,32 @@ describe("taking in a text the device aligned itself", () => {
 		]);
 	});
 
-	it("keeps its own text at the same revision while a device holds the book", async () => {
+	it("takes another text of the same revision while a device holds the book, the device's row stepping back one revision to keep its words mapped", async () => {
 		await seed();
 		deviceRow(1);
-		expect(await intake({ toRev: 1, maps: ownAlignment(), aligned: true })).toBe(false);
-		expect((await getBookContent(ID))?.content).toBe(REV1);
-		expect(await getBook(ID)).toMatchObject({ contentRev: 1, wordPosition: 5 });
+		expect(await intake({ toRev: 1, maps: ownAlignment(), aligned: true })).toBe(true);
+		expect((await getBookContent(ID))?.content).toBe(REV2);
+		expect(await getBook(ID)).toMatchObject({ contentRev: 1, wordPosition: 4 });
+		expect(await getDeviceBookRevision("esp", ID)).toEqual({
+			bookId: ID,
+			contentRev: 0,
+			wordIndex: WordIndex.build(REV1).serialize(),
+			maps: ownAlignment(),
+		});
+	});
+
+	it("appends another text of the same revision to a row already behind, one map more and one revision back", async () => {
+		await seed();
+		deviceRow(1);
+		expect(await intake({ toRev: 2, maps: ownAlignment(), aligned: true })).toBe(true);
+		const back = alignTexts({ text: REV2 }, { text: REV1 });
+		if (!back.ok) throw new Error(back.message);
+		expect(
+			await intake({ fromRev: 2, toRev: 2, content: REV1, maps: [back.runs], aligned: true }),
+		).toBe(true);
+		const row = await getDeviceBookRevision("esp", ID);
+		expect(row).toMatchObject({ contentRev: 0, wordIndex: WordIndex.build(REV1).serialize() });
+		expect(row?.maps).toEqual([...ownAlignment(), back.runs]);
 	});
 
 	it("refuses an aligned intake that is not exactly one map", async () => {

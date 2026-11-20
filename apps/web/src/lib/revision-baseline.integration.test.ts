@@ -355,6 +355,32 @@ describe.skipIf(!hasDb)("revision baseline after a cloud clear (integration)", (
 		expect(revs).toEqual([]);
 	});
 
+	test("after a cloud clear a shared book's revision is measured against the copy's text", async () => {
+		await push([book()]);
+		await db.transaction((tx) =>
+			copyBookForUser(tx, {
+				sourceUserId: owner,
+				sourceBookId: BOOK,
+				recipientId: friend,
+				via: "share",
+			}),
+		);
+		await db.transaction((tx) => purgeCloudData(tx, owner));
+		const other = "a different book that shares nothing with it";
+		await push([
+			atRev(2, {
+				content: other,
+				fileSize: other.length,
+				wordCount: 8,
+				revisionMap: { fromRev: 1, runs: [{ from: 0, to: 0, length: 1 }] },
+			}),
+		]);
+		expect(await stored()).toMatchObject({ content: null, contentRev: 1 });
+
+		await push([atRev(2)]);
+		expect(await stored()).toMatchObject({ content: REV2_TEXT, contentRev: 2 });
+	});
+
 	test("a stored row is never jumped past by a baseline", async () => {
 		await revisedThenCleared();
 		// Another device of the account, still on the first revision, pushed first.

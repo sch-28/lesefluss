@@ -1,7 +1,7 @@
 import { type ElementHandle, expect, type Locator, type Page } from "@playwright/test";
 import { LONG_PRESS_MS } from "../../src/pages/reader/long-press";
-import { pendingPositionKey } from "../../src/pages/reader/pending-position";
 import { TOP_EDGE_SLACK_PX } from "../../src/pages/reader/top-edge";
+import { pendingPositionKey } from "../../src/services/pending-position";
 
 export type HighlightColor = "yellow" | "blue" | "orange" | "pink";
 
@@ -746,7 +746,7 @@ export const reader = {
 	},
 
 	// ── Durable-resume fallback (localStorage) ───────────────────────────
-	// Drives src/pages/reader/pending-position.ts so a test can simulate an
+	// Drives src/services/pending-position.ts so a test can simulate an
 	// orphaned (uncommitted) save and assert the mount reconcile.
 
 	/** The current book id, parsed from the `/tabs/reader/<id>` route. */

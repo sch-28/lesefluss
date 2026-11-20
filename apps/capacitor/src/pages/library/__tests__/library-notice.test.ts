@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { libraryNotice } from "../library-notice";
+import { isWithheldOnlyLibrary, libraryNotice } from "../library-notice";
 
 const web = {
 	isSubPage: false,
@@ -41,6 +41,20 @@ describe("libraryNotice", () => {
 	it("shows no update hint when nothing is withheld", () => {
 		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: true };
 		expect(libraryNotice(app)).toBeNull();
+	});
+});
+
+describe("isWithheldOnlyLibrary", () => {
+	const empty = { isEmptyLibrary: true, isSubPage: false, withheldBookCount: 2 };
+
+	it("is an empty library whose every book needs a newer build", () => {
+		expect(isWithheldOnlyLibrary(empty)).toBe(true);
+	});
+
+	it("is not a library that shows books, a sub-page, or one with nothing withheld", () => {
+		expect(isWithheldOnlyLibrary({ ...empty, isEmptyLibrary: false })).toBe(false);
+		expect(isWithheldOnlyLibrary({ ...empty, isSubPage: true })).toBe(false);
+		expect(isWithheldOnlyLibrary({ ...empty, withheldBookCount: 0 })).toBe(false);
 	});
 });
 

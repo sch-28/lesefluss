@@ -30,7 +30,7 @@ vi.mock("../../../services/telemetry", () => ({
 }));
 
 const { writeBookPosition, requestSyncPush } = await import("../position-write");
-const { readPendingPosition } = await import("../pending-position");
+const { readPendingPosition } = await import("../../../services/pending-position");
 const { isOwnRevision } = await import("../../../services/position-revisions");
 const { queries } = await import("../../../services/db/queries");
 const { bookKeys } = await import("../../../services/db/hooks/query-keys");

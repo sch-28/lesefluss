@@ -826,7 +826,6 @@ async function stateForMember(userId: string, readId: string, now: Date): Promis
 	return state;
 }
 
-/** Each member's position on the viewer's revision, so every viewer sees a marker on the same words. */
 /** A member's word on their revision, as the word it is on the viewer's. */
 export async function toViewerRevision(
 	exec: DbExecutor,
@@ -847,6 +846,7 @@ export async function toViewerRevision(
 	return (fromRev, position) => shifts(fromRev, viewerRev)(position).position;
 }
 
+/** Each member's position on the viewer's revision, so every viewer sees a marker on the same words. */
 async function positionOnViewerRevision(
 	exec: DbExecutor,
 	state: ReadState,

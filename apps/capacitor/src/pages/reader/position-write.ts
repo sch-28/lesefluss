@@ -6,12 +6,12 @@ import { queries } from "../../services/db/queries";
 import { nextPositionRevision, type PositionRow } from "../../services/db/queries/books";
 import type { SeriesActivity } from "../../services/db/queries/series";
 import type { Book } from "../../services/db/schema";
+import { clearOwnPendingPosition, writePendingPosition } from "../../services/pending-position";
 import { recordOwnRevision } from "../../services/position-revisions";
 import { scheduleSyncPush } from "../../services/sync";
 import { reportEvent } from "../../services/telemetry";
 import { publishSaveRequest, publishSyncPushRequest } from "../../test-hooks/reader";
 import { setJustRead } from "../library/just-read-pin";
-import { clearOwnPendingPosition, writePendingPosition } from "./pending-position";
 
 // A write that hasn't settled in this long is treated as wedged and reported.
 const POSITION_WRITE_TIMEOUT_MS = 8000;

@@ -2,7 +2,7 @@ import { Button } from "@lesefluss/ui/button";
 import { useNavigate } from "@tanstack/react-router";
 import { Info, Smartphone } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { NoticeBar } from "@/components/notice-bar";
+import { NoticeAction, NoticeBar } from "@/components/notice-bar";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { batchPickerKind } from "@/services/book-import/sources/folder-scan";
 import { PLAY_STORE_URL } from "@/services/store-links";
@@ -59,13 +59,7 @@ export function WebLimitsLine() {
 			onDismiss={dismiss}
 		>
 			Some features need the Android app.{" "}
-			<button
-				type="button"
-				onClick={seeWhatsDifferent}
-				className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
-			>
-				See what's different
-			</button>
+			<NoticeAction onClick={seeWhatsDifferent}>See what's different</NoticeAction>
 		</NoticeBar>
 	);
 }

@@ -17,7 +17,7 @@
  */
 
 import { FIRST_CONTENT_REV } from "@lesefluss/core";
-import { errorMessage, reportEvent } from "../../services/telemetry";
+import { errorMessage, reportEvent } from "./telemetry";
 
 const PREFIX = "lesefluss:pending-pos:";
 

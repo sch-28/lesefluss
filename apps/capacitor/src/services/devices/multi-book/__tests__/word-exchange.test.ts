@@ -20,6 +20,12 @@ describe("multiBookWordExchange", () => {
 		expect([exchange?.toApp(10), exchange?.toDevice(7)]).toEqual([7, 10]);
 	});
 
+	it("goes through the map of another text of the book's first revision, the row stepped back to 0", () => {
+		const sent = { bookId: "b", contentRev: 0, wordIndex: held, maps: MAPS };
+		const exchange = multiBookWordExchange(sent, { contentRev: 1, wordCount: 12 }, 20);
+		expect([exchange?.toApp(10), exchange?.toDevice(7)]).toEqual([7, 10]);
+	});
+
 	it("exchanges nothing it cannot place", () => {
 		const sent = { bookId: "b", contentRev: 1, wordIndex: held, maps: MAPS };
 		expect(multiBookWordExchange(null, book, 20)).toBeNull();

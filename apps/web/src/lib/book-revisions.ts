@@ -9,7 +9,7 @@ import {
 	type SyncBook,
 	tokenizerVersionOf,
 } from "@lesefluss/core";
-import { and, eq, gt, inArray, lte, ne, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, lte, ne, notExists, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
 import { syncBookRevisions, syncBooks } from "~/db/schema";
 import type { BookOrigin } from "./origin";
@@ -459,8 +459,8 @@ function revisionsOf(origin: BookOrigin): string {
 /**
  * Copies follow their owner's revisions, so a shared book's revision must keep
  * at least this share of the stored text's words: an edition, never a different
- * book. Measured against the stored text, so no series of shrinking pushes
- * walks a copy away from what was shared.
+ * book. Measured against the last revision only, so a series of pushes can
+ * still walk a copy away from what was shared.
  */
 const MIN_SHARED_COVERAGE = 0.5;
 
@@ -478,7 +478,7 @@ function keepsEnoughOfSharedText(
 	book: SyncBook,
 	stored: StoredText | undefined,
 ): boolean {
-	if (!stored || book.content == null) return true;
+	if (!stored || book.content == null) return false;
 	const before = buildWordIndex(stored.content, tokenizerVersionOf(stored.tokenizerVersion));
 	const after = buildWordIndex(book.content, tokenizerVersionOf(book.tokenizerVersion));
 	let kept = 0;
@@ -512,15 +512,36 @@ async function booksWithCopies(
 	return new Set(rows.map((r) => r.bookId));
 }
 
+/**
+ * The owner's stored text, else, after the owner cleared the cloud, the text of
+ * the copy furthest along: a revision is measured against what was shared.
+ */
 async function storedText(
 	exec: DbExecutor,
 	userId: string,
 	bookId: string,
 ): Promise<StoredText | undefined> {
-	const [row] = await exec
+	const [own] = await exec
 		.select({ content: syncBooks.content, tokenizerVersion: syncBooks.tokenizerVersion })
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
+	const [row] =
+		own?.content != null
+			? [own]
+			: await exec
+					.select({ content: syncBooks.content, tokenizerVersion: syncBooks.tokenizerVersion })
+					.from(syncBooks)
+					.where(
+						and(
+							eq(syncBooks.originUserId, userId),
+							eq(syncBooks.originBookId, bookId),
+							ne(syncBooks.userId, userId),
+							eq(syncBooks.deleted, false),
+							isNotNull(syncBooks.content),
+						),
+					)
+					.orderBy(desc(syncBooks.contentRev))
+					.limit(1);
 	return row?.content == null
 		? undefined
 		: { content: row.content, tokenizerVersion: row.tokenizerVersion };

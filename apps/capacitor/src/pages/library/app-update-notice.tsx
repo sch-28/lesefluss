@@ -1,6 +1,7 @@
 import { Button } from "@lesefluss/ui/button";
 import { RefreshCw, Store } from "lucide-react";
-import { NoticeBar } from "../../components/notice-bar";
+import { useState } from "react";
+import { NoticeAction, NoticeBar } from "../../components/notice-bar";
 import { forceUpdate } from "../../services/app-update";
 import {
 	useDismissWithheldNotice,
@@ -32,25 +33,27 @@ export function useWithheldNotice() {
 const needs = (count: number) =>
 	count === 1 ? "One book in your account needs" : `${count} books in your account need`;
 
-/** A browser runs the build its service worker holds until the new one is activated; the app updates through the store. */
-function updateApp(): void {
-	if (IS_WEB) void forceUpdate();
-	else openLink(PLAY_STORE_URL, { nativeTarget: "system" });
-}
-
 const UPDATE_LABEL = IS_WEB ? "Reload to update" : "Update in the Play Store";
 
+/** A browser runs the build its service worker holds until the new one is activated (up to a 15 s install wait); the app updates through the store. */
+function useUpdateApp() {
+	const [reloading, setReloading] = useState(false);
+	const update = () => {
+		if (!IS_WEB) return openLink(PLAY_STORE_URL, { nativeTarget: "system" });
+		setReloading(true);
+		forceUpdate().finally(() => setReloading(false));
+	};
+	return { update, reloading, label: reloading ? "Reloading…" : UPDATE_LABEL };
+}
+
 export function AppUpdateNotice({ count, onDismiss }: { count: number; onDismiss: () => void }) {
+	const { update, reloading, label } = useUpdateApp();
 	return (
 		<NoticeBar onDismiss={onDismiss} role="status">
 			{needs(count)} a newer version of Lesefluss to open here.{" "}
-			<button
-				type="button"
-				onClick={updateApp}
-				className="relative font-medium text-primary underline-offset-4 before:absolute before:-inset-x-1 before:-inset-y-3 before:content-[''] hover:underline"
-			>
-				{UPDATE_LABEL}
-			</button>
+			<NoticeAction onClick={update} disabled={reloading}>
+				{label}
+			</NoticeAction>
 		</NoticeBar>
 	);
 }
@@ -65,10 +68,11 @@ export function withheldOnlyCopy(count: number) {
 }
 
 export function UpdateAppButton() {
+	const { update, reloading, label } = useUpdateApp();
 	return (
-		<Button variant="outline" onClick={updateApp}>
-			{IS_WEB ? <RefreshCw className="size-4" /> : <Store className="size-4" />}
-			{UPDATE_LABEL}
+		<Button variant="outline" onClick={update} disabled={reloading}>
+			{IS_WEB ? <RefreshCw /> : <Store />}
+			{label}
 		</Button>
 	);
 }

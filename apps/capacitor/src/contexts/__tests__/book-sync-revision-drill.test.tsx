@@ -285,6 +285,31 @@ describe("single-book device after a revision bump (LESE-72.8)", () => {
 		);
 	});
 
+	it("maps the device's offset onto another text of the same revision, keeps its further word and sends that text", async () => {
+		await seed(1);
+		await sendBook();
+		const taken = await takeInBookRevision({
+			bookId: ID,
+			fromRev: 1,
+			toRev: 1,
+			content: REV2,
+			chapters: null,
+			linkRanges: null,
+			tokenizerVersion: 1,
+			maps: [REV1_TO_2],
+			aligned: true,
+		});
+		expect(taken).toBe(true);
+		mocks.ble.transferBook.mockClear();
+
+		await deviceReportsByte(byteAt(REV1, "nine"));
+
+		expect((await getBook(ID))?.wordPosition).toBe(wordOf(REV2, "nine"));
+		expect(mocks.ble.transferBook).toHaveBeenCalledWith(REV2, ID, expect.any(Function), TITLE);
+		expect(mocks.ble.writePosition).toHaveBeenLastCalledWith(byteAt(REV2, "nine"));
+		expect(await getDeviceBookRevision(D1, ID)).toMatchObject({ contentRev: 1, maps: [] });
+	});
+
 	it("keeps each paired device on the revision it was sent", async () => {
 		await seed();
 		await sendBook();

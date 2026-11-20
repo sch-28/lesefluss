@@ -28,11 +28,7 @@ import {
 	readingSessions,
 } from "../schema";
 import { loadBookWordIndex } from "./books";
-import {
-	carryDeviceBookRevisions,
-	hasDeviceBookRevisions,
-	isBookOnDeviceAtRev,
-} from "./device-book-revisions";
+import { carryDeviceBookRevisions, isBookOnDeviceAtRev } from "./device-book-revisions";
 
 /** A later revision of a book's text, or another text of its revision, as a pull delivers it. */
 export type BookRevisionIntake = {
@@ -71,8 +67,7 @@ class Unclaimed extends Error {}
  * transaction, so a crash leaves the old text with the old anchors. No
  * `updated_at` moves but a re-found highlight's: the words are the same ones,
  * and a stamp would pass the carried position off as a newer read.
- * False, and nothing written, when the book is gone or holds another revision,
- * or for another text of its revision while a device holds the book.
+ * False, and nothing written, when the book is gone or holds another revision.
  */
 export async function takeInBookRevision(intake: BookRevisionIntake): Promise<boolean> {
 	if (!leadsToTarget(intake)) return false;
@@ -87,10 +82,10 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 	const heldIndexJson = await heldRevisionIndexJson(intake.bookId, intake.fromRev);
 	const refind = (text: string | null, near: WordRange) =>
 		refindHighlightRange(wi, text, tokenizerVersion, near);
-	let refinds: Refinds = { lost: [], foundIds: [] };
+	let refinds: Refinds = { lost: [], foundIds: [], shifted: [] };
 
 	const written = writeTransaction(async (tx) => {
-		refinds = { lost: [], foundIds: [] };
+		refinds = { lost: [], foundIds: [], shifted: [] };
 		const [book] = await tx
 			.select({
 				wordPosition: books.wordPosition,
@@ -105,10 +100,6 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 			.from(bookContent)
 			.where(eq(bookContent.bookId, intake.bookId));
 		if (!content) return false;
-		// A device row's maps count one per revision number, so a same-numbered text has no place in them.
-		if (intake.fromRev === intake.toRev && (await hasDeviceBookRevisions(intake.bookId, tx))) {
-			return false;
-		}
 
 		await tx
 			.update(books)
@@ -129,6 +120,7 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 			tx,
 			intake.bookId,
 			intake.fromRev,
+			intake.toRev,
 			heldIndexJson,
 			deviceMaps(intake, wi.wordCount),
 		);
@@ -139,7 +131,7 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 		if (err instanceof Unclaimed) return false;
 		throw err;
 	});
-	if (taken) recordRefind(refinds.lost, refinds.foundIds);
+	if (taken) recordRefind(refinds.lost, refinds.foundIds, refinds.shifted);
 	return taken;
 }
 
@@ -184,7 +176,7 @@ export async function refindPulledHighlights(bookId: string, ids: string[]): Pro
 				.where(and(eq(highlights.bookId, bookId), inArray(highlights.id, chunk)))),
 		);
 	}
-	const refinds: Refinds = { lost: [], foundIds: [] };
+	const refinds: Refinds = { lost: [], foundIds: [], shifted: [] };
 	for (const h of rows) {
 		const found = refindHighlightRange(index, h.text, version, h);
 		if (!found) {
@@ -267,7 +259,11 @@ function shiftedImageAnchors(shift: RevisionTranslator, raw: string | null): str
 	return JSON.stringify(anchors.map((a) => ({ ...a, word: shift(a.word, "forward").position })));
 }
 
-type Refinds = { lost: (WordRange & { id: string })[]; foundIds: string[] };
+type Refinds = {
+	lost: (WordRange & { id: string })[];
+	foundIds: string[];
+	shifted: { id: string; from: WordRange; to: WordRange }[];
+};
 
 async function shiftAnchors(
 	tx: AppDatabase,
@@ -292,6 +288,7 @@ async function shiftAnchors(
 			const { anchorSnapped, ...moved } = shiftedRange(shift, h);
 			const found = anchorSnapped ? refind(h.text, moved) : null;
 			if (anchorSnapped && !found) refinds.lost.push({ id: h.id, ...moved });
+			if (!anchorSnapped) refinds.shifted.push({ id: h.id, from: h, to: moved });
 			if (!found) return { id: h.id, from: h, to: moved };
 			refinds.foundIds.push(h.id);
 			const to = { ...found, startCharInWord: h.startCharInWord, endCharInWord: h.endCharInWord };

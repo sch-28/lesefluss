@@ -9,12 +9,12 @@ import {
 	translatorBetweenRevisions,
 	wordPos,
 } from "@lesefluss/core";
-import { carryPendingPosition } from "../../pages/reader/pending-position";
 import { log } from "../../utils/log";
 import { isBookTextHeld, onBookTextFreed } from "../book-text-holds";
 import { bookKeys } from "../db/hooks/query-keys";
 import { queries } from "../db/queries";
 import type { Book } from "../db/schema";
+import { carryPendingPosition } from "../pending-position";
 import { queryClient } from "../query-client";
 import { reportEvent } from "../telemetry";
 import { alignOffThread } from "./align-off-thread";
@@ -251,10 +251,6 @@ async function takeIn(serverBook: SyncResponseBook, local: Book): Promise<HeldRe
 	if (serverBook.content == null) return "no-content";
 	let claimRefused = false;
 	try {
-		// The intake refuses this anyway; aligning first would redo a whole-book alignment every pull.
-		if (toRev === local.contentRev && (await queries.hasDeviceBookRevisions(local.id))) {
-			return "intake-refused";
-		}
 		const steps = await stepsTo(serverBook, local);
 		if (!steps) return "texts-differ";
 		const taken = await queries.takeInBookRevision({

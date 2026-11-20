@@ -14,14 +14,12 @@ import type { Book } from "../../db/schema";
 import { queryClient } from "../../query-client";
 
 const takeInBookRevision = vi.fn(async (args: { claim?: () => boolean }) => args.claim?.() ?? true);
-const hasDeviceBookRevisions = vi.fn(async (_bookId: string) => false);
 let localText: string | null = "one two three";
 vi.mock("../../db/queries", () => ({
 	queries: {
 		takeInBookRevision: (args: { claim?: () => boolean }) => takeInBookRevision(args),
 		getBook: async (id: string) => makeBook({ id, contentRev: 2 }),
 		getBookContent: async () => (localText === null ? undefined : { content: localText }),
-		hasDeviceBookRevisions: (bookId: string) => hasDeviceBookRevisions(bookId),
 	},
 }));
 
@@ -259,14 +257,6 @@ describe("a server text without maps that lead to it", () => {
 		expect(r.heldReasons.get("b1")).toBe("reader-open");
 		expect(r.heldViews.size).toBe(0);
 		expect(alignOffThread).not.toHaveBeenCalled();
-	});
-
-	it("does not align another text of its revision a paired device's row keeps it from taking in", async () => {
-		hasDeviceBookRevisions.mockResolvedValueOnce(true);
-		const r = await takeInRevisions({ books: [otherText()] }, ownText(), true);
-		expect(r.heldReasons.get("b1")).toBe("intake-refused");
-		expect(alignOffThread).not.toHaveBeenCalled();
-		expect(takeInBookRevision).not.toHaveBeenCalled();
 	});
 
 	it("leaves a backup's text at the same revision alone", async () => {

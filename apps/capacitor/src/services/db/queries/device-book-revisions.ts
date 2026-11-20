@@ -85,18 +85,6 @@ export async function isBookOnDeviceAtRev(bookId: string, contentRev: number): P
 	return row !== undefined;
 }
 
-export async function hasDeviceBookRevisions(
-	bookId: string,
-	on: AppDatabase = db,
-): Promise<boolean> {
-	const [row] = await on
-		.select({ id: deviceBookRevisions.id })
-		.from(deviceBookRevisions)
-		.where(eq(deviceBookRevisions.bookId, bookId))
-		.limit(1);
-	return row !== undefined;
-}
-
 /**
  * The single-book device `deviceId` now holds `bookId` at `contentRev` and
  * nothing else, so its other row and this book's old index and maps go.
@@ -136,19 +124,23 @@ export async function recordMultiBookRevision(
 }
 
 /**
- * Inside a revision intake from `fromRev`, for every device holding the book:
- * a row at `fromRev` keeps that revision's index and the new maps, a row
- * further behind appends the new maps to its own. `heldIndexJson` is the index
- * of `fromRev`, read before the intake's transaction; without it a row at
- * `fromRev` stays unmappable.
+ * Inside a revision intake from `fromRev` to `toRev`, for every device holding
+ * the book: a row at `fromRev` keeps that revision's index and the new maps, a
+ * row further behind appends the new maps to its own. A row's revision counts
+ * back from the book's by the maps it holds, so another text of the same
+ * revision (one map, no new number) steps the row back one. `heldIndexJson`
+ * is the index of `fromRev`, read before the intake's transaction; without it
+ * a row at `fromRev` stays unmappable.
  */
 export async function carryDeviceBookRevisions(
 	tx: AppDatabase,
 	bookId: string,
 	fromRev: number,
+	toRev: number,
 	heldIndexJson: string | null,
 	maps: readonly (readonly EqualRun[])[],
 ): Promise<void> {
+	const stepBack = maps.length - (toRev - fromRev);
 	const rows = await tx
 		.select({
 			id: deviceBookRevisions.id,
@@ -162,7 +154,10 @@ export async function carryDeviceBookRevisions(
 		const earlierMaps = row.contentRev === fromRev ? [] : (parseJson(row.maps, MapsSchema) ?? []);
 		await tx
 			.update(deviceBookRevisions)
-			.set({ maps: JSON.stringify([...earlierMaps, ...maps]) })
+			.set({
+				contentRev: row.contentRev - stepBack,
+				maps: JSON.stringify([...earlierMaps, ...maps]),
+			})
 			.where(eq(deviceBookRevisions.id, row.id));
 		if (row.contentRev === fromRev && heldIndexJson !== null) {
 			await appendLongText(

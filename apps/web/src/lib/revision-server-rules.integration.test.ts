@@ -321,6 +321,29 @@ describe.skipIf(!hasDb)("revision server rules (integration)", () => {
 			expect(await revisionRows()).toEqual([]);
 		});
 
+		test("go with the purge of every user's tombstones, and stay for a book still read", async () => {
+			await push([book()]);
+			await push([rev2()]);
+			await push([rev2({ content: undefined, revisionMap: undefined, deleted: true })]);
+			await push([book()], REVS, leaving);
+			await push([rev2()], REVS, leaving);
+
+			const rolledBack = new Error("roll back the global purge");
+			const rowsAfter = db.transaction(async (tx) => {
+				await purgeBookTombstones(tx);
+				const revs = (originUserId: string) =>
+					tx
+						.select({ rev: syncBookRevisions.rev })
+						.from(syncBookRevisions)
+						.where(eq(syncBookRevisions.originUserId, originUserId));
+				// Other test files share the database: look inside, then undo.
+				expect(await revs(owner)).toEqual([]);
+				expect(await revs(leaving)).toEqual([{ rev: 2 }]);
+				throw rolledBack;
+			});
+			await expect(rowsAfter).rejects.toBe(rolledBack);
+		});
+
 		test("go with the account", async () => {
 			await push([book()], REVS, leaving);
 			await push([rev2()], REVS, leaving);

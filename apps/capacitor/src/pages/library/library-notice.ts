@@ -17,3 +17,12 @@ export function libraryNotice(state: {
 	if (state.hasNewWithheld) return "app-update";
 	return state.isWeb ? "web-limits" : null;
 }
+
+/** An empty library whose account holds books only a newer build opens: the empty state says so instead of the notice. */
+export function isWithheldOnlyLibrary(state: {
+	isEmptyLibrary: boolean;
+	isSubPage: boolean;
+	withheldBookCount: number;
+}): boolean {
+	return state.isEmptyLibrary && !state.isSubPage && state.withheldBookCount > 0;
+}

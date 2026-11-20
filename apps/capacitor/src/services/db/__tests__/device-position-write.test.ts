@@ -1,6 +1,6 @@
 import { wordPos } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
-import { recoverPendingWord } from "../../../pages/reader/pending-position";
+import { recoverPendingWord } from "../../pending-position";
 import { devicePositionWrite } from "../queries/books";
 
 describe("devicePositionWrite", () => {
