@@ -58,11 +58,25 @@ public class TtsPlayer {
         /** Only real chapter openings: a session's first segment names its chapter without opening it. */
         final boolean opensChapter;
 
-        Segment(int id, String text, String chapter, boolean opensChapter) {
+        /** The book's word at each of `charStarts`, so the position can be kept without the WebView. */
+        final int[] words;
+        final int[] charStarts;
+
+        Segment(int id, String text, String chapter, boolean opensChapter, int[] words, int[] charStarts) {
             this.id = id;
             this.text = text;
             this.chapter = chapter;
             this.opensChapter = opensChapter;
+            this.words = words;
+            this.charStarts = charStarts;
+        }
+
+        int wordAt(int charStart) {
+            int found = -1;
+            for (int i = 0; i < charStarts.length && i < words.length && charStarts[i] <= charStart; i++) {
+                found = words[i];
+            }
+            return found;
         }
     }
 
@@ -153,6 +167,9 @@ public class TtsPlayer {
     private String language = null;
     private String voiceName = null;
     private int rewindWords = 8;
+
+    private String positionBookId = null;
+    private int positionContentRev = 0;
 
     private String title = "";
     private String author = null;
@@ -514,6 +531,20 @@ public class TtsPlayer {
         return isPlaying;
     }
 
+    /** The book and text revision the loaded segments count words of; null keeps no position. */
+    public synchronized void setPositionBook(String bookId, int contentRev) {
+        positionBookId = bookId;
+        positionContentRev = contentRev;
+    }
+
+    /** Copies the spoken word to the position mirror: the reader may not live to save it. */
+    public synchronized void mirrorSpokenWord() {
+        if (positionBookId == null || cursor >= segments.size()) return;
+        int word = segments.get(cursor).wordAt(cursorChar);
+        if (word < 0) return;
+        PositionMirror.put(context, positionBookId, word, System.currentTimeMillis(), positionContentRev, null);
+    }
+
     public synchronized int currentSegmentId() {
         return cursor < segments.size() ? segments.get(cursor).id : -1;
     }
@@ -619,6 +650,8 @@ public class TtsPlayer {
             TtsService.refresh(context);
         }
         updateInterval();
+        // Once a segment, while the WebView may be frozen in the background or killed with the app.
+        mirrorSpokenWord();
         Listener l = listener;
         if (l != null) l.onProgress(id, offset);
     }

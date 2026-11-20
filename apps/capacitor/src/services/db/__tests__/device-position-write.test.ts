@@ -21,6 +21,6 @@ describe("devicePositionWrite", () => {
 		// The reader moved on and the app was killed before its write landed.
 		const pending = { word: 620, at: now + 5_000, rev: 1 };
 
-		expect(recoverPendingWord(wordPosition, lastRead, 1, pending)).toBe(620);
+		expect(recoverPendingWord(wordPosition, lastRead, 1, 1000, pending)).toBe(620);
 	});
 });

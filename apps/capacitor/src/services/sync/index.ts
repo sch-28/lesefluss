@@ -48,6 +48,7 @@ import type {
 } from "../db/schema";
 import { requestReminderSync } from "../goal-reminders";
 import { shiftPendingStamps } from "../pending-position";
+import { flushOpenPositions } from "../position-flush";
 import { reportLoweredRevision } from "../position-revisions";
 import { clearDeliveredPushes, unregisterPush } from "../push";
 import { queryClient } from "../query-client";
@@ -84,8 +85,10 @@ import {
 	getSessionTombstoneWatermark,
 	getToken,
 	hasAdoptedServerSettings,
+	hasCompletedPull,
 	isSyncReady,
 	LAST_SYNCED_KEY,
+	markPullCompleted,
 	SESSIONS_PUSHED_KEY,
 	SYNC_ENABLED,
 } from "./session";
@@ -145,6 +148,7 @@ export async function signOut(): Promise<void> {
 	const token = await getToken();
 	unregisterPush().catch((err) => log.warn("push", "unregister failed:", err));
 	clearDeliveredPushes().catch((err) => log.warn("push", "clearing notifications failed:", err));
+	await sendLastPositions();
 	// Behind the sync lock: a push in flight persists what the server now holds once
 	// it resolves, which would write this account's caches straight back after the
 	// clear and hand them to whoever signs in next.
@@ -156,6 +160,27 @@ export async function signOut(): Promise<void> {
 		});
 		retryPendingSignOut().catch((err) => log.warn("sync", "pending sign-out retry failed:", err));
 	}
+}
+
+const SIGN_OUT_FLUSH_MS = 2000;
+const SIGN_OUT_PUSH_MS = 5000;
+
+/**
+ * The open reader's word goes through the position writer and out to the account
+ * before the token is dropped, so the account keeps where the user stopped.
+ * Bounded and best-effort: sign-out never waits on a slow or failing server.
+ */
+async function sendLastPositions(): Promise<void> {
+	await flushOpenPositions(SIGN_OUT_FLUSH_MS);
+	cancelScheduledPush();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	await Promise.race([
+		pushSync().catch((err) => log.warn("sync", "push before sign-out failed:", err)),
+		new Promise<void>((resolve) => {
+			timer = setTimeout(resolve, SIGN_OUT_PUSH_MS);
+		}),
+	]);
+	clearTimeout(timer);
 }
 
 async function pendingSignOuts(): Promise<string[]> {
@@ -750,6 +775,7 @@ export async function pullSync(): Promise<Set<string>> {
 			invalidateMergedData();
 		}
 
+		markPullCompleted();
 		log("sync", "pull complete");
 	});
 
@@ -956,13 +982,25 @@ export function _resetUnmeasuredPushWaitsForTests(): void {
 /** @returns books refused for lack of room that the user has not been told about yet. */
 async function push(serverHasContent?: Set<string>): Promise<NotBackedUpBook[]> {
 	if (!(await isSyncReady())) return [];
-	// A clock never compared with the server's may run ahead: only a pull that
-	// measures it corrects the stamps, so none go out before one has. A clock
-	// that cannot be measured (slow pulls, a month off) still syncs after a few
-	// tries, with the server clamping its stamps as before.
-	if (_unmeasuredPushWaits < MAX_UNMEASURED_PUSH_WAITS && (await isClockUnmeasured())) {
-		await pullSync();
-		if (await isClockUnmeasured()) {
+	// A push before this sign-in's first pull would send positions the account has
+	// moved past meanwhile, so it waits for one. A clock never compared with the
+	// server's may run ahead: only a pull that measures it corrects the stamps, so
+	// none go out before one has. A clock that cannot be measured (slow pulls, a
+	// month off) still syncs after a few tries, with the server clamping its stamps.
+	const isClockWaiting = async () =>
+		_unmeasuredPushWaits < MAX_UNMEASURED_PUSH_WAITS && (await isClockUnmeasured());
+	if (!hasCompletedPull() || (await isClockWaiting())) {
+		try {
+			await pullWithRetries();
+		} catch (err) {
+			log.warn("sync", "pull before push failed:", err);
+		}
+		if (!hasCompletedPull()) {
+			log("sync", "push waits for a completed pull");
+			reportEvent("push_waits_for_first_pull");
+			return [];
+		}
+		if (await isClockWaiting()) {
 			_unmeasuredPushWaits++;
 			log("sync", "push waits for a pull that compares the clock with the server's");
 			reportEvent("push_waits_for_clock_measurement");
@@ -1204,9 +1242,35 @@ async function push(serverHasContent?: Set<string>): Promise<NotBackedUpBook[]> 
  * blocked book itself, as a manual sync does.
  */
 export async function fullSync({ reportNotBackedUp = true } = {}): Promise<void> {
-	const serverHasContent = await pullSync();
+	const serverHasContent = await pullWithRetries();
 	const notBackedUp = await push(serverHasContent);
 	if (reportNotBackedUp) reportBooksNotBackedUp(notBackedUp);
+}
+
+let pullRetryDelaysMs: readonly number[] = [1000, 4000];
+let pullInFlight: Promise<Set<string>> | null = null;
+
+export function _setPullRetryDelaysForTests(delays: readonly number[]): void {
+	pullRetryDelaysMs = delays;
+}
+
+/** Concurrent callers share one run; rejects with the last attempt's error. */
+export function pullWithRetries(): Promise<Set<string>> {
+	pullInFlight ??= (async () => {
+		for (let attempt = 0; ; attempt++) {
+			try {
+				return await pullSync();
+			} catch (err) {
+				const delay = pullRetryDelaysMs[attempt];
+				if (delay === undefined) throw err;
+				log.warn("sync", `pull failed, retrying in ${delay}ms:`, err);
+				await new Promise((resolve) => setTimeout(resolve, delay));
+			}
+		}
+	})().finally(() => {
+		pullInFlight = null;
+	});
+	return pullInFlight;
 }
 
 // ---------------------------------------------------------------------------
@@ -1223,6 +1287,12 @@ export function scheduleSyncPush(delayMs = 2000): void {
 		_pushTimer = null;
 		pushSync().catch((err) => log.error("sync", "debounced push failed:", err));
 	}, delayMs);
+}
+
+function cancelScheduledPush(): void {
+	if (!_pushTimer) return;
+	clearTimeout(_pushTimer);
+	_pushTimer = null;
 }
 
 const HELD_BOOK_PULL_DELAY_MS = 1500;

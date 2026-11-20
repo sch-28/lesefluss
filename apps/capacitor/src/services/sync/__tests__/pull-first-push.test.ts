@@ -1,0 +1,195 @@
+import type { SyncResponse } from "@lesefluss/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const preferenceStore = new Map<string, string>();
+vi.mock("@capacitor/preferences", () => ({
+	Preferences: {
+		get: vi.fn(async ({ key }: { key: string }) => ({ value: preferenceStore.get(key) ?? null })),
+		set: vi.fn(async ({ key, value }: { key: string; value: string }) => {
+			preferenceStore.set(key, value);
+		}),
+		remove: vi.fn(async ({ key }: { key: string }) => {
+			preferenceStore.delete(key);
+		}),
+	},
+}));
+
+vi.mock("../auth-client", () => ({ SYNC_URL: "https://lesefluss.app", syncAuthClient: null }));
+
+vi.mock("../session", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../session")>()),
+	isSyncReady: vi.fn(async () => true),
+}));
+
+vi.mock("../../push", () => ({
+	unregisterPush: vi.fn(async () => {}),
+	clearDeliveredPushes: vi.fn(async () => {}),
+}));
+
+vi.mock("../../db/queries", () => ({
+	queries: {
+		getBooksForSync: vi.fn(async () => []),
+		getSettings: vi.fn(async () => ({
+			syncHighlights: false,
+			syncGlossary: false,
+			syncStats: false,
+			updatedAt: 0,
+		})),
+		getSeriesForSync: vi.fn(async () => []),
+		getAllGoalsForSync: vi.fn(async () => []),
+		upsertGoals: vi.fn(async () => {}),
+		hardDeleteGoals: vi.fn(async () => {}),
+		resolveActiveGoalConflicts: vi.fn(async () => {}),
+		completeFinishedGoals: vi.fn(async () => {}),
+		shiftBookStamps: vi.fn(async () => []),
+		shiftSettingsStamp: vi.fn(async () => {}),
+	},
+}));
+
+const NOW = Date.UTC(2026, 10, 21, 10);
+
+let pullResponse: SyncResponse;
+vi.mock("../../authed-fetch", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../authed-fetch")>()),
+	authedFetch: vi.fn(async () => Response.json(pullResponse)),
+}));
+
+const {
+	_resetUnmeasuredPushWaitsForTests,
+	_setPullRetryDelaysForTests,
+	fullSync,
+	pullSync,
+	pushSync,
+	signOut,
+} = await import("../index");
+const { clearAccountScopedState } = await import("../session");
+const { authedFetch } = await import("../../authed-fetch");
+const { Preferences } = await import("@capacitor/preferences");
+const { _resetForTests } = await import("../server-clock");
+const { registerPositionFlush } = await import("../../position-flush");
+
+const offline = () => Promise.reject(new TypeError("Failed to fetch"));
+const pulls = () =>
+	vi.mocked(authedFetch).mock.calls.filter(([path]) => String(path).startsWith("/api/sync?"));
+const pushes = () =>
+	vi.mocked(authedFetch).mock.calls.filter(([, init]) => init?.method === "POST");
+// This mock has no highlight queries: reaching them means the push went on to build its payload.
+const PUSH_WENT_ON = "getAllHighlights";
+
+beforeEach(async () => {
+	preferenceStore.clear();
+	_resetForTests();
+	_resetUnmeasuredPushWaitsForTests();
+	_setPullRetryDelaysForTests([0, 0]);
+	await clearAccountScopedState();
+	vi.useFakeTimers({ toFake: ["Date"] });
+	vi.setSystemTime(NOW);
+	pullResponse = {
+		books: [],
+		settings: null,
+		highlights: [],
+		glossaryEntries: [],
+		series: [],
+		readingSessions: [],
+		contentBookIds: [],
+		serverTime: NOW,
+	};
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+	vi.mocked(authedFetch).mockReset();
+	vi.mocked(authedFetch).mockImplementation(async () => Response.json(pullResponse));
+	vi.mocked(Preferences.remove).mockClear();
+});
+
+describe("a failed first pull", () => {
+	it("is retried, and the push goes on once one lands", async () => {
+		vi.mocked(authedFetch).mockImplementationOnce(offline);
+		await expect(pushSync(new Set())).rejects.toThrow(PUSH_WENT_ON);
+		expect(pulls()).toHaveLength(2);
+	});
+
+	it("holds the push while every attempt fails", async () => {
+		vi.mocked(authedFetch).mockImplementation(offline);
+		await pushSync(new Set());
+		expect(pulls()).toHaveLength(3);
+		expect(pushes()).toEqual([]);
+	});
+
+	it("is tried again by the next push", async () => {
+		vi.mocked(authedFetch).mockImplementation(offline);
+		await pushSync(new Set());
+		vi.mocked(authedFetch).mockImplementation(async () => Response.json(pullResponse));
+		await expect(pushSync(new Set())).rejects.toThrow(PUSH_WENT_ON);
+		expect(pulls()).toHaveLength(4);
+	});
+
+	it("fails a full sync with the last attempt's error, pushing nothing", async () => {
+		vi.mocked(authedFetch)
+			.mockImplementationOnce(offline)
+			.mockImplementationOnce(offline)
+			.mockImplementationOnce(() => Promise.reject(new Error("still offline")));
+		await expect(fullSync({ reportNotBackedUp: false })).rejects.toThrow("still offline");
+		expect(pushes()).toEqual([]);
+	});
+
+	it("is shared by pushes that start together", async () => {
+		vi.mocked(authedFetch).mockImplementation(offline);
+		await Promise.all([pushSync(new Set()), pushSync(new Set())]);
+		expect(pulls()).toHaveLength(3);
+	});
+});
+
+describe("a push after a completed pull", () => {
+	it("does not pull again", async () => {
+		await pullSync();
+		await expect(pushSync(new Set())).rejects.toThrow(PUSH_WENT_ON);
+		expect(pulls()).toHaveLength(1);
+	});
+
+	it("pulls again for the next account", async () => {
+		await pullSync();
+		await clearAccountScopedState();
+		await expect(pushSync(new Set())).rejects.toThrow(PUSH_WENT_ON);
+		expect(pulls()).toHaveLength(2);
+	});
+});
+
+describe("sign-out", () => {
+	beforeEach(() => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => new Response(null, { status: 200 })),
+		);
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("saves the open reader's word and sends it before the token goes", async () => {
+		preferenceStore.set("sync_token", "t1");
+		const order: string[] = [];
+		const off = registerPositionFlush(() => {
+			order.push("flush");
+		});
+		vi.mocked(authedFetch).mockImplementation(async (path) => {
+			order.push(String(path).startsWith("/api/sync?") ? "pull" : "other");
+			return Response.json(pullResponse);
+		});
+		vi.mocked(Preferences.remove).mockImplementation(async ({ key }) => {
+			if (key === "sync_token") order.push("token cleared");
+			preferenceStore.delete(key);
+		});
+		await signOut();
+		off();
+		expect(order.slice(0, 3)).toEqual(["flush", "pull", "token cleared"]);
+	});
+
+	it("is not held up by a flush that never settles", async () => {
+		vi.useRealTimers();
+		const off = registerPositionFlush(() => new Promise(() => {}));
+		const startedAt = Date.now();
+		await signOut();
+		off();
+		expect(Date.now() - startedAt).toBeLessThan(4000);
+	});
+});

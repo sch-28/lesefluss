@@ -82,13 +82,16 @@ public class TtsService extends Service {
 
     /**
      * Swiped out of recents: the reader is gone with its WebView, so nothing would
-     * save the position, answer needMore or reattach on return. Stop rather than
-     * leave a voice no screen controls.
+     * save the position, answer needMore or reattach on return. Keep the spoken word
+     * for the next launch and stop rather than leave a voice no screen controls.
      */
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         TtsPlayer player = TtsPlayer.peek();
-        if (player != null) player.stop(TtsPlayer.REASON_STOPPED);
+        if (player != null) {
+            player.mirrorSpokenWord();
+            player.stop(TtsPlayer.REASON_STOPPED);
+        }
         super.onTaskRemoved(rootIntent);
     }
 

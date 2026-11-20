@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => false } }));
+vi.mock("@capacitor/core", () => ({
+	Capacitor: { isNativePlatform: () => false, getPlatform: () => "web" },
+}));
 
 const { isMiniAvailable, isMiniAvailableIn, miniPopupUrl } = await import("../open-mini");
 const { isMobileBrowser } = await import("../../../utils/mobile-browser");

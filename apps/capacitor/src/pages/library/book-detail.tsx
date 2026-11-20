@@ -46,6 +46,7 @@ import { getServerContentIds } from "../../services/sync/server-content-cache";
 import { IS_WEB } from "../../utils/platform";
 import { bookPageCount } from "../../utils/reading-time";
 import { DetailShell } from "../_shared/detail-shell";
+import { writeOutsidePosition } from "../reader/position-write";
 import { useBookActions } from "./book-actions/use-book-actions";
 import {
 	BookBuddyRead,
@@ -261,20 +262,14 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	const shareBlocker = shareBlockerFor(book, serverContentIds, notBackedUpIds);
 
 	// Same two steps the reader takes for an in-book jump: persist the position,
-	// then let the seed effect resume from it.
-	//
-	// `finishedAt` is passed through deliberately. `updateBook` stamps it whenever
-	// a written position crosses the finished threshold, so jumping to a trailing
-	// chapter (an epilogue, acknowledgements) would mark an unread book finished,
-	// permanently: the column is never cleared. Supplying the current value skips
-	// that branch entirely.
+	// then let the seed effect resume from it. A jump to a trailing chapter (an
+	// epilogue, acknowledgements) must not finish an unread book for good.
 	const handleChapterJump = async (startWord: number) => {
 		if (jumpInFlightRef.current) return;
 		jumpInFlightRef.current = true;
 		try {
-			await queries.updateBook(book.id, {
-				wordPosition: wordPos(startWord),
-				finishedAt: book.finishedAt,
+			await writeOutsidePosition(queryClient, book.id, wordPos(startWord), {
+				stampsFinished: false,
 			});
 			// `exact` matters: bookKeys.detail is a prefix of the content and
 			// word-index keys, so a broad invalidation re-reads the whole book text

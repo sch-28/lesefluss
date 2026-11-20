@@ -56,7 +56,8 @@ interface Options {
 	content: string;
 	initialWord: number;
 	settings: RsvpSettings;
-	onPositionChange: (word: number) => void;
+	/** `isPlaying` is false for the word a stop, jump or teardown leaves on screen. */
+	onPositionChange: (word: number, isPlaying: boolean) => void;
 	onFinished: () => void;
 	onLookup: (word: string) => void;
 	onWpmChange: (wpm: number) => void;
@@ -223,7 +224,9 @@ export function useRsvpEngine({
 				cancelPendingSave();
 				cancelPendingSaveRef.current = afterNextPaint(timersRef.current, () => {
 					cancelPendingSaveRef.current = null;
-					onPositionChangeRef.current(idx);
+					// Latest-wins: ticks that ran before this paint moved the word on.
+					const shown = displayedWordRef.current;
+					if (shown !== null) onPositionChangeRef.current(shown, true);
 				});
 			}
 		}
@@ -315,7 +318,7 @@ export function useRsvpEngine({
 		cancelPendingSave();
 		setIsPlaying(false);
 		if (displayedWordRef.current !== null) {
-			onPositionChangeRef.current(displayedWordRef.current);
+			onPositionChangeRef.current(displayedWordRef.current, false);
 		}
 		// Restore the original full word so the focal/context view doesn't
 		// sit on a mid-word chunk. Use currentEntryRef rather than
@@ -338,7 +341,7 @@ export function useRsvpEngine({
 	const jumpToWord = useCallback(
 		(idx: number) => {
 			if (showWord(idx) && displayedWordRef.current !== null) {
-				onPositionChangeRef.current(displayedWordRef.current);
+				onPositionChangeRef.current(displayedWordRef.current, false);
 			}
 		},
 		[showWord],
@@ -463,7 +466,7 @@ export function useRsvpEngine({
 			settleCatchUp();
 			cancelPendingSave();
 			if (displayedWordRef.current !== null) {
-				onPositionChangeRef.current(displayedWordRef.current);
+				onPositionChangeRef.current(displayedWordRef.current, false);
 			}
 		};
 		window.addEventListener("pagehide", flush);
@@ -480,7 +483,7 @@ export function useRsvpEngine({
 			stopCatchUp();
 			cancelPendingSave();
 			if (displayedWordRef.current !== null) {
-				onPositionChangeRef.current(displayedWordRef.current);
+				onPositionChangeRef.current(displayedWordRef.current, false);
 			}
 		};
 	}, [cancelPendingSave, settleCatchUp, stopCatchUp]);

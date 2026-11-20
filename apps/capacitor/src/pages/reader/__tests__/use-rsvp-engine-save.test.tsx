@@ -21,7 +21,7 @@ const SAVED_WORD = 10;
 
 type Engine = ReturnType<typeof useRsvpEngine>;
 let engine: Engine | null = null;
-const onPositionChange = vi.fn<(word: number) => void>();
+const onPositionChange = vi.fn<(word: number, isPlaying: boolean) => void>();
 
 function Probe() {
 	engine = useRsvpEngine({
@@ -75,7 +75,7 @@ describe("useRsvpEngine throttled position save", () => {
 
 		act(() => vi.advanceTimersByTime(1000));
 
-		expect(onPositionChange.mock.calls).toEqual([[SAVED_WORD]]);
+		expect(onPositionChange.mock.calls).toEqual([[SAVED_WORD, false]]);
 	});
 
 	it("drops the pending save on a jump", async () => {
@@ -84,7 +84,7 @@ describe("useRsvpEngine throttled position save", () => {
 
 		act(() => vi.advanceTimersByTime(1000));
 
-		expect(onPositionChange.mock.calls).toEqual([[30]]);
+		expect(onPositionChange.mock.calls).toEqual([[30, false]]);
 	});
 
 	it("drops the pending save when a word is shown directly", async () => {
@@ -102,7 +102,7 @@ describe("useRsvpEngine throttled position save", () => {
 
 		act(() => vi.advanceTimersByTime(1000));
 
-		expect(onPositionChange.mock.calls).toEqual([[SAVED_WORD]]);
+		expect(onPositionChange.mock.calls).toEqual([[SAVED_WORD, false]]);
 	});
 
 	it("reports the displayed word on pagehide, ahead of the last throttled save", async () => {
@@ -124,6 +124,33 @@ describe("useRsvpEngine throttled position save", () => {
 
 		act(() => vi.advanceTimersByTime(1000));
 
-		expect(onPositionChange.mock.calls).toEqual([[SAVED_WORD]]);
+		expect(onPositionChange.mock.calls).toEqual([[SAVED_WORD, false]]);
+	});
+
+	it("reports a playback save as one, and the word a pause leaves as the tail", async () => {
+		await playToSaveTick();
+		act(() => vi.advanceTimersByTime(50));
+		expect(onPositionChange.mock.lastCall).toEqual([SAVED_WORD, true]);
+		act(() => vi.advanceTimersByTime(400));
+		const shown = engine?.wordIndex;
+
+		act(() => engine?.togglePlayPause());
+
+		expect(onPositionChange.mock.lastCall).toEqual([shown, false]);
+	});
+
+	it("saves the newest word when the frame paints late, not the one its tick showed", async () => {
+		// An occluded or throttled window paints about once a second.
+		const raf = vi
+			.spyOn(window, "requestAnimationFrame")
+			.mockImplementation((cb) => window.setTimeout(() => cb(performance.now()), 1000));
+		await playToSaveTick();
+
+		act(() => vi.advanceTimersByTime(1100));
+
+		expect(onPositionChange).toHaveBeenCalledTimes(1);
+		expect(lastSaved()).toBeGreaterThan(SAVED_WORD);
+		expect(lastSaved()).toBe(engine?.wordIndex);
+		raf.mockRestore();
 	});
 });

@@ -562,7 +562,7 @@ export async function updateBook(
 	 *  replays changes made on another device at another time, and stamping
 	 *  those with wall clock would date an old finish to today. */
 	occurredAt: number = serverNow(),
-	options: { isDeviceLocal?: boolean; onlyIf?: SQL } = {},
+	options: { isDeviceLocal?: boolean; onlyIf?: SQL; stampsFinished?: boolean } = {},
 ): Promise<void> {
 	const stamped: Partial<Omit<NewBook, "id">> = { ...data };
 	// `updated_at` is the reading position's revision and nothing else: released
@@ -587,7 +587,9 @@ export async function updateBook(
 	// never cleared: reopening a finished book does not unfinish it, which is the
 	// whole reason the column exists.
 	const patch: SQLiteUpdateSetSource<typeof books> =
-		data.wordPosition !== undefined && data.finishedAt === undefined
+		data.wordPosition !== undefined &&
+		data.finishedAt === undefined &&
+		options.stampsFinished !== false
 			? {
 					...stamped,
 					finishedAt: sql`CASE
@@ -678,6 +680,8 @@ export async function writeReaderPosition(
 		contentRev: number;
 		/** The revision stamped when the reader was there, for a save written later. */
 		stamp?: number;
+		/** False for a jump that is not reading there, so a trailing chapter does not finish the book. */
+		stampsFinished?: boolean;
 	},
 ): Promise<{ isWritten: boolean; row: PositionRow | null; stamp: number }> {
 	const stamp = Math.max(
@@ -694,6 +698,7 @@ export async function writeReaderPosition(
 				// A word of the text the writer read means another word in a later revision.
 				eq(books.contentRev, write.contentRev),
 			),
+			stampsFinished: write.stampsFinished,
 		},
 	);
 	const [row] = await db

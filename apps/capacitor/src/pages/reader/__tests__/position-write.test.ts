@@ -29,7 +29,9 @@ vi.mock("../../../services/telemetry", () => ({
 	errorMessage: (e: unknown) => String(e),
 }));
 
-const { writeBookPosition, requestSyncPush } = await import("../position-write");
+const { writeBookPosition, writeOutsidePosition, requestSyncPush } = await import(
+	"../position-write"
+);
 const { readPendingPosition } = await import("../../../services/pending-position");
 const { _resetOwnRevisionsForTests, isOwnRevision, loadOwnRevisions, recordOwnRevision } =
 	await import("../../../services/position-revisions");
@@ -226,6 +228,58 @@ describe("own position revisions across a restart", () => {
 		await load;
 		expect(isOwnRevision("b1", 5)).toBe(true);
 		expect(isOwnRevision("b1", 6)).toBe(true);
+	});
+});
+
+describe("a position chosen outside the reader", () => {
+	const finishedAt = () =>
+		(
+			raw.prepare("SELECT finished_at FROM books WHERE id = 'b1'").get() as {
+				finished_at: number | null;
+			}
+		).finished_at;
+
+	it("writes nothing when the row already holds the word", async () => {
+		const result = await writeOutsidePosition(new QueryClient(), "b1", 100);
+		expect(result).toEqual({ kind: "unchanged" });
+		expect(row()).toMatchObject({ word_position: 100, updated_at: 1000, last_read: 1000 });
+		expect(sync.scheduleSyncPush).not.toHaveBeenCalled();
+	});
+
+	it("goes through the reader's writer: above the row's revision, its own, and sent", async () => {
+		const result = await writeOutsidePosition(new QueryClient(), "b1", 300);
+		expect(result.kind).toBe("written");
+		const stamp = result.kind === "written" ? result.stamp : 0;
+		expect(row()).toMatchObject({ word_position: 300, updated_at: stamp });
+		expect(stamp).toBeGreaterThan(1000);
+		expect(isOwnRevision("b1", stamp)).toBe(true);
+		expect(readPendingPosition("b1")).toBeNull();
+		expect(sync.scheduleSyncPush).toHaveBeenCalledTimes(1);
+	});
+
+	it("leaves a row of another text revision alone", async () => {
+		const spy = vi.spyOn(queries, "getBook").mockResolvedValueOnce({
+			...(await queries.getBook("b1")),
+			contentRev: 7,
+		} as never);
+		expect(await writeOutsidePosition(new QueryClient(), "b1", 300)).toEqual({ kind: "stale" });
+		expect(row().word_position).toBe(100);
+		spy.mockRestore();
+	});
+
+	it("does not finish the book on a jump to its last chapter, when told so", async () => {
+		await writeOutsidePosition(new QueryClient(), "b1", 999, { stampsFinished: false });
+		expect(row().word_position).toBe(999);
+		expect(finishedAt()).toBeNull();
+	});
+
+	it("finishes the book when a device read to its end", async () => {
+		await writeOutsidePosition(new QueryClient(), "b1", 999);
+		expect(finishedAt()).not.toBeNull();
+	});
+
+	it("reports a missing book", async () => {
+		expect(await writeOutsidePosition(new QueryClient(), "nope", 5)).toEqual({ kind: "missing" });
 	});
 });
 

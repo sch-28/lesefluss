@@ -21,6 +21,8 @@ vi.mock("../auth-client", () => ({ SYNC_URL: "https://lesefluss.app", syncAuthCl
 vi.mock("../session", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../session")>()),
 	isSyncReady: vi.fn(async () => true),
+	// Push behaviour under test, past the gate that waits for this sign-in's first pull.
+	hasCompletedPull: () => true,
 }));
 
 const books: Book[] = [];

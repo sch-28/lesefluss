@@ -12,7 +12,9 @@ const state = vi.hoisted(() => ({
 	loadOwnRevisions: vi.fn(async () => {}),
 }));
 
-vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => false } }));
+vi.mock("@capacitor/core", () => ({
+	Capacitor: { isNativePlatform: () => false, getPlatform: () => "web" },
+}));
 vi.mock("@capacitor/filesystem", () => ({ Directory: {}, Filesystem: {} }));
 vi.mock("@capacitor/preferences", () => ({ Preferences: { clear: async () => {} } }));
 vi.mock("../driver", () => ({

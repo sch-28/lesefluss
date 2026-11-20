@@ -94,7 +94,7 @@ export interface RsvpViewProps {
 	initialWord: number;
 	settings: RsvpSettings;
 	fontSize: number;
-	onPositionChange: (word: number) => void;
+	onPositionChange: (word: number, isPlaying: boolean) => void;
 	onFinished: () => void;
 	onWpmChange: (wpm: number) => void;
 	onLookup: (word: string) => void;

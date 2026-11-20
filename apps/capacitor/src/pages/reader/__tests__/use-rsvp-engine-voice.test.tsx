@@ -17,7 +17,7 @@ const content = Array.from({ length: 40 }, (_, i) => `word${i}`).join(" ");
 
 type Engine = ReturnType<typeof useRsvpEngine>;
 let engine: Engine | null = null;
-const onPositionChange = vi.fn<(word: number) => void>();
+const onPositionChange = vi.fn<(word: number, isPlaying: boolean) => void>();
 
 function Probe() {
 	engine = useRsvpEngine({
@@ -143,7 +143,7 @@ describe("useRsvpEngine following the read-aloud voice", () => {
 		act(() => engine?.pause());
 
 		expect(shown()).toBe(4);
-		expect(onPositionChange.mock.lastCall).toEqual([4]);
+		expect(onPositionChange.mock.lastCall).toEqual([4, false]);
 	});
 
 	it("saves the voice's word when unmounted mid catch-up", async () => {
@@ -152,6 +152,6 @@ describe("useRsvpEngine following the read-aloud voice", () => {
 		view?.unmount();
 		view = undefined;
 
-		expect(onPositionChange.mock.lastCall).toEqual([4]);
+		expect(onPositionChange.mock.lastCall).toEqual([4, false]);
 	});
 });

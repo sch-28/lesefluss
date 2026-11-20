@@ -2,6 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Preferences } from "@capacitor/preferences";
 import { log } from "../../utils/log";
+import { restoreMirroredPositions } from "../pending-position";
 import { loadOwnRevisions } from "../position-revisions";
 import { createDrizzleAdapter } from "./adapter";
 import { createDriver, type DbDriver, deleteStoreWithoutDriver } from "./driver";
@@ -92,6 +93,7 @@ export async function initDb(options: InitDbOptions = {}): Promise<void> {
 		await backfillAddedAt();
 		await backfillFinishedAt();
 		await loadOwnRevisions();
+		await restoreMirroredPositions();
 	})();
 
 	try {

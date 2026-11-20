@@ -58,6 +58,7 @@ const wordIndex = WordIndex.build(content);
 function Probe() {
 	hook = useReadAloud({
 		bookId: "b1",
+		contentRev: 1,
 		content,
 		wordIndex,
 		chapters: [],

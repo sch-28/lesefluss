@@ -40,6 +40,8 @@ const NO_SLEEP_TIMER: SleepTimer = { endsAt: null, isAtChapterEnd: false };
 
 type Options = {
 	bookId: string;
+	/** The text revision whose words the reader counts, for the voice's own copy of the position. */
+	contentRev: number;
 	content: string | null | undefined;
 	wordIndex: WordIndex | null | undefined;
 	chapters: readonly Chapter[];
@@ -185,7 +187,7 @@ export function useReadAloud(options: Options) {
 
 	const start = useCallback(
 		(startWord: number) => {
-			const { content, wordIndex, bookId, language } = optionsRef.current;
+			const { content, wordIndex, bookId, contentRev, language } = optionsRef.current;
 			if (!content || !wordIndex) return;
 			optionsRef.current.onBeforeStart();
 			if (recorderRef.current === null) recorderRef.current = new ListenRecorder(bookId);
@@ -195,6 +197,8 @@ export function useReadAloud(options: Options) {
 			const pendingSleep = previous ? null : pendingSleepRef.current;
 			pendingSleepRef.current = null;
 			const session = new ReadAloud({
+				bookId,
+				contentRev,
 				content,
 				wordIndex,
 				startWord,

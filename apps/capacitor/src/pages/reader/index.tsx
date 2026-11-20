@@ -96,6 +96,7 @@ import {
 	recoverPendingWord,
 	writePendingPosition,
 } from "../../services/pending-position";
+import { registerPositionFlush } from "../../services/position-flush";
 import {
 	isOwnRevision,
 	onLoweredRevision,
@@ -550,6 +551,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	const seedLastRead = book?.lastRead ?? 0;
 	const seedRev = book?.updatedAt ?? 0;
 	const seedContentRev = book?.contentRev ?? FIRST_CONTENT_REV;
+	const seedWordCount = book?.wordCount ?? 0;
 
 	useEffect(() => {
 		if (didSeedOffsetsRef.current || seedWord === null) return;
@@ -564,7 +566,13 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		// clobber, and seeding is not a user move). Consume the entry either way.
 		let resolved = seedWord;
 		const pending = pendingSnapshotRef.current?.value ?? null;
-		const recovered = recoverPendingWord(seedWord, seedLastRead, seedContentRev, pending);
+		const recovered = recoverPendingWord(
+			seedWord,
+			seedLastRead,
+			seedContentRev,
+			seedWordCount,
+			pending,
+		);
 		if (recovered !== null && pending) {
 			resolved = wordPos(recovered);
 			pendingRecoveredRef.current = {
@@ -586,7 +594,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		settledWordRef.current = resolved;
 		seededWordRef.current = resolved;
 		persistedWordRef.current.set(seedWord);
-	}, [seedWord, seedLastRead, id, seedRev, seedContentRev]);
+	}, [seedWord, seedLastRead, id, seedRev, seedContentRev, seedWordCount]);
 
 	// Assigned once the mini window's follow is set up (further down).
 	const miniTakeoverRef = useRef<(word: number) => void>(() => {});
@@ -858,7 +866,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 			// the position's last-write-wins revision, making a stale word "newest" on
 			// every app switch; a lastRead-only write would reorder the library for a
 			// book nobody moved in. The push still goes out: an earlier save of this word
-			// may have skipped it (RSVP's pause before its exit), and a push stamps nothing.
+			// may have skipped it (a playback save), and a push stamps nothing.
 			if (!persistedWordRef.current.needsWrite(word)) {
 				if (scheduleSync) requestSyncPush();
 				return;
@@ -1795,7 +1803,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	// ── RSVP helpers ─────────────────────────────────────────────────────
 
 	const handleRsvpPositionChange = useCallback(
-		(word: number) => {
+		(word: number, isPlaying: boolean) => {
 			// RsvpView's unmount flush reports its old word after a switch to the
 			// standard view has already placed the reader elsewhere.
 			if (readerModeRef.current !== "rsvp") return;
@@ -1807,7 +1815,8 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 			lastWordRef.current = word;
 			if (isRsvpPlayingRef.current) markPlaybackMove();
 			else markLocalMove();
-			savePosition(word, "rsvp", { scheduleSync: false });
+			// Playback saves stay local; the word a pause leaves is the one sync sends.
+			savePosition(word, "rsvp", { scheduleSync: !isPlaying });
 			markActivityRef.current?.();
 		},
 		[savePosition, markLocalMove, markPlaybackMove],
@@ -1967,6 +1976,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 
 	const readAloud = useReadAloud({
 		bookId: id,
+		contentRev: contentRevRef.current,
 		content,
 		wordIndex,
 		chapters,
@@ -2666,7 +2676,12 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		window.addEventListener("pagehide", flush);
 		document.addEventListener("visibilitychange", onVisibility);
 		const pauseListener = CapacitorApp.addListener("pause", flush);
+		const unregisterSignOutFlush = registerPositionFlush(() => {
+			flush();
+			return positionCommitRef.current;
+		});
 		return () => {
+			unregisterSignOutFlush();
 			window.removeEventListener("pagehide", flush);
 			document.removeEventListener("visibilitychange", onVisibility);
 			void pauseListener

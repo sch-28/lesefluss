@@ -14,9 +14,14 @@
  * read, and `savePosition` clears it as soon as the async DB write commits, so
  * an entry only lingers when the latest write did not land. Keyed per book, so
  * one book's fallback never bleeds into another.
+ *
+ * On Android each entry is also committed to a native mirror, since the
+ * WebView flushes localStorage lazily and loses it with a killed process; the
+ * mirror only ever feeds back into these entries at start.
  */
 
 import { FIRST_CONTENT_REV } from "@lesefluss/core";
+import { clearMirroredPosition, mirrorPosition, readMirroredPositions } from "./position-mirror";
 import { errorMessage, reportEvent } from "./telemetry";
 
 const PREFIX = "lesefluss:pending-pos:";
@@ -40,8 +45,13 @@ export function writePendingPosition(
 	rev: number,
 	stamp?: number,
 ): void {
+	mirrorPosition(bookId, { word, at, rev, ...(stamp !== undefined && { stamp }) });
+	storePendingPosition(bookId, { word, at, rev, stamp });
+}
+
+function storePendingPosition(bookId: string, entry: PendingPosition): void {
 	try {
-		localStorage.setItem(pendingPositionKey(bookId), JSON.stringify({ word, at, rev, stamp }));
+		localStorage.setItem(pendingPositionKey(bookId), JSON.stringify(entry));
 	} catch (err) {
 		// Private mode / quota / disabled storage: durability is best-effort and
 		// must never interfere with the real (async) save path. If localStorage is
@@ -51,24 +61,39 @@ export function writePendingPosition(
 	}
 }
 
+function parsePendingPosition(value: unknown): PendingPosition | null {
+	const parsed = value as Partial<PendingPosition> | null;
+	if (typeof parsed?.word !== "number" || typeof parsed?.at !== "number") return null;
+	if (!Number.isInteger(parsed.word) || parsed.word < 0) return null;
+	if (!Number.isFinite(parsed.at)) return null;
+	// Entries written before revisions existed count words of the first text.
+	const rev =
+		typeof parsed.rev === "number" && Number.isInteger(parsed.rev) ? parsed.rev : FIRST_CONTENT_REV;
+	const stamp =
+		typeof parsed.stamp === "number" && Number.isFinite(parsed.stamp) ? parsed.stamp : undefined;
+	return { word: parsed.word, at: parsed.at, rev, ...(stamp !== undefined && { stamp }) };
+}
+
 export function readPendingPosition(bookId: string): PendingPosition | null {
 	try {
 		const raw = localStorage.getItem(pendingPositionKey(bookId));
-		if (!raw) return null;
-		const parsed = JSON.parse(raw) as Partial<PendingPosition>;
-		if (typeof parsed?.word !== "number" || typeof parsed?.at !== "number") return null;
-		if (!Number.isFinite(parsed.word) || parsed.word < 0) return null;
-		if (!Number.isFinite(parsed.at)) return null;
-		// Entries written before revisions existed count words of the first text.
-		const rev =
-			typeof parsed.rev === "number" && Number.isInteger(parsed.rev)
-				? parsed.rev
-				: FIRST_CONTENT_REV;
-		const stamp =
-			typeof parsed.stamp === "number" && Number.isFinite(parsed.stamp) ? parsed.stamp : undefined;
-		return { word: parsed.word, at: parsed.at, rev, ...(stamp !== undefined && { stamp }) };
+		return raw ? parsePendingPosition(JSON.parse(raw)) : null;
 	} catch {
 		return null;
+	}
+}
+
+/**
+ * Before any reader opens: a native copy read later than the entry here (or
+ * with none here) becomes the entry, for the reader's usual check against the row.
+ */
+export async function restoreMirroredPositions(): Promise<void> {
+	const mirrored = await readMirroredPositions();
+	for (const [bookId, value] of Object.entries(mirrored)) {
+		const entry = parsePendingPosition(value);
+		if (!entry) continue;
+		const current = readPendingPosition(bookId);
+		if (!current || entry.at > current.at) storePendingPosition(bookId, entry);
 	}
 }
 
@@ -78,12 +103,19 @@ export function readPendingPosition(bookId: string): PendingPosition | null {
  */
 export function clearOwnPendingPosition(bookId: string, entry: PendingPosition): void {
 	const current = readPendingPosition(bookId);
+	// The native copy may be newer: the voice keeps one while the WebView is frozen.
+	clearMirroredPosition(bookId, entry.at);
 	if (current?.word === entry.word && current.at === entry.at && current.rev === entry.rev) {
-		clearPendingPosition(bookId);
+		removePendingPosition(bookId);
 	}
 }
 
 export function clearPendingPosition(bookId: string): void {
+	clearMirroredPosition(bookId);
+	removePendingPosition(bookId);
+}
+
+function removePendingPosition(bookId: string): void {
 	try {
 		localStorage.removeItem(pendingPositionKey(bookId));
 	} catch {
@@ -116,17 +148,20 @@ export function shiftPendingStamps(offsetMs: number): void {
  * `lastRead` AND points somewhere different, so a committed save or a cloud sync
  * from another device always wins, and writing the seed back to the fallback can
  * never clobber a real position on the next open. An entry counting words of
- * another revision than the row's text is never a word of it.
+ * another revision than the row's text, or past its last word, is never a word
+ * of it: the row's own word stays. A `wordCount` of 0 is not known yet.
  */
 export function recoverPendingWord(
 	seedWord: number,
 	seedLastRead: number,
 	seedRev: number,
+	wordCount: number,
 	pending: PendingPosition | null,
 ): number | null {
 	if (
 		pending &&
 		pending.rev === seedRev &&
+		(wordCount === 0 || pending.word < wordCount) &&
 		pending.at > seedLastRead &&
 		pending.word !== seedWord
 	) {

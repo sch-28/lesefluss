@@ -60,6 +60,18 @@ export async function getToken(): Promise<string | null> {
 	return value;
 }
 
+// In memory on purpose: every launch pulls before its first push, as a pull is
+// what measures the clock and applies the positions other devices saved meanwhile.
+let hasPulledThisSignIn = false;
+
+export function markPullCompleted(): void {
+	hasPulledThisSignIn = true;
+}
+
+export function hasCompletedPull(): boolean {
+	return hasPulledThisSignIn;
+}
+
 const sessionLostListeners = new Set<() => void>();
 
 /**
@@ -88,6 +100,7 @@ export async function clearToken(): Promise<void> {
  * Carried into another account it suppresses uploads that account still needs.
  */
 export async function clearAccountScopedState(): Promise<void> {
+	hasPulledThisSignIn = false;
 	await clearServerContentIds();
 	await clearQuotaBlock();
 	await clearContentQuota();

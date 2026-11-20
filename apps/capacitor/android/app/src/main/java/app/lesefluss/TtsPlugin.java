@@ -14,6 +14,7 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -42,11 +43,15 @@ public class TtsPlugin extends Plugin implements TtsPlayer.Listener {
 
     /**
      * The reader's session dies with the WebView, recreate or not: nothing would save the
-     * position or feed the voice. A newer activity's plugin may already own the player.
+     * position or feed the voice, so the spoken word goes to the mirror for the next launch.
+     * A newer activity's plugin may already own the player.
      */
     @Override
     protected void handleOnDestroy() {
-        if (player.clearListener(this)) player.stop(TtsPlayer.REASON_STOPPED);
+        if (player.clearListener(this)) {
+            player.mirrorSpokenWord();
+            player.stop(TtsPlayer.REASON_STOPPED);
+        }
     }
 
     @PluginMethod
@@ -56,6 +61,7 @@ public class TtsPlugin extends Plugin implements TtsPlayer.Listener {
             if (segments == null) return;
             player.load(segments, c.getBoolean("isLast", false), c.getString("title", ""),
                     c.getString("author"), c.getString("cover"), c.getString("language"));
+            player.setPositionBook(c.getString("bookId"), c.getInt("contentRev", 0));
             applyOptions(c);
             player.play();
             c.resolve();
@@ -276,13 +282,21 @@ public class TtsPlugin extends Plugin implements TtsPlayer.Listener {
                 JSONObject item = array.getJSONObject(i);
                 String chapter = item.isNull("chapter") ? null : item.optString("chapter", null);
                 segments.add(new TtsPlayer.Segment(item.getInt("id"), item.getString("text"), chapter,
-                        item.optBoolean("opensChapter", false)));
+                        item.optBoolean("opensChapter", false), readInts(item.optJSONArray("words")),
+                        readInts(item.optJSONArray("charStarts"))));
             }
         } catch (JSONException e) {
             call.reject("invalid segments", e);
             return null;
         }
         return segments;
+    }
+
+    private static int[] readInts(JSONArray array) throws JSONException {
+        if (array == null) return new int[0];
+        int[] values = new int[array.length()];
+        for (int i = 0; i < values.length; i++) values[i] = array.getInt(i);
+        return values;
     }
 
     /**

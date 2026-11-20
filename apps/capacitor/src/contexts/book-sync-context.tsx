@@ -21,11 +21,11 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { writeOutsidePosition } from "../pages/reader/position-write";
 import { ble } from "../services/ble";
 import { createBleAdapter } from "../services/ble-transport";
 import { holdBookText } from "../services/book-text-holds";
 import { queries } from "../services/db/queries";
-import { devicePositionWrite } from "../services/db/queries/books";
 import type { Book } from "../services/db/schema";
 import { MULTI_BOOK_DESCRIPTOR_ID, multiBookDescriptor } from "../services/devices";
 import { computeOnDeviceHash, type DeviceCategory } from "../services/devices/hash";
@@ -33,6 +33,7 @@ import { multiBookWordExchange } from "../services/devices/multi-book/word-excha
 import { linkSingleBook, readSingleBookLinks } from "../services/devices/single-book/book-links";
 import { heldByteToCurrentWord } from "../services/devices/single-book/held-revision";
 import { resolveSingleBookSyncTarget } from "../services/devices/single-book/sync-target";
+import { queryClient } from "../services/query-client";
 import { buildDeviceUpload } from "../services/rsvp-format/device-upload";
 import { log } from "../utils/log";
 import { useBLE } from "./ble-context";
@@ -197,6 +198,17 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 		}
 	}, []);
 
+	const saveDevicePosition = useCallback(
+		async (bookId: string, word: number) => {
+			const write = await writeOutsidePosition(queryClient, bookId, word);
+			if (write.kind !== "written") return;
+			notifyDevicePosition(bookId, word, write.stamp);
+			// The device records no sessions, so its progress is the only sign of a real sitting.
+			await queries.markFirstSitting(bookId, write.readAt);
+		},
+		[notifyDevicePosition],
+	);
+
 	// Echo guard. After the app pushes a position to the device, the device
 	// echoes it back via its save→notify path. Without this, the echo trips
 	// the "device ahead" branch (small scale-rounding diff) or the helper
@@ -240,15 +252,11 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 			const devicePosAsApp = wordPos(exchange.toApp(devicePosRaw));
 			const appPos = matchedBook.wordPosition;
 			if (devicePosAsApp > appPos) {
-				const write = devicePositionWrite(devicePosAsApp, Date.now(), matchedBook.updatedAt);
-				await queries.updateBook(matchedBook.id, write);
 				log(
 					"booksync",
-					`multibook: device ahead (deviceWord=${devicePosRaw} appWord=${devicePosAsApp} > ${appPos}), saved`,
+					`multibook: device ahead (deviceWord=${devicePosRaw} appWord=${devicePosAsApp} > ${appPos}), saving`,
 				);
-				notifyDevicePosition(matchedBook.id, devicePosAsApp, write.updatedAt);
-				// The device records no sessions, so its progress is the only sign of a real sitting.
-				await queries.markFirstSitting(matchedBook.id, write.lastRead);
+				await saveDevicePosition(matchedBook.id, devicePosAsApp);
 			} else if (appPos > devicePosAsApp + ECHO_TOLERANCE) {
 				const adapter = createBleAdapter(multiBookDescriptor, connectedDevice.deviceId);
 				const scaledOut = exchange.toDevice(appPos);
@@ -264,7 +272,7 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 				);
 			}
 		},
-		[connectedDescriptorId, connectedDevice?.deviceId, notifyDevicePosition, wordExchangeFor],
+		[connectedDescriptorId, connectedDevice?.deviceId, saveDevicePosition, wordExchangeFor],
 	);
 
 	// Set below; the catch-up re-sends a book through the same transfer as the UI.
@@ -321,10 +329,7 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 					`device holds revision ${sent.contentRev} of ${bookId} but its offsets cannot be mapped to revision ${book.contentRev}; sending the current text at the app's position`,
 				);
 			} else if (word > book.wordPosition) {
-				const write = devicePositionWrite(word, Date.now(), book.updatedAt);
-				await queries.updateBook(bookId, write);
-				notifyDevicePosition(bookId, word, write.updatedAt);
-				await queries.markFirstSitting(bookId, write.lastRead);
+				await saveDevicePosition(bookId, word);
 			}
 			log(
 				"booksync",
@@ -333,7 +338,7 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 			await sendCurrentText(deviceId, bookId, book.contentRev);
 			return true;
 		},
-		[notifyDevicePosition, sendCurrentText],
+		[saveDevicePosition, sendCurrentText],
 	);
 
 	const syncPosition = useCallback(async () => {
@@ -453,11 +458,8 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 					log.warn("booksync", "device ahead but no WordIndex; cannot persist");
 				} else {
 					const word = idx.wordOf(devicePos);
-					const write = devicePositionWrite(word, Date.now(), book?.updatedAt ?? 0);
-					await queries.updateBook(bookId, write);
-					log("booksync", `device ahead (${devicePos} > ${appPos}), saved to DB`);
-					notifyDevicePosition(bookId, word, write.updatedAt);
-					await queries.markFirstSitting(bookId, write.lastRead);
+					log("booksync", `device ahead (${devicePos} > ${appPos}), saving`);
+					await saveDevicePosition(bookId, word);
 				}
 			}
 
@@ -471,7 +473,7 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 		connectedDescriptorId,
 		connectedDevice?.deviceId,
 		applyDevicePosition,
-		notifyDevicePosition,
+		saveDevicePosition,
 		catchUpDeviceRevision,
 		sendCurrentText,
 	]); // activeBookId intentionally omitted - read via ref

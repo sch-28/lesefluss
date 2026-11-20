@@ -30,6 +30,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DeviceInfoPlugin.class);
         registerPlugin(TtsPlugin.class);
         registerPlugin(VolumeKeysPlugin.class);
+        registerPlugin(PositionMirrorPlugin.class);
         super.onCreate(savedInstanceState);
         // Edge-to-edge on Android 14 and below too (15+ enforces it). Not
         // EdgeToEdge.enable or the status-bar plugin: both call the bar colour
