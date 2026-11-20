@@ -168,6 +168,18 @@ describe("clipSessionsForPush", () => {
 });
 
 describe("nextSessionWatermark", () => {
+	it("stays at the oldest session of a book the server could not place", () => {
+		const rows = [
+			makeSession({ bookId: "placed", updatedAt: 90 }),
+			makeSession({ bookId: "raised", updatedAt: 40 }),
+			makeSession({ bookId: "raised", updatedAt: 70 }),
+		];
+		const watermark = nextSessionWatermark(rows, 10, 1_000, new Set(["raised"]));
+		expect(watermark).toBe(40);
+		expect(rows.filter((r) => r.updatedAt >= watermark)).toHaveLength(3);
+		expect(nextSessionWatermark(rows, 10, 1_000, new Set())).toBe(90);
+	});
+
 	it("advances to the highest updatedAt in the batch", () => {
 		const rows = [makeSession({ updatedAt: 50 }), makeSession({ updatedAt: 90 })];
 		expect(nextSessionWatermark(rows, 10, 1_000)).toBe(90);

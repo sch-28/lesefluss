@@ -17,6 +17,7 @@ const MAP_SLACK_CHARS = 1024;
 
 type StoredRow = BookOrigin & {
 	contentRev: number;
+	textRev: number;
 	wordCount: number | null;
 	deleted: boolean;
 	hasContent: boolean;
@@ -42,6 +43,8 @@ export type NewRevision = BookOrigin & {
  * The push's content claims, minus every one the server must not take, and the
  * revisions this push introduces. Record those with `recordRevisions` once the
  * quota has had its say, so a map never outlives content that was not stored.
+ * `textRevs` holds the text revision of each entry whose content lands past the
+ * first revision; the server decides it, never the client.
  */
 export async function admitContentRevisions(
 	exec: DbExecutor,
@@ -53,6 +56,7 @@ export async function admitContentRevisions(
 	books: SyncBook[];
 	introduced: NewRevision[];
 	claims: Map<string, RevisionClaim>;
+	textRevs: Map<string, number>;
 }> {
 	const capable = capabilities.has(BOOK_REVISIONS_CAPABILITY);
 	// A client that does not declare revisions only ever holds the first one.
@@ -76,6 +80,7 @@ export async function admitContentRevisions(
 
 	const admitted: SyncBook[] = [];
 	const introduced: NewRevision[] = [];
+	const caughtUp: CaughtUp[] = [];
 	for (const book of claimed) {
 		const row = stored.get(book.bookId);
 		// Entries of one book land in separate statements, so a revision is judged
@@ -113,6 +118,15 @@ export async function admitContentRevisions(
 			// A copy catches up to a recorded revision only with its exact text and tokenizer version.
 			const takes = knownHash === contentHash && rev > storedRev;
 			admitted.push(takes ? { ...book, revisionMap: undefined } : withoutContent(book));
+			if (takes)
+				caughtUp.push({
+					...origin,
+					bookId: book.bookId,
+					rev,
+					storedRev,
+					storedTextRev: row?.textRev ?? FIRST_CONTENT_REV,
+					contentHash,
+				});
 			continue;
 		}
 		const map = book.revisionMap;
@@ -130,6 +144,10 @@ export async function admitContentRevisions(
 			admitted.push(withoutContent(book));
 		}
 	}
+	const textRevs = new Map([
+		...(await introducedTextRevs(exec, userId, introduced, stored)),
+		...(await caughtUpTextRevs(exec, userId, caughtUp)),
+	]);
 	const introducing = new Set(introduced.map((r) => r.bookId));
 	const claims = new Map<string, RevisionClaim>();
 	for (const book of claimed) {
@@ -139,7 +157,139 @@ export async function admitContentRevisions(
 		const previous = claims.get(book.bookId);
 		claims.set(book.bookId, { ...origin, rev: previous && previous.rev !== rev ? null : rev });
 	}
-	return { books: admitted, introduced, claims };
+	return { books: admitted, introduced, claims, textRevs };
+}
+
+/**
+ * An introduced revision keeps the text revision of the one it follows when it
+ * is an identity revision: one equal run over the whole text, and the same
+ * content hash as the stored text it replaces. Any other is a text change.
+ */
+async function introducedTextRevs(
+	exec: DbExecutor,
+	userId: string,
+	introduced: NewRevision[],
+	stored: ReadonlyMap<string, StoredRow>,
+): Promise<Map<string, number>> {
+	const textRevs = new Map(introduced.map((r) => [r.bookId, r.rev]));
+	const candidates = introduced.filter((r) => {
+		const row = stored.get(r.bookId);
+		const [run, ...rest] = r.runs;
+		return (
+			row?.hasContent &&
+			row.contentRev === r.fromRev &&
+			row.wordCount != null &&
+			rest.length === 0 &&
+			run?.from === 0 &&
+			run.to === 0 &&
+			run.length === row.wordCount
+		);
+	});
+	if (candidates.length === 0) return textRevs;
+	const texts = await exec
+		.select({
+			bookId: syncBooks.bookId,
+			content: syncBooks.content,
+			tokenizerVersion: syncBooks.tokenizerVersion,
+			contentRev: syncBooks.contentRev,
+		})
+		.from(syncBooks)
+		.where(
+			and(
+				eq(syncBooks.userId, userId),
+				inArray(
+					syncBooks.bookId,
+					candidates.map((r) => r.bookId),
+				),
+			),
+		);
+	for (const text of texts) {
+		const revision = candidates.find((r) => r.bookId === text.bookId);
+		const row = stored.get(text.bookId);
+		if (!revision || !row || text.content == null || text.contentRev !== revision.fromRev) continue;
+		if (nativeRevisionContentHash(text.content, text.tokenizerVersion) === revision.contentHash) {
+			textRevs.set(revision.bookId, row.textRev);
+		}
+	}
+	return textRevs;
+}
+
+type CaughtUp = BookOrigin & {
+	bookId: string;
+	rev: number;
+	storedRev: number;
+	storedTextRev: number;
+	contentHash: string;
+};
+
+/**
+ * A copy catching up to a recorded revision takes its owner's text revision
+ * when the owner holds that very revision and the copy's other devices cannot
+ * hold an older text under it: the text changed after the copy's stored
+ * revision, or the copy already holds this text, and then never below the
+ * copy's own text revision, which may count an earlier replaced text. A first
+ * revision's text is replaceable, so a copy's may differ from its owner's.
+ * Otherwise the text counts as changed at it, which only withholds more.
+ */
+async function caughtUpTextRevs(
+	exec: DbExecutor,
+	userId: string,
+	caughtUp: CaughtUp[],
+): Promise<Map<string, number>> {
+	const textRevs = new Map(caughtUp.map((c) => [c.bookId, c.rev]));
+	if (caughtUp.length === 0) return textRevs;
+	const owners = await exec
+		.select({
+			userId: syncBooks.userId,
+			bookId: syncBooks.bookId,
+			contentRev: syncBooks.contentRev,
+			textRev: syncBooks.textRev,
+		})
+		.from(syncBooks)
+		.where(
+			and(
+				inArray(syncBooks.userId, [...new Set(caughtUp.map((c) => c.originUserId))]),
+				inArray(syncBooks.bookId, [...new Set(caughtUp.map((c) => c.originBookId))]),
+				eq(syncBooks.deleted, false),
+			),
+		);
+	const sameText: (CaughtUp & { textRev: number })[] = [];
+	for (const c of caughtUp) {
+		const owner = owners.find(
+			(o) => o.userId === c.originUserId && o.bookId === c.originBookId && o.contentRev === c.rev,
+		);
+		if (!owner) continue;
+		if (owner.textRev > c.storedRev) textRevs.set(c.bookId, owner.textRev);
+		else sameText.push({ ...c, textRev: owner.textRev });
+	}
+	if (sameText.length === 0) return textRevs;
+	const held = await exec
+		.select({
+			bookId: syncBooks.bookId,
+			content: syncBooks.content,
+			tokenizerVersion: syncBooks.tokenizerVersion,
+		})
+		.from(syncBooks)
+		.where(
+			and(
+				eq(syncBooks.userId, userId),
+				inArray(
+					syncBooks.bookId,
+					sameText.map((c) => c.bookId),
+				),
+			),
+		);
+	for (const text of held) {
+		const c = sameText.find((t) => t.bookId === text.bookId);
+		if (
+			c &&
+			text.content != null &&
+			nativeRevisionContentHash(text.content, text.tokenizerVersion) === c.contentHash
+		) {
+			textRevs.set(c.bookId, Math.max(c.storedTextRev, c.textRev));
+		}
+	}
+	return textRevs;
 }
 
 /** `revisionContentHash` on node's native sha256, same output. */
@@ -290,6 +440,7 @@ async function storedRows(
 			originUserId: syncBooks.originUserId,
 			originBookId: syncBooks.originBookId,
 			contentRev: syncBooks.contentRev,
+			textRev: syncBooks.textRev,
 			wordCount: syncBooks.wordCount,
 			deleted: syncBooks.deleted,
 			hasContent: sql<boolean>`${syncBooks.content} IS NOT NULL`,

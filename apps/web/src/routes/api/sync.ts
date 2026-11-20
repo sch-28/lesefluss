@@ -193,13 +193,14 @@ const TOMBSTONE_SKEW_MS = 5 * 60_000;
 
 /**
  * The maps from the revision the client holds to the row's, per book it holds
- * at an older one. A book whose maps are incomplete is left out: its client
- * keeps the text it has.
+ * at an older one whose text changed since. A book whose maps are incomplete is
+ * left out: its client keeps the text it has.
  */
 async function revisionCatchUpFor(
 	held: readonly {
 		bookId: string;
 		contentRev: number;
+		textRev: number;
 		deleted: boolean;
 		hasContent: boolean;
 		seriesId: string | null;
@@ -212,6 +213,7 @@ async function revisionCatchUpFor(
 	for (const b of held) {
 		const fromRev = haveRevs.get(b.bookId) ?? FIRST_CONTENT_REV;
 		if (b.deleted || !b.hasContent || b.seriesId || b.contentRev <= fromRev) continue;
+		if (b.textRev <= fromRev) continue;
 		const maps = await revisionMapsBetween(db, b, fromRev, b.contentRev);
 		if (maps)
 			catchUp.set(
@@ -227,9 +229,9 @@ async function revisionCatchUpFor(
  *  Session tombstones are listed only when `sessionTombstonesSince` is given,
  *  and then only those stamped after it. A book the `capabilities` cannot read
  *  is left out with everything that belongs to it. A book in `excludeContentFor`
- *  the client holds at an older revision (`haveRevs`, else the first) comes with
- *  the text of the row's and the maps that lead there, for a client that can
- *  take them in. */
+ *  the client holds at a revision older than the row's text revision (`haveRevs`,
+ *  else the first) comes with the row's text and the maps that lead there, for a
+ *  client that can take them in. */
 async function getUserSyncData(
 	userId: string,
 	excludeContentFor: Set<string> = new Set(),
@@ -254,6 +256,7 @@ async function getUserSyncData(
 		addedAt: syncBooks.addedAt,
 		tokenizerVersion: syncBooks.tokenizerVersion,
 		contentRev: syncBooks.contentRev,
+		textRev: syncBooks.textRev,
 		seriesId: syncBooks.seriesId,
 		chapterIndex: syncBooks.chapterIndex,
 		chapterSourceUrl: syncBooks.chapterSourceUrl,
@@ -413,6 +416,7 @@ async function getUserSyncData(
 				addedAt: b.addedAt ? toMs(b.addedAt) : null,
 				tokenizerVersion: tombstoneOfWithheld ? undefined : b.tokenizerVersion,
 				contentRev: tombstoneOfWithheld ? undefined : b.contentRev,
+				textRev: tombstoneOfWithheld ? undefined : b.textRev,
 				seriesId: b.seriesId,
 				chapterIndex: b.chapterIndex,
 				chapterSourceUrl: b.chapterSourceUrl,
@@ -741,7 +745,7 @@ export const Route = createFileRoute("/api/sync")({
 					const withheld = [
 						...new Set([...(await withheldBookIds(tx, userId, capabilities)), ...anchors.unplaced]),
 					];
-					// So is a book the client holds at an older revision, for its highlights:
+					// So is a book the client holds at a revision with older text, for its highlights:
 					// the client's intake keeps the newer ones from it until it catches up.
 					// Its glossary is not held back, so that stays a full set.
 					const highlightsUnknownFor = [...new Set([...withheld, ...anchors.behind])];
@@ -752,7 +756,14 @@ export const Route = createFileRoute("/api/sync")({
 					// it entirely, and `bookInsertValues` has to turn that into a default to
 					// build a row; merging those defaults would erase what an up-to-date
 					// device wrote the first time an older one pushed a newer position.
-					const clampedBooks = await upsertSyncBooks(tx, userId, books, origins);
+					const clampedBooks = await upsertSyncBooks(
+						tx,
+						userId,
+						books,
+						origins,
+						new Date(),
+						revisions.textRevs,
+					);
 
 					// --- Series: batched upsert ---
 					if (payload.series && payload.series.length > 0) {

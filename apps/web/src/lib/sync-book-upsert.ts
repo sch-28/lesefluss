@@ -17,10 +17,21 @@ import type { FeedBookState } from "./social/feed-transitions";
 /**
  * One pushed book as a `sync_books` row. The origin is never the client's to
  * say: a row with a copy record keeps that origin, anything else is its own.
- * On conflict neither upsert set touches the origin columns.
+ * On conflict neither upsert set touches the origin columns. `textRev` is the
+ * server's verdict (`admitContentRevisions`); without one the text counts as
+ * changed at the pushed revision.
  */
-export function bookInsertValues(userId: string, book: SyncBook, origin?: BookOrigin) {
+export function bookInsertValues(
+	userId: string,
+	book: SyncBook,
+	origin?: BookOrigin,
+	textRev?: number,
+) {
 	const now = Date.now();
+	const contentRev =
+		book.content != null && !book.deleted && !book.seriesId
+			? (book.contentRev ?? FIRST_CONTENT_REV)
+			: FIRST_CONTENT_REV;
 	return {
 		userId,
 		bookId: book.bookId,
@@ -38,10 +49,8 @@ export function bookInsertValues(userId: string, book: SyncBook, origin?: BookOr
 		coverImage: book.deleted || book.seriesId ? null : (book.coverImage ?? null),
 		chapters: book.deleted || book.seriesId ? null : (book.chapters ?? null),
 		tokenizerVersion: book.seriesId ? CHAPTER_TOKENIZER_VERSION : (book.tokenizerVersion ?? 1),
-		contentRev:
-			book.content != null && !book.deleted && !book.seriesId
-				? (book.contentRev ?? FIRST_CONTENT_REV)
-				: FIRST_CONTENT_REV,
+		contentRev,
+		textRev: Math.min(textRev ?? contentRev, contentRev),
 		source: book.source ?? null,
 		catalogId: book.catalogId ?? null,
 		sourceUrl: book.sourceUrl ?? null,
@@ -269,6 +278,9 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 	contentRev: sql.raw(
 		`CASE WHEN excluded.content IS NOT NULL AND NOT (${CLEARS_CONTENT}) THEN GREATEST(excluded.content_rev, sync_books.content_rev) ELSE sync_books.content_rev END`,
 	),
+	textRev: sql.raw(
+		`CASE WHEN excluded.content IS NOT NULL AND NOT (${CLEARS_CONTENT}) AND excluded.content_rev > sync_books.content_rev THEN excluded.text_rev ELSE sync_books.text_rev END`,
+	),
 	source: sql`COALESCE(excluded.source, sync_books.source)`,
 	catalogId: sql`COALESCE(excluded.catalog_id, sync_books.catalog_id)`,
 	sourceUrl: sql`COALESCE(excluded.source_url, sync_books.source_url)`,
@@ -360,6 +372,7 @@ export async function upsertSyncBooks(
 	books: SyncBook[],
 	origins: ReadonlyMap<string, BookOrigin>,
 	now = new Date(),
+	textRevs: ReadonlyMap<string, number> = new Map(),
 ): Promise<SyncPushStamps["books"]> {
 	const before = await loadFeedBookStates(
 		tx,
@@ -371,7 +384,9 @@ export async function upsertSyncBooks(
 	for (const group of groupBooksByMergeRules(books)) {
 		const [first] = group;
 		if (!first) continue;
-		const rows = group.map((book) => bookInsertValues(userId, book, origins.get(book.bookId)));
+		const rows = group.map((book) =>
+			bookInsertValues(userId, book, origins.get(book.bookId), textRevs.get(book.bookId)),
+		);
 		group.forEach((book, i) => {
 			const stamps = rows[i] && clampedStamps(book, rows[i]);
 			if (stamps) clamped.push(stamps);

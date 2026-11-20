@@ -34,6 +34,7 @@ export async function takeInRevisions(
 		if (!local || local.deleted || serverBook.deleted || serverBook.seriesId) continue;
 		const serverRev = serverBook.contentRev ?? FIRST_CONTENT_REV;
 		if (serverRev === local.contentRev) continue;
+		if (holdsCurrentText(serverBook, local)) continue;
 		if (canTakeIn && serverRev > local.contentRev && (await takeIn(serverBook, local))) {
 			const book = await queries.getBook(local.id);
 			if (book) {
@@ -44,6 +45,20 @@ export async function takeInRevisions(
 		heldBack.add(serverBook.bookId);
 	}
 	return { takenIn, heldBack };
+}
+
+/**
+ * Only identity revisions lie between the device's revision and the server's:
+ * the text is the same, so its anchors count the same words and it keeps its
+ * own revision.
+ */
+function holdsCurrentText(serverBook: SyncResponseBook, local: Book): boolean {
+	const serverRev = serverBook.contentRev ?? FIRST_CONTENT_REV;
+	return (
+		serverBook.textRev !== undefined &&
+		serverRev > local.contentRev &&
+		local.contentRev >= serverBook.textRev
+	);
 }
 
 async function takeIn(serverBook: SyncResponseBook, local: Book): Promise<boolean> {

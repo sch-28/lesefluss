@@ -6,7 +6,12 @@ import {
 	translateWordPosition,
 } from "../book-revisions";
 import { SyncBookSchema } from "../sync";
-import { CLIENT_SYNC_CAPABILITIES, canReceiveBook } from "../sync-capabilities";
+import {
+	CLIENT_SYNC_CAPABILITIES,
+	canReceiveBook,
+	parseSyncCapabilities,
+	requiredSyncCapabilities,
+} from "../sync-capabilities";
 
 // Old words 0-9 kept, 10-14 deleted, 15-29 kept after 3 inserted words.
 const runs = [
@@ -140,5 +145,23 @@ describe("book-revisions capability", () => {
 		const without = new Set([...caps].filter((c) => c !== "book-revisions"));
 		expect(canReceiveBook({ contentRev: 1 }, without)).toBe(true);
 		expect(canReceiveBook({ contentRev: 2 }, without)).toBe(false);
+	});
+
+	it("lets a client without it receive a book whose later revisions kept the text", () => {
+		const none = new Set<string>();
+		expect(canReceiveBook({ contentRev: 3, textRev: 1 }, none)).toBe(true);
+		expect(canReceiveBook({ contentRev: 3, textRev: 2 }, none)).toBe(false);
+		expect(canReceiveBook({ contentRev: 3, textRev: 2 }, new Set(["book-revisions"]))).toBe(true);
+	});
+
+	it("withholds a book past its first revision whose text history is unknown", () => {
+		expect(canReceiveBook({ contentRev: 2, textRev: null }, new Set())).toBe(false);
+	});
+
+	it("still sends a 2.2 client, which lists nothing, every v1 book at the first revision", () => {
+		const today = { tokenizerVersion: 1, contentRev: 1, textRev: 1 };
+		expect(requiredSyncCapabilities(today)).toEqual([]);
+		expect(canReceiveBook(today, parseSyncCapabilities(null))).toBe(true);
+		expect(canReceiveBook({}, parseSyncCapabilities(undefined))).toBe(true);
 	});
 });

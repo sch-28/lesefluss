@@ -316,8 +316,11 @@ a revision map (equal runs of words from the previous revision) that the server 
 `sync_book_revisions` with a hash of the revision's text and tokenizer version, so every copy
 translates old positions through the same map and a push claiming that revision must carry the
 same text and version.
-A push never replaces content with a lower revision, and a book past revision 1 is withheld from
-clients that do not declare `book-revisions`.
+A push never replaces content with a lower revision. An **identity revision** keeps the text: its
+map is one equal run over every word and its text and tokenizer version hash the same as the
+previous revision's (a markup-only change). The row's **text revision** (`text_rev`) is the last
+revision whose text changed; a book whose text revision is past 1 is withheld from clients that do
+not declare `book-revisions`, so a book raised only by identity revisions still reaches them.
 When a row moves to a higher revision, the server **remaps** its anchors in the same push:
 position, highlights, bookmarks, session start / end / furthest and goal start words follow their
 words through the maps, without restamping them. Anchors pushed by a client on an older revision
@@ -329,16 +332,17 @@ A deleted book's anchors are stored as pushed and never translated: its words ar
 reading sessions keep counting in stats on every client, so they are sent even to clients the book
 itself is withheld from.
 A device states the revision of each book it holds past 1 (`X-Sync-Have-Revs`, `id@rev`); a pull
-sends a book whose row is at a later revision with its text and the maps from the device's
+sends a book whose row is at a later text revision with its text and the maps from the device's
 revision, and the device **takes the revision in**: text, word index and every stored anchor move
 onto it in one transaction, without restamping. A book a device cannot take in yet (an open reader
 holds its text, a transfer to or position sync with the single-book ESP32 is running, or text or
 maps are missing) is **held back**: nothing of the pull about that book
-merges, and the next sync tries again. A copy follows its origin: a pull from a `book-revisions`
+merges, and the next sync tries again. A device that already holds the row's text revision gets
+neither text nor maps and keeps its own revision. A copy follows its origin: a pull from a `book-revisions`
 client raises each of the account's copies whose owner row is at a later revision, anchors
 remapped, unless the origin was taken down, the owner's sharing is suspended, either side blocked
-the other or the new text does not fit the account's quota. A raised copy is then withheld from the
-account's devices without `book-revisions`, which keep the copy they hold.
+the other or the new text does not fit the account's quota. A copy raised past a text change is then
+withheld from the account's devices without `book-revisions`, which keep the copy they hold.
 
 ### Notice
 

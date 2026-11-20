@@ -65,6 +65,10 @@ export const syncBooks = pgTable(
 		// Revision of `content`, `chapters` and `tokenizer_version` (book-revisions.ts);
 		// a push never replaces them with a lower one.
 		contentRev: integer("content_rev").notNull().default(1),
+		// The latest contentRev at which the text changed; a revision that keeps
+		// the text (an identity revision) leaves it, so clients without
+		// book-revisions still receive the book (sync-capabilities.ts).
+		textRev: integer("text_rev").notNull().default(1),
 		// When the book entered the library. Nullable: rows last written by a client
 		// that pre-dates the column have none, and a restoring client falls back to
 		// the row revision for those.

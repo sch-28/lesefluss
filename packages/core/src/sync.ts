@@ -586,6 +586,11 @@ export type SyncResponseBook = SyncBook & {
 	 * oldest first.
 	 */
 	revisionMaps?: BookRevisionMap[];
+	/**
+	 * The latest revision at which the text changed. A client holding that
+	 * revision or a later one has the current text and keeps its own revision.
+	 */
+	textRev?: number;
 };
 
 /** Server response shape - same as SyncPayload but settings is always present or null */

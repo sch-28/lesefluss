@@ -20,6 +20,7 @@ import { user } from "~/db/auth-schema";
 import {
 	syncBookCopy,
 	syncBookmarks,
+	syncBookRevisions,
 	syncBooks,
 	syncCollectionBooks,
 	syncCollections,
@@ -33,6 +34,7 @@ import { Route as SyncRoute } from "~/routes/api/sync";
 
 vi.mock("~/lib/mailer", () => ({ sendMail: vi.fn(async () => {}) }));
 vi.mock("~/lib/session-middleware", () => ({ requireAuth: {} }));
+vi.mock("~/lib/rate-limit", () => ({ checkLimit: () => ({ ok: true }) }));
 
 const hasDb = Boolean(process.env.DATABASE_URL);
 
@@ -60,6 +62,7 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 		await db.delete(syncCollections).where(inArray(syncCollections.userId, all));
 		await db.delete(syncBookCopy).where(inArray(syncBookCopy.userId, all));
 		await db.delete(syncBooks).where(inArray(syncBooks.userId, all));
+		await db.delete(syncBookRevisions).where(inArray(syncBookRevisions.originUserId, all));
 	}
 
 	beforeAll(async () => {
@@ -437,5 +440,266 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 		expect((await pull({}, friend)).books).toEqual([]);
 		const [received] = (await pull(V2, friend)).books;
 		expect(received).toMatchObject({ bookId: copy.bookId, tokenizerVersion: 2 });
+	});
+
+	describe("identity revisions", () => {
+		const REVS = { "X-Sync-Capabilities": "book-revisions" };
+		const IDENTITY_MAP = { fromRev: 1, runs: [{ from: 0, to: 0, length: 2 }] };
+		const raise = (contentRev: number, overrides: Partial<SyncBook> = {}) =>
+			book(V1_BOOK, {
+				contentRev,
+				revisionMap: { ...IDENTITY_MAP, fromRev: contentRev - 1 },
+				updatedAt: 1_000 + contentRev,
+				...overrides,
+			});
+		// "Hello there world": the second word is new.
+		const changed = (contentRev: number) =>
+			raise(contentRev, {
+				content: "Hello there world",
+				fileSize: 17,
+				wordCount: 3,
+				revisionMap: {
+					fromRev: contentRev - 1,
+					runs: [
+						{ from: 0, to: 0, length: 1 },
+						{ from: 1, to: 2, length: 1 },
+					],
+				},
+			});
+
+		async function revs() {
+			const [row] = await db
+				.select({ contentRev: syncBooks.contentRev, textRev: syncBooks.textRev })
+				.from(syncBooks)
+				.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, V1_BOOK)));
+			return row;
+		}
+
+		test("one that keeps the text leaves the text revision and still reaches a 2.2 client", async () => {
+			await push({ books: [book(V1_BOOK)], highlights: [highlight(V1_BOOK)] });
+			await push({ books: [raise(2)], highlights: [highlight(V1_BOOK)] }, REVS);
+			await push({ books: [raise(3)], highlights: [highlight(V1_BOOK)] }, REVS);
+			expect(await revs()).toEqual({ contentRev: 3, textRev: 1 });
+
+			const legacy = await pull();
+			expect(legacy.books).toEqual([
+				expect.objectContaining({ bookId: V1_BOOK, content: "Hello world", textRev: 1 }),
+			]);
+			expect(legacy.highlights.map((h) => h.bookId)).toEqual([V1_BOOK]);
+			expect(legacy.withheldBookCount).toBe(0);
+		});
+
+		test("a 2.2 client's position, highlights and bookmarks land on it both ways", async () => {
+			await push({ books: [book(V1_BOOK)], highlights: [highlight(V1_BOOK)] });
+			await push({ books: [raise(2)], highlights: [highlight(V1_BOOK)] }, REVS);
+
+			await push({
+				books: [book(V1_BOOK, { content: undefined, wordPosition: 1, updatedAt: 5_000 })],
+				highlights: [{ ...highlight(V1_BOOK), color: "pink", updatedAt: 5_000 }],
+				bookmarks: [mark(V1_BOOK)],
+			});
+			const after = await pull(REVS);
+			expect(after.books[0]).toMatchObject({ wordPosition: 1, updatedAt: 5_000, contentRev: 2 });
+			expect(after.highlights).toEqual([expect.objectContaining({ color: "pink", startWord: 0 })]);
+			expect(after.bookmarks).toEqual([expect.objectContaining({ word: 1 })]);
+
+			// Its pull is the whole state of the book, so what it omits is deleted.
+			await push({ books: [book(V1_BOOK, { content: undefined })], highlights: [] });
+			expect(await liveRows(syncHighlights)).toEqual([]);
+		});
+
+		test("one that changes the text withholds the book from a 2.2 client, as before", async () => {
+			await push({ books: [book(V1_BOOK)] });
+			await push({ books: [changed(2)] }, REVS);
+			await push(
+				{
+					books: [
+						raise(3, {
+							content: "Hello there world",
+							fileSize: 17,
+							wordCount: 3,
+							revisionMap: { fromRev: 2, runs: [{ from: 0, to: 0, length: 3 }] },
+						}),
+					],
+				},
+				REVS,
+			);
+			expect(await revs()).toEqual({ contentRev: 3, textRev: 2 });
+			const legacy = await pull();
+			expect(legacy.books).toEqual([]);
+			expect(legacy.withheldBookCount).toBe(1);
+		});
+
+		test("a map of one full run whose text differs is a text change", async () => {
+			await push({ books: [book(V1_BOOK)] });
+			await push({ books: [raise(2, { content: "Hello, world!", fileSize: 13 })] }, REVS);
+			expect(await revs()).toEqual({ contentRev: 2, textRev: 2 });
+			expect((await pull()).books).toEqual([]);
+		});
+
+		test("a device that holds the current text revision is sent no text and no maps", async () => {
+			await push({ books: [book(V1_BOOK)] });
+			await push({ books: [changed(2)] }, REVS);
+			await push(
+				{
+					books: [
+						raise(3, {
+							content: "Hello there world",
+							fileSize: 17,
+							wordCount: 3,
+							revisionMap: { fromRev: 2, runs: [{ from: 0, to: 0, length: 3 }] },
+						}),
+					],
+				},
+				REVS,
+			);
+
+			const atTextRev = await pull({
+				...REVS,
+				"X-Sync-Have": V1_BOOK,
+				"X-Sync-Have-Revs": `${V1_BOOK}@2`,
+			});
+			expect(atTextRev.books[0]).toMatchObject({ contentRev: 3, textRev: 2 });
+			expect(atTextRev.books[0]?.content).toBeUndefined();
+			expect(atTextRev.books[0]?.revisionMaps).toBeUndefined();
+
+			const beforeIt = await pull({ ...REVS, "X-Sync-Have": V1_BOOK });
+			expect(beforeIt.books[0]?.content).toBe("Hello there world");
+			expect(beforeIt.books[0]?.revisionMaps?.map((m) => m.fromRev)).toEqual([1, 2]);
+		});
+
+		test("a shared copy keeps the owner's text revision", async () => {
+			await push({ books: [book(V1_BOOK)] });
+			await push({ books: [raise(2)] }, REVS);
+			const copy = await db.transaction((tx) =>
+				copyBookForUser(tx, {
+					sourceUserId: userId,
+					sourceBookId: V1_BOOK,
+					recipientId: friend,
+					via: "share",
+				}),
+			);
+			expect((await pull({}, friend)).books).toEqual([
+				expect.objectContaining({ bookId: copy.bookId, contentRev: 2, textRev: 1 }),
+			]);
+		});
+
+		async function shareToFriend() {
+			const copy = await db.transaction((tx) =>
+				copyBookForUser(tx, {
+					sourceUserId: userId,
+					sourceBookId: V1_BOOK,
+					recipientId: friend,
+					via: "share",
+				}),
+			);
+			return copy.bookId;
+		}
+
+		async function friendRevs(bookId: string) {
+			const [row] = await db
+				.select({ contentRev: syncBooks.contentRev, textRev: syncBooks.textRev })
+				.from(syncBooks)
+				.where(and(eq(syncBooks.userId, friend), eq(syncBooks.bookId, bookId)));
+			return row;
+		}
+
+		// What a 2.2 device pushes when it replaces the first revision's text.
+		const REPLACED = { content: "Hello, world!", fileSize: 13, updatedAt: 1_500 };
+
+		test("a shared copy of a book whose text changed keeps that text revision", async () => {
+			await push({ books: [book(V1_BOOK)] });
+			await push({ books: [changed(2)] }, REVS);
+			const copyId = await shareToFriend();
+			expect(await friendRevs(copyId)).toEqual({ contentRev: 2, textRev: 2 });
+			expect((await pull({}, friend)).books).toEqual([]);
+		});
+
+		test("a copy raised to the owner's identity revision still reaches the friend's 2.2 client", async () => {
+			await push({ books: [book(V1_BOOK)] });
+			const copyId = await shareToFriend();
+			await push({ books: [raise(2)] }, REVS);
+			await pull({ ...REVS, "X-Sync-Have": copyId }, friend);
+			expect(await friendRevs(copyId)).toEqual({ contentRev: 2, textRev: 1 });
+			expect((await pull({}, friend)).books.map((b) => b.bookId)).toEqual([copyId]);
+		});
+
+		test("a copy whose first revision holds other text counts the owner's identity raise as a text change", async () => {
+			await push({ books: [book(V1_BOOK)] });
+			const copyId = await shareToFriend();
+			await push({ books: [book(V1_BOOK, REPLACED)] });
+			await push({ books: [raise(2, REPLACED)] }, REVS);
+			expect(await revs()).toEqual({ contentRev: 2, textRev: 1 });
+
+			const raised = await pull({ ...REVS, "X-Sync-Have": copyId }, friend);
+			expect(raised.books[0]).toMatchObject({
+				contentRev: 2,
+				textRev: 2,
+				content: "Hello, world!",
+			});
+			expect(await friendRevs(copyId)).toEqual({ contentRev: 2, textRev: 2 });
+			expect((await pull({}, friend)).books).toEqual([]);
+		});
+
+		test("a copy past a replaced first text stays withheld through the owner's next identity raise", async () => {
+			await push({ books: [book(V1_BOOK)] });
+			const pulled = await shareToFriend();
+			await push({ books: [book(V1_BOOK, REPLACED)] });
+			await push({ books: [raise(2, REPLACED)] }, REVS);
+			await pull({ ...REVS, "X-Sync-Have": pulled }, friend);
+			await push({ books: [raise(3, REPLACED)] }, REVS);
+			await pull({ ...REVS, "X-Sync-Have": pulled }, friend);
+			expect(await friendRevs(pulled)).toEqual({ contentRev: 3, textRev: 2 });
+			expect((await pull({}, friend)).books).toEqual([]);
+
+			await wipe();
+			await push({ books: [book(V1_BOOK)] });
+			const pushed = await shareToFriend();
+			await push({ books: [book(V1_BOOK, REPLACED)] });
+			await push({ books: [raise(2, REPLACED)] }, REVS);
+			await pull({ ...REVS, "X-Sync-Have": pushed }, friend);
+			await push({ books: [raise(3, REPLACED)] }, REVS);
+			await push(
+				{ books: [raise(3, { ...REPLACED, bookId: pushed, revisionMap: undefined })] },
+				REVS,
+				friend,
+			);
+			expect(await friendRevs(pushed)).toEqual({ contentRev: 3, textRev: 2 });
+			expect((await pull({}, friend)).books).toEqual([]);
+		});
+
+		test("a copy that catches up by its own push takes the owner's text revision only onto the text it held", async () => {
+			await push({ books: [book(V1_BOOK)] });
+			const sameText = await shareToFriend();
+			await push({ books: [raise(2)] }, REVS);
+			await push({ books: [raise(2, { bookId: sameText, revisionMap: undefined })] }, REVS, friend);
+			expect(await friendRevs(sameText)).toEqual({ contentRev: 2, textRev: 1 });
+
+			await wipe();
+			await push({ books: [book(V1_BOOK)] });
+			const otherText = await shareToFriend();
+			await push({ books: [book(V1_BOOK, REPLACED)] });
+			await push({ books: [raise(2, REPLACED)] }, REVS);
+			await push(
+				{ books: [raise(2, { ...REPLACED, bookId: otherText, revisionMap: undefined })] },
+				REVS,
+				friend,
+			);
+			expect(await friendRevs(otherText)).toEqual({ contentRev: 2, textRev: 2 });
+		});
+
+		test("today's traffic is unchanged: every v1 book at the first revision reaches a 2.2 client", async () => {
+			await seedMixedLibrary();
+			const [row] = await db
+				.select({ textRev: syncBooks.textRev })
+				.from(syncBooks)
+				.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, V1_BOOK)));
+			expect(row?.textRev).toBe(1);
+			const legacy = await pull();
+			expect(legacy.books).toEqual([
+				expect.objectContaining({ bookId: V1_BOOK, contentRev: 1, textRev: 1 }),
+			]);
+			expect(legacy.withheldBookCount).toBe(1);
+		});
 	});
 });

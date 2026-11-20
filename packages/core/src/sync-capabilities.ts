@@ -37,14 +37,26 @@ export function parseSyncCapabilities(header: string | null | undefined): Readon
 	return caps;
 }
 
-type GatedBook = { tokenizerVersion?: number | null; contentRev?: number | null };
+/**
+ * `textRev` is the latest revision at which the text changed. Without it the
+ * book counts as changed at `contentRev`, so an unknown history is withheld.
+ */
+type GatedBook = {
+	tokenizerVersion?: number | null;
+	contentRev?: number | null;
+	textRev?: number | null;
+};
 
-/** What a client must be able to read to receive this book. */
+/**
+ * What a client must be able to read to receive this book. A revision that
+ * keeps the text (an identity revision) needs no capability: a client at the
+ * first revision reads the same words.
+ */
 export function requiredSyncCapabilities(book: GatedBook): string[] {
 	const required: string[] = [];
 	const version = book.tokenizerVersion ?? 1;
 	if (version > 1) required.push(`tokenizer:v${version}`);
-	if ((book.contentRev ?? FIRST_CONTENT_REV) > FIRST_CONTENT_REV) {
+	if ((book.textRev ?? book.contentRev ?? FIRST_CONTENT_REV) > FIRST_CONTENT_REV) {
 		required.push(BOOK_REVISIONS_CAPABILITY);
 	}
 	return required;

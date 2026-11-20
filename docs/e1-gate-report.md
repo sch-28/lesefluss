@@ -155,11 +155,11 @@ These come from the gate and are binding on the book format and importer:
 3. **Tables** as table blocks with header cells and colspan / rowspan (plan D2), never flattened.
 4. **Verse**: line groups that keep line breaks and indent levels i1–i3 (plan D2), never merged into
    paragraphs.
-5. **Headings out of band** in the markup, never as in-band `#` lines.
+5. **Headings out of band** in the markup, never as in-band `#` lines. Markup is fixed per
+   (origin, revision), and a markup-only change is an identity revision (ADR-0006).
 6. **Tokenizer v2 covers U+0060** before any book is imported under v2 (LESE-221). The gate's set
-   proves coverage only for the symbols it contained; other `\p{S}` code points (e.g. U+0E3F,
-   U+FFE5, U+3012) are not in `V2_SYMBOL` either, so the one in-place amendment should cover them
-   too. Whether LESE-221 widens to that audit is open for the author.
+   proved coverage only for the symbols it contained, so LESE-221 widened to the audit: v2 now keeps
+   every Unicode 16 `\p{S}` code point as a word (commit 3ac90c1f).
 7. The fidelity suite (LESE-85.6) adds an A/B pair for each of 1–4 and an InDesign-style
    class-italics fixture, which the gate set missed.
 

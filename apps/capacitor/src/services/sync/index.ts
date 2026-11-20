@@ -879,15 +879,24 @@ export function partitionPushableSessions(rows: SyncReadingSession[]): {
  * `updatedAt` (see the pull merge), so a peer running fast would otherwise push the
  * watermark into the future. Every session recorded here until real time caught up
  * would sort below it and never be uploaded at all.
+ *
+ * Sessions of `unplaced` books were dropped by the server (it could not tell which
+ * text they count words in), so the watermark stays at the oldest of them and
+ * every push offers them again until one places the book.
  */
 export function nextSessionWatermark(
-	rows: { updatedAt: number }[],
+	rows: { bookId: string; updatedAt: number }[],
 	current: number,
 	nowMs: number = Date.now(),
+	unplaced: ReadonlySet<string> = new Set(),
 ): number {
 	let max = current;
-	for (const row of rows) if (row.updatedAt > max) max = row.updatedAt;
-	return Math.min(max, Math.max(current, nowMs));
+	let held = Number.POSITIVE_INFINITY;
+	for (const row of rows) {
+		if (row.updatedAt > max) max = row.updatedAt;
+		if (unplaced.has(row.bookId)) held = Math.min(held, row.updatedAt);
+	}
+	return Math.max(current, Math.min(max, Math.max(current, nowMs), held));
 }
 
 /**
@@ -1089,10 +1098,16 @@ async function push(serverHasContent?: Set<string>): Promise<NotBackedUpBook[]> 
 			await addServerContentIds(uploadedContentIds);
 			await forgetReported(uploadedContentIds);
 		}
+		const unplaced = new Set(stamps?.unplacedAnchorBookIds ?? []);
+		if (unplaced.size > 0) {
+			log("sync", `push: server could not place anchors of [${[...unplaced].join(",")}]`);
+		}
 		if (settings.syncStats && clippedSessions.length > 0) {
 			await Preferences.set({
 				key: SESSIONS_PUSHED_KEY,
-				value: String(nextSessionWatermark(clippedSessions, sessionWatermark)),
+				value: String(
+					nextSessionWatermark(clippedSessions, sessionWatermark, Date.now(), unplaced),
+				),
 			});
 		}
 

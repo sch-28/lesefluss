@@ -19,8 +19,11 @@ const owner = alias(syncBooks, "owner");
  * its revision where no map leads on, the owner's book was taken down, the
  * owner's sharing is suspended, either side blocked the other, or the new text
  * does not fit the account's quota. Only for a client that can read revisions:
- * the row it raises is withheld from one that cannot, which keeps the copy it
- * has. Moves no `updated_at`.
+ * a row raised past a text change is withheld from one that cannot, which keeps
+ * the copy it has. A copy's first revision may hold another text than its
+ * owner's, so the owner's text revision carries over only onto the same text,
+ * and never lowers the copy's own.
+ * Moves no `updated_at`.
  */
 export async function catchUpCopies(tx: Tx, userId: string): Promise<void> {
 	if ((await copiesBehind(tx, userId)).length === 0) return;
@@ -88,7 +91,10 @@ async function catchUpCopy(tx: Tx, userId: string, copy: CopyBehind): Promise<bo
 		UPDATE ${syncBooks} AS copy SET
 			content = owner.content, chapters = owner.chapters, link_ranges = owner.link_ranges,
 			word_count = owner.word_count, file_size = owner.file_size,
-			tokenizer_version = owner.tokenizer_version, content_rev = owner.content_rev
+			tokenizer_version = owner.tokenizer_version, content_rev = owner.content_rev,
+			text_rev = CASE
+				WHEN copy.content = owner.content AND copy.tokenizer_version = owner.tokenizer_version
+				THEN GREATEST(copy.text_rev, owner.text_rev) ELSE owner.content_rev END
 		FROM ${syncBooks} AS owner
 		WHERE copy.user_id = ${userId} AND copy.book_id = ${copy.bookId}
 		  AND copy.content_rev = ${copy.fromRev} AND NOT copy.deleted AND copy.content IS NOT NULL

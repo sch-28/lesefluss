@@ -3,7 +3,12 @@ import { eq } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
 import { syncBooks } from "~/db/schema";
 
-type GatedBook = { bookId: string; tokenizerVersion?: number | null; contentRev?: number | null };
+type GatedBook = {
+	bookId: string;
+	tokenizerVersion?: number | null;
+	contentRev?: number | null;
+	textRev?: number | null;
+};
 
 /** The one rule for which of these books a client with these capabilities may not receive. */
 export function withheldFrom(books: GatedBook[], capabilities: ReadonlySet<string>): Set<string> {
@@ -25,6 +30,7 @@ export async function withheldBookIds(
 			bookId: syncBooks.bookId,
 			tokenizerVersion: syncBooks.tokenizerVersion,
 			contentRev: syncBooks.contentRev,
+			textRev: syncBooks.textRev,
 		})
 		.from(syncBooks)
 		.where(eq(syncBooks.userId, userId));

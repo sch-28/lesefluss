@@ -110,6 +110,20 @@ describe("taking in revisions from a pull", () => {
 		expect([tombstone.heldBack.size, gone.heldBack.size]).toEqual([0, 0]);
 	});
 
+	it("keeps a book whose later revisions kept the text it holds, with its anchors", async () => {
+		const identity = serverBook({
+			contentRev: 3,
+			textRev: 2,
+			content: undefined,
+			revisionMaps: undefined,
+		});
+		const atTextRev = await takeInRevisions({ books: [identity] }, local({ contentRev: 2 }), true);
+		const beforeIt = await takeInRevisions({ books: [identity] }, local({ contentRev: 1 }), true);
+		expect(atTextRev).toEqual({ takenIn: [], heldBack: new Set() });
+		expect(beforeIt.heldBack).toEqual(new Set(["b1"]));
+		expect(takeInBookRevision).not.toHaveBeenCalled();
+	});
+
 	it("passes over a book at the same revision or one this device does not hold", async () => {
 		const same = await takeInRevisions({ books: [serverBook({ contentRev: 1 })] }, local(), true);
 		const unknown = await takeInRevisions({ books: [serverBook()] }, new Map(), true);

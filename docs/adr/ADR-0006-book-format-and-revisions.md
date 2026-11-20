@@ -55,15 +55,19 @@ word stream, tokenized by the book's [tokenizer version](../../CONTEXT.md#tokeni
 [content origin](../../CONTEXT.md#content-origin), never a new copy:
 - From revision 2 on, content is fixed per (origin, revision). The comparability key is
   (`originKey`, revision); the revision also covers the tokenizer version.
-- Not decided here: whether markup may change within a revision (the upgrade pipeline's styling
-  pass) or whether every markup change is a revision. LESE-85.1 decides it before the format spec
-  is fixed.
+- Markup is fixed per (origin, revision) too. A change to the markup alone (the upgrade
+  pipeline's styling pass) is a new revision whose text is unchanged: an identity revision, one
+  equal run over every word with the same content hash. It needs no anchor remap and no device
+  re-upload, and does not by itself withhold the book from clients without `book-revisions`
+  (LESE-109, LESE-222.6). A device that holds the text gets no text with it, so the markup must
+  travel apart from the revision catch-up (LESE-85.1).
 - Each bump stores a revision map (equal runs of words from the previous revision) per origin. The
   server remaps every anchor of a row in the same push: position, highlights, bookmarks, session
   start / end / furthest and goal start words. An anchor in deleted text snaps to the nearest
   surviving word, and a snapped highlight or bookmark is flagged.
 - Content is compare-and-set: a push never replaces content with a lower revision.
-- Copies follow their origin; clients without `book-revisions` never receive a book past revision 1.
+- Copies follow their origin; clients without `book-revisions` never receive a book whose text
+  changed after revision 1.
 - The ESP32 position is mapped at its seam and the book re-uploaded.
 - An upgrade is opt-in ("Upgrade book") and origin-wide (LESE-109).
 
@@ -87,8 +91,9 @@ word stream, tokenized by the book's [tokenizer version](../../CONTEXT.md#tokeni
 - One shared aligner (LESE-109.1) produces revision maps, enrichment of existing books and the
   tokenizer v1 → v2 remap. The drill's test-local LCS aligner stands in until it exists.
 - `chapters`, `linkRanges` and `imageAnchors` fold into the markup.
-- Text the old importer dropped cannot be added to an old book without a revision. Without one, old
-  books get styling and structure only for the text they already have.
+- Text the old importer dropped cannot be added to an old book without a revision that changes
+  its text. Styling and structure for the text a book already has arrive as an identity revision,
+  which does not hide the book from any client.
 - A small slice of object storage arrives with 3.0 for images.
 - The revision drill needs `DATABASE_URL`, so the gate does not run it yet.
 

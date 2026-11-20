@@ -763,7 +763,52 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 		expect((await highlightRows(bob)).map((h) => h.id)).not.toContain("bob-ahead");
 	});
 
-	test("a claim of a recorded revision with another text's hash moves no anchor but keeps the rest", async () => {
+	test("once placed, the next push brings the highlights, bookmarks and goals the unplaced one left out", async () => {
+		const held = await highlightRows(bob);
+		const res = await push(
+			bob,
+			{
+				books: [
+					book({
+						bookId: bobBook,
+						content: undefined,
+						contentRev: 1,
+						wordPosition: THREE.rev1,
+						updatedAt: 9_000,
+					}),
+				],
+				highlights: [
+					...held.map((h) =>
+						highlight({
+							highlightId: h.id,
+							bookId: bobBook,
+							startWord: h.startWord,
+							endWord: h.endWord,
+						}),
+					),
+					highlight({
+						highlightId: "bob-ahead",
+						bookId: bobBook,
+						startWord: THREE.rev1,
+						endWord: THREE.rev1,
+					}),
+				],
+				bookmarks: [bookmark({ bookmarkId: "bob-mark", bookId: bobBook, word: THREE.rev1 })],
+				readingGoals: [{ ...goal, goalId: "bob-goal", bookId: bobBook }],
+			},
+			REVS,
+		);
+		expect(res.status).toBe(204);
+		expect(await highlightRows(bob)).toEqual(
+			expect.arrayContaining([expect.objectContaining({ id: "bob-ahead", startWord: THREE.rev1 })]),
+		);
+		const marks = await db.select().from(syncBookmarks).where(eq(syncBookmarks.userId, bob));
+		expect(marks).toEqual([expect.objectContaining({ bookmarkId: "bob-mark", word: THREE.rev1 })]);
+		const goals = await db.select().from(syncReadingGoals).where(eq(syncReadingGoals.userId, bob));
+		expect(goals).toEqual([expect.objectContaining({ goalId: "bob-goal", startWord: THREE.rev1 })]);
+	});
+
+	test("a claim of a recorded revision with another text's hash moves no anchor and waits with the entry", async () => {
 		const before = await bookRow();
 		const highlightsBefore = await highlightRows();
 		const res = await push(
@@ -785,15 +830,15 @@ describe.skipIf(!hasDb)("revision remap (integration)", () => {
 			REVS,
 		);
 		await expect(res.json()).resolves.toMatchObject({ unplacedAnchorBookIds: [BOOK] });
-		expect(await bookRow()).toMatchObject({
-			contentRev: before?.contentRev,
-			wordPosition: before?.wordPosition,
-		});
+		// The stamp too: a newer one would make every other device adopt this position.
+		expect(await bookRow()).toEqual(before);
 		const [{ title }] = await db
 			.select({ title: syncBooks.title })
 			.from(syncBooks)
 			.where(and(eq(syncBooks.userId, alice), eq(syncBooks.bookId, BOOK)));
-		expect(title).toBe("Renamed elsewhere");
+		// The title rides on the position's stamp, which stays as stored; the
+		// device keeps its newer one and pushes the title again once placed.
+		expect(title).toBe("Revised");
 		// What the push lacks of the book's highlights is no deletion either.
 		expect(await highlightRows()).toEqual(highlightsBefore);
 		const marks = await db.select().from(syncBookmarks).where(eq(syncBookmarks.userId, alice));

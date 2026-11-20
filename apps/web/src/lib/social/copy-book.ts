@@ -126,11 +126,11 @@ export async function copyBookForUser(tx: Tx, input: CopyInput): Promise<CopyRes
 				const result = await sp.execute(sql`
 				INSERT INTO ${syncBooks} (
 					user_id, book_id, origin_user_id, origin_book_id, title, author, file_size, word_count,
-					word_position, content, tokenizer_version, content_rev, cover_image, chapters, link_ranges, source, catalog_id,
+					word_position, content, tokenizer_version, content_rev, text_rev, cover_image, chapters, link_ranges, source, catalog_id,
 					description, language, deleted, chapter_status, added_at, updated_at, metadata_updated_at
 				)
 				SELECT ${input.recipientId}, ${bookId}, origin_user_id, origin_book_id, title, author, file_size, word_count,
-					0, content, tokenizer_version, content_rev, cover_image, chapters, link_ranges, source, catalog_id,
+					0, content, tokenizer_version, content_rev, text_rev, cover_image, chapters, link_ranges, source, catalog_id,
 					description, language, false, 'fetched', ${stamp}::timestamp, ${stamp}::timestamp, ${stamp}::timestamp
 				FROM ${syncBooks}
 				WHERE user_id = ${input.sourceUserId} AND book_id = ${input.sourceBookId}

@@ -188,6 +188,52 @@ describe("push from a clock running ahead", () => {
 	});
 });
 
+describe("push of a book the server could not place", () => {
+	const session = (id: string, updatedAt: number) => ({
+		id,
+		bookId: "deadbeef",
+		mode: "scroll",
+		startedAt: updatedAt - 1_000,
+		endedAt: updatedAt,
+		durationMs: 1_000,
+		wordsRead: 10,
+		startWord: 0,
+		endWord: 10,
+		furthestWord: 10,
+		wpmAvg: null,
+		fontSize: null,
+		segmentWpm: null,
+		updatedAt,
+	});
+
+	it("offers the book's sittings again on the next push, until one places them", async () => {
+		const { Preferences } = await import("@capacitor/preferences");
+		const { queries } = await import("../../db/queries");
+		const { SESSIONS_PUSHED_KEY } = await import("../session");
+		await Preferences.remove({ key: SESSIONS_PUSHED_KEY });
+		vi.mocked(queries.getReadingSessionsSince).mockImplementation(
+			async (since: number) =>
+				[session("s1", 1_000), session("s2", 2_000)].filter((s) => s.updatedAt >= since) as never,
+		);
+		const watermark = async () => (await Preferences.get({ key: SESSIONS_PUSHED_KEY })).value;
+
+		answer.current = () =>
+			Response.json({ books: [], settingsUpdatedAt: null, unplacedAnchorBookIds: ["deadbeef"] });
+		await pushSync(new Set(["b1"]));
+		expect(await watermark()).toBe("1000");
+
+		answer.current = () => new Response(null, { status: 204 });
+		await pushSync(new Set(["b1"]));
+		const body = JSON.parse(String(vi.mocked(authedFetch).mock.calls.at(-1)?.[1]?.body));
+		expect(body.readingSessions.map((s: { sessionId: string }) => s.sessionId)).toEqual([
+			"s1",
+			"s2",
+		]);
+		expect(await watermark()).toBe("2000");
+		vi.mocked(queries.getReadingSessionsSince).mockImplementation(async () => []);
+	});
+});
+
 describe("push from a correct clock, or to an older server", () => {
 	it("lists what this build reads, so the server knows which revisions it may remap", async () => {
 		vi.mocked(authedFetch).mockClear();

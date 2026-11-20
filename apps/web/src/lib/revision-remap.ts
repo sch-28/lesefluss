@@ -47,8 +47,10 @@ export type AnchorsAtRowRevisions = {
 	/** Books whose anchors were left out: their revision could not be placed. */
 	unplaced: Set<string>;
 	/**
-	 * Books the client still holds at an older revision. It has not pulled what
-	 * other devices did on the newer one, so its anchors there are no full set.
+	 * Books the client still holds at a revision with older text. It has not
+	 * pulled what other devices did on the newer one, so its anchors there are
+	 * no full set. A client behind only identity revisions holds the current
+	 * text and was sent everything.
 	 */
 	behind: Set<string>;
 };
@@ -106,7 +108,9 @@ export function shiftBetween(maps: OriginMaps | undefined, fromRev: number, toRe
 type RowRevision = BookOrigin & {
 	bookId: string;
 	contentRev: number;
+	textRev: number;
 	wordPosition: number;
+	updatedAt: Date;
 	deleted: boolean;
 };
 
@@ -221,9 +225,20 @@ export async function anchorsAtRowRevisions(
 	return {
 		books: push.books.flatMap((b) => {
 			if (b.deleted) return [b];
-			// The rest of the entry needs no placement, so only the position stays as stored.
-			if (unplaced.has(b.bookId))
-				return [{ ...b, wordPosition: rows.get(b.bookId)?.wordPosition ?? 0 }];
+			// The rest of the entry needs no placement, so only the position stays as
+			// stored, with its own stamp: a newer one would make other devices adopt it.
+			// The reader-editable columns fall back to that stamp, so they keep the device's.
+			if (unplaced.has(b.bookId)) {
+				const row = rows.get(b.bookId);
+				return [
+					{
+						...b,
+						wordPosition: row?.wordPosition ?? 0,
+						updatedAt: row?.updatedAt.getTime() ?? 0,
+						metadataUpdatedAt: b.metadataUpdatedAt ?? b.updatedAt,
+					},
+				];
+			}
 			const wordPosition = shiftFor(b.bookId)(b.wordPosition).position;
 			return [wordPosition === b.wordPosition ? b : { ...b, wordPosition }];
 		}),
@@ -252,7 +267,13 @@ export async function anchorsAtRowRevisions(
 				return { ...b, word: moved.position, anchorSnapped: !moved.exact };
 			}),
 		unplaced,
-		behind: new Set(shifts.keys()),
+		behind: new Set(
+			[...shifts.keys()].filter((bookId) => {
+				const textRev = rows.get(bookId)?.textRev;
+				const fromRev = placements.get(bookId)?.fromRev ?? FIRST_CONTENT_REV;
+				return textRev === undefined || textRev > fromRev;
+			}),
+		),
 	};
 }
 
@@ -280,7 +301,9 @@ async function rowRevisions(
 			originUserId: syncBooks.originUserId,
 			originBookId: syncBooks.originBookId,
 			contentRev: syncBooks.contentRev,
+			textRev: syncBooks.textRev,
 			wordPosition: syncBooks.wordPosition,
+			updatedAt: syncBooks.updatedAt,
 			deleted: syncBooks.deleted,
 		})
 		.from(syncBooks)
