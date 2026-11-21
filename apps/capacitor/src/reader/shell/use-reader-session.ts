@@ -2,6 +2,7 @@ import type { WordIndex } from "@lesefluss/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useBookSync } from "@/contexts/book-sync-context";
+import { createBookImageLoader } from "@/services/blobs";
 import { queries } from "@/services/db/queries";
 import type { Book, BookContent, BookImage } from "@/services/db/schema";
 import { buildBookModel } from "../model/book-model";
@@ -33,6 +34,7 @@ export function useReaderSession(props: RenderedBookProps): ReaderSession | null
 	useEffect(() => {
 		const { book, text, markup, content, wordIndex, images } = latest.current;
 		const sizes = new Map(images.map((image) => [image.key, image]));
+		const imageLoader = createBookImageLoader(book.id);
 		const held = acquireReaderSession(key, {
 			book,
 			model: () =>
@@ -41,8 +43,9 @@ export function useReaderSession(props: RenderedBookProps): ReaderSession | null
 					links: queries.parseLinkRanges(content.linkRanges),
 					images: queries.parseImageAnchors(content.imageAnchors),
 				}),
-			loadImage: (image) => queries.getBookImageData(book.id, image),
+			loadImage: imageLoader.load,
 			imageSize: (image) => sizes.get(image),
+			releaseImages: imageLoader.release,
 			queryClient,
 		});
 		setSession(held.session);

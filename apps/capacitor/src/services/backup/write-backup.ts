@@ -1,11 +1,7 @@
 import journal from "../../../drizzle/meta/_journal.json";
+import { bookImageDataUrl } from "../blobs";
 import { queries } from "../db/queries";
-import {
-	getBookContent,
-	getBookImageData,
-	getBookImages,
-	getBookWordIndexJson,
-} from "../db/queries/books";
+import { getBookContent, getBookImages, getBookWordIndexJson } from "../db/queries/books";
 import type { Book, Settings } from "../db/schema";
 import { bookmarkToSync } from "../sync/bookmark-sync";
 import { collectionBookToSync, collectionToSync } from "../sync/collection-sync";
@@ -203,7 +199,7 @@ async function writeBook(
 		isLineArt: boolean;
 	}[] = [];
 	for (const [n, image] of images.entries()) {
-		const dataUrl = await getBookImageData(book.id, image.key);
+		const dataUrl = await bookImageDataUrl(book.id, image.key);
 		if (!dataUrl) continue;
 		const file = `images/${n}.${IMAGE_EXT[image.mime] ?? "bin"}`;
 		await archive.add(`${dir}/${file}`, { kind: "dataUrl", value: dataUrl });

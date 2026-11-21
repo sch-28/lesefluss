@@ -2,6 +2,7 @@ import { Button } from "@lesefluss/ui/button";
 import type React from "react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { type DbScreenState, DbStateScreen } from "../components/db-state-screen";
+import { startBlobsMaintenance } from "../services/blobs";
 import { startCoverShrink } from "../services/covers/shrink-legacy-covers";
 import { initDb, onDbMoved, resetAppData } from "../services/db";
 import {
@@ -131,6 +132,7 @@ export const DatabaseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 					void healWordCounts();
 					startCoverShrink();
 					startOriginalsMaintenance();
+					startBlobsMaintenance();
 				})
 				.catch((err) => {
 					if (current !== attempt.current) return;

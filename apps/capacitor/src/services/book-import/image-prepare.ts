@@ -1,12 +1,18 @@
 import {
 	type ImageDimensions,
+	type ImageLimits,
 	type PreparedImage,
 	type PrepareImage,
 	prepareImage,
 } from "@lesefluss/book-import";
 import { log } from "../../utils/log";
 
-export type PrepareRequest = { id: number; blob: Blob; size: ImageDimensions | null };
+export type PrepareRequest = {
+	id: number;
+	blob: Blob;
+	size: ImageDimensions | null;
+	limits?: ImageLimits;
+};
 /** The worker answers every request, with the image or with why it failed. */
 export type PrepareResponse =
 	| { id: number; prepared: PreparedImage; error?: undefined }
@@ -66,18 +72,18 @@ function getWorker(): Promise<Worker> {
  * never stalls the UI during a parse. Falls back to the in-thread preparer
  * where workers are unavailable, or if the worker dies mid-import.
  */
-export const prepareImageOffThread: PrepareImage = async (blob, size) => {
-	if (typeof Worker !== "function") return prepareImage(blob, size);
+export const prepareImageOffThread: PrepareImage = async (blob, size, limits) => {
+	if (typeof Worker !== "function") return prepareImage(blob, size, limits);
 	try {
 		const target = await getWorker();
 		const id = nextId++;
 		return await new Promise<PreparedImage>((resolve, reject) => {
 			pending.set(id, { resolve, reject });
-			const request: PrepareRequest = { id, blob, size };
+			const request: PrepareRequest = { id, blob, size, limits };
 			target.postMessage(request);
 		});
 	} catch (err) {
 		log.warn("book-import", "image worker failed; preparing on the main thread:", err);
-		return prepareImage(blob, size);
+		return prepareImage(blob, size, limits);
 	}
 };

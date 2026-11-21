@@ -43,6 +43,7 @@ import {
 	type Book,
 	type BookContent,
 	type BookImage,
+	bookBlobs,
 	bookContent,
 	bookImages,
 	bookmarks,
@@ -255,7 +256,17 @@ export function parseImageAnchors(raw: string | null): ImageAnchor[] {
 /** Every body image of a book, metadata only: the base64 column is left out so
  *  the reader can size and place figures without loading megabytes up front. */
 export async function getBookImages(bookId: string): Promise<Omit<BookImage, "data">[]> {
-	return db
+	const blobs = await db
+		.select({
+			bookId: bookBlobs.bookId,
+			key: bookBlobs.sha256,
+			mime: bookBlobs.mime,
+			width: bookBlobs.width,
+			height: bookBlobs.height,
+		})
+		.from(bookBlobs)
+		.where(eq(bookBlobs.bookId, bookId));
+	const rows = await db
 		.select({
 			bookId: bookImages.bookId,
 			key: bookImages.key,
@@ -266,6 +277,7 @@ export async function getBookImages(bookId: string): Promise<Omit<BookImage, "da
 		})
 		.from(bookImages)
 		.where(eq(bookImages.bookId, bookId));
+	return blobs.length ? [...rows, ...blobs.map((b) => ({ ...b, isLineArt: false }))] : rows;
 }
 
 /** One image's payload as a data URL, or null when it isn't stored on this device. */
@@ -1134,6 +1146,7 @@ export async function deleteBook(id: string): Promise<void> {
 	await db.delete(highlights).where(eq(highlights.bookId, id));
 	await db.delete(bookContent).where(eq(bookContent.bookId, id));
 	await db.delete(bookImages).where(eq(bookImages.bookId, id));
+	await db.delete(bookBlobs).where(eq(bookBlobs.bookId, id));
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
 	await db.delete(ownPositionRevisions).where(eq(ownPositionRevisions.bookId, id));
 	// Tombstoned rather than deleted so the removal reaches the server.
@@ -1166,6 +1179,14 @@ export async function deleteOrphanedContentRows(): Promise<number> {
 		.where(noBook(bookImages.bookId))
 		.limit(1);
 	if (orphanImage.length > 0) await db.delete(bookImages).where(noBook(bookImages.bookId));
+	const noLiveBook = (bookId: SQLWrapper) =>
+		sql`${bookId} NOT IN (SELECT ${books.id} FROM ${books} WHERE ${books.deleted} = 0)`;
+	const orphanBlob = await db
+		.select({ bookId: bookBlobs.bookId })
+		.from(bookBlobs)
+		.where(noLiveBook(bookBlobs.bookId))
+		.limit(1);
+	if (orphanBlob.length > 0) await db.delete(bookBlobs).where(noLiveBook(bookBlobs.bookId));
 	return orphans.length;
 }
 
@@ -1179,6 +1200,7 @@ export async function hardDeleteBook(id: string): Promise<void> {
 	await db.delete(highlights).where(eq(highlights.bookId, id));
 	await db.delete(bookContent).where(eq(bookContent.bookId, id));
 	await db.delete(bookImages).where(eq(bookImages.bookId, id));
+	await db.delete(bookBlobs).where(eq(bookBlobs.bookId, id));
 	await db.delete(readingGoals).where(eq(readingGoals.bookId, id));
 	await db.delete(bookmarks).where(eq(bookmarks.bookId, id));
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));

@@ -7,8 +7,9 @@ import { declaredSectionHost, type SectionHost } from "../convert/section-host";
 import { epubFormatParser, isFixedLayoutPackage, readPageList } from "../parsers/epub-format";
 import { BOOK_FORMAT_IMPORTER_VERSION, IMPORTER_VERSION, runImportPipeline } from "../pipeline";
 import { buildEpub, type EpubFixture, LANDSCAPE_PNG_BASE64 } from "../test-fixtures/build-epub";
-import type { BookPayload } from "../types";
+import type { BookPayload, PrepareImage } from "../types";
 import { utf8ByteLength } from "../utils/encoding";
+import { BLOB_IMAGE_LIMITS } from "../utils/image-analysis";
 
 async function parse(fixture: EpubFixture): Promise<BookPayload> {
 	const bytes = await buildEpub(fixture);
@@ -183,6 +184,58 @@ describe("epubFormatParser", () => {
 		expect(r.content.slice(markup.imageAnchors[0].at).startsWith("After the plate.")).toBe(true);
 		expect(r.images).toHaveLength(1);
 		expect(r.imageAnchors?.[0]).toMatchObject({ key: markup.imageAnchors[0].image, alt: "Plate" });
+	});
+
+	const FIGURE: EpubFixture = {
+		title: "Figure",
+		images: [{ href: "images/plate.png", base64: LANDSCAPE_PNG_BASE64, mediaType: "image/png" }],
+		chapters: [
+			{
+				id: "c1",
+				href: "c1.xhtml",
+				title: "One",
+				body: '<p>Before.</p><figure><img src="images/plate.png" alt="The plate"/><figcaption>A plate.</figcaption></figure><p>After.</p>',
+			},
+		],
+	};
+
+	const figureOf = (r: BookPayload) => {
+		const figure = r.markup?.blocks.find((b) => b.kind === "figure");
+		if (figure?.kind !== "figure") throw new Error("no figure block");
+		return figure;
+	};
+
+	it("gives a figure its image's intrinsic size, so the reader reserves the box before decode", async () => {
+		const r = await parse(FIGURE);
+		expect(figureOf(r)).toMatchObject({ width: 1200, height: 100 });
+		expect(checkBookMarkup(r.markup, r.content).ok).toBe(true);
+	});
+
+	it("prepares images under the blob store limits and keeps an image still over them as alt text in its box", async () => {
+		const seen: unknown[] = [];
+		const overLimit: PrepareImage = async (blob, size, limits) => {
+			seen.push(limits);
+			return {
+				blob,
+				width: size?.width ?? 0,
+				height: size?.height ?? 0,
+				isLineArt: false,
+				overLimit: true,
+			};
+		};
+		const bytes = await buildEpub(FIGURE);
+		const r = await epubFormatParser.parse(
+			{ kind: "bytes", bytes, fileName: "f.epub" },
+			undefined,
+			{
+				prepareImage: overLimit,
+			},
+		);
+		expect(seen).toEqual([BLOB_IMAGE_LIMITS]);
+		expect(r.images).toBeNull();
+		expect(r.markup?.imageAnchors).toEqual([expect.objectContaining({ alt: "The plate" })]);
+		expect(r.importReport?.imagesDropped).toBe(1);
+		expect(figureOf(r)).toMatchObject({ width: 1200, height: 100 });
 	});
 
 	it("turns an NCX page list into page breaks, roman labels kept", async () => {

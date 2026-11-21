@@ -14,9 +14,12 @@ function isNotFound(err: unknown): boolean {
 	return (err as DOMException | null)?.name === "NotFoundError";
 }
 
-export const webBackend: OriginalsBackend = {
+type DirectoryOf = (create: boolean) => Promise<FileSystemDirectoryHandle | null>;
+
+/** A content-addressed file store in one OPFS directory. */
+export const opfsFileStore = (directory: DirectoryOf): OriginalsBackend => ({
 	async has(name) {
-		const dir = await originalsDirectory(false);
+		const dir = await directory(false);
 		if (!dir) return false;
 		try {
 			await dir.getFileHandle(name);
@@ -27,7 +30,7 @@ export const webBackend: OriginalsBackend = {
 		}
 	},
 	async write(name, bytes) {
-		const dir = await originalsDirectory(true);
+		const dir = await directory(true);
 		if (!dir) throw new Error("OPFS unavailable");
 		// Written under a private name and moved into place, so no other save or
 		// tab ever sees a half-written file under the hash name.
@@ -52,13 +55,13 @@ export const webBackend: OriginalsBackend = {
 		}
 	},
 	async read(name) {
-		const dir = await originalsDirectory(false);
-		if (!dir) throw new Error(`original ${name} not found`);
+		const dir = await directory(false);
+		if (!dir) throw new Error(`${name} not found`);
 		const file = await (await dir.getFileHandle(name)).getFile();
 		return file.arrayBuffer();
 	},
 	async remove(name) {
-		const dir = await originalsDirectory(false);
+		const dir = await directory(false);
 		try {
 			await dir?.removeEntry(name);
 		} catch (err) {
@@ -66,7 +69,7 @@ export const webBackend: OriginalsBackend = {
 		}
 	},
 	async list() {
-		const dir = await originalsDirectory(false);
+		const dir = await directory(false);
 		if (!dir) return [];
 		const out: StoredFile[] = [];
 		const entries = dir as unknown as AsyncIterable<[string, FileSystemHandle]> & {
@@ -79,4 +82,6 @@ export const webBackend: OriginalsBackend = {
 		}
 		return out;
 	},
-};
+});
+
+export const webBackend = opfsFileStore(originalsDirectory);

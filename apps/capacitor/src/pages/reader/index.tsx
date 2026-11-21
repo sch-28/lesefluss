@@ -264,14 +264,16 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	// Rows are written after the import commit; an app killed mid-write leaves
 	// anchors without rows, which the original file on disk can fill in.
 	const bookFilePath = book?.filePath ?? null;
+	const isBookFormat = !!contentRow?.markup;
 	useEffect(() => {
 		if (!bookImages) return;
 		void repairMissingImages(
 			{ id, filePath: bookFilePath },
 			imageAnchors,
 			bookImages.map((img) => img.key),
+			isBookFormat,
 		);
-	}, [id, bookFilePath, bookImages, imageAnchors]);
+	}, [id, bookFilePath, bookImages, imageAnchors, isBookFormat]);
 
 	const content = contentRow?.content ?? null;
 	useHealWordCount(id, book?.wordCount, wordIndex?.wordCount);

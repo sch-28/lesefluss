@@ -5,6 +5,7 @@ import { readOriginalFile } from "../book-import/sources/read-file";
 import { hasOpfsApi } from "../db/driver/web/opfs-layout";
 import { queries } from "../db/queries";
 import type { Book } from "../db/schema";
+import { hold, isHeld, serialized } from "./locks";
 import { nativeBackend } from "./native";
 import {
 	nameOfPath,
@@ -27,37 +28,6 @@ export function platformBackend(): OriginalsBackend | null {
 
 export function canKeepOriginals(): boolean {
 	return platformBackend() !== null;
-}
-
-/**
- * Saves writing or about to record each name, counted, so the sweep and a
- * release never take a file between its write and the row that references it.
- */
-const holds = new Map<string, number>();
-
-function hold(name: string): () => void {
-	holds.set(name, (holds.get(name) ?? 0) + 1);
-	let released = false;
-	return () => {
-		if (released) return;
-		released = true;
-		const left = (holds.get(name) ?? 1) - 1;
-		if (left > 0) holds.set(name, left);
-		else holds.delete(name);
-	};
-}
-
-/** One write or removal per name at a time, so two saves of one file never interleave. */
-const queues = new Map<string, Promise<unknown>>();
-
-function serialized<T>(name: string, task: () => Promise<T>): Promise<T> {
-	const run = (queues.get(name) ?? Promise.resolve()).then(task, task);
-	const tail = run.catch(() => {});
-	queues.set(name, tail);
-	void tail.then(() => {
-		if (queues.get(name) === tail) queues.delete(name);
-	});
-	return run;
 }
 
 /**
@@ -109,7 +79,7 @@ export async function releaseOriginal(
 		return;
 	}
 	await serialized(name, async () => {
-		if (holds.has(name)) return;
+		if (isHeld(name)) return;
 		if ((await queries.countLiveBooksUsingFile(filePath, exceptBookId)) > 0) return;
 		await backend.remove(name);
 	});
@@ -129,7 +99,7 @@ export async function sweepOriginals(
 	);
 	let removed = 0;
 	for (const file of await backend.list()) {
-		if (referenced.has(file.name) || holds.has(file.name)) continue;
+		if (referenced.has(file.name) || isHeld(file.name)) continue;
 		if (now - file.modifiedAt < SWEEP_MIN_AGE_MS) continue;
 		try {
 			await serialized(file.name, () => backend.remove(file.name));

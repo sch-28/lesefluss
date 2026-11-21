@@ -354,6 +354,26 @@ export const bookImages = sqliteTable(
 );
 
 /**
+ * Which content-addressed image blobs a book uses (book format, LESE-85.10).
+ * The bytes live in the blob store under `sha256`, once for every book that
+ * holds the same image. Device-local, never synced.
+ */
+export const bookBlobs = sqliteTable(
+	"book_blobs",
+	{
+		bookId: text("book_id").notNull(),
+		sha256: text("sha256").notNull(),
+		mime: text("mime").notNull(),
+		width: integer("width").notNull().default(0),
+		height: integer("height").notNull().default(0),
+	},
+	(t) => [
+		primaryKey({ columns: [t.bookId, t.sha256] }),
+		index("book_blobs_sha256_idx").on(t.sha256),
+	],
+);
+
+/**
  * Highlights - per-book text annotations with optional notes.
  * Anchored on word + char-in-word (ADR-0002).
  */
@@ -408,6 +428,7 @@ export type ImageAnchor = { word: number; key: string; alt: string };
 
 export type BookImage = typeof bookImages.$inferSelect;
 export type NewBookImage = typeof bookImages.$inferInsert;
+export type BookBlob = typeof bookBlobs.$inferSelect;
 
 export type Highlight = typeof highlights.$inferSelect;
 export type NewHighlight = typeof highlights.$inferInsert;

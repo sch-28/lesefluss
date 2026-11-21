@@ -12,6 +12,14 @@ import {
 import { serializeBookMarkup } from "@lesefluss/core";
 import { FIELD_LIMITS } from "../../pages/library/book-fields";
 import { log } from "../../utils/log";
+import {
+	type BlobBackend,
+	blobBackend,
+	hashImages,
+	type PendingBlob,
+	releaseBlobs,
+	storeBookBlobs,
+} from "../blobs";
 import { queries } from "../db/queries";
 import type { Book, NewBook } from "../db/schema";
 import { keepOriginal, platformBackend, releaseOriginal } from "../originals";
@@ -87,7 +95,7 @@ export function buildImportedBookRow(
  * bytes. Single writer for all import paths.
  */
 export async function commitBook(
-	payload: BookPayload,
+	parsed: BookPayload,
 	extras: ImportExtras,
 	/** Reader's corrections from the Add book page, applied over what the parser
 	 *  guessed. Absent when an import commits without being shown. */
@@ -96,9 +104,11 @@ export async function commitBook(
 ): Promise<Book> {
 	const id = generateBookId();
 	const addedAt = Date.now();
-	const size = utf8ByteLength(payload.content);
+	const size = utf8ByteLength(parsed.content);
 
-	const coverImage = await normalizeCoverDataUrl(payload.coverImage ?? null);
+	const coverImage = await normalizeCoverDataUrl(parsed.coverImage ?? null);
+	const blobs = await toBlobImages(parsed);
+	const payload = blobs?.payload ?? parsed;
 	const startedAt = performance.now();
 	await queries.addBookWithContent(
 		buildImportedBookRow(payload, extras, overrides, { id, addedAt, size }),
@@ -121,7 +131,7 @@ export async function commitBook(
 	// has closed rather than keeping the reader waiting on them. A caller with
 	// no sheet (folder scan, catalog) waits instead, which also keeps one
 	// payload's bytes alive at a time.
-	const backgroundWork = finishImportInBackground(id, payload);
+	const backgroundWork = finishImportInBackground(id, payload, blobs);
 	if (options.awaitBackgroundWork) await backgroundWork;
 
 	if (options.series) {
@@ -151,8 +161,48 @@ function reportImportNotes(report: ImportReport, fileFormat: string): void {
 	reportEvent("import_report", { extra: { fileFormat, ...counts } });
 }
 
-async function finishImportInBackground(id: string, payload: BookPayload): Promise<void> {
+type BlobImages = { payload: BookPayload; blobs: PendingBlob[]; store: BlobBackend };
+
+/**
+ * A book-format import keeps its images in the blob store, keyed by sha256:
+ * the anchors are rewritten to the hashes before the content row is written.
+ * Null keeps the `book_images` rows (legacy importer, or no blob store here).
+ */
+async function toBlobImages(payload: BookPayload): Promise<BlobImages | null> {
+	const store = blobBackend();
+	if (!store || !payload.markup || !payload.images?.length) return null;
+	const { blobs, shaOf } = await hashImages(payload.images);
+	const keyOf = (key: string) => shaOf.get(key) ?? key;
+	return {
+		store,
+		blobs,
+		payload: {
+			...payload,
+			images: null,
+			imageAnchors: payload.imageAnchors?.map((a) => ({ ...a, key: keyOf(a.key) })) ?? null,
+			markup: {
+				...payload.markup,
+				imageAnchors: payload.markup.imageAnchors.map((a) => ({ ...a, image: keyOf(a.image) })),
+			},
+		},
+	};
+}
+
+async function finishImportInBackground(
+	id: string,
+	payload: BookPayload,
+	blobImages: BlobImages | null,
+): Promise<void> {
 	if (payload.original) await saveOriginalFile(id, payload.original);
+	if (blobImages) {
+		const startedAt = performance.now();
+		const recorded = await storeBookBlobs(id, blobImages.blobs, blobImages.store);
+		log(
+			"book-import",
+			`stored ${recorded}/${blobImages.blobs.length} image blobs for ${id} in ${Math.round(performance.now() - startedAt)} ms`,
+		);
+		return;
+	}
 	const images = payload.images ?? [];
 	if (images.length === 0) return;
 	const startedAt = performance.now();
@@ -221,6 +271,7 @@ export async function removeBook(book: Pick<Book, "id" | "filePath">): Promise<v
 	// The caller's row may predate a file that landed later (deferred copy,
 	// attach), and a file recorded on a tombstone would never be unlinked.
 	const filePath = (await queries.getBook(book.id))?.filePath ?? book.filePath;
+	const blobShas = (await queries.getBookBlobs(book.id)).map((b) => b.sha256);
 	// Rows first. `deleteBook` can throw, and unlinking ahead of it would leave a
 	// book that still exists with its only local copy gone, so it could neither
 	// be opened nor re-parsed. A file left behind by a failed delete is wasted
@@ -233,5 +284,10 @@ export async function removeBook(book: Pick<Book, "id" | "filePath">): Promise<v
 		} catch (err) {
 			log.warn("book-import", "Failed to delete book file:", err);
 		}
+	}
+	try {
+		await releaseBlobs(blobShas);
+	} catch (err) {
+		log.warn("book-import", "Failed to delete book images:", err);
 	}
 }

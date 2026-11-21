@@ -1,7 +1,7 @@
 import type { BookMarkup } from "@lesefluss/core";
 import type { SectionHost } from "./convert/section-host";
 import type { ImportReport } from "./import-report";
-import type { ImageDimensions, PreparedImage } from "./utils/image-analysis";
+import type { ImageDimensions, ImageLimits, PreparedImage } from "./utils/image-analysis";
 
 /**
  * Normalised input to the parser pipeline. Produced by `sources/*`.
@@ -81,7 +81,11 @@ export type DomParserFactory = () => DomParserLike;
 
 /** Decode, downscale and re-encode one body image for storage. The default
  *  runs on the calling thread; an app can supply a worker-backed one. */
-export type PrepareImage = (blob: Blob, size: ImageDimensions | null) => Promise<PreparedImage>;
+export type PrepareImage = (
+	blob: Blob,
+	size: ImageDimensions | null,
+	limits?: ImageLimits,
+) => Promise<PreparedImage>;
 
 /**
  * Opts a local file (EPUB, TXT, Markdown, HTML, PDF) into the book-format

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+	BLOB_IMAGE_LIMITS,
 	classifyLineArt,
+	encodeWithinBudget,
 	fitWithin,
 	MAX_STORED_SIDE,
 	prepareImage,
@@ -176,6 +178,16 @@ describe("prepareImage without canvas APIs", () => {
 		const blob = new Blob([Uint8Array.of(1, 2, 3)], { type: "image/bmp" });
 		expect(await prepareImage(blob, null)).toMatchObject({ blob, width: 0, height: 0 });
 	});
+
+	it("flags an image it cannot shrink as over the limits when its long edge is past them", async () => {
+		const blob = new Blob([Uint8Array.of(1, 2, 3)], { type: "image/jpeg" });
+		expect(await prepareImage(blob, { width: 3000, height: 100 }, BLOB_IMAGE_LIMITS)).toMatchObject(
+			{ blob, overLimit: true },
+		);
+		expect(await prepareImage(blob, { width: 2048, height: 100 }, BLOB_IMAGE_LIMITS)).toMatchObject(
+			{ blob, overLimit: false },
+		);
+	});
 });
 
 describe("sniffImageType", () => {
@@ -197,5 +209,48 @@ describe("sniffImageType", () => {
 	it("knows no type for text or an empty file", () => {
 		expect(sniffImageType(bytes("<html><body>hi</body></html>"))).toBeNull();
 		expect(sniffImageType(new Uint8Array())).toBeNull();
+	});
+});
+
+describe("encodeWithinBudget", () => {
+	/** Bytes grow with pixels and quality, like a real encoder's output. */
+	const fakeEncoder = (bytesPerPixel: number) => {
+		const calls: { width: number; height: number; quality: number | undefined }[] = [];
+		const encode = async (size: { width: number; height: number }, quality: number | undefined) => {
+			calls.push({ ...size, quality });
+			const bytes = Math.round(size.width * size.height * bytesPerPixel * (quality ?? 1));
+			return new Blob([new Uint8Array(bytes)]);
+		};
+		return { calls, encode };
+	};
+	const { maxBytes, maxSide } = BLOB_IMAGE_LIMITS;
+	const target = fitWithin({ width: 6000, height: 4000 }, maxSide);
+
+	it("caps the long edge at 2048 px and never upscales", () => {
+		expect(target).toEqual({ width: 2048, height: 1365 });
+		expect(fitWithin({ width: 300, height: 200 }, maxSide)).toEqual({ width: 300, height: 200 });
+	});
+
+	it("steps the JPEG quality down before the size", async () => {
+		const { calls, encode } = fakeEncoder(0.68);
+		const out = await encodeWithinBudget(target, "image/jpeg", maxBytes, encode);
+		expect(out.blob.size).toBeLessThanOrEqual(maxBytes);
+		expect(out).toMatchObject({ width: 2048, height: 1365, overLimit: false });
+		expect(calls.map((c) => c.quality)).toEqual([0.82, 0.72, 0.62, 0.52]);
+	});
+
+	it("then steps the size down until the image fits", async () => {
+		const { calls, encode } = fakeEncoder(1);
+		const out = await encodeWithinBudget(target, "image/png", maxBytes, encode);
+		expect(out.overLimit).toBe(false);
+		expect(out.blob.size).toBeLessThanOrEqual(maxBytes);
+		expect(Math.max(out.width, out.height)).toBeLessThan(2048);
+		expect(calls.every((c) => c.quality === undefined)).toBe(true);
+	});
+
+	it("reports an image no step brings under the cap", async () => {
+		const { encode } = fakeEncoder(100);
+		const out = await encodeWithinBudget(target, "image/jpeg", maxBytes, encode);
+		expect(out.overLimit).toBe(true);
 	});
 });

@@ -4,6 +4,13 @@
  * under one namespace so callers have a single import.
  */
 
+import {
+	addBookBlob,
+	countBookBlobUsers,
+	getBookBlob,
+	getBookBlobs,
+	getReferencedBlobShas,
+} from "./book-blobs";
 import { refindPulledHighlights, takeInBookRevision } from "./book-revision-intake";
 import {
 	addBookmark,
@@ -208,6 +215,12 @@ import {
 } from "./wishlist";
 
 export const queries = {
+	// Book image blobs
+	addBookBlob,
+	getBookBlobs,
+	getBookBlob,
+	countBookBlobUsers,
+	getReferencedBlobShas,
 	// Settings
 	getSettings,
 	saveSettings,

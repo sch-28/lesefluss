@@ -42,6 +42,7 @@ export type SessionInput = {
 	model: () => BookModel;
 	loadImage: ImageLoader;
 	imageSize?: ImageSize;
+	releaseImages?: () => void;
 	queryClient: QueryClient;
 	now?: () => number;
 };
@@ -51,15 +52,8 @@ export type SessionInput = {
  * and its writer. A double mount within the grace period gets the same session,
  * so a stale seed of the second mount is never applied.
  */
-function openSession({
-	book,
-	model,
-	loadImage,
-	imageSize,
-	queryClient,
-	now = Date.now,
-}: SessionInput) {
-	const renderer = new BookRenderer(model(), { loadImage, imageSize });
+function openSession({ book, model, queryClient, now = Date.now, ...images }: SessionInput) {
+	const renderer = new BookRenderer(model(), images);
 	const wordCount = renderer.model.wordChars.length;
 	const pending = readPendingPosition(book.id);
 	const recovered = recoverPendingWord(
@@ -145,6 +139,7 @@ function openSession({
 			stopLowered();
 			stopSuspendFlush();
 			void controller.dispose().finally(() => renderer.dispose());
+			images.releaseImages?.();
 		},
 	};
 	return session;

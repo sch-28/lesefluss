@@ -477,6 +477,13 @@
       "when": 1784505600000,
       "tag": "0067_book_markup",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "6",
+      "when": 1784592000000,
+      "tag": "0068_book_blobs",
+      "breakpoints": true
     }
   ]
 }

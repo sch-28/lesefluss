@@ -19,6 +19,8 @@ import {
 import { utf8ByteLength } from "../utils/encoding";
 import { titleFromFileName } from "../utils/file-format";
 import {
+	type ImageDimensions,
+	type ImageLimits,
 	MAX_DECODE_PIXELS,
 	MAX_IMAGE_ANCHORS_PER_BOOK,
 	MAX_IMAGE_BYTES,
@@ -394,10 +396,11 @@ export async function loadEpubImages(
 	buffer: ArrayBuffer,
 	keys: readonly string[],
 	prepare: PrepareImage = prepareImage,
+	limits?: ImageLimits,
 ): Promise<ImportImage[]> {
 	const book = await openEpubBook(buffer);
 	try {
-		const store = new ImageStore(book, prepare);
+		const store = new ImageStore(book, prepare, undefined, limits);
 		for (const key of keys) await store.load(key);
 		return store.list();
 	} finally {
@@ -419,13 +422,30 @@ export class ImageStore {
 	/** Distinct images left out, and stored smaller than the file had them. */
 	dropped = 0;
 	scaled = 0;
+	/** Left out for their size alone, with the size the file declares when it does. */
+	private readonly tooLarge = new Map<string, ImageDimensions | null>();
 
-	/** `checkType` also leaves out a file whose bytes are not a known image type, and stores the type it sniffed. */
+	/**
+	 * `checkType` also leaves out a file whose bytes are not a known image type, and stores the type it sniffed.
+	 * `limits` caps what is stored; an image still over them after preparing is left out as too large.
+	 */
 	constructor(
 		private readonly book: EpubBook,
 		private readonly prepare: PrepareImage,
 		private readonly checkType = false,
+		private readonly limits?: ImageLimits,
 	) {}
+
+	/** Whether `key` was left out for its size, so its figure can still show the alt text in the box. */
+	isTooLarge(key: string): boolean {
+		return this.tooLarge.has(key);
+	}
+
+	sizeOf(key: string): ImageDimensions | null {
+		const stored = this.loaded.get(key);
+		if (stored?.width && stored.height) return { width: stored.width, height: stored.height };
+		return this.tooLarge.get(key) ?? null;
+	}
 
 	async resolveAll(sectionUrl: string, images: ContentImage[]): Promise<SectionImage[]> {
 		const out: SectionImage[] = [];
@@ -466,6 +486,7 @@ export class ImageStore {
 		const declaredSize = zipEntryUncompressedSize(this.book, key);
 		if (declaredSize !== null && declaredSize > MAX_IMAGE_BYTES) {
 			console.warn(`[book-import/epub] image ${key} inflates to ${declaredSize} bytes; skipping`);
+			this.tooLarge.set(key, null);
 			return null;
 		}
 		let blob: Blob | null = null;
@@ -480,6 +501,10 @@ export class ImageStore {
 		}
 		if (blob.size > MAX_IMAGE_BYTES) {
 			console.warn(`[book-import/epub] image ${key} is ${blob.size} bytes; skipping`);
+			this.tooLarge.set(
+				key,
+				sniffImageDimensions(new Uint8Array(await blob.slice(0, 65536).arrayBuffer())),
+			);
 			return null;
 		}
 		const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -496,9 +521,19 @@ export class ImageStore {
 		// then decode the full bitmap on every open.
 		if (size && size.width * size.height > MAX_DECODE_PIXELS) {
 			console.warn(`[book-import/epub] image ${key} is ${size.width}x${size.height}; skipping`);
+			this.tooLarge.set(key, size);
 			return null;
 		}
-		const prepared = await this.prepare(blob, size);
+		const prepared = this.limits
+			? await this.prepare(blob, size, this.limits)
+			: await this.prepare(blob, size);
+		if (prepared.overLimit) {
+			console.warn(
+				`[book-import/epub] image ${key} stays over ${this.limits?.maxBytes} bytes; skipping`,
+			);
+			this.tooLarge.set(key, size);
+			return null;
+		}
 		if (this.isOverBudget(prepared.blob.size)) return null;
 		const dataUrl = await blobToDataUrl(prepared.blob);
 		if (!dataUrl) {

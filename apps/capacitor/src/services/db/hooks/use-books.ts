@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "../../../components/toast";
+import { bookImageDataUrl } from "../../blobs";
 import type { StagedImport } from "../../book-import";
 import {
 	parseBookFromBlob,
@@ -109,7 +110,7 @@ const IMAGE_DATA_GC_MS = 60_000;
 function useBookImageData(bookId: string, key: string) {
 	return useQuery({
 		queryKey: bookKeys.image(bookId, key),
-		queryFn: () => queries.getBookImageData(bookId, key),
+		queryFn: () => bookImageDataUrl(bookId, key),
 		staleTime: Number.POSITIVE_INFINITY,
 		gcTime: IMAGE_DATA_GC_MS,
 	});

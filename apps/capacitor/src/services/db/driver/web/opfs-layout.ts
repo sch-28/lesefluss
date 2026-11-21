@@ -17,6 +17,7 @@ export const OPFS_DB_FILE = "/leseflussSQLite.db";
 const ACTIVE_MARKER = "opfs-active";
 const BACKUP_DIR = "backups";
 const ORIGINALS_DIR = "originals";
+const BLOBS_DIR = "blobs";
 
 export function hasOpfsApi(): boolean {
 	return typeof navigator !== "undefined" && typeof navigator.storage?.getDirectory === "function";
@@ -54,6 +55,11 @@ export function backupDirectory(create: boolean): Promise<FileSystemDirectoryHan
 /** `/lesefluss/originals`; null when it does not exist and `create` is false. */
 export function originalsDirectory(create: boolean): Promise<FileSystemDirectoryHandle | null> {
 	return childDirectory(ORIGINALS_DIR, create);
+}
+
+/** `/lesefluss/blobs`, the book images keyed by sha256; null when absent and `create` is false. */
+export function blobsDirectory(create: boolean): Promise<FileSystemDirectoryHandle | null> {
+	return childDirectory(BLOBS_DIR, create);
 }
 
 export async function hasActiveMarker(): Promise<boolean> {

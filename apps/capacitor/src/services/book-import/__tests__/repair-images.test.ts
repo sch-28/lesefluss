@@ -16,4 +16,9 @@ describe("missingImageKeys", () => {
 		expect(missingImageKeys([{ word: 0, key: "/i/a.png", alt: "" }], ["/i/a.png"])).toEqual([]);
 		expect(missingImageKeys([], [])).toEqual([]);
 	});
+
+	it("leaves out sha256 keys, which name stored blobs and not archive files", () => {
+		const sha = "a".repeat(64);
+		expect(missingImageKeys([{ word: 0, key: sha, alt: "" }], [])).toEqual([]);
+	});
 });
