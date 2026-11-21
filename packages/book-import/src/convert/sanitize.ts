@@ -58,6 +58,8 @@ const URL_ATTRIBUTES = new Set([
 ]);
 const MAX_IMPORT_DEPTH = 3;
 const MAX_SECTION_CSS_CHARS = 4_000_000;
+/** Marks a link whose unsafe href the scrub removed, so the converter still counts it. */
+export const DROPPED_LINK_ATTR = "data-lf-link-dropped";
 const UNSAFE_LINK_SCHEME = /^(javascript|vbscript|data|file|blob):/i;
 /** A URL parser drops these inside a scheme, so `java&#9;script:` is `javascript:`. */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: the control characters are the point
@@ -245,6 +247,7 @@ function createElement(doc: Document, mime: SectionMime, name: string): Element 
 
 function scrubAttributes(el: Element): void {
 	const tag = nameOf(el);
+	el.removeAttribute(DROPPED_LINK_ATTR);
 	for (const attr of Array.from(el.attributes)) {
 		const name = attr.name.toLowerCase();
 		const local = attr.localName.toLowerCase();
@@ -265,7 +268,10 @@ function scrubAttributes(el: Element): void {
 			const keep =
 				(tag === "a" && !UNSAFE_LINK_SCHEME.test(attr.value.replace(URL_IGNORED_CHARS, ""))) ||
 				(tag === "use" && attr.value.trim().startsWith("#"));
-			if (!keep) el.removeAttributeNode(attr);
+			if (!keep) {
+				if (tag === "a") el.setAttribute(DROPPED_LINK_ATTR, "");
+				el.removeAttributeNode(attr);
+			}
 			continue;
 		}
 		if (URL_ATTRIBUTES.has(local)) {
@@ -313,7 +319,7 @@ export async function sanitizeSection(
 	}
 	const budget = { left: MAX_SECTION_CSS_CHARS };
 	const inlined = async (css: string, path: string, seen: Set<string>) => {
-		if (budget.left <= 0) return "";
+		if (css.length > budget.left) return "";
 		budget.left -= css.length;
 		return sanitizeCss(await inlineImports(css, path, read, 1, seen, budget));
 	};

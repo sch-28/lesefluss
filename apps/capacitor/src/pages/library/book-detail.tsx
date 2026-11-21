@@ -59,6 +59,7 @@ import { BookChapters } from "./book-chapters";
 import { BookDangerZone } from "./book-danger-zone";
 import { BookFileCard } from "./book-file-card";
 import { BookHighlights } from "./book-highlights";
+import { BookImportReport } from "./book-import-report";
 import { BookJourney } from "./book-journey";
 import { BookSessions } from "./book-sessions";
 import { BookShares } from "./book-shares";
@@ -407,6 +408,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				/>
 				<BookHighlights bookId={book.id} highlights={highlights} />
 				<BookSessions book={book} />
+				<BookImportReport json={content?.importReport} />
 				<BookDangerZone
 					book={book}
 					onResetProgress={() => bookActions.requestReset(book)}

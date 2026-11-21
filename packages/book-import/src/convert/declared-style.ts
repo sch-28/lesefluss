@@ -332,6 +332,15 @@ function keyOf(selector: string): { id?: string; cls?: string; tag?: string } {
 	return {};
 }
 
+/**
+ * Rules one section's cascade reads. Matching costs rules x elements inside a
+ * single style lookup the time limit cannot interrupt, so a file cannot buy
+ * hours of it; book stylesheets use a few hundred.
+ */
+const MAX_SHEET_RULES = 20_000;
+/** Selectors whose match walks the element's subtree or siblings, which a hostile sheet multiplies. */
+const SUBTREE_SELECTOR = /:has\(|:nth-[\w-]*\([^)]*\bof\b/i;
+
 function buildSheet(doc: Document): Sheet {
 	const sheet: Sheet = { byId: new Map(), byClass: new Map(), byTag: new Map(), universal: [] };
 	const add = (map: Map<string, Rule[]>, key: string, rule: Rule) => {
@@ -341,10 +350,14 @@ function buildSheet(doc: Document): Sheet {
 	};
 	let order = 0;
 	const styles = elementsOf(doc).filter((el) => el.localName.toLowerCase() === "style");
+	let kept = 0;
 	for (const style of styles) {
 		const rules = parseRules(style.textContent ?? "", order);
 		order += rules.length;
 		for (const raw of rules) {
+			if (kept >= MAX_SHEET_RULES) return sheet;
+			if (SUBTREE_SELECTOR.test(raw.selector)) continue;
+			kept++;
 			const rule: Rule = { ...raw, specificity: specificity(raw.selector) };
 			const key = keyOf(rule.selector);
 			if (key.id) add(sheet.byId, key.id, rule);

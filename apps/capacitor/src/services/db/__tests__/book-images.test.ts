@@ -189,3 +189,25 @@ describe("addBookWithContent markup", () => {
 		expect(stored?.content).toBe(long);
 	});
 });
+
+describe("addBookWithContent import report", () => {
+	it("stores the report beside short and long text, and null without one", async () => {
+		const report = '{"linksDropped":1}';
+		await addBookWithContent(book("r1"), CONTENT, null, null, null, [], null, report);
+		const long = "x ".repeat(LONG_TEXT_CHUNK);
+		await addBookWithContent(
+			{ ...book("r2"), size: long.length },
+			long,
+			null,
+			null,
+			null,
+			[],
+			null,
+			report,
+		);
+		await addBookWithContent(book("r3"), CONTENT, null, null, null, []);
+		expect((await getBookContent("r1"))?.importReport).toBe(report);
+		expect((await getBookContent("r2"))?.importReport).toBe(report);
+		expect((await getBookContent("r3"))?.importReport).toBeNull();
+	});
+});

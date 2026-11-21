@@ -42,14 +42,43 @@ const PARSER_LOADERS: readonly {
 	},
 ];
 
+/**
+ * The book-format importers, which write markup and an import report. Pasted
+ * text has none and stays with the legacy text parser.
+ */
+const BOOK_FORMAT_LOADERS: typeof PARSER_LOADERS = [
+	{
+		canParse: canParseEpub,
+		load: async () => (await import("./epub-format")).epubFormatParser,
+	},
+	{
+		canParse: canParseHtml,
+		load: async () => (await import("./html-format")).htmlFormatParser,
+	},
+	{
+		canParse: canParsePdf,
+		load: async () => (await import("./pdf-format")).pdfFormatParser,
+	},
+	{
+		canParse: canParseMarkdown,
+		load: async () => (await import("./md-format")).mdFormatParser,
+	},
+	{
+		canParse: canParseTxt,
+		load: async () => (await import("./txt-format")).txtFormatParser,
+	},
+	{
+		canParse: canParseText,
+		load: async () => (await import("./text")).textParser,
+	},
+];
+
 export async function pickParser(
 	input: RawInput,
 	options?: ImportPipelineOptions,
 ): Promise<Parser> {
-	if (options?.epubFormat && canParseEpub(input)) {
-		return (await import("./epub-format")).epubFormatParser;
-	}
-	const loader = PARSER_LOADERS.find((p) => p.canParse(input));
+	const loaders = options?.bookFormat ? BOOK_FORMAT_LOADERS : PARSER_LOADERS;
+	const loader = loaders.find((p) => p.canParse(input));
 	if (!loader) {
 		const desc = input.kind === "bytes" ? input.fileName : "text input";
 		throw new Error(`No parser available for ${desc}`);

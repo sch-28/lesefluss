@@ -110,7 +110,7 @@ describe("epubFormatParser", () => {
 	async function parseWithHost(host: SectionHost): Promise<BookPayload> {
 		const bytes = await buildEpub(STYLED);
 		return epubFormatParser.parse({ kind: "bytes", bytes, fileName: "test.epub" }, undefined, {
-			epubFormat: { createSectionHost: () => host },
+			bookFormat: { createSectionHost: () => host },
 		});
 	}
 
@@ -269,7 +269,7 @@ describe("fixed-layout EPUBs", () => {
 		expect(payload.markup).toBeUndefined();
 		const withFormat = await runImportPipeline(
 			{ kind: "bytes", bytes, fileName: "a.epub" },
-			{ epubFormat: {} },
+			{ bookFormat: {} },
 		);
 		expect(withFormat.content).toBe("Panel.");
 		expect(withFormat.markup?.blocks).toHaveLength(1);

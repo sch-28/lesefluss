@@ -3,6 +3,7 @@ import {
 	type BookPayload,
 	IMPORTER_VERSION,
 } from "@lesefluss/book-import";
+import { emptyImportReport, parseImportReport } from "@lesefluss/book-import/import-report";
 import { parseBookMarkup } from "@lesefluss/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -106,5 +107,41 @@ describe("commitBook markup", () => {
 		const call = vi.mocked(queries.addBookWithContent).mock.calls[0];
 		expect(call[0].importerVersion).toBe(IMPORTER_VERSION);
 		expect(call[6]).toBeNull();
+	});
+});
+
+const { reportEvent } = await import("../../telemetry");
+
+describe("commitBook import report", () => {
+	beforeEach(() => {
+		vi.mocked(queries.addBookWithContent).mockClear();
+		vi.mocked(reportEvent).mockClear();
+	});
+
+	it("stores the report and sends its counts, never a tag name", async () => {
+		const report = {
+			...emptyImportReport(),
+			unknownElements: { "svg-caption": 2 },
+			imagesScaled: 1,
+		};
+		await commitBook({ ...payload, importReport: report }, {});
+		const call = vi.mocked(queries.addBookWithContent).mock.calls[0];
+		expect(parseImportReport(call[7] ?? "")).toEqual(report);
+		expect(reportEvent).toHaveBeenCalledTimes(1);
+		const sent = JSON.stringify(vi.mocked(reportEvent).mock.calls[0]);
+		expect(sent).not.toContain("svg-caption");
+		expect(vi.mocked(reportEvent).mock.calls[0]).toEqual([
+			"import_report",
+			{
+				extra: expect.objectContaining({ fileFormat: "epub", unknownElements: 2, imagesScaled: 1 }),
+			},
+		]);
+	});
+
+	it("sends nothing for a clean import and stores no report for a legacy one", async () => {
+		await commitBook({ ...payload, importReport: emptyImportReport() }, {});
+		expect(reportEvent).not.toHaveBeenCalled();
+		await commitBook(payload, {});
+		expect(vi.mocked(queries.addBookWithContent).mock.calls[1][7]).toBeNull();
 	});
 });

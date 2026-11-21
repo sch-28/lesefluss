@@ -11,6 +11,8 @@ export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
  */
 export const MAX_IMAGES_PER_BOOK = 500;
 export const MAX_IMAGE_BYTES_PER_BOOK = 64 * 1024 * 1024;
+/** Anchor rows become one JSON column and one `<figure>` each. */
+export const MAX_IMAGE_ANCHORS_PER_BOOK = 2000;
 
 /**
  * Read intrinsic pixel size from the file header without decoding the image.
@@ -21,6 +23,20 @@ export function sniffImageDimensions(bytes: Uint8Array): ImageDimensions | null 
 	return (
 		sniffPng(bytes) ?? sniffGif(bytes) ?? sniffJpeg(bytes) ?? sniffWebp(bytes) ?? sniffSvg(bytes)
 	);
+}
+
+/**
+ * The image type the file's own bytes declare, whatever its name or manifest
+ * entry says. Null for anything that is not PNG, JPEG, GIF, WebP or SVG.
+ */
+export function sniffImageType(bytes: Uint8Array): string | null {
+	if (bytes[0] === 0x89 && ascii(bytes, 1, 3) === "PNG") return "image/png";
+	if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+	if (ascii(bytes, 0, 4) === "GIF8") return "image/gif";
+	if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 4) === "WEBP") return "image/webp";
+	if (/<svg[\s>]/i.test(new TextDecoder().decode(bytes.subarray(0, SVG_HEAD_BYTES))))
+		return "image/svg+xml";
+	return null;
 }
 
 function u16be(b: Uint8Array, i: number): number {

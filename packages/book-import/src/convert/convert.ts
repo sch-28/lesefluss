@@ -15,6 +15,7 @@ import {
 	textOffset,
 	type WritingMode,
 } from "@lesefluss/core";
+import { DROPPED_LINK_ATTR } from "./sanitize";
 
 /**
  * The style properties the converter reads, as `getComputedStyle` reports them.
@@ -73,11 +74,15 @@ export interface ConvertedSection {
 	anchors: Map<string, number>;
 	/** Elements the converter has no mapping for, by tag; their text is kept. */
 	unknownElements: Map<string, number>;
+	/** Links with an href that is neither http(s) nor inside the book, kept as plain text. */
+	droppedLinks: number;
 }
 
 export interface ConvertOptions {
 	/** Archive path of the section, the base for relative hrefs and the namespace of its footnote ids. */
 	sectionPath: string;
+	/** Called before each element's style is read; may throw to stop the convert, as a time limit does. */
+	beforeElement?: () => void;
 }
 
 const ITALIC = 1;
@@ -198,6 +203,8 @@ const CONTAINER_TAGS = new Set([
 	"h6",
 	"html",
 ]);
+/** What the codec accepts as a generic block's tag. */
+const GENERIC_TAG_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 const GENERIC_TAGS = new Set([
 	"section",
 	"article",
@@ -446,6 +453,7 @@ export function convertSection(
 	const styleOf = (el: Element): StyleView => {
 		let cs = styleCache.get(el);
 		if (!cs) {
+			options.beforeElement?.();
 			cs = styleOfRaw(el);
 			styleCache.set(el, cs);
 		}
@@ -463,6 +471,7 @@ export function convertSection(
 	const internalLinks: PendingInternalLink[] = [];
 	const anchors = new Map<string, number>();
 	const unknownElements = new Map<string, number>();
+	let droppedLinks = 0;
 	/** Things that sit before the next text: images, page breaks, anchors. */
 	let waiting: ((at: number) => void)[] = [];
 	let unstarted: OpenSpan[] = [];
@@ -557,7 +566,8 @@ export function convertSection(
 	const assignVerseIndents = (group: Frame) => {
 		const lines = group.children.filter((b) => b.kind === "verseLine" && lineIndents.has(b));
 		if (lines.length === 0) return;
-		const min = Math.min(...lines.map((b) => lineIndents.get(b) ?? 0));
+		let min = Number.POSITIVE_INFINITY;
+		for (const line of lines) min = Math.min(min, lineIndents.get(line) ?? 0);
 		for (const line of lines) {
 			const level = Math.min(3, Math.round((lineIndents.get(line) ?? 0) - min));
 			if (level >= 1 && line.kind === "verseLine") line.indent = level as 1 | 2 | 3;
@@ -662,6 +672,7 @@ export function convertSection(
 				return null;
 		}
 		if (GENERIC_TAGS.has(tag)) return { kind: "generic", tag } as Draft;
+		if (!CONTAINER_TAGS.has(tag) && !KNOWN_INLINE.has(tag)) return unknownBlock(tag);
 		return leaf ? ({ kind: "paragraph" } as Draft) : null;
 	};
 
@@ -856,6 +867,11 @@ export function convertSection(
 		if (tag === "a") {
 			const href = el.getAttribute("href") ?? el.getAttribute("xlink:href");
 			const resolved = href ? resolveHref(sectionPath, href) : null;
+			const isDropped =
+				el.hasAttribute(DROPPED_LINK_ATTR) ||
+				(href?.trim() &&
+					(!resolved || ("external" in resolved && !isMarkupLinkHref(resolved.external))));
+			if (isDropped) droppedLinks++;
 			if (resolved && "external" in resolved) {
 				if (isMarkupLinkHref(resolved.external)) {
 					const target = resolved.external;
@@ -918,7 +934,13 @@ export function convertSection(
 		internalLinks,
 		anchors,
 		unknownElements,
+		droppedLinks,
 	};
+}
+
+/** A block the converter has no mapping for keeps its tag, so a newer reader can still style it. */
+function unknownBlock(tag: string): Draft {
+	return (GENERIC_TAG_NAME.test(tag) ? { kind: "generic", tag } : { kind: "generic" }) as Draft;
 }
 
 /** One mark per style flag, joined across the single spaces between words. */

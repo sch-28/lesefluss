@@ -21,7 +21,7 @@ async function importFixture(fixture: EpubFixture): Promise<HarnessResult> {
 	try {
 		const payload = await runImportPipeline(
 			{ kind: "bytes", bytes, fileName: "book.epub" },
-			{ epubFormat: { createSectionHost: () => createFrameSectionHost(document) } },
+			{ bookFormat: { createSectionHost: () => createFrameSectionHost(document) } },
 		);
 		return {
 			ok: true,

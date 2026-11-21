@@ -20,11 +20,13 @@ import { utf8ByteLength } from "../utils/encoding";
 import { titleFromFileName } from "../utils/file-format";
 import {
 	MAX_DECODE_PIXELS,
+	MAX_IMAGE_ANCHORS_PER_BOOK,
 	MAX_IMAGE_BYTES,
 	MAX_IMAGE_BYTES_PER_BOOK,
 	MAX_IMAGES_PER_BOOK,
 	prepareImage,
 	sniffImageDimensions,
+	sniffImageType,
 } from "../utils/image-analysis";
 import { assertBytes } from "../utils/raw-input";
 import { canParseEpub } from "./matchers";
@@ -100,8 +102,6 @@ function assertLooksLikeZip(buffer: ArrayBuffer): void {
 /** A body image whose bytes were loaded, positioned within its section's text. */
 type SectionImage = { key: string; alt: string; charOffset: number };
 
-/** Anchor rows become one JSON column and one `<figure>` each. */
-export const MAX_IMAGE_ANCHORS_PER_BOOK = 2000;
 /** Sources the archive cannot serve: remote URLs and inline data. */
 const EXTERNAL_SRC_RE = /^(https?:|data:)/i;
 
@@ -416,10 +416,15 @@ export class ImageStore {
 	private count = 0;
 	private bytes = 0;
 	private hasWarnedBudget = false;
+	/** Distinct images left out, and stored smaller than the file had them. */
+	dropped = 0;
+	scaled = 0;
 
+	/** `checkType` also leaves out a file whose bytes are not a known image type, and stores the type it sniffed. */
 	constructor(
 		private readonly book: EpubBook,
 		private readonly prepare: PrepareImage,
+		private readonly checkType = false,
 	) {}
 
 	async resolveAll(sectionUrl: string, images: ContentImage[]): Promise<SectionImage[]> {
@@ -442,6 +447,7 @@ export class ImageStore {
 		if (cached !== undefined) return cached;
 		const image = await this.loadUncached(key);
 		this.loaded.set(key, image);
+		if (!image) this.dropped++;
 		return image;
 	}
 
@@ -477,6 +483,14 @@ export class ImageStore {
 			return null;
 		}
 		const bytes = new Uint8Array(await blob.arrayBuffer());
+		if (this.checkType) {
+			const type = sniffImageType(bytes);
+			if (!type) {
+				console.warn(`[book-import/epub] ${key} is not a known image type; skipping`);
+				return null;
+			}
+			if (blob.type !== type) blob = new Blob([bytes], { type });
+		}
 		const size = sniffImageDimensions(bytes);
 		// Over the decode cap nothing downscales it, and the reader's <img> would
 		// then decode the full bitmap on every open.
@@ -493,6 +507,7 @@ export class ImageStore {
 		}
 		this.count++;
 		this.bytes += prepared.blob.size;
+		if (size && prepared.width > 0 && prepared.width < size.width) this.scaled++;
 		return {
 			key,
 			mime: dataUrl.slice("data:".length, dataUrl.indexOf(";")),
@@ -512,12 +527,21 @@ export class ImageStore {
  */
 export function zipEntryUncompressedSize(book: EpubBook, key: string): number | null {
 	const zip = (book.archive as { zip?: { file?: (name: string) => unknown } }).zip;
-	const entry = zip?.file?.(key.replace(/^\//, "")) as
+	// epubjs decodes the path before reading it, so the entry is looked up decoded too.
+	const entry = zip?.file?.(decodedPath(key).replace(/^\//, "")) as
 		| { _data?: { uncompressedSize?: unknown } }
 		| null
 		| undefined;
 	const size = entry?._data?.uncompressedSize;
 	return typeof size === "number" ? size : null;
+}
+
+function decodedPath(path: string): string {
+	try {
+		return decodeURIComponent(path);
+	} catch {
+		return path;
+	}
 }
 
 /** Archive path of an image `src` written in `sectionUrl`. A root-absolute

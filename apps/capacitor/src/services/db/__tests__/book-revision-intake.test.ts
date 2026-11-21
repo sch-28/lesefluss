@@ -133,6 +133,13 @@ describe("taking in a later revision of a book's text", () => {
 		expect(words).toContain("new");
 	});
 
+	it("drops the import report, which described the replaced text", async () => {
+		await seed();
+		raw.prepare("UPDATE book_content SET import_report = ? WHERE book_id = ?").run("{}", ID);
+		expect(await intake()).toBe(true);
+		expect((await getBookContent(ID))?.importReport).toBeNull();
+	});
+
 	it("keeps the position, highlights, bookmarks and sittings on the same words", async () => {
 		await seed();
 		await intake();

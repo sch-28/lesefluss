@@ -287,6 +287,8 @@ type BookContentColumns = {
 	wordIndexJson: string | null;
 	/** Serialized book format markup; absent for a book the legacy importer made. */
 	markup?: string | null;
+	/** Serialized `ImportReport`; only the book-format importer writes one. */
+	importReport?: string | null;
 };
 
 /**
@@ -310,6 +312,7 @@ async function commitBookContent(
 ): Promise<void> {
 	const { coverImage, chapters, linkRanges, imageAnchors, wordIndexJson } = cols;
 	const markup = cols.markup ?? null;
+	const importReport = cols.importReport ?? null;
 	const fitsOneChunk =
 		content.length <= LONG_TEXT_CHUNK &&
 		(wordIndexJson?.length ?? 0) <= LONG_TEXT_CHUNK &&
@@ -326,6 +329,7 @@ async function commitBookContent(
 				linkRanges,
 				imageAnchors,
 				markup,
+				importReport,
 			});
 		} else {
 			await db.insert(bookContent).values({
@@ -337,6 +341,7 @@ async function commitBookContent(
 				linkRanges,
 				imageAnchors,
 				markup: markup === null ? null : "",
+				importReport,
 			});
 			await appendLongText(
 				longText,
@@ -469,6 +474,7 @@ export async function addBookWithContent(
 	importImageAnchors?: ImportImageAnchor[] | null,
 	/** Serialized book format markup over `content`; only the book-format importer has one. */
 	markupJson?: string | null,
+	importReportJson?: string | null,
 ): Promise<string> {
 	// Build WordIndex once at import so chapter + link byte offsets convert to
 	// word offsets in the same pass + the serialized blob lands in book_content
@@ -499,6 +505,7 @@ export async function addBookWithContent(
 			imageAnchors: imageAnchorsJson,
 			wordIndexJson: wordIndexJsonFor(book, wi),
 			markup: markupJson ?? null,
+			importReport: importReportJson ?? null,
 		},
 	);
 

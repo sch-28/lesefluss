@@ -3,7 +3,10 @@ import {
 	type BookPayload,
 	generateBookId,
 	IMPORTER_VERSION,
+	type ImportReport,
+	importReportCounts,
 	normalizeCoverDataUrl,
+	serializeImportReport,
 	utf8ByteLength,
 } from "@lesefluss/book-import";
 import { serializeBookMarkup } from "@lesefluss/core";
@@ -105,7 +108,9 @@ export async function commitBook(
 		payload.linkRanges ?? null,
 		payload.fileFormat === "epub" ? (payload.imageAnchors ?? []) : null,
 		payload.markup ? serializeBookMarkup(payload.markup) : null,
+		payload.importReport ? serializeImportReport(payload.importReport) : null,
 	);
+	if (payload.importReport) reportImportNotes(payload.importReport, payload.fileFormat);
 	log(
 		"book-import",
 		`committed ${id}: ${size} bytes in ${Math.round(performance.now() - startedAt)} ms`,
@@ -137,6 +142,13 @@ export async function commitBook(
 	const stored = await queries.getBook(id);
 	if (!stored) throw new Error(`commitBook: ${id} disappeared after insert`);
 	return stored;
+}
+
+/** Counts only: tag names and text never leave the device. */
+function reportImportNotes(report: ImportReport, fileFormat: string): void {
+	const counts = importReportCounts(report);
+	if (Object.values(counts).every((n) => n === 0)) return;
+	reportEvent("import_report", { extra: { fileFormat, ...counts } });
 }
 
 async function finishImportInBackground(id: string, payload: BookPayload): Promise<void> {

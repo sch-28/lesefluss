@@ -26,6 +26,14 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 		msg: "Couldn't lay out this EPUB. Try again, or turn off the new reader in Labs",
 		color: "warning",
 	},
+	IMPORT_TOO_LARGE: {
+		msg: "This file unpacks to more than can be imported. Nothing was saved",
+		color: "warning",
+	},
+	IMPORT_TIMEOUT: {
+		msg: "Importing this file took too long and was stopped. Nothing was saved",
+		color: "warning",
+	},
 };
 
 /**

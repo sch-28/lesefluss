@@ -68,7 +68,7 @@ export const pdfParser: Parser = {
  * Load a PDF document. Shared by the full parse and the metadata probe so a
  * password-protected file reports `PDF_ENCRYPTED` from either path.
  */
-async function openPdfDocument(
+export async function openPdfDocument(
 	bytes: ArrayBuffer,
 	loader?: () => Promise<PdfjsModuleLike>,
 ): Promise<PDFDocumentProxy> {
@@ -86,7 +86,7 @@ async function openPdfDocument(
 	}
 }
 
-async function readPdfInfo(
+export async function readPdfInfo(
 	doc: PDFDocumentProxy,
 	fileName: string,
 ): Promise<{ title: string; author: string | null }> {
@@ -176,7 +176,7 @@ const PARAGRAPH_GAP_FACTOR = 1.5;
  * V1 assumes single-column body text — multi-column layouts will interleave.
  * Follow-up PR can cluster items by x-coordinate bands before line grouping.
  */
-async function extractPageText(page: PDFPageProxy): Promise<string> {
+export async function extractPageText(page: PDFPageProxy): Promise<string> {
 	const { items } = await page.getTextContent();
 	// `items` also contains marked-content objects (no `str`/`transform`); filter them.
 	const textItems = items.filter((it): it is TextItem => "str" in it && "transform" in it);
@@ -260,8 +260,8 @@ async function extractChapters(
 	doc: PDFDocumentProxy,
 	pageTexts: string[],
 ): Promise<Chapter[] | null> {
-	const outline = (await doc.getOutline().catch(() => null)) as OutlineNode[] | null;
-	if (!outline || outline.length === 0) return null;
+	const entries = await readOutline(doc);
+	if (entries.length === 0) return null;
 
 	const pageOffsets: number[] = new Array(pageTexts.length);
 	let cumulative = 0;
@@ -271,18 +271,10 @@ async function extractChapters(
 	}
 
 	const chapters: Chapter[] = [];
-	const visit = async (node: OutlineNode, level: number): Promise<void> => {
-		const pageIndex = await resolvePageIndex(doc, node.dest);
-		if (pageIndex !== null && pageIndex >= 0 && pageIndex < pageOffsets.length) {
-			const title = node.title?.trim();
-			if (title) {
-				chapters.push({ title, startByte: pageOffsets[pageIndex], ...(level > 0 && { level }) });
-			}
-		}
-		for (const child of node.items ?? []) await visit(child, level + 1);
-	};
-	for (const node of outline) await visit(node, 0);
-
+	for (const { title, level, pageIndex } of entries) {
+		if (pageIndex < pageOffsets.length)
+			chapters.push({ title, startByte: pageOffsets[pageIndex], ...(level > 0 && { level }) });
+	}
 	if (chapters.length === 0) return null;
 
 	chapters.sort((a, b) => a.startByte - b.startByte);
@@ -293,6 +285,24 @@ async function extractChapters(
 		}
 	}
 	return deduped;
+}
+
+/** The outline's entries in document order, each with a title and the page it points at. */
+export async function readOutline(
+	doc: PDFDocumentProxy,
+	beforeEntry: () => void = () => {},
+): Promise<{ title: string; level: number; pageIndex: number }[]> {
+	const outline = (await doc.getOutline().catch(() => null)) as OutlineNode[] | null;
+	const entries: { title: string; level: number; pageIndex: number }[] = [];
+	const visit = async (node: OutlineNode, level: number): Promise<void> => {
+		beforeEntry();
+		const pageIndex = await resolvePageIndex(doc, node.dest);
+		const title = node.title?.trim();
+		if (pageIndex !== null && pageIndex >= 0 && title) entries.push({ title, level, pageIndex });
+		for (const child of node.items ?? []) await visit(child, level + 1);
+	};
+	for (const node of outline ?? []) await visit(node, 0);
+	return entries;
 }
 
 async function resolvePageIndex(
@@ -311,7 +321,7 @@ async function resolvePageIndex(
 }
 
 /** Render page 1 to a cover data URL. Cover extraction is best-effort. */
-async function renderCover(doc: PDFDocumentProxy): Promise<string | null> {
+export async function renderCover(doc: PDFDocumentProxy): Promise<string | null> {
 	try {
 		const page = await doc.getPage(1);
 		const base = page.getViewport({ scale: 1 });

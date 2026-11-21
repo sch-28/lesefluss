@@ -5,7 +5,10 @@ import { importErrorMessage } from "../../../pages/library/import-errors";
 vi.mock("../commit", () => ({ commitBook: vi.fn() }));
 vi.mock("../image-prepare", () => ({ prepareImageOffThread: vi.fn() }));
 
-const { assertReadable, importOptions, parse, pipelineOptions } = await import("../pipeline");
+const { assertReadable, importOptions, parse, parseAndCommit, pipelineOptions } = await import(
+	"../pipeline"
+);
+const { commitBook } = await import("../commit");
 const { setNewReaderOn, unlockLabs } = await import("../../reader-labs");
 
 const bytesOf = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
@@ -40,16 +43,26 @@ describe("assertReadable", () => {
 describe("importOptions", () => {
 	it("keeps the legacy EPUB importer while the labs reader is off", () => {
 		expect(importOptions()).toBe(pipelineOptions);
-		expect(importOptions().epubFormat).toBeUndefined();
+		expect(importOptions().bookFormat).toBeUndefined();
 	});
 
-	it("opts EPUBs into the book-format importer, styled in a frame, with the labs reader on", () => {
+	it("opts local files into the book-format importer, styled in a frame, with the labs reader on", () => {
 		unlockLabs();
 		setNewReaderOn(true);
 		try {
 			const options = importOptions();
-			expect(options.epubFormat?.createSectionHost).toBeTypeOf("function");
+			expect(options.bookFormat?.createSectionHost).toBeTypeOf("function");
 			expect(options.prepareImage).toBe(pipelineOptions.prepareImage);
+		} finally {
+			setNewReaderOn(false);
+		}
+	});
+
+	it("keeps an article fetched by URL on the legacy importer with the labs reader on", () => {
+		unlockLabs();
+		setNewReaderOn(true);
+		try {
+			expect(importOptions({ source: "url" })).toBe(pipelineOptions);
 		} finally {
 			setNewReaderOn(false);
 		}
@@ -79,6 +92,31 @@ describe("parse with the labs reader", () => {
 			);
 			expect(err).toEqual(new Error("EPUB_FIXED_LAYOUT"));
 			expect(importErrorMessage(err)).toMatch(/Fixed-layout EPUBs/);
+		} finally {
+			setNewReaderOn(false);
+		}
+	});
+
+	it("stops an archive that unpacks past the limit and stores nothing", async () => {
+		const bytes = new Uint8Array(
+			await buildEpub({ chapters: [{ id: "c1", href: "c1.xhtml", body: "<p>Boom.</p>" }] }),
+		);
+		const view = new DataView(bytes.buffer);
+		for (let i = bytes.length - 22; i >= 0; i--) {
+			if (view.getUint32(i, true) === 0x02014b50) view.setUint32(i + 24, 0xfffffff0, true);
+		}
+		unlockLabs();
+		setNewReaderOn(true);
+		vi.mocked(commitBook).mockClear();
+		try {
+			const err = await parseAndCommit({
+				kind: "bytes",
+				bytes: bytes.buffer,
+				fileName: "b.epub",
+			}).catch((e: unknown) => e);
+			expect(err).toEqual(new Error("IMPORT_TOO_LARGE"));
+			expect(importErrorMessage(err)).toMatch(/Nothing was saved/);
+			expect(commitBook).not.toHaveBeenCalled();
 		} finally {
 			setNewReaderOn(false);
 		}

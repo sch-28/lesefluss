@@ -5,6 +5,7 @@ import {
 	MAX_STORED_SIDE,
 	prepareImage,
 	sniffImageDimensions,
+	sniffImageType,
 	storedImageType,
 } from "../utils/image-analysis";
 
@@ -174,5 +175,27 @@ describe("prepareImage without canvas APIs", () => {
 	it("returns zero size when the header could not be read", async () => {
 		const blob = new Blob([Uint8Array.of(1, 2, 3)], { type: "image/bmp" });
 		expect(await prepareImage(blob, null)).toMatchObject({ blob, width: 0, height: 0 });
+	});
+});
+
+describe("sniffImageType", () => {
+	const bytes = (...parts: (number[] | string)[]) =>
+		Uint8Array.from(
+			parts.flatMap((p) => (typeof p === "string" ? [...p].map((c) => c.charCodeAt(0)) : p)),
+		);
+
+	it.each([
+		["image/png", bytes([0x89], "PNG\r\n")],
+		["image/jpeg", bytes([0xff, 0xd8, 0xff, 0xe0])],
+		["image/gif", bytes("GIF89a")],
+		["image/webp", bytes("RIFF", [0, 0, 0, 0], "WEBPVP8 ")],
+		["image/svg+xml", bytes('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg">')],
+	])("reads %s from the bytes", (type, data) => {
+		expect(sniffImageType(data)).toBe(type);
+	});
+
+	it("knows no type for text or an empty file", () => {
+		expect(sniffImageType(bytes("<html><body>hi</body></html>"))).toBeNull();
+		expect(sniffImageType(new Uint8Array())).toBeNull();
 	});
 });

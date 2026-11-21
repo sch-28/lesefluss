@@ -220,6 +220,8 @@ async function writeContent(
 			chapters: intake.chapters,
 			linkRanges: intake.linkRanges,
 			imageAnchors,
+			// The report describes the imported file, which this revision's text no longer is.
+			importReport: null,
 		})
 		.where(eq(bookContent.bookId, intake.bookId));
 	if (fitsOneChunk) return;
