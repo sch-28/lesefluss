@@ -5,6 +5,8 @@ import {
 	buildWordIndex,
 	type EqualRun,
 	FIRST_CONTENT_REV,
+	isIdentityMap,
+	type RevisionRefusal,
 	revisionHashInput,
 	type SyncBook,
 	tokenizerVersionOf,
@@ -59,6 +61,7 @@ export async function admitContentRevisions(
 	introduced: NewRevision[];
 	claims: Map<string, RevisionClaim>;
 	textRevs: Map<string, number>;
+	refused: Map<string, RevisionRefusal>;
 }> {
 	const capable = capabilities.has(BOOK_REVISIONS_CAPABILITY);
 	// A client that does not declare revisions only ever holds the first one.
@@ -97,6 +100,11 @@ export async function admitContentRevisions(
 	const admitted: SyncBook[] = [];
 	const introduced: NewRevision[] = [];
 	const caughtUp: CaughtUp[] = [];
+	const refused = new Map<string, RevisionRefusal>();
+	const refuse = (book: SyncBook, reason: RevisionRefusal) => {
+		admitted.push(withoutContent(book));
+		if (book.revisionMap) refused.set(book.bookId, reason);
+	};
 	for (const book of claimed) {
 		const row = stored.get(book.bookId);
 		// Entries of one book land in separate statements, so a revision is judged
@@ -113,7 +121,7 @@ export async function admitContentRevisions(
 		const rev = book.contentRev ?? FIRST_CONTENT_REV;
 		const storedRev = row?.contentRev ?? FIRST_CONTENT_REV;
 		if (rev < storedRev) {
-			admitted.push(withoutContent(book));
+			refuse(book, "revision-taken");
 			continue;
 		}
 		if (
@@ -137,33 +145,43 @@ export async function admitContentRevisions(
 		if (knownHash !== undefined) {
 			// A copy catches up to a recorded revision only with its exact text and tokenizer version.
 			const takes = knownHash === contentHash && rev > storedRev;
-			admitted.push(takes ? { ...book, revisionMap: undefined } : withoutContent(book));
-			if (takes)
-				caughtUp.push({
-					...origin,
-					bookId: book.bookId,
-					rev,
-					storedRev,
-					storedTextRev: row?.textRev ?? FIRST_CONTENT_REV,
-					contentHash,
-				});
+			if (!takes) {
+				// The same text again is this device's own revision, already stored.
+				if (knownHash === contentHash) admitted.push(withoutContent(book));
+				else refuse(book, "revision-taken");
+				continue;
+			}
+			admitted.push({ ...book, revisionMap: undefined });
+			caughtUp.push({
+				...origin,
+				bookId: book.bookId,
+				rev,
+				storedRev,
+				storedTextRev: row?.textRev ?? FIRST_CONTENT_REV,
+				contentHash,
+			});
 			continue;
 		}
 		const map = book.revisionMap;
-		let keepsSharedText = true;
+		let sharedRefusal: RevisionRefusal | null = null;
 		const introduces =
 			rev > storedRev && map && canIntroduce(userId, origin, rev, map, book, row, hashes);
 		if (introduces && shared.has(book.bookId)) {
-			keepsSharedText =
-				sharedChecksLeft > 0 &&
-				keepsEnoughOfSharedText(
+			if (sharedChecksLeft <= 0) sharedRefusal = "check-later";
+			else if (
+				!keepsEnoughOfSharedText(
 					map.runs,
 					book,
 					await storedText(exec, userId, book.bookId, map.fromRev),
-				);
+				) ||
+				(map.fromRev === FIRST_CONTENT_REV &&
+					!(await keepsCopiesFirstText(exec, userId, book.bookId, book)))
+			) {
+				sharedRefusal = "shared-text";
+			}
 			sharedChecksLeft--;
 		}
-		if (introduces && keepsSharedText) {
+		if (introduces && !sharedRefusal) {
 			admitted.push({ ...book, revisionMap: undefined });
 			introduced.push({
 				...origin,
@@ -177,7 +195,7 @@ export async function admitContentRevisions(
 			admitted.push({ ...book, revisionMap: undefined });
 			introduced.push({ ...origin, bookId: book.bookId, rev, fromRev: rev, runs: [], contentHash });
 		} else {
-			admitted.push(withoutContent(book));
+			refuse(book, sharedRefusal ?? introductionRefusal(userId, origin, book, rev, storedRev));
 		}
 	}
 	const textRevs = new Map([
@@ -193,7 +211,7 @@ export async function admitContentRevisions(
 		const previous = claims.get(book.bookId);
 		claims.set(book.bookId, { ...origin, rev: previous && previous.rev !== rev ? null : rev });
 	}
-	return { books: admitted, introduced, claims, textRevs };
+	return { books: admitted, introduced, claims, textRevs, refused };
 }
 
 /**
@@ -210,15 +228,11 @@ async function introducedTextRevs(
 	const textRevs = new Map(introduced.map((r) => [r.bookId, r.rev]));
 	const candidates = introduced.filter((r) => {
 		const row = stored.get(r.bookId);
-		const [run, ...rest] = r.runs;
 		return (
 			row?.hasContent &&
 			row.contentRev === r.fromRev &&
 			row.wordCount != null &&
-			rest.length === 0 &&
-			run?.from === 0 &&
-			run.to === 0 &&
-			run.length === row.wordCount
+			isIdentityMap(r.runs, row.wordCount)
 		);
 	});
 	if (candidates.length === 0) return textRevs;
@@ -431,6 +445,17 @@ function canIntroduce(
 	return !(row?.wordCount != null && last.from + last.length > row.wordCount);
 }
 
+function introductionRefusal(
+	userId: string,
+	origin: BookOrigin,
+	book: SyncBook,
+	rev: number,
+	storedRev: number,
+): RevisionRefusal {
+	if (origin.originUserId !== userId || origin.originBookId !== book.bookId) return "not-owner";
+	return rev <= storedRev ? "revision-taken" : "invalid-map";
+}
+
 /**
  * A revision past the first for an origin with no recorded revision left (Clear
  * cloud data, a tombstone purge) starts it again from the pushed text: nothing
@@ -493,6 +518,68 @@ function keepsEnoughOfSharedText(
 		}
 	}
 	return kept >= MIN_SHARED_COVERAGE * before.length;
+}
+
+// Copies hold the first revision's text as it was when each was shared; more distinct texts than this is not one book.
+const MAX_COPY_FIRST_TEXTS = 3;
+
+/**
+ * Words of `text` as a bag, case and punctuation folded so that texts counted
+ * by different tokenizers still compare.
+ */
+function wordBag(text: string, tokenizerVersion: number | null | undefined): Map<string, number> {
+	const bag = new Map<string, number>();
+	for (const { word } of buildWordIndex(text, tokenizerVersionOf(tokenizerVersion))) {
+		const folded = word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+		if (folded) bag.set(folded, (bag.get(folded) ?? 0) + 1);
+	}
+	return bag;
+}
+
+/**
+ * The owner's first revision is replaceable, so it says nothing of what was
+ * shared: a revision from it must also keep the words every live copy holds of
+ * that revision, or a replaced text raised to revision 2 would swap the
+ * copies' book. Counted as a bag of words, since the copies' texts have no map.
+ */
+async function keepsCopiesFirstText(
+	exec: DbExecutor,
+	userId: string,
+	bookId: string,
+	book: SyncBook,
+): Promise<boolean> {
+	if (book.content == null) return false;
+	const copyText = and(
+		eq(syncBooks.originUserId, userId),
+		eq(syncBooks.originBookId, bookId),
+		ne(syncBooks.userId, userId),
+		eq(syncBooks.deleted, false),
+		eq(syncBooks.contentRev, FIRST_CONTENT_REV),
+		isNotNull(syncBooks.content),
+	);
+	const digests = await exec
+		.selectDistinct({ digest: sql<string>`md5(${syncBooks.content})` })
+		.from(syncBooks)
+		.where(copyText)
+		.limit(MAX_COPY_FIRST_TEXTS + 1);
+	if (digests.length > MAX_COPY_FIRST_TEXTS) return false;
+	const after = wordBag(book.content, book.tokenizerVersion);
+	for (const { digest } of digests) {
+		const [copy] = await exec
+			.select({ content: syncBooks.content, tokenizerVersion: syncBooks.tokenizerVersion })
+			.from(syncBooks)
+			.where(and(copyText, sql`md5(${syncBooks.content}) = ${digest}`))
+			.limit(1);
+		if (!copy?.content) continue;
+		let total = 0;
+		let kept = 0;
+		for (const [word, count] of wordBag(copy.content, copy.tokenizerVersion)) {
+			total += count;
+			kept += Math.min(count, after.get(word) ?? 0);
+		}
+		if (kept < MIN_SHARED_COVERAGE * total) return false;
+	}
+	return true;
 }
 
 /** Which of the user's own books have a live copy in another account. */
@@ -600,20 +687,25 @@ export async function purgeOrphanRevisions(
 		);
 }
 
-/** Stores the maps of introduced revisions whose content the push actually writes. */
+/**
+ * Stores the maps of introduced revisions whose content the push actually
+ * writes, and returns those revisions: the ones the client may now take in.
+ */
 export async function recordRevisions(
 	exec: DbExecutor,
 	introduced: NewRevision[],
 	written: SyncBook[],
-): Promise<void> {
+): Promise<NewRevision[]> {
 	const writes = new Set(
 		written.filter((b) => b.content != null && !b.deleted && !b.seriesId).map((b) => b.bookId),
 	);
-	const values = introduced
-		.filter((r) => writes.has(r.bookId))
-		.map(({ bookId: _, ...revision }) => revision);
-	if (values.length === 0) return;
-	await exec.insert(syncBookRevisions).values(values).onConflictDoNothing();
+	const recorded = introduced.filter((r) => writes.has(r.bookId));
+	if (recorded.length === 0) return [];
+	await exec
+		.insert(syncBookRevisions)
+		.values(recorded.map(({ bookId: _, ...revision }) => revision))
+		.onConflictDoNothing();
+	return recorded;
 }
 
 function withoutRevisionClaim(book: SyncBook): SyncBook {

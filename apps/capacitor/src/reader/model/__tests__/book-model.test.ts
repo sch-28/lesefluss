@@ -103,3 +103,15 @@ describe("buildBookModel", () => {
 		expect(wordAtOrAfterChar(model.wordChars, text.length)).toBe(40);
 	});
 });
+
+describe("markup on an old importer's text", () => {
+	it("hides the '#' marker before a heading the markup places after it", () => {
+		const text = "# Title\n\nBody # not a marker.";
+		const markup = markupOf({
+			headings: [{ level: 1, start: textOffset(2), end: textOffset(7) }],
+			blocks: [block("paragraph", { start: 9, end: text.length })],
+		});
+		const model = buildBookModel(text, serializeBookMarkup(markup), WordIndex.build(text, 1));
+		expect(model.hidden?.map((h) => text.slice(h.start, h.end))).toEqual(["# "]);
+	});
+});

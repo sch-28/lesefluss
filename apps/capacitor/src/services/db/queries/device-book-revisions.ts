@@ -190,3 +190,41 @@ export async function carryDeviceBookRevisions(
 		}
 	}
 }
+
+/**
+ * An identity revision of the book: a device holding the text it keeps now
+ * holds the new revision as is, so nothing is sent to it again; one further
+ * behind gets a map per step that keeps every word.
+ */
+export async function advanceDeviceBookRevisionsIdentically(
+	tx: AppDatabase,
+	bookId: string,
+	fromRev: number,
+	toRev: number,
+	identity: readonly EqualRun[],
+): Promise<void> {
+	const rows = await tx
+		.select({
+			id: deviceBookRevisions.id,
+			contentRev: deviceBookRevisions.contentRev,
+			maps: deviceBookRevisions.maps,
+		})
+		.from(deviceBookRevisions)
+		.where(eq(deviceBookRevisions.bookId, bookId));
+	const steps = Array.from({ length: toRev - fromRev }, () => identity);
+	for (const row of rows) {
+		if (row.contentRev > fromRev) continue;
+		if (row.contentRev === fromRev) {
+			await tx
+				.update(deviceBookRevisions)
+				.set({ contentRev: toRev })
+				.where(eq(deviceBookRevisions.id, row.id));
+			continue;
+		}
+		const earlierMaps = parseJson(row.maps, MapsSchema) ?? [];
+		await tx
+			.update(deviceBookRevisions)
+			.set({ maps: JSON.stringify([...earlierMaps, ...steps]) })
+			.where(eq(deviceBookRevisions.id, row.id));
+	}
+}

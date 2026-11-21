@@ -21,6 +21,7 @@
  */
 
 import { FIRST_CONTENT_REV } from "@lesefluss/core";
+import { revisionsWithSameText } from "./db/same-text-revisions";
 import { clearMirroredPosition, mirrorPosition, readMirroredPositions } from "./position-mirror";
 import { errorMessage, reportEvent } from "./telemetry";
 
@@ -45,8 +46,15 @@ export function writePendingPosition(
 	rev: number,
 	stamp?: number,
 ): void {
-	mirrorPosition(bookId, { word, at, rev, ...(stamp !== undefined && { stamp }) });
-	storePendingPosition(bookId, { word, at, rev, stamp });
+	// A reader that has not seen an identity revision yet still counts its words: the entry
+	// names the newest such revision, so it matches the row after a restart forgot the step.
+	const latest = latestSameTextRevision(bookId, rev);
+	mirrorPosition(bookId, { word, at, rev: latest, ...(stamp !== undefined && { stamp }) });
+	storePendingPosition(bookId, { word, at, rev: latest, stamp });
+}
+
+function latestSameTextRevision(bookId: string, rev: number): number {
+	return revisionsWithSameText(bookId, rev).at(-1) ?? rev;
 }
 
 function storePendingPosition(bookId: string, entry: PendingPosition): void {
@@ -105,7 +113,11 @@ export function clearOwnPendingPosition(bookId: string, entry: PendingPosition):
 	const current = readPendingPosition(bookId);
 	// The native copy may be newer: the voice keeps one while the WebView is frozen.
 	clearMirroredPosition(bookId, entry.at);
-	if (current?.word === entry.word && current.at === entry.at && current.rev === entry.rev) {
+	if (
+		current?.word === entry.word &&
+		current.at === entry.at &&
+		current.rev === latestSameTextRevision(bookId, entry.rev)
+	) {
 		removePendingPosition(bookId);
 	}
 }

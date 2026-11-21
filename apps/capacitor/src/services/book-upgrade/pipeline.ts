@@ -1,4 +1,4 @@
-import type { BookPayload } from "@lesefluss/book-import";
+import { type BookPayload, IMPORTER_VERSION } from "@lesefluss/book-import";
 import { tokenizerVersionOf } from "@lesefluss/core";
 import { log } from "../../utils/log";
 import { saveOriginalFile } from "../book-import/commit";
@@ -8,8 +8,10 @@ import { reportEvent } from "../telemetry";
 import { imagesStep } from "./images";
 import { type MatchPath, matchOriginal, type OriginalMatch } from "./match";
 import type { StoredBookContent, UpgradeStep, UpgradeTrigger } from "./steps";
+import { stylingStep } from "./styling";
 
-export const UPGRADE_STEPS: readonly UpgradeStep[] = [imagesStep];
+// Styling first: a book that gains markup carries its images in it, so the image step no longer wants it.
+export const UPGRADE_STEPS: readonly UpgradeStep[] = [stylingStep, imagesStep];
 
 export type UpgradeInput = {
 	/** The parsed original; `payload.original` holds its bytes. */
@@ -86,7 +88,7 @@ async function upgradeBook(bookId: string, input: UpgradeInput): Promise<Upgrade
 	const stored = await queries.getBookContent(bookId);
 	const wordIndex = await queries.loadBookWordIndex(bookId);
 	if (!stored || !wordIndex) throw new Error(`runUpgradePipeline: ${bookId} has no word index`);
-	const content: StoredBookContent = {
+	let content: StoredBookContent = {
 		content: stored.content,
 		markup: stored.markup,
 		imageAnchors: stored.imageAnchors,
@@ -105,13 +107,15 @@ async function upgradeBook(bookId: string, input: UpgradeInput): Promise<Upgrade
 
 	let anchors = 0;
 	let images = 0;
+	let incomplete = false;
 	const background: Promise<unknown>[] = [];
-	const context = { bookId, trigger, content, payload, match };
 	for (const step of UPGRADE_STEPS) {
 		if (!step.wanted(content)) continue;
-		const result = await step.run(context);
+		const result = await step.run({ bookId, trigger, content, payload, match });
 		anchors += result.anchors;
 		images += result.images;
+		incomplete ||= !!result.incomplete;
+		if (result.markup) content = { ...content, markup: result.markup };
 		if (result.background) background.push(result.background);
 	}
 
@@ -121,7 +125,7 @@ async function upgradeBook(bookId: string, input: UpgradeInput): Promise<Upgrade
 		fileCopyFailed = (await saveOriginalFile(bookId, original, payload.fileFormat)) === null;
 		if (fileCopyFailed) reportEvent("book_original_attach_error");
 	}
-	await markUpgraded(bookId, input.importerVersion);
+	await markUpgraded(bookId, incomplete ? IMPORTER_VERSION : input.importerVersion);
 	if (input.awaitBackgroundWork) await Promise.all(background);
 
 	log(

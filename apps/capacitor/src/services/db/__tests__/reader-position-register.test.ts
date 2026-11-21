@@ -53,6 +53,21 @@ describe("writeReaderPosition", () => {
 		expect(row()).toEqual({ word_position: 100, updated_at: 1000 });
 	});
 
+	it("lands on a row a revision that kept the text moved on, and only then", async () => {
+		const { recordSameTextRevision, forgetSameTextRevisions } = await import(
+			"../same-text-revisions"
+		);
+		forgetSameTextRevisions("b1");
+		recordSameTextRevision("b1", 1, 2);
+		raw.prepare("UPDATE books SET content_rev = 3 WHERE id = 'b1'").run();
+		const write = { wordPosition: wordPos(150), lastRead: 2000, baseRev: 1000, contentRev: 1 };
+		expect((await writeReaderPosition("b1", write)).isWritten).toBe(false);
+		raw.prepare("UPDATE books SET content_rev = 2 WHERE id = 'b1'").run();
+		expect((await writeReaderPosition("b1", write)).isWritten).toBe(true);
+		expect(row()).toEqual({ word_position: 150, updated_at: 2000 });
+		forgetSameTextRevisions("b1");
+	});
+
 	it("never replaces a newer position written meanwhile, and reports it", async () => {
 		// A pull lands a position from another device after the reader last looked.
 		await applyBookMerge(

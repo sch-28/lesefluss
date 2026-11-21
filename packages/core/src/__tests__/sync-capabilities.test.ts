@@ -30,6 +30,7 @@ describe("parseSyncCapabilities", () => {
 	it("round-trips what this build sends", () => {
 		expect(CLIENT_SYNC_CAPABILITIES).toContain("tokenizer:v2");
 		expect(CLIENT_SYNC_CAPABILITIES).toContain("book-revisions");
+		expect(CLIENT_SYNC_CAPABILITIES).toContain("book-format:v1");
 		expect(parseSyncCapabilities(formatSyncCapabilities())).toEqual(
 			new Set(CLIENT_SYNC_CAPABILITIES),
 		);
@@ -60,6 +61,20 @@ describe("have revisions", () => {
 				["cccc3333", { rev: 4, hash: null }],
 			]),
 		);
+	});
+
+	it("names a book at the first revision by its hash only when asked to", () => {
+		const hash = "0123456789abcdef".repeat(4);
+		const header = formatHaveRevs(
+			[
+				{ id: "aaaa1111", contentRev: 1, contentHash: hash },
+				{ id: "bbbb2222", contentRev: 1, contentHash: hash },
+				{ id: "cccc3333", contentRev: 1, contentHash: null },
+			],
+			new Set(["aaaa1111", "cccc3333"]),
+		);
+		expect(header).toBe("aaaa1111@1:01234567");
+		expect(parseHaveRevs(header)).toEqual(new Map([["aaaa1111", { rev: 1, hash: "01234567" }]]));
 	});
 
 	it("drops malformed, first and out-of-range revisions", () => {

@@ -64,6 +64,7 @@ import { BookJourney } from "./book-journey";
 import { BookSessions } from "./book-sessions";
 import { BookShares } from "./book-shares";
 import { BookStatsCard } from "./book-stats-card";
+import { BookUpgradeCard } from "./book-upgrade-card";
 import { openReaderLabel } from "./open-reader-label";
 import { GoalCard } from "./reading-goal/goal-card";
 import TransferModal from "./transfer-modal";
@@ -374,6 +375,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 						Not backed up: not enough cloud storage, so this book stays on this device only.
 					</div>
 				)}
+				<BookUpgradeCard book={book} />
 				{tags.length > 0 && (
 					<div className="flex flex-wrap gap-2">
 						{tags.map((tag) => (

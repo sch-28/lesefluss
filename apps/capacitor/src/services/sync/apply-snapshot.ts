@@ -181,6 +181,7 @@ export function buildBookRowFromServer(
 		seriesIndex: serverBook.seriesIndex ?? null,
 		seriesUpdatedAt: serverBook.seriesUpdatedAt ?? 0,
 		originKey: serverBook.originKey ?? null,
+		isCopy: serverBook.isCopy ?? false,
 		source: serverBook.source ?? null,
 		catalogId: serverBook.catalogId ?? null,
 		sourceUrl: serverBook.sourceUrl ?? null,
@@ -454,6 +455,7 @@ export async function applySnapshot(
 						await normalizeIncomingCover(serverBook.coverImage),
 						serverBook.chapters ?? null,
 						serverBook.linkRanges ?? null,
+						serverBook.markup ?? null,
 					);
 					localBookMap.set(serverBook.bookId, row);
 				}
@@ -492,6 +494,16 @@ export async function applySnapshot(
 			(local.firstSittingAt == null || serverBook.firstSittingAt < local.firstSittingAt)
 		) {
 			await queries.markFirstSitting(serverBook.bookId, serverBook.firstSittingAt);
+			changed = true;
+		}
+
+		if (!backup && (serverBook.isCopy ?? false) !== local.isCopy) {
+			await queries.updateBook(
+				serverBook.bookId,
+				{ isCopy: serverBook.isCopy ?? false },
+				Date.now(),
+				{ isDeviceLocal: true },
+			);
 			changed = true;
 		}
 

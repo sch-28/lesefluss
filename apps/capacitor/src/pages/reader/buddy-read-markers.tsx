@@ -38,10 +38,11 @@ export function useBuddyReadMarkers(
 	buddyReadId: string | null,
 	ownWordCount: number,
 	live: Map<string, LiveMember>,
+	contentRev?: number,
 ): { markers: BuddyMarker[]; approximate: boolean } {
 	const isForeground = useIsForeground();
 	const isOnline = useIsOnline();
-	const progress = useBuddyReadProgress(buddyReadId, isForeground && isOnline);
+	const progress = useBuddyReadProgress(buddyReadId, isForeground && isOnline, contentRev);
 	if (!buddyReadId || ownWordCount <= 0) return { markers: [], approximate: false };
 	const markers = (progress.data?.participants ?? []).map((p) => {
 		const now = live.get(p.userId) ?? null;

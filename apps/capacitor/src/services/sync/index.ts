@@ -9,11 +9,14 @@ import {
 	formatHaveRevs,
 	formatSyncCapabilities,
 	isDeleteAccountRefusal,
+	isRevisionRefusal,
 	isSyncEligible,
 	MAX_SYNCED_CONTENT_BYTES,
 	MAX_SYNCED_COVER_CHARS,
 	MAX_SYNCED_JSON_CHARS,
+	MAX_SYNCED_MARKUP_CHARS,
 	pick,
+	type RevisionRefusal,
 	SYNC_CAPABILITIES_HEADER,
 	SYNC_HAVE_REVS_HEADER,
 	SYNCED_SETTING_KEYS,
@@ -67,7 +70,15 @@ import {
 	reconcileQuotaBlock,
 	recordQuotaRejection,
 } from "./content-quota";
-import { pullWhenHeldBookFreed } from "./revision-intake";
+import {
+	hasReadyLocalRevisions,
+	isLocalRevisionReady,
+	type LocalRevision,
+	localRevisions,
+	markLocalRevisionRefused,
+} from "./local-revisions";
+import { type BookRevise, revisePayload, takeInRevision } from "./revise";
+import { pullWhenHeldBookFreed, takeInPushedLocalRevision } from "./revision-intake";
 import {
 	aheadOnFirstMeasurement,
 	isClockUnmeasured,
@@ -539,6 +550,8 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 					coverImage: withinSyncLimit(contentData.coverImage, MAX_SYNCED_COVER_CHARS),
 					chapters: withinSyncLimit(contentData.chapters, MAX_SYNCED_JSON_CHARS),
 					linkRanges: withinSyncLimit(contentData.linkRanges, MAX_SYNCED_JSON_CHARS),
+					// Content without its markup clears the server's, so a plain text never keeps another's styling.
+					markup: withinSyncLimit(contentData.markup, MAX_SYNCED_MARKUP_CHARS),
 				}
 			: {}),
 		finishedAt: book.finishedAt,
@@ -732,7 +745,10 @@ export async function pullSync(): Promise<Set<string>> {
 		const res = await syncFetch(`/api/sync?sessionTombstonesSince=${tombstonesSince}`, {
 			headers: {
 				"X-Sync-Have": haveHeader,
-				[SYNC_HAVE_REVS_HEADER]: formatHaveRevs(haveBooks),
+				[SYNC_HAVE_REVS_HEADER]: formatHaveRevs(
+					haveBooks,
+					new Set((await localRevisions()).keys()),
+				),
 				[SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities(),
 			},
 		});
@@ -777,6 +793,7 @@ export async function pullSync(): Promise<Set<string>> {
 
 		markPullCompleted();
 		log("sync", "pull complete");
+		if (await hasReadyLocalRevisions()) scheduleSyncPush(0);
 	});
 
 	return serverHasContent;
@@ -921,23 +938,23 @@ export function partitionPushableSessions(rows: SyncReadingSession[]): {
  * watermark into the future. Every session recorded here until real time caught up
  * would sort below it and never be uploaded at all.
  *
- * Sessions of `unplaced` books were dropped by the server (it could not tell which
- * text they count words in), so the watermark stays at the oldest of them and
- * every push offers them again until one places the book.
+ * Sessions of `held` books were dropped by the server (it could not tell which
+ * text they count words in) or left out of the push, so the watermark stays at
+ * the oldest of them and every push offers them again until one places the book.
  */
 export function nextSessionWatermark(
 	rows: { bookId: string; updatedAt: number }[],
 	current: number,
 	nowMs: number = Date.now(),
-	unplaced: ReadonlySet<string> = new Set(),
+	held: ReadonlySet<string> = new Set(),
 ): number {
 	let max = current;
-	let held = Number.POSITIVE_INFINITY;
+	let oldestHeld = Number.POSITIVE_INFINITY;
 	for (const row of rows) {
 		if (row.updatedAt > max) max = row.updatedAt;
-		if (unplaced.has(row.bookId)) held = Math.min(held, row.updatedAt);
+		if (held.has(row.bookId)) oldestHeld = Math.min(oldestHeld, row.updatedAt);
 	}
-	return Math.max(current, Math.min(max, Math.max(current, nowMs), held));
+	return Math.max(current, Math.min(max, Math.max(current, nowMs), oldestHeld));
 }
 
 /**
@@ -992,8 +1009,31 @@ function retryHeldPush(): void {
 	heldPushRetryMs = Math.min(heldPushRetryMs * 2, MAX_HELD_PUSH_RETRY_MS);
 }
 
+export type ReviseOutcome =
+	| { ok: true }
+	| { ok: false; reason: RevisionRefusal | "refused" | "quota" | "not-synced" | "unknown" };
+
+/**
+ * Makes a new revision of a book: pushed first, taken in here only once the
+ * server recorded it, so a refused one leaves nothing to roll back. A push that
+ * cannot tell (held, failed after the server committed) reports "unknown"; the
+ * next pull then brings the recorded revision in, or nothing changed. A book
+ * the push cannot carry (too large to sync) is "not-synced".
+ * Throws when the push fails.
+ */
+export async function pushRevision(revise: BookRevise): Promise<ReviseOutcome> {
+	const pending: PendingRevise = { ...revise, outcome: { ok: false, reason: "unknown" } };
+	reportBooksNotBackedUp(await push(undefined, pending));
+	return pending.outcome;
+}
+
+type PendingRevise = BookRevise & { outcome: ReviseOutcome };
+
 /** @returns books refused for lack of room that the user has not been told about yet. */
-async function push(serverHasContent?: Set<string>): Promise<NotBackedUpBook[]> {
+async function push(
+	serverHasContent?: Set<string>,
+	revise?: PendingRevise,
+): Promise<NotBackedUpBook[]> {
 	if (!(await isSyncReady())) return [];
 	// A push before this sign-in's first pull would send positions the account has
 	// moved past meanwhile, so it waits for one. A clock never compared with the
@@ -1073,7 +1113,11 @@ async function push(serverHasContent?: Set<string>): Promise<NotBackedUpBook[]> 
 		// server limits, so they never leave the importing device. Their highlights and
 		// glossary entries drop out automatically below (filtered by pushedBookIds);
 		// reading sessions intentionally outlive the book, as for deletions.
-		const booksForPush = pushable.filter(isSyncEligible);
+		const ownRevisions = await localRevisions();
+		const booksForPush = await withoutUnsettledRevisions(
+			pushable.filter(isSyncEligible),
+			ownRevisions,
+		);
 		const pushedBookIds = new Set(booksForPush.map((book) => book.id));
 		const filteredOut = books.length - pushable.length;
 		if (filteredOut > 0) log("sync", `push: excluded ${filteredOut} pristine pending chapter rows`);
@@ -1099,8 +1143,12 @@ async function push(serverHasContent?: Set<string>): Promise<NotBackedUpBook[]> 
 		);
 
 		const clippedSessions = clipSessionsForPush(readingSessionsRows);
+		// Their words count a text the account may not hold under the book's number.
+		const unsettledBookIds = new Set(
+			[...ownRevisions.keys()].filter((bookId) => !pushedBookIds.has(bookId)),
+		);
 		const { pushable: sessionsForPush, rejected: rejectedSessions } = partitionPushableSessions(
-			clippedSessions.map(sessionToSync),
+			clippedSessions.filter((session) => !unsettledBookIds.has(session.bookId)).map(sessionToSync),
 		);
 		if (rejectedSessions.length > 0) {
 			// Ids, not just a count: a rejected row stays local, and this is the only
@@ -1169,6 +1217,22 @@ async function push(serverHasContent?: Set<string>): Promise<NotBackedUpBook[]> 
 			speedTests: settings.syncStats ? speedTestsForPush.speedTests : undefined,
 		};
 
+		if (revise && ownRevisions.has(revise.bookId)) {
+			// Its map would start from the text this device holds, not the one the account does.
+			revise.outcome = { ok: false, reason: "unknown" };
+			return;
+		}
+		if (revise && !revisePayload(payload, revise)) {
+			revise.outcome = { ok: false, reason: "not-synced" };
+			return;
+		}
+		const pushedOwnRevisions = await withLocalRevisions(
+			payload,
+			booksForPush,
+			ownRevisions,
+			uploadedContentIds,
+		);
+
 		// Diagnostics for the >5000 books cap — log composition so we can see what's
 		// driving the count (chapter rows from large serials vs. standalone imports).
 		// (TASK-102)
@@ -1190,6 +1254,13 @@ async function push(serverHasContent?: Set<string>): Promise<NotBackedUpBook[]> 
 		);
 
 		const { quotaRejection, stamps } = await postPush(body);
+		// Before the stamps: they count in the revision this push introduced.
+		if (revise) {
+			revise.outcome = await takeInPushedRevision(revise, stamps, quotaRejection);
+		}
+		for (const [bookId, own] of pushedOwnRevisions) {
+			await settlePushedLocalRevision(bookId, own, stamps, quotaRejection);
+		}
 		// The server has committed: a failed adopt must not skip the bookkeeping below.
 		if (stamps) {
 			await adoptPushStamps(payload, stamps).catch((err) =>
@@ -1233,7 +1304,12 @@ async function push(serverHasContent?: Set<string>): Promise<NotBackedUpBook[]> 
 			await Preferences.set({
 				key: SESSIONS_PUSHED_KEY,
 				value: String(
-					nextSessionWatermark(clippedSessions, sessionWatermark, Date.now(), unplaced),
+					nextSessionWatermark(
+						clippedSessions,
+						sessionWatermark,
+						Date.now(),
+						new Set([...unplaced, ...unsettledBookIds]),
+					),
 				),
 			});
 		}
@@ -1247,6 +1323,118 @@ async function push(serverHasContent?: Set<string>): Promise<NotBackedUpBook[]> 
 		log("sync", "push complete");
 	});
 	return notBackedUp;
+}
+
+/**
+ * Leaves out each book with a signed-out revision a pull has not confirmed:
+ * its anchors count a text the account may not hold under that number. A
+ * confirmed one this push cannot carry goes the way of a refused one.
+ */
+async function withoutUnsettledRevisions(
+	books: Book[],
+	ownRevisions: ReadonlyMap<string, LocalRevision>,
+): Promise<Book[]> {
+	if (ownRevisions.size === 0) return books;
+	const carried = new Map(books.map((b) => [b.id, b]));
+	for (const [bookId, own] of ownRevisions) {
+		const book = carried.get(bookId);
+		if (isLocalRevisionReady(bookId) && book?.contentHash === own.toHash) continue;
+		if (isLocalRevisionReady(bookId)) {
+			await markLocalRevisionRefused(bookId);
+			schedulePull("for the text of a signed-out revision this device cannot push", 0);
+		}
+		carried.delete(bookId);
+	}
+	return [...carried.values()];
+}
+
+/**
+ * Each signed-out revision a pull confirmed goes up as the book's next
+ * revision, with the text and the anchors the device holds: they already
+ * count its words, so none is shifted.
+ */
+async function withLocalRevisions(
+	payload: SyncPayload,
+	booksForPush: readonly Book[],
+	ownRevisions: ReadonlyMap<string, LocalRevision>,
+	uploadedContentIds: Set<string>,
+): Promise<Map<string, LocalRevision>> {
+	const pushed = new Map<string, LocalRevision>();
+	for (const [bookId, own] of ownRevisions) {
+		if (!isLocalRevisionReady(bookId)) continue;
+		const index = payload.books.findIndex((b) => b.bookId === bookId && !b.deleted);
+		const book = booksForPush.find((b) => b.id === bookId);
+		const content = index >= 0 && book ? await queries.getBookContent(bookId) : null;
+		if (!book || !content) {
+			dropBookFromPayload(payload, bookId);
+			await markLocalRevisionRefused(bookId);
+			continue;
+		}
+		payload.books[index] = {
+			...bookToSync(book, content),
+			contentRev: own.fromRev + 1,
+			revisionMap: { fromRev: own.fromRev, runs: own.runs },
+		};
+		uploadedContentIds.add(bookId);
+		pushed.set(bookId, own);
+	}
+	return pushed;
+}
+
+function dropBookFromPayload(payload: SyncPayload, bookId: string): void {
+	payload.books = payload.books.filter((b) => b.bookId !== bookId);
+	payload.highlights = payload.highlights.filter((h) => h.bookId !== bookId);
+	payload.glossaryEntries = payload.glossaryEntries.filter((e) => e.bookId !== bookId);
+	if (payload.bookmarks) payload.bookmarks = payload.bookmarks.filter((b) => b.bookId !== bookId);
+}
+
+async function settlePushedLocalRevision(
+	bookId: string,
+	own: LocalRevision,
+	stamps: SyncPushStamps | null,
+	quotaRejection: ContentQuotaExceeded | null,
+): Promise<void> {
+	if (quotaRejection?.rejectedContentBookIds.includes(bookId)) return;
+	const refusal = stamps?.refusedRevisions?.find((r) => r.bookId === bookId);
+	// Too many shared texts to check in one push: the next push asks again.
+	if (refusal?.reason === "check-later") return;
+	if (refusal) {
+		// The account's text wins; the next pull, still naming this text, gets the account's and aligns to it.
+		await markLocalRevisionRefused(bookId);
+		schedulePull("for the text of a refused signed-out revision", 0);
+		return;
+	}
+	const admitted = stamps?.admittedRevisions?.some(
+		(r) => r.bookId === bookId && r.contentRev === own.fromRev + 1,
+	);
+	if (admitted && (await takeInPushedLocalRevision(bookId, own.fromRev))) invalidateMergedData();
+}
+
+async function takeInPushedRevision(
+	revise: BookRevise,
+	stamps: SyncPushStamps | null,
+	quotaRejection: ContentQuotaExceeded | null,
+): Promise<ReviseOutcome> {
+	if (quotaRejection?.rejectedContentBookIds.includes(revise.bookId)) {
+		return { ok: false, reason: "quota" };
+	}
+	const refusal = stamps?.refusedRevisions?.find((r) => r.bookId === revise.bookId);
+	if (refusal) {
+		return { ok: false, reason: isRevisionRefusal(refusal.reason) ? refusal.reason : "refused" };
+	}
+	const toRev = revise.fromRev + 1;
+	const admitted = stamps?.admittedRevisions?.some(
+		(r) => r.bookId === revise.bookId && r.contentRev === toRev,
+	);
+	if (!admitted) return { ok: false, reason: "unknown" };
+	try {
+		if (!(await takeInRevision(revise, toRev))) return { ok: false, reason: "unknown" };
+	} catch (err) {
+		log.error("sync", `push: taking in revision ${toRev} of ${revise.bookId} failed:`, err);
+		return { ok: false, reason: "unknown" };
+	}
+	invalidateMergedData();
+	return { ok: true };
 }
 
 // ---------------------------------------------------------------------------

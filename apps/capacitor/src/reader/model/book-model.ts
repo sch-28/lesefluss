@@ -53,11 +53,27 @@ export function buildBookModel(
 	for (let w = 0; w < wordChars.length; w++) wordChars[w] = wordIndex.charOf(w);
 	const parsed = markupJson && parseBookMarkup(markupJson, text);
 	const { markup, hidden, titles } = parsed
-		? { markup: parsed, hidden: [], titles: undefined }
+		? { markup: parsed, hidden: headingMarkers(text, parsed.headings), titles: undefined }
 		: legacyMarkup(text, wordChars, legacy);
 	const sections = buildSections(text, markup, wordChars, maxWords);
 	const markupRejected = Boolean(markupJson) && !parsed;
 	return { text, markup, wordChars, sections, hidden, titles, markupRejected };
+}
+
+/**
+ * The old importer's `# ` marker before a heading the markup places on such a
+ * text (the styling upgrade keeps the text as it was): it stays in the text,
+ * hidden, as the legacy model hides it.
+ */
+function headingMarkers(text: string, headings: readonly TextRange[]): TextRange[] {
+	const hidden: TextRange[] = [];
+	for (const h of headings) {
+		const lineStart = text.lastIndexOf("\n", h.start - 1) + 1;
+		if (/^#{1,6} $/.test(text.slice(lineStart, h.start))) {
+			hidden.push({ start: textOffset(lineStart), end: h.start });
+		}
+	}
+	return hidden;
 }
 
 const NO_LEGACY_COLUMNS: LegacyColumns = { chapters: [], links: [], images: [] };

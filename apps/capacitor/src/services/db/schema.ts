@@ -201,6 +201,8 @@ export const books = sqliteTable("books", {
 	 * them. Null until the book has been pushed and pulled once; never pushed.
 	 */
 	originKey: text("origin_key"),
+	/** Another account's book, shared to this one: only the origin's owner revises its text. Device-local, from the pull. */
+	isCopy: integer("is_copy", { mode: "boolean" }).notNull().default(false),
 	/**
 	 * Revision of the reading position, epoch ms. Moves when `word_position` or
 	 * `last_read` moves and at no other time.

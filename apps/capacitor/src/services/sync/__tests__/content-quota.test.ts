@@ -52,6 +52,7 @@ vi.mock("../../db/queries", () => ({
 			coverImage: null,
 			chapters: null,
 			linkRanges: null,
+			markup: null,
 		})),
 	},
 }));
@@ -99,6 +100,7 @@ function makeBook(id: string): Book {
 		originalFormat: null,
 		importerVersion: null,
 		upgradeImporterVersion: null,
+		isCopy: false,
 		size: 10,
 		wordPosition: wordPos(5),
 		wordCount: 0,

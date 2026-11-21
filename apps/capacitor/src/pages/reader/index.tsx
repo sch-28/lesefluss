@@ -86,6 +86,7 @@ import { externalSourceUrl } from "../../services/catalog/client";
 import { queryHooks } from "../../services/db/hooks";
 import { queries } from "../../services/db/queries";
 import { devicePositionWrite, type PositionRow } from "../../services/db/queries/books";
+import { revisionsWithSameText } from "../../services/db/same-text-revisions";
 import type { GlossaryEntry, Highlight } from "../../services/db/schema";
 import { requestReminderSync } from "../../services/goal-reminders";
 import {
@@ -551,6 +552,15 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	const seedRev = book?.updatedAt ?? 0;
 	const seedContentRev = book?.contentRev ?? FIRST_CONTENT_REV;
 	const seedWordCount = book?.wordCount ?? 0;
+
+	// Only a revision that kept the text is taken in while the reader holds it; saves follow it.
+	const rowContentRev = book?.contentRev;
+	useEffect(() => {
+		if (!didSeedOffsetsRef.current || rowContentRev === undefined) return;
+		if (revisionsWithSameText(id, contentRevRef.current).includes(rowContentRev)) {
+			contentRevRef.current = rowContentRev;
+		}
+	}, [id, rowContentRev]);
 
 	useEffect(() => {
 		if (didSeedOffsetsRef.current || seedWord === null) return;
@@ -2429,8 +2439,14 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		dialWpm: rsvpSettings.wpm ?? null,
 		isForeground,
 		isOnline,
+		contentRev: book?.contentRev,
 	});
-	const buddy = useBuddyReadMarkers(liveRead?.id ?? null, totalWordCount, liveMembers);
+	const buddy = useBuddyReadMarkers(
+		liveRead?.id ?? null,
+		totalWordCount,
+		liveMembers,
+		book?.contentRev,
+	);
 	const readingNowCount = buddy.markers.filter((m) => m.live).length;
 	const {
 		markActivity: markReadingActivity,

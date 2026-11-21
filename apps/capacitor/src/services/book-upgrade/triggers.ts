@@ -1,4 +1,5 @@
 import {
+	BOOK_FORMAT_IMPORTER_VERSION,
 	type BookPayload,
 	blobToRawInput,
 	IMPORTER_VERSION,
@@ -8,11 +9,12 @@ import {
 import { type TokenizerVersion, tokenizerVersionOf, WordIndex } from "@lesefluss/core";
 import { log } from "../../utils/log";
 import { isSavingOriginal } from "../book-import/commit";
-import { pipelineOptions } from "../book-import/pipeline";
+import { importOptions } from "../book-import/pipeline";
 import { readOriginalFile } from "../book-import/sources/read-file";
 import { queries } from "../db/queries";
 import type { Book } from "../db/schema";
 import { canKeepOriginals, compareEdition } from "../originals";
+import { isNewReaderOn } from "../reader-labs";
 import { errorMessage, reportEvent } from "../telemetry";
 import { matchOriginal, type OriginalMatch } from "./match";
 import { reportUpgrade, runUpgradePipeline, UPGRADE_STEPS, type UpgradeResult } from "./pipeline";
@@ -92,12 +94,20 @@ export function upgradeFromReimport(
 	return runUpgradePipeline(target.book.id, {
 		payload,
 		trigger: "reimport",
-		// What the steps applied, not the payload's importer: a book-format payload gives a legacy book only images.
-		importerVersion: IMPORTER_VERSION,
+		importerVersion: importerVersionOf(payload),
 		keepOriginal: true,
 		match: target.match,
 		awaitBackgroundWork: options.awaitBackgroundWork,
 	});
+}
+
+/** What the steps can apply: a book-format payload gives a legacy book its markup only with the labs reader on. */
+function importerVersionOf(payload: Pick<BookPayload, "markup">): number {
+	return payload.markup && isNewReaderOn() ? BOOK_FORMAT_IMPORTER_VERSION : IMPORTER_VERSION;
+}
+
+function openImporterVersion(): number {
+	return isNewReaderOn() ? BOOK_FORMAT_IMPORTER_VERSION : IMPORTER_VERSION;
 }
 
 const attemptedOnOpen = new Set<string>();
@@ -119,18 +129,17 @@ export function wantsUpgradeOnOpen(
 	return (
 		book.fileFormat === "epub" &&
 		!!book.filePath &&
-		(book.upgradeImporterVersion ?? 0) < IMPORTER_VERSION &&
+		(book.upgradeImporterVersion ?? 0) < openImporterVersion() &&
 		!isSavingOriginal(book.id) &&
 		UPGRADE_STEPS.some((step) => step.wanted(content))
 	);
 }
 
-/** The legacy importer, as the open trigger runs it until LESE-109.3 moves it on. */
-async function reparseOriginal(filePath: string, bookId: string): Promise<BookPayload> {
+export async function reparseOriginal(filePath: string, bookId: string): Promise<BookPayload> {
 	const bytes = await readOriginalFile(filePath);
 	return runImportPipeline(
 		{ kind: "bytes", bytes, fileName: `${bookId}.epub`, mimeType: "application/epub+zip" },
-		pipelineOptions,
+		importOptions(),
 	);
 }
 
@@ -155,7 +164,7 @@ export async function upgradeOnOpen(
 		const result = await runUpgradePipeline(book.id, {
 			payload,
 			trigger: "open",
-			importerVersion: IMPORTER_VERSION,
+			importerVersion: importerVersionOf(payload),
 			keepOriginal: false,
 			signal,
 		});
@@ -189,11 +198,11 @@ export async function upgradeFromCatalog(
 				log("book-upgrade", `catalog download of ${book.id}: ${edition} edition`);
 		}
 		await idle();
-		const payload = await runImportPipeline(input, pipelineOptions);
+		const payload = await runImportPipeline(input, importOptions());
 		return await runUpgradePipeline(book.id, {
 			payload,
 			trigger: "catalog",
-			importerVersion: IMPORTER_VERSION,
+			importerVersion: importerVersionOf(payload),
 			keepOriginal: true,
 			awaitBackgroundWork: true,
 		});

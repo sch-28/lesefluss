@@ -12,6 +12,7 @@ export function makeBook(overrides: Partial<Book> = {}): Book {
 		originalFormat: null,
 		importerVersion: null,
 		upgradeImporterVersion: null,
+		isCopy: false,
 		size: 0,
 		wordPosition: wordPos(0),
 		wordCount: 1000,

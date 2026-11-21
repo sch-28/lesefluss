@@ -12,6 +12,7 @@ import { sittingCarries } from "../reading-sessions/carry";
 import { clearSocialQueries } from "../social/cache";
 import { SYNC_URL } from "./auth-client";
 import { clearContentQuota, clearQuotaBlock } from "./content-quota";
+import { clearLocalRevisionsReady } from "./local-revisions";
 import { clearServerContentIds } from "./server-content-cache";
 import { clearWithheldBooks } from "./withheld-books";
 
@@ -114,6 +115,7 @@ export async function clearAccountScopedState(): Promise<void> {
 	queryClient.removeQueries({ queryKey: syncKeys.all });
 	await clearPendingLink();
 	sittingCarries.clear();
+	clearLocalRevisionsReady();
 }
 
 /**

@@ -561,6 +561,7 @@ async function readUserSyncData(
 				seriesIndex: b.seriesIndex,
 				seriesUpdatedAt: b.seriesUpdatedAt ? toMs(b.seriesUpdatedAt) : null,
 				originKey: originKey(b),
+				...(b.originUserId !== userId && { isCopy: true }),
 				deleted: b.deleted,
 				...(content
 					? {
@@ -851,7 +852,7 @@ export const Route = createFileRoute("/api/sync")({
 						revisions.books,
 						revisionMapBytes(revisions.introduced),
 					);
-					await recordRevisions(tx, revisions.introduced, fitted.books);
+					const recorded = await recordRevisions(tx, revisions.introduced, fitted.books);
 					const anchors = await anchorsAtRowRevisions(
 						tx,
 						userId,
@@ -1186,6 +1187,17 @@ export const Route = createFileRoute("/api/sync")({
 						...(upserted.rejectedPositions.length > 0 && {
 							rejectedPositionBookIds: upserted.rejectedPositions,
 						}),
+						...(recorded.some((r) => r.fromRev !== r.rev) && {
+							admittedRevisions: recorded
+								.filter((r) => r.fromRev !== r.rev)
+								.map((r) => ({ bookId: r.bookId, contentRev: r.rev })),
+						}),
+						...(revisions.refused.size > 0 && {
+							refusedRevisions: [...revisions.refused].map(([bookId, reason]) => ({
+								bookId,
+								reason,
+							})),
+						}),
 					};
 					return { fitted, stamps };
 				});
@@ -1194,7 +1206,9 @@ export const Route = createFileRoute("/api/sync")({
 					stamps.settingsUpdatedAt !== null ||
 					stamps.unplacedAnchorBookIds !== undefined ||
 					stamps.stalePositionBookIds !== undefined ||
-					stamps.rejectedPositionBookIds !== undefined;
+					stamps.rejectedPositionBookIds !== undefined ||
+					stamps.refusedRevisions !== undefined ||
+					stamps.admittedRevisions !== undefined;
 
 				try {
 					await settleBuddyReads(

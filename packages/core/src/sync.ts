@@ -517,6 +517,27 @@ export const SyncPushSchema = SyncPayloadSchema.extend({
 });
 
 /**
+ * Why a pushed revision was not stored. `not-owner`: only the origin's owner
+ * revises a book. `revision-taken`: the origin already holds that revision
+ * (another device introduced it first). `invalid-map`: the map does not lead
+ * from the stored revision. `shared-text`: a shared book's revision keeps too
+ * little of the text its copies hold. `check-later`: too many shared texts to
+ * check in one push; the next push tries again.
+ */
+export const REVISION_REFUSALS = [
+	"not-owner",
+	"revision-taken",
+	"invalid-map",
+	"shared-text",
+	"check-later",
+] as const;
+export type RevisionRefusal = (typeof REVISION_REFUSALS)[number];
+
+export function isRevisionRefusal(reason: string): reason is RevisionRefusal {
+	return (REVISION_REFUSALS as readonly string[]).includes(reason);
+}
+
+/**
  * The stamps a push carried from a clock running ahead of the server's, after
  * the server clamped them to its own time. The pushing device adopts them, or
  * its future stamps would hide every newer row another device writes until real
@@ -550,6 +571,22 @@ export const SyncPushStampsSchema = z.object({
 	stalePositionBookIds: z.array(z.string()).max(50_000).optional(),
 	/** Books whose pushed position lay past their text; the stored one stays. */
 	rejectedPositionBookIds: z.array(z.string()).max(50_000).optional(),
+	/** Revisions this push introduced through its `revisionMap`: the client takes each in as made. */
+	admittedRevisions: z
+		.array(z.object({ bookId: z.string(), contentRev: z.number().int() }))
+		.max(50_000)
+		.optional(),
+	/**
+	 * Revisions this push tried to introduce (content with a `revisionMap`) and
+	 * the server did not store, with why. The rest of the entry is stored as if
+	 * it carried no content. Absent from a server that pre-dates the field.
+	 * A reason this client does not know is still a refusal: a closed enum
+	 * would drop every stamp of the push.
+	 */
+	refusedRevisions: z
+		.array(z.object({ bookId: z.string(), reason: z.string() }))
+		.max(50_000)
+		.optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -590,6 +627,8 @@ export type SyncPushStamps = z.infer<typeof SyncPushStampsSchema>;
  */
 export type SyncResponseBook = SyncBook & {
 	originKey?: string;
+	/** The book is another account's, shared to this one: only the origin's owner revises it. */
+	isCopy?: boolean;
 	/**
 	 * With the content of a later revision than the one the client stated it
 	 * holds (`SYNC_HAVE_REVS_HEADER`): the maps that lead there, one per step,

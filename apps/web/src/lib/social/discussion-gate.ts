@@ -1,7 +1,7 @@
 import { and, eq, max, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
 import { buddyRead, buddyReadMember, syncBooks, syncReadingSessions } from "~/db/schema";
-import { type PinnedRead, revisionShiftsFor } from "./pinned-revision";
+import { type PinnedRead, revisionShiftsFor, viewerRevision } from "./pinned-revision";
 import { hasBlockEitherWay, isSociallyVisible, loadSocialUsers } from "./relationship";
 
 /** `startWord` is in the read's pinned revision unless `contentRev` names another. */
@@ -118,9 +118,7 @@ export async function refreshFurthestWord(
 		userId,
 		furthestWord,
 		showEverything: member.showEverything,
-		// The client's copy can lag its row; a revision it does not hold yet means nothing to it.
-		contentRev:
-			clientRev === undefined ? position.contentRev : Math.min(clientRev, position.contentRev),
+		contentRev: viewerRevision(position.contentRev, clientRev),
 		read,
 	};
 }

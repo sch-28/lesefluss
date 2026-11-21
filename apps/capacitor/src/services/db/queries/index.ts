@@ -16,7 +16,11 @@ import {
 	getReferencedBlobShas,
 	rekeyImageAnchors,
 } from "./book-blobs";
-import { refindPulledHighlights, takeInBookRevision } from "./book-revision-intake";
+import {
+	refindPulledHighlights,
+	takeInBookRevision,
+	takeInIdentityRevision,
+} from "./book-revision-intake";
 import {
 	addBookmark,
 	deleteBookmark,
@@ -265,6 +269,7 @@ export const queries = {
 	addRestoredBookWithContent,
 	addServerBookWithContent,
 	takeInBookRevision,
+	takeInIdentityRevision,
 	refindPulledHighlights,
 	applyBookMerge,
 	adoptBookStamps,

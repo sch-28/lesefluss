@@ -319,7 +319,22 @@ translates old positions through the same map and a push claiming that revision 
 same text and version. A revision of a book that has a live copy in another account must keep
 at least half of the stored text's words, counted where both texts hold the same word, so a copy
 never follows its owner to a different book; one push has three such books checked, and the
-rest are refused until a later push sends them again. Revision rows go once no live row reads their origin:
+rest are refused until a later push sends them again. A revision from revision 1 must also keep that
+half of each live copy's own revision-1 text, since revision 1 stays replaceable per account.
+A push answers each revision it introduces: `admittedRevisions` lists the ones it recorded, and
+`refusedRevisions` the ones it did not, each with a reason (`not-owner`, `revision-taken`,
+`invalid-map`, `shared-text`, `check-later`; a client reads an unknown reason as a refusal). A
+syncing device takes its own revision in only once the server admitted it; a refused one leaves the
+book and its anchors as they were, on the device and on the server, and a book too large to sync is
+not revised. A device that does not sync revises the book alone, at its revision number, and keeps
+a **local revision** record (from revision and hash, new hash, map). A book the account does not
+hold goes up with the new text as its first upload. For one it holds, the first pull after
+sign-in settles the record: the account at the record's revision with its text → the revision is
+pushed as the next one with the record's map; the account already at the next one with this text →
+taken in; withheld, an old server or a text change still underway → held; any other text → the
+device aligns to the account's text and drops the record once that is taken in. Until settled, the
+book, its anchors and its reading sessions stay out of merges and pushes. A pull marks a copy (`isCopy`), so a device
+never offers a revision of a book only its owner can revise. Revision rows go once no live row reads their origin:
 with Clear cloud data, account deletion or the tombstone purge of the last row.
 A content push from the origin's owner for an origin with no revision rows left, and no copy in
 another account, lays down a **baseline**: its text is stored at the revision it claims, with a
@@ -327,7 +342,7 @@ row that has no map leading to it, so a device behind it gets the text alone and
 across it.
 A push never replaces content with a lower revision. An **identity revision** keeps the text: its
 map is one equal run over every word and its text and tokenizer version hash the same as the
-previous revision's (a markup-only change). The row's **text revision** (`text_rev`) is the last
+previous revision's (a markup-only change); styling a book from its kept original is one. The row's **text revision** (`text_rev`) is the last
 revision whose text changed; a book whose text revision is past 1 is withheld from clients that do
 not declare `book-revisions`, so a book raised only by identity revisions still reaches them.
 When a row moves to a higher revision, the server **remaps** its anchors in the same push:
@@ -340,8 +355,9 @@ never taken: no client of that account can hold its text, so the book's anchors 
 A deleted book's anchors are stored as pushed and never translated: its words are gone, and its
 reading sessions keep counting in stats on every client, so they are sent even to clients the book
 itself is withheld from.
-A device states the revision of each book it holds past 1 and the start of its text's hash
-(`X-Sync-Have-Revs`, `id@rev:hash8`; older builds send `id@rev`, which is trusted). A hash the
+A device states the revision of each book it holds past 1, and of a book with a local revision
+record also at 1, with the start of its text's hash (`X-Sync-Have-Revs`, `id@rev:hash8`; older
+builds send `id@rev`, which is trusted; at 1 only a stated hash counts). A hash the
 server has not recorded for that revision means another text under the same number: the device
 counts as holding none, gets the row's text and no maps. A content-less push that presents the
 stored revision's hash keeps that revision for word count, size and chapters. A pull
@@ -362,13 +378,17 @@ client raises each of the account's copies whose owner row is at a later revisio
 remapped, unless the origin was taken down, the owner's sharing is suspended, either side blocked
 the other or the new text does not fit the account's quota. A copy raised past a text change is then
 withheld from the account's devices without `book-revisions`, which keep the copy they hold.
+**Upgrade book** is the owner's re-import of a book from its kept original: a revision that changes
+the text, its map from aligning the two texts, offered on book detail only to the origin's owner and
+only after a confirm that says older apps lose the book.
 
 ### Book markup
 
 A book's structure and styling (blocks, marks, and the headings, chapters, image anchors and page
 breaks held out of band), stored beside its canonical text and keyed to it by **text offsets**:
 UTF-16 code-unit positions, never inside a surrogate pair (`TextOffset`, `packages/core/src/book-format/`).
-The text itself carries no markup and no in-band heading lines. Markup carries its **format
+The text itself carries no markup and no in-band heading lines, except a text the old importer
+wrote: its `# ` lines stay in the text, and a heading the markup places right after one hides it. Markup carries its **format
 version**; a reader of any version reads an unknown block as a paragraph and ignores an unknown
 mark. Markup is fixed per [content revision](#content-revision): it changes only with a newer
 revision or a replaced text, so an identity revision is a markup-only change. Sync exchanges it only

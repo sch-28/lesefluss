@@ -1,5 +1,6 @@
 import {
 	type EqualRun,
+	identityMap,
 	MAX_SYNCED_CONTENT_BYTES,
 	type RevisionTranslator,
 	refindHighlightRange,
@@ -18,6 +19,7 @@ import { recordRefind } from "../../moved-highlights";
 import type { AppDatabase } from "../adapter";
 import { db, writeTransaction } from "../index";
 import { appendLongText, LONG_TEXT_CHUNK, type LongTextExecutor } from "../long-text";
+import { forgetSameTextRevisions, recordSameTextRevision } from "../same-text-revisions";
 import {
 	bookContent,
 	bookmarks,
@@ -28,7 +30,11 @@ import {
 	readingSessions,
 } from "../schema";
 import { loadBookWordIndex } from "./books";
-import { carryDeviceBookRevisions, isBookOnDeviceAtRev } from "./device-book-revisions";
+import {
+	advanceDeviceBookRevisionsIdentically,
+	carryDeviceBookRevisions,
+	isBookOnDeviceAtRev,
+} from "./device-book-revisions";
 
 /** A later revision of a book's text, or another text of its revision, as a pull delivers it. */
 export type BookRevisionIntake = {
@@ -40,6 +46,10 @@ export type BookRevisionIntake = {
 	chapters: string | null;
 	linkRanges: string | null;
 	tokenizerVersion: number;
+	/** Serialized book format markup over `content`; none clears the old text's. */
+	markup?: string | null;
+	/** The local importer made this text; left out, another device's did. */
+	importerVersion?: number;
 	/**
 	 * One map per step, `fromRev + 1` to `toRev`, in order; when `aligned`, the
 	 * one map from the device's own text, which may hold `toRev` already as
@@ -110,8 +120,7 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 				tokenizerVersion,
 				contentRev: intake.toRev,
 				contentHash,
-				// Another device's importer made this text; the local original no longer produced it.
-				importerVersion: null,
+				importerVersion: intake.importerVersion ?? null,
 			})
 			.where(eq(books.id, intake.bookId));
 		await writeContent(tx, intake, shiftedImageAnchors(shift, content.imageAnchors), wordIndexJson);
@@ -125,6 +134,8 @@ export async function takeInBookRevision(intake: BookRevisionIntake): Promise<bo
 			deviceMaps(intake, wi.wordCount),
 		);
 		if (intake.claim && !intake.claim()) throw new Unclaimed();
+		// Only once claimed: a refused take-in leaves an open reader's same-text steps standing.
+		forgetSameTextRevisions(intake.bookId);
 		return true;
 	});
 	const taken = await written.catch((err) => {
@@ -145,7 +156,7 @@ function deviceMaps(
 	wordCount: number,
 ): readonly (readonly EqualRun[])[] {
 	if (!intake.aligned) return intake.maps;
-	const identity = wordCount > 0 ? [{ from: 0, to: 0, length: wordCount }] : [];
+	const identity = identityMap(wordCount);
 	const later = Array.from(
 		{ length: Math.max(0, intake.toRev - intake.fromRev - 1) },
 		() => identity,
@@ -210,13 +221,17 @@ async function writeContent(
 	imageAnchors: string | null,
 	wordIndexJson: string | null,
 ): Promise<void> {
+	const markup = intake.markup ?? null;
 	const fitsOneChunk =
-		intake.content.length <= LONG_TEXT_CHUNK && (wordIndexJson?.length ?? 0) <= LONG_TEXT_CHUNK;
+		intake.content.length <= LONG_TEXT_CHUNK &&
+		(wordIndexJson?.length ?? 0) <= LONG_TEXT_CHUNK &&
+		(markup?.length ?? 0) <= LONG_TEXT_CHUNK;
 	await tx
 		.update(bookContent)
 		.set({
 			content: fitsOneChunk ? intake.content : "",
 			wordIndex: fitsOneChunk || wordIndexJson === null ? wordIndexJson : "",
+			markup: fitsOneChunk || markup === null ? markup : "",
 			chapters: intake.chapters,
 			linkRanges: intake.linkRanges,
 			imageAnchors,
@@ -225,10 +240,7 @@ async function writeContent(
 		})
 		.where(eq(bookContent.bookId, intake.bookId));
 	if (fitsOneChunk) return;
-	const exec: LongTextExecutor = {
-		run: (q) => tx.run(q),
-		get: (q) => tx.get(q) as Promise<unknown[] | undefined>,
-	};
+	const exec = longTextExecutor(tx);
 	await appendLongText(
 		exec,
 		bookContent,
@@ -237,6 +249,16 @@ async function writeContent(
 		intake.bookId,
 		intake.content,
 	);
+	if (markup !== null) {
+		await appendLongText(
+			exec,
+			bookContent,
+			bookContent.markup,
+			bookContent.bookId,
+			intake.bookId,
+			markup,
+		);
+	}
 	if (wordIndexJson !== null) {
 		await appendLongText(
 			exec,
@@ -247,6 +269,76 @@ async function writeContent(
 			wordIndexJson,
 		);
 	}
+}
+
+function longTextExecutor(tx: AppDatabase): LongTextExecutor {
+	return {
+		run: (q) => tx.run(q),
+		get: (q) => tx.get(q) as Promise<unknown[] | undefined>,
+	};
+}
+
+/** A later revision that keeps the text, as a pull delivers it or the styling step makes it. */
+export type IdentityRevisionIntake = {
+	bookId: string;
+	fromRev: number;
+	toRev: number;
+	/** Serialized book format markup of `toRev`; null clears it, left out the row keeps its own. */
+	markup?: string | null;
+	/** The local importer made the markup; left out, the row keeps its version. */
+	importerVersion?: number;
+};
+
+/**
+ * Moves a book to a revision with the same text, or gives its revision new
+ * markup when `toRev` is `fromRev`: no word changes, so every anchor stays and
+ * a device holding the text keeps it without a re-send. False, and nothing
+ * written, when the book is gone or holds another revision.
+ */
+export async function takeInIdentityRevision(intake: IdentityRevisionIntake): Promise<boolean> {
+	if (intake.toRev < intake.fromRev) return false;
+	const { markup } = intake;
+	return writeTransaction(async (tx) => {
+		const [book] = await tx
+			.select({ contentRev: books.contentRev, deleted: books.deleted, wordCount: books.wordCount })
+			.from(books)
+			.where(eq(books.id, intake.bookId));
+		if (!book || book.deleted || book.contentRev !== intake.fromRev) return false;
+		// Before the row moves, so a save the reader makes at `fromRev` meanwhile still lands.
+		recordSameTextRevision(intake.bookId, intake.fromRev, intake.toRev);
+		await tx
+			.update(books)
+			.set({
+				contentRev: intake.toRev,
+				...(intake.importerVersion !== undefined && { importerVersion: intake.importerVersion }),
+			})
+			.where(eq(books.id, intake.bookId));
+		if (markup !== undefined) {
+			const fits = (markup?.length ?? 0) <= LONG_TEXT_CHUNK;
+			await tx
+				.update(bookContent)
+				.set({ markup: fits || markup === null ? markup : "" })
+				.where(eq(bookContent.bookId, intake.bookId));
+			if (!fits && markup !== null) {
+				await appendLongText(
+					longTextExecutor(tx),
+					bookContent,
+					bookContent.markup,
+					bookContent.bookId,
+					intake.bookId,
+					markup,
+				);
+			}
+		}
+		await advanceDeviceBookRevisionsIdentically(
+			tx,
+			intake.bookId,
+			intake.fromRev,
+			intake.toRev,
+			identityMap(book.wordCount),
+		);
+		return true;
+	});
 }
 
 function shiftedImageAnchors(shift: RevisionTranslator, raw: string | null): string | null {

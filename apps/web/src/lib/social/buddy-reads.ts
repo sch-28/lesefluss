@@ -33,7 +33,7 @@ import { SocialError } from "./errors";
 import { lockUsers } from "./friends";
 import { memberGoalStatuses } from "./goal-status";
 import { createNotification, deleteNotificationsForSubject, markSubjectRead } from "./inbox";
-import { revisionShiftsFor } from "./pinned-revision";
+import { revisionShiftsFor, viewerRevision } from "./pinned-revision";
 import {
 	areFriends,
 	identityOf,
@@ -826,14 +826,16 @@ async function stateForMember(userId: string, readId: string, now: Date): Promis
 	return state;
 }
 
-/** A member's word on their revision, as the word it is on the viewer's. */
+/** A member's word on their revision, as the word it is on the viewer's (`viewerRevision`). */
 export async function toViewerRevision(
 	exec: DbExecutor,
 	state: ReadState,
 	viewerId: string,
+	clientRev?: number,
 ): Promise<(fromRev: number, position: number) => number> {
-	const viewerRev = state.current.find((m) => m.userId === viewerId)?.book?.contentRev;
-	if (viewerRev === undefined) return (_, position) => position;
+	const rowRev = state.current.find((m) => m.userId === viewerId)?.book?.contentRev;
+	if (rowRev === undefined) return (_, position) => position;
+	const viewerRev = viewerRevision(rowRev, clientRev);
 	const shifts = await revisionShiftsFor(
 		exec,
 		{
@@ -851,8 +853,9 @@ async function positionOnViewerRevision(
 	exec: DbExecutor,
 	state: ReadState,
 	viewerId: string,
+	clientRev: number | undefined,
 ): Promise<(m: Member) => number> {
-	const toViewer = await toViewerRevision(exec, state, viewerId);
+	const toViewer = await toViewerRevision(exec, state, viewerId, clientRev);
 	return (m) => (m.book ? toViewer(m.book.contentRev, m.book.wordPosition) : 0);
 }
 
@@ -866,6 +869,7 @@ export async function getBuddyRead(
 	userId: string,
 	readId: string,
 	now = new Date(),
+	clientRev?: number,
 ): Promise<BuddyReadDetail> {
 	const state = await stateForMember(userId, readId, now);
 	const visible = await visibleTo(db, userId, state.users, now);
@@ -887,7 +891,7 @@ export async function getBuddyRead(
 		shown.map((m) => m.userId).filter((id) => id !== userId),
 		now,
 	);
-	const positionOf = await positionOnViewerRevision(db, state, userId);
+	const positionOf = await positionOnViewerRevision(db, state, userId, clientRev);
 	const participants: BuddyReadParticipant[] = [];
 	for (const m of shown) {
 		const u = state.users.get(m.userId);
@@ -940,6 +944,7 @@ export async function getBuddyReadProgress(
 	userId: string,
 	readId: string,
 	now = new Date(),
+	clientRev?: number,
 ): Promise<BuddyReadProgress> {
 	const [read] = await db.select().from(buddyRead).where(eq(buddyRead.id, readId));
 	const state = read ? await loadState(db, read, now) : null;
@@ -961,7 +966,7 @@ export async function getBuddyReadProgress(
 		console.warn("buddy-read: goal standings failed", err);
 		return new Map();
 	});
-	const positionOf = await positionOnViewerRevision(db, state, userId);
+	const positionOf = await positionOnViewerRevision(db, state, userId, clientRev);
 	return {
 		approximate: isApproximate(shown),
 		participants: shown.flatMap((m) => {

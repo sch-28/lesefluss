@@ -14,10 +14,15 @@ import type { Book } from "../../db/schema";
 import { queryClient } from "../../query-client";
 
 const takeInBookRevision = vi.fn(async (args: { claim?: () => boolean }) => args.claim?.() ?? true);
+const takeInIdentityRevision = vi.fn(async (_args: unknown) => true);
 let localText: string | null = "one two three";
+vi.mock("@capacitor/preferences", () => ({
+	Preferences: { get: async () => ({ value: null }), set: async () => {}, remove: async () => {} },
+}));
 vi.mock("../../db/queries", () => ({
 	queries: {
 		takeInBookRevision: (args: { claim?: () => boolean }) => takeInBookRevision(args),
+		takeInIdentityRevision: (args: unknown) => takeInIdentityRevision(args),
 		getBook: async (id: string) => makeBook({ id, contentRev: 2 }),
 		getBookContent: async () => (localText === null ? undefined : { content: localText }),
 	},
@@ -26,6 +31,11 @@ vi.mock("../../db/queries", () => ({
 const alignOffThread = vi.fn(alignTexts);
 vi.mock("../align-off-thread", () => ({
 	alignOffThread: (...args: Parameters<typeof alignTexts>) => alignOffThread(...args),
+}));
+
+const carryPendingPosition = vi.fn();
+vi.mock("../../pending-position", () => ({
+	carryPendingPosition: (...args: unknown[]) => carryPendingPosition(...args),
 }));
 
 const reportEvent = vi.fn();
@@ -64,8 +74,11 @@ beforeEach(() => {
 	localText = "one two three";
 	alignOffThread.mockClear();
 	reportEvent.mockReset();
+	carryPendingPosition.mockReset();
 	takeInBookRevision.mockReset();
 	takeInBookRevision.mockImplementation(async (args) => args.claim?.() ?? true);
+	takeInIdentityRevision.mockReset();
+	takeInIdentityRevision.mockResolvedValue(true);
 });
 
 describe("taking in revisions from a pull", () => {
@@ -133,22 +146,67 @@ describe("taking in revisions from a pull", () => {
 		expect([tombstone.heldBack.size, gone.heldBack.size]).toEqual([0, 0]);
 	});
 
-	it("keeps a book whose later revisions kept the text it holds, with its anchors", async () => {
+	it("takes in a later revision that kept the text it holds with its markup, the anchors untouched", async () => {
+		const identity = serverBook({
+			contentRev: 3,
+			textRev: 2,
+			content: undefined,
+			revisionMaps: undefined,
+			markup: "{}",
+		});
+		// A reader open on the book counts the same words: it does not hold the markup back.
+		const release = holdBookText("b1");
+		try {
+			const r = await takeInRevisions({ books: [identity] }, local({ contentRev: 2 }), true);
+			expect(r.takenIn.map((b) => b.id)).toEqual(["b1"]);
+			expect(r.heldBack).toEqual(new Set());
+		} finally {
+			release();
+		}
+		expect(takeInIdentityRevision).toHaveBeenCalledWith({
+			bookId: "b1",
+			fromRev: 2,
+			toRev: 3,
+			markup: "{}",
+		});
+		expect(takeInBookRevision).not.toHaveBeenCalled();
+		// A position saved while the reader read revision 2 counts the same word in 3.
+		expect(carryPendingPosition).toHaveBeenCalledWith("b1", 2, 3, expect.any(Function));
+		const translate = carryPendingPosition.mock.calls[0]?.[3] as (word: number) => number;
+		expect(translate(7)).toBe(7);
+	});
+
+	it("leaves a kept text as it is when it may not take revisions in, or the take-in fails", async () => {
 		const identity = serverBook({
 			contentRev: 3,
 			textRev: 2,
 			content: undefined,
 			revisionMaps: undefined,
 		});
-		const atTextRev = await takeInRevisions({ books: [identity] }, local({ contentRev: 2 }), true);
-		const beforeIt = await takeInRevisions({ books: [identity] }, local({ contentRev: 1 }), true);
-		expect(atTextRev).toEqual({
-			takenIn: [],
-			heldBack: new Set(),
-			heldViews: new Map(),
-			heldReasons: new Map(),
+		const notNow = await takeInRevisions({ books: [identity] }, local({ contentRev: 2 }), false);
+		takeInIdentityRevision.mockRejectedValueOnce(new Error("disk"));
+		const failed = await takeInRevisions({ books: [identity] }, local({ contentRev: 2 }), true);
+		for (const r of [notNow, failed]) {
+			expect(r).toEqual({
+				takenIn: [],
+				heldBack: new Set(),
+				heldViews: new Map(),
+				heldReasons: new Map(),
+			});
+		}
+		expect(takeInIdentityRevision).toHaveBeenCalledTimes(1);
+	});
+
+	it("holds back a book whose kept text is newer than the one it holds", async () => {
+		const identity = serverBook({
+			contentRev: 3,
+			textRev: 2,
+			content: undefined,
+			revisionMaps: undefined,
 		});
+		const beforeIt = await takeInRevisions({ books: [identity] }, local({ contentRev: 1 }), true);
 		expect(beforeIt.heldBack).toEqual(new Set(["b1"]));
+		expect(takeInIdentityRevision).not.toHaveBeenCalled();
 		expect(takeInBookRevision).not.toHaveBeenCalled();
 	});
 

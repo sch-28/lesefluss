@@ -1,7 +1,8 @@
 import type { LiveActionBody, LiveSnapshot, ReadingMode } from "@lesefluss/core";
-import { SOCIAL_API } from "@lesefluss/core";
+import { formatSyncCapabilities, SOCIAL_API, SYNC_CAPABILITIES_HEADER } from "@lesefluss/core";
 import { useEffect, useRef, useState } from "react";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
+import { revParam } from "./buddy-reads";
 
 async function act(body: LiveActionBody, keepalive = false): Promise<void> {
 	await authedFetch(SOCIAL_API.live, { method: "POST", body: JSON.stringify(body), keepalive });
@@ -55,6 +56,7 @@ export function parseSse(buffer: string): {
 export function useLiveBoard(
 	buddyReadId: string | null,
 	enabled: boolean,
+	contentRev?: number,
 ): { snapshot: LiveSnapshot | null; isUnavailable: boolean } {
 	const [snapshot, setSnapshot] = useState<LiveSnapshot | null>(null);
 	const [isUnavailable, setIsUnavailable] = useState(false);
@@ -69,8 +71,14 @@ export function useLiveBoard(
 		const connect = async () => {
 			try {
 				const res = await authedFetch(
-					`${SOCIAL_API.liveStream}?buddyReadId=${encodeURIComponent(buddyReadId)}`,
-					{ signal: controller.signal, headers: { Accept: "text/event-stream" } },
+					`${SOCIAL_API.liveStream}?buddyReadId=${encodeURIComponent(buddyReadId)}${revParam(contentRev)}`,
+					{
+						signal: controller.signal,
+						headers: {
+							Accept: "text/event-stream",
+							[SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities(),
+						},
+					},
 				);
 				const reader = res.body?.getReader();
 				if (!reader) throw new Error("no stream body");
@@ -107,7 +115,7 @@ export function useLiveBoard(
 			if (retry) clearTimeout(retry);
 			setSnapshot(null);
 		};
-	}, [buddyReadId, enabled]);
+	}, [buddyReadId, enabled, contentRev]);
 
 	return { snapshot, isUnavailable };
 }

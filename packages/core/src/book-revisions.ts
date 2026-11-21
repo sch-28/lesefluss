@@ -25,6 +25,17 @@ export type EqualRun = z.infer<typeof EqualRunSchema>;
 
 export const MAX_EQUAL_RUNS = 100_000;
 
+/** The map of an identity revision: every word keeps its number. */
+export function identityMap(wordCount: number): EqualRun[] {
+	return wordCount > 0 ? [{ from: 0, to: 0, length: wordCount }] : [];
+}
+
+export function isIdentityMap(runs: readonly EqualRun[], wordCount: number): boolean {
+	if (wordCount === 0) return runs.length === 0;
+	const [only] = runs;
+	return runs.length === 1 && only?.from === 0 && only.to === 0 && only.length === wordCount;
+}
+
 function isMonotone(runs: readonly EqualRun[]): boolean {
 	for (let i = 1; i < runs.length; i++) {
 		const prev = runs[i - 1] as EqualRun;

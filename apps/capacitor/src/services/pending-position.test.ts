@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { forgetSameTextRevisions, recordSameTextRevision } from "./db/same-text-revisions";
 
 const mirror = vi.hoisted(() => ({
 	entries: {} as Record<string, unknown>,
@@ -200,6 +201,30 @@ describe("pending entries across a revision intake", () => {
 		writePendingPosition(BOOK, 500, 2000, 2);
 		carryPendingPosition(BOOK, 2, 2, plusTen);
 		expect(readPendingPosition(BOOK)).toEqual({ word: 510, at: 2000, rev: 2 });
+	});
+
+	it("names the identity revision a reader that has not seen it yet still counts the words of", () => {
+		recordSameTextRevision(BOOK, 1, 2);
+		try {
+			writePendingPosition(BOOK, 500, 2000, 1);
+			// After a restart the step is gone; the entry still matches the row at revision 2.
+			forgetSameTextRevisions(BOOK);
+			expect(readPendingPosition(BOOK)).toEqual({ word: 500, at: 2000, rev: 2 });
+			expect(recoverPendingWord(30, 1000, 2, 0, readPendingPosition(BOOK))).toBe(500);
+		} finally {
+			forgetSameTextRevisions(BOOK);
+		}
+	});
+
+	it("clears its own entry written before an identity revision it had not seen", () => {
+		recordSameTextRevision(BOOK, 1, 2);
+		try {
+			writePendingPosition(BOOK, 500, 2000, 1);
+			clearOwnPendingPosition(BOOK, { word: 500, at: 2000, rev: 1 });
+			expect(readPendingPosition(BOOK)).toBeNull();
+		} finally {
+			forgetSameTextRevisions(BOOK);
+		}
 	});
 
 	it("reads an entry from before revisions as one of the first text", () => {

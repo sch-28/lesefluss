@@ -17,6 +17,7 @@ type Listener = {
 	/** Whether this viewer shares, and so sees, live activity. */
 	isLive: boolean;
 	visible: Set<string>;
+	clientRev: number | undefined;
 	/** Members read on their own revision; positions reach this viewer as words of theirs. */
 	toViewer: (fromRev: number, position: number) => number;
 };
@@ -30,7 +31,7 @@ export const liveBoard = new LiveBoard(broadcast);
  * read is in progress and they are a current member with a live book; any
  * other error is a failure to find out, not an answer.
  */
-async function memberView(userId: string, buddyReadId: string, now: Date) {
+async function memberView(userId: string, buddyReadId: string, now: Date, clientRev?: number) {
 	const [read] = await db.select().from(buddyRead).where(eq(buddyRead.id, buddyReadId));
 	if (read?.status !== "in_progress") throw new SocialError("not_found");
 	const state = await loadState(db, read, now);
@@ -40,7 +41,7 @@ async function memberView(userId: string, buddyReadId: string, now: Date) {
 		wordCount: member.book.wordCount,
 		contentRev: member.book.contentRev,
 		visible: await visibleTo(db, userId, state.users, now),
-		toViewer: await toViewerRevision(db, state, userId),
+		toViewer: await toViewerRevision(db, state, userId, clientRev),
 	};
 }
 
@@ -114,7 +115,12 @@ export async function sweep(now: Date): Promise<void> {
 		for (const [buddyReadId, set] of listeners) {
 			for (const l of [...set]) {
 				try {
-					const { visible, toViewer } = await liveChecks.memberView(l.userId, buddyReadId, now);
+					const { visible, toViewer } = await liveChecks.memberView(
+						l.userId,
+						buddyReadId,
+						now,
+						l.clientRev,
+					);
 					l.visible = visible;
 					l.toViewer = toViewer;
 					l.isLive = await liveChecks.sharesLive(l.userId);
@@ -179,8 +185,14 @@ export async function openLiveStream(
 	userId: string,
 	buddyReadId: string,
 	signal: AbortSignal,
+	clientRev?: number,
 ): Promise<Response> {
-	const { visible, toViewer } = await liveChecks.memberView(userId, buddyReadId, new Date());
+	const { visible, toViewer } = await liveChecks.memberView(
+		userId,
+		buddyReadId,
+		new Date(),
+		clientRev,
+	);
 	const isLive = await liveChecks.sharesLive(userId);
 	ensureTicker();
 	const encoder = new TextEncoder();
@@ -192,6 +204,7 @@ export async function openLiveStream(
 				userId,
 				isLive,
 				visible,
+				clientRev,
 				toViewer,
 				send: (chunk) => {
 					if (!isOpen) return;

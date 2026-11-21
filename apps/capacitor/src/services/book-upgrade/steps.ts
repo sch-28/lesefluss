@@ -25,13 +25,17 @@ export type StepResult = {
 	images: number;
 	/** Writes that may finish after the pipeline returned (image rows). */
 	background?: Promise<unknown>;
+	/** The markup the book now has, which later steps see. */
+	markup?: string;
+	/** The step may succeed on a later run, so the book is not marked as upgraded by it. */
+	incomplete?: boolean;
 };
 
 /**
  * One automatic step of the pipeline. A step may write only what the book
  * shows beside its text (images, markup): never the text, its word numbering
- * or anything anchored to words. Styling (LESE-109.3) is added here as an
- * identity revision; the full re-import (LESE-109.4) is a tap, not a step.
+ * or anything anchored to words. The full re-import, which changes the text,
+ * is the owner's tap (`reimportBook`), not a step.
  */
 export type UpgradeStep = {
 	name: string;

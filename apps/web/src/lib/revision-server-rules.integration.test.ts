@@ -192,6 +192,12 @@ describe.skipIf(!hasDb)("revision server rules (integration)", () => {
 			expect(pulled?.revisionMaps).toBeUndefined();
 		});
 
+		test("at the first revision with another text's hash gets the stored text", async () => {
+			await push([book()]);
+			const [foreign] = (await pull(have(`${BOOK}@1:${FOREIGN}`))).books;
+			expect(foreign).toMatchObject({ contentRev: 1, content: REV1_TEXT });
+		});
+
 		test("at an older revision gets maps from it only when its hash matches", async () => {
 			await push([book()]);
 			await push([rev2()]);

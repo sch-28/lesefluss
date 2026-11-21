@@ -18,6 +18,16 @@ import { carryPendingPosition } from "../pending-position";
 import { queryClient } from "../query-client";
 import { reportEvent } from "../telemetry";
 import { alignOffThread } from "./align-off-thread";
+import {
+	forgetLocalRevision,
+	isLocalRevisionUnderway,
+	localRevisions,
+	markLocalRevisionReady,
+	markLocalRevisionRefused,
+	unmarkLocalRevisionReady,
+} from "./local-revisions";
+
+type OwnRevisionOutcome = "push" | "taken-in" | "hold" | "align";
 
 export type RevisionIntakeResult = {
 	/** Books now at the server's revision, re-read with their carried anchors. */
@@ -71,7 +81,7 @@ export function pullWhenHeldBookFreed(pull: () => void): () => void {
  * the snapshot is no source of text revisions (a backup).
  */
 export async function takeInRevisions(
-	data: Pick<SyncResponse, "books">,
+	data: Pick<SyncResponse, "books" | "withheldBookIds" | "contentBookIds">,
 	localBooks: ReadonlyMap<string, Book>,
 	canTakeIn: boolean,
 ): Promise<RevisionIntakeResult> {
@@ -79,13 +89,38 @@ export async function takeInRevisions(
 	const heldBack = new Set<string>();
 	const heldViews = new Map<string, SyncResponseBook>();
 	const heldReasons = new Map<string, HeldReason>();
+	const ownRevisions: Map<string, OwnRevisionOutcome> = canTakeIn
+		? await settleLocalRevisions(data)
+		: new Map();
 	for (const serverBook of data.books) {
-		const local = localBooks.get(serverBook.bookId);
+		const own = ownRevisions.get(serverBook.bookId);
+		// Not the pull's snapshot: a signed-out revision may have landed while the pull was out.
+		const local = own
+			? await queries.getBook(serverBook.bookId)
+			: localBooks.get(serverBook.bookId);
 		if (!local || local.deleted || serverBook.deleted || serverBook.seriesId) continue;
+		if (own === "push" || own === "hold" || isLocalRevisionUnderway(local.id)) {
+			// The account's anchors count the text this device revised away from; they merge once the revision is pushed.
+			heldBack.add(local.id);
+			continue;
+		}
+		if (own === "taken-in") {
+			const book = await queries.getBook(local.id);
+			if (book) takenIn.push(book);
+			continue;
+		}
 		const serverRev = serverBook.contentRev ?? FIRST_CONTENT_REV;
 		const sameRev = serverRev === local.contentRev;
-		if (sameRev && !(canTakeIn && (await holdsOtherText(serverBook, local)))) continue;
-		if (holdsCurrentText(serverBook, local)) continue;
+		const otherText = canTakeIn && (await holdsOtherText(serverBook, local));
+		if (sameRev && !otherText) continue;
+		// A device that revised its text signed out holds none the account's identity steps kept.
+		if (!(own === "align" && otherText) && holdsCurrentText(serverBook, local)) {
+			// Unadopted, the book merges as is: the server's anchors count the same words.
+			const adopted = canTakeIn && (await adoptIdentityRevision(serverBook, local));
+			const book = adopted ? await queries.getBook(local.id) : undefined;
+			if (book) takenIn.push(book);
+			continue;
+		}
 		let reason: HeldReason | null = "server-older";
 		if (canTakeIn && serverRev >= local.contentRev) {
 			reason = await takeIn(serverBook, local);
@@ -102,8 +137,115 @@ export async function takeInRevisions(
 		const view = heldView(serverBook, local);
 		if (view) heldViews.set(serverBook.bookId, view);
 	}
+	for (const [bookId, own] of ownRevisions) {
+		if (own !== "align") continue;
+		// Taken in, the account's text and anchors are this device's: the record has done its work.
+		if (heldBack.has(bookId)) await markLocalRevisionRefused(bookId);
+		else await forgetLocalRevision(bookId);
+	}
 	if (canTakeIn) reportHeldBack(heldReasons);
 	return { takenIn, heldBack, heldViews, heldReasons };
+}
+
+/**
+ * What each signed-out revision of this device does against the account's
+ * book: "push" when the account holds the revision it came from, "taken-in"
+ * when the account already holds it as the next one, "hold" while the pull
+ * shows nothing to tell. Any other account text wins ("align"): the device
+ * takes it in as any other text, and keeps the record until it has.
+ */
+async function settleLocalRevisions(
+	data: Pick<SyncResponse, "books" | "withheldBookIds" | "contentBookIds">,
+): Promise<Map<string, OwnRevisionOutcome>> {
+	const settled = new Map<string, OwnRevisionOutcome>();
+	const serverBooks = new Map(data.books.map((b) => [b.bookId, b]));
+	const withheld = new Set(data.withheldBookIds ?? []);
+	const accountTexts = data.contentBookIds ? new Set(data.contentBookIds) : null;
+	const hold = (bookId: string) => {
+		settled.set(bookId, "hold");
+		unmarkLocalRevisionReady(bookId);
+	};
+	for (const [bookId, own] of await localRevisions()) {
+		const local = await queries.getBook(bookId);
+		const serverBook = serverBooks.get(bookId);
+		if (!local || local.deleted || local.contentRev !== own.fromRev) {
+			await forgetLocalRevision(bookId);
+			continue;
+		}
+		if (withheld.has(bookId) || isLocalRevisionUnderway(bookId)) {
+			hold(bookId);
+			continue;
+		}
+		const serverRev = serverBook?.contentRev ?? FIRST_CONTENT_REV;
+		if (!serverBook || serverBook.deleted || serverRev < own.fromRev) {
+			// Nothing of the account's counts in the text this device revised away from.
+			await forgetLocalRevision(bookId);
+			continue;
+		}
+		if (accountTexts !== null && !accountTexts.has(bookId)) {
+			// The book uploads as this device holds it; the account's anchors count a text it no longer has.
+			await forgetLocalRevision(bookId);
+			hold(bookId);
+			continue;
+		}
+		const serverHash = knownServerTextHash(serverBook);
+		if (!serverHash) {
+			// No evidence which text the account holds (an older server): wait.
+			hold(bookId);
+			continue;
+		}
+		// A record whose text the device no longer holds describes nothing it could push.
+		if (own.refused || local.contentHash !== own.toHash) {
+			settled.set(bookId, "align");
+			continue;
+		}
+		if (serverRev === own.fromRev && serverHash === own.fromHash) {
+			markLocalRevisionReady(bookId);
+			settled.set(bookId, "push");
+			continue;
+		}
+		if (serverRev === own.fromRev + 1 && serverHash === own.toHash) {
+			const taken = await takeInOwnRevision(bookId, own.fromRev);
+			if (taken) await forgetLocalRevision(bookId);
+			if (taken === null) hold(bookId);
+			else settled.set(bookId, taken ? "taken-in" : "align");
+			continue;
+		}
+		settled.set(bookId, "align");
+	}
+	return settled;
+}
+
+/** Null when the take-in failed. */
+async function takeInOwnRevision(bookId: string, fromRev: number): Promise<boolean | null> {
+	const toRev = fromRev + 1;
+	try {
+		const taken = await queries.takeInIdentityRevision({ bookId, fromRev, toRev });
+		if (taken) {
+			carryPendingPosition(bookId, fromRev, toRev, (word) => word);
+			void queryClient.invalidateQueries({ queryKey: bookKeys.detail(bookId) });
+		}
+		return taken;
+	} catch (err) {
+		log.warn("sync", `taking in ${bookId}'s own revision ${toRev} failed:`, err);
+		return null;
+	}
+}
+
+/** Null when the server sent neither the text nor its hash. */
+function knownServerTextHash(serverBook: SyncResponseBook): string | null {
+	return serverBook.contentHash || serverBook.content != null ? serverTextHash(serverBook) : null;
+}
+
+/**
+ * Takes in a signed-out revision the server admitted from a push: the device
+ * already holds its text and anchors, so only the revision number moves.
+ */
+export async function takeInPushedLocalRevision(bookId: string, fromRev: number): Promise<boolean> {
+	const taken = await takeInOwnRevision(bookId, fromRev);
+	// A failed take-in keeps the record: the next pull finds the account at the next revision.
+	if (taken !== null) await forgetLocalRevision(bookId);
+	return taken === true;
 }
 
 /** Logs every held-back book, and reports those an open reader does not explain. */
@@ -261,6 +403,7 @@ async function takeIn(serverBook: SyncResponseBook, local: Book): Promise<HeldRe
 			chapters: serverBook.chapters ?? null,
 			linkRanges: serverBook.linkRanges ?? null,
 			tokenizerVersion: serverBook.tokenizerVersion ?? 1,
+			markup: serverBook.markup ?? null,
 			maps: steps.maps,
 			aligned: steps.aligned,
 			claim: () => {
@@ -287,13 +430,38 @@ async function takeIn(serverBook: SyncResponseBook, local: Book): Promise<HeldRe
 }
 
 /**
+ * Takes the server's revision of a text this device already holds, with its
+ * markup. A reader open on the book keeps counting the same words, so it does
+ * not hold the intake back; it shows the new markup once it reopens.
+ */
+async function adoptIdentityRevision(serverBook: SyncResponseBook, local: Book): Promise<boolean> {
+	const toRev = serverBook.contentRev ?? FIRST_CONTENT_REV;
+	try {
+		const adopted = await queries.takeInIdentityRevision({
+			bookId: local.id,
+			fromRev: local.contentRev,
+			toRev,
+			markup: serverBook.markup ?? null,
+		});
+		if (adopted) {
+			carryPendingPosition(local.id, local.contentRev, toRev, (word) => word);
+			void queryClient.invalidateQueries({ queryKey: bookKeys.detail(local.id) });
+		}
+		return adopted;
+	} catch (err) {
+		log.warn("sync", `taking in identity revision ${toRev} of ${local.id} failed:`, err);
+		return false;
+	}
+}
+
+/**
  * The reader's route prefetches a book's text before the reader mounts and
  * holds it, so a free book may still have the old text cached: dropped here,
  * a reader opening from now on reads the new text once the intake commits.
  * A query a screen still shows stays, refetched once the intake commits:
  * removed, its screen would keep the old data with nothing to refresh it.
  */
-function claimBookText(bookId: string): boolean {
+export function claimBookText(bookId: string): boolean {
 	if (isBookTextHeld(bookId)) return false;
 	const cache = queryClient.getQueryCache();
 	for (const query of cache.findAll({ queryKey: bookKeys.detail(bookId) })) {

@@ -30,6 +30,7 @@ export const BOOK_FORMAT_CAPABILITY = "book-format:v1";
 export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...SUPPORTED_TOKENIZER_VERSIONS.filter((v) => v > 1).map((v) => `tokenizer:v${v}` as const),
 	BOOK_REVISIONS_CAPABILITY,
+	BOOK_FORMAT_CAPABILITY,
 ];
 
 const MAX_HEADER_CHARS = 2000;
@@ -85,7 +86,10 @@ export function formatSyncCapabilities(caps: readonly string[] = CLIENT_SYNC_CAP
  * `HAVE_REV_HASH_CHARS` of its `revisionContentHash`; every other listed book
  * it holds at the first. A client with `BOOK_REVISIONS_CAPABILITY` is sent the
  * text of a later revision, with the maps that lead to it. Builds before the
- * hash send `bookId@rev`, which the server takes on trust.
+ * hash send `bookId@rev`, which the server takes on trust. A book named in
+ * `statedAtFirst` is listed at the first revision too, with its hash: the
+ * client may hold another text there than the account, and the server then
+ * sends the account's.
  */
 export const SYNC_HAVE_REVS_HEADER = "X-Sync-Have-Revs";
 
@@ -95,9 +99,14 @@ export type HaveRev = { rev: number; hash: string | null };
 
 export function formatHaveRevs(
 	books: readonly { id: string; contentRev: number; contentHash?: string | null }[],
+	statedAtFirst?: ReadonlySet<string>,
 ): string {
 	return books
-		.filter((b) => b.contentRev > FIRST_CONTENT_REV)
+		.filter(
+			(b) =>
+				b.contentRev > FIRST_CONTENT_REV ||
+				(b.contentRev === FIRST_CONTENT_REV && !!b.contentHash && !!statedAtFirst?.has(b.id)),
+		)
 		.map((b) => {
 			const hash = b.contentHash?.slice(0, HAVE_REV_HASH_CHARS);
 			return hash ? `${b.id}@${b.contentRev}:${hash}` : `${b.id}@${b.contentRev}`;
@@ -115,7 +124,9 @@ export function parseHaveRevs(header: string | null | undefined): Map<string, Ha
 		const match = HAVE_REV_PATTERN.exec(raw.trim());
 		if (!match) continue;
 		const rev = Number(match[2]);
-		if (rev > FIRST_CONTENT_REV && rev <= MAX_CONTENT_REV) {
+		// The first revision means something only with a hash: another text than the account's.
+		const named = rev > FIRST_CONTENT_REV || (rev === FIRST_CONTENT_REV && match[3] !== undefined);
+		if (named && rev <= MAX_CONTENT_REV) {
 			revs.set(match[1] as string, { rev, hash: match[3] ?? null });
 		}
 	}

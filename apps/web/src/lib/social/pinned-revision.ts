@@ -5,6 +5,15 @@ import { revisionMapsOf, type Shift, shiftBetween } from "~/lib/revision-remap";
 /** A buddy read stores its comment anchors in the revision it was pinned to at creation. */
 export type PinnedRead = BookOrigin & { contentRev: number };
 
+/**
+ * The revision a viewer's words count in: the one their client holds (see
+ * `requestClientRev`), which can lag their row but never lead it; their row's
+ * when the client states none.
+ */
+export function viewerRevision(rowRev: number, clientRev: number | undefined): number {
+	return clientRev === undefined ? rowRev : Math.min(clientRev, rowRev);
+}
+
 export type RevisionShifts = (fromRev: number, toRev: number) => Shift;
 
 /**

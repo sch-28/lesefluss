@@ -12,6 +12,8 @@ type Options = {
 	dialWpm: number | null;
 	isForeground: boolean;
 	isOnline: boolean;
+	/** The revision of the viewer's copy, which buddies' positions are counted in. */
+	contentRev?: number;
 };
 
 /**
@@ -26,12 +28,13 @@ export function useLiveReading({
 	dialWpm,
 	isForeground,
 	isOnline,
+	contentRev,
 }: Options): Map<string, LiveMember> {
 	const isActive = buddyReadId !== null && isForeground && isOnline;
 	const profile = useOwnSocialProfile(isActive);
 	const [isRejected, setIsRejected] = useState(false);
 	const sharesLive = isActive && profile.data?.shareLiveReading === true;
-	const { snapshot, isUnavailable } = useLiveBoard(buddyReadId, sharesLive);
+	const { snapshot, isUnavailable } = useLiveBoard(buddyReadId, sharesLive, contentRev);
 	const reports = sharesLive && !isUnavailable && !isRejected;
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset trigger

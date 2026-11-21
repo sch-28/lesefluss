@@ -125,6 +125,14 @@ forward-compatibility rule), `serializeBookMarkup` and `checkBookMarkup` (the se
   which does not hide the book from any client.
 - A small slice of object storage arrives with 3.0 for images.
 - The revision drill needs `DATABASE_URL`, so the gate does not run it yet.
+- A book the old importer wrote keeps its in-band `# ` heading lines through a styling (identity)
+  revision, since its text cannot change there; the reader hides a marker the markup places a heading
+  after. Only a text-changing revision (Upgrade book) drops them.
+- A syncing device's revision goes through the server first and is taken in only once admitted; a refusal carries an open reason code that older clients read as
+  a plain refusal, so a new code never fails a push.
+- A signed-out device revises at its own revision number and keeps a local record with the map; the
+  first pull after sign-in pushes it as the next revision, takes it in, holds it, or aligns the
+  device to the account's text. Until then the book and its anchors and sessions stay home.
 
 ## Not revisiting
 

@@ -505,6 +505,13 @@
       "when": 1784851200000,
       "tag": "0071_upgrade_importer_version",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "6",
+      "when": 1784937600000,
+      "tag": "0072_book_is_copy",
+      "breakpoints": true
     }
   ]
 }

@@ -178,7 +178,7 @@ type BlobImages = { payload: BookPayload; blobs: PendingBlob[]; store: BlobBacke
  * the anchors are rewritten to the hashes before the content row is written.
  * Null keeps the `book_images` rows (legacy importer, or no blob store here).
  */
-async function toBlobImages(payload: BookPayload): Promise<BlobImages | null> {
+export async function toBlobImages(payload: BookPayload): Promise<BlobImages | null> {
 	const store = blobBackend();
 	if (!store || !payload.markup || !payload.images?.length) return null;
 	const { blobs, shaOf } = await hashImages(payload.images);

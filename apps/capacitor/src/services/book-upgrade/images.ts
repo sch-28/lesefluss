@@ -31,7 +31,7 @@ function hasAnchors(imageAnchors: string | null): boolean {
 }
 
 /**
- * Step 1. Only a book without image anchors gains them: anchors a book already
+ * Only a book without image anchors gains them: anchors a book already
  * has came from its own import and stay. A book-format book carries its
  * images in its markup, which is step 2's.
  */

@@ -22,6 +22,7 @@ import {
 	desc,
 	eq,
 	gt,
+	inArray,
 	isNotNull,
 	isNull,
 	like,
@@ -39,6 +40,7 @@ import type { BookMergeUpdate } from "../../sync/book-merge";
 import { serverClockOffset, serverNow } from "../../sync/server-clock";
 import { db } from "../index";
 import { appendLongText, LONG_TEXT_CHUNK, type LongTextExecutor, readLongText } from "../long-text";
+import { revisionsWithSameText } from "../same-text-revisions";
 import {
 	type Book,
 	type BookContent,
@@ -481,6 +483,27 @@ function wordIndexJsonFor(book: NewBook, wi: WordIndex): string | null {
 	return (book.size ?? 0) > MAX_SYNCED_CONTENT_BYTES ? null : JSON.stringify(wi.serialize());
 }
 
+/** An import's chapters and links as stored: JSON over the words of `wi`, null when there are none. */
+export function importedWordColumns(
+	wi: WordIndex,
+	importChapters?: readonly ImportChapter[] | null,
+	importLinks?: readonly ImportLink[] | null,
+): { chapters: string | null; linkRanges: string | null } {
+	const chapters: Chapter[] = (importChapters ?? []).map((ch) => ({
+		title: ch.title,
+		startWord: wi.firstShownWord(ch.startByte),
+		...(ch.level && { level: ch.level }),
+	}));
+	const links: LinkRange[] = (importLinks ?? []).map((l) => ({
+		href: l.href,
+		...byteRangeToWordRange(wi, l.startByte, l.endByte),
+	}));
+	return {
+		chapters: chapters.length ? JSON.stringify(chapters) : null,
+		linkRanges: links.length ? JSON.stringify(links) : null,
+	};
+}
+
 /**
  * Insert a new book with its content. The id (8-char hex) is part of the book param.
  */
@@ -501,15 +524,7 @@ export async function addBookWithContent(
 	// word offsets in the same pass + the serialized blob lands in book_content
 	// for fast reader open without a rebuild.
 	const wi = WordIndex.build(content, IMPORT_TOKENIZER_VERSION);
-	const dbChapters: Chapter[] = (importChapters ?? []).map((ch) => ({
-		title: ch.title,
-		startWord: wi.firstShownWord(ch.startByte),
-		...(ch.level && { level: ch.level }),
-	}));
-	const dbLinks: LinkRange[] = (importLinks ?? []).map((l) => ({
-		href: l.href,
-		...byteRangeToWordRange(wi, l.startByte, l.endByte),
-	}));
+	const { chapters, linkRanges } = importedWordColumns(wi, importChapters, importLinks);
 	// Null means "imported before images were captured" and triggers a one-time
 	// upgrade on open; an EPUB without images must therefore store `[]`.
 	const imageAnchorsJson = importImageAnchors
@@ -521,8 +536,8 @@ export async function addBookWithContent(
 		content,
 		{
 			coverImage: coverImage ?? null,
-			chapters: dbChapters.length ? JSON.stringify(dbChapters) : null,
-			linkRanges: dbLinks.length ? JSON.stringify(dbLinks) : null,
+			chapters,
+			linkRanges,
 			imageAnchors: imageAnchorsJson,
 			wordIndexJson: wordIndexJsonFor(book, wi),
 			markup: markupJson ?? null,
@@ -544,6 +559,7 @@ export async function addServerBookWithContent(
 	coverImage?: string | null,
 	chaptersJson?: string | null,
 	linkRangesJson?: string | null,
+	markupJson?: string | null,
 ): Promise<string> {
 	const wi = WordIndex.build(content, tokenizerVersionOf(book.tokenizerVersion));
 	const wordCount = book.wordCount && book.wordCount > 0 ? book.wordCount : wi.wordCount;
@@ -553,6 +569,7 @@ export async function addServerBookWithContent(
 		linkRanges: linkRangesJson ?? null,
 		imageAnchors: null,
 		wordIndexJson: wordIndexJsonFor(book, wi),
+		markup: markupJson ?? null,
 	});
 	return book.id;
 }
@@ -740,8 +757,9 @@ export async function writeReaderPosition(
 		{
 			onlyIf: and(
 				lte(books.updatedAt, write.baseRev),
-				// A word of the text the writer read means another word in a later revision.
-				eq(books.contentRev, write.contentRev),
+				// A word of the text the writer read means another word in a later
+				// revision, unless that revision kept the text.
+				inArray(books.contentRev, revisionsWithSameText(id, write.contentRev)),
 			),
 			stampsFinished: write.stampsFinished,
 		},

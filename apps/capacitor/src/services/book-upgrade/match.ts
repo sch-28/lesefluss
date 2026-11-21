@@ -3,6 +3,7 @@ import {
 	type AlignResult,
 	type AlignText,
 	type EqualRun,
+	identityMap,
 	type TokenizerVersion,
 	WordIndex,
 } from "@lesefluss/core";
@@ -33,10 +34,6 @@ export type StoredText = {
 
 export type Align = (a: AlignText, b: AlignText) => Promise<AlignResult>;
 
-function identityRuns(wordCount: number): EqualRun[] {
-	return wordCount > 0 ? [{ from: 0, to: 0, length: wordCount }] : [];
-}
-
 /**
  * Byte-identical text takes the fast path; anything else goes through the
  * aligner, off the main thread, and is refused below its thresholds.
@@ -50,7 +47,7 @@ export async function matchOriginal(
 		return {
 			ok: true,
 			path: "checksum",
-			runs: identityRuns(stored.wordIndex.wordCount),
+			runs: identityMap(stored.wordIndex.wordCount),
 			originalIndex: stored.wordIndex,
 			sharedFraction: 1,
 		};

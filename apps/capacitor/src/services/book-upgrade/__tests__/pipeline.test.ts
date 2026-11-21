@@ -41,6 +41,8 @@ vi.mock("../../telemetry", () => ({
 	reportEvent: vi.fn(),
 	errorMessage: (e: unknown) => String(e),
 }));
+vi.mock("../../sync", () => ({ pushRevision: vi.fn() }));
+vi.mock("../../sync/session", () => ({ isSyncReady: async () => false }));
 vi.mock("../../query-client", () => ({
 	queryClient: { setQueryData: vi.fn(), invalidateQueries: vi.fn() },
 }));
