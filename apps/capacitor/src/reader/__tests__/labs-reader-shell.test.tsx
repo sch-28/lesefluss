@@ -25,6 +25,7 @@ const appearance = vi.hoisted(() => ({
 	margin: 16,
 	setPaginationStyle: vi.fn(),
 	adjustFontSize: vi.fn(),
+	isEinkMode: false,
 }));
 
 vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ theme: "light" }) }));
@@ -42,6 +43,7 @@ vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 }));
 
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { allCommands } = await import("@/commands/registry");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 
 const one = "Chapter one opens here.";
@@ -157,7 +159,11 @@ describe("the labs reader shell", () => {
 		view = await openReady();
 		expect(layoutOf(view)).toBe("page");
 		expect(view.container.querySelector(".lf-pages .lf-chunk")?.textContent).toBe(two);
-		await click(view.getButton("Scroll layout"));
+		await act(async () =>
+			allCommands()
+				.find((c) => c.id === "reader.layout")
+				?.run(),
+		);
 		expect(appearance.setPaginationStyle).toHaveBeenCalledWith("scroll");
 		expect(db.updateBook).not.toHaveBeenCalled();
 	});
@@ -189,6 +195,26 @@ describe("the labs reader shell", () => {
 		expect(toolbar()?.getAttribute("aria-label")).toBe("Highlight");
 		await select(12, 16);
 		expect(toolbar()?.getAttribute("aria-label")).toBe("Selection");
+	});
+
+	it("keeps the palette's RSVP switch off while words are selected, as the classic reader does", async () => {
+		view = await openReady();
+		const toggle = () => allCommands().find((c) => c.id === "reader.rsvp-toggle");
+		expect(toggle()?.when?.()).toBe(true);
+		const node = sectionEl(view)?.querySelector("p")?.firstChild as Text;
+		const range = document.createRange();
+		range.setStart(node, 0);
+		range.setEnd(node, 11);
+		document.getSelection()?.removeAllRanges();
+		document.getSelection()?.addRange(range);
+		await act(async () => {
+			document.dispatchEvent(new Event("selectionchange"));
+			await new Promise((r) => setTimeout(r, 300));
+		});
+		await settle(view);
+		expect(view.container.querySelector("[role=toolbar]")).not.toBeNull();
+		expect(toggle()?.when?.()).toBe(false);
+		document.getSelection()?.removeAllRanges();
 	});
 
 	it("keeps the note drawer open when typing in it collapses the book selection", async () => {

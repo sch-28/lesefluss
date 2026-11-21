@@ -1,0 +1,105 @@
+import { useMemo, useRef } from "react";
+import type { ReaderApi } from "@/pages/reader/reader-api/types";
+import { ScrubBubble } from "@/pages/reader/scrub-bubble";
+import { chapterIndexAt, useScrubProgress } from "@/pages/reader/use-scrub-progress";
+import type { Book, Chapter } from "@/services/db/schema";
+import { formatPercent } from "@/utils/format-percent";
+import type { BookModel } from "../model/book-model";
+import { blockStartWords, lastIndexAtOrBefore } from "./book-outline";
+import type { RsvpSlot } from "./use-playback";
+
+type Props = {
+	book: Book;
+	model: BookModel;
+	chapters: readonly Chapter[];
+	/** Where the view is; the bar follows it. */
+	viewWord: number | null;
+	browseAnchor: number | null;
+	bookmarks: readonly { id: string; word: number }[];
+	api: ReaderApi | null;
+	rsvp: RsvpSlot | null;
+};
+
+const noop = () => {};
+
+/**
+ * The classic reader's progress bar. A drag shows its target and, on release,
+ * jumps there as a preview; in RSVP the word is RSVP's at once, as RSVP's own
+ * steps are.
+ */
+export function ScrubBar({
+	book,
+	model,
+	chapters,
+	viewWord,
+	browseAnchor,
+	bookmarks,
+	api,
+	rsvp,
+}: Props) {
+	const total = model.wordChars.length;
+	const starts = useMemo(() => blockStartWords(model), [model]);
+	const lastWordRef = useRef<number | null>(null);
+	const scrub = useScrubProgress({
+		book,
+		readerMode: rsvp ? "rsvp" : "standard",
+		totalWords: total,
+		paragraphStartWords: starts,
+		findParagraphIndexForWord: (word) => lastIndexAtOrBefore(starts, word),
+		jumpToWord: (word) => api?.goToWord(word),
+		savePosition: (word) => {
+			rsvp?.handle.current?.pause();
+			rsvp?.handle.current?.showWord(word);
+			rsvp?.bridge.report(word, false);
+		},
+		lastWordRef,
+		setProgressWord: noop,
+		setRsvpInitWord: noop,
+		setProgressBarVisible: noop,
+		isReadingAloud: () => false,
+	});
+	const pctOf = (word: number) => (total > 0 ? Math.min(100, (word / total) * 100) : 0);
+	const pct = pctOf(viewWord ?? 0);
+	const bubbleWord = scrub.previewWord ?? viewWord ?? 0;
+	return (
+		<div
+			ref={scrub.progressBarRef}
+			className="reader-progress-bar"
+			style={{ position: "relative", width: "100%", paddingBottom: 10 }}
+			data-testid="labs-scrub-bar"
+			onPointerDown={scrub.handleProgressPointerDown}
+			onPointerMove={scrub.handleProgressPointerMove}
+			onPointerUp={scrub.handleProgressPointerUp}
+			onPointerCancel={scrub.handleProgressPointerCancel}
+		>
+			{(scrub.isDragging || scrub.isShowingInfo) && (
+				<ScrubBubble
+					chapterTitle={chapters[chapterIndexAt(chapters, bubbleWord)]?.title}
+					pct={pctOf(bubbleWord)}
+				/>
+			)}
+			<div className="reader-browse-anchor-row" aria-hidden>
+				{browseAnchor !== null && (
+					<div className="reader-browse-anchor" style={{ left: `${pctOf(browseAnchor)}%` }} />
+				)}
+				{bookmarks.map(({ id, word }) => (
+					<div key={id} className="reader-bookmark-tick" style={{ left: `${pctOf(word)}%` }} />
+				))}
+			</div>
+			{/* biome-ignore lint/a11y/useFocusableInteractive: the classic reader's scrubber */}
+			<div
+				className="reader-progress-fill-track"
+				aria-label="Reading progress"
+				role="slider"
+				aria-valuenow={Math.round(pct)}
+				aria-valuemin={0}
+				aria-valuemax={100}
+			>
+				<div className="reader-progress-fill" style={{ width: `${pct}%` }} />
+			</div>
+			<div className="reader-progress-label">
+				<span>{formatPercent(pct)}</span>
+			</div>
+		</div>
+	);
+}

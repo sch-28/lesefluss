@@ -12,6 +12,7 @@ export function PageHeader({
 	width,
 	icon: Icon,
 	right,
+	columnWidth,
 	backTo,
 	onBack,
 	ref,
@@ -19,6 +20,8 @@ export function PageHeader({
 	title?: string;
 	/** The page's content width, so back, title and actions line up with the content column. */
 	width: PageWidth;
+	/** A narrower content column than `width`, e.g. a reader's text column at its font size. */
+	columnWidth?: string;
 	ref?: Ref<HTMLElement>;
 	icon?: ComponentType<{ className?: string }>;
 	right?: ReactNode;
@@ -30,7 +33,11 @@ export function PageHeader({
 	const router = useRouter();
 	return (
 		<header ref={ref} className={HEADER_SHELL}>
-			<PageContainer width={width} className="flex h-12 items-center gap-2 px-4">
+			<PageContainer
+				width={width}
+				className="flex h-12 items-center gap-2 px-4"
+				style={columnWidth ? { maxWidth: columnWidth } : undefined}
+			>
 				<IconButton
 					onClick={onBack ?? (() => goBack(router, backTo))}
 					aria-label="Back"

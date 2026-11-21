@@ -8,29 +8,24 @@ import {
 	readerFontStack,
 	useAppearanceSettings,
 } from "@/hooks/use-appearance-settings";
+import { useElementWidth } from "@/hooks/use-element-width";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import { ReaderApiContext } from "@/pages/reader/reader-api/context";
-import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { SessionPauseOverlay } from "@/pages/reader/session-pause-overlay";
 import { useLoadedReaderFont } from "@/pages/reader/use-loaded-reader-font";
 import { useReadingSession } from "@/pages/reader/use-reading-session";
 import { queryHooks } from "@/services/db/hooks";
 import { setNewReaderOn } from "@/services/reader-labs";
 import { formatPercent } from "@/utils/format-percent";
-import { createDecorations, type Decorations } from "../decorations/decorations";
-import { attachInput, type BookInput } from "../input/attach-input";
 import type { WordSelection } from "../input/selection";
-import { positionViewOf, type ReaderLayout } from "../layouts/layout";
-import { createPageLayout } from "../layouts/page-layout";
-import { createScrollLayout } from "../layouts/scroll-layout";
-import { createOverlays, type Overlays } from "../overlays/overlays";
 import { PlaybackControls } from "./playback-controls";
-import { createReaderApi } from "./reader-api";
+import { ReaderChrome } from "./reader-chrome";
 import { ReaderNav } from "./reader-nav";
 import { RsvpMode } from "./rsvp-mode";
 import { SelectionBar } from "./selection-bar";
 import { feedSession } from "./session-feed";
 import { useDecorationData } from "./use-decoration-data";
+import { useLayoutView } from "./use-layout-view";
 import { useOverlayData } from "./use-overlay-data";
 import { usePlayback } from "./use-playback";
 import { type RenderedBookProps, useReaderSession } from "./use-reader-session";
@@ -58,7 +53,9 @@ export default function LabsReaderShell({ id }: { id: string }) {
 			data-testid="labs-reader"
 			data-book-id={id}
 		>
-			<PageHeader width="text" title={book?.title ?? "Labs reader"} backTo="/tabs/library" />
+			{!ready && (
+				<PageHeader width="text" title={book?.title ?? "Labs reader"} backTo="/tabs/library" />
+			)}
 			<ReaderAnnouncer />
 			{ready ? (
 				<RenderedBook
@@ -88,29 +85,24 @@ export default function LabsReaderShell({ id }: { id: string }) {
 	);
 }
 
-type View = {
-	api: ReaderApi & { relayout(): void };
-	decorations: Decorations;
-	overlays: Overlays;
-	input: BookInput;
-	rectsFor: ReaderLayout["rectsFor"];
-};
-
-/**
- * React renders only the frame. The section DOM and the position belong to the
- * book's session outside React; the layout on it is rebuilt only when the mode
- * changes, and the controller re-shows its kept word in the new layout.
- */
+/** React renders only the frame. The section DOM and the position belong to the book's session outside React. */
 function RenderedBook(props: RenderedBookProps) {
 	const hostRef = useRef<HTMLDivElement>(null);
+	const readerWidth = useElementWidth(hostRef);
 	const appearance = useAppearanceSettings();
 	const { paginationStyle, pageTurnAnimation, fontSize, margin } = appearance;
 	const session = useReaderSession(props);
-	const [view, setView] = useState<View | null>(null);
-	const api = view?.api ?? null;
 	const [browsing, setBrowsing] = useState(false);
 	const [paused, setPaused] = useState(false);
 	const [selected, setSelected] = useState<WordSelection | null>(null);
+	const view = useLayoutView(hostRef, session, {
+		paginationStyle,
+		pageTurnAnimation,
+		margin,
+		onTwoFingerTap: () => setPaused((was) => !was),
+		onSelection: setSelected,
+	});
+	const api = view?.api ?? null;
 	const controller = session?.controller;
 	const sittingRef = useRef<ReturnType<typeof useReadingSession> | null>(null);
 	useTypography(
@@ -156,46 +148,6 @@ function RenderedBook(props: RenderedBookProps) {
 		);
 	}, [session]);
 
-	useEffect(() => {
-		const host = hostRef.current;
-		if (!host || !session) return;
-		const { renderer, controller } = session;
-		const page =
-			paginationStyle === "page"
-				? createPageLayout(renderer, { margin, animate: pageTurnAnimation })
-				: null;
-		const layout = page ?? createScrollLayout(renderer);
-		layout.render(host);
-		// Keys page the book only while its view has the focus.
-		host.querySelector<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
-		const stopNavigate = layout.onUserNavigate(controller);
-		const detach = controller.attach(positionViewOf(layout));
-		const readerApi = createReaderApi(layout, controller, paginationStyle);
-		const decorations = createDecorations();
-		const stopDecorating = layout.onSectionsChange(decorations.sync);
-		const overlays = createOverlays(renderer.root, layout);
-		const input = attachInput(host, layout, {
-			wordTap: page ? undefined : (word) => controller.navigate(word, "word-tap"),
-			twoFingerTap: () => setPaused((was) => !was),
-			selection: setSelected,
-			edgeTurn: page ? (direction) => page.turn(direction) : undefined,
-		});
-		const api = { ...readerApi, relayout: () => layout.relayout() };
-		setView({ api, decorations, overlays, input, rectsFor: layout.rectsFor });
-		return () => {
-			setView(null);
-			setSelected(null);
-			input.stop();
-			stopDecorating();
-			decorations.dispose();
-			overlays.dispose();
-			readerApi.dispose();
-			stopNavigate();
-			detach();
-			layout.destroy();
-		};
-	}, [session, paginationStyle, pageTurnAnimation, margin]);
-
 	const playback = usePlayback(controller, props, view?.decorations ?? null, reportFurthestRead);
 
 	const sitting = useReadingSession({
@@ -212,7 +164,22 @@ function RenderedBook(props: RenderedBookProps) {
 
 	return (
 		<ReaderApiContext.Provider value={api}>
-			<div className="flex min-h-0 flex-1 flex-col">
+			<ReaderChrome
+				book={props.book}
+				text={props.text}
+				session={session}
+				view={view}
+				playback={playback}
+				browsing={browsing}
+				selection={{ isOn: !!selected, clear: () => view?.input.clearSelection() }}
+				appearance={appearance}
+				readerWidth={readerWidth}
+				footer={
+					<ReaderNav browsing={browsing} controller={controller}>
+						<PlaybackControls playback={playback} />
+					</ReaderNav>
+				}
+			>
 				<div className="relative flex min-h-0 flex-1 flex-col">
 					<div
 						ref={hostRef}
@@ -245,15 +212,7 @@ function RenderedBook(props: RenderedBookProps) {
 						onDone={view.input.clearSelection}
 					/>
 				)}
-				<ReaderNav
-					browsing={browsing}
-					controller={controller}
-					paginationStyle={paginationStyle}
-					appearance={appearance}
-				>
-					<PlaybackControls playback={playback} />
-				</ReaderNav>
-			</div>
+			</ReaderChrome>
 		</ReaderApiContext.Provider>
 	);
 }

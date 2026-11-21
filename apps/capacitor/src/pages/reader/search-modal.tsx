@@ -18,7 +18,8 @@ export interface SearchModalProps {
 	isOpen: boolean;
 	onClose: () => void;
 	content: string;
-	onJump: (byteOffset: number) => void;
+	/** The match's char offset and the query it matched, for hit navigation. */
+	onJump: (charOffset: number, query: string) => void;
 	theme?: string;
 	initialQuery?: string;
 }
@@ -31,11 +32,11 @@ interface SearchResult {
 	parts: { text: string; highlight: boolean }[];
 }
 
-const MAX_RESULTS = 100;
+export const MAX_RESULTS = 100;
 const SNIPPET_BEFORE = 40;
 const SNIPPET_AFTER = 60;
 
-function buildResults(content: string, query: string): SearchResult[] {
+export function buildResults(content: string, query: string): SearchResult[] {
 	if (!query) return [];
 	const lower = content.toLowerCase();
 	const lowerQuery = query.toLowerCase();
@@ -102,10 +103,10 @@ const SearchModal: React.FC<SearchModalProps> = ({
 
 	const handleResultTap = useCallback(
 		(charOffset: number) => {
-			onJump(charOffset);
+			onJump(charOffset, query.trim());
 			onClose();
 		},
-		[onJump, onClose],
+		[onJump, onClose, query],
 	);
 
 	const resultCount = results.length;

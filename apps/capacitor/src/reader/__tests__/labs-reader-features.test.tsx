@@ -1,0 +1,293 @@
+import { serializeBookMarkup, textOffset, WordIndex } from "@lesefluss/core";
+import type React from "react";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { click, flush, type Rendered, render } from "../../test/render";
+import { block, markupOf } from "../dom/__tests__/fixture";
+
+const db = vi.hoisted(() => ({
+	updateBook: vi.fn(),
+	getBook: vi.fn(),
+	getBookContent: vi.fn(),
+	loadBookWordIndex: vi.fn(),
+	getSettings: vi.fn(),
+	getBookImageData: vi.fn(),
+	getHighlights: vi.fn(async () => []),
+	getHighlightsByBook: vi.fn(async () => []),
+	getEntriesForBook: vi.fn(async () => []),
+	getBookmarksByBook: vi.fn(async () => [] as unknown[]),
+	parseChapters: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+	parseLinkRanges: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+}));
+const appearance = vi.hoisted(() => ({
+	paginationStyle: "scroll" as "scroll" | "page",
+	pageTurnAnimation: true,
+	fontSize: 18,
+	margin: 16,
+	setPaginationStyle: vi.fn(),
+	adjustFontSize: vi.fn(),
+	isEinkMode: false,
+}));
+
+const readerWidth = vi.hoisted(() => ({ px: 0 }));
+
+vi.mock("@/hooks/use-element-width", () => ({ useElementWidth: () => readerWidth.px }));
+vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ theme: "light" }) }));
+vi.mock("@/components/app-shell/page-header", () => ({
+	PageHeader: ({
+		title,
+		right,
+		columnWidth,
+	}: {
+		title: string;
+		right?: React.ReactNode;
+		columnWidth?: string;
+	}) => (
+		<header data-column={columnWidth}>
+			<h1>{title}</h1>
+			{right}
+		</header>
+	),
+}));
+vi.mock("@/services/db/queries", () => ({ queries: db }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useRouter: () => ({ navigate: vi.fn() }),
+}));
+vi.mock("@/contexts/book-sync-context", () => ({
+	useBookSync: () => ({ pushPosition: vi.fn(async () => {}) }),
+}));
+vi.mock("@/pages/reader/reader-font", () => ({ loadReaderFont: async () => {} }));
+vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useAppearanceSettings: () => appearance,
+}));
+vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	...(await import("../../test/overlay-mocks")).drawerModule,
+}));
+
+const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { allCommands } = await import("@/commands/registry");
+const { readerColumnWidthPx } = await import("@/pages/reader/column-width");
+
+const paragraphs = Array.from({ length: 4 }, (_, p) =>
+	Array.from({ length: 12 }, (_, w) => (w === 5 ? "needle" : `p${p}w${w}`)).join(" "),
+);
+const text = paragraphs.join("\n\n");
+const starts = paragraphs.map((_, i) => paragraphs.slice(0, i).join("\n\n").length + (i ? 2 : 0));
+const markup = serializeBookMarkup(
+	markupOf({
+		blocks: paragraphs.map((p, i) =>
+			block("paragraph", { start: starts[i], end: starts[i] + p.length }),
+		),
+		chapters: [
+			{ title: "One", start: textOffset(0) },
+			{ title: "Two", start: textOffset(starts[2]) },
+		],
+	}),
+);
+let bookCounter = 0;
+let bookId = "";
+
+beforeEach(() => {
+	bookId = `features-${++bookCounter}`;
+	db.getBook.mockResolvedValue({
+		id: bookId,
+		title: "Four Paragraphs",
+		wordPosition: 3,
+		updatedAt: 1,
+		lastRead: 1,
+		contentRev: 1,
+		seriesId: null,
+	});
+	db.getBookContent.mockResolvedValue({ bookId, content: text, markup });
+	db.loadBookWordIndex.mockResolvedValue(WordIndex.build(text));
+	db.getSettings.mockResolvedValue({ readerFontFamily: "sans", readerFontSize: 18 });
+	db.getBookmarksByBook.mockResolvedValue([]);
+});
+
+let view: Rendered | undefined;
+afterEach(() => {
+	view?.unmount();
+	view = undefined;
+	vi.clearAllMocks();
+});
+
+async function openReady(): Promise<Rendered> {
+	const r = await render(<LabsReaderShell id={bookId} />);
+	for (let i = 0; i < 25; i++) await flush();
+	return r;
+}
+
+const command = (id: string) => allCommands().find((c) => c.id === id);
+
+async function search(query: string) {
+	const input = document.querySelector<HTMLInputElement>("input[aria-label='Search in book']");
+	if (!input) throw new Error("no search field");
+	await act(async () => {
+		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, query);
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+	});
+	await flush();
+}
+
+const hitStatus = (r: Rendered) =>
+	r.container.querySelector("[role=toolbar][aria-label='Search hits']")?.textContent ?? null;
+
+describe("the new reader's features", () => {
+	it("shows search, contents, appearance, bookmark and the progress bar once the book is ready", async () => {
+		view = await openReady();
+		for (const name of ["Search in book", "Contents and annotations", "Appearance", "Bookmark"])
+			expect(view.getButton(name), name).toBeTruthy();
+		expect(
+			view.container.querySelector("[role=slider][aria-label='Reading progress']"),
+		).not.toBeNull();
+		expect(view.container.querySelector("nav[aria-label=Reading]")).not.toBeNull();
+	});
+
+	it("puts the header and the full-width progress bar on the text column", async () => {
+		view = await openReady();
+		const columnPx = `${readerColumnWidthPx(appearance.fontSize, appearance.margin)}px`;
+		const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
+		expect(bar?.parentElement?.style.getPropertyValue("--reader-column")).toBe(columnPx);
+		// Relative, the bar is a flex item with auto margins and would shrink to its label.
+		expect(bar?.style.width).toBe("100%");
+		expect(view.container.querySelector("header")?.dataset.column).toBe(columnPx);
+	});
+
+	it("lines the header and the progress bar up with a page spread, as the classic reader does", async () => {
+		appearance.paginationStyle = "page";
+		readerWidth.px = 1280;
+		try {
+			view = await openReady();
+			const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
+			expect(bar?.parentElement?.style.getPropertyValue("--reader-column")).toBe("1280px");
+			expect(view.container.querySelector("header")?.dataset.column).toBe("1280px");
+		} finally {
+			appearance.paginationStyle = "scroll";
+			readerWidth.px = 0;
+		}
+	});
+
+	it("opens search from the palette, steps through the hits round both ends, and saves nothing", async () => {
+		view = await openReady();
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		const results = [...document.querySelectorAll("li button")] as HTMLButtonElement[];
+		expect(results).toHaveLength(4);
+		await click(results[1]);
+		expect(hitStatus(view)).toContain("Hit 2 of 4");
+		await click(view.getButton("Next hit"));
+		await click(view.getButton("Next hit"));
+		await click(view.getButton("Next hit"));
+		expect(hitStatus(view)).toContain("Hit 1 of 4");
+		await click(view.getButton("Previous hit"));
+		expect(hitStatus(view)).toContain("Hit 4 of 4");
+		await click(view.getButton("Close search"));
+		expect(hitStatus(view)).toBeNull();
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("registers the reader's palette actions while the new reader is open", async () => {
+		view = await openReady();
+		for (const id of [
+			"reader.search",
+			"reader.appearance",
+			"reader.font-bigger",
+			"reader.annotations",
+			"reader.bookmark",
+			"reader.layout",
+			"reader.book-details",
+		])
+			expect(command(id), id).toBeTruthy();
+		await act(async () => command("reader.font-bigger")?.run());
+		expect(appearance.adjustFontSize).toHaveBeenCalledWith(2);
+		await act(async () => command("reader.annotations")?.run());
+		await flush();
+		expect(document.body.textContent).toContain("Two");
+		view.unmount();
+		view = undefined;
+		expect(command("reader.search")).toBeUndefined();
+	});
+
+	it("a pointer drag on the progress bar previews its target and, released, jumps there without saving", async () => {
+		view = await openReady();
+		const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
+		if (!bar) throw new Error("no progress bar");
+		bar.getBoundingClientRect = () => ({ left: 0, width: 100, top: 0, height: 20 }) as DOMRect;
+		bar.setPointerCapture = () => {};
+		const pointer = (type: string, clientX: number) =>
+			act(async () => {
+				bar.dispatchEvent(
+					new PointerEvent(type, { bubbles: true, pointerId: 1, buttons: 1, clientX, clientY: 10 }),
+				);
+			});
+		expect(view.text()).not.toContain("p3w2");
+		await pointer("pointerdown", 10);
+		await pointer("pointermove", 50);
+		await pointer("pointermove", 80);
+		expect(view.text(), "the bubble shows the target's chapter").toContain("Two");
+		await pointer("pointerup", 80);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.text(), "released, the target's paragraph is shown").toContain("p3w2");
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("goes fullscreen and back through the browser's Fullscreen API, from the header and the palette, saving nothing", async () => {
+		let element: Element | null = null;
+		const change = (next: Element | null) => {
+			element = next;
+			document.dispatchEvent(new Event("fullscreenchange"));
+			return Promise.resolve();
+		};
+		const request = vi.fn(() => change(document.documentElement));
+		const api = {
+			fullscreenEnabled: { value: true },
+			fullscreenElement: { get: () => element },
+			exitFullscreen: { value: () => change(null) },
+		};
+		for (const [key, descriptor] of Object.entries(api))
+			Object.defineProperty(document, key, { configurable: true, ...descriptor });
+		Object.defineProperty(document.documentElement, "requestFullscreen", {
+			configurable: true,
+			value: request,
+		});
+		try {
+			view = await openReady();
+			await click(view.getButton("Fullscreen"));
+			expect(request).toHaveBeenCalledTimes(1);
+			expect(view.getButton("Leave fullscreen").getAttribute("aria-pressed")).toBe("true");
+			expect(command("reader.fullscreen")?.title).toBe("Leave fullscreen");
+			await act(async () => command("reader.fullscreen")?.run());
+			expect(element).toBeNull();
+			expect(view.getButton("Fullscreen").getAttribute("aria-pressed")).toBe("false");
+			expect(view.text(), "the view stays on the word").toContain("p0w3");
+			expect(db.updateBook).not.toHaveBeenCalled();
+		} finally {
+			for (const key of Object.keys(api)) Reflect.deleteProperty(document, key);
+			Reflect.deleteProperty(document.documentElement, "requestFullscreen");
+		}
+	});
+
+	it("shows a bookmark as a tick on the progress bar and lists it in the contents sheet", async () => {
+		db.getBookmarksByBook.mockResolvedValue([
+			{ id: "b1", bookId: "x", word: 30, label: "Marked", createdAt: 1, updatedAt: 1 },
+		]);
+		view = await openReady();
+		expect(view.container.querySelectorAll(".reader-bookmark-tick")).toHaveLength(1);
+		expect(view.text()).not.toContain("p2w6");
+		await click(view.getButton("Contents and annotations"));
+		await click(view.getButton(/^Bookmarks/));
+		const row = [...document.querySelectorAll("button")].find((b) =>
+			b.textContent?.includes("Marked"),
+		);
+		if (!row) throw new Error("no bookmark row");
+		await click(row);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.text(), "opening the bookmark shows its chapter").toContain("p2w6");
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+});

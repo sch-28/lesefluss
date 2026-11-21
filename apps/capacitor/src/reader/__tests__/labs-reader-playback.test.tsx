@@ -1,4 +1,4 @@
-import { serializeBookMarkup, WordIndex } from "@lesefluss/core";
+import { serializeBookMarkup, textOffset, WordIndex } from "@lesefluss/core";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { click, flush, type Rendered, render } from "../../test/render";
@@ -20,6 +20,8 @@ const db = vi.hoisted(() => ({
 	getBookImageData: vi.fn(),
 	getHighlights: vi.fn(async () => []),
 	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
+	getBookmarksByBook: vi.fn(async () => []),
+	toggleBookmarkOnScreen: vi.fn(async () => {}),
 	parseChapters: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 	parseLinkRanges: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
@@ -49,7 +51,9 @@ const sittingIsReading = vi.hoisted(() => ({ last: null as boolean | null }));
 
 vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ theme: "light" }) }));
 vi.mock("@/components/app-shell/page-header", () => ({
-	PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+	PageHeader: ({ title, columnWidth }: { title: string; columnWidth?: string }) => (
+		<h1 data-column={columnWidth}>{title}</h1>
+	),
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
 vi.mock("@/contexts/book-sync-context", () => ({
@@ -128,6 +132,7 @@ vi.mock("@/pages/reader/use-read-aloud", async () => {
 
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
+const { allCommands } = await import("@/commands/registry");
 
 const one = "Chapter one opens here.";
 const two = "Chapter two goes on.";
@@ -137,6 +142,10 @@ const markup = serializeBookMarkup(
 		blocks: [
 			block("paragraph", { start: 0, end: one.length }),
 			block("paragraph", { start: one.length + 2, end: text.length }),
+		],
+		chapters: [
+			{ title: "One", start: textOffset(0) },
+			{ title: "Two", start: textOffset(one.length + 2) },
 		],
 	}),
 );
@@ -209,6 +218,26 @@ describe("RSVP on the labs reader", () => {
 		expect(savedWords()).toEqual([1]);
 	});
 
+	it("the palette switches to RSVP and back, as on the classic reader", async () => {
+		view = await openReady();
+		const toggle = () => allCommands().find((c) => c.id === "reader.rsvp-toggle");
+		expect(toggle()?.title).toBe("Switch to RSVP reader");
+		await during(view, () => toggle()?.run());
+		expect(controller()?.playback()).toBe("rsvp");
+		expect(toggle()?.title).toBe("Switch to standard reader");
+		expect(
+			view.container.querySelector("h1")?.dataset.column,
+			"RSVP's column, as on the classic reader",
+		).toBe("700px");
+		await during(view, () => {
+			rsvpView.shown = 2;
+		});
+		await during(view, () => toggle()?.run());
+		expect(view.container.querySelector("[data-testid=fake-rsvp]")).toBeNull();
+		expect(controller()?.word()).toBe(2);
+		expect(view.container.querySelector("h1")?.dataset.column).toBe("608px");
+	});
+
 	it("a cadence save re-renders the reader but never the view showing the words (trap 2)", async () => {
 		view = await openReady();
 		await click(view.getButton("RSVP"));
@@ -218,6 +247,30 @@ describe("RSVP on the labs reader", () => {
 		expect(controller()?.word()).toBe(7);
 		expect(savedWords()).toEqual([6, 7]);
 		expect(rsvpView.renders).toBe(renders);
+	});
+
+	it("a contents jump from RSVP leaves RSVP and previews the chapter in the layout, saving nothing there", async () => {
+		view = await openReady();
+		await click(view.getButton("RSVP"));
+		rsvpView.shown = 5;
+		await during(view, () =>
+			allCommands()
+				.find((c) => c.id === "reader.chapter.0")
+				?.run(),
+		);
+		expect(view.container.querySelector("[data-testid=fake-rsvp]")).toBeNull();
+		expect(controller()?.playback()).toBeNull();
+		expect(controller()?.browseAnchor()?.word).toBe(5);
+		expect(savedWords()).not.toContain(0);
+	});
+
+	it("in RSVP the bookmark marks the word RSVP shows, not the layout's page under it", async () => {
+		view = await openReady();
+		await click(view.getButton("RSVP"));
+		await during(view, () => rsvpView.report?.(7, false));
+		const bookmark = allCommands().find((c) => c.id === "reader.bookmark");
+		await during(view, () => bookmark?.run());
+		expect(db.toggleBookmarkOnScreen).toHaveBeenCalledWith(bookId, 7, 7);
 	});
 
 	it("Look up on the word shown opens the dictionary in the book's language", async () => {

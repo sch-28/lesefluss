@@ -1,0 +1,188 @@
+import { type CSSProperties, type ReactNode, useCallback, useMemo, useState } from "react";
+import { PageHeader } from "@/components/app-shell/page-header";
+import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
+import { RSVP_COLUMN_PX, readerColumnWidthPx } from "@/pages/reader/column-width";
+import type { ReaderApi } from "@/pages/reader/reader-api/types";
+import { isFullscreenSupported, useFullscreen } from "@/pages/reader/use-fullscreen";
+import { useReaderBookmarks } from "@/pages/reader/use-reader-bookmarks";
+import { pageGeometry } from "@/reader/layouts/page-geometry";
+import type { Book } from "@/services/db/schema";
+import { bookmarkRows, chaptersOf } from "./book-outline";
+import { useLabsReaderBack } from "./reader-back";
+import { ReaderHeaderActions } from "./reader-header-actions";
+import type { ReaderSession } from "./reader-session";
+import { CLOSED, ReaderSheets } from "./reader-sheets";
+import { ScrubBar } from "./scrub-bar";
+import { SearchHitBar } from "./search-hit-bar";
+import type { LayoutView } from "./use-layout-view";
+import type { Playback } from "./use-playback";
+import { useReaderCommands } from "./use-reader-commands";
+import { useSearchHits } from "./use-search-hits";
+import { useTrackedView } from "./use-tracked-view";
+
+type Props = {
+	book: Book;
+	text: string;
+	session: ReaderSession | null;
+	view: LayoutView | null;
+	playback: Playback;
+	browsing: boolean;
+	selection: { isOn: boolean; clear: () => void };
+	appearance: ReturnType<typeof useAppearanceSettings>;
+	/** The width the book is laid out in; 0 until measured. */
+	readerWidth: number;
+	/** The book and its modes, between the header and the progress bar. */
+	children: ReactNode;
+	/** Below the progress bar. */
+	footer: ReactNode;
+};
+
+const NO_API: ReaderApi = {
+	mode: "scroll",
+	goToWord() {},
+	currentWord: () => 0,
+	visibleWords: () => null,
+	rectsFor: () => [],
+	onUserNavigate: () => () => {},
+};
+
+/** The header's and progress bar's width, as on the classic reader; rounded as the page layout's clientWidth is. */
+function columnWidth(appearance: Props["appearance"], readerWidth: number, isRsvp: boolean) {
+	const { fontSize, margin, paginationStyle } = appearance;
+	if (isRsvp) return `${RSVP_COLUMN_PX}px`;
+	if (paginationStyle === "page" && readerWidth > 0)
+		return `${pageGeometry(Math.round(readerWidth), margin).width}px`;
+	return `${readerColumnWidthPx(fontSize, margin)}px`;
+}
+
+/** The classic reader's header, search, contents, bookmarks, progress bar and palette actions on the new reader. */
+export function ReaderChrome({
+	book,
+	session,
+	view,
+	playback,
+	browsing,
+	selection,
+	appearance,
+	readerWidth,
+	...props
+}: Props) {
+	const model = session?.renderer.model;
+	const controller = session?.controller;
+	const api = view?.api ?? null;
+	const { rsvp, voice } = playback;
+	const { exitRsvp } = playback;
+	// A jump from RSVP lands in the layout as a preview, as the classic reader's does.
+	const goToWord = useCallback(
+		(word: number) => {
+			if (rsvp) exitRsvp();
+			api?.goToWord(word);
+		},
+		[api, rsvp, exitRsvp],
+	);
+	const tracked = useTrackedView(api, controller, !!rsvp, goToWord);
+	const chapters = useMemo(() => (model ? chaptersOf(model) : []), [model]);
+	const search = useSearchHits(goToWord, view?.decorations ?? null, model);
+	const bookmarks = useReaderBookmarks(book.id, tracked.api ?? NO_API, !!tracked.api);
+	const rows = useMemo(
+		() => (model ? bookmarkRows(bookmarks.bookmarks, chapters, model) : []),
+		[bookmarks.bookmarks, chapters, model],
+	);
+	const [sheets, setSheets] = useState(CLOSED);
+	const [isAppearanceOpen, setAppearanceOpen] = useState(false);
+	const screen = useFullscreen({ onExit: () => {} });
+	const fullscreen = isFullscreenSupported()
+		? { isOn: screen.isFullscreen, toggle: screen.toggle, exit: screen.exit }
+		: null;
+	const isReady = !!api && !!model;
+	const column = columnWidth(appearance, readerWidth, !!rsvp);
+	const open = (sheet: "search" | "appearance" | "annotations") =>
+		sheet === "appearance"
+			? setAppearanceOpen(true)
+			: setSheets({
+					...CLOSED,
+					[sheet]: true,
+					onContents: sheet === "annotations" && chapters.length > 0,
+				});
+
+	useReaderCommands({
+		book,
+		isReady,
+		appearance,
+		playback,
+		chapters,
+		goToWord,
+		bookmarks,
+		bookmarkRows: rows,
+		open,
+		fullscreen,
+		isSelecting: selection.isOn,
+	});
+	useLabsReaderBack(
+		{
+			isSelecting: selection.isOn,
+			hasSearchHits: !!search.hits,
+			isRsvp: !!rsvp,
+			isVoiceOn: voice.status !== "off",
+			isBrowsing: browsing,
+		},
+		{
+			selection: selection.clear,
+			search: search.close,
+			rsvp: playback.exitRsvp,
+			voice: voice.stop,
+			browse: () => controller?.back(),
+		},
+	);
+
+	return (
+		<>
+			<PageHeader
+				width="text"
+				columnWidth={column}
+				title={book.title}
+				backTo="/tabs/library"
+				right={
+					<ReaderHeaderActions
+						isReady={isReady}
+						onSearch={() => open("search")}
+						onContents={() => open("annotations")}
+						appearance={{ isOpen: isAppearanceOpen, setOpen: setAppearanceOpen }}
+						bookmark={bookmarks}
+						fullscreen={fullscreen}
+					/>
+				}
+			/>
+			{props.children}
+			<div className="contents" style={{ "--reader-column": column } as CSSProperties}>
+				<SearchHitBar nav={search} />
+				{model && (
+					<ScrubBar
+						book={book}
+						model={model}
+						chapters={chapters}
+						viewWord={tracked.word}
+						browseAnchor={browsing ? (controller?.browseAnchor()?.word ?? null) : null}
+						bookmarks={rows}
+						api={api}
+						rsvp={rsvp}
+					/>
+				)}
+			</div>
+			{props.footer}
+			{isReady && (
+				<ReaderSheets
+					book={book}
+					text={props.text}
+					sheets={sheets}
+					setSheets={setSheets}
+					chapters={chapters}
+					bookmarks={rows}
+					viewWord={tracked.word ?? 0}
+					goToWord={goToWord}
+					onSearchJump={search.start}
+				/>
+			)}
+		</>
+	);
+}

@@ -6,3 +6,6 @@ const MEASURE_EM = 32;
 export function readerColumnWidthPx(fontSizePx: number, marginPx: number): number {
 	return Math.min(COLUMN_MAX_PX, Math.round(fontSizePx * MEASURE_EM) + 2 * marginPx);
 }
+
+/** `.rsvp-display-inner`'s max-width. */
+export const RSVP_COLUMN_PX = 700;

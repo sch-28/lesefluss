@@ -13,7 +13,10 @@ import { buildBookModel } from "../../model/book-model";
 import { createOverlays } from "../../overlays/overlays";
 import { createPositionController } from "../../position/controller";
 import type { SaveWriter } from "../../position/save-writer";
+import { chaptersOf } from "../../shell/book-outline";
 import { createRsvpBridge, createVoiceBridge } from "../../shell/playback-bridges";
+import { createReaderApi } from "../../shell/reader-api";
+import { searchHits } from "../../shell/search-hits";
 import { positionViewOf } from "../layout";
 import { createPageLayout, type PageLayout } from "../page-layout";
 import { createScrollLayout, type ScrollLayout } from "../scroll-layout";
@@ -130,9 +133,11 @@ const layout: ScrollLayout | PageLayout =
 layout.render(host);
 layout.onUserNavigate(controller);
 controller.attach(positionViewOf(layout));
+/** The reader interface search, the contents and the scrub bar jump through. */
+const api = createReaderApi(layout, controller, mode);
 
-/** Per section: highlights, search hits and glossary names, as a heavily marked-up chapter has them. */
-function decorate() {
+/** Per section: highlights, search hits and glossary names, as a heavily marked-up chapter has them; `decorate=0` starts with none. */
+function decorate(isMarkedUp: boolean) {
 	const decorations = createDecorations();
 	const spans = new Map<Exclude<DecorationGroup, "active">, { start: number; end: number }[]>();
 	const add = (group: Exclude<DecorationGroup, "active">, start: number, length: number) => {
@@ -141,7 +146,7 @@ function decorate() {
 		spans.set(group, list);
 	};
 	const per = (count: number) => Math.max(1, Math.floor(wordsPerSection / count));
-	for (const section of model.sections) {
+	for (const section of isMarkedUp ? model.sections : []) {
 		const first = section.startWord + 2;
 		for (let i = 0; i < 500; i++) {
 			add(`highlight-${HIGHLIGHT_GROUPS[i % 4]}`, first + i * per(500), 1 + (i % 3));
@@ -153,7 +158,7 @@ function decorate() {
 	layout.onSectionsChange(decorations.sync);
 	return decorations;
 }
-const decorations = params.has("decorate") ? decorate() : null;
+const decorations = params.has("decorate") ? decorate(num("decorate", 1) > 0) : null;
 
 /** A badge on every section's word 42 and, with `goal`, the goal line after that word. */
 function overlay() {
@@ -188,6 +193,10 @@ Object.assign(window, {
 		mode,
 		layout,
 		controller,
+		api,
+		chapters: chaptersOf(model),
+		/** The search modal's matches as the reader marks them. */
+		search: (query: string) => searchHits(model.text, model.wordChars, query, -1),
 		clock,
 		saves,
 		model,

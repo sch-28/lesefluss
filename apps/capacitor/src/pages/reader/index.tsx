@@ -144,7 +144,7 @@ import { useChapterAutoAdvance } from "./chapter-auto-advance";
 import { useChapterFetch } from "./chapter-fetch";
 import { buildChapterHeadingMap } from "./chapter-headings";
 import { ChapterStateOverlay } from "./chapter-state-overlay";
-import { readerColumnWidthPx } from "./column-width";
+import { RSVP_COLUMN_PX, readerColumnWidthPx } from "./column-width";
 import { readerActionCommands } from "./commands";
 import DictionaryModal from "./dictionary-modal";
 import { clampWord, decideExternalPosition, followLoweredRevision } from "./external-position";
@@ -231,9 +231,6 @@ const DETACH_DRAG_PX = 8;
 const JUMP_MARK_DELAY_MS = 300;
 const BOOKMARK_LINE_WORDS = 12;
 const READER_FONT_SIZE = SETTING_CONSTRAINTS.READER_FONT_SIZE;
-/** `.rsvp-display-inner`'s max-width. */
-const RSVP_COLUMN_PX = 700;
-
 type ReadAloudHandle = Pick<
 	ReturnType<typeof useReadAloud>,
 	"detach" | "moveTo" | "pause" | "viewWordRef" | "keepsPositionOnMove" | "ownsPosition"

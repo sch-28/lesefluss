@@ -1,0 +1,72 @@
+import { toast } from "@/components/toast";
+import { useTheme } from "@/contexts/theme-context";
+import AnnotationsSheet from "@/pages/reader/annotations-sheet";
+import type { BookmarkRow } from "@/pages/reader/bookmark-list";
+import SearchModal from "@/pages/reader/search-modal";
+import { lastAtOrBefore } from "@/pages/reader/use-reader-bookmarks";
+import { chapterIndexAt } from "@/pages/reader/use-scrub-progress";
+import { queryHooks } from "@/services/db/hooks";
+import type { Book, Chapter } from "@/services/db/schema";
+
+export type SheetState = { search: boolean; annotations: boolean; onContents: boolean };
+export const CLOSED: SheetState = { search: false, annotations: false, onContents: false };
+
+type Props = {
+	book: Book;
+	text: string;
+	sheets: SheetState;
+	setSheets: (next: SheetState) => void;
+	chapters: Chapter[];
+	bookmarks: BookmarkRow[];
+	viewWord: number;
+	/** A jump preview: the saved position stays until the user reads there. */
+	goToWord: (word: number) => void;
+	onSearchJump: (charOffset: number, query: string) => void;
+};
+
+/** The classic reader's search and its contents and annotations sheet, over the new reader. */
+export function ReaderSheets(props: Props) {
+	const { book, sheets, setSheets, goToWord } = props;
+	const { theme } = useTheme();
+	const { data: highlights = [] } = queryHooks.useHighlights(book.id);
+	const { data: glossary = [] } = queryHooks.useGlossary(book.id);
+	const { mutate: rename } = queryHooks.useRenameBookmark();
+	const { mutate: remove } = queryHooks.useDeleteBookmark();
+	const close = () => setSheets(CLOSED);
+	const glossaryInClassic = () =>
+		toast.info("Glossary entries open in the classic reader for now.");
+	return (
+		<>
+			<SearchModal
+				isOpen={sheets.search}
+				onClose={close}
+				content={props.text}
+				onJump={props.onSearchJump}
+				theme={theme}
+			/>
+			<AnnotationsSheet
+				isOpen={sheets.annotations}
+				opensOnContents={sheets.onContents}
+				onClose={close}
+				theme={theme}
+				chapters={props.chapters}
+				currentChapterIndex={chapterIndexAt(props.chapters, props.viewWord)}
+				onJumpChapter={goToWord}
+				seriesId={book.seriesId ?? null}
+				bookmarks={props.bookmarks}
+				currentBookmarkId={
+					lastAtOrBefore(props.bookmarks, props.viewWord, (r) => r.word)?.id ?? null
+				}
+				onJumpBookmark={goToWord}
+				onRenameBookmark={(id, label) => rename({ id, bookId: book.id, label })}
+				onDeleteBookmark={(id) => remove({ id, bookId: book.id })}
+				highlights={highlights}
+				onJumpHighlight={(h) => goToWord(h.startWord)}
+				glossary={glossary}
+				currentBookId={book.id}
+				onOpenEntry={glossaryInClassic}
+				onAddEntry={glossaryInClassic}
+			/>
+		</>
+	);
+}
