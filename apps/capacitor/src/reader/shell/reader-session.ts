@@ -34,6 +34,7 @@ export type ReaderSession = {
 	considerRow(row: PositionRow): void;
 	/** Called after each landed save, e.g. the BLE push to a paired device. */
 	setOnWritten(onWritten: ((word: number) => void) | null): void;
+	setIsPlayingElsewhere(isPlaying: () => boolean): () => void;
 };
 
 export type SessionInput = {
@@ -72,6 +73,7 @@ function openSession({
 
 	let onWritten: ((word: number) => void) | null = null;
 	let follow: ExternalFollow | null = null;
+	let isPlayingElsewhere: (() => boolean) | null = null;
 	let holds = 0;
 	const writer = createSaveWriter({
 		bookId: book.id,
@@ -103,6 +105,7 @@ function openSession({
 		controller,
 		writer,
 		isShown: () => holds > 0,
+		isPlayingElsewhere: () => isPlayingElsewhere?.() ?? false,
 		now,
 	});
 	if (recovered !== null && pending)
@@ -122,6 +125,12 @@ function openSession({
 		considerRow: (row) => follow?.consider(row, true),
 		setOnWritten(next) {
 			onWritten = next;
+		},
+		setIsPlayingElsewhere(next) {
+			isPlayingElsewhere = next;
+			return () => {
+				if (isPlayingElsewhere === next) isPlayingElsewhere = null;
+			};
 		},
 		hold() {
 			holds++;

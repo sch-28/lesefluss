@@ -23,6 +23,7 @@ export function usePlayback(
 	const chapters = useMemo(() => queries.parseChapters(content.chapters), [content]);
 	const cover = content.coverImage ?? null;
 	const wpm = queryHooks.useSettings().data?.wpm;
+	const beforeStart = useRef<(() => void) | null>(null);
 	const voice = useVoice({
 		book,
 		text,
@@ -32,6 +33,7 @@ export function usePlayback(
 		controller,
 		decorations,
 		onFurthestRead,
+		beforeStart: () => beforeStart.current?.(),
 	});
 	const rsvpBridge = useMemo(
 		() => (controller ? createRsvpBridge(controller) : null),
@@ -46,6 +48,7 @@ export function usePlayback(
 
 	const enterRsvp = useCallback(() => {
 		if (!controller || !rsvpBridge) return;
+		beforeStart.current?.();
 		stopVoice();
 		rsvpBridge.enter();
 		setRsvpWord(controller.word());
@@ -73,7 +76,7 @@ export function usePlayback(
 				: null,
 		[rsvpWord, rsvpBridge, exitRsvp],
 	);
-	return { voice, rsvp, isRsvpPlaying, wpm, enterRsvp, exitRsvp };
+	return { voice, rsvp, isRsvpPlaying, wpm, enterRsvp, exitRsvp, beforeStart };
 }
 
 export type RsvpSlot = NonNullable<Playback["rsvp"]>;

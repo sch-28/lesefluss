@@ -4,12 +4,10 @@ import type { PluginListenerHandle } from "@capacitor/core";
 import { Network } from "@capacitor/network";
 import type React from "react";
 import {
-	createContext,
 	type Dispatch,
 	type ReactNode,
 	type SetStateAction,
 	useCallback,
-	useContext,
 	useEffect,
 	useLayoutEffect,
 	useRef,
@@ -43,30 +41,15 @@ import {
 } from "../services/sync";
 import { watchWebForeground } from "../services/sync/web-foreground-sync";
 import { log } from "../utils/log";
+import { SyncContext, type SyncContextType } from "./sync-context-value";
+
+export { useSyncContext } from "./sync-context-value";
 
 function hasEmail(v: unknown): v is { email: string } {
 	return (
 		typeof v === "object" && v !== null && typeof (v as { email?: unknown }).email === "string"
 	);
 }
-
-interface SyncContextType {
-	isLoggedIn: boolean;
-	/** False until the stored session has been checked; `isLoggedIn` is not meaningful before. */
-	isSessionResolved: boolean;
-	userEmail: string | null;
-	isSyncing: boolean;
-	lastSynced: number | null;
-	syncError: string | null;
-	logout: () => Promise<void>;
-	syncNow: () => Promise<void>;
-	/** Native only. Rejects with a `PasswordSignInError`; the caller shows its message. */
-	signInWithPassword: (email: string, password: string) => Promise<void>;
-	/** Native only. Finishes a sign-in whose session token arrived some other way (device link). */
-	signInWithSessionToken: (token: string) => Promise<void>;
-}
-
-const SyncContext = createContext<SyncContextType | null>(null);
 
 // Imported on demand: the router's route tree imports this provider's consumers.
 function openCloudSyncSettings(): void {
@@ -78,12 +61,6 @@ const CLOUD_STORAGE_TOAST = {
 	// Names books the user may need to act on; the default dismisses too soon to read.
 	duration: 10_000,
 };
-
-export function useSyncContext(): SyncContextType {
-	const ctx = useContext(SyncContext);
-	if (!ctx) throw new Error("useSyncContext must be used within SyncProvider");
-	return ctx;
-}
 
 // --- Capacitor App listener hooks -------------------------------------------
 

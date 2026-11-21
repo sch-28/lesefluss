@@ -1,7 +1,6 @@
 import { Button } from "@lesefluss/ui/button";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
-import { toast } from "@/components/toast";
 import { useTheme } from "@/contexts/theme-context";
 import {
 	readerFontFamilyFor,
@@ -16,22 +15,23 @@ import { useLoadedReaderFont } from "@/pages/reader/use-loaded-reader-font";
 import { useReadingSession } from "@/pages/reader/use-reading-session";
 import { queryHooks } from "@/services/db/hooks";
 import { setNewReaderOn } from "@/services/reader-labs";
-import { formatPercent } from "@/utils/format-percent";
 import type { WordSelection } from "../input/selection";
 import { useBookTaps } from "./book-taps";
 import { LoadStatus, useChapterGate } from "./chapter-gate";
 import { PlaybackControls } from "./playback-controls";
+import { useProgressExtras } from "./progress-label";
+import { MiniBanner, useQuickRsvp } from "./quick-rsvp";
 import { ReaderChrome } from "./reader-chrome";
 import { ReaderNav } from "./reader-nav";
 import { RsvpMode } from "./rsvp-mode";
 import { SelectionBar } from "./selection-bar";
-import { feedSession } from "./session-feed";
 import { useChapterNav } from "./use-chapter-nav";
 import { useDecorationData } from "./use-decoration-data";
 import { useLayoutView } from "./use-layout-view";
 import { useOverlayData } from "./use-overlay-data";
 import { usePlayback } from "./use-playback";
 import { type RenderedBookProps, useReaderSession } from "./use-reader-session";
+import { useSessionFeed } from "./use-session-feed";
 import { useTypography } from "./use-typography";
 import { useVolumeKeys } from "./use-volume-keys";
 import "../dom/reader.css";
@@ -119,52 +119,44 @@ function RenderedBook(props: RenderedBookProps) {
 		wordIndex: props.wordIndex,
 		glossaryUnderline: appearance.showGlossaryUnderline,
 	});
-	const reportFurthestRead = useOverlayData(
-		view?.overlays ?? null,
-		props.book,
+	const goal = useOverlayData(view?.overlays ?? null, props.book, controller, glossaryRanges);
+
+	useSessionFeed(session, sittingRef, setBrowsing);
+
+	const playback = usePlayback(
 		controller,
-		glossaryRanges,
+		props,
+		view?.decorations ?? null,
+		goal.reportFurthestRead,
 	);
-
-	useEffect(() => {
-		if (!session) return;
-		const { controller, renderer } = session;
-		const wordCount = renderer.model.wordChars.length;
-		setBrowsing(controller.browseAnchor() !== null);
-		return feedSession(
-			controller,
-			{
-				markActivity: () => sittingRef.current?.markActivity(),
-				end: () => sittingRef.current?.endSession(),
-				discard: () => sittingRef.current?.discardSession(),
-				rewind: (word) => sittingRef.current?.rewindSession(word),
-				backfill: (span) => sittingRef.current?.backfillSession(span),
-				setReading: (reading) => setBrowsing(!reading),
-			},
-			(word, undo) =>
-				toast.info(`Reading position moved to ${formatPercent((word / wordCount) * 100)}`, {
-					duration: 10_000,
-					action: { label: "Undo", onClick: undo },
-				}),
-		);
-	}, [session]);
-
-	const playback = usePlayback(controller, props, view?.decorations ?? null, reportFurthestRead);
+	const mini = useQuickRsvp(session, props, playback, () => sittingRef.current?.markActivity());
 	const zoom = useBookTaps(hostRef);
 	const chapter = useChapterNav(props.book, view, session);
 	useVolumeKeys(appearance.volumeKeys, view, playback);
 
+	const mode = playback.rsvp ? "rsvp" : paginationStyle;
 	const sitting = useReadingSession({
 		bookId: props.book.id,
-		mode: playback.rsvp ? "rsvp" : paginationStyle,
+		mode,
 		rsvpIsPlaying: playback.isRsvpPlaying,
 		wpmSetting: playback.wpm,
 		isReading: !!api && !browsing && !paused && playback.voice.status === "off",
 		getPosition: () => controller?.word() ?? props.book.wordPosition,
 		fontSize,
-		onFurthestRead: reportFurthestRead,
+		onFurthestRead: goal.reportFurthestRead,
+		isPlayingElsewhere: mini.isPlaying,
 	});
 	sittingRef.current = sitting;
+	const progress = useProgressExtras({
+		book: props.book,
+		controller,
+		wordCount: session?.renderer.model.wordChars.length ?? 0,
+		goal,
+		mode,
+		isListening: playback.voice.status !== "off",
+		dialWpm: playback.wpm ?? null,
+		getRate: sitting.getLiveRate,
+	});
 
 	return (
 		<ReaderApiContext.Provider value={api}>
@@ -178,6 +170,7 @@ function RenderedBook(props: RenderedBookProps) {
 				selection={{ isOn: !!selected, clear: () => view?.input.clearSelection() }}
 				appearance={appearance}
 				readerWidth={readerWidth}
+				progress={progress}
 				footer={
 					<ReaderNav browsing={browsing} controller={controller}>
 						<PlaybackControls playback={playback} />
@@ -185,6 +178,7 @@ function RenderedBook(props: RenderedBookProps) {
 					</ReaderNav>
 				}
 			>
+				<MiniBanner mini={mini} />
 				<div className="relative flex min-h-0 flex-1 flex-col">
 					<div
 						ref={hostRef}

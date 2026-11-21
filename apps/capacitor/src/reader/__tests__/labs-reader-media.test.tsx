@@ -37,6 +37,7 @@ const appearance = vi.hoisted(() => ({
 const navigate = vi.hoisted(() => vi.fn());
 const openLink = vi.hoisted(() => vi.fn());
 
+vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useTheme: () => ({ theme: "light" }),

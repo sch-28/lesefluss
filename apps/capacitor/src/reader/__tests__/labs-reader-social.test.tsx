@@ -1,0 +1,397 @@
+import { serializeBookMarkup, WordIndex } from "@lesefluss/core";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { click, flush, type Rendered, render } from "../../test/render";
+import { block, markupOf } from "../dom/__tests__/fixture";
+
+const db = vi.hoisted(() => ({
+	updateBook: vi.fn(),
+	getBook: vi.fn(),
+	getBookContent: vi.fn(),
+	loadBookWordIndex: vi.fn(),
+	getSettings: vi.fn(),
+	getBookImageData: vi.fn(),
+	getHighlights: vi.fn(async () => []),
+	getHighlightsByBook: vi.fn(async () => []),
+	getEntriesForBook: vi.fn(async () => []),
+	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
+	getBookmarksByBook: vi.fn(async () => []),
+	parseChapters: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+	parseLinkRanges: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+}));
+const appearance = vi.hoisted(() => ({
+	paginationStyle: "scroll" as "scroll" | "page",
+	pageTurnAnimation: false,
+	fontSize: 18,
+	margin: 16,
+	setPaginationStyle: vi.fn(),
+	adjustFontSize: vi.fn(),
+	volumeKeys: { enabled: false, invert: false },
+	isEinkMode: false,
+}));
+const goal = vi.hoisted(() => ({ words: [] as number[], metFrom: 20 }));
+const reminders = vi.hoisted(() => ({ sync: vi.fn() }));
+const buddy = vi.hoisted(() => ({
+	running: vi.fn(),
+	live: vi.fn(),
+	markers: vi.fn(),
+}));
+const sitting = vi.hoisted(() => ({
+	getLiveRate: () => 312,
+	args: [] as { isPlayingElsewhere?: boolean }[],
+}));
+const mini = vi.hoisted(() => ({
+	options: null as null | Record<string, (...args: never[]) => unknown>,
+	state: { isAttached: false, isPlaying: false },
+	takeover: vi.fn(),
+	open: vi.fn(async () => true),
+}));
+
+vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: true }) }));
+vi.mock("@/contexts/theme-context", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useTheme: () => ({ theme: "light" }),
+}));
+vi.mock("@/components/app-shell/page-header", () => ({
+	PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+}));
+vi.mock("@/services/db/queries", () => ({ queries: db }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useRouter: () => ({ navigate: vi.fn() }),
+}));
+vi.mock("@/contexts/book-sync-context", () => ({
+	useBookSync: () => ({ pushPosition: vi.fn(async () => {}) }),
+}));
+vi.mock("@/pages/reader/reader-font", () => ({ loadReaderFont: async () => {} }));
+vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useAppearanceSettings: () => appearance,
+}));
+vi.mock("@/pages/reader/use-reader-goal", () => ({
+	useReaderGoal: (_book: unknown, word: number) => {
+		goal.words.push(word);
+		return {
+			goalDivider: undefined,
+			goalPlan: { id: "plan" },
+			goalToday: { isMet: word >= goal.metFrom, done: word },
+			reportFurthestRead: () => {},
+		};
+	},
+}));
+vi.mock("@/pages/reader/goal-chip", () => ({
+	GoalChip: ({ today }: { today: { done: number; isMet: boolean } }) => (
+		<span data-testid="goal-chip" data-met={today.isMet}>
+			Today {today.done}
+		</span>
+	),
+}));
+vi.mock("@/services/goal-reminders", () => ({ requestReminderSync: reminders.sync }));
+vi.mock("@/pages/reader/buddy-read-markers", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useRunningBuddyRead: buddy.running,
+	useBuddyReadMarkers: buddy.markers,
+}));
+vi.mock("@/pages/reader/live-board", () => ({ useLiveReading: buddy.live }));
+vi.mock("@/pages/reader/use-reading-session", async (importOriginal) => {
+	const original = await importOriginal<typeof import("@/pages/reader/use-reading-session")>();
+	return {
+		...original,
+		useReadingSession: (args: Parameters<typeof original.useReadingSession>[0]) => {
+			sitting.args.push(args);
+			return { ...original.useReadingSession(args), getLiveRate: sitting.getLiveRate };
+		},
+	};
+});
+vi.mock("@/pages/reader/rsvp-view", async () => {
+	const React = await import("react");
+	type Props = { initialWord: number; onPositionChange(word: number, isPlaying: boolean): void };
+	const Fake = React.forwardRef<unknown, Props>(function Fake(props, ref) {
+		React.useImperativeHandle(ref, () => ({
+			pause: () => props.onPositionChange(props.initialWord, false),
+			togglePlayPause: () => {},
+		}));
+		return <div data-testid="fake-rsvp" />;
+	});
+	return { default: Fake };
+});
+vi.mock("@/pages/mini/use-mini-follow", () => ({
+	useMiniFollow: (options: Record<string, (...args: never[]) => unknown>) => {
+		mini.options = options;
+		return { ...mini.state, takeover: mini.takeover, isPlayingNow: () => mini.state.isPlaying };
+	},
+}));
+vi.mock("@/pages/mini/open-mini", () => ({
+	isMiniAvailable: () => true,
+	openMini: mini.open,
+	closeMini: vi.fn(),
+}));
+
+const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
+const { allCommands } = await import("@/commands/registry");
+
+const paragraphs = Array.from({ length: 4 }, (_, p) =>
+	Array.from({ length: 12 }, (_, w) => `p${p}w${w}`).join(" "),
+);
+const text = paragraphs.join("\n\n");
+const starts = paragraphs.map((_, i) => paragraphs.slice(0, i).join("\n\n").length + (i ? 2 : 0));
+const markup = serializeBookMarkup(
+	markupOf({
+		blocks: paragraphs.map((p, i) =>
+			block("paragraph", { start: starts[i], end: starts[i] + p.length }),
+		),
+	}),
+);
+let bookCounter = 0;
+let bookId = "";
+const bookRow = (wordPosition: number) => ({
+	id: bookId,
+	title: "Four Paragraphs",
+	originKey: "origin-1",
+	wordPosition,
+	updatedAt: 1,
+	lastRead: 1,
+	contentRev: 1,
+	seriesId: null,
+});
+
+const marker = (userId: string, name: string, percent: number, live: boolean) => ({
+	userId,
+	name,
+	handle: name.toLowerCase(),
+	avatarUrl: null,
+	wordPosition: Math.round((percent / 100) * 48),
+	percent,
+	live: live ? { mode: "scroll", wpm: 250 } : null,
+	goal: null,
+});
+
+beforeEach(() => {
+	bookId = `social-${++bookCounter}`;
+	db.getBook.mockResolvedValue(bookRow(3));
+	db.getBookContent.mockResolvedValue({ bookId, content: text, markup });
+	db.loadBookWordIndex.mockResolvedValue(WordIndex.build(text));
+	db.getSettings.mockResolvedValue({ readerFontFamily: "sans", showLiveWpm: true, wpm: 340 });
+	buddy.running.mockReturnValue({ id: "read-1", status: "in_progress", originKey: "origin-1" });
+	buddy.live.mockReturnValue(new Map());
+	buddy.markers.mockReturnValue({
+		markers: [marker("u1", "Ada", 50, true), marker("u2", "Ben", 25, false)],
+		approximate: false,
+	});
+	goal.words = [];
+	sitting.args = [];
+	mini.options = null;
+	mini.state = { isAttached: false, isPlaying: false };
+});
+
+let view: Rendered | undefined;
+afterEach(() => {
+	view?.unmount();
+	view = undefined;
+	appearance.paginationStyle = "scroll";
+	vi.clearAllMocks();
+});
+
+async function openReady(): Promise<Rendered> {
+	const r = await render(<LabsReaderShell id={bookId} />);
+	for (let i = 0; i < 25; i++) await flush();
+	return r;
+}
+const controller = () =>
+	peekReaderSession(sessionKey(bookId, 1, text.length, markup.length))?.controller;
+const savedWords = () =>
+	(db.writeReaderPosition.mock.calls as unknown as [string, { wordPosition: number }][]).map(
+		([, row]) => row.wordPosition,
+	);
+const run = async (fn: () => unknown) => {
+	await act(async () => {
+		fn();
+	});
+	for (let i = 0; i < 5; i++) await flush();
+};
+const chip = (r: Rendered) => r.container.querySelector<HTMLElement>("[data-testid=goal-chip]");
+
+describe("the daily goal on the new reader", () => {
+	it("counts the goal from the reader's word and asks for the reminder sync once today is met", async () => {
+		view = await openReady();
+		expect(chip(view)?.textContent).toBe("Today 3");
+		expect(reminders.sync).not.toHaveBeenCalled();
+
+		await run(() => controller()?.navigate(24, "jump"));
+		expect(goal.words.at(-1)).toBe(24);
+		expect(chip(view)?.textContent).toBe("Today 24");
+		expect(chip(view)?.dataset.met).toBe("true");
+		expect(reminders.sync).toHaveBeenCalled();
+	});
+});
+
+describe("buddy reads on the new reader", () => {
+	it.each([
+		"scroll",
+		"page",
+	] as const)("shows the buddies' markers and who reads now in %s mode", async (mode) => {
+		appearance.paginationStyle = mode;
+		view = await openReady();
+		expect(buddy.running).toHaveBeenLastCalledWith("origin-1", true);
+		const [id, wordCount] = buddy.markers.mock.lastCall ?? [];
+		expect(id).toBe("read-1");
+		expect(wordCount).toBe(48);
+		const options = buddy.live.mock.lastCall?.[0];
+		expect(options.buddyReadId).toBe("read-1");
+		expect(options.mode).toBe(mode);
+		expect(options.getPosition()).toBe(3);
+
+		const labels = [...view.container.querySelectorAll(".reader-buddy-marker")].map((m) =>
+			m.getAttribute("aria-label"),
+		);
+		expect(labels).toEqual([
+			expect.stringMatching(/^Ada is at 50.*reading now$/),
+			expect.stringMatching(/^Ben is at 25/),
+		]);
+		expect(view.container.querySelector(".reader-progress-label")?.textContent).toContain(
+			"1 reading",
+		);
+	});
+
+	it("shows nothing of a buddy read that is not running", async () => {
+		buddy.running.mockReturnValue(null);
+		buddy.markers.mockReturnValue({ markers: [], approximate: false });
+		view = await openReady();
+		expect(buddy.live.mock.lastCall?.[0].buddyReadId).toBeNull();
+		expect(view.container.querySelector(".reader-buddy-markers")).toBeNull();
+		expect(view.container.textContent).not.toContain("reading");
+	});
+});
+
+describe("the live wpm on the new reader", () => {
+	it("shows the sitting's rate, as the classic reader does", async () => {
+		view = await openReady();
+		expect(view.container.querySelector(".reader-progress-live-wpm")?.textContent).toBe(
+			"312 wpm now",
+		);
+	});
+});
+
+describe("Quick RSVP on the new reader", () => {
+	it("opens from the palette at the kept word", async () => {
+		view = await openReady();
+		const command = allCommands().find((c) => c.id === "reader.mini");
+		expect(command?.when?.()).toBe(true);
+		await run(() => command?.run());
+		expect(mini.open).toHaveBeenCalledWith(bookId);
+		const start = mini.options?.getStart("popup" as never) as { startWord: number };
+		expect(start.startWord).toBe(3);
+		expect(savedWords()).toEqual([]);
+	});
+
+	it("saves the window's words without taking it over, and a move in the reader takes over", async () => {
+		view = await openReady();
+		await run(() => mini.options?.onSave(9 as never, true as never));
+		expect(savedWords()).toEqual([9]);
+		expect(controller()?.word()).toBe(9);
+		expect(mini.takeover).not.toHaveBeenCalled();
+
+		await run(() => controller()?.navigate(15, "jump"));
+		expect(mini.takeover).toHaveBeenCalledWith(15);
+	});
+
+	it("leaving saves the last word the window showed, and that is where the window stops", async () => {
+		view = await openReady();
+		await run(() => mini.options?.onSave(9 as never, true as never));
+		await run(() => mini.options?.onShown(11 as never));
+		expect(savedWords()).toEqual([9]);
+		view.unmount();
+		view = undefined;
+		expect(savedWords()).toEqual([9, 11]);
+	});
+
+	it("playing on in the window leaves the reader's RSVP and saves the window's words", async () => {
+		mini.state = { isAttached: true, isPlaying: false };
+		view = await openReady();
+		await click(view.getButton("RSVP"));
+		expect(controller()?.playback()).toBe("rsvp");
+		await run(() => mini.options?.onSave(20 as never, true as never));
+		expect(controller()?.playback()).toBeNull();
+		expect(controller()?.word()).toBe(20);
+		expect(savedWords().at(-1)).toBe(20);
+		expect(view.container.querySelector("[data-testid=fake-rsvp]")).toBeNull();
+	});
+
+	it("a page hide saves the last word the window showed", async () => {
+		view = await openReady();
+		await run(() => mini.options?.onShown(11 as never));
+		await run(() => window.dispatchEvent(new Event("pagehide")));
+		expect(savedWords()).toContain(11);
+	});
+
+	it("a move in the reader drops the window's unsaved word, so leaving never saves it over the move", async () => {
+		view = await openReady();
+		await run(() => mini.options?.onShown(11 as never));
+		await run(() => controller()?.navigate(25, "jump"));
+		view.unmount();
+		view = undefined;
+		await flush();
+		expect(savedWords()).toEqual([25]);
+	});
+
+	it("the window's echo of a takeover is the reader's own word: a page hide keeps the reader's RSVP", async () => {
+		mini.state = { isAttached: true, isPlaying: false };
+		view = await openReady();
+		await click(view.getButton("RSVP"));
+		const taken = mini.takeover.mock.lastCall?.[0] as number;
+		expect(taken).toBe(3);
+		// A shown sent late under the new takeover, then the echo that corrects it.
+		await run(() => mini.options?.onShown(1 as never));
+		await run(() => mini.options?.onShown(taken as never));
+		await run(() => window.dispatchEvent(new Event("pagehide")));
+		expect(savedWords()).not.toContain(1);
+		expect(controller()?.playback()).toBe("rsvp");
+		expect(view.container.querySelector("[data-testid=fake-rsvp]")).not.toBeNull();
+	});
+
+	it("the window reads on while the reader is closed: reopened, the reader opens at its newer word", async () => {
+		view = await openReady();
+		await run(() => mini.options?.onSave(9 as never, true as never));
+		view.unmount();
+		db.writeReaderPosition.mockClear();
+		// The window saved on its own while no reader was open.
+		db.getBook.mockResolvedValue({ ...bookRow(30), updatedAt: 5 });
+		view = await openReady();
+		expect(controller()?.word()).toBe(30);
+		expect(savedWords().every((w) => w >= 30)).toBe(true);
+		const start = mini.options?.getStart("popup" as never) as { startWord: number };
+		expect(start.startWord).toBe(30);
+	});
+
+	it("the reader's RSVP taking over from a playing window starts at the window's newest word", async () => {
+		mini.state = { isAttached: true, isPlaying: true };
+		view = await openReady();
+		await run(() => mini.options?.onSave(9 as never, true as never));
+		await run(() => mini.options?.onShown(14 as never));
+		await click(view.getButton("RSVP"));
+		expect(controller()?.playback()).toBe("rsvp");
+		expect(controller()?.word()).toBe(14);
+		expect(mini.takeover).toHaveBeenLastCalledWith(14);
+		expect(savedWords().at(-1)).toBe(14);
+	});
+
+	it("while the window plays, a newer position from another device is kept off, as during RSVP", async () => {
+		mini.state = { isAttached: true, isPlaying: true };
+		view = await openReady();
+		await run(() => mini.options?.onSave(9 as never, true as never));
+		const session = peekReaderSession(sessionKey(bookId, 1, text.length, markup.length));
+		await run(() => session?.considerRow({ wordPosition: 30, updatedAt: Date.now() + 60_000 }));
+		expect(controller()?.word()).toBe(9);
+	});
+
+	it("while the window plays, the banner shows it and the sitting keeps counting", async () => {
+		mini.state = { isAttached: true, isPlaying: true };
+		view = await openReady();
+		expect(view.container.querySelector("[data-testid=mini-banner]")?.textContent).toContain(
+			"Playing in Quick RSVP · 340 wpm",
+		);
+		expect(sitting.args.at(-1)?.isPlayingElsewhere).toBe(true);
+	});
+});

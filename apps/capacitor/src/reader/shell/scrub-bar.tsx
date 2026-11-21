@@ -6,6 +6,7 @@ import type { Book, Chapter } from "@/services/db/schema";
 import { formatPercent } from "@/utils/format-percent";
 import type { BookModel } from "../model/book-model";
 import { blockStartWords, lastIndexAtOrBefore } from "./book-outline";
+import type { ProgressExtras } from "./progress-label";
 import type { RsvpSlot } from "./use-playback";
 
 type Props = {
@@ -18,6 +19,7 @@ type Props = {
 	bookmarks: readonly { id: string; word: number }[];
 	api: ReaderApi | null;
 	rsvp: RsvpSlot | null;
+	extras: ProgressExtras;
 };
 
 const noop = () => {};
@@ -36,6 +38,7 @@ export function ScrubBar({
 	bookmarks,
 	api,
 	rsvp,
+	extras,
 }: Props) {
 	const total = model.wordChars.length;
 	const starts = useMemo(() => blockStartWords(model), [model]);
@@ -78,6 +81,7 @@ export function ScrubBar({
 					pct={pctOf(bubbleWord)}
 				/>
 			)}
+			{extras.markers}
 			<div className="reader-browse-anchor-row" aria-hidden>
 				{browseAnchor !== null && (
 					<div className="reader-browse-anchor" style={{ left: `${pctOf(browseAnchor)}%` }} />
@@ -98,7 +102,10 @@ export function ScrubBar({
 				<div className="reader-progress-fill" style={{ width: `${pct}%` }} />
 			</div>
 			<div className="reader-progress-label">
-				<span>{formatPercent(pct)}</span>
+				<span>
+					{formatPercent(pct)}
+					{extras.label}
+				</span>
 			</div>
 		</div>
 	);

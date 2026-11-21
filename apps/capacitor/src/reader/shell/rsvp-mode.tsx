@@ -1,15 +1,11 @@
-import {
-	DEFAULT_SETTINGS,
-	type RsvpSettings,
-	tokenizerVersionOf,
-	type WordIndex,
-} from "@lesefluss/core";
-import { memo, useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { tokenizerVersionOf, type WordIndex } from "@lesefluss/core";
+import { memo, useCallback, useLayoutEffect, useState } from "react";
 import { readerFontFamilyFor } from "@/hooks/use-appearance-settings";
 import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
 import DictionaryModal from "@/pages/reader/dictionary-modal";
 import RsvpView from "@/pages/reader/rsvp-view";
 import { queryHooks } from "@/services/db/hooks";
+import { useRsvpSettings } from "./rsvp-settings";
 import type { RsvpSlot } from "./use-playback";
 
 type Props = {
@@ -33,18 +29,7 @@ export const RsvpMode = memo(function RsvpMode({ rsvp, onFinished, ...props }: P
 	const { bridge, handle } = rsvp;
 	const { data: settings } = queryHooks.useSettings();
 	const { updateSetting } = useAutoSaveSettings();
-	const rsvpSettings = useMemo<RsvpSettings>(
-		() => ({
-			wpm: settings?.wpm ?? DEFAULT_SETTINGS.WPM,
-			delayComma: settings?.delayComma ?? DEFAULT_SETTINGS.DELAY_COMMA,
-			delayPeriod: settings?.delayPeriod ?? DEFAULT_SETTINGS.DELAY_PERIOD,
-			accelStart: settings?.accelStart ?? DEFAULT_SETTINGS.ACCEL_START,
-			accelRate: settings?.accelRate ?? DEFAULT_SETTINGS.ACCEL_RATE,
-			xOffset: settings?.xOffset ?? DEFAULT_SETTINGS.X_OFFSET,
-			focalLetterColor: settings?.focalLetterColor ?? DEFAULT_SETTINGS.FOCAL_LETTER_COLOR,
-		}),
-		[settings],
-	);
+	const rsvpSettings = useRsvpSettings();
 	const changeWpm = useCallback((wpm: number) => updateSetting("wpm", wpm), [updateSetting]);
 	const [lookup, setLookup] = useState<string | null>(null);
 

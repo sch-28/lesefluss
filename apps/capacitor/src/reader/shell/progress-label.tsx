@@ -1,0 +1,84 @@
+import { useRouter } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { useSyncContext } from "@/contexts/sync-context-value";
+import { useIsForeground } from "@/hooks/use-is-foreground";
+import {
+	BuddyReadMarkers,
+	useBuddyReadMarkers,
+	useRunningBuddyRead,
+} from "@/pages/reader/buddy-read-markers";
+import { GoalChip } from "@/pages/reader/goal-chip";
+import { useLiveReading } from "@/pages/reader/live-board";
+import { LiveWpm } from "@/pages/reader/live-wpm";
+import type { ReadingSessionMode } from "@/pages/reader/session-tracker";
+import type { useReaderGoal } from "@/pages/reader/use-reader-goal";
+import { queryHooks } from "@/services/db/hooks";
+import type { Book } from "@/services/db/schema";
+import { useIsOnline } from "@/services/social/cache";
+import type { PositionController } from "../position/controller";
+
+export type ProgressExtras = { label: ReactNode; markers: ReactNode };
+
+type Input = {
+	book: Book;
+	controller: PositionController | undefined;
+	wordCount: number;
+	goal: Pick<ReturnType<typeof useReaderGoal>, "goalPlan" | "goalToday"> & { word: number };
+	mode: ReadingSessionMode;
+	isListening: boolean;
+	dialWpm: number | null;
+	getRate: () => number | null;
+};
+
+/**
+ * The classic reader's additions to the progress bar: the buddy read's markers
+ * and who reads it now, the live wpm and the goal chip.
+ */
+export function useProgressExtras({ book, controller, goal, mode, isListening, ...input }: Input) {
+	const router = useRouter();
+	const { data: settings } = queryHooks.useSettings();
+	const { isLoggedIn } = useSyncContext();
+	const running = useRunningBuddyRead(book.originKey ?? null, isLoggedIn);
+	const liveRead = running?.status === "in_progress" ? running : null;
+	const live = useLiveReading({
+		buddyReadId: liveRead?.id ?? null,
+		getPosition: () => controller?.word() ?? null,
+		mode: isListening ? "listen" : mode,
+		dialWpm: input.dialWpm,
+		isForeground: useIsForeground(),
+		isOnline: useIsOnline(),
+	});
+	const buddy = useBuddyReadMarkers(liveRead?.id ?? null, input.wordCount, live);
+	const readingNow = buddy.markers.filter((m) => m.live).length;
+	const { goalPlan, goalToday } = goal;
+	const label = (
+		<>
+			<LiveWpm settings={settings} mode={mode} isListening={isListening} getRate={input.getRate} />
+			{readingNow > 0 && (
+				<>
+					{" · "}
+					<span className="reader-buddy-live-dot" /> {readingNow} reading
+				</>
+			)}
+			{goalPlan && goalToday && (
+				<>
+					{" · "}
+					<GoalChip
+						plan={goalPlan}
+						today={goalToday}
+						onOpenDetails={() => router.navigate({ href: `/tabs/library/book/${book.id}` })}
+					/>
+				</>
+			)}
+		</>
+	);
+	const markers = (
+		<BuddyReadMarkers
+			markers={buddy.markers}
+			myWord={goal.word}
+			approximate={buddy.approximate}
+			isCollapsed={false}
+		/>
+	);
+	return { label, markers } satisfies ProgressExtras;
+}

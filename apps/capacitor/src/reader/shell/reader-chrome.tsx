@@ -8,6 +8,7 @@ import { useReaderBookmarks } from "@/pages/reader/use-reader-bookmarks";
 import { pageGeometry } from "@/reader/layouts/page-geometry";
 import type { Book } from "@/services/db/schema";
 import { bookmarkRows, chaptersOf } from "./book-outline";
+import type { ProgressExtras } from "./progress-label";
 import { useLabsReaderBack } from "./reader-back";
 import { ReaderHeaderActions } from "./reader-header-actions";
 import type { ReaderSession } from "./reader-session";
@@ -35,6 +36,7 @@ type Props = {
 	children: ReactNode;
 	/** Below the progress bar. */
 	footer: ReactNode;
+	progress: ProgressExtras;
 };
 
 const NO_API: ReaderApi = {
@@ -70,8 +72,7 @@ export function ReaderChrome({
 	const model = session?.renderer.model;
 	const controller = session?.controller;
 	const api = view?.api ?? null;
-	const { rsvp, voice } = playback;
-	const { exitRsvp } = playback;
+	const { rsvp, voice, exitRsvp } = playback;
 	// A jump from RSVP lands in the layout as a preview, as the classic reader's does.
 	const goToWord = useCallback(
 		(word: number) => {
@@ -104,7 +105,6 @@ export function ReaderChrome({
 					[sheet]: true,
 					onContents: sheet === "annotations" && chapters.length > 0,
 				});
-
 	useReaderCommands({
 		book,
 		isReady,
@@ -166,6 +166,7 @@ export function ReaderChrome({
 						bookmarks={rows}
 						api={api}
 						rsvp={rsvp}
+						extras={props.progress}
 					/>
 				)}
 			</div>

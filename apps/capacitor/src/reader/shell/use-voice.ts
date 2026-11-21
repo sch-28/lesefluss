@@ -17,6 +17,8 @@ type Options = {
 	controller: PositionController | undefined;
 	decorations: Decorations | null;
 	onFurthestRead?: (sessionId: string, word: number | null) => void;
+	/** Another reader of this book hands its newest word over before the voice reads its start. */
+	beforeStart?: () => void;
 };
 
 export type Voice = ReturnType<typeof useVoice>;
@@ -63,6 +65,7 @@ export function useVoice(options: Options) {
 		language: book.language,
 		speech,
 		getStartWord() {
+			options.beforeStart?.();
 			// The view's word, not a browse anchor: starting ends browse there.
 			const word = controller?.kept().word ?? book.wordPosition;
 			return word >= wordIndex.wordCount - 1 ? 0 : word;
@@ -81,7 +84,11 @@ export function useVoice(options: Options) {
 	moveRef.current = (word) => void readAloud.moveTo(word);
 
 	const { status, readFromView, spokenWordRef } = readAloud;
+	const beforeStartRef = useRef(options.beforeStart);
+	beforeStartRef.current = options.beforeStart;
 	useEffect(() => {
+		// A resume reads on from the owner's word: the newest one must be in it first.
+		if (status === "playing") beforeStartRef.current?.();
 		const from = bridgeRef.current?.status(status, spokenWordRef.current) ?? null;
 		if (status === "off") showActive(null);
 		if (from !== null) readFromView();

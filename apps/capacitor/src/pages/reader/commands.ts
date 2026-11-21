@@ -191,6 +191,18 @@ export type ReaderActionInput = {
 	openMini: (() => void) | null;
 };
 
+/** The palette's Quick RSVP: run from its key press or click, which the window needs. */
+export function miniCommand(openMini: () => void, hasContent: () => boolean): Command {
+	return {
+		id: "reader.mini",
+		title: "Quick RSVP",
+		keywords: ["pop-up", "picture in picture", "rsvp", "always on top", "player", "mini", "burst"],
+		scope: "reader",
+		when: hasContent,
+		run: openMini,
+	};
+}
+
 /** Reader actions for the palette; most have no key of their own. */
 export function readerActionCommands(input: ReaderActionInput): Command[] {
 	const hasContent = () => input.hasContent;
@@ -297,26 +309,7 @@ export function readerActionCommands(input: ReaderActionInput): Command[] {
 			},
 		);
 	}
-	const openMini = input.openMini;
-	if (openMini) {
-		commands.push({
-			id: "reader.mini",
-			title: "Quick RSVP",
-			keywords: [
-				"pop-up",
-				"picture in picture",
-				"rsvp",
-				"always on top",
-				"player",
-				"mini",
-				"burst",
-			],
-			scope: "reader",
-			when: hasContent,
-			// Run from the palette's key press or click: the window needs one.
-			run: openMini,
-		});
-	}
+	if (input.openMini) commands.push(miniCommand(input.openMini, hasContent));
 	const readAloud = input.readAloud;
 	if (readAloud) {
 		const { backToVoice } = readAloud;

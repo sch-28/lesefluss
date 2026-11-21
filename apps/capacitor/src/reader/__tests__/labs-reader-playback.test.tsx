@@ -50,7 +50,11 @@ const readAloud = vi.hoisted(() => ({
 }));
 const sittingIsReading = vi.hoisted(() => ({ last: null as boolean | null }));
 
-vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ theme: "light" }) }));
+vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
+vi.mock("@/contexts/theme-context", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useTheme: () => ({ theme: "light" }),
+}));
 vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({ title, columnWidth }: { title: string; columnWidth?: string }) => (
 		<h1 data-column={columnWidth}>{title}</h1>

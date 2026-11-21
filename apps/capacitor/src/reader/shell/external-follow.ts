@@ -31,6 +31,8 @@ export function createExternalFollow(options: {
 	writer: SaveWriter;
 	/** False once the reader left: the session outlives it by the grace period, its toasts must not. */
 	isShown: () => boolean;
+	/** The Quick RSVP window plays this book: it counts as RSVP playing, as on the legacy reader. */
+	isPlayingElsewhere?: () => boolean;
 	now?: () => number;
 }): ExternalFollow {
 	const { bookId, wordCount, controller, writer, isShown } = options;
@@ -59,7 +61,8 @@ export function createExternalFollow(options: {
 					isOwnRevision: (rev) => isOwnRevision(bookId, rev),
 					ourWord: ours,
 					hasLocalMove: ours !== durable,
-					isRsvpPlaying: controller.playback() === "rsvp",
+					isRsvpPlaying:
+						controller.playback() === "rsvp" || (options.isPlayingElsewhere?.() ?? false),
 					isReadAloudPlaying: controller.playback() === "voice",
 					isSkippedForPlaybackSave: !isInDb && isPlaybackSaveNewest,
 				},
