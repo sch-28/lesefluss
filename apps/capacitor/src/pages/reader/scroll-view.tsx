@@ -23,6 +23,7 @@ import {
 import { useElementWidth } from "../../hooks/use-element-width";
 import { readerColumnWidthPx } from "./column-width";
 import type { ReaderGoalDivider } from "./goal-divider";
+import { markupHeadingLevelOf } from "./markup-headings";
 import Paragraph, {
 	type GlossaryRangeProp,
 	type HighlightRange,
@@ -319,6 +320,8 @@ export interface ScrollViewProps {
 	goalDivider?: ReaderGoalDivider;
 	/** Paragraph index → chapter title rendered as an inline header above it. */
 	chapterHeadingByParagraph?: Map<number, string>;
+	/** Paragraph index → the book format's out-of-band heading level. */
+	headingLevelByParagraph?: Map<number, number> | null;
 	/** Paragraph index → body images rendered above it. */
 	figuresByParagraph?: Map<number, ReaderFigureData[]>;
 	/** Body images anchored past the last word, rendered after the last paragraph. */
@@ -382,6 +385,7 @@ const ScrollView = forwardRef<ReaderViewHandle, ScrollViewProps>(function Scroll
 		discussionByParagraph,
 		goalDivider,
 		chapterHeadingByParagraph,
+		headingLevelByParagraph,
 		figuresByParagraph,
 		trailingFigures,
 		selectionRange,
@@ -921,6 +925,7 @@ const ScrollView = forwardRef<ReaderViewHandle, ScrollViewProps>(function Scroll
 							discussion={discussionByParagraph?.get(i)}
 							goalDivider={goalDivider?.paragraphIndex === i ? goalDivider.divider : undefined}
 							chapterHeading={chapterHeadingByParagraph?.get(i)}
+							headingLevel={markupHeadingLevelOf(headingLevelByParagraph, i)}
 							figures={figuresByParagraph?.get(i)}
 							selectionRange={selectionRange}
 							showActiveWordUnderline={showActiveWordUnderline}

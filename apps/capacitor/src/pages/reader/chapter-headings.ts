@@ -14,23 +14,25 @@ import { getHeadingLevel } from "./paragraph";
  * A title is emitted only when the chapter starts exactly at a paragraph
  * boundary and that paragraph has no heading of its own. The second guard keeps
  * headers from doubling up on books that already have one (real heading tags or
- * the importer-injected `# ` line).
+ * the importer-injected `# ` line), or, for a book with markup, only its `markupHeadings`.
  */
 export function buildChapterHeadingMap(
 	chapters: readonly { title: string; startWord: number }[],
 	paragraphs: readonly string[],
 	paragraphStartWords: readonly number[],
+	markupHeadings: ReadonlyMap<number, number> | null = null,
 ): Map<number, string> {
 	const map = new Map<number, string>();
 	if (chapters.length === 0 || paragraphs.length === 0) return map;
+	const isHeading = (idx: number) =>
+		markupHeadings ? markupHeadings.has(idx) : getHeadingLevel(paragraphs[idx] ?? "") > 0;
 	for (const ch of chapters) {
 		const idx = paragraphIndexForWord(paragraphStartWords, ch.startWord);
-		if (paragraphStartWords[idx] !== ch.startWord || getHeadingLevel(paragraphs[idx]) > 0) continue;
+		if (paragraphStartWords[idx] !== ch.startWord || isHeading(idx)) continue;
 		// A start one word before a heading is that heading's, stored early by an
 		// older import: the chapter has its title already.
 		const isJustBeforeHeading =
-			paragraphStartWords[idx + 1] === ch.startWord + 1 &&
-			getHeadingLevel(paragraphs[idx + 1] ?? "") > 0;
+			paragraphStartWords[idx + 1] === ch.startWord + 1 && isHeading(idx + 1);
 		if (!isJustBeforeHeading) map.set(idx, ch.title);
 	}
 	return map;

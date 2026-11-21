@@ -140,6 +140,7 @@ export interface PageViewProps {
 	goalDivider?: ReaderGoalDivider;
 	/** Paragraph index → chapter title rendered as an inline header above it. */
 	chapterHeadingByParagraph?: Map<number, string>;
+	headingLevelByParagraph?: Map<number, number> | null;
 	/** Paragraph index → body images rendered above it. */
 	figuresByParagraph?: Map<number, ReaderFigureData[]>;
 	/** Body images anchored past the last word. */
@@ -196,6 +197,7 @@ const PageView = forwardRef<ReaderViewHandle, PageViewProps>(function PageView(
 		paragraphStartWords,
 		entriesByParagraph,
 		chapterHeadingByParagraph,
+		headingLevelByParagraph,
 		figuresByParagraph,
 		trailingFigures,
 		totalWords,
@@ -1067,6 +1069,7 @@ const PageView = forwardRef<ReaderViewHandle, PageViewProps>(function PageView(
 									paragraphStartWords={paragraphStartWords}
 									entriesByParagraph={entriesByParagraph}
 									chapterHeadingByParagraph={chapterHeadingByParagraph}
+									headingLevelByParagraph={headingLevelByParagraph}
 									figuresByParagraph={figuresByParagraph}
 									trailingFigures={trailingFigures}
 									leftOffset={offsets.get(idx) ?? 0}

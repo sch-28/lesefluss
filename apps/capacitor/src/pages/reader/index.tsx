@@ -20,7 +20,6 @@ import {
 	timeLeftWpm,
 	tokenizerVersionOf,
 	utf8ByteLength,
-	utf8ByteLengthOfCodePoint,
 	wordPos,
 } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
@@ -158,10 +157,12 @@ import { hyphenationLang } from "./hyphenation-lang";
 import { refreshAfterLeaving } from "./leave-invalidation";
 import { useLiveReading } from "./live-board";
 import { LiveWpm } from "./live-wpm";
+import { markupHeadingLevels } from "./markup-headings";
 import { ReaderMoreMenu } from "./more-menu";
 import { NextChapterFooter } from "./next-chapter-footer";
 import PageView from "./page-view";
 import type { ParagraphWordEntry } from "./paragraph";
+import { buildParagraphIndex, paragraphWordEntries } from "./paragraph-index";
 import { createPersistedWord } from "./persisted-word";
 import { requestSyncPush, type SaveOptions, writeBookPosition } from "./position-write";
 import { ReadAloudControls } from "./read-aloud-controls";
@@ -658,18 +659,10 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	// We must use UTF-8 byte lengths (not JS .length) because the ESP32 tracks
 	// position as a byte offset into book.txt. For any multi-byte character
 	// (smart quotes, em-dashes, accented letters) the two diverge.
-	const { paragraphs, paragraphOffsets, contentByteLength } = useMemo(() => {
-		if (!content) return { paragraphs: [], paragraphOffsets: [], contentByteLength: 0 };
-
-		const paras = content.split("\n\n");
-		const offsets: number[] = new Array(paras.length);
-		let offset = 0;
-		for (let i = 0; i < paras.length; i++) {
-			offsets[i] = offset;
-			offset += utf8ByteLength(paras[i]) + 2; // +2 for the "\n\n" separator (always 2 UTF-8 bytes)
-		}
-		return { paragraphs: paras, paragraphOffsets: offsets, contentByteLength: offset - 2 };
-	}, [content]);
+	const { paragraphs, paragraphOffsets, contentByteLength } = useMemo(
+		() => buildParagraphIndex(content),
+		[content],
+	);
 
 	const paragraphStartWords = useMemo(() => {
 		if (!wordIndex) return paragraphOffsets.map(() => 0);
@@ -680,51 +673,10 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	// char offsets. The Paragraph component renders one span per entry with
 	// `data-word=entry.wordIndex`, so DOM word indices are always the canonical
 	// ones from the WordIndex.
-	const entriesByParagraph = useMemo<ParagraphWordEntry[][]>(() => {
-		if (!wordIndex || paragraphs.length === 0) return paragraphs.map(() => []);
-		// Byte offsets only: listEntries() would build a word string per word of the
-		// whole book, hundreds of thousands of objects for a long novel, on every open.
-		const wordCount = wordIndex.wordCount;
-		const byteAt = (k: number) => wordIndex.byteOf(wordPos(k));
-		const result: ParagraphWordEntry[][] = new Array(paragraphs.length);
-		let cursor = 0;
-		for (let p = 0; p < paragraphs.length; p++) {
-			const paraText = paragraphs[p];
-			const paraByteStart = paragraphOffsets[p];
-			// Paragraph end byte = next paragraph's start minus the "\n\n" separator,
-			// or the content byte length for the last paragraph. Avoids an extra
-			// O(n) UTF-8 scan per paragraph.
-			const paraByteEnd =
-				p + 1 < paragraphOffsets.length ? paragraphOffsets[p + 1] - 2 : contentByteLength;
-
-			while (cursor < wordCount && byteAt(cursor) < paraByteStart) cursor++;
-			let end = cursor;
-			while (end < wordCount && byteAt(end) < paraByteEnd) end++;
-
-			const items: ParagraphWordEntry[] = [];
-			let i = 0;
-			let b = paraByteStart;
-			for (let k = cursor; k < end; k++) {
-				const wordByte = byteAt(k);
-				while (b < wordByte && i < paraText.length) {
-					const cp = paraText.codePointAt(i) ?? 0;
-					b += utf8ByteLengthOfCodePoint(cp);
-					i += cp >= 0x10000 ? 2 : 1;
-				}
-				const charStart = i;
-				const nextByte = k + 1 < end ? byteAt(k + 1) : paraByteEnd;
-				while (b < nextByte && i < paraText.length) {
-					const cp = paraText.codePointAt(i) ?? 0;
-					b += utf8ByteLengthOfCodePoint(cp);
-					i += cp >= 0x10000 ? 2 : 1;
-				}
-				items.push({ charStart, charEnd: i, wordIndex: wordPos(k) });
-			}
-			result[p] = items;
-			cursor = end;
-		}
-		return result;
-	}, [paragraphs, paragraphOffsets, contentByteLength, wordIndex]);
+	const entriesByParagraph = useMemo<ParagraphWordEntry[][]>(
+		() => paragraphWordEntries(paragraphs, paragraphOffsets, contentByteLength, wordIndex),
+		[paragraphs, paragraphOffsets, contentByteLength, wordIndex],
+	);
 
 	// ── Parse chapters ────────────────────────────────────────────────────
 	const { chapters } = useBookChapters(id);
@@ -733,11 +685,17 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	// chapter titles were images) have no heading in `content` at the chapter
 	// start, so a TOC jump shows no header. Fall back to the stored TOC title,
 	// keyed by the paragraph the chapter starts in. Skipped when the chapter's
-	// first paragraph already carries a heading (real <h1>-<h6> or an importer-
-	// injected "# " line) so headers never double up.
+	// first paragraph already carries a heading (real <h1>-<h6>, an importer-
+	// injected "# " line, or a book-format heading) so headers never double up.
+	const markupJson = contentRow?.markup ?? null;
+	const headingLevelByParagraph = useMemo(
+		() => markupHeadingLevels(markupJson, content, paragraphs),
+		[markupJson, content, paragraphs],
+	);
 	const chapterHeadingByParagraph = useMemo(
-		() => buildChapterHeadingMap(chapters, paragraphs, paragraphStartWords),
-		[chapters, paragraphs, paragraphStartWords],
+		() =>
+			buildChapterHeadingMap(chapters, paragraphs, paragraphStartWords, headingLevelByParagraph),
+		[chapters, paragraphs, paragraphStartWords, headingLevelByParagraph],
 	);
 
 	// ── Reading time estimation ───────────────────────────────────────────
@@ -3114,6 +3072,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 							paragraphStartWords={paragraphStartWords}
 							entriesByParagraph={entriesByParagraph}
 							chapterHeadingByParagraph={chapterHeadingByParagraph}
+							headingLevelByParagraph={headingLevelByParagraph}
 							figuresByParagraph={figureMap.byParagraph}
 							trailingFigures={figureMap.trailing}
 							totalWords={totalWordCount}
@@ -3160,6 +3119,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 							paragraphStartWords={paragraphStartWords}
 							entriesByParagraph={entriesByParagraph}
 							chapterHeadingByParagraph={chapterHeadingByParagraph}
+							headingLevelByParagraph={headingLevelByParagraph}
 							figuresByParagraph={figureMap.byParagraph}
 							trailingFigures={figureMap.trailing}
 							findParagraphIndexForWord={findParagraphIndexForWord}

@@ -19,6 +19,7 @@ import {
 	textSpacingKey,
 } from "../../../hooks/use-appearance-settings";
 import type { ReaderGoalDivider } from "../goal-divider";
+import { markupHeadingLevelOf } from "../markup-headings";
 import Paragraph, {
 	type GlossaryRangeProp,
 	type HighlightRange,
@@ -37,6 +38,7 @@ export interface ChunkContentProps {
 	entriesByParagraph: ParagraphWordEntry[][];
 	/** Paragraph index → chapter title rendered as an inline header above it. */
 	chapterHeadingByParagraph?: Map<number, string>;
+	headingLevelByParagraph?: Map<number, number> | null;
 	/** Paragraph index → body images rendered above it. */
 	figuresByParagraph?: Map<number, ReaderFigureData[]>;
 	/** Body images after the last word; rendered by the chunk holding the last paragraph. */
@@ -97,6 +99,7 @@ const ChunkContent: React.FC<ChunkContentProps> = ({
 	paragraphStartWords,
 	entriesByParagraph,
 	chapterHeadingByParagraph,
+	headingLevelByParagraph,
 	figuresByParagraph,
 	trailingFigures,
 	leftOffset,
@@ -235,6 +238,7 @@ const ChunkContent: React.FC<ChunkContentProps> = ({
 							goalDivider?.paragraphIndex === paraGlobalIndex ? goalDivider.divider : undefined
 						}
 						chapterHeading={chapterHeadingByParagraph?.get(paraGlobalIndex)}
+						headingLevel={markupHeadingLevelOf(headingLevelByParagraph, paraGlobalIndex)}
 						figures={figuresByParagraph?.get(paraGlobalIndex)}
 						selectionRange={selectionRange}
 						showActiveWordUnderline={showActiveWordUnderline}

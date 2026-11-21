@@ -78,6 +78,9 @@ export interface ParagraphProps {
 	 *  whose chapter titles were images). Lets the reader show a header at a TOC
 	 *  jump without re-importing the book. */
 	chapterHeading?: string;
+	/** The book format's out-of-band heading level for this paragraph (0: not a heading); when set,
+	 *  the text is never read for an in-band `# ` heading. */
+	headingLevel?: number;
 	/** Body images anchored to this paragraph, rendered above it. */
 	figures?: ReaderFigureData[];
 	/** Unlocked buddy-read discussion items anchored in this paragraph. */
@@ -133,15 +136,16 @@ const Paragraph: React.FC<ParagraphProps> = memo(
 		selectionRange,
 		showActiveWordUnderline,
 		chapterHeading,
+		headingLevel: markupHeadingLevel,
 		figures,
 		discussion,
 		goalDivider,
 		isOffscreen,
 	}) => {
-		const headingLevel = getHeadingLevel(text);
+		const headingLevel = markupHeadingLevel ?? getHeadingLevel(text);
 
 		if (headingLevel > 0) {
-			const headingText = stripHeadingPrefix(text);
+			const headingText = markupHeadingLevel === undefined ? stripHeadingPrefix(text) : text;
 			const Tag: React.ElementType = headingLevel === 1 ? "h2" : "h3";
 			return withLeading(
 				figures,

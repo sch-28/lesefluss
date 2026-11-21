@@ -1,6 +1,7 @@
 import { SETTING_CONSTRAINTS } from "@lesefluss/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { BookOpen } from "lucide-react";
+import { useEffect } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { FontCards } from "@/components/appearance-pickers";
@@ -15,9 +16,20 @@ import {
 	useAppearanceSettings,
 } from "@/hooks/use-appearance-settings";
 import ReaderPreview from "@/pages/settings/reader-preview";
+import {
+	setNewReaderOn,
+	unlockLabs,
+	useLabsUnlocked,
+	useNewReaderOn,
+} from "@/services/reader-labs";
 import { IS_VOLUME_KEYS_SUPPORTED } from "@/services/volume-keys";
 
+/** `labs: "1"` is the unlock link: it shows the Labs section on this device from then on. */
+type ReaderSettingsSearch = { labs?: "1" };
+
 export const Route = createFileRoute("/tabs/settings/reader")({
+	validateSearch: (search: Record<string, unknown>): ReaderSettingsSearch =>
+		search.labs === "1" || search.labs === 1 ? { labs: "1" } : {},
 	component: ReaderSettings,
 });
 
@@ -59,6 +71,15 @@ function ReaderSettings() {
 		setVolumeKeyPageTurn,
 		setVolumeKeyInvert,
 	} = useAppearanceSettings();
+	const isLabsUnlocked = useLabsUnlocked();
+	const isNewReaderOn = useNewReaderOn();
+	const { labs } = Route.useSearch();
+	const navigate = Route.useNavigate();
+	useEffect(() => {
+		if (!labs) return;
+		unlockLabs();
+		void navigate({ search: {}, replace: true });
+	}, [labs, navigate]);
 
 	return (
 		<div className="bg-background">
@@ -198,6 +219,18 @@ function ReaderSettings() {
 							checked={volumeKeys.invert}
 							disabled={!volumeKeys.enabled}
 							onCheckedChange={setVolumeKeyInvert}
+						/>
+					</SettingsSection>
+				)}
+
+				{isLabsUnlocked && (
+					<SettingsSection title="Labs">
+						<ToggleRow
+							id="labs-new-reader"
+							title="New reader"
+							subtitle="Opens books in the reader in the works. It cannot show text yet. On this device only."
+							checked={isNewReaderOn}
+							onCheckedChange={setNewReaderOn}
 						/>
 					</SettingsSection>
 				)}
