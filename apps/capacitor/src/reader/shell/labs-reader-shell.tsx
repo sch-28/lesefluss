@@ -2,11 +2,13 @@ import { Button } from "@lesefluss/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { toast } from "@/components/toast";
+import { useTheme } from "@/contexts/theme-context";
 import {
 	readerFontFamilyFor,
 	readerFontStack,
 	useAppearanceSettings,
 } from "@/hooks/use-appearance-settings";
+import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import { ReaderApiContext } from "@/pages/reader/reader-api/context";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { SessionPauseOverlay } from "@/pages/reader/session-pause-overlay";
@@ -21,11 +23,15 @@ import type { WordSelection } from "../input/selection";
 import { positionViewOf, type ReaderLayout } from "../layouts/layout";
 import { createPageLayout } from "../layouts/page-layout";
 import { createScrollLayout } from "../layouts/scroll-layout";
+import { createOverlays, type Overlays } from "../overlays/overlays";
 import { createReaderApi } from "./reader-api";
+import { ReaderNav } from "./reader-nav";
 import { SelectionBar } from "./selection-bar";
 import { feedSession } from "./session-feed";
 import { useDecorationData } from "./use-decoration-data";
+import { useOverlayData } from "./use-overlay-data";
 import { type RenderedBookProps, useReaderSession } from "./use-reader-session";
+import { useTypography } from "./use-typography";
 import "../dom/reader.css";
 
 /** The labs reader's entry point; it saves the position the legacy reader opens at. */
@@ -35,13 +41,22 @@ export default function LabsReaderShell({ id }: { id: string }) {
 	const { data: wordIndex } = queryHooks.useBookWordIndex(id);
 	const { data: settings, isError: settingsFailed } = queryHooks.useSettings();
 	const family = readerFontFamilyFor(settings?.readerFontFamily);
-	const font = useLoadedReaderFont(settings || settingsFailed ? family : null, false);
+	const font = useLoadedReaderFont(
+		settings || settingsFailed ? family : null,
+		settings?.readerBold ?? false,
+	);
+	const { theme } = useTheme();
 
 	const text = content?.content;
 	const ready = book && text && wordIndex && font;
 	return (
-		<div className="flex h-dvh flex-col bg-background" data-testid="labs-reader" data-book-id={id}>
+		<div
+			className={`reader-theme-${theme} flex h-dvh flex-col bg-background`}
+			data-testid="labs-reader"
+			data-book-id={id}
+		>
 			<PageHeader width="text" title={book?.title ?? "Labs reader"} backTo="/tabs/library" />
+			<ReaderAnnouncer />
 			{ready ? (
 				<RenderedBook
 					book={book}
@@ -49,7 +64,8 @@ export default function LabsReaderShell({ id }: { id: string }) {
 					markup={content.markup ?? null}
 					content={content}
 					wordIndex={wordIndex}
-					fontFamily={readerFontStack(family)}
+					fontFamily={readerFontStack(font.family)}
+					isBold={font.isBold}
 				/>
 			) : (
 				<p className="flex-1 px-4 py-6 text-muted-foreground text-sm" role="status">
@@ -72,6 +88,7 @@ export default function LabsReaderShell({ id }: { id: string }) {
 type View = {
 	api: ReaderApi & { relayout(): void };
 	decorations: Decorations;
+	overlays: Overlays;
 	input: BookInput;
 	rectsFor: ReaderLayout["rectsFor"];
 };
@@ -92,12 +109,25 @@ function RenderedBook(props: RenderedBookProps) {
 	const [paused, setPaused] = useState(false);
 	const [selected, setSelected] = useState<WordSelection | null>(null);
 	const controller = session?.controller;
-	useDecorationData(view?.decorations ?? null, {
+	useTypography(
+		hostRef,
+		appearance,
+		{ stack: props.fontFamily, isBold: props.isBold },
+		props.book.language,
+		() => api?.relayout(),
+	);
+	const glossaryRanges = useDecorationData(view?.decorations ?? null, {
 		bookId: props.book.id,
 		text: props.text,
 		wordIndex: props.wordIndex,
 		glossaryUnderline: appearance.showGlossaryUnderline,
 	});
+	const reportFurthestRead = useOverlayData(
+		view?.overlays ?? null,
+		props.book,
+		controller,
+		glossaryRanges,
+	);
 
 	const sitting = useReadingSession({
 		bookId: props.book.id,
@@ -105,6 +135,7 @@ function RenderedBook(props: RenderedBookProps) {
 		isReading: !!api && !browsing && !paused,
 		getPosition: () => controller?.word() ?? props.book.wordPosition,
 		fontSize,
+		onFurthestRead: reportFurthestRead,
 	});
 	const sittingRef = useRef(sitting);
 	sittingRef.current = sitting;
@@ -149,6 +180,7 @@ function RenderedBook(props: RenderedBookProps) {
 		const readerApi = createReaderApi(layout, controller, paginationStyle);
 		const decorations = createDecorations();
 		const stopDecorating = layout.onSectionsChange(decorations.sync);
+		const overlays = createOverlays(renderer.root, layout);
 		const input = attachInput(host, layout, {
 			wordTap: page ? undefined : (word) => controller.navigate(word, "word-tap"),
 			twoFingerTap: () => setPaused((was) => !was),
@@ -156,24 +188,20 @@ function RenderedBook(props: RenderedBookProps) {
 			edgeTurn: page ? (direction) => page.turn(direction) : undefined,
 		});
 		const api = { ...readerApi, relayout: () => layout.relayout() };
-		setView({ api, decorations, input, rectsFor: layout.rectsFor });
+		setView({ api, decorations, overlays, input, rectsFor: layout.rectsFor });
 		return () => {
 			setView(null);
 			setSelected(null);
 			input.stop();
 			stopDecorating();
 			decorations.dispose();
+			overlays.dispose();
 			readerApi.dispose();
 			stopNavigate();
 			detach();
 			layout.destroy();
 		};
 	}, [session, paginationStyle, pageTurnAnimation, margin]);
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the text settings are what changed the layout
-	useEffect(() => {
-		api?.relayout();
-	}, [fontSize, props.fontFamily]);
 
 	return (
 		<ReaderApiContext.Provider value={api}>
@@ -184,7 +212,6 @@ function RenderedBook(props: RenderedBookProps) {
 					data-testid="labs-reader-text"
 					data-layout={api ? paginationStyle : undefined}
 					data-browsing={browsing || undefined}
-					style={{ fontFamily: props.fontFamily, fontSize }}
 				/>
 				{paused && <SessionPauseOverlay onResume={() => setPaused(false)} />}
 				{selected && view && session && (
@@ -198,40 +225,12 @@ function RenderedBook(props: RenderedBookProps) {
 						onDone={view.input.clearSelection}
 					/>
 				)}
-				<nav className="flex items-center justify-center gap-3 pt-3" aria-label="Layout">
-					{browsing && (
-						<>
-							<Button variant="outline" onClick={() => controller?.back()}>
-								Back
-							</Button>
-							<Button variant="outline" onClick={() => controller?.readFromHere()}>
-								Read from here
-							</Button>
-						</>
-					)}
-					<Button
-						variant="outline"
-						onClick={() =>
-							appearance.setPaginationStyle(paginationStyle === "page" ? "scroll" : "page")
-						}
-					>
-						{paginationStyle === "page" ? "Scroll layout" : "Page layout"}
-					</Button>
-					<Button
-						variant="outline"
-						aria-label="Smaller text"
-						onClick={() => appearance.adjustFontSize(-2)}
-					>
-						A−
-					</Button>
-					<Button
-						variant="outline"
-						aria-label="Larger text"
-						onClick={() => appearance.adjustFontSize(2)}
-					>
-						A+
-					</Button>
-				</nav>
+				<ReaderNav
+					browsing={browsing}
+					controller={controller}
+					paginationStyle={paginationStyle}
+					appearance={appearance}
+				/>
 			</div>
 		</ReaderApiContext.Provider>
 	);

@@ -64,6 +64,7 @@ const ALLOWED: Record<string, readonly string[]> = {
 	layouts: ["book-renderer", "dom", "model", "position"],
 	decorations: ["layouts"],
 	input: ["layouts"],
+	overlays: ["layouts"],
 	shell: [
 		"book-renderer",
 		"decorations",
@@ -72,6 +73,7 @@ const ALLOWED: Record<string, readonly string[]> = {
 		"input",
 		"layouts",
 		"model",
+		"overlays",
 		"position",
 	],
 };
@@ -109,6 +111,7 @@ const BUDGETS: Record<string, number> = {
 	"input/word-at-point.ts": 100,
 	"dom/render-invariant.ts": 50,
 	"dom/render-section.ts": 650,
+	"dom/typography.ts": 50,
 	"dom/word-ranges.ts": 100,
 	"layouts/idle.ts": 30,
 	"layouts/layout.ts": 140,
@@ -119,6 +122,7 @@ const BUDGETS: Record<string, number> = {
 	"model/book-model.ts": 220,
 	"model/legacy-links.ts": 60,
 	"model/legacy-markup.ts": 160,
+	"overlays/overlays.ts": 110,
 	"position/controller.ts": 420,
 	"position/intent.ts": 160,
 	"position/owners.ts": 70,
@@ -126,11 +130,14 @@ const BUDGETS: Record<string, number> = {
 	"shell/external-follow.ts": 110,
 	"shell/labs-reader-shell.tsx": 260,
 	"shell/reader-api.ts": 40,
+	"shell/reader-nav.tsx": 60,
 	"shell/reader-session.ts": 190,
 	"shell/selection-bar.tsx": 150,
 	"shell/session-feed.ts": 60,
 	"shell/use-decoration-data.ts": 60,
+	"shell/use-overlay-data.ts": 70,
 	"shell/use-reader-session.ts": 70,
+	"shell/use-typography.ts": 70,
 };
 
 describe("reader module boundaries", () => {

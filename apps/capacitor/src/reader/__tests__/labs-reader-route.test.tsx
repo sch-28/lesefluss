@@ -17,6 +17,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 vi.mock("@/pages/reader", () => ({
 	default: ({ id }: { id: string }) => <div data-testid="legacy-reader" data-book-id={id} />,
 }));
+vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ theme: "light" }) }));
 vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));

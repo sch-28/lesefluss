@@ -1,11 +1,17 @@
 .lf-reader {
-	line-height: 1.6;
+	position: relative;
+	line-height: var(--reader-line-height, 1.6);
+	font-weight: var(--reader-font-weight, normal);
+	letter-spacing: var(--reader-letter-spacing, normal);
+	word-spacing: var(--reader-word-spacing, normal);
+	text-align: var(--reader-text-align, start);
+	hyphens: var(--reader-hyphens, manual);
 	overflow-wrap: break-word;
-	color: var(--foreground);
+	color: var(--reader-text, var(--foreground));
 }
 
 .lf-section p {
-	margin: 0 0 0.9em;
+	margin: 0 0 var(--reader-paragraph-spacing, 0.9em);
 }
 
 .lf-section h1,
@@ -18,6 +24,7 @@
 	font-weight: 600;
 	line-height: 1.3;
 	margin: 1.2em 0 0.6em;
+	color: var(--reader-heading, inherit);
 }
 
 .lf-section h1 {
@@ -182,9 +189,10 @@
 }
 
 .lf-scroll > .lf-reader {
-	max-width: 40rem;
+	box-sizing: border-box;
+	max-width: var(--lf-column, 40rem);
 	margin: 0 auto;
-	padding: 1.5rem 1rem;
+	padding: 1.5rem var(--lf-margin, 1rem);
 }
 
 .lf-pages {
@@ -206,6 +214,45 @@
 
 .lf-pages .lf-reader {
 	will-change: transform;
+}
+
+/* Placed from the words' boxes once per layout, outside every section. */
+.lf-overlays {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	user-select: none;
+}
+
+.lf-overlays .lf-badge {
+	position: absolute;
+	transform: translate(-40%, -55%);
+}
+
+.lf-overlays .lf-badge::before {
+	content: attr(data-initial);
+}
+
+.lf-overlays .lf-goal {
+	position: absolute;
+	right: auto;
+}
+
+/* Book formatting: reduced drops the book's alignment and small caps, off also its indents and styling. */
+:is([data-formatting="reduced"], [data-formatting="off"]) .lf-section [style*="text-align"] {
+	text-align: inherit !important;
+}
+
+:is([data-formatting="reduced"], [data-formatting="off"]) :is(.lf-small-caps, .lf-drama-speaker) {
+	font-variant: normal;
+}
+
+[data-formatting="off"] :is(.lf-section blockquote, .lf-epigraph, .lf-line[data-indent]) {
+	margin-inline-start: 0;
+}
+
+[data-formatting="off"] :is(.lf-epigraph, .lf-drama-direction) {
+	font-style: normal;
 }
 
 ::highlight(lf-highlight-yellow) {

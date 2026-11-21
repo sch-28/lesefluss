@@ -116,6 +116,7 @@ export function createPageLayout(
 		chunk = index;
 		page = 0;
 		measure();
+		sections.emit();
 	};
 
 	const unplace = () => {
@@ -210,6 +211,7 @@ export function createPageLayout(
 		measure();
 		moveStrip(false);
 		sink?.relayout();
+		sections.emit();
 	};
 
 	const onKey = (event: KeyboardEvent) => {

@@ -7,11 +7,14 @@ import { type Decorations, HIGHLIGHT_GROUPS } from "../decorations/decorations";
 
 const NO_ENTRIES: never[] = [];
 
-/** Feeds the book's saved highlights and glossary names into the decorations; stored word ranges are inclusive. */
+/**
+ * Feeds the book's saved highlights and glossary names into the decorations;
+ * stored word ranges are inclusive. Returns the glossary ranges for the badges.
+ */
 export function useDecorationData(
 	decorations: Decorations | null,
 	input: { bookId: string; text: string; wordIndex: WordIndex; glossaryUnderline: boolean },
-): void {
+) {
 	const { data: highlights } = queryHooks.useHighlights(input.bookId);
 	const { data: glossary } = queryHooks.useGlossary(input.bookId);
 	const { paragraphs, paragraphOffsets } = useMemo(
@@ -43,4 +46,5 @@ export function useDecorationData(
 			.map((g) => ({ start: g.startWord, end: g.endWord + 1 }));
 		decorations.set("glossary", spans);
 	}, [decorations, glossaryRanges]);
+	return glossaryRanges;
 }

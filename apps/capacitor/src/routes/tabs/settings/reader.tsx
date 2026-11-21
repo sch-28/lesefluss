@@ -1,4 +1,5 @@
 import { SETTING_CONSTRAINTS } from "@lesefluss/core";
+import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { createFileRoute } from "@tanstack/react-router";
 import { BookOpen } from "lucide-react";
 import { useEffect } from "react";
@@ -16,6 +17,11 @@ import {
 	useAppearanceSettings,
 } from "@/hooks/use-appearance-settings";
 import ReaderPreview from "@/pages/settings/reader-preview";
+import {
+	type BookFormatting,
+	setBookFormatting,
+	useBookFormatting,
+} from "@/services/book-formatting";
 import {
 	setNewReaderOn,
 	unlockLabs,
@@ -104,6 +110,7 @@ function ReaderSettings() {
 						checked={textAlign === "justify"}
 						onCheckedChange={(on) => setTextAlign(on ? "justify" : "left")}
 					/>
+					{isNewReaderOn && <BookFormattingRow />}
 					<StepperRow
 						label="Text size"
 						value={fontSize}
@@ -236,5 +243,32 @@ function ReaderSettings() {
 				)}
 			</PageBody>
 		</div>
+	);
+}
+
+const BOOK_FORMATTING_OPTIONS: { value: BookFormatting; label: string }[] = [
+	{ value: "full", label: "Full" },
+	{ value: "reduced", label: "Reduced" },
+	{ value: "off", label: "Off" },
+];
+
+function BookFormattingRow() {
+	const formatting = useBookFormatting();
+	return (
+		<SettingsRow stacked className="gap-2">
+			<div className="flex flex-col">
+				<span className="text-foreground text-sm">Book formatting</span>
+				<span className="text-muted-foreground text-xs">
+					The book's own alignment, indents and styles in the new reader. Your font and size always
+					stay. On this device only.
+				</span>
+			</div>
+			<SegmentedControl
+				aria-label="Book formatting"
+				value={formatting}
+				onValueChange={setBookFormatting}
+				options={BOOK_FORMATTING_OPTIONS}
+			/>
+		</SettingsRow>
 	);
 }

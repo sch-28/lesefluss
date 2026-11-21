@@ -29,7 +29,7 @@ export interface ReaderLayout {
 	rectsFor(span: WordSpan): DOMRect[];
 	/** Starts reporting input to `sink`; returns the stop. */
 	onUserNavigate(sink: NavigationSink): () => void;
-	/** Calls `listener` with the sections in the DOM now and after every change; returns the stop. */
+	/** Calls `listener` with the sections in the DOM now, after every change and after every relayout; returns the stop. */
 	onSectionsChange(listener: SectionsListener): () => void;
 	/** Something the layout cannot observe changed (a font setting): lay out again, then the sink re-seeks. */
 	relayout(): void;

@@ -1,0 +1,102 @@
+import type { MountedSection, ReaderLayout } from "../layouts/layout";
+
+export type Badge = { word: number; color: string; initial: string };
+export type GoalMark = { word: number; label: string; isMet: boolean };
+
+export type Overlays = {
+	setBadges(badges: readonly Badge[]): void;
+	setGoal(goal: GoalMark | null): void;
+	dispose(): void;
+};
+
+const BLOCK =
+	"p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, figure, td, th, .lf-line, .lf-heading";
+
+/**
+ * Glossary badges and the goal line as positioned elements in one layer beside
+ * the sections, placed from the words' boxes once per layout. Nothing in the
+ * text moves, and scrolling or a page turn carries the layer with the text.
+ */
+export function createOverlays(
+	root: HTMLElement,
+	layout: Pick<ReaderLayout, "onSectionsChange">,
+): Overlays {
+	const doc = root.ownerDocument;
+	const layer = doc.createElement("div");
+	layer.className = "lf-overlays";
+	layer.dataset.nc = "";
+	layer.setAttribute("aria-hidden", "true");
+	let sections: readonly MountedSection[] = [];
+	let badges: readonly Badge[] = [];
+	let goal: GoalMark | null = null;
+
+	const rangeOf = (word: number) =>
+		sections
+			.find((s) => word >= s.textMap.section.startWord && word < s.textMap.section.endWord)
+			?.textMap.wordRange(word) ?? null;
+
+	const at = (el: HTMLElement, rect: DOMRect, origin: DOMRect, top = rect.top) => {
+		el.style.left = `${rect.left - origin.left}px`;
+		el.style.top = `${top - origin.top}px`;
+		return el;
+	};
+
+	const badgeEl = (badge: Badge, origin: DOMRect) => {
+		const rect = rangeOf(badge.word)?.getClientRects()[0];
+		if (!rect) return null;
+		const el = doc.createElement("span");
+		el.className = "glossary-inline-avatar lf-badge";
+		el.dataset.initial = badge.initial;
+		el.style.background = badge.color;
+		return at(el, rect, origin);
+	};
+
+	/** Under the last line of the block that ends today's target, in its bottom margin. */
+	const goalEl = (mark: GoalMark, origin: DOMRect) => {
+		const block = rangeOf(mark.word)?.startContainer.parentElement?.closest(BLOCK);
+		const fragments = block?.getClientRects();
+		const last = fragments?.[fragments.length - 1];
+		if (!last) return null;
+		const el = doc.createElement("div");
+		el.className = "reader-goal-divider lf-goal";
+		el.classList.toggle("reader-goal-divider--passed", mark.isMet);
+		el.dataset.testid = "goal-divider";
+		el.dataset.passed = String(mark.isMet);
+		el.style.width = `${last.width}px`;
+		const label = doc.createElement("span");
+		label.className = "reader-goal-divider-label";
+		label.textContent = `${mark.isMet ? "✓ " : ""}today ${mark.label}`;
+		const line = () =>
+			Object.assign(doc.createElement("span"), { className: "reader-goal-divider-line" });
+		el.append(line(), label, line());
+		return at(el, last, origin, last.bottom);
+	};
+
+	const place = () => {
+		if (layer.parentNode !== root) root.append(layer);
+		const origin = root.getBoundingClientRect();
+		const els = badges.map((b) => badgeEl(b, origin));
+		els.push(goal && goalEl(goal, origin));
+		layer.replaceChildren(...els.filter((el) => el !== null));
+	};
+
+	const stop = layout.onSectionsChange((next) => {
+		sections = next;
+		place();
+	});
+
+	return {
+		setBadges(next) {
+			badges = next;
+			place();
+		},
+		setGoal(next) {
+			goal = next;
+			place();
+		},
+		dispose() {
+			stop();
+			layer.remove();
+		},
+	};
+}

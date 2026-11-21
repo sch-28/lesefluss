@@ -6,9 +6,11 @@ import {
 	type DecorationGroup,
 	HIGHLIGHT_GROUPS,
 } from "../../decorations/decorations";
+import { applyTypography, type Typography } from "../../dom/typography";
 import { attachInput } from "../../input/attach-input";
 import type { WordSelection } from "../../input/selection";
 import { buildBookModel } from "../../model/book-model";
+import { createOverlays } from "../../overlays/overlays";
 import { createPositionController } from "../../position/controller";
 import type { SaveWriter } from "../../position/save-writer";
 import { positionViewOf } from "../layout";
@@ -29,6 +31,8 @@ const wordsPerSection = num("words", 3000);
 const start = num("start", 0);
 /** A level-3 heading after about every this many words; 0 for none. */
 const subheads = num("subheads", 0);
+/** Every third paragraph carries the book's own right alignment, for Book formatting. */
+const hints = params.has("hints");
 
 function syntheticBook() {
 	const pieces: string[] = [];
@@ -42,7 +46,8 @@ function syntheticBook() {
 		const range = { start: textOffset(at), end: textOffset(at + piece.length) };
 		pieces.push(piece);
 		at += piece.length + 2;
-		blocks.push({ kind: "paragraph", ...range });
+		const align = hints && blocks.length % 3 === 1 ? ("right" as const) : undefined;
+		blocks.push({ kind: "paragraph", ...range, align });
 		return range;
 	};
 	for (let s = 0; s < sections; s++) {
@@ -96,7 +101,22 @@ const controller = createPositionController({
 	now: () => Date.now() + skipped,
 });
 const host = document.getElementById("host") as HTMLElement;
-host.style.fontSize = `${num("font", 18)}px`;
+/** The stylesheet's own defaults, so a spec that never sets typography lays out as before. */
+let typography: Typography = {
+	fontFamily: undefined,
+	fontSizePx: num("font", 18),
+	lineHeight: 1.6,
+	isBold: false,
+	letterSpacing: 0,
+	wordSpacing: 0,
+	paragraphSpacing: 0.9,
+	isJustified: false,
+	columnPx: 640,
+	marginPx: 16,
+	lang: "en",
+	formatting: "full",
+};
+applyTypography(host, typography);
 const layout: ScrollLayout | PageLayout =
 	mode === "page"
 		? createPageLayout(renderer, {
@@ -133,6 +153,17 @@ function decorate() {
 }
 const decorations = params.has("decorate") ? decorate() : null;
 
+/** A badge on every section's word 42 and, with `goal`, the goal line after that word. */
+function overlay() {
+	const layer = createOverlays(renderer.root, layout);
+	layer.setBadges(
+		model.sections.map((s) => ({ word: s.startWord + 42, color: "firebrick", initial: "A" })),
+	);
+	if (params.has("goal")) layer.setGoal({ word: num("goal", 0), label: "40%", isMet: false });
+	return layer;
+}
+const overlays = params.has("overlays") ? overlay() : null;
+
 const selections: (WordSelection | null)[] = [];
 if (params.has("input")) {
 	attachInput(host, layout, {
@@ -152,7 +183,14 @@ Object.assign(window, {
 		model,
 		sections: model.sections.length,
 		decorations,
+		overlays,
 		selections,
+		/** A reader settings change: new CSS on the host, then the relayout the shell does. */
+		typography(change: Partial<Typography>) {
+			typography = { ...typography, ...change };
+			applyTypography(host, typography);
+			layout.relayout();
+		},
 	},
 });
 document.body.dataset.ready = "1";

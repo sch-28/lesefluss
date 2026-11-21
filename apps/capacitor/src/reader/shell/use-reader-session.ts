@@ -15,6 +15,7 @@ export interface RenderedBookProps {
 	content: Pick<BookContent, "chapters" | "linkRanges" | "imageAnchors">;
 	wordIndex: WordIndex;
 	fontFamily: string | undefined;
+	isBold: boolean;
 }
 
 /** The book's session, held while this component is mounted. */

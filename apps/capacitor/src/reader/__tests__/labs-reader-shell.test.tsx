@@ -27,6 +27,7 @@ const appearance = vi.hoisted(() => ({
 	adjustFontSize: vi.fn(),
 }));
 
+vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ theme: "light" }) }));
 vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));

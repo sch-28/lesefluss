@@ -250,10 +250,13 @@ export function createScrollLayout(
 	const view = doc.defaultView;
 	view?.addEventListener("pointerup", onPointerUp);
 	view?.addEventListener("pointercancel", onPointerUp);
+	// A late face swap can rewrap lines without resizing a section.
+	doc.fonts?.addEventListener("loadingdone", relayout);
 
 	function relayout() {
 		sink?.relayout();
 		pump();
+		sections.emit();
 	}
 
 	const mountAround = (word: number) => {
@@ -368,6 +371,7 @@ export function createScrollLayout(
 			releaseRoot();
 			view?.removeEventListener("pointerup", onPointerUp);
 			view?.removeEventListener("pointercancel", onPointerUp);
+			doc.fonts?.removeEventListener("loadingdone", relayout);
 			viewport.remove();
 		},
 	};
