@@ -2,7 +2,7 @@ import type React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { click, flush, type Rendered, render } from "../../test/render";
 
-const shellModule = vi.hoisted(() => ({ loaded: false }));
+const shellModule = vi.hoisted(() => ({ loaded: false, rendererLoaded: false }));
 const updateBook = vi.hoisted(() => vi.fn());
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -25,6 +25,10 @@ vi.mock("@/reader/shell/labs-reader-shell", async (importOriginal) => {
 	shellModule.loaded = true;
 	return importOriginal();
 });
+vi.mock("@/reader/book-renderer", async (importOriginal) => {
+	shellModule.rendererLoaded = true;
+	return importOriginal();
+});
 
 const { setNewReaderOn, unlockLabs } = await import("@/services/reader-labs");
 const route = (await import("@/routes/tabs/reader.$id")).Route as unknown as {
@@ -42,9 +46,15 @@ async function renderRoute(): Promise<Rendered> {
 	return view;
 }
 
-/** The lazy shell commits a few ticks after the render. */
+/** The lazy shell commits once its chunk has loaded, which takes seconds on a cold transform under load. */
+const SETTLE_MS = 15_000;
+
 async function settled(r: Rendered): Promise<void> {
-	for (let i = 0; i < 50 && !legacyReader(r) && !labsReader(r); i++) await flush();
+	const deadline = Date.now() + SETTLE_MS;
+	while (Date.now() < deadline && !legacyReader(r) && !labsReader(r)) {
+		await flush();
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	}
 }
 
 const legacyReader = (r: Rendered) => r.container.querySelector("[data-testid=legacy-reader]");
@@ -66,6 +76,7 @@ describe("the reader route's labs setting", () => {
 		expect(legacyReader(r)?.getAttribute("data-book-id")).toBe("book-1");
 		expect(labsReader(r)).toBeNull();
 		expect(shellModule.loaded).toBe(false);
+		expect(shellModule.rendererLoaded).toBe(false);
 	});
 
 	it("keeps the legacy reader in a build where labs is locked, whatever the stored flag", async () => {
@@ -76,19 +87,23 @@ describe("the reader route's labs setting", () => {
 		expect(labsReader(r)).toBeNull();
 	});
 
-	it("opens the book in the new reader when on, and turning it off returns to the legacy reader", async () => {
-		vi.stubEnv("DEV", false);
-		unlockLabs();
-		setNewReaderOn(true);
-		const r = await renderRoute();
-		expect(labsReader(r)?.getAttribute("data-book-id")).toBe("book-1");
-		expect(legacyReader(r)).toBeNull();
+	it(
+		"opens the book in the new reader when on, and turning it off returns to the legacy reader",
+		async () => {
+			vi.stubEnv("DEV", false);
+			unlockLabs();
+			setNewReaderOn(true);
+			const r = await renderRoute();
+			expect(labsReader(r)?.getAttribute("data-book-id")).toBe("book-1");
+			expect(legacyReader(r)).toBeNull();
 
-		await click(r.getButton("Use the classic reader"));
-		await settled(r);
-		expect(legacyReader(r)?.getAttribute("data-book-id")).toBe("book-1");
-		expect(labsReader(r)).toBeNull();
-		// The legacy reader then seeds from the stored position, which the labs reader never wrote.
-		expect(updateBook).not.toHaveBeenCalled();
-	});
+			await click(r.getButton("Use the classic reader"));
+			await settled(r);
+			expect(legacyReader(r)?.getAttribute("data-book-id")).toBe("book-1");
+			expect(labsReader(r)).toBeNull();
+			// The legacy reader then seeds from the stored position, which the labs reader never wrote.
+			expect(updateBook).not.toHaveBeenCalled();
+		},
+		2 * SETTLE_MS + 5_000,
+	);
 });
