@@ -13,6 +13,7 @@ import { buildBookModel } from "../../model/book-model";
 import { createOverlays } from "../../overlays/overlays";
 import { createPositionController } from "../../position/controller";
 import type { SaveWriter } from "../../position/save-writer";
+import { createRsvpBridge, createVoiceBridge } from "../../shell/playback-bridges";
 import { positionViewOf } from "../layout";
 import { createPageLayout, type PageLayout } from "../page-layout";
 import { createScrollLayout, type ScrollLayout } from "../scroll-layout";
@@ -85,6 +86,7 @@ const writer: SaveWriter = {
 	save: (word, source) => saves.push({ word, source }),
 	flush: async () => true,
 	adopt() {},
+	lowered: () => false,
 	dispose: async () => {},
 };
 /** A spec moves this clock forward to read at a reading pace without waiting. */
@@ -164,6 +166,14 @@ function overlay() {
 }
 const overlays = params.has("overlays") ? overlay() : null;
 
+/** RSVP and read aloud as the shell drives them, so a spec plays them without the legacy views. */
+const voiceMoves: number[] = [];
+const playback = {
+	rsvp: createRsvpBridge(controller),
+	voice: createVoiceBridge(controller, (word) => voiceMoves.push(word)),
+	voiceMoves,
+};
+
 const selections: (WordSelection | null)[] = [];
 if (params.has("input")) {
 	attachInput(host, layout, {
@@ -185,6 +195,7 @@ Object.assign(window, {
 		decorations,
 		overlays,
 		selections,
+		playback,
 		/** A reader settings change: new CSS on the host, then the relayout the shell does. */
 		typography(change: Partial<Typography>) {
 			typography = { ...typography, ...change };

@@ -1,3 +1,4 @@
+import { followLoweredRevision } from "../../pages/reader/external-position";
 import { createPersistedWord } from "../../pages/reader/persisted-word";
 import type {
 	PositionWrite,
@@ -58,6 +59,11 @@ export type SaveWriter = {
 	flush(): Promise<boolean>;
 	/** The row now holds `word` at `rev` (adopted from sync or a device). */
 	adopt(word: number, rev: number): void;
+	/**
+	 * A push lowered the row's revision `from` to `to` (the server's clamped
+	 * stamp). Follows only while the writes still build on `from`: true then.
+	 */
+	lowered(from: number, to: number): boolean;
 	/** Flushes for at most `disposeWaitMs`; a save still unwritten then goes to `handOff`. */
 	dispose(): Promise<void>;
 };
@@ -202,6 +208,13 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 			lastLanded = Math.max(lastLanded, rev);
 			failed = null;
 			adoptions++;
+		},
+		lowered(from, to) {
+			const revs = followLoweredRevision({ base: baseRev, decided: to, lastLanded }, from, to);
+			if (revs.base === baseRev) return false;
+			baseRev = revs.base;
+			lastLanded = revs.lastLanded;
+			return true;
 		},
 		async dispose() {
 			disposed = true;

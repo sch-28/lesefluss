@@ -1,4 +1,5 @@
 import { Button } from "@lesefluss/ui/button";
+import type { ReactNode } from "react";
 import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import type { PositionController } from "../position/controller";
 
@@ -10,11 +11,13 @@ type Props = {
 		ReturnType<typeof useAppearanceSettings>,
 		"setPaginationStyle" | "adjustFontSize"
 	>;
+	children?: ReactNode;
 };
 
-export function ReaderNav({ browsing, controller, paginationStyle, appearance }: Props) {
+export function ReaderNav({ browsing, controller, paginationStyle, appearance, children }: Props) {
 	return (
-		<nav className="flex items-center justify-center gap-3 pt-3" aria-label="Layout">
+		<nav className="flex flex-wrap items-center justify-center gap-3 pt-3" aria-label="Layout">
+			{children}
 			{browsing && (
 				<>
 					<Button variant="outline" onClick={() => controller?.back()}>

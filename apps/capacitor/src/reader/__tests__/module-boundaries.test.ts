@@ -129,15 +129,21 @@ const BUDGETS: Record<string, number> = {
 	"position/save-writer.ts": 240,
 	"shell/external-follow.ts": 110,
 	"shell/labs-reader-shell.tsx": 260,
+	"shell/on-suspend.ts": 30,
+	"shell/playback-bridges.ts": 100,
+	"shell/playback-controls.tsx": 50,
 	"shell/reader-api.ts": 40,
 	"shell/reader-nav.tsx": 60,
 	"shell/reader-session.ts": 190,
+	"shell/rsvp-mode.tsx": 90,
 	"shell/selection-bar.tsx": 150,
 	"shell/session-feed.ts": 60,
 	"shell/use-decoration-data.ts": 60,
 	"shell/use-overlay-data.ts": 70,
+	"shell/use-playback.ts": 90,
 	"shell/use-reader-session.ts": 70,
 	"shell/use-typography.ts": 70,
+	"shell/use-voice.ts": 110,
 };
 
 describe("reader module boundaries", () => {

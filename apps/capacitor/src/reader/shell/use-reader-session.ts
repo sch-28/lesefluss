@@ -12,7 +12,7 @@ export interface RenderedBookProps {
 	text: string;
 	markup: string | null;
 	/** The chapters, links and images a book without markup keeps beside its text. */
-	content: Pick<BookContent, "chapters" | "linkRanges" | "imageAnchors">;
+	content: Pick<BookContent, "chapters" | "linkRanges" | "imageAnchors" | "coverImage">;
 	wordIndex: WordIndex;
 	fontFamily: string | undefined;
 	isBold: boolean;

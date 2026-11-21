@@ -70,6 +70,8 @@ export type PositionController = {
 	readFromHere(): void;
 	rsvp(): RsvpOwner;
 	voice(moveVoice: MoveVoice): VoiceOwner;
+	/** Whose playback holds the position: RSVP while it is on screen, the voice while it speaks. */
+	playback(): "rsvp" | "voice" | null;
 	/** Fonts, size, column or content changed: re-show the kept word, never re-sample it. */
 	relayout(): void;
 	subscribe(listener: PositionListener): () => void;
@@ -371,6 +373,8 @@ export function createPositionController(options: {
 				},
 			};
 		},
+		playback: () =>
+			owner.kind === "rsvp" ? "rsvp" : owner.kind === "voice" && owner.playing ? "voice" : null,
 		relayout() {
 			if (intent.inGesture()) {
 				relayoutDeferred = true;

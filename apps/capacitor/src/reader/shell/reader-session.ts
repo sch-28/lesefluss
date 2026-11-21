@@ -1,4 +1,3 @@
-import { App as CapacitorApp } from "@capacitor/app";
 import type { QueryClient } from "@tanstack/react-query";
 import { refreshAfterLeaving } from "../../pages/reader/leave-invalidation";
 import { requestSyncPush, writeBookPosition } from "../../pages/reader/position-write";
@@ -8,7 +7,7 @@ import {
 	readPendingPosition,
 	recoverPendingWord,
 } from "../../services/pending-position";
-import { onMissedPosition } from "../../services/position-revisions";
+import { onLoweredRevision, onMissedPosition } from "../../services/position-revisions";
 import { BookRenderer } from "../book-renderer";
 import type { ImageLoader } from "../dom/render-section";
 import { createGraceRegistry } from "../grace-registry";
@@ -16,6 +15,7 @@ import type { BookModel } from "../model/book-model";
 import { createPositionController, type PositionController } from "../position/controller";
 import { createSaveWriter } from "../position/save-writer";
 import { createExternalFollow, type ExternalFollow } from "./external-follow";
+import { onSuspend } from "./on-suspend";
 
 /** The book row as the reader opens it. */
 export type SessionBook = {
@@ -74,8 +74,8 @@ function openSession({ book, model, loadImage, queryClient, now = Date.now }: Se
 		write: (input) => writeBookPosition(queryClient, input),
 		stampAt: nextPositionRevision,
 		now,
-		onWritten(word) {
-			follow?.written(word);
+		onWritten(word, source) {
+			follow?.written(word, source);
 			onWritten?.(word);
 			requestSyncPush();
 		},
@@ -103,6 +103,9 @@ function openSession({ book, model, loadImage, queryClient, now = Date.now }: Se
 	const stopMissed = onMissedPosition((bookId, row) => {
 		if (bookId === book.id) follow?.consider(row, false);
 	});
+	const stopLowered = onLoweredRevision((bookId, from, to) => {
+		if (bookId === book.id) follow?.lowered(from, to);
+	});
 	const stopSuspendFlush = onSuspend(() => void controller.flush());
 
 	const session: ReaderSession & { hold(): () => void; dispose(): void } = {
@@ -122,26 +125,12 @@ function openSession({ book, model, loadImage, queryClient, now = Date.now }: Se
 		},
 		dispose() {
 			stopMissed();
+			stopLowered();
 			stopSuspendFlush();
 			void controller.dispose().finally(() => renderer.dispose());
 		},
 	};
 	return session;
-}
-
-/** Close, bfcache, a tab switch or an app suspend can end the page without an unmount. */
-function onSuspend(flush: () => void): () => void {
-	const onVisibility = () => {
-		if (document.visibilityState === "hidden") flush();
-	};
-	window.addEventListener("pagehide", flush);
-	document.addEventListener("visibilitychange", onVisibility);
-	const pause = CapacitorApp.addListener("pause", flush);
-	return () => {
-		window.removeEventListener("pagehide", flush);
-		document.removeEventListener("visibilitychange", onVisibility);
-		void pause.then((handle) => handle.remove()).catch(() => {});
-	};
 }
 
 const sessions = createGraceRegistry<ReturnType<typeof openSession>>((session) =>

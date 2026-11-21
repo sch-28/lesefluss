@@ -24,12 +24,15 @@ import { positionViewOf, type ReaderLayout } from "../layouts/layout";
 import { createPageLayout } from "../layouts/page-layout";
 import { createScrollLayout } from "../layouts/scroll-layout";
 import { createOverlays, type Overlays } from "../overlays/overlays";
+import { PlaybackControls } from "./playback-controls";
 import { createReaderApi } from "./reader-api";
 import { ReaderNav } from "./reader-nav";
+import { RsvpMode } from "./rsvp-mode";
 import { SelectionBar } from "./selection-bar";
 import { feedSession } from "./session-feed";
 import { useDecorationData } from "./use-decoration-data";
 import { useOverlayData } from "./use-overlay-data";
+import { usePlayback } from "./use-playback";
 import { type RenderedBookProps, useReaderSession } from "./use-reader-session";
 import { useTypography } from "./use-typography";
 import "../dom/reader.css";
@@ -109,6 +112,7 @@ function RenderedBook(props: RenderedBookProps) {
 	const [paused, setPaused] = useState(false);
 	const [selected, setSelected] = useState<WordSelection | null>(null);
 	const controller = session?.controller;
+	const sittingRef = useRef<ReturnType<typeof useReadingSession> | null>(null);
 	useTypography(
 		hostRef,
 		appearance,
@@ -129,17 +133,6 @@ function RenderedBook(props: RenderedBookProps) {
 		glossaryRanges,
 	);
 
-	const sitting = useReadingSession({
-		bookId: props.book.id,
-		mode: paginationStyle,
-		isReading: !!api && !browsing && !paused,
-		getPosition: () => controller?.word() ?? props.book.wordPosition,
-		fontSize,
-		onFurthestRead: reportFurthestRead,
-	});
-	const sittingRef = useRef(sitting);
-	sittingRef.current = sitting;
-
 	useEffect(() => {
 		if (!session) return;
 		const { controller, renderer } = session;
@@ -148,11 +141,11 @@ function RenderedBook(props: RenderedBookProps) {
 		return feedSession(
 			controller,
 			{
-				markActivity: () => sittingRef.current.markActivity(),
-				end: () => sittingRef.current.endSession(),
-				discard: () => sittingRef.current.discardSession(),
-				rewind: (word) => sittingRef.current.rewindSession(word),
-				backfill: (span) => sittingRef.current.backfillSession(span),
+				markActivity: () => sittingRef.current?.markActivity(),
+				end: () => sittingRef.current?.endSession(),
+				discard: () => sittingRef.current?.discardSession(),
+				rewind: (word) => sittingRef.current?.rewindSession(word),
+				backfill: (span) => sittingRef.current?.backfillSession(span),
 				setReading: (reading) => setBrowsing(!reading),
 			},
 			(word, undo) =>
@@ -203,16 +196,43 @@ function RenderedBook(props: RenderedBookProps) {
 		};
 	}, [session, paginationStyle, pageTurnAnimation, margin]);
 
+	const playback = usePlayback(controller, props, view?.decorations ?? null, reportFurthestRead);
+
+	const sitting = useReadingSession({
+		bookId: props.book.id,
+		mode: playback.rsvp ? "rsvp" : paginationStyle,
+		rsvpIsPlaying: playback.isRsvpPlaying,
+		wpmSetting: playback.wpm,
+		isReading: !!api && !browsing && !paused && playback.voice.status === "off",
+		getPosition: () => controller?.word() ?? props.book.wordPosition,
+		fontSize,
+		onFurthestRead: reportFurthestRead,
+	});
+	sittingRef.current = sitting;
+
 	return (
 		<ReaderApiContext.Provider value={api}>
 			<div className="flex min-h-0 flex-1 flex-col">
-				<div
-					ref={hostRef}
-					className="min-h-0 flex-1"
-					data-testid="labs-reader-text"
-					data-layout={api ? paginationStyle : undefined}
-					data-browsing={browsing || undefined}
-				/>
+				<div className="relative flex min-h-0 flex-1 flex-col">
+					<div
+						ref={hostRef}
+						className={playback.rsvp ? "invisible min-h-0 flex-1" : "min-h-0 flex-1"}
+						data-testid="labs-reader-text"
+						data-layout={api ? paginationStyle : undefined}
+						data-browsing={browsing || undefined}
+					/>
+					{playback.rsvp && (
+						<RsvpMode
+							text={props.text}
+							wordIndex={props.wordIndex}
+							tokenizerVersion={props.book.tokenizerVersion}
+							language={props.book.language}
+							rsvp={playback.rsvp}
+							fontSize={fontSize}
+							isSessionPaused={paused}
+						/>
+					)}
+				</div>
 				{paused && <SessionPauseOverlay onResume={() => setPaused(false)} />}
 				{selected && view && session && (
 					<SelectionBar
@@ -230,7 +250,9 @@ function RenderedBook(props: RenderedBookProps) {
 					controller={controller}
 					paginationStyle={paginationStyle}
 					appearance={appearance}
-				/>
+				>
+					<PlaybackControls playback={playback} />
+				</ReaderNav>
 			</div>
 		</ReaderApiContext.Provider>
 	);

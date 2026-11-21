@@ -2,6 +2,7 @@ import { toast } from "../../components/toast";
 import { clampWord, decideExternalPosition } from "../../pages/reader/external-position";
 import type { PositionRow } from "../../services/db/queries/books";
 import { isOwnRevision } from "../../services/position-revisions";
+import type { SaveSource } from "../../test-hooks/reader";
 import type { PositionController } from "../position/controller";
 import type { SaveWriter } from "../position/save-writer";
 
@@ -15,7 +16,9 @@ export type ExternalFollow = {
 	 */
 	consider(row: PositionRow | null, isInDb: boolean): void;
 	/** The DB now holds `word`, written by this reader. */
-	written(word: number): void;
+	written(word: number, source: SaveSource): void;
+	/** A push lowered the row's revision `from` to `to`. */
+	lowered(from: number, to: number): void;
 };
 
 /** The legacy reader's rule for a position from another device, over the controller and its writer. */
@@ -35,10 +38,15 @@ export function createExternalFollow(options: {
 	let seenRev = options.seenRev;
 	let durable = options.durableWord;
 	let undo: { word: number; until: number } | null = null;
+	let isPlaybackSaveNewest = false;
 
 	return {
-		written(word) {
+		written(word, source) {
 			durable = word;
+			isPlaybackSaveNewest = source === "rsvp" || source === "read-aloud";
+		},
+		lowered(from, to) {
+			if (writer.lowered(from, to)) seenRev = Math.min(seenRev, to);
 		},
 		consider(row, isInDb) {
 			if (!row) return;
@@ -51,9 +59,9 @@ export function createExternalFollow(options: {
 					isOwnRevision: (rev) => isOwnRevision(bookId, rev),
 					ourWord: ours,
 					hasLocalMove: ours !== durable,
-					isRsvpPlaying: false,
-					isReadAloudPlaying: false,
-					isSkippedForPlaybackSave: false,
+					isRsvpPlaying: controller.playback() === "rsvp",
+					isReadAloudPlaying: controller.playback() === "voice",
+					isSkippedForPlaybackSave: !isInDb && isPlaybackSaveNewest,
 				},
 			);
 			if (decision === "ignore") return;
@@ -77,6 +85,7 @@ export function createExternalFollow(options: {
 				});
 				return;
 			}
+			isPlaybackSaveNewest = false;
 			const back = undo && undo.until > now() ? undo.word : ours;
 			undo = { word: back, until: now() + TOAST_MS };
 			controller.adopt(theirs);

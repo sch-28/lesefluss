@@ -1,0 +1,292 @@
+import { serializeBookMarkup, WordIndex } from "@lesefluss/core";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { click, flush, type Rendered, render } from "../../test/render";
+import { block, markupOf } from "../dom/__tests__/fixture";
+
+type Report = (word: number, isPlaying: boolean) => void;
+type ReadAloudOptions = {
+	getStartWord(): number;
+	onBeforeStart(): void;
+	onWord(word: number): void;
+};
+
+const db = vi.hoisted(() => ({
+	updateBook: vi.fn(),
+	getBook: vi.fn(),
+	getBookContent: vi.fn(),
+	loadBookWordIndex: vi.fn(),
+	getSettings: vi.fn(),
+	getBookImageData: vi.fn(),
+	getHighlights: vi.fn(async () => []),
+	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
+	parseChapters: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+	parseLinkRanges: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+}));
+const appearance = vi.hoisted(() => ({
+	paginationStyle: "scroll" as "scroll" | "page",
+	pageTurnAnimation: false,
+	fontSize: 18,
+	margin: 16,
+	setPaginationStyle: vi.fn(),
+	adjustFontSize: vi.fn(),
+}));
+/** RsvpView as the engine drives it: it reports a word only on its cadence, a pause or its unmount. */
+const rsvpView = vi.hoisted(() => ({
+	renders: 0,
+	initialWord: -1,
+	shown: 0,
+	report: null as Report | null,
+	lookup: null as ((word: string) => void) | null,
+}));
+const readAloud = vi.hoisted(() => ({
+	options: null as ReadAloudOptions | null,
+	stopped: 0,
+	startWord: -1,
+}));
+const sittingIsReading = vi.hoisted(() => ({ last: null as boolean | null }));
+
+vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ theme: "light" }) }));
+vi.mock("@/components/app-shell/page-header", () => ({
+	PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+}));
+vi.mock("@/services/db/queries", () => ({ queries: db }));
+vi.mock("@/contexts/book-sync-context", () => ({
+	useBookSync: () => ({ pushPosition: vi.fn(async () => {}) }),
+}));
+vi.mock("@/pages/reader/reader-font", () => ({ loadReaderFont: async () => {} }));
+vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useAppearanceSettings: () => appearance,
+}));
+vi.mock("@/hooks/use-auto-save-settings", () => ({
+	useAutoSaveSettings: () => ({ updateSetting: () => {} }),
+}));
+vi.mock("@/services/tts", () => ({ IS_READ_ALOUD_SUPPORTED: true }));
+vi.mock("@/services/tts/voices", () => ({ speechFor: () => ({}) }));
+vi.mock("@/pages/reader/rsvp-view", async () => {
+	const React = await import("react");
+	type Props = { initialWord: number; onPositionChange: Report; onLookup(word: string): void };
+	const Fake = React.forwardRef<unknown, Props>(function Fake(props, ref) {
+		rsvpView.renders++;
+		rsvpView.report = props.onPositionChange;
+		rsvpView.lookup = props.onLookup;
+		React.useImperativeHandle(ref, () => ({
+			pause: () => props.onPositionChange(rsvpView.shown, false),
+			togglePlayPause: () => {},
+		}));
+		React.useEffect(() => {
+			rsvpView.initialWord = props.initialWord;
+			rsvpView.shown = props.initialWord;
+			return () => props.onPositionChange(props.initialWord, false);
+		}, []);
+		return <div data-testid="fake-rsvp" />;
+	});
+	return { default: React.memo(Fake) };
+});
+vi.mock("@/pages/reader/use-reading-session", async (importOriginal) => {
+	const real = await importOriginal<typeof import("@/pages/reader/use-reading-session")>();
+	return {
+		...real,
+		useReadingSession(options: Parameters<typeof real.useReadingSession>[0]) {
+			sittingIsReading.last = options.isReading;
+			return real.useReadingSession(options);
+		},
+	};
+});
+vi.mock("@/pages/reader/dictionary-modal", () => ({
+	default: ({ word, lang }: { word: string | null; lang?: string | null }) =>
+		word ? <output data-testid="dictionary">{`${word}/${lang}`}</output> : null,
+}));
+vi.mock("@/pages/reader/use-read-aloud", async () => {
+	const React = await import("react");
+	return {
+		useReadAloud(options: ReadAloudOptions) {
+			const [status, setStatus] = React.useState<"off" | "playing" | "paused">("off");
+			readAloud.options = options;
+			const spokenWordRef = React.useRef<number | null>(null);
+			return {
+				status,
+				spokenWordRef,
+				toggle: React.useCallback(() => {
+					// The legacy hook reads the start word before it calls onBeforeStart.
+					readAloud.startWord = readAloud.options?.getStartWord() ?? -1;
+					readAloud.options?.onBeforeStart();
+					setStatus((was) => (was === "playing" ? "paused" : "playing"));
+				}, []),
+				stop: React.useCallback(() => {
+					readAloud.stopped++;
+					setStatus("off");
+				}, []),
+				readFromView: React.useCallback(() => {}, []),
+				moveTo: () => {},
+			};
+		},
+	};
+});
+
+const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
+
+const one = "Chapter one opens here.";
+const two = "Chapter two goes on.";
+const text = `${one}\n\n${two}`;
+const markup = serializeBookMarkup(
+	markupOf({
+		blocks: [
+			block("paragraph", { start: 0, end: one.length }),
+			block("paragraph", { start: one.length + 2, end: text.length }),
+		],
+	}),
+);
+let bookCounter = 0;
+let bookId = "";
+
+beforeEach(() => {
+	bookId = `playback-${++bookCounter}`;
+	db.getBook.mockResolvedValue({
+		id: bookId,
+		title: "Two Paragraphs",
+		wordPosition: 5,
+		updatedAt: 1,
+		lastRead: 1,
+		contentRev: 1,
+		seriesId: null,
+		language: "en",
+		tokenizerVersion: 1,
+	});
+	db.getBookContent.mockResolvedValue({ bookId, content: text, markup });
+	db.loadBookWordIndex.mockResolvedValue(WordIndex.build(text));
+	db.getSettings.mockResolvedValue({ readerFontFamily: "sans", readerFontSize: 18 });
+	appearance.paginationStyle = "scroll";
+	rsvpView.renders = 0;
+	readAloud.stopped = 0;
+});
+
+let view: Rendered | undefined;
+afterEach(() => {
+	view?.unmount();
+	view = undefined;
+	vi.clearAllMocks();
+});
+
+async function settle(r: Rendered) {
+	for (let i = 0; i < 20; i++) await flush();
+	return r;
+}
+const openReady = async () => settle(await render(<LabsReaderShell id={bookId} />));
+const controller = () =>
+	peekReaderSession(sessionKey(bookId, 1, text.length, markup.length))?.controller;
+const savedWords = () =>
+	(db.writeReaderPosition.mock.calls as unknown as [string, { wordPosition: number }][]).map(
+		([, row]) => row.wordPosition,
+	);
+const during = async (r: Rendered, run: () => unknown) => {
+	await act(async () => {
+		run();
+	});
+	await settle(r);
+};
+
+describe("RSVP on the labs reader", () => {
+	it("opens at the reader's word; back in the layout at RSVP's word, its unmount report of an older word is ignored (trap 1)", async () => {
+		view = await openReady();
+		await click(view.getButton("RSVP"));
+		expect(rsvpView.initialWord).toBe(5);
+		expect(controller()?.playback()).toBe("rsvp");
+		expect(view.container.querySelector("[data-testid=labs-reader-text]")?.className).toContain(
+			"invisible",
+		);
+
+		await during(view, () => {
+			rsvpView.shown = 1;
+		});
+		await click(view.getButton("Exit RSVP"));
+		expect(view.container.querySelector("[data-testid=fake-rsvp]")).toBeNull();
+		expect(controller()?.playback()).toBeNull();
+		expect(controller()?.word()).toBe(1);
+		expect(savedWords()).toEqual([1]);
+	});
+
+	it("a cadence save re-renders the reader but never the view showing the words (trap 2)", async () => {
+		view = await openReady();
+		await click(view.getButton("RSVP"));
+		const renders = rsvpView.renders;
+		await during(view, () => rsvpView.report?.(6, true));
+		await during(view, () => rsvpView.report?.(7, false));
+		expect(controller()?.word()).toBe(7);
+		expect(savedWords()).toEqual([6, 7]);
+		expect(rsvpView.renders).toBe(renders);
+	});
+
+	it("Look up on the word shown opens the dictionary in the book's language", async () => {
+		view = await openReady();
+		await click(view.getButton("RSVP"));
+		await during(view, () => rsvpView.lookup?.("Opens"));
+		expect(view.container.querySelector("[data-testid=dictionary]")?.textContent).toBe("Opens/en");
+	});
+
+	it("leaving mid-play saves the word on screen the engine had not reported yet (trap 4)", async () => {
+		view = await openReady();
+		await click(view.getButton("RSVP"));
+		await during(view, () => rsvpView.report?.(6, true));
+		rsvpView.shown = 7;
+		view.unmount();
+		view = undefined;
+		await flush();
+		expect(savedWords()).toEqual([6, 7]);
+		// The session outlives the reader by its grace: a remount must find no owner left.
+		expect(controller()?.playback()).toBeNull();
+	});
+});
+
+describe("read aloud on the labs reader", () => {
+	it("the voice owns the position while it speaks and leaving mid-speech saves the latest word (trap 4)", async () => {
+		view = await openReady();
+		await click(view.getButton("Listen"));
+		expect(controller()?.playback()).toBe("voice");
+		await during(view, () => readAloud.options?.onWord(6));
+		await during(view, () => readAloud.options?.onWord(7));
+		expect(controller()?.word()).toBe(7);
+		expect(savedWords()).toEqual([6]);
+		view.unmount();
+		view = undefined;
+		await flush();
+		expect(savedWords()).toEqual([6, 7]);
+		// The session outlives the reader by its grace: a remount must find no owner left.
+		expect(controller()?.playback()).toBeNull();
+	});
+
+	it("Listen while browsing reads from the word in view, not from where the browse began", async () => {
+		view = await openReady();
+		await during(view, () => controller()?.jump(1));
+		expect(controller()?.browseAnchor()?.word).toBe(5);
+		await click(view.getButton("Listen"));
+		expect(readAloud.startWord).toBe(1);
+		expect(controller()?.browseAnchor()).toBeNull();
+		expect(controller()?.word()).toBe(1);
+	});
+
+	it("listening is not counted as reading: read aloud logs its own time", async () => {
+		view = await openReady();
+		expect(sittingIsReading.last).toBe(true);
+		await click(view.getButton("Listen"));
+		expect(sittingIsReading.last).toBe(false);
+		await click(view.getButton("Stop"));
+		expect(sittingIsReading.last).toBe(true);
+	});
+
+	it("Stop hands the position back to the view; RSVP stops the voice before it takes over", async () => {
+		view = await openReady();
+		await click(view.getButton("Listen"));
+		await click(view.getButton("Stop"));
+		expect(controller()?.playback()).toBeNull();
+		expect(view.text()).not.toContain("Stop");
+
+		await click(view.getButton("Listen"));
+		await click(view.getButton("RSVP"));
+		expect(readAloud.stopped).toBe(2);
+		expect(controller()?.playback()).toBe("rsvp");
+	});
+});

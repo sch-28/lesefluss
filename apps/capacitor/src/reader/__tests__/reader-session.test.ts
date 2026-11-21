@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "../../components/toast";
 import type { PositionWriteInput } from "../../pages/reader/position-write";
 import { readPendingPosition, writePendingPosition } from "../../services/pending-position";
+import { reportLoweredRevision, reportMissedPosition } from "../../services/position-revisions";
 import { block, markupOf, modelOf } from "../dom/__tests__/fixture";
 import { RELEASE_GRACE_MS } from "../grace-registry";
 import { OWNER_SAVE_MS } from "../position/controller";
@@ -150,6 +151,75 @@ describe("reader session", () => {
 		const held = open();
 		held.session.considerRow({ wordPosition: 5, updatedAt: book.updatedAt });
 		expect(held.session.controller.word()).toBe(100);
+		held.leave();
+	});
+
+	it("keeps its own word over a newer row while RSVP is on or the voice speaks", async () => {
+		const held = open();
+		const { controller } = held.session;
+		const rsvp = controller.rsvp();
+		rsvp.jump(200);
+		await settled();
+		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
+		await settled();
+		expect(controller.word()).toBe(200);
+		expect(io.writes.at(-1)).toMatchObject({ word: 200 });
+		expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(6_000);
+		rsvp.exit();
+
+		const voice = controller.voice(() => {});
+		vi.advanceTimersByTime(OWNER_SAVE_MS);
+		voice.spoken(210);
+		await settled();
+		held.session.considerRow({ wordPosition: 50, updatedAt: 7_000 });
+		await settled();
+		expect(controller.word()).toBe(210);
+		voice.stop();
+		held.leave();
+	});
+
+	it("a row a pull skipped for RSVP's own newer save keeps that save", async () => {
+		const held = open();
+		const rsvp = held.session.controller.rsvp();
+		rsvp.jump(200);
+		rsvp.exit();
+		await settled();
+		reportMissedPosition(book.id, { wordPosition: 300, updatedAt: 6_000 });
+		await settled();
+		expect(held.session.controller.word()).toBe(200);
+		held.leave();
+	});
+
+	it("follows a lowered revision of its own write: the next write builds on the clamped stamp", async () => {
+		const held = open();
+		held.session.controller.navigate(250, "jump");
+		await settled();
+		const stampOf = (w: PositionWriteInput) =>
+			Math.max(w.readStamp ?? w.baseRev + 1, w.baseRev + 1);
+		const stamp = stampOf(io.writes[0]);
+		reportLoweredRevision(book.id, stamp + 1, 5_200);
+		reportLoweredRevision("another-book", stamp, 5_300);
+		held.session.controller.navigate(260, "jump");
+		await settled();
+		expect(io.writes[1].baseRev).toBe(stamp);
+
+		reportLoweredRevision(book.id, stampOf(io.writes[1]), 5_500);
+		held.session.controller.navigate(270, "jump");
+		await settled();
+		expect(io.writes[2].baseRev).toBe(5_500);
+		held.leave();
+	});
+
+	it("after a lowered revision of its own row, a row from another device stamped in between is followed", async () => {
+		const held = open();
+		held.session.controller.navigate(250, "jump");
+		await settled();
+		const write = io.writes[0];
+		const stamp = Math.max(write.readStamp ?? write.baseRev + 1, write.baseRev + 1);
+		held.session.considerRow({ wordPosition: 250, updatedAt: stamp });
+		reportLoweredRevision(book.id, stamp, 5_500);
+		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
+		expect(held.session.controller.word()).toBe(300);
 		held.leave();
 	});
 });
