@@ -1,0 +1,166 @@
+// @vitest-environment node
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { flushOpenPositions } from "../../../services/position-flush";
+import { settleLeftovers, testWriter, tick } from "./fakes";
+
+afterEach(settleLeftovers);
+
+describe("save writer (ac-2)", () => {
+	it("writes only the newest of the saves queued behind a write in flight", async () => {
+		const { writer, writes } = testWriter();
+		writer.save(101, "settle");
+		writer.save(102, "settle");
+		writer.save(103, "settle");
+		writer.save(104, "settle");
+		expect(writes.words()).toEqual([101]);
+		writes.calls[0].settle({ kind: "written" });
+		await tick();
+		expect(writes.words()).toEqual([101, 104]);
+	});
+
+	it("writes nothing for the word the row already holds, in flight or landed", async () => {
+		const { writer, writes } = testWriter();
+		writer.save(100, "settle");
+		expect(writes.calls).toHaveLength(0);
+		writer.save(101, "settle");
+		writer.save(101, "settle");
+		writes.calls[0].settle({ kind: "written" });
+		await tick();
+		writer.save(101, "settle");
+		expect(writes.words()).toEqual([101]);
+	});
+
+	it("writes nothing more when the newest save is the word that landed", async () => {
+		const { writer, writes } = testWriter();
+		writer.save(101, "settle");
+		writer.save(102, "settle");
+		writer.save(101, "settle");
+		writes.calls[0].settle({ kind: "written" });
+		await tick();
+		expect(writes.words()).toEqual([101]);
+	});
+
+	it("going back to the word in flight keeps that newest save for a write that comes back stale", async () => {
+		const { writer, writes, clock } = testWriter();
+		writer.save(101, "settle");
+		clock.advance(1000);
+		writer.save(102, "settle");
+		clock.advance(500);
+		writer.save(101, "settle");
+		writes.calls[0].settle({ kind: "stale", row: { wordPosition: 500, updatedAt: 10_500 } });
+		await tick();
+		expect(writes.words()).toEqual([101, 101]);
+		expect(writes.calls[1].input.readAt).toBe(11_500);
+	});
+
+	it("does not retry a failed save over a position adopted while it was in flight", async () => {
+		const { writer, writes } = testWriter();
+		writer.save(101, "settle");
+		writer.adopt(300, 20_000);
+		writes.calls[0].settle({ kind: "failed" });
+		await tick();
+		await writer.flush();
+		expect(writes.words()).toEqual([101]);
+	});
+
+	it("flushes the queued tail and resolves only once it landed", async () => {
+		const { writer, writes } = testWriter();
+		writer.save(101, "settle");
+		writer.save(102, "unmount");
+		let flushed = false;
+		void writer.flush().then(() => {
+			flushed = true;
+		});
+		writes.calls[0].settle({ kind: "written" });
+		await tick();
+		expect(flushed).toBe(false);
+		expect(writes.words()).toEqual([101, 102]);
+		writes.calls[1].settle({ kind: "written" });
+		await tick();
+		expect(flushed).toBe(true);
+	});
+
+	it("is drained by the shared sign-out flush until disposed", async () => {
+		const { writer, writes } = testWriter();
+		writer.save(101, "settle");
+		writer.save(102, "settle");
+		const shared = flushOpenPositions(1000);
+		writes.calls[0].settle({ kind: "written" });
+		await tick();
+		writes.calls[1].settle({ kind: "written" });
+		await shared;
+		expect(writes.words()).toEqual([101, 102]);
+		await writer.dispose();
+	});
+
+	it("keeps a failed newest save and writes it again on flush, with its read time", async () => {
+		const { writer, writes, clock } = testWriter();
+		writer.save(101, "settle");
+		const readAt = writes.calls[0].input.readAt;
+		writes.calls[0].settle({ kind: "failed" });
+		await tick();
+		clock.advance(5000);
+		const flushed = writer.flush();
+		expect(writes.words()).toEqual([101, 101]);
+		expect(writes.calls[1].input.readAt).toBe(readAt);
+		expect(writes.calls[1].input.baseRev).toBe(1000);
+		writes.calls[1].settle({ kind: "written" });
+		await flushed;
+	});
+
+	it("stamps a queued save when it was read, not when it is written", async () => {
+		const { writer, writes, clock } = testWriter();
+		writer.save(101, "settle");
+		clock.advance(5000);
+		writer.save(102, "settle");
+		clock.advance(60_000);
+		writes.calls[0].settle({ kind: "written" });
+		await tick();
+		expect(writes.calls[1].input).toMatchObject({ word: 102, readAt: 15_000, readStamp: 15_000 });
+	});
+
+	it("carries the content revision and builds each write on the previous stamp", async () => {
+		const { writer, writes } = testWriter();
+		writer.save(101, "settle");
+		writer.save(102, "settle");
+		writes.calls[0].settle({ kind: "written" });
+		await tick();
+		expect(writes.calls.map((c) => c.input.contentRev)).toEqual([3, 3]);
+		expect(writes.calls[1].input.baseRev).toBe(writes.calls[0].stamp);
+	});
+
+	it("after a newer row won, drops a queued save read before it and reports the row", async () => {
+		const onStale = vi.fn();
+		const { writer, writes, clock } = testWriter({ onStale });
+		writer.save(101, "settle");
+		clock.advance(1000);
+		writer.save(102, "settle");
+		const row = { wordPosition: 500, updatedAt: 12_000 };
+		writes.calls[0].settle({ kind: "stale", row });
+		await tick();
+		expect(writes.words()).toEqual([101]);
+		expect(onStale).toHaveBeenCalledWith(row);
+	});
+
+	it("after a newer row won, still writes a queued save read after it, over that row", async () => {
+		const onStale = vi.fn();
+		const { writer, writes, clock } = testWriter({ onStale });
+		writer.save(101, "settle");
+		clock.advance(3000);
+		writer.save(102, "settle");
+		writes.calls[0].settle({ kind: "stale", row: { wordPosition: 500, updatedAt: 12_000 } });
+		await tick();
+		expect(writes.words()).toEqual([101, 102]);
+		expect(writes.calls[1].input.baseRev).toBe(12_000);
+		expect(onStale).not.toHaveBeenCalled();
+	});
+
+	it("adopting a word another device wrote makes saving it a no-op", () => {
+		const { writer, writes } = testWriter();
+		writer.adopt(300, 20_000);
+		writer.save(300, "settle");
+		expect(writes.calls).toHaveLength(0);
+		writer.save(301, "settle");
+		expect(writes.calls[0].input.baseRev).toBe(20_000);
+	});
+});
