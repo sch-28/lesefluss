@@ -1,4 +1,5 @@
 import { serializeBookMarkup, textOffset, WordIndex } from "@lesefluss/core";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { click, flush, type Rendered, render } from "../../test/render";
 import { block, markupOf } from "../dom/__tests__/fixture";
@@ -10,6 +11,8 @@ const db = vi.hoisted(() => ({
 	loadBookWordIndex: vi.fn(),
 	getSettings: vi.fn(),
 	getBookImageData: vi.fn(),
+	getHighlights: vi.fn(async () => []),
+	addHighlight: vi.fn(async () => {}),
 	parseChapters: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 	parseLinkRanges: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
@@ -156,6 +159,59 @@ describe("the labs reader shell", () => {
 		await click(view.getButton("Scroll layout"));
 		expect(appearance.setPaginationStyle).toHaveBeenCalledWith("scroll");
 		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("gives the book text the focus, so keys page it at once", async () => {
+		view = await openReady();
+		expect(document.activeElement).toBe(view.container.querySelector(".lf-scroll"));
+	});
+
+	it("starts the toolbar afresh when the selection moves to other words", async () => {
+		view = await openReady();
+		const node = sectionEl(view)?.querySelector("p")?.firstChild as Text;
+		const select = async (from: number, to: number) => {
+			const range = document.createRange();
+			range.setStart(node, from);
+			range.setEnd(node, to);
+			document.getSelection()?.removeAllRanges();
+			document.getSelection()?.addRange(range);
+			await act(async () => {
+				document.dispatchEvent(new Event("selectionchange"));
+				await new Promise((r) => setTimeout(r, 300));
+			});
+			await settle(view as Rendered);
+		};
+		const toolbar = () => (view as Rendered).container.querySelector("[role=toolbar]");
+		await select(0, 11);
+		expect(toolbar()?.getAttribute("aria-label")).toBe("Selection");
+		await click(view.getButton("Highlight"));
+		expect(toolbar()?.getAttribute("aria-label")).toBe("Highlight");
+		await select(12, 16);
+		expect(toolbar()?.getAttribute("aria-label")).toBe("Selection");
+	});
+
+	it("keeps the note drawer open when typing in it collapses the book selection", async () => {
+		view = await openReady();
+		const node = sectionEl(view)?.querySelector("p")?.firstChild as Text;
+		const range = document.createRange();
+		range.setStart(node, 0);
+		range.setEnd(node, 11);
+		document.getSelection()?.removeAllRanges();
+		document.getSelection()?.addRange(range);
+		const selectionRests = async () => {
+			await act(async () => {
+				document.dispatchEvent(new Event("selectionchange"));
+				await new Promise((r) => setTimeout(r, 300));
+			});
+			await settle(view as Rendered);
+		};
+		await selectionRests();
+		await click(view.getButton("Note"));
+		const textarea = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label=Note]");
+		expect(textarea()).not.toBeNull();
+		document.getSelection()?.removeAllRanges();
+		await selectionRests();
+		expect(textarea()).not.toBeNull();
 	});
 
 	it("says so when the book has no text", async () => {

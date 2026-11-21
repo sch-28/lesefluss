@@ -1,6 +1,13 @@
 import { BOOK_FORMAT_VERSION, type BookMarkup, textOffset, WordIndex } from "@lesefluss/core";
 import type { SaveSource } from "../../../test-hooks/reader";
 import { BookRenderer } from "../../book-renderer";
+import {
+	createDecorations,
+	type DecorationGroup,
+	HIGHLIGHT_GROUPS,
+} from "../../decorations/decorations";
+import { attachInput } from "../../input/attach-input";
+import type { WordSelection } from "../../input/selection";
 import { buildBookModel } from "../../model/book-model";
 import { createPositionController } from "../../position/controller";
 import type { SaveWriter } from "../../position/save-writer";
@@ -102,7 +109,50 @@ layout.render(host);
 layout.onUserNavigate(controller);
 controller.attach(positionViewOf(layout));
 
+/** Per section: highlights, search hits and glossary names, as a heavily marked-up chapter has them. */
+function decorate() {
+	const decorations = createDecorations();
+	const spans = new Map<Exclude<DecorationGroup, "active">, { start: number; end: number }[]>();
+	const add = (group: Exclude<DecorationGroup, "active">, start: number, length: number) => {
+		const list = spans.get(group) ?? [];
+		list.push({ start, end: start + length });
+		spans.set(group, list);
+	};
+	const per = (count: number) => Math.max(1, Math.floor(wordsPerSection / count));
+	for (const section of model.sections) {
+		const first = section.startWord + 2;
+		for (let i = 0; i < 500; i++) {
+			add(`highlight-${HIGHLIGHT_GROUPS[i % 4]}`, first + i * per(500), 1 + (i % 3));
+		}
+		for (let i = 0; i < 100; i++) add("search", first + 1 + i * per(100), 1);
+		for (let i = 0; i < 200; i++) add("glossary", first + 3 + i * per(200), 1);
+	}
+	for (const [group, list] of spans) decorations.set(group, list);
+	layout.onSectionsChange(decorations.sync);
+	return decorations;
+}
+const decorations = params.has("decorate") ? decorate() : null;
+
+const selections: (WordSelection | null)[] = [];
+if (params.has("input")) {
+	attachInput(host, layout, {
+		twoFingerTap: () => {},
+		selection: (words) => selections.push(words),
+		edgeTurn: mode === "page" ? (direction) => (layout as PageLayout).turn(direction) : undefined,
+	});
+}
+
 Object.assign(window, {
-	harness: { mode, layout, controller, clock, saves, model, sections: model.sections.length },
+	harness: {
+		mode,
+		layout,
+		controller,
+		clock,
+		saves,
+		model,
+		sections: model.sections.length,
+		decorations,
+		selections,
+	},
 });
 document.body.dataset.ready = "1";

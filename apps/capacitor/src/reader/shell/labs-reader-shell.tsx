@@ -1,10 +1,7 @@
-import type { WordIndex } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { toast } from "@/components/toast";
-import { useBookSync } from "@/contexts/book-sync-context";
 import {
 	readerFontFamilyFor,
 	readerFontStack,
@@ -12,20 +9,23 @@ import {
 } from "@/hooks/use-appearance-settings";
 import { ReaderApiContext } from "@/pages/reader/reader-api/context";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
+import { SessionPauseOverlay } from "@/pages/reader/session-pause-overlay";
 import { useLoadedReaderFont } from "@/pages/reader/use-loaded-reader-font";
 import { useReadingSession } from "@/pages/reader/use-reading-session";
 import { queryHooks } from "@/services/db/hooks";
-import { queries } from "@/services/db/queries";
-import type { Book, BookContent } from "@/services/db/schema";
 import { setNewReaderOn } from "@/services/reader-labs";
 import { formatPercent } from "@/utils/format-percent";
-import { positionViewOf } from "../layouts/layout";
+import { createDecorations, type Decorations } from "../decorations/decorations";
+import { attachInput, type BookInput } from "../input/attach-input";
+import type { WordSelection } from "../input/selection";
+import { positionViewOf, type ReaderLayout } from "../layouts/layout";
 import { createPageLayout } from "../layouts/page-layout";
 import { createScrollLayout } from "../layouts/scroll-layout";
-import { buildBookModel } from "../model/book-model";
 import { createReaderApi } from "./reader-api";
-import { acquireReaderSession, type ReaderSession, sessionKey } from "./reader-session";
+import { SelectionBar } from "./selection-bar";
 import { feedSession } from "./session-feed";
+import { useDecorationData } from "./use-decoration-data";
+import { type RenderedBookProps, useReaderSession } from "./use-reader-session";
 import "../dom/reader.css";
 
 /** The labs reader's entry point; it saves the position the legacy reader opens at. */
@@ -69,58 +69,12 @@ export default function LabsReaderShell({ id }: { id: string }) {
 	);
 }
 
-interface RenderedBookProps {
-	book: Book;
-	text: string;
-	markup: string | null;
-	/** The chapters, links and images a book without markup keeps beside its text. */
-	content: Pick<BookContent, "chapters" | "linkRanges" | "imageAnchors">;
-	wordIndex: WordIndex;
-	fontFamily: string | undefined;
-}
-
-/** The book's session, held while this component is mounted. */
-function useReaderSession(props: RenderedBookProps): ReaderSession | null {
-	const latest = useRef(props);
-	latest.current = props;
-	const queryClient = useQueryClient();
-	const { pushPosition } = useBookSync();
-	const [session, setSession] = useState<ReaderSession | null>(null);
-	const { book, text, markup } = props;
-	const key = sessionKey(book.id, book.contentRev, text.length, markup?.length ?? 0);
-
-	useEffect(() => {
-		const { book, text, markup, content, wordIndex } = latest.current;
-		const held = acquireReaderSession(key, {
-			book,
-			model: () =>
-				buildBookModel(text, markup, wordIndex, {
-					chapters: queries.parseChapters(content.chapters),
-					links: queries.parseLinkRanges(content.linkRanges),
-					images: queries.parseImageAnchors(content.imageAnchors),
-				}),
-			loadImage: (image) => queries.getBookImageData(book.id, image),
-			queryClient,
-		});
-		setSession(held.session);
-		return () => {
-			setSession(null);
-			held.leave();
-		};
-	}, [key, queryClient]);
-
-	useEffect(() => {
-		if (!session) return;
-		session.setOnWritten((word) => void pushPosition(book.id, word).catch(() => {}));
-		return () => session.setOnWritten(null);
-	}, [session, pushPosition, book.id]);
-
-	useEffect(() => {
-		session?.considerRow({ wordPosition: book.wordPosition, updatedAt: book.updatedAt });
-	}, [session, book.wordPosition, book.updatedAt]);
-
-	return session;
-}
+type View = {
+	api: ReaderApi & { relayout(): void };
+	decorations: Decorations;
+	input: BookInput;
+	rectsFor: ReaderLayout["rectsFor"];
+};
 
 /**
  * React renders only the frame. The section DOM and the position belong to the
@@ -132,14 +86,23 @@ function RenderedBook(props: RenderedBookProps) {
 	const appearance = useAppearanceSettings();
 	const { paginationStyle, pageTurnAnimation, fontSize, margin } = appearance;
 	const session = useReaderSession(props);
-	const [api, setApi] = useState<(ReaderApi & { relayout(): void }) | null>(null);
+	const [view, setView] = useState<View | null>(null);
+	const api = view?.api ?? null;
 	const [browsing, setBrowsing] = useState(false);
+	const [paused, setPaused] = useState(false);
+	const [selected, setSelected] = useState<WordSelection | null>(null);
 	const controller = session?.controller;
+	useDecorationData(view?.decorations ?? null, {
+		bookId: props.book.id,
+		text: props.text,
+		wordIndex: props.wordIndex,
+		glossaryUnderline: appearance.showGlossaryUnderline,
+	});
 
 	const sitting = useReadingSession({
 		bookId: props.book.id,
 		mode: paginationStyle,
-		isReading: !!api && !browsing,
+		isReading: !!api && !browsing && !paused,
 		getPosition: () => controller?.word() ?? props.book.wordPosition,
 		fontSize,
 	});
@@ -173,19 +136,35 @@ function RenderedBook(props: RenderedBookProps) {
 		const host = hostRef.current;
 		if (!host || !session) return;
 		const { renderer, controller } = session;
-		const layout =
+		const page =
 			paginationStyle === "page"
 				? createPageLayout(renderer, { margin, animate: pageTurnAnimation })
-				: createScrollLayout(renderer);
+				: null;
+		const layout = page ?? createScrollLayout(renderer);
 		layout.render(host);
-		const stopInput = layout.onUserNavigate(controller);
+		// Keys page the book only while its view has the focus.
+		host.querySelector<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
+		const stopNavigate = layout.onUserNavigate(controller);
 		const detach = controller.attach(positionViewOf(layout));
 		const readerApi = createReaderApi(layout, controller, paginationStyle);
-		setApi({ ...readerApi, relayout: () => layout.relayout() });
+		const decorations = createDecorations();
+		const stopDecorating = layout.onSectionsChange(decorations.sync);
+		const input = attachInput(host, layout, {
+			wordTap: page ? undefined : (word) => controller.navigate(word, "word-tap"),
+			twoFingerTap: () => setPaused((was) => !was),
+			selection: setSelected,
+			edgeTurn: page ? (direction) => page.turn(direction) : undefined,
+		});
+		const api = { ...readerApi, relayout: () => layout.relayout() };
+		setView({ api, decorations, input, rectsFor: layout.rectsFor });
 		return () => {
-			setApi(null);
+			setView(null);
+			setSelected(null);
+			input.stop();
+			stopDecorating();
+			decorations.dispose();
 			readerApi.dispose();
-			stopInput();
+			stopNavigate();
 			detach();
 			layout.destroy();
 		};
@@ -207,6 +186,18 @@ function RenderedBook(props: RenderedBookProps) {
 					data-browsing={browsing || undefined}
 					style={{ fontFamily: props.fontFamily, fontSize }}
 				/>
+				{paused && <SessionPauseOverlay onResume={() => setPaused(false)} />}
+				{selected && view && session && (
+					<SelectionBar
+						key={`${selected.start}-${selected.end}`}
+						book={props.book}
+						model={session.renderer.model}
+						words={selected}
+						rectsFor={view.rectsFor}
+						onHold={view.input.hold}
+						onDone={view.input.clearSelection}
+					/>
+				)}
 				<nav className="flex items-center justify-center gap-3 pt-3" aria-label="Layout">
 					{browsing && (
 						<>

@@ -1,0 +1,161 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LONG_PRESS_MS } from "@/pages/reader/long-press";
+import { sectionsEmitter } from "../../layouts/layout";
+import { attachInput, EDGE_HOLD_MS, type InputHandlers, SETTLE_MS } from "../attach-input";
+import { selectedWords, selectWords } from "../selection";
+import { CHAR_PX, mountedLine } from "./input-fixture";
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+	document.getSelection()?.removeAllRanges();
+});
+
+const touchEvent = (
+	type: string,
+	touches: { x: number; y: number; id: number }[],
+	ended = touches,
+) =>
+	Object.assign(new Event(type), {
+		touches: type === "touchend" ? [] : touches.map(toTouch),
+		changedTouches: ended.map(toTouch),
+	});
+const toTouch = ({ x, y, id }: { x: number; y: number; id: number }) => ({
+	identifier: id,
+	clientX: x,
+	clientY: y,
+});
+const pointer = (type: string, x: number, init: PointerEventInit = {}) =>
+	new PointerEvent(type, { clientX: x, clientY: 10, pointerType: "mouse", bubbles: true, ...init });
+
+function setup(extra: Partial<InputHandlers> = {}) {
+	const { section, node } = mountedLine();
+	const target = section.el.parentElement as HTMLElement;
+	vi.spyOn(target, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 220, 400));
+	const handlers = { twoFingerTap: vi.fn(), selection: vi.fn(), wordTap: vi.fn(), ...extra };
+	const input = attachInput(
+		target,
+		{ onSectionsChange: sectionsEmitter(() => [section]).subscribe },
+		handlers,
+	);
+	const select = (from: number, to: number) => {
+		const range = document.createRange();
+		range.setStart(node, from);
+		range.setEnd(node, to);
+		document.getSelection()?.removeAllRanges();
+		document.getSelection()?.addRange(range);
+	};
+	return { section, node, target, handlers, input, select };
+}
+
+const at = (char: number) => char * CHAR_PX + 3;
+
+describe("selection words", () => {
+	it("snaps a selection to whole canonical words, and one ending at a word's start leaves that word out", () => {
+		const { section, select } = setup();
+		const selection = document.getSelection() as Selection;
+		select(2, 8);
+		expect(selectedWords(selection, [section])).toEqual({ start: 0, end: 1 });
+		selectWords(selection, [section], { start: 0, end: 1 });
+		expect(selection.toString()).toBe("alpha beta");
+		select(7, 11);
+		expect(selectedWords(selection, [section])).toEqual({ start: 1, end: 1 });
+	});
+});
+
+describe("book input", () => {
+	it("long-press selects the word under the finger and reports it", () => {
+		const { target, handlers } = setup();
+		target.dispatchEvent(touchEvent("touchstart", [{ x: at(7), y: 10, id: 0 }]));
+		vi.advanceTimersByTime(LONG_PRESS_MS);
+		expect(document.getSelection()?.toString()).toBe("beta");
+		expect(handlers.selection).toHaveBeenLastCalledWith({ start: 1, end: 1 });
+	});
+
+	it("a press that moves is a scroll, not a long-press", () => {
+		const { target, handlers } = setup();
+		target.dispatchEvent(touchEvent("touchstart", [{ x: at(7), y: 10, id: 0 }]));
+		target.dispatchEvent(touchEvent("touchmove", [{ x: at(7), y: 60, id: 0 }]));
+		vi.advanceTimersByTime(LONG_PRESS_MS);
+		expect(handlers.selection).not.toHaveBeenCalled();
+	});
+
+	it("snaps a drag selection once it rests and clears it on Escape", () => {
+		const { target, handlers, select } = setup();
+		target.dispatchEvent(pointer("pointerdown", at(2)));
+		select(2, 13);
+		document.dispatchEvent(new Event("selectionchange"));
+		vi.advanceTimersByTime(SETTLE_MS * 2);
+		expect(handlers.selection).not.toHaveBeenCalled();
+		document.dispatchEvent(pointer("pointerup", at(13)));
+		vi.advanceTimersByTime(SETTLE_MS);
+		expect(handlers.selection).toHaveBeenLastCalledWith({ start: 0, end: 2 });
+		expect(document.getSelection()?.toString()).toBe("alpha beta gamma");
+		target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		expect(handlers.selection).toHaveBeenLastCalledWith(null);
+		expect(document.getSelection()?.isCollapsed).toBe(true);
+	});
+
+	it("reports a word tap only after its own press on the same word", () => {
+		const { target, handlers } = setup();
+		target.dispatchEvent(new MouseEvent("click", { clientX: at(12), clientY: 10 }));
+		expect(handlers.wordTap).not.toHaveBeenCalled();
+		target.dispatchEvent(pointer("pointerdown", at(12)));
+		target.dispatchEvent(new MouseEvent("click", { clientX: at(12), clientY: 10 }));
+		expect(handlers.wordTap).toHaveBeenCalledWith(2);
+	});
+
+	it("snaps the selection when the WebView takes the long-press and cancels the touch", () => {
+		const { target, handlers, select } = setup();
+		target.dispatchEvent(touchEvent("touchstart", [{ x: at(7), y: 10, id: 0 }]));
+		select(6, 9);
+		document.dispatchEvent(new Event("selectionchange"));
+		target.dispatchEvent(touchEvent("touchcancel", []));
+		vi.advanceTimersByTime(SETTLE_MS);
+		expect(handlers.selection).toHaveBeenLastCalledWith({ start: 1, end: 1 });
+	});
+
+	it("reports no selection change while held, and the current one once released", () => {
+		const { input, handlers, select } = setup();
+		select(6, 9);
+		document.dispatchEvent(new Event("selectionchange"));
+		vi.advanceTimersByTime(SETTLE_MS);
+		input.hold(true);
+		document.getSelection()?.removeAllRanges();
+		document.dispatchEvent(new Event("selectionchange"));
+		vi.advanceTimersByTime(SETTLE_MS * 2);
+		expect(handlers.selection).toHaveBeenLastCalledWith({ start: 1, end: 1 });
+		input.hold(false);
+		vi.advanceTimersByTime(SETTLE_MS);
+		expect(handlers.selection).toHaveBeenLastCalledWith(null);
+	});
+
+	it("reports a two-finger tap", () => {
+		const { target, handlers } = setup();
+		const fingers = [
+			{ x: 20, y: 10, id: 0 },
+			{ x: 120, y: 10, id: 1 },
+		];
+		target.dispatchEvent(touchEvent("touchstart", fingers));
+		target.dispatchEvent(touchEvent("touchend", [], fingers));
+		expect(handlers.twoFingerTap).toHaveBeenCalledOnce();
+	});
+
+	it("turns the page while a selection drag holds at the edge, and the selection extends onto it", () => {
+		const edgeTurn = vi.fn(() => true);
+		const { target, handlers, select } = setup({ edgeTurn });
+		target.dispatchEvent(pointer("pointerdown", at(1)));
+		select(1, 3);
+		target.dispatchEvent(pointer("pointermove", 215, { buttons: 1 }));
+		vi.advanceTimersByTime(EDGE_HOLD_MS - 1);
+		expect(edgeTurn).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(edgeTurn).toHaveBeenCalledWith(1);
+		document.dispatchEvent(pointer("pointerup", 215));
+		vi.advanceTimersByTime(SETTLE_MS);
+		expect(handlers.selection).toHaveBeenLastCalledWith({ start: 0, end: 3 });
+		vi.advanceTimersByTime(EDGE_HOLD_MS * 2);
+		expect(edgeTurn).toHaveBeenCalledOnce();
+	});
+});

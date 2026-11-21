@@ -97,6 +97,11 @@ export type HarnessWindow = Window & {
 		saves: { word: number; source: string }[];
 		clock: { advance(ms: number): void };
 		sections: number;
+		decorations: {
+			rangeCount(section?: number): number;
+			setActiveWord(word: number | null): void;
+		} | null;
+		selections: ({ start: number; end: number } | null)[];
 	};
 };
 

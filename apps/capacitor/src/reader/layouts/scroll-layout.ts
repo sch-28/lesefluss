@@ -11,6 +11,7 @@ import {
 	type ReaderLayout,
 	rectsInSections,
 	sectionHolding,
+	sectionsEmitter,
 } from "./layout";
 
 export const MAX_MOUNTED_SECTIONS = 8;
@@ -45,6 +46,7 @@ export function createScrollLayout(
 	const { model, root: flow } = renderer;
 	const doc = flow.ownerDocument;
 	let mounted: MountedSection[] = [];
+	const sections = sectionsEmitter(() => mounted);
 	let sink: NavigationSink | null = null;
 	let touches = 0;
 	let mouseDown = false;
@@ -96,6 +98,7 @@ export function createScrollLayout(
 			mounted.unshift(section);
 		}
 		resize.observe(section.el);
+		sections.emit();
 	};
 
 	const unmount = (section: MountedSection) => {
@@ -103,6 +106,7 @@ export function createScrollLayout(
 		sizes.delete(section.el);
 		section.el.remove();
 		mounted = mounted.filter((s) => s !== section);
+		sections.emit();
 	};
 
 	/** Keeps `anchor`'s top where it was across `change`, by rect deltas so fractional heights do not creep. */
@@ -354,6 +358,7 @@ export function createScrollLayout(
 				if (sink === next) sink = null;
 			};
 		},
+		onSectionsChange: sections.subscribe,
 		relayout,
 		mountedSections: () => mounted.map((s) => s.index),
 		settled: async () => {

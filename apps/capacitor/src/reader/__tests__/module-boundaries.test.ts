@@ -62,7 +62,18 @@ const ALLOWED: Record<string, readonly string[]> = {
 	"grace-registry": [],
 	position: [],
 	layouts: ["book-renderer", "dom", "model", "position"],
-	shell: ["book-renderer", "dom", "grace-registry", "layouts", "model", "position"],
+	decorations: ["layouts"],
+	input: ["layouts"],
+	shell: [
+		"book-renderer",
+		"decorations",
+		"dom",
+		"grace-registry",
+		"input",
+		"layouts",
+		"model",
+		"position",
+	],
 };
 const ENTRY = join(reader, "shell/labs-reader-shell.tsx");
 
@@ -91,7 +102,11 @@ const readerFiles = filesUnder(reader).filter((f) => !isTest(f));
 /** A module that outgrows its budget is doing a second job; split it, do not raise the number. */
 const BUDGETS: Record<string, number> = {
 	"book-renderer.ts": 110,
+	"decorations/decorations.ts": 190,
 	"grace-registry.ts": 60,
+	"input/attach-input.ts": 230,
+	"input/selection.ts": 80,
+	"input/word-at-point.ts": 100,
 	"dom/render-invariant.ts": 50,
 	"dom/render-section.ts": 650,
 	"dom/word-ranges.ts": 100,
@@ -112,7 +127,10 @@ const BUDGETS: Record<string, number> = {
 	"shell/labs-reader-shell.tsx": 260,
 	"shell/reader-api.ts": 40,
 	"shell/reader-session.ts": 190,
+	"shell/selection-bar.tsx": 150,
 	"shell/session-feed.ts": 60,
+	"shell/use-decoration-data.ts": 60,
+	"shell/use-reader-session.ts": 70,
 };
 
 describe("reader module boundaries", () => {

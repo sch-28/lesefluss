@@ -207,3 +207,37 @@
 .lf-pages .lf-reader {
 	will-change: transform;
 }
+
+::highlight(lf-highlight-yellow) {
+	background-color: rgba(255, 235, 59, 0.35);
+}
+
+::highlight(lf-highlight-blue) {
+	background-color: rgba(100, 181, 246, 0.35);
+}
+
+::highlight(lf-highlight-orange) {
+	background-color: rgba(255, 183, 77, 0.35);
+}
+
+::highlight(lf-highlight-pink) {
+	background-color: rgba(240, 98, 146, 0.35);
+}
+
+::highlight(lf-search) {
+	background-color: color-mix(in srgb, var(--primary, #c94b2a) 30%, transparent);
+}
+
+::highlight(lf-glossary) {
+	text-decoration: underline dotted 1px;
+}
+
+::highlight(lf-active) {
+	text-decoration: underline 2px;
+}
+
+/* A tint ghosts on e-ink; underlines refresh cleanly. */
+html.eink ::highlight(lf-search) {
+	background-color: transparent;
+	text-decoration: underline 3px #000000;
+}

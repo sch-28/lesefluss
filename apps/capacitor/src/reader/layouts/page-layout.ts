@@ -10,6 +10,7 @@ import {
 	type NavigationSink,
 	type ReaderLayout,
 	rectsInSections,
+	sectionsEmitter,
 } from "./layout";
 import {
 	type Chunk,
@@ -40,6 +41,9 @@ export type PageLayout = ReaderLayout & {
 const TURN_TRANSITION = "transform 200ms ease-out";
 const FORWARD_KEYS = new Set(["ArrowRight", "PageDown", " "]);
 const BACK_KEYS = new Set(["ArrowLeft", "PageUp"]);
+/** A trackpad sends a stream of small deltas per swipe: one turn per gesture, not per event. */
+const WHEEL_TURN_PX = 40;
+const WHEEL_REST_MS = 250;
 
 type Placed = MountedSection & { chunks: Chunk[] };
 
@@ -75,6 +79,7 @@ export function createPageLayout(
 	view.append(clip);
 
 	let placed: Placed | null = null;
+	const sections = sectionsEmitter(() => (placed ? [placed] : []));
 	let chunk = 0;
 	let page = 0;
 	let pages = 1;
@@ -118,6 +123,7 @@ export function createPageLayout(
 		unwrapChunks(placed.el, placed.chunks);
 		placed.el.remove();
 		placed = null;
+		sections.emit();
 	};
 
 	/** Builds a neighbour section while the reader reads this one, so a turn into it renders nothing. */
@@ -138,6 +144,7 @@ export function createPageLayout(
 		const chunks = wrapChunks(el, textMap.section, options.chunkWords);
 		placed = { index, el, textMap, chunks };
 		chunk = -1;
+		sections.emit();
 		void prebuild(index);
 		return placed;
 	};
@@ -214,16 +221,36 @@ export function createPageLayout(
 
 	const onClick = (event: MouseEvent) => {
 		if ((event.target as Element | null)?.closest("a")) return;
+		// A mouse drag that selected text ends in a click too.
+		if (doc.getSelection()?.isCollapsed === false) return;
 		const box = view.getBoundingClientRect();
 		const x = (event.clientX - box.left) / box.width;
 		if (x < 1 / 3) turn(-1);
 		else if (x > 2 / 3) turn(1);
 	};
 
+	let wheelSum = 0;
+	let wheelAt = Number.NEGATIVE_INFINITY;
+	let wheelTurned = false;
+	const onWheel = (event: WheelEvent) => {
+		event.preventDefault();
+		const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+		if (event.timeStamp - wheelAt > WHEEL_REST_MS) {
+			wheelSum = 0;
+			wheelTurned = false;
+		}
+		wheelAt = event.timeStamp;
+		wheelSum += delta;
+		if (wheelTurned || Math.abs(wheelSum) < WHEEL_TURN_PX) return;
+		wheelTurned = true;
+		turn(wheelSum > 0 ? 1 : -1);
+	};
+
 	const resize = new ResizeObserver(() => relayout());
 	const onFontsLoaded = () => relayout();
 	view.addEventListener("keydown", onKey);
 	view.addEventListener("click", onClick);
+	view.addEventListener("wheel", onWheel, { passive: false });
 	view.addEventListener("load", relayout, true);
 	doc.fonts?.addEventListener("loadingdone", onFontsLoaded);
 
@@ -254,6 +281,7 @@ export function createPageLayout(
 				if (sink === next) sink = null;
 			};
 		},
+		onSectionsChange: sections.subscribe,
 		relayout,
 		turn,
 		setAnimate(next) {
