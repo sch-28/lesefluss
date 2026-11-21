@@ -1,0 +1,52 @@
+/**
+ * Readest's paginator limit: past it, a transform on one wide composited layer
+ * can freeze Blink for about a second at high DPR on Android.
+ */
+export const TRANSFORM_LIMIT_PX = 20_000;
+
+const TURN_TRANSITION = "transform 200ms ease-out";
+
+export type StripMover = {
+	/** Shows page `page` of a chunk `pages` pages of `stride` px wide. */
+	move(page: number, pages: number, stride: number, animate: boolean): void;
+	reset(): void;
+};
+
+/**
+ * Moves the strip by transform, or for a chunk wider than the limit by the
+ * clip's scroll offset, uncomposited and never animated. The clip's
+ * `data-move` names the way in use. In transform mode the clip keeps its
+ * `overflow: clip`, so nothing else can scroll it.
+ */
+export function createStripMover(strip: HTMLElement, clip: HTMLElement): StripMover {
+	let isScrolled = false;
+	const reset = () => {
+		strip.style.transition = "";
+		strip.style.transform = "";
+		strip.style.willChange = "";
+		clip.scrollLeft = 0;
+		clip.style.overflow = "";
+		isScrolled = false;
+	};
+	return {
+		move(page, pages, stride, animate) {
+			const byScroll = pages * stride > TRANSFORM_LIMIT_PX;
+			clip.dataset.move = byScroll ? "scroll" : "transform";
+			if (byScroll) {
+				strip.style.transition = "none";
+				strip.style.transform = "";
+				strip.style.willChange = "auto";
+				clip.style.overflow = "hidden";
+				clip.scrollLeft = page * stride;
+				isScrolled = true;
+				return;
+			}
+			// Resetting between two transforms reads scrollLeft back through a layout
+			// flush with the transform cleared, so the turn would animate from page 0.
+			if (isScrolled) reset();
+			strip.style.transition = animate ? TURN_TRANSITION : "none";
+			strip.style.transform = `translateX(${-page * stride}px)`;
+		},
+		reset,
+	};
+}

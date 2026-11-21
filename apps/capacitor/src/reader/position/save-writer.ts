@@ -8,6 +8,7 @@ import type {
 import type { PositionRow } from "../../services/db/queries/books";
 import { writePendingPosition } from "../../services/pending-position";
 import { registerPositionFlush } from "../../services/position-flush";
+import { reportSaveDropped } from "../../services/telemetry/reader-events";
 import type { SaveSource } from "../../test-hooks/reader";
 
 type Save = { word: number; source: SaveSource; readAt: number; readStamp: number };
@@ -226,7 +227,10 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 			const landed = await Promise.race([flush(), waited]);
 			cancelWait();
 			const unwritten = newestUnwritten();
-			if (!landed && unwritten) handOff(unwritten);
+			if (!landed && unwritten) {
+				handOff(unwritten);
+				reportSaveDropped(unwritten.source);
+			}
 			unregister();
 		},
 	};

@@ -16,6 +16,7 @@ import { useReadingSession } from "@/pages/reader/use-reading-session";
 import { queryHooks } from "@/services/db/hooks";
 import { setNewReaderOn } from "@/services/reader-labs";
 import type { WordSelection } from "../input/selection";
+import { useBookAnchors } from "./book-anchors";
 import { useBookTaps } from "./book-taps";
 import { LoadStatus, useChapterGate } from "./chapter-gate";
 import { PlaybackControls } from "./playback-controls";
@@ -130,7 +131,8 @@ function RenderedBook(props: RenderedBookProps) {
 		goal.reportFurthestRead,
 	);
 	const mini = useQuickRsvp(session, props, playback, () => sittingRef.current?.markActivity());
-	const zoom = useBookTaps(hostRef);
+	const anchors = useBookAnchors(session);
+	const zoom = useBookTaps(hostRef, anchors.onAnchor);
 	const chapter = useChapterNav(props.book, view, session);
 	useVolumeKeys(appearance.volumeKeys, view, playback);
 
@@ -201,6 +203,7 @@ function RenderedBook(props: RenderedBookProps) {
 					)}
 				</div>
 				{zoom}
+				{anchors.popup}
 				{paused && <SessionPauseOverlay onResume={() => setPaused(false)} />}
 				{selected && view && session && (
 					<SelectionBar

@@ -1,17 +1,21 @@
 import { Dialog, DialogContent, DialogTitle } from "@lesefluss/ui/dialog";
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { publishLinkOpen } from "@/test-hooks/reader";
 import { openLink } from "@/utils/open-link";
 
 type Zoomed = { src: string; alt: string };
 
+type OnAnchor = (anchor: HTMLAnchorElement) => void;
+
 /**
- * A tap on a web link opens it outside the reader, as the classic reader does;
- * a tap on a figure opens it full screen. Neither moves the reader: the layouts
- * and the input skip taps on links and images.
+ * A web link opens outside the reader, as on the classic reader, an in-book
+ * anchor goes to `onAnchor`, a figure opens full screen. The layouts and the
+ * input skip taps on links and images, so none of them turns a page.
  */
-export function useBookTaps(hostRef: RefObject<HTMLElement | null>) {
+export function useBookTaps(hostRef: RefObject<HTMLElement | null>, onAnchor: OnAnchor) {
 	const [zoomed, setZoomed] = useState<Zoomed | null>(null);
+	const onAnchorRef = useRef(onAnchor);
+	onAnchorRef.current = onAnchor;
 	useEffect(() => {
 		const host = hostRef.current;
 		if (!host) return;
@@ -28,11 +32,14 @@ export function useBookTaps(hostRef: RefObject<HTMLElement | null>) {
 				return;
 			}
 			const target = event.target as Element | null;
-			const link = target?.closest<HTMLAnchorElement>("a.lf-link[href]");
+			const link = target?.closest<HTMLAnchorElement>("a.lf-link, a.lf-footnote-ref");
 			if (link) {
 				event.preventDefault();
-				if (import.meta.env.DEV) publishLinkOpen(link.href);
-				openLink(link.href);
+				if (!link.hasAttribute("href")) onAnchorRef.current(link);
+				else {
+					if (import.meta.env.DEV) publishLinkOpen(link.href);
+					openLink(link.href);
+				}
 				return;
 			}
 			const image = target?.closest<HTMLImageElement>("img.lf-image");

@@ -36,6 +36,16 @@ describe("bookActionIds", () => {
 			"delete",
 		]);
 	});
+
+	it("offers the other reader after Edit only while the labs reader is on (LESE-92.11)", () => {
+		const ids = bookActionIds({
+			canShare: false,
+			canSelect: false,
+			hasExtras: false,
+			canPickReader: true,
+		});
+		expect(ids.slice(ids.indexOf("edit"), ids.indexOf("edit") + 2)).toEqual(["edit", "reader"]);
+	});
 });
 
 describe("destructive actions", () => {

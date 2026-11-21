@@ -106,15 +106,17 @@ function shouldSend(type: string): boolean {
 
 export type TelemetryOptions = { message?: string; extra?: Record<string, unknown> };
 
-export function reportEvent(type: string, opts: TelemetryOptions = {}): void {
+/** Returns whether the event went out, so a caller can cap what it sent. */
+export function reportEvent(type: string, opts: TelemetryOptions = {}): boolean {
 	// The web app sends no telemetry at all, even with a SYNC_URL set.
-	if (Capacitor.getPlatform() === "web") return;
-	if (!enabled) return;
-	if (!SYNC_URL) return;
-	if (!shouldSend(type)) return;
+	if (Capacitor.getPlatform() === "web") return false;
+	if (!enabled) return false;
+	if (!SYNC_URL) return false;
+	if (!shouldSend(type)) return false;
 	void send(type, opts).catch(() => {
 		// Diagnostics are best-effort and must never affect the app.
 	});
+	return true;
 }
 
 async function send(type: string, opts: TelemetryOptions): Promise<void> {

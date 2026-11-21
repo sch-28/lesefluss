@@ -36,6 +36,7 @@ import { Route as AppSplatRouteImport } from './routes/app/$'
 import { Route as ApiTelemetryRouteImport } from './routes/api/telemetry'
 import { Route as ApiSyncRouteImport } from './routes/api/sync'
 import { Route as ApiReportRouteImport } from './routes/api/report'
+import { Route as ApiReaderFlagsRouteImport } from './routes/api/reader-flags'
 import { Route as ApiLatestVersionRouteImport } from './routes/api/latest-version'
 import { Route as ApiFeedbackRouteImport } from './routes/api/feedback'
 import { Route as DotwellKnownAssetlinksDotjsonRouteImport } from './routes/[.]well-known/assetlinks[.]json'
@@ -237,6 +238,11 @@ const ApiSyncRoute = ApiSyncRouteImport.update({
 const ApiReportRoute = ApiReportRouteImport.update({
   id: '/api/report',
   path: '/api/report',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiReaderFlagsRoute = ApiReaderFlagsRouteImport.update({
+  id: '/api/reader-flags',
+  path: '/api/reader-flags',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiLatestVersionRoute = ApiLatestVersionRouteImport.update({
@@ -614,6 +620,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/api/feedback': typeof ApiFeedbackRoute
   '/api/latest-version': typeof ApiLatestVersionRoute
+  '/api/reader-flags': typeof ApiReaderFlagsRoute
   '/api/report': typeof ApiReportRoute
   '/api/sync': typeof ApiSyncRouteWithChildren
   '/api/telemetry': typeof ApiTelemetryRoute
@@ -710,6 +717,7 @@ export interface FileRoutesByTo {
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/api/feedback': typeof ApiFeedbackRoute
   '/api/latest-version': typeof ApiLatestVersionRoute
+  '/api/reader-flags': typeof ApiReaderFlagsRoute
   '/api/report': typeof ApiReportRoute
   '/api/sync': typeof ApiSyncRouteWithChildren
   '/api/telemetry': typeof ApiTelemetryRoute
@@ -808,6 +816,7 @@ export interface FileRoutesById {
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/api/feedback': typeof ApiFeedbackRoute
   '/api/latest-version': typeof ApiLatestVersionRoute
+  '/api/reader-flags': typeof ApiReaderFlagsRoute
   '/api/report': typeof ApiReportRoute
   '/api/sync': typeof ApiSyncRouteWithChildren
   '/api/telemetry': typeof ApiTelemetryRoute
@@ -906,6 +915,7 @@ export interface FileRouteTypes {
     | '/.well-known/assetlinks.json'
     | '/api/feedback'
     | '/api/latest-version'
+    | '/api/reader-flags'
     | '/api/report'
     | '/api/sync'
     | '/api/telemetry'
@@ -1002,6 +1012,7 @@ export interface FileRouteTypes {
     | '/.well-known/assetlinks.json'
     | '/api/feedback'
     | '/api/latest-version'
+    | '/api/reader-flags'
     | '/api/report'
     | '/api/sync'
     | '/api/telemetry'
@@ -1099,6 +1110,7 @@ export interface FileRouteTypes {
     | '/.well-known/assetlinks.json'
     | '/api/feedback'
     | '/api/latest-version'
+    | '/api/reader-flags'
     | '/api/report'
     | '/api/sync'
     | '/api/telemetry'
@@ -1197,6 +1209,7 @@ export interface RootRouteChildren {
   DotwellKnownAssetlinksDotjsonRoute: typeof DotwellKnownAssetlinksDotjsonRoute
   ApiFeedbackRoute: typeof ApiFeedbackRoute
   ApiLatestVersionRoute: typeof ApiLatestVersionRoute
+  ApiReaderFlagsRoute: typeof ApiReaderFlagsRoute
   ApiReportRoute: typeof ApiReportRoute
   ApiSyncRoute: typeof ApiSyncRouteWithChildren
   ApiTelemetryRoute: typeof ApiTelemetryRoute
@@ -1468,6 +1481,13 @@ declare module '@tanstack/react-router' {
       path: '/api/report'
       fullPath: '/api/report'
       preLoaderRoute: typeof ApiReportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/reader-flags': {
+      id: '/api/reader-flags'
+      path: '/api/reader-flags'
+      fullPath: '/api/reader-flags'
+      preLoaderRoute: typeof ApiReaderFlagsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/latest-version': {
@@ -1990,6 +2010,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownAssetlinksDotjsonRoute: DotwellKnownAssetlinksDotjsonRoute,
   ApiFeedbackRoute: ApiFeedbackRoute,
   ApiLatestVersionRoute: ApiLatestVersionRoute,
+  ApiReaderFlagsRoute: ApiReaderFlagsRoute,
   ApiReportRoute: ApiReportRoute,
   ApiSyncRoute: ApiSyncRouteWithChildren,
   ApiTelemetryRoute: ApiTelemetryRoute,

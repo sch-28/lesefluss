@@ -20,6 +20,7 @@ import {
 	wrapChunks,
 } from "./page-chunks";
 import { type PageGeometry, pageCountOf, pageGeometry } from "./page-geometry";
+import { createStripMover } from "./page-move";
 
 export type PageLayoutOptions = {
 	/** The reader's side margin in px; a spread widens it. */
@@ -38,7 +39,6 @@ export type PageLayout = ReaderLayout & {
 	where(): { section: number; chunk: number; page: number; pages: number };
 };
 
-const TURN_TRANSITION = "transform 200ms ease-out";
 const FORWARD_KEYS = new Set(["ArrowRight", "PageDown", " "]);
 const BACK_KEYS = new Set(["ArrowLeft", "PageUp"]);
 /** A trackpad sends a stream of small deltas per swipe: one turn per gesture, not per event. */
@@ -48,7 +48,7 @@ const WHEEL_REST_MS = 250;
 type Placed = MountedSection & { chunks: Chunk[] };
 
 /**
- * One chunk of CSS columns at a time, moved page by page with a transform.
+ * One chunk of CSS columns at a time, moved page by page (see `createStripMover`).
  * The layout never picks a word: a turn reports to the sink, which samples
  * the new page's first word, and every relayout ends in the sink's re-seek.
  */
@@ -66,8 +66,7 @@ export function createPageLayout(
 		sink = null;
 		resize.disconnect();
 		unplace();
-		strip.style.transform = "";
-		strip.style.transition = "";
+		mover.reset();
 		strip.remove();
 	});
 	const view = doc.createElement("div");
@@ -77,6 +76,7 @@ export function createPageLayout(
 	clip.className = "lf-pages-clip";
 	clip.append(strip);
 	view.append(clip);
+	const mover = createStripMover(strip, clip);
 
 	let placed: Placed | null = null;
 	const sections = sectionsEmitter(() => (placed ? [placed] : []));
@@ -103,10 +103,8 @@ export function createPageLayout(
 		page = Math.min(page, pages - 1);
 	};
 
-	const moveStrip = (withAnimation: boolean) => {
-		strip.style.transition = withAnimation && animate ? TURN_TRANSITION : "none";
-		strip.style.transform = `translateX(${-page * (geometry?.pageStride ?? 0)}px)`;
-	};
+	const moveStrip = (withAnimation: boolean) =>
+		mover.move(page, pages, geometry?.pageStride ?? 0, withAnimation && animate);
 
 	const showChunk = (index: number) => {
 		if (!placed) return;

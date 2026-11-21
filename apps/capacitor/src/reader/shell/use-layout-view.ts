@@ -8,6 +8,7 @@ import { createPageLayout } from "../layouts/page-layout";
 import { createScrollLayout } from "../layouts/scroll-layout";
 import { createOverlays, type Overlays } from "../overlays/overlays";
 import { createReaderApi } from "./reader-api";
+import { watchReaderView } from "./reader-diagnostics";
 import type { ReaderSession } from "./reader-session";
 import { scrollScreen, viewMoves } from "./view-moves";
 
@@ -57,6 +58,7 @@ export function useLayoutView(
 		const moves = viewMoves(controller);
 		const stopNavigate = layout.onUserNavigate(moves.sink);
 		const detach = controller.attach(positionViewOf(layout));
+		const stopWatching = watchReaderView(host, layout, session, paginationStyle);
 		const readerApi = createReaderApi(layout, controller, paginationStyle);
 		const decorations = createDecorations();
 		const stopDecorating = layout.onSectionsChange(decorations.sync);
@@ -81,6 +83,7 @@ export function useLayoutView(
 			overlays.dispose();
 			readerApi.dispose();
 			stopNavigate();
+			stopWatching();
 			detach();
 			layout.destroy();
 		};

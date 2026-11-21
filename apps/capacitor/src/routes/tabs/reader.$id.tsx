@@ -4,7 +4,7 @@ import BookReader from "@/pages/reader";
 import { bookKeys } from "@/services/db/hooks/query-keys";
 import { queries } from "@/services/db/queries";
 import { queryClient } from "@/services/query-client";
-import { useNewReaderOn } from "@/services/reader-labs";
+import { useBookReader } from "@/services/use-book-reader";
 
 // Lazy so that, with the labs setting off, nothing of the new reader loads on the reading path.
 const LabsReaderShell = lazy(() => import("@/reader/shell/labs-reader-shell"));
@@ -41,12 +41,13 @@ function ReaderRoute() {
 	const { id } = Route.useParams();
 	const { mode } = Route.useSearch();
 	const navigate = Route.useNavigate();
-	const isNewReader = useNewReaderOn();
+	const reader = useBookReader(id);
 	// One-shot: a later back or reload onto this entry must not force RSVP again.
 	useEffect(() => {
 		if (mode) void navigate({ search: {}, replace: true });
 	}, [mode, navigate]);
-	if (isNewReader) {
+	if (reader === null) return <div className="min-h-screen bg-background" />;
+	if (reader === "new") {
 		return (
 			<Suspense fallback={<div className="min-h-screen bg-background" />}>
 				<LabsReaderShell key={id} id={id} />

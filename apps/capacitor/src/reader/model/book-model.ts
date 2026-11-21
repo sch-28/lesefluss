@@ -35,6 +35,8 @@ export interface BookModel {
 	hidden?: readonly TextRange[];
 	/** A chapter title shown above the block starting at the offset; not canonical text. */
 	titles?: ReadonlyMap<number, string>;
+	/** The stored markup did not fit the text, so the model was built from the old columns. */
+	markupRejected?: boolean;
 }
 
 /** Large enough for most chapters, small enough to render in one frame on a slow phone. */
@@ -54,7 +56,8 @@ export function buildBookModel(
 		? { markup: parsed, hidden: [], titles: undefined }
 		: legacyMarkup(text, wordChars, legacy);
 	const sections = buildSections(text, markup, wordChars, maxWords);
-	return { text, markup, wordChars, sections, hidden, titles };
+	const markupRejected = Boolean(markupJson) && !parsed;
+	return { text, markup, wordChars, sections, hidden, titles, markupRejected };
 }
 
 const NO_LEGACY_COLUMNS: LegacyColumns = { chapters: [], links: [], images: [] };

@@ -5,6 +5,7 @@ import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import type { BookmarkRow } from "@/pages/reader/bookmark-list";
 import { readerActionCommands } from "@/pages/reader/commands";
 import type { Book, Chapter } from "@/services/db/schema";
+import { setReaderChoice } from "@/services/reader-flags";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
 import type { Playback } from "./use-playback";
 
@@ -40,6 +41,13 @@ export function useReaderCommands(input: Input) {
 			keys: ["r"],
 			when: () => input.isReady && !input.isSelecting,
 			run: playback.rsvp ? playback.exitRsvp : playback.enterRsvp,
+		},
+		{
+			id: "reader.classic",
+			title: "Read in classic reader",
+			keywords: ["legacy", "old reader"],
+			scope: "reader",
+			run: () => setReaderChoice(book.id, "legacy"),
 		},
 		...readerActionCommands({
 			hasContent: input.isReady,
