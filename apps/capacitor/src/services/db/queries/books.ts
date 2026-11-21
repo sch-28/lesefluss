@@ -411,7 +411,15 @@ export async function setBookImageAnchors(
 	anchors: readonly ImportImageAnchor[],
 	wi: WordIndex,
 ): Promise<string> {
-	const json = JSON.stringify(toDbAnchors(wi, anchors));
+	return writeImageAnchors(bookId, toDbAnchors(wi, anchors));
+}
+
+/** Anchors already placed on the book's words. Returns the stored JSON. */
+export async function writeImageAnchors(
+	bookId: string,
+	anchors: readonly ImageAnchor[],
+): Promise<string> {
+	const json = JSON.stringify(anchors);
 	await db.update(bookContent).set({ imageAnchors: json }).where(eq(bookContent.bookId, bookId));
 	return json;
 }

@@ -72,7 +72,7 @@ export function buildImportedBookRow(
 		tags: overrides?.tags ?? null,
 		fileFormat: payload.fileFormat,
 		filePath: null,
-		importerVersion: payload.markup ? BOOK_FORMAT_IMPORTER_VERSION : IMPORTER_VERSION,
+		...importerVersions(payload),
 		size,
 		isActive: false,
 		addedAt,
@@ -88,6 +88,16 @@ export function buildImportedBookRow(
 		// would otherwise fail the whole push payload, not just this book.
 		sourceUrl: extras.sourceUrl?.slice(0, 2000) ?? null,
 	};
+}
+
+function importerVersionOf(payload: Pick<BookPayload, "markup">): number {
+	return payload.markup ? BOOK_FORMAT_IMPORTER_VERSION : IMPORTER_VERSION;
+}
+
+/** A fresh import is already what the upgrade pipeline would make of its original. */
+function importerVersions(payload: BookPayload) {
+	const version = importerVersionOf(payload);
+	return { importerVersion: version, upgradeImporterVersion: version };
 }
 
 /**

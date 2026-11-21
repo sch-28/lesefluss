@@ -98,6 +98,7 @@ function makeBook(id: string): Book {
 		originalSha256: null,
 		originalFormat: null,
 		importerVersion: null,
+		upgradeImporterVersion: null,
 		size: 10,
 		wordPosition: wordPos(5),
 		wordCount: 0,

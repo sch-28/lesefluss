@@ -5,13 +5,15 @@ const loadEpubImages = vi.fn(async () => []);
 
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => true } }));
 vi.mock("@lesefluss/book-import/parsers/epub", () => ({ loadEpubImages }));
-vi.mock("../sources/read-file", () => ({ readOriginalFile: async () => new ArrayBuffer(1) }));
-vi.mock("../store-images", () => ({
+vi.mock("../../book-import/sources/read-file", () => ({
+	readOriginalFile: async () => new ArrayBuffer(1),
+}));
+vi.mock("../../book-import/store-images", () => ({
 	isStoringImages: () => false,
 	storeBookImages: async () => 0,
 }));
 vi.mock("../../blobs", () => ({ isStoringBlobs: () => false }));
-vi.mock("../image-prepare", () => ({ prepareImageOffThread: vi.fn() }));
+vi.mock("../../book-import/image-prepare", () => ({ prepareImageOffThread: vi.fn() }));
 
 const { repairMissingImages } = await import("../repair-images");
 const anchors = [{ word: 0, key: "/i/plate.jpg", alt: "" }];

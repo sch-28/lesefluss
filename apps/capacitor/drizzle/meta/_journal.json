@@ -498,6 +498,13 @@
       "when": 1784764800000,
       "tag": "0070_device_stream_version",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "6",
+      "when": 1784851200000,
+      "tag": "0071_upgrade_importer_version",
+      "breakpoints": true
     }
   ]
 }

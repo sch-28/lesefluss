@@ -22,8 +22,10 @@ const toastSuccess = vi.fn();
 vi.mock("../../services/book-import", () => ({
 	commitStagedImport: (staged: unknown, patch: unknown, series?: unknown) =>
 		commitStagedImport(staged, patch, series),
-	attachOriginalToBook: async () => ({ fileCopyFailed: false }),
-	findAttachCandidate: async () => null,
+}));
+vi.mock("../../services/book-upgrade", () => ({
+	findUpgradeTarget: async () => null,
+	upgradeFromReimport: vi.fn(),
 }));
 vi.mock("../../services/db/queries/collections", () => ({
 	appendBooksToCollection: (id: string, bookIds: string[]) => appendBooksToCollection(id, bookIds),

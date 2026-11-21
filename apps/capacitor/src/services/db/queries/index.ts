@@ -63,6 +63,7 @@ import {
 	setMissingWordCount,
 	shiftBookStamps,
 	updateBook,
+	writeImageAnchors,
 	writeReaderPosition,
 } from "./books";
 import {
@@ -281,6 +282,7 @@ export const queries = {
 	parseLinkRanges,
 	parseImageAnchors,
 	setBookImageAnchors,
+	writeImageAnchors,
 	updateBook,
 	resetBookProgress,
 	markFirstSitting,

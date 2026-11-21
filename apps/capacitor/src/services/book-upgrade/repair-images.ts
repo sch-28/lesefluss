@@ -4,11 +4,11 @@ import { loadEpubImages } from "@lesefluss/book-import/parsers/epub";
 import { BLOB_IMAGE_LIMITS } from "@lesefluss/book-import/utils/image-analysis";
 import { log } from "../../utils/log";
 import { isStoringBlobs } from "../blobs";
+import { prepareImageOffThread } from "../book-import/image-prepare";
+import { readOriginalFile } from "../book-import/sources/read-file";
+import { isStoringImages, storeBookImages } from "../book-import/store-images";
 import type { Book, ImageAnchor } from "../db/schema";
 import { errorMessage, reportEvent } from "../telemetry";
-import { prepareImageOffThread } from "./image-prepare";
-import { readOriginalFile } from "./sources/read-file";
-import { isStoringImages, storeBookImages } from "./store-images";
 
 /** Books repaired (or found not repairable) since the app started. Images that
  *  were skipped at import on purpose would otherwise cost a zip read per open. */

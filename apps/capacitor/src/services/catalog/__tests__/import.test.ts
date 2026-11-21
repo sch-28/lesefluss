@@ -5,11 +5,13 @@ const getCatalogBook = vi.hoisted(() => vi.fn());
 const downloadCatalogEpub = vi.hoisted(() => vi.fn());
 const importBookFromBlob = vi.hoisted(() => vi.fn());
 const clearImportedFromWishlist = vi.hoisted(() => vi.fn());
+const upgradeFromCatalog = vi.hoisted(() => vi.fn());
 
 vi.mock("../../db/queries", () => ({ queries: { getBookByCatalogId } }));
 vi.mock("../../book-import", () => ({ importBookFromBlob }));
 vi.mock("../client", () => ({ getCatalogBook, downloadCatalogEpub }));
 vi.mock("../../wishlist", () => ({ clearImportedFromWishlist }));
+vi.mock("../../book-upgrade", () => ({ upgradeFromCatalog }));
 
 const { importFromCatalog } = await import("../import");
 
@@ -63,5 +65,16 @@ describe("importFromCatalog", () => {
 		getBookByCatalogId.mockResolvedValue({ id: "local1" });
 		await importFromCatalog("gutenberg:84");
 		expect(clearImportedFromWishlist).toHaveBeenLastCalledWith("catalog", ["gutenberg:84"]);
+	});
+
+	it("hands a book already in the library to the upgrade pipeline with a deferred download", async () => {
+		const existing = { id: "local1", title: "Frankenstein", filePath: null };
+		getBookByCatalogId.mockResolvedValue(existing);
+		const result = await importFromCatalog("gutenberg:84");
+		expect(result).toEqual({ book: existing, existed: true });
+		expect(downloadCatalogEpub).not.toHaveBeenCalled();
+		expect(upgradeFromCatalog).toHaveBeenCalledWith(existing, expect.any(Function));
+		await upgradeFromCatalog.mock.calls[0][1]();
+		expect(downloadCatalogEpub).toHaveBeenCalledWith("gutenberg:84");
 	});
 });

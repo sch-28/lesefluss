@@ -152,6 +152,7 @@ export function buildBookRowFromServer(
 		originalSha256: null,
 		originalFormat: null,
 		importerVersion: null,
+		upgradeImporterVersion: null,
 		size: serverBook.fileSize ?? 0,
 		wordPosition: wordPos(serverBook.wordPosition),
 		wordCount: serverBook.wordCount ?? 0,

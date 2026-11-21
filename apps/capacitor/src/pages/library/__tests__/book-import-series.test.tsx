@@ -25,8 +25,10 @@ let askedKey: string | null | undefined;
 vi.mock("../../../services/book-import", () => ({
 	commitStagedImport: (staged: { payload: { title: string } }, patch: unknown, series: unknown) =>
 		commitStagedImport(staged, patch, series),
-	attachOriginalToBook: vi.fn(),
-	findAttachCandidate: async () => null,
+}));
+vi.mock("../../../services/book-upgrade", () => ({
+	findUpgradeTarget: async () => null,
+	upgradeFromReimport: vi.fn(),
 }));
 vi.mock("../../../services/sync", () => ({ scheduleSyncPush: () => {} }));
 vi.mock("../../../components/toast", () => ({ toast: { success: () => {}, error: () => {} } }));

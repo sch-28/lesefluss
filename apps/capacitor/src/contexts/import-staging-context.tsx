@@ -9,12 +9,15 @@ import {
 	editValuesToPatch,
 } from "../pages/library/book-edit-form";
 import {
-	attachOriginalToBook,
 	commitStagedImport,
-	findAttachCandidate,
 	type ImportSeriesChoice,
 	type StagedImport,
 } from "../services/book-import";
+import {
+	findUpgradeTarget,
+	type UpgradeTarget,
+	upgradeFromReimport,
+} from "../services/book-upgrade";
 import { bookKeys, collectionKeys } from "../services/db/hooks/query-keys";
 import { appendBooksToCollection } from "../services/db/queries/collections";
 import type { Book } from "../services/db/schema";
@@ -126,17 +129,20 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 	// before the lookup effect reruns must not pair the next file with this
 	// book. Until the lookup settles the page shows "checking" and saving is
 	// off, since a save meanwhile would create the duplicate the offer prevents.
-	const [lookup, setLookup] = useState<{ staged: StagedImport; book: Book | null } | null>(null);
+	const [lookup, setLookup] = useState<{
+		staged: StagedImport;
+		target: UpgradeTarget | null;
+	} | null>(null);
 	useEffect(() => {
 		if (!current) return;
 		let stale = false;
-		findAttachCandidate(current.payload).then(
-			(book) => {
-				if (!stale) setLookup({ staged: current, book });
+		findUpgradeTarget(current.payload).then(
+			(target) => {
+				if (!stale) setLookup({ staged: current, target });
 			},
 			(error) => {
 				log.warn("book-import", "attach lookup failed:", error);
-				if (!stale) setLookup({ staged: current, book: null });
+				if (!stale) setLookup({ staged: current, target: null });
 			},
 		);
 		return () => {
@@ -144,17 +150,19 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 		};
 	}, [current]);
 	const isCheckingAttach = !!current && lookup?.staged !== current;
-	const attachCandidate = isCheckingAttach ? null : (lookup?.book ?? null);
+	const attachTarget = isCheckingAttach ? null : (lookup?.target ?? null);
+	const attachCandidate = attachTarget?.book ?? null;
 
 	const attach = useMutation({
-		mutationFn: async ({ staged, book }: { staged: StagedImport; book: Book }) => {
-			const result = await attachOriginalToBook(book, staged.payload);
-			if ((await joinTarget(staged, book)) === false) {
-				toast.error(`"${book.title}" couldn't be added to the collection`);
+		mutationFn: async ({ staged, target }: { staged: StagedImport; target: UpgradeTarget }) => {
+			const result = await upgradeFromReimport(target, staged.payload);
+			if (result.outcome !== "upgraded") throw new Error(`attach ${result.outcome}`);
+			if ((await joinTarget(staged, target.book)) === false) {
+				toast.error(`"${target.book.title}" couldn't be added to the collection`);
 			}
 			return result;
 		},
-		onSuccess: ({ fileCopyFailed }, { staged, book }) => {
+		onSuccess: ({ fileCopyFailed }, { staged, target: { book } }) => {
 			// Exact keys: the book's content is unchanged and its anchors are already
 			// patched, so the open reader must not re-read the whole text.
 			qc.invalidateQueries({ queryKey: bookKeys.all, exact: true });
@@ -258,7 +266,7 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 			if (current) commit.mutate({ staged: current, values, series });
 		},
 		attach: () => {
-			if (current && attachCandidate) attach.mutate({ staged: current, book: attachCandidate });
+			if (current && attachTarget) attach.mutate({ staged: current, target: attachTarget });
 		},
 		discard,
 		discardAll,

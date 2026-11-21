@@ -18,6 +18,7 @@ function makeBook(overrides: Partial<Book> = {}): Book {
 		originalSha256: null,
 		originalFormat: null,
 		importerVersion: null,
+		upgradeImporterVersion: null,
 		size: 0,
 		wordPosition: wordPos(0),
 		wordCount: 0,

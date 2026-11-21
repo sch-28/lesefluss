@@ -131,6 +131,8 @@ export const books = sqliteTable("books", {
 	originalFormat: text("original_format"),
 	/** `IMPORTER_VERSION` or `BOOK_FORMAT_IMPORTER_VERSION` of the import that produced this row's text and markup; null when unknown. */
 	importerVersion: integer("importer_version"),
+	/** Importer version the upgrade pipeline (services/book-upgrade) last ran with on this device; device-local. */
+	upgradeImporterVersion: integer("upgrade_importer_version"),
 	size: integer("size").notNull().default(0), // byte length of plain text content
 	/** Canonical reading position in word units. See ADR-0002. */
 	wordPosition: integer("word_position").$type<WordPosition>().notNull().default(wordPos(0)),

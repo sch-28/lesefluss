@@ -79,9 +79,9 @@ import { useAutoSaveSettings } from "../../hooks/use-auto-save-settings";
 import { useBookChapters } from "../../hooks/use-book-chapters";
 import { useElementWidth } from "../../hooks/use-element-width";
 import { useIsForeground } from "../../hooks/use-is-foreground";
-import { repairMissingImages } from "../../services/book-import/repair-images";
-import { needsImageUpgrade, upgradeBookImages } from "../../services/book-import/upgrade-images";
 import { holdBookText } from "../../services/book-text-holds";
+import { upgradeOnOpen, wantsUpgradeOnOpen } from "../../services/book-upgrade";
+import { repairMissingImages } from "../../services/book-upgrade/repair-images";
 import { externalSourceUrl } from "../../services/catalog/client";
 import { queryHooks } from "../../services/db/hooks";
 import { queries } from "../../services/db/queries";
@@ -208,7 +208,7 @@ import { wordIndexAt } from "./word-at-point";
 
 // ─── Module-level singletons ─────────────────────────────────────────────────
 /** Lets the first paint and scroll of a fresh open settle before a re-parse starts. */
-const IMAGE_UPGRADE_DELAY_MS = 3000;
+const UPGRADE_DELAY_MS = 3000;
 
 const _encoder = new TextEncoder();
 
@@ -278,21 +278,20 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	const content = contentRow?.content ?? null;
 	useHealWordCount(id, book?.wordCount, wordIndex?.wordCount);
 
-	// A book imported before images were captured gets them on its first open.
-	const bookFileFormat = book?.fileFormat ?? null;
-	const imageAnchorsColumn = contentRow?.imageAnchors ?? null;
+	// A book an older importer made gets what the current one adds, once per importer version.
+	const wantsUpgrade =
+		!!book && !!contentRow && !!wordIndex && wantsUpgradeOnOpen(book, contentRow);
 	useEffect(() => {
-		if (!content || !wordIndex || !bookFileFormat) return;
-		if (
-			!needsImageUpgrade({ fileFormat: bookFileFormat, filePath: bookFilePath }, imageAnchorsColumn)
-		) {
-			return;
-		}
+		if (!wantsUpgrade) return;
+		const controller = new AbortController();
 		const timer = setTimeout(() => {
-			void upgradeBookImages({ id, filePath: bookFilePath }, content, wordIndex);
-		}, IMAGE_UPGRADE_DELAY_MS);
-		return () => clearTimeout(timer);
-	}, [id, content, wordIndex, bookFileFormat, bookFilePath, imageAnchorsColumn]);
+			void upgradeOnOpen({ id, filePath: bookFilePath }, controller.signal);
+		}, UPGRADE_DELAY_MS);
+		return () => {
+			clearTimeout(timer);
+			controller.abort();
+		};
+	}, [id, bookFilePath, wantsUpgrade]);
 	const { data: highlightRows = [] } = queryHooks.useHighlights(id);
 	const { data: glossaryEntries = [] } = queryHooks.useGlossary(id);
 	const addGlossaryEntry = queryHooks.useAddGlossaryEntry();
