@@ -10,6 +10,9 @@ const db = vi.hoisted(() => ({
 	loadBookWordIndex: vi.fn(),
 	getSettings: vi.fn(),
 	getBookImageData: vi.fn(),
+	parseChapters: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+	parseLinkRanges: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
 }));
 const font = vi.hoisted(() => ({ resolve: () => {}, load: vi.fn() }));
 const appearance = vi.hoisted(() => ({
@@ -25,6 +28,9 @@ vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
+vi.mock("@/contexts/book-sync-context", () => ({
+	useBookSync: () => ({ pushPosition: vi.fn(async () => {}) }),
+}));
 vi.mock("@/pages/reader/reader-font", () => ({ loadReaderFont: font.load }));
 vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 	...(await importOriginal<object>()),
@@ -32,7 +38,7 @@ vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 }));
 
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
-const { peekRenderer } = await import("../book-renderer");
+const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 
 const one = "Chapter one opens here.";
 const two = "Chapter two goes on.";
@@ -54,7 +60,15 @@ let bookId = "";
 
 beforeEach(() => {
 	bookId = `book-${++bookCounter}`;
-	db.getBook.mockResolvedValue({ id: bookId, title: "Two Chapters", wordPosition: 5 });
+	db.getBook.mockResolvedValue({
+		id: bookId,
+		title: "Two Chapters",
+		wordPosition: 5,
+		updatedAt: 1,
+		lastRead: 1,
+		contentRev: 1,
+		seriesId: null,
+	});
 	db.getBookContent.mockResolvedValue({ bookId, content: text, markup });
 	db.loadBookWordIndex.mockResolvedValue(WordIndex.build(text));
 	db.getSettings.mockResolvedValue({ readerFontFamily: "sans", readerFontSize: 18 });
@@ -114,8 +128,9 @@ describe("the labs reader shell", () => {
 		font.resolve();
 		await settle(view);
 		expect(sectionEl(view)).toBe(node);
-		const key = `${bookId}:${text.length}:${markup.length}`;
-		expect(peekRenderer(key)?.renderCount).toBe(1);
+		expect(
+			peekReaderSession(sessionKey(bookId, 1, text.length, markup.length))?.renderer.renderCount,
+		).toBe(1);
 	});
 
 	it("keeps the renderer when the new mount attaches before the old one cleans up", async () => {
@@ -128,8 +143,9 @@ describe("the labs reader shell", () => {
 		first.unmount();
 		await settle(view);
 		expect(view.container.contains(node ?? null)).toBe(true);
-		const key = `${bookId}:${text.length}:${markup.length}`;
-		expect(peekRenderer(key)?.renderCount).toBe(1);
+		expect(
+			peekReaderSession(sessionKey(bookId, 1, text.length, markup.length))?.renderer.renderCount,
+		).toBe(1);
 	});
 
 	it("lays the book out in pages when the reader is set to pages", async () => {

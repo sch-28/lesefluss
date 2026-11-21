@@ -1,7 +1,7 @@
 import { serializeBookMarkup, textOffset, WordIndex } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import { block, markupOf, modelOf } from "../../dom/__tests__/fixture";
-import { buildBookModel, plainTextMarkup, sectionOfWord, wordAtOrAfterChar } from "../book-model";
+import { buildBookModel, sectionOfWord, wordAtOrAfterChar } from "../book-model";
 
 function paragraphs(count: number, words = 10) {
 	const parts = Array.from({ length: count }, (_, i) =>
@@ -101,12 +101,5 @@ describe("buildBookModel", () => {
 		expect(wordAtOrAfterChar(model.wordChars, starts[1])).toBe(10);
 		expect(wordAtOrAfterChar(model.wordChars, starts[1] + 1)).toBe(11);
 		expect(wordAtOrAfterChar(model.wordChars, text.length)).toBe(40);
-	});
-
-	it("splits plain text on blank-line runs only", () => {
-		expect(plainTextMarkup("a\nb\n\n\nc").blocks.map((b) => [b.start, b.end])).toEqual([
-			[0, 3],
-			[6, 7],
-		]);
 	});
 });

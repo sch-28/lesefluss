@@ -2,7 +2,13 @@ import { clampWord } from "../../pages/reader/external-position";
 import { registerPositionFlush } from "../../services/position-flush";
 import type { SaveSource } from "../../test-hooks/reader";
 import { createIntent, type ScrollVerdict } from "./intent";
-import { createBrowseDetectors, type MoveVoice, type RsvpOwner, type VoiceOwner } from "./owners";
+import {
+	createBrowseDetectors,
+	type MoveVoice,
+	type ReadingStreak,
+	type RsvpOwner,
+	type VoiceOwner,
+} from "./owners";
 import type { SaveWriter } from "./save-writer";
 
 /** The reader's word and where its line sits, in px from the viewport top. Only the word is saved. */
@@ -19,6 +25,21 @@ export type PositionView = {
 };
 
 export type PositionListener = (word: number, source: SaveSource) => void;
+
+/**
+ * Browse starting and ending. `resumed` is the reader settling into reading
+ * at the browsed spot, with the streak read there; `navigate` a committed move
+ * that ended browse.
+ */
+export type BrowseEvent =
+	| { kind: "enter"; anchor: number }
+	| {
+			kind: "leave";
+			anchor: number;
+			word: number;
+			how: "back" | "read" | "resumed" | "navigate";
+			streak: ReadingStreak | null;
+	  };
 
 export type PositionController = {
 	/** The position: the browse anchor while browsing, else the kept word. */
@@ -39,6 +60,8 @@ export type PositionController = {
 	turn(): void;
 	/** A move the reader commits to (a chapter picked, a word tapped): shows its word at the top and saves it. */
 	navigate(word: number, source: SaveSource): void;
+	/** A newer position from another device: while browsing it moves only the anchor, the view stays. */
+	adopt(word: number): void;
 	/** A search, contents or link jump: browses there, saving nothing until the reader reads there. */
 	jump(word: number): void;
 	/** Ends browse at the anchor; nothing is saved. */
@@ -50,6 +73,9 @@ export type PositionController = {
 	/** Fonts, size, column or content changed: re-show the kept word, never re-sample it. */
 	relayout(): void;
 	subscribe(listener: PositionListener): () => void;
+	onBrowse(listener: (event: BrowseEvent) => void): () => void;
+	/** Saves a word RSVP or the voice holds back for its cadence, then waits for the writer. */
+	flush(): Promise<boolean>;
 	dispose(): Promise<void>;
 };
 
@@ -90,6 +116,7 @@ export function createPositionController(options: {
 	const intent = createIntent(now);
 	const detectors = createBrowseDetectors(now);
 	const listeners = new Set<PositionListener>();
+	const browseListeners = new Set<(event: BrowseEvent) => void>();
 	let kept: KeptWord = { word: clampWord(options.word, wordCount), offsetPx: 0 };
 	let browse: Browse | null = null;
 	let owner: Owner = VIEW;
@@ -142,14 +169,24 @@ export function createPositionController(options: {
 		if (offset === null || Math.abs(offset - kept.offsetPx) > SHIFT_TOLERANCE_PX) seek(true);
 	};
 
+	const emitBrowse = (event: BrowseEvent) => {
+		for (const listener of browseListeners) listener(event);
+	};
+
 	const startBrowse = (anchor: KeptWord, byVoice = false) => {
 		detectors.reset();
 		browse = { anchor, byVoice };
+		emitBrowse({ kind: "enter", anchor: anchor.word });
 	};
 
-	const endBrowse = () => {
+	const endBrowse = (
+		how: "back" | "read" | "resumed" | "navigate",
+		streak = null as ReadingStreak | null,
+	) => {
+		const left = browse;
 		browse = null;
 		detectors.reset();
+		if (left) emitBrowse({ kind: "leave", anchor: left.anchor.word, word: kept.word, how, streak });
 	};
 
 	const viewSettled = (to: KeptWord) => {
@@ -161,17 +198,20 @@ export function createPositionController(options: {
 			}
 			kept = to;
 			if (!owner.detached) commit("settle");
-			else if (!owner.playing && detectors.readingResumed(from, to.word)) readFromHere();
+			else if (!owner.playing) resumeIfReading(from, to.word);
 			return;
 		}
 		kept = to;
 		if (browse) {
-			if (detectors.readingResumed(from, to.word)) readFromHere();
+			resumeIfReading(from, to.word);
 			return;
 		}
 		const anchor = detectors.skimAnchor(from, to.word);
-		if (anchor !== null) startBrowse(at(anchor));
-		commit(anchor === null ? "settle" : "browse");
+		if (anchor === null) return commit("settle");
+		startBrowse(at(anchor));
+		commit("browse");
+		// Today's browse mode counts the skim's own settle towards resuming.
+		resumeIfReading(from, to.word);
 	};
 
 	const settle = (verdict: ScrollVerdict) => {
@@ -197,16 +237,21 @@ export function createPositionController(options: {
 		relayoutDeferred = false;
 		kept = at(word);
 		moveVoiceTo(kept.word);
-		endBrowse();
+		endBrowse("navigate");
 		commit(source);
 		seek();
 	}
 
-	function readFromHere() {
+	function readFromHere(streak: ReadingStreak | null = null) {
 		if (!browse) return;
 		if (owner.kind === "voice" && browse.byVoice) moveVoiceTo(kept.word);
-		endBrowse();
+		endBrowse(streak ? "resumed" : "read", streak);
 		commit("browse");
+	}
+
+	function resumeIfReading(from: number, to: number) {
+		const streak = detectors.readingResumed(from, to);
+		if (streak) readFromHere(streak);
 	}
 
 	const isOwner = (kind: "rsvp" | "voice", token: number) =>
@@ -239,6 +284,11 @@ export function createPositionController(options: {
 		scrollEnd: (top) => settle(intent.scrollEnd(top)),
 		turn: () => settle("user"),
 		navigate,
+		adopt(word) {
+			if (!browse) return navigate(word, "adopted");
+			browse.anchor = at(word);
+			commit("adopted");
+		},
 		jump(word) {
 			if (owner.kind === "rsvp") return;
 			const target = at(word);
@@ -253,7 +303,7 @@ export function createPositionController(options: {
 			if (!browse || owner.kind === "rsvp") return;
 			kept = browse.anchor;
 			if (owner.kind === "voice") owner.detached = false;
-			endBrowse();
+			endBrowse("back");
 			seek();
 		},
 		readFromHere: () => {
@@ -332,6 +382,14 @@ export function createPositionController(options: {
 			listeners.add(listener);
 			return () => listeners.delete(listener);
 		},
+		onBrowse(listener) {
+			browseListeners.add(listener);
+			return () => browseListeners.delete(listener);
+		},
+		flush() {
+			saveDue();
+			return writer.flush();
+		},
 		async dispose() {
 			saveDue();
 			unregisterFlush();
@@ -339,6 +397,7 @@ export function createPositionController(options: {
 			view = null;
 			mount++;
 			listeners.clear();
+			browseListeners.clear();
 			await writer.dispose();
 		},
 	};

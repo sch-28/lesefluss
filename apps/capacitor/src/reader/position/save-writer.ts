@@ -48,7 +48,8 @@ export type SaveWriterOptions = {
 };
 
 export type SaveWriter = {
-	save(word: number, source: SaveSource): void;
+	/** `read` carries a save read earlier, such as one recovered from the pending entry. */
+	save(word: number, source: SaveSource, read?: { at: number; stamp?: number }): void;
 	/**
 	 * Writes the newest save, retrying a failed one a bounded number of times.
 	 * Resolves true once it landed or nothing needs writing, false while it
@@ -161,9 +162,10 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 		settleIdle();
 	};
 
-	const save = (word: number, source: SaveSource) => {
-		const readAt = now();
-		const next: Save = { word, source, readAt, readStamp: stampAt(readAt, baseRev) };
+	const save = (word: number, source: SaveSource, read?: { at: number; stamp?: number }) => {
+		const readAt = read?.at ?? now();
+		const readStamp = read?.stamp ?? stampAt(readAt, baseRev);
+		const next: Save = { word, source, readAt, readStamp };
 		if (inFlight) {
 			queued = next;
 			return;

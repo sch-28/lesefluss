@@ -1,0 +1,169 @@
+// @vitest-environment node
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const src = resolve(import.meta.dirname, "../..");
+const reader = join(src, "reader");
+const isTest = (path: string) => /__tests__|__harness__|\.test\.tsx?$/.test(path);
+
+function filesUnder(dir: string): string[] {
+	return readdirSync(dir).flatMap((name) => {
+		const path = join(dir, name);
+		if (statSync(path).isDirectory()) return name === "node_modules" ? [] : filesUnder(path);
+		return /\.tsx?$/.test(name) ? [path] : [];
+	});
+}
+
+const specifiers = (source: string) =>
+	[
+		...source.matchAll(
+			/(?:import|export)[^"']*?from\s*["']([^"']+)["']|import\(\s*["']([^"']+)["']\s*\)/g,
+		),
+	].map((m) => m[1] ?? m[2]);
+
+/** The source file a specifier names inside `src`, or null for a package. */
+function resolveImport(from: string, spec: string): string | null {
+	const base = spec.startsWith("@/")
+		? join(src, spec.slice(2))
+		: spec.startsWith(".")
+			? resolve(dirname(from), spec)
+			: null;
+	if (!base) return null;
+	for (const candidate of [
+		base,
+		`${base}.ts`,
+		`${base}.tsx`,
+		join(base, "index.ts"),
+		join(base, "index.tsx"),
+	]) {
+		if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+	}
+	return null;
+}
+
+const imports = (file: string) => specifiers(readFileSync(file, "utf8"));
+
+/** Where a module sits in the reader: its top-level folder, or the file at the root. */
+const areaOf = (file: string) =>
+	relative(reader, file)
+		.split("/")[0]
+		.replace(/\.tsx?$/, "");
+
+/**
+ * Who may import whom inside the reader. A feature talks to the reader only
+ * through the ReaderApi, which the shell implements; nothing outside the reader
+ * reaches in except the route's lazy import of the shell.
+ */
+const ALLOWED: Record<string, readonly string[]> = {
+	model: [],
+	dom: ["model"],
+	"book-renderer": ["dom", "model"],
+	"grace-registry": [],
+	position: [],
+	layouts: ["book-renderer", "dom", "model", "position"],
+	shell: ["book-renderer", "dom", "grace-registry", "layouts", "model", "position"],
+};
+const ENTRY = join(reader, "shell/labs-reader-shell.tsx");
+
+function violations(files: readonly string[], importsOf = imports): string[] {
+	const found: string[] = [];
+	for (const file of files) {
+		const inside = file.startsWith(`${reader}/`);
+		for (const spec of importsOf(file)) {
+			const target = resolveImport(file, spec);
+			if (!target?.startsWith(`${reader}/`)) continue;
+			if (!inside) {
+				if (target !== ENTRY) found.push(`${relative(src, file)} -> ${relative(src, target)}`);
+				continue;
+			}
+			const from = areaOf(file);
+			const to = areaOf(target);
+			if (from !== to && !(ALLOWED[from] ?? []).includes(to))
+				found.push(`${relative(src, file)} -> ${relative(src, target)}`);
+		}
+	}
+	return found;
+}
+
+const readerFiles = filesUnder(reader).filter((f) => !isTest(f));
+
+/** A module that outgrows its budget is doing a second job; split it, do not raise the number. */
+const BUDGETS: Record<string, number> = {
+	"book-renderer.ts": 110,
+	"grace-registry.ts": 60,
+	"dom/render-invariant.ts": 50,
+	"dom/render-section.ts": 650,
+	"dom/word-ranges.ts": 100,
+	"layouts/idle.ts": 30,
+	"layouts/layout.ts": 140,
+	"layouts/page-chunks.ts": 120,
+	"layouts/page-geometry.ts": 120,
+	"layouts/page-layout.ts": 300,
+	"layouts/scroll-layout.ts": 380,
+	"model/book-model.ts": 220,
+	"model/legacy-links.ts": 60,
+	"model/legacy-markup.ts": 160,
+	"position/controller.ts": 420,
+	"position/intent.ts": 160,
+	"position/owners.ts": 70,
+	"position/save-writer.ts": 240,
+	"shell/external-follow.ts": 110,
+	"shell/labs-reader-shell.tsx": 260,
+	"shell/reader-api.ts": 40,
+	"shell/reader-session.ts": 190,
+	"shell/session-feed.ts": 60,
+};
+
+describe("reader module boundaries", () => {
+	it("no module reaches past the reader interface", () => {
+		expect(
+			violations([
+				...readerFiles,
+				...filesUnder(src).filter((f) => !f.startsWith(`${reader}/`) && !isTest(f)),
+			]),
+		).toEqual([]);
+	});
+
+	it("flags a module that imports a layout, the DOM or the controller past its area", () => {
+		const feature = join(src, "pages/reader/feature.ts");
+		const check = (file: string, spec: string) => violations([file], () => [spec]);
+		expect(check(feature, "../../reader/layouts/scroll-layout")).toHaveLength(1);
+		expect(check(feature, "@/reader/dom/render-section")).toHaveLength(1);
+		expect(check(feature, "@/reader/position/controller")).toHaveLength(1);
+		expect(check(feature, "@/reader/shell/labs-reader-shell")).toEqual([]);
+		expect(check(join(reader, "position/controller.ts"), "../layouts/layout")).toHaveLength(1);
+		expect(check(join(reader, "dom/render-section.ts"), "../shell/reader-api")).toHaveLength(1);
+	});
+
+	it("no reader module, nor anything it imports, uses list virtualization", () => {
+		const seen = new Set<string>();
+		const packages = new Set<string>();
+		const walk = (file: string) => {
+			if (seen.has(file)) return;
+			seen.add(file);
+			for (const spec of imports(file)) {
+				const target = resolveImport(file, spec);
+				if (target) walk(target);
+				else if (!spec.startsWith(".") && !spec.startsWith("@/")) packages.add(spec);
+			}
+		};
+		for (const file of readerFiles) walk(file);
+		expect(
+			[...packages].filter((p) =>
+				/^(virtua|react-window|react-virtuoso|@tanstack\/react-virtual)/.test(p),
+			),
+		).toEqual([]);
+		expect(readFileSync(join(reader, "dom/reader.css"), "utf8")).not.toMatch(/content-visibility/);
+	});
+});
+
+describe("reader line budgets", () => {
+	it("every reader module has a budget", () => {
+		expect(readerFiles.map((f) => relative(reader, f)).sort()).toEqual(Object.keys(BUDGETS).sort());
+	});
+
+	it.each(Object.entries(BUDGETS))("%s stays within %i lines", (file, budget) => {
+		expect(readFileSync(join(reader, file), "utf8").split("\n").length).toBeLessThanOrEqual(budget);
+	});
+});

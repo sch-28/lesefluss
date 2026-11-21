@@ -1,12 +1,13 @@
 import {
 	type Block,
-	BOOK_FORMAT_VERSION,
 	type BookMarkup,
 	parseBookMarkup,
 	type TextOffset,
+	type TextRange,
 	textOffset,
 	type WordIndex,
 } from "@lesefluss/core";
+import { type LegacyColumns, legacyMarkup } from "./legacy-markup";
 
 /**
  * A piece of the book rendered as one unit: a chapter, or part of one. Covers
@@ -30,6 +31,10 @@ export interface BookModel {
 	/** UTF-16 offset of each word's first character. */
 	wordChars: Int32Array;
 	sections: Section[];
+	/** Canonical text that renders hidden, such as an old book's `# ` heading marker. */
+	hidden?: readonly TextRange[];
+	/** A chapter title shown above the block starting at the offset; not canonical text. */
+	titles?: ReadonlyMap<number, string>;
 }
 
 /** Large enough for most chapters, small enough to render in one frame on a slow phone. */
@@ -39,39 +44,20 @@ export function buildBookModel(
 	text: string,
 	markupJson: string | null,
 	wordIndex: WordIndex,
+	legacy: LegacyColumns = NO_LEGACY_COLUMNS,
 	maxWords = MAX_SECTION_WORDS,
 ): BookModel {
-	const markup = (markupJson && parseBookMarkup(markupJson, text)) || plainTextMarkup(text);
 	const wordChars = new Int32Array(wordIndex.wordCount);
 	for (let w = 0; w < wordChars.length; w++) wordChars[w] = wordIndex.charOf(w);
-	return { text, markup, wordChars, sections: buildSections(text, markup, wordChars, maxWords) };
+	const parsed = markupJson && parseBookMarkup(markupJson, text);
+	const { markup, hidden, titles } = parsed
+		? { markup: parsed, hidden: [], titles: undefined }
+		: legacyMarkup(text, wordChars, legacy);
+	const sections = buildSections(text, markup, wordChars, maxWords);
+	return { text, markup, wordChars, sections, hidden, titles };
 }
 
-/**
- * Interim stand-in for a book without markup: one paragraph per blank-line
- * run. LESE-92.16 replaces it with the adapter that reads the legacy columns.
- */
-export function plainTextMarkup(text: string): BookMarkup {
-	const blocks: Block[] = [];
-	const separator = /\n{2,}/g;
-	let start = 0;
-	for (const match of text.matchAll(separator)) {
-		if (match.index > start)
-			blocks.push({ kind: "paragraph", start: textOffset(start), end: textOffset(match.index) });
-		start = match.index + match[0].length;
-	}
-	if (text.length > start)
-		blocks.push({ kind: "paragraph", start: textOffset(start), end: textOffset(text.length) });
-	return {
-		formatVersion: BOOK_FORMAT_VERSION,
-		blocks,
-		marks: [],
-		headings: [],
-		chapters: [],
-		imageAnchors: [],
-		pageBreaks: [],
-	};
-}
+const NO_LEGACY_COLUMNS: LegacyColumns = { chapters: [], links: [], images: [] };
 
 /** First word whose first character is at or after `char`; the word count past the last word. */
 export function wordAtOrAfterChar(wordChars: Int32Array, char: number): number {

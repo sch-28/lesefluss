@@ -1,7 +1,10 @@
 import {
 	createLongMoveDetector,
 	createReadingResumeDetector,
+	type ReadingStreak,
 } from "../../pages/reader/browse-detector";
+
+export type { ReadingStreak };
 
 /**
  * RSVP owns the position from `controller.rsvp()` until `exit()`. A handle
@@ -44,7 +47,8 @@ export function createBrowseDetectors(now: () => number) {
 	return {
 		/** The anchor when this settle completes a move too fast to be reading. */
 		skimAnchor: (from: number, to: number) => longMove.record(from, to, now()),
-		readingResumed: (from: number, to: number) => resume.record(from, to, now()) !== null,
+		/** The streak read at the browsed spot once reading has resumed there, else null. */
+		readingResumed: (from: number, to: number) => resume.record(from, to, now()),
 		reset() {
 			longMove.reset();
 			resume.reset();

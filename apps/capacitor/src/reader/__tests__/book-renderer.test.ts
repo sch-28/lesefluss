@@ -1,11 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-	acquireRenderer,
-	BookRenderer,
-	MAX_KEPT_SECTIONS,
-	peekRenderer,
-	RELEASE_GRACE_MS,
-} from "../book-renderer";
+import { describe, expect, it } from "vitest";
+import { BookRenderer, MAX_KEPT_SECTIONS } from "../book-renderer";
 import { block, markupOf, modelOf } from "../dom/__tests__/fixture";
 
 const text = "First section.\n\nSecond section.";
@@ -23,10 +17,6 @@ const model = () =>
 			],
 		}),
 	);
-
-afterEach(() => {
-	vi.useRealTimers();
-});
 
 describe("BookRenderer", () => {
 	it("renders a section once and moves its own root between containers", () => {
@@ -72,27 +62,5 @@ describe("BookRenderer", () => {
 		renderer.section(2);
 		expect(renderer.renderCount).toBe(built + 1);
 		placed.remove();
-	});
-});
-
-describe("acquireRenderer", () => {
-	it("hands a remount within the grace period the same renderer, and frees it after", () => {
-		vi.useFakeTimers();
-		const create = vi.fn(() => new BookRenderer(model()));
-		const first = acquireRenderer("k1", create);
-		first.release();
-		vi.advanceTimersByTime(RELEASE_GRACE_MS - 1);
-		const second = acquireRenderer("k1", create);
-		expect(second.renderer).toBe(first.renderer);
-		expect(create).toHaveBeenCalledTimes(1);
-
-		first.release();
-		vi.advanceTimersByTime(RELEASE_GRACE_MS * 2);
-		expect(peekRenderer("k1")).toBe(second.renderer);
-
-		second.release();
-		vi.advanceTimersByTime(RELEASE_GRACE_MS);
-		expect(peekRenderer("k1")).toBeUndefined();
-		expect(acquireRenderer("k1", create).renderer).not.toBe(first.renderer);
 	});
 });

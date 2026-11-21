@@ -9,6 +9,7 @@ import {
 	type Mark,
 	type MathNode,
 	TEXT_DIRECTIONS,
+	type TextRange,
 	WRITING_MODES,
 } from "@lesefluss/core";
 import { type BookModel, type Section, wordAtOrAfterChar } from "../model/book-model";
@@ -51,6 +52,8 @@ interface Ctx {
 	images: Map<string, Promise<string | null>>;
 	/** Math marks whose MathML is in the DOM; only their alt text may be hidden. */
 	shownMath: Set<InlineSpan>;
+	hidden: readonly TextRange[];
+	titles: ReadonlyMap<number, string> | undefined;
 }
 
 /**
@@ -111,6 +114,8 @@ export function renderSection(
 		loadImage: options.loadImage,
 		images: new Map(),
 		shownMath: new Set(),
+		hidden: model.hidden ?? [],
+		titles: model.titles,
 	};
 
 	const root = doc.createElement("section");
@@ -141,10 +146,20 @@ function renderBlocks(
 		const to = Math.min(block.end, end);
 		if (to <= from) continue;
 		renderGap(ctx, parent, cursor, from, topLevel);
+		const title = topLevel ? ctx.titles?.get(from) : undefined;
+		if (title !== undefined) parent.append(chapterTitle(ctx, title));
 		parent.append(renderBlock(ctx, block, from, to, parent, figure, depth));
 		cursor = to;
 	}
 	renderGap(ctx, parent, cursor, end, topLevel);
+}
+
+function chapterTitle(ctx: Ctx, title: string): HTMLElement {
+	const el = ctx.doc.createElement("h2");
+	el.className = "lf-chapter-title";
+	el.setAttribute(NON_CANONICAL_ATTR, "");
+	el.textContent = title;
+	return el;
 }
 
 /** Text between blocks. Whitespace stays a bare text node so it collapses away. */
@@ -172,6 +187,14 @@ function renderGapCore(
 	to: number,
 	topLevel: boolean,
 ): void {
+	if (ctx.hidden.some((h) => h.start <= from && to <= h.end)) {
+		const marker = ctx.doc.createElement("span");
+		marker.className = "lf-alt-hidden";
+		marker.setAttribute("aria-hidden", "true");
+		marker.append(ctx.doc.createTextNode(ctx.text.slice(from, to)));
+		parent.append(marker);
+		return;
+	}
 	const heading = topLevel ? headingCovering(ctx, from, to) : undefined;
 	const el = heading
 		? ctx.doc.createElement(`h${heading.level}`)
