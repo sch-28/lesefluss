@@ -16,7 +16,7 @@ export async function importFixtureBook(page: Page): Promise<string> {
 	await page.goto("/app/tabs/library");
 	await page.getByRole("button", { name: "Add book" }).click();
 	const chooser = page.waitForEvent("filechooser");
-	await page.getByRole("button", { name: "Import file" }).click();
+	await page.getByRole("menuitem", { name: /^Import file/ }).click();
 	await (await chooser).setFiles({
 		name: "stray-anchors.epub",
 		mimeType: "application/epub+zip",

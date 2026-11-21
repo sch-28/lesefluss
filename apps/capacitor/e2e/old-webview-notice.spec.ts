@@ -15,11 +15,11 @@ function recordTelemetry(page: Page) {
 }
 
 const buildSendsTelemetry = (page: Page) =>
-	page.evaluate(() =>
-		[...document.head.querySelectorAll("script:not([src])")].some((s) =>
-			s.textContent?.includes("/api/telemetry"),
-		),
-	);
+	page.evaluate(async () => {
+		const check = document.head.querySelector<HTMLScriptElement>("script[src*='engine-check']");
+		if (!check) throw new Error("no engine check script in <head>");
+		return (await (await fetch(check.src)).text()).includes("/api/telemetry");
+	});
 
 test("an engine without oklch() gets the WebView notice instead of a broken app", async ({
 	page,

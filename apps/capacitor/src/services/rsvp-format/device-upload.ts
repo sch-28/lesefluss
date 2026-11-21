@@ -1,5 +1,9 @@
-import type { WordIndex } from "@lesefluss/core";
-import { buildRsvpDocument, type RsvpChapter } from "./builder";
+import type { TokenizerVersion, WordIndex } from "@lesefluss/core";
+import { buildRsvpDocument, type RsvpChapter, type RsvpStreamVersion } from "./builder";
+
+export function rsvpStreamVersionFor(tokenizer: TokenizerVersion): RsvpStreamVersion {
+	return tokenizer === 2 ? 2 : 1;
+}
 
 /** The `bookContent.chapters` JSON column as v2 chapters; malformed entries are dropped. */
 export function parseStoredChapters(json: string | null | undefined): RsvpChapter[] {
@@ -22,7 +26,8 @@ export function parseStoredChapters(json: string | null | undefined): RsvpChapte
 /**
  * The `.rsvp` v2 file a multi-book device receives. `wordIndex` must be built
  * from `body` with the book's own tokenizer version: stored chapter words index
- * that stream, and the device reads the word list shipped here.
+ * that stream, and the device reads the word list shipped here. `stream`
+ * defaults to stream 1, the bytes a tokenizer-v1 book has always been sent as.
  */
 export function buildDeviceUpload(input: {
 	title: string;
@@ -30,6 +35,7 @@ export function buildDeviceUpload(input: {
 	body: string;
 	chaptersJson: string | null | undefined;
 	wordIndex: WordIndex;
+	stream?: RsvpStreamVersion;
 }): { bytes: Uint8Array; chapterCount: number } {
 	const chapters = parseStoredChapters(input.chaptersJson);
 	const bytes = buildRsvpDocument({
@@ -39,6 +45,7 @@ export function buildDeviceUpload(input: {
 		chapters,
 		wordIndex: input.wordIndex,
 		version: 2,
+		stream: input.stream,
 	});
 	return { bytes, chapterCount: chapters.length };
 }

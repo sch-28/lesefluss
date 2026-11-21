@@ -20,14 +20,16 @@ export default defineConfig(({ mode }) => {
 	// BETTER_AUTH_URL is same-origin in prod (covered by 'self') but differs in dev
 	// (e.g. http://localhost:3000 while the page is loaded from another host) - listing
 	// it keeps auth calls allowed in both environments.
-	// /app/* needs wasm-unsafe-eval for SQLite WASM (its database worker gets the
-	// same header) and unsafe-eval for the sql.js fallback; kept separate to stay
-	// strict on main site. Reader word lookups go to the catalog origin, which is
-	// already in connect-src below.
-	function buildCsp(scriptExtra = "", connectExtra = "", extraDirectives: string[] = []) {
+	// The website's server-rendered pages carry inline scripts; /app runs none
+	// (its boot scripts are files), so its policy drops 'unsafe-inline'. /app needs
+	// wasm-unsafe-eval for SQLite WASM (its database worker gets the same header)
+	// and unsafe-eval for the sql.js fallback. The book importer styles each EPUB
+	// section in a blob: frame, which carries its own stricter policy. Reader word
+	// lookups go to the catalog origin, which is already in connect-src below.
+	function buildCsp(scriptSrc: string, connectExtra = "", extraDirectives: string[] = []) {
 		return [
 			"default-src 'self'",
-			`script-src 'self' 'unsafe-inline'${scriptExtra}${UMAMI_URL ? ` ${UMAMI_URL}` : ""}`,
+			`script-src 'self'${scriptSrc}${UMAMI_URL ? ` ${UMAMI_URL}` : ""}`,
 			"style-src 'self' 'unsafe-inline'",
 			`img-src 'self' data: blob:${CATALOG_URL ? ` ${CATALOG_URL}` : ""}`,
 			"font-src 'self' data:",
@@ -40,8 +42,12 @@ export default defineConfig(({ mode }) => {
 		].join("; ");
 	}
 
-	const csp = buildCsp();
-	const appCsp = buildCsp(" 'wasm-unsafe-eval' 'unsafe-eval'", "", ["worker-src 'self'"]);
+	const csp = buildCsp(" 'unsafe-inline'");
+	const appCsp = buildCsp(" 'wasm-unsafe-eval' 'unsafe-eval'", "", [
+		"worker-src 'self'",
+		"frame-src 'self' blob:",
+		"object-src 'none'",
+	]);
 
 	const securityHeaders = {
 		"strict-transport-security": "max-age=31536000; includeSubDomains",

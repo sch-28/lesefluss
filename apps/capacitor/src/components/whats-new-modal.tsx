@@ -20,6 +20,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@leseflus
 import { cn } from "@lesefluss/ui/utils";
 import { useRouter } from "@tanstack/react-router";
 import {
+	ArchiveRestore,
 	Bookmark,
 	Check,
 	ChevronDown,
@@ -28,6 +29,8 @@ import {
 	LibraryBig,
 	type LucideIcon,
 	Monitor,
+	RefreshCw,
+	Type,
 	Volume2,
 } from "lucide-react";
 import type React from "react";
@@ -49,6 +52,9 @@ const ICONS: Record<ChangelogIcon, LucideIcon> = {
 	monitor: Monitor,
 	bookmark: Bookmark,
 	check: Check,
+	type: Type,
+	"archive-restore": ArchiveRestore,
+	"refresh-cw": RefreshCw,
 };
 
 function entriesNewerThan(date: string): ChangelogEntry[] {

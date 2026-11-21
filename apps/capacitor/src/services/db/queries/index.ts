@@ -100,6 +100,7 @@ import { getOversizedCovers, getStoredCover, replaceStoredCover } from "./covers
 import {
 	getDeviceBookRevision,
 	getDeviceRev,
+	getDeviceStreamVersion,
 	recordDeviceBookRevision,
 	recordMultiBookRevision,
 } from "./device-book-revisions";
@@ -244,6 +245,7 @@ export const queries = {
 	clearAllDevices,
 	getDeviceBookRevision,
 	getDeviceRev,
+	getDeviceStreamVersion,
 	recordDeviceBookRevision,
 	recordMultiBookRevision,
 

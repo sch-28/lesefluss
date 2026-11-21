@@ -1,7 +1,16 @@
 export type ChangelogTag = "App" | "ESP32" | "Website";
 
 /** The lucide icons the app's What's new popup maps these names to. */
-export type ChangelogIcon = "library-big" | "gauge" | "volume-2" | "monitor" | "bookmark" | "check";
+export type ChangelogIcon =
+	| "library-big"
+	| "gauge"
+	| "volume-2"
+	| "monitor"
+	| "bookmark"
+	| "check"
+	| "type"
+	| "archive-restore"
+	| "refresh-cw";
 
 /** Show me target: an app route with its search, or `rsvp` for RSVP in the last book read. */
 export type ChangelogLink = `/${string}` | "rsvp";
@@ -23,6 +32,63 @@ export type ChangelogEntry = {
 export const changelogEntryKey = (entry: ChangelogEntry) => `${entry.date} ${entry.title}`;
 
 export const changelog: ChangelogEntry[] = [
+	{
+		date: "2026-11-21",
+		title: "Books in clean typography",
+		tags: ["App"],
+		highlight: true,
+		icon: "type",
+		summary:
+			"Every book shows in Lesefluss's own clean typography, in the font and spacing you pick.",
+		link: "/tabs/settings/reader",
+		changes: [
+			"Every book shows in Lesefluss's own clean typography, set in the font, size and spacing you pick, the way an e-reader reflows a book. A book that looks different from its original file is not broken",
+		],
+	},
+	{
+		date: "2026-11-21",
+		title: "Backup and restore",
+		tags: ["App"],
+		highlight: true,
+		icon: "archive-restore",
+		summary: "Your whole library in one zip file, and back again on any device.",
+		link: "/tabs/settings/export",
+		changes: [
+			"Export a full backup: every book, highlight, note, bookmark, reading position, stat and setting in one zip file",
+			"Restore it on any device. A restore adds to your library and never wipes it, and anything newer on the device is kept",
+		],
+	},
+	{
+		date: "2026-11-21",
+		title: "Books that get updates",
+		tags: ["App", "ESP32"],
+		highlight: true,
+		icon: "refresh-cw",
+		summary: "When a book's text is updated, your place and highlights stay on the same words.",
+		changes: [
+			"A book in your library can get an updated text from the cloud. Your place and highlights stay on the same words, on every device and on the ESP32",
+		],
+	},
+	{
+		date: "2026-11-21",
+		title: "A new reader in Labs",
+		tags: ["App"],
+		icon: "type",
+		changes: [
+			"A new reader is ready to try in Labs. It keeps a book's headings, italics, footnotes and images, and a footnote opens in a popup",
+			"With the new reader on, EPUB, Markdown and HTML files import with their headings, italics and images",
+		],
+	},
+	{
+		date: "2026-11-21",
+		title: "Fixes",
+		tags: ["App"],
+		icon: "check",
+		changes: [
+			"Your reading position is saved more safely: when the app is closed or swiped away, at the end of an RSVP run, and when two devices read the same book",
+			"The web app runs under a stricter security policy",
+		],
+	},
 	{
 		date: "2026-11-15",
 		title: "Organize your library",

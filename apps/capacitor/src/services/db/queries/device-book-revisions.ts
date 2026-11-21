@@ -106,11 +106,16 @@ export async function recordDeviceBookRevision(
 	});
 }
 
-/** The multi-book device `deviceId` now holds `bookId` at `contentRev`, beside its other books. */
+/**
+ * The multi-book device `deviceId` now holds `bookId` at `contentRev`, beside
+ * its other books, written as word-list `streamVersion`; null when the stream
+ * it was sent is not known.
+ */
 export async function recordMultiBookRevision(
 	deviceId: string,
 	bookId: string,
 	contentRev: number,
+	streamVersion: number | null,
 ): Promise<void> {
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.id, rowId(deviceId, bookId)));
 	await db.insert(deviceBookRevisions).values({
@@ -120,7 +125,21 @@ export async function recordMultiBookRevision(
 		contentRev,
 		wordIndex: null,
 		maps: "[]",
+		streamVersion,
 	});
+}
+
+/** The word-list stream the multi-book device holds `bookId` in: null without a row, 1 for a row from before streams were kept. */
+export async function getDeviceStreamVersion(
+	deviceId: string,
+	bookId: string,
+): Promise<number | null> {
+	const [row] = await db
+		.select({ streamVersion: deviceBookRevisions.streamVersion })
+		.from(deviceBookRevisions)
+		.where(eq(deviceBookRevisions.id, rowId(deviceId, bookId)));
+	if (!row) return null;
+	return row.streamVersion ?? 1;
 }
 
 /**

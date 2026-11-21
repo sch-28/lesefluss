@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const html = readFileSync(resolve(__dirname, "../../index.html"), "utf8");
 const style = html.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
-const themeScript = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
+const themeScript = readFileSync(resolve(__dirname, "../../boot/theme.js"), "utf8");
 
 function runThemeScript(theme: string | null) {
 	document.documentElement.className = "";

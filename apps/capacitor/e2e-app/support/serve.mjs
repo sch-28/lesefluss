@@ -75,9 +75,11 @@ function buildAll() {
 		);
 	}
 	// Build-time values from apps/web/.env that would point the test build at
-	// real analytics or error tracking are blanked.
+	// real analytics or error tracking are blanked. The CSP names the catalog the
+	// /app bundle calls, not a local one from .env.
 	run("pnpm", ["build"], WEB, {
 		BETTER_AUTH_URL: baseUrl,
+		CATALOG_URL: "https://catalog.lesefluss.app",
 		UMAMI_URL: "",
 		VITE_SENTRY_DSN: "",
 		SENTRY_DSN: "",
@@ -87,7 +89,7 @@ function buildAll() {
 await dropLeftoverDatabases();
 await createDatabase(name);
 try {
-	run("npx", ["drizzle-kit", "migrate"], WEB, { DATABASE_URL });
+	run("pnpm", ["exec", "drizzle-kit", "migrate"], WEB, { DATABASE_URL });
 	await seedUsers();
 	buildAll();
 } catch (err) {

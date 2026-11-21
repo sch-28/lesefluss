@@ -26,29 +26,63 @@ const sqlWasmCandidates = [
 const wasmFile = sqlWasmCandidates.find(fs.existsSync);
 if (!wasmFile) throw new Error("sql-wasm.wasm (1.11.0) not found - run pnpm setup:web");
 
-/** Puts the old-engine check right after <meta charset>, ahead of any app CSS or JS. */
-function engineCheck(): Plugin {
+/**
+ * The scripts that run before the app, as files under assets/: the /app CSP
+ * allows no inline script. The old-engine check goes right after <meta charset>,
+ * ahead of any app CSS or JS; the theme script where index.html names it.
+ */
+function bootScripts(): Plugin {
 	const platform = process.env.WEB_BUILD ? "web" : "android";
-	let telemetryUrl = "";
+	const files = new Map<string, string>();
+	let engineFile = "";
+	let themeFile = "";
+	const add = (name: string, source: string) => {
+		const hash = createHash("sha256").update(source).digest("hex").slice(0, 8);
+		const fileName = `assets/${name}-${hash}.js`;
+		files.set(fileName, source);
+		return fileName;
+	};
 	return {
-		name: "engine-check",
+		name: "boot-scripts",
 		configResolved(config) {
 			const syncUrl = loadEnv(config.mode, __dirname, "VITE_").VITE_SYNC_URL?.trim();
-			telemetryUrl = syncUrl && platform !== "web" ? `${syncUrl}/api/telemetry` : "";
+			const telemetryUrl = syncUrl && platform !== "web" ? `${syncUrl}/api/telemetry` : "";
+			engineFile = add(
+				"engine-check",
+				engineCheckScript({ telemetryUrl, platform, shouldHideSplash: platform === "android" }),
+			);
+			themeFile = add(
+				"theme",
+				fs.readFileSync(path.resolve(__dirname, "src/boot/theme.js"), "utf8"),
+			);
+		},
+		configureServer(server) {
+			server.middlewares.use((req, res, next) => {
+				const source = req.url?.startsWith(BASE) && files.get(req.url.slice(BASE.length));
+				if (!source) return next();
+				res.setHeader("Content-Type", "text/javascript");
+				res.end(source);
+			});
+		},
+		generateBundle() {
+			for (const [fileName, source] of files) this.emitFile({ type: "asset", fileName, source });
 		},
 		transformIndexHtml: {
 			order: "pre",
-			handler(html) {
+			handler(html, ctx) {
+				// Only the app's page: dev also serves test harness pages through here.
+				if (ctx.path !== "/index.html") return html;
 				const charset = '<meta charset="UTF-8" />';
-				if (!html.includes(charset)) throw new Error(`engine-check: index.html lost ${charset}`);
-				const script = engineCheckScript({
-					telemetryUrl,
-					platform,
-					shouldHideSplash: platform === "android",
-				});
+				if (!html.includes(charset)) throw new Error(`boot-scripts: index.html lost ${charset}`);
+				if (!html.includes("%THEME_SCRIPT%"))
+					throw new Error("boot-scripts: index.html lost %THEME_SCRIPT%");
 				// After the charset: browsers only look for it in the first 1024 bytes.
 				return html
-					.replace(charset, `${charset}\n    <script>${script}</script>`)
+					.replace(
+						charset,
+						`${charset}\n    <script vite-ignore src="${BASE}${engineFile}"></script>`,
+					)
+					.replace("%THEME_SCRIPT%", `${BASE}${themeFile}`)
 					.replaceAll("%MIN_CHROMIUM%", String(MIN_CHROMIUM))
 					.replaceAll("%ENGINE_PLATFORM%", platform);
 			},
@@ -118,7 +152,7 @@ function webAppManifest(): Plugin {
 				meta("apple-mobile-web-app-status-bar-style", "default"),
 			].map((tag) => ({
 				...tag,
-				// Ahead of index.html's inline theme script, which repaints it from the saved theme.
+				// Ahead of the theme script, which repaints it from the saved theme.
 				injectTo: tag.attrs.name === "theme-color" ? ("head-prepend" as const) : ("head" as const),
 			}));
 		},
@@ -178,7 +212,7 @@ export default defineConfig({
 		}),
 		react(),
 		tailwindcss(),
-		engineCheck(),
+		bootScripts(),
 		webAppManifest(),
 		serviceWorker(),
 		// Serve sql-wasm.wasm at any path ending in /sql-wasm.wasm during dev.

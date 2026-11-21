@@ -1,6 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
 import { openBookFromLibrary, seedStrayAnchorBook } from "./helpers/seed";
-import { reader } from "./page-objects/reader";
 
 /** Marks the changelog unseen, as an update does, and reloads so the popup opens on its own. */
 async function openAfterUpdate(page: Page) {
@@ -37,19 +36,13 @@ for (const viewport of [
 	});
 }
 
-test("Show me on RSVP over the open book switches that book to RSVP", async ({ page }) => {
+test("Show me over the open book closes the popup and opens that page", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	const title = await seedStrayAnchorBook(page);
 	await openBookFromLibrary(page, title);
-	// The last read book is only stamped by a real position save.
-	const baseline = await reader.saveCount(page);
-	await reader.moveToChapter(page, "2: Second");
-	await reader.waitForSaveAbove(page, baseline, 10_000);
-	await expect(page.locator(".rsvp-display")).toHaveCount(0);
 
 	await openAfterUpdate(page);
-	await page.getByRole("button", { name: "Show me: RSVP with sound" }).click();
+	await page.getByRole("button", { name: "Show me: Backup and restore" }).click();
 	await expect(page.getByTestId("whats-new")).toBeHidden();
-	await expect(page.locator(".rsvp-display")).toBeVisible({ timeout: 5000 });
-	await expect(page).not.toHaveURL(/mode=rsvp/);
+	await expect(page).toHaveURL(/\/tabs\/settings\/export$/);
 });

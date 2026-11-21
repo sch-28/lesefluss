@@ -64,10 +64,35 @@ type CommonInput = {
 /** Empty / undefined chapters → a single synthetic chapter (v1) or no chapter markers (v2). */
 export type BuildRsvpDocumentInput =
 	| (CommonInput & { version?: 1; wordIndex?: undefined; chapters?: RsvpV1Chapter[] })
-	| (CommonInput & { version?: 2; wordIndex: WordIndex; chapters?: RsvpChapter[] });
+	| (CommonInput & {
+			version?: 2;
+			wordIndex: WordIndex;
+			chapters?: RsvpChapter[];
+			stream?: RsvpStreamVersion;
+	  });
 
 type V1Input = CommonInput & { chapters?: RsvpV1Chapter[] };
-type V2Input = CommonInput & { wordIndex: WordIndex; chapters?: RsvpChapter[] };
+type V2Input = CommonInput & {
+	wordIndex: WordIndex;
+	chapters?: RsvpChapter[];
+	stream?: RsvpStreamVersion;
+};
+
+/**
+ * How the app writes a v2 word list. Stream 1 is the bytes every upload had
+ * before tokenizer v2, frozen for tokenizer-v1 books; stream 2 is for
+ * tokenizer-v2 books. A device copy written with another stream than its book
+ * now gets is sent again (`device_book_revisions.stream_version`).
+ */
+export type RsvpStreamVersion = 1 | 2;
+
+/**
+ * The firmware cuts a line at 4096 bytes and reads the rest as the next word,
+ * which shifts every later word; a word line of exactly 4096 bytes even adds an
+ * empty word. Stream 2 cuts an over-long word to fit instead, so the device
+ * counts the same words as the app.
+ */
+export const MAX_DEVICE_WORD_BYTES = 4095;
 
 const TEXT_ENCODER = new TextEncoder();
 const LF = "\n";
@@ -122,7 +147,21 @@ function buildV1(input: V1Input): Uint8Array {
 	return TEXT_ENCODER.encode(`${lines.join(LF)}${LF}`);
 }
 
+function fitDeviceLine(word: string): string {
+	if (utf8ByteLength(word) <= MAX_DEVICE_WORD_BYTES) return word;
+	let bytes = 0;
+	let end = 0;
+	for (const ch of word) {
+		const size = utf8ByteLength(ch);
+		if (bytes + size > MAX_DEVICE_WORD_BYTES) break;
+		bytes += size;
+		end += ch.length;
+	}
+	return word.slice(0, end);
+}
+
 function buildV2(input: V2Input): Uint8Array {
+	const stream = input.stream ?? 1;
 	const idx = input.wordIndex;
 	const entries = idx.listEntries();
 
@@ -158,12 +197,12 @@ function buildV2(input: V2Input): Uint8Array {
 		// line-by-line parser will see more lines than `entries.length` and the
 		// count-bounded v2 block accounting falls apart. Tokenizer should never
 		// emit \n inside a word; assert + strip as a safety net.
-		if (e.word.indexOf("\n") >= 0) {
+		let word = e.word;
+		if (word.indexOf("\n") >= 0) {
 			nlInWords++;
-			lines.push(e.word.replace(/\n/g, ""));
-		} else {
-			lines.push(e.word);
+			word = word.replace(/\n/g, "");
 		}
+		lines.push(stream === 2 ? fitDeviceLine(word) : word);
 	}
 	const parasHeader = lines.length;
 	lines.push(`@paragraphs ${paragraphWordIndices.length}`);
@@ -177,7 +216,7 @@ function buildV2(input: V2Input): Uint8Array {
 	// nlInWords > 0 indicates a tokenizer bug (we sanitized but want to know).
 	if (typeof console !== "undefined") {
 		console.log(
-			`[rsvp-v2] pushed words=${parasHeader - wordsHeader - 1} declared=${entries.length} ` +
+			`[rsvp-v2] stream=${stream} pushed words=${parasHeader - wordsHeader - 1} declared=${entries.length} ` +
 				`paragraphs=${chaptersHeader - parasHeader - 1}/${paragraphWordIndices.length} ` +
 				`chapters=${lines.length - chaptersHeader - 1}/${chapterEntries.length} ` +
 				`nlInWords=${nlInWords}`,

@@ -24,8 +24,13 @@ afterAll(close);
 
 const { takeInBookRevision } = await import("../queries/book-revision-intake");
 const { addServerBookWithContent, deleteBook, hardDeleteBook } = await import("../queries/books");
-const { getDeviceBookRevision, getDeviceRev, recordDeviceBookRevision, recordMultiBookRevision } =
-	await import("../queries/device-book-revisions");
+const {
+	getDeviceBookRevision,
+	getDeviceRev,
+	getDeviceStreamVersion,
+	recordDeviceBookRevision,
+	recordMultiBookRevision,
+} = await import("../queries/device-book-revisions");
 const { clearAllDevices, forgetDevice } = await import("../queries/devices");
 
 const REV1 = "One two three four five.";
@@ -145,14 +150,24 @@ describe("device book revisions", () => {
 	});
 
 	it("keeps a multi-book device's other books when it is sent one", async () => {
-		await recordMultiBookRevision("m", "a", 1);
-		await recordMultiBookRevision("m", "b", 2);
-		await recordMultiBookRevision("m", "a", 3);
+		await recordMultiBookRevision("m", "a", 1, 1);
+		await recordMultiBookRevision("m", "b", 2, 1);
+		await recordMultiBookRevision("m", "a", 3, 1);
 		expect([await getDeviceRev("m", "a"), await getDeviceRev("m", "b")]).toEqual([3, 2]);
 	});
 
+	it("keeps the word-list stream each book was sent in, an unknown one as stream 1", async () => {
+		await recordMultiBookRevision("m", "a", 1, 2);
+		await recordMultiBookRevision("m", "b", 1, null);
+		expect(await getDeviceStreamVersion("m", "a")).toBe(2);
+		expect(await getDeviceStreamVersion("m", "b")).toBe(1);
+		expect(await getDeviceStreamVersion("m", "c")).toBeNull();
+		await recordMultiBookRevision("m", "a", 2, 1);
+		expect(await getDeviceStreamVersion("m", "a")).toBe(1);
+	});
+
 	it("drops a device's rows when it is forgotten, and every row on clear-all", async () => {
-		await recordMultiBookRevision("m", "a", 1);
+		await recordMultiBookRevision("m", "a", 1, 1);
 		await recordDeviceBookRevision("s", "a", 1);
 		await forgetDevice("m");
 		expect([await getDeviceRev("m", "a"), await getDeviceRev("s", "a")]).toEqual([null, 1]);

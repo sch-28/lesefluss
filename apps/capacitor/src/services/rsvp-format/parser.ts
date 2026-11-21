@@ -42,6 +42,28 @@ export type ParseRsvpError = {
 type V2State = "HEADER" | "WORDS" | "PARAGRAPHS" | "CHAPTERS" | "DONE";
 
 const DECODER = new TextDecoder("utf-8");
+const FIRMWARE_MAX_LINE_BYTES = 4096;
+
+/** Like the firmware's read loop: drops \r, splits on \n, and cuts a line once it reaches 4096 bytes. */
+function firmwareLines(bytes: Uint8Array): string[] {
+	const lines: string[] = [];
+	const line: number[] = [];
+	const flush = () => {
+		lines.push(DECODER.decode(Uint8Array.from(line)));
+		line.length = 0;
+	};
+	for (const b of bytes) {
+		if (b === 0x0d) continue;
+		if (b === 0x0a) {
+			flush();
+			continue;
+		}
+		line.push(b);
+		if (line.length >= FIRMWARE_MAX_LINE_BYTES) flush();
+	}
+	flush();
+	return lines;
+}
 
 /**
  * Parse .rsvp v2 bytes into the canonical word stream + metadata. Throws if
@@ -49,9 +71,7 @@ const DECODER = new TextDecoder("utf-8");
  * parser; the firmware has a separate path for them.
  */
 export function parseRsvpV2(bytes: Uint8Array): ParsedRsvpV2 {
-	const text = DECODER.decode(bytes);
-	// Firmware strips \r and splits on \n.
-	const lines = text.replace(/\r/g, "").split("\n");
+	const lines = firmwareLines(bytes);
 
 	const result: ParsedRsvpV2 = {
 		version: 2,

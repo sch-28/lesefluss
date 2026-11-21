@@ -314,6 +314,8 @@ export const deviceBookRevisions = sqliteTable(
 		wordIndex: text("word_index"),
 		/** JSON `EqualRun[][]`, one map per revision from `contentRev + 1` on. */
 		maps: text("maps").notNull().default("[]"),
+		/** The `.rsvp` word-list stream a multi-book device was sent; null for a copy sent before it was kept, which is stream 1. */
+		streamVersion: integer("stream_version"),
 	},
 	(t) => [index("device_book_revisions_book_idx").on(t.bookId)],
 );

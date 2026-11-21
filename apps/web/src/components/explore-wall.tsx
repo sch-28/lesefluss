@@ -109,8 +109,9 @@ function HeroContent() {
 				Read anywhere.
 			</h1>
 			<p className="mx-auto mb-10 max-w-xl text-lg text-white/75 leading-relaxed">
-				Lesefluss is a speed-reading app for phone, web, and a pocket-sized ESP32 device. It also
-				has a normal reader and a built-in library of free, beautifully typeset classics.
+				Lesefluss is a speed-reading app for phone, web, and a pocket-sized ESP32 device. Every book
+				shows in Lesefluss's own clean typography, in the font and spacing you pick. There is a
+				normal reader too, and a built-in library of free classics.
 			</p>
 			<div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
 				<PrimaryButton to="/download">

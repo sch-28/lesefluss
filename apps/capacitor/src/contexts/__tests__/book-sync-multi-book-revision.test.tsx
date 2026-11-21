@@ -70,8 +70,13 @@ vi.mock("../device-library-context", () => ({
 }));
 
 const { computeOnDeviceHash } = await import("../../services/devices/hash");
-const { addServerBookWithContent, getBook, takeInBookRevision, getDeviceBookRevision } =
-	await import("../../services/db/queries").then((m) => m.queries);
+const {
+	addServerBookWithContent,
+	getBook,
+	takeInBookRevision,
+	getDeviceBookRevision,
+	getDeviceStreamVersion,
+} = await import("../../services/db/queries").then((m) => m.queries);
 const { forgetDevice } = await import("../../services/db/queries/devices");
 const { BookSyncProvider, useBookSync } = await import("../book-sync-context");
 
@@ -241,5 +246,45 @@ describe("multi-book device holding an older revision", () => {
 		await act(() => ctx.transferBook(ID));
 		await forgetDevice(DEVICE);
 		expect(await getDeviceBookRevision(DEVICE, ID)).toBeNull();
+	});
+});
+
+describe("multi-book device holding another word-list stream", () => {
+	it("leaves a copy in the stream its book still gets", async () => {
+		await seed();
+		await connect();
+		await act(() => ctx.transferBook(ID));
+		expect(await getDeviceStreamVersion(DEVICE, ID)).toBe(1);
+		mocks.adapter.transferFile.mockClear();
+
+		await deviceReportsWord(wordOf(REV1, "two"));
+
+		expect(mocks.adapter.transferFile).not.toHaveBeenCalled();
+	});
+
+	it("leaves a v1 copy sent before streams were kept", async () => {
+		await seed();
+		await deviceReportsWord(wordOf(REV1, "two"));
+		expect(mocks.adapter.transferFile).not.toHaveBeenCalled();
+	});
+
+	it("saves the device's word, then sends the book again in its stream at that word", async () => {
+		await seed(wordOf(REV1, "two"));
+		await connect();
+		await act(() => ctx.transferBook(ID));
+		raw.prepare("UPDATE books SET tokenizer_version = 2").run();
+		mocks.adapter.transferFile.mockClear();
+		mocks.adapter.write.mockClear();
+
+		await deviceReportsWord(wordOf(REV1, "seven"));
+
+		expect(wordAt(REV1, (await getBook(ID))?.wordPosition ?? -1)).toBe("seven");
+		expect(mocks.adapter.transferFile).toHaveBeenCalledTimes(1);
+		expect(await getDeviceStreamVersion(DEVICE, ID)).toBe(2);
+		expect(positionWrites()).toEqual([{ hash: HASH, wordIndex: wordOf(REV1, "seven") }]);
+
+		mocks.adapter.transferFile.mockClear();
+		await deviceReportsWord(wordOf(REV1, "seven"));
+		expect(mocks.adapter.transferFile).not.toHaveBeenCalled();
 	});
 });
