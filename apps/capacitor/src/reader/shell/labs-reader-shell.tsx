@@ -18,18 +18,22 @@ import { queryHooks } from "@/services/db/hooks";
 import { setNewReaderOn } from "@/services/reader-labs";
 import { formatPercent } from "@/utils/format-percent";
 import type { WordSelection } from "../input/selection";
+import { useBookTaps } from "./book-taps";
+import { LoadStatus, useChapterGate } from "./chapter-gate";
 import { PlaybackControls } from "./playback-controls";
 import { ReaderChrome } from "./reader-chrome";
 import { ReaderNav } from "./reader-nav";
 import { RsvpMode } from "./rsvp-mode";
 import { SelectionBar } from "./selection-bar";
 import { feedSession } from "./session-feed";
+import { useChapterNav } from "./use-chapter-nav";
 import { useDecorationData } from "./use-decoration-data";
 import { useLayoutView } from "./use-layout-view";
 import { useOverlayData } from "./use-overlay-data";
 import { usePlayback } from "./use-playback";
 import { type RenderedBookProps, useReaderSession } from "./use-reader-session";
 import { useTypography } from "./use-typography";
+import { useVolumeKeys } from "./use-volume-keys";
 import "../dom/reader.css";
 
 /** The labs reader's entry point; it saves the position the legacy reader opens at. */
@@ -37,6 +41,7 @@ export default function LabsReaderShell({ id }: { id: string }) {
 	const { data: book } = queryHooks.useBook(id);
 	const { data: content, isError } = queryHooks.useBookContent(id);
 	const { data: wordIndex } = queryHooks.useBookWordIndex(id);
+	const { data: images, isError: imagesFailed } = queryHooks.useBookImages(id);
 	const { data: settings, isError: settingsFailed } = queryHooks.useSettings();
 	const family = readerFontFamilyFor(settings?.readerFontFamily);
 	const font = useLoadedReaderFont(
@@ -44,9 +49,10 @@ export default function LabsReaderShell({ id }: { id: string }) {
 		settings?.readerBold ?? false,
 	);
 	const { theme } = useTheme();
+	const chapter = useChapterGate(book);
 
 	const text = content?.content;
-	const ready = book && text && wordIndex && font;
+	const ready = book && text && wordIndex && font && (images || imagesFailed) && chapter.isReady;
 	return (
 		<div
 			className={`reader-theme-${theme} flex h-dvh flex-col bg-background`}
@@ -64,17 +70,12 @@ export default function LabsReaderShell({ id }: { id: string }) {
 					markup={content.markup ?? null}
 					content={content}
 					wordIndex={wordIndex}
+					images={images ?? []}
 					fontFamily={readerFontStack(font.family)}
 					isBold={font.isBold}
 				/>
 			) : (
-				<p className="flex-1 px-4 py-6 text-muted-foreground text-sm" role="status">
-					{isError
-						? "This book's text could not be loaded."
-						: content && !text
-							? "This book has no text to show."
-							: "Loading…"}
-				</p>
+				<LoadStatus chapter={chapter} isError={isError} isEmpty={!!content && !text} />
 			)}
 			<div className="flex justify-center py-3">
 				<Button variant="outline" onClick={() => setNewReaderOn(false)}>
@@ -149,6 +150,9 @@ function RenderedBook(props: RenderedBookProps) {
 	}, [session]);
 
 	const playback = usePlayback(controller, props, view?.decorations ?? null, reportFurthestRead);
+	const zoom = useBookTaps(hostRef);
+	const chapter = useChapterNav(props.book, view, session);
+	useVolumeKeys(appearance.volumeKeys, view, playback);
 
 	const sitting = useReadingSession({
 		bookId: props.book.id,
@@ -177,6 +181,7 @@ function RenderedBook(props: RenderedBookProps) {
 				footer={
 					<ReaderNav browsing={browsing} controller={controller}>
 						<PlaybackControls playback={playback} />
+						{chapter.footer}
 					</ReaderNav>
 				}
 			>
@@ -197,9 +202,11 @@ function RenderedBook(props: RenderedBookProps) {
 							rsvp={playback.rsvp}
 							fontSize={fontSize}
 							isSessionPaused={paused}
+							onFinished={chapter.onRsvpFinished}
 						/>
 					)}
 				</div>
+				{zoom}
 				{paused && <SessionPauseOverlay onResume={() => setPaused(false)} />}
 				{selected && view && session && (
 					<SelectionBar

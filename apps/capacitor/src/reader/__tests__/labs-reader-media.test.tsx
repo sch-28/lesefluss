@@ -1,0 +1,349 @@
+import { serializeBookMarkup, textOffset, WordIndex } from "@lesefluss/core";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { click, flush, type Rendered, render } from "../../test/render";
+import { block, markupOf } from "../dom/__tests__/fixture";
+
+const db = vi.hoisted(() => ({
+	updateBook: vi.fn(),
+	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
+	getBook: vi.fn(),
+	getBookContent: vi.fn(),
+	loadBookWordIndex: vi.fn(),
+	getSettings: vi.fn(),
+	getBookImageData: vi.fn(async () => "data:image/png;base64,iVBORw0KGgo="),
+	getHighlights: vi.fn(async () => []),
+	getHighlightsByBook: vi.fn(async () => []),
+	getEntriesForBook: vi.fn(async () => []),
+	getBookmarksByBook: vi.fn(async () => [] as unknown[]),
+	getNextChapter: vi.fn(async () => ({ id: "chapter-2", chapterIndex: 1 })),
+	getPreviousChapter: vi.fn(async () => null),
+	getSeriesChapterCounts: vi.fn(async () => new Map([["series-1", 3]])),
+	getSeries: vi.fn(async () => ({ id: "series-1", provider: "royalroad" })),
+	parseChapters: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+	parseLinkRanges: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+	parseImageAnchors: (raw: string | null) => (raw ? JSON.parse(raw) : []),
+}));
+const appearance = vi.hoisted(() => ({
+	paginationStyle: "scroll" as "scroll" | "page",
+	pageTurnAnimation: true,
+	fontSize: 18,
+	margin: 16,
+	setPaginationStyle: vi.fn(),
+	adjustFontSize: vi.fn(),
+	volumeKeys: { enabled: false, invert: false },
+	isEinkMode: false,
+}));
+const navigate = vi.hoisted(() => vi.fn());
+const openLink = vi.hoisted(() => vi.fn());
+
+vi.mock("@/contexts/theme-context", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useTheme: () => ({ theme: "light" }),
+}));
+vi.mock("@/components/app-shell/page-header", () => ({
+	PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+}));
+vi.mock("@/services/db/queries", () => ({ queries: db }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useRouter: () => ({ navigate: vi.fn() }),
+	useNavigate: () => navigate,
+}));
+vi.mock("@/contexts/book-sync-context", () => ({
+	useBookSync: () => ({ pushPosition: vi.fn(async () => {}) }),
+}));
+vi.mock("@/pages/reader/reader-font", () => ({ loadReaderFont: async () => {} }));
+vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useAppearanceSettings: () => appearance,
+}));
+vi.mock("@/utils/open-link", () => ({ openLink }));
+vi.mock("@/pages/reader/dictionary-modal", () => ({
+	default: ({ word, onClose }: { word: string | null; onClose: () => void }) =>
+		word ? (
+			<output data-testid="dictionary">
+				{word}
+				<button type="button" onClick={onClose}>
+					Close dictionary
+				</button>
+			</output>
+		) : null,
+}));
+vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	...(await import("../../test/overlay-mocks")).drawerModule,
+}));
+
+const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
+const { allCommands } = await import("@/commands/registry");
+const { useChapterNav } = await import("../shell/use-chapter-nav");
+
+const words = (p: number, n: number) => Array.from({ length: n }, (_, w) => `p${p}w${w}`).join(" ");
+const intro = `See ${words(0, 20)}`;
+const caption = "A map of the coast";
+const outro = words(2, 20);
+const text = [intro, caption, outro].join("\n\n");
+const captionStart = intro.length + 2;
+const outroStart = captionStart + caption.length + 2;
+const markup = serializeBookMarkup(
+	markupOf({
+		blocks: [
+			block("paragraph", { start: 0, end: intro.length }),
+			block(
+				"figure",
+				{ start: captionStart, end: captionStart + caption.length },
+				{
+					width: 640,
+					height: 480,
+					children: [block("caption", { start: captionStart, end: captionStart + caption.length })],
+				},
+			),
+			block("paragraph", { start: outroStart, end: text.length }),
+		],
+		marks: [{ type: "link", href: "https://example.org/map", start: 0, end: 3 }],
+		imageAnchors: [{ at: textOffset(captionStart), image: "map", alt: "Map" }],
+	}),
+);
+const wordCount = WordIndex.build(text).wordCount;
+
+let bookCounter = 0;
+let bookId = "";
+const startWord = 5;
+
+function seed(extra: object = {}) {
+	db.getBook.mockResolvedValue({
+		id: bookId,
+		title: "Coast",
+		wordPosition: startWord,
+		updatedAt: 1,
+		lastRead: 1,
+		contentRev: 1,
+		seriesId: null,
+		chapterIndex: null,
+		...extra,
+	});
+}
+
+beforeEach(() => {
+	bookId = `media-${++bookCounter}`;
+	seed();
+	db.getBookContent.mockResolvedValue({ bookId, content: text, markup });
+	db.loadBookWordIndex.mockResolvedValue(WordIndex.build(text));
+	db.getSettings.mockResolvedValue({ readerFontFamily: "sans", readerFontSize: 18 });
+});
+
+let view: Rendered | undefined;
+afterEach(() => {
+	view?.unmount();
+	view = undefined;
+	vi.clearAllMocks();
+});
+
+async function openReady(): Promise<Rendered> {
+	const r = await render(<LabsReaderShell id={bookId} />);
+	for (let i = 0; i < 25; i++) await flush();
+	return r;
+}
+
+const controller = () =>
+	peekReaderSession(sessionKey(bookId, 1, text.length, markup.length))?.controller;
+const saved = () => db.updateBook.mock.calls.length + db.writeReaderPosition.mock.calls.length;
+
+describe("links and figures on the new reader", () => {
+	it("looks a selected word up and closing the dictionary leaves the position as it was", async () => {
+		view = await openReady();
+		const paragraphs = view.container.querySelectorAll("[data-testid=labs-reader-text] p");
+		const node = paragraphs[paragraphs.length - 1]?.firstChild as Text;
+		const range = document.createRange();
+		range.setStart(node, 0);
+		range.setEnd(node, 4);
+		document.getSelection()?.removeAllRanges();
+		document.getSelection()?.addRange(range);
+		await act(async () => {
+			document.dispatchEvent(new Event("selectionchange"));
+			await new Promise((r) => setTimeout(r, 300));
+		});
+		for (let i = 0; i < 5; i++) await flush();
+		await click(view.getButton("Look up"));
+		expect(view.container.querySelector("[data-testid=dictionary]")?.textContent).toContain("p2w0");
+		await click(view.getButton("Close dictionary"));
+		expect(view.container.querySelector("[data-testid=dictionary]")).toBeNull();
+		document.getSelection()?.removeAllRanges();
+		expect(controller()?.word()).toBe(startWord);
+		expect(saved()).toBe(0);
+	});
+
+	it("opens a web link outside the reader and leaves the position alone", async () => {
+		view = await openReady();
+		const link = view.container.querySelector<HTMLAnchorElement>("a.lf-link[href]");
+		expect(link).not.toBeNull();
+		await click(link as HTMLAnchorElement);
+		expect(openLink).toHaveBeenCalledWith("https://example.org/map");
+		expect(controller()?.word()).toBe(startWord);
+		expect(saved()).toBe(0);
+	});
+
+	it("a tap that ends a selection on a link only ends it", async () => {
+		view = await openReady();
+		const link = view.container.querySelector<HTMLAnchorElement>("a.lf-link[href]");
+		const range = document.createRange();
+		range.selectNodeContents(link as HTMLAnchorElement);
+		document.getSelection()?.addRange(range);
+		await click(link as HTMLAnchorElement);
+		document.getSelection()?.removeAllRanges();
+		expect(openLink).not.toHaveBeenCalled();
+	});
+
+	it("shows a figure at its own size, not draggable, so a late decode moves no text", async () => {
+		view = await openReady();
+		const img = view.container.querySelector<HTMLImageElement>("img.lf-image");
+		expect([img?.width, img?.height, img?.draggable]).toEqual([640, 480, false]);
+	});
+
+	it("opens a tapped figure full screen and comes back to the same word", async () => {
+		view = await openReady();
+		const img = view.container.querySelector<HTMLImageElement>("img.lf-image");
+		expect(img?.src).toMatch(/^data:image/);
+		await click(img as HTMLImageElement);
+		const zoom = document.querySelector("[data-testid=labs-image-zoom]");
+		expect(zoom?.querySelector("img")?.getAttribute("src")).toBe(img?.src);
+		expect(zoom?.querySelector("img")?.getAttribute("draggable")).toBe("false");
+		await act(async () => {
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		await flush();
+		expect(document.querySelector("[data-testid=labs-image-zoom]")).toBeNull();
+		expect(controller()?.word()).toBe(startWord);
+		expect(saved()).toBe(0);
+	});
+});
+
+describe("a web serial's chapters on the new reader", () => {
+	const chapter = { seriesId: "series-1", chapterIndex: 0, chapterStatus: "fetched" };
+
+	it("opens the next chapter once reading settles on the last word", async () => {
+		seed(chapter);
+		view = await openReady();
+		await act(async () => controller()?.navigate(wordCount - 1, "settle"));
+		await flush();
+		await flush();
+		expect(db.getNextChapter).toHaveBeenCalledWith("series-1", 0);
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/tabs/reader/$id",
+			params: { id: "chapter-2" },
+			replace: true,
+		});
+	});
+
+	it("does not move on from a word short of the end, nor on a tap on the last word", async () => {
+		seed(chapter);
+		view = await openReady();
+		await act(async () => controller()?.navigate(wordCount - 2, "settle"));
+		await act(async () => controller()?.navigate(wordCount - 1, "word-tap"));
+		await flush();
+		expect(navigate).not.toHaveBeenCalled();
+	});
+
+	it("offers the next chapter once its last word is on screen, and opens it from there, reading the browsed spot", async () => {
+		const readFromHere = vi.fn();
+		const session = {
+			controller: { subscribe: () => () => {}, browseAnchor: () => 40, readFromHere },
+			renderer: { model: { wordChars: { length: 100 } } },
+		};
+		const layoutView = {
+			api: { visibleWords: () => ({ first: 80, last: 99 }) },
+			onMoved: () => () => {},
+		};
+		const book = { id: "chapter-1", ...chapter } as never;
+		function Footer() {
+			return useChapterNav(book, layoutView as never, session as never).footer;
+		}
+		view = await render(<Footer />);
+		for (let i = 0; i < 5; i++) await flush();
+		await click(view.getButton(/^Next/));
+		expect(readFromHere).toHaveBeenCalled();
+		await flush();
+		await flush();
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/tabs/reader/$id",
+			params: { id: "chapter-2" },
+			replace: true,
+		});
+	});
+
+	it("holds the chapter row from the start, so reaching the end never resizes the text", async () => {
+		let last = 50;
+		let moved = () => {};
+		const session = {
+			controller: { subscribe: () => () => {}, browseAnchor: () => null, readFromHere: vi.fn() },
+			renderer: { model: { wordChars: { length: 100 } } },
+		};
+		const layoutView = {
+			api: { visibleWords: () => ({ first: 0, last }) },
+			onMoved: (fn: () => void) => {
+				moved = fn;
+				return () => {};
+			},
+		};
+		const book = { id: "chapter-1", ...chapter } as never;
+		function Footer() {
+			return useChapterNav(book, layoutView as never, session as never).footer;
+		}
+		view = await render(<Footer />);
+		for (let i = 0; i < 5; i++) await flush();
+		const row = view.container.querySelector<HTMLElement>("[data-testid=chapter-nav-row]");
+		expect(row?.classList.contains("invisible")).toBe(true);
+		expect(row?.hasAttribute("inert")).toBe(true);
+		last = 99;
+		await act(async () => moved());
+		expect(row?.isConnected).toBe(true);
+		expect(row?.classList.contains("invisible")).toBe(false);
+		expect(row?.hasAttribute("inert")).toBe(false);
+	});
+
+	it("never moves on for a book that is not a serial", async () => {
+		view = await openReady();
+		await act(async () => controller()?.navigate(wordCount - 1, "settle"));
+		await flush();
+		expect(db.getNextChapter).not.toHaveBeenCalled();
+	});
+
+	it("shows the locked chapter's notice instead of an empty reader", async () => {
+		seed({ ...chapter, chapterStatus: "locked" });
+		view = await openReady();
+		expect(view.container.querySelector("[data-testid=labs-reader-text]")).toBeNull();
+		expect(view.container.textContent).toMatch(/paywall/i);
+	});
+});
+
+describe("the screen while reading on the new reader", () => {
+	it("stays awake in RSVP as on the classic reader and is let go on leaving it and the book", async () => {
+		const release = vi.fn(async () => {});
+		const request = vi.fn(async () => ({ release }));
+		Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request } });
+		const toggle = () =>
+			allCommands()
+				.find((c) => c.id === "reader.rsvp-toggle")
+				?.run();
+		try {
+			view = await openReady();
+			expect(request).not.toHaveBeenCalled();
+			await act(async () => toggle());
+			for (let i = 0; i < 5; i++) await flush();
+			expect(request).toHaveBeenCalledWith("screen");
+			await act(async () => toggle());
+			await flush();
+			expect(release).toHaveBeenCalledTimes(1);
+			await act(async () => toggle());
+			for (let i = 0; i < 5; i++) await flush();
+			expect(request).toHaveBeenCalledTimes(2);
+			view.unmount();
+			view = undefined;
+			expect(release).toHaveBeenCalledTimes(2);
+		} finally {
+			Reflect.deleteProperty(navigator, "wakeLock");
+		}
+	});
+});

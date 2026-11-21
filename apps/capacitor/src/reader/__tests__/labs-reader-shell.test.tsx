@@ -25,6 +25,7 @@ const appearance = vi.hoisted(() => ({
 	margin: 16,
 	setPaginationStyle: vi.fn(),
 	adjustFontSize: vi.fn(),
+	volumeKeys: { enabled: false, invert: false },
 	isEinkMode: false,
 }));
 

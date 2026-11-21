@@ -9,7 +9,7 @@ import {
 } from "../../services/pending-position";
 import { onLoweredRevision, onMissedPosition } from "../../services/position-revisions";
 import { BookRenderer } from "../book-renderer";
-import type { ImageLoader } from "../dom/render-section";
+import type { ImageLoader, ImageSize } from "../dom/render-section";
 import { createGraceRegistry } from "../grace-registry";
 import type { BookModel } from "../model/book-model";
 import { createPositionController, type PositionController } from "../position/controller";
@@ -40,6 +40,7 @@ export type SessionInput = {
 	book: SessionBook;
 	model: () => BookModel;
 	loadImage: ImageLoader;
+	imageSize?: ImageSize;
 	queryClient: QueryClient;
 	now?: () => number;
 };
@@ -49,8 +50,15 @@ export type SessionInput = {
  * and its writer. A double mount within the grace period gets the same session,
  * so a stale seed of the second mount is never applied.
  */
-function openSession({ book, model, loadImage, queryClient, now = Date.now }: SessionInput) {
-	const renderer = new BookRenderer(model(), { loadImage });
+function openSession({
+	book,
+	model,
+	loadImage,
+	imageSize,
+	queryClient,
+	now = Date.now,
+}: SessionInput) {
+	const renderer = new BookRenderer(model(), { loadImage, imageSize });
 	const wordCount = renderer.model.wordChars.length;
 	const pending = readPendingPosition(book.id);
 	const recovered = recoverPendingWord(

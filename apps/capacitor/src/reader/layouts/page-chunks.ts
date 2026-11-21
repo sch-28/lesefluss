@@ -47,6 +47,7 @@ export function styleChunk(el: HTMLElement, geometry: PageGeometry, height: numb
 	const { style } = el;
 	style.width = `${geometry.pageWidth}px`;
 	style.height = `${height}px`;
+	style.setProperty("--lf-page-height", `${height}px`);
 	style.columnFill = "auto";
 	style.columnGap = `${geometry.columnGap}px`;
 	if (geometry.columnsPerPage === 2) {

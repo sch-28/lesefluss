@@ -37,8 +37,12 @@ const MAX_SPAN_DEPTH = 16;
 /** Resolves an image key to a URL from the app's own stores; anything else is dropped. */
 export type ImageLoader = (key: string) => Promise<string | null>;
 
+/** The size an image was stored with, for a figure whose markup has none. */
+export type ImageSize = (key: string) => { width: unknown; height: unknown } | undefined;
+
 export interface RenderOptions {
 	loadImage?: ImageLoader;
+	imageSize?: ImageSize;
 }
 
 interface Ctx {
@@ -49,6 +53,7 @@ interface Ctx {
 	headings: Sweep<Heading>;
 	anchors: ImageAnchor[];
 	loadImage?: ImageLoader;
+	imageSize?: ImageSize;
 	images: Map<string, Promise<string | null>>;
 	/** Math marks whose MathML is in the DOM; only their alt text may be hidden. */
 	shownMath: Set<InlineSpan>;
@@ -112,6 +117,7 @@ export function renderSection(
 			.filter((a) => a.at >= start && (a.at < end || (a.at === end && end === model.text.length)))
 			.sort((a, b) => a.at - b.at),
 		loadImage: options.loadImage,
+		imageSize: options.imageSize,
 		images: new Map(),
 		shownMath: new Set(),
 		hidden: model.hidden ?? [],
@@ -566,8 +572,13 @@ function imageFor(ctx: Ctx, anchor: ImageAnchor, figure?: Figure): HTMLImageElem
 	img.setAttribute(NON_CANONICAL_ATTR, "");
 	img.draggable = false;
 	img.alt = typeof anchor.alt === "string" ? anchor.alt : "";
-	const width = pixelSize(figure?.width);
-	const height = pixelSize(figure?.height);
+	let width = pixelSize(figure?.width);
+	let height = pixelSize(figure?.height);
+	if (!(width && height) && typeof anchor.image === "string") {
+		const stored = ctx.imageSize?.(anchor.image);
+		width = pixelSize(stored?.width);
+		height = pixelSize(stored?.height);
+	}
 	if (width && height) {
 		img.width = width;
 		img.height = height;

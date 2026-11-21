@@ -187,4 +187,37 @@ describe("renderSection", () => {
 			/Render invariant broken/,
 		);
 	});
+
+	it("sizes an image from its stored size when the markup has none, and the markup's own size wins", () => {
+		const t = new TextBuilder();
+		const first = t.add("Before.");
+		t.add("\n\n");
+		const fig = t.add("Caption");
+		const model = modelOf(
+			t.text,
+			markupOf({
+				blocks: [
+					block("paragraph", first),
+					block("figure", fig, { width: 640, height: 480, children: [block("caption", fig)] }),
+				],
+				imageAnchors: [
+					{ at: first.start, image: "loose" },
+					{ at: fig.start, image: "sized" },
+					{ at: first.end, image: "unknown" },
+				],
+			}),
+		);
+		const sizes: Record<string, { width: number; height: number }> = {
+			loose: { width: 300, height: 200 },
+			sized: { width: 10, height: 10 },
+		};
+		const el = renderSection(model, model.sections[0], { imageSize: (key) => sizes[key] });
+		const [loose, unknown, sized] = [...el.querySelectorAll<HTMLImageElement>("img")].map((img) => [
+			img.getAttribute("width"),
+			img.getAttribute("height"),
+		]);
+		expect(loose).toEqual(["300", "200"]);
+		expect(unknown).toEqual([null, null]);
+		expect(sized).toEqual(["640", "480"]);
+	});
 });

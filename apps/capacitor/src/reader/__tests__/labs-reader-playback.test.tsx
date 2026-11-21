@@ -33,6 +33,7 @@ const appearance = vi.hoisted(() => ({
 	margin: 16,
 	setPaginationStyle: vi.fn(),
 	adjustFontSize: vi.fn(),
+	volumeKeys: { enabled: false, invert: false },
 }));
 /** RsvpView as the engine drives it: it reports a word only on its cadence, a pause or its unmount. */
 const rsvpView = vi.hoisted(() => ({

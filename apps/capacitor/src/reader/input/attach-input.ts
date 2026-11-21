@@ -164,7 +164,7 @@ export function attachInput(
 		const down = press;
 		press = null;
 		if (!handlers.wordTap || down?.word == null) return;
-		if ((event.target as Element | null)?.closest("a")) return;
+		if ((event.target as Element | null)?.closest("a, img")) return;
 		if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > MOVE_PX) return;
 		if (!doc.getSelection()?.isCollapsed) return;
 		if (wordAtPoint(sections, event.clientX, event.clientY) === down.word)

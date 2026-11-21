@@ -9,6 +9,7 @@ import { createScrollLayout } from "../layouts/scroll-layout";
 import { createOverlays, type Overlays } from "../overlays/overlays";
 import { createReaderApi } from "./reader-api";
 import type { ReaderSession } from "./reader-session";
+import { scrollScreen, viewMoves } from "./view-moves";
 
 export type LayoutView = {
 	api: ReaderApi & { relayout(): void };
@@ -16,6 +17,9 @@ export type LayoutView = {
 	overlays: Overlays;
 	input: BookInput;
 	rectsFor: ReaderLayout["rectsFor"];
+	/** A page in page mode, a screen in scroll mode: the volume keys' move. */
+	step(direction: 1 | -1): void;
+	onMoved(listener: () => void): () => void;
 };
 
 type Options = {
@@ -48,8 +52,10 @@ export function useLayoutView(
 		const layout = page ?? createScrollLayout(renderer);
 		layout.render(host);
 		// Keys page the book only while its view has the focus.
-		host.querySelector<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
-		const stopNavigate = layout.onUserNavigate(controller);
+		const viewport = host.querySelector<HTMLElement>("[tabindex]");
+		viewport?.focus({ preventScroll: true });
+		const moves = viewMoves(controller);
+		const stopNavigate = layout.onUserNavigate(moves.sink);
 		const detach = controller.attach(positionViewOf(layout));
 		const readerApi = createReaderApi(layout, controller, paginationStyle);
 		const decorations = createDecorations();
@@ -62,7 +68,10 @@ export function useLayoutView(
 			edgeTurn: page ? (direction) => page.turn(direction) : undefined,
 		});
 		const api = { ...readerApi, relayout: () => layout.relayout() };
-		setView({ api, decorations, overlays, input, rectsFor: layout.rectsFor });
+		const step = (to: 1 | -1) =>
+			page ? page.turn(to) : viewport && scrollScreen(viewport, moves.sink, to);
+		const { rectsFor } = layout;
+		setView({ api, decorations, overlays, input, rectsFor, step, onMoved: moves.subscribe });
 		return () => {
 			setView(null);
 			onSelection(null);

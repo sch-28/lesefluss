@@ -222,7 +222,7 @@ export function createPageLayout(
 	};
 
 	const onClick = (event: MouseEvent) => {
-		if ((event.target as Element | null)?.closest("a")) return;
+		if ((event.target as Element | null)?.closest("a, img")) return;
 		// A mouse drag that selected text ends in a click too.
 		if (doc.getSelection()?.isCollapsed === false) return;
 		const box = view.getBoundingClientRect();

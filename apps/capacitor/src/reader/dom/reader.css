@@ -124,11 +124,15 @@
 	text-align: center;
 }
 
+/* In page mode the chunk sets --lf-page-height; a figure taller than the page would be cut off. */
 .lf-image {
 	display: block;
 	max-width: 100%;
+	max-height: calc(var(--lf-page-height, 100vh) - 3em);
 	height: auto;
 	margin: 0 auto 0.9em;
+	object-fit: contain;
+	break-inside: avoid;
 }
 
 .lf-footnote {

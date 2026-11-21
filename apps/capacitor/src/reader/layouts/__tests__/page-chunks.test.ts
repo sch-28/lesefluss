@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { textOffset } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import { BookRenderer } from "../../book-renderer";
 import { block, markupOf, modelOf } from "../../dom/__tests__/fixture";
-import { unwrapChunks, wrapChunks } from "../page-chunks";
+import { styleChunk, unwrapChunks, wrapChunks } from "../page-chunks";
+import { pageGeometry } from "../page-geometry";
 
 const paragraphs = Array.from({ length: 6 }, (_, i) => `Para ${i} has five words.`);
 const text = paragraphs.join("\n\n");
@@ -41,5 +44,15 @@ describe("page chunks", () => {
 		const html = el.innerHTML;
 		unwrapChunks(el, wrapChunks(el, textMap.section, 10));
 		expect(el.innerHTML).toBe(html);
+	});
+
+	it("caps a figure under the page height, so a tall one is never cut off", () => {
+		const el = document.createElement("div");
+		styleChunk(el, pageGeometry(400, 16), 700);
+		expect(el.style.getPropertyValue("--lf-page-height")).toBe("700px");
+		const css = readFileSync(resolve(import.meta.dirname, "../../dom/reader.css"), "utf8");
+		const rule = css.match(/\.lf-image \{[^}]*\}/)?.[0] ?? "";
+		expect(rule).toContain("max-height: calc(var(--lf-page-height");
+		expect(rule).toContain("object-fit: contain");
 	});
 });

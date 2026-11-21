@@ -128,6 +128,8 @@ const BUDGETS: Record<string, number> = {
 	"position/owners.ts": 70,
 	"position/save-writer.ts": 240,
 	"shell/book-outline.ts": 70,
+	"shell/book-taps.tsx": 100,
+	"shell/chapter-gate.tsx": 50,
 	"shell/external-follow.ts": 110,
 	"shell/labs-reader-shell.tsx": 230,
 	"shell/on-suspend.ts": 30,
@@ -146,6 +148,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/search-hits.ts": 50,
 	"shell/selection-bar.tsx": 150,
 	"shell/session-feed.ts": 60,
+	"shell/use-chapter-nav.tsx": 70,
 	"shell/use-decoration-data.ts": 60,
 	"shell/use-layout-view.ts": 90,
 	"shell/use-overlay-data.ts": 70,
@@ -156,6 +159,8 @@ const BUDGETS: Record<string, number> = {
 	"shell/use-tracked-view.ts": 70,
 	"shell/use-typography.ts": 70,
 	"shell/use-voice.ts": 110,
+	"shell/use-volume-keys.ts": 60,
+	"shell/view-moves.ts": 60,
 };
 
 describe("reader module boundaries", () => {

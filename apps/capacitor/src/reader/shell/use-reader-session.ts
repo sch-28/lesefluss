@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useBookSync } from "@/contexts/book-sync-context";
 import { queries } from "@/services/db/queries";
-import type { Book, BookContent } from "@/services/db/schema";
+import type { Book, BookContent, BookImage } from "@/services/db/schema";
 import { buildBookModel } from "../model/book-model";
 import { acquireReaderSession, type ReaderSession, sessionKey } from "./reader-session";
 
@@ -14,6 +14,8 @@ export interface RenderedBookProps {
 	/** The chapters, links and images a book without markup keeps beside its text. */
 	content: Pick<BookContent, "chapters" | "linkRanges" | "imageAnchors" | "coverImage">;
 	wordIndex: WordIndex;
+	/** The stored sizes of the book's images, so a figure holds its own box before it decodes. */
+	images: readonly Pick<BookImage, "key" | "width" | "height">[];
 	fontFamily: string | undefined;
 	isBold: boolean;
 }
@@ -29,7 +31,8 @@ export function useReaderSession(props: RenderedBookProps): ReaderSession | null
 	const key = sessionKey(book.id, book.contentRev, text.length, markup?.length ?? 0);
 
 	useEffect(() => {
-		const { book, text, markup, content, wordIndex } = latest.current;
+		const { book, text, markup, content, wordIndex, images } = latest.current;
+		const sizes = new Map(images.map((image) => [image.key, image]));
 		const held = acquireReaderSession(key, {
 			book,
 			model: () =>
@@ -39,6 +42,7 @@ export function useReaderSession(props: RenderedBookProps): ReaderSession | null
 					images: queries.parseImageAnchors(content.imageAnchors),
 				}),
 			loadImage: (image) => queries.getBookImageData(book.id, image),
+			imageSize: (image) => sizes.get(image),
 			queryClient,
 		});
 		setSession(held.session);

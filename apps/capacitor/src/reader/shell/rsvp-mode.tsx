@@ -20,6 +20,8 @@ type Props = {
 	rsvp: RsvpSlot;
 	fontSize: number;
 	isSessionPaused: boolean;
+	/** After RSVP ran out and handed back to the layout. */
+	onFinished(): void;
 };
 
 /**
@@ -27,7 +29,7 @@ type Props = {
  * controller's RSVP owner. Memoized with stable props: a save re-renders the
  * reader, and that render must not reach the word on screen.
  */
-export const RsvpMode = memo(function RsvpMode({ rsvp, ...props }: Props) {
+export const RsvpMode = memo(function RsvpMode({ rsvp, onFinished, ...props }: Props) {
 	const { bridge, handle } = rsvp;
 	const { data: settings } = queryHooks.useSettings();
 	const { updateSetting } = useAutoSaveSettings();
@@ -63,7 +65,10 @@ export const RsvpMode = memo(function RsvpMode({ rsvp, ...props }: Props) {
 				settings={rsvpSettings}
 				fontSize={props.fontSize}
 				onPositionChange={bridge.report}
-				onFinished={rsvp.exit}
+				onFinished={() => {
+					rsvp.exit();
+					onFinished();
+				}}
 				onWpmChange={changeWpm}
 				onLookup={setLookup}
 				bookWordIndex={props.wordIndex}
