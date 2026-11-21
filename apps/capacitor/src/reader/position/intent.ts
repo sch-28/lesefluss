@@ -10,15 +10,21 @@ export type Intent = {
 	key(): void;
 	scroll(): void;
 	scrollEnd(top: number): ScrollVerdict;
-	/** The reader scrolls itself to `top`; a scroll end there is its own, not the user's. */
+	/** The reader jumps to `top`, cancelling open input; a scroll end there is its own, not the user's. */
 	aim(top: number): void;
+	/**
+	 * The reader re-shows its word at `top` (a relayout, a read-aloud follow)
+	 * while wheel or key input may still be on its way: that input stays the
+	 * user's, so the scroll it brings is still navigation.
+	 */
+	reaim(top: number): void;
 	/** A finger is down or a user scroll has not ended yet (a fling): no re-aim now. */
 	inGesture(): boolean;
-	/** A jump or relayout: an open window that has not moved anything closes. */
-	interrupt(): void;
 };
 
 const AIM_TOLERANCE_PX = 1;
+/** A wheel or key window with no user scroll this long after its input closes (part 2 §7.1 armed quiet rule). */
+export const ARMED_QUIET_MS = 1000;
 
 /**
  * Attributes scroll ends by input and by target, never by a one-shot suppress
@@ -26,12 +32,13 @@ const AIM_TOLERANCE_PX = 1;
  * input always clears the aim, so an aim whose scroll end never came cannot
  * claim a later one.
  */
-export function createIntent(): Intent {
+export function createIntent(now: () => number = Date.now): Intent {
 	let presses = 0;
 	let open = false;
 	let moved = false;
 	let endWhilePressed = false;
 	let aim: number | null = null;
+	let inputAt = Number.NEGATIVE_INFINITY;
 
 	const openWindow = () => {
 		aim = null;
@@ -39,6 +46,16 @@ export function createIntent(): Intent {
 			open = true;
 			moved = false;
 		}
+	};
+
+	const armInput = () => {
+		openWindow();
+		inputAt = now();
+	};
+
+	// Without it, a wheel at the book's end would stay armed and claim the next follow or relayout scroll.
+	const expireArmed = () => {
+		if (open && presses === 0 && !moved && now() - inputAt > ARMED_QUIET_MS) close();
 	};
 
 	const close = (): ScrollVerdict => {
@@ -62,22 +79,29 @@ export function createIntent(): Intent {
 			if (endWhilePressed || !moved) return close();
 			return "none";
 		},
-		wheel: openWindow,
-		key: openWindow,
+		wheel: armInput,
+		key: armInput,
 		scroll() {
+			expireArmed();
 			if (!open) return;
 			moved = true;
 			endWhilePressed = false;
 		},
 		scrollEnd(top) {
+			expireArmed();
+			const atAim = aim !== null && Math.abs(top - aim) <= AIM_TOLERANCE_PX;
 			if (open) {
 				if (presses > 0) {
 					endWhilePressed = moved;
 					return "none";
 				}
-				return close();
+				if (!atAim) return close();
+				// A re-aim's own end inside a window: the user's scroll is still to come.
+				aim = null;
+				moved = false;
+				return "aimed";
 			}
-			if (aim !== null && Math.abs(top - aim) <= AIM_TOLERANCE_PX) {
+			if (atAim) {
 				aim = null;
 				return "aimed";
 			}
@@ -87,9 +111,12 @@ export function createIntent(): Intent {
 			if (open) close();
 			aim = top;
 		},
-		inGesture: () => presses > 0 || (open && moved),
-		interrupt() {
-			if (open && !moved && presses === 0) close();
+		reaim(top) {
+			aim = top;
+		},
+		inGesture: () => {
+			expireArmed();
+			return presses > 0 || (open && moved);
 		},
 	};
 }

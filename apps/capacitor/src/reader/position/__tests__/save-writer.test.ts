@@ -164,3 +164,98 @@ describe("save writer (ac-2)", () => {
 		expect(writes.calls[0].input.baseRev).toBe(20_000);
 	});
 });
+
+describe("save writer: a failed write is never the end (must-fix 1)", () => {
+	it("retries the newest failed save on its own, a bounded number of times", async () => {
+		const { writer, writes, timers } = testWriter({ retryDelaysMs: [100, 200] });
+		writer.save(101, "settle");
+		writes.calls[0].settle({ kind: "failed" });
+		await tick();
+		expect(timers.delays()).toEqual([100]);
+		timers.fireNext();
+		expect(writes.words()).toEqual([101, 101]);
+		writes.calls[1].settle({ kind: "failed" });
+		await tick();
+		timers.fireNext();
+		writes.calls[2].settle({ kind: "failed" });
+		await tick();
+		expect(writes.words()).toEqual([101, 101, 101]);
+		expect(timers.delays()).toEqual([]);
+	});
+
+	it("a newer save replaces the failed one instead of retrying it", async () => {
+		const { writer, writes, timers } = testWriter();
+		writer.save(101, "settle");
+		writes.calls[0].settle({ kind: "failed" });
+		await tick();
+		writer.save(102, "settle");
+		expect(timers.delays()).toEqual([]);
+		expect(writes.words()).toEqual([101, 102]);
+	});
+
+	it("a flush during a write that then fails retries it and resolves only once it landed", async () => {
+		const { writer, writes } = testWriter();
+		writer.save(101, "settle");
+		let result: boolean | undefined;
+		void writer.flush().then((r) => {
+			result = r;
+		});
+		writes.calls[0].settle({ kind: "failed" });
+		await tick();
+		expect(result).toBeUndefined();
+		expect(writes.words()).toEqual([101, 101]);
+		writes.calls[1].settle({ kind: "written" });
+		await tick();
+		expect(result).toBe(true);
+	});
+
+	it("a flush whose retries keep failing reports the failure", async () => {
+		const { writer, writes } = testWriter();
+		writer.save(101, "settle");
+		const flushed = writer.flush();
+		for (let i = 0; i < 3; i++) {
+			writes.calls[i].settle({ kind: "failed" });
+			await tick();
+		}
+		expect(await flushed).toBe(false);
+		expect(writes.words()).toEqual([101, 101, 101]);
+	});
+
+	it("dispose does not hang on a wedged write and hands the newest save to the pending entry", async () => {
+		const { writer, writes, timers, handedOff } = testWriter();
+		writer.save(101, "settle");
+		writer.save(102, "unmount");
+		let disposed = false;
+		void writer.dispose().then(() => {
+			disposed = true;
+		});
+		await tick();
+		expect(disposed).toBe(false);
+		timers.fireNext();
+		await tick();
+		expect(disposed).toBe(true);
+		expect(handedOff).toEqual([102]);
+		expect(writes.words()).toEqual([101]);
+	});
+
+	it("dispose hands a save that still failed to the pending entry", async () => {
+		const { writer, writes, handedOff } = testWriter();
+		writer.save(101, "settle");
+		const disposed = writer.dispose();
+		for (let i = 0; i < 3; i++) {
+			writes.calls[i].settle({ kind: "failed" });
+			await tick();
+		}
+		await disposed;
+		expect(handedOff).toEqual([101]);
+	});
+
+	it("dispose after a landed write hands nothing over", async () => {
+		const { writer, writes, handedOff } = testWriter();
+		writer.save(101, "settle");
+		const disposed = writer.dispose();
+		writes.calls[0].settle({ kind: "written" });
+		await disposed;
+		expect(handedOff).toEqual([]);
+	});
+});

@@ -5,11 +5,24 @@ import type {
 	PositionWriteOutcome,
 } from "../../pages/reader/position-write";
 import type { PositionRow } from "../../services/db/queries/books";
+import { writePendingPosition } from "../../services/pending-position";
 import { registerPositionFlush } from "../../services/position-flush";
 import type { SaveSource } from "../../test-hooks/reader";
 
 type Save = { word: number; source: SaveSource; readAt: number; readStamp: number };
 type Started = Save & { token: number; stamp: number; adoptions: number };
+
+/** Runs `run` after `ms`; returns its cancel. */
+export type Schedule = (run: () => void, ms: number) => () => void;
+
+const RETRY_DELAYS_MS = [500, 2000, 8000];
+const FLUSH_RETRIES = 2;
+const DISPOSE_WAIT_MS = 3000;
+
+const scheduleTimeout: Schedule = (run, ms) => {
+	const timer = setTimeout(run, ms);
+	return () => clearTimeout(timer);
+};
 
 export type SaveWriterOptions = {
 	bookId: string;
@@ -26,14 +39,25 @@ export type SaveWriterOptions = {
 	onWritten?: (word: number, source: SaveSource) => void;
 	/** A newer row won; the queued save, if any, was read before it and is not written. */
 	onStale?: (row: PositionRow | null) => void;
+	schedule?: Schedule;
+	/** One delay per automatic retry of a failed newest save; after the last, only a flush retries. */
+	retryDelaysMs?: readonly number[];
+	disposeWaitMs?: number;
+	/** Keeps a save that could not be written for the next mount to recover; the pending entry in the app. */
+	handOff?: (save: Save) => void;
 };
 
 export type SaveWriter = {
 	save(word: number, source: SaveSource): void;
-	/** Restarts a failed newest save, then resolves once nothing is queued or in flight. */
-	flush(): Promise<void>;
+	/**
+	 * Writes the newest save, retrying a failed one a bounded number of times.
+	 * Resolves true once it landed or nothing needs writing, false while it
+	 * still failed. Waits as long as a write is in flight.
+	 */
+	flush(): Promise<boolean>;
 	/** The row now holds `word` at `rev` (adopted from sync or a device). */
 	adopt(word: number, rev: number): void;
+	/** Flushes for at most `disposeWaitMs`; a save still unwritten then goes to `handOff`. */
 	dispose(): Promise<void>;
 };
 
@@ -44,6 +68,12 @@ export type SaveWriter = {
  */
 export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 	const { bookId, seriesId, contentRev, write, stampAt, now } = options;
+	const schedule = options.schedule ?? scheduleTimeout;
+	const retryDelaysMs = options.retryDelaysMs ?? RETRY_DELAYS_MS;
+	const handOff =
+		options.handOff ??
+		((save: Save) =>
+			writePendingPosition(bookId, save.word, save.readAt, contentRev, save.readStamp));
 	const persisted = createPersistedWord();
 	persisted.set(options.persistedWord);
 	let baseRev = options.baseRev;
@@ -53,6 +83,29 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 	let failed: Save | null = null;
 	let idleWaiters: (() => void)[] = [];
 	let adoptions = 0;
+	let retries = 0;
+	let cancelRetry: (() => void) | null = null;
+	let disposed = false;
+
+	const stopRetry = () => {
+		cancelRetry?.();
+		cancelRetry = null;
+	};
+
+	const retryFailed = () => {
+		if (inFlight || queued || !failed) return;
+		if (persisted.needsWrite(failed.word)) start(failed);
+		else failed = null;
+	};
+
+	const scheduleRetry = () => {
+		if (disposed || !failed || retries >= retryDelaysMs.length) return;
+		const delay = retryDelaysMs[retries++];
+		cancelRetry = schedule(() => {
+			cancelRetry = null;
+			retryFailed();
+		}, delay);
+	};
 
 	const settleIdle = () => {
 		if (inFlight || queued) return;
@@ -62,6 +115,8 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 	};
 
 	const start = (save: Save) => {
+		stopRetry();
+		if (save !== failed) retries = 0;
 		failed = null;
 		const token = persisted.begin(save.word);
 		const { stamp, outcome } = write({
@@ -102,6 +157,7 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 		const next = queued;
 		queued = null;
 		if (next && persisted.needsWrite(next.word)) start(next);
+		else scheduleRetry();
 		settleIdle();
 	};
 
@@ -119,13 +175,21 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 		start(next);
 	};
 
-	const flush = () => {
-		if (!inFlight && !queued && failed && persisted.needsWrite(failed.word)) start(failed);
-		if (!inFlight && !queued) return Promise.resolve();
-		return new Promise<void>((resolve) => idleWaiters.push(resolve));
+	const idle = () =>
+		inFlight || queued ? new Promise<void>((resolve) => idleWaiters.push(resolve)) : null;
+
+	const flush = async () => {
+		for (let attempt = 0; ; attempt++) {
+			retryFailed();
+			await idle();
+			if (!failed) return true;
+			if (attempt >= FLUSH_RETRIES) return false;
+		}
 	};
 
 	const unregister = registerPositionFlush(flush);
+
+	const newestUnwritten = () => queued ?? failed ?? inFlight;
 
 	return {
 		save,
@@ -138,7 +202,16 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 			adoptions++;
 		},
 		async dispose() {
-			await flush();
+			disposed = true;
+			stopRetry();
+			let cancelWait = () => {};
+			const waited = new Promise<false>((resolve) => {
+				cancelWait = schedule(() => resolve(false), options.disposeWaitMs ?? DISPOSE_WAIT_MS);
+			});
+			const landed = await Promise.race([flush(), waited]);
+			cancelWait();
+			const unwritten = newestUnwritten();
+			if (!landed && unwritten) handOff(unwritten);
 			unregister();
 		},
 	};

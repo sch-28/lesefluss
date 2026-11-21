@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { createIntent } from "../intent";
+import { ARMED_QUIET_MS, createIntent } from "../intent";
 
 describe("scroll intent (ac-3)", () => {
 	it("an aim whose scroll end never came does not swallow the user's next scroll end", () => {
@@ -84,11 +84,34 @@ describe("scroll intent (ac-3)", () => {
 		expect(intent.scrollEnd(900)).toBe("aimed");
 	});
 
-	it("a relayout closes a window that has not moved anything", () => {
+	it("a re-aim keeps wheel input that has not scrolled yet: its scroll is still the user's", () => {
+		const intent = createIntent();
+		intent.wheel();
+		intent.reaim(600);
+		intent.scroll();
+		expect(intent.scrollEnd(600)).toBe("aimed");
+		intent.scroll();
+		expect(intent.scrollEnd(640)).toBe("user");
+	});
+
+	it("a re-aim and the user's scroll ending as one scroll end there count as the user's", () => {
 		const intent = createIntent();
 		intent.key();
-		intent.interrupt();
+		intent.reaim(600);
 		intent.scroll();
-		expect(intent.scrollEnd(100)).toBe("none");
+		expect(intent.scrollEnd(700)).toBe("user");
+	});
+
+	it("a wheel that never scrolls stops claiming scrolls once its quiet time passed", () => {
+		let t = 0;
+		const intent = createIntent(() => t);
+		intent.wheel();
+		intent.reaim(600);
+		intent.scroll();
+		expect(intent.scrollEnd(600)).toBe("aimed");
+		t += ARMED_QUIET_MS + 1;
+		intent.reaim(700);
+		intent.scroll();
+		expect(intent.scrollEnd(703)).toBe("none");
 	});
 });

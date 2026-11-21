@@ -51,9 +51,30 @@ export function fakeClock(start = 10_000) {
 	return { now: () => t, advance: (ms: number) => (t += ms) };
 }
 
+/** Timers the test fires by hand, in the order they were scheduled. */
+export function fakeTimers() {
+	const pending: { run: () => void; ms: number }[] = [];
+	const schedule = (run: () => void, ms: number) => {
+		const timer = { run, ms };
+		pending.push(timer);
+		return () => {
+			const i = pending.indexOf(timer);
+			if (i >= 0) pending.splice(i, 1);
+		};
+	};
+	const fireNext = () => {
+		const timer = pending.shift();
+		timer?.run();
+		return timer?.ms;
+	};
+	return { schedule, fireNext, delays: () => pending.map((t) => t.ms) };
+}
+
 export function testWriter(overrides: Partial<SaveWriterOptions> = {}) {
 	const writes = fakeWrites();
 	const clock = fakeClock();
+	const timers = fakeTimers();
+	const handedOff: number[] = [];
 	const writer = createSaveWriter({
 		bookId: "b1",
 		seriesId: null,
@@ -63,9 +84,11 @@ export function testWriter(overrides: Partial<SaveWriterOptions> = {}) {
 		write: writes.write,
 		stampAt: (readAt, baseRev) => Math.max(readAt, baseRev + 1),
 		now: clock.now,
+		schedule: timers.schedule,
+		handOff: (save) => handedOff.push(save.word),
 		...overrides,
 	});
-	return { writer, writes, clock };
+	return { writer, writes, clock, timers, handedOff };
 }
 
 /** One word per line; a relayout changes the line height. */

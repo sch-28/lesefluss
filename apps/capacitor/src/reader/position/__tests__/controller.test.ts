@@ -84,6 +84,32 @@ describe("position controller: relayout (ac-1)", () => {
 		expect(c.writes.words()).toEqual([80]);
 	});
 
+	it("a wheel scroll whose relayout came before its first scroll event is still saved (must-fix 2)", () => {
+		const c = setup();
+		c.controller.wheel();
+		c.state.lineHeight = 30;
+		c.controller.relayout();
+		expect(c.state.scrollTop).toBe(3000);
+		c.controller.scroll();
+		c.controller.scrollEnd(3000);
+		c.state.scrollTop = 3300;
+		c.controller.scroll();
+		c.controller.scrollEnd(3300);
+		expect(c.controller.word()).toBe(110);
+		expect(c.writes.words()).toEqual([110]);
+	});
+
+	it("a key scroll merged with the relayout's re-aim into one scroll end is still saved (must-fix 2)", () => {
+		const c = setup();
+		c.controller.key();
+		c.state.lineHeight = 30;
+		c.controller.relayout();
+		c.state.scrollTop = 3600;
+		c.controller.scroll();
+		c.controller.scrollEnd(3600);
+		expect(c.writes.words()).toEqual([120]);
+	});
+
 	it("ignores a detach from an earlier mount", () => {
 		const c = setup();
 		const second = fakeView();
