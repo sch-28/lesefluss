@@ -165,3 +165,45 @@
 .lf-math-inline {
 	position: relative;
 }
+
+/* An image without a known size still holds its box, so a late decode never moves the text. */
+.lf-image:not([height]) {
+	width: 100%;
+	aspect-ratio: 3 / 2;
+	object-fit: contain;
+}
+
+.lf-scroll {
+	height: 100%;
+	overflow-y: auto;
+	overflow-anchor: none;
+	overscroll-behavior: contain;
+	outline: none;
+}
+
+.lf-scroll > .lf-reader {
+	max-width: 40rem;
+	margin: 0 auto;
+	padding: 1.5rem 1rem;
+}
+
+.lf-pages {
+	box-sizing: border-box;
+	height: 100%;
+	margin: 0 auto;
+	padding-block: 1.5rem;
+	outline: none;
+}
+
+.lf-pages-clip {
+	height: 100%;
+	overflow: clip;
+}
+
+.lf-pages .lf-section {
+	display: contents;
+}
+
+.lf-pages .lf-reader {
+	will-change: transform;
+}

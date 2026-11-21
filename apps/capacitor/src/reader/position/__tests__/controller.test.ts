@@ -154,4 +154,18 @@ describe("position controller: navigation", () => {
 		await tick();
 		expect(c.writes.words()).toEqual([500, 510]);
 	});
+
+	it("a page turn saves the new page's first word", () => {
+		const c = setup();
+		c.state.scrollTop = 2600;
+		c.controller.turn();
+		expect(c.listener).toHaveBeenCalledWith(130, "settle");
+		expect(c.writes.words()).toEqual([130]);
+	});
+
+	it("a turn that lands on the kept word saves nothing", () => {
+		const c = setup();
+		c.controller.turn();
+		expect(c.writes.calls).toHaveLength(0);
+	});
 });

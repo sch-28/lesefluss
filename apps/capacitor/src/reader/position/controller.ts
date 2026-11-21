@@ -34,6 +34,8 @@ export type PositionController = {
 	key(): void;
 	scroll(): void;
 	scrollEnd(top: number): void;
+	/** The user turned a page: the new page's first word settles like the end of a scroll. */
+	turn(): void;
 	/** A move the reader commits to (a chapter picked, a word tapped): shows its word at the top and saves it. */
 	navigate(word: number, source: SaveSource): void;
 	/** A search, contents or link jump: browses there, saving nothing until the reader reads there. */
@@ -228,6 +230,7 @@ export function createPositionController(options: {
 		key: () => intent.key(),
 		scroll: () => intent.scroll(),
 		scrollEnd: (top) => settle(intent.scrollEnd(top)),
+		turn: () => settle("user"),
 		navigate,
 		jump(word) {
 			if (owner.kind === "rsvp") return;

@@ -1,0 +1,36 @@
+// @vitest-environment node
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const dir = join(import.meta.dirname, "..");
+const modules = readdirSync(dir).filter((f) => f.endsWith(".ts"));
+const source = (file: string) => readFileSync(join(dir, file), "utf8");
+
+/** A layout that outgrows its budget is doing a second job; split it, do not raise the number. */
+const BUDGETS: Record<string, number> = {
+	"scroll-layout.ts": 380,
+	"page-layout.ts": 300,
+	"page-chunks.ts": 120,
+	"page-geometry.ts": 120,
+	"layout.ts": 140,
+	"idle.ts": 30,
+};
+
+describe("reader layout modules", () => {
+	it("each module has a budget", () => {
+		expect(modules.sort()).toEqual(Object.keys(BUDGETS).sort());
+	});
+
+	it.each(Object.entries(BUDGETS))("%s stays within %i lines", (file, budget) => {
+		expect(source(file).split("\n").length).toBeLessThanOrEqual(budget);
+	});
+
+	it("uses no list virtualization and no content-visibility", () => {
+		for (const file of modules) {
+			expect(source(file)).not.toMatch(/from "(virtua|react-window|react-virtuoso)/);
+			expect(source(file)).not.toMatch(/contentVisibility|content-visibility/);
+		}
+		expect(readFileSync(join(dir, "../dom/reader.css"), "utf8")).not.toMatch(/content-visibility/);
+	});
+});

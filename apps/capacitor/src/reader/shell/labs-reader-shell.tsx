@@ -1,15 +1,24 @@
 import type { WordIndex } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
-import { type RefObject, useCallback, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
-import { PageBody } from "@/components/page-body";
-import { readerFontFamilyFor, readerFontStack } from "@/hooks/use-appearance-settings";
+import {
+	readerFontFamilyFor,
+	readerFontStack,
+	useAppearanceSettings,
+} from "@/hooks/use-appearance-settings";
 import { useLoadedReaderFont } from "@/pages/reader/use-loaded-reader-font";
 import { queryHooks } from "@/services/db/hooks";
 import { queries } from "@/services/db/queries";
 import { setNewReaderOn } from "@/services/reader-labs";
 import { acquireRenderer, BookRenderer } from "../book-renderer";
-import { buildBookModel, sectionOfWord } from "../model/book-model";
+import type { ReaderLayout } from "../layouts/layout";
+import { positionViewOf } from "../layouts/layout";
+import { createPageLayout } from "../layouts/page-layout";
+import { createScrollLayout } from "../layouts/scroll-layout";
+import { buildBookModel } from "../model/book-model";
+import { createPositionController, type PositionController } from "../position/controller";
+import type { SaveWriter } from "../position/save-writer";
 import "../dom/reader.css";
 
 /**
@@ -23,44 +32,35 @@ export default function LabsReaderShell({ id }: { id: string }) {
 	const { data: settings, isError: settingsFailed } = queryHooks.useSettings();
 	const family = readerFontFamilyFor(settings?.readerFontFamily);
 	const font = useLoadedReaderFont(settings || settingsFailed ? family : null, false);
-	const scrollerRef = useRef<HTMLDivElement>(null);
 
 	const text = content?.content;
 	const ready = book && text && wordIndex && font;
 	return (
-		<div
-			ref={scrollerRef}
-			className="flex h-dvh flex-col overflow-y-auto bg-background"
-			data-testid="labs-reader"
-			data-book-id={id}
-		>
+		<div className="flex h-dvh flex-col bg-background" data-testid="labs-reader" data-book-id={id}>
 			<PageHeader width="text" title={book?.title ?? "Labs reader"} backTo="/tabs/library" />
-			<PageBody width="text" className="flex-1">
-				{ready ? (
-					<RenderedBook
-						bookId={id}
-						text={text}
-						markup={content.markup ?? null}
-						wordIndex={wordIndex}
-						startWord={book.wordPosition}
-						fontFamily={readerFontStack(family)}
-						scrollerRef={scrollerRef}
-					/>
-				) : (
-					<p className="py-6 text-muted-foreground text-sm" role="status">
-						{isError
-							? "This book's text could not be loaded."
-							: content && !text
-								? "This book has no text to show."
-								: "Loading…"}
-					</p>
-				)}
-				<div className="flex justify-center py-6">
-					<Button variant="outline" onClick={() => setNewReaderOn(false)}>
-						Use the classic reader
-					</Button>
-				</div>
-			</PageBody>
+			{ready ? (
+				<RenderedBook
+					bookId={id}
+					text={text}
+					markup={content.markup ?? null}
+					wordIndex={wordIndex}
+					startWord={book.wordPosition}
+					fontFamily={readerFontStack(family)}
+				/>
+			) : (
+				<p className="flex-1 px-4 py-6 text-muted-foreground text-sm" role="status">
+					{isError
+						? "This book's text could not be loaded."
+						: content && !text
+							? "This book has no text to show."
+							: "Loading…"}
+				</p>
+			)}
+			<div className="flex justify-center py-3">
+				<Button variant="outline" onClick={() => setNewReaderOn(false)}>
+					Use the classic reader
+				</Button>
+			</div>
 		</div>
 	);
 }
@@ -72,74 +72,113 @@ interface RenderedBookProps {
 	wordIndex: WordIndex;
 	startWord: number;
 	fontFamily: string | undefined;
-	scrollerRef: RefObject<HTMLDivElement | null>;
+}
+
+/** Labs saves nothing yet: the legacy reader keeps the stored word until LESE-92.13 wires the writer. */
+const discardingWriter: SaveWriter = {
+	save() {},
+	flush: async () => true,
+	adopt() {},
+	dispose: async () => {},
+};
+
+/** Stand-in for the per-book reader session (LESE-92.13): a remount keeps the kept word. */
+const controllers = new WeakMap<BookRenderer, PositionController>();
+
+function controllerFor(renderer: BookRenderer, startWord: number) {
+	let controller = controllers.get(renderer);
+	if (!controller) {
+		controller = createPositionController({
+			word: startWord,
+			wordCount: renderer.model.wordChars.length,
+			writer: discardingWriter,
+		});
+		controllers.set(renderer, controller);
+	}
+	return controller;
 }
 
 /**
  * React renders only the frame. The section DOM belongs to a renderer kept
- * per book outside React, which the ref callback attaches, so a remount gets
- * the same renderer and DOM back.
+ * per book outside React, and the layout on it is rebuilt only when the mode
+ * changes; the controller re-shows its kept word in the new layout.
  */
 function RenderedBook(props: RenderedBookProps) {
 	const latest = useRef(props);
 	latest.current = props;
-	const rendererRef = useRef<BookRenderer | null>(null);
-	const [section, setSection] = useState<{ index: number; count: number } | null>(null);
+	const hostRef = useRef<HTMLDivElement>(null);
+	const layoutRef = useRef<ReaderLayout | null>(null);
+	const appearance = useAppearanceSettings();
+	const { paginationStyle, pageTurnAnimation, fontSize, margin } = appearance;
+	const [ready, setReady] = useState(false);
 	const key = `${props.bookId}:${props.text.length}:${props.markup?.length ?? 0}`;
 
-	const attach = useCallback(
-		(el: HTMLDivElement | null) => {
-			if (!el) return;
-			const { renderer, release } = acquireRenderer(key, () => {
-				const { bookId, text, markup, wordIndex } = latest.current;
-				return new BookRenderer(buildBookModel(text, markup, wordIndex), {
-					loadImage: (image) => queries.getBookImageData(bookId, image),
-				});
+	useEffect(() => {
+		const host = hostRef.current;
+		if (!host) return;
+		const { renderer, release } = acquireRenderer(key, () => {
+			const { bookId, text, markup, wordIndex } = latest.current;
+			return new BookRenderer(buildBookModel(text, markup, wordIndex), {
+				loadImage: (image) => queries.getBookImageData(bookId, image),
 			});
-			renderer.attach(el);
-			const index =
-				renderer.sectionIndex ?? sectionOfWord(renderer.model, latest.current.startWord).index;
-			renderer.show(index);
-			rendererRef.current = renderer;
-			setSection({ index, count: renderer.model.sections.length });
-			return () => {
-				renderer.detach(el);
-				rendererRef.current = null;
-				release();
-			};
-		},
-		[key],
-	);
+		});
+		const controller = controllerFor(renderer, latest.current.startWord);
+		const layout =
+			paginationStyle === "page"
+				? createPageLayout(renderer, { margin, animate: pageTurnAnimation })
+				: createScrollLayout(renderer);
+		layout.render(host);
+		const stopInput = layout.onUserNavigate(controller);
+		const detach = controller.attach(positionViewOf(layout));
+		layoutRef.current = layout;
+		setReady(true);
+		return () => {
+			stopInput();
+			detach();
+			layout.destroy();
+			layoutRef.current = null;
+			release();
+		};
+	}, [key, paginationStyle, pageTurnAnimation, margin]);
 
-	const go = (delta: number) => {
-		const renderer = rendererRef.current;
-		if (!renderer || !section) return;
-		const index = Math.min(Math.max(section.index + delta, 0), section.count - 1);
-		renderer.show(index);
-		setSection({ index, count: section.count });
-		props.scrollerRef.current?.scrollTo({ top: 0 });
-	};
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the text settings are what changed the layout
+	useEffect(() => {
+		layoutRef.current?.relayout();
+	}, [fontSize, props.fontFamily]);
 
 	return (
-		<>
-			<div ref={attach} data-testid="labs-reader-text" style={{ fontFamily: props.fontFamily }} />
-			{section && section.count > 1 && (
-				<nav className="flex items-center justify-between gap-3 pt-6" aria-label="Sections">
-					<Button variant="outline" disabled={section.index === 0} onClick={() => go(-1)}>
-						Previous section
-					</Button>
-					<span className="text-muted-foreground text-sm">
-						{section.index + 1} / {section.count}
-					</span>
-					<Button
-						variant="outline"
-						disabled={section.index === section.count - 1}
-						onClick={() => go(1)}
-					>
-						Next section
-					</Button>
-				</nav>
-			)}
-		</>
+		<div className="flex min-h-0 flex-1 flex-col">
+			<div
+				ref={hostRef}
+				className="min-h-0 flex-1"
+				data-testid="labs-reader-text"
+				data-layout={ready ? paginationStyle : undefined}
+				style={{ fontFamily: props.fontFamily, fontSize }}
+			/>
+			<nav className="flex items-center justify-center gap-3 pt-3" aria-label="Layout">
+				<Button
+					variant="outline"
+					onClick={() =>
+						appearance.setPaginationStyle(paginationStyle === "page" ? "scroll" : "page")
+					}
+				>
+					{paginationStyle === "page" ? "Scroll layout" : "Page layout"}
+				</Button>
+				<Button
+					variant="outline"
+					aria-label="Smaller text"
+					onClick={() => appearance.adjustFontSize(-2)}
+				>
+					A−
+				</Button>
+				<Button
+					variant="outline"
+					aria-label="Larger text"
+					onClick={() => appearance.adjustFontSize(2)}
+				>
+					A+
+				</Button>
+			</nav>
+		</div>
 	);
 }

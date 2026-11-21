@@ -1,0 +1,269 @@
+import type { BookRenderer } from "../book-renderer";
+import { sectionOfWord } from "../model/book-model";
+import type { KeptWord } from "../position/controller";
+import { type YieldToBrowser, yieldToBrowser } from "./idle";
+import {
+	claimRoot,
+	firstWordWhere,
+	lineRectOf,
+	type MountedSection,
+	type NavigationSink,
+	type ReaderLayout,
+	rectsInSections,
+} from "./layout";
+import {
+	type Chunk,
+	keepHeadingsWithNext,
+	styleChunk,
+	unwrapChunks,
+	wrapChunks,
+} from "./page-chunks";
+import { type PageGeometry, pageCountOf, pageGeometry } from "./page-geometry";
+
+export type PageLayoutOptions = {
+	/** The reader's side margin in px; a spread widens it. */
+	margin?: number;
+	/** Off on e-ink and with reduced motion. */
+	animate?: boolean;
+	chunkWords?: number;
+	yieldToBrowser?: YieldToBrowser;
+};
+
+export type PageLayout = ReaderLayout & {
+	/** Forward or back one page; false at either end of the book. */
+	turn(direction: 1 | -1): boolean;
+	setAnimate(animate: boolean): void;
+	/** Section, chunk and page on screen, for tests. */
+	where(): { section: number; chunk: number; page: number; pages: number };
+};
+
+const TURN_TRANSITION = "transform 200ms ease-out";
+const FORWARD_KEYS = new Set(["ArrowRight", "PageDown", " "]);
+const BACK_KEYS = new Set(["ArrowLeft", "PageUp"]);
+
+type Placed = MountedSection & { chunks: Chunk[] };
+
+/**
+ * One chunk of CSS columns at a time, moved page by page with a transform.
+ * The layout never picks a word: a turn reports to the sink, which samples
+ * the new page's first word, and every relayout ends in the sink's re-seek.
+ */
+export function createPageLayout(
+	renderer: BookRenderer,
+	options: PageLayoutOptions = {},
+): PageLayout {
+	const margin = options.margin ?? 16;
+	const yieldNow = options.yieldToBrowser ?? yieldToBrowser;
+	let animate = options.animate ?? true;
+	const { model, root: strip } = renderer;
+	const doc = strip.ownerDocument;
+	const releaseRoot = claimRoot(renderer, () => {
+		destroyed = true;
+		sink = null;
+		resize.disconnect();
+		unplace();
+		strip.style.transform = "";
+		strip.style.transition = "";
+		strip.remove();
+	});
+	const view = doc.createElement("div");
+	view.className = "lf-pages";
+	view.tabIndex = 0;
+	const clip = doc.createElement("div");
+	clip.className = "lf-pages-clip";
+	clip.append(strip);
+	view.append(clip);
+
+	let placed: Placed | null = null;
+	let chunk = 0;
+	let page = 0;
+	let pages = 1;
+	let geometry: PageGeometry | null = null;
+	let sink: NavigationSink | null = null;
+	let destroyed = false;
+
+	const current = () => placed?.chunks[chunk] ?? null;
+
+	const measure = () => {
+		if (!placed) return;
+		geometry = pageGeometry(view.parentElement?.clientWidth ?? view.clientWidth, margin);
+		view.style.width = `${geometry.width}px`;
+		view.style.paddingInline = `${geometry.margin}px`;
+		const height = clip.clientHeight;
+		for (const c of placed.chunks) styleChunk(c.el, geometry, height);
+		const shown = current();
+		if (!shown) return;
+		keepHeadingsWithNext(shown.el, geometry.columnStride);
+		pages = pageCountOf(shown.el.scrollWidth, geometry.pageStride);
+		page = Math.min(page, pages - 1);
+	};
+
+	const moveStrip = (withAnimation: boolean) => {
+		strip.style.transition = withAnimation && animate ? TURN_TRANSITION : "none";
+		strip.style.transform = `translateX(${-page * (geometry?.pageStride ?? 0)}px)`;
+	};
+
+	const showChunk = (index: number) => {
+		if (!placed) return;
+		placed.chunks.forEach((c, k) => {
+			c.el.hidden = k !== index;
+		});
+		chunk = index;
+		page = 0;
+		measure();
+	};
+
+	const unplace = () => {
+		if (!placed) return;
+		unwrapChunks(placed.el, placed.chunks);
+		placed.el.remove();
+		placed = null;
+	};
+
+	/** Builds a neighbour section while the reader reads this one, so a turn into it renders nothing. */
+	const prebuild = async (index: number) => {
+		await yieldNow();
+		for (const next of [index + 1, index - 1]) {
+			if (destroyed || placed?.index !== index) return;
+			if (next >= 0 && next < model.sections.length) renderer.section(next);
+			await yieldNow();
+		}
+	};
+
+	const placeSection = (index: number) => {
+		if (placed?.index === index) return placed;
+		unplace();
+		const { el, textMap } = renderer.section(index);
+		strip.replaceChildren(el);
+		const chunks = wrapChunks(el, textMap.section, options.chunkWords);
+		placed = { index, el, textMap, chunks };
+		chunk = -1;
+		void prebuild(index);
+		return placed;
+	};
+
+	const pageOfRect = (rect: DOMRect) => {
+		const box = current()?.el.getBoundingClientRect();
+		if (!box || !geometry) return 0;
+		return Math.floor((rect.left + rect.width / 2 - box.left) / geometry.pageStride);
+	};
+
+	const pageOfWord = (word: number) => {
+		const rect = placed && lineRectOf(placed, word);
+		return rect ? pageOfRect(rect) : null;
+	};
+
+	/** The first word of the current chunk on `at` or a later page. */
+	const firstWordFrom = (at: number) => {
+		const shown = current();
+		if (!shown || !placed) return null;
+		const section = placed;
+		return firstWordWhere(shown.startWord, shown.endWord, (w) => {
+			const rect = lineRectOf(section, w);
+			return !rect || pageOfRect(rect) >= at;
+		});
+	};
+
+	function goToWord(kept: KeptWord): number | null {
+		const section = placeSection(sectionOfWord(model, kept.word).index);
+		const k = Math.max(
+			0,
+			section.chunks.findIndex((c) => kept.word >= c.startWord && kept.word < c.endWord),
+		);
+		if (k !== chunk || section.chunks[k].el.hidden) showChunk(k);
+		page = Math.min(Math.max(pageOfWord(kept.word) ?? 0, 0), pages - 1);
+		moveStrip(false);
+		return null;
+	}
+
+	function turn(direction: 1 | -1): boolean {
+		if (!placed) return false;
+		const target = page + direction;
+		if (target >= 0 && target < pages) {
+			page = target;
+			moveStrip(true);
+		} else {
+			const nextChunk = chunk + direction;
+			if (nextChunk >= 0 && nextChunk < placed.chunks.length) {
+				showChunk(nextChunk);
+			} else {
+				const nextSection = placed.index + direction;
+				if (nextSection < 0 || nextSection >= model.sections.length) return false;
+				const section = placeSection(nextSection);
+				showChunk(direction > 0 ? 0 : section.chunks.length - 1);
+			}
+			if (direction < 0) page = pages - 1;
+			moveStrip(false);
+		}
+		sink?.turn();
+		return true;
+	}
+
+	const relayout = () => {
+		measure();
+		moveStrip(false);
+		sink?.relayout();
+	};
+
+	const onKey = (event: KeyboardEvent) => {
+		const back = BACK_KEYS.has(event.key) || (event.key === " " && event.shiftKey);
+		if (!back && !FORWARD_KEYS.has(event.key)) return;
+		event.preventDefault();
+		turn(back ? -1 : 1);
+	};
+
+	const onClick = (event: MouseEvent) => {
+		if ((event.target as Element | null)?.closest("a")) return;
+		const box = view.getBoundingClientRect();
+		const x = (event.clientX - box.left) / box.width;
+		if (x < 1 / 3) turn(-1);
+		else if (x > 2 / 3) turn(1);
+	};
+
+	const resize = new ResizeObserver(() => relayout());
+	const onFontsLoaded = () => relayout();
+	view.addEventListener("keydown", onKey);
+	view.addEventListener("click", onClick);
+	view.addEventListener("load", relayout, true);
+	doc.fonts?.addEventListener("loadingdone", onFontsLoaded);
+
+	return {
+		render(host) {
+			host.append(view);
+			resize.observe(host);
+		},
+		goToWord,
+		sample() {
+			const word = firstWordFrom(page);
+			return word === null ? null : { word, offsetPx: 0 };
+		},
+		offsetOf(word) {
+			const shown = current();
+			if (!shown || word < shown.startWord || word >= shown.endWord) return null;
+			return pageOfWord(word) === page ? 0 : null;
+		},
+		visibleWords() {
+			const start = firstWordFrom(page);
+			const end = firstWordFrom(page + 1);
+			return start === null || end === null ? null : { start, end: Math.max(end, start + 1) };
+		},
+		rectsFor: (span) => (placed ? rectsInSections([placed], span) : []),
+		onUserNavigate(next) {
+			sink = next;
+			return () => {
+				if (sink === next) sink = null;
+			};
+		},
+		relayout,
+		turn,
+		setAnimate(next) {
+			animate = next;
+		},
+		where: () => ({ section: placed?.index ?? -1, chunk, page, pages }),
+		destroy() {
+			releaseRoot();
+			doc.fonts?.removeEventListener("loadingdone", onFontsLoaded);
+			view.remove();
+		},
+	};
+}

@@ -1,0 +1,369 @@
+import type { BookRenderer } from "../book-renderer";
+import { sectionOfWord } from "../model/book-model";
+import type { KeptWord } from "../position/controller";
+import { type YieldToBrowser, yieldToBrowser } from "./idle";
+import {
+	claimRoot,
+	firstWordWhere,
+	lineRectOf,
+	type MountedSection,
+	type NavigationSink,
+	type ReaderLayout,
+	rectsInSections,
+	sectionHolding,
+} from "./layout";
+
+export const MAX_MOUNTED_SECTIONS = 8;
+/** Below this many viewports of text left in a direction, the next section is mounted there. */
+const FILL_VIEWPORTS = 2;
+
+export type ScrollLayoutOptions = {
+	/** At least 3: the section on screen and one each side. */
+	maxMounted?: number;
+	yieldToBrowser?: YieldToBrowser;
+};
+
+export type ScrollLayout = ReaderLayout & {
+	mountedSections(): number[];
+	/** Resolves once no section is being built or placed. */
+	settled(): Promise<void>;
+};
+
+type Side = "above" | "below";
+
+/**
+ * Real DOM per section, no virtualization. Below the screen sections come and
+ * go at any time; above it only at idle (no finger down, no scroll running),
+ * with scrollTop compensated in the same task, so text on screen never moves.
+ */
+export function createScrollLayout(
+	renderer: BookRenderer,
+	options: ScrollLayoutOptions = {},
+): ScrollLayout {
+	const maxMounted = Math.max(3, options.maxMounted ?? MAX_MOUNTED_SECTIONS);
+	const yieldNow = options.yieldToBrowser ?? yieldToBrowser;
+	const { model, root: flow } = renderer;
+	const doc = flow.ownerDocument;
+	let mounted: MountedSection[] = [];
+	let sink: NavigationSink | null = null;
+	let touches = 0;
+	let mouseDown = false;
+	let moving = false;
+	/** scrollTop right after the layout's own compensation: the scroll events it causes are not the user's. */
+	let ownTop: number | null = null;
+	let pumping: Promise<void> | null = null;
+	let destroyed = false;
+	const sizes = new Map<Element, string>();
+	const releaseRoot = claimRoot(renderer, () => {
+		destroyed = true;
+		sink = null;
+		resize.disconnect();
+		for (const section of [...mounted]) unmount(section);
+		flow.remove();
+	});
+	const viewport = doc.createElement("div");
+	viewport.className = "lf-scroll";
+	viewport.tabIndex = 0;
+	viewport.append(flow);
+
+	const isIdle = () => touches === 0 && !mouseDown && !moving;
+	const viewTop = () => viewport.getBoundingClientRect().top;
+	const height = () => viewport.clientHeight;
+
+	const resize = new ResizeObserver((entries) => {
+		let changed = false;
+		for (const { target, contentRect } of entries) {
+			const size = `${contentRect.width}x${contentRect.height}`;
+			const before = sizes.get(target);
+			sizes.set(target, size);
+			if (before !== undefined && before !== size) changed = true;
+		}
+		if (changed) relayout();
+	});
+	resize.observe(viewport);
+
+	const build = (index: number): MountedSection => {
+		const { el, textMap } = renderer.section(index);
+		return { index, el, textMap };
+	};
+
+	const place = (section: MountedSection, side: Side) => {
+		if (side === "below") {
+			flow.append(section.el);
+			mounted.push(section);
+		} else {
+			flow.prepend(section.el);
+			mounted.unshift(section);
+		}
+		resize.observe(section.el);
+	};
+
+	const unmount = (section: MountedSection) => {
+		resize.unobserve(section.el);
+		sizes.delete(section.el);
+		section.el.remove();
+		mounted = mounted.filter((s) => s !== section);
+	};
+
+	/** Keeps `anchor`'s top where it was across `change`, by rect deltas so fractional heights do not creep. */
+	const compensated = (anchor: MountedSection, change: () => void) => {
+		const before = anchor.el.getBoundingClientRect().top;
+		change();
+		const delta = anchor.el.getBoundingClientRect().top - before;
+		if (delta === 0) return;
+		viewport.scrollTop += delta;
+		ownTop = viewport.scrollTop;
+	};
+
+	const textLeft = (side: Side) => {
+		const box = flow.getBoundingClientRect();
+		return side === "below"
+			? box.bottom - viewport.getBoundingClientRect().bottom
+			: viewTop() - box.top;
+	};
+
+	const neighbour = (side: Side) => {
+		const edge = side === "below" ? mounted.at(-1) : mounted[0];
+		if (!edge) return null;
+		const index = edge.index + (side === "below" ? 1 : -1);
+		return index >= 0 && index < model.sections.length ? index : null;
+	};
+
+	const wanted = (): { side: Side; index: number } | null => {
+		const sides: Side[] = isIdle() ? ["below", "above"] : ["below"];
+		for (const side of sides) {
+			const index = neighbour(side);
+			if (index !== null && textLeft(side) < FILL_VIEWPORTS * height()) return { side, index };
+		}
+		return null;
+	};
+
+	/**
+	 * At the cap, drops the section farthest on the other side, but only if that
+	 * side keeps the fill threshold of text: otherwise `wanted()` refills it at
+	 * once and fill and trim chase each other forever. When it cannot, the
+	 * sections are short (the rest fit in a few viewports), so the cap gives
+	 * way at idle rather than leave the reader stuck at the mounted edge.
+	 */
+	const makeRoom = (side: Side) => {
+		if (mounted.length < maxMounted) return true;
+		const clearance = FILL_VIEWPORTS * height();
+		const box = viewport.getBoundingClientRect();
+		if (side === "below") {
+			const [first, next] = mounted;
+			if (!isIdle()) return false;
+			if (!next || next.el.getBoundingClientRect().top > box.top - clearance) return true;
+			compensated(next, () => unmount(first));
+			return true;
+		}
+		const last = mounted.at(-1);
+		const prev = mounted.at(-2);
+		if (!last || !prev || prev.el.getBoundingClientRect().bottom < box.bottom + clearance)
+			return true;
+		unmount(last);
+		return true;
+	};
+
+	/** Building a section is a task of its own and placing it another, so a fling sees no long task. */
+	async function fill() {
+		for (;;) {
+			const want = wanted();
+			if (destroyed || !want || !makeRoom(want.side)) return;
+			await yieldNow();
+			if (destroyed) return;
+			const section = build(want.index);
+			await yieldNow();
+			if (destroyed || neighbour(want.side) !== want.index || !makeRoom(want.side)) continue;
+			if (want.side === "below") place(section, "below");
+			else if (isIdle()) compensated(mounted[0], () => place(section, "above"));
+			else return;
+		}
+	}
+
+	const pump = () => {
+		pumping ??= fill().finally(() => {
+			pumping = null;
+		});
+	};
+
+	const isOwnScroll = () => ownTop !== null && Math.abs(viewport.scrollTop - ownTop) < 1;
+
+	const onScroll = () => {
+		if (isOwnScroll()) return;
+		ownTop = null;
+		moving = true;
+		sink?.scroll();
+		pump();
+	};
+
+	const onScrollEnd = () => {
+		if (isOwnScroll()) {
+			ownTop = null;
+			return;
+		}
+		ownTop = null;
+		moving = false;
+		sink?.scrollEnd(viewport.scrollTop);
+		pump();
+	};
+
+	const press = () => sink?.press();
+	const release = () => {
+		sink?.release();
+		pump();
+	};
+	const onTouchStart = () => {
+		touches++;
+		press();
+	};
+	const onTouchEnd = () => {
+		if (touches === 0) return;
+		touches--;
+		release();
+	};
+	const onPointerDown = (event: PointerEvent) => {
+		if (event.pointerType === "touch" || mouseDown) return;
+		mouseDown = true;
+		press();
+	};
+	const onPointerUp = (event: PointerEvent) => {
+		if (event.pointerType === "touch" || !mouseDown) return;
+		mouseDown = false;
+		release();
+	};
+	const onWheel = () => sink?.wheel();
+	const onKey = () => sink?.key();
+
+	const passive = { passive: true };
+	viewport.addEventListener("scroll", onScroll, passive);
+	viewport.addEventListener("scrollend", onScrollEnd);
+	viewport.addEventListener("touchstart", onTouchStart, passive);
+	viewport.addEventListener("touchend", onTouchEnd, passive);
+	viewport.addEventListener("touchcancel", onTouchEnd, passive);
+	viewport.addEventListener("pointerdown", onPointerDown);
+	viewport.addEventListener("wheel", onWheel, passive);
+	viewport.addEventListener("keydown", onKey);
+	const view = doc.defaultView;
+	view?.addEventListener("pointerup", onPointerUp);
+	view?.addEventListener("pointercancel", onPointerUp);
+
+	function relayout() {
+		sink?.relayout();
+		pump();
+	}
+
+	const mountAround = (word: number) => {
+		for (const section of [...mounted]) unmount(section);
+		place(build(sectionOfWord(model, word).index), "below");
+	};
+
+	/** A seek may rebuild around its word at once: the screen is about to show new text anyway. */
+	const ensureRoom = (section: MountedSection, kept: KeptWord) => {
+		const rect = () => lineRectOf(section, kept.word);
+		const above = neighbour("above");
+		const top = rect()?.top;
+		if (
+			above !== null &&
+			top !== undefined &&
+			top - flow.getBoundingClientRect().top < kept.offsetPx
+		)
+			place(build(above), "above");
+		const below = neighbour("below");
+		const at = rect()?.top;
+		if (
+			below !== null &&
+			at !== undefined &&
+			flow.getBoundingClientRect().bottom - at < 2 * height()
+		)
+			place(build(below), "below");
+		while (mounted.length > maxMounted) {
+			const first = mounted[0];
+			const last = mounted[mounted.length - 1];
+			unmount(section.index - first.index > last.index - section.index ? first : last);
+		}
+	};
+
+	function goToWord(kept: KeptWord): number | null {
+		let section = sectionHolding(mounted, kept.word);
+		if (!section) {
+			mountAround(kept.word);
+			section = mounted[0];
+		}
+		ensureRoom(section, kept);
+		const rect = lineRectOf(section, kept.word);
+		const max = viewport.scrollHeight - viewport.clientHeight;
+		const target =
+			rect && Math.min(Math.max(viewport.scrollTop + rect.top - viewTop() - kept.offsetPx, 0), max);
+		if (target === null || Math.abs(target - viewport.scrollTop) < 0.5) {
+			pump();
+			return null;
+		}
+		viewport.scrollTop = target;
+		ownTop = null;
+		const aimed = viewport.scrollTop;
+		pump();
+		return aimed;
+	}
+
+	/** The first word in `section` whose line is at least half below `y`. */
+	const firstBelow = (section: MountedSection, y: number) => {
+		const { startWord, endWord } = section.textMap.section;
+		return firstWordWhere(startWord, endWord, (w) => {
+			const rect = lineRectOf(section, w);
+			return !rect || rect.top + rect.height / 2 >= y;
+		});
+	};
+
+	function sample(): KeptWord | null {
+		const top = viewTop();
+		for (const section of mounted) {
+			if (section.el.getBoundingClientRect().bottom <= top) continue;
+			const word = firstBelow(section, top);
+			const rect = word < section.textMap.section.endWord ? lineRectOf(section, word) : null;
+			if (rect) return { word, offsetPx: rect.top - top };
+		}
+		return null;
+	}
+
+	return {
+		render(host) {
+			host.append(viewport);
+		},
+		goToWord,
+		sample,
+		offsetOf(word) {
+			const section = sectionHolding(mounted, word);
+			const rect = section && lineRectOf(section, word);
+			return rect ? rect.top - viewTop() : null;
+		},
+		visibleWords() {
+			const first = sample();
+			if (!first) return null;
+			const bottom = viewport.getBoundingClientRect().bottom;
+			let end = first.word + 1;
+			for (const section of mounted) {
+				if (section.el.getBoundingClientRect().top >= bottom) break;
+				end = Math.max(end, firstBelow(section, bottom));
+			}
+			return { start: first.word, end };
+		},
+		rectsFor: (span) => rectsInSections(mounted, span),
+		onUserNavigate(next) {
+			sink = next;
+			return () => {
+				if (sink === next) sink = null;
+			};
+		},
+		relayout,
+		mountedSections: () => mounted.map((s) => s.index),
+		settled: async () => {
+			while (pumping) await pumping;
+		},
+		destroy() {
+			releaseRoot();
+			view?.removeEventListener("pointerup", onPointerUp);
+			view?.removeEventListener("pointercancel", onPointerUp);
+			viewport.remove();
+		},
+	};
+}

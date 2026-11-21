@@ -12,12 +12,24 @@ const db = vi.hoisted(() => ({
 	getBookImageData: vi.fn(),
 }));
 const font = vi.hoisted(() => ({ resolve: () => {}, load: vi.fn() }));
+const appearance = vi.hoisted(() => ({
+	paginationStyle: "scroll" as "scroll" | "page",
+	pageTurnAnimation: true,
+	fontSize: 18,
+	margin: 16,
+	setPaginationStyle: vi.fn(),
+	adjustFontSize: vi.fn(),
+}));
 
 vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
 vi.mock("@/pages/reader/reader-font", () => ({ loadReaderFont: font.load }));
+vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useAppearanceSettings: () => appearance,
+}));
 
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 const { peekRenderer } = await import("../book-renderer");
@@ -46,6 +58,7 @@ beforeEach(() => {
 	db.getBookContent.mockResolvedValue({ bookId, content: text, markup });
 	db.loadBookWordIndex.mockResolvedValue(WordIndex.build(text));
 	db.getSettings.mockResolvedValue({ readerFontFamily: "sans", readerFontSize: 18 });
+	appearance.paginationStyle = "scroll";
 	font.load.mockImplementation(
 		() =>
 			new Promise<void>((resolve) => {
@@ -74,6 +87,9 @@ async function openReady(): Promise<Rendered> {
 	return settle(r);
 }
 
+const layoutOf = (r: Rendered) =>
+	r.container.querySelector<HTMLElement>("[data-testid=labs-reader-text]")?.dataset.layout;
+
 describe("the labs reader shell", () => {
 	it("waits for the reader font, then shows the section holding the stored word", async () => {
 		const r = await settle(await render(<LabsReaderShell id={bookId} />));
@@ -83,17 +99,15 @@ describe("the labs reader shell", () => {
 
 		font.resolve();
 		await settle(r);
+		expect(layoutOf(r)).toBe("scroll");
 		expect(sectionEl(r)?.textContent).toBe(two);
 		expect(r.text()).not.toContain("Chapter one");
-		expect(r.getButton("Previous section")).toBeTruthy();
 		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
-	it("keeps the renderer, its DOM and the section the user moved to across an unmount and remount", async () => {
+	it("keeps the renderer and its DOM across an unmount and remount", async () => {
 		const first = await openReady();
-		await click(first.getButton("Previous section"));
 		const node = sectionEl(first);
-		expect(node?.textContent).toBe(`${one}\n\n`);
 		first.unmount();
 
 		view = await settle(await render(<LabsReaderShell id={bookId} />));
@@ -101,13 +115,11 @@ describe("the labs reader shell", () => {
 		await settle(view);
 		expect(sectionEl(view)).toBe(node);
 		const key = `${bookId}:${text.length}:${markup.length}`;
-		expect(view.getButton("Previous section").disabled).toBe(true);
-		expect(peekRenderer(key)?.renderCount).toBe(2);
+		expect(peekRenderer(key)?.renderCount).toBe(1);
 	});
 
 	it("keeps the renderer when the new mount attaches before the old one cleans up", async () => {
 		const first = await openReady();
-		await click(first.getButton("Previous section"));
 		const node = sectionEl(first);
 
 		view = await settle(await render(<LabsReaderShell id={bookId} />));
@@ -115,22 +127,19 @@ describe("the labs reader shell", () => {
 		await settle(view);
 		first.unmount();
 		await settle(view);
-		expect(sectionEl(view)).toBe(node);
 		expect(view.container.contains(node ?? null)).toBe(true);
 		const key = `${bookId}:${text.length}:${markup.length}`;
-		expect(view.getButton("Previous section").disabled).toBe(true);
-		expect(peekRenderer(key)?.renderCount).toBe(2);
+		expect(peekRenderer(key)?.renderCount).toBe(1);
 	});
 
-	it("moves between sections and starts the new one at its top", async () => {
+	it("lays the book out in pages when the reader is set to pages", async () => {
+		appearance.paginationStyle = "page";
 		view = await openReady();
-		const scroller = view.container.querySelector<HTMLElement>("[data-testid=labs-reader]");
-		if (!scroller) throw new Error("no scroller");
-		const scrollTo = vi.spyOn(scroller, "scrollTo");
-		await click(view.getButton("Previous section"));
-		expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
-		expect(sectionEl(view)?.textContent).toBe(`${one}\n\n`);
-		expect(view.getButton("Previous section").disabled).toBe(true);
+		expect(layoutOf(view)).toBe("page");
+		expect(view.container.querySelector(".lf-pages .lf-chunk")?.textContent).toBe(two);
+		await click(view.getButton("Scroll layout"));
+		expect(appearance.setPaginationStyle).toHaveBeenCalledWith("scroll");
+		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
 	it("says so when the book has no text", async () => {
