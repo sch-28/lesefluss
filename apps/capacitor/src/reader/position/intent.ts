@@ -28,19 +28,27 @@ export const ARMED_QUIET_MS = 1000;
 /** A press held this long when a scroll ends is likely stuck (a missed touchend): the end commits a checkpoint. */
 export const MAX_IDLE_LIVE_MS = 3000;
 
+/** Calls `done` once the scroll an input causes has reached the page; until then the armed quiet cannot run out. */
+export type AfterInputFrames = (done: () => void) => void;
+
 /**
  * Attributes scroll ends by input and by target, never by a one-shot suppress
  * flag (LESE-59: a leftover flag swallowed the user's next scroll end). User
  * input always clears the aim, so an aim whose scroll end never came cannot
  * claim a later one.
  */
-export function createIntent(now: () => number = Date.now): Intent {
+export function createIntent(
+	now: () => number = Date.now,
+	afterInputFrames?: AfterInputFrames,
+): Intent {
 	let presses = 0;
 	let open = false;
 	let moved = false;
 	let endWhilePressed = false;
 	let aim: number | null = null;
 	let inputAt = Number.NEGATIVE_INFINITY;
+	let inputLanded = true;
+	let inputToken = 0;
 	let heldSince = Number.NEGATIVE_INFINITY;
 
 	const openWindow = () => {
@@ -54,15 +62,21 @@ export function createIntent(now: () => number = Date.now): Intent {
 	const armInput = () => {
 		openWindow();
 		inputAt = now();
+		if (!afterInputFrames) return;
+		inputLanded = false;
+		const token = ++inputToken;
+		afterInputFrames(() => {
+			if (token === inputToken) inputLanded = true;
+		});
 	};
 
 	// Without it, a wheel at the book's end would stay armed and claim the next follow or relayout scroll.
 	const expireArmed = () => {
-		if (open && presses === 0 && !moved && now() - inputAt > ARMED_QUIET_MS) close();
+		if (open && presses === 0 && !moved && inputLanded && now() - inputAt > ARMED_QUIET_MS) close();
 	};
 
-	const close = (): ScrollVerdict => {
-		const verdict = moved ? "user" : "none";
+	const close = (ended = false): ScrollVerdict => {
+		const verdict = moved || ended ? "user" : "none";
 		open = false;
 		moved = false;
 		endWhilePressed = false;
@@ -117,7 +131,8 @@ export function createIntent(now: () => number = Date.now): Intent {
 					endWhilePressed = moved;
 					return "none";
 				}
-				if (!atAim) return close();
+				// A scroll end follows a scroll, but at 1 fps Chrome can deliver it before that scroll's event.
+				if (!atAim) return close(true);
 				// A re-aim's own end inside a window: the user's scroll is still to come.
 				aim = null;
 				moved = false;

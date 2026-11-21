@@ -102,6 +102,42 @@ describe("scroll intent (ac-3)", () => {
 		expect(intent.scrollEnd(700)).toBe("user");
 	});
 
+	it("at 1 fps a key's scroll that arrives after the quiet time but before its frames landed is the user's", () => {
+		let t = 0;
+		const frames: (() => void)[] = [];
+		const intent = createIntent(
+			() => t,
+			(done) => frames.push(done),
+		);
+		intent.key();
+		t += 2 * ARMED_QUIET_MS;
+		intent.scroll();
+		expect(intent.scrollEnd(700)).toBe("user");
+	});
+
+	it("a key's scroll end that overtakes its scroll event is the user's, and the late event claims nothing", () => {
+		const intent = createIntent();
+		intent.key();
+		expect(intent.scrollEnd(700)).toBe("user");
+		intent.scroll();
+		expect(intent.inGesture()).toBe(false);
+		expect(intent.scrollEnd(700)).toBe("none");
+	});
+
+	it("a key that never scrolls stops claiming scrolls once its frames landed and its quiet time passed", () => {
+		let t = 0;
+		const frames: (() => void)[] = [];
+		const intent = createIntent(
+			() => t,
+			(done) => frames.push(done),
+		);
+		intent.key();
+		t += ARMED_QUIET_MS + 1;
+		for (const landed of frames) landed();
+		intent.scroll();
+		expect(intent.scrollEnd(700)).toBe("none");
+	});
+
 	it("a wheel that never scrolls stops claiming scrolls once its quiet time passed", () => {
 		let t = 0;
 		const intent = createIntent(() => t);

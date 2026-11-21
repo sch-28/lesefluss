@@ -9,7 +9,10 @@ export type WordSpan = { start: number; end: number };
 export type NavigationSink = Pick<
 	PositionController,
 	"press" | "release" | "wheel" | "key" | "scroll" | "scrollEnd" | "turn" | "relayout"
->;
+> & {
+	/** The view came to rest after a scroll of the layout's own, which the controller does not hear. */
+	rested?(): void;
+};
 
 /**
  * One way of laying the book out (scroll or page). The controller decides

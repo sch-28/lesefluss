@@ -55,6 +55,8 @@ type E2EWindow = {
 	__lesefluss_e2e_session?: E2ESessionHook;
 	__lesefluss_e2e_session_ticks?: number;
 	__lesefluss_e2e_link_open?: E2ELinkOpenHook;
+	__lesefluss_e2e_seeds?: E2EReaderSeed[];
+	__lesefluss_e2e_breakSeed?: boolean;
 };
 
 function w(): E2EWindow {
@@ -139,4 +141,24 @@ export function exposeDevicePosition(apply: E2EDevicePosition): () => void {
 	return () => {
 		if (e.__lesefluss_e2e_devicePosition === apply) delete e.__lesefluss_e2e_devicePosition;
 	};
+}
+
+export type E2EReaderSeed = { bookId: string; wordPosition: number; updatedAt: number };
+
+/**
+ * Logs every book row a reader mount hands its session, so the lifecycle lane
+ * sees a stale one arrive. With `__lesefluss_e2e_breakSeed` set, adopts the row
+ * as is and returns true: seed handling broken on purpose, to prove the lane fails then.
+ */
+export function tapReaderSeed(
+	bookId: string,
+	row: { wordPosition: number; updatedAt: number },
+	controller: { adopt(word: number): void },
+): boolean {
+	const e = w();
+	e.__lesefluss_e2e_seeds ??= [];
+	e.__lesefluss_e2e_seeds.push({ bookId, ...row });
+	if (e.__lesefluss_e2e_breakSeed !== true) return false;
+	controller.adopt(row.wordPosition);
+	return true;
 }

@@ -8,6 +8,7 @@ import {
 	recoverPendingWord,
 } from "../../services/pending-position";
 import { onLoweredRevision, onMissedPosition } from "../../services/position-revisions";
+import { tapReaderSeed } from "../../test-hooks/reader";
 import { BookRenderer } from "../book-renderer";
 import type { ImageLoader, ImageSize } from "../dom/render-section";
 import { createGraceRegistry } from "../grace-registry";
@@ -116,7 +117,10 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 	const session: ReaderSession & { hold(): () => void; dispose(): void } = {
 		renderer,
 		controller,
-		considerRow: (row) => follow?.consider(row, true),
+		considerRow(row) {
+			if (import.meta.env.DEV && tapReaderSeed(book.id, row, controller)) return;
+			follow?.consider(row, true);
+		},
 		setOnWritten(next) {
 			onWritten = next;
 		},

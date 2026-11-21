@@ -8,19 +8,29 @@ import type { Page } from "@playwright/test";
  * viewport top. The rule is the reader's: the first word whose line is at least
  * half below the top edge.
  */
-export async function installOracle(page: Page) {
-	const text = await page.evaluate(
-		() => (window as unknown as { harness: { model: { text: string } } }).harness.model.text,
-	);
+export async function installOracle(page: Page, bookText?: string) {
+	const text =
+		bookText ??
+		(await page.evaluate(
+			() => (window as unknown as { harness: { model: { text: string } } }).harness.model.text,
+		));
 	const starts = charStarts(text);
-	await page.evaluate((offsets) => {
-		(window as unknown as { __oracleStarts: number[] }).__oracleStarts = offsets;
-	}, starts);
+	// The harness book's words are `w<index>`, so the oracle can check the tokenizer against the DOM.
+	await page.evaluate(
+		([offsets, oracleText, isLabelled]) => {
+			Object.assign(window, {
+				__oracleStarts: offsets,
+				__oracleText: oracleText,
+				__oracleLabelled: isLabelled,
+			});
+		},
+		[starts, text, bookText === undefined] as const,
+	);
 	return starts.length;
 }
 
 /** Each word's first character as a UTF-16 offset into `text`. */
-function charStarts(text: string): number[] {
+export function charStarts(text: string): number[] {
 	const entries = buildWordIndex(text);
 	const starts: number[] = [];
 	let byte = 0;
@@ -41,10 +51,11 @@ export function oracleTopWord(page: Page): Promise<number> {
 	return page.evaluate(() => {
 		const w = window as unknown as {
 			__oracleStarts: number[];
-			harness: { model: { text: string } };
+			__oracleText: string;
+			__oracleLabelled: boolean;
 		};
 		const starts = w.__oracleStarts;
-		const text = w.harness.model.text;
+		const text = w.__oracleText;
 		const top = (document.querySelector(".lf-scroll") as HTMLElement).getBoundingClientRect().top;
 
 		const firstStartAtOrAfter = (offset: number) => {
@@ -96,6 +107,7 @@ export function oracleTopWord(page: Page): Promise<number> {
 				else lo = mid + 1;
 			}
 			if (lo === last) continue;
+			if (!w.__oracleLabelled) return lo;
 			const token = `w${lo}`;
 			const drawn = text.slice(starts[lo], starts[lo] + token.length + 1);
 			if (!new RegExp(`^${token}(\\s|$)`).test(drawn))

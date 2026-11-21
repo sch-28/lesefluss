@@ -1,7 +1,7 @@
 import { clampWord } from "../../pages/reader/external-position";
 import { registerPositionFlush } from "../../services/position-flush";
 import type { SaveSource } from "../../test-hooks/reader";
-import { createIntent, type ScrollVerdict } from "./intent";
+import { type AfterInputFrames, createIntent, type ScrollVerdict } from "./intent";
 import {
 	createBrowseDetectors,
 	type MoveVoice,
@@ -107,15 +107,23 @@ const VIEW: Owner = { kind: "view" };
  * book outside the component lifecycle, so a remount attaches a new view to
  * the same kept word.
  */
+/** Undefined without a browser's frames: the input then counts as landed at once. */
+const afterThreeFrames: AfterInputFrames | undefined =
+	typeof requestAnimationFrame === "function"
+		? (done) =>
+				requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))
+		: undefined;
+
 export function createPositionController(options: {
 	word: number;
 	wordCount: number;
 	writer: SaveWriter;
 	now?: () => number;
+	afterInputFrames?: AfterInputFrames;
 }): PositionController {
 	const { wordCount, writer } = options;
 	const now = options.now ?? Date.now;
-	const intent = createIntent(now);
+	const intent = createIntent(now, options.afterInputFrames ?? afterThreeFrames);
 	const detectors = createBrowseDetectors(now);
 	const listeners = new Set<PositionListener>();
 	const browseListeners = new Set<(event: BrowseEvent) => void>();

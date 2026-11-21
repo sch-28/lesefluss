@@ -2,7 +2,7 @@ import type { NavigationSink } from "../layouts/layout";
 
 export type ViewMoves = {
 	sink: NavigationSink;
-	/** Calls `listener` after each scroll end and page turn the user made; returns the stop. */
+	/** Calls `listener` after each scroll end and page turn, the layout's own scroll ends too; returns the stop. */
 	subscribe(listener: () => void): () => void;
 };
 
@@ -28,6 +28,7 @@ export function viewMoves(controller: NavigationSink): ViewMoves {
 				controller.turn();
 				moved();
 			},
+			rested: moved,
 		},
 		subscribe(listener) {
 			listeners.add(listener);

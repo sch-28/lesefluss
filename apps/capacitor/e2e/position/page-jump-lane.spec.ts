@@ -1,0 +1,384 @@
+import { expect, type Page } from "@playwright/test";
+import { type FramedPage, test } from "../helpers/framed-page";
+import { type HarnessWindow, openHarness, wordsOnPage } from "../helpers/layout-harness";
+import {
+	controllerWord,
+	openPositionHarness,
+	PHONE,
+	readingPace,
+	rest,
+	saves,
+	sectionStart,
+	touch,
+	touchDown,
+	touchMove,
+	touchUp,
+} from "./fixtures";
+import { oracleTopWord } from "./oracle";
+
+/**
+ * The page and jump lane of the position harness (LESE-103.7), at 1 fps
+ * through CDP BeginFrameControl. A turn moves the strip by an animated
+ * transform, so what a turn shows lands only with a presented frame; the
+ * expected word is always read off the drawn page, never from the layout.
+ */
+const WORDS = 3000;
+const START = sectionStart(20, WORDS) + 2;
+
+type PageHarness = HarnessWindow & {
+	harness: {
+		layout: { where(): { section: number; chunk: number; page: number; pages: number } };
+		typography(change: Record<string, unknown>): void;
+		api: { goToWord(word: number): void };
+		controller: {
+			navigate(word: number, source: string): void;
+			readFromHere(): void;
+			browseAnchor(): { word: number } | null;
+		};
+	};
+};
+
+/** Resolves right after the next presented frame: at 1 fps, a second of input follows before another. */
+const nextFrame = (page: Page) =>
+	page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => r())));
+
+async function framesDrawn(page: Page) {
+	await nextFrame(page);
+	await nextFrame(page);
+}
+
+/** The strip's presented translateX against the one the last turn asked for. */
+const stripX = (page: Page) =>
+	page.evaluate(() => {
+		const strip = document.querySelector(".lf-pages-clip")?.firstElementChild as HTMLElement;
+		const presented = new DOMMatrix(getComputedStyle(strip).transform).m41;
+		const target = new DOMMatrix(strip.style.transform || "none").m41;
+		return { presented, target };
+	});
+
+/** Draws frames until the strip's turn transition has presented its target. */
+async function stripAtRest(page: Page) {
+	await expect
+		.poll(
+			async () => {
+				await nextFrame(page);
+				const strip = await stripX(page);
+				return strip.presented === strip.target;
+			},
+			{ timeout: 15_000 },
+		)
+		.toBe(true);
+}
+
+async function openPages(framedPage: (o?: { viewport?: typeof PHONE }) => Promise<FramedPage>) {
+	const framed = await framedPage({ viewport: PHONE });
+	const { page } = framed;
+	await openHarness(page, { mode: "page", sections: 60, words: WORDS, start: START });
+	await page.locator(".lf-pages").focus();
+	await framesDrawn(page);
+	expect(await wordsOnPage(page), "the harness opens on its start word's page").toContain(START);
+	return framed;
+}
+
+/** The first word drawn one page to the right of the visible one, in the strip the next turn brings in. */
+const firstWordOfNextPage = (page: Page) =>
+	page.evaluate(() => {
+		const clip = document.querySelector(".lf-pages-clip")?.getBoundingClientRect();
+		const root = document.querySelector(".lf-reader");
+		if (!clip || !root) return null;
+		const left = clip.left + clip.width;
+		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+		const range = document.createRange();
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			for (const match of (node.textContent ?? "").matchAll(/w(\d+)/g)) {
+				range.setStart(node, match.index);
+				range.setEnd(node, match.index + match[0].length);
+				const rect = range.getClientRects()[0];
+				if (!rect) continue;
+				const mid = rect.left + rect.width / 2;
+				const middle = rect.top + rect.height / 2;
+				if (mid >= left && mid <= left + clip.width && middle >= clip.top && middle <= clip.bottom)
+					return Number(match[1]);
+			}
+		}
+		return null;
+	});
+
+/** The first word drawn on the page: the page layout's expected word. */
+async function firstWordOnPage(page: Page) {
+	const words = await wordsOnPage(page);
+	expect(words.length, "the page shows words").toBeGreaterThan(0);
+	return words[0];
+}
+
+test.describe("position harness, page lane", () => {
+	test("20 turns forward and back within 1 s at 1 fps land through frames and save the last page's first word @lowfps", async ({
+		framedPage,
+	}) => {
+		test.setTimeout(180_000);
+		const { page, setFrameMs } = await openPages(framedPage);
+		const before = await wordsOnPage(page);
+		const perPage = before.length;
+		// Steps a reader can't read keep the run out of browse only while it stays under its distance.
+		const route = [1, 1, 1, 1, 1, -1, -1, -1, 1, 1, 1, 1, -1, -1, 1, 1, -1, 1, 1, 1] as const;
+		let at = 0;
+		let farthest = 0;
+		for (const step of route) {
+			at += step;
+			farthest = Math.max(farthest, Math.abs(at));
+		}
+		const where = await page.evaluate(() =>
+			(window as unknown as PageHarness).harness.layout.where(),
+		);
+		expect(where.page + farthest, "every turn stays inside the chunk").toBeLessThan(where.pages);
+		expect(farthest * perPage, "the run stays under the browse distance").toBeLessThan(2000);
+
+		await page.evaluate(() => {
+			const w = window as unknown as {
+				__frames: number;
+				__turns: { t: number; frame: number; presented: number; target: number }[];
+			};
+			w.__frames = 0;
+			w.__turns = [];
+			const tick = () => {
+				w.__frames++;
+				requestAnimationFrame(tick);
+			};
+			requestAnimationFrame(tick);
+			const strip = document.querySelector(".lf-pages-clip")?.firstElementChild as HTMLElement;
+			// Bubbling to the window runs after the layout's own keydown handler made the turn.
+			window.addEventListener("keydown", (event) => {
+				w.__turns.push({
+					t: event.timeStamp,
+					frame: w.__frames,
+					presented: new DOMMatrix(getComputedStyle(strip).transform).m41,
+					target: new DOMMatrix(strip.style.transform || "none").m41,
+				});
+			});
+		});
+		setFrameMs(1000);
+		await readingPace(page);
+		await nextFrame(page);
+		const savedBefore = (await saves(page)).length;
+		const startX = (await stripX(page)).target;
+		const stride = await page.evaluate(
+			() => document.querySelector(".lf-pages-clip")?.getBoundingClientRect().width ?? 0,
+		);
+		for (const step of route) await page.keyboard.press(step > 0 ? "ArrowRight" : "ArrowLeft");
+
+		const turns = await page.evaluate(
+			() =>
+				(
+					window as unknown as {
+						__turns: { t: number; frame: number; presented: number; target: number }[];
+					}
+				).__turns,
+		);
+		expect(turns, "every key was a turn").toHaveLength(route.length);
+		const span = (turns.at(-1)?.t ?? 0) - turns[0].t;
+		test
+			.info()
+			.annotations.push({ type: "measured", description: `20 turns in ${span.toFixed(0)} ms` });
+		expect(span, "the 20 inputs fell within 1 s").toBeLessThan(1000);
+		const frames = new Set(turns.map((t) => t.frame));
+		expect(frames.size, "the burst spans at most two presented frames").toBeLessThanOrEqual(2);
+		for (const turn of turns) {
+			const first = turns.find((t) => t.frame === turn.frame);
+			expect(turn.presented, "between two frames the presented strip never moves").toBe(
+				first?.presented,
+			);
+		}
+		const unpresented = turns.filter((t) => t.presented !== t.target).length;
+		expect(
+			unpresented,
+			"a turn's page is not on screen until a frame presents it",
+		).toBeGreaterThanOrEqual(route.length - frames.size);
+
+		await framesDrawn(page);
+		const strip = await stripX(page);
+		expect(strip.presented, "the frames present the last turn's page").toBe(strip.target);
+		expect(
+			strip.target,
+			"no turn was dropped or merged: the strip ends where the route leads",
+		).toBeCloseTo(startX - at * stride, 0);
+		const shown = await firstWordOnPage(page);
+		const log = await saves(page);
+		expect(log.length, "every turn saved").toBeGreaterThan(savedBefore);
+		expect(log.at(-1), "the last save is the first word of the page the last turn shows").toEqual({
+			word: shown,
+			source: "settle",
+		});
+		expect(await controllerWord(page)).toBe(shown);
+		expect(shown, "the route ends pages on").toBeGreaterThan(before.at(-1) ?? START);
+	});
+
+	const CHANGES: [string, (page: Page) => Promise<void>][] = [
+		[
+			"a larger font size",
+			(page) =>
+				page.evaluate(() =>
+					(window as unknown as PageHarness).harness.typography({ fontSizePx: 26 }),
+				),
+		],
+		[
+			"a smaller font size",
+			(page) =>
+				page.evaluate(() =>
+					(window as unknown as PageHarness).harness.typography({ fontSizePx: 15 }),
+				),
+		],
+		["a smaller window", (page) => page.setViewportSize({ width: 340, height: 640 })],
+		["rotation to landscape", (page) => page.setViewportSize({ width: 800, height: 390 })],
+		["rotation back to portrait", (page) => page.setViewportSize(PHONE)],
+	];
+
+	test("font size, window size and rotation mid-section and mid-turn at 1 fps never move the saved word @lowfps", async ({
+		framedPage,
+	}) => {
+		test.setTimeout(300_000);
+		const { page, setFrameMs } = await openPages(framedPage);
+		await readingPace(page);
+		await page.keyboard.press("ArrowRight");
+		await stripAtRest(page);
+		setFrameMs(1000);
+
+		for (const [label, change] of CHANGES) {
+			await stripAtRest(page);
+			await readingPace(page);
+			const count = (await saves(page)).length;
+			const expected = await firstWordOfNextPage(page);
+			expect(expected, `${label}: the next page is drawn in the strip`).not.toBeNull();
+			await nextFrame(page);
+			await page.keyboard.press("ArrowRight");
+			const midTurn = await stripX(page);
+			expect(midTurn.presented, `${label}: the turn is not presented yet`).not.toBe(midTurn.target);
+			await change(page);
+			await framesDrawn(page);
+			await framesDrawn(page);
+
+			const log = await saves(page);
+			expect(log.slice(count), `${label}: the turn saved its page's first word, once`).toEqual([
+				{ word: expected, source: "settle" },
+			]);
+			expect(await wordsOnPage(page), `${label}: the relaid page shows the saved word`).toContain(
+				expected,
+			);
+			expect(await controllerWord(page), `${label}: the controller keeps it`).toBe(expected);
+
+			await change(page);
+			await framesDrawn(page);
+			expect(
+				await wordsOnPage(page),
+				`${label} again at rest: the word stays on the page`,
+			).toContain(expected);
+			expect((await saves(page)).length, `${label} at rest: a relayout saves nothing`).toBe(
+				count + 1,
+			);
+		}
+	});
+});
+
+test.describe("position harness, jump lane", () => {
+	// The scroll layout's sections stay as small as the scroll lane's: at 1 fps a long one stalls frames.
+	const SCROLL_WORDS = 600;
+	const SCROLL_START = sectionStart(20, SCROLL_WORDS) + 2;
+	const TARGET = sectionStart(40, SCROLL_WORDS) + 300;
+
+	async function openScroll(framedPage: (o?: { viewport?: typeof PHONE }) => Promise<FramedPage>) {
+		const framed = await framedPage({ viewport: PHONE });
+		await openPositionHarness(framed.page, {
+			sections: 60,
+			words: SCROLL_WORDS,
+			start: SCROLL_START,
+		});
+		expect(await oracleTopWord(framed.page)).toBe(SCROLL_START);
+		await framed.page.mouse.move(195, 400);
+		framed.setFrameMs(1000);
+		await readingPace(framed.page);
+		return framed;
+	}
+
+	const INPUTS: [string, (page: Page) => Promise<void>][] = [
+		["a wheel", (page) => page.mouse.wheel(0, 900)],
+		[
+			"a touch drag",
+			async (page) => {
+				const cdp = await touch(page);
+				await touchDown(cdp, 650);
+				await touchMove(cdp, 650, 250, 8);
+				await touchUp(cdp);
+			},
+		],
+		[
+			"a key",
+			async (page) => {
+				await page.locator(".lf-scroll").focus();
+				await page.keyboard.press("PageDown");
+			},
+		],
+	];
+
+	for (const [label, input] of INPUTS) {
+		test(`${label} during a jump's landing at 1 fps wins: the view rests past the target and only reading from there saves it @lowfps`, async ({
+			framedPage,
+		}) => {
+			test.setTimeout(240_000);
+			const { page } = await openScroll(framedPage);
+			const count = (await saves(page)).length;
+			await nextFrame(page);
+			await page.evaluate(
+				(w) => (window as unknown as PageHarness).harness.api.goToWord(w),
+				TARGET,
+			);
+			await input(page);
+			await rest(page, 2500);
+
+			const atRest = await oracleTopWord(page);
+			expect(atRest, "the input moved the view on from the jump target").toBeGreaterThan(TARGET);
+			expect(
+				await page.evaluate(
+					() => (window as unknown as PageHarness).harness.controller.kept().word,
+				),
+				"the controller keeps the word the input left on top",
+			).toBe(atRest);
+			expect((await saves(page)).slice(count), "a jump preview saves nothing").toEqual([]);
+
+			await page.waitForTimeout(2000);
+			await rest(page, 1500);
+			expect(await oracleTopWord(page), "nothing pulls the view back to the target").toBe(atRest);
+
+			await page.evaluate(() =>
+				(window as unknown as PageHarness).harness.controller.readFromHere(),
+			);
+			expect((await saves(page)).slice(count), "reading from here saves the word at rest").toEqual([
+				{ word: atRest, source: "browse" },
+			]);
+		});
+	}
+
+	test("a wheel during a navigation's landing at 1 fps wins: after the target, the word at rest is saved @lowfps", async ({
+		framedPage,
+	}) => {
+		test.setTimeout(240_000);
+		const { page } = await openScroll(framedPage);
+		const count = (await saves(page)).length;
+		await nextFrame(page);
+		await page.evaluate(
+			(w) => (window as unknown as PageHarness).harness.controller.navigate(w, "jump"),
+			TARGET,
+		);
+		await page.mouse.wheel(0, 900);
+		await rest(page, 2500);
+
+		const atRest = await oracleTopWord(page);
+		expect(atRest, "the wheel moved the view on from the target").toBeGreaterThan(TARGET);
+		expect(
+			(await saves(page)).slice(count),
+			"the target, then the word the wheel rests on",
+		).toEqual([
+			{ word: TARGET, source: "jump" },
+			{ word: atRest, source: "settle" },
+		]);
+		expect(await controllerWord(page)).toBe(atRest);
+	});
+});

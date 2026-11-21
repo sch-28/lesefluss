@@ -201,11 +201,9 @@ export function createScrollLayout(
 	};
 
 	const onScrollEnd = () => {
-		if (isOwnScroll()) {
-			ownTop = null;
-			return;
-		}
+		const own = isOwnScroll();
 		ownTop = null;
+		if (own) return void sink?.rested?.();
 		moving = false;
 		sink?.scrollEnd(viewport.scrollTop);
 		pump();
@@ -306,8 +304,9 @@ export function createScrollLayout(
 			return null;
 		}
 		viewport.scrollTop = target;
-		ownTop = null;
-		const aimed = viewport.scrollTop;
+		// Own, not left to the controller's aim: at 1 fps a key can clear that aim before this scroll's event.
+		ownTop = viewport.scrollTop;
+		const aimed = ownTop;
 		pump();
 		return aimed;
 	}
