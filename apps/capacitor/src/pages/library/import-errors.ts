@@ -18,6 +18,14 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	PDF_ENCRYPTED: { msg: "Password-protected PDFs aren't supported", color: "warning" },
 	PDF_NO_TEXT: { msg: "This PDF has no selectable text", color: "warning" },
 	EPUB_INVALID: { msg: "This EPUB file is corrupted or unsupported", color: "warning" },
+	EPUB_FIXED_LAYOUT: {
+		msg: "Fixed-layout EPUBs (comics, picture books) can't be imported yet",
+		color: "warning",
+	},
+	EPUB_STYLE_FAILED: {
+		msg: "Couldn't lay out this EPUB. Try again, or turn off the new reader in Labs",
+		color: "warning",
+	},
 };
 
 /**

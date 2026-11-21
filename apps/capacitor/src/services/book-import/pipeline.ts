@@ -7,8 +7,9 @@
  */
 
 import type { BookPayload, ImportPipelineOptions, RawInput } from "@lesefluss/book-import";
-import { runImportPipeline } from "@lesefluss/book-import";
+import { createFrameSectionHost, runImportPipeline } from "@lesefluss/book-import";
 import type { Book } from "../db/schema";
+import { isNewReaderOn } from "../reader-labs";
 import { commitBook } from "./commit";
 import { prepareImageOffThread } from "./image-prepare";
 import type { ImportExtras, StagedImport } from "./types";
@@ -18,12 +19,25 @@ export const pipelineOptions: ImportPipelineOptions = {
 	prepareImage: prepareImageOffThread,
 };
 
+/**
+ * What a new import runs with. With the labs reader on, an EPUB goes through
+ * the book-format importer, styled in a sandboxed frame; every other format,
+ * and every EPUB with labs off, through the legacy one.
+ */
+export function importOptions(): ImportPipelineOptions {
+	if (!isNewReaderOn()) return pipelineOptions;
+	return {
+		...pipelineOptions,
+		epubFormat: { createSectionHost: () => createFrameSectionHost(document) },
+	};
+}
+
 export async function parse(
 	input: RawInput,
 	extras: ImportExtras = {},
 	onProgress?: (pct: number) => void,
 ): Promise<StagedImport> {
-	const payload = await runImportPipeline(input, pipelineOptions, onProgress);
+	const payload = await runImportPipeline(input, importOptions(), onProgress);
 	assertReadable(payload);
 	return { payload, extras };
 }

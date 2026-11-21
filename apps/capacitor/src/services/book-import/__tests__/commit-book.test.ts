@@ -1,4 +1,9 @@
-import type { BookPayload } from "@lesefluss/book-import";
+import {
+	BOOK_FORMAT_IMPORTER_VERSION,
+	type BookPayload,
+	IMPORTER_VERSION,
+} from "@lesefluss/book-import";
+import { parseBookMarkup } from "@lesefluss/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => false } }));
@@ -17,6 +22,7 @@ vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }
 vi.mock("../store-images", () => ({ storeBookImages: vi.fn(async () => 0) }));
 
 const { commitBook } = await import("../commit");
+const { queries } = await import("../../db/queries");
 const { applyImportSeriesChoice, scheduleSeriesReconcile } = await import(
 	"../../series-collections"
 );
@@ -73,5 +79,32 @@ describe("commitBook", () => {
 			series: { kind: "new", name: "Mine", index: 1 },
 		});
 		expect(book.id).toBeTruthy();
+	});
+});
+
+describe("commitBook markup", () => {
+	it("stores the serialized markup and stamps the book-format importer version", async () => {
+		const markup = parseBookMarkup(
+			JSON.stringify({
+				formatVersion: 1,
+				blocks: [{ kind: "paragraph", start: 0, end: 9 }],
+				marks: [],
+			}),
+			"body text",
+		);
+		if (!markup) throw new Error("fixture markup is invalid");
+		vi.mocked(queries.addBookWithContent).mockClear();
+		await commitBook({ ...payload, markup }, {});
+		const call = vi.mocked(queries.addBookWithContent).mock.calls[0];
+		expect(call[0].importerVersion).toBe(BOOK_FORMAT_IMPORTER_VERSION);
+		expect(parseBookMarkup(call[6] ?? "", "body text")).toEqual(markup);
+	});
+
+	it("keeps the legacy version and no markup for a legacy import", async () => {
+		vi.mocked(queries.addBookWithContent).mockClear();
+		await commitBook(payload, {});
+		const call = vi.mocked(queries.addBookWithContent).mock.calls[0];
+		expect(call[0].importerVersion).toBe(IMPORTER_VERSION);
+		expect(call[6]).toBeNull();
 	});
 });

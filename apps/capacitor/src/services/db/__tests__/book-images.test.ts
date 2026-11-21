@@ -5,6 +5,7 @@
  * mocked db could not answer.
  */
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { LONG_TEXT_CHUNK } from "../long-text";
 import { createTestDb } from "./test-db";
 
 const { db, raw, close } = createTestDb();
@@ -160,5 +161,31 @@ describe("addBookWithContent images", () => {
 
 		await setBookImageAnchors("b1", [], WordIndex.build(CONTENT));
 		expect((await getBookContent("b1"))?.imageAnchors).toBe("[]");
+	});
+});
+
+describe("addBookWithContent markup", () => {
+	it("stores markup with the text, and leaves it null for a legacy import", async () => {
+		await addBookWithContent(book("b1"), CONTENT, null, null, null, [], '{"formatVersion":1}');
+		await addBookWithContent(book("b2"), CONTENT, null, null, null, []);
+		expect((await getBookContent("b1"))?.markup).toBe('{"formatVersion":1}');
+		expect((await getBookContent("b2"))?.markup).toBeNull();
+	});
+
+	it("writes markup past one bridge chunk in pieces, whole", async () => {
+		const long = "x ".repeat(LONG_TEXT_CHUNK);
+		const markup = `{"pad":"${"m".repeat(LONG_TEXT_CHUNK + 10)}"}`;
+		await addBookWithContent(
+			{ ...book("b3"), size: long.length },
+			long,
+			null,
+			null,
+			null,
+			[],
+			markup,
+		);
+		const stored = await getBookContent("b3");
+		expect(stored?.markup).toBe(markup);
+		expect(stored?.content).toBe(long);
 	});
 });

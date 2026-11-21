@@ -285,6 +285,8 @@ type BookContentColumns = {
 	imageAnchors: string | null;
 	/** Serialized WordIndex, or null for oversized books (rebuilt on open). */
 	wordIndexJson: string | null;
+	/** Serialized book format markup; absent for a book the legacy importer made. */
+	markup?: string | null;
 };
 
 /**
@@ -307,8 +309,11 @@ async function commitBookContent(
 	cols: BookContentColumns,
 ): Promise<void> {
 	const { coverImage, chapters, linkRanges, imageAnchors, wordIndexJson } = cols;
+	const markup = cols.markup ?? null;
 	const fitsOneChunk =
-		content.length <= LONG_TEXT_CHUNK && (wordIndexJson?.length ?? 0) <= LONG_TEXT_CHUNK;
+		content.length <= LONG_TEXT_CHUNK &&
+		(wordIndexJson?.length ?? 0) <= LONG_TEXT_CHUNK &&
+		(markup?.length ?? 0) <= LONG_TEXT_CHUNK;
 
 	try {
 		if (fitsOneChunk) {
@@ -320,6 +325,7 @@ async function commitBookContent(
 				wordIndex: wordIndexJson,
 				linkRanges,
 				imageAnchors,
+				markup,
 			});
 		} else {
 			await db.insert(bookContent).values({
@@ -330,6 +336,7 @@ async function commitBookContent(
 				wordIndex: wordIndexJson === null ? null : "",
 				linkRanges,
 				imageAnchors,
+				markup: markup === null ? null : "",
 			});
 			await appendLongText(
 				longText,
@@ -347,6 +354,16 @@ async function commitBookContent(
 					bookContent.bookId,
 					book.id,
 					wordIndexJson,
+				);
+			}
+			if (markup !== null) {
+				await appendLongText(
+					longText,
+					bookContent,
+					bookContent.markup,
+					bookContent.bookId,
+					book.id,
+					markup,
 				);
 			}
 		}
@@ -450,6 +467,8 @@ export async function addBookWithContent(
 	/** Positions of body images; the rows themselves follow via `addBookImages`.
 	 *  Null only when the format carries no images at all. */
 	importImageAnchors?: ImportImageAnchor[] | null,
+	/** Serialized book format markup over `content`; only the book-format importer has one. */
+	markupJson?: string | null,
 ): Promise<string> {
 	// Build WordIndex once at import so chapter + link byte offsets convert to
 	// word offsets in the same pass + the serialized blob lands in book_content
@@ -479,6 +498,7 @@ export async function addBookWithContent(
 			linkRanges: dbLinks.length ? JSON.stringify(dbLinks) : null,
 			imageAnchors: imageAnchorsJson,
 			wordIndexJson: wordIndexJsonFor(book, wi),
+			markup: markupJson ?? null,
 		},
 	);
 

@@ -101,7 +101,7 @@ function assertLooksLikeZip(buffer: ArrayBuffer): void {
 type SectionImage = { key: string; alt: string; charOffset: number };
 
 /** Anchor rows become one JSON column and one `<figure>` each. */
-const MAX_IMAGE_ANCHORS_PER_BOOK = 2000;
+export const MAX_IMAGE_ANCHORS_PER_BOOK = 2000;
 /** Sources the archive cannot serve: remote URLs and inline data. */
 const EXTERNAL_SRC_RE = /^(https?:|data:)/i;
 
@@ -140,7 +140,7 @@ function injectTocHeading(
  * Shared by the full parse and the metadata probe so both fail identically on a
  * file that isn't really an EPUB.
  */
-async function openEpubBook(buffer: ArrayBuffer): Promise<EpubBook> {
+export async function openEpubBook(buffer: ArrayBuffer): Promise<EpubBook> {
 	assertLooksLikeZip(buffer);
 	const book = ePub(buffer);
 	// Race the parser ready against a timeout. Clear the timeout when ready
@@ -172,7 +172,7 @@ async function openEpubBook(buffer: ArrayBuffer): Promise<EpubBook> {
 	return book;
 }
 
-function readEpubMetadata(
+export function readEpubMetadata(
 	book: EpubBook,
 	filename: string,
 ): { title: string; author: string | null; language: string | null } {
@@ -188,7 +188,7 @@ function readEpubMetadata(
 
 /** The package document's series. A broken or missing OPF text is no series,
  *  never a failed import. */
-async function readEpubSeries(book: EpubBook): Promise<OpfSeries> {
+export async function readEpubSeries(book: EpubBook): Promise<OpfSeries> {
 	try {
 		// epubjs sets `packagePath` at runtime but leaves it out of its typings.
 		const { packagePath } = book.container as { packagePath?: string };
@@ -411,7 +411,7 @@ export async function loadEpubImages(
  * Past the per-book budget every further image resolves to null, like a
  * missing file, so the import still completes.
  */
-class ImageStore {
+export class ImageStore {
 	private readonly loaded = new Map<string, ImportImage | null>();
 	private count = 0;
 	private bytes = 0;
@@ -510,7 +510,7 @@ class ImageStore {
  * to gigabytes would be inflated first. Reads JSZip's entry record through
  * epubjs; null when the shape is not there.
  */
-function zipEntryUncompressedSize(book: EpubBook, key: string): number | null {
+export function zipEntryUncompressedSize(book: EpubBook, key: string): number | null {
 	const zip = (book.archive as { zip?: { file?: (name: string) => unknown } }).zip;
 	const entry = zip?.file?.(key.replace(/^\//, "")) as
 		| { _data?: { uncompressedSize?: unknown } }
@@ -522,7 +522,7 @@ function zipEntryUncompressedSize(book: EpubBook, key: string): number | null {
 
 /** Archive path of an image `src` written in `sectionUrl`. A root-absolute
  *  src (`/OEBPS/img/x.png`) names the zip root, not the section's folder. */
-function resolveArchivePath(sectionUrl: string, src: string): string {
+export function resolveArchivePath(sectionUrl: string, src: string): string {
 	const clean = src.split(/[#?]/)[0];
 	return clean.startsWith("/") ? clean : resolveRelative(sectionUrl, clean);
 }
@@ -652,7 +652,7 @@ async function loadCoverDataUrl(
 	return blobToDataUrl(await normalizeCover(blob));
 }
 
-async function extractCover(book: EpubBook): Promise<string | null> {
+export async function extractCover(book: EpubBook): Promise<string | null> {
 	if (!book.archive?.getBlob) return null;
 	for (const href of coverCandidateHrefs(book)) {
 		let archivePath: string;

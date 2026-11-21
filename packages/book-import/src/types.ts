@@ -1,3 +1,5 @@
+import type { BookMarkup } from "@lesefluss/core";
+import type { SectionHost } from "./convert/section-host";
 import type { ImageDimensions, PreparedImage } from "./utils/image-analysis";
 
 /**
@@ -80,10 +82,20 @@ export type DomParserFactory = () => DomParserLike;
  *  runs on the calling thread; an app can supply a worker-backed one. */
 export type PrepareImage = (blob: Blob, size: ImageDimensions | null) => Promise<PreparedImage>;
 
+/**
+ * Opts an EPUB into the book-format importer, which writes markup. Absent, the
+ * legacy text importer runs. `createSectionHost` styles each section; without
+ * it the declared cascade is used, which needs no layout engine.
+ */
+export type EpubFormatOptions = {
+	createSectionHost?: () => SectionHost;
+};
+
 export type ImportPipelineOptions = {
 	loadPdfjs?: LoadPdfjs;
 	domParser?: DomParserFactory;
 	prepareImage?: PrepareImage;
+	epubFormat?: EpubFormatOptions;
 };
 
 export type BookProbeOptions = Pick<ImportPipelineOptions, "loadPdfjs" | "domParser">;
@@ -111,6 +123,8 @@ export type BookPayload = {
 	/** Positions of body images, in reading order. Null when none found. */
 	imageAnchors?: ImportImageAnchor[] | null;
 	fileFormat: "txt" | "epub" | "html" | "pdf";
+	/** Blocks and marks over `content` (book format v1). Only the book-format importer sets it. */
+	markup?: BookMarkup | null;
 	/**
 	 * Original file bytes for the app to keep. Parsers set this
 	 * when the format is worth preserving for future re-parse (EPUB, PDF);

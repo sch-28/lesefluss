@@ -1,4 +1,4 @@
-import type { Parser, RawInput } from "../types";
+import type { ImportPipelineOptions, Parser, RawInput } from "../types";
 import {
 	canParseEpub,
 	canParseHtml,
@@ -42,7 +42,13 @@ const PARSER_LOADERS: readonly {
 	},
 ];
 
-export async function pickParser(input: RawInput): Promise<Parser> {
+export async function pickParser(
+	input: RawInput,
+	options?: ImportPipelineOptions,
+): Promise<Parser> {
+	if (options?.epubFormat && canParseEpub(input)) {
+		return (await import("./epub-format")).epubFormatParser;
+	}
 	const loader = PARSER_LOADERS.find((p) => p.canParse(input));
 	if (!loader) {
 		const desc = input.kind === "bytes" ? input.fileName : "text input";

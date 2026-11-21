@@ -1,10 +1,12 @@
 import {
+	BOOK_FORMAT_IMPORTER_VERSION,
 	type BookPayload,
 	generateBookId,
 	IMPORTER_VERSION,
 	normalizeCoverDataUrl,
 	utf8ByteLength,
 } from "@lesefluss/book-import";
+import { serializeBookMarkup } from "@lesefluss/core";
 import { FIELD_LIMITS } from "../../pages/library/book-fields";
 import { log } from "../../utils/log";
 import { queries } from "../db/queries";
@@ -59,7 +61,7 @@ export function buildImportedBookRow(
 		tags: overrides?.tags ?? null,
 		fileFormat: payload.fileFormat,
 		filePath: null,
-		importerVersion: IMPORTER_VERSION,
+		importerVersion: payload.markup ? BOOK_FORMAT_IMPORTER_VERSION : IMPORTER_VERSION,
 		size,
 		isActive: false,
 		addedAt,
@@ -102,6 +104,7 @@ export async function commitBook(
 		payload.chapters ?? null,
 		payload.linkRanges ?? null,
 		payload.fileFormat === "epub" ? (payload.imageAnchors ?? []) : null,
+		payload.markup ? serializeBookMarkup(payload.markup) : null,
 	);
 	log(
 		"book-import",

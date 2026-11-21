@@ -32,15 +32,35 @@ const HREF_PATTERN = /^https?:\/\/[^\s]+$/i;
 const SPOOFING_CHARS = /[\u0080-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069]/;
 // format_version is a Postgres integer column generated from the markup.
 const MAX_FORMAT_VERSION = 2_147_483_647;
-const LANG_PATTERN = /^[A-Za-z0-9-]{1,35}$/;
+export const MARKUP_LANG_PATTERN = /^[A-Za-z0-9-]{1,35}$/;
 const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
-const MAX_MATH_TEXT_CHARS = 1000;
-const MAX_MATH_ATTR_CHARS = 200;
+/** What the codec accepts in each bounded field; a producer clamps to these so its markup passes. */
+export const MARKUP_LIMITS = {
+	idChars: 200,
+	rubyChars: 500,
+	pageLabelChars: 50,
+	listMarkerChars: 40,
+	mathTextChars: 1000,
+	mathAttrChars: 200,
+	chapterTitleChars: 500,
+	chapterLevel: 16,
+	imageKeyChars: 1000,
+	imageAltChars: 2000,
+	colSpan: 1000,
+	rowSpan: 65_534,
+	startNumberMin: -1_000_000,
+	startNumberMax: 1_000_000_000,
+} as const;
 
 const offset = z.number().int().nonnegative();
 // Postgres jsonb refuses NUL and unpaired surrogates, which would fail the whole push.
 const UNSTORABLE = /\0|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 const storable = (s: string) => !UNSTORABLE.test(s);
+
+/** `s` with every NUL and lone surrogate, which the codec refuses, replaced by U+FFFD. */
+export function storableText(s: string): string {
+	return s.replace(new RegExp(UNSTORABLE.source, "g"), "\ufffd");
+}
 const shortText = (max: number) => z.string().max(max).refine(storable);
 
 function isPlainWebUrl(href: string): boolean {
@@ -62,13 +82,23 @@ function isPlainWebUrl(href: string): boolean {
 	}
 }
 
+/** Whether `href` passes the `link` mark check, so a producer can leave out a link the server would refuse. */
+export function isMarkupLinkHref(href: string): boolean {
+	return (
+		href.length <= MAX_MARKUP_HREF_CHARS &&
+		storable(href) &&
+		HREF_PATTERN.test(href) &&
+		isPlainWebUrl(href)
+	);
+}
+
 const baseBlockFields = {
 	start: offset,
 	end: offset,
 	align: z.enum(BLOCK_ALIGNS).optional(),
 	dir: z.enum(TEXT_DIRECTIONS).optional(),
 	writingMode: z.enum(WRITING_MODES).optional(),
-	lang: z.string().regex(LANG_PATTERN).optional(),
+	lang: z.string().regex(MARKUP_LANG_PATTERN).optional(),
 };
 const baseMarkFields = { start: offset, end: offset };
 
@@ -80,9 +110,14 @@ const BLOCK_FIELDS: Record<Block["kind"], z.ZodRawShape> = {
 	quote: {},
 	list: {
 		ordered: z.boolean().optional(),
-		startNumber: z.number().int().min(-1_000_000).max(1_000_000_000).optional(),
+		startNumber: z
+			.number()
+			.int()
+			.min(MARKUP_LIMITS.startNumberMin)
+			.max(MARKUP_LIMITS.startNumberMax)
+			.optional(),
 	},
-	listItem: { marker: shortText(40).optional() },
+	listItem: { marker: shortText(MARKUP_LIMITS.listMarkerChars).optional() },
 	definitionList: {},
 	definitionTerm: {},
 	definitionDetails: {},
@@ -96,8 +131,8 @@ const BLOCK_FIELDS: Record<Block["kind"], z.ZodRawShape> = {
 	tableRow: {},
 	tableCell: {
 		header: z.boolean().optional(),
-		colSpan: z.number().int().min(1).max(1000).optional(),
-		rowSpan: z.number().int().min(1).max(65_534).optional(),
+		colSpan: z.number().int().min(1).max(MARKUP_LIMITS.colSpan).optional(),
+		rowSpan: z.number().int().min(1).max(MARKUP_LIMITS.rowSpan).optional(),
 	},
 	caption: {},
 	math: mathField,
@@ -107,7 +142,10 @@ const BLOCK_FIELDS: Record<Block["kind"], z.ZodRawShape> = {
 		height: z.number().int().min(0).max(100_000).optional(),
 	},
 	sceneBreak: {},
-	footnote: { id: shortText(200), label: shortText(50).optional() },
+	footnote: {
+		id: shortText(MARKUP_LIMITS.idChars),
+		label: shortText(MARKUP_LIMITS.pageLabelChars).optional(),
+	},
 	generic: { tag: z.string().regex(NAME_PATTERN).optional() },
 };
 
@@ -119,12 +157,12 @@ const MARK_FIELDS: Record<Mark["type"], z.ZodRawShape> = {
 	sub: {},
 	code: {},
 	strike: {},
-	ruby: { text: shortText(500) },
+	ruby: { text: shortText(MARKUP_LIMITS.rubyChars) },
 	textCombine: {},
 	link: { href: shortText(MAX_MARKUP_HREF_CHARS).regex(HREF_PATTERN).refine(isPlainWebUrl) },
 	internalLink: { target: offset },
-	footnoteRef: { id: shortText(200) },
-	lang: { lang: z.string().regex(LANG_PATTERN), dir: z.enum(TEXT_DIRECTIONS).optional() },
+	footnoteRef: { id: shortText(MARKUP_LIMITS.idChars) },
+	lang: { lang: z.string().regex(MARKUP_LANG_PATTERN), dir: z.enum(TEXT_DIRECTIONS).optional() },
 	math: mathField,
 };
 
@@ -146,16 +184,16 @@ const unknownMarkSchema = z.object({ type: z.string().regex(NAME_PATTERN), ...ba
 
 const headingSchema = z.object({ ...baseMarkFields, level: z.number().int().min(1).max(6) });
 const chapterSchema = z.object({
-	title: shortText(500),
+	title: shortText(MARKUP_LIMITS.chapterTitleChars),
 	start: offset,
-	level: z.number().int().min(0).max(16).optional(),
+	level: z.number().int().min(0).max(MARKUP_LIMITS.chapterLevel).optional(),
 });
 const imageAnchorSchema = z.object({
 	at: offset,
-	image: shortText(1000).min(1),
-	alt: shortText(2000).optional(),
+	image: shortText(MARKUP_LIMITS.imageKeyChars).min(1),
+	alt: shortText(MARKUP_LIMITS.imageAltChars).optional(),
 });
-const pageBreakSchema = z.object({ at: offset, label: shortText(50) });
+const pageBreakSchema = z.object({ at: offset, label: shortText(MARKUP_LIMITS.pageLabelChars) });
 
 const mathTags = new Set<string>(MATH_TAGS);
 const mathAttributes = new Set<string>(MATH_ATTRIBUTES);
@@ -218,7 +256,7 @@ function decodeMath(raw: unknown, ctx: Context, depth: number): MathNode | null 
 			if (
 				!mathAttributes.has(name) ||
 				typeof value !== "string" ||
-				value.length > MAX_MATH_ATTR_CHARS ||
+				value.length > MARKUP_LIMITS.mathAttrChars ||
 				!storable(value)
 			) {
 				reject(ctx, `math attribute ${name}`);
@@ -233,7 +271,8 @@ function decodeMath(raw: unknown, ctx: Context, depth: number): MathNode | null 
 		const children: (MathNode | string)[] = [];
 		for (const child of raw.children) {
 			if (typeof child === "string") {
-				if (child.length > MAX_MATH_TEXT_CHARS || !storable(child)) return reject(ctx, "math text");
+				if (child.length > MARKUP_LIMITS.mathTextChars || !storable(child))
+					return reject(ctx, "math text");
 				count(ctx);
 				children.push(child);
 				continue;
