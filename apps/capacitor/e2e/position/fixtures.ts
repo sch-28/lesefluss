@@ -1,0 +1,148 @@
+import type { CDPSession, Page } from "@playwright/test";
+import { type HarnessWindow, openHarness } from "../helpers/layout-harness";
+import { installOracle } from "./oracle";
+
+export { sectionStart } from "../helpers/layout-harness";
+
+export const PHONE = { width: 390, height: 800 };
+
+const CENTER_X = PHONE.width / 2;
+
+/**
+ * The layout harness with a long synthetic book (every word `w<index>`) and
+ * the oracle installed. The book is generated on the page from the params.
+ */
+export async function openPositionHarness(page: Page, params: Record<string, string | number>) {
+	await openHarness(page, params);
+	await page.evaluate(() => (window as unknown as HarnessWindow).harness.layout.settled());
+	await installOracle(page);
+	await page.evaluate(() => {
+		const w = window as unknown as { __lastScrollAt: number };
+		w.__lastScrollAt = performance.now();
+		document.addEventListener(
+			"scroll",
+			() => {
+				w.__lastScrollAt = performance.now();
+			},
+			{ capture: true, passive: true },
+		);
+		const t = window as unknown as { __touchCancels: number };
+		t.__touchCancels = 0;
+		document.addEventListener("touchcancel", () => t.__touchCancels++, { capture: true });
+	});
+}
+
+/** Waits until nothing scrolled for `quietMs`, no section is being placed, and two frames were drawn. */
+export async function rest(page: Page, quietMs = 600) {
+	await page.evaluate(async (quiet) => {
+		const w = window as unknown as HarnessWindow & { __lastScrollAt: number };
+		const deadline = performance.now() + 60_000;
+		while (performance.now() - w.__lastScrollAt < quiet && performance.now() < deadline)
+			await new Promise((r) => setTimeout(r, 50));
+		await w.harness.layout.settled();
+		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+	}, quietMs);
+}
+
+export type Saved = { word: number; source: string };
+
+export const saves = (page: Page) =>
+	page.evaluate(() => (window as unknown as HarnessWindow).harness.saves.slice() as Saved[]);
+
+export const controllerWord = (page: Page) =>
+	page.evaluate(() => (window as unknown as HarnessWindow).harness.controller.word());
+
+/** Moves the controller's clock past the browse detector's reading pace, so the next move is reading. */
+export const readingPace = (page: Page) =>
+	page.evaluate(() => (window as unknown as HarnessWindow).harness.clock.advance(45_000));
+
+export async function touch(page: Page) {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+	return cdp;
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** A held drag of `distance` px upward (content moves up, the book goes forward) that lets go moving. */
+export async function fling(cdp: CDPSession, distance: number, { from = 650, steps = 40 } = {}) {
+	await cdp.send("Input.dispatchTouchEvent", {
+		type: "touchStart",
+		touchPoints: [{ x: CENTER_X, y: from }],
+	});
+	for (let i = 1; i <= steps; i++) {
+		await cdp.send("Input.dispatchTouchEvent", {
+			type: "touchMove",
+			touchPoints: [{ x: CENTER_X, y: from - (distance * i) / steps }],
+		});
+		await wait(8);
+	}
+	await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+/** A drag that stops, is held still for `holdMs`, and then ends by `end`. */
+export async function dragAndHold(
+	cdp: CDPSession,
+	distance: number,
+	holdMs: number,
+	end: "touchEnd" | "touchCancel" = "touchEnd",
+) {
+	const from = 650;
+	await cdp.send("Input.dispatchTouchEvent", {
+		type: "touchStart",
+		touchPoints: [{ x: CENTER_X, y: from }],
+	});
+	for (let i = 1; i <= 20; i++) {
+		await cdp.send("Input.dispatchTouchEvent", {
+			type: "touchMove",
+			touchPoints: [{ x: CENTER_X, y: from - (distance * i) / 20 }],
+		});
+		await wait(16);
+	}
+	await wait(holdMs);
+	await cdp.send("Input.dispatchTouchEvent", { type: end, touchPoints: [] });
+}
+
+/** A finger put down at `y` that stays down. */
+export const touchDown = (cdp: CDPSession, y = 650) =>
+	cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: CENTER_X, y }] });
+
+/** The finger that is down moves from `fromY` to `toY` at 60 Hz. */
+export async function touchMove(cdp: CDPSession, fromY: number, toY: number, steps = 15) {
+	for (let i = 1; i <= steps; i++) {
+		await cdp.send("Input.dispatchTouchEvent", {
+			type: "touchMove",
+			touchPoints: [{ x: CENTER_X, y: fromY + ((toY - fromY) * i) / steps }],
+		});
+		await wait(16);
+	}
+}
+
+export const touchUp = (cdp: CDPSession) =>
+	cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+/** A finger put down and lifted without moving: during momentum it stops the scroll. */
+export async function tap(cdp: CDPSession, holdMs = 150) {
+	await cdp.send("Input.dispatchTouchEvent", {
+		type: "touchStart",
+		touchPoints: [{ x: CENTER_X, y: 400 }],
+	});
+	await wait(holdMs);
+	await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+export const scrollTop = (page: Page) =>
+	page.evaluate(() => (document.querySelector(".lf-scroll") as HTMLElement).scrollTop);
+
+export const touchCancels = (page: Page) =>
+	page.evaluate(() => (window as unknown as { __touchCancels: number }).__touchCancels);
+
+export const browseAnchor = (page: Page) =>
+	page.evaluate(
+		() =>
+			(
+				window as unknown as {
+					harness: { controller: { browseAnchor(): { word: number } | null } };
+				}
+			).harness.controller.browseAnchor()?.word ?? null,
+	);

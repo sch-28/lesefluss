@@ -25,6 +25,8 @@ export type Intent = {
 const AIM_TOLERANCE_PX = 1;
 /** A wheel or key window with no user scroll this long after its input closes (part 2 §7.1 armed quiet rule). */
 export const ARMED_QUIET_MS = 1000;
+/** A press held this long when a scroll ends is likely stuck (a missed touchend): the end commits a checkpoint. */
+export const MAX_IDLE_LIVE_MS = 3000;
 
 /**
  * Attributes scroll ends by input and by target, never by a one-shot suppress
@@ -39,6 +41,7 @@ export function createIntent(now: () => number = Date.now): Intent {
 	let endWhilePressed = false;
 	let aim: number | null = null;
 	let inputAt = Number.NEGATIVE_INFINITY;
+	let heldSince = Number.NEGATIVE_INFINITY;
 
 	const openWindow = () => {
 		aim = null;
@@ -68,6 +71,7 @@ export function createIntent(now: () => number = Date.now): Intent {
 
 	return {
 		press() {
+			if (presses === 0) heldSince = now();
 			presses++;
 			openWindow();
 		},
@@ -83,7 +87,14 @@ export function createIntent(now: () => number = Date.now): Intent {
 		key: armInput,
 		scroll() {
 			expireArmed();
-			if (!open) return;
+			if (!open) {
+				// A jump closed the window under a finger that keeps dragging (§17 I6c).
+				// This may be the jump's own scroll, so the aim stays to claim its end.
+				if (presses === 0) return;
+				const pending = aim;
+				openWindow();
+				aim = pending;
+			}
 			moved = true;
 			endWhilePressed = false;
 		},
@@ -92,6 +103,17 @@ export function createIntent(now: () => number = Date.now): Intent {
 			const atAim = aim !== null && Math.abs(top - aim) <= AIM_TOLERANCE_PX;
 			if (open) {
 				if (presses > 0) {
+					if (atAim) {
+						aim = null;
+						moved = false;
+						endWhilePressed = false;
+						return "aimed";
+					}
+					if (moved && now() - heldSince >= MAX_IDLE_LIVE_MS) {
+						moved = false;
+						endWhilePressed = false;
+						return "user";
+					}
 					endWhilePressed = moved;
 					return "none";
 				}

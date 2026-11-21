@@ -1,0 +1,152 @@
+// @vitest-environment node
+import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { CASES, type CaseCoverage } from "./case-matrix.cases";
+
+const app = new URL("../../../../", import.meta.url);
+const read = (path: string) => readFileSync(new URL(path, app), "utf8");
+
+type Row = { id: string; marks: string };
+
+/** Every row of the §17 tables: its id and its Test column, like `U, E`. */
+function matrixRows(doc: string): Row[] {
+	const section = doc.slice(doc.indexOf("## 17."), doc.indexOf("\n## 18."));
+	// The property table (P, W) has no Test column.
+	return [...section.matchAll(/^\| ([A-Z]\d+[a-z0-9]*) \|(.*)\|\s*$/gm)].map((m) => {
+		const cells = m[2].split("|");
+		return { id: m[1], marks: cells.length >= 5 ? cells[2].trim() : "" };
+	});
+}
+
+const TICKET = /^LESE-\d+(\.\d+)?$/;
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const withoutComments = (source: string) =>
+	source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+/** A running test or block whose title starts with `title`; never `.skip(`, `.fixme(` or `.todo(`. */
+const hasTest = (source: string, title: string) =>
+	new RegExp(`(?<![.\\w])(?:it|test|describe)\\(\\s*["'\`]${escapeRegExp(title)}`).test(
+		withoutComments(source),
+	);
+
+/** A row of a running `it.each` table, by its first cell. */
+const hasEachRow = (source: string, row: string) => {
+	const code = withoutComments(source);
+	return (
+		/(?<![.\w])it\.each\(/.test(code) &&
+		new RegExp(`\\[\\s*["'\`]${escapeRegExp(row)}["'\`],`).test(code)
+	);
+};
+
+const isUnit = (c: CaseCoverage) => c === "here" || "test" in c;
+const isHarness = (c: CaseCoverage) => c !== "here" && "spec" in c;
+const isElsewhere = (c: CaseCoverage) =>
+	c !== "here" && ("lane" in c || "owner" in c || "none" in c);
+
+function entryProblem(id: string, c: CaseCoverage, source: (path: string) => string | null) {
+	if (c === "here") {
+		const here = source("src/reader/position/__tests__/case-matrix.test.ts") ?? "";
+		return hasTest(here, `${id}: `)
+			? null
+			: `${id} has no test titled "${id}: …" in case-matrix.test.ts`;
+	}
+	if ("test" in c || "spec" in c) {
+		const file = "test" in c ? c.test : c.spec;
+		if ("test" in c ? !file.startsWith("src/") : !file.startsWith("e2e/"))
+			return `${id} names ${file} as the wrong kind of test`;
+		const text = source(file);
+		if (text === null) return `${id} names ${file}, which does not exist`;
+		if ("row" in c && c.row)
+			return hasEachRow(text, c.title)
+				? null
+				: `${id} names "${c.title}", not a row of a running it.each in ${file}`;
+		return hasTest(text, c.title)
+			? null
+			: `${id} names "${c.title}", not a running test in ${file}`;
+	}
+	if ("lane" in c) return TICKET.test(c.ticket) ? null : `${id} names no lane ticket`;
+	if ("owner" in c)
+		return TICKET.test(c.owner) && c.why ? null : `${id} names no owner ticket and why`;
+	return c.none ? null : `${id} says no test is needed without saying why`;
+}
+
+/** Why the entries do not cover `row`, or null when they do. */
+function coverageProblem(
+	row: Row,
+	coverage: CaseCoverage | CaseCoverage[] | undefined,
+	source: (path: string) => string | null,
+): string | null {
+	const { id, marks } = row;
+	if (!coverage) return `${id} has no test and no lane in case-matrix.cases.ts`;
+	const entries = Array.isArray(coverage) ? coverage : [coverage];
+	for (const entry of entries) {
+		const problem = entryProblem(id, entry, source);
+		if (problem) return problem;
+	}
+	if (/\bU\b/.test(marks) && !entries.some((c) => isUnit(c) || isElsewhere(c)))
+		return `${id} is marked U and names no unit test`;
+	if (/\bE/.test(marks) && !entries.some((c) => isHarness(c) || isElsewhere(c)))
+		return `${id} is marked ${marks} and names no harness test or lane`;
+	return null;
+}
+
+const source = (path: string) => (existsSync(new URL(path, app)) ? read(path) : null);
+
+describe("the §17 case matrix", () => {
+	const rows = matrixRows(read("../../docs/reader-position-design/part-3.md"));
+	const ids = rows.map((r) => r.id);
+
+	it("is read from the design doc, with each row's Test column", () => {
+		expect(rows).toContainEqual({ id: "L11b", marks: "U" });
+		expect(rows).toContainEqual({ id: "I6c", marks: "ET, U" });
+		expect(rows).toContainEqual({ id: "W10", marks: "" });
+		expect(new Set(ids).size).toBe(ids.length);
+	});
+
+	it("has a test or a lane for every row, and every named test exists", () => {
+		const problems = rows.map((row) => coverageProblem(row, CASES[row.id], source)).filter(Boolean);
+		expect(problems).toEqual([]);
+	});
+
+	it("names no row the design doc does not have", () => {
+		expect(Object.keys(CASES).filter((id) => !ids.includes(id))).toEqual([]);
+	});
+
+	it("names the case when a row has no test or a harness row names no harness test", () => {
+		const none = () => null;
+		const spec = { spec: "e2e/x.spec.ts", title: "I2: a fling" };
+		const unit = { id: "M6", marks: "U" };
+		const harness = { id: "I2", marks: "ET" };
+		expect(coverageProblem({ id: "L99", marks: "U" }, undefined, none)).toMatch(/^L99 has no test/);
+		expect(coverageProblem(harness, spec, none)).toBe(
+			"I2 names e2e/x.spec.ts, which does not exist",
+		);
+		expect(coverageProblem(harness, spec, () => 'test("I1: a wheel")')).toBe(
+			'I2 names "I2: a fling", not a running test in e2e/x.spec.ts',
+		);
+		expect(coverageProblem(harness, spec, () => 'test.skip("I2: a fling")')).toMatch(
+			/not a running test/,
+		);
+		expect(coverageProblem(harness, spec, () => '// test("I2: a fling")')).toMatch(
+			/not a running test/,
+		);
+		expect(coverageProblem(unit, "here", () => 'it("M7: x")')).toMatch(/^M6 has no test titled/);
+		expect(coverageProblem({ id: "I2", marks: "U, E" }, "here", () => 'it("I2: x")')).toBe(
+			"I2 is marked U, E and names no harness test or lane",
+		);
+		expect(coverageProblem(unit, spec, () => 'test("I2: a fling")')).toBe(
+			"M6 is marked U and names no unit test",
+		);
+		expect(
+			coverageProblem(
+				harness,
+				{ test: "e2e/x.spec.ts", title: "I2: a fling" },
+				() => 'test("I2: a fling")',
+			),
+		).toBe("I2 names e2e/x.spec.ts as the wrong kind of test");
+		const row = { test: "src/x.test.ts", title: "RSVP playing", row: true } as const;
+		expect(coverageProblem(unit, row, () => 'it.each([["RSVP playing", 1]])("%s")')).toBeNull();
+		expect(coverageProblem(unit, row, () => 'it.skip.each([["RSVP playing", 1]])("%s")')).toMatch(
+			/not a row of a running it.each/,
+		);
+	});
+});

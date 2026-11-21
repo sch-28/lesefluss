@@ -1,4 +1,5 @@
 import { clampWord } from "../../pages/reader/external-position";
+import { registerPositionFlush } from "../../services/position-flush";
 import type { SaveSource } from "../../test-hooks/reader";
 import { createIntent, type ScrollVerdict } from "./intent";
 import { createBrowseDetectors, type MoveVoice, type RsvpOwner, type VoiceOwner } from "./owners";
@@ -211,6 +212,12 @@ export function createPositionController(options: {
 	const isOwner = (kind: "rsvp" | "voice", token: number) =>
 		!disposed && owner.kind === kind && owner.token === token;
 
+	// A word RSVP or the voice holds back for its cadence is not in the writer yet.
+	const unregisterFlush = registerPositionFlush(() => {
+		saveDue();
+		return writer.flush();
+	});
+
 	return {
 		word: position,
 		kept: () => kept,
@@ -327,6 +334,7 @@ export function createPositionController(options: {
 		},
 		async dispose() {
 			saveDue();
+			unregisterFlush();
 			disposed = true;
 			view = null;
 			mount++;

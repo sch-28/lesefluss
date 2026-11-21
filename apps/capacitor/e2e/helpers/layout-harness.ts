@@ -123,8 +123,10 @@ export const topShiftTracker = () => {
 		maxMounted: flow.childElementCount,
 		maxShift: 0,
 	};
-	let ref: { node: Node; offset: number; top: number } | null = null;
-	let afterChange: number | null = null;
+	type Ref = { node: Node; offset: number; top: number };
+	let ref: Ref | null = null;
+	/** Its own ref: a scrollend between the change and the next frame re-snaps `ref`. */
+	let afterChange: Ref | null = null;
 	const topOf = (node: Node, offset: number) => {
 		const range = document.createRange();
 		range.setStart(node, offset);
@@ -137,8 +139,8 @@ export const topShiftTracker = () => {
 		ref = caret ? { node: caret.startContainer, offset: caret.startOffset, top: 0 } : null;
 		if (ref) ref.top = topOf(ref.node, ref.offset);
 	};
-	const shiftOf = (from: number) =>
-		ref?.node.isConnected ? Math.abs(topOf(ref.node, ref.offset) - from) : 0;
+	const shiftOf = (at: Ref | null) =>
+		at?.node.isConnected ? Math.abs(topOf(at.node, at.offset) - at.top) : 0;
 	new MutationObserver((records) => {
 		const atTop = records.filter((r) => r.previousSibling === null);
 		track.trims += atTop.filter((r) => r.removedNodes.length > 0).length;
@@ -146,12 +148,12 @@ export const topShiftTracker = () => {
 		track.maxMounted = Math.max(track.maxMounted, flow.childElementCount);
 		if (atTop.length === 0 || !ref) return;
 		track.topChanges++;
-		track.maxShift = Math.max(track.maxShift, shiftOf(ref.top));
-		afterChange = topOf(ref.node, ref.offset);
+		track.maxShift = Math.max(track.maxShift, shiftOf(ref));
+		afterChange = { ...ref, top: topOf(ref.node, ref.offset) };
 	}).observe(flow, { childList: true });
 	document.addEventListener("scrollend", snap, { capture: true });
 	const frame = () => {
-		if (afterChange !== null) track.maxShift = Math.max(track.maxShift, shiftOf(afterChange));
+		track.maxShift = Math.max(track.maxShift, shiftOf(afterChange));
 		afterChange = null;
 		snap();
 		requestAnimationFrame(frame);
