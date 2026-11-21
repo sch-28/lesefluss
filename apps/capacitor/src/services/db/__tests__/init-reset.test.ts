@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
 	released: 0,
 	claims: [] as boolean[],
 	loadOwnRevisions: vi.fn(async () => {}),
+	restoreMirroredPositions: vi.fn(async () => {}),
 }));
 
 vi.mock("@capacitor/core", () => ({
@@ -41,6 +42,9 @@ vi.mock("../driver/web/ownership", () => ({
 }));
 vi.mock("../migrations", () => ({ runMigrations: (d: DbDriver) => state.migrate(d) }));
 vi.mock("../../position-revisions", () => ({ loadOwnRevisions: state.loadOwnRevisions }));
+vi.mock("../../pending-position", () => ({
+	restoreMirroredPositions: state.restoreMirroredPositions,
+}));
 vi.mock("../queries/books", () => ({
 	backfillAddedAt: async () => {},
 	backfillFinishedAt: async () => {},
@@ -104,6 +108,14 @@ describe("initDb and resetAppData", () => {
 		state.drivers = [fakeDriver()];
 		await initDb();
 		expect(state.loadOwnRevisions).toHaveBeenCalledTimes(1);
+	});
+
+	it("takes in the positions the native mirror kept, even when the own revisions cannot be read", async () => {
+		state.restoreMirroredPositions.mockClear();
+		state.loadOwnRevisions.mockRejectedValueOnce(new Error("no such table"));
+		state.drivers = [fakeDriver()];
+		await initDb();
+		expect(state.restoreMirroredPositions).toHaveBeenCalledTimes(1);
 	});
 
 	it("refuses queries until the migrations have run", async () => {

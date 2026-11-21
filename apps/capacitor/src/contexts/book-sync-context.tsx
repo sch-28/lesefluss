@@ -200,7 +200,7 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 
 	const saveDevicePosition = useCallback(
 		async (bookId: string, word: number) => {
-			const write = await writeOutsidePosition(queryClient, bookId, word);
+			const write = await writeOutsidePosition(queryClient, bookId, word, { fromDevice: true });
 			if (write.kind !== "written") return;
 			notifyDevicePosition(bookId, word, write.stamp);
 			// The device records no sessions, so its progress is the only sign of a real sitting.

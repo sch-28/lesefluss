@@ -94,8 +94,14 @@ function world(rng: Rng, outcomes: readonly Outcome[] = ["written", "failed"]) {
 			call.settle({ kind });
 		}
 	};
+	// Every word an input of the user put on top or chose, kept apart from the controller.
+	const chosen = new Set([START]);
+	const choose = (word: number) => {
+		chosen.add(word);
+		return word;
+	};
 	const near = (spread: number) =>
-		Math.min(Math.max(c.kept().word + rng.int(-spread, spread), 0), WORDS - 1);
+		choose(Math.min(Math.max(c.kept().word + rng.int(-spread, spread), 0), WORDS - 1));
 	const scrollTo = (word: number) => {
 		c.wheel();
 		state.scrollTop = word * state.lineHeight;
@@ -138,8 +144,8 @@ function world(rng: Rng, outcomes: readonly Outcome[] = ["written", "failed"]) {
 			c.scroll();
 			c.scrollEnd(state.scrollTop);
 		},
-		navigate: () => c.navigate(rng.int(0, WORDS - 1), "jump"),
-		jump: () => c.jump(rng.int(0, WORDS - 1)),
+		navigate: () => c.navigate(choose(rng.int(0, WORDS - 1)), "jump"),
+		jump: () => c.jump(choose(rng.int(0, WORDS - 1))),
 		back: () => c.back(),
 		readFromHere: () => c.readFromHere(),
 		remount() {
@@ -257,6 +263,7 @@ function world(rng: Rng, outcomes: readonly Outcome[] = ["written", "failed"]) {
 		c,
 		state,
 		db,
+		chosen,
 		writes,
 		emitted,
 		handedOff,
@@ -295,6 +302,10 @@ describe("§17 properties P: the position state machine", () => {
 			await w.steps();
 			await w.flushAll();
 			expect(w.db.word).toBe(w.c.word());
+			expect(
+				w.chosen,
+				"the DB holds a word the user chose, never one sampled from a relayout",
+			).toContain(w.db.word);
 			await w.dispose();
 		});
 	});
@@ -362,6 +373,7 @@ describe("§17 properties P: the position state machine", () => {
 			await w.disposeWedged();
 			const recovered = w.handedOff.at(-1) ?? w.db.word;
 			expect(recovered).toBe(last);
+			expect(w.chosen).toContain(recovered);
 			if (w.emitted.length > 0) expect(w.emitted.at(-1)).toBe(last);
 		});
 	});

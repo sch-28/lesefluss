@@ -134,6 +134,19 @@ describe("a failed first pull", () => {
 		expect(pushes()).toEqual([]);
 	});
 
+	it("tries the held push again later, without a new change to send", async () => {
+		_setPullRetryDelaysForTests([]);
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+		vi.setSystemTime(NOW);
+		vi.mocked(authedFetch).mockImplementation(offline);
+		await pushSync(new Set());
+		expect(pulls()).toHaveLength(1);
+
+		vi.mocked(authedFetch).mockImplementation(async () => Response.json(pullResponse));
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(pulls(), "the retry pulled first, then went on to push").toHaveLength(2);
+	});
+
 	it("is shared by pushes that start together", async () => {
 		vi.mocked(authedFetch).mockImplementation(offline);
 		await Promise.all([pushSync(new Set()), pushSync(new Set())]);

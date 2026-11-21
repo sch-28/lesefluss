@@ -136,6 +136,15 @@ describe("BookRevisionMapSchema", () => {
 		).toBe(true);
 		expect(SyncBookSchema.safeParse({ ...book, contentRev: 0 }).success).toBe(false);
 	});
+
+	it("rejects a book whose counts could overflow a database integer", () => {
+		const book = { bookId: "abcd1234", title: "T", author: null, wordPosition: 0, updatedAt: 1 };
+		const parse = (fileSize: number, wordCount: number) =>
+			SyncBookSchema.safeParse({ ...book, fileSize, wordCount }).success;
+		expect(parse(2 ** 31 - 1, 2 ** 31 - 1)).toBe(true);
+		expect(parse(2 ** 31, 0)).toBe(false);
+		expect(parse(0, 2 ** 31)).toBe(false);
+	});
 });
 
 describe("book-revisions capability", () => {

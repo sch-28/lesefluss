@@ -38,8 +38,24 @@ async function open(page: Page, params: Record<string, string | number> = {}) {
 	expect(await oracleTopWord(page), "the harness opens at its start word").toBe(start);
 }
 
-/** The saved word is the word at rest, and the controller holds it. */
-async function expectSavedAtRest(page: Page, label: string) {
+/**
+ * The saved word is the word at rest, and the controller holds it. `moved`
+ * bounds the scroll by the gesture alone, so a view the app pulled somewhere
+ * else cannot pass by holding the same wrong word everywhere.
+ */
+async function expectSavedAtRest(
+	page: Page,
+	label: string,
+	moved?: { from: number; min: number; max?: number },
+) {
+	if (moved) {
+		const by = (await scrollTop(page)) - moved.from;
+		expect(by, `${label}: the view moved as far as the gesture took it`).toBeGreaterThanOrEqual(
+			moved.min,
+		);
+		if (moved.max !== undefined)
+			expect(by, `${label}: and no farther`).toBeLessThanOrEqual(moved.max);
+	}
 	const expected = await oracleTopWord(page);
 	const log = await saves(page);
 	expect(log.at(-1)?.word, `${label}: the last save is the word at rest`).toBe(expected);
@@ -86,12 +102,13 @@ test.describe("scroll lane", () => {
 		await open(page);
 		await page.mouse.move(195, 400);
 		await readingPace(page);
+		const from = await scrollTop(page);
 		for (let i = 0; i < 4; i++) {
 			await page.mouse.wheel(0, 300);
 			await sleep(30);
 		}
 		await rest(page);
-		const word = await expectSavedAtRest(page, "wheel burst");
+		const word = await expectSavedAtRest(page, "wheel burst", { from, min: 1100 });
 		expect(word).toBeGreaterThan(START);
 		await expectStill(page, word);
 	});
@@ -117,9 +134,11 @@ test.describe("scroll lane", () => {
 		await open(page);
 		const cdp = await touch(page);
 		await readingPace(page);
+		const from = await scrollTop(page);
 		await dragAndHold(cdp, 400, 600);
 		await rest(page);
-		const word = await expectSavedAtRest(page, "drag held");
+		// Held still before the lift: no momentum, the content moved with the finger.
+		const word = await expectSavedAtRest(page, "drag held", { from, min: 370, max: 430 });
 		expect(word).toBeGreaterThan(START);
 		await expectStill(page, word);
 	});
@@ -178,6 +197,7 @@ test.describe("scroll lane", () => {
 		await open(page);
 		const cdp = await touch(page);
 		await readingPace(page);
+		const from = await scrollTop(page);
 		await touchDown(cdp, 650);
 		await touchMove(cdp, 650, 450);
 		await sleep(3500);
@@ -185,7 +205,7 @@ test.describe("scroll lane", () => {
 		await sleep(400);
 		await touchUp(cdp);
 		await rest(page);
-		const word = await expectSavedAtRest(page, "rest mid-drag");
+		const word = await expectSavedAtRest(page, "rest mid-drag", { from, min: 380 });
 		expect(word).toBeGreaterThan(START);
 		await expectStill(page, word);
 	});

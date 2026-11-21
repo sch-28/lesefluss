@@ -67,6 +67,8 @@ export type PositionWriteInput = {
 	/** The revision the reader's own save stamped at `readAt`, when it is known. */
 	readStamp?: number;
 	stampsFinished?: boolean;
+	/** A word a connected device read: the open reader has to follow it, not take it for its own save. */
+	fromDevice?: boolean;
 };
 
 /**
@@ -86,6 +88,7 @@ export function writeBookPosition(
 		readAt,
 		readStamp,
 		stampsFinished,
+		fromDevice,
 	}: PositionWriteInput,
 ): PositionWrite {
 	const now = readAt ?? Date.now();
@@ -124,7 +127,7 @@ export function writeBookPosition(
 	}
 	setJustRead(seriesId ? `series:${seriesId}` : `book:${bookId}`);
 
-	void recordOwnRevision(bookId, stamp);
+	if (!fromDevice) void recordOwnRevision(bookId, stamp);
 
 	const outcome = (async (): Promise<PositionWriteOutcome> => {
 		// A wedged write queue or a stalled native bridge hangs without rejecting,
@@ -186,7 +189,7 @@ export async function writeOutsidePosition(
 	qc: QueryClient,
 	bookId: string,
 	word: number,
-	{ stampsFinished }: { stampsFinished?: boolean } = {},
+	{ stampsFinished, fromDevice }: Pick<PositionWriteInput, "stampsFinished" | "fromDevice"> = {},
 ): Promise<OutsidePositionWrite> {
 	const book = await queries.getBook(bookId);
 	if (!book) return { kind: "missing" };
@@ -200,6 +203,7 @@ export async function writeOutsidePosition(
 		contentRev: book.contentRev,
 		readAt,
 		stampsFinished,
+		fromDevice,
 	});
 	const result = await outcome;
 	if (result.kind !== "written") return { kind: result.kind };

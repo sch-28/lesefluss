@@ -977,6 +977,19 @@ let _unmeasuredPushWaits = 0;
 
 export function _resetUnmeasuredPushWaitsForTests(): void {
 	_unmeasuredPushWaits = 0;
+	heldPushRetryMs = HELD_PUSH_RETRY_MS;
+	cancelScheduledPush();
+}
+
+// A held push is the only sign a change is waiting to go out; without a retry it
+// waits for the user's next change or the next resume.
+const HELD_PUSH_RETRY_MS = 30_000;
+const MAX_HELD_PUSH_RETRY_MS = 10 * 60_000;
+let heldPushRetryMs = HELD_PUSH_RETRY_MS;
+
+function retryHeldPush(): void {
+	scheduleSyncPush(heldPushRetryMs);
+	heldPushRetryMs = Math.min(heldPushRetryMs * 2, MAX_HELD_PUSH_RETRY_MS);
 }
 
 /** @returns books refused for lack of room that the user has not been told about yet. */
@@ -998,15 +1011,18 @@ async function push(serverHasContent?: Set<string>): Promise<NotBackedUpBook[]> 
 		if (!hasCompletedPull()) {
 			log("sync", "push waits for a completed pull");
 			reportEvent("push_waits_for_first_pull");
+			retryHeldPush();
 			return [];
 		}
 		if (await isClockWaiting()) {
 			_unmeasuredPushWaits++;
 			log("sync", "push waits for a pull that compares the clock with the server's");
 			reportEvent("push_waits_for_clock_measurement");
+			retryHeldPush();
 			return [];
 		}
 	}
+	heldPushRetryMs = HELD_PUSH_RETRY_MS;
 
 	let notBackedUp: NotBackedUpBook[] = [];
 	await withSyncLock(async () => {

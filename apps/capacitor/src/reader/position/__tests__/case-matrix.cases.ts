@@ -11,14 +11,16 @@ export type CaseCoverage =
 	| { test: string; title: string; row?: true }
 	/** A harness test, by spec file (from apps/capacitor) and the start of its title. */
 	| { spec: string; title: string }
-	/** A lane that is not built yet, with the ticket that builds it. */
-	| { lane: "page-jump" | "lifecycle" | "device"; ticket: string }
-	/** Not reachable until the ticket wires the new reader to this part of the app. */
-	| { owner: string; why: string }
+	/** Only a real device shows it; the ticket's device pass checks it. */
+	| { lane: "device"; ticket: string }
+	/** No running test proves the row yet; the ticket writes it. */
+	| { open: string; ticket: string }
 	/** The row tests a part of the old design the new one does not have. */
 	| { none: string };
 
 const SCROLL_LANE = "e2e/position/scroll-lane.spec.ts";
+const PAGE_JUMP_LANE = "e2e/position/page-jump-lane.spec.ts";
+const LIFECYCLE_LANE = "e2e/position/lifecycle-lane.spec.ts";
 const PROPERTIES = "src/reader/position/__tests__/properties.test.ts";
 const PENDING = "src/services/pending-position.test.ts";
 const REGISTER = "src/services/db/__tests__/reader-position-register.test.ts";
@@ -27,12 +29,14 @@ const EXTERNAL = "src/pages/reader/external-position.test.ts";
 
 const scroll = (title: string): CaseCoverage => ({ spec: SCROLL_LANE, title });
 const property = (id: string): CaseCoverage => ({ test: PROPERTIES, title: `${id}:` });
-const pageJump: CaseCoverage = { lane: "page-jump", ticket: "LESE-103.7" };
-const lifecycle: CaseCoverage = { lane: "lifecycle", ticket: "LESE-103.8" };
+const pageJump = (title: string): CaseCoverage => ({ spec: PAGE_JUMP_LANE, title });
+const lifecycle = (title: string): CaseCoverage => ({ spec: LIFECYCLE_LANE, title });
 const device: CaseCoverage = { lane: "device", ticket: "LESE-134.3" };
-const shell = (why: string): CaseCoverage => ({ owner: "LESE-92.13", why });
-const owners = (why: string): CaseCoverage => ({ owner: "LESE-92.7", why });
-const input = (why: string): CaseCoverage => ({ owner: "LESE-92.6", why });
+const open = (why: string): CaseCoverage => ({ open: why, ticket: "LESE-227" });
+const unlaned = open("no lane test drives it yet");
+const shell = open("the reader shell routes it to the controller; no test drives it there yet");
+const owners = open("RSVP and the voice reach the controller; no test drives that path yet");
+const input = open("the layouts route this input; no test drives it yet");
 
 const each = (ids: string[], coverage: CaseCoverage | CaseCoverage[]) =>
 	Object.fromEntries(ids.map((id) => [id, coverage]));
@@ -40,33 +44,27 @@ const each = (ids: string[], coverage: CaseCoverage | CaseCoverage[]) =>
 export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	...each(["L11b", "L11e", "L11f", "L11g", "L16b", "M10", "I14f", "I14g"], "here"),
 
-	L6b: ["here", lifecycle],
-	L11: ["here", lifecycle],
-	L11d: ["here", lifecycle],
-	N13c: ["here", lifecycle],
-	...each(
-		["M6", "M7", "M9", "I14b", "I14e", "I20", "I22", "I24", "I25"],
-		[
-			"here",
-			owners("the app's RSVP and voice views reach the controller once the new reader hosts them"),
-		],
-	),
+	L6b: ["here", unlaned],
+	L11: ["here", lifecycle("L11: a tab killed mid-read")],
+	L11d: ["here", unlaned],
+	N13c: ["here", unlaned],
+	...each(["M6", "M7", "M9", "I14b", "I14e", "I20", "I22", "I24", "I25"], ["here", owners]),
 	I2i: ["here", scroll("I2i: a finger that rests over 3 s mid-drag")],
 	I12b: ["here", scroll("I12b: a move too fast to be reading")],
 	I13: ["here", scroll("I13: rapid input")],
-	I2m: ["here", input("a missed touchend and a scrollbar drag come from the input routing there")],
-	I6c: ["here", pageJump],
-	I12c: ["here", pageJump],
-	N20: ["here", pageJump],
+	I2m: ["here", input],
+	I6c: ["here", unlaned],
+	I12c: ["here", unlaned],
+	N20: ["here", unlaned],
 	N1b: ["here", scroll("N5: a font reflow during a fling")],
 
 	L11c: [
 		{ test: PENDING, title: "recovers a pending word that is newer than the DB row" },
-		lifecycle,
+		unlaned,
 	],
 	L19b: [
 		{ test: PENDING, title: "does not resurrect a stale fallback once the DB has caught up" },
-		lifecycle,
+		unlaned,
 	],
 	L20: [
 		{
@@ -80,34 +78,25 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			test: "src/services/db/__tests__/book-merge-apply.test.ts",
 			title: "keeps a position the reader saved between the snapshot and the merge",
 		},
-		lifecycle,
+		unlaned,
 	],
 	I21: { test: "src/reader/position/__tests__/owners.test.ts", title: "owner: view (ac-1)" },
-	N10b: [
-		{ test: EXTERNAL, title: "a reader that moved", row: true },
-		shell("a pull reaches the controller through the reader shell"),
-	],
-	N10e: [
-		{ test: EXTERNAL, title: "RSVP playing", row: true },
-		shell("a pull reaches the controller through the reader shell"),
-	],
-	N10f: [
-		{ test: EXTERNAL, title: "this device's own write", row: true },
-		shell("a pull reaches the controller through the reader shell"),
-	],
+	N10b: [{ test: EXTERNAL, title: "a reader that moved", row: true }, shell],
+	N10e: [{ test: EXTERNAL, title: "RSVP playing", row: true }, shell],
+	N10f: [{ test: EXTERNAL, title: "this device's own write", row: true }, shell],
 	N10g: [
 		{
 			test: REGISTER,
 			title: "a pull and a reader write in either order end with the newest revision",
 		},
-		shell("a pull reaches the controller through the reader shell"),
+		shell,
 	],
 	N10h: [
 		{
 			test: EXTERNAL,
 			title: "lets a newer row from another device reach a reader whose clock ran ahead",
 		},
-		shell("a pull reaches the controller through the reader shell"),
+		shell,
 	],
 	N10i: { test: STAMPS, title: "never moves a stamp below 0" },
 	N16: { test: STAMPS, title: "stamps an offline delete and a fetched chapter with server time" },
@@ -126,14 +115,36 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	C7: scroll("N7, C7: 1 fps from mid-book"),
 	N15: scroll("N15: an idle prepend while browsing"),
 
+	L2n: [
+		lifecycle("L2n: reopened in a fresh page"),
+		open("the lane reopens once by page.goto; the save count and an in-app back are not checked"),
+	],
+	L5: [
+		lifecycle("L5, L5b, L14: a remount within the grace period"),
+		open("the lane leaves and reopens; no test forces the route transition's transient mount"),
+	],
+	L5b: lifecycle("L5, L5b, L14: a remount within the grace period"),
+	L14: lifecycle("L5, L5b, L14: a remount within the grace period"),
+	M5: [
+		lifecycle("M5: leaving while RSVP plays"),
+		open("the push after the persist is not checked"),
+	],
+	I3d: [
+		pageJump("I3d: 20 turns forward and back"),
+		open("the lane checks that turns save, not one commit per turn, and drives no volume keys"),
+	],
+	N1: [pageJump("N1, N3: font size, window size and rotation"), unlaned],
+	N3: [
+		pageJump("N1, N3: font size, window size and rotation"),
+		open("the lane runs page mode only"),
+	],
+	I17: [pageJump("I17: a wheel during a navigation's landing"), unlaned],
+
 	...each(
 		[
 			"L1",
 			"L2",
-			"L2n",
 			"L3",
-			"L5",
-			"L5b",
 			"L6",
 			"L7",
 			"L8",
@@ -142,7 +153,6 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			"L10b",
 			"L12",
 			"L13",
-			"L14",
 			"L18",
 			"L19",
 			"L19c",
@@ -156,7 +166,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			"N22",
 			"P12",
 		],
-		lifecycle,
+		unlaned,
 	),
 	...each(
 		[
@@ -166,7 +176,6 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			"I3",
 			"I3b",
 			"I3c",
-			"I3d",
 			"I5",
 			"I6",
 			"I6b",
@@ -176,12 +185,9 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			"I10",
 			"I11",
 			"I12",
-			"I17",
 			"I18",
 			"I18b",
-			"N1",
 			"N2",
-			"N3",
 			"N4",
 			"N8",
 			"C1",
@@ -196,16 +202,16 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			"C5",
 			"C6",
 		],
-		pageJump,
+		unlaned,
 	),
 	...each(["L15", "L16", "L17", "I2c", "I2g", "I2h", "I2k", "I2l", "I14d", "I18c"], device),
 
 	...each(
-		["M1", "M2", "M3", "M5", "I14", "I14c", "I15", "I19", "N13", "N13b", "N13d", "N13f", "N14"],
-		owners("RSVP and the voice reach the controller once the new reader hosts them"),
+		["M1", "M2", "M3", "I14", "I14c", "I15", "I19", "N13", "N13b", "N13d", "N13f", "N14"],
+		owners,
 	),
-	I14h: owners("the native stopped event is ordered by the voice bridge"),
-	I23: owners("a dead voice session is found by the voice bridge"),
+	I14h: owners,
+	I23: owners,
 	...each(
 		[
 			"I16",
@@ -226,12 +232,9 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			"N13e",
 			"N17",
 		],
-		shell("sync pulls, BLE and the revision swap reach the controller through the reader shell"),
+		shell,
 	),
-	...each(
-		["I2j", "I4", "I4b", "I4c", "I4d", "N9"],
-		input("pointer, scrollbar and selection input are routed to the layouts there"),
-	),
+	...each(["I2j", "I4", "I4b", "I4c", "I4d", "N9"], input),
 	L22: { none: "runUnit was never built; the save writer has one write in flight instead" },
 
 	...Object.fromEntries(

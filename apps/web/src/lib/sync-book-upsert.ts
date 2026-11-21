@@ -439,7 +439,7 @@ export async function upsertSyncBooks(
 
 /** The position merge takes the pushed word on `>=`, so a word other than the
  *  pushed one survived only under a strictly newer stored revision. */
-function keptNewerPosition(
+export function keptNewerPosition(
 	pushed: { wordPosition: number; updatedAt: Date },
 	stored: { wordPosition: number; updatedAt: Date; deleted: boolean },
 ): boolean {

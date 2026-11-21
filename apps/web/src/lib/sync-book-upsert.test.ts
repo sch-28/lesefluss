@@ -4,6 +4,7 @@ import {
 	claimsMetadata,
 	claimsSeries,
 	groupBooksByMergeRules,
+	keptNewerPosition,
 	withFirstSittings,
 	withPositionsInText,
 } from "./sync-book-upsert";
@@ -153,5 +154,31 @@ describe("withPositionsInText", () => {
 	it("keeps the stored word and revision of a rejected book", () => {
 		const { books } = withPositionsInText([pushed(2500, { updatedAt: 900 })], stored(2000, 2));
 		expect(books[0]).toMatchObject({ wordPosition: 10, updatedAt: 500, metadataUpdatedAt: 900 });
+	});
+});
+
+describe("keptNewerPosition", () => {
+	const at = (ms: number) => new Date(ms);
+	const pushed = { wordPosition: 100, updatedAt: at(2000) };
+
+	it("tells the client its word lost to a strictly newer stored one", () => {
+		expect(
+			keptNewerPosition(pushed, { wordPosition: 400, updatedAt: at(2001), deleted: false }),
+		).toBe(true);
+	});
+
+	it("is not stale when the pushed word landed, or tied and won", () => {
+		expect(
+			keptNewerPosition(pushed, { wordPosition: 100, updatedAt: at(5000), deleted: false }),
+		).toBe(false);
+		expect(
+			keptNewerPosition(pushed, { wordPosition: 400, updatedAt: at(2000), deleted: false }),
+		).toBe(false);
+	});
+
+	it("does not report a deleted book's position", () => {
+		expect(
+			keptNewerPosition(pushed, { wordPosition: 400, updatedAt: at(9000), deleted: true }),
+		).toBe(false);
 	});
 });

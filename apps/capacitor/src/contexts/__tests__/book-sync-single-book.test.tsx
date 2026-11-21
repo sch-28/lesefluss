@@ -159,7 +159,9 @@ describe("single-book syncPosition (LESE-218)", () => {
 		await syncWithDeviceAt(5000);
 
 		expect(mocks.queries.setActiveBook).toHaveBeenCalledWith("57569a1c");
-		expect(mocks.writeOutsidePosition).toHaveBeenCalledWith(expect.anything(), "57569a1c", 1000);
+		expect(mocks.writeOutsidePosition).toHaveBeenCalledWith(expect.anything(), "57569a1c", 1000, {
+			fromDevice: true,
+		});
 		expect(ctx.activeBookId).toBe("57569a1c");
 	});
 
@@ -169,7 +171,9 @@ describe("single-book syncPosition (LESE-218)", () => {
 
 		expect(mocks.queries.setActiveBook).toHaveBeenCalledWith("57569a1c");
 
-		expect(mocks.writeOutsidePosition).toHaveBeenCalledWith(expect.anything(), "57569a1c", 1000);
+		expect(mocks.writeOutsidePosition).toHaveBeenCalledWith(expect.anything(), "57569a1c", 1000, {
+			fromDevice: true,
+		});
 	});
 
 	it("keeps the active book when the storage read fails", async () => {
@@ -189,7 +193,9 @@ describe("single-book syncPosition title fallback (LESE-219)", () => {
 		await syncWithDeviceAt(5000);
 
 		expect(mocks.queries.setActiveBook).toHaveBeenCalledWith("2a41e018");
-		expect(mocks.writeOutsidePosition).toHaveBeenCalledWith(expect.anything(), "2a41e018", 1000);
+		expect(mocks.writeOutsidePosition).toHaveBeenCalledWith(expect.anything(), "2a41e018", 1000, {
+			fromDevice: true,
+		});
 		expect(ctx.activeBookId).toBe("2a41e018");
 		expect(readSingleBookLinks()).toEqual({ "57569a1c": "2a41e018" });
 	});
@@ -205,7 +211,9 @@ describe("single-book syncPosition title fallback (LESE-219)", () => {
 		mocks.library = [book("2a41e018", false, PRIDE), book("0badf00d", false, PRIDE)];
 		await syncWithDeviceAt(6000);
 
-		expect(mocks.writeOutsidePosition).toHaveBeenCalledWith(expect.anything(), "2a41e018", 1200);
+		expect(mocks.writeOutsidePosition).toHaveBeenCalledWith(expect.anything(), "2a41e018", 1200, {
+			fromDevice: true,
+		});
 		expect(mocks.warn).not.toHaveBeenCalled();
 	});
 

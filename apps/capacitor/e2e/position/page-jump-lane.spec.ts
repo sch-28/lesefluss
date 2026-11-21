@@ -112,7 +112,7 @@ async function firstWordOnPage(page: Page) {
 }
 
 test.describe("position harness, page lane", () => {
-	test("20 turns forward and back within 1 s at 1 fps land through frames and save the last page's first word @lowfps", async ({
+	test("I3d: 20 turns forward and back within 1 s at 1 fps land through frames and save the last page's first word @lowfps", async ({
 		framedPage,
 	}) => {
 		test.setTimeout(180_000);
@@ -232,7 +232,7 @@ test.describe("position harness, page lane", () => {
 		["rotation back to portrait", (page) => page.setViewportSize(PHONE)],
 	];
 
-	test("font size, window size and rotation mid-section and mid-turn at 1 fps never move the saved word @lowfps", async ({
+	test("N1, N3: font size, window size and rotation mid-section and mid-turn at 1 fps never move the saved word @lowfps", async ({
 		framedPage,
 	}) => {
 		test.setTimeout(300_000);
@@ -319,7 +319,7 @@ test.describe("position harness, jump lane", () => {
 	];
 
 	for (const [label, input] of INPUTS) {
-		test(`${label} during a jump's landing at 1 fps wins: the view rests past the target and only reading from there saves it @lowfps`, async ({
+		test(`I17: during a jump's landing at 1 fps, ${label} wins: the view rests past the target and only reading from there saves it @lowfps`, async ({
 			framedPage,
 		}) => {
 			test.setTimeout(240_000);
@@ -356,7 +356,7 @@ test.describe("position harness, jump lane", () => {
 		});
 	}
 
-	test("a wheel during a navigation's landing at 1 fps wins: after the target, the word at rest is saved @lowfps", async ({
+	test("I17: a wheel during a navigation's landing at 1 fps wins: after the target, the word at rest is saved @lowfps", async ({
 		framedPage,
 	}) => {
 		test.setTimeout(240_000);

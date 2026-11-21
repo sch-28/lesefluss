@@ -92,7 +92,11 @@ export async function initDb(options: InitDbOptions = {}): Promise<void> {
 		// would otherwise never appear in a period's finished count.
 		await backfillAddedAt();
 		await backfillFinishedAt();
-		await loadOwnRevisions();
+		// Without them a pulled own row may be taken for another device's, which the
+		// reader survives; a start that fails here would leave no app at all.
+		await loadOwnRevisions().catch((err) =>
+			log.error("db", "could not load own position revisions:", err),
+		);
 		await restoreMirroredPositions();
 	})();
 

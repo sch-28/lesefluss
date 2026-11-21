@@ -62,12 +62,15 @@ export const BOOK_SERIES_NAME_MAX = 200;
 /** Highest book-level series number. */
 export const BOOK_SERIES_INDEX_MAX = 100_000;
 
+/** A Postgres `integer` column: larger values would fail the insert instead of the parse. */
+const pgInt = () => z.number().int().nonnegative().max(2_147_483_647);
+
 export const SyncBookSchema = z.object({
 	bookId: z.string().regex(/^[0-9a-f]{8}$/),
 	title: z.string().max(500),
 	author: z.string().max(200).nullable(),
-	fileSize: z.number().int().nonnegative().nullable(),
-	wordCount: z.number().int().nonnegative().nullable(),
+	fileSize: pgInt().nullable(),
+	wordCount: pgInt().nullable(),
 	wordPosition: z.number().int().nonnegative(),
 	content: z.string().max(MAX_SYNCED_CONTENT_BYTES).nullable().optional(), // full plain text - only sent for new books
 	coverImage: z.string().max(MAX_SYNCED_COVER_CHARS).nullable().optional(), // base64 cover - only sent for new books
@@ -313,9 +316,6 @@ export const SyncGlossaryEntrySchema = z.object({
 	createdAt: z.number().int().nonnegative(),
 	updatedAt: z.number().int().nonnegative(),
 });
-
-/** A Postgres `integer` column: larger values would fail the insert instead of the parse. */
-const pgInt = () => z.number().int().nonnegative().max(2_147_483_647);
 
 export const SyncReadingSessionSchema = z
 	.object({

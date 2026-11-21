@@ -81,7 +81,7 @@ export type PositionController = {
 	dispose(): Promise<void>;
 };
 
-/** RSVP's and the voice's cadence: today's 2 s RSVP save throttle. */
+/** RSVP's and the voice's save cadence, the legacy reader's 2 s RSVP throttle. */
 export const OWNER_SAVE_MS = 2000;
 
 const SHIFT_TOLERANCE_PX = 1;
@@ -101,12 +101,6 @@ type Browse = { anchor: KeptWord; byVoice: boolean };
 
 const VIEW: Owner = { kind: "view" };
 
-/**
- * The position changes only at explicit user navigation (KOReader's rule,
- * TASK-206), and only by its owner (reader-position-design §10). Owned per
- * book outside the component lifecycle, so a remount attaches a new view to
- * the same kept word.
- */
 /** Undefined without a browser's frames: the input then counts as landed at once. */
 const afterThreeFrames: AfterInputFrames | undefined =
 	typeof requestAnimationFrame === "function"
@@ -114,6 +108,12 @@ const afterThreeFrames: AfterInputFrames | undefined =
 				requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))
 		: undefined;
 
+/**
+ * The position changes only at explicit user navigation (KOReader's rule,
+ * TASK-206), and only by its owner (reader-position-design §10). Owned per
+ * book outside the component lifecycle, so a remount attaches a new view to
+ * the same kept word.
+ */
 export function createPositionController(options: {
 	word: number;
 	wordCount: number;
@@ -302,7 +302,7 @@ export function createPositionController(options: {
 		jump(word) {
 			if (owner.kind === "rsvp") return;
 			const target = at(word);
-			// Playing, the voice goes there; paused, the jump is the reader's spot (today's rule).
+			// Playing, the voice goes there; paused, the jump is the reader's spot (the legacy reader's rule).
 			if (owner.kind === "voice") return navigate(target.word, "jump");
 			relayoutDeferred = false;
 			if (!browse && target.word !== kept.word) startBrowse(kept);

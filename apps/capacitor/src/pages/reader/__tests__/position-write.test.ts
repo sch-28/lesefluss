@@ -49,6 +49,7 @@ const row = () =>
 beforeEach(() => {
 	localStorage.clear();
 	vi.clearAllMocks();
+	_resetOwnRevisionsForTests();
 	raw.exec("DELETE FROM books");
 	raw
 		.prepare(
@@ -255,6 +256,26 @@ describe("a position chosen outside the reader", () => {
 		expect(isOwnRevision("b1", stamp)).toBe(true);
 		expect(readPendingPosition("b1")).toBeNull();
 		expect(sync.scheduleSyncPush).toHaveBeenCalledTimes(1);
+	});
+
+	it("lets an open reader follow a device's word instead of taking it for its own save", async () => {
+		const result = await writeOutsidePosition(new QueryClient(), "b1", 300, { fromDevice: true });
+		const stamp = result.kind === "written" ? result.stamp : 0;
+		expect(row()).toMatchObject({ word_position: 300, updated_at: stamp });
+		expect(isOwnRevision("b1", stamp)).toBe(false);
+		const decision = decideExternalPosition(
+			{ wordPosition: 300, updatedAt: stamp },
+			{
+				seenRev: 1000,
+				isOwnRevision: (rev) => isOwnRevision("b1", rev),
+				ourWord: 100,
+				hasLocalMove: false,
+				isRsvpPlaying: false,
+				isReadAloudPlaying: false,
+				isSkippedForPlaybackSave: false,
+			},
+		);
+		expect(decision).toBe("adopt");
 	});
 
 	it("leaves a row of another text revision alone", async () => {

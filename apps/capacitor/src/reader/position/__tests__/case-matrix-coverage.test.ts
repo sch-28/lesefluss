@@ -40,7 +40,7 @@ const hasEachRow = (source: string, row: string) => {
 const isUnit = (c: CaseCoverage) => c === "here" || "test" in c;
 const isHarness = (c: CaseCoverage) => c !== "here" && "spec" in c;
 const isElsewhere = (c: CaseCoverage) =>
-	c !== "here" && ("lane" in c || "owner" in c || "none" in c);
+	c !== "here" && ("lane" in c || "open" in c || "none" in c);
 
 function entryProblem(id: string, c: CaseCoverage, source: (path: string) => string | null) {
 	if (c === "here") {
@@ -63,9 +63,12 @@ function entryProblem(id: string, c: CaseCoverage, source: (path: string) => str
 			? null
 			: `${id} names "${c.title}", not a running test in ${file}`;
 	}
-	if ("lane" in c) return TICKET.test(c.ticket) ? null : `${id} names no lane ticket`;
-	if ("owner" in c)
-		return TICKET.test(c.owner) && c.why ? null : `${id} names no owner ticket and why`;
+	if ("lane" in c) {
+		if (c.lane !== "device") return `${id} names the ${c.lane} lane, not a test in it`;
+		return TICKET.test(c.ticket) ? null : `${id} names no device ticket`;
+	}
+	if ("open" in c)
+		return TICKET.test(c.ticket) && c.open ? null : `${id} is open without a ticket and why`;
 	return c.none ? null : `${id} says no test is needed without saying why`;
 }
 
@@ -143,6 +146,14 @@ describe("the §17 case matrix", () => {
 				() => 'test("I2: a fling")',
 			),
 		).toBe("I2 names e2e/x.spec.ts as the wrong kind of test");
+		const lane = { lane: "page-jump", ticket: "LESE-103.7" } as unknown as CaseCoverage;
+		expect(coverageProblem(harness, lane, none)).toBe(
+			"I2 names the page-jump lane, not a test in it",
+		);
+		expect(coverageProblem(harness, { open: "", ticket: "LESE-1" }, none)).toBe(
+			"I2 is open without a ticket and why",
+		);
+		expect(coverageProblem(harness, { open: "no test yet", ticket: "LESE-1" }, none)).toBeNull();
 		const row = { test: "src/x.test.ts", title: "RSVP playing", row: true } as const;
 		expect(coverageProblem(unit, row, () => 'it.each([["RSVP playing", 1]])("%s")')).toBeNull();
 		expect(coverageProblem(unit, row, () => 'it.skip.each([["RSVP playing", 1]])("%s")')).toMatch(

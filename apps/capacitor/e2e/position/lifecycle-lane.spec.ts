@@ -185,7 +185,7 @@ async function remountWithStaleSeed(page: Page, isSeedHandlingBroken: boolean) {
 }
 
 test.describe("position harness, lifecycle lane", () => {
-	test("a remount within the grace period is handed a stale row and keeps the read word; leaving again saves only newer words", async ({
+	test("L5, L5b, L14: a remount within the grace period is handed a stale row and keeps the read word; leaving again saves only newer words", async ({
 		page,
 	}) => {
 		test.setTimeout(120_000);
@@ -220,7 +220,7 @@ test.describe("position harness, lifecycle lane", () => {
 		expect(run.saved).not.toBe(run.read);
 	});
 
-	test("reopened in a fresh page without input, the word comes back through the database in OPFS", async ({
+	test("L2n: reopened in a fresh page without input, the word comes back through the database in OPFS", async ({
 		page,
 		context,
 	}) => {
@@ -260,7 +260,7 @@ test.describe("position harness, lifecycle lane", () => {
 		);
 	});
 
-	test("a tab killed mid-read with its save not committed reopens at the pending word with its revision", async ({
+	test("L11: a tab killed mid-read with its save not committed reopens at the pending word with its revision", async ({
 		page,
 		context,
 	}) => {
@@ -305,7 +305,7 @@ test.describe("position harness, lifecycle lane", () => {
 		expect(await pending(fresh, bookId), "the entry was consumed").toBeNull();
 	});
 
-	test("leaving while RSVP plays saves the word RSVP showed last", async ({ page }) => {
+	test("M5: leaving while RSVP plays saves the word RSVP showed last", async ({ page }) => {
 		test.setTimeout(120_000);
 		const bookId = await importBook(page);
 		const text = await storedText(page, bookId);
