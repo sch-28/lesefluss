@@ -630,6 +630,7 @@ export function withoutContent(book: SyncBook): SyncBook {
 		content: undefined,
 		chapters: undefined,
 		linkRanges: undefined,
+		markup: undefined,
 		tokenizerVersion: undefined,
 		fileSize: null,
 		wordCount: null,

@@ -1,4 +1,5 @@
 import {
+	type BookMarkup,
 	type EqualRun,
 	FEED_EVENT_TYPES,
 	FRIEND_REQUEST_STATES,
@@ -53,6 +54,12 @@ export const syncBooks = pgTable(
 		coverImage: text("cover_image"), // base64-encoded cover art from EPUB
 		chapters: text("chapters"), // JSON: [{title: string, startWord: number}]
 		linkRanges: text("link_ranges"), // JSON: [{href: string, startWord: number, endWord: number}]
+		// BookMarkup of the content's revision, as checkBookMarkup left it; null
+		// with no content, or for content pushed without markup.
+		markup: jsonb("markup").$type<BookMarkup>(),
+		formatVersion: integer("format_version").generatedAlwaysAs(
+			sql`("markup"->>'formatVersion')::integer`,
+		),
 		source: text("source"), // 'gutenberg' | 'standard_ebooks' | 'url' | 'serial' | null
 		catalogId: text("catalog_id"), // e.g. 'gutenberg:1342'
 		sourceUrl: text("source_url"), // original URL for source='url' imports

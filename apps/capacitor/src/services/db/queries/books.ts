@@ -169,20 +169,17 @@ export async function getBookContent(id: string): Promise<BookContent | undefine
 			chapters: bookContent.chapters,
 			linkRanges: bookContent.linkRanges,
 			imageAnchors: bookContent.imageAnchors,
+			importReport: bookContent.importReport,
 		})
 		.from(bookContent)
 		.where(eq(bookContent.bookId, id));
 	const row = rows[0];
 	if (!row) return undefined;
-	const content = await readLongText(
-		longText,
-		bookContent,
-		bookContent.content,
-		bookContent.bookId,
-		id,
-	);
+	const read = (column: typeof bookContent.content | typeof bookContent.markup) =>
+		readLongText(longText, bookContent, column, bookContent.bookId, id);
+	const content = await read(bookContent.content);
 	if (content === null) return undefined;
-	return { ...row, content, wordIndex: null };
+	return { ...row, content, markup: await read(bookContent.markup), wordIndex: null };
 }
 
 /**

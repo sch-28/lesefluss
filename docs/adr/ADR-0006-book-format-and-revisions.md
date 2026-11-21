@@ -1,7 +1,7 @@
 # ADR-0006: The book format and book revisions
 
 Date: 2026-11-19
-Status: Accepted
+Status: Accepted (amended 2026-11-21 by LESE-85.1: format v1 and how markup syncs)
 
 ## Context
 
@@ -28,14 +28,16 @@ The E1 gate (`docs/e1-gate-report.md`) tested both parts:
 word stream, tokenized by the book's [tokenizer version](../../CONTEXT.md#tokenization-rule)
 (ADR-0007). Markup is a separate, versioned, synced structure keyed to `TextOffset`s:
 - **Offsets are UTF-16 code units**, one branded `TextOffset` type, never bytes in the format.
-- **Blocks:** paragraph, heading (level), block quote, list item, definition list, verse line group
+- **Blocks:** paragraph, block quote, list item, definition list, verse line group
   (line breaks, indent levels i1–i3), drama (speaker and line), epigraph, aside, preformatted / code,
   table (header cells, colspan / rowspan), MathML (atomic), figure (image, caption, intrinsic width
-  and height), scene break, footnote definition, alignment and direction hints, printed page-break
-  anchors, and a generic block for anything unknown.
+  and height), scene break, footnote definition, alignment and direction hints, writing mode (horizontal, vertical-rl, vertical-lr), and a generic block for anything
+  unknown. Blocks nest, each inside its parent's range.
 - **Inline marks:** emphasis, strong, small caps, superscript, subscript, code, strikethrough,
-  links, footnote reference, language span, **ruby**.
-- **Headings are markup**, never in-band `#` lines in the text.
+  external (http(s) only) and internal links, footnote reference, language span, **ruby**, and
+  horizontal-in-vertical (tate-chu-yoko).
+- **Headings are markup**, never in-band `#` lines in the text. Headings, chapters, image anchors
+  and printed page breaks are out-of-band lists in the markup, not blocks.
 - **Forward compatible:** a `formatVersion`; an unknown block renders as a paragraph and an unknown
   mark is ignored. Old clients ignore the markup and show plain paragraphs.
 - **Footnotes and tables stay in the word stream.** RSVP may skip them; skipping is presentation only.
@@ -70,6 +72,33 @@ word stream, tokenized by the book's [tokenizer version](../../CONTEXT.md#tokeni
   changed after revision 1.
 - The ESP32 position is mapped at its seam and the book re-uploaded.
 - An upgrade is opt-in ("Upgrade book") and origin-wide (LESE-109).
+
+**Format v1 (LESE-85.1).** The spec is the types in `packages/core/src/book-format/`
+(`BookMarkup`, `BOOK_FORMAT_VERSION`). It also holds `parseBookMarkup` (the lenient reader, with the
+forward-compatibility rule), `serializeBookMarkup` and `checkBookMarkup` (the server's intake check).
+- **MathML is data,** a tree of allowlisted tags and attributes, never a markup string. A renderer
+  builds it with `createElementNS` and never parses another account's HTML.
+- **Sync** exchanges markup only with clients that declare `book-format:v1`. A client without it
+  gets the same books as before markup existed, and markup never withholds a book; only the content
+  quota it reports counts the markup.
+  - Markup is stored only with the content it belongs to (`sync_books.markup` jsonb, with
+    `format_version` generated from it).
+  - It arrives with the content of a newer revision, or at the same revision with a replaced text;
+    either replaces the stored markup, and without markup clears it. A re-upload of the same
+    text never changes it.
+  - A capable client gets the markup with the content, and also alone when it holds the text at an
+    older revision than the row (an identity revision).
+- **Intake check:** the server checks shape, sizes, nesting depth, offsets (inside the text, never
+  inside a surrogate pair), link schemes and the MathML allowlist. It drops fields it does not
+  know, and keeps only the kind and range of a block or mark of a kind it does not know. A known
+  kind with a value it does not know fails the check. A format version must fit the
+  `format_version` integer column, and a link must be a plain http(s) URL with a host, without
+  control, zero-width or bidi characters.
+  Markup that fails is dropped and the book keeps its text, so one bad book never stops a push.
+- **Copies and quota:** share copies and copy catch-up carry the markup, and the content quota
+  counts its bytes.
+- **Legacy columns:** `chapters` and `link_ranges` stay written for older clients until a later
+  release drops them.
 
 ## Reasons
 

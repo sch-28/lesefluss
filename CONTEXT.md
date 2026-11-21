@@ -363,6 +363,20 @@ remapped, unless the origin was taken down, the owner's sharing is suspended, ei
 the other or the new text does not fit the account's quota. A copy raised past a text change is then
 withheld from the account's devices without `book-revisions`, which keep the copy they hold.
 
+### Book markup
+
+A book's structure and styling (blocks, marks, and the headings, chapters, image anchors and page
+breaks held out of band), stored beside its canonical text and keyed to it by **text offsets**:
+UTF-16 code-unit positions, never inside a surrogate pair (`TextOffset`, `packages/core/src/book-format/`).
+The text itself carries no markup and no in-band heading lines. Markup carries its **format
+version**; a reader of any version reads an unknown block as a paragraph and ignores an unknown
+mark. Markup is fixed per [content revision](#content-revision): it changes only with a newer
+revision or a replaced text, so an identity revision is a markup-only change. Sync exchanges it only
+with clients that declare `book-format:v1` in `X-Sync-Capabilities`; others get the same books as
+before markup existed. Share copies carry it, and the content quota counts it. On a device it lives
+in `book_content.markup`, next to the **import report** (`import_report`): what the importer could
+not carry over. See ADR-0006.
+
 ### Notice
 
 A report (DSA Art. 16) that a profile or a shared book is illegal or breaks the terms, filed in the

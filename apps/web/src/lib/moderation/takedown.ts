@@ -18,7 +18,14 @@ export async function tombstoneBook(
 ): Promise<boolean> {
 	const updated = await tx
 		.update(syncBooks)
-		.set({ deleted: true, content: null, coverImage: null, chapters: null, updatedAt: now })
+		.set({
+			deleted: true,
+			content: null,
+			coverImage: null,
+			chapters: null,
+			markup: null,
+			updatedAt: now,
+		})
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)))
 		.returning({ bookId: syncBooks.bookId });
 	if (updated.length === 0) return false;

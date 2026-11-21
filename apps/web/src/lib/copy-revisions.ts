@@ -4,7 +4,7 @@ import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Tx } from "~/db";
 import { syncBooks } from "~/db/schema";
 import { revisionMapsBetween } from "./book-revisions";
-import { contentQuotaBytes, contentUsage, lockContentQuota } from "./content-quota";
+import { contentQuotaBytes, contentUsage, lockContentQuota, markupBytesOf } from "./content-quota";
 import { isSharingSuspended } from "./moderation/restrictions";
 import { isOriginTakenDown } from "./moderation/takedown";
 import { remapStoredAnchors } from "./revision-remap";
@@ -90,6 +90,7 @@ async function catchUpCopy(tx: Tx, userId: string, copy: CopyBehind): Promise<bo
 	const updated = await tx.execute(sql`
 		UPDATE ${syncBooks} AS copy SET
 			content = owner.content, chapters = owner.chapters, link_ranges = owner.link_ranges,
+			markup = owner.markup,
 			word_count = owner.word_count, file_size = owner.file_size,
 			tokenizer_version = owner.tokenizer_version, content_rev = owner.content_rev,
 			text_rev = CASE
@@ -111,7 +112,8 @@ function textBytes(t: {
 	content: AnyPgColumn;
 	chapters: AnyPgColumn;
 	linkRanges: AnyPgColumn;
+	markup: AnyPgColumn;
 }): SQL {
 	const bytes = (c: unknown) => sql`COALESCE(octet_length(${c}), 0)`;
-	return sql`(${bytes(t.content)} + ${bytes(t.chapters)} + ${bytes(t.linkRanges)})`;
+	return sql`(${bytes(t.content)} + ${bytes(t.chapters)} + ${bytes(t.linkRanges)} + ${markupBytesOf(t.markup)})`;
 }

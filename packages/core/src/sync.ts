@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_SYNCED_MARKUP_CHARS } from "./book-format";
 import {
 	type BookRevisionMap,
 	BookRevisionMapSchema,
@@ -72,6 +73,8 @@ export const SyncBookSchema = z.object({
 	coverImage: z.string().max(MAX_SYNCED_COVER_CHARS).nullable().optional(), // base64 cover - only sent for new books
 	chapters: z.string().max(MAX_SYNCED_JSON_CHARS).nullable().optional(), // JSON chapters - only sent for new books
 	linkRanges: z.string().max(MAX_SYNCED_JSON_CHARS).nullable().optional(), // JSON external hyperlinks - only sent for new books
+	// Serialized BookMarkup of this content's revision; only with BOOK_FORMAT_CAPABILITY.
+	markup: z.string().max(MAX_SYNCED_MARKUP_CHARS).nullable().optional(),
 	source: z.string().max(50).nullable().optional(), // 'gutenberg' | 'standard_ebooks' | 'url' | null
 	catalogId: z.string().max(200).nullable().optional(), // e.g. 'gutenberg:1342'
 	sourceUrl: z.string().max(2000).nullable().optional(), // original URL for source='url' imports

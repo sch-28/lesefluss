@@ -286,6 +286,13 @@ export const bookContent = sqliteTable("book_content", {
 	 * which the reader upgrades once on open. Device-local, never synced.
 	 */
 	imageAnchors: text("image_anchors"),
+	/**
+	 * Serialized BookMarkup (@lesefluss/core) of the content's revision. NULL
+	 * for books imported before the format, which read as plain text.
+	 */
+	markup: text("markup"),
+	/** JSON report of what the importer could not carry over; NULL when none was made. */
+	importReport: text("import_report"),
 });
 
 /**

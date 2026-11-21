@@ -40,6 +40,8 @@ const content: BookContent = {
 	wordIndex: null,
 	linkRanges: '[{"href":"https://e.example","startWord":1,"endWord":2}]',
 	imageAnchors: '[{"word":0,"key":"/img/map.png","alt":""}]',
+	markup: null,
+	importReport: null,
 };
 
 describe("bookToSync", () => {

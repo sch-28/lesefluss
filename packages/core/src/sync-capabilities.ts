@@ -9,13 +9,22 @@ import { SUPPORTED_TOKENIZER_VERSIONS } from "./tokenizer";
  */
 export const SYNC_CAPABILITIES_HEADER = "X-Sync-Capabilities";
 
-export type SyncCapability = `tokenizer:v${number}` | typeof BOOK_REVISIONS_CAPABILITY;
+export type SyncCapability =
+	| `tokenizer:v${number}`
+	| typeof BOOK_REVISIONS_CAPABILITY
+	| typeof BOOK_FORMAT_CAPABILITY;
 
 /**
  * Reads a book past its first content revision: replaces its text when a newer
  * revision arrives and remaps local anchors through the revision map.
  */
 export const BOOK_REVISIONS_CAPABILITY = "book-revisions";
+
+/**
+ * Sends and receives a book's `markup`. A client without it gets every book it
+ * got before, without markup: markup never withholds a book.
+ */
+export const BOOK_FORMAT_CAPABILITY = "book-format:v1";
 
 /** What this build reads; sent on every sync request. */
 export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [

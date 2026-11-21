@@ -1,4 +1,5 @@
 import {
+	BOOK_FORMAT_CAPABILITY,
 	BOOK_REVISIONS_CAPABILITY,
 	type BookRevisionMap,
 	type BookStatus,
@@ -27,6 +28,7 @@ import {
 	type SyncSmartShelf,
 	type SyncSpeedTest,
 	type SyncWishlistItem,
+	serializeBookMarkup,
 	textChangedSince,
 } from "@lesefluss/core";
 import { createFileRoute } from "@tanstack/react-router";
@@ -72,6 +74,7 @@ import { checkLimit } from "~/lib/rate-limit";
 import { anchorsAtRowRevisions } from "~/lib/revision-remap";
 import { requireAuth } from "~/lib/session-middleware";
 import { settleBuddyReads } from "~/lib/social/buddy-reads";
+import { admitMarkup } from "~/lib/sync-book-markup";
 import { upsertSyncBooks, withFirstSittings } from "~/lib/sync-book-upsert";
 import { tombstoneBookmarksOfDeletedBooks, upsertSyncBookmarks } from "~/lib/sync-bookmark-upsert";
 import { withheldBookIds, withheldFrom } from "~/lib/sync-capability-gate";
@@ -295,6 +298,33 @@ function getUserSyncData(
 	);
 }
 
+/** The stored markup of each given book, by book id. */
+async function markupsFor(
+	tx: Tx,
+	userId: string,
+	books: readonly { bookId: string }[],
+): Promise<Map<string, string>> {
+	const markups = new Map<string, string>();
+	if (books.length === 0) return markups;
+	const rows = await tx
+		.select({ bookId: syncBooks.bookId, markup: syncBooks.markup })
+		.from(syncBooks)
+		.where(
+			and(
+				eq(syncBooks.userId, userId),
+				inArray(
+					syncBooks.bookId,
+					books.map((b) => b.bookId),
+				),
+				sql`${syncBooks.markup} IS NOT NULL`,
+			),
+		);
+	for (const row of rows) {
+		if (row.markup) markups.set(row.bookId, serializeBookMarkup(row.markup));
+	}
+	return markups;
+}
+
 async function readUserSyncData(
 	tx: Tx,
 	userId: string,
@@ -468,6 +498,23 @@ async function readUserSyncData(
 			contentMap.set(row.bookId, row);
 		}
 	}
+	const contentSent = new Set(needContentIds);
+	const markups = capabilities.has(BOOK_FORMAT_CAPABILITY)
+		? await markupsFor(
+				tx,
+				userId,
+				// With the content, or alone to a holder at an older revision: an identity
+				// revision changes only the markup, so no text comes for it to ride on.
+				books.filter(
+					(b) =>
+						!b.deleted &&
+						b.hasContent &&
+						!withheld.has(b.bookId) &&
+						(contentSent.has(b.bookId) ||
+							(haveRevs.get(b.bookId)?.rev ?? FIRST_CONTENT_REV) < b.contentRev),
+				),
+			)
+		: new Map<string, string>();
 
 	return {
 		// Withheld books included: a released client re-uploads the text of every
@@ -524,6 +571,7 @@ async function readUserSyncData(
 							...(revisionMaps?.length ? { revisionMaps } : {}),
 						}
 					: {}),
+				...(markups.has(b.bookId) ? { markup: markups.get(b.bookId) } : {}),
 				updatedAt: toMs(b.updatedAt),
 				metadataUpdatedAt: b.metadataUpdatedAt ? toMs(b.metadataUpdatedAt) : null,
 			};
@@ -767,6 +815,9 @@ export const Route = createFileRoute("/api/sync")({
 				const payload: SyncPush = parsed.data;
 				const capabilities = parseSyncCapabilities(request.headers.get(SYNC_CAPABILITIES_HEADER));
 
+				// Outside the transaction: the check is CPU-bound and needs neither the
+				// connection nor the quota lock.
+				const markupAdmitted = admitMarkup(payload.books, capabilities);
 				const { fitted: quotaFit, stamps } = await db.transaction(async (tx) => {
 					// First, so a share accepted meanwhile cannot land a live copy of an
 					// origin between the duplicate check below and the upsert.
@@ -778,7 +829,7 @@ export const Route = createFileRoute("/api/sync")({
 						userId,
 						payload.books.map((b) => b.bookId),
 					);
-					const pushedBooks = payload.books.filter((b) => !takenDown.has(b.bookId));
+					const pushedBooks = markupAdmitted.filter((b) => !takenDown.has(b.bookId));
 					// A copy pushed back after Clear cloud data keeps its recorded origin,
 					// unless the account meanwhile holds another live copy of that origin:
 					// then the stale row stays on the device and is not stored again.

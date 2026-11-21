@@ -5,7 +5,7 @@ import {
 	type SyncBook,
 	type SyncPushStamps,
 } from "@lesefluss/core";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, is, SQL, sql } from "drizzle-orm";
 import type { DbExecutor, Tx } from "~/db";
 import { syncBookRevisions, syncBooks } from "~/db/schema";
 import { withoutContent } from "~/lib/book-revisions";
@@ -51,9 +51,11 @@ export function contentQuotaExceededResponse(
 }
 
 const bytesOf = (column: unknown) => sql<number>`COALESCE(octet_length(${column}), 0)`;
+/** jsonb as its text, the form it is served in. */
+export const markupBytesOf = (column: unknown) => bytesOf(sql`${column}::text`);
 
 /** What one `sync_books` row counts against the quota. */
-export const rowBlobBytes = sql<number>`(${bytesOf(syncBooks.content)} + ${bytesOf(syncBooks.coverImage)} + ${bytesOf(syncBooks.chapters)} + ${bytesOf(syncBooks.linkRanges)})`;
+export const rowBlobBytes = sql<number>`(${bytesOf(syncBooks.content)} + ${bytesOf(syncBooks.coverImage)} + ${bytesOf(syncBooks.chapters)} + ${bytesOf(syncBooks.linkRanges)} + ${markupBytesOf(syncBooks.markup)})`;
 
 /**
  * Serialises every write that can grow one account's usage, so two concurrent
@@ -107,13 +109,33 @@ export function utf8Bytes(value: string | null | undefined): number {
 	return value ? Buffer.byteLength(value, "utf8") : 0;
 }
 
+/**
+ * What `markupBytesOf` will count once compact JSON is stored as jsonb: its
+ * text form puts a space after every `:` and `,` outside strings.
+ */
+export function jsonbTextBytes(json: string | null | undefined): number {
+	if (!json) return 0;
+	let separators = 0;
+	let inString = false;
+	for (let i = 0; i < json.length; i++) {
+		const c = json[i];
+		if (inString) {
+			if (c === "\\") i++;
+			else if (c === '"') inString = false;
+		} else if (c === '"') inString = true;
+		else if (c === ":" || c === ",") separators++;
+	}
+	return utf8Bytes(json) + separators;
+}
+
 /** `rowBlobBytes` for a row not yet written. */
 export function newRowBlobBytes(row: typeof syncBooks.$inferInsert): number {
 	return (
 		utf8Bytes(row.content) +
 		utf8Bytes(row.coverImage) +
 		utf8Bytes(row.chapters) +
-		utf8Bytes(row.linkRanges)
+		utf8Bytes(row.linkRanges) +
+		(row.markup && !is(row.markup, SQL) ? jsonbTextBytes(JSON.stringify(row.markup)) : 0)
 	);
 }
 
@@ -123,9 +145,11 @@ export type StoredBlobBytes = {
 	coverImage: number;
 	chapters: number;
 	linkRanges: number;
+	markup: number;
 };
 
-const storedTotal = (s: StoredBlobBytes) => s.content + s.coverImage + s.chapters + s.linkRanges;
+const storedTotal = (s: StoredBlobBytes) =>
+	s.content + s.coverImage + s.chapters + s.linkRanges + s.markup;
 
 function carriesBlobs(book: SyncBook): boolean {
 	return book.content != null || book.coverImage != null || book.chapters != null;
@@ -134,7 +158,7 @@ function carriesBlobs(book: SyncBook): boolean {
 /**
  * The row's blob bytes once this push is merged, mirroring `bookUpsertSet`: a
  * tombstone on either side clears the row, a chapter row stores no body, and an
- * absent field keeps the stored value. Pushed link ranges land only with content.
+ * absent field keeps the stored value. Pushed link ranges and markup land only with content.
  *
  * Repeated entries for one book can land in separate upsert statements (one per
  * merge-rule group), so each column is charged its largest candidate rather than
@@ -143,19 +167,25 @@ function carriesBlobs(book: SyncBook): boolean {
 function bytesAfterMerge(entries: SyncBook[], stored: StoredBlobBytes | undefined): number {
 	const live = entries.filter((book) => !book.deleted);
 	if (live.length === 0 || stored?.deleted) return 0;
-	const largest = (field: "content" | "coverImage" | "chapters" | "linkRanges", kept: number) =>
+	const largest = (
+		field: "content" | "coverImage" | "chapters" | "linkRanges" | "markup",
+		kept: number,
+	) =>
 		Math.max(
 			...live.map((book) => {
 				if (book.seriesId) return 0;
-				const pushed = field === "linkRanges" && book.content == null ? null : book[field];
-				return pushed != null ? utf8Bytes(pushed) : kept;
+				const withContentOnly = field === "linkRanges" || field === "markup";
+				const pushed = withContentOnly && book.content == null ? null : book[field];
+				if (pushed == null) return kept;
+				return field === "markup" ? jsonbTextBytes(pushed) : utf8Bytes(pushed);
 			}),
 		);
 	return (
 		largest("content", stored?.content ?? 0) +
 		largest("coverImage", stored?.coverImage ?? 0) +
 		largest("chapters", stored?.chapters ?? 0) +
-		largest("linkRanges", stored?.linkRanges ?? 0)
+		largest("linkRanges", stored?.linkRanges ?? 0) +
+		largest("markup", stored?.markup ?? 0)
 	);
 }
 
@@ -230,6 +260,7 @@ export async function fitPushToContentQuota(
 			coverImage: bytesOf(syncBooks.coverImage),
 			chapters: bytesOf(syncBooks.chapters),
 			linkRanges: bytesOf(syncBooks.linkRanges),
+			markup: markupBytesOf(syncBooks.markup),
 		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), inArray(syncBooks.bookId, relevantIds)));
@@ -242,6 +273,7 @@ export async function fitPushToContentQuota(
 				coverImage: Number(r.coverImage),
 				chapters: Number(r.chapters),
 				linkRanges: Number(r.linkRanges),
+				markup: Number(r.markup),
 			},
 		]),
 	);

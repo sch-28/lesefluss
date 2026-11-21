@@ -53,6 +53,11 @@ export function bookInsertValues(
 			book.deleted || book.seriesId || book.content == null
 				? null
 				: storableLinkRanges(book.linkRanges),
+		// Checked by `admitMarkup`; Postgres parses it instead of a JSON round trip here.
+		markup:
+			book.deleted || book.seriesId || book.content == null || book.markup == null
+				? null
+				: sql`${book.markup}::jsonb`,
 		tokenizerVersion: book.seriesId ? CHAPTER_TOKENIZER_VERSION : (book.tokenizerVersion ?? 1),
 		contentRev,
 		textRev: Math.min(textRev ?? contentRev, contentRev),
@@ -278,6 +283,12 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 	// Word positions too; stored ones were carried to a raised revision before this upsert.
 	linkRanges: sql.raw(
 		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.link_ranges, sync_books.link_ranges) ELSE sync_books.link_ranges END`,
+	),
+	// Fixed per (origin, revision): it lands with the content of a newer revision,
+	// and at the same revision only with a replaced text, so a re-upload without
+	// markup (any 2.2 client) never wipes it.
+	markup: sql.raw(
+		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN excluded.content IS NULL THEN sync_books.markup WHEN excluded.content_rev > sync_books.content_rev THEN excluded.markup WHEN excluded.content_rev = sync_books.content_rev THEN CASE WHEN sync_books.content IS NOT DISTINCT FROM excluded.content THEN sync_books.markup ELSE excluded.markup END ELSE sync_books.markup END`,
 	),
 	// The version belongs to the text it counts words in, so it moves only with
 	// accepted content; a metadata-only push from any client leaves it alone.
