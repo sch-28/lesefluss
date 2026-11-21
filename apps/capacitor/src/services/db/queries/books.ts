@@ -263,6 +263,7 @@ export async function getBookImages(bookId: string): Promise<Omit<BookImage, "da
 			mime: bookBlobs.mime,
 			width: bookBlobs.width,
 			height: bookBlobs.height,
+			isLineArt: bookBlobs.isLineArt,
 		})
 		.from(bookBlobs)
 		.where(eq(bookBlobs.bookId, bookId));
@@ -277,7 +278,7 @@ export async function getBookImages(bookId: string): Promise<Omit<BookImage, "da
 		})
 		.from(bookImages)
 		.where(eq(bookImages.bookId, bookId));
-	return blobs.length ? [...rows, ...blobs.map((b) => ({ ...b, isLineArt: false }))] : rows;
+	return blobs.length ? [...rows, ...blobs] : rows;
 }
 
 /** One image's payload as a data URL, or null when it isn't stored on this device. */

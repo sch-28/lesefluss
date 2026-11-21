@@ -7,6 +7,8 @@ import {
 	sniffImageDimensions,
 } from "@lesefluss/book-import";
 import {
+	type BookMarkup,
+	checkBookMarkup,
 	SyncBookmarkSchema,
 	SyncBookSchema,
 	SyncCollectionBookSchema,
@@ -24,6 +26,7 @@ import {
 } from "@lesefluss/core";
 import { z } from "zod";
 import { MAX_IMPORT_BYTES } from "../book-import/sources/read-file";
+import { sha256OfBytes } from "../originals/paths";
 import {
 	readZipEntries,
 	readZipEntry,
@@ -31,7 +34,7 @@ import {
 	ZipReadError,
 	ZipUnsupportedError,
 } from "./unzip";
-import { BACKUP_FORMAT, BACKUP_VERSION, type BackupManifest } from "./write-backup";
+import { BACKUP_FORMAT, BACKUP_VERSION, type BackupManifest, IMAGE_EXT } from "./write-backup";
 
 export class BackupReadError extends Error {}
 
@@ -44,7 +47,14 @@ const ManifestSchema = z.looseObject({
 });
 
 /** Per book, what the backup holds beyond its sync row. */
-export type BackupBookExtras = { lastRead: number | null; fileFormat: string };
+export type BackupBookExtras = {
+	lastRead: number | null;
+	fileFormat: string;
+	/** Format 2 only: how many pictures `content.json` lists. */
+	imageCount: number | null;
+	/** Format 2 only: the original's file under `originals/`. */
+	original: { sha256: string } | null;
+};
 
 export type OpenedBackup = {
 	manifest: BackupManifest;
@@ -89,9 +99,13 @@ const IMAGE_MIMES = [
 	"image/bmp",
 ] as const;
 
+const SHA256 = /^[0-9a-f]{64}$/;
+
+/** Format 1 names a picture's file in the book's folder, format 2 its blob by hash. */
 const BackupImageSchema = z.object({
 	key: z.string().min(1).max(2048),
-	file: z.string().min(1).max(256),
+	file: z.string().min(1).max(256).optional(),
+	sha256: z.string().regex(SHA256).optional(),
 	mime: z.enum(IMAGE_MIMES),
 	width: z.number().int().nonnegative(),
 	height: z.number().int().nonnegative(),
@@ -154,6 +168,8 @@ const BackupBookContentSchema = z.object({
 
 export type BackupBookContent = Omit<z.infer<typeof BackupBookContentSchema>, "images"> & {
 	images: z.infer<typeof BackupImageSchema>[];
+	/** Format 2: the book's markup, checked against its text like any markup from outside. */
+	markup: BookMarkup | null;
 };
 
 const BookExtrasSchema = z.object({
@@ -163,12 +179,23 @@ const BookExtrasSchema = z.object({
 		.string()
 		.regex(/^[a-z0-9]{1,8}$/)
 		.catch("txt"),
+	imageCount: z.number().int().nonnegative().nullable().catch(null),
+	original: z
+		.object({ sha256: z.string().regex(SHA256) })
+		.nullable()
+		.catch(null),
 });
 
 /** `writeBackup` splits settings; only the synced half is ever applied. */
 const BackupSettingsSchema = z.object({ synced: SyncSettingsSchema });
 
 const decoder = new TextDecoder();
+
+function ownBuffer(bytes: Uint8Array): ArrayBuffer {
+	return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+		? (bytes.buffer as ArrayBuffer)
+		: (bytes.slice().buffer as ArrayBuffer);
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
 	let binary = "";
@@ -259,13 +286,19 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 	}
 
 	let budget = Math.max(MIN_INFLATE_BUDGET, blob.size * INFLATE_RATIO);
+	// A blob many books share is read once per book but counted once, or a small
+	// backup of a large library would run out of budget it never spends.
+	const charged = new Set<ZipEntry>();
 	const readEntry = async (entry: ZipEntry): Promise<Uint8Array> => {
-		// A stored entry is read at its compressed size, which it may overstate.
-		const cost = Math.max(entry.size, entry.compressedSize);
-		if (cost > budget) {
-			throw new BackupReadError("This backup unpacks to more than it could hold.");
+		if (!charged.has(entry)) {
+			// A stored entry is read at its compressed size, which it may overstate.
+			const cost = Math.max(entry.size, entry.compressedSize);
+			if (cost > budget) {
+				throw new BackupReadError("This backup unpacks to more than it could hold.");
+			}
+			budget -= cost;
+			charged.add(entry);
 		}
-		budget -= cost;
 		return readZipEntry(blob, entry);
 	};
 
@@ -298,6 +331,7 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 			"This backup was made by a newer version of Lesefluss. Update the app to restore it.",
 		);
 	}
+	const addressed = manifest.version >= 2;
 
 	let rejected = 0;
 	const reject = () => {
@@ -308,8 +342,8 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 	for (const raw of Array.isArray(rawBooks) ? rawBooks : []) {
 		const parsed = BookExtrasSchema.safeParse(raw);
 		if (!parsed.success) continue;
-		const { bookId, lastRead, fileFormat } = parsed.data;
-		extras.set(bookId, { lastRead, fileFormat });
+		const { bookId, ...extra } = parsed.data;
+		extras.set(bookId, extra);
 	}
 	const books = validRows(SyncBookSchema, rawBooks, reject);
 	const settings = BackupSettingsSchema.safeParse(await readData("data/settings.json"));
@@ -333,19 +367,37 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 	};
 
 	// A damaged book costs that book, not the rest of the restore.
-	const readBookContent = async (bookId: string): Promise<BackupBookContent | null> => {
-		const raw = await readJson(`books/${bookId}/content.json`).catch((err) => {
+	const readBookJson = (name: string, maxBytes?: number) =>
+		readJson(name, maxBytes).catch((err) => {
 			if (err instanceof BackupDamagedError) return null;
 			throw err;
 		});
-		const parsed = BackupBookContentSchema.safeParse(raw);
+
+	const readBookContent = async (bookId: string): Promise<BackupBookContent | null> => {
+		const parsed = BackupBookContentSchema.safeParse(
+			await readBookJson(`books/${bookId}/content.json`),
+		);
 		if (!parsed.success) return null;
 		const images = parsed.data.images.flatMap((image) => {
 			const valid = BackupImageSchema.safeParse(image);
-			return valid.success ? [valid.data] : [];
+			const usable = valid.success && (addressed ? valid.data.sha256 : valid.data.file);
+			return usable ? [valid.data] : [];
 		});
-		return { ...parsed.data, images };
+		let markup: BookMarkup | null = null;
+		const markupName = `books/${bookId}/markup.json`;
+		if (addressed && entries.has(markupName)) {
+			const raw = await readBookJson(markupName, MAX_DATA_FILE_BYTES);
+			const checked = raw === null ? null : checkBookMarkup(raw, parsed.data.content);
+			// Unreadable markup costs the styling, not the book: it reads as plain text.
+			markup = checked?.ok ? checked.markup : null;
+		}
+		return { ...parsed.data, images, markup };
 	};
+
+	const imageEntry = (bookId: string, image: BackupBookContent["images"][number]) =>
+		addressed
+			? entries.get(`blobs/${image.sha256}.${IMAGE_EXT[image.mime] ?? "bin"}`)
+			: entries.get(`books/${bookId}/${image.file}`);
 
 	const readBookImages = async (
 		bookId: string,
@@ -357,7 +409,7 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		let bytesTaken = 0;
 		for (const image of record.images) {
 			if (skip?.has(image.key)) continue;
-			const entry = entries.get(`books/${bookId}/${image.file}`);
+			const entry = imageEntry(bookId, image);
 			if (
 				!entry ||
 				entry.size > MAX_IMAGE_BYTES ||
@@ -372,7 +424,7 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 				if (err instanceof BackupReadError) throw err;
 				return null;
 			});
-			if (!bytes) {
+			if (!bytes || (addressed && (await sha256OfBytes(ownBuffer(bytes))) !== image.sha256)) {
 				failed++;
 				continue;
 			}
@@ -400,8 +452,12 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		if (match?.[1]) booksWithImages.add(match[1]);
 	}
 	const originalEntry = (bookId: string) => {
-		const fileFormat = extras.get(bookId)?.fileFormat;
-		return fileFormat ? entries.get(`books/${bookId}/original.${fileFormat}`) : undefined;
+		const extra = extras.get(bookId);
+		if (!extra) return undefined;
+		if (!addressed) return entries.get(`books/${bookId}/original.${extra.fileFormat}`);
+		return extra.original
+			? entries.get(`originals/${extra.original.sha256}.${extra.fileFormat}`)
+			: undefined;
 	};
 
 	const readOriginal = async (bookId: string): Promise<ArrayBuffer | null> => {
@@ -412,9 +468,10 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 			return null;
 		});
 		if (!bytes) return null;
-		return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
-			? (bytes.buffer as ArrayBuffer)
-			: (bytes.slice().buffer as ArrayBuffer);
+		const buffer = ownBuffer(bytes);
+		const sha256 = extras.get(bookId)?.original?.sha256;
+		if (addressed && (await sha256OfBytes(buffer)) !== sha256) return null;
+		return buffer;
 	};
 
 	return {
@@ -424,7 +481,8 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		rejected,
 		readBookContent,
 		readBookImages,
-		hasImages: (bookId) => booksWithImages.has(bookId),
+		hasImages: (bookId) =>
+			addressed ? (extras.get(bookId)?.imageCount ?? 0) > 0 : booksWithImages.has(bookId),
 		hasOriginal: (bookId) => originalEntry(bookId) !== undefined,
 		readOriginal,
 	};

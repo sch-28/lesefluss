@@ -11,6 +11,7 @@ import { type OriginalsBackend as BlobBackend, sha256OfBytes } from "../original
 import { opfsFileStore } from "../originals/web";
 import { queryClient } from "../query-client";
 import { errorMessage, reportEvent } from "../telemetry";
+import { movedImageSha, moveLegacyImages } from "./legacy-images";
 
 export type { BlobBackend };
 
@@ -52,6 +53,7 @@ export async function hashImages(
 				mime: image.mime,
 				width: image.width,
 				height: image.height,
+				isLineArt: image.isLineArt,
 				bytes,
 			});
 	}
@@ -156,10 +158,11 @@ export async function sweepBlobs(
 }
 
 async function readBlob(bookId: string, key: string, store: BlobBackend) {
-	if (!SHA256.test(key)) return null;
-	const row = await queries.getBookBlob(bookId, key);
+	const sha256 = SHA256.test(key) ? key : movedImageSha(bookId, key);
+	if (!sha256) return null;
+	const row = await queries.getBookBlob(bookId, sha256);
 	if (!row) return null;
-	return { row, bytes: await store.read(key) };
+	return { row, bytes: await store.read(sha256) };
 }
 
 /**
@@ -207,6 +210,18 @@ export async function bookImageDataUrl(
 	return `data:${found.row.mime};base64,${arrayBufferToBase64(found.bytes)}`;
 }
 
+/** An image's bytes, from its blob or its `book_images` row; null when neither is here. */
+export async function bookImageBytes(
+	bookId: string,
+	key: string,
+	store: BlobBackend | null = blobBackend(),
+): Promise<ArrayBuffer | null> {
+	const found = store ? await readBlob(bookId, key, store).catch(() => null) : null;
+	if (found) return found.bytes;
+	const row = await queries.getBookImage(bookId, key);
+	return row ? base64ToArrayBuffer(row.data) : null;
+}
+
 /** Off the start-up path, like the originals sweep. */
 const MAINTENANCE_DELAY_MS = 8000;
 let maintenanceStarted = false;
@@ -220,6 +235,14 @@ export function startBlobsMaintenance(): void {
 			if (removed) log("blobs", `sweep removed ${removed} unreferenced image blobs`);
 		} catch (err) {
 			log.warn("blobs", "sweep failed:", err);
+		}
+		const store = blobBackend();
+		if (!store) return;
+		try {
+			const result = await moveLegacyImages(store);
+			if (result.images) log("blobs", `moved ${result.images} images of ${result.books} books`);
+		} catch (err) {
+			log.warn("blobs", "image move failed:", err);
 		}
 	}, MAINTENANCE_DELAY_MS);
 }

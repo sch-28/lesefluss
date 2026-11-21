@@ -29,3 +29,30 @@ jobs:
       - name: Fidelity suite
         working-directory: packages/book-import
         run: pnpm exec vitest run src/__tests__/fidelity.test.ts
+
+  # The same fixtures in Chromium: the computed-style runs happy-dom cannot
+  # resolve, and every reader font against the symbol, Cyrillic, Greek and CJK
+  # samples (LESE-85.13).
+  fidelity-chromium:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # --with-deps brings system fallback fonts for CJK and emoji, as a phone has them.
+      - name: Install Chromium
+        working-directory: apps/capacitor
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Fidelity suite in Chromium
+        working-directory: apps/capacitor
+        run: pnpm exec playwright test e2e/format-fidelity.spec.ts

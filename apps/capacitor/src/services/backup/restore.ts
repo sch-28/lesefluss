@@ -1,8 +1,16 @@
 import { Capacitor } from "@capacitor/core";
 import { FilePicker } from "@capawesome/capacitor-file-picker";
-import { FIRST_CONTENT_REV, revisionContentHash } from "@lesefluss/core";
+import type { ImportImage } from "@lesefluss/book-import";
+import {
+	type BookMarkup,
+	FIRST_CONTENT_REV,
+	parseBookMarkup,
+	revisionContentHash,
+	serializeBookMarkup,
+} from "@lesefluss/core";
 import { useSyncExternalStore } from "react";
 import { log } from "../../utils/log";
+import { blobBackend, hashImages, type PendingBlob, storeBookBlobs } from "../blobs";
 import { saveOriginalFile } from "../book-import/commit";
 import { openWebFilePicker, pickOrCancel } from "../book-import/sources/pick-dialog";
 import { queries } from "../db/queries";
@@ -17,12 +25,7 @@ import {
 	scheduleSyncPush,
 	withSyncLock,
 } from "../sync/index";
-import {
-	type BackupBookContent,
-	BackupReadError,
-	type OpenedBackup,
-	openBackup,
-} from "./read-backup";
+import { BackupReadError, type OpenedBackup, openBackup } from "./read-backup";
 
 export type RestorePreview = {
 	fileName: string;
@@ -169,22 +172,33 @@ export async function openBackupFile(file: File): Promise<void> {
 
 type FileTally = Omit<RestoreFileCounts, "rejected">;
 
-async function addImages(
-	backup: OpenedBackup,
-	bookId: string,
-	record: BackupBookContent,
-	tally: FileTally,
-	have?: ReadonlySet<string>,
-): Promise<void> {
-	const { images, failed } = await backup.readBookImages(bookId, record, have);
-	tally.imagesFailed += failed;
+/** Rows by the backup's key; the book is already in, so losing its pictures must not stop the restore. */
+async function addImageRows(bookId: string, images: ImportImage[], tally: FileTally) {
 	if (images.length === 0) return;
-	// The book is already in; losing its pictures must not stop the restore.
 	const written = await queries.addBookImages(bookId, images).catch((err) => {
 		log.error("backup", `images for ${bookId} not restored:`, err);
 		return 0;
 	});
 	tally.imagesFailed += images.length - written;
+}
+
+async function addBlobs(bookId: string, blobs: PendingBlob[], tally: FileTally) {
+	const store = blobBackend();
+	if (!store || blobs.length === 0) return;
+	tally.imagesFailed += blobs.length - (await storeBookBlobs(bookId, blobs, store));
+}
+
+function rekeyAnchors(json: string | null, keyOf: (key: string) => string): string | null {
+	if (json === null) return null;
+	const anchors = queries.parseImageAnchors(json);
+	return JSON.stringify(anchors.map((a) => ({ ...a, key: keyOf(a.key) })));
+}
+
+function rekeyMarkup(markup: BookMarkup, keyOf: (key: string) => string): BookMarkup {
+	return {
+		...markup,
+		imageAnchors: markup.imageAnchors.map((a) => ({ ...a, image: keyOf(a.image) })),
+	};
 }
 
 async function restoreOriginal(backup: OpenedBackup, bookId: string, tally: FileTally) {
@@ -211,13 +225,21 @@ async function addBookFrom(
 		lastRead: extras?.lastRead ?? row.lastRead,
 		fileFormat: extras?.fileFormat ?? row.fileFormat,
 	};
+	const { images, failed } = await backup.readBookImages(row.id, record);
+	tally.imagesFailed += failed;
+	// With a blob store, pictures land there by hash, as an import puts them.
+	const hashed = blobBackend() && images.length ? await hashImages(images) : null;
+	const keyOf = (key: string) => hashed?.shaOf.get(key) ?? key;
+	const markup = record.markup && (hashed ? rekeyMarkup(record.markup, keyOf) : record.markup);
 	await queries.addRestoredBookWithContent(book, record.content, {
 		coverImage: record.coverImage,
 		chapters: record.chapters,
 		linkRanges: record.linkRanges,
-		imageAnchors: record.imageAnchors,
+		imageAnchors: hashed ? rekeyAnchors(record.imageAnchors, keyOf) : record.imageAnchors,
+		markup: markup ? serializeBookMarkup(markup) : null,
 	});
-	await addImages(backup, row.id, record, tally);
+	if (hashed) await addBlobs(row.id, hashed.blobs, tally);
+	else await addImageRows(row.id, images, tally);
 	if (canKeepOriginals()) await restoreOriginal(backup, row.id, tally);
 	else if (backup.hasOriginal(row.id)) tally.originalsNotKept++;
 	return book;
@@ -229,16 +251,52 @@ async function addBookFrom(
  * so a restore that stopped partway finishes on the next try.
  */
 async function completeBook(backup: OpenedBackup, local: Book, tally: FileTally): Promise<void> {
-	if (backup.hasImages(local.id)) {
-		const have = new Set((await queries.getBookImages(local.id)).map((image) => image.key));
-		const record = await backup.readBookContent(local.id);
-		if (record?.images.some((image) => !have.has(image.key))) {
-			await addImages(backup, local.id, record, tally, have);
-		}
-	}
+	if (backup.hasImages(local.id)) await completeImages(backup, local.id, tally);
 	if (canKeepOriginals() && !local.filePath) {
 		await restoreOriginal(backup, local.id, tally);
 	}
+}
+
+/**
+ * The pictures the local book lacks, each where the book looks for it: a blob
+ * when its anchors or markup name the hash, else a row by the backup's key.
+ */
+async function completeImages(backup: OpenedBackup, bookId: string, tally: FileTally) {
+	const have = new Set((await queries.getBookImages(bookId)).map((image) => image.key));
+	const record = await backup.readBookContent(bookId);
+	if (!record) return;
+	const present = new Set(
+		record.images
+			.filter((image) => have.has(image.key) || (image.sha256 && have.has(image.sha256)))
+			.map((image) => image.key),
+	);
+	if (present.size === record.images.length) return;
+	const { images, failed } = await backup.readBookImages(bookId, record, present);
+	tally.imagesFailed += failed;
+	if (!blobBackend()) return addImageRows(bookId, images, tally);
+	const { blobs, shaOf } = await hashImages(images);
+	const named = await namedImageKeys(bookId);
+	const missing = (sha: string | undefined) => !!sha && !have.has(sha);
+	await addBlobs(
+		bookId,
+		blobs.filter((blob) => named.has(blob.sha256) && missing(blob.sha256)),
+		tally,
+	);
+	const rows = images.filter((image) => {
+		const sha = shaOf.get(image.key);
+		return missing(sha) && !named.has(sha ?? "");
+	});
+	await addImageRows(bookId, rows, tally);
+}
+
+async function namedImageKeys(bookId: string): Promise<Set<string>> {
+	const content = await queries.getBookContent(bookId);
+	if (!content) return new Set();
+	const markup = content.markup ? parseBookMarkup(content.markup, content.content) : null;
+	return new Set([
+		...queries.parseImageAnchors(content.imageAnchors).map((a) => a.key),
+		...(markup?.imageAnchors.map((a) => a.image) ?? []),
+	]);
 }
 
 /**

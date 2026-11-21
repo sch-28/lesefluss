@@ -7,9 +7,14 @@
 import {
 	addBookBlob,
 	countBookBlobUsers,
+	deleteBookImage,
 	getBookBlob,
 	getBookBlobs,
+	getBookImage,
+	getBookImageKeys,
+	getLegacyImageBookIds,
 	getReferencedBlobShas,
+	rekeyImageAnchors,
 } from "./book-blobs";
 import { refindPulledHighlights, takeInBookRevision } from "./book-revision-intake";
 import {
@@ -221,6 +226,11 @@ export const queries = {
 	getBookBlob,
 	countBookBlobUsers,
 	getReferencedBlobShas,
+	getLegacyImageBookIds,
+	getBookImageKeys,
+	getBookImage,
+	rekeyImageAnchors,
+	deleteBookImage,
 	// Settings
 	getSettings,
 	saveSettings,

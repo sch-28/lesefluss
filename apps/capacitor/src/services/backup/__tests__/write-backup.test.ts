@@ -3,6 +3,7 @@
  * The full backup against a real SQLite library holding a row in every table,
  * read back with an independent zip reader.
  */
+import { createHash } from "node:crypto";
 import { SYNCED_SETTING_KEYS, SyncBookSchema } from "@lesefluss/core";
 import JSZip from "jszip";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -42,6 +43,7 @@ function memoryArchive(signal?: AbortSignal) {
 const CONTENT = "# One\n\nFirst paragraph here.\n\nSecond paragraph here.";
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
 const ORIGINAL = Buffer.from("PK epub bytes");
+const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 
 function book(id: string, over: Record<string, unknown> = {}) {
 	return {
@@ -150,6 +152,8 @@ describe("writeBackup", () => {
 			fileFormat: "epub",
 			originKey: "gutenberg:84",
 			chapterError: "toc unreadable",
+			imageCount: 1,
+			original: { sha256: sha(ORIGINAL) },
 		});
 		expect(b1b1b1b1).not.toHaveProperty("content");
 	});
@@ -177,7 +181,7 @@ describe("writeBackup", () => {
 		expect(read.file("data/devices.json")).toBeNull();
 	});
 
-	it("writes each book's content verbatim, its images as files and its original", async () => {
+	it("writes each book's content verbatim, its images and its original by hash", async () => {
 		const content = JSON.parse(
 			(await read.file("books/b1b1b1b1/content.json")?.async("string")) ?? "{}",
 		);
@@ -187,9 +191,8 @@ describe("writeBackup", () => {
 		expect(JSON.parse(content.imageAnchors)).toEqual([{ word: 0, key: "/i/map.png", alt: "map" }]);
 		expect(content.images).toEqual([
 			{
-				bookId: "b1b1b1b1",
 				key: "/i/map.png",
-				file: "images/0.png",
+				sha256: sha(PNG),
 				mime: "image/png",
 				width: 2,
 				height: 3,
@@ -197,11 +200,12 @@ describe("writeBackup", () => {
 			},
 		]);
 		expect(
-			Buffer.from((await read.file("books/b1b1b1b1/images/0.png")?.async("uint8array")) ?? []),
+			Buffer.from((await read.file(`blobs/${sha(PNG)}.png`)?.async("uint8array")) ?? []),
 		).toEqual(PNG);
 		expect(
-			Buffer.from((await read.file("books/b1b1b1b1/original.epub")?.async("uint8array")) ?? []),
+			Buffer.from((await read.file(`originals/${sha(ORIGINAL)}.epub`)?.async("uint8array")) ?? []),
 		).toEqual(ORIGINAL);
+		expect(read.file(/^books\/b1b1b1b1\/(images|original)/)).toEqual([]);
 		expect(originalsRead).toEqual(["books/b1b1b1b1.epub"]);
 		expect(read.file("books/b2b2b2b2/content.json")).not.toBeNull();
 		expect(read.file("books/deaddead/content.json")).toBeNull();
@@ -217,8 +221,9 @@ describe("writeBackup", () => {
 		expect(written).toEqual(manifest);
 		expect(manifest).toMatchObject({
 			format: "lesefluss-backup",
-			version: 1,
+			version: 2,
 			appVersion: "9.9.9",
+			blobs: [sha(PNG)],
 			exportedAt: Date.UTC(2026, 10, 19),
 			counts: { books: 2, highlights: 1, bookContents: 2, images: 1, originals: 1, bookmarks: 1 },
 		});

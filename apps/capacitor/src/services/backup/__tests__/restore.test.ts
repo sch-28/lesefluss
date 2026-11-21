@@ -3,6 +3,7 @@
  * The backup drill: a library exported with `writeBackup` and restored into
  * other real SQLite libraries, fresh and already holding data.
  */
+import { createHash } from "node:crypto";
 import { Capacitor } from "@capacitor/core";
 import { revisionContentHash, type SyncResponse, WordIndex } from "@lesefluss/core";
 import JSZip from "jszip";
@@ -63,6 +64,7 @@ const { applySnapshot } = await import("../../sync/apply-snapshot");
 
 const CONTENT = "# One\n\nFirst paragraph here.\n\nSecond paragraph here.";
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const opened: ReturnType<typeof createTestDb>[] = [source];
 afterAll(() => {
 	for (const db of opened) db.close();
@@ -423,7 +425,7 @@ describe("restoring a backup", () => {
 		useLibrary();
 		resetRestore();
 		await openBackupFile(
-			await exportBackup({ format: "lesefluss-backup", version: 2, exportedAt: Date.now() }),
+			await exportBackup({ format: "lesefluss-backup", version: 3, exportedAt: Date.now() }),
 		);
 		expect(getRestoreJob()).toMatchObject({
 			status: "failed",
@@ -594,7 +596,7 @@ describe("restoring a backup", () => {
 		);
 
 		const oversized = await tamper(backup, async (zip) => {
-			zip.file("books/b1b1b1b1/images/0.png", new Uint8Array(4 * 1024 * 1024 + 1));
+			zip.file(`blobs/${sha(PNG)}.png`, new Uint8Array(4 * 1024 * 1024 + 1));
 		});
 		useLibrary();
 		const again = await restore(oversized);
@@ -703,9 +705,14 @@ describe("restoring a backup", () => {
 	});
 
 	describe("original files", () => {
+		const ORIGINAL = new Uint8Array([80, 75, 3, 4]);
 		const withOriginal = () =>
-			tamper(backup, async (zip) => {
-				zip.file("books/b1b1b1b1/original.epub", new Uint8Array([80, 75, 3, 4]));
+			tamper(backup, async (zip, json) => {
+				zip.file(`originals/${sha(ORIGINAL)}.epub`, ORIGINAL);
+				const books = await json("data/books.json");
+				const b1 = books.find((b: { bookId: string }) => b.bookId === "b1b1b1b1");
+				b1.original = { sha256: sha(ORIGINAL) };
+				zip.file("data/books.json", JSON.stringify(books));
 			});
 
 		it("writes them back on a device, for a new book and one already here without its file", async () => {

@@ -13,6 +13,45 @@ import literataLatinExt700 from "@fontsource/literata/files/literata-latin-ext-7
 import openDyslexicLatin400 from "@fontsource/opendyslexic/files/opendyslexic-latin-400-normal.woff2?url";
 import openDyslexicLatin700 from "@fontsource/opendyslexic/files/opendyslexic-latin-700-normal.woff2?url";
 
+const SERIF_STACK = "Georgia, 'Times New Roman', serif";
+
+export type FontFamily = {
+	value: string;
+	label: string;
+	/** The full name, for assistive tech where `label` is short. */
+	name: string;
+	/** CSS font-family; undefined inherits the app's sans. */
+	stack?: string;
+	/** The bundled face (`FACES`) to load before laying text out in it. */
+	face?: string;
+};
+
+export const FONT_FAMILIES: FontFamily[] = [
+	{ value: "sans", label: "Sans", name: "Sans" },
+	{ value: "serif", label: "Serif", name: "Serif", stack: SERIF_STACK },
+	{
+		value: "atkinson",
+		label: "Atkinson",
+		name: "Atkinson Hyperlegible",
+		stack: "'Atkinson Hyperlegible', sans-serif",
+		face: "Atkinson Hyperlegible",
+	},
+	{
+		value: "opendyslexic",
+		label: "OpenDyslexic",
+		name: "OpenDyslexic",
+		stack: "OpenDyslexic, sans-serif",
+		face: "OpenDyslexic",
+	},
+	{
+		value: "literata",
+		label: "Literata",
+		name: "Literata",
+		stack: `Literata, ${SERIF_STACK}`,
+		face: "Literata",
+	},
+];
+
 const LATIN =
 	"U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD";
 const LATIN_EXT =

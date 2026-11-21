@@ -366,6 +366,7 @@ export const bookBlobs = sqliteTable(
 		mime: text("mime").notNull(),
 		width: integer("width").notNull().default(0),
 		height: integer("height").notNull().default(0),
+		isLineArt: integer("is_line_art", { mode: "boolean" }).notNull().default(false),
 	},
 	(t) => [
 		primaryKey({ columns: [t.bookId, t.sha256] }),

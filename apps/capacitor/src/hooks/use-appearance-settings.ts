@@ -4,6 +4,9 @@ import type React from "react";
 import { type AppTheme, useTheme } from "../contexts/theme-context";
 import { queryHooks } from "../services/db/hooks";
 import type { Settings } from "../services/db/schema";
+import { FONT_FAMILIES } from "../theme/reader-fonts";
+
+export { FONT_FAMILIES };
 
 /** Light to dark, the order a reader scans for "lighter" or "darker". */
 export const THEMES: { value: AppTheme; label: string }[] = [
@@ -11,45 +14,6 @@ export const THEMES: { value: AppTheme; label: string }[] = [
 	{ value: "sepia", label: "Sepia" },
 	{ value: "dark", label: "Dark" },
 	{ value: "high-contrast", label: "High contrast" },
-];
-
-const SERIF_STACK = "Georgia, 'Times New Roman', serif";
-
-type FontFamily = {
-	value: string;
-	label: string;
-	/** The full name, for assistive tech where `label` is short. */
-	name: string;
-	/** CSS font-family; undefined inherits the app's sans. */
-	stack?: string;
-	/** The bundled face (theme/reader-fonts.ts) to load before laying text out in it. */
-	face?: string;
-};
-
-export const FONT_FAMILIES: FontFamily[] = [
-	{ value: "sans", label: "Sans", name: "Sans" },
-	{ value: "serif", label: "Serif", name: "Serif", stack: SERIF_STACK },
-	{
-		value: "atkinson",
-		label: "Atkinson",
-		name: "Atkinson Hyperlegible",
-		stack: "'Atkinson Hyperlegible', sans-serif",
-		face: "Atkinson Hyperlegible",
-	},
-	{
-		value: "opendyslexic",
-		label: "OpenDyslexic",
-		name: "OpenDyslexic",
-		stack: "OpenDyslexic, sans-serif",
-		face: "OpenDyslexic",
-	},
-	{
-		value: "literata",
-		label: "Literata",
-		name: "Literata",
-		stack: `Literata, ${SERIF_STACK}`,
-		face: "Literata",
-	},
 ];
 
 const fontFamilyOf = (family: string) => FONT_FAMILIES.find((f) => f.value === family);
