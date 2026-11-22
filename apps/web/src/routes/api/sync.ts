@@ -8,6 +8,7 @@ import {
 	parseHaveRevs,
 	parseSyncCapabilities,
 	pick,
+	SERVER_SYNC_CAPABILITIES,
 	SYNC_CAPABILITIES_HEADER,
 	SYNC_HAVE_REVS_HEADER,
 	SYNCED_SETTING_KEYS,
@@ -799,7 +800,11 @@ export const Route = createFileRoute("/api/sync")({
 					capabilities,
 					parseHaveRevs(request.headers.get(SYNC_HAVE_REVS_HEADER)),
 				);
-				return Response.json({ ...data, serverTime: Date.now() } satisfies SyncResponse);
+				return Response.json({
+					...data,
+					serverTime: Date.now(),
+					serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
+				} satisfies SyncResponse);
 			},
 
 			// -----------------------------------------------------------------

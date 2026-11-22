@@ -11,6 +11,7 @@
 		"start": "node .output/server/index.mjs",
 		"check-types": "tsc --noEmit",
 		"test": "vitest run",
+		"test:drill:2.2": "vitest run src/lib/legacy-client-drill.integration.test.ts src/lib/sync-capability-gate.integration.test.ts src/lib/book-revisions.integration.test.ts src/lib/revision-server-rules.integration.test.ts",
 		"format": "biome format --write .",
 		"lint": "biome lint --write .",
 		"biome": "biome check --write .",

@@ -6,6 +6,7 @@ import {
 	MAX_SYNCED_CONTENT_BYTES,
 	parseHaveRevs,
 	revisionContentHash,
+	SERVER_SYNC_CAPABILITIES,
 	SYNC_HAVE_REVS_HEADER,
 	type SyncPayload,
 	type SyncResponse,
@@ -200,6 +201,7 @@ function pull(headers: Headers): SyncResponse {
 		glossaryEntries: [],
 		series: [],
 		readingSessions: [],
+		serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 	} as unknown as SyncResponse;
 }
 

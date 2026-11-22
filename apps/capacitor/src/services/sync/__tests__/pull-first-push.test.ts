@@ -1,4 +1,5 @@
 import type { SyncResponse } from "@lesefluss/core";
+import { SERVER_SYNC_CAPABILITIES } from "@lesefluss/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const preferenceStore = new Map<string, string>();
@@ -91,6 +92,7 @@ beforeEach(async () => {
 		glossaryEntries: [],
 		series: [],
 		readingSessions: [],
+		serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 		contentBookIds: [],
 		serverTime: NOW,
 	};

@@ -705,6 +705,8 @@ export type SyncResponse = {
 	 * offset. Optional: older servers do not send it.
 	 */
 	serverTime?: number;
+	/** See SERVER_SYNC_CAPABILITIES. Absent from servers before 3.0. */
+	serverCapabilities?: string[];
 };
 
 /**

@@ -254,6 +254,7 @@ export const syncKeys = {
 	cloudStorage: ["sync", "cloud-storage"] as const,
 	/** Books the server left out of the last pull because this build cannot read them. */
 	withheldBooks: ["sync", "withheld-books"] as const,
+	serverOlder: ["sync", "server-older"] as const,
 };
 
 export const socialKeys = {

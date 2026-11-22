@@ -61,7 +61,9 @@ import { IS_WEB } from "../../utils/platform";
 import { isLeavingReader } from "../reader/leave-invalidation";
 import {
 	AppUpdateNotice,
+	ServerOlderNotice,
 	UpdateAppButton,
+	useServerOlderNotice,
 	useWithheldNotice,
 	withheldOnlyCopy,
 } from "./app-update-notice";
@@ -185,10 +187,12 @@ const Library: React.FC = () => {
 		isLoading: isLibraryPending,
 	} = useLibraryItems();
 	const withheld = useWithheldNotice();
+	const serverOlder = useServerOlderNotice();
 	// The Collection facet and its pruning need both; mid-load every collection looks deleted.
 	const isPending =
 		isLibraryPending ||
 		withheld.isLoading ||
+		serverOlder.isLoading ||
 		isFirstLoad(collectionsQuery) ||
 		isFirstLoad(membershipsQuery) ||
 		(!!shelfId && smart.isLoading);
@@ -715,6 +719,7 @@ const Library: React.FC = () => {
 		isLoggedIn,
 		isLocalNoticeDismissed: noticeDismissed,
 		hasNewWithheld: withheld.hasNewWithheld && !isWithheldOnly,
+		isServerOlder: serverOlder.isShown,
 	});
 	const filterLabel = filterCount > 0 ? `Filter, ${filterCount} active` : "Filter";
 	const filterButton = (
@@ -987,6 +992,7 @@ const Library: React.FC = () => {
 					to keep them safe across devices.
 				</NoticeBar>
 			)}
+			{notice === "server-older" && <ServerOlderNotice onDismiss={serverOlder.dismiss} />}
 			{notice === "app-update" && (
 				<AppUpdateNotice count={withheld.withheldBookCount} onDismiss={withheld.dismiss} />
 			)}

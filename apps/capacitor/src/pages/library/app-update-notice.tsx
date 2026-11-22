@@ -5,6 +5,10 @@ import { useState } from "react";
 import { NoticeAction, NoticeBar } from "../../components/notice-bar";
 import { forceUpdate } from "../../services/app-update";
 import {
+	useDismissServerOlderNotice,
+	useServerOlder,
+} from "../../services/db/hooks/use-server-older";
+import {
 	useDismissWithheldNotice,
 	useWithheldBooks,
 } from "../../services/db/hooks/use-withheld-books";
@@ -29,6 +33,26 @@ export function useWithheldNotice() {
 		hasNewWithheld: hasUndismissedWithheld(withheld),
 		dismiss: () => mutate(withheld),
 	};
+}
+
+/** Stored like the withheld count, so the library waits for it and the bar never pushes books down. */
+export function useServerOlderNotice() {
+	const query = useServerOlder();
+	const { mutate } = useDismissServerOlderNotice();
+	return {
+		isLoading: isFirstLoad(query),
+		isShown: !!query.data?.isOlder && !query.data.isDismissed,
+		dismiss: () => mutate(),
+	};
+}
+
+export function ServerOlderNotice({ onDismiss }: { onDismiss: () => void }) {
+	return (
+		<NoticeBar onDismiss={onDismiss} role="status">
+			Your sync server runs an older version of Lesefluss, so sync is paused. Everything stays on
+			this device and syncs once the server is updated.
+		</NoticeBar>
+	);
 }
 
 const needs = (count: number) =>

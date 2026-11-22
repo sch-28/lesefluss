@@ -3,6 +3,7 @@ import {
 	type EqualRun,
 	HAVE_REV_HASH_CHARS,
 	revisionContentHash,
+	SERVER_SYNC_CAPABILITIES,
 	type SyncResponse,
 	WordIndex,
 	wordPos,
@@ -134,6 +135,7 @@ beforeEach(async () => {
 		glossaryEntries: [],
 		series: [],
 		readingSessions: [],
+		serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 	};
 });
 

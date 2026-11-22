@@ -15,6 +15,7 @@ import { clearUploadedBlobs } from "./blobs";
 import { clearContentQuota, clearQuotaBlock } from "./content-quota";
 import { clearLocalRevisionsReady } from "./local-revisions";
 import { clearServerContentIds } from "./server-content-cache";
+import { clearServerOlder } from "./server-older";
 import { clearWithheldBooks } from "./withheld-books";
 
 /** True when the capacitor app is hosted inside the website (same origin, cookie auth). */
@@ -74,6 +75,11 @@ export function hasCompletedPull(): boolean {
 	return hasPulledThisSignIn;
 }
 
+/** A server rolled back to an older release mid-run: no push until a pull lands again. */
+export function forgetCompletedPull(): void {
+	hasPulledThisSignIn = false;
+}
+
 const sessionLostListeners = new Set<() => void>();
 
 /**
@@ -108,6 +114,7 @@ export async function clearAccountScopedState(): Promise<void> {
 	await clearQuotaBlock();
 	await clearContentQuota();
 	await clearWithheldBooks();
+	await clearServerOlder();
 	await resetSessionPushWatermark();
 	await Preferences.remove({ key: SESSION_TOMBSTONES_KEY });
 	await Preferences.remove({ key: SETTINGS_ADOPTED_KEY });

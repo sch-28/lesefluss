@@ -33,6 +33,7 @@ import {
 	type SyncResponse,
 	type SyncSeries,
 	type SyncSettings,
+	serverKeepsRevisions,
 } from "@lesefluss/core";
 import { exposeRemoteSettingsApply } from "../../test-hooks/sync";
 import { log } from "../../utils/log";
@@ -92,8 +93,10 @@ import {
 	getServerContentIds,
 	setServerContentIds,
 } from "./server-content-cache";
+import { ServerOlderError, setServerOlder } from "./server-older";
 import {
 	clearToken,
+	forgetCompletedPull,
 	getSessionPushWatermark,
 	getSessionTombstoneWatermark,
 	getToken,
@@ -136,6 +139,7 @@ export {
 export { PasswordResetError, requestPasswordReset } from "./password-reset";
 export { PasswordSignInError, signInWithPassword } from "./password-sign-in";
 export { loadServerClockOffset } from "./server-clock";
+export { dismissServerOlderNotice, getServerOlder, ServerOlderError } from "./server-older";
 export {
 	adoptSyncIdentity,
 	beginAuthLoginHandoff,
@@ -756,6 +760,13 @@ export async function pullSync(): Promise<Set<string>> {
 		});
 		const receivedAt = Date.now();
 		const data: SyncResponse = await res.json();
+		// Before anything of the answer lands: an older server's positions and texts count other words.
+		await setServerOlder(!serverKeepsRevisions(data.serverCapabilities));
+		void queryClient.invalidateQueries({ queryKey: syncKeys.serverOlder });
+		if (!serverKeepsRevisions(data.serverCapabilities)) {
+			forgetCompletedPull();
+			throw new ServerOlderError();
+		}
 		// Older servers send no serverTime; the offset then stays as it was.
 		if (typeof data.serverTime === "number") {
 			const sample = { serverTime: data.serverTime, sentAt, receivedAt };
@@ -832,6 +843,7 @@ export async function fetchAccountTombstones(
 			signal: AbortSignal.timeout(15_000),
 		});
 		const data: SyncResponse = await res.json();
+		if (!serverKeepsRevisions(data.serverCapabilities)) throw new ServerOlderError();
 		const sessions = DeletedSessionIdsSchema.safeParse(data.deletedSessionIds ?? []);
 		const deletedIds = <R extends { deleted?: boolean }>(
 			rows: R[] | undefined,
@@ -1469,7 +1481,7 @@ export function pullWithRetries(): Promise<Set<string>> {
 				return await pullSync();
 			} catch (err) {
 				const delay = pullRetryDelaysMs[attempt];
-				if (delay === undefined) throw err;
+				if (delay === undefined || err instanceof ServerOlderError) throw err;
 				log.warn("sync", `pull failed, retrying in ${delay}ms:`, err);
 				await new Promise((resolve) => setTimeout(resolve, delay));
 			}

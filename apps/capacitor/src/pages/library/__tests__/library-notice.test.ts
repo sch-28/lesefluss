@@ -10,6 +10,7 @@ const web = {
 	isLoggedIn: false,
 	isLocalNoticeDismissed: false,
 	hasNewWithheld: false,
+	isServerOlder: false,
 };
 
 describe("libraryNotice", () => {
@@ -36,6 +37,15 @@ describe("libraryNotice", () => {
 	it("hints before the session is checked: sign-out clears the count, so a stored one is this account's", () => {
 		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: false };
 		expect(libraryNotice({ ...app, hasNewWithheld: true })).toBe("app-update");
+	});
+
+	it("says the sync server is older before any update hint, in the app and on the web", () => {
+		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: true };
+		expect(libraryNotice({ ...app, isServerOlder: true, hasNewWithheld: true })).toBe(
+			"server-older",
+		);
+		expect(libraryNotice({ ...web, isLoggedIn: true, isServerOlder: true })).toBe("server-older");
+		expect(libraryNotice({ ...app, isServerOlder: true, isSubPage: true })).toBeNull();
 	});
 
 	it("shows no update hint when nothing is withheld", () => {
@@ -70,7 +80,7 @@ describe("library notice placement", () => {
 	it("puts every notice between the Library header and the toolbar, so the filter bar opens below it", () => {
 		const header = at('title="Library"');
 		const toolbar = at("<PageToolbar>");
-		for (const kind of ["local-storage", "app-update", "web-limits"]) {
+		for (const kind of ["local-storage", "server-older", "app-update", "web-limits"]) {
 			const notice = at(`notice === "${kind}"`);
 			expect(notice).toBeGreaterThan(header);
 			expect(notice).toBeLessThan(toolbar);

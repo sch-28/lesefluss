@@ -33,6 +33,18 @@ export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	BOOK_FORMAT_CAPABILITY,
 ];
 
+/** What this server's sync understands; sent in every pull answer as `serverCapabilities`. */
+export const SERVER_SYNC_CAPABILITIES: readonly SyncCapability[] = CLIENT_SYNC_CAPABILITIES;
+
+/**
+ * Whether a pull answer comes from a server that keeps book revisions apart.
+ * Servers before 3.0 send no `serverCapabilities` and store a pushed text over
+ * the account's, so a client must not sync with them.
+ */
+export function serverKeepsRevisions(serverCapabilities: readonly string[] | undefined): boolean {
+	return serverCapabilities?.includes(BOOK_REVISIONS_CAPABILITY) ?? false;
+}
+
 const MAX_HEADER_CHARS = 2000;
 const CAPABILITY_PATTERN = /^[a-z0-9-]+(:[a-z0-9.-]+)?$/;
 

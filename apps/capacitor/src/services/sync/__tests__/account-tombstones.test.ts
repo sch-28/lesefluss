@@ -1,5 +1,6 @@
 import {
 	formatSyncCapabilities,
+	SERVER_SYNC_CAPABILITIES,
 	SYNC_CAPABILITIES_HEADER,
 	SYNC_HAVE_REVS_HEADER,
 	type SyncResponse,
@@ -38,6 +39,7 @@ describe("fetchAccountTombstones", () => {
 				{ entryId: "g1" },
 			] as SyncResponse["glossaryEntries"],
 			deletedSessionIds: ["r0"],
+			serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 		};
 		const tombstones = await fetchAccountTombstones([
 			{ id: "live", contentRev: 3 },

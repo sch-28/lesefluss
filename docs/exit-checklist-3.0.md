@@ -71,6 +71,33 @@ Look at too, no budget:
 
 Info events are capped at 3 per type per launch, every type at one per 30 s, and all events at 50 per launch, so a count is a floor, not a rate.
 
+## Staging copy for the dogfood week
+
+LESE-134.10. Staging is a copy of production that the dev build reads against for the week; production stays on 2.2 until the release. None of this has been run by an agent; these steps are yours. Every command runs from a shell that already has access to both databases; no URL or secret goes here.
+
+1. Dump production and restore it into a new, empty staging database (`pg_dump --format=custom`, then `pg_restore --no-owner` into the staging database).
+2. Deploy the 3.0 server against the staging database with its own env. Apply every server migration up to `0065_sync_blobs` to the copy, never to production.
+3. Staging env, each one different from production:
+   - `BETTER_AUTH_URL` is the staging https origin; it is also the origin server functions accept.
+   - `BETTER_AUTH_SECRET` is new, so no production session cookie works on staging.
+   - Google and Discord OAuth list the staging origin's `/api/auth/callback/google` and `/api/auth/callback/discord` as redirect URIs.
+   - Mail off or redirected: `RESEND_API_KEY` unset, or a key whose sender only reaches you. Copied accounts are real people.
+   - Push off: `FIREBASE_SERVICE_ACCOUNT_BASE64` unset, so no copied device gets a notification.
+   - `LESEFLUSS_ALLOW_DEV_APP=true` (LESE-134.9). Production keeps it unset.
+   - Proxy: `LESEFLUSS_CLIENT_IP_HEADER` and `LESEFLUSS_TRUSTED_PROXY_HOPS` as in the deploy checks below (LESE-230); the staging app port is bound to loopback too.
+   - Images: a separate R2 bucket for staging, with its own `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` and the same CORS rule with the staging origin (LESE-85.5). The production bucket is never written from staging: the sweep would delete images production still names.
+   - `ARTICLE_BOOK_FORMAT` as production will have it at release (unset for 3.0).
+   - Catalog `COVER_CACHE_DIR` on its own volume, not production's.
+4. The staging origin shows it is staging (another host name, `SENTRY_ENVIRONMENT=staging`), so no one mistakes it for production.
+5. Build the dev app against it (next section).
+
+Check:
+
+- [ ] The staging origin's `GET /api/sync` (signed in) answers with `serverCapabilities`; production's does not until the release.
+- [ ] Signing in on staging sends no mail or push to anyone but you.
+- [ ] An image synced on staging lands in the staging bucket only.
+- [ ] After the week and the carry-back below: the staging database, the staging bucket and the cover volume are deleted.
+
 ## Dev build on the phone
 
 LESE-134.9. The dogfooding week runs in the dev build against staging (LESE-134 decision of 2026-11-22). No agent installed it; these steps are yours.
@@ -89,6 +116,54 @@ Check:
 - [ ] Open a book in the dev app: it opens in the new reader without the seven-tap unlock; Settings > Reader shows the Labs row on. (ac-3)
 - [ ] Share a web page to "Lesefluss Dev" and open an EPUB with it from a file manager: each lands in the dev app only. (ac-1)
 - [ ] The next release build (`build:aab`) still installs as `app.lesefluss`, named "Lesefluss", against production, labs locked. (ac-4)
+
+## Day one: carry the week back
+
+LESE-134.11. The week's reading lives on staging and in the dev build; production never saw it. `pnpm --dir apps/capacitor test:integration`, with `DATABASE_URL` set to a throwaway database, runs this procedure end to end against the real sync server (`carry-back.integration.test.ts`; without `DATABASE_URL` every suite is skipped and a green run proves nothing): the week's sittings, goal and streak reach production once, production's further position, newer revision and deletion win, and new highlights, bookmarks and books arrive once.
+
+Rehearse it once on staging before the release, with a second copy as the stand-in for production:
+
+1. [ ] Take a fresh production dump on rehearsal day (the start-of-week dump lacks the week's production changes that step 7 checks), restore it into a second throwaway database and run the 3.0 migrations on it. Point a second server at it, as "production" for the rehearsal, with the staging env above, `LESEFLUSS_ALLOW_DEV_APP=true` included.
+2. [ ] In the dev build: Settings > Backup & export > Full backup. Keep the zip.
+3. [ ] On a second device (or after the zip is copied off the phone: this wipes the week's dev install): `pnpm --dir apps/capacitor build:dev-app --server <rehearsal origin> --install`, fresh install or cleared data, and stay signed out. The installed release app is 2.2 against production and cannot stand in.
+4. [ ] Restore the dev build's backup there, signed out. The summary shows every book, highlight and sitting of the week.
+5. [ ] Only now sign in to the rehearsal server and let it sync.
+6. [ ] Stats: the streak counts every day of the week, and the day before it; today's minutes match the dev build's.
+7. [ ] A book read further on production during the week, and not read in the dev build after that, keeps production's position (positions merge by the latest read, so a later read in the dev build from its older spot wins); a book deleted there stays deleted; a book revised there opens at the revision, at the word the dev build stopped at.
+8. [ ] Highlights and bookmarks of the week are there once each, on the same words as in the dev build.
+9. [ ] Restore the backup a second time and sync: no count changes.
+
+Then the same steps with production itself, after the 3.0 deploy.
+
+Restore signed out, then sign in: a library already signed in that took a newer revision of a book from production holds that book back from the backup, and the week's position and highlights on it never arrive (LESE-134.11 open).
+
+## Version cross-checks
+
+LESE-134.12. Old clients and old servers meet 3.0 during the rollout.
+
+- [ ] `pnpm --dir apps/web test:drill:2.2` green with `DATABASE_URL` set to a throwaway database (without it the suites are skipped): a 2.2 client beside a 3.0 client on the 3.0 server loses nothing and never writes its old text over a revision.
+- [ ] `pnpm --dir apps/capacitor exec vitest run src/services/sync/__tests__/older-server.test.ts src/services/db/driver/__tests__/upgrade-from-2.2.test.ts` green: the 3.0 app pauses sync against a 2.2 server, and a 2.2 database upgrades through every migration with its rows unchanged.
+- [ ] Before production is deployed, the 3.0 app signed in to it shows "Your sync server runs an older version of Lesefluss" in the library and pushes nothing.
+- [ ] Device: before the update, pull the 2.2 app's database over adb (`run-as app.lesefluss`, copy the SQLite file out) and keep it. Update to 3.0 from the Play internal track, not a sideload. The library, every position, highlight and the streak are as before; a sync goes through.
+
+### Held copies whose first text was replaced
+
+LESE-229. On the staging copy at the end of the week, before it is deleted, and on production right after the 3.0 migrations ran; from a shell that already has access (no URL here). `content_rev` arrives with `0061_book_revisions`, so a 2.2 database has no such column. Counts copies at the first revision whose text differs from the owner's live book:
+
+```sql
+SELECT (o.content_rev = 1) AS owner_on_first, count(*)
+FROM sync_book_copy c
+JOIN sync_books h ON h.user_id = c.user_id AND h.book_id = c.book_id
+JOIN sync_books o ON o.user_id = c.origin_user_id AND o.book_id = c.origin_book_id
+WHERE c.origin_user_id <> c.user_id
+  AND h.content_rev = 1 AND NOT h.deleted
+  AND NOT o.deleted AND o.content IS NOT NULL
+  AND h.content IS DISTINCT FROM o.content
+GROUP BY 1;
+```
+
+- [ ] `owner_on_first = true`: 0 expected; each one is a copy a holder overwrote before LESE-229. Record the count on LESE-229.
+- [ ] `owner_on_first = false`: the owner moved on to a revision; these differ by design. Record the count.
 
 ## Release gate
 

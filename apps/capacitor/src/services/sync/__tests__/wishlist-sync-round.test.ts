@@ -1,4 +1,5 @@
 import type { SyncPayload, SyncResponse } from "@lesefluss/core";
+import { SERVER_SYNC_CAPABILITIES } from "@lesefluss/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WishlistItem } from "../../db/schema";
 
@@ -96,6 +97,7 @@ beforeEach(() => {
 		glossaryEntries: [],
 		series: [],
 		readingSessions: [],
+		serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 		contentBookIds: [],
 	};
 });

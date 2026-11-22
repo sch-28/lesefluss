@@ -31,6 +31,7 @@
 		"e2e:position": "sh scripts/e2e-isolated.sh playwright test -c playwright.position.config.ts",
 		"gate:release": "node scripts/release-gate.mjs",
 		"test:live": "vitest run --config vitest.live.config.ts",
+		"test:integration": "vitest run --config vitest.integration.config.ts",
 		"ionic:serve": "vite --host 0.0.0.0 --port 3000",
 		"ionic:build": "vite build",
 		"live": "node scripts/live-reload.mjs",

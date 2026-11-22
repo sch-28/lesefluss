@@ -1,4 +1,9 @@
-import { type SyncPayload, type SyncResponse, wordPos } from "@lesefluss/core";
+import {
+	SERVER_SYNC_CAPABILITIES,
+	type SyncPayload,
+	type SyncResponse,
+	wordPos,
+} from "@lesefluss/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Book, ReadingGoal, SpeedTestRow } from "../../db/schema";
 
@@ -109,6 +114,7 @@ const pullResponse: SyncResponse = {
 	glossaryEntries: [],
 	series: [],
 	readingSessions: [],
+	serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 	contentBookIds: [],
 };
 vi.mock("../../authed-fetch", async (importOriginal) => ({

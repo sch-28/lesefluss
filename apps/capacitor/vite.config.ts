@@ -262,13 +262,13 @@ export default defineConfig({
 	// Vitest uses this. `root: __dirname` overrides the dev-server `root: "./src"`
 	// above so test resolution is anchored at apps/capacitor/, not apps/capacitor/src.
 	// Live (network-touching) tests are excluded here and run via `pnpm test:live`
-	// against `vitest.live.config.ts`.
+	// against `vitest.live.config.ts`; integration tests via `pnpm test:integration`.
 	test: {
 		root: __dirname,
 		environment: "happy-dom",
 		globals: true,
 		include: ["src/**/*.{test,spec}.{ts,tsx}", "scripts/**/*.test.mjs"],
-		exclude: ["**/node_modules/**", "**/*.live.test.ts"],
+		exclude: ["**/node_modules/**", "**/*.live.test.ts", "**/*.integration.test.ts"],
 		setupFiles: ["src/test/setup.ts"],
 	},
 });
