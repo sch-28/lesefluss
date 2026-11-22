@@ -4,6 +4,7 @@ import { type Rendered, render } from "../../test/render";
 
 const toastError = vi.hoisted(() => vi.fn());
 const listeners = vi.hoisted(() => new Set<() => void>());
+const abandonBackup = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock("@capacitor/app", () => ({
 	App: {
@@ -18,6 +19,7 @@ vi.mock("@capacitor/network", () => ({
 vi.mock("../../components/toast", () => ({
 	toast: { error: toastError, success: vi.fn(), warning: vi.fn() },
 }));
+vi.mock("../../services/backup", () => ({ abandonBackup }));
 vi.mock("../../services/book-series-backfill", () => ({ startSeriesBackfill: vi.fn() }));
 vi.mock("../../services/push", () => ({ syncPushRegistration: vi.fn() }));
 vi.mock("../../services/series-collections", () => ({ startSeriesReconcile: vi.fn() }));
@@ -47,8 +49,8 @@ vi.mock("../../services/sync", () => ({
 	signOut: vi.fn(),
 }));
 
-const { SyncProvider } = await import("../sync-context");
-const { adoptSyncIdentity } = await import("../../services/sync");
+const { SyncProvider, useSyncContext } = await import("../sync-context");
+const { adoptSyncIdentity, signOut } = await import("../../services/sync");
 
 function serveSession(user: { email: string } | null) {
 	vi.stubGlobal(
@@ -108,5 +110,28 @@ describe("SyncProvider restoring a web session", () => {
 		view = await render(<SyncProvider>{null}</SyncProvider>);
 		await act(async () => {});
 		expect(adoptSyncIdentity).not.toHaveBeenCalled();
+	});
+});
+
+describe("SyncProvider signing out", () => {
+	it("cancels a running backup first, so sign-out does not wait behind its sync lock", async () => {
+		serveSession({ email: "a@b.c" });
+		let logout: (() => Promise<void>) | undefined;
+		function Grab() {
+			logout = useSyncContext().logout;
+			return null;
+		}
+		view = await render(
+			<SyncProvider>
+				<Grab />
+			</SyncProvider>,
+		);
+		await act(async () => {
+			await logout?.();
+		});
+		expect(abandonBackup).toHaveBeenCalledOnce();
+		expect(abandonBackup.mock.invocationCallOrder[0]).toBeLessThan(
+			vi.mocked(signOut).mock.invocationCallOrder[0] ?? 0,
+		);
 	});
 });

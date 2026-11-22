@@ -102,6 +102,12 @@ function DownloadPage() {
 							</svg>
 							Advanced: sideload APK from GitHub
 						</a>
+						<a
+							href="#iphone"
+							className="text-muted-foreground text-sm underline underline-offset-4 hover:text-foreground"
+						>
+							On iPhone?
+						</a>
 					</div>
 				</div>
 			</section>

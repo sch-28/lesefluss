@@ -1,6 +1,6 @@
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
-import { backupDirectory, hasOpfsApi } from "../db/driver/web/opfs-layout";
+import { backupDirectory, hasOpfsApi, removeBackupDirectory } from "../db/driver/web/opfs-layout";
 import { downloadBlob } from "../export";
 import type { ArchiveSink } from "./archive-client";
 
@@ -20,6 +20,14 @@ async function removeOpfsBackup(fileName: string): Promise<void> {
 	} catch {
 		// Nothing there: the archive was held in memory, or never written.
 	}
+}
+
+/**
+ * A downloaded zip stays in OPFS until the next app start, so the page can offer it
+ * again; after that it only takes library-sized space.
+ */
+export async function removeStoredWebBackups(): Promise<void> {
+	if (hasOpfsApi()) await removeBackupDirectory();
 }
 
 /** The archive arrives as one file, on disk in OPFS where the worker could write it there. */

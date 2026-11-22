@@ -21,7 +21,7 @@ From docs/release-3.0.0-plan.md §2.
 - [ ] Module budgets (D4): reader `index.tsx` is composition only, no virtualization dependency. (plan §2)
 - [ ] One week of dogfooding with zero position regressions, below. (plan §2, LESE-134.4)
 - [ ] Telemetry error budget met: zero `reader_save_dropped` and `reader_restore_off` from the dogfooding devices, below. (plan §2, LESE-92.17, LESE-134.4)
-- [ ] Integration tests run on a throwaway Postgres: green. (LESE-85, LESE-228)
+- [ ] Integration tests run on a throwaway Postgres: green. `bash scripts/integration-pg.sh`, part of the full gate. (LESE-85, LESE-228, LESE-226)
 
 ## Dogfooding, one week
 

@@ -48,6 +48,7 @@ export function backupFileName(date: Date): string {
 let job: BackupJob = { status: "idle" };
 let controller: AbortController | null = null;
 let sink: BackupSink | null = null;
+let running: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 function setJob(next: BackupJob) {
@@ -69,8 +70,16 @@ export function useBackupJob(): BackupJob {
 }
 
 /** Resolves once the job has ended and, when done, been handed to the user. A start while one runs is a no-op. */
-export async function startBackup(deps: BackupDeps = defaultDeps()): Promise<void> {
-	if (job.status === "running") return;
+export function startBackup(deps: BackupDeps = defaultDeps()): Promise<void> {
+	if (job.status === "running") return Promise.resolve();
+	const run = runBackup(deps).finally(() => {
+		if (running === run) running = null;
+	});
+	running = run;
+	return run;
+}
+
+async function runBackup(deps: BackupDeps): Promise<void> {
 	const previous = sink;
 	const now = deps.now();
 	const fileName = backupFileName(now);
@@ -122,6 +131,16 @@ export async function startBackup(deps: BackupDeps = defaultDeps()): Promise<voi
 
 export function cancelBackup(): void {
 	controller?.abort();
+}
+
+/**
+ * For sign-out and account deletion: they wait on the sync lock a running export
+ * holds, and the archive of the account that is leaving must not stay offered.
+ */
+export async function abandonBackup(): Promise<void> {
+	controller?.abort();
+	await running?.catch(() => undefined);
+	await resetBackup();
 }
 
 /** Hands the finished zip to the user again: a download on the web, the share sheet on Android. */

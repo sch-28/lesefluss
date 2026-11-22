@@ -9,7 +9,6 @@ import {
 export type ReadingRuler = {
 	/** Lines the band covers; null hides it. */
 	setLines(lines: number | null): void;
-	/** The reading position's word. */
 	setReading(word: number): void;
 	/** The spoken word, which the band follows while there is one. */
 	setSpoken(word: number | null): void;
@@ -28,15 +27,12 @@ function chunkColumns(chunk: HTMLElement, box: Box) {
 	const perPage = chunk.style.columnCount === "2" ? 2 : 1;
 	const gap = Number.parseFloat(chunk.style.columnGap) || 0;
 	const width = (box.right - box.left - (perPage - 1) * gap) / perPage;
-	return { stride: width + gap, width };
+	return { stride: width + gap, width, spread: perPage === 2 };
 }
 
 /**
- * The reading ruler: one band over the reading line (or lines), the rest
- * dimmed by its shadow. It sits in the root beside the sections, placed in
- * the root's coordinates, so a scroll or a page turn carries it with the
- * text. It reads word boxes and writes its own node only: it never moves the
- * text, scrolls, turns a page or reports a position.
+ * One band over the reading line(s), the rest dimmed by its shadow, in the root's coordinates so a
+ * scroll or page turn carries it. It writes its own node only: never the text, scroll, page or position.
  */
 export function createReadingRuler(
 	root: HTMLElement,
@@ -48,14 +44,18 @@ export function createReadingRuler(
 	band.setAttribute("aria-hidden", "true");
 	band.hidden = true;
 	let sections: readonly MountedSection[] = [];
-	let lines: number | null = null;
-	let reading: number | null = null;
-	let spoken: number | null = null;
+	const state = {
+		lines: null as number | null,
+		reading: null as number | null,
+		spoken: null as number | null,
+	};
+	let disposed = false;
 
-	const bandFor = (word: number): RulerBand | null => {
+	const bandFor = (word: number): (RulerBand & { spread: boolean }) | null => {
+		if (state.lines === null) return null;
 		const section = sectionHolding(sections, word);
 		const rect = section && lineRectOf(section, word);
-		if (!section || !rect || lines === null) return null;
+		if (!section || !rect) return null;
 		const origin = root.getBoundingClientRect();
 		const rel = (r: Box): Box => ({
 			left: r.left - origin.left,
@@ -69,15 +69,18 @@ export function createReadingRuler(
 		const clip = chunk ? { ...box, right: Number.POSITIVE_INFINITY } : box;
 		const rects = [{ ...rel(rect), height: rect.height }];
 		const columns = chunk ? chunkColumns(chunk, box) : null;
-		return rulerBand(rects, clip, box, lineHeightOf(el, rect.height), lines, columns);
+		const at = rulerBand(rects, clip, box, lineHeightOf(el, rect.height), state.lines, columns);
+		return at && { ...at, spread: columns?.spread ?? false };
 	};
 
 	const place = () => {
+		if (disposed) return;
 		if (band.parentNode !== root) root.append(band);
-		const word = spoken ?? reading;
+		const word = state.spoken ?? state.reading;
 		const at = word === null ? null : bandFor(word);
 		band.hidden = !at;
 		if (!at) return;
+		band.classList.toggle("lf-ruler-spread", at.spread);
 		// Edges rounded, not sizes: a rounded height drifts a pixel from the lines it covers.
 		const top = Math.round(at.top);
 		const left = Math.round(at.left);
@@ -97,20 +100,17 @@ export function createReadingRuler(
 	);
 	sight.observe(band);
 
+	const update = (patch: Partial<typeof state>) => {
+		Object.assign(state, patch);
+		place();
+	};
+
 	return {
-		setLines(next) {
-			lines = next;
-			place();
-		},
-		setReading(word) {
-			reading = word;
-			place();
-		},
-		setSpoken(word) {
-			spoken = word;
-			place();
-		},
+		setLines: (lines) => update({ lines }),
+		setReading: (reading) => update({ reading }),
+		setSpoken: (spoken) => update({ spoken }),
 		dispose() {
+			disposed = true;
 			stop();
 			sight.disconnect();
 			band.remove();

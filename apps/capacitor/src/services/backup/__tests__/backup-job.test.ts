@@ -12,8 +12,15 @@ vi.mock("../write-backup", () => ({
 }));
 vi.mock("../../sync/index", () => ({ withSyncLock: () => Promise.reject(new Error("unused")) }));
 
-const { cancelBackup, deliverBackup, getBackupJob, resetBackup, startBackup, subscribeBackupJob } =
-	await import("../index");
+const {
+	abandonBackup,
+	cancelBackup,
+	deliverBackup,
+	getBackupJob,
+	resetBackup,
+	startBackup,
+	subscribeBackupJob,
+} = await import("../index");
 
 function memorySink() {
 	const sink = {
@@ -155,5 +162,31 @@ describe("backup job", () => {
 		await Promise.all([run, pull]);
 		expect(sync.order).toEqual(["export start", "export end", "pull"]);
 		expect(getBackupJob().status).toBe("done");
+	});
+
+	it("sign-out abandons a running export: the lock frees without the export finishing", async () => {
+		write.impl = (_zip, options) =>
+			new Promise((_resolve, reject) => {
+				sync.order.push("export start");
+				options.signal?.addEventListener("abort", () => reject(options.signal?.reason));
+			});
+		const run = startBackup(deps());
+		await vi.waitFor(() => expect(sync.order).toEqual(["export start"]));
+		const signOut = sync.lock(async () => {
+			sync.order.push("sign-out");
+		});
+		await abandonBackup();
+		await Promise.all([run, signOut]);
+		expect(sync.order).toEqual(["export start", "sign-out"]);
+		expect(getBackupJob()).toEqual({ status: "idle" });
+		expect(sinks[0]).toMatchObject({ delivered: 0 });
+		expect(sinks[0].discarded).toBeGreaterThan(0);
+	});
+
+	it("abandoning drops a finished export, so the next account is not offered it", async () => {
+		await startBackup(deps());
+		await abandonBackup();
+		expect(getBackupJob()).toEqual({ status: "idle" });
+		expect(await deliverBackup()).toBe(false);
 	});
 });

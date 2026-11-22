@@ -52,6 +52,15 @@ export function backupDirectory(create: boolean): Promise<FileSystemDirectoryHan
 	return childDirectory(BACKUP_DIR, create);
 }
 
+/** A file another tab is still writing stays: it cannot be removed while its handle is open. */
+export async function removeBackupDirectory(): Promise<void> {
+	try {
+		await (await rootDir(false))?.removeEntry(BACKUP_DIR, { recursive: true });
+	} catch {
+		// Not there, or in use by a running export.
+	}
+}
+
 /** `/lesefluss/originals`; null when it does not exist and `create` is false. */
 export function originalsDirectory(create: boolean): Promise<FileSystemDirectoryHandle | null> {
 	return childDirectory(ORIGINALS_DIR, create);

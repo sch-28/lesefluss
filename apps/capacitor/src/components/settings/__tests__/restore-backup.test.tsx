@@ -74,10 +74,22 @@ describe("RestoreBackup", () => {
 			"Reading sessions: 12",
 		]);
 		expect(view.text()).toContain("This adds and updates. Nothing is removed.");
+		expect(view.text()).toContain("Books deleted here are skipped.");
+		expect(view.text()).toContain("The backup's settings are adopted");
 		await click(view.getButton("Restore"));
 		expect(runRestore).toHaveBeenCalledTimes(1);
 		view.unmount();
 		scrollIntoView.mockRestore();
+	});
+
+	it("leaves out the preview rows the backup has none of", async () => {
+		state.job = { status: "picked", preview: { ...preview, newBooks: 0, highlights: 0 } };
+		const view = await render(<RestoreBackup />);
+		expect(rows(view.container.querySelector("[data-testid=restore-preview]"))).toEqual([
+			"Books in the backup: 3",
+			"Reading sessions: 12",
+		]);
+		view.unmount();
 	});
 
 	it("sums up only what changed, books deleted here and settings included", async () => {

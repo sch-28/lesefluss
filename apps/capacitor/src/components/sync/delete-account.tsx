@@ -15,6 +15,7 @@ import { useId, useState } from "react";
 import { useToast } from "@/components/toast";
 import { useSyncContext } from "@/contexts/sync-context";
 import { DangerRow } from "@/pages/_shared/danger-zone";
+import { abandonBackup } from "@/services/backup";
 import { queryHooks } from "@/services/db/hooks";
 import { AccountDeletionRefusedError, deleteAccount, IS_WEB_BUILD } from "@/services/sync";
 
@@ -57,6 +58,7 @@ export function DeleteAccountRow() {
 		setIsPending(true);
 		setError(null);
 		try {
+			await abandonBackup();
 			await deleteAccount(password);
 		} catch (err) {
 			setError(

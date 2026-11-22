@@ -27,7 +27,7 @@ vi.mock("@capacitor/share", () => ({ Share: { share } }));
 const download = vi.hoisted(() => vi.fn());
 vi.mock("../../export", () => ({ downloadBlob: download }));
 
-const { createNativeSink, createWebSink } = await import("../sinks");
+const { createNativeSink, createWebSink, removeStoredWebBackups } = await import("../sinks");
 
 beforeEach(() => {
 	fs.writes = [];
@@ -107,5 +107,41 @@ describe("web sink", () => {
 		await sink.close(new Blob([new Uint8Array([1])]));
 		await sink.discard();
 		await expect(sink.deliver()).rejects.toThrow("not finished");
+	});
+
+	it("drops the stored zips at the next app start, leaving the rest of the app's folder", async () => {
+		const removed: [string, unknown][] = [];
+		const appDir = {
+			removeEntry: async (name: string, options: unknown) => {
+				removed.push([name, options]);
+			},
+		};
+		vi.stubGlobal("navigator", {
+			storage: { getDirectory: async () => ({ getDirectoryHandle: async () => appDir }) },
+		});
+		try {
+			await removeStoredWebBackups();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		expect(removed).toEqual([["backups", { recursive: true }]]);
+	});
+
+	it("starts fine when there is no stored backup", async () => {
+		const missing = Object.assign(new Error("gone"), { name: "NotFoundError" });
+		vi.stubGlobal("navigator", {
+			storage: {
+				getDirectory: async () => ({
+					getDirectoryHandle: async () => {
+						throw missing;
+					},
+				}),
+			},
+		});
+		try {
+			await expect(removeStoredWebBackups()).resolves.toBeUndefined();
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });

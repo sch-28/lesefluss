@@ -165,7 +165,9 @@ function BackupState({
 	if (job.status === "done") {
 		return (
 			<div className="flex flex-col gap-2" data-testid="backup-done">
-				<p className={BACKUP_LINE}>Backup ready · {formatBytes(job.bytes)}</p>
+				<p className={BACKUP_LINE}>
+					{IS_WEB ? "Backup downloaded" : "Backup ready"} · {formatBytes(job.bytes)}
+				</p>
 				<p className={`${BACKUP_MUTED} break-all`}>{job.fileName}</p>
 				<div className={BACKUP_ACTIONS}>
 					<Button onClick={onDeliver}>{IS_WEB ? "Download again" : "Save or share"}</Button>

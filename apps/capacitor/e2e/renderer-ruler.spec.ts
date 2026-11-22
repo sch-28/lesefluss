@@ -209,6 +209,32 @@ test.describe("reading ruler follows the position", () => {
 		expect(band && clip && band.left >= clip.left - 1 && band.right <= clip.right + 1).toBe(true);
 	});
 
+	test("page: on a spread the band marks and dims the reading word's page only", async ({
+		page,
+	}) => {
+		await openHarness(page, {
+			mode: "page",
+			sections: 30,
+			words: WORDS,
+			start: START,
+			anim: 0,
+			overlays: 1,
+			ruler: 1,
+		});
+		await frames(page);
+		await expectBandOnLine(page, 1, "spread");
+		const { band, clip, cut } = await page.evaluate(() => {
+			const el = document.querySelector<HTMLElement>(".lf-reader > .lf-ruler");
+			return {
+				band: el?.getBoundingClientRect().toJSON(),
+				clip: document.querySelector(".lf-pages-clip")?.getBoundingClientRect().toJSON(),
+				cut: el ? getComputedStyle(el).clipPath : "",
+			};
+		});
+		expect(band && clip && band.width < clip.width / 2, "one page wide").toBe(true);
+		expect(cut, "the dimming shadow is cut to the band's page").toMatch(/^inset\(/);
+	});
+
 	test("scroll: a scroll carries the band with the text, without a rewrite", async ({ page }) => {
 		await openHarness(page, { sections: 30, words: WORDS, start: START, overlays: 1, ruler: 1 });
 		await page.evaluate(() => (window as unknown as HarnessWindow).harness.layout.settled());

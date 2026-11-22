@@ -8,18 +8,13 @@ import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { RENDERER_SPECS } from "./renderer-specs.mjs";
 
 const APP_DIR = fileURLToPath(new URL("..", import.meta.url));
 const REPO_DIR = join(APP_DIR, "../..");
 const MIN = 60_000;
 
-export const RENDERER_SPECS = [
-	"e2e/renderer-open.spec.ts",
-	"e2e/renderer-scroll-fling.spec.ts",
-	"e2e/renderer-decorations.spec.ts",
-	"e2e/renderer-page-turn.spec.ts",
-	"e2e/renderer-scroll-font.spec.ts",
-];
+export { RENDERER_SPECS };
 
 export function releaseParts(reportDir) {
 	const rendererReport = join(reportDir, "renderer.json");
@@ -46,7 +41,7 @@ export function releaseParts(reportDir) {
 				"--reporter",
 				"list,json",
 			],
-			env: { PLAYWRIGHT_JSON_OUTPUT_FILE: rendererReport },
+			env: { PLAYWRIGHT_JSON_OUTPUT_FILE: rendererReport, E2E_RENDERER_PERF: "1" },
 			metricsReport: rendererReport,
 			timeoutMs: 30 * MIN,
 		},
@@ -190,7 +185,9 @@ export function judgeMetrics(measurements, thresholds) {
 				const taken = measurements.filter((m) => m.metric === name && String(m.throttle) === rate);
 				if (!taken.length) misses.push(`${at}: not measured`);
 				for (const { value, test } of taken) {
-					const ok = bound === "atLeast" ? value >= limit : value <= limit;
+					// A NaN reached JSON as null, and null <= limit holds.
+					const ok =
+						Number.isFinite(value) && (bound === "atLeast" ? value >= limit : value <= limit);
 					if (!ok) {
 						const op = bound === "atLeast" ? ">=" : "<=";
 						misses.push(`${at}: measured ${fmt(value)}, threshold ${op} ${limit} (${test})`);

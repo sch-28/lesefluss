@@ -48,12 +48,13 @@ function FileLine({ preview }: { preview: RestorePreview }) {
 }
 
 function previewRows(preview: RestorePreview): [string, number][] {
-	return [
+	const rows: [string, number][] = [
 		["Books in the backup", preview.books],
 		["New to this library", preview.newBooks],
 		["Highlights", preview.highlights],
 		["Reading sessions", preview.sessions],
 	];
+	return rows.filter(([, value]) => value > 0);
 }
 
 function summaryRows(summary: RestoreSummary): [string, number][] {
@@ -113,10 +114,13 @@ export function RestoreBackup() {
 		body = (
 			<>
 				<FileLine preview={job.preview} />
-				<Counts rows={previewRows(job.preview)} testId="restore-preview" />
+				{previewRows(job.preview).length > 0 ? (
+					<Counts rows={previewRows(job.preview)} testId="restore-preview" />
+				) : null}
 				<p className="m-0 rounded-lg border border-success/45 bg-success/15 p-3 text-sm">
 					This adds and updates. Nothing is removed. Where this device has newer data, the newer
-					data is kept.
+					data is kept. Books deleted here are skipped. The backup's settings are adopted when they
+					are newer or this library is empty.
 				</p>
 				<div className={ACTIONS}>
 					<Button onClick={() => void runRestore()}>Restore</Button>

@@ -10,6 +10,12 @@ import { z } from "zod";
 import { DiscordIcon } from "~/components/icons/discord";
 import { GoogleIcon } from "~/components/icons/google";
 import { OldBrowserNotice, oldBrowserCheckScript } from "~/components/old-browser-notice";
+import {
+	type SocialError,
+	socialError,
+	socialErrorUrl,
+	VerifyEmailFirst,
+} from "~/components/verify-email-first";
 import { sendVerificationEmail, signIn, signUp } from "~/lib/auth-client";
 import { safeRedirectPath } from "~/lib/safe-redirect";
 import { useAuthSession } from "~/lib/session-context";
@@ -18,8 +24,11 @@ import { seo } from "~/utils/seo";
 export const Route = createFileRoute("/login/")({
 	// The router merges the raw parent search under this result, so a rejected value must be
 	// overwritten with an explicit undefined rather than left out.
-	validateSearch: (search: Record<string, unknown>): { redirect?: string } => ({
+	validateSearch: (
+		search: Record<string, unknown>,
+	): { redirect?: string; error?: SocialError } => ({
 		redirect: safeRedirectPath(search.redirect),
+		error: socialError(search.error),
 	}),
 	component: LoginPage,
 	head: () => ({
@@ -133,11 +142,13 @@ function SocialButton({
 	label,
 	Icon,
 	redirectTo,
+	hasExternalRedirect,
 }: {
 	provider: SocialProvider;
 	label: string;
 	Icon: React.ComponentType<React.SVGProps<SVGSVGElement>>;
 	redirectTo: string;
+	hasExternalRedirect: boolean;
 }) {
 	const [isLoading, setIsLoading] = React.useState(false);
 	const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
@@ -145,7 +156,11 @@ function SocialButton({
 	const handleClick = async () => {
 		setIsLoading(true);
 		setErrorMessage(null);
-		const { error } = await signIn.social({ provider, callbackURL: redirectTo });
+		const { error } = await signIn.social({
+			provider,
+			callbackURL: redirectTo,
+			errorCallbackURL: socialErrorUrl(hasExternalRedirect ? redirectTo : undefined),
+		});
 		if (error) {
 			setErrorMessage(error.message ?? `${label} sign-in failed`);
 			setIsLoading(false);
@@ -237,7 +252,14 @@ function AuthForm({
 		<>
 			<div className="flex flex-col gap-2">
 				{SOCIAL_PROVIDERS.map(({ id, label, Icon }) => (
-					<SocialButton key={id} provider={id} label={label} Icon={Icon} redirectTo={redirectTo} />
+					<SocialButton
+						key={id}
+						provider={id}
+						label={label}
+						Icon={Icon}
+						redirectTo={redirectTo}
+						hasExternalRedirect={hasExternalRedirect}
+					/>
 				))}
 			</div>
 			<div className="my-6 flex items-center gap-3">
@@ -317,7 +339,7 @@ function AuthForm({
 function LoginPage() {
 	const session = useAuthSession();
 	const navigate = useNavigate();
-	const { redirect } = Route.useSearch();
+	const { redirect, error } = Route.useSearch();
 	const hasExternalRedirect = redirect !== undefined;
 	const redirectTo = redirect ?? "/profile";
 	const [mode, setMode] = React.useState<Mode>("signin");
@@ -342,6 +364,20 @@ function LoginPage() {
 							: "Sync your library across devices"}
 					</p>
 				</div>
+
+				{error === "social_failed" && (
+					<p role="alert" className="mb-6 text-center text-destructive text-sm">
+						Sign-in with Google or Discord did not finish. Try again, or use your password.
+					</p>
+				)}
+				{error === "account_not_linked" && (
+					<VerifyEmailFirst
+						onDismiss={() => {
+							setMode("signin");
+							void navigate({ to: "/login", search: { redirect }, replace: true });
+						}}
+					/>
+				)}
 
 				<Tabs
 					value={mode}

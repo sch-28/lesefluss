@@ -3,15 +3,17 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import * as React from "react";
+import { z } from "zod";
 import { auth } from "~/lib/auth";
 import { buildMobileDeepLink, mobileCallbackBase, mobileCallbackPath } from "~/lib/mobile-callback";
 import { seo } from "~/utils/seo";
 
-type MobileSearch = { state?: string; app?: string };
+const MobileSearchSchema = z.object({ state: z.string().optional(), app: z.string().optional() });
+type MobileSearch = z.infer<typeof MobileSearchSchema>;
 
 // The app check runs here, not in beforeLoad: its server env is not in the client bundle.
 const getMobileDeepLink = createServerFn({ method: "GET" })
-	.inputValidator((data: MobileSearch) => data)
+	.inputValidator((data: unknown) => MobileSearchSchema.parse(data))
 	.handler(async ({ data }) => {
 		const base = mobileCallbackBase(data.app);
 		if (!base) return { kind: "refused" as const };

@@ -9,6 +9,7 @@ import { bootMiniPopup, isMiniPopupPath } from "./pages/mini/mini-popup";
 import { Providers } from "./providers";
 import { router } from "./router";
 import { registerAppServiceWorker } from "./services/app-update";
+import { removeStoredWebBackups } from "./services/backup/sinks";
 import { activeDriver } from "./services/db";
 import { bookKeys } from "./services/db/hooks/query-keys";
 import { queries } from "./services/db/queries";
@@ -24,6 +25,7 @@ import {
 	exposeRemotePosition,
 } from "./test-hooks/db";
 import { registerReaderFonts } from "./theme/reader-fonts";
+import { IS_WEB } from "./utils/platform";
 // Legacy CSS (Ionic core + monochrome) must load BEFORE Tailwind so its
 // @layer declarations register first; variables.css then re-declares the same
 // order. See theme/legacy.css for why this file exists.
@@ -109,6 +111,7 @@ async function bootstrap() {
 		</Providers>,
 	);
 
+	if (IS_WEB) void removeStoredWebBackups();
 	if (IS_WEB_BUILD) {
 		void requestPersistentStorage();
 		if (import.meta.env.PROD) void registerAppServiceWorker();

@@ -94,7 +94,7 @@ describe.skipIf(!hasDb)("sync route collections (integration)", () => {
 			(await push({ collections: [shelf], collectionBooks: [member("bbbbbbbb", 2_100)] })).ok,
 		).toBe(true);
 		const data = await pull();
-		expect(data.collections).toEqual([{ ...shelf, ordered: false, seriesKey: null }]);
+		expect(data.collections).toEqual([{ ...shelf, ordered: false, seriesKey: null, view: null }]);
 		expect(data.collectionBooks?.map((m) => m.bookId).sort()).toEqual(["aaaaaaaa", "bbbbbbbb"]);
 	});
 
@@ -130,7 +130,10 @@ describe.skipIf(!hasDb)("sync route collections (integration)", () => {
 		expect((await push({ collections: [series], collectionBooks: volumes })).ok).toBe(true);
 
 		const data = await pull();
-		expect(data.collections?.find((c) => c.collectionId === series.collectionId)).toEqual(series);
+		expect(data.collections?.find((c) => c.collectionId === series.collectionId)).toEqual({
+			...series,
+			view: null,
+		});
 		const pulled = data.collectionBooks?.filter((m) => m.collectionId === series.collectionId);
 		expect(pulled?.sort((a, b) => a.bookId.localeCompare(b.bookId))).toEqual(volumes);
 	});

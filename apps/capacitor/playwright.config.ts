@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { RENDERER_SPECS } from "./scripts/renderer-specs.mjs";
 
 /** E2E_PORT when something else already serves 3001 (on the host; `pnpm e2e` runs in its own network namespace). */
 function portFromEnv(value: string | undefined): number {
@@ -36,6 +37,10 @@ export default defineConfig({
 	fullyParallel: true,
 	workers: workersFromEnv(process.env.E2E_WORKERS) ?? 4,
 	grepInvert: optInLanesOff(),
+	// Timed specs under four parallel workers measure the load, not the renderer.
+	testIgnore: process.env.E2E_RENDERER_PERF
+		? undefined
+		: RENDERER_SPECS.map((spec) => `**/${spec.split("/").pop()}`),
 	reporter: process.env.CI ? "line" : "list",
 	use: {
 		baseURL: `http://localhost:${PORT}`,

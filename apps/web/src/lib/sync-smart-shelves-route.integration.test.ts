@@ -80,7 +80,9 @@ describe.skipIf(!hasDb)("sync route smart shelves (integration)", () => {
 		).toBe(true);
 		expect((await push({ smartShelves: [shelf] })).ok).toBe(true);
 		const data = await pull();
-		expect(data.smartShelves).toEqual([{ ...shelf, name: "Renamed", updatedAt: 2_000 }]);
+		expect(data.smartShelves).toEqual([
+			{ ...shelf, name: "Renamed", updatedAt: 2_000, view: null },
+		]);
 	});
 
 	test("a delete travels as a tombstone; a push without shelves changes nothing", async () => {

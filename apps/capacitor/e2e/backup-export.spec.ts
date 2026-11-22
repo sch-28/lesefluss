@@ -26,7 +26,7 @@ test("a full backup builds in a worker, on disk in OPFS, and downloads a complet
 	const download = await downloadPromise;
 
 	expect(download.suggestedFilename()).toMatch(/^lesefluss-backup-\d{4}-\d{2}-\d{2}\.zip$/);
-	await expect(card.getByTestId("backup-done")).toBeVisible();
+	await expect(card.getByTestId("backup-done")).toContainText("Backup downloaded");
 	expect(workers.some((url) => url.includes("archive.worker"))).toBe(true);
 
 	const onDisk = await page.evaluate(async (name) => {
@@ -65,4 +65,28 @@ test("a full backup builds in a worker, on disk in OPFS, and downloads a complet
 			}),
 		)
 		.toEqual([]);
+});
+
+test("a finished web backup left in OPFS is gone after the next app start", async ({ page }) => {
+	await resetStorage(page);
+	await seedLibrary(page, BOOKS);
+	await page.goto("/tabs/settings/export");
+	const card = page.getByTestId("full-backup");
+	const downloadPromise = page.waitForEvent("download");
+	await card.getByRole("button", { name: "Export full backup" }).click();
+	await downloadPromise;
+	await expect(card.getByTestId("backup-done")).toBeVisible();
+
+	await page.reload();
+	await expect
+		.poll(() =>
+			page.evaluate(async () => {
+				const app = await (await navigator.storage.getDirectory()).getDirectoryHandle("lesefluss");
+				return app.getDirectoryHandle("backups").then(
+					() => "present",
+					(err: DOMException) => err.name,
+				);
+			}),
+		)
+		.toBe("NotFoundError");
 });

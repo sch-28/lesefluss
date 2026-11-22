@@ -15,6 +15,7 @@ import {
 } from "react";
 import { toast } from "../components/toast";
 import { isAuthCallbackUrl } from "../services/app-variant";
+import { abandonBackup } from "../services/backup";
 import { startSeriesBackfill } from "../services/book-series-backfill";
 import { syncPushRegistration } from "../services/push";
 import { startSeriesReconcile } from "../services/series-collections";
@@ -429,6 +430,7 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 	);
 
 	const logout = useCallback(async () => {
+		await abandonBackup();
 		await syncSignOut();
 		setIsLoggedIn(false);
 		setUserEmail(null);

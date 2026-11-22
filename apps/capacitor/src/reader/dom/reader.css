@@ -251,6 +251,11 @@
 	box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--reader-bg, Canvas) 55%, transparent);
 }
 
+/* A spread dims only the page holding the band: the shadow is cut to the band's width, plus room for its outline. */
+.lf-ruler.lf-ruler-spread {
+	clip-path: inset(-200vmax -4px);
+}
+
 .lf-ruler[hidden] {
 	display: none;
 }

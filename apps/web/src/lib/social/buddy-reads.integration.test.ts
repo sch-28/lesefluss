@@ -586,9 +586,8 @@ describe.skipIf(!hasDb)("buddy reads (integration)", () => {
 		});
 		const [after] = await db.select().from(buddyRead).where(eq(buddyRead.id, r3));
 		expect(after).toBeDefined();
-		expect(others).toContain(
-			(await getBuddyRead(others[0] ?? "", r3)).participants.find((p) => p.isHost)?.identity.userId,
-		);
+		// Not through one member's view: the new host is any active member, maybe one that member cannot see.
+		expect(others).toContain(after?.hostId);
 		const invites = await db
 			.select()
 			.from(buddyReadInvite)

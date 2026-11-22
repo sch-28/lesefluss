@@ -4,7 +4,14 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { collectMetrics, judgeMetrics, readThresholds, runGate } from "./release-gate.mjs";
+import {
+	collectMetrics,
+	judgeMetrics,
+	RENDERER_SPECS,
+	readThresholds,
+	releaseParts,
+	runGate,
+} from "./release-gate.mjs";
 
 const node = (name, script, extra = {}) => ({
 	name,
@@ -172,6 +179,22 @@ describe("renderer metrics against thresholds", () => {
 			"open (ms) at 1x CPU: measured 612, threshold <= 500 (t)",
 			"open (ms) at 4x CPU: not measured",
 		]);
+	});
+
+	it("fails a NaN metric, which arrives through the JSON report as null", () => {
+		const thresholds = { metrics: { openMs: { label: "open (ms)", atMost: { 1: 500 } } } };
+		const [measured] = collectMetrics(report([metric("openMs", 1, Number.NaN)]));
+		expect(judgeMetrics([measured], thresholds)).toEqual([
+			"open (ms) at 1x CPU: measured null, threshold <= 500 (renderer-open.spec.ts › open)",
+		]);
+	});
+
+	it("runs the renderer specs alone: the release part opts them in, the parallel e2e leaves them out", () => {
+		const renderer = releaseParts("/tmp/r").find((p) => p.name === "renderer performance");
+		expect(renderer?.env?.E2E_RENDERER_PERF).toBe("1");
+		expect(renderer?.args).toEqual(expect.arrayContaining(RENDERER_SPECS));
+		const e2e = releaseParts("/tmp/r").find((p) => p.name === "e2e");
+		expect(e2e?.env?.E2E_RENDERER_PERF).toBeUndefined();
 	});
 
 	it("passes values on the threshold", () => {
