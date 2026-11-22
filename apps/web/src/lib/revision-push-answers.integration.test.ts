@@ -25,8 +25,11 @@ import {
 	syncBookRevisions,
 	syncBooks,
 	syncHighlights,
+	syncReadingSessions,
 } from "~/db/schema";
+import { purgeCloudData } from "~/lib/account-deletion";
 import { copyBookForUser } from "~/lib/social/copy-book";
+import { purgeBookTombstones } from "~/lib/sync-tombstone-purge";
 import { Route as SyncRoute } from "~/routes/api/sync";
 
 vi.mock("~/lib/mailer", () => ({ sendMail: vi.fn(async () => {}) }));
@@ -40,6 +43,7 @@ const syncHandlers = (SyncRoute.options.server as unknown as { handlers: Record<
 	.handlers;
 
 const APP = { "X-Sync-Capabilities": "tokenizer:v2,book-revisions,book-format:v1" };
+const RELEASED = { "X-Sync-Capabilities": "tokenizer:v2" };
 const BOOK = "ffff0109";
 const REV1_TEXT = "one two three four five";
 const REV2_TEXT = "one two inserted three five six";
@@ -60,6 +64,7 @@ describe.skipIf(!hasDb)("revision push answers (integration)", () => {
 	const all = [owner, friend];
 
 	async function wipe() {
+		await db.delete(syncReadingSessions).where(inArray(syncReadingSessions.userId, all));
 		await db.delete(syncHighlights).where(inArray(syncHighlights.userId, all));
 		await db.delete(syncBookmarks).where(inArray(syncBookmarks.userId, all));
 		await db.delete(syncBookCopy).where(inArray(syncBookCopy.userId, all));
@@ -88,13 +93,14 @@ describe.skipIf(!hasDb)("revision push answers (integration)", () => {
 		books: SyncBook[],
 		as = owner,
 		headers: Record<string, string> = APP,
-		anchors: Pick<SyncPayload, "highlights" | "bookmarks"> = { highlights: [] },
+		anchors: Partial<Pick<SyncPayload, "highlights" | "bookmarks" | "readingSessions">> = {},
 	): Promise<Partial<SyncPushStamps>> {
 		const payload: SyncPayload = {
 			books,
 			settings: null,
 			glossaryEntries: [],
 			series: [],
+			highlights: [],
 			readingSessions: [],
 			...anchors,
 		};
@@ -436,6 +442,167 @@ describe.skipIf(!hasDb)("revision push answers (integration)", () => {
 
 			const later = await push([rev2({ bookId: ids[3], updatedAt: 3_000 })]);
 			expect(later.admittedRevisions).toEqual([{ bookId: ids[3], contentRev: 2 }]);
+		});
+	});
+
+	describe("a shared copy whose row is gone (LESE-229)", () => {
+		const JUNK = "zebra yak xenops";
+		const junk = (bookId: string, overrides: Partial<SyncBook> = {}) =>
+			book({
+				bookId,
+				content: JUNK,
+				fileSize: JUNK.length,
+				wordCount: 3,
+				updatedAt: Date.now() + 60_000,
+				...overrides,
+			});
+		const clearCloudData = (as: string) => db.transaction((tx) => purgeCloudData(tx, as));
+		const holderAnchors = (bookId: string, word: number) => ({
+			highlights: [
+				{
+					highlightId: "held-h1",
+					bookId,
+					startWord: word,
+					startCharInWord: 0,
+					endWord: word,
+					endCharInWord: 1,
+					color: "yellow" as const,
+					note: null,
+					deleted: false,
+					createdAt: 1,
+					updatedAt: Date.now() + 60_000,
+				},
+			],
+			readingSessions: [
+				{
+					sessionId: "held-s1",
+					bookId,
+					mode: "scroll" as const,
+					startedAt: 1_000,
+					endedAt: 61_000,
+					durationMs: 60_000,
+					wordsRead: word,
+					startWord: 0,
+					endWord: word,
+					wpmAvg: 200,
+					updatedAt: 61_000,
+				},
+			],
+		});
+
+		for (const [client, headers] of [
+			["3.0", APP],
+			["2.2", RELEASED],
+		] as const) {
+			test(`after the holder's Clear cloud data, a ${client} holder's text is refused and the owner's revision admitted`, async () => {
+				await push([book()]);
+				const copy = await copyFor(friend);
+				await clearCloudData(friend);
+
+				await push([junk(copy.bookId)], friend, headers);
+				expect(await row(friend, copy.bookId)).toMatchObject({
+					originUserId: owner,
+					originBookId: BOOK,
+					content: null,
+				});
+				expect((await push([rev2()])).admittedRevisions).toEqual([{ bookId: BOOK, contentRev: 2 }]);
+			});
+
+			test(`after the holder's Clear cloud data, a ${client} holder gets the owner's text back with its own position, highlight and sitting`, async () => {
+				await push([book()]);
+				const copy = await copyFor(friend);
+				await clearCloudData(friend);
+
+				await push(
+					[junk(copy.bookId, { wordPosition: 2 })],
+					friend,
+					headers,
+					holderAnchors(copy.bookId, 2),
+				);
+				const pulled = (await pull(friend, headers)).books.find((b) => b.bookId === copy.bookId);
+				expect(pulled).toMatchObject({ content: REV1_TEXT, wordPosition: 2 });
+				expect(await row(friend, copy.bookId)).toMatchObject({ content: REV1_TEXT, wordCount: 5 });
+				const [highlight] = await db
+					.select()
+					.from(syncHighlights)
+					.where(eq(syncHighlights.userId, friend));
+				const [sitting] = await db
+					.select()
+					.from(syncReadingSessions)
+					.where(eq(syncReadingSessions.userId, friend));
+				expect([highlight?.startWord, sitting?.endWord]).toEqual([2, 2]);
+			});
+		}
+
+		test("a copy given back after the owner revised it has the holder's anchors carried onto the revision", async () => {
+			await push([book()]);
+			const copy = await copyFor(friend);
+			await clearCloudData(friend);
+			await push([rev2()]);
+
+			// "three" is word 2 of the first text and word 3 of the second.
+			await push(
+				[junk(copy.bookId, { wordPosition: 2 })],
+				friend,
+				APP,
+				holderAnchors(copy.bookId, 2),
+			);
+			expect(await row(friend, copy.bookId)).toMatchObject({ content: null, contentRev: 1 });
+
+			const pulled = (await pull(friend)).books.find((b) => b.bookId === copy.bookId);
+			expect(pulled).toMatchObject({ content: REV2_TEXT, contentRev: 2, wordPosition: 3 });
+			const [highlight] = await db
+				.select()
+				.from(syncHighlights)
+				.where(eq(syncHighlights.userId, friend));
+			const [sitting] = await db
+				.select()
+				.from(syncReadingSessions)
+				.where(eq(syncReadingSessions.userId, friend));
+			expect([highlight?.startWord, sitting?.endWord]).toEqual([3, 3]);
+		});
+
+		test("a 2.2 holder is not given a text the owner revised, nor asked for its own again", async () => {
+			await push([book()]);
+			const copy = await copyFor(friend);
+			await clearCloudData(friend);
+			await push([rev2()]);
+			await push([junk(copy.bookId)], friend, RELEASED);
+
+			const pulled = await pull(friend, RELEASED);
+			expect(pulled.books.find((b) => b.bookId === copy.bookId)?.content ?? null).toBeNull();
+			expect(pulled.contentBookIds).toContain(copy.bookId);
+			expect(await row(friend, copy.bookId)).toMatchObject({ content: null, contentRev: 1 });
+		});
+
+		test("after the owner's Clear cloud data, the copy keeps its text and the owner's book shares again", async () => {
+			await push([book()]);
+			const copy = await copyFor(friend);
+			await clearCloudData(owner);
+
+			await push([junk(copy.bookId)], friend);
+			expect(await row(friend, copy.bookId)).toMatchObject({ content: REV1_TEXT });
+
+			await push([book({ updatedAt: 1_500 })]);
+			expect((await push([rev2()])).admittedRevisions).toEqual([{ bookId: BOOK, contentRev: 2 }]);
+			const pulled = (await pull(friend)).books.find((b) => b.bookId === copy.bookId);
+			expect(pulled).toMatchObject({ content: REV2_TEXT, contentRev: 2 });
+		});
+
+		test("after the tombstone purge, the holder's push of the book is the copy again and stops no revision", async () => {
+			await push([book()]);
+			const copy = await copyFor(friend);
+			await push(
+				[book({ bookId: copy.bookId, deleted: true, updatedAt: Date.now() + 1_000 })],
+				friend,
+			);
+			await db.transaction((tx) => purgeBookTombstones(tx, friend));
+
+			await push([junk(copy.bookId)], friend);
+			expect(await row(friend, copy.bookId)).toMatchObject({ originUserId: owner, content: null });
+			expect((await push([rev2()])).admittedRevisions).toEqual([{ bookId: BOOK, contentRev: 2 }]);
+			const pulled = (await pull(friend)).books.find((b) => b.bookId === copy.bookId);
+			expect(pulled).toMatchObject({ content: REV2_TEXT, contentRev: 2 });
 		});
 	});
 

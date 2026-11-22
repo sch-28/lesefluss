@@ -187,6 +187,10 @@ function withheldSummary(books: { bookId: string }[]) {
 	return { withheldBookCount: withheldBookIds.length, withheldBookIds };
 }
 
+function isHeldCopy(b: { originUserId: string; seriesId: string | null }, userId: string): boolean {
+	return b.originUserId !== userId && b.seriesId === null;
+}
+
 /** Convert a Postgres Date to Unix ms */
 function toMs(d: Date): number {
 	return d.getTime();
@@ -519,7 +523,11 @@ async function readUserSyncData(
 	return {
 		// Withheld books included: a released client re-uploads the text of every
 		// book missing here, and is withheld exactly those it has locally.
-		contentBookIds: allBooks.filter((b) => !b.deleted && b.hasContent).map((b) => b.bookId),
+		// A held copy too, with text or not: its text comes from the owner's book,
+		// so listing it keeps the client from re-uploading the book on every push.
+		contentBookIds: allBooks
+			.filter((b) => !b.deleted && (b.hasContent || isHeldCopy(b, userId)))
+			.map((b) => b.bookId),
 		...withheldSummary(
 			allBooks.filter((b) => !b.deleted && b.hasContent && !b.seriesId && withheld.has(b.bookId)),
 		),
@@ -777,12 +785,12 @@ export const Route = createFileRoute("/api/sync")({
 				const sinceParam = new URL(request.url).searchParams.get("sessionTombstonesSince");
 				const since = sinceParam === null ? Number.NaN : Number(sinceParam);
 				const capabilities = parseSyncCapabilities(request.headers.get(SYNC_CAPABILITIES_HEADER));
-				if (capabilities.has(BOOK_REVISIONS_CAPABILITY)) {
-					try {
-						await db.transaction((tx) => catchUpCopies(tx, userId));
-					} catch (err) {
-						console.error("sync: copy catch-up failed", err);
-					}
+				try {
+					await db.transaction((tx) =>
+						catchUpCopies(tx, userId, capabilities.has(BOOK_REVISIONS_CAPABILITY)),
+					);
+				} catch (err) {
+					console.error("sync: copy catch-up failed", err);
 				}
 				const data = await getUserSyncData(
 					userId,

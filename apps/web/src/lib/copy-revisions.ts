@@ -1,5 +1,5 @@
-import { translatorBetweenRevisions } from "@lesefluss/core";
-import { and, eq, gt, isNotNull, isNull, ne, type SQL, sql } from "drizzle-orm";
+import { FIRST_CONTENT_REV, translatorBetweenRevisions } from "@lesefluss/core";
+import { and, eq, gt, gte, isNotNull, isNull, ne, or, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Tx } from "~/db";
 import { syncBooks } from "~/db/schema";
@@ -16,21 +16,28 @@ const owner = alias(syncBooks, "owner");
 /**
  * Brings each of `userId`'s copies of someone else's book up to the revision
  * the owner's row holds, with every stored anchor of the copy carried onto it,
- * so the account's devices take the new text in on their pull. A copy stays at
- * its revision where no map leads on, the owner's book was taken down, the
- * owner's sharing is suspended, either side blocked the other, or the new text
- * does not fit the account's quota. Only for a client that can read revisions:
- * a row raised past a text change is withheld from one that cannot, which keeps
- * the copy it has. A copy's first revision may hold another text than its
- * owner's, so the owner's text revision carries over only onto the same text,
- * and never lowers the copy's own.
+ * so the account's devices take the new text in on their pull. A copy stored
+ * without text (pushed back after Clear cloud data, whose text the push may
+ * not set) gets the owner's text the same way. A copy stays as it is where no
+ * map leads on, the owner's book was taken down, the owner's sharing is
+ * suspended, either side blocked the other, or the new text does not fit the
+ * account's quota. A row raised past a text change is withheld from a client
+ * that cannot read revisions, which keeps the copy it has, so without
+ * `revisionsCapable` only a copy without text is filled, and only while the
+ * owner's book is still at its first revision. A copy's first revision may
+ * hold another text than its owner's, so the owner's text revision carries
+ * over only onto the same text, and never lowers the copy's own.
  * Moves no `updated_at`.
  */
-export async function catchUpCopies(tx: Tx, userId: string): Promise<void> {
-	if ((await copiesBehind(tx, userId)).length === 0) return;
+export async function catchUpCopies(
+	tx: Tx,
+	userId: string,
+	revisionsCapable = true,
+): Promise<void> {
+	if ((await copiesBehind(tx, userId, revisionsCapable)).length === 0) return;
 	await lockContentQuota(tx, userId);
 	// Read again under the lock: a push may have replaced a copy's text meanwhile.
-	const behind = await copiesBehind(tx, userId);
+	const behind = await copiesBehind(tx, userId, revisionsCapable);
 	let room = contentQuotaBytes() - (await contentUsage(tx, userId));
 	for (const copy of behind) {
 		const addedBytes =
@@ -47,7 +54,14 @@ export async function catchUpCopies(tx: Tx, userId: string): Promise<void> {
 
 type CopyBehind = Awaited<ReturnType<typeof copiesBehind>>[number];
 
-function copiesBehind(tx: Tx, userId: string) {
+function copiesBehind(tx: Tx, userId: string, revisionsCapable: boolean) {
+	const behind = and(isNotNull(syncBooks.content), gt(owner.contentRev, syncBooks.contentRev));
+	const textless = and(isNull(syncBooks.content), gte(owner.contentRev, syncBooks.contentRev));
+	const textlessAtFirst = and(
+		isNull(syncBooks.content),
+		eq(syncBooks.contentRev, FIRST_CONTENT_REV),
+		eq(owner.contentRev, FIRST_CONTENT_REV),
+	);
 	return tx
 		.select({
 			bookId: syncBooks.bookId,
@@ -67,12 +81,11 @@ function copiesBehind(tx: Tx, userId: string) {
 				eq(syncBooks.userId, userId),
 				ne(syncBooks.originUserId, userId),
 				eq(syncBooks.deleted, false),
-				isNotNull(syncBooks.content),
 				isNull(syncBooks.seriesId),
 				eq(owner.deleted, false),
 				isNotNull(owner.content),
 				isNull(owner.seriesId),
-				gt(owner.contentRev, syncBooks.contentRev),
+				revisionsCapable ? or(behind, textless) : textlessAtFirst,
 			),
 		);
 }
@@ -101,7 +114,7 @@ async function catchUpCopy(tx: Tx, userId: string, copy: CopyBehind): Promise<bo
 				THEN GREATEST(copy.text_rev, owner.text_rev) ELSE owner.content_rev END
 		FROM ${syncBooks} AS owner
 		WHERE copy.user_id = ${userId} AND copy.book_id = ${copy.bookId}
-		  AND copy.content_rev = ${copy.fromRev} AND NOT copy.deleted AND copy.content IS NOT NULL
+		  AND copy.content_rev = ${copy.fromRev} AND NOT copy.deleted
 		  AND owner.user_id = ${copy.originUserId} AND owner.book_id = ${copy.originBookId}
 		  AND owner.content_rev = ${copy.toRev} AND NOT owner.deleted AND owner.content IS NOT NULL
 	`);

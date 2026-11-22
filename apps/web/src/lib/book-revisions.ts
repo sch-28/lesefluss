@@ -113,9 +113,11 @@ export async function admitContentRevisions(
 			continue;
 		}
 		// A copy's text is what was shared, and the owner's revisions are measured
-		// against it, so its holder may not replace it. Later revisions are fixed by
-		// their recorded hash below.
-		const isHeldCopy = row !== undefined && row.originUserId !== userId;
+		// against it, so its holder may not replace it, nor recreate it once its row
+		// is gone: `catchUpCopies` gives it the owner's text back. Later revisions
+		// are fixed by their recorded hash below.
+		const copyOrigin = row ?? origins.get(book.bookId);
+		const isHeldCopy = copyOrigin !== undefined && copyOrigin.originUserId !== userId;
 		const replacesSharedText =
 			isHeldCopy &&
 			book.content != null &&

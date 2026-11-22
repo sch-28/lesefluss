@@ -682,8 +682,9 @@ export type SyncResponse = {
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	speedTests?: SyncSpeedTest[];
 	/**
-	 * Book ids the server currently holds body content for. Lets the client skip
-	 * re-uploading content it has already stored, which it cannot otherwise know:
+	 * Book ids whose body content the client must not upload: those the server
+	 * holds content for, and shared copies, whose text only the owner's book
+	 * sets. Lets the client skip re-uploading, which it cannot otherwise know:
 	 * content is omitted from the response for every book listed in `X-Sync-Have`,
 	 * so its absence there is ambiguous. Optional so a client pointed at an older
 	 * server can fall back instead of treating every book as missing.
