@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { type HarnessWindow, openHarness, sectionStart } from "./helpers/layout-harness";
+import { atLeast, atMost, measured } from "./release-gate/metrics";
 
 /**
  * LESE-92.2 ac-4: a fast compositor scroll through sections that append on the
@@ -62,8 +63,13 @@ for (const throttle of [1, 4] as const) {
 			.map((t, i) => t - record.frames[i])
 			.sort((a, b) => a - b);
 		const at = (q: number) => gaps[Math.min(gaps.length - 1, Math.floor(q * gaps.length))];
-		const medianFps = 1000 / at(0.5);
-		const p95 = at(0.95);
+		const medianFps = measured("flingFps", throttle, 1000 / at(0.5));
+		const p95 = measured("flingFrameP95", throttle, at(0.95));
+		const longTasks = measured(
+			"longTasks",
+			throttle,
+			record.longTasks.filter((d) => d > 50).length,
+		);
 		test.info().annotations.push({
 			type: "measured",
 			description: JSON.stringify({
@@ -76,8 +82,8 @@ for (const throttle of [1, 4] as const) {
 			}),
 		});
 		expect(after.last).toBeGreaterThan(before.last);
-		expect(medianFps).toBeGreaterThanOrEqual(throttle === 1 ? 55 : 50);
-		expect(p95).toBeLessThanOrEqual(throttle === 1 ? 25 : 33);
-		expect(record.longTasks.filter((d) => d > 50)).toEqual([]);
+		expect(medianFps).toBeGreaterThanOrEqual(atLeast("flingFps", throttle));
+		expect(p95).toBeLessThanOrEqual(atMost("flingFrameP95", throttle));
+		expect(longTasks).toBeLessThanOrEqual(atMost("longTasks", throttle));
 	});
 }

@@ -1,0 +1,316 @@
+// The pre-release gate (LESE-134.2): `pnpm gate:release` in apps/capacitor.
+// Runs each part strictly one after another, each under its own timeout, and
+// kills every process a part started (dev servers, test workers, browsers)
+// before the next part begins, also on a timeout or when the gate is stopped.
+// Exits 1 when any part is red. Linux only: processes are tracked via /proc.
+import { spawn } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const APP_DIR = fileURLToPath(new URL("..", import.meta.url));
+const REPO_DIR = join(APP_DIR, "../..");
+const MIN = 60_000;
+
+export const RENDERER_SPECS = [
+	"e2e/renderer-open.spec.ts",
+	"e2e/renderer-scroll-fling.spec.ts",
+	"e2e/renderer-decorations.spec.ts",
+	"e2e/renderer-page-turn.spec.ts",
+	"e2e/renderer-scroll-font.spec.ts",
+];
+
+export function releaseParts(reportDir) {
+	const rendererReport = join(reportDir, "renderer.json");
+	return [
+		{
+			name: "controller case matrix",
+			command: "pnpm",
+			args: ["exec", "vitest", "run", "src/reader/position"],
+			timeoutMs: 10 * MIN,
+		},
+		{ name: "position harness", command: "pnpm", args: ["e2e:position"], timeoutMs: 45 * MIN },
+		{
+			name: "renderer performance",
+			command: "pnpm",
+			args: [
+				"exec",
+				"sh",
+				"scripts/e2e-isolated.sh",
+				"playwright",
+				"test",
+				...RENDERER_SPECS,
+				"--workers",
+				"1",
+				"--reporter",
+				"list,json",
+			],
+			env: { PLAYWRIGHT_JSON_OUTPUT_FILE: rendererReport },
+			metricsReport: rendererReport,
+			timeoutMs: 30 * MIN,
+		},
+		{
+			name: "format fidelity (unit)",
+			command: "pnpm",
+			args: ["exec", "vitest", "run", "src/__tests__/fidelity.test.ts"],
+			cwd: join(REPO_DIR, "packages/book-import"),
+			timeoutMs: 10 * MIN,
+		},
+		{
+			name: "format fidelity (Chromium)",
+			command: "pnpm",
+			args: [
+				"exec",
+				"sh",
+				"scripts/e2e-isolated.sh",
+				"playwright",
+				"test",
+				"e2e/format-fidelity.spec.ts",
+				"--workers",
+				"1",
+			],
+			timeoutMs: 15 * MIN,
+		},
+		{ name: "e2e", command: "pnpm", args: ["e2e"], timeoutMs: 90 * MIN },
+		{ name: "e2e:app", command: "pnpm", args: ["e2e:app"], timeoutMs: 60 * MIN },
+	];
+}
+
+export function readThresholds() {
+	return JSON.parse(readFileSync(join(APP_DIR, "e2e/release-gate/thresholds.json"), "utf8"));
+}
+
+/** pid → { ppid, start } for every process; `start` tells a reused pid apart. */
+function processTable() {
+	const table = new Map();
+	for (const entry of readdirSync("/proc")) {
+		if (!/^\d+$/.test(entry)) continue;
+		let stat;
+		try {
+			stat = readFileSync(`/proc/${entry}/stat`, "utf8");
+		} catch {
+			continue;
+		}
+		// The command name may hold spaces and parentheses; the fields start after its last ")".
+		const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+		if (fields[0] === "Z") continue;
+		table.set(Number(entry), { ppid: Number(fields[1]), start: fields[19] });
+	}
+	return table;
+}
+
+/**
+ * Every process that descends from `rootPid`, kept by polling: a dev server
+ * Playwright starts detached, or a worker whose parent dies first, is
+ * reparented away from the tree, so it is only found while its parent lives.
+ */
+export function trackTree(rootPid, pollMs = 500) {
+	const seen = new Map();
+	const scan = () => {
+		const table = processTable();
+		const root = table.get(rootPid);
+		if (root && !seen.has(rootPid)) seen.set(rootPid, root.start);
+		const children = new Map();
+		for (const [pid, { ppid }] of table) {
+			if (!children.has(ppid)) children.set(ppid, []);
+			children.get(ppid).push(pid);
+		}
+		const queue = [...seen.keys()].filter((pid) => table.get(pid)?.start === seen.get(pid));
+		while (queue.length) {
+			for (const child of children.get(queue.pop()) ?? []) {
+				if (seen.has(child)) continue;
+				seen.set(child, table.get(child).start);
+				queue.push(child);
+			}
+		}
+		return table;
+	};
+	scan();
+	const timer = setInterval(scan, pollMs);
+	const alive = () => {
+		const table = scan();
+		return [...seen].filter(([pid, start]) => table.get(pid)?.start === start).map(([p]) => p);
+	};
+	const signal = (pids, sig) => {
+		for (const pid of pids) {
+			try {
+				process.kill(pid, sig);
+			} catch {}
+		}
+	};
+	return {
+		alive,
+		stop: () => clearInterval(timer),
+		/** SIGTERM to every live tracked process, SIGKILL to what is left after `graceMs`; resolves with how many were alive. */
+		async kill(graceMs) {
+			const live = alive();
+			signal(live, "SIGTERM");
+			const deadline = Date.now() + graceMs;
+			while (alive().length && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+			signal(alive(), "SIGKILL");
+			return live.length;
+		},
+		killNow: () => signal(alive(), "SIGKILL"),
+	};
+}
+
+/** The measured renderer metrics in a Playwright JSON report, from `measured()` annotations. */
+export function collectMetrics(report) {
+	const out = [];
+	const walk = (suite) => {
+		for (const child of suite.suites ?? []) walk(child);
+		for (const spec of suite.specs ?? []) {
+			for (const test of spec.tests ?? []) {
+				const annotations = test.results?.at(-1)?.annotations ?? test.annotations ?? [];
+				for (const a of annotations) {
+					if (a.type !== "metric") continue;
+					out.push({ ...JSON.parse(a.description), test: `${spec.file} › ${spec.title}` });
+				}
+			}
+		}
+	};
+	for (const suite of report.suites ?? []) walk(suite);
+	return out;
+}
+
+const fmt = (value) =>
+	Number.isFinite(value) ? String(Math.round(value * 10) / 10) : String(value);
+
+/** One line per metric that misses its threshold or was never measured; empty when all pass. */
+export function judgeMetrics(measurements, thresholds) {
+	const misses = [];
+	for (const m of measurements) {
+		if (!thresholds.metrics[m.metric]) misses.push(`${m.metric}: no threshold in thresholds.json`);
+	}
+	for (const [name, limits] of Object.entries(thresholds.metrics)) {
+		for (const bound of ["atLeast", "atMost"]) {
+			for (const [rate, limit] of Object.entries(limits[bound] ?? {})) {
+				const at = `${limits.label} at ${rate}x CPU`;
+				const taken = measurements.filter((m) => m.metric === name && String(m.throttle) === rate);
+				if (!taken.length) misses.push(`${at}: not measured`);
+				for (const { value, test } of taken) {
+					const ok = bound === "atLeast" ? value >= limit : value <= limit;
+					if (!ok) {
+						const op = bound === "atLeast" ? ">=" : "<=";
+						misses.push(`${at}: measured ${fmt(value)}, threshold ${op} ${limit} (${test})`);
+					}
+				}
+			}
+		}
+	}
+	return misses;
+}
+
+function metricMisses(path, thresholds) {
+	let report;
+	try {
+		report = JSON.parse(readFileSync(path, "utf8"));
+	} catch (error) {
+		return [`no metrics report at ${path}: ${error.message}`];
+	}
+	return judgeMetrics(collectMetrics(report), thresholds);
+}
+
+let running = null;
+
+export async function runPart(part, { stdio = "inherit", graceMs = 20_000, pollMs, thresholds }) {
+	const started = Date.now();
+	const child = spawn(part.command, part.args, {
+		cwd: part.cwd ?? APP_DIR,
+		env: { ...process.env, ...part.env },
+		stdio,
+		// Its own process group, so a Ctrl-C reaches the part only through the gate's kill.
+		detached: true,
+	});
+	const tracker = child.pid ? trackTree(child.pid, pollMs) : null;
+	running = tracker;
+	let timedOut = false;
+	const exit = await new Promise((resolve) => {
+		const timer = setTimeout(() => {
+			timedOut = true;
+			tracker?.kill(graceMs);
+		}, part.timeoutMs);
+		child.on("error", (error) => {
+			clearTimeout(timer);
+			resolve({ code: null, error: error.message });
+		});
+		child.on("exit", (code, signal) => {
+			clearTimeout(timer);
+			resolve({ code, signal });
+		});
+	});
+	const leftovers = tracker ? await tracker.kill(graceMs) : 0;
+	tracker?.stop();
+	running = null;
+	const misses =
+		part.metricsReport && !timedOut ? metricMisses(part.metricsReport, thresholds) : [];
+	return {
+		name: part.name,
+		pid: child.pid,
+		ok: !timedOut && exit.code === 0 && misses.length === 0,
+		timedOut,
+		...exit,
+		leftovers,
+		misses,
+		seconds: Math.round((Date.now() - started) / 1000),
+	};
+}
+
+function verdict(r, timeoutMs) {
+	if (r.timedOut) return `TIME  ${r.name}: timed out after ${Math.round(timeoutMs / MIN)} min`;
+	if (r.error) return `FAIL  ${r.name}: did not start (${r.error})`;
+	const how = r.code === 0 ? "" : r.signal ? `, killed by ${r.signal}` : `, exit ${r.code}`;
+	return `${r.ok ? "PASS" : "FAIL"}  ${r.name} (${r.seconds} s${how})`;
+}
+
+/** Runs the parts in order and returns 0 when every one is green, else 1. */
+export async function runGate(
+	parts,
+	{ log = console.log, thresholds = readThresholds(), ...options } = {},
+) {
+	const results = [];
+	for (const [i, part] of parts.entries()) {
+		if (stopping) break;
+		log(
+			`\n== release gate [${i + 1}/${parts.length}] ${part.name}: ${part.command} ${part.args.join(" ")}`,
+		);
+		const result = await runPart(part, { ...options, thresholds });
+		results.push(result);
+		log(verdict(result, part.timeoutMs));
+		if (result.leftovers)
+			log(`      stopped ${result.leftovers} process(es) the part left running`);
+	}
+	log("\nRelease gate");
+	for (const [i, r] of results.entries()) {
+		log(`  ${verdict(r, parts[i].timeoutMs)}`);
+		for (const miss of r.misses) log(`        ${miss}`);
+	}
+	const red = results.filter((r) => !r.ok).length;
+	log(red ? `Release gate red: ${red} of ${parts.length} parts failed` : "Release gate green");
+	return red ? 1 : 0;
+}
+
+// SIGHUP and SIGQUIT too: parts are detached, so a closed terminal or a group signal reaches only the gate.
+export const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"];
+let stopping = false;
+
+/** On a stop signal: no further part starts, the running one is killed, exit 1. */
+export function stopOnSignals({ graceMs = 20_000 } = {}) {
+	const stop = async (sig) => {
+		if (stopping) return;
+		stopping = true;
+		console.log(`\nRelease gate stopped by ${sig}; stopping the running part`);
+		await running?.kill(graceMs);
+		process.exit(1);
+	};
+	for (const sig of STOP_SIGNALS) process.on(sig, stop);
+	process.on("exit", () => running?.killNow());
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+	const reportDir = mkdtempSync(join(tmpdir(), "release-gate-"));
+	stopOnSignals();
+	console.log(`Reports in ${reportDir}`);
+	process.exitCode = await runGate(releaseParts(reportDir));
+}

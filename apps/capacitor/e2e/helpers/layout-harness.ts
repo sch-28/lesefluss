@@ -91,6 +91,7 @@ export function wordsOnPage(page: Page) {
 export type HarnessWindow = Window & {
 	harness: {
 		mode: "scroll" | "page";
+		opened: Promise<number>;
 		// biome-ignore lint/suspicious/noExplicitAny: the harness API is the page's, typed in harness.ts
 		layout: any;
 		controller: { word(): number; kept(): { word: number; offsetPx: number } };

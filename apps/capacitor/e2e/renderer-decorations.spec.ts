@@ -5,6 +5,7 @@ import {
 	openHarness,
 	sectionStart,
 } from "./helpers/layout-harness";
+import { atLeast, atMost, measured } from "./release-gate/metrics";
 
 /**
  * LESE-92.4 ac-1: with 500 highlights, 100 search hits and 200 glossary names
@@ -98,7 +99,12 @@ for (const throttle of [1, 4] as const) {
 			.slice(1)
 			.map((t, i) => t - record.frames[i])
 			.sort((a, b) => a - b);
-		const medianFps = 1000 / gaps[Math.floor(gaps.length / 2)];
+		const medianFps = measured("flingFps", throttle, 1000 / gaps[Math.floor(gaps.length / 2)]);
+		const longTasks = measured(
+			"longTasks",
+			throttle,
+			record.longTasks.filter((d) => d > 50).length,
+		);
 		test.info().annotations.push({
 			type: "measured",
 			description: JSON.stringify({ throttle, medianFps, longTasks: record.longTasks, after }),
@@ -106,8 +112,8 @@ for (const throttle of [1, 4] as const) {
 		expect(after.last).toBeGreaterThan(before);
 		expect(after.total).toBe(after.counts.reduce((a, b) => (a ?? 0) + (b ?? 0), 0));
 		expect(record.textMutations).toBe(0);
-		expect(medianFps).toBeGreaterThanOrEqual(throttle === 1 ? 55 : 50);
-		expect(record.longTasks.filter((d) => d > 50)).toEqual([]);
+		expect(medianFps).toBeGreaterThanOrEqual(atLeast("flingFps", throttle));
+		expect(longTasks).toBeLessThanOrEqual(atMost("longTasks", throttle));
 	});
 }
 

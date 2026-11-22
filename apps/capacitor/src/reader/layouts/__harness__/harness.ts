@@ -82,6 +82,7 @@ function syntheticBook() {
 }
 
 const { text, markup } = syntheticBook();
+const openStart = performance.now();
 const model = buildBookModel(text, markup, WordIndex.build(text));
 const renderer = new BookRenderer(model);
 const saves: { word: number; source: SaveSource }[] = [];
@@ -133,6 +134,10 @@ const layout: ScrollLayout | PageLayout =
 layout.render(host);
 layout.onUserNavigate(controller);
 controller.attach(positionViewOf(layout));
+/** Ms from the stored text to the second frame of the first render, the renderer's open time. */
+const opened = new Promise<number>((resolve) =>
+	requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now() - openStart))),
+);
 /** The reader interface search, the contents and the scrub bar jump through. */
 const api = createReaderApi(layout, controller, mode);
 
@@ -196,6 +201,7 @@ if (params.has("input")) {
 Object.assign(window, {
 	harness: {
 		mode,
+		opened,
 		layout,
 		controller,
 		api,

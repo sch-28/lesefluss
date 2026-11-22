@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { type HarnessWindow, openHarness, wordsOnPage } from "./helpers/layout-harness";
+import { atMost, measured } from "./release-gate/metrics";
 
 /** LESE-92.19: page-turn speed (LESE-80.1 budgets) and the scroll-offset fallback for very wide chunks. */
 const WORDS = 6000;
@@ -62,6 +63,12 @@ for (const throttle of [1, 4] as const) {
 		await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
 		const sorted = [...record.turns].sort((a, b) => a - b);
 		const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+		const p95 = measured("turnP95", throttle, at(0.95));
+		const longTasks = measured(
+			"longTasks",
+			throttle,
+			record.longTasks.filter((d) => d > 50).length,
+		);
 		test.info().annotations.push({
 			type: "measured",
 			description: JSON.stringify({
@@ -76,8 +83,8 @@ for (const throttle of [1, 4] as const) {
 		});
 		expect(record.places, "the turns crossed a chunk end").toBeGreaterThan(1);
 		expect(await moveMode(page)).toBe("transform");
-		expect(at(0.95)).toBeLessThanOrEqual(throttle === 1 ? 50 : 100);
-		expect(record.longTasks.filter((d) => d > 50)).toEqual([]);
+		expect(p95).toBeLessThanOrEqual(atMost("turnP95", throttle));
+		expect(longTasks).toBeLessThanOrEqual(atMost("longTasks", throttle));
 	});
 }
 

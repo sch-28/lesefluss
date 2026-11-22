@@ -1,0 +1,211 @@
+// @vitest-environment node
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { collectMetrics, judgeMetrics, readThresholds, runGate } from "./release-gate.mjs";
+
+const node = (name, script, extra = {}) => ({
+	name,
+	command: process.execPath,
+	args: ["-e", script],
+	timeoutMs: 20_000,
+	...extra,
+});
+const options = { stdio: "ignore", graceMs: 1000, pollMs: 50, thresholds: { metrics: {} } };
+
+async function gate(parts, extra = {}) {
+	const lines = [];
+	const code = await runGate(parts, { ...options, ...extra, log: (line) => lines.push(line) });
+	return { code, out: lines.join("\n") };
+}
+
+const isAlive = (pid) => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+const report = (annotations) => ({
+	suites: [
+		{
+			suites: [
+				{
+					specs: [
+						{
+							file: "renderer-open.spec.ts",
+							title: "open",
+							tests: [{ results: [{ annotations }] }],
+						},
+					],
+				},
+			],
+		},
+	],
+});
+const metric = (metric, throttle, value) => ({
+	type: "metric",
+	description: JSON.stringify({ metric, throttle, value }),
+});
+const fps = { label: "fling median fps", atLeast: { 1: 55, 4: 50 } };
+
+describe("release gate runner", () => {
+	it("exits non-zero when one part fails and names every part with its result (ac-1, ac-2)", async () => {
+		const { code, out } = await gate([
+			node("first part", "process.exit(0)"),
+			node("broken part", "process.exit(3)"),
+			node("last part", "process.exit(0)"),
+		]);
+		expect(code).toBe(1);
+		expect(out).toMatch(/PASS {2}first part/);
+		expect(out).toMatch(/FAIL {2}broken part \(\d+ s, exit 3\)/);
+		expect(out).toMatch(/PASS {2}last part/);
+		expect(out).toContain("Release gate red: 1 of 3 parts failed");
+	});
+
+	it("exits zero when every part passes", async () => {
+		const { code, out } = await gate([node("only part", "process.exit(0)")]);
+		expect(code).toBe(0);
+		expect(out).toContain("Release gate green");
+	});
+
+	it("kills a part that outlives its timeout and fails it", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "release-gate-test-"));
+		const pidFile = join(dir, "pid");
+		const { code, out } = await gate([
+			node(
+				"hanging part",
+				`require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`,
+				{ timeoutMs: 500 },
+			),
+		]);
+		expect(code).toBe(1);
+		expect(out).toContain("TIME  hanging part");
+		expect(isAlive(Number(readFileSync(pidFile, "utf8")))).toBe(false);
+	});
+
+	it("stops a detached server a part leaves running", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "release-gate-test-"));
+		const pidFile = join(dir, "pid");
+		const server = `const c = require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" });
+			c.unref();
+			require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(c.pid));
+			setTimeout(() => process.exit(0), 1000);`;
+		const { code, out } = await gate([node("leaky part", server)]);
+		const pid = Number(readFileSync(pidFile, "utf8"));
+		expect(code).toBe(0);
+		expect(out).toContain("stopped 1 process(es) the part left running");
+		expect(isAlive(pid)).toBe(false);
+	});
+
+	it("fails a metrics part that exits zero when a metric misses its threshold, naming metric, value and threshold (ac-3)", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "release-gate-test-"));
+		const file = join(dir, "renderer.json");
+		writeFileSync(
+			file,
+			JSON.stringify(report([metric("flingFps", 1, 58), metric("flingFps", 4, 42.13)])),
+		);
+		const { code, out } = await gate(
+			[node("renderer performance", "process.exit(0)", { metricsReport: file })],
+			{
+				thresholds: { metrics: { flingFps: fps } },
+			},
+		);
+		expect(code).toBe(1);
+		expect(out).toMatch(/FAIL {2}renderer performance/);
+		expect(out).toContain(
+			"fling median fps at 4x CPU: measured 42.1, threshold >= 50 (renderer-open.spec.ts › open)",
+		);
+		expect(out).not.toContain("at 1x CPU");
+	});
+
+	it.each([
+		"SIGHUP",
+		"SIGQUIT",
+		"SIGINT",
+		"SIGTERM",
+	])("on %s stops the running part's processes and starts no further part", async (sig) => {
+		const dir = mkdtempSync(join(tmpdir(), "release-gate-test-"));
+		const pidFile = join(dir, "pid");
+		const nextFile = join(dir, "next");
+		const server = `const c = require("child_process").spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore" });
+				require("fs").writeFileSync(${JSON.stringify(pidFile)}, String(c.pid));
+				setInterval(() => {}, 1000);`;
+		const parts = [
+			node("hanging part", server),
+			node("next part", `require("fs").writeFileSync(${JSON.stringify(nextFile)}, "")`),
+		];
+		const gateScript = `import { runGate, stopOnSignals } from ${JSON.stringify(new URL("./release-gate.mjs", import.meta.url).href)};
+				stopOnSignals({ graceMs: 1000 });
+				process.exitCode = await runGate(${JSON.stringify(parts)}, ${JSON.stringify({ ...options, thresholds: undefined })});`;
+		const gateProcess = spawn(process.execPath, ["--input-type=module", "-e", gateScript], {
+			stdio: "ignore",
+		});
+		const exited = new Promise((resolve) => gateProcess.on("exit", (code) => resolve(code)));
+		while (!existsSync(pidFile) || !readFileSync(pidFile, "utf8"))
+			await new Promise((r) => setTimeout(r, 50));
+		gateProcess.kill(sig);
+		expect(await exited).toBe(1);
+		expect(isAlive(Number(readFileSync(pidFile, "utf8")))).toBe(false);
+		expect(existsSync(nextFile)).toBe(false);
+	}, 20_000);
+});
+
+describe("renderer metrics against thresholds", () => {
+	it("reads the measured values from a Playwright JSON report", () => {
+		expect(
+			collectMetrics(report([metric("openMs", 4, 900), { type: "measured", description: "{}" }])),
+		).toEqual([
+			{ metric: "openMs", throttle: 4, value: 900, test: "renderer-open.spec.ts › open" },
+		]);
+	});
+
+	it("names an upper-bound miss and a metric that was never measured", () => {
+		const thresholds = { metrics: { openMs: { label: "open (ms)", atMost: { 1: 500, 4: 1500 } } } };
+		expect(
+			judgeMetrics([{ metric: "openMs", throttle: 1, value: 612, test: "t" }], thresholds),
+		).toEqual([
+			"open (ms) at 1x CPU: measured 612, threshold <= 500 (t)",
+			"open (ms) at 4x CPU: not measured",
+		]);
+	});
+
+	it("passes values on the threshold", () => {
+		const thresholds = { metrics: { flingFps: fps } };
+		const at = [
+			{ metric: "flingFps", throttle: 1, value: 55, test: "t" },
+			{ metric: "flingFps", throttle: 4, value: 50, test: "t" },
+		];
+		expect(judgeMetrics(at, thresholds)).toEqual([]);
+	});
+
+	it("covers every metric of the ticket at both throttles in thresholds.json", () => {
+		const { metrics } = readThresholds();
+		expect(Object.keys(metrics).sort()).toEqual(
+			[
+				"flingFps",
+				"flingFrameP95",
+				"fontChangeMs",
+				"longTasks",
+				"memoryGrowthMb",
+				"memoryMb",
+				"openMs",
+				"turnP95",
+			].sort(),
+		);
+		for (const name of [
+			"flingFps",
+			"flingFrameP95",
+			"longTasks",
+			"turnP95",
+			"openMs",
+			"fontChangeMs",
+		]) {
+			expect(Object.keys(metrics[name].atLeast ?? metrics[name].atMost)).toEqual(["1", "4"]);
+		}
+	});
+});

@@ -53,6 +53,7 @@ echo "  $ROOT_PKG"
 echo "  $APP_PKG"
 echo
 echo "Next:"
+echo "  pnpm --dir apps/capacitor gate:release   # the pre-release gate; release only when it is green"
 echo "  git add $ROOT_PKG $APP_PKG"
 echo "  git commit -m \"chore: release v$VERSION\""
 if [[ -n "$LAST_TAG" ]]; then

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { type HarnessWindow, openHarness, sectionStart } from "./helpers/layout-harness";
+import { atMost, measured } from "./release-gate/metrics";
 
 /**
  * LESE-92.2 ac-1 on a synthetic book of Proust volume scale (60 chapters of
@@ -85,7 +86,7 @@ test("30 sections, then a font change: kept line, time and memory (LESE-92.2 ac-
 		await page.waitForTimeout(1000);
 	};
 	await settleMemory();
-	const openMb = await rendererMb(browser);
+	const openMb = measured("memoryMb", 1, await rendererMb(browser));
 
 	const target = sectionStart(35, WORDS);
 	await page.mouse.move(195, 400);
@@ -104,11 +105,14 @@ test("30 sections, then a font change: kept line, time and memory (LESE-92.2 ac-
 	const heapMb =
 		((await cdp.send("Runtime.getHeapUsage")) as { usedSize: number }).usedSize / 2 ** 20;
 	const scrolledMb = await rendererMb(browser);
+	const growthMb = measured("memoryGrowthMb", 1, scrolledMb - openMb);
 
 	const fast = await changeFont(page, 22);
 	await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
 	const slow = await changeFont(page, 18);
 	await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+	measured("fontChangeMs", 1, fast.ms);
+	measured("fontChangeMs", 4, slow.ms);
 	test.info().annotations.push({
 		type: "measured",
 		description: JSON.stringify({ openMb, scrolledMb, nodes, heapMb, fast, slow }),
@@ -116,8 +120,8 @@ test("30 sections, then a font change: kept line, time and memory (LESE-92.2 ac-
 
 	expect(fast.shift).toBeLessThanOrEqual(1);
 	expect(slow.shift).toBeLessThanOrEqual(1);
-	expect(fast.ms).toBeLessThanOrEqual(300);
-	expect(slow.ms).toBeLessThanOrEqual(1000);
-	expect(openMb).toBeLessThanOrEqual(150);
-	expect(scrolledMb - openMb).toBeLessThanOrEqual(50);
+	expect(fast.ms).toBeLessThanOrEqual(atMost("fontChangeMs", 1));
+	expect(slow.ms).toBeLessThanOrEqual(atMost("fontChangeMs", 4));
+	expect(openMb).toBeLessThanOrEqual(atMost("memoryMb", 1));
+	expect(growthMb).toBeLessThanOrEqual(atMost("memoryGrowthMb", 1));
 });
