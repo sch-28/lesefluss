@@ -1,17 +1,27 @@
 import { BOOK_FORMAT_IMPORTER_VERSION, IMPORTER_VERSION } from "@lesefluss/book-import";
 import { Button } from "@lesefluss/ui/button";
+import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
+import type React from "react";
 import { useState } from "react";
 import { Card } from "@/components/card";
+import { ReservedCard } from "@/components/reserved-card";
 import { SheetOrDialog } from "@/components/sheet-or-dialog";
 import { formatCount } from "@/utils/format-number";
 import {
+	cachedMissingWordsOf,
 	canReimport,
+	canRetokenize,
+	missingWordsOf,
 	type ReimportRefusal,
-	type ReimportResult,
 	type ReimportStage,
+	type RetokenizeRefusal,
+	type RetokenizeStage,
 	reimportBook,
+	retokenizeBook,
 } from "../../services/book-upgrade";
+import { queryHooks } from "../../services/db/hooks";
+import { bookKeys } from "../../services/db/hooks/query-keys";
 import type { Book } from "../../services/db/schema";
 import { isNewReaderOn } from "../../services/reader-labs";
 
@@ -24,13 +34,22 @@ export function offersReimport(book: Book): boolean {
 	);
 }
 
-const STAGE_TEXT: Record<ReimportStage, string> = {
+/** Only the owner's version 1 book can miss words version 2 counts. */
+function checksMissingWords(book: Book): boolean {
+	return isNewReaderOn() && canRetokenize(book);
+}
+
+// The card's loaded height at phone width; a wider page wraps its text in fewer lines.
+const CARD_HEIGHT = 172;
+
+const STAGE_TEXT: Record<ReimportStage | RetokenizeStage, string> = {
 	reading: "Reading the original…",
 	matching: "Matching your words to the new text…",
+	counting: "Counting the words again…",
 	saving: "Saving the new text…",
 };
 
-function reimportRefusalText(reason: ReimportRefusal): string {
+function refusalText(reason: ReimportRefusal | RetokenizeRefusal): string {
 	switch (reason) {
 		case "too-different":
 			return "This edition differs too much from the one you are reading. Import it as a new book instead.";
@@ -41,16 +60,20 @@ function reimportRefusalText(reason: ReimportRefusal): string {
 		case "offline":
 			return "Couldn't reach the server. Try again when you're online.";
 		case "not-synced":
-			return "This book's text isn't in the cloud (too large to sync, or no room left), so it can't be upgraded yet.";
+			return "This book's text isn't in the cloud (too large to sync, or no room left), so it can't be changed yet.";
 		case "revision-taken":
 			return "Another device changed this book meanwhile. Let it sync, then try again.";
 		case "reader-open":
 			return "Close the book in the reader, then try again.";
 		case "not-owner":
-			return "Only the person who added this book can upgrade it.";
+			return "Only the person who added this book can change it.";
 		case "no-original":
 		case "unreadable":
 			return "The original file couldn't be read.";
+		case "not-eligible":
+			return "No symbols are missing from this book anymore.";
+		case "too-many-changes":
+			return "Too many symbols are missing to add them back in one go.";
 		case "check-later":
 			return "Couldn't check this book yet. Try again in a moment.";
 		case "unknown":
@@ -60,54 +83,120 @@ function reimportRefusalText(reason: ReimportRefusal): string {
 	}
 }
 
-type Phase =
-	| { kind: "confirm" }
-	| { kind: "running"; stage: ReimportStage }
-	| { kind: "refused"; reason: ReimportRefusal };
+const wordsText = (n: number) => `${formatCount(n)} ${n === 1 ? "word" : "words"}`;
+const wordsWere = (n: number) => `${wordsText(n)} ${n === 1 ? "was" : "were"}`;
 
-function resultText(result: Extract<ReimportResult, { ok: true }>): string {
-	const gained = result.wordsAfter - result.wordsBefore;
-	if (gained > 0) return `Upgraded: ${formatCount(gained)} words came back.`;
-	return "Upgraded to the current import.";
+type Outcome<R> = { ok: true; text: string } | { ok: false; reason: R };
+
+type Fix<S extends string, R extends string> = {
+	title: string;
+	action: string;
+	doneTitle: string;
+	firstStage: S;
+	explanation: React.ReactNode;
+	run: (onStage: (stage: S) => void) => Promise<Outcome<R>>;
+};
+
+type Phase<S, R> =
+	| { kind: "confirm" }
+	| { kind: "running"; stage: S }
+	| { kind: "refused"; reason: R };
+
+function useMissingWords(book: Book, enabled: boolean) {
+	const { data: content, isPending: isLoadingContent } = queryHooks.useBookContent(book.id);
+	const query = useQuery({
+		queryKey: [
+			...bookKeys.content(book.id),
+			"missing-words",
+			book.contentRev,
+			book.wordCount,
+			book.size,
+		],
+		queryFn: () => missingWordsOf(book, content?.content ?? ""),
+		initialData: () => cachedMissingWordsOf(book) ?? undefined,
+		enabled: enabled && !!content,
+		staleTime: Number.POSITIVE_INFINITY,
+		retry: false,
+	});
+	const isCounting = !!content && query.isPending;
+	const isKnown = query.data !== undefined;
+	return {
+		missing: query.data ?? 0,
+		isPending: enabled && !isKnown && (isLoadingContent || isCounting),
+	};
 }
 
-export function BookUpgradeCard({ book }: { book: Book }) {
-	const [phase, setPhase] = useState<Phase | null>(null);
-	const [done, setDone] = useState<string | null>(null);
+function reimportFix(book: Book): Fix<ReimportStage, ReimportRefusal> {
+	return {
+		title: "Upgrade book",
+		action: "Upgrade",
+		doneTitle: "Book upgraded",
+		firstStage: "reading",
+		explanation:
+			"Missing text comes back. Your position, highlights and notes stay on their words, and your reading device gets the new text on its next connect.",
+		run: async (onStage) => {
+			const result = await reimportBook(book.id, { onStage });
+			if (!result.ok) return result;
+			const gained = result.wordsAfter - result.wordsBefore;
+			return {
+				ok: true,
+				text:
+					gained > 0
+						? `Upgraded: ${wordsText(gained)} came back.`
+						: "Upgraded to the current import.",
+			};
+		},
+	};
+}
+
+function retokenizeFix(book: Book): Fix<RetokenizeStage, RetokenizeRefusal> {
+	return {
+		title: "Add missing symbols",
+		action: "Add symbols",
+		doneTitle: "Symbols added",
+		firstStage: "counting",
+		explanation:
+			"The text stays as it is: its words are counted again, with the symbols and letters in. Your position, highlights and notes stay on their words, and your reading device gets the new text on its next connect.",
+		run: async (onStage) => {
+			const result = await retokenizeBook(book.id, { onStage });
+			if (!result.ok) return result;
+			return { ok: true, text: `Added ${wordsText(result.missingBefore)} back.` };
+		},
+	};
+}
+
+function FixOffer<S extends string, R extends string>({
+	fix,
+	cardTitle,
+	children,
+	onDone,
+}: {
+	fix: Fix<S, R>;
+	cardTitle: string;
+	children: React.ReactNode;
+	onDone: (done: { title: string; text: string }) => void;
+}) {
+	const [phase, setPhase] = useState<Phase<S, R> | null>(null);
 	const isRunning = phase?.kind === "running";
 
-	const upgrade = async () => {
-		setPhase({ kind: "running", stage: "reading" });
-		const result: ReimportResult = await reimportBook(book.id, {
-			onStage: (stage) => setPhase({ kind: "running", stage }),
-		}).catch(() => ({ ok: false, reason: "unknown" }));
+	const start = async () => {
+		setPhase({ kind: "running", stage: fix.firstStage });
+		const result: Outcome<R | "unknown"> = await fix
+			.run((stage) => setPhase({ kind: "running", stage }))
+			.catch(() => ({ ok: false, reason: "unknown" }));
 		if (result.ok) {
 			setPhase(null);
-			setDone(resultText(result));
-		} else setPhase({ kind: "refused", reason: result.reason });
+			onDone({ title: fix.doneTitle, text: result.text });
+		} else setPhase({ kind: "refused", reason: result.reason as R });
 	};
-
-	if (done) {
-		return (
-			<Card title="Book upgraded">
-				<p className="m-0 text-muted-foreground text-sm" role="status">
-					{done}
-				</p>
-			</Card>
-		);
-	}
-	if (!offersReimport(book)) return null;
 
 	return (
 		<>
-			<Card title="A better version of this book is available">
-				<p className="m-0 text-muted-foreground text-sm leading-relaxed">
-					Import it again from the original: text the old import missed, tables and footnotes come
-					back.
-				</p>
+			<Card title={cardTitle}>
+				{children}
 				<div>
 					<Button size="sm" onClick={() => setPhase({ kind: "confirm" })}>
-						Upgrade book
+						{fix.title}
 					</Button>
 				</div>
 			</Card>
@@ -115,19 +204,16 @@ export function BookUpgradeCard({ book }: { book: Book }) {
 				open={phase !== null}
 				onOpenChange={(open) => !open && !isRunning && setPhase(null)}
 				dismissible={!isRunning}
-				title="Upgrade book"
+				title={fix.title}
 			>
 				<div className="flex flex-col gap-3 px-4 pb-6 text-sm leading-relaxed">
 					{phase?.kind === "refused" ? (
 						<p className="m-0" role="alert">
-							{reimportRefusalText(phase.reason)}
+							{refusalText(phase.reason as ReimportRefusal | RetokenizeRefusal)}
 						</p>
 					) : (
 						<>
-							<p className="m-0">
-								Missing text comes back. Your position, highlights and notes stay on their words,
-								and your reading device gets the new text on its next connect.
-							</p>
+							<p className="m-0">{fix.explanation}</p>
 							<p className="m-0 text-warning">
 								Older Lesefluss apps (2.x) stop showing this book until they are updated. Readers of
 								your shared copies get the new text too.
@@ -137,13 +223,13 @@ export function BookUpgradeCard({ book }: { book: Book }) {
 					{isRunning && (
 						<p className="m-0 flex items-center gap-2 text-muted-foreground" role="status">
 							<Loader2 className="size-4 animate-spin" aria-hidden />
-							{STAGE_TEXT[phase.stage]}
+							{STAGE_TEXT[phase.stage as ReimportStage | RetokenizeStage]}
 						</p>
 					)}
 					<div className="mt-2 flex flex-col gap-2">
 						{phase?.kind !== "refused" && (
-							<Button disabled={isRunning} onClick={() => void upgrade()}>
-								Upgrade
+							<Button disabled={isRunning} onClick={() => void start()}>
+								{fix.action}
 							</Button>
 						)}
 						<Button variant="outline" disabled={isRunning} onClick={() => setPhase(null)}>
@@ -153,5 +239,59 @@ export function BookUpgradeCard({ book }: { book: Book }) {
 				</div>
 			</SheetOrDialog>
 		</>
+	);
+}
+
+const BODY = "m-0 text-muted-foreground text-sm leading-relaxed";
+
+/**
+ * The owner's fixes for a book's stored text: Upgrade book from a kept
+ * original, else adding back the words tokenizer version 1 dropped. Nothing
+ * changes before the owner confirms.
+ */
+export function BookUpgradeCard({ book }: { book: Book }) {
+	const [done, setDone] = useState<{ title: string; text: string } | null>(null);
+	const upgrades = offersReimport(book);
+	const checks = checksMissingWords(book);
+	const { missing, isPending } = useMissingWords(book, checks && !done);
+
+	if (done) {
+		return (
+			<Card title={done.title}>
+				<p className="m-0 text-muted-foreground text-sm" role="status">
+					{done.text}
+				</p>
+			</Card>
+		);
+	}
+	if (!upgrades && !checks) return null;
+
+	return (
+		<ReservedCard isPending={isPending} height={CARD_HEIGHT}>
+			{upgrades ? (
+				<FixOffer
+					fix={reimportFix(book)}
+					cardTitle="A better version of this book is available"
+					onDone={setDone}
+				>
+					<p className={BODY}>
+						Import it again from the original: text the old import missed, tables and footnotes come
+						back.
+					</p>
+					{missing > 0 && (
+						<p className={BODY}>
+							{wordsWere(missing)} skipped when it was added: symbols or non-Latin letters.
+						</p>
+					)}
+				</FixOffer>
+			) : missing > 0 ? (
+				<FixOffer fix={retokenizeFix(book)} cardTitle="Symbols missing" onDone={setDone}>
+					<p className={BODY}>
+						{wordsWere(missing)} skipped when this book was added: symbols such as & or %, and
+						letters outside the Latin alphabet.
+					</p>
+				</FixOffer>
+			) : null}
+		</ReservedCard>
 	);
 }

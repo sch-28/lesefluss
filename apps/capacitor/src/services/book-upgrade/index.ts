@@ -13,6 +13,15 @@ export {
 	type ReimportStage,
 	reimportBook,
 } from "./reimport";
+export {
+	cachedMissingWordsOf,
+	canRetokenize,
+	missingWordsOf,
+	type RetokenizeRefusal,
+	type RetokenizeResult,
+	type RetokenizeStage,
+	retokenizeBook,
+} from "./retokenize";
 export type { UpgradeStep, UpgradeTrigger } from "./steps";
 export {
 	findUpgradeTarget,

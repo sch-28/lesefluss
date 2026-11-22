@@ -25,6 +25,14 @@ export type EqualRun = z.infer<typeof EqualRunSchema>;
 
 export const MAX_EQUAL_RUNS = 100_000;
 
+// Room for the few runs a short text needs; past that a map is no larger than its text.
+const MAP_SLACK_CHARS = 1024;
+
+/** Whether the server takes a map this size for a text this long. */
+export function fitsItsText(runs: readonly EqualRun[], content: string): boolean {
+	return JSON.stringify(runs).length <= content.length + MAP_SLACK_CHARS;
+}
+
 /** The map of an identity revision: every word keeps its number. */
 export function identityMap(wordCount: number): EqualRun[] {
 	return wordCount > 0 ? [{ from: 0, to: 0, length: wordCount }] : [];

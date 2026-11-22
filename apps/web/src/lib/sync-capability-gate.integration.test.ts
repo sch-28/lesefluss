@@ -562,6 +562,87 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 			expect(legacy.withheldBookCount).toBe(1);
 		});
 
+		test("a version 2 count of the same text withholds the book from a 2.2 client, its data landing on the same words", async () => {
+			const AND_WORLD = "Hello & world";
+			const V2_CAPS = { "X-Sync-Capabilities": "book-revisions,tokenizer:v2" };
+			const v1 = (overrides: Partial<SyncBook> = {}) =>
+				book(V1_BOOK, { content: AND_WORLD, fileSize: 13, wordCount: 2, ...overrides });
+			const atHello = { ...mark(V1_BOOK), word: 0 };
+			const fromHello = { ...sitting(V1_BOOK), endWord: 0 };
+			await push({
+				books: [v1({ wordPosition: 0 })],
+				highlights: [{ ...highlight(V1_BOOK), startWord: 1, endWord: 1, text: "world" }],
+				bookmarks: [atHello],
+				readingSessions: [fromHello],
+			});
+			// Version 2 counts "&": "world" moves from word 1 to word 2.
+			const recount = {
+				fromRev: 1,
+				runs: [
+					{ from: 0, to: 0, length: 1 },
+					{ from: 1, to: 2, length: 1 },
+				],
+			};
+			const onlyNew = { ...mark(V1_BOOK), bookmarkId: "m-new", word: 2, updatedAt: 2_000 };
+			await push(
+				{
+					books: [
+						v1({
+							contentRev: 2,
+							tokenizerVersion: 2,
+							wordCount: 3,
+							wordPosition: 0,
+							updatedAt: 2_000,
+							revisionMap: recount,
+						}),
+					],
+					highlights: [
+						{ ...highlight(V1_BOOK), startWord: 2, endWord: 2, text: "world", updatedAt: 2_000 },
+					],
+					bookmarks: [{ ...atHello, updatedAt: 2_000 }, onlyNew],
+					readingSessions: [{ ...fromHello, updatedAt: 2_000 }],
+				},
+				V2_CAPS,
+			);
+			expect(await revs()).toEqual({ contentRev: 2, textRev: 2 });
+
+			const legacy = await pull();
+			expect(legacy.books).toEqual([]);
+			expect(legacy.withheldBookCount).toBe(1);
+			expect(legacy.highlights).toEqual([]);
+			expect(legacy.bookmarks).toEqual([]);
+			expect(legacy.readingSessions).toEqual([]);
+
+			// The 2.2 client still holds revision 1: it reads on to "world" and pushes in its words.
+			await push({
+				books: [v1({ content: undefined, wordPosition: 1, updatedAt: 5_000 })],
+				highlights: [
+					{ ...highlight(V1_BOOK), startWord: 1, endWord: 1, color: "pink", updatedAt: 5_000 },
+				],
+				bookmarks: [{ ...atHello, word: 1, updatedAt: 5_000 }],
+				readingSessions: [{ ...fromHello, endWord: 1, updatedAt: 5_000 }],
+			});
+			const current = await pull(V2_CAPS);
+			expect(current.books[0]).toMatchObject({
+				contentRev: 2,
+				tokenizerVersion: 2,
+				content: AND_WORLD,
+				wordPosition: 2,
+			});
+			expect(current.highlights).toEqual([
+				expect.objectContaining({ startWord: 2, endWord: 2, color: "pink" }),
+			]);
+			expect(current.bookmarks).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({ bookmarkId: atHello.bookmarkId, word: 2 }),
+					expect.objectContaining({ bookmarkId: "m-new", word: 2 }),
+				]),
+			);
+			expect(current.readingSessions).toEqual([
+				expect.objectContaining({ startWord: 0, endWord: 2 }),
+			]);
+		});
+
 		test("a map of one full run whose text differs is a text change", async () => {
 			await push({ books: [book(V1_BOOK)] });
 			await push({ books: [raise(2, { content: "Hello, world!", fileSize: 13 })] }, REVS);

@@ -5,6 +5,7 @@ import {
 	buildWordIndex,
 	type EqualRun,
 	FIRST_CONTENT_REV,
+	fitsItsText,
 	isIdentityMap,
 	type RevisionRefusal,
 	revisionHashInput,
@@ -15,9 +16,6 @@ import { and, eq, gt, inArray, isNotNull, lte, ne, notExists, sql } from "drizzl
 import type { DbExecutor } from "~/db";
 import { syncBookRevisions, syncBooks } from "~/db/schema";
 import type { BookOrigin } from "./origin";
-
-// Room for the few runs a short text needs; past that a map is no larger than its text.
-const MAP_SLACK_CHARS = 1024;
 
 type StoredRow = BookOrigin & {
 	contentRev: number;
@@ -437,7 +435,7 @@ function canIntroduce(
 		return false;
 	const { wordCount } = book;
 	if (wordCount == null || wordCount > (book.content?.length ?? 0)) return false;
-	if (JSON.stringify(map.runs).length > (book.content?.length ?? 0) + MAP_SLACK_CHARS) return false;
+	if (!fitsItsText(map.runs, book.content ?? "")) return false;
 	const last = map.runs.at(-1);
 	// With no surviving word every anchor would land on word 0.
 	if (!last) return false;

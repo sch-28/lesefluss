@@ -69,12 +69,14 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 
 const { fullSync } = await import("../index");
 const { reviseBook } = await import("../../book-upgrade/revise");
+const { retokenizeBook } = await import("../../book-upgrade/retokenize");
 const { holdBookText } = await import("../../book-text-holds");
 const { recordServerTime } = await import("../server-clock");
 const { addServerBookWithContent, getBook, getBookContent, writeReaderPosition } = await import(
 	"../../db/queries/books"
 );
 const { addHighlight } = await import("../../db/queries/highlights");
+const { addBookmark } = await import("../../db/queries/bookmarks");
 const { forgetLocalRevision, localRevisions, _resetLocalRevisionsForTests } = await import(
 	"../local-revisions"
 );
@@ -119,6 +121,8 @@ async function seed() {
  */
 type AccountBook = {
 	texts: string[];
+	/** Each revision's tokenizer version, 1 where not given. */
+	versions?: number[];
 	maps: EqualRun[][];
 	wordPosition: number;
 	withheld?: boolean;
@@ -134,6 +138,7 @@ let ignoresFirstRevHashes = false;
 let pushFailures = 0;
 
 const hashOf = (text: string) => revisionContentHash(text, 1);
+const versionAt = (b: AccountBook, rev: number) => b.versions?.[rev - 1] ?? 1;
 
 function pull(headers: Headers): SyncResponse {
 	const have = new Set((headers.get("X-Sync-Have") ?? "").split(",").filter(Boolean));
@@ -145,7 +150,9 @@ function pull(headers: Headers): SyncResponse {
 	const books = listed.map(([bookId, b]) => {
 		const rev = b.texts.length;
 		let textRev = 1;
-		for (let r = 2; r <= rev; r++) if (b.texts[r - 1] !== b.texts[r - 2]) textRev = r;
+		for (let r = 2; r <= rev; r++) {
+			if (b.texts[r - 1] !== b.texts[r - 2] || versionAt(b, r) !== versionAt(b, r - 1)) textRev = r;
+		}
 		const text = b.texts[rev - 1] as string;
 		const title = bookId === ID ? "Counting" : bookId;
 		const named = haveRevs.get(bookId);
@@ -156,7 +163,9 @@ function pull(headers: Headers): SyncResponse {
 			!!named?.hash &&
 			named.rev <= rev &&
 			(named.rev === FIRST_CONTENT_REV ||
-				!hashOf(b.texts[named.rev - 1] as string).startsWith(named.hash));
+				!revisionContentHash(b.texts[named.rev - 1] as string, versionAt(b, named.rev)).startsWith(
+					named.hash,
+				));
 		const catchUp = have.has(bookId) && !foreign && fromRev < textRev;
 		const sendsText = !b.noText && (!have.has(bookId) || foreign || catchUp);
 		return {
@@ -164,7 +173,8 @@ function pull(headers: Headers): SyncResponse {
 			title,
 			author: null,
 			fileSize: text.length,
-			wordCount: WordIndex.build(text).wordCount,
+			wordCount: WordIndex.build(text, versionAt(b, rev) as 1 | 2).wordCount,
+			tokenizerVersion: versionAt(b, rev),
 			wordPosition: b.wordPosition,
 			contentRev: rev,
 			textRev,
@@ -221,6 +231,10 @@ function push(payload: SyncPayload) {
 		if (entry.revisionMap) {
 			const next = !refuseRevisions && entry.revisionMap.fromRev === held.texts.length;
 			if (next && entry.content) {
+				held.versions = [
+					...held.texts.map((_, i) => versionAt(held, i + 1)),
+					entry.tokenizerVersion ?? 1,
+				];
 				held.texts.push(entry.content);
 				held.maps.push(entry.revisionMap.runs);
 				admittedRevisions.push({ bookId: entry.bookId, contentRev: held.texts.length });
@@ -748,5 +762,78 @@ describe("a book upgraded while signed out, then signed in", () => {
 		await fullSync();
 		expect(account.get(ID)?.texts).toEqual([OLD, NEW]);
 		expect((await getBook(ID))?.contentRev).toBe(2);
+	});
+});
+
+describe("missing symbols added while signed out, then signed in", () => {
+	// Version 1 counts none of "+", "=", "&" or "Москва"; every anchor sits after them.
+	const SYMBOLS = "Sum a + b = c & Москва here. One two three four five six seven eight nine ten.";
+	const v1 = WordIndex.build(SYMBOLS, 1);
+	const v2 = WordIndex.build(SYMBOLS, 2);
+	const wordOf = (index: WordIndex, n: number) => index.wordAt(wordPos(n)).word;
+	const v1Of = (word: string) => v1.listEntries().findIndex((e) => e.word === word);
+
+	beforeEach(async () => {
+		raw.exec("DELETE FROM book_content; DELETE FROM books;");
+		await addServerBookWithContent(
+			{
+				id: ID,
+				title: "Counting",
+				fileFormat: "txt",
+				size: utf8ByteLength(SYMBOLS),
+				wordPosition: wordPos(v1Of("five")),
+				wordCount: v1.wordCount,
+				isActive: false,
+				addedAt: 1,
+				updatedAt: 1,
+				metadataUpdatedAt: 1,
+			},
+			SYMBOLS,
+			null,
+			null,
+			null,
+		);
+		account.set(ID, { texts: [SYMBOLS], maps: [], wordPosition: v1Of("five") });
+		await addHighlight({
+			id: "h-new",
+			bookId: ID,
+			startWord: wordPos(v1Of("seven")),
+			startCharInWord: 0,
+			endWord: wordPos(v1Of("eight")),
+			endCharInWord: 5,
+			color: "yellow",
+			note: null,
+			text: "seven eight",
+			createdAt: 1,
+			updatedAt: 1,
+		});
+		await addBookmark({ bookId: ID, word: wordPos(v1Of("nine")) }, 1);
+	});
+
+	it("pushes the version 2 count as the next revision, with every anchor on its word", async () => {
+		signedIn.current = false;
+		expect(await retokenizeBook(ID)).toMatchObject({ ok: true });
+		expect(await getBook(ID)).toMatchObject({ contentRev: 1, tokenizerVersion: 2 });
+
+		signedIn.current = true;
+		await fullSync();
+
+		const book = await getBook(ID);
+		expect(book).toMatchObject({ contentRev: 2, tokenizerVersion: 2, wordCount: v2.wordCount });
+		expect(wordOf(v2, book?.wordPosition ?? -1)).toBe("five");
+		const mark = highlightRow() as { start_word: number; end_word: number };
+		expect([wordOf(v2, mark.start_word), wordOf(v2, mark.end_word)]).toEqual(["seven", "eight"]);
+		expect((await getBookContent(ID))?.content).toBe(SYMBOLS);
+
+		const held = account.get(ID);
+		expect(held?.texts).toEqual([SYMBOLS, SYMBOLS]);
+		expect(held?.versions).toEqual([1, 2]);
+		expect(wordOf(v2, held?.wordPosition ?? -1)).toBe("five");
+		const pushed = pushes.at(-1)?.highlights.find((h) => h.highlightId === "h-new");
+		expect(pushed).toMatchObject({ startWord: mark.start_word, endWord: mark.end_word });
+		const bookmark = pushes.at(-1)?.bookmarks?.find((b) => b.bookId === ID);
+		expect(wordOf(v2, bookmark?.word ?? -1)).toBe("nine");
+		for (const entry of entriesOf(ID)) expect(entry.contentRev).toBe(2);
+		expect((await localRevisions()).has(ID)).toBe(false);
 	});
 });

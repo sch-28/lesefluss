@@ -42,8 +42,9 @@ missing from `V2_SYMBOL`.
   articles the extension saves through the server once `ARTICLE_BOOK_FORMAT=on`. That server
   switch is off by default, so the server keeps writing the legacy importer's version 1 text until
   3.0 clients are out. The legacy importer stays on version 1
-  (`LEGACY_IMPORT_TOKENIZER_VERSION`), existing books keep theirs, and Upgrade book is the only
-  path from version 1 to 2. This supersedes the first plan of switching only once most clients
+  (`LEGACY_IMPORT_TOKENIZER_VERSION`), existing books keep theirs until their owner moves them: Upgrade book from a kept
+  original, or, without one, adding the missing symbols, which counts the stored text again under
+  version 2 as a revision (LESE-109.6). Nothing re-tokenizes a book without the owner's tap. This supersedes the first plan of switching only once most clients
   could read it: the gate keeps such a book from a 2.2 client instead. Web serial chapters stay on version 1 for good
   (`CHAPTER_TOKENIZER_VERSION`): every device fetches and counts a chapter itself, and a device that
   knows only version 1 must land on the same words.
