@@ -23,6 +23,8 @@ process.env.GOOGLE_CLIENT_SECRET ??= "test";
 process.env.DISCORD_CLIENT_ID ??= "test";
 process.env.DISCORD_CLIENT_SECRET ??= "test";
 process.env.RESEND_API_KEY ??= "test";
+// created_at takes the connection's zone; a non-UTC one keeps that read honest on a UTC database too.
+process.env.PGOPTIONS = "-c TimeZone=Pacific/Kiritimati";
 
 describe.skipIf(!hasDb)("device link flow", async () => {
 	const { auth } = await import("./auth");
@@ -104,11 +106,14 @@ describe.skipIf(!hasDb)("device link flow", async () => {
 	});
 
 	test("the page shows which client asks before anyone decides", async () => {
+		const issuedAfter = Date.now() - 1_000;
 		const grant = await issue();
+		const issuedBefore = Date.now() + 1_000;
 		const request = await describeDeviceLinkRequest(grant.user_code, asUser);
 		expect(request).toMatchObject({ state: "pending", clientName: "the Lesefluss app" });
 		const requestedAt = Date.parse((request as { requestedAt: string }).requestedAt);
-		expect(Math.abs(Date.now() - requestedAt)).toBeLessThan(60_000);
+		expect(requestedAt).toBeGreaterThanOrEqual(issuedAfter);
+		expect(requestedAt).toBeLessThanOrEqual(issuedBefore);
 
 		await expect(describeDeviceLinkRequest(grant.user_code, new Headers())).resolves.toEqual({
 			state: "signed-out",

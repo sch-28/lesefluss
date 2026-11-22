@@ -220,7 +220,12 @@ const CLAMPED_TEXT = [
 	"seriesName",
 ] as const;
 
-type SchemaDef = { type: string; innerType?: z.ZodType; shape?: Record<string, z.ZodType> };
+type SchemaDef = {
+	type: string;
+	innerType?: z.ZodType;
+	shape?: Record<string, z.ZodType>;
+	checks?: { _zod: { def: { check: string; maximum?: number } } }[];
+};
 const defOf = (schema: z.ZodType) => schema._zod.def as SchemaDef;
 
 /** The `.max()` of a string or list field, through optional, nullable and default. */
@@ -230,7 +235,9 @@ function maxOf(field: z.ZodType | undefined, type: "string" | "array"): number |
 		inner = defOf(inner).innerType;
 	}
 	if (!inner || defOf(inner).type !== type) return null;
-	return (inner._zod.bag as { maximum?: number }).maximum ?? null;
+	// Since zod 4.6 `_zod.bag` no longer carries the cap; the check does.
+	const max = defOf(inner).checks?.find((c) => c._zod.def.check === "max_length");
+	return max?._zod.def.maximum ?? null;
 }
 
 function clampText(text: string, max: number): string {

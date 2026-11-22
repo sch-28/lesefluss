@@ -75,7 +75,7 @@ const OUTCOME_COPY: Record<DeviceLinkState, { title: string; body: string }> = {
 function requestedAgo(requestedAt: string, now: number): string {
 	const minutes = Math.floor((now - new Date(requestedAt).getTime()) / 60_000);
 	if (minutes < 1) return "just now";
-	return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`;
+	return `${minutes} min ago`;
 }
 
 function useDeviceLinkRequest(code: string): DeviceLinkRequest | null {
@@ -175,7 +175,15 @@ function ConfirmForm({
 					disabled={pending !== null}
 				/>
 			</Field>
-			{request && <RequestLine request={request} />}
+			{request ? (
+				<RequestLine request={request} />
+			) : (
+				isDeviceLinkCode(normalizeDeviceLinkCode(code)) && (
+					<p className="text-sm" aria-hidden="true">
+						&nbsp;
+					</p>
+				)
+			)}
 			{/* Device-code phishing: a stranger can request a code and send the link.
 			    The code alone must not be enough to approve. */}
 			<label className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">

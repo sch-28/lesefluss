@@ -71,7 +71,7 @@ Better Auth wired at `src/routes/api/auth/$.ts` (catch-all handler). Client-side
 
 Trusted origins and CORS allowed origins share a single list in `src/lib/allowed-origins.ts`. Production origin is `https://lesefluss.app`. Dev origins (`http://localhost`, `http://localhost:3001`) are only included when `NODE_ENV !== "production"`.
 
-Rate limiting: Better Auth's built-in limiter is enabled (10 req/min, memory storage).
+Rate limiting: Better Auth's built-in limiter is enabled (10 req/min, memory storage). It and the app's own `getClientKey` (`src/lib/rate-limit.ts`) key on `cf-connecting-ip` only, which is safe only while the origin is reachable through Cloudflare alone; requests without the header share one bucket per path.
 
 ## Security & SEO
 

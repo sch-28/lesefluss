@@ -2,7 +2,7 @@ import { DEVICE_LINK_CLIENT_ID, isDeviceLinkCode, normalizeDeviceLinkCode } from
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { APIError } from "better-auth/api";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "~/db";
 import { deviceCode } from "~/db/auth-schema";
@@ -62,7 +62,6 @@ async function readDeviceLinkState(code: string, headers: Headers): Promise<Devi
 export const describeDeviceLinkRequest = createServerOnlyFn(async function describe(
 	rawCode: string,
 	headers: Headers,
-	now = new Date(),
 ): Promise<DeviceLinkRequest> {
 	const code = normalizeDeviceLinkCode(rawCode);
 	if (!isDeviceLinkCode(code)) return { state: "invalid" };
@@ -74,19 +73,24 @@ export const describeDeviceLinkRequest = createServerOnlyFn(async function descr
 			userId: deviceCode.userId,
 			status: deviceCode.status,
 			expiresAt: deviceCode.expiresAt,
-			createdAt: deviceCode.createdAt,
+			// created_at is the column default now() in the database connection's TimeZone,
+			// stored without a zone; the plugin writes expires_at from a JS Date, in UTC.
+			createdAtMs:
+				sql<number>`extract(epoch from (${deviceCode.createdAt} at time zone current_setting('TimeZone'))) * 1000`.mapWith(
+					Number,
+				),
 		})
 		.from(deviceCode)
 		.where(eq(deviceCode.userCode, code))
 		.limit(1);
 	if (!row) return { state: "invalid" };
-	if (row.expiresAt < now) return { state: "expired" };
+	if (row.expiresAt < new Date()) return { state: "expired" };
 	if (row.status !== "pending") return { state: "already-used" };
 	if (row.userId && row.userId !== session.user.id) return { state: "already-used" };
 	return {
 		state: "pending",
 		clientName: CLIENT_NAMES[row.clientId ?? ""] ?? "an unknown app",
-		requestedAt: row.createdAt.toISOString(),
+		requestedAt: new Date(row.createdAtMs).toISOString(),
 	};
 });
 
