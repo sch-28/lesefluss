@@ -60,6 +60,10 @@ export const auth = betterAuth({
 			"/device": { window: 60, max: 20 },
 		},
 	},
+	// Same trust rule as getClientKey: the origin is reachable only through
+	// Cloudflare, which overwrites this header; x-forwarded-for is client-set.
+	// Requests without it share one limiter bucket per path.
+	advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
 	secret: requireEnv("BETTER_AUTH_SECRET"),
 	baseURL: requireEnv("BETTER_AUTH_URL"),
 	basePath: "/api/auth",
@@ -75,8 +79,11 @@ export const auth = betterAuth({
 			clientSecret: requireEnv("DISCORD_CLIENT_SECRET"),
 		},
 	},
+	// Pinned rather than left to the default: a Google or Discord sign-in must
+	// never attach itself to a password account whose owner never proved the email.
+	account: { accountLinking: { requireLocalEmailVerified: true } },
+	// tanstackStartCookies stays last: it forwards the cookies of every after-hook before it.
 	plugins: [
-		tanstackStartCookies(),
 		bearer(),
 		admin(),
 		deviceAuthorization({
@@ -86,6 +93,7 @@ export const auth = betterAuth({
 			validateClient: (clientId) => clientId === DEVICE_LINK_CLIENT_ID,
 			verificationUri: `${requireEnv("BETTER_AUTH_URL")}/link`,
 		}),
+		tanstackStartCookies(),
 	],
 	disabledPaths: DISABLED_AUTH_PATHS,
 });

@@ -4,7 +4,13 @@ import { Field, FieldLabel } from "@lesefluss/ui/field";
 import { Input } from "@lesefluss/ui/input";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as React from "react";
-import { type DeviceLinkDecision, type DeviceLinkState, decideDeviceLink } from "~/lib/device-link";
+import {
+	type DeviceLinkDecision,
+	type DeviceLinkRequest,
+	type DeviceLinkState,
+	decideDeviceLink,
+	describeDeviceLink,
+} from "~/lib/device-link";
 import { useAuthSession } from "~/lib/session-context";
 import { seo } from "~/utils/seo";
 
@@ -66,6 +72,53 @@ const OUTCOME_COPY: Record<DeviceLinkState, { title: string; body: string }> = {
 	},
 };
 
+function requestedAgo(requestedAt: string, now: number): string {
+	const minutes = Math.floor((now - new Date(requestedAt).getTime()) / 60_000);
+	if (minutes < 1) return "just now";
+	return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`;
+}
+
+function useDeviceLinkRequest(code: string): DeviceLinkRequest | null {
+	const [request, setRequest] = React.useState<DeviceLinkRequest | null>(null);
+	const normalized = normalizeDeviceLinkCode(code);
+	const isComplete = isDeviceLinkCode(normalized);
+
+	React.useEffect(() => {
+		setRequest(null);
+		if (!isComplete) return;
+		let isCurrent = true;
+		describeDeviceLink({ data: { code: normalized } })
+			.then((result) => {
+				if (isCurrent) setRequest(result);
+			})
+			.catch(() => {
+				if (isCurrent) setRequest({ state: "invalid" });
+			});
+		return () => {
+			isCurrent = false;
+		};
+	}, [normalized, isComplete]);
+
+	return request;
+}
+
+function RequestLine({ request }: { request: DeviceLinkRequest }) {
+	if (request.state !== "pending") {
+		const copy = OUTCOME_COPY[request.state];
+		return (
+			<p className="text-destructive text-sm">
+				{copy.title}. {copy.body}
+			</p>
+		);
+	}
+	return (
+		<p className="text-center text-sm" data-testid="device-link-request">
+			Requested by <span className="font-medium">{request.clientName}</span>,{" "}
+			{requestedAgo(request.requestedAt, Date.now())}.
+		</p>
+	);
+}
+
 function ConfirmForm({
 	initialCode,
 	email,
@@ -79,6 +132,8 @@ function ConfirmForm({
 	const [isDeviceInFront, setIsDeviceInFront] = React.useState(false);
 	const [pending, setPending] = React.useState<DeviceLinkDecision | null>(null);
 	const [hint, setHint] = React.useState<string | null>(null);
+	const request = useDeviceLinkRequest(code);
+	const isRequestPending = request?.state === "pending";
 
 	const handleDecision = async (decision: DeviceLinkDecision) => {
 		if (!isDeviceLinkCode(normalizeDeviceLinkCode(code))) {
@@ -120,6 +175,7 @@ function ConfirmForm({
 					disabled={pending !== null}
 				/>
 			</Field>
+			{request && <RequestLine request={request} />}
 			{/* Device-code phishing: a stranger can request a code and send the link.
 			    The code alone must not be enough to approve. */}
 			<label className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
@@ -139,7 +195,7 @@ function ConfirmForm({
 			<Button
 				type="button"
 				className="w-full"
-				disabled={pending !== null || !isDeviceInFront}
+				disabled={pending !== null || !isDeviceInFront || !isRequestPending}
 				onClick={() => handleDecision("approve")}
 			>
 				{pending === "approve" ? "Signing in…" : "Sign in that device"}

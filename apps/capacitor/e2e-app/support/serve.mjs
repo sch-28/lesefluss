@@ -7,6 +7,7 @@
  */
 import { execFileSync, spawn } from "node:child_process";
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, request as forward } from "node:http";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -97,12 +98,51 @@ try {
 	throw err;
 }
 
+const appPort = Number(port) + 1;
+let lastClient = 0;
+function nextClientIp() {
+	lastClient += 1;
+	return `10.${(lastClient >> 16) & 255}.${(lastClient >> 8) & 255}.${lastClient & 255}`;
+}
+
+// Stands in for Cloudflare. better-auth puts every request without a client
+// address into one shared bucket per path, which the suite's many page loads
+// overrun; a fresh address per request keeps the limiters out of the specs.
+const proxy = createServer((req, res) => {
+	const upstream = forward(
+		{
+			host: "localhost",
+			port: appPort,
+			method: req.method,
+			path: req.url,
+			headers: { ...req.headers, "cf-connecting-ip": nextClientIp() },
+		},
+		(answer) => {
+			res.writeHead(answer.statusCode ?? 502, answer.rawHeaders);
+			answer.pipe(res);
+		},
+	);
+	upstream.on("error", () => {
+		if (res.headersSent) return res.destroy();
+		res.writeHead(502).end();
+	});
+	res.on("close", () => upstream.destroy());
+	req.pipe(upstream);
+});
+await new Promise((listening, failed) => {
+	proxy.once("error", failed);
+	proxy.listen(Number(port), "localhost", listening);
+}).catch(async (err) => {
+	await dropDatabase(name);
+	throw err;
+});
+
 const server = spawn("node", [resolve(WEB, ".output/server/index.mjs")], {
 	cwd: WEB,
 	stdio: "inherit",
 	env: {
 		...process.env,
-		PORT: port,
+		PORT: String(appPort),
 		HOST: "localhost",
 		NODE_ENV: "production",
 		DATABASE_URL,
@@ -120,6 +160,7 @@ const server = spawn("node", [resolve(WEB, ".output/server/index.mjs")], {
 });
 for (const signal of ["SIGINT", "SIGTERM"]) {
 	process.on(signal, () => {
+		proxy.close();
 		server.kill(signal);
 		// Open live-board streams keep a graceful stop waiting past the runner's own timeout.
 		setTimeout(() => server.kill("SIGKILL"), 3000).unref();
