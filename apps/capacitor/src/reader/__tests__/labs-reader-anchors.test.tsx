@@ -87,6 +87,7 @@ const markup = serializeBookMarkup(
 		],
 		marks: [
 			{ type: "footnoteRef", id: "n1", start: 0, end: 5 },
+			{ type: "link", href: "https://example.org/", start: middleStart, end: middleStart + 4 },
 			{
 				type: "internalLink",
 				target: textOffset(targetStart),
@@ -186,6 +187,49 @@ describe("footnotes and in-book links on the new reader", () => {
 		expect(controller()?.browseAnchor()).toBeNull();
 		expect(controller()?.word()).toBe(targetWord);
 		await vi.waitFor(() => expect(saved()).toBeGreaterThan(0));
+	});
+});
+
+describe("book-text links by keyboard and by an assistive click (LESE-92.10)", () => {
+	const enter = async (el: HTMLElement) => {
+		el.focus();
+		await act(async () => {
+			el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+		});
+		for (let i = 0; i < 5; i++) await flush();
+	};
+
+	it("Enter on a focused in-book link jumps there as a tap does, and saves nothing", async () => {
+		view = await openReady();
+		const link = anchor(view, "a.lf-link[data-target]");
+		expect(link.tabIndex).toBe(0);
+		await enter(link);
+		expect(document.activeElement).toBe(link);
+		expect(controller()?.browseAnchor()?.word).toBe(startWord);
+		expect(saved()).toBe(0);
+	});
+
+	it("Enter on a focused footnote reference opens its note, and saves nothing", async () => {
+		view = await openReady();
+		await enter(anchor(view, "a.lf-footnote-ref[data-footnote-ref=n1]"));
+		expect(document.querySelector("[data-testid=labs-footnote]")?.textContent).toContain(note);
+		expect(controller()?.word()).toBe(startWord);
+		expect(saved()).toBe(0);
+	});
+
+	it("a click with no pointer first, as TalkBack sends, opens a web link outside and saves nothing", async () => {
+		view = await openReady();
+		const link = anchor(view, "a.lf-link[href]");
+		await act(async () => link.click());
+		for (let i = 0; i < 5; i++) await flush();
+		expect(openLink).toHaveBeenCalledWith("https://example.org/");
+		expect(
+			document.querySelector("[role=status][aria-live=polite]"),
+			"the announcer",
+		).not.toBeNull();
+		expect(controller()?.word()).toBe(startWord);
+		expect(controller()?.browseAnchor()).toBeNull();
+		expect(saved()).toBe(0);
 	});
 });
 

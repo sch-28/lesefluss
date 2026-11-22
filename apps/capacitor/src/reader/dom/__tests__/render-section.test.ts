@@ -88,6 +88,29 @@ describe("renderSection", () => {
 		expect(el.querySelector("p.lf-gap")?.textContent).toBe("Loose text between blocks.");
 	});
 
+	it("exposes headings, lists, tables and links to a screen reader (LESE-92.10)", () => {
+		const el = render(everythingBook());
+		expect(el.querySelector("h2")?.textContent).toBe("Chapter One");
+		for (const heading of el.querySelectorAll("[role=heading]"))
+			expect(heading.getAttribute("aria-level")).toMatch(/^[1-6]$/);
+		for (const li of el.querySelectorAll("li"))
+			expect(li.parentElement?.tagName).toMatch(/^[OU]L$/);
+		const table = el.querySelector("table");
+		expect(table?.querySelector("caption")).not.toBeNull();
+		for (const cell of el.querySelectorAll("th, td"))
+			expect(cell.parentElement?.tagName).toBe("TR");
+		const links = [...el.querySelectorAll("a")];
+		expect(links.length).toBeGreaterThanOrEqual(3);
+		for (const a of links) {
+			const reachable =
+				a.hasAttribute("href") || (a.getAttribute("role") === "link" && a.tabIndex === 0);
+			expect(reachable, a.outerHTML).toBe(true);
+		}
+		for (const alt of el.querySelectorAll(".lf-math-alt, .lf-alt-hidden"))
+			expect(alt.getAttribute("aria-hidden"), "a hidden alt text is not read twice").toBe("true");
+		expect((el.querySelector("figure img") as HTMLImageElement).alt).toBe("Map");
+	});
+
 	it("renders an unknown block as a paragraph and ignores an unknown mark", () => {
 		const el = render(everythingBook());
 		const marquee = [...el.querySelectorAll("p")].find(

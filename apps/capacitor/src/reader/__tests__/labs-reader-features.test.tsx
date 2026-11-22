@@ -29,6 +29,7 @@ const appearance = vi.hoisted(() => ({
 	adjustFontSize: vi.fn(),
 	volumeKeys: { enabled: false, invert: false },
 	isEinkMode: false,
+	readingRuler: { isOn: false, lines: 1 },
 }));
 
 const readerWidth = vi.hoisted(() => ({ px: 0 }));
@@ -274,6 +275,20 @@ describe("the new reader's features", () => {
 		} finally {
 			for (const key of Object.keys(api)) Reflect.deleteProperty(document, key);
 			Reflect.deleteProperty(document.documentElement, "requestFullscreen");
+		}
+	});
+
+	it("lays the reading ruler over the text as an overlay that neither moves nor saves the position (LESE-92.26)", async () => {
+		appearance.readingRuler = { isOn: true, lines: 2 };
+		try {
+			view = await openReady();
+			const band = document.querySelector(".lf-reader > .lf-ruler");
+			expect(band?.getAttribute("aria-hidden")).toBe("true");
+			expect(band?.closest(".lf-section")).toBeNull();
+			for (let i = 0; i < 10; i++) await flush();
+			expect(db.updateBook).not.toHaveBeenCalled();
+		} finally {
+			appearance.readingRuler = { isOn: false, lines: 1 };
 		}
 	});
 

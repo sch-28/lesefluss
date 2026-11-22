@@ -233,8 +233,42 @@
 	transform: translate(-40%, -55%);
 }
 
+.lf-overlays .lf-badge.lf-badge-low {
+	transform: translate(-40%, 0);
+}
+
 .lf-overlays .lf-badge::before {
 	content: attr(data-initial);
+}
+
+/* Its shadow dims the rest of the view; the scroll viewport or the page clip bounds it. */
+.lf-ruler {
+	position: absolute;
+	pointer-events: none;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--reader-text, currentColor) 6%, transparent);
+	outline: 1px solid color-mix(in srgb, var(--reader-text, currentColor) 25%, transparent);
+	box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--reader-bg, Canvas) 55%, transparent);
+}
+
+.lf-ruler[hidden] {
+	display: none;
+}
+
+.lf-ruler.lf-ruler-away {
+	visibility: hidden;
+}
+
+.reader-theme-high-contrast .lf-ruler {
+	background: none;
+	outline: 2px solid #ffd60a;
+}
+
+/* A grey wash ghosts on e-ink, and moving it repaints the panel: outline only. */
+html.eink .lf-ruler {
+	background: none;
+	box-shadow: none;
+	outline: 2px solid #000000;
 }
 
 .lf-overlays .lf-goal {

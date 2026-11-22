@@ -34,6 +34,13 @@ const appearance = vi.hoisted(() => ({
 	setPaginationStyle: vi.fn(),
 	adjustFontSize: vi.fn(),
 	volumeKeys: { enabled: false, invert: false },
+	readingRuler: { isOn: true, lines: 2 },
+}));
+/** The reading ruler's last inputs, as the shell sets them. */
+const ruler = vi.hoisted(() => ({
+	lines: undefined as number | null | undefined,
+	reading: undefined as number | undefined,
+	spoken: undefined as number | null | undefined,
 }));
 /** RsvpView as the engine drives it: it reports a word only on its cadence, a pause or its unmount. */
 const rsvpView = vi.hoisted(() => ({
@@ -69,6 +76,29 @@ vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useAppearanceSettings: () => appearance,
 }));
+vi.mock("../overlays/reading-ruler", async (importOriginal) => {
+	const real = await importOriginal<typeof import("../overlays/reading-ruler")>();
+	return {
+		createReadingRuler(...args: Parameters<typeof real.createReadingRuler>) {
+			const band = real.createReadingRuler(...args);
+			return {
+				...band,
+				setLines(lines: number | null) {
+					ruler.lines = lines;
+					band.setLines(lines);
+				},
+				setReading(word: number) {
+					ruler.reading = word;
+					band.setReading(word);
+				},
+				setSpoken(word: number | null) {
+					ruler.spoken = word;
+					band.setSpoken(word);
+				},
+			};
+		},
+	};
+});
 vi.mock("@/hooks/use-auto-save-settings", () => ({
 	useAutoSaveSettings: () => ({ updateSetting: () => {} }),
 }));
@@ -346,5 +376,45 @@ describe("read aloud on the labs reader", () => {
 		await click(view.getButton("RSVP"));
 		expect(readAloud.stopped).toBe(2);
 		expect(controller()?.playback()).toBe("rsvp");
+	});
+});
+
+describe("the reading ruler under playback (LESE-92.26)", () => {
+	it("is off when the setting is off and follows the reading word when on", async () => {
+		appearance.readingRuler = { isOn: false, lines: 2 };
+		try {
+			view = await openReady();
+			expect(ruler.lines).toBeNull();
+		} finally {
+			appearance.readingRuler = { isOn: true, lines: 2 };
+		}
+		view.unmount();
+		view = await openReady();
+		expect(ruler.lines).toBe(2);
+		await during(view, () => controller()?.jump(1));
+		await during(view, () => controller()?.readFromHere());
+		expect(controller()?.word()).not.toBe(5);
+		expect(ruler.reading).toBe(controller()?.word());
+	});
+
+	it("hides while RSVP shows the words and comes back on the layout", async () => {
+		view = await openReady();
+		expect(ruler.lines).toBe(2);
+		expect(ruler.reading).toBe(5);
+		await click(view.getButton("RSVP"));
+		expect(ruler.lines).toBeNull();
+		await click(view.getButton("Exit RSVP"));
+		expect(ruler.lines).toBe(2);
+	});
+
+	it("follows the spoken word while the voice reads, then the reading word again", async () => {
+		view = await openReady();
+		await click(view.getButton("Listen"));
+		await during(view, () => readAloud.options?.onWord(7));
+		expect(ruler.spoken).toBe(7);
+		expect(ruler.reading).toBe(7);
+		await click(view.getButton("Stop"));
+		expect(ruler.spoken).toBeNull();
+		expect(ruler.lines).toBe(2);
 	});
 });

@@ -32,6 +32,7 @@ import { useLayoutView } from "./use-layout-view";
 import { useOverlayData } from "./use-overlay-data";
 import { usePlayback } from "./use-playback";
 import { type RenderedBookProps, useReaderSession } from "./use-reader-session";
+import { useReadingRuler } from "./use-reading-ruler";
 import { useSessionFeed } from "./use-session-feed";
 import { useTypography } from "./use-typography";
 import { useVolumeKeys } from "./use-volume-keys";
@@ -129,6 +130,12 @@ function RenderedBook(props: RenderedBookProps) {
 		props,
 		view?.decorations ?? null,
 		goal.reportFurthestRead,
+	);
+	useReadingRuler(
+		view?.overlays.ruler ?? null,
+		controller,
+		appearance.readingRuler,
+		!playback.rsvp,
 	);
 	const mini = useQuickRsvp(session, props, playback, () => sittingRef.current?.markActivity());
 	const anchors = useBookAnchors(session);

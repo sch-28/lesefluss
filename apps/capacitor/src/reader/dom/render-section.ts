@@ -484,16 +484,16 @@ function openSpan(ctx: Ctx, span: InlineSpan, pieceStart: number): { el: Element
 			}
 			return out;
 		}
-		case "internalLink": {
-			const out = simple("a", "lf-link");
-			if (Number.isInteger(span.target)) out.el.setAttribute("data-target", String(span.target));
-			out.el.setAttribute("role", "link");
-			return out;
-		}
+		case "internalLink":
 		case "footnoteRef": {
-			const out = simple("a", "lf-footnote-ref");
-			if (typeof span.id === "string") out.el.setAttribute("data-footnote-ref", span.id);
+			const isNote = span.type === "footnoteRef";
+			const out = simple("a", isNote ? "lf-footnote-ref" : "lf-link");
+			if (isNote && typeof span.id === "string") out.el.setAttribute("data-footnote-ref", span.id);
+			if (!isNote && Number.isInteger(span.target))
+				out.el.setAttribute("data-target", String(span.target));
+			// Without an href an anchor is out of the tab order, and Enter on it clicks nothing (book-taps does).
 			out.el.setAttribute("role", "link");
+			out.el.setAttribute("tabindex", "0");
 			return out;
 		}
 		case "math": {

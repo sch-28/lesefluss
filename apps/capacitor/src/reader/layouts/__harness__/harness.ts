@@ -167,6 +167,11 @@ function overlay() {
 		model.sections.map((s) => ({ word: s.startWord + 42, color: "firebrick", initial: "A" })),
 	);
 	if (params.has("goal")) layer.setGoal({ word: num("goal", 0), label: "40%", isMet: false });
+	if (params.has("ruler")) {
+		layer.ruler.setLines(num("ruler", 1));
+		layer.ruler.setReading(controller.word());
+		controller.subscribe((word) => layer.ruler.setReading(word));
+	}
 	return layer;
 }
 const overlays = params.has("overlays") ? overlay() : null;

@@ -10,6 +10,7 @@ import { createOverlays, type Overlays } from "../overlays/overlays";
 import { createReaderApi } from "./reader-api";
 import { watchReaderView } from "./reader-diagnostics";
 import type { ReaderSession } from "./reader-session";
+import { withSpokenRuler } from "./use-reading-ruler";
 import { scrollScreen, viewMoves } from "./view-moves";
 
 export type LayoutView = {
@@ -60,9 +61,9 @@ export function useLayoutView(
 		const detach = controller.attach(positionViewOf(layout));
 		const stopWatching = watchReaderView(host, layout, session, paginationStyle);
 		const readerApi = createReaderApi(layout, controller, paginationStyle);
-		const decorations = createDecorations();
-		const stopDecorating = layout.onSectionsChange(decorations.sync);
 		const overlays = createOverlays(renderer.root, layout);
+		const decorations = withSpokenRuler(createDecorations(), overlays.ruler);
+		const stopDecorating = layout.onSectionsChange(decorations.sync);
 		const input = attachInput(host, layout, {
 			wordTap: page ? undefined : (word) => controller.navigate(word, "word-tap"),
 			twoFingerTap: onTwoFingerTap,

@@ -1,4 +1,5 @@
-import type { MountedSection, ReaderLayout } from "../layouts/layout";
+import { type MountedSection, type ReaderLayout, sectionHolding } from "../layouts/layout";
+import { createReadingRuler, type ReadingRuler } from "./reading-ruler";
 
 export type Badge = { word: number; color: string; initial: string };
 export type GoalMark = { word: number; label: string; isMet: boolean };
@@ -6,6 +7,7 @@ export type GoalMark = { word: number; label: string; isMet: boolean };
 export type Overlays = {
 	setBadges(badges: readonly Badge[]): void;
 	setGoal(goal: GoalMark | null): void;
+	ruler: ReadingRuler;
 	dispose(): void;
 };
 
@@ -29,11 +31,9 @@ export function createOverlays(
 	let sections: readonly MountedSection[] = [];
 	let badges: readonly Badge[] = [];
 	let goal: GoalMark | null = null;
+	const ruler = createReadingRuler(root, layout);
 
-	const rangeOf = (word: number) =>
-		sections
-			.find((s) => word >= s.textMap.section.startWord && word < s.textMap.section.endWord)
-			?.textMap.wordRange(word) ?? null;
+	const rangeOf = (word: number) => sectionHolding(sections, word)?.textMap.wordRange(word) ?? null;
 
 	const at = (el: HTMLElement, rect: DOMRect, origin: DOMRect, top = rect.top) => {
 		el.style.left = `${rect.left - origin.left}px`;
@@ -42,12 +42,17 @@ export function createOverlays(
 	};
 
 	const badgeEl = (badge: Badge, origin: DOMRect) => {
-		const rect = rangeOf(badge.word)?.getClientRects()[0];
-		if (!rect) return null;
+		const range = rangeOf(badge.word);
+		const rect = range?.getClientRects()[0];
+		if (!range || !rect) return null;
 		const el = doc.createElement("span");
 		el.className = "glossary-inline-avatar lf-badge";
 		el.dataset.initial = badge.initial;
 		el.style.background = badge.color;
+		// On a column's first line the page clip would cut the disc above it.
+		const chunk = range.startContainer.parentElement?.closest(".lf-chunk");
+		const columnTop = chunk?.getBoundingClientRect().top ?? Number.NEGATIVE_INFINITY;
+		el.classList.toggle("lf-badge-low", rect.top - columnTop < rect.height / 2);
 		return at(el, rect, origin);
 	};
 
@@ -86,6 +91,7 @@ export function createOverlays(
 	});
 
 	return {
+		ruler,
 		setBadges(next) {
 			badges = next;
 			place();
@@ -96,6 +102,7 @@ export function createOverlays(
 		},
 		dispose() {
 			stop();
+			ruler.dispose();
 			layer.remove();
 		},
 	};

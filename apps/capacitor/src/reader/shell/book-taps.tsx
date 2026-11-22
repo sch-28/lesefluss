@@ -1,9 +1,7 @@
-import { Dialog, DialogContent, DialogTitle } from "@lesefluss/ui/dialog";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { publishLinkOpen } from "@/test-hooks/reader";
 import { openLink } from "@/utils/open-link";
-
-type Zoomed = { src: string; alt: string };
+import { ImageZoom, type Zoomed } from "./image-zoom";
 
 type OnAnchor = (anchor: HTMLAnchorElement) => void;
 
@@ -45,54 +43,18 @@ export function useBookTaps(hostRef: RefObject<HTMLElement | null>, onAnchor: On
 			const image = target?.closest<HTMLImageElement>("img.lf-image");
 			if (image?.src) setZoomed({ src: image.src, alt: image.alt });
 		};
+		const onKey = (event: KeyboardEvent) => {
+			const link = (event.target as Element).closest?.("a.lf-link:not([href]), a.lf-footnote-ref");
+			if (event.key === "Enter" && link instanceof HTMLElement) link.click();
+		};
 		host.addEventListener("pointerdown", onPointerDown, true);
 		host.addEventListener("click", onClick);
+		host.addEventListener("keydown", onKey);
 		return () => {
 			host.removeEventListener("pointerdown", onPointerDown, true);
 			host.removeEventListener("click", onClick);
+			host.removeEventListener("keydown", onKey);
 		};
 	}, [hostRef]);
 	return <ImageZoom image={zoomed} onClose={() => setZoomed(null)} />;
-}
-
-function ImageZoom({ image, onClose }: { image: Zoomed | null; onClose: () => void }) {
-	const [isEnlarged, setEnlarged] = useState(false);
-	return (
-		<Dialog
-			open={!!image}
-			onOpenChange={(open) => {
-				if (open) return;
-				setEnlarged(false);
-				onClose();
-			}}
-		>
-			<DialogContent
-				className="h-dvh max-h-none w-screen max-w-none overflow-auto rounded-none border-0 bg-black p-0 text-white sm:max-w-none"
-				data-testid="labs-image-zoom"
-				aria-describedby={undefined}
-			>
-				<DialogTitle className="sr-only">{image?.alt || "Image"}</DialogTitle>
-				{image && (
-					<button
-						type="button"
-						className={
-							isEnlarged
-								? "m-auto block cursor-zoom-out"
-								: "flex h-full w-full cursor-zoom-in items-center justify-center"
-						}
-						aria-label={isEnlarged ? "Fit to screen" : "Enlarge"}
-						onClick={() => setEnlarged((was) => !was)}
-					>
-						<img
-							src={image.src}
-							alt={image.alt}
-							draggable={false}
-							className={isEnlarged ? "max-w-none" : "max-h-full max-w-full object-contain"}
-							style={isEnlarged ? { width: "200vw" } : undefined}
-						/>
-					</button>
-				)}
-			</DialogContent>
-		</Dialog>
-	);
 }

@@ -124,6 +124,7 @@ const BUDGETS: Record<string, number> = {
 	"model/legacy-links.ts": 60,
 	"model/legacy-markup.ts": 160,
 	"overlays/overlays.ts": 110,
+	"overlays/reading-ruler.ts": 120,
 	"position/controller.ts": 420,
 	"position/intent.ts": 160,
 	"position/owners.ts": 70,
@@ -131,6 +132,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/book-anchors.tsx": 70,
 	"shell/book-outline.ts": 70,
 	"shell/book-taps.tsx": 100,
+	"shell/image-zoom.tsx": 50,
 	"shell/chapter-gate.tsx": 50,
 	"shell/external-follow.ts": 110,
 	"shell/labs-reader-shell.tsx": 230,
@@ -161,6 +163,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/use-playback.ts": 90,
 	"shell/use-reader-commands.ts": 100,
 	"shell/use-reader-session.ts": 70,
+	"shell/use-reading-ruler.ts": 40,
 	"shell/use-search-hits.ts": 50,
 	"shell/use-session-feed.ts": 50,
 	"shell/use-tracked-view.ts": 70,
@@ -211,6 +214,10 @@ describe("reader module boundaries", () => {
 			),
 		).toEqual([]);
 		expect(readFileSync(join(reader, "dom/reader.css"), "utf8")).not.toMatch(/content-visibility/);
+	});
+
+	it("no reader module reads document.fonts.ready, which crashes WebKit before Safari 17 (LESE-92.18)", () => {
+		expect(readerFiles.filter((f) => /fonts\.ready/.test(readFileSync(f, "utf8")))).toEqual([]);
 	});
 });
 

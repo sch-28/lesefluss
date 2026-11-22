@@ -72,8 +72,10 @@ const BOXLESS_SCAN = 32;
 export function lineRectOf(section: MountedSection, word: number): DOMRect | null {
 	const end = Math.min(section.textMap.section.endWord, word + BOXLESS_SCAN);
 	for (let w = word; w < end; w++) {
-		const rect = section.textMap.wordRange(w)?.getClientRects()[0];
-		if (rect && (rect.width > 0 || rect.height > 0)) return rect;
+		// A word right after a hyphen at a column's end also gets an empty-width rect in that column (Readest's paginator).
+		const rects = section.textMap.wordRange(w)?.getClientRects() ?? [];
+		const rect = [...rects].find((r) => r.width > 0 && r.height > 0);
+		if (rect) return rect;
 	}
 	return null;
 }
