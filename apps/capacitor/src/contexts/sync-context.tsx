@@ -14,6 +14,7 @@ import {
 	useState,
 } from "react";
 import { toast } from "../components/toast";
+import { isAuthCallbackUrl } from "../services/app-variant";
 import { startSeriesBackfill } from "../services/book-series-backfill";
 import { syncPushRegistration } from "../services/push";
 import { startSeriesReconcile } from "../services/series-collections";
@@ -260,7 +261,7 @@ function useMobileAuthCallback(
 			// `new URL("lesefluss://auth-callback?…").host` is the empty string
 			// while newer WebViews return "auth-callback". The prefix check
 			// works on both.
-			if (!url.startsWith("lesefluss://auth-callback")) return;
+			if (!isAuthCallbackUrl(url)) return;
 
 			let parsed: URL;
 			try {

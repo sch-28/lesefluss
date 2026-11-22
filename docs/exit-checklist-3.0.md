@@ -71,6 +71,25 @@ Look at too, no budget:
 
 Info events are capped at 3 per type per launch, every type at one per 30 s, and all events at 50 per launch, so a count is a floor, not a rate.
 
+## Dev build on the phone
+
+LESE-134.9. The dogfooding week runs in the dev build against staging (LESE-134 decision of 2026-11-22). No agent installed it; these steps are yours.
+
+1. Staging server: set `LESEFLUSS_ALLOW_DEV_APP=true` in its env and restart it. Its Google and Discord OAuth apps must list the staging origin's `/api/auth/callback/google` and `/api/auth/callback/discord` as redirect URIs (LESE-134.10).
+2. Build and install, phone on adb, release app left installed: `pnpm --dir apps/capacitor build:dev-app --server <staging origin> --install` (or without `--install`, then `adb install -r apps/capacitor/android/app/build/outputs/apk/debug/app-debug.apk`).
+
+Check:
+
+- [ ] `adb shell pm list packages | grep lesefluss` lists both `app.lesefluss` and `app.lesefluss.dev`. (LESE-134.9 ac-1)
+- [ ] The launcher shows "Lesefluss" and "Lesefluss Dev", the dev icon on a dark-blue background. (ac-1)
+- [ ] Open the release app: library, position and settings as before the install. (ac-1, ac-4)
+- [ ] Dev app: sign in with email on the staging account; the library pulls from staging. (ac-2)
+- [ ] Sign out, sign in with Google: the browser returns to "Lesefluss Dev" (no app chooser, the release app does not open) and the dev app is signed in. Same with Discord. (ac-2)
+- [ ] Device link (sign in on a computer with the code): the dev app is signed in against staging. (ac-2)
+- [ ] Open a book in the dev app: it opens in the new reader without the seven-tap unlock; Settings > Reader shows the Labs row on. (ac-3)
+- [ ] Share a web page to "Lesefluss Dev" and open an EPUB with it from a file manager: each lands in the dev app only. (ac-1)
+- [ ] The next release build (`build:aab`) still installs as `app.lesefluss`, named "Lesefluss", against production, labs locked. (ac-4)
+
 ## Release gate
 
 - [ ] `pnpm --dir apps/capacitor gate:release` green on Linux, on the release commit. (LESE-134.2)

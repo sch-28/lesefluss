@@ -22,6 +22,17 @@ pnpm check          # Type checking
 pnpm build          # Production build (native)
 ```
 
+## Dev Build (beside the release app)
+
+`pnpm build:dev-app --server <sync server URL> [--install]` (`scripts/build-dev-app.mjs`, LESE-134.9) builds an Android debug APK that installs next to the release app instead of replacing it:
+
+- Application id `app.lesefluss.dev`, name "Lesefluss Dev", dark-blue launcher background (`android/app/src/dev/res`, added to the debug source set only with the Gradle property `-PleseflussDev`). Its own data, file provider authorities and share-sheet entry.
+- Sign-in returns on its own scheme `lesefluss-dev://auth-callback` (manifest placeholder `authCallbackScheme`; `services/app-variant.ts` accepts either scheme, since Android only delivers the registered one). The installed application id, not the bundle marker, decides whether the app opens `/auth/mobile-callback?app=dev`, so a bundle packed by the other Gradle variant still gets its token back, which the server honours only with `LESEFLUSS_ALLOW_DEV_APP=true` (see agents/web.md); without it the page says the server does not sign in this build.
+- The sync server is the required `--server` flag, passed as `VITE_SYNC_URL` over whatever the env files name (Vite lets process env win); the script never reads or writes an env file.
+- The web build carries the marker `VITE_APP_VARIANT=dev` (`isDevBuild()`): labs unlocked and the new reader on by default (`services/reader-labs.ts`; turning it off stores `"0"`), the remote reader flag still sends books back to legacy. `google-services.json` has no Firebase client for the dev id: Gradle skips `processDebugGoogleServices` so the build passes, and `services/push` turns push off for the marker.
+- Release builds never see any of it: the release build type ignores `-PleseflussDev`, and `build:apk` / `build:aab` rebuild the web app without the marker. The script leaves the dev bundle in `dist/` and the synced Android assets, so any native build that skips the web build (Android Studio Run, `cap run`, a bare `./gradlew`) packs it under the release id (labs on, push off, staging server); run `pnpm run sync` first. Use `-PleseflussDev` only through `build:dev-app`: over a release bundle it leaves push on without a Firebase config.
+- The dev app does not receive invite App Links: `https://lesefluss.app/invite/` only verifies for the release package in assetlinks, so the release app or the browser opens them.
+
 ## Web Embed Build
 
 The app can be built for embedding inside the website at `/app`:

@@ -69,6 +69,8 @@ Books store full plain text content, base64 cover image, and chapters JSON serve
 
 Better Auth wired at `src/routes/api/auth/$.ts` (catch-all handler). Client-side hooks in `src/lib/auth-client.ts`. Environment variables needed: `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`.
 
+Native sign-in: `/auth/mobile-callback` hands the session token to `lesefluss://auth-callback`; with `?app=dev` to the dev build's `lesefluss-dev://auth-callback`, but only when the server sets `LESEFLUSS_ALLOW_DEV_APP=true` (staging; unset in production, where `app=dev` is refused). See `src/lib/mobile-callback.ts` and agents/capacitor.md "Dev Build".
+
 Trusted origins and CORS allowed origins share a single list in `src/lib/allowed-origins.ts`. Production origin is `https://lesefluss.app`. Dev origins (`http://localhost`, `http://localhost:3001`) are only included when `NODE_ENV !== "production"`.
 
 Rate limiting: Better Auth's built-in limiter is enabled (10 req/min, memory storage). It and the app's own `getClientKey` (`src/lib/rate-limit.ts`) key on `cf-connecting-ip` only, which is safe only while the origin is reachable through Cloudflare alone; requests without the header share one bucket per path.

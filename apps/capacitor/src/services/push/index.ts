@@ -8,6 +8,7 @@ import {
 	type PushRegisterBody,
 } from "@lesefluss/core";
 import { log } from "../../utils/log";
+import { isDevBuild } from "../app-variant";
 import { authedFetch } from "../authed-fetch";
 import {
 	CHANNEL_IMPORTANCE_DEFAULT,
@@ -17,6 +18,8 @@ import {
 import { getToken } from "../sync/session";
 
 function pushPlatform(): PushPlatform | null {
+	// google-services.json has no Firebase client for the dev build's application id.
+	if (isDevBuild()) return null;
 	const platform = Capacitor.getPlatform();
 	return isPushPlatform(platform) ? platform : null;
 }

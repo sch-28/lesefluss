@@ -1,5 +1,9 @@
 apply plugin: 'com.android.application'
 
+// The dev build (LESE-134.9): `-PleseflussDev` makes the debug build install beside
+// the release app; the release build type never reads it. See agents/capacitor.md.
+def isDevApp = project.hasProperty("leseflussDev")
+
 android {
     namespace = "app.lesefluss"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -13,6 +17,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode envVersionCode
         versionName envVersionName
+        manifestPlaceholders = [authCallbackScheme: "lesefluss"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -29,6 +34,14 @@ android {
         }
     }
     buildTypes {
+        debug {
+            if (isDevApp) {
+                applicationIdSuffix ".dev"
+                versionNameSuffix "-dev"
+                // Must match AUTH_CALLBACKS in src/services/app-variant.ts and apps/web/src/lib/mobile-callback.ts.
+                manifestPlaceholders = [authCallbackScheme: "lesefluss-dev"]
+            }
+        }
         release {
             signingConfig signingConfigs.release
             minifyEnabled true
@@ -36,6 +49,10 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
+}
+
+if (isDevApp) {
+    android.sourceSets.debug.res.srcDirs += 'src/dev/res'
 }
 
 repositories {
@@ -64,6 +81,10 @@ try {
     def servicesJSON = file('google-services.json')
     if (servicesJSON.text) {
         apply plugin: 'com.google.gms.google-services'
+        // Its Firebase client is for the release id only; the dev build has no push.
+        if (isDevApp) {
+            tasks.matching { it.name == "processDebugGoogleServices" }.configureEach { enabled = false }
+        }
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")

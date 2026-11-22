@@ -37,6 +37,7 @@
 		"deploy": "node scripts/deploy.mjs",
 		"build:apk": "dotenv -e .env.deploy -- sh -c 'pnpm build && cap sync android && cd android && ./gradlew assembleRelease'",
 		"deploy:apk": "pnpm build:apk && adb install -r android/app/build/outputs/apk/release/app-release.apk",
+		"build:dev-app": "node scripts/build-dev-app.mjs",
 		"build:aab": "dotenv -e .env.deploy -- sh -c 'pnpm build && cap sync android && cd android && ./gradlew bundleRelease'",
 		"gen-icons": "node scripts/gen-icons.mjs",
 		"setup": "node scripts/setup-web.mjs && node scripts/gen-icons.mjs",

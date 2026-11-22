@@ -4,21 +4,25 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import * as React from "react";
 import { auth } from "~/lib/auth";
+import { buildMobileDeepLink, mobileCallbackBase, mobileCallbackPath } from "~/lib/mobile-callback";
 import { seo } from "~/utils/seo";
 
-const DEEP_LINK_SCHEME = "lesefluss://auth-callback";
+type MobileSearch = { state?: string; app?: string };
 
-const getMobileToken = createServerFn({ method: "GET" }).handler(async () => {
-	const request = getRequest();
-	const session = await auth.api.getSession({ headers: request.headers });
-	return session?.session.token ?? null;
-});
-
-function buildDeepLink(token: string, state: string | undefined): string {
-	const params = new URLSearchParams({ token });
-	if (state) params.set("state", state);
-	return `${DEEP_LINK_SCHEME}?${params.toString()}`;
-}
+// The app check runs here, not in beforeLoad: its server env is not in the client bundle.
+const getMobileDeepLink = createServerFn({ method: "GET" })
+	.inputValidator((data: MobileSearch) => data)
+	.handler(async ({ data }) => {
+		const base = mobileCallbackBase(data.app);
+		if (!base) return { kind: "refused" as const };
+		const request = getRequest();
+		const session = await auth.api.getSession({ headers: request.headers });
+		if (!session) return { kind: "signed-out" as const };
+		return {
+			kind: "ok" as const,
+			deepLink: buildMobileDeepLink(base, session.session.token, data.state),
+		};
+	});
 
 export const Route = createFileRoute("/auth/mobile-callback")({
 	head: () =>
@@ -26,30 +30,44 @@ export const Route = createFileRoute("/auth/mobile-callback")({
 			title: "Returning to Lesefluss",
 			isNoindex: true,
 		}),
-	validateSearch: (search: Record<string, unknown>): { state?: string } =>
-		typeof search.state === "string" ? { state: search.state } : {},
+	validateSearch: (search: Record<string, unknown>): MobileSearch => ({
+		...(typeof search.state === "string" ? { state: search.state } : {}),
+		...(typeof search.app === "string" ? { app: search.app } : {}),
+	}),
 	beforeLoad: async ({ search }) => {
-		const token = await getMobileToken();
-		if (!token) {
-			const stateParam = search.state ? `?state=${encodeURIComponent(search.state)}` : "";
-			throw redirect({
-				to: "/login",
-				search: { redirect: `/auth/mobile-callback${stateParam}` },
-			});
+		const result = await getMobileDeepLink({ data: search });
+		if (result.kind === "signed-out") {
+			throw redirect({ to: "/login", search: { redirect: mobileCallbackPath(search) } });
 		}
-		return { token, state: search.state };
+		return result;
 	},
-	loader: ({ context }) => ({ token: context.token, state: context.state }),
+	loader: ({ context }) =>
+		context.kind === "ok"
+			? { kind: "ok" as const, deepLink: context.deepLink }
+			: { kind: "refused" as const },
 	component: MobileCallback,
 });
 
 function MobileCallback() {
-	const { token, state } = Route.useLoaderData();
-	const deepLink = buildDeepLink(token, state);
+	const data = Route.useLoaderData();
+	const deepLink = data.kind === "ok" ? data.deepLink : undefined;
 
 	React.useEffect(() => {
-		window.location.href = deepLink;
+		if (deepLink) window.location.href = deepLink;
 	}, [deepLink]);
+
+	if (!deepLink) {
+		return (
+			<div className="flex min-h-[calc(100vh-8rem)] items-center justify-center px-6 py-16">
+				<div className="w-full max-w-sm text-center">
+					<h1 className="font-bold text-2xl tracking-tight">Sign-in could not continue</h1>
+					<p className="mt-2 text-muted-foreground text-sm">
+						This server does not sign in this build of the app.
+					</p>
+				</div>
+			</div>
+		);
+	}
 
 	return (
 		<div className="flex min-h-[calc(100vh-8rem)] items-center justify-center px-6 py-16">
