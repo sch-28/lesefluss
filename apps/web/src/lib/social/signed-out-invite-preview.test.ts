@@ -1,14 +1,16 @@
-import { randomUUID } from "node:crypto";
+import { randomInt } from "node:crypto";
 import type { InvitePreview } from "@lesefluss/core";
 import { describe, expect, test, vi } from "vitest";
 import { previewForViewer, signedOutInvitePreview } from "./signed-out-invite-preview";
 
+const randomAddress = () => `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
+
 const OWNER = { userId: "u-owner", handle: "ada", name: "Ada", avatarUrl: null };
 
-function post(body: unknown, ip: string = randomUUID()) {
+function post(body: unknown, ip: string = randomAddress()) {
 	return new Request("https://lesefluss.test/api/social/invite-preview-signed-out", {
 		method: "POST",
-		headers: { "cf-connecting-ip": ip, cookie: "better-auth.session_token=x" },
+		headers: { "x-forwarded-for": ip, cookie: "better-auth.session_token=x" },
 		body: typeof body === "string" ? body : JSON.stringify(body),
 	});
 }
@@ -54,7 +56,7 @@ describe("signed-out invite preview", () => {
 	test("limits each client address on its own", async () => {
 		const preview = vi.fn(async (): Promise<InvitePreview> => ({ state: "invalid" }));
 		const handler = signedOutInvitePreview(preview);
-		const ip = randomUUID();
+		const ip = randomAddress();
 		for (let i = 0; i < 120; i++) await handler({ request: post({ token: "t" }, ip) });
 
 		expect((await handler({ request: post({ token: "t" }, ip) })).status).toBe(429);

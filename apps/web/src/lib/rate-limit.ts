@@ -1,3 +1,5 @@
+import { addressBucket, resolveClientAddress } from "./client-address";
+
 interface Bucket {
 	count: number;
 	resetAt: number;
@@ -42,11 +44,29 @@ export function checkLimit(key: string, { max, windowMs }: RateLimitOptions): Ra
 	return { ok: true };
 }
 
+/** Retry-after seconds when the key is over its limit, else null; counts nothing. */
+export function limitReached(key: string, { max }: Pick<RateLimitOptions, "max">): number | null {
+	const now = Date.now();
+	const bucket = buckets.get(key);
+	if (!bucket || bucket.resetAt <= now || bucket.count < max) return null;
+	return Math.ceil((bucket.resetAt - now) / 1000);
+}
+
+let unaddressedWarned = false;
+
 /**
- * Rate-limit bucket key for a request. Trusts only Cloudflare's `cf-connecting-ip`;
- * `x-forwarded-for` / `x-real-ip` are client-spoofable, so direct/dev traffic shares
- * one conservative "unknown" bucket rather than letting spoofed headers bypass limits.
+ * Rate-limit bucket key for a request: the address the trusted proxy saw
+ * (lib/client-address.ts). Without one every client shares the "unknown"
+ * bucket, which is why a missing address is logged.
  */
 export function getClientKey(request: Request): string {
-	return request.headers.get("cf-connecting-ip")?.trim() || "unknown";
+	const address = resolveClientAddress(request.headers);
+	if (address) return addressBucket(address);
+	if (!unaddressedWarned) {
+		unaddressedWarned = true;
+		console.warn(
+			"[rate-limit] request without a trusted client address; check LESEFLUSS_CLIENT_IP_HEADER and the proxy",
+		);
+	}
+	return "unknown";
 }

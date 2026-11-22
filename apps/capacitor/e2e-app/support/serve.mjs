@@ -105,7 +105,7 @@ function nextClientIp() {
 	return `10.${(lastClient >> 16) & 255}.${(lastClient >> 8) & 255}.${lastClient & 255}`;
 }
 
-// Stands in for Cloudflare. better-auth puts every request without a client
+// Stands in for the deployment's proxy. better-auth puts every request without a client
 // address into one shared bucket per path, which the suite's many page loads
 // overrun; a fresh address per request keeps the limiters out of the specs.
 const proxy = createServer((req, res) => {
@@ -115,7 +115,7 @@ const proxy = createServer((req, res) => {
 			port: appPort,
 			method: req.method,
 			path: req.url,
-			headers: { ...req.headers, "cf-connecting-ip": nextClientIp() },
+			headers: { ...req.headers, "x-forwarded-for": nextClientIp() },
 		},
 		(answer) => {
 			res.writeHead(answer.statusCode ?? 502, answer.rawHeaders);

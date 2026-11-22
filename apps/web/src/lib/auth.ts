@@ -1,12 +1,15 @@
 import { DEVICE_LINK_CLIENT_ID } from "@lesefluss/core";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { admin, bearer, deviceAuthorization } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { db } from "~/db";
 import * as authSchema from "~/db/auth-schema";
 import { getTrustedAuthOrigins } from "./allowed-origins";
 import { DISABLED_AUTH_PATHS } from "./auth-disabled-paths";
+import { authRateRules, SIGN_IN_PATH, unaddressedSignInRefusal } from "./auth-rate-rules";
+import { CLIENT_ADDRESS_HEADER } from "./client-address";
 import { generateDeviceLinkUserCode } from "./device-link-code";
 import { passwordResetEmail, sendMail, verificationEmail } from "./mailer";
 
@@ -52,18 +55,30 @@ export const auth = betterAuth({
 		// The token poll runs every 3 s for up to 10 minutes; the limiter's count
 		// only resets after a full idle window, so its window must be shorter
 		// than the poll interval or the 11th poll gets a 429.
-		customRules: {
+		customRules: authRateRules({
 			"/device/code": { window: 60, max: 5 },
 			"/device/token": { window: 2, max: 5 },
 			"/device/approve": { window: 60, max: 10 },
 			"/device/deny": { window: 60, max: 10 },
 			"/device": { window: 60, max: 20 },
-		},
+		}),
 	},
-	// Same trust rule as getClientKey: the origin is reachable only through
-	// Cloudflare, which overwrites this header; x-forwarded-for is client-set.
-	// Requests without it share one limiter bucket per path.
-	advanced: { ipAddress: { ipAddressHeaders: ["cf-connecting-ip"] } },
+	// The server entry sets this header from the trusted proxy hop and drops any
+	// copy the client sent (lib/client-address.ts).
+	advanced: { ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] } },
+	hooks: {
+		before: createAuthMiddleware(async (ctx) => {
+			if (ctx.path !== SIGN_IN_PATH) return;
+			const retryAfter = unaddressedSignInRefusal(ctx.headers, ctx.body?.email);
+			if (retryAfter !== null) {
+				throw new APIError(
+					"TOO_MANY_REQUESTS",
+					{ message: "Too many requests. Please try again later." },
+					{ "X-Retry-After": String(retryAfter) },
+				);
+			}
+		}),
+	},
 	secret: requireEnv("BETTER_AUTH_SECRET"),
 	baseURL: requireEnv("BETTER_AUTH_URL"),
 	basePath: "/api/auth",

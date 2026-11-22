@@ -88,3 +88,17 @@ export function isAllowedExtensionRedirectUri(redirectUri: string): boolean {
 		!isProduction() && EXTENSION_REDIRECT_URI_PATTERNS.some((pattern) => pattern.test(redirectUri))
 	);
 }
+
+function originOf(url: string | undefined): string | null {
+	try {
+		return url ? new URL(url).origin : null;
+	} catch {
+		return null;
+	}
+}
+
+/** Origins the website itself is served from: the only pages that call server functions. */
+export function getPublicWebOrigins(): string[] {
+	const publicOrigin = originOf(process.env.BETTER_AUTH_URL);
+	return [...(publicOrigin ? [publicOrigin] : []), ...(isProduction() ? [] : DEV_ORIGINS)];
+}

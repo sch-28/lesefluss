@@ -6,6 +6,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, describe, expect, test, vi } from "vitest";
+import { withClientAddress } from "./client-address";
 
 const hasDb = Boolean(process.env.DATABASE_URL);
 
@@ -37,11 +38,13 @@ describe.skipIf(!hasDb)("email sign-up", async () => {
 	const address = `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
 	const post = (path: string, body: unknown) =>
 		auth.handler(
-			new Request(`${base}/api/auth${path}`, {
-				method: "POST",
-				headers: { "content-type": "application/json", origin: base, "cf-connecting-ip": address },
-				body: JSON.stringify(body),
-			}),
+			withClientAddress(
+				new Request(`${base}/api/auth${path}`, {
+					method: "POST",
+					headers: { "content-type": "application/json", origin: base, "x-forwarded-for": address },
+					body: JSON.stringify(body),
+				}),
+			),
 		);
 	const storedUser = async () =>
 		(
@@ -60,7 +63,7 @@ describe.skipIf(!hasDb)("email sign-up", async () => {
 		const link = sentLinks.at(-1);
 		expect(link).toContain("/api/auth/verify-email?token=");
 		const verified = await auth.handler(
-			new Request(link as string, { headers: { "cf-connecting-ip": address } }),
+			withClientAddress(new Request(link as string, { headers: { "x-forwarded-for": address } })),
 		);
 		expect(verified.status).toBeLessThan(400);
 		expect(await storedUser()).toEqual({ emailVerified: true });

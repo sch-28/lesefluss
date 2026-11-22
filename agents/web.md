@@ -73,7 +73,9 @@ Native sign-in: `/auth/mobile-callback` hands the session token to `lesefluss://
 
 Trusted origins and CORS allowed origins share a single list in `src/lib/allowed-origins.ts`. Production origin is `https://lesefluss.app`. Dev origins (`http://localhost`, `http://localhost:3001`) are only included when `NODE_ENV !== "production"`.
 
-Rate limiting: Better Auth's built-in limiter is enabled (10 req/min, memory storage). It and the app's own `getClientKey` (`src/lib/rate-limit.ts`) key on `cf-connecting-ip` only, which is safe only while the origin is reachable through Cloudflare alone; requests without the header share one bucket per path.
+Rate limiting: Better Auth's built-in limiter is enabled (10 req/min, memory storage). It and the app's own `getClientKey` (`src/lib/rate-limit.ts`) key on the client address from `src/lib/client-address.ts`: the entry the deployment's own proxy appended to `x-forwarded-for` (rightmost by default; earlier entries are client-set). The server entry (`src/server.ts`) puts that address into `x-lesefluss-client-address` for better-auth and drops any copy the client sent. That address only holds while the app port is reachable through the proxy alone. Without a trusted address (a header misconfiguration; both limiters log it) better-auth would count every client in one bucket per path: `src/lib/auth-rate-rules.ts` widens that bucket 20x, and email sign-in skips it for a limit per account (10 per 15 min) and a global ceiling (300 per min). `getClientKey` then returns one shared `unknown` key, unwidened.
+
+CSRF: server functions are checked by `createCsrfMiddleware` in `src/start.ts`; besides the request's own origin it accepts the public origin from `BETTER_AUTH_URL` (plus the dev origins outside production), since the proxy hands the app an http URL.
 
 ## Security & SEO
 
@@ -148,7 +150,7 @@ When shipping a notable feature, add an entry to `src/data/changelog.ts`. Each e
 
 Deployed on Coolify at `lesefluss.app` using the repo's `apps/web/Dockerfile`. The Dockerfile builds both the capacitor web embed and the TanStack Start app in a multi-stage build. The entrypoint script (`scripts/entrypoint.sh`) runs `drizzle-kit migrate` on startup to apply the migrations in `drizzle/` to Postgres.
 
-Environment variables (set in Coolify): `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL` (unlocks `/admin` for that account). Book images synced across devices (LESE-85.5) live in a Cloudflare R2 bucket: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. Without all four the server starts and answers `/api/sync/blobs/*` with 503 `blob_store_not_configured`; books still sync, without their figures.
+Environment variables (set in Coolify): `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `ADMIN_EMAIL` (unlocks `/admin` for that account). Client address for rate limits: `LESEFLUSS_CLIENT_IP_HEADER` (default `x-forwarded-for`; `cf-connecting-ip` only when Cloudflare is the only way in) and `LESEFLUSS_TRUSTED_PROXY_HOPS` (default 1: the entry the nearest proxy appended; 2 when one more trusted proxy sits in front). Book images synced across devices (LESE-85.5) live in a Cloudflare R2 bucket: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. Without all four the server starts and answers `/api/sync/blobs/*` with 503 `blob_store_not_configured`; books still sync, without their figures.
 
 ## Landing Page Components
 
