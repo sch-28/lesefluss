@@ -15,6 +15,7 @@ import type { BookModel } from "../model/book-model";
 import { createPositionController, type PositionController } from "../position/controller";
 import { createSaveWriter } from "../position/save-writer";
 import { createExternalFollow, type ExternalFollow } from "./external-follow";
+import { deferredInGestures } from "./gesture-deferral";
 import { listenForPositionSignals } from "./position-signals";
 
 /** The book row as the reader opens it. */
@@ -92,7 +93,7 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 		writer,
 		now,
 	});
-	follow = createExternalFollow({
+	const followNow = createExternalFollow({
 		bookId: book.id,
 		wordCount,
 		seenRev: book.updatedAt,
@@ -103,6 +104,7 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 		isPlayingElsewhere: () => isPlayingElsewhere?.() ?? false,
 		now,
 	});
+	follow = deferredInGestures(controller, followNow);
 	if (recovered !== null && pending)
 		writer.save(recovered, "recovered", { at: pending.at, stamp: pending.stamp });
 

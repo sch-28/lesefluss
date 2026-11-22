@@ -6,6 +6,7 @@ export const READER_EVENTS = {
 	enrichmentMismatch: "reader_enrichment_mismatch",
 	longTaskDuringScroll: "reader_long_task_scroll",
 	sectionOpen: "reader_section_open",
+	foreignScroll: "reader_foreign_scroll",
 } as const;
 
 /**
@@ -35,6 +36,11 @@ export function reportSaveDropped(source: string): void {
 /** The book has markup that does not fit its text, so the reader fell back to the old columns. */
 export function reportEnrichmentMismatch(textLength: number, sections: number): void {
 	reportInfo(READER_EVENTS.enrichmentMismatch, { textLength, sections });
+}
+
+/** A scroll no input or aim of the reader explains moved the view `vh` screens from its word (null: off the mounted text). */
+export function reportForeignScroll(vh: number): void {
+	reportInfo(READER_EVENTS.foreignScroll, { vh: Math.round(vh * 10) / 10 });
 }
 
 export function reportSectionOpen(ms: number, words: number): void {

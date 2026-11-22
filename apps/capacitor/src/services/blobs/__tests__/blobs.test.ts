@@ -15,7 +15,11 @@ vi.mock("../../db/index", () => ({
 afterAll(close);
 
 vi.mock("@capacitor/core", () => ({
-	Capacitor: { isNativePlatform: () => true, convertFileSrc: (uri: string) => uri },
+	Capacitor: {
+		isNativePlatform: () => true,
+		getPlatform: () => "ios",
+		convertFileSrc: (uri: string) => uri,
+	},
 }));
 vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }));
 const download = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => null));

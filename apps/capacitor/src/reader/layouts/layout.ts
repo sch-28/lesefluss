@@ -8,11 +8,8 @@ export type WordSpan = { start: number; end: number };
 /** The controller's input side: a layout reports the user's navigation and relayouts, never a position. */
 export type NavigationSink = Pick<
 	PositionController,
-	"press" | "release" | "wheel" | "key" | "scroll" | "scrollEnd" | "turn" | "relayout"
-> & {
-	/** The view came to rest after a scroll of the layout's own, which the controller does not hear. */
-	rested?(): void;
-};
+	"press" | "release" | "wheel" | "key" | "scroll" | "scrollEnd" | "turn" | "relayout" | "rested"
+>;
 
 /**
  * One way of laying the book out (scroll or page). The controller decides
@@ -26,6 +23,7 @@ export interface ReaderLayout {
 	goToWord(kept: KeptWord): number | null;
 	sample(): KeptWord | null;
 	offsetOf(word: number): number | null;
+	height(): number;
 	/** The words on screen, or null before anything is laid out. */
 	visibleWords(): WordSpan | null;
 	/** Screen rects of the span's laid-out words, for decorations. */
@@ -44,6 +42,7 @@ export function positionViewOf(layout: ReaderLayout): PositionView {
 		sample: () => layout.sample(),
 		offsetOf: (word) => layout.offsetOf(word),
 		seek: (kept) => layout.goToWord(kept),
+		height: () => layout.height(),
 	};
 }
 

@@ -1,37 +1,10 @@
-/** What closed a scroll: the user's own movement, the reader's own aim, or neither. */
-export type ScrollVerdict = "user" | "aimed" | "none";
-
-export type Intent = {
-	/** touchstart or a mouse button down. */
-	press(): void;
-	/** The matching touchend, touchcancel or button up. */
-	release(): ScrollVerdict;
-	wheel(): void;
-	key(): void;
-	scroll(): void;
-	scrollEnd(top: number): ScrollVerdict;
-	/** The reader jumps to `top`, cancelling open input; a scroll end there is its own, not the user's. */
-	aim(top: number): void;
-	/**
-	 * The reader re-shows its word at `top` (a relayout, a read-aloud follow)
-	 * while wheel or key input may still be on its way: that input stays the
-	 * user's, so the scroll it brings is still navigation.
-	 */
-	reaim(top: number): void;
-	/** A finger is down or a user scroll has not ended yet (a fling): no re-aim now. */
-	inGesture(): boolean;
-	/** A leave or flush takes an unended user scroll as the user's and closes its window; a resting finger scrolled nothing. */
-	takeOpenScroll(): boolean;
-};
+import type { AfterInputFrames, Intent, ScrollVerdict } from "./types";
 
 const AIM_TOLERANCE_PX = 1;
 /** A wheel or key window with no user scroll this long after its input closes (part 2 §7.1 armed quiet rule). */
 export const ARMED_QUIET_MS = 1000;
 /** A press held this long when a scroll ends is likely stuck (a missed touchend): the end commits a checkpoint. */
 export const MAX_IDLE_LIVE_MS = 3000;
-
-/** Calls `done` once the scroll an input causes has reached the page; until then the armed quiet cannot run out. */
-export type AfterInputFrames = (done: () => void) => void;
 
 /**
  * Attributes scroll ends by input and by target, never by a one-shot suppress
@@ -140,8 +113,10 @@ export function createIntent(
 				moved = false;
 				return "aimed";
 			}
-			if (atAim) aim = null;
-			return atAim ? "aimed" : "none";
+			// An end elsewhere during the reader's own scroll is not told apart from that scroll.
+			if (!atAim) return aim === null ? "foreign" : "none";
+			aim = null;
+			return "aimed";
 		},
 		aim(top) {
 			if (open) close();
@@ -149,6 +124,9 @@ export function createIntent(
 		},
 		reaim(top) {
 			aim = top;
+		},
+		rested() {
+			aim = null;
 		},
 		inGesture: () => {
 			expireArmed();

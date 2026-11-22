@@ -10,6 +10,7 @@ import { type TrackedDriver, trackCalls } from "./driver/track-calls";
 import type { Ownership } from "./driver/web/ownership";
 import { runMigrations } from "./migrations";
 import { backfillAddedAt, backfillFinishedAt } from "./queries/books";
+import { reconcilePendingPositions } from "./reconcile-positions";
 
 let _driver: DbDriver | null = null;
 /** Set only after migrations ran; the Drizzle instance refuses queries until then. */
@@ -98,6 +99,10 @@ export async function initDb(options: InitDbOptions = {}): Promise<void> {
 			log.error("db", "could not load own position revisions:", err),
 		);
 		await restoreMirroredPositions();
+		// Entries it cannot write stay for the reader's own recovery and the next start.
+		await reconcilePendingPositions().catch((err) =>
+			log.error("db", "could not reconcile the pending positions:", err),
+		);
 	})();
 
 	try {

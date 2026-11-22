@@ -7,11 +7,9 @@ import type { SaveWriter } from "../position/save-writer";
 import { FOLLOW_TOAST_MS, offerPosition } from "./follow-toast";
 
 export type ExternalFollow = {
-	/**
-	 * A row newer than the reader may have seen: from the book query, a stale
-	 * write, or a pull that skipped it (`isInDb` false: the DB still holds ours).
-	 */
-	consider(row: PositionRow | null, isInDb: boolean): void;
+	/** A row newer than the reader may have seen: from the book query, a stale write, or a pull that
+	 * skipped it (`isInDb` false: the DB still holds ours). `canOffer` false: the reader left, no toast. */
+	consider(row: PositionRow | null, isInDb: boolean, canOffer?: boolean): void;
 	/** The DB now holds `word`, written by this reader. */
 	written(word: number, source: SaveSource): void;
 	/** A push lowered the row's revision `from` to `to`. */
@@ -67,7 +65,7 @@ export function createExternalFollow(options: {
 			isPlaybackSaveNewest = false;
 			controller.adopt(word);
 		},
-		consider(row, isInDb) {
+		consider(row, isInDb, canOffer = true) {
 			if (!row) return;
 			const theirs = clampWord(row.wordPosition, wordCount);
 			const ours = controller.word();
@@ -94,7 +92,8 @@ export function createExternalFollow(options: {
 			hold(isInDb ? theirs : ours, row.updatedAt);
 			if (decision === "keep") {
 				writer.save(ours, "kept-local");
-				offerPosition(controller, "Newer position from another device", "Go there", theirs);
+				if (canOffer)
+					offerPosition(controller, "Newer position from another device", "Go there", theirs);
 				return;
 			}
 			const back = undo && undo.until > now() ? undo.word : ours;
@@ -102,7 +101,7 @@ export function createExternalFollow(options: {
 			isPlaybackSaveNewest = false;
 			controller.adopt(theirs);
 			// Browsing, only the spot Back returns to moved: nothing on screen changed to announce.
-			if (!isShown() || controller.browseAnchor() !== null) return;
+			if (!canOffer || !isShown() || controller.browseAnchor() !== null) return;
 			offerPosition(controller, "Moved to where you left off on another device", "Undo", back);
 		},
 	};

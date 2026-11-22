@@ -86,7 +86,7 @@ Tick a line only after you ran it on the device.
 - [ ] A book imported before 3.0 keeps its position; Upgrade book keeps the word. (LESE-85.7, LESE-109)
 - [ ] "Your place is saved." shows, and the last-read book leads Home after leaving the reader. (LESE-134.7)
 - [ ] Settings at 200% system text: fits. (LESE-134.7)
-- [ ] Signed in, read book A in the new reader, open book B, swipe the app away mid-save; cold start and wait for the first sync without opening A: A's last word is on the server. Known to fail until the §17 L19 finding is fixed: A's entry waits until A opens. (LESE-227, LESE-134.3)
+- [ ] Signed in, read book A in the new reader, open book B, swipe the app away mid-save; cold start and wait for the first sync without opening A: A's last word is on the server. The start writes A's entry before the first push (L19, LESE-231). (LESE-134.3)
 
 ### Import, backup, upgrade
 

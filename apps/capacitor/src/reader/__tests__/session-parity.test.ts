@@ -104,6 +104,7 @@ function controllerArm(clock: { t: number }) {
 	controller.attach({
 		sample: () => ({ word: target, offsetPx: 0 }),
 		offsetOf: () => 0,
+		height: () => 800,
 		seek: (kept) => {
 			target = kept.word;
 			return null;

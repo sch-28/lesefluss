@@ -203,7 +203,7 @@ export function createScrollLayout(
 	const onScrollEnd = () => {
 		const own = isOwnScroll();
 		ownTop = null;
-		if (own) return void sink?.rested?.();
+		if (own) return void sink?.rested();
 		moving = false;
 		sink?.scrollEnd(viewport.scrollTop);
 		pump();
@@ -337,6 +337,7 @@ export function createScrollLayout(
 		},
 		goToWord,
 		sample,
+		height,
 		offsetOf(word) {
 			const section = sectionHolding(mounted, word);
 			const rect = section && lineRectOf(section, word);

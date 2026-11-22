@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
 	loadOwnRevisions: vi.fn(async () => {}),
 	restoreMirroredPositions: vi.fn(async () => {}),
 	forgetMirroredPositions: vi.fn(async () => {}),
+	calls: [] as string[],
+	reconcilePendingPositions: vi.fn(async () => {}),
 }));
 
 vi.mock("@capacitor/core", () => ({
@@ -46,6 +48,9 @@ vi.mock("../../position-revisions", () => ({ loadOwnRevisions: state.loadOwnRevi
 vi.mock("../../pending-position", () => ({
 	restoreMirroredPositions: state.restoreMirroredPositions,
 	forgetMirroredPositions: state.forgetMirroredPositions,
+}));
+vi.mock("../reconcile-positions", () => ({
+	reconcilePendingPositions: state.reconcilePendingPositions,
 }));
 vi.mock("../queries/books", () => ({
 	backfillAddedAt: async () => {},
@@ -118,6 +123,20 @@ describe("initDb and resetAppData", () => {
 		state.drivers = [fakeDriver()];
 		await initDb();
 		expect(state.restoreMirroredPositions).toHaveBeenCalledTimes(1);
+	});
+
+	it("L19: reconciles the pending positions after the mirror is restored, and starts when that fails", async () => {
+		state.calls = [];
+		state.restoreMirroredPositions.mockImplementationOnce(async () => {
+			state.calls.push("restore");
+		});
+		state.reconcilePendingPositions.mockImplementationOnce(async () => {
+			state.calls.push("reconcile");
+			throw new Error("wedged");
+		});
+		state.drivers = [fakeDriver()];
+		await expect(initDb()).resolves.toBeUndefined();
+		expect(state.calls).toEqual(["restore", "reconcile"]);
 	});
 
 	it("refuses queries until the migrations have run", async () => {

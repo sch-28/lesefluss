@@ -6,8 +6,9 @@ import {
 } from "../../../pages/reader/external-position";
 import { flushOpenPositions } from "../../../services/position-flush";
 import { createPositionController } from "../controller";
-import { ARMED_QUIET_MS, createIntent, MAX_IDLE_LIVE_MS, type ScrollVerdict } from "../intent";
+import { ARMED_QUIET_MS, createIntent, MAX_IDLE_LIVE_MS } from "../intent";
 import type { RsvpOwner, VoiceOwner } from "../owners";
+import type { ScrollVerdict } from "../types";
 import { fakeClock, fakeView, settleLeftovers, testWriter } from "./fakes";
 
 /**

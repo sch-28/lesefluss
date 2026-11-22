@@ -35,6 +35,7 @@ import {
 } from "drizzle-orm";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import { log } from "../../../utils/log";
+import { clearPendingPosition } from "../../pending-position";
 import type { BookMergeUpdate } from "../../sync/book-merge";
 import { serverClockOffset, serverNow } from "../../sync/server-clock";
 import { db } from "../index";
@@ -1163,6 +1164,7 @@ export async function deleteBook(id: string): Promise<void> {
 		.update(books)
 		.set({ deleted: true, isActive: false, updatedAt: serverNow() })
 		.where(eq(books.id, id));
+	clearPendingPosition(id);
 	await deleteSeriesEmptiedByBook(id);
 	// Cascade book-scoped glossary entries; global ones (bookId IS NULL) survive
 	await db.delete(glossaryEntries).where(eq(glossaryEntries.bookId, id));
@@ -1229,4 +1231,5 @@ export async function hardDeleteBook(id: string): Promise<void> {
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
 	await db.delete(ownPositionRevisions).where(eq(ownPositionRevisions.bookId, id));
 	await db.delete(books).where(eq(books.id, id));
+	clearPendingPosition(id);
 }

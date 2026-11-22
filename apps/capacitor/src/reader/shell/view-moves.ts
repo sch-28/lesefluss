@@ -28,7 +28,10 @@ export function viewMoves(controller: NavigationSink): ViewMoves {
 				controller.turn();
 				moved();
 			},
-			rested: moved,
+			rested() {
+				controller.rested();
+				moved();
+			},
 		},
 		subscribe(listener) {
 			listeners.add(listener);

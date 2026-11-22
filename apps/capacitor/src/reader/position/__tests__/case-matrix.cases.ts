@@ -29,12 +29,15 @@ const JUMPS = "e2e/position/jumps.spec.ts";
 const HERE = "src/reader/position/__tests__/case-matrix.test.ts";
 const SESSION = "src/reader/__tests__/reader-session.test.ts";
 const INIT = "src/services/db/__tests__/init-reset.test.ts";
+const RECONCILE = "src/services/db/__tests__/start-reconcile.test.ts";
 const PROPERTIES = "src/reader/position/__tests__/properties.test.ts";
 const PENDING = "src/services/pending-position.test.ts";
 const REGISTER = "src/services/db/__tests__/reader-position-register.test.ts";
 const STAMPS = "src/services/db/__tests__/server-clock-stamps.test.ts";
 const EXTERNAL = "src/pages/reader/external-position.test.ts";
 const PAIRED = "src/reader/__tests__/use-paired-device.test.tsx";
+const FOREIGN = "e2e/position/foreign-scroll.spec.ts";
+const CONTROLLER_TESTS = "src/reader/position/__tests__/controller.test.ts";
 
 const scroll = (title: string): CaseCoverage => ({ spec: SCROLL_LANE, title });
 const property = (id: string): CaseCoverage => ({ test: PROPERTIES, title: `${id}:` });
@@ -52,7 +55,7 @@ const SHELL =
 const SEED =
 	"the seed is chosen before any view exists; the first seek shows it, as the reopen lanes check";
 const STARTUP =
-	"initDb restores the mirror before it resolves, and DatabaseProvider renders the app only after that: no reader, sync or BLE event exists yet";
+	"initDb restores the mirror and reconciles the entries before it resolves, and DatabaseProvider renders the app only after that: no reader, sync or BLE event exists yet";
 const SWAP =
 	"a view swap or unmount is detach then attach on the controller, and useLayoutView detaches before it destroys the layout; the unit's view stands in for the scroll layout, and one whose seek scrolls nothing for the page layout";
 const SUSPEND =
@@ -134,15 +137,12 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	],
 	L19: [
 		{ test: INIT, title: "takes in the positions the native mirror kept" },
-		open(
-			"FINDING: a start only copies the mirror into localStorage; an entry of a book not opened yet is not reconciled before the first push, it waits until that book opens",
-		),
+		{ test: INIT, title: "L19:" },
+		ruled(RECONCILE, "L19:", STARTUP),
 		device,
 	],
 	L19b: ruled(PENDING, "does not resurrect a stale fallback once the DB has caught up", STARTUP),
-	L19c: open(
-		"FINDING: no book delete clears a pending or mirror entry, and every start copies the mirror back, so a hard-deleted book's entry is never cleared",
-	),
+	L19c: { test: RECONCILE, title: "L19c:" },
 	L19e: open("no test proves that the BLE provider mounts only after initDb restored the mirror"),
 	L19f: { test: INIT, title: "L19f:" },
 	L18: {
@@ -178,8 +178,9 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	N10d: session("N10d:"),
 	N10e: [
 		{ test: EXTERNAL, title: "RSVP playing", row: true },
-		open(
-			"FINDING: the new reader has no deferral: a pull mid-gesture is decided at once, not after the gesture; RSVP and the voice keep their word (N10q)",
+		session(
+			"N10e:",
+			"the follow waits on the controller's inGesture and onGestureEnd, which the scroll lane drives from real presses, scrolls and releases (I2b, L6)",
 		),
 	],
 	N10f: [{ test: EXTERNAL, title: "this device's own write", row: true }, session("N10f:")],
@@ -278,7 +279,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		open("no test swaps the content or the word index under RSVP yet"),
 	),
 	C3r: open("no unit checks the anchor of a figure before a heading yet"),
-	L19d: open("no test wedges the native mirror read yet"),
+	L19d: ruled(RECONCILE, "L19d:", STARTUP),
 
 	L1: [scroll("L1: opening at word 0"), pageJump("L1, C6: opening at word 0")],
 	C6: [scroll("C6: an empty or a two-word book"), pageJump("L1, C6: opening at word 0")],
@@ -301,12 +302,15 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	N4: scroll("N1, N2, N3, N4: text settings"),
 	N8: scroll("N8: a fractional font size at a 2.625 device pixel ratio"),
 	C5: scroll("C5: a 3000-word paragraph reopened"),
-	I18: open(
-		"FINDING: a foreign scroll with no window open is never seen (intent.ts scroll() returns early) and foreign-scroll is no SaveSource: nothing is saved",
-	),
-	I18b: open(
-		"FINDING: after a foreign scroll under 0.5 vh a relayout re-aims at the stale kept word (controller.ts relayout), so the anchor does not follow the foreign spot",
-	),
+	I18: [
+		{ test: CONTROLLER_TESTS, title: "I18:" },
+		{ spec: FOREIGN, title: "I18: a focus that scrolls more than half a screen" },
+		{ spec: FOREIGN, title: "I18: a late figure above, a face swap" },
+	],
+	I18b: [
+		{ test: CONTROLLER_TESTS, title: "I18b:" },
+		{ spec: FOREIGN, title: "I18b: a focus that scrolls under half a screen" },
+	],
 	L12: open("the harness has no serial chapters and no lane opens a serial book yet"),
 	I11: open("the harness has no next-chapter footer and no lane drives auto-advance yet"),
 	C2: open("the harness cannot render a span-less heading yet"),

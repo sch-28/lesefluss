@@ -17,7 +17,7 @@ describe("scroll intent (ac-3)", () => {
 		intent.aim(400);
 		intent.scroll();
 		expect(intent.scrollEnd(400)).toBe("aimed");
-		expect(intent.scrollEnd(400)).toBe("none");
+		expect(intent.scrollEnd(400)).toBe("foreign");
 	});
 
 	it("an end short of the aim does not use the aim up", () => {
@@ -66,12 +66,21 @@ describe("scroll intent (ac-3)", () => {
 		expect(intent.inGesture()).toBe(false);
 	});
 
+	it("I18: an end the window and the aim do not explain is foreign, but never while an aim of the reader is pending", () => {
+		const intent = createIntent();
+		expect(intent.scrollEnd(300)).toBe("foreign");
+		intent.aim(400);
+		expect(intent.scrollEnd(300), "may be the reader's own scroll on its way").toBe("none");
+		intent.rested();
+		expect(intent.scrollEnd(300), "the aim came to rest: a later end is not its").toBe("foreign");
+	});
+
 	it("a tap that moves nothing commits nothing and leaves no window behind", () => {
 		const intent = createIntent();
 		intent.press();
 		expect(intent.release()).toBe("none");
 		intent.scroll();
-		expect(intent.scrollEnd(100)).toBe("none");
+		expect(intent.scrollEnd(100)).toBe("foreign");
 	});
 
 	it("a tap that stops a fling keeps the window until the fling's end", () => {
@@ -132,7 +141,7 @@ describe("scroll intent (ac-3)", () => {
 		expect(intent.scrollEnd(700)).toBe("user");
 		intent.scroll();
 		expect(intent.inGesture()).toBe(false);
-		expect(intent.scrollEnd(700)).toBe("none");
+		expect(intent.scrollEnd(700)).toBe("foreign");
 	});
 
 	it("a key that never scrolls stops claiming scrolls once its frames landed and its quiet time passed", () => {
@@ -146,7 +155,7 @@ describe("scroll intent (ac-3)", () => {
 		t += ARMED_QUIET_MS + 1;
 		for (const landed of frames) landed();
 		intent.scroll();
-		expect(intent.scrollEnd(700)).toBe("none");
+		expect(intent.scrollEnd(700)).toBe("foreign");
 	});
 
 	it("a wheel that never scrolls stops claiming scrolls once its quiet time passed", () => {

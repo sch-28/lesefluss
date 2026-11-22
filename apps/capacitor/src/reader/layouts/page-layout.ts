@@ -260,6 +260,7 @@ export function createPageLayout(
 			resize.observe(host);
 		},
 		goToWord,
+		height: () => clip.clientHeight,
 		sample() {
 			const word = firstWordFrom(page);
 			return word === null ? null : { word, offsetPx: 0 };

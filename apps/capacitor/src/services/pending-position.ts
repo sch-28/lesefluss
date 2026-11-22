@@ -5,8 +5,9 @@
  * hard teardown (a web tab close / bfcache, or a mobile OS suspend-then-kill)
  * that async write can be abandoned before it commits, rewinding resume to the
  * last throttled / settled save. `localStorage` writes are synchronous and
- * survive teardown, so the reader mirrors each save here as a fallback and
- * reconciles on the next mount.
+ * survive teardown, so the reader mirrors each save here as a fallback; the
+ * next start writes a newer entry to the DB (reconcile-positions), the next
+ * mount recovers one that start could not write.
  *
  * Reconcile rule: a pending entry is preferred only when its timestamp is
  * STRICTLY newer than the book row's `lastRead`, so a committed save or a cloud
@@ -140,13 +141,16 @@ function removePendingPosition(bookId: string): void {
 	}
 }
 
+/** The books with an entry here; throws when localStorage cannot be read. */
+export function pendingPositionBookIds(): string[] {
+	const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+	return keys.flatMap((key) => (key?.startsWith(PREFIX) ? [key.slice(PREFIX.length)] : []));
+}
+
 /** Moves the position revisions of every pending entry, as `shiftBookStamps` does the rows'. */
 export function shiftPendingStamps(offsetMs: number): void {
 	try {
-		const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
-		for (const key of keys) {
-			if (!key?.startsWith(PREFIX)) continue;
-			const bookId = key.slice(PREFIX.length);
+		for (const bookId of pendingPositionBookIds()) {
 			const pending = readPendingPosition(bookId);
 			if (pending?.stamp === undefined) continue;
 			const stamp = Math.max(pending.stamp + offsetMs, 0);

@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
+import { clearPendingPosition } from "../../pending-position";
 import type { SeriesChapterLength } from "../../stats/what-if";
 import { db } from "../index";
 import { appendLongText } from "../long-text";
@@ -98,6 +99,7 @@ async function cascadeDeleteBooks(ids: string[]): Promise<void> {
 	await db.delete(bookBlobs).where(inArray(bookBlobs.bookId, ids));
 	await db.delete(bookmarks).where(inArray(bookmarks.bookId, ids));
 	await db.delete(books).where(inArray(books.id, ids));
+	for (const id of ids) clearPendingPosition(id);
 }
 
 /**

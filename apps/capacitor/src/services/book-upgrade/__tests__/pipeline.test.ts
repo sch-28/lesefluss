@@ -13,7 +13,9 @@ vi.mock("../../db/index", () => ({
 afterAll(close);
 
 let isNative = true;
-vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => isNative } }));
+vi.mock("@capacitor/core", () => ({
+	Capacitor: { isNativePlatform: () => isNative, getPlatform: () => "web" },
+}));
 const fs = vi.hoisted(() => ({
 	mkdir: vi.fn(async () => {}),
 	writeFile: vi.fn(async () => {}),

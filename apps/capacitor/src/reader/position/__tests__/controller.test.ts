@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createPositionController } from "../controller";
+import { AIM_SETTLE_MS, createPositionController } from "../controller";
 import { fakeView, settleLeftovers, testWriter, tick } from "./fakes";
 
 afterEach(settleLeftovers);
@@ -166,6 +166,82 @@ describe("position controller: navigation", () => {
 	it("a turn that lands on the kept word saves nothing", () => {
 		const c = setup();
 		c.controller.turn();
+		expect(c.writes.calls).toHaveLength(0);
+	});
+});
+
+describe("position controller: foreign scrolls (part 2 §7.3)", () => {
+	/** The attach's own seek came to rest, then a scroll nobody on the reader's side made ends at `top`. */
+	const foreign = (c: ReturnType<typeof setup>, top: number) => {
+		c.controller.rested();
+		c.state.scrollTop = top;
+		c.controller.scroll();
+		c.controller.scrollEnd(top);
+	};
+
+	it("I18: half a screen or more from the kept word saves the word it rests on as a foreign scroll", () => {
+		const c = setup();
+		foreign(c, 2000 + 400);
+		expect(c.controller.word()).toBe(120);
+		expect(c.listener).toHaveBeenCalledWith(120, "foreign-scroll");
+		expect(c.writes.words()).toEqual([120]);
+	});
+
+	it("I18b: under half a screen keeps the word and saves nothing, and a relayout keeps the spot it moved to", () => {
+		const c = setup();
+		foreign(c, 2000 + 380);
+		expect(c.controller.word()).toBe(100);
+		expect(c.writes.calls).toHaveLength(0);
+		c.state.lineHeight = 30;
+		c.controller.relayout();
+		expect(c.view.sample(), "the relayout aims at the spot the scroll moved to").toEqual({
+			word: 119,
+			offsetPx: 0,
+		});
+		expect(c.controller.word()).toBe(100);
+		expect(c.writes.calls).toHaveLength(0);
+		c.controller.rested();
+		userScroll(c, 119 * 30 + 60);
+		expect(c.writes.words(), "the next user scroll saves from where the view is").toEqual([121]);
+	});
+
+	it("I18: an end while the reader's own scroll is still on its way is not foreign", () => {
+		const c = setup();
+		c.state.scrollTop = 2600;
+		c.controller.scroll();
+		c.controller.scrollEnd(2600);
+		expect(c.controller.word()).toBe(100);
+		expect(c.writes.calls).toHaveLength(0);
+	});
+
+	it("I18: an end within AIM_SETTLE_MS of a relayout is the layout settling, never foreign", () => {
+		let t = 0;
+		const { writer, writes } = testWriter({ persistedWord: 100 });
+		const controller = createPositionController({
+			word: 100,
+			wordCount: 1000,
+			writer,
+			now: () => t,
+		});
+		const { view, state } = fakeView();
+		controller.attach(view);
+		controller.rested();
+		controller.relayout();
+		t += AIM_SETTLE_MS - 1;
+		state.scrollTop = 2600;
+		controller.scrollEnd(2600);
+		expect(controller.word()).toBe(100);
+		t += 2;
+		state.scrollTop = 2700;
+		controller.scrollEnd(2700);
+		expect(writes.words()).toEqual([135]);
+	});
+
+	it("I18: under RSVP a foreign scroll moves nothing", () => {
+		const c = setup();
+		c.controller.rsvp();
+		foreign(c, 3000);
+		expect(c.controller.word()).toBe(100);
 		expect(c.writes.calls).toHaveLength(0);
 	});
 });

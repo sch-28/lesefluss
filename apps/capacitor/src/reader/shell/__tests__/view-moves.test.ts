@@ -12,16 +12,21 @@ const controller = (): NavigationSink => ({
 	scrollEnd: vi.fn(),
 	turn: vi.fn(),
 	relayout: vi.fn(),
+	rested: vi.fn(),
 });
 
 describe("view moves", () => {
-	it("tells listeners when the view rests after the layout's own scroll, without the controller hearing it", () => {
+	it("I18: tells listeners and the controller when the layout's own scroll rests, never as a scroll end", () => {
 		const sink = controller();
 		const moves = viewMoves(sink);
 		const listener = vi.fn();
 		moves.subscribe(listener);
-		moves.sink.rested?.();
+		moves.sink.rested();
 		expect(listener).toHaveBeenCalledTimes(1);
+		expect(
+			sink.rested,
+			"so the reader's aim stops claiming later scroll ends",
+		).toHaveBeenCalledTimes(1);
 		expect(sink.scrollEnd).not.toHaveBeenCalled();
 	});
 });

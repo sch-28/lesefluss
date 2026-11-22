@@ -6,6 +6,7 @@ import { readPendingPosition, writePendingPosition } from "../../services/pendin
 import { reportLoweredRevision, reportMissedPosition } from "../../services/position-revisions";
 import { block, markupOf, modelOf } from "../dom/__tests__/fixture";
 import { RELEASE_GRACE_MS } from "../grace-registry";
+import { fakeView } from "../position/__tests__/fakes";
 import { OWNER_SAVE_MS } from "../position/controller";
 import { acquireReaderSession, peekReaderSession, type SessionBook } from "../shell/reader-session";
 
@@ -199,6 +200,75 @@ describe("reader session", () => {
 		expect(controller.word()).toBe(210);
 		voice.stop();
 		held.leave();
+	});
+
+	const dragTo = (state: { scrollTop: number; lineHeight: number }, word: number) => {
+		state.scrollTop = word * state.lineHeight;
+		return state.scrollTop;
+	};
+
+	it("N10e: a pull mid-gesture waits for its settle, which saves the user's scroll and keeps it over the pull", async () => {
+		const held = open();
+		const { controller } = held.session;
+		const { view, state } = fakeView();
+		controller.attach(view);
+		controller.press();
+		controller.scroll();
+		dragTo(state, 140);
+		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
+		expect(controller.word()).toBe(100);
+		expect(toast.info).not.toHaveBeenCalled();
+		controller.release();
+		controller.scrollEnd(state.scrollTop);
+		await settled();
+		expect(controller.word()).toBe(140);
+		expect(state.scrollTop).toBe(140 * state.lineHeight);
+		expect(io.writes.at(-1)).toMatchObject({ word: 140 });
+		expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(6_000);
+		expect(toast.info).toHaveBeenLastCalledWith(
+			"Newer position from another device",
+			expect.objectContaining({ action: expect.objectContaining({ label: "Go there" }) }),
+		);
+		held.leave();
+	});
+
+	it("N10e: a pull under a finger that moved nothing is adopted once it lifts, and a second pull in the gesture replaces the first", async () => {
+		const held = open();
+		const { controller } = held.session;
+		controller.attach(fakeView().view);
+		controller.press();
+		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
+		held.session.considerRow({ wordPosition: 320, updatedAt: 7_000 });
+		expect(controller.word()).toBe(100);
+		controller.release();
+		expect(controller.word()).toBe(320);
+		expect(toast.info).toHaveBeenCalledTimes(1);
+		expect(toast.info).toHaveBeenLastCalledWith(
+			"Moved to where you left off on another device",
+			expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }),
+		);
+		toastAction();
+		expect(controller.word()).toBe(100);
+		held.leave();
+	});
+
+	it("N10e: leaving mid-gesture saves the user's scroll, then decides the pull with no toast", async () => {
+		const held = open();
+		const { controller } = held.session;
+		const { view, state } = fakeView();
+		controller.attach(view);
+		controller.press();
+		controller.scroll();
+		dragTo(state, 140);
+		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
+		void controller.flush();
+		held.leave();
+		await settled();
+		expect(controller.word()).toBe(140);
+		expect(written()).toContain(140);
+		expect(io.writes.at(-1)).toMatchObject({ word: 140 });
+		expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(6_000);
+		expect(toast.info).not.toHaveBeenCalled();
 	});
 
 	it("a row a pull skipped for RSVP's own newer save keeps that save", async () => {

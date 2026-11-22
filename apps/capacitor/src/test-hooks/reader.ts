@@ -21,7 +21,8 @@ export type SaveSource =
 	| "read-aloud"
 	| "recovered"
 	| "unmount"
-	| "pagehide";
+	| "pagehide"
+	| "foreign-scroll";
 
 export type E2ESaveEntry = {
 	bookId: string;

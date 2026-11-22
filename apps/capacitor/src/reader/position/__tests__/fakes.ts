@@ -93,13 +93,14 @@ export function testWriter(overrides: Partial<SaveWriterOptions> = {}) {
 
 /** One word per line; a relayout changes the line height. */
 export function fakeView(lineHeight = 20) {
-	const state = { lineHeight, scrollTop: 0, seeks: 0 };
+	const state = { lineHeight, scrollTop: 0, seeks: 0, height: 800 };
 	const view: PositionView = {
 		sample(): KeptWord {
 			const word = Math.ceil(state.scrollTop / state.lineHeight);
 			return { word, offsetPx: word * state.lineHeight - state.scrollTop };
 		},
 		offsetOf: (word) => word * state.lineHeight - state.scrollTop,
+		height: () => state.height,
 		seek(kept) {
 			const target = kept.word * state.lineHeight - kept.offsetPx;
 			if (target === state.scrollTop) return null;

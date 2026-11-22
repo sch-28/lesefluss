@@ -13,7 +13,11 @@ afterAll(close);
 
 let isNative = true;
 vi.mock("@capacitor/core", () => ({
-	Capacitor: { isNativePlatform: () => isNative, convertFileSrc: (uri: string) => uri },
+	Capacitor: {
+		isNativePlatform: () => isNative,
+		getPlatform: () => "web",
+		convertFileSrc: (uri: string) => uri,
+	},
 }));
 
 /** Directory.Data as a map from path to bytes, with each file's mtime. */
