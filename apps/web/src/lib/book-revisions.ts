@@ -112,6 +112,20 @@ export async function admitContentRevisions(
 			admitted.push({ ...book, revisionMap: undefined });
 			continue;
 		}
+		// A copy's text is what was shared, and the owner's revisions are measured
+		// against it, so its holder may not replace it. Later revisions are fixed by
+		// their recorded hash below.
+		const isHeldCopy = row !== undefined && row.originUserId !== userId;
+		const replacesSharedText =
+			isHeldCopy &&
+			book.content != null &&
+			(ambiguous ||
+				book.seriesId != null ||
+				(book.contentRev ?? FIRST_CONTENT_REV) === FIRST_CONTENT_REV);
+		if (replacesSharedText) {
+			admitted.push(withoutContent(book));
+			continue;
+		}
 		if (book.content == null || book.deleted || book.seriesId || row?.deleted || ambiguous) {
 			admitted.push(withoutRevisionClaim(book));
 			continue;

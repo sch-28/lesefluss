@@ -309,6 +309,69 @@ describe.skipIf(!hasDb)("revision push answers (integration)", () => {
 			expect(await row(friend, copy.bookId)).toMatchObject({ content: REV1_TEXT, contentRev: 1 });
 		});
 
+		test("is not stopped by a holder who replaced the copy's text", async () => {
+			await push([book()]);
+			const copy = await copyFor(friend);
+			const junk = "zebra";
+			await push(
+				[
+					book({
+						bookId: copy.bookId,
+						content: junk,
+						fileSize: junk.length,
+						wordCount: 1,
+						updatedAt: Date.now() + 60_000,
+					}),
+				],
+				friend,
+			);
+			expect(await row(friend, copy.bookId)).toMatchObject({ content: REV1_TEXT, wordCount: 5 });
+
+			const answer = await push([rev2()]);
+			expect(answer.admittedRevisions).toEqual([{ bookId: BOOK, contentRev: 2 }]);
+		});
+
+		test("is not stopped by a holder who sends two entries of the copy with another text", async () => {
+			await push([book()]);
+			const copy = await copyFor(friend);
+			const junk = book({
+				bookId: copy.bookId,
+				content: "zebra",
+				fileSize: 5,
+				wordCount: 1,
+				updatedAt: Date.now() + 60_000,
+			});
+			await push([junk, { ...junk, description: "another statement" }], friend);
+			expect(await row(friend, copy.bookId)).toMatchObject({ content: REV1_TEXT, wordCount: 5 });
+
+			expect((await push([rev2()])).admittedRevisions).toEqual([{ bookId: BOOK, contentRev: 2 }]);
+		});
+
+		test("is not stopped by a holder who clears the copy's text through a series and sends another", async () => {
+			await push([book()]);
+			const copy = await copyFor(friend);
+			const later = Date.now() + 60_000;
+			await push(
+				[book({ bookId: copy.bookId, content: undefined, seriesId: "deadbeef", updatedAt: later })],
+				friend,
+			);
+			await push(
+				[
+					book({
+						bookId: copy.bookId,
+						content: "zebra",
+						fileSize: 5,
+						wordCount: 1,
+						updatedAt: later + 1,
+					}),
+				],
+				friend,
+			);
+			expect((await row(friend, copy.bookId))?.content).not.toBe("zebra");
+
+			expect((await push([rev2()])).admittedRevisions).toEqual([{ bookId: BOOK, contentRev: 2 }]);
+		});
+
 		test("that keeps too little of what the copies read is shared-text", async () => {
 			await push([book()]);
 			await copyFor(friend);

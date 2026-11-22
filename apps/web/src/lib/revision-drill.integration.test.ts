@@ -14,6 +14,7 @@ import {
 	type SyncPayload,
 	type SyncResponse,
 	shiftedRange,
+	type TokenizerVersion,
 	translatorBetweenRevisions,
 	WordIndex,
 } from "@lesefluss/core";
@@ -138,8 +139,8 @@ function alignRevisions(from: Revision, to: Revision): EqualRun[] {
 
 type Revision = { content: string; index: WordIndex; words: string[] };
 
-function revisionOf(content: string): Revision {
-	const index = WordIndex.build(content);
+function revisionOf(content: string, tokenizerVersion: TokenizerVersion = 1): Revision {
+	const index = WordIndex.build(content, tokenizerVersion);
 	return { content, index, words: index.listEntries().map((e) => e.word) };
 }
 
@@ -617,5 +618,49 @@ describe.skipIf(!hasDb).sequential("revision drill: re-imports with a changed im
 			deleted: false,
 		});
 		expect(textOf(rev3, await commentFor(bob))).toBe("green wax");
+	});
+
+	test("an Upgrade book onto tokenizer v2 carries the comment, the position and the copy, and a 2.2 client keeps its old text", async () => {
+		const V2_APP = { "X-Sync-Capabilities": "tokenizer:v2,book-revisions" };
+		// The new importer recovers a paragraph whose symbols only tokenizer v2 counts as words.
+		const rev4 = revisionOf(`The sum a + b = c was chalked by the door.\n\n${rev3.content}`, 2);
+		expect(rev4.words.slice(0, 7)).toEqual(["The", "sum", "a", "+", "b", "=", "c"]);
+		const aligned = alignTexts(
+			{ text: rev3.content, tokenizerVersion: 1 },
+			{ text: rev4.content, tokenizerVersion: 2 },
+		);
+		if (!aligned.ok) throw new Error(aligned.message);
+		const map4 = { fromRev: 3, runs: aligned.runs };
+
+		await push(
+			alice,
+			{
+				books: [
+					book(rev4, { contentRev: 4, tokenizerVersion: 2, revisionMap: map4, updatedAt: 300 }),
+				],
+			},
+			V2_APP,
+		);
+
+		const row = await storedPosition();
+		expect(row?.contentRev).toBe(4);
+		expect(row?.wordPosition).toBe(wordIn(rev4, RELAYED_AT, 1));
+		expect(textOf(rev4, await commentFor(alice))).toBe("green wax");
+		expect(textOf(rev4, (await storedHighlight("h-span")) as Span)).toBe(
+			textOf(rev1, spanIn(rev1)),
+		);
+
+		const copy = (await pull(bob, { ...V2_APP, "X-Sync-Have": bobBook })).books.find(
+			(b) => b.bookId === bobBook,
+		);
+		expect(copy).toMatchObject({
+			contentRev: 4,
+			tokenizerVersion: 2,
+			wordPosition: wordIn(rev4, READING_AT),
+		});
+		expect(textOf(rev4, await commentFor(bob))).toBe("green wax");
+
+		const legacy = await pull(alice, { "X-Sync-Capabilities": "tokenizer:v2" });
+		expect(legacy.withheldBookIds).toContain(BOOK);
 	});
 });

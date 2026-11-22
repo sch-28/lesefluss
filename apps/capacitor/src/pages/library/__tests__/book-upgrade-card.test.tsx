@@ -154,6 +154,22 @@ describe("BookUpgradeCard", () => {
 		expect(view.text()).toContain("A better version of this book is available");
 	});
 
+	it("keeps the book-detail gap above each of its cards and label-width buttons on desktop", async () => {
+		upgrade.result = Promise.resolve({ ok: true, wordsBefore: 100, wordsAfter: 112 });
+		const shown = await render(<BookUpgradeCard book={legacy} />);
+		view = shown;
+		await settle();
+		const card = () => shown.container.firstElementChild;
+		expect(card()?.className).toContain("mt-4");
+
+		await click(view.getButton("Upgrade book"));
+		expect(view.getButton("Cancel").parentElement?.className).toContain("md:pointer-fine:self-end");
+		await click(view.getButton("Upgrade"));
+		await flush();
+		expect(view.text()).toContain("Book upgraded");
+		expect(card()?.className).toContain("mt-4");
+	});
+
 	it("is not shown to a shared copy", async () => {
 		view = await render(<BookUpgradeCard book={{ ...legacy, isCopy: true }} />);
 		expect(view.text()).toBe("");

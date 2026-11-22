@@ -192,7 +192,7 @@ function FixOffer<S extends string, R extends string>({
 
 	return (
 		<>
-			<Card title={cardTitle}>
+			<Card title={cardTitle} className="mt-4">
 				{children}
 				<div>
 					<Button size="sm" onClick={() => setPhase({ kind: "confirm" })}>
@@ -226,7 +226,7 @@ function FixOffer<S extends string, R extends string>({
 							{STAGE_TEXT[phase.stage as ReimportStage | RetokenizeStage]}
 						</p>
 					)}
-					<div className="mt-2 flex flex-col gap-2">
+					<div className="mt-2 flex flex-col gap-2 md:pointer-fine:flex-row-reverse md:pointer-fine:self-end">
 						{phase?.kind !== "refused" && (
 							<Button disabled={isRunning} onClick={() => void start()}>
 								{fix.action}
@@ -257,7 +257,7 @@ export function BookUpgradeCard({ book }: { book: Book }) {
 
 	if (done) {
 		return (
-			<Card title={done.title}>
+			<Card title={done.title} className="mt-4">
 				<p className="m-0 text-muted-foreground text-sm" role="status">
 					{done.text}
 				</p>
@@ -267,7 +267,7 @@ export function BookUpgradeCard({ book }: { book: Book }) {
 	if (!upgrades && !checks) return null;
 
 	return (
-		<ReservedCard isPending={isPending} height={CARD_HEIGHT}>
+		<ReservedCard isPending={isPending} height={CARD_HEIGHT} className="mt-4">
 			{upgrades ? (
 				<FixOffer
 					fix={reimportFix(book)}
