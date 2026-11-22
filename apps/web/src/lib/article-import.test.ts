@@ -1,7 +1,18 @@
-import type { RawInput } from "@lesefluss/book-import";
+import { createHash } from "node:crypto";
+import { type DomParserLike, type RawInput, runImportPipeline } from "@lesefluss/book-import";
+import { ARTICLE_HTML } from "@lesefluss/book-import/test-fixtures/article";
+import {
+	type BookMarkup,
+	byteRangeToWordRange,
+	checkBookMarkup,
+	WordIndex,
+	wordPos,
+} from "@lesefluss/core";
+import { DOMParser as LinkedomDOMParser } from "linkedom";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type ArticleImportDeps,
+	articleBookFormatFromEnv,
 	handleArticleImportRequest,
 	handleArticleLookupRequest,
 } from "./article-import";
@@ -91,6 +102,119 @@ describe("handleArticleImportRequest", () => {
 				chapterStatus: "fetched",
 			}),
 		);
+	});
+
+	it("stores the article as a tokenizer v2 book with its checked markup", async () => {
+		const deps = testDeps({ articleBookFormat: true });
+		const res = await handleArticleImportRequest(
+			jsonRequest({ html: ARTICLE_HTML, url: "https://example.com/river" }),
+			"user-1",
+			deps,
+		);
+
+		expect(res.status).toBe(200);
+		const row = vi.mocked(deps.insertBook).mock.calls[0][0];
+		expect(row.tokenizerVersion).toBe(2);
+		expect(row.wordCount).toBe(WordIndex.build(row.content ?? "", 2).wordCount);
+		const markup = row.markup as BookMarkup;
+		expect(checkBookMarkup(markup, row.content ?? "").ok).toBe(true);
+		const em = markup.marks.find((m) => m.type === "em");
+		expect(em && row.content?.slice(em.start, em.end)).toBe("forty kilometres");
+	});
+
+	it("stores the article's chapters by word, as the app does", async () => {
+		const deps = testDeps({ articleBookFormat: true });
+		await handleArticleImportRequest(
+			jsonRequest({ html: ARTICLE_HTML, url: "https://example.com/river" }),
+			"user-1",
+			deps,
+		);
+		const row = vi.mocked(deps.insertBook).mock.calls[0][0];
+		const chapters = JSON.parse(row.chapters ?? "[]") as Record<string, unknown>[];
+		const words = WordIndex.build(row.content ?? "", 2);
+		const ferryman = chapters.find((c) => c.title === "What the ferryman said");
+		expect(ferryman).toBeDefined();
+		expect(ferryman).not.toHaveProperty("startByte");
+		expect(words.wordAt(wordPos(ferryman?.startWord as number)).word).toBe("What");
+	});
+
+	it("writes the legacy importer's book while ARTICLE_BOOK_FORMAT is off", async () => {
+		const deps = testDeps({ articleBookFormat: false });
+		await handleArticleImportRequest(
+			jsonRequest({ html: ARTICLE_HTML, url: "https://example.com/river" }),
+			"user-1",
+			deps,
+		);
+		const row = vi.mocked(deps.insertBook).mock.calls[0][0];
+		const legacy = await runImportPipeline(
+			{
+				kind: "bytes",
+				bytes: new TextEncoder().encode(ARTICLE_HTML).buffer as ArrayBuffer,
+				fileName: "example.com.html",
+				mimeType: "text/html",
+			},
+			{ domParser: () => new LinkedomDOMParser() as unknown as DomParserLike },
+		);
+
+		expect(row).toEqual({
+			userId: "user-1",
+			bookId: "a1b2c3d4",
+			originUserId: "user-1",
+			originBookId: "a1b2c3d4",
+			title: legacy.title,
+			author: legacy.author ?? null,
+			fileSize: new TextEncoder().encode(legacy.content).length,
+			wordCount: legacy.content.match(/\S+/g)?.length,
+			content: legacy.content,
+			tokenizerVersion: 1,
+			coverImage: legacy.coverImage ?? null,
+			chapters: legacy.chapters ? JSON.stringify(legacy.chapters) : null,
+			linkRanges: JSON.stringify(
+				legacy.linkRanges?.map((l) => ({
+					href: l.href,
+					...byteRangeToWordRange(WordIndex.build(legacy.content, 1), l.startByte, l.endByte),
+				})),
+			),
+			source: "url",
+			catalogId: null,
+			sourceUrl: "https://example.com/river",
+			seriesId: null,
+			chapterIndex: null,
+			chapterSourceUrl: null,
+			chapterStatus: "fetched",
+			deleted: false,
+			updatedAt: expect.any(Date),
+		});
+		expect(row).not.toHaveProperty("markup");
+		expect(
+			createHash("sha256")
+				.update(JSON.stringify({ ...row, updatedAt: 0 }, Object.keys(row).sort()))
+				.digest("hex"),
+		).toBe("93a46201742807521c9ca726a7e633593075e8138b8fd78af408f0fc6d806526");
+	});
+
+	it("reads ARTICLE_BOOK_FORMAT as on or off, and anything else as off", () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		expect(articleBookFormatFromEnv("on")).toBe(true);
+		expect(articleBookFormatFromEnv(" off ")).toBe(false);
+		expect(articleBookFormatFromEnv(undefined)).toBe(false);
+		expect(articleBookFormatFromEnv("")).toBe(false);
+		expect(articleBookFormatFromEnv("true")).toBe(false);
+		expect(warn).toHaveBeenCalledTimes(1);
+		warn.mockRestore();
+	});
+
+	it("refuses a page whose parse runs past its time limit", async () => {
+		let t = 0;
+		const deps = testDeps({ articleBookFormat: true, now: () => (t += 10_000) });
+		const res = await handleArticleImportRequest(
+			jsonRequest({ html: ARTICLE_HTML, url: "https://example.com/river" }),
+			"user-1",
+			deps,
+		);
+
+		expect(res.status).toBe(422);
+		expect(deps.insertBook).not.toHaveBeenCalled();
 	});
 
 	it("captures external links as word-offset ranges, dropping in-content anchors", async () => {

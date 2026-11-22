@@ -8,9 +8,11 @@
 	"exports": {
 		".": "./src/index.ts",
 		"./pipeline": "./src/pipeline.ts",
+		"./test-fixtures/article": "./src/test-fixtures/article.ts",
 		"./test-fixtures/build-epub": "./src/test-fixtures/build-epub.ts",
 		"./types": "./src/types.ts",
 		"./import-report": "./src/import-report.ts",
+		"./convert/chapter": "./src/convert/chapter.ts",
 		"./convert/convert": "./src/convert/convert.ts",
 		"./convert/declared-style": "./src/convert/declared-style.ts",
 		"./convert/sanitize": "./src/convert/sanitize.ts",

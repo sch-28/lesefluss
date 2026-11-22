@@ -22,11 +22,13 @@ export const pipelineOptions: ImportPipelineOptions = {
 /**
  * What a new import runs with. With the labs reader on, a local file (EPUB,
  * TXT, Markdown, HTML, PDF) goes through the book-format importer, an EPUB
- * styled in a sandboxed frame. An article fetched by URL, pasted text, and
- * everything with labs off go through the legacy importers.
+ * styled in a sandboxed frame, and an article fetched by URL through its
+ * article importer, the one the extension's server import runs. Pasted text
+ * and everything with labs off go through the legacy importers.
  */
 export function importOptions(extras: ImportExtras = {}): ImportPipelineOptions {
-	if (!isNewReaderOn() || extras.source === "url") return pipelineOptions;
+	if (!isNewReaderOn()) return pipelineOptions;
+	if (extras.source === "url") return { ...pipelineOptions, bookFormat: { article: true } };
 	return {
 		...pipelineOptions,
 		bookFormat: { createSectionHost: () => createFrameSectionHost(document) },

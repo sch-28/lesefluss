@@ -236,13 +236,13 @@ function leavePending(id: string, word: number, rev: number) {
 	stored.set(pendingPositionKey(id), JSON.stringify({ word, at: Date.now() + 60_000, rev }));
 }
 
-function pendingWord(id: string, text: string) {
+function pendingWord(id: string, text: string, version: 1 | 2 = 1) {
 	const entry = JSON.parse(stored.get(pendingPositionKey(id)) ?? "null") as {
 		word: number;
 		rev: number;
 	} | null;
 	if (!entry) return null;
-	return { word: WordIndex.build(text).wordAt(entry.word as never).word, rev: entry.rev };
+	return { word: WordIndex.build(text, version).wordAt(entry.word as never).word, rev: entry.rev };
 }
 
 beforeEach(() => {
@@ -463,12 +463,13 @@ describe("Upgrade book: the original imported again as the next revision", () =>
 		});
 		expect(stages).toEqual(["reading", "matching", "saving"]);
 		expect((await getBookContent("re1"))?.content).toBe(RECOVERED);
-		expect(anchoredWords("re1", RECOVERED)).toEqual(words);
-		expect(pendingWord("re1", RECOVERED)).toEqual({ word: words.bookmark, rev: 2 });
+		expect(anchoredWords("re1", RECOVERED, 2)).toEqual(words);
+		expect(pendingWord("re1", RECOVERED, 2)).toEqual({ word: words.bookmark, rev: 2 });
 		const book = await getBook("re1");
 		expect(book).toMatchObject({
 			contentRev: 2,
-			wordCount: WordIndex.build(RECOVERED).wordCount,
+			wordCount: WordIndex.build(RECOVERED, 2).wordCount,
+			tokenizerVersion: 2,
 			importerVersion: BOOK_FORMAT_IMPORTER_VERSION,
 			upgradeImporterVersion: BOOK_FORMAT_IMPORTER_VERSION,
 		});
@@ -491,11 +492,11 @@ describe("Upgrade book: the original imported again as the next revision", () =>
 
 		expect(await reimportBook("re2")).toMatchObject({ ok: true });
 		// Same revision number, other words: an entry left in the old ones would open on the wrong word.
-		expect(pendingWord("re2", RECOVERED)).toEqual({ word: words.bookmark, rev: 1 });
+		expect(pendingWord("re2", RECOVERED, 2)).toEqual({ word: words.bookmark, rev: 1 });
 
 		expect(vi.mocked(pushRevision)).not.toHaveBeenCalled();
 		expect((await getBook("re2"))?.contentRev).toBe(1);
-		expect(anchoredWords("re2", RECOVERED)).toEqual(words);
+		expect(anchoredWords("re2", RECOVERED, 2)).toEqual(words);
 	});
 
 	it("brings back v1's dropped symbols as words with the position on its word", async () => {
@@ -508,13 +509,28 @@ describe("Upgrade book: the original imported again as the next revision", () =>
 		raw.exec(`UPDATE books SET word_position = ${boardV1} WHERE id = 're3'`);
 		reparsed.payload = payload(original);
 
-		expect(await reimportBook("re3", { tokenizerVersion: 2 })).toMatchObject({ ok: true });
+		expect(await reimportBook("re3")).toMatchObject({ ok: true });
 
 		const v2 = WordIndex.build(original, 2);
 		const book = await getBook("re3");
 		expect(book?.tokenizerVersion).toBe(2);
 		expect(v2.wordAt(book?.wordPosition as never).word).toBe("board");
 		expect(v2.listEntries().map((e) => e.word)).toEqual(expect.arrayContaining(["+", "="]));
+	});
+
+	it("keeps tokenizer v1 for an original the legacy importer reads, without markup", async () => {
+		const legacy = `${LEGACY}\n\nThe sum a + b = c was chalked on the board by the door.`;
+		const original = `${ORIGINAL}\n\nThe sum a + b = c was chalked on the board by the door.`;
+		await seed("re3b", legacy);
+		const words = anchoredWords("re3b", legacy);
+		reparsed.payload = payload(original, { markup: undefined });
+
+		expect(await reimportBook("re3b")).toMatchObject({ ok: true });
+
+		expect(anchoredWords("re3b", original)).toEqual(words);
+		const book = await getBook("re3b");
+		expect(book?.tokenizerVersion).toBe(1);
+		expect(book?.wordCount).toBe(WordIndex.build(original, 1).wordCount);
 	});
 
 	it("refuses a text too different and changes nothing", async () => {

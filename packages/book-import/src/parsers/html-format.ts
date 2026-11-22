@@ -7,8 +7,8 @@ import { canParseHtml } from "./matchers";
 
 /**
  * The book-format importer for a local HTML file: the whole body, styled by
- * its own `<style>` rules, with headings as chapters. An article fetched by
- * URL stays with the legacy importer, which keeps only what Readability finds.
+ * its own `<style>` rules, with headings as chapters. A web article keeps
+ * only what Readability finds (`articleFormatParser`).
  */
 export const htmlFormatParser: Parser = {
 	id: "html-format",

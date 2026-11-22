@@ -3,6 +3,7 @@
 // The sync capability gate against a real Postgres database.
 // Skipped when DATABASE_URL is unset; point it at a throwaway database.
 import { randomUUID } from "node:crypto";
+import { ARTICLE_HTML } from "@lesefluss/book-import/test-fixtures/article";
 import type {
 	SyncBook,
 	SyncBookmark,
@@ -29,6 +30,7 @@ import {
 	syncReadingGoals,
 	syncReadingSessions,
 } from "~/db/schema";
+import { handleArticleImportRequest } from "~/lib/article-import";
 import { copyBookForUser } from "~/lib/social/copy-book";
 import { Route as SyncRoute } from "~/routes/api/sync";
 
@@ -330,6 +332,34 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 		});
 		expect(await liveRows(syncHighlights)).toEqual([V1_BOOK, V2_BOOK]);
 		expect(await liveRows(syncGlossaryEntries)).toEqual([V1_BOOK, V2_BOOK, null].sort());
+	});
+
+	test("with ARTICLE_BOOK_FORMAT on, an article the extension saves is a v2 book a client without tokenizer:v2 never receives, its own books untouched", async () => {
+		await push({ books: [book(V1_BOOK, { wordPosition: 1 })], highlights: [highlight(V1_BOOK)] });
+		const saved = await handleArticleImportRequest(
+			new Request("https://lesefluss.test/api/import/article", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ html: ARTICLE_HTML, url: "https://example.com/river" }),
+			}),
+			userId,
+			{ articleBookFormat: true },
+		);
+		const { id: article } = (await saved.json()) as { id: string };
+
+		const legacy = await pull();
+		expect(legacy.books.map((b) => b.bookId)).toEqual([V1_BOOK]);
+		expect(legacy.books[0]).toMatchObject({ wordPosition: 1, tokenizerVersion: 1 });
+		expect(legacy.highlights.map((h) => h.bookId)).toEqual([V1_BOOK]);
+		expect(legacy.withheldBookIds).toEqual([article]);
+
+		await push({
+			books: [book(V1_BOOK, { content: undefined, wordPosition: 2, updatedAt: 2_000 })],
+		});
+		const capable = await pull(V2);
+		const byId = new Map(capable.books.map((b) => [b.bookId, b]));
+		expect(byId.get(article)).toMatchObject({ tokenizerVersion: 2, deleted: false });
+		expect(byId.get(V1_BOOK)).toMatchObject({ wordPosition: 2, tokenizerVersion: 1 });
 	});
 
 	test("a stale copy on such a client never reverts a newer highlight or glossary edit", async () => {

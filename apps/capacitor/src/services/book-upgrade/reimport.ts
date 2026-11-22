@@ -2,10 +2,10 @@ import {
 	BOOK_FORMAT_IMPORTER_VERSION,
 	type BookPayload,
 	IMPORTER_VERSION,
+	importTokenizerVersion,
 	utf8ByteLength,
 } from "@lesefluss/book-import";
 import {
-	IMPORT_TOKENIZER_VERSION,
 	revisionContentHash,
 	serializeBookMarkup,
 	type TokenizerVersion,
@@ -38,7 +38,7 @@ export type ReimportResult =
 
 export type ReimportOptions = {
 	onStage?: (stage: ReimportStage) => void;
-	/** The tokenizer the new text is counted with; an import's, unless a test moves it on. */
+	/** The tokenizer the new text is counted with; a new import's of the same payload, unless a test moves it on. */
 	tokenizerVersion?: TokenizerVersion;
 };
 
@@ -79,7 +79,7 @@ export async function reimportBook(
 	const stored = await queries.getBookContent(bookId);
 	if (!stored) return { ok: false, reason: "unknown" };
 	const fromVersion = tokenizerVersionOf(book.tokenizerVersion);
-	const toVersion = options.tokenizerVersion ?? IMPORT_TOKENIZER_VERSION;
+	const toVersion = options.tokenizerVersion ?? importTokenizerVersion(payload);
 	const aligned = await alignOffThread(
 		{ text: stored.content, tokenizerVersion: fromVersion },
 		{ text: payload.content, tokenizerVersion: toVersion },

@@ -16,7 +16,7 @@ Changing the rule renumbers words. A book tokenized under a new rule that reache
 (through sync, a share or a buddy read) would get different word numbers there. ADR-0002 shipped with
 no min-version gate, so nothing stopped that.
 
-LESE-72 built the groundwork on the 3.0.0 branch, where it stays dormant (`IMPORT_TOKENIZER_VERSION` is 1); no released app has it. The E1 gate's fidelity test (LESE-80.2) measured
+LESE-72 built the groundwork on the 3.0.0 branch; no released app has it. The E1 gate's fidelity test (LESE-80.2) measured
 tokenizer v2 on 17.2M letters, digits and symbols across Latin, Cyrillic, CJK, MathML and code: 99.99997% of letter,
 digit and symbol code points land inside a word. The 6 misses are lone backticks (U+0060), which are
 missing from `V2_SYMBOL`.
@@ -37,14 +37,20 @@ missing from `V2_SYMBOL`.
   header reads version 1 only.
 - A tokenizer change for an existing book is a [content revision](../../CONTEXT.md#content-revision)
   (ADR-0006) and goes through the same remap.
-- New imports switch to version 2 only once most clients can read it. Until then
-  `IMPORT_TOKENIZER_VERSION` stays 1. Web serial chapters stay on version 1 for good
+- **New imports through the book-format importer are version 2 (LESE-85.7)**
+  (`IMPORT_TOKENIZER_VERSION`): the app's file and URL imports with the labs reader on, and the
+  articles the extension saves through the server once `ARTICLE_BOOK_FORMAT=on`. That server
+  switch is off by default, so the server keeps writing the legacy importer's version 1 text until
+  3.0 clients are out. The legacy importer stays on version 1
+  (`LEGACY_IMPORT_TOKENIZER_VERSION`), existing books keep theirs, and Upgrade book is the only
+  path from version 1 to 2. This supersedes the first plan of switching only once most clients
+  could read it: the gate keeps such a book from a 2.2 client instead. Web serial chapters stay on version 1 for good
   (`CHAPTER_TOKENIZER_VERSION`): every device fetches and counts a chapter itself, and a device that
   knows only version 1 must land on the same words.
 - **The U+0060 gap (LESE-221) is closed before any book is tokenized under version 2**, by import or
   by a re-tokenizing revision, together with every other `\p{S}` code point (Unicode 16) that
-  `V2_SYMBOL` missed. Version 2 is frozen by its golden test, but no book and no released
-  client uses it yet, so LESE-221 amends version 2 and re-pins its golden hash, with CONTEXT.md
+  `V2_SYMBOL` missed. Version 2 is frozen by its golden test, but at the time no book and no released
+  client used it, so LESE-221 amends version 2 and re-pins its golden hash, with CONTEXT.md
   saying so, rather than adding a version 3 (the author's answer on LESE-80.4's brief, d-1).
 - **A lone surrogate counts as U+FFFD under version 2 (LESE-222.7)**, the character storage turns
   it into, so a book's word count is equal before and after a round trip. Still before any use, so
@@ -66,7 +72,7 @@ missing from `V2_SYMBOL`.
 
 ## Consequences
 
-- A book tokenized under version 2 is invisible to clients up to 2.2 until they update.
+- A book tokenized under version 2 is invisible to clients up to 2.2 until they update. With `ARTICLE_BOOK_FORMAT=on` that includes every article saved through the extension from then on.
 - Legacy version 1 books with mostly dropped characters can be re-tokenized once, as a revision.
 - Once version 2 is in use, every tokenizer change is a new version plus a revision, never an
   in-place change. LESE-221 and LESE-222.7 are the only in-place amendments, made before any use.

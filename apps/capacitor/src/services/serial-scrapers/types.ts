@@ -117,6 +117,11 @@ export type ChapterRef = {
 };
 
 export type ChapterFetchResult =
-	| { status: "fetched"; content: string }
+	| {
+			status: "fetched";
+			content: string;
+			/** The chapter's own HTML after the hidden nodes are stripped: its styling only, never its text. */
+			html?: string;
+	  }
 	| { status: "locked" }
 	| { status: "error"; reason: string };

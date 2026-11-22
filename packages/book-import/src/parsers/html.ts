@@ -10,7 +10,7 @@ import { canParseHtml } from "./matchers";
 // is a body fragment without <html>/<body> wrapping, so any caller that hands
 // us already-extracted article HTML (e.g. the browser extension after running
 // Readability in-page) needs the wrapper added back before parsing.
-function ensureFullDocument(html: string): string {
+export function ensureFullDocument(html: string): string {
 	const head = html.slice(0, 256).toLowerCase();
 	if (head.includes("<!doctype") || head.includes("<html")) return html;
 	return `<!DOCTYPE html><html><head></head><body>${html}</body></html>`;

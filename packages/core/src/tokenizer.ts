@@ -433,10 +433,13 @@ export type TokenizerVersion = 1 | 2;
 export const SUPPORTED_TOKENIZER_VERSIONS: readonly TokenizerVersion[] = [1, 2];
 
 /**
- * Tokenizer for new imports. Stays 1 until enough clients advertise
- * `tokenizer:v2`; older clients never receive a v2 book (sync capability gate).
+ * Tokenizer for a new import by the book-format importer. Clients older than
+ * `tokenizer:v2` never receive such a book (sync capability gate).
  */
-export const IMPORT_TOKENIZER_VERSION: TokenizerVersion = 1;
+export const IMPORT_TOKENIZER_VERSION: TokenizerVersion = 2;
+
+/** The legacy importers' books stay v1, so their word numbers match what they always were. */
+export const LEGACY_IMPORT_TOKENIZER_VERSION: TokenizerVersion = 1;
 
 /**
  * Serial chapters stay on v1 for good: the server keeps no chapter text, so

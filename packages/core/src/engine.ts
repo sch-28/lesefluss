@@ -20,6 +20,7 @@ export {
 	buildWordIndexFromTokenizer as buildWordIndex,
 	CHAPTER_TOKENIZER_VERSION,
 	IMPORT_TOKENIZER_VERSION,
+	LEGACY_IMPORT_TOKENIZER_VERSION,
 	SUPPORTED_TOKENIZER_VERSIONS,
 	type TokenizerVersion,
 	tokenizerVersionOf,

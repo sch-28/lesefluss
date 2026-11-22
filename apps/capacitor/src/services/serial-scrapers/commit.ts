@@ -1,12 +1,31 @@
 import { normalizeCoverDataUrl } from "@lesefluss/book-import";
 import { CHAPTER_TOKENIZER_VERSION, tokenizerVersionOf, WordIndex } from "@lesefluss/core";
 import { log } from "../../utils/log";
+import type { StoredText } from "../book-upgrade/match";
 import { queries } from "../db/queries";
 import type { NewBook, NewSeries, Series } from "../db/schema";
 import { recordOwnRevision } from "../position-revisions";
+import { isNewReaderOn } from "../reader-labs";
 import { scheduleSyncPush } from "../sync";
 import { serverNow } from "../sync/server-clock";
 import type { ChapterFetchResult, ChapterRef, SeriesMetadata } from "./types";
+
+/** How long a fetch waits for the chapter's styling, so it usually opens styled; a later one lands for the next open. */
+const STYLE_WAIT_MS = 1_000;
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Styling is this device's own and never synced, so it is never worth failing a fetch for. */
+async function styleChapter(chapterId: string, html: string, stored: StoredText): Promise<void> {
+	try {
+		// The converter loads only once the labs reader styles a chapter, never on the default path.
+		const { deriveChapterMarkup } = await import("./chapter-markup");
+		const markup = await deriveChapterMarkup(html, stored);
+		if (markup) await queries.setChapterMarkup(chapterId, markup, stored.content);
+	} catch (err) {
+		log.warn("serial-scrapers", `chapter ${chapterId} styling failed:`, err);
+	}
+}
 
 /**
  * Single ID writer for the serial-scrapers module. Mirrors `generateBookId`
@@ -109,7 +128,8 @@ export async function commitChapter(chapterId: string, result: ChapterFetchResul
 			// The server keeps no chapter text, so its row's version never follows a
 			// refetch: every device counts the chapter by the version already on it.
 			const chapter = await queries.getBook(chapterId);
-			const wi = WordIndex.build(result.content, tokenizerVersionOf(chapter?.tokenizerVersion));
+			const version = tokenizerVersionOf(chapter?.tokenizerVersion);
+			const wi = WordIndex.build(result.content, version);
 			await queries.updateBook(
 				chapterId,
 				{
@@ -125,6 +145,14 @@ export async function commitChapter(chapterId: string, result: ChapterFetchResul
 				wordIndexSerialized: JSON.stringify(wi.serialize()),
 			});
 			scheduleSyncPush();
+			if (result.html && isNewReaderOn()) {
+				const styled = styleChapter(chapterId, result.html, {
+					content: result.content,
+					tokenizerVersion: version,
+					wordIndex: wi,
+				});
+				await Promise.race([styled, delay(STYLE_WAIT_MS)]);
+			}
 			return;
 		}
 		case "locked": {

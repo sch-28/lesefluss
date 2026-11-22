@@ -8,7 +8,6 @@ import type { OpfSeries } from "@lesefluss/book-import/parsers/opf-series";
 import {
 	byteRangeToWordRange,
 	FINISHED_PERCENT_THRESHOLD,
-	IMPORT_TOKENIZER_VERSION,
 	MAX_SYNCED_CONTENT_BYTES,
 	type SerializedWordIndex,
 	tokenizerVersionOf,
@@ -79,7 +78,7 @@ const METADATA_COLUMNS = [
 const SERIES_COLUMNS = ["seriesName", "seriesIndex"] as const satisfies readonly (keyof NewBook)[];
 
 /** The production drizzle proxy as a chunked-column executor (see long-text.ts). */
-const longText: LongTextExecutor = {
+export const longText: LongTextExecutor = {
 	run: (q) => db.run(q),
 	get: (q) => db.get(q) as Promise<unknown[] | undefined>,
 };
@@ -523,7 +522,8 @@ export async function addBookWithContent(
 	// Build WordIndex once at import so chapter + link byte offsets convert to
 	// word offsets in the same pass + the serialized blob lands in book_content
 	// for fast reader open without a rebuild.
-	const wi = WordIndex.build(content, IMPORT_TOKENIZER_VERSION);
+	const tokenizerVersion = tokenizerVersionOf(book.tokenizerVersion);
+	const wi = WordIndex.build(content, tokenizerVersion);
 	const { chapters, linkRanges } = importedWordColumns(wi, importChapters, importLinks);
 	// Null means "imported before images were captured" and triggers a one-time
 	// upgrade on open; an EPUB without images must therefore store `[]`.
@@ -531,19 +531,15 @@ export async function addBookWithContent(
 		? JSON.stringify(toDbAnchors(wi, importImageAnchors))
 		: null;
 
-	await commitBookContent(
-		{ ...book, wordCount: wi.wordCount, tokenizerVersion: IMPORT_TOKENIZER_VERSION },
-		content,
-		{
-			coverImage: coverImage ?? null,
-			chapters,
-			linkRanges,
-			imageAnchors: imageAnchorsJson,
-			wordIndexJson: wordIndexJsonFor(book, wi),
-			markup: markupJson ?? null,
-			importReport: importReportJson ?? null,
-		},
-	);
+	await commitBookContent({ ...book, wordCount: wi.wordCount, tokenizerVersion }, content, {
+		coverImage: coverImage ?? null,
+		chapters,
+		linkRanges,
+		imageAnchors: imageAnchorsJson,
+		wordIndexJson: wordIndexJsonFor(book, wi),
+		markup: markupJson ?? null,
+		importReport: importReportJson ?? null,
+	});
 
 	return book.id;
 }

@@ -1,3 +1,8 @@
+import {
+	IMPORT_TOKENIZER_VERSION,
+	LEGACY_IMPORT_TOKENIZER_VERSION,
+	type TokenizerVersion,
+} from "@lesefluss/core";
 import { pickParser } from "./parsers/registry";
 import type { BookPayload, ImportPipelineOptions, ProgressCallback, RawInput } from "./types";
 
@@ -14,6 +19,11 @@ export const IMPORTER_VERSION = 1;
  * number space with `IMPORTER_VERSION` and stays above it.
  */
 export const BOOK_FORMAT_IMPORTER_VERSION = 2;
+
+/** The tokenizer a parsed book's words are counted with: markup means the book-format importer made it. */
+export function importTokenizerVersion(payload: Pick<BookPayload, "markup">): TokenizerVersion {
+	return payload.markup ? IMPORT_TOKENIZER_VERSION : LEGACY_IMPORT_TOKENIZER_VERSION;
+}
 
 /**
  * The one and only path from a `RawInput` to a parsed `BookPayload`.

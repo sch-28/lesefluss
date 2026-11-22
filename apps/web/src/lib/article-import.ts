@@ -4,11 +4,20 @@ import {
 	type DomParserLike,
 	fetchUrlToRawInput,
 	generateBookId,
+	ImportLimitError,
+	importTokenizerVersion,
 	type RawInput,
 	runImportPipeline,
 	utf8ByteLength,
 } from "@lesefluss/book-import";
-import { byteRangeToWordRange, IMPORT_TOKENIZER_VERSION, WordIndex } from "@lesefluss/core";
+import {
+	byteRangeToWordRange,
+	checkBookMarkup,
+	LEGACY_IMPORT_TOKENIZER_VERSION,
+	MAX_SYNCED_MARKUP_CHARS,
+	serializeBookMarkup,
+	WordIndex,
+} from "@lesefluss/core";
 import { and, eq } from "drizzle-orm";
 import { DOMParser as LinkedomDOMParser } from "linkedom";
 import { z } from "zod";
@@ -24,6 +33,24 @@ import {
 import { checkLimit } from "~/lib/rate-limit";
 
 const MAX_DIRECT_HTML_BYTES = 5 * 1024 * 1024;
+/** One request's parse holds a server worker; a page that takes longer is refused. */
+const MAX_ARTICLE_IMPORT_MS = 20_000;
+
+/**
+ * ARTICLE_BOOK_FORMAT=on saves articles with the book-format importer: tokenizer
+ * v2 books with markup, which clients older than 3.0 never receive. Unset or
+ * invalid -> off, the legacy importer's v1 text every client can read.
+ */
+export function articleBookFormatFromEnv(raw: string | undefined): boolean {
+	const value = raw?.trim();
+	if (!value) return false;
+	const parsed = z.enum(["on", "off"]).safeParse(value);
+	if (!parsed.success)
+		console.warn("article-import: ARTICLE_BOOK_FORMAT is invalid, keeping it off");
+	return parsed.data === "on";
+}
+
+const ARTICLE_BOOK_FORMAT = articleBookFormatFromEnv(process.env.ARTICLE_BOOK_FORMAT);
 
 const UrlImportSchema = z
 	.object({
@@ -72,6 +99,10 @@ export type ArticleImportDeps = {
 	insertBook?: (row: typeof syncBooks.$inferInsert) => Promise<boolean>;
 	checkLimit?: typeof checkLimit;
 	catalogUrl?: string;
+	/** The clock the parse's time limit runs on. */
+	now?: () => number;
+	/** Overrides ARTICLE_BOOK_FORMAT. */
+	articleBookFormat?: boolean;
 };
 
 export async function handleArticleLookupRequest(
@@ -146,12 +177,18 @@ export async function handleArticleImportRequest(
 		return importErrorResponse(err);
 	}
 
+	const bookFormat = deps.articleBookFormat ?? ARTICLE_BOOK_FORMAT;
 	let payload: BookPayload;
 	try {
 		payload = await runImportPipeline(importInput.input, {
 			domParser: deps.domParser ?? createLinkedomParser,
+			...(bookFormat && {
+				bookFormat: { article: true, limitMs: MAX_ARTICLE_IMPORT_MS, now: deps.now },
+			}),
 		});
 	} catch (err) {
+		if (err instanceof ImportLimitError && err.message === "IMPORT_TOO_LARGE")
+			return Response.json({ error: "Article is too large" }, { status: 413 });
 		console.warn("[article-import] parse failed:", err);
 		return Response.json({ error: "Import failed" }, { status: 422 });
 	}
@@ -163,7 +200,7 @@ export async function handleArticleImportRequest(
 	const genId = deps.generateBookId ?? generateBookId;
 	const insert = deps.insertBook ?? insertSyncBook;
 	const title = importInput.titleOverride ?? payload.title;
-	const linkRangesJson = serializeLinkRanges(payload);
+	const words = bookFormat ? bookFormatWords(payload) : legacyWords(payload);
 
 	// 8 hex chars = 32 bits, so collisions are rare but possible for power users.
 	// On unique-violation against (user_id, book_id), retry once with a fresh id.
@@ -193,13 +230,9 @@ export async function handleArticleImportRequest(
 			title,
 			author: payload.author ?? null,
 			fileSize: utf8ByteLength(payload.content),
-			wordCount: countWords(payload.content),
 			content: payload.content,
-			tokenizerVersion: IMPORT_TOKENIZER_VERSION,
 			coverImage: payload.coverImage ?? null,
-			// HTML parser doesn't emit chapters today; defensive for future parsers.
-			chapters: payload.chapters ? JSON.stringify(payload.chapters) : null,
-			linkRanges: linkRangesJson,
+			...words,
 			source: "url",
 			catalogId: null,
 			sourceUrl: importInput.finalUrl,
@@ -268,15 +301,65 @@ function createLinkedomParser(): DomParserLike {
 	return new LinkedomDOMParser() as unknown as DomParserLike;
 }
 
+/** The fields that count words, as the app's own import of the same page stores them. */
+function bookFormatWords(payload: BookPayload) {
+	const tokenizerVersion = importTokenizerVersion(payload);
+	const wordIndex = WordIndex.build(payload.content, tokenizerVersion);
+	return {
+		wordCount: wordIndex.wordCount,
+		markup: checkedMarkup(payload),
+		tokenizerVersion,
+		chapters: serializeChapters(payload, wordIndex),
+		linkRanges: serializeLinkRanges(payload, wordIndex),
+	};
+}
+
+/** The fields exactly as the server wrote them before the book-format importer. */
+function legacyWords(payload: BookPayload) {
+	return {
+		wordCount: countWords(payload.content),
+		tokenizerVersion: LEGACY_IMPORT_TOKENIZER_VERSION,
+		chapters: payload.chapters ? JSON.stringify(payload.chapters) : null,
+		linkRanges: serializeLinkRanges(
+			payload,
+			WordIndex.build(payload.content, LEGACY_IMPORT_TOKENIZER_VERSION),
+		),
+	};
+}
+
+/** The same intake check a pushed book's markup passes; markup that fails it is left out and the book keeps its text. */
+function checkedMarkup(payload: BookPayload) {
+	if (!payload.markup) return null;
+	const checked = checkBookMarkup(JSON.parse(JSON.stringify(payload.markup)), payload.content);
+	if (!checked.ok) {
+		console.warn(`[article-import] dropped markup: ${checked.reason}`);
+		return null;
+	}
+	if (serializeBookMarkup(checked.markup).length <= MAX_SYNCED_MARKUP_CHARS) return checked.markup;
+	console.warn("[article-import] dropped markup: larger than a push may carry");
+	return null;
+}
+
+/** Chapters as `{ title, startWord, level? }`, the shape the app stores for the same import. */
+function serializeChapters(payload: BookPayload, wi: WordIndex): string | null {
+	if (!payload.chapters?.length) return null;
+	return JSON.stringify(
+		payload.chapters.map((ch) => ({
+			title: ch.title,
+			startWord: wi.firstShownWord(ch.startByte),
+			...(ch.level && { level: ch.level }),
+		})),
+	);
+}
+
 /**
  * Convert the parser's byte-offset link ranges to the word-offset JSON the
- * device stores and the reader renders. Uses the same WordIndex tokenization
- * the reader rebuilds on pull, so offsets match. Returns null when there are no
- * links.
+ * device stores and the reader renders, counted by the book's own tokenizer
+ * so they match the word index the reader rebuilds on pull. Returns null when
+ * there are no links.
  */
-function serializeLinkRanges(payload: BookPayload): string | null {
+function serializeLinkRanges(payload: BookPayload, wi: WordIndex): string | null {
 	if (!payload.linkRanges?.length) return null;
-	const wi = WordIndex.build(payload.content, IMPORT_TOKENIZER_VERSION);
 	const ranges = payload.linkRanges.map((l) => ({
 		href: l.href,
 		...byteRangeToWordRange(wi, l.startByte, l.endByte),
@@ -285,10 +368,7 @@ function serializeLinkRanges(payload: BookPayload): string | null {
 }
 
 function countWords(content: string): number {
-	// The sync schema stores a nullable count but Capacitor currently does not
-	// persist one locally. Use the same whitespace-token semantics readers use.
-	const words = content.match(/\S+/g);
-	return words?.length ?? 0;
+	return content.match(/\S+/g)?.length ?? 0;
 }
 
 function safeHostname(url: URL): string {

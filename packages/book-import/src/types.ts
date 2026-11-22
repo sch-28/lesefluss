@@ -92,11 +92,14 @@ export type PrepareImage = (
  * importer, which writes markup and an import report. Absent, the legacy text
  * importers run. `createSectionHost` styles each EPUB section; without it the
  * declared cascade is used, which needs no layout engine. `now` is the clock
- * the import's time limit runs on.
+ * the import's time limit runs on, and `limitMs` that limit. `article` reads an
+ * HTML input as a web article: only what Readability finds.
  */
 export type BookFormatOptions = {
 	createSectionHost?: () => SectionHost;
 	now?: () => number;
+	limitMs?: number;
+	article?: boolean;
 };
 
 export type ImportPipelineOptions = {

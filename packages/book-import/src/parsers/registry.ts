@@ -73,11 +73,23 @@ const BOOK_FORMAT_LOADERS: typeof PARSER_LOADERS = [
 	},
 ];
 
+/** A web article: the page's article, not its whole body. */
+const ARTICLE_FORMAT_LOADERS: typeof PARSER_LOADERS = [
+	{
+		canParse: canParseHtml,
+		load: async () => (await import("./article-format")).articleFormatParser,
+	},
+];
+
 export async function pickParser(
 	input: RawInput,
 	options?: ImportPipelineOptions,
 ): Promise<Parser> {
-	const loaders = options?.bookFormat ? BOOK_FORMAT_LOADERS : PARSER_LOADERS;
+	const loaders = options?.bookFormat?.article
+		? ARTICLE_FORMAT_LOADERS
+		: options?.bookFormat
+			? BOOK_FORMAT_LOADERS
+			: PARSER_LOADERS;
 	const loader = loaders.find((p) => p.canParse(input));
 	if (!loader) {
 		const desc = input.kind === "bytes" ? input.fileName : "text input";

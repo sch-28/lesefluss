@@ -302,7 +302,9 @@ export async function sanitizeSection(
 	const { doc, mime } = section;
 	for (const node of Array.from(doc.childNodes)) {
 		// `<?xml-stylesheet?>` makes a browser fetch; a doctype can name an external DTD.
-		if (node.nodeType === 7 || node.nodeType === 10) doc.removeChild(node);
+		// linkedom lists its doctype without parenting it, and fetches nothing.
+		if ((node.nodeType === 7 || node.nodeType === 10) && node.parentNode === doc)
+			doc.removeChild(node);
 	}
 
 	const stylesheets: { el: Element; path: string }[] = [];

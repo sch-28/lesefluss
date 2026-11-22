@@ -1,3 +1,7 @@
+// happy-dom, unlike a browser, loads stylesheets, scripts and frames named in a DOMParser document.
+// @vitest-environment-options {"settings":{"disableCSSFileLoading":true,"disableJavaScriptFileLoading":true,"disableIframePageLoading":true}}
+import { importTokenizerVersion } from "@lesefluss/book-import";
+import { ARTICLE_HTML } from "@lesefluss/book-import/test-fixtures/article";
 import { buildEpub } from "@lesefluss/book-import/test-fixtures/build-epub";
 import { describe, expect, it, vi } from "vitest";
 import { importErrorMessage } from "../../../pages/library/import-errors";
@@ -58,11 +62,27 @@ describe("importOptions", () => {
 		}
 	});
 
-	it("keeps an article fetched by URL on the legacy importer with the labs reader on", () => {
+	it("keeps an article fetched by URL on the legacy importer while the labs reader is off", () => {
+		expect(importOptions({ source: "url" })).toBe(pipelineOptions);
+	});
+
+	it("imports an article fetched by URL with the article importer, the server's, with the labs reader on", async () => {
 		unlockLabs();
 		setNewReaderOn(true);
 		try {
-			expect(importOptions({ source: "url" })).toBe(pipelineOptions);
+			expect(importOptions({ source: "url" }).bookFormat).toEqual({ article: true });
+			const staged = await parse(
+				{
+					kind: "bytes",
+					bytes: bytesOf(ARTICLE_HTML),
+					fileName: "river.html",
+					mimeType: "text/html",
+				},
+				{ source: "url" },
+			);
+			const em = staged.payload.markup?.marks.find((m) => m.type === "em");
+			expect(em && staged.payload.content.slice(em.start, em.end)).toBe("forty kilometres");
+			expect(importTokenizerVersion(staged.payload)).toBe(2);
 		} finally {
 			setNewReaderOn(false);
 		}

@@ -179,6 +179,7 @@ import {
 	hardDeleteSeries,
 	insertChapters,
 	setChapterContent,
+	setChapterMarkup,
 	updateChapterIndex,
 	updateSeries,
 } from "./series";
@@ -421,6 +422,7 @@ export const queries = {
 	addSeriesWithChapters,
 	insertChapters,
 	setChapterContent,
+	setChapterMarkup,
 	updateSeries,
 	updateChapterIndex,
 	deleteSeries,
