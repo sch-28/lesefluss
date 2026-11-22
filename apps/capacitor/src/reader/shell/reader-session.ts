@@ -7,7 +7,6 @@ import {
 	readPendingPosition,
 	recoverPendingWord,
 } from "../../services/pending-position";
-import { onLoweredRevision, onMissedPosition } from "../../services/position-revisions";
 import { tapReaderSeed } from "../../test-hooks/reader";
 import { BookRenderer } from "../book-renderer";
 import type { ImageLoader, ImageSize } from "../dom/render-section";
@@ -16,7 +15,7 @@ import type { BookModel } from "../model/book-model";
 import { createPositionController, type PositionController } from "../position/controller";
 import { createSaveWriter } from "../position/save-writer";
 import { createExternalFollow, type ExternalFollow } from "./external-follow";
-import { onSuspend } from "./on-suspend";
+import { listenForPositionSignals } from "./position-signals";
 
 /** The book row as the reader opens it. */
 export type SessionBook = {
@@ -33,6 +32,7 @@ export type ReaderSession = {
 	controller: PositionController;
 	/** A row the book query brought; the reader decides whose position wins. */
 	considerRow(row: PositionRow): void;
+	followDevice(word: number, rev: number): void;
 	/** Called after each landed save, e.g. the BLE push to a paired device. */
 	setOnWritten(onWritten: ((word: number) => void) | null): void;
 	setIsPlayingElsewhere(isPlaying: () => boolean): () => void;
@@ -106,13 +106,7 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 	if (recovered !== null && pending)
 		writer.save(recovered, "recovered", { at: pending.at, stamp: pending.stamp });
 
-	const stopMissed = onMissedPosition((bookId, row) => {
-		if (bookId === book.id) follow?.consider(row, false);
-	});
-	const stopLowered = onLoweredRevision((bookId, from, to) => {
-		if (bookId === book.id) follow?.lowered(from, to);
-	});
-	const stopSuspendFlush = onSuspend(() => void controller.flush());
+	const stopSignals = listenForPositionSignals(book.id, follow, controller);
 
 	const session: ReaderSession & { hold(): () => void; dispose(): void } = {
 		renderer,
@@ -121,6 +115,7 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 			if (import.meta.env.DEV && tapReaderSeed(book.id, row, controller)) return;
 			follow?.consider(row, true);
 		},
+		followDevice: (word, rev) => follow?.device(word, rev),
 		setOnWritten(next) {
 			onWritten = next;
 		},
@@ -139,9 +134,7 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 			};
 		},
 		dispose() {
-			stopMissed();
-			stopLowered();
-			stopSuspendFlush();
+			stopSignals();
 			void controller.dispose().finally(() => renderer.dispose());
 			images.releaseImages?.();
 		},

@@ -69,7 +69,10 @@ vi.mock("@/components/app-shell/page-header", () => ({
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
 vi.mock("@/contexts/book-sync-context", () => ({
-	useBookSync: () => ({ pushPosition: vi.fn(async () => {}) }),
+	useBookSync: () => ({
+		pushPosition: vi.fn(async () => {}),
+		onDevicePositionUpdate: () => () => {},
+	}),
 }));
 vi.mock("@/pages/reader/reader-font", () => ({ loadReaderFont: async () => {} }));
 vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({

@@ -55,6 +55,17 @@ describe("scroll intent (ac-3)", () => {
 		expect(intent.inGesture()).toBe(false);
 	});
 
+	it("a leave takes an open scroll once and closes its window; a resting finger has scrolled nothing", () => {
+		const intent = createIntent();
+		intent.press();
+		expect(intent.takeOpenScroll()).toBe(false);
+		intent.scroll();
+		expect(intent.takeOpenScroll()).toBe(true);
+		expect(intent.takeOpenScroll()).toBe(false);
+		intent.release();
+		expect(intent.inGesture()).toBe(false);
+	});
+
 	it("a tap that moves nothing commits nothing and leaves no window behind", () => {
 		const intent = createIntent();
 		intent.press();

@@ -1,13 +1,10 @@
-import { toast } from "../../components/toast";
 import { clampWord, decideExternalPosition } from "../../pages/reader/external-position";
 import type { PositionRow } from "../../services/db/queries/books";
 import { isOwnRevision } from "../../services/position-revisions";
 import type { SaveSource } from "../../test-hooks/reader";
 import type { PositionController } from "../position/controller";
 import type { SaveWriter } from "../position/save-writer";
-
-const TOAST_ID = "external-position";
-const TOAST_MS = 10_000;
+import { FOLLOW_TOAST_MS, offerPosition } from "./follow-toast";
 
 export type ExternalFollow = {
 	/**
@@ -19,6 +16,8 @@ export type ExternalFollow = {
 	written(word: number, source: SaveSource): void;
 	/** A push lowered the row's revision `from` to `to`. */
 	lowered(from: number, to: number): void;
+	/** A paired device stored `word` at `rev`: the reader follows it silently, but never back behind its own word and never while playback produces. */
+	device(word: number, rev: number): void;
 };
 
 /** The legacy reader's rule for a position from another device, over the controller and its writer. */
@@ -35,12 +34,15 @@ export function createExternalFollow(options: {
 	isPlayingElsewhere?: () => boolean;
 	now?: () => number;
 }): ExternalFollow {
-	const { bookId, wordCount, controller, writer, isShown } = options;
-	const now = options.now ?? Date.now;
+	const { bookId, wordCount, controller, writer, isShown, now = Date.now } = options;
 	let seenRev = options.seenRev;
 	let durable = options.durableWord;
 	let undo: { word: number; until: number } | null = null;
 	let isPlaybackSaveNewest = false;
+	const hold = (word: number, rev: number) => {
+		durable = word;
+		writer.adopt(word, rev);
+	};
 
 	return {
 		written(word, source) {
@@ -49,6 +51,21 @@ export function createExternalFollow(options: {
 		},
 		lowered(from, to) {
 			if (writer.lowered(from, to)) seenRev = Math.min(seenRev, to);
+		},
+		device(word, rev) {
+			if (word < 0 || word >= wordCount || rev <= seenRev) return;
+			seenRev = rev;
+			const ours = controller.word();
+			hold(word, rev);
+			// Never back behind the reader's word (part 2 §11.2 rule 5, I16b), never under RSVP or the voice (§11.3, A12).
+			if (word < ours || controller.playback() !== null || options.isPlayingElsewhere?.()) {
+				writer.save(ours, "kept-local");
+				if (word > ours && isShown())
+					offerPosition(controller, "Newer position from another device", "Go there", word);
+				return;
+			}
+			isPlaybackSaveNewest = false;
+			controller.adopt(word);
 		},
 		consider(row, isInDb) {
 			if (!row) return;
@@ -70,34 +87,23 @@ export function createExternalFollow(options: {
 			if (decision === "ignore") return;
 			seenRev = Math.max(seenRev, row.updatedAt);
 			if (decision === "advance") {
-				if (theirs === ours) {
-					writer.adopt(theirs, row.updatedAt);
-					durable = theirs;
-				}
+				if (theirs === ours) hold(theirs, row.updatedAt);
 				return;
 			}
 			// What the DB holds now, at the row's revision: a save after this builds on it.
-			durable = isInDb ? theirs : ours;
-			writer.adopt(durable, row.updatedAt);
+			hold(isInDb ? theirs : ours, row.updatedAt);
 			if (decision === "keep") {
 				writer.save(ours, "kept-local");
-				toast.info("Newer position from another device", {
-					id: TOAST_ID,
-					duration: TOAST_MS,
-					action: { label: "Go there", onClick: () => controller.navigate(theirs, "jump") },
-				});
+				offerPosition(controller, "Newer position from another device", "Go there", theirs);
 				return;
 			}
-			isPlaybackSaveNewest = false;
 			const back = undo && undo.until > now() ? undo.word : ours;
-			undo = { word: back, until: now() + TOAST_MS };
+			undo = { word: back, until: now() + FOLLOW_TOAST_MS };
+			isPlaybackSaveNewest = false;
 			controller.adopt(theirs);
-			if (!isShown()) return;
-			toast.info("Moved to where you left off on another device", {
-				id: TOAST_ID,
-				duration: TOAST_MS,
-				action: { label: "Undo", onClick: () => controller.navigate(back, "jump") },
-			});
+			// Browsing, only the spot Back returns to moved: nothing on screen changed to announce.
+			if (!isShown() || controller.browseAnchor() !== null) return;
+			offerPosition(controller, "Moved to where you left off on another device", "Undo", back);
 		},
 	};
 }

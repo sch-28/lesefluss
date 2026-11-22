@@ -52,7 +52,10 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	useNavigate: () => navigate,
 }));
 vi.mock("@/contexts/book-sync-context", () => ({
-	useBookSync: () => ({ pushPosition: vi.fn(async () => {}) }),
+	useBookSync: () => ({
+		pushPosition: vi.fn(async () => {}),
+		onDevicePositionUpdate: () => () => {},
+	}),
 }));
 vi.mock("@/pages/reader/reader-font", () => ({ loadReaderFont: async () => {} }));
 vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({

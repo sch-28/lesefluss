@@ -7,8 +7,11 @@
 export type CaseCoverage =
 	/** A test titled `"<ID>: …"` in case-matrix.test.ts. */
 	| "here"
-	/** A unit test, by file (from apps/capacitor) and the start of its title; with `row`, the first cell of an `it.each` row. */
-	| { test: string; title: string; row?: true }
+	/**
+	 * A unit test, by file (from apps/capacitor) and the start of its title; with `row`, the first cell of an `it.each` row.
+	 * `rule` says why no layout, scroll or lifecycle event can change the row's outcome, so the unit also stands in for its E mark.
+	 */
+	| { test: string; title: string; row?: true; rule?: string }
 	/** A harness test, by spec file (from apps/capacitor) and the start of its title. */
 	| { spec: string; title: string }
 	/** Only a real device shows it; the ticket's device pass checks it. */
@@ -21,11 +24,17 @@ export type CaseCoverage =
 const SCROLL_LANE = "e2e/position/scroll-lane.spec.ts";
 const PAGE_JUMP_LANE = "e2e/position/page-jump-lane.spec.ts";
 const LIFECYCLE_LANE = "e2e/position/lifecycle-lane.spec.ts";
+const PLAYBACK = "e2e/position/playback.spec.ts";
+const JUMPS = "e2e/position/jumps.spec.ts";
+const HERE = "src/reader/position/__tests__/case-matrix.test.ts";
+const SESSION = "src/reader/__tests__/reader-session.test.ts";
+const INIT = "src/services/db/__tests__/init-reset.test.ts";
 const PROPERTIES = "src/reader/position/__tests__/properties.test.ts";
 const PENDING = "src/services/pending-position.test.ts";
 const REGISTER = "src/services/db/__tests__/reader-position-register.test.ts";
 const STAMPS = "src/services/db/__tests__/server-clock-stamps.test.ts";
 const EXTERNAL = "src/pages/reader/external-position.test.ts";
+const PAIRED = "src/reader/__tests__/use-paired-device.test.tsx";
 
 const scroll = (title: string): CaseCoverage => ({ spec: SCROLL_LANE, title });
 const property = (id: string): CaseCoverage => ({ test: PROPERTIES, title: `${id}:` });
@@ -33,10 +42,31 @@ const pageJump = (title: string): CaseCoverage => ({ spec: PAGE_JUMP_LANE, title
 const lifecycle = (title: string): CaseCoverage => ({ spec: LIFECYCLE_LANE, title });
 const device: CaseCoverage = { lane: "device", ticket: "LESE-134.3" };
 const open = (why: string): CaseCoverage => ({ open: why, ticket: "LESE-227" });
-const unlaned = open("no lane test drives it yet");
-const shell = open("the reader shell routes it to the controller; no test drives it there yet");
-const owners = open("RSVP and the voice reach the controller; no test drives that path yet");
-const input = open("the layouts route this input; no test drives it yet");
+
+const WRITER =
+	"the save writer orders these saves and the DB layer applies them; no layout, scroll or lifecycle event takes part";
+const OWNERS =
+	"RSVP and the voice reach the controller only through its owner calls, which the unit drives as the playback bridges do; the layout shows the word the controller holds (playback.spec P1-P5)";
+const SHELL =
+	"the shell decides a row from the row, the controller's word and the writer; a landing it starts is a controller navigate, which the jump lane covers";
+const SEED =
+	"the seed is chosen before any view exists; the first seek shows it, as the reopen lanes check";
+const STARTUP =
+	"initDb restores the mirror before it resolves, and DatabaseProvider renders the app only after that: no reader, sync or BLE event exists yet";
+const SWAP =
+	"a view swap or unmount is detach then attach on the controller, and useLayoutView detaches before it destroys the layout; the unit's view stands in for the scroll layout, and one whose seek scrolls nothing for the page layout";
+const SUSPEND =
+	"onSuspend listens to the pagehide, visibilitychange and App pause events the browser and Capacitor fire; the flush needs no view once no gesture is open (L6)";
+const CONTROLLER =
+	"the controller decides it from its own press, timer and browse state; the layouts only report press, release and scroll, which the scroll lane drives";
+
+const ruled = (file: string, title: string, rule: string): CaseCoverage => ({
+	test: file,
+	title,
+	rule,
+});
+const here = (id: string, rule: string) => ruled(HERE, `${id}: `, rule);
+const session = (title: string, rule = SHELL) => ruled(SESSION, title, rule);
 
 const each = (ids: string[], coverage: CaseCoverage | CaseCoverage[]) =>
 	Object.fromEntries(ids.map((id) => [id, coverage]));
@@ -44,28 +74,80 @@ const each = (ids: string[], coverage: CaseCoverage | CaseCoverage[]) =>
 export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	...each(["L11b", "L11e", "L11f", "L11g", "L16b", "M10", "I14f", "I14g"], "here"),
 
-	L6b: ["here", unlaned],
+	L6b: here("L6b", SWAP),
 	L11: ["here", lifecycle("L11: a tab killed mid-read")],
-	L11d: ["here", unlaned],
-	N13c: ["here", unlaned],
-	...each(["M6", "M7", "M9", "I14b", "I14e", "I20", "I22", "I24", "I25"], ["here", owners]),
+	L11d: [
+		here("L11d", WRITER),
+		open(
+			"no test reopens within the grace period after two commits and checks the seed and the DB",
+		),
+	],
+	N13c: here("N13c", SEED),
+	...Object.fromEntries(
+		["M6", "M7", "M9", "I14b", "I14e", "I20", "I22", "I24", "I25"].map((id) => [
+			id,
+			here(id, OWNERS),
+		]),
+	),
+	M1: [here("M1", OWNERS), { spec: PLAYBACK, title: "P1:" }],
+	M3: here("M3", OWNERS),
+	I14: [here("I14", OWNERS), { spec: PLAYBACK, title: "P3:" }],
+	I14c: here("I14c", OWNERS),
+	I15: here("I15", OWNERS),
+	I19: here("I19", OWNERS),
+	M5: [lifecycle("M5: leaving while RSVP plays"), { spec: PLAYBACK, title: "P5:" }],
+	M8: [here("M8", SWAP), here("M8, I16", SWAP)],
+	M4: here("M4", SWAP),
 	I2i: ["here", scroll("I2i: a finger that rests over 3 s mid-drag")],
 	I12b: ["here", scroll("I12b: a move too fast to be reading")],
 	I13: ["here", scroll("I13: rapid input")],
-	I2m: ["here", input],
-	I6c: ["here", unlaned],
-	I12c: ["here", unlaned],
-	N20: ["here", unlaned],
+	I2m: here("I2m", CONTROLLER),
+	I6c: [here("I6c", CONTROLLER), open("the touch lane does not drag through a jump yet")],
+	I12c: here("I12c", CONTROLLER),
+	N20: [
+		here("N20", CONTROLLER),
+		open("no harness forces a foreign scroll right after a layout's relayout signal yet"),
+	],
 	N1b: ["here", scroll("N5: a font reflow during a fling")],
+	I5: [
+		"here",
+		open("no harness taps a word: the hit test under the finger runs only in happy-dom"),
+	],
+	I6: [
+		{ spec: JUMPS, title: "J3:" },
+		open(
+			"J3 proves the contents jump saves nothing and shows the chapter; no harness checks the heading at the top ±2 px after 3 s or that Read from here saves the chapter's first word",
+		),
+	],
+	I7: { spec: JUMPS, title: "J1:" },
 
+	L5: lifecycle("L5, L5b, L14: a remount within the grace period"),
+	L5b: lifecycle("L5, L5b, L14: a remount within the grace period"),
+	L14: lifecycle("L5, L5b, L14: a remount within the grace period"),
+	L9: [here("L6, L9", SUSPEND), session("L9:", SUSPEND)],
+	L13: session("L13:", SEED),
 	L11c: [
 		{ test: PENDING, title: "recovers a pending word that is newer than the DB row" },
-		unlaned,
+		open(
+			"FINDING: recoverPendingWord gates on pending.at > lastRead, and a chapter fetch, lock or the sync lastRead backfill sets lastRead to now, so the abandoned word is lost; needs a revision gate",
+		),
 	],
-	L19b: [
-		{ test: PENDING, title: "does not resurrect a stale fallback once the DB has caught up" },
-		unlaned,
+	L19: [
+		{ test: INIT, title: "takes in the positions the native mirror kept" },
+		open(
+			"FINDING: a start only copies the mirror into localStorage; an entry of a book not opened yet is not reconciled before the first push, it waits until that book opens",
+		),
+		device,
 	],
+	L19b: ruled(PENDING, "does not resurrect a stale fallback once the DB has caught up", STARTUP),
+	L19c: open(
+		"FINDING: no book delete clears a pending or mirror entry, and every start copies the mirror back, so a hard-deleted book's entry is never cleared",
+	),
+	L19e: open("no test proves that the BLE provider mounts only after initDb restored the mirror"),
+	L19f: { test: INIT, title: "L19f:" },
+	L18: {
+		none: "there is no pendingExternal: the reader decides each row when it arrives (N10 family)",
+	},
 	L20: [
 		{
 			test: REGISTER,
@@ -73,33 +155,87 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		},
 		device,
 	],
-	L21: [
-		{
-			test: "src/services/db/__tests__/book-merge-apply.test.ts",
-			title: "keeps a position the reader saved between the snapshot and the merge",
-		},
-		unlaned,
-	],
+	L21: ruled(
+		"src/services/db/__tests__/book-merge-apply.test.ts",
+		"keeps a position the reader saved between the snapshot and the merge",
+		WRITER,
+	),
 	I21: { test: "src/reader/position/__tests__/owners.test.ts", title: "owner: view (ac-1)" },
-	N10b: [{ test: EXTERNAL, title: "a reader that moved", row: true }, shell],
-	N10e: [{ test: EXTERNAL, title: "RSVP playing", row: true }, shell],
-	N10f: [{ test: EXTERNAL, title: "this device's own write", row: true }, shell],
-	N10g: [
-		{
-			test: REGISTER,
-			title: "a pull and a reader write in either order end with the newest revision",
-		},
-		shell,
+	P12: [
+		{ test: PENDING, title: "is no source on its own: a copy older than the row is never taken" },
+		{ test: PENDING, title: "does not resurrect a stale fallback once the DB has caught up" },
 	],
+
+	N10: [
+		session("N10, N10c, N10j:"),
+		open("the e2e-app lane does not pull a newer row into the open reader yet"),
+	],
+	N10c: open("no test brings a row while the session opens, before its view attaches"),
+	N10j: session("N10, N10c, N10j:"),
+	N10b: [{ test: EXTERNAL, title: "a reader that moved", row: true }, session("N10b, N10m, N10p:")],
+	N10m: session("N10b, N10m, N10p:"),
+	N10p: { test: SESSION, title: "N10b, N10m, N10p:" },
+	N10d: session("N10d:"),
+	N10e: [
+		{ test: EXTERNAL, title: "RSVP playing", row: true },
+		open(
+			"FINDING: the new reader has no deferral: a pull mid-gesture is decided at once, not after the gesture; RSVP and the voice keep their word (N10q)",
+		),
+	],
+	N10f: [{ test: EXTERNAL, title: "this device's own write", row: true }, session("N10f:")],
+	N10g: ruled(
+		REGISTER,
+		"a pull and a reader write in either order end with the newest revision",
+		WRITER,
+	),
 	N10h: [
 		{
 			test: EXTERNAL,
 			title: "lets a newer row from another device reach a reader whose clock ran ahead",
 		},
-		shell,
+		open("the e2e-app lane does not run a server against a client clock that ran ahead yet"),
 	],
 	N10i: { test: STAMPS, title: "never moves a stamp below 0" },
+	N10k: { test: SESSION, title: "N10k:" },
+	N10l: session("N10l, N10o:"),
+	N10o: session("N10l, N10o:"),
+	N10n: { test: SESSION, title: "N10n:" },
+	N10q: { test: SESSION, title: "N10q:" },
 	N16: { test: STAMPS, title: "stamps an offline delete and a fetched chapter with server time" },
+	I16: [
+		session("I16, I16d, N17:"),
+		session("I16:"),
+		{ test: PAIRED, title: "I16, N17:" },
+		{ test: HERE, title: "M8, I16: " },
+		device,
+	],
+	I16b: session("I16b:"),
+	I16c: { test: SESSION, title: "I16c:" },
+	I16d: { test: SESSION, title: "I16, I16d, N17:" },
+	N17: [
+		session("I16, I16d, N17:"),
+		{ test: PAIRED, title: "I16, N17:" },
+		{ test: PAIRED, title: "N17:" },
+	],
+	N19: ruled(
+		"src/contexts/__tests__/database-states.test.tsx",
+		"offers to use the library here when another tab holds it, and claims it",
+		"the takeover screen is a DatabaseProvider state shown before any DB opens; no reader, layout or scroll exists yet",
+	),
+	N19b: open("no test steals the tab lock from a frozen holder yet"),
+	N19c: open("no test races an old tab's save against a steal yet"),
+	N13e: {
+		none: "the writer has no remap: a content swap opens a new session, whose key carries the content revision",
+	},
+	N13f: { none: "native read-aloud records carry no fingerprint in the new reader" },
+	N18: { none: "the new intent model has no tail reopen, as W10" },
+	N22: { none: "the new reader sends no position_rev_regression telemetry" },
+	...each(
+		["C3p", "C3p2", "C3p3", "C3q"],
+		open(
+			"DECISION: the new page layout keeps no figure-page hint, so a figure page reopens on the page holding its anchor word, not on the figure page",
+		),
+	),
 
 	I1: scroll("I1: a wheel burst"),
 	I2: scroll("I2: a touch fling"),
@@ -115,126 +251,72 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	C7: scroll("N7, C7: 1 fps from mid-book"),
 	N15: scroll("N15: an idle prepend while browsing"),
 
-	L2n: [
-		lifecycle("L2n: reopened in a fresh page"),
-		open("the lane reopens once by page.goto; the save count and an in-app back are not checked"),
-	],
-	L5: [
-		lifecycle("L5, L5b, L14: a remount within the grace period"),
-		open("the lane leaves and reopens; no test forces the route transition's transient mount"),
-	],
-	L5b: lifecycle("L5, L5b, L14: a remount within the grace period"),
-	L14: lifecycle("L5, L5b, L14: a remount within the grace period"),
-	M5: [
-		lifecycle("M5: leaving while RSVP plays"),
-		open("the push after the persist is not checked"),
-	],
+	L2n: [lifecycle("L2n: reopened in a fresh page"), scroll("L2, L2n: a saved word reopened")],
 	I3d: [
 		pageJump("I3d: 20 turns forward and back"),
-		open("the lane checks that turns save, not one commit per turn, and drives no volume keys"),
+		pageJump("I3d: arrow, page and space keys"),
+		device,
 	],
-	N1: [pageJump("N1, N3: font size, window size and rotation"), unlaned],
+	N1: [
+		pageJump("N1, N3: font size, window size and rotation"),
+		scroll("N1, N2, N3, N4: text settings"),
+	],
 	N3: [
 		pageJump("N1, N3: font size, window size and rotation"),
-		open("the lane runs page mode only"),
+		scroll("N1, N2, N3, N4: text settings"),
 	],
-	I17: [pageJump("I17: a wheel during a navigation's landing"), unlaned],
+	I17: [pageJump("I17: a wheel during a navigation's landing"), pageJump("I17: in page mode")],
+	I3c: open(
+		"DECISION: the row ignores input during a landing, but I17 saves a user scroll within 1.5 s of a jump; the new model follows I17",
+	),
+	M2: open("no test leaves RSVP through a jump yet"),
+	I9: open("no test drives the book-detail chapter jump's seed yet"),
+	I14h: open("no test drives the native stopped event before the resume handler yet"),
+	I23: open("no test resumes with a dead session while the voice owns the position yet"),
+	...each(
+		["N13", "N13b", "N13d", "N14"],
+		open("no test swaps the content or the word index under RSVP yet"),
+	),
+	C3r: open("no unit checks the anchor of a figure before a heading yet"),
+	L19d: open("no test wedges the native mirror read yet"),
 
-	...each(
-		[
-			"L1",
-			"L2",
-			"L3",
-			"L6",
-			"L7",
-			"L8",
-			"L9",
-			"L10",
-			"L10b",
-			"L12",
-			"L13",
-			"L18",
-			"L19",
-			"L19c",
-			"L19d",
-			"L19e",
-			"L19f",
-			"N18",
-			"N19",
-			"N19b",
-			"N19c",
-			"N22",
-			"P12",
-		],
-		unlaned,
+	L1: [scroll("L1: opening at word 0"), pageJump("L1, C6: opening at word 0")],
+	C6: [scroll("C6: an empty or a two-word book"), pageJump("L1, C6: opening at word 0")],
+	L2: scroll("L2, L2n: a saved word reopened"),
+	L2p: pageJump("L2p: a turned-to page reopened"),
+	L3: scroll("C1, L3: at the book's end"),
+	C1: scroll("C1, L3: at the book's end"),
+	L6: [here("L6, L9", SWAP), scroll("L6: an unmount mid-fling")],
+	L7: lifecycle("L7, L8, L10: leaving ×3 without moving"),
+	L8: [lifecycle("L7, L8, L10: leaving ×3 without moving"), scroll("L8: leaving within 500 ms")],
+	L10: lifecycle("L7, L8, L10: leaving ×3 without moving"),
+	L10b: lifecycle("L10b: a page frozen right after a read"),
+	I3: scroll("I3: scroll keys save the word at each rest"),
+	I3b: scroll("I3b: a key that scrolls nothing"),
+	I6b: scroll("I6b: a jump during a fling's momentum"),
+	I8: scroll("I8: a highlight or a glossary jump"),
+	I10: lifecycle("I10: a scrub drag released on the bar"),
+	I12: [here("I12", CONTROLLER), pageJump("I12: in page mode a jump browses")],
+	N2: scroll("N1, N2, N3, N4: text settings"),
+	N4: scroll("N1, N2, N3, N4: text settings"),
+	N8: scroll("N8: a fractional font size at a 2.625 device pixel ratio"),
+	C5: scroll("C5: a 3000-word paragraph reopened"),
+	I18: open(
+		"FINDING: a foreign scroll with no window open is never seen (intent.ts scroll() returns early) and foreign-scroll is no SaveSource: nothing is saved",
 	),
-	...each(
-		[
-			"L2p",
-			"M4",
-			"M8",
-			"I3",
-			"I3b",
-			"I3c",
-			"I5",
-			"I6",
-			"I6b",
-			"I7",
-			"I8",
-			"I9",
-			"I10",
-			"I11",
-			"I12",
-			"I18",
-			"I18b",
-			"N2",
-			"N4",
-			"N8",
-			"C1",
-			"C2",
-			"C3",
-			"C3p",
-			"C3p2",
-			"C3p3",
-			"C3q",
-			"C3r",
-			"C4",
-			"C5",
-			"C6",
-		],
-		unlaned,
+	I18b: open(
+		"FINDING: after a foreign scroll under 0.5 vh a relayout re-aims at the stale kept word (controller.ts relayout), so the anchor does not follow the foreign spot",
 	),
+	L12: open("the harness has no serial chapters and no lane opens a serial book yet"),
+	I11: open("the harness has no next-chapter footer and no lane drives auto-advance yet"),
+	C2: open("the harness cannot render a span-less heading yet"),
+	C3: open("the harness renders no figures yet"),
+	C4: open("the harness's words have no hyphen or dash splits yet"),
 	...each(["L15", "L16", "L17", "I2c", "I2g", "I2h", "I2k", "I2l", "I14d", "I18c"], device),
-
 	...each(
-		["M1", "M2", "M3", "I14", "I14c", "I15", "I19", "N13", "N13b", "N13d", "N13f", "N14"],
-		owners,
+		["I2j", "I4", "I4b", "I4c", "I4d", "N9"],
+		open("the layouts route this input; no test drives it yet"),
 	),
-	I14h: owners,
-	I23: owners,
-	...each(
-		[
-			"I16",
-			"I16b",
-			"I16c",
-			"I16d",
-			"N10",
-			"N10c",
-			"N10d",
-			"N10j",
-			"N10k",
-			"N10l",
-			"N10m",
-			"N10n",
-			"N10o",
-			"N10p",
-			"N10q",
-			"N13e",
-			"N17",
-		],
-		shell,
-	),
-	...each(["I2j", "I4", "I4b", "I4c", "I4d", "N9"], input),
 	L22: { none: "runUnit was never built; the save writer has one write in flight instead" },
 
 	...Object.fromEntries(

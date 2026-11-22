@@ -369,8 +369,9 @@ describe("§17 properties P: the position state machine", () => {
 		await forAll(4, async (rng) => {
 			const w = world(rng);
 			await w.steps();
-			const last = w.c.word();
 			await w.disposeWedged();
+			// Read after dispose: a gesture still open there is the user's and settles first (L6).
+			const last = w.c.word();
 			const recovered = w.handedOff.at(-1) ?? w.db.word;
 			expect(recovered).toBe(last);
 			expect(w.chosen).toContain(recovered);

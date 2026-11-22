@@ -1,12 +1,12 @@
 import type { WordIndex } from "@lesefluss/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { useBookSync } from "@/contexts/book-sync-context";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createBookImageLoader } from "@/services/blobs";
 import { queries } from "@/services/db/queries";
 import type { Book, BookContent, BookImage } from "@/services/db/schema";
 import { buildBookModel } from "../model/book-model";
 import { acquireReaderSession, type ReaderSession, sessionKey } from "./reader-session";
+import { usePairedDevice } from "./use-paired-device";
 
 export interface RenderedBookProps {
 	book: Book;
@@ -26,7 +26,6 @@ export function useReaderSession(props: RenderedBookProps): ReaderSession | null
 	const latest = useRef(props);
 	latest.current = props;
 	const queryClient = useQueryClient();
-	const { pushPosition } = useBookSync();
 	const [session, setSession] = useState<ReaderSession | null>(null);
 	const { book, text, markup } = props;
 	const key = sessionKey(book.id, book.contentRev, text.length, markup?.length ?? 0);
@@ -55,11 +54,10 @@ export function useReaderSession(props: RenderedBookProps): ReaderSession | null
 		};
 	}, [key, queryClient]);
 
-	useEffect(() => {
-		if (!session) return;
-		session.setOnWritten((word) => void pushPosition(book.id, word).catch(() => {}));
-		return () => session.setOnWritten(null);
-	}, [session, pushPosition, book.id]);
+	// A route leave removes the view before passive cleanups run: an open scroll is read while it is still measurable (part 2 §12.2).
+	useLayoutEffect(() => () => void session?.controller.flush(), [session]);
+
+	usePairedDevice(session, book.id);
 
 	useEffect(() => {
 		session?.considerRow({ wordPosition: book.wordPosition, updatedAt: book.updatedAt });

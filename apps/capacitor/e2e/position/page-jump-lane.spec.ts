@@ -32,6 +32,7 @@ type PageHarness = HarnessWindow & {
 		api: { goToWord(word: number): void };
 		controller: {
 			navigate(word: number, source: string): void;
+			back(): void;
 			readFromHere(): void;
 			browseAnchor(): { word: number } | null;
 		};
@@ -275,6 +276,132 @@ test.describe("position harness, page lane", () => {
 				count + 1,
 			);
 		}
+	});
+
+	const harnessCall = (page: Page, call: string, word?: number) =>
+		page.evaluate(
+			([name, w]) => {
+				const { harness } = window as unknown as PageHarness;
+				if (name === "jump") harness.api.goToWord(w as number);
+				else if (name === "navigate") harness.controller.navigate(w as number, "jump");
+				else if (name === "back") harness.controller.back();
+				else harness.controller.readFromHere();
+			},
+			[call, word] as const,
+		);
+
+	async function turn(page: Page, key: string) {
+		await readingPace(page);
+		await page.keyboard.press(key);
+		await stripAtRest(page);
+		await framesDrawn(page);
+	}
+
+	test("L1, C6: opening at word 0 on the chapter heading, or an empty or heading-only book, saves nothing and throws nothing", async ({
+		framedPage,
+	}) => {
+		const { page } = await framedPage({ viewport: PHONE });
+		const errors: string[] = [];
+		page.on("pageerror", (error) => errors.push(error.message));
+		await openHarness(page, { mode: "page", sections: 60, words: WORDS, start: 0 });
+		await framesDrawn(page);
+		await page.waitForTimeout(1000);
+		expect(await firstWordOnPage(page)).toBe(0);
+		expect(await saves(page), "word 0 saves nothing").toEqual([]);
+
+		for (const sections of [0, 1]) {
+			await openHarness(page, { mode: "page", sections, words: 0, start: 0 });
+			await page.locator(".lf-pages").focus();
+			await readingPace(page);
+			await page.keyboard.press("ArrowRight");
+			await framesDrawn(page);
+			await page.waitForTimeout(1000);
+			expect(await saves(page), `${sections} sections: nothing is saved`).toEqual([]);
+		}
+		expect(errors).toEqual([]);
+	});
+
+	test("L2p: a turned-to page reopened ×5 shows the saved word first and saves nothing", async ({
+		framedPage,
+	}) => {
+		const { page } = await openPages(framedPage);
+		await turn(page, "ArrowRight");
+		const saved = await firstWordOnPage(page);
+		expect(await saves(page)).toEqual([{ word: saved, source: "settle" }]);
+		for (let i = 0; i < 5; i++) {
+			await openHarness(page, { mode: "page", sections: 60, words: WORDS, start: saved });
+			await framesDrawn(page);
+			await page.waitForTimeout(500);
+			await framesDrawn(page);
+			expect(await firstWordOnPage(page), `reopen ${i + 1}: the saved word starts the page`).toBe(
+				saved,
+			);
+			expect(await saves(page), `reopen ${i + 1} saves nothing`).toEqual([]);
+			expect(await controllerWord(page)).toBe(saved);
+		}
+	});
+
+	test("I3d: arrow, page and space keys each save the new page's first word, once per turn", async ({
+		framedPage,
+	}) => {
+		const { page } = await openPages(framedPage);
+		for (const key of ["ArrowRight", "PageDown", " ", "ArrowLeft", "PageUp"]) {
+			const count = (await saves(page)).length;
+			const from = await firstWordOnPage(page);
+			await turn(page, key);
+			const shown = await firstWordOnPage(page);
+			expect(shown, `${key} turned the page`).not.toBe(from);
+			expect((await saves(page)).slice(count), `${key}: one save`).toEqual([
+				{ word: shown, source: "settle" },
+			]);
+			expect(await controllerWord(page)).toBe(shown);
+		}
+	});
+
+	test("I12: in page mode a jump browses without a save, back returns to the anchor's page, and reading from a jump saves its target", async ({
+		framedPage,
+	}) => {
+		const { page } = await openPages(framedPage);
+		const target = sectionStart(40, WORDS) + 2;
+		await harnessCall(page, "jump", target);
+		await framesDrawn(page);
+		expect(await wordsOnPage(page), "the jump shows its target").toContain(target);
+		expect(await saves(page), "a jump saves nothing").toEqual([]);
+		expect(await controllerWord(page)).toBe(START);
+
+		await harnessCall(page, "back");
+		await framesDrawn(page);
+		expect(await wordsOnPage(page), "back shows the anchor's page").toContain(START);
+		expect(await saves(page), "back saves nothing").toEqual([]);
+
+		await harnessCall(page, "jump", target);
+		await framesDrawn(page);
+		await harnessCall(page, "read");
+		expect(await saves(page), "reading from the jump saves the target").toEqual([
+			{ word: target, source: "browse" },
+		]);
+		expect(await controllerWord(page)).toBe(target);
+	});
+
+	test("I17: in page mode a turn within 1.5 s of a navigation's landing saves the turned-to page after the target", async ({
+		framedPage,
+	}) => {
+		const { page } = await openPages(framedPage);
+		const target = sectionStart(40, WORDS) + 2;
+		await readingPace(page);
+		await harnessCall(page, "navigate", target);
+		await framesDrawn(page);
+		expect(await wordsOnPage(page)).toContain(target);
+		await page.keyboard.press("ArrowRight");
+		await stripAtRest(page);
+		await framesDrawn(page);
+		const shown = await firstWordOnPage(page);
+		expect(shown, "the turn moved on from the target").toBeGreaterThan(target);
+		expect(await saves(page), "the target, then the turned-to page").toEqual([
+			{ word: target, source: "jump" },
+			{ word: shown, source: "settle" },
+		]);
+		expect(await controllerWord(page)).toBe(shown);
 	});
 });
 

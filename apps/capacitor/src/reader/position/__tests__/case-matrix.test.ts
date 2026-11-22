@@ -83,6 +83,83 @@ describe("§17 lifecycle", () => {
 		expect(c.writes.calls).toHaveLength(0);
 	});
 
+	it("L6, L9: closed or flushed mid-gesture, the scroll so far is the reader's and is saved word-precise, once", async () => {
+		const closed = setup();
+		closed.controller.press();
+		closed.state.scrollTop = 2410;
+		closed.controller.scroll();
+		void closed.controller.dispose();
+		expect(closed.writes.words()).toEqual([121]);
+
+		const flushed = setup();
+		flushed.controller.wheel();
+		flushed.state.scrollTop = 2400;
+		flushed.controller.scroll();
+		void flushed.controller.flush();
+		void flushed.controller.flush();
+		expect(await flushed.landed()).toEqual([120]);
+	});
+
+	it("L6, N20: a resting finger at a flush, an unmount or dispose scrolled nothing: a relayout's shift under it is not saved", async () => {
+		const c = setup();
+		c.scrollToWord(120);
+		c.controller.press();
+		c.controller.relayout();
+		c.state.scrollTop = 3000;
+		void c.controller.flush();
+		c.detach();
+		void c.controller.dispose();
+		expect(c.controller.word()).toBe(120);
+		expect(await c.landed()).toEqual([120]);
+	});
+
+	it("M8: a view swap mid-fling saves the old view's scroll, and the new view shows that word", async () => {
+		const c = setup();
+		c.controller.press();
+		c.state.scrollTop = 2200;
+		c.controller.scroll();
+		c.controller.release();
+		c.state.scrollTop = 2400;
+		c.controller.scroll();
+		c.detach();
+		const swapped = fakeView(30);
+		c.controller.attach(swapped.view);
+		expect(swapped.state.scrollTop).toBe(3600);
+		expect(await c.landed()).toEqual([120]);
+	});
+
+	it("M8, I16: after a mid-fling swap to a view that scrolls nothing, as page mode's, a device move, a relayout and a flush save no page start", async () => {
+		const c = setup();
+		c.controller.press();
+		c.state.scrollTop = 2200;
+		c.controller.scroll();
+		c.controller.release();
+		c.state.scrollTop = 2400;
+		c.controller.scroll();
+		c.detach();
+		const paged = fakeView();
+		paged.state.scrollTop = 2400;
+		c.controller.attach({ ...paged.view, seek: () => null });
+		c.controller.adopt(125);
+		paged.state.lineHeight = 30;
+		c.controller.relayout();
+		c.clock.advance(READING_STEP_MS);
+		void c.controller.flush();
+		expect(c.controller.word()).toBe(125);
+		expect(await c.landed()).toEqual([120, 125]);
+	});
+
+	it("M4: a pagination toggle after a scroll shows the saved word in the new layout and writes nothing more", async () => {
+		const c = setup();
+		c.scrollToWord(120);
+		c.detach();
+		const paged = fakeView(25);
+		c.controller.attach(paged.view);
+		expect(paged.state.scrollTop).toBe(3000);
+		expect(c.controller.word()).toBe(120);
+		expect(await c.landed()).toEqual([120]);
+	});
+
 	it("L11: a write that never comes back is handed to the pending entry once, on dispose", async () => {
 		const c = setup();
 		c.scrollToWord(120);
@@ -163,6 +240,65 @@ describe("§17 lifecycle", () => {
 });
 
 describe("§17 mode switches", () => {
+	it("M1: scroll, RSVP, scroll: RSVP starts at the scrolled word and hands back its last word", async () => {
+		const c = setup();
+		c.scrollToWord(120);
+		const rsvp = c.controller.rsvp();
+		expect(c.controller.word()).toBe(120);
+		c.clock.advance(OWNER_SAVE_MS);
+		rsvp.word(130);
+		rsvp.exit();
+		expect(c.state.scrollTop).toBe(2600);
+		expect(await c.landed()).toEqual([120, 130]);
+		c.clock.advance(READING_STEP_MS);
+		c.scrollToWord(140);
+		expect(await c.landed()).toEqual([120, 130, 140]);
+	});
+
+	it("M3: RSVP turned on before the first settle starts at the seed word and writes nothing", async () => {
+		const c = setup(4_200);
+		const rsvp = c.controller.rsvp();
+		expect(c.controller.word()).toBe(4_200);
+		rsvp.pause();
+		rsvp.exit();
+		expect(await c.landed()).toEqual([]);
+	});
+
+	it("I15: RSVP play, step and pause each save; a repeated pause writes nothing", async () => {
+		const c = setup();
+		const rsvp = c.controller.rsvp();
+		rsvp.word(110);
+		rsvp.word(111);
+		expect(await c.landed()).toEqual([110]);
+		rsvp.jump(140);
+		expect(await c.landed()).toEqual([110, 140]);
+		rsvp.word(141);
+		rsvp.pause();
+		expect(await c.landed()).toEqual([110, 140, 141]);
+		rsvp.pause();
+		expect(await c.landed()).toEqual([110, 140, 141]);
+	});
+
+	it("I14c: a tap while listening moves the voice there and is saved before a quick leave", async () => {
+		const c = setup();
+		const { voice, moveVoice } = listen(c);
+		voice.spoken(110);
+		c.controller.navigate(300, "word-tap");
+		void c.controller.dispose();
+		expect(moveVoice).toHaveBeenCalledWith(300);
+		expect(await c.landed()).toEqual([110, 300]);
+	});
+
+	it("I19: with read aloud paused, the reader's own scroll is saved under the view", async () => {
+		const c = setup();
+		const { voice } = listen(c);
+		voice.spoken(110);
+		voice.pause();
+		c.clock.advance(READING_STEP_MS);
+		c.scrollToWord(200);
+		expect((await c.landed()).at(-1)).toBe(200);
+	});
+
 	it("M6: an RSVP report after exit is dropped", async () => {
 		const c = setup();
 		const rsvp = c.controller.rsvp();
@@ -217,6 +353,26 @@ describe("§17 mode switches", () => {
 });
 
 describe("§17 intent inputs", () => {
+	it("I5: a word tap shows the tapped word on the top line and saves it", async () => {
+		const c = setup();
+		c.controller.navigate(321, "word-tap");
+		expect(c.state.scrollTop).toBe(6420);
+		expect(await c.landed()).toEqual([321]);
+	});
+
+	it("I12: browse, Back and Read from here hold the word precisely: Back saves nothing, Read from here saves the browsed word", async () => {
+		const c = setup();
+		c.controller.jump(500);
+		expect(c.controller.browseAnchor()?.word).toBe(100);
+		c.controller.back();
+		expect(c.state.scrollTop).toBe(2000);
+		expect(c.controller.word()).toBe(100);
+		c.controller.jump(500);
+		c.controller.readFromHere();
+		expect(c.controller.word()).toBe(500);
+		expect(await c.landed()).toEqual([500]);
+	});
+
 	it("I2i: a finger resting over 3 s mid-drag, then dragging on, is one window that saves at rest", async () => {
 		const c = setup();
 		c.controller.press();
@@ -307,60 +463,73 @@ describe("§17 intent inputs", () => {
 		expect(words).toEqual([...words].sort((a, b) => a - b));
 	});
 
-	it("I14b: stopped while detached: browse anchored at the spoken word, which is saved", async () => {
-		const c = setup();
-		const { voice } = listen(c);
-		voice.spoken(150);
-		c.scrollToWord(400);
-		voice.stop();
-		expect(c.controller.browseAnchor()?.word).toBe(150);
-		expect(await c.landed()).toEqual([150]);
-	});
+	describe("I14: read aloud follows, detaches and listens from here (§10.3)", () => {
+		it("I14b: stopped while detached: browse anchored at the spoken word, which is saved", async () => {
+			const c = setup();
+			const { voice } = listen(c);
+			voice.spoken(150);
+			c.scrollToWord(400);
+			voice.stop();
+			expect(c.controller.browseAnchor()?.word).toBe(150);
+			expect(await c.landed()).toEqual([150]);
+		});
 
-	it("I14e: paused while detached, the spoken word is held and saved; resume goes on from it", async () => {
-		const c = setup();
-		const { voice } = listen(c);
-		voice.spoken(150);
-		c.scrollToWord(400);
-		voice.pause();
-		c.scrollToWord(450);
-		expect(c.controller.word()).toBe(150);
-		expect(voice.resume()).toBe(150);
-		expect(await c.landed()).toEqual([150]);
-	});
+		it("I14e: paused while detached, the spoken word is held and saved; resume goes on from it", async () => {
+			const c = setup();
+			const { voice } = listen(c);
+			voice.spoken(150);
+			c.scrollToWord(400);
+			voice.pause();
+			c.scrollToWord(450);
+			expect(c.controller.word()).toBe(150);
+			expect(voice.resume()).toBe(150);
+			expect(await c.landed()).toEqual([150]);
+		});
 
-	it("I14f: Back to the voice makes the spoken word the position; the browsed word is never saved", async () => {
-		const c = setup();
-		const { voice } = listen(c);
-		voice.spoken(150);
-		c.scrollToWord(400);
-		c.controller.back();
-		expect(c.controller.word()).toBe(150);
-		expect(c.controller.browseAnchor()).toBeNull();
-		expect(await c.landed()).toEqual([150]);
-	});
+		it("I14f: Back to the voice makes the spoken word the position; the browsed word is never saved", async () => {
+			const c = setup();
+			const { voice } = listen(c);
+			voice.spoken(150);
+			c.scrollToWord(400);
+			c.controller.back();
+			expect(c.controller.word()).toBe(150);
+			expect(c.controller.browseAnchor()).toBeNull();
+			expect(await c.landed()).toEqual([150]);
+		});
 
-	it("I14g: a spoken word while detached moves the held word and is saved on the cadence", async () => {
-		const c = setup();
-		const { voice } = listen(c);
-		voice.spoken(150);
-		c.scrollToWord(400);
-		c.clock.advance(OWNER_SAVE_MS);
-		voice.spoken(170);
-		expect(c.controller.browseAnchor()?.word).toBe(170);
-		expect(c.state.scrollTop).toBe(8000);
-		expect(await c.landed()).toEqual([150, 170]);
-	});
+		it("I14g: a spoken word while detached moves the held word and is saved on the cadence", async () => {
+			const c = setup();
+			const { voice } = listen(c);
+			voice.spoken(150);
+			c.scrollToWord(400);
+			c.clock.advance(OWNER_SAVE_MS);
+			voice.spoken(170);
+			expect(c.controller.browseAnchor()?.word).toBe(170);
+			expect(c.state.scrollTop).toBe(8000);
+			expect(await c.landed()).toEqual([150, 170]);
+		});
 
-	it("I20: a user scroll while speaking detaches: browse held at the voice, which goes on following", () => {
-		const c = setup();
-		const { voice } = listen(c);
-		voice.spoken(150);
-		c.scrollToWord(400);
-		expect(c.controller.browseAnchor()?.word).toBe(150);
-		voice.spoken(151);
-		expect(c.controller.browseAnchor()?.word).toBe(151);
-		expect(c.controller.kept().word).toBe(400);
+		it("I20: a user scroll while speaking detaches: browse held at the voice, which goes on following", () => {
+			const c = setup();
+			const { voice } = listen(c);
+			voice.spoken(150);
+			c.scrollToWord(400);
+			expect(c.controller.browseAnchor()?.word).toBe(150);
+			voice.spoken(151);
+			expect(c.controller.browseAnchor()?.word).toBe(151);
+			expect(c.controller.kept().word).toBe(400);
+		});
+
+		it("I14: listen from here moves the voice to the browsed word and saves it", async () => {
+			const c = setup();
+			const { voice, moveVoice } = listen(c);
+			voice.spoken(150);
+			c.scrollToWord(400);
+			c.controller.readFromHere();
+			expect(moveVoice).toHaveBeenLastCalledWith(400);
+			expect(c.controller.browseAnchor()).toBeNull();
+			expect(await c.landed()).toEqual([150, 400]);
+		});
 	});
 
 	it("I22: spoken words during a live session are noted at once and saved on the cadence", async () => {

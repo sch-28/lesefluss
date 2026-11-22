@@ -39,7 +39,10 @@ vi.mock("@/components/app-shell/page-header", () => ({
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
 vi.mock("@/contexts/book-sync-context", () => ({
-	useBookSync: () => ({ pushPosition: vi.fn(async () => {}) }),
+	useBookSync: () => ({
+		pushPosition: vi.fn(async () => {}),
+		onDevicePositionUpdate: () => () => {},
+	}),
 }));
 vi.mock("@/pages/reader/reader-font", () => ({ loadReaderFont: font.load }));
 vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
@@ -142,6 +145,20 @@ describe("the labs reader shell", () => {
 		expect(
 			peekReaderSession(sessionKey(bookId, 1, text.length, markup.length))?.renderer.renderCount,
 		).toBe(1);
+	});
+
+	it("L6: a leave reads the open scroll while the book is still in the page", async () => {
+		const r = await openReady();
+		const node = sectionEl(r);
+		const session = peekReaderSession(sessionKey(bookId, 1, text.length, markup.length));
+		const inPage: boolean[] = [];
+		if (session)
+			vi.spyOn(session.controller, "flush").mockImplementation(async () => {
+				inPage.push(Boolean(node?.isConnected));
+				return true;
+			});
+		r.unmount();
+		expect(inPage[0]).toBe(true);
 	});
 
 	it("keeps the renderer when the new mount attaches before the old one cleans up", async () => {

@@ -2,7 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Preferences } from "@capacitor/preferences";
 import { log } from "../../utils/log";
-import { restoreMirroredPositions } from "../pending-position";
+import { forgetMirroredPositions, restoreMirroredPositions } from "../pending-position";
 import { loadOwnRevisions } from "../position-revisions";
 import { createDrizzleAdapter } from "./adapter";
 import { createDriver, type DbDriver, deleteStoreWithoutDriver } from "./driver";
@@ -157,6 +157,11 @@ export async function resetAppData(): Promise<void> {
 		log.warn("db", "Preferences.clear failed:", err);
 	}
 
+	try {
+		await forgetMirroredPositions();
+	} catch (err) {
+		log.warn("db", "clearing the position mirror failed:", err);
+	}
 	// Device-local flags and caches describe the install that is being wiped;
 	// left behind, "already suggested e-ink mode" would outlive the reset.
 	try {

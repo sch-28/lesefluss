@@ -37,6 +37,8 @@ const start = num("start", 0);
 const subheads = num("subheads", 0);
 /** Every third paragraph carries the book's own right alignment, for Book formatting. */
 const hints = params.has("hints");
+/** Every paragraph this many words long; 0 for the mixed lengths. */
+const paragraphWords = num("para", 0);
 
 function syntheticBook() {
 	const pieces: string[] = [];
@@ -65,7 +67,7 @@ function syntheticBook() {
 				headings.push({ ...add(3), level: 3 });
 				nextSubhead = word + subheads + ((p * 53) % subheads);
 			}
-			add(Math.min(end - word, 30 + ((p * 37) % 140)));
+			add(Math.min(end - word, paragraphWords || 30 + ((p * 37) % 140)));
 		}
 	}
 	const text = pieces.join("\n\n");
@@ -133,7 +135,7 @@ const layout: ScrollLayout | PageLayout =
 		: createScrollLayout(renderer, { maxMounted: num("cap", 8) });
 layout.render(host);
 layout.onUserNavigate(controller);
-controller.attach(positionViewOf(layout));
+const detach = controller.attach(positionViewOf(layout));
 /** Ms from the stored text to the second frame of the first render, the renderer's open time. */
 const opened = new Promise<number>((resolve) =>
 	requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now() - openStart))),
@@ -204,6 +206,8 @@ Object.assign(window, {
 		opened,
 		layout,
 		controller,
+		/** The view's unmount, as the reader's leave does it. */
+		detach,
 		api,
 		chapters: chaptersOf(model),
 		/** The search modal's matches as the reader marks them. */

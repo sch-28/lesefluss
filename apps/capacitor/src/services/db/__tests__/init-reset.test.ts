@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
 	claims: [] as boolean[],
 	loadOwnRevisions: vi.fn(async () => {}),
 	restoreMirroredPositions: vi.fn(async () => {}),
+	forgetMirroredPositions: vi.fn(async () => {}),
 }));
 
 vi.mock("@capacitor/core", () => ({
@@ -44,6 +45,7 @@ vi.mock("../migrations", () => ({ runMigrations: (d: DbDriver) => state.migrate(
 vi.mock("../../position-revisions", () => ({ loadOwnRevisions: state.loadOwnRevisions }));
 vi.mock("../../pending-position", () => ({
 	restoreMirroredPositions: state.restoreMirroredPositions,
+	forgetMirroredPositions: state.forgetMirroredPositions,
 }));
 vi.mock("../queries/books", () => ({
 	backfillAddedAt: async () => {},
@@ -133,6 +135,18 @@ describe("initDb and resetAppData", () => {
 			message: expect.stringContaining("not initialised"),
 		});
 		await expect(db.all(sql`SELECT 1`)).resolves.toEqual([]);
+	});
+
+	it("L19f: a reset clears the native position mirror and the pending entries", async () => {
+		state.forgetMirroredPositions.mockClear();
+		localStorage.setItem("lesefluss:pending-position:b1", "{}");
+		state.drivers = [fakeDriver()];
+		await initDb();
+
+		await resetAppData();
+
+		expect(state.forgetMirroredPositions).toHaveBeenCalledTimes(1);
+		expect(localStorage.length).toBe(0);
 	});
 
 	it("resets through the open driver when there is one", async () => {

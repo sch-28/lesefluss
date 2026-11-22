@@ -1,6 +1,11 @@
 import { type CDPSession, expect, type Page } from "@playwright/test";
 import { test } from "../helpers/framed-page";
-import { type HarnessWindow, type TopShifts, topShiftTracker } from "../helpers/layout-harness";
+import {
+	type HarnessWindow,
+	openHarness,
+	type TopShifts,
+	topShiftTracker,
+} from "../helpers/layout-harness";
 import {
 	browseAnchor,
 	controllerWord,
@@ -93,6 +98,82 @@ const growAbove = (page: Page) =>
 		block.textContent = "Goal reached";
 		marker.before(block);
 	});
+
+type LaneWindow = HarnessWindow & {
+	__lastScrollAt: number;
+	harness: {
+		detach(): void;
+		api: { goToWord(word: number): void };
+		controller: { dispose(): Promise<void>; readFromHere(): void };
+		typography(change: Record<string, unknown>): void;
+	};
+};
+
+const BOOK_WORDS = 60 * (WORDS + 2);
+const TARGET = sectionStart(40, WORDS) + 2;
+
+const goTo = (page: Page, word: number) =>
+	page.evaluate((w) => (window as unknown as LaneWindow).harness.api.goToWord(w), word);
+
+const keptWord = (page: Page) =>
+	page.evaluate(() => (window as unknown as LaneWindow).harness.controller.kept().word);
+
+const readFromHere = (page: Page) =>
+	page.evaluate(() => (window as unknown as LaneWindow).harness.controller.readFromHere());
+
+const typography = (page: Page, change: Record<string, unknown>) =>
+	page.evaluate((c) => (window as unknown as LaneWindow).harness.typography(c), change);
+
+/** How far `word`'s drawn token sits below the scroll viewport's top, or null when it is not drawn. */
+const lineOffset = (page: Page, word: number) =>
+	page.evaluate((w) => {
+		const top = (document.querySelector(".lf-scroll") as HTMLElement).getBoundingClientRect().top;
+		const token = new RegExp(`(^|\\s)w${w}(?=\\s|$)`);
+		const walker = document.createTreeWalker(
+			document.querySelector(".lf-reader") as Node,
+			NodeFilter.SHOW_TEXT,
+		);
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			const match = token.exec(node.textContent ?? "");
+			if (!match) continue;
+			const range = document.createRange();
+			const at = match.index + match[1].length;
+			range.setStart(node, at);
+			range.setEnd(node, at + `w${w}`.length);
+			const box = range.getClientRects()[0];
+			if (box) return box.top - top;
+		}
+		return null;
+	}, word);
+
+async function expectOnTopLine(page: Page, word: number, label: string) {
+	const offset = await lineOffset(page, word);
+	expect(offset, `${label}: the word is drawn`).not.toBeNull();
+	expect(Math.abs(offset as number), `${label}: its line is at the top ±2 px`).toBeLessThanOrEqual(
+		2,
+	);
+}
+
+/** Opens at `start` without asking that it start its line: a word past the last top line cannot. */
+const openAnywhere = (page: Page, params: Record<string, string | number>) =>
+	openPositionHarness(page, { sections: 60, words: WORDS, start: START, ...params });
+
+/** Wheels on to the book's end at a reading pace from a few screens before it; returns the word saved there. */
+async function readToTheEnd(page: Page) {
+	await openAnywhere(page, { start: BOOK_WORDS - 400 });
+	await page.mouse.move(195, 400);
+	await readingPace(page);
+	await page.mouse.wheel(0, 6000);
+	await rest(page);
+	const atEnd = await page.evaluate(() => {
+		const v = document.querySelector(".lf-scroll") as HTMLElement;
+		return v.scrollHeight - v.clientHeight - v.scrollTop;
+	});
+	expect(atEnd, "the view is at the book's end").toBeLessThan(1);
+	const word = await expectSavedAtRest(page, "read to the end");
+	expect(await saves(page), "one save, at rest").toHaveLength(1);
+	return word;
+}
 
 test.describe("scroll lane", () => {
 	// Touch input on a BeginFrameControl page sometimes never gets its ack, so only the 1 fps run is framed.
@@ -345,5 +426,370 @@ test.describe("scroll lane", () => {
 		expect(track.trims, "sections were trimmed").toBeGreaterThan(0);
 		expect(track.maxMounted).toBeLessThanOrEqual(cap);
 		expect(track.maxShift, "the top line moved at most 1 px").toBeLessThanOrEqual(1);
+	});
+
+	test("L1: opening at word 0 on the chapter heading saves nothing", async ({ page }) => {
+		await open(page, { start: 0 });
+		await page.waitForTimeout(1000);
+		await rest(page);
+		expect(await oracleTopWord(page)).toBe(0);
+		expect(await saves(page)).toEqual([]);
+	});
+
+	test("L2, L2n: a saved word reopened ×5 at 1 fps, and ×2 in a book with subheads and alignment hints, comes back on the top line and saves nothing @lowfps", async ({
+		page,
+		framedPage,
+	}) => {
+		test.setTimeout(300_000);
+		const framed = await framedPage({ viewport: PHONE });
+		framed.setFrameMs(1000);
+		const books: [Record<string, number>, number][] = [
+			[{}, 5],
+			[{ subheads: 150, hints: 1 }, 2],
+		];
+		for (const [book, reopens] of books) {
+			const params = { sections: 60, words: WORDS, ...book };
+			await openPositionHarness(page, { ...params, start: START });
+			await page.mouse.move(195, 400);
+			await readingPace(page);
+			await page.mouse.wheel(0, 900);
+			await rest(page);
+			const saved = await expectSavedAtRest(page, "read on");
+			for (let i = 0; i < reopens; i++) {
+				const label = `${JSON.stringify(book)} reopen ${i + 1} at 1 fps`;
+				await openPositionHarness(framed.page, { ...params, start: saved });
+				await rest(framed.page, 1500);
+				await expectOnTopLine(framed.page, saved, label);
+				expect(await saves(framed.page), `${label} saves nothing`).toEqual([]);
+				expect(await controllerWord(framed.page)).toBe(saved);
+			}
+		}
+	});
+
+	test("C1, L3: at the book's end a read saves once with no chase, and a reopen there or past the last top line saves nothing", async ({
+		page,
+	}) => {
+		const end = await readToTheEnd(page);
+		await expectStill(page, end);
+		for (let i = 0; i < 3; i++) {
+			await open(page, { start: end });
+			await page.waitForTimeout(500);
+			await rest(page);
+			expect(await saves(page), `reopen ${i + 1} at the end saves nothing`).toEqual([]);
+		}
+
+		const past = BOOK_WORDS - 5;
+		await openAnywhere(page, { start: past });
+		await page.waitForTimeout(1000);
+		await rest(page);
+		expect(await oracleTopWord(page), "the last words cannot reach the top").toBeLessThan(past);
+		expect(await saves(page), "the view's end is not chased into a save").toEqual([]);
+		expect(await controllerWord(page)).toBe(past);
+		await typography(page, { fontSizePx: 22 });
+		await rest(page);
+		expect(await saves(page), "nor after a relayout").toEqual([]);
+		expect(await controllerWord(page)).toBe(past);
+	});
+
+	test("L6: an unmount mid-fling or right after a wheel burst saves the word on the top line at that moment, once", async ({
+		page,
+	}) => {
+		const unmountMoving = async (input: () => Promise<void>) => {
+			await open(page);
+			await readingPace(page);
+			await input();
+			const at = await page.evaluate(() => {
+				const w = window as unknown as LaneWindow & HarnessWindow;
+				const moving = performance.now() - w.__lastScrollAt < 100;
+				const before = w.harness.saves.length;
+				w.harness.detach();
+				// The leave freezes the view where it was, so the oracle reads the word of that moment.
+				const viewport = document.querySelector(".lf-scroll") as HTMLElement;
+				const top = viewport.scrollTop;
+				viewport.style.overflow = "hidden";
+				viewport.scrollTop = top;
+				return { moving, top, before };
+			});
+			await sleep(300);
+			await page.evaluate((top) => {
+				(document.querySelector(".lf-scroll") as HTMLElement).scrollTop = top;
+			}, at.top);
+			await rest(page);
+			expect(at.moving, "the view was still moving at the unmount").toBe(true);
+			const word = await oracleTopWord(page);
+			expect(word).toBeGreaterThan(START);
+			const log = await saves(page);
+			expect(log.at(-1), "the last save is the word at the unmount").toEqual({
+				word,
+				source: "settle",
+			});
+			expect(
+				log.filter((s) => s.word === word),
+				"saved once",
+			).toHaveLength(1);
+			expect(log.length - at.before, "the unmount adds at most that one save").toBeLessThanOrEqual(
+				1,
+			);
+			return log.length - at.before;
+		};
+		const flingSaves = await unmountMoving(async () => {
+			const cdp = await touch(page);
+			await fling(cdp, 900, { steps: 10 });
+			await sleep(60);
+		});
+		expect(flingSaves, "mid-fling, the unmount is what saves").toBe(1);
+		await unmountMoving(async () => {
+			await page.mouse.move(195, 400);
+			for (let i = 0; i < 4; i++) {
+				await page.mouse.wheel(0, 300);
+				await sleep(30);
+			}
+		});
+	});
+
+	test("L8: leaving within 500 ms of the opening's or a jump's landing saves nothing", async ({
+		page,
+	}) => {
+		const leave = () =>
+			page.evaluate(async () => {
+				const { harness } = window as unknown as LaneWindow;
+				harness.detach();
+				await harness.controller.dispose();
+			});
+		await openHarness(page, { sections: 60, words: WORDS, start: START });
+		await leave();
+		await page.waitForTimeout(1000);
+		expect(await saves(page), "leaving the opening's landing").toEqual([]);
+
+		await open(page);
+		await readingPace(page);
+		await goTo(page, TARGET);
+		await sleep(200);
+		await leave();
+		await rest(page);
+		expect(await oracleTopWord(page), "the jump landed").toBe(TARGET);
+		await page.waitForTimeout(1000);
+		expect(await saves(page), "leaving the jump's landing").toEqual([]);
+	});
+
+	test("I3: scroll keys save the word at each rest, once per rest", async ({ page }) => {
+		await open(page);
+		await page.locator(".lf-scroll").focus();
+		const PRESSES = [
+			["PageDown"],
+			["Space"],
+			["ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown"],
+			["PageUp"],
+		];
+		for (const keys of PRESSES) {
+			const count = (await saves(page)).length;
+			const from = await oracleTopWord(page);
+			const top = await scrollTop(page);
+			await readingPace(page);
+			for (const key of keys) await page.keyboard.press(key);
+			// A key's smooth scroll starts a frame later; a rest before it would read the old quiet.
+			await page.waitForFunction(
+				(t) => (document.querySelector(".lf-scroll") as HTMLElement).scrollTop !== t,
+				top,
+			);
+			await rest(page);
+			const word = await oracleTopWord(page);
+			expect(word, `${keys[0]} moved the view`).not.toBe(from);
+			expect((await saves(page)).slice(count), `${keys[0]}: one save, at rest`).toEqual([
+				{ word, source: "settle" },
+			]);
+			expect(await controllerWord(page)).toBe(word);
+		}
+	});
+
+	test("I3b: a key that scrolls nothing, pressed as growth above is compensated, saves nothing and keeps the top line", async ({
+		page,
+	}) => {
+		await open(page);
+		await page.locator(".lf-scroll").focus();
+		for (const key of ["Shift", "a", "Control"]) {
+			await readingPace(page);
+			await page.keyboard.press(key);
+			await growAbove(page);
+			await rest(page);
+			expect(await oracleTopWord(page), `${key}: the top line stays`).toBe(START);
+			expect(await saves(page), `${key}: nothing is saved`).toEqual([]);
+		}
+	});
+
+	test("I6b: a jump during a fling's momentum keeps the jump target and drops the fling's window", async ({
+		page,
+	}) => {
+		await open(page);
+		const cdp = await touch(page);
+		await readingPace(page);
+		await fling(cdp, 900, { steps: 10 });
+		await sleep(60);
+		const moving = await page.evaluate(
+			() => performance.now() - (window as unknown as LaneWindow).__lastScrollAt < 100,
+		);
+		expect(moving, "the jump comes while the momentum runs").toBe(true);
+		await goTo(page, TARGET);
+		await rest(page);
+		await page.waitForTimeout(1500);
+		await rest(page);
+		expect(await keptWord(page), "the jump target is kept").toBe(TARGET);
+		expect(await controllerWord(page), "the position stays the anchor").toBe(START);
+		expect(await browseAnchor(page)).toBe(START);
+		expect(await saves(page), "the fling's window was dropped: its rest saves nothing").toEqual([]);
+	});
+
+	test("I8: a highlight or a glossary jump puts its word on the top line and saves only when read from there", async ({
+		page,
+	}) => {
+		await open(page, { decorate: 1 });
+		const first = sectionStart(40, WORDS) + 2;
+		// The harness marks highlight i at first + 6i and glossary name i at first + 3 + 15i.
+		const marks: [string, number][] = [
+			["highlight", first + 100 * 6],
+			["glossary", first + 3 + 50 * 15],
+		];
+		for (const [label, word] of marks) {
+			await goTo(page, word);
+			await rest(page);
+			expect(
+				await page.evaluate(
+					() => (window as unknown as HarnessWindow).harness.decorations?.rangeCount(40) ?? 0,
+				),
+				`${label}: the chapter is marked up`,
+			).toBeGreaterThan(0);
+			await expectOnTopLine(page, word, label);
+			expect(await keptWord(page)).toBe(word);
+			expect(await saves(page), `${label}: a jump saves nothing`).toEqual([]);
+		}
+		await readFromHere(page);
+		expect(await saves(page)).toEqual([{ word: marks[1][1], source: "browse" }]);
+	});
+
+	const RELAYOUTS: [string, (page: Page) => Promise<unknown>][] = [
+		["N1 a larger font", (page) => typography(page, { fontSizePx: 24 })],
+		[
+			"N1 line, letter and word spacing",
+			(page) => typography(page, { lineHeight: 2, letterSpacing: 0.05, wordSpacing: 0.1 }),
+		],
+		[
+			"N1 paragraph spacing and margins",
+			(page) => typography(page, { paragraphSpacing: 1.6, marginPx: 32 }),
+		],
+		[
+			"N1 another family, bold",
+			(page) => typography(page, { fontFamily: "monospace", isBold: true }),
+		],
+		[
+			"N2 a font size set without a relayout call",
+			(page) =>
+				page.evaluate(() => {
+					(document.getElementById("host") as HTMLElement).style.fontSize = "15px";
+				}),
+		],
+		["N3 a narrower window", (page) => page.setViewportSize({ width: 340, height: 800 })],
+		["N3 rotation to landscape", (page) => page.setViewportSize({ width: 800, height: 390 })],
+		["N3 rotation back", (page) => page.setViewportSize(PHONE)],
+		[
+			"N4 1 px shorter",
+			(page) => page.setViewportSize({ width: PHONE.width, height: PHONE.height - 1 }),
+		],
+		[
+			"N4 300 px shorter",
+			(page) => page.setViewportSize({ width: PHONE.width, height: PHONE.height - 300 }),
+		],
+	];
+
+	test("N1, N2, N3, N4: text settings, a change no relayout call announces, width, rotation and height shrinks keep the word on the top line and save nothing", async ({
+		page,
+	}) => {
+		await open(page);
+		for (const [label, change] of RELAYOUTS) {
+			await change(page);
+			await rest(page);
+			await expectOnTopLine(page, START, label);
+			expect(await oracleTopWord(page), `${label}: the top word stays`).toBe(START);
+			expect(await saves(page), `${label}: nothing is saved`).toEqual([]);
+			expect(await controllerWord(page)).toBe(START);
+		}
+
+		await page.setViewportSize(PHONE);
+		const end = await readToTheEnd(page);
+		for (const height of [PHONE.height - 1, PHONE.height - 300]) {
+			await page.setViewportSize({ width: PHONE.width, height });
+			await rest(page);
+			expect(await oracleTopWord(page), `near the end, ${height} px: the top word stays`).toBe(end);
+			expect(await saves(page), `near the end, ${height} px: nothing more is saved`).toHaveLength(
+				1,
+			);
+		}
+		expect(await controllerWord(page)).toBe(end);
+	});
+
+	test("C5: a 3000-word paragraph reopened mid-paragraph ×3 keeps the word on the top line and saves nothing", async ({
+		page,
+	}) => {
+		const start = sectionStart(20, WORDS) + 2 + 1500;
+		let top: number | null = null;
+		for (let i = 0; i < 3; i++) {
+			await openAnywhere(page, { para: WORDS, start });
+			await page.waitForTimeout(500);
+			await rest(page);
+			await expectOnTopLine(page, start, `reopen ${i + 1}`);
+			const now = await oracleTopWord(page);
+			expect(now, `reopen ${i + 1}: the top line starts at or before the word`).toBeLessThanOrEqual(
+				start,
+			);
+			top ??= now;
+			expect(now, `reopen ${i + 1}: the same top line`).toBe(top);
+			expect(await saves(page), `reopen ${i + 1} saves nothing`).toEqual([]);
+			expect(await controllerWord(page)).toBe(start);
+		}
+	});
+
+	test("C6: an empty or a two-word book opens without a throw and saves nothing", async ({
+		page,
+	}) => {
+		const errors: Error[] = [];
+		page.on("pageerror", (error) => errors.push(error));
+		for (const sections of [0, 1]) {
+			await openHarness(page, { sections, words: 0, start: 0 });
+			await page.mouse.move(195, 400);
+			await readingPace(page);
+			await page.mouse.wheel(0, 600);
+			await page.waitForTimeout(1000);
+			expect(await saves(page), `${sections} sections: nothing is saved`).toEqual([]);
+		}
+		expect(errors.map((e) => e.message)).toEqual([]);
+	});
+
+	test("N8: a fractional font size at a 2.625 device pixel ratio, read on and reopened ×5, keeps the word on the top line and saves nothing", async ({
+		browser,
+		baseURL,
+	}) => {
+		const context = await browser.newContext({
+			baseURL,
+			viewport: PHONE,
+			deviceScaleFactor: 2.625,
+		});
+		const page = await context.newPage();
+		const params = { font: 17.3 };
+		await openAnywhere(page, params);
+		await page.mouse.move(195, 400);
+		await readingPace(page);
+		await page.mouse.wheel(0, 900);
+		await rest(page);
+		const saved = await expectSavedAtRest(page, "read on");
+		for (let i = 0; i < 5; i++) {
+			await openAnywhere(page, { ...params, start: saved });
+			await page.waitForTimeout(300);
+			await rest(page);
+			await expectOnTopLine(page, saved, `reopen ${i + 1}`);
+			expect(await oracleTopWord(page), `reopen ${i + 1}: the saved word starts the top line`).toBe(
+				saved,
+			);
+			expect(await saves(page), `reopen ${i + 1} saves nothing`).toEqual([]);
+		}
+		await context.close();
 	});
 });

@@ -105,6 +105,11 @@ export async function restoreMirroredPositions(): Promise<void> {
 	}
 }
 
+/** A reset wipes the book rows; the native copies must go with them or the next start brings them back. */
+export async function forgetMirroredPositions(): Promise<void> {
+	for (const bookId of Object.keys(await readMirroredPositions())) clearMirroredPosition(bookId);
+}
+
 /**
  * Clears the entry a write left, once that write has settled. A later write
  * still in flight has replaced it with its own, which must outlive this one.

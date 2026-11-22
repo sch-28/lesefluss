@@ -13,6 +13,7 @@ const io = vi.hoisted(() => ({
 	writes: [] as PositionWriteInput[],
 	refreshed: vi.fn(),
 	syncPush: vi.fn(),
+	pauses: new Set<() => void>(),
 }));
 
 vi.mock("../../pages/reader/position-write", async (importOriginal) => ({
@@ -28,6 +29,14 @@ vi.mock("../../pages/reader/position-write", async (importOriginal) => ({
 }));
 vi.mock("../../pages/reader/leave-invalidation", () => ({ refreshAfterLeaving: io.refreshed }));
 vi.mock("../../components/toast", () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
+vi.mock("@capacitor/app", () => ({
+	App: {
+		addListener: (_event: "pause", listener: () => void) => {
+			io.pauses.add(listener);
+			return Promise.resolve({ remove: () => io.pauses.delete(listener) });
+		},
+	},
+}));
 
 const text = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
 const model = () =>
@@ -63,6 +72,18 @@ const open = (row = book) =>
 		queryClient,
 	});
 const settled = () => vi.advanceTimersByTimeAsync(0);
+const written = () => io.writes.map((w) => w.word);
+const toastAction = (call = -1) => {
+	const options = vi.mocked(toast.info).mock.calls.at(call)?.[1] as {
+		action?: { onClick: () => void };
+	};
+	options?.action?.onClick();
+};
+const hide = () => {
+	Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+	document.dispatchEvent(new Event("visibilitychange"));
+	Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+};
 
 describe("reader session", () => {
 	it("a remount within the grace period keeps the session and ignores its stale seed", async () => {
@@ -98,10 +119,11 @@ describe("reader session", () => {
 		reopened.leave();
 	});
 
-	it("recovers a newer pending word the last visit could not write, and writes it at its reading time", async () => {
+	it("L13: recovers a newer pending word the last visit could not write, shows it, and writes it at its reading time", async () => {
 		writePendingPosition(book.id, 180, 9_000, book.contentRev, 7_000);
 		const held = open();
 		expect(held.session.controller.word()).toBe(180);
+		expect(held.session.controller.kept().word).toBe(180);
 		await settled();
 		expect(io.writes).toMatchObject([{ word: 180, readAt: 9_000, readStamp: 7_000 }]);
 		expect(readPendingPosition(book.id)).toBeNull();
@@ -124,7 +146,7 @@ describe("reader session", () => {
 		held.leave();
 	});
 
-	it("a newer row while browsing moves only the anchor: the view and browse stay", async () => {
+	it("N10d: a newer row while browsing moves only the anchor: the view and browse stay, no toast", async () => {
 		const held = open();
 		held.session.controller.jump(350);
 		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
@@ -134,6 +156,7 @@ describe("reader session", () => {
 		expect(io.writes.map((w) => w.word)).toEqual([]);
 		held.session.controller.back();
 		expect(held.session.controller.word()).toBe(300);
+		expect(toast.info).not.toHaveBeenCalled();
 		held.leave();
 	});
 
@@ -154,7 +177,7 @@ describe("reader session", () => {
 		held.leave();
 	});
 
-	it("keeps its own word over a newer row while RSVP is on or the voice speaks", async () => {
+	it("N10q: keeps its own word over a newer row while RSVP is on or the voice speaks", async () => {
 		const held = open();
 		const { controller } = held.session;
 		const rsvp = controller.rsvp();
@@ -190,6 +213,21 @@ describe("reader session", () => {
 		held.leave();
 	});
 
+	it("a row a pull skipped for RSVP's own save keeps that save also after RSVP's own row came back", async () => {
+		const held = open();
+		const rsvp = held.session.controller.rsvp();
+		rsvp.jump(200);
+		rsvp.exit();
+		await settled();
+		const stamp = Math.max(io.writes[0].readStamp ?? 0, io.writes[0].baseRev + 1);
+		held.session.considerRow({ wordPosition: 200, updatedAt: stamp });
+		reportMissedPosition(book.id, { wordPosition: 300, updatedAt: stamp + 1_000 });
+		await settled();
+		expect(held.session.controller.word()).toBe(200);
+		expect(written()).toEqual([200]);
+		held.leave();
+	});
+
 	it("follows a lowered revision of its own write: the next write builds on the clamped stamp", async () => {
 		const held = open();
 		held.session.controller.navigate(250, "jump");
@@ -220,6 +258,204 @@ describe("reader session", () => {
 		reportLoweredRevision(book.id, stamp, 5_500);
 		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
 		expect(held.session.controller.word()).toBe(300);
+		held.leave();
+	});
+
+	it("L5: a mount that leaves at once, as a route transition's passing one does, saves nothing; the next keeps the word", async () => {
+		open().leave();
+		await settled();
+		const next = open();
+		expect(next.session.controller.word()).toBe(100);
+		next.leave();
+		await settled();
+		expect(written()).toEqual([]);
+	});
+
+	it("L9: pagehide, hidden and pause in any order write an unsaved word once and a saved one never", async () => {
+		const held = open();
+		const pause = () => {
+			for (const listener of io.pauses) listener();
+		};
+		window.dispatchEvent(new Event("pagehide"));
+		hide();
+		pause();
+		await settled();
+		expect(written()).toEqual([]);
+
+		const rsvp = held.session.controller.rsvp();
+		rsvp.word(120);
+		rsvp.word(130);
+		pause();
+		hide();
+		window.dispatchEvent(new Event("pagehide"));
+		pause();
+		await settled();
+		expect(written()).toEqual([120, 130]);
+		rsvp.exit();
+		held.leave();
+		await settled();
+		expect(written()).toEqual([120, 130]);
+	});
+
+	it("I16, I16d, N17: a paired device's position moves the reader silently, is never pushed back, and its row is then seen", async () => {
+		const held = open();
+		const onWritten = vi.fn();
+		held.session.setOnWritten(onWritten);
+		held.session.followDevice(250, 6_000);
+		expect(held.session.controller.word()).toBe(250);
+		held.session.considerRow({ wordPosition: 250, updatedAt: 6_000 });
+		held.leave();
+		await settled();
+		expect(toast.info).not.toHaveBeenCalled();
+		expect(written()).toEqual([]);
+		expect(onWritten).not.toHaveBeenCalled();
+	});
+
+	it("I16b: a device ahead of the DB but behind the reader's queued word keeps the reader's word and saves it again, silently", async () => {
+		const held = open();
+		const onWritten = vi.fn();
+		held.session.setOnWritten(onWritten);
+		held.session.controller.navigate(300, "jump");
+		held.session.followDevice(250, 6_000);
+		expect(held.session.controller.word()).toBe(300);
+		held.leave();
+		await settled();
+		expect(toast.info).not.toHaveBeenCalled();
+		expect(written().at(-1)).toBe(300);
+		expect(onWritten).toHaveBeenLastCalledWith(300);
+	});
+
+	it("I16c: a device ahead of a backward move the reader has not landed yet wins silently", async () => {
+		const held = open();
+		held.session.controller.navigate(80, "jump");
+		held.session.followDevice(250, 6_000);
+		await settled();
+		expect(held.session.controller.word()).toBe(250);
+		expect(toast.info).not.toHaveBeenCalled();
+		held.leave();
+		await settled();
+		expect(written()).toEqual([80]);
+	});
+
+	it("I16: a device ahead while RSVP or the voice produces moves nothing, keeps the reader's word and offers Go there", async () => {
+		const held = open();
+		const { controller } = held.session;
+		const rsvp = controller.rsvp();
+		rsvp.jump(200);
+		await settled();
+		held.session.followDevice(300, 6_000);
+		await settled();
+		expect(controller.word()).toBe(200);
+		expect(io.writes.at(-1)).toMatchObject({ word: 200 });
+		expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(6_000);
+		rsvp.exit();
+
+		const voice = controller.voice(() => {});
+		vi.advanceTimersByTime(OWNER_SAVE_MS);
+		voice.spoken(210);
+		await settled();
+		held.session.followDevice(350, (io.writes.at(-1)?.baseRev ?? 0) + 1_000);
+		await settled();
+		expect(controller.word()).toBe(210);
+		voice.stop();
+		expect(toast.info).toHaveBeenCalledTimes(2);
+		toastAction();
+		expect(controller.word()).toBe(350);
+		held.leave();
+	});
+
+	it("N10, N10c, N10j: a newer pull while idle, also after a move, a suspend and a resume, adopts with an Undo toast; leaving writes nothing new", async () => {
+		const held = open();
+		held.session.considerRow({ wordPosition: 150, updatedAt: 5_500 });
+		expect(held.session.controller.word()).toBe(150);
+		held.session.controller.navigate(250, "jump");
+		await settled();
+		hide();
+		held.session.considerRow({ wordPosition: 300, updatedAt: 9_000 });
+		expect(held.session.controller.word()).toBe(300);
+		expect(toast.info).toHaveBeenLastCalledWith(
+			"Moved to where you left off on another device",
+			expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }),
+		);
+		held.leave();
+		await settled();
+		expect(written()).toEqual([250]);
+	});
+
+	it("N10k: two pulls while idle are both adopted", async () => {
+		const held = open();
+		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
+		held.session.considerRow({ wordPosition: 320, updatedAt: 7_000 });
+		expect(held.session.controller.word()).toBe(320);
+		held.leave();
+		await settled();
+		expect(written()).toEqual([]);
+	});
+
+	it("N10l, N10o: a second adopt within 10 s replaces the toast, and Undo goes back to the word before the first and saves it", async () => {
+		const held = open();
+		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
+		vi.advanceTimersByTime(5_000);
+		held.session.considerRow({ wordPosition: 320, updatedAt: 7_000 });
+		const ids = vi.mocked(toast.info).mock.calls.map(([, options]) => options?.id);
+		expect(ids).toHaveLength(2);
+		expect(ids[1]).toBe(ids[0]);
+		toastAction();
+		expect(held.session.controller.word()).toBe(100);
+		await settled();
+		expect(written()).toEqual([100]);
+		held.leave();
+	});
+
+	it("N10b, N10m, N10p: a newer row after a move of the reader's own keeps its word above it, and Go there jumps there and saves it", async () => {
+		const held = open();
+		held.session.controller.navigate(320, "jump");
+		held.session.considerRow({ wordPosition: 50, updatedAt: 7_000 });
+		await settled();
+		expect(held.session.controller.word()).toBe(320);
+		expect(io.writes.at(-1)).toMatchObject({ word: 320 });
+		expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(7_000);
+		expect(toast.info).toHaveBeenLastCalledWith(
+			"Newer position from another device",
+			expect.objectContaining({ action: expect.objectContaining({ label: "Go there" }) }),
+		);
+		toastAction();
+		await settled();
+		expect(held.session.controller.word()).toBe(50);
+		expect(io.writes.at(-1)).toMatchObject({ word: 50 });
+		held.leave();
+	});
+
+	it("N10f: its own write coming back as a row moves nothing, writes nothing and shows no toast", async () => {
+		const held = open();
+		held.session.controller.navigate(250, "jump");
+		await settled();
+		const [write] = io.writes;
+		const stamp = Math.max(write.readStamp ?? write.baseRev + 1, write.baseRev + 1);
+		held.session.considerRow({ wordPosition: 250, updatedAt: stamp });
+		held.leave();
+		await settled();
+		expect(held.session.controller.word()).toBe(250);
+		expect(written()).toEqual([250]);
+		expect(toast.info).not.toHaveBeenCalled();
+	});
+
+	it("N10n: repeated conflicts each save the reader's word above the newer row, with rising revisions", async () => {
+		const held = open();
+		for (const [word, theirs, rev] of [
+			[320, 50, 7_000],
+			[330, 60, 8_000],
+			[340, 70, 9_000],
+		]) {
+			held.session.controller.navigate(word, "jump");
+			held.session.considerRow({ wordPosition: theirs, updatedAt: rev });
+			await settled();
+			expect(io.writes.at(-1)).toMatchObject({ word });
+			expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(rev);
+		}
+		const revs = io.writes.map((w) => w.baseRev);
+		expect(revs).toEqual([...revs].sort((a, b) => a - b));
+		expect(io.writes).toHaveLength(6);
 		held.leave();
 	});
 });

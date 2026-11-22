@@ -46,11 +46,20 @@ type LaneWindow = Window & {
 	};
 	__lesefluss_e2e_seeds?: Seed[];
 	__lesefluss_e2e_breakSeed?: boolean;
+	__lesefluss_e2e_saveRequests?: number;
+	__lesefluss_e2e_syncPushRequests?: number;
 	__lastScrollAt: number;
 };
 
 const dbRow = (page: Page, bookId: string) =>
 	page.evaluate((id) => (window as unknown as LaneWindow).__lesefluss_e2e_readBookRow(id), bookId);
+
+/** Position writes this page asked for, counted before the database sees them. */
+const saveRequests = (page: Page) =>
+	page.evaluate(() => (window as unknown as LaneWindow).__lesefluss_e2e_saveRequests ?? 0);
+
+const syncPushRequests = (page: Page) =>
+	page.evaluate(() => (window as unknown as LaneWindow).__lesefluss_e2e_syncPushRequests ?? 0);
 
 const seeds = (page: Page) =>
 	page.evaluate(() => (window as unknown as LaneWindow).__lesefluss_e2e_seeds?.slice() ?? []);
@@ -258,6 +267,10 @@ test.describe("position harness, lifecycle lane", () => {
 		expect((await dbRow(fresh, bookId))?.wordPosition, "opening saves nothing over it").toBe(
 			elsewhere,
 		);
+		expect(await saveRequests(fresh), "nor asks for any write").toBe(0);
+		expect((await dbRow(fresh, bookId))?.updatedAt, "the row keeps its revision").toBe(
+			(row?.updatedAt ?? 0) + 1,
+		);
 	});
 
 	test("L11: a tab killed mid-read with its save not committed reopens at the pending word with its revision", async ({
@@ -305,6 +318,117 @@ test.describe("position harness, lifecycle lane", () => {
 		expect(await pending(fresh, bookId), "the entry was consumed").toBeNull();
 	});
 
+	test("L7, L8, L10: leaving ×3 without moving, leaving during the opening's landing and hiding ×5 write nothing", async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const bookId = await importBook(page);
+		const read = await readOn(page, bookId);
+		await page.waitForTimeout(1000);
+		const row = await dbRow(page, bookId);
+		const requests = await saveRequests(page);
+
+		for (let i = 0; i < 3; i++) {
+			await leave(page);
+			await openReader(page);
+			expect(await oracleTopWord(page), `reopen ${i + 1}`).toBe(read);
+			await page.waitForTimeout(500);
+		}
+		await leave(page);
+		expect(await saveRequests(page), "L7: leaving without moving writes nothing").toBe(requests);
+
+		await openBookFromLibrary(page, TITLE);
+		await expect(readerText(page)).toHaveAttribute("data-layout", "scroll");
+		await leave(page);
+		await page.waitForTimeout(1000);
+		expect(await saveRequests(page), "L8: leaving during the landing writes nothing").toBe(
+			requests,
+		);
+
+		await openReader(page);
+		for (let i = 0; i < 5; i++) {
+			await page.evaluate(async (state) => {
+				for (const s of [state, "visible"]) {
+					Object.defineProperty(document, "visibilityState", { configurable: true, get: () => s });
+					Object.defineProperty(document, "hidden", {
+						configurable: true,
+						get: () => s === "hidden",
+					});
+					document.dispatchEvent(new Event("visibilitychange"));
+					await new Promise((r) => setTimeout(r, 100));
+				}
+			}, "hidden");
+		}
+		await page.waitForTimeout(1000);
+		expect(await saveRequests(page), "L10: hiding without moving writes nothing").toBe(requests);
+		expect(await dbRow(page, bookId), "the row is untouched").toEqual(row);
+		expect(row?.wordPosition).toBe(read);
+	});
+
+	test("L10b: a page frozen right after a read and then killed reopens at the read word", async ({
+		page,
+		context,
+	}) => {
+		test.setTimeout(120_000);
+		const bookId = await importBook(page);
+		const box = await readerText(page).boundingBox();
+		await page.mouse.move((box?.x ?? 0) + 100, (box?.y ?? 0) + 200);
+		await page.mouse.wheel(0, 800);
+		await rest(page);
+		const read = await oracleTopWord(page);
+		expect(read).toBeGreaterThan(0);
+		const cdp = await context.newCDPSession(page);
+		await cdp.send("Page.setWebLifecycleState", { state: "frozen" });
+		const crashed = page.waitForEvent("crash");
+		void cdp.send("Page.crash").catch(() => {});
+		await crashed;
+		await page.close().catch(() => {});
+
+		const fresh = await openLibrary(context);
+		await openReader(fresh);
+		expect(await oracleTopWord(fresh), "the reader reopens at the read word").toBe(read);
+		await expect.poll(async () => (await dbRow(fresh, bookId))?.wordPosition).toBe(read);
+	});
+
+	test("I10: a scrub drag released on the bar shows the start of the paragraph it points into and writes nothing", async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const bookId = await importBook(page);
+		const text = await storedText(page, bookId);
+		const starts = charStarts(text);
+		const paragraphStarts = starts
+			.map((_, i) => i)
+			.filter((i) => i === 0 || text.slice(starts[i - 1], starts[i]).includes("\n"));
+		await page.waitForTimeout(500);
+		const row = await dbRow(page, bookId);
+		const requests = await saveRequests(page);
+
+		const bar = page.getByTestId("labs-scrub-bar");
+		const box = await bar.boundingBox();
+		if (!box) throw new Error("no scrub bar");
+		const y = box.y + box.height / 2;
+		const release = box.x + box.width * 0.6;
+		await page.mouse.move(box.x + box.width * 0.2, y);
+		await page.mouse.down();
+		await page.mouse.move(release, y, { steps: 10 });
+		await page.mouse.up();
+		await rest(page);
+		await page.waitForTimeout(500);
+		await rest(page);
+
+		const target = Math.min(
+			starts.length - 1,
+			Math.round(((release - box.x) / box.width) * starts.length),
+		);
+		const paragraph = paragraphStarts.filter((i) => i <= target).at(-1);
+		expect(paragraph, "the target is mid-paragraph, so the snap is seen").toBeLessThan(target);
+		expect(await oracleTopWord(page), "the view shows the paragraph's start").toBe(paragraph);
+		await page.waitForTimeout(1000);
+		expect(await saveRequests(page), "a scrub is a preview: nothing is written").toBe(requests);
+		expect(await dbRow(page, bookId)).toEqual(row);
+	});
+
 	test("M5: leaving while RSVP plays saves the word RSVP showed last", async ({ page }) => {
 		test.setTimeout(120_000);
 		const bookId = await importBook(page);
@@ -330,6 +454,7 @@ test.describe("position harness, lifecycle lane", () => {
 		});
 		await page.getByTestId("labs-rsvp").getByRole("button", { name: "Play", exact: true }).click();
 		await page.waitForTimeout(3500);
+		const pushes = await syncPushRequests(page);
 		await leave(page);
 		const shown = await page.evaluate(
 			() => (window as unknown as { __rsvpShown: string | null }).__rsvpShown,
@@ -340,6 +465,7 @@ test.describe("position harness, lifecycle lane", () => {
 		await expect.poll(async () => (await dbRow(page, bookId))?.wordPosition).toBe(expected);
 		await page.waitForTimeout(2500);
 		expect((await dbRow(page, bookId))?.wordPosition, "nothing older lands after").toBe(expected);
+		expect(await syncPushRequests(page), "the leave asks for a sync push").toBeGreaterThan(pushes);
 	});
 });
 

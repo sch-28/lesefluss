@@ -38,7 +38,10 @@ const hasEachRow = (source: string, row: string) => {
 };
 
 const isUnit = (c: CaseCoverage) => c === "here" || "test" in c;
-const isHarness = (c: CaseCoverage) => c !== "here" && "spec" in c;
+// Touch input (ET), forced injectors (Ex), the app lane (EA) and 1 fps frames (E-1fps) exist only in their lane: no rule stands in.
+const LANE_ONLY = /\bE(?:[TxA]\b|-1fps)/;
+const isHarness = (c: CaseCoverage, marks: string) =>
+	c !== "here" && ("spec" in c || ("rule" in c && Boolean(c.rule) && !LANE_ONLY.test(marks)));
 const isElsewhere = (c: CaseCoverage) =>
 	c !== "here" && ("lane" in c || "open" in c || "none" in c);
 
@@ -53,6 +56,7 @@ function entryProblem(id: string, c: CaseCoverage, source: (path: string) => str
 		const file = "test" in c ? c.test : c.spec;
 		if ("test" in c ? !file.startsWith("src/") : !file.startsWith("e2e/"))
 			return `${id} names ${file} as the wrong kind of test`;
+		if ("rule" in c && !c.rule) return `${id} lets a unit test stand in for a harness without why`;
 		const text = source(file);
 		if (text === null) return `${id} names ${file}, which does not exist`;
 		if ("row" in c && c.row)
@@ -87,7 +91,7 @@ function coverageProblem(
 	}
 	if (/\bU\b/.test(marks) && !entries.some((c) => isUnit(c) || isElsewhere(c)))
 		return `${id} is marked U and names no unit test`;
-	if (/\bE/.test(marks) && !entries.some((c) => isHarness(c) || isElsewhere(c)))
+	if (/\bE/.test(marks) && !entries.some((c) => isHarness(c, marks) || isElsewhere(c)))
 		return `${id} is marked ${marks} and names no harness test or lane`;
 	return null;
 }
@@ -154,6 +158,25 @@ describe("the §17 case matrix", () => {
 			"I2 is open without a ticket and why",
 		);
 		expect(coverageProblem(harness, { open: "no test yet", ticket: "LESE-1" }, none)).toBeNull();
+		const rule = { test: "src/x.test.ts", title: "I2: a fling", rule: "no layout decides it" };
+		const plain = { id: "I2", marks: "U, E" };
+		expect(coverageProblem(plain, rule, () => 'it("I2: a fling")')).toBeNull();
+		expect(coverageProblem(harness, rule, () => 'it("I2: a fling")')).toBe(
+			"I2 is marked ET and names no harness test or lane",
+		);
+		expect(coverageProblem({ id: "I2", marks: "E-1fps" }, rule, () => 'it("I2: a fling")')).toBe(
+			"I2 is marked E-1fps and names no harness test or lane",
+		);
+		expect(coverageProblem(plain, { ...rule, rule: "" }, () => 'it("I2: a fling")')).toBe(
+			"I2 lets a unit test stand in for a harness without why",
+		);
+		expect(
+			coverageProblem(
+				harness,
+				{ test: "src/x.test.ts", title: "I2: a fling" },
+				() => 'it("I2: a fling")',
+			),
+		).toBe("I2 is marked ET and names no harness test or lane");
 		const row = { test: "src/x.test.ts", title: "RSVP playing", row: true } as const;
 		expect(coverageProblem(unit, row, () => 'it.each([["RSVP playing", 1]])("%s")')).toBeNull();
 		expect(coverageProblem(unit, row, () => 'it.skip.each([["RSVP playing", 1]])("%s")')).toMatch(

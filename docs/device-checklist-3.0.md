@@ -86,6 +86,7 @@ Tick a line only after you ran it on the device.
 - [ ] A book imported before 3.0 keeps its position; Upgrade book keeps the word. (LESE-85.7, LESE-109)
 - [ ] "Your place is saved." shows, and the last-read book leads Home after leaving the reader. (LESE-134.7)
 - [ ] Settings at 200% system text: fits. (LESE-134.7)
+- [ ] Signed in, read book A in the new reader, open book B, swipe the app away mid-save; cold start and wait for the first sync without opening A: A's last word is on the server. Known to fail until the §17 L19 finding is fixed: A's entry waits until A opens. (LESE-227, LESE-134.3)
 
 ### Import, backup, upgrade
 
@@ -145,6 +146,7 @@ Run with TalkBack on, on the Pixel. Check the tree with uiautomator where speech
 - [ ] Re-send after Upgrade book: maps to the same word. (LESE-109.4)
 - [ ] RSVP on the device with legacy `# ` headings: reads right. (LESE-109.6)
 - [ ] Device ahead of the phone: syncs like a reader move. (LESE-103.10)
+- [ ] Pair the ESP32, open the book in the new reader in scroll mode, then in page mode; read ahead on the device: the reader follows with no toast, and the device keeps its word, the page start is not pushed back (§17 I16). (LESE-227, LESE-134.3)
 
 ## WebKit / iOS, not on these devices
 

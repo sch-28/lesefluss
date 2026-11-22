@@ -1,6 +1,7 @@
 import { clampWord } from "../../pages/reader/external-position";
 import { registerPositionFlush } from "../../services/position-flush";
 import type { SaveSource } from "../../test-hooks/reader";
+import { afterThreeFrames } from "./input-frames";
 import { type AfterInputFrames, createIntent, type ScrollVerdict } from "./intent";
 import {
 	createBrowseDetectors,
@@ -100,13 +101,6 @@ type Owner =
 type Browse = { anchor: KeptWord; byVoice: boolean };
 
 const VIEW: Owner = { kind: "view" };
-
-/** Undefined without a browser's frames: the input then counts as landed at once. */
-const afterThreeFrames: AfterInputFrames | undefined =
-	typeof requestAnimationFrame === "function"
-		? (done) =>
-				requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))
-		: undefined;
 
 /**
  * The position changes only at explicit user navigation (KOReader's rule,
@@ -235,6 +229,15 @@ export function createPositionController(options: {
 		}
 	};
 
+	// A leave, a flush or a view swap mid-scroll: the scroll so far is the user's (part 2 §12.2). A resting finger moved nothing.
+	const settleOpenScroll = () => {
+		if (intent.takeOpenScroll()) settle("user");
+	};
+	const letGoOfView = () => {
+		settleOpenScroll();
+		view = null;
+	};
+
 	/** The voice goes to `word`, following again. */
 	const moveVoiceTo = (word: number) => {
 		if (owner.kind !== "voice") return;
@@ -268,10 +271,12 @@ export function createPositionController(options: {
 		!disposed && owner.kind === kind && owner.token === token;
 
 	// A word RSVP or the voice holds back for its cadence is not in the writer yet.
-	const unregisterFlush = registerPositionFlush(() => {
+	const flushAll = () => {
+		settleOpenScroll();
 		saveDue();
 		return writer.flush();
-	});
+	};
+	const unregisterFlush = registerPositionFlush(flushAll);
 
 	return {
 		word: position,
@@ -283,7 +288,7 @@ export function createPositionController(options: {
 			relayoutDeferred = false;
 			seek();
 			return () => {
-				if (token === mount) view = null;
+				if (token === mount) letGoOfView();
 			};
 		},
 		press: () => intent.press(),
@@ -398,15 +403,12 @@ export function createPositionController(options: {
 			browseListeners.add(listener);
 			return () => browseListeners.delete(listener);
 		},
-		flush() {
-			saveDue();
-			return writer.flush();
-		},
+		flush: flushAll,
 		async dispose() {
+			letGoOfView();
 			saveDue();
 			unregisterFlush();
 			disposed = true;
-			view = null;
 			mount++;
 			listeners.clear();
 			browseListeners.clear();

@@ -20,6 +20,8 @@ export type Intent = {
 	reaim(top: number): void;
 	/** A finger is down or a user scroll has not ended yet (a fling): no re-aim now. */
 	inGesture(): boolean;
+	/** A leave or flush takes an unended user scroll as the user's and closes its window; a resting finger scrolled nothing. */
+	takeOpenScroll(): boolean;
 };
 
 const AIM_TOLERANCE_PX = 1;
@@ -138,11 +140,8 @@ export function createIntent(
 				moved = false;
 				return "aimed";
 			}
-			if (atAim) {
-				aim = null;
-				return "aimed";
-			}
-			return "none";
+			if (atAim) aim = null;
+			return atAim ? "aimed" : "none";
 		},
 		aim(top) {
 			if (open) close();
@@ -155,5 +154,6 @@ export function createIntent(
 			expireArmed();
 			return presses > 0 || (open && moved);
 		},
+		takeOpenScroll: () => open && moved && close() === "user",
 	};
 }
