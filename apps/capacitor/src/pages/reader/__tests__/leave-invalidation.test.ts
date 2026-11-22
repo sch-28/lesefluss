@@ -22,6 +22,7 @@ function seeded() {
 		bookKeys.content("b1"),
 		bookKeys.wordIndex("b1"),
 		statsKeys.goalPlansOf("b1"),
+		statsKeys.lastReadBook,
 	]) {
 		qc.setQueryData(key, "cached");
 	}
@@ -127,6 +128,18 @@ describe("refreshAfterLeaving", () => {
 		await holds[0];
 		expect(isStale(qc, statsKeys.goalPlansOf("b1"))).toBe(true);
 		expect(held).toBe(false);
+	});
+
+	it("refreshes the last-read book once the position commits, even on the re-mount's echo", async () => {
+		const qc = seeded();
+		refreshAfterLeaving(qc, "b1", Promise.resolve(), { isSaving: true });
+		await holds[0];
+		expect(isStale(qc, statsKeys.lastReadBook)).toBe(true);
+
+		const echo = seeded();
+		refreshAfterLeaving(echo, "b1", Promise.resolve(), { isSaving: false });
+		await holds[1];
+		expect(isStale(echo, statsKeys.lastReadBook)).toBe(true);
 	});
 
 	it("still refreshes the goal plan when the write fails", async () => {

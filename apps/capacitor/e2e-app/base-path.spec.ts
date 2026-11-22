@@ -50,10 +50,10 @@ test("the /app bundle loads under /app/ with nothing missing", async ({ page }) 
 test("in-app navigation keeps the /app prefix", async ({ page }) => {
 	const title = await importFixtureBook(page);
 	await page.locator(`[data-book-title="${title}"]`).first().click({ button: "right" });
-	await page.getByRole("button", { name: "Details" }).click();
+	await page.getByRole("menuitem", { name: "Details" }).click();
 	await expect(page).toHaveURL(/\/app\/tabs\/library\/book\//);
 	await page.reload();
-	await expect(page.getByRole("banner").getByRole("heading", { name: title })).toBeVisible();
+	await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
 
 	await page.keyboard.press("ControlOrMeta+k");
 	await page.getByRole("option", { name: "Open settings" }).click();

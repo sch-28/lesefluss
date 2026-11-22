@@ -41,7 +41,10 @@ test("the web app hides native-only features and keeps browser read aloud", asyn
 
 	await page.goto("/app/tabs/library");
 	await openBook(page, title);
-	await expect(page.getByRole("button", { name: "Listen", exact: true })).toBeVisible();
+	// At phone width the reader header folds Listen into its overflow menu.
+	await page.getByRole("button", { name: "More actions" }).click();
+	await expect(page.getByRole("menuitem", { name: "Listen", exact: true })).toBeVisible();
+	await page.keyboard.press("Escape");
 
 	await page.goto("/app/tabs/social");
 	await expect(page.getByRole("button", { name: "Sign in to get started" })).toBeVisible();
@@ -80,6 +83,9 @@ test("the app manifest is installable and the website links it", async ({ page, 
 test("See what's different scrolls the On the web card into view", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/app/tabs/library");
+	// Signed out, the local-storage warning holds the library's one notice slot until dismissed.
+	await expect(page.getByText("Your books are stored locally")).toBeVisible();
+	await page.getByRole("button", { name: "Dismiss" }).click();
 	await page.getByRole("button", { name: "See what's different" }).click();
 	await page.waitForURL(/\/app\/tabs\/settings$/);
 	await expect(page.getByRole("button", { name: "Get the Android app" })).toBeInViewport();

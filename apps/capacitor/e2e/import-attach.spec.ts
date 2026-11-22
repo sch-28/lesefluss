@@ -18,6 +18,27 @@ import { reader } from "./page-objects/reader";
 const ATTACH = "Attach";
 const CHAPTER_2_OPENING = "Chapter 2 opening paragraph anchors the scene.";
 
+/**
+ * An import keeps its original wherever it can, which a synced copy never has:
+ * waits for the seed's original to land, then drops it from the row.
+ */
+async function forgetOriginal(page: Page): Promise<void> {
+	const filePath = () =>
+		page.evaluate(async () => {
+			const db = window.__lesefluss_e2e_db;
+			if (!db) throw new Error("No __lesefluss_e2e_db hook");
+			const [row] = await db.query("SELECT file_path FROM books");
+			return row?.file_path ?? null;
+		});
+	await expect.poll(filePath, { timeout: 10_000 }).not.toBeNull();
+	await page.evaluate(() =>
+		window.__lesefluss_e2e_db?.execute(
+			"UPDATE books SET file_path = NULL, original_sha256 = NULL, original_format = NULL",
+		),
+	);
+	await expect.poll(filePath).toBeNull();
+}
+
 /** The confirm sheet reports whether it is still deciding about an attach offer. */
 async function waitForAttachLookup(page: Page): Promise<void> {
 	await expect(page.locator("[data-alternative-state]")).not.toHaveAttribute(
@@ -31,6 +52,7 @@ test("re-importing the file of a text-only book attaches it: one copy, position 
 	page,
 }) => {
 	const title = await seedFixture(page, withoutImages(strayAnchorFixture()), "plain.epub");
+	await forgetOriginal(page);
 
 	await openBookFromLibrary(page, title);
 	await reader.expectLoaded(page);

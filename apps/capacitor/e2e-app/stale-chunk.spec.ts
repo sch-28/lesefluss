@@ -121,7 +121,7 @@ test("an import whose parser chunk a deploy deleted reloads at the next navigati
 	const pickFile = async () => {
 		await page.getByRole("button", { name: "Add book" }).click();
 		const chooser = page.waitForEvent("filechooser");
-		await page.getByRole("button", { name: "Import file" }).click();
+		await page.getByRole("menuitem", { name: /^Import file/ }).click();
 		await (await chooser).setFiles(epub);
 	};
 	await openApp(page, "/app/tabs/library", "No books yet");

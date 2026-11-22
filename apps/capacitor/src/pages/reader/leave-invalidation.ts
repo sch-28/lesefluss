@@ -11,8 +11,8 @@ export function isLeavingReader() {
 }
 
 /**
- * Refreshes what leaving the reader changed: the library's books and the book's goal plan,
- * both once `committed` lands, so the refetch reads the new position. The device can't
+ * Refreshes what leaving the reader changed: the library's books, the book's goal plan and
+ * the last-read book, all once `committed` lands, so the refetch reads the new position. The device can't
  * cancel a query, so a refetch that would only repeat one already queued is skipped: the
  * router's re-mount leaves again without a save of its own. The text and word index stay
  * cached: the position never changes them and a big book's reload takes seconds.
@@ -32,6 +32,7 @@ export function refreshAfterLeaving(
 	holdSummaryUntil(
 		landed.then(() => {
 			void qc.invalidateQueries({ queryKey: statsKeys.goalPlansOf(bookId) });
+			void qc.invalidateQueries({ queryKey: statsKeys.lastReadBook, exact: true });
 		}),
 	);
 	if (isEcho) return;

@@ -23,7 +23,7 @@ test("an invite link opened signed out leads through the web app to a friendship
 	await submitLogin(beaPage, "bea");
 	await beaPage.waitForURL(/\/app\/tabs\/social\/invite\//);
 	await expect(beaPage.getByText("@ada_e2e")).toBeVisible();
-	await beaPage.getByRole("button", { name: "Add friend" }).click();
+	await beaPage.getByRole("button", { name: "Accept invitation" }).click();
 	await expect(beaPage.getByRole("heading", { name: "You're now friends" })).toBeVisible();
 
 	await beaPage.goto("/app/tabs/social");

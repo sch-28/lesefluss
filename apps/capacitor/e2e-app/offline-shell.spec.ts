@@ -33,7 +33,7 @@ async function openOnline(page: Page) {
 async function importBook(page: Page) {
 	await page.getByRole("button", { name: "Add book" }).click();
 	const chooser = page.waitForEvent("filechooser");
-	await page.getByRole("button", { name: "Import file" }).click();
+	await page.getByRole("menuitem", { name: /^Import file/ }).click();
 	await (await chooser).setFiles({
 		name: "stray-anchors.epub",
 		mimeType: "application/epub+zip",
@@ -150,6 +150,10 @@ test("a new deploy waits while a book is open, then the bar reloads into it", as
 
 	await page.locator(`[data-book-title="${fixture.title}"]`).click();
 	await expect(page.getByText(BOOK_TEXT)).toBeVisible();
+	// The bar promises a saved place only once there is one: move to chapter 2.
+	await page.getByRole("button", { name: "More actions" }).click();
+	await page.getByRole("menuitem", { name: "Contents and annotations" }).click();
+	await page.getByRole("button", { name: "2: Second" }).click();
 	await deployNewWorker(page);
 	await checkForUpdate(page);
 	await page.waitForFunction(async () => {

@@ -150,6 +150,7 @@ async function signInWithServerWishlist(page: Page) {
 			pushes.push(req.postDataJSON() as PushBody);
 		}
 		return json(route, {
+			serverTime: Date.now(),
 			books: [],
 			series: [],
 			highlights: [],

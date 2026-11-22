@@ -179,7 +179,7 @@ export function RestoreBackup() {
 					<p className={`${LINE} text-destructive`}>{job.message}</p>
 				) : null}
 				<div className={ACTIONS}>
-					<Button variant="outline" onClick={pick}>
+					<Button variant="outline" wrapLabel className="max-w-full" onClick={pick}>
 						<ArchiveRestore />
 						Choose backup file…
 					</Button>
