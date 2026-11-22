@@ -75,7 +75,7 @@ import { checkLimit } from "~/lib/rate-limit";
 import { anchorsAtRowRevisions } from "~/lib/revision-remap";
 import { requireAuth } from "~/lib/session-middleware";
 import { settleBuddyReads } from "~/lib/social/buddy-reads";
-import { admitMarkup } from "~/lib/sync-book-markup";
+import { admitMarkup, confineCopyImages } from "~/lib/sync-book-markup";
 import { upsertSyncBooks, withFirstSittings } from "~/lib/sync-book-upsert";
 import { tombstoneBookmarksOfDeletedBooks, upsertSyncBookmarks } from "~/lib/sync-bookmark-upsert";
 import { withheldBookIds, withheldFrom } from "~/lib/sync-capability-gate";
@@ -862,7 +862,7 @@ export const Route = createFileRoute("/api/sync")({
 					const fitted = await fitPushToContentQuota(
 						tx,
 						userId,
-						revisions.books,
+						await confineCopyImages(tx, userId, revisions.books, origins),
 						revisionMapBytes(revisions.introduced),
 					);
 					const recorded = await recordRevisions(tx, revisions.introduced, fitted.books);

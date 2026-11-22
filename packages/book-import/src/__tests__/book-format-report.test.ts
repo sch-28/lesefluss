@@ -3,6 +3,7 @@
 import { checkBookMarkup } from "@lesefluss/core";
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
+import { declaredSectionHost, type SectionHost } from "../convert/section-host";
 import {
 	emptyImportReport,
 	importReportCounts,
@@ -135,6 +136,45 @@ describe("book-format import report", () => {
 		expect(r.content).toContain("First chapter.");
 		expect(r.content).toContain("Third chapter.");
 		expect(r.importReport?.sectionsSkipped).toBe(1);
+	});
+
+	it("keeps the text of a section the styled pass fails on, as plain paragraphs", async () => {
+		const bytes = await buildEpub({
+			chapters: [
+				{ id: "c1", href: "c1.xhtml", body: "<p>First chapter.</p>" },
+				{
+					id: "c2",
+					href: "c2.xhtml",
+					body: "<p>Broken <em>styled</em> part.</p><p>Its second line.</p>",
+				},
+				{ id: "c3", href: "c3.xhtml", body: "<p>Third chapter.</p>" },
+			],
+		});
+		const createSectionHost = (): SectionHost => ({
+			async load(parsed) {
+				const loaded = await declaredSectionHost.load(parsed);
+				if (!loaded.body.textContent?.includes("Broken")) return loaded;
+				return {
+					...loaded,
+					styleOf: () => {
+						throw new Error("style engine crashed");
+					},
+				};
+			},
+		});
+		const r = await epubFormatParser.parse(
+			{ kind: "bytes", bytes, fileName: "test.epub" },
+			undefined,
+			{
+				bookFormat: { createSectionHost },
+			},
+		);
+		expect(r.content).toContain(
+			"First chapter.\n\nBroken styled part.\n\nIts second line.\n\nThird chapter.",
+		);
+		expect(r.importReport?.sectionsSkipped).toBe(0);
+		expect(r.importReport?.structuresDropped).toBe(1);
+		expect(r.markup && checkBookMarkup(r.markup, r.content).ok).toBe(true);
 	});
 
 	it("reports nothing for a clean book", async () => {

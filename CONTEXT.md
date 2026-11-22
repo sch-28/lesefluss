@@ -399,6 +399,23 @@ not carry over. A web serial chapter's markup is the exception: each device deri
 chapter's fetched HTML, placed on the chapter's frozen text, and it is never synced; a refetch
 clears it. See ADR-0006.
 
+### Book-format importer
+
+The importer that writes [book markup](#book-markup) and an import report beside the canonical
+text, for EPUB, TXT, Markdown, HTML and PDF files and for articles fetched by URL
+(`BookFormatOptions` in `@lesefluss/book-import`). An EPUB section is styled in a sandboxed frame,
+so class-only styling survives; a section the styled pass fails on keeps its text as plain
+paragraphs. It runs only with the [labs reader](#labs-reader) on; otherwise, and for pasted text,
+the legacy importers run and write no markup. Its books get tokenizer v2, which a 2.2 client never
+receives.
+
+### Labs reader
+
+The new reader that renders [book markup](#book-markup) and images, behind the device-local Labs
+switch (`services/reader-labs.ts`, unlocked by tapping the app version). With it off, every book
+opens in the legacy reader and imports use the legacy importers. With it on, a book's own choice,
+then the remote reader flags, decide which reader opens it (`readerFor`).
+
 ### Notice
 
 A report (DSA Art. 16) that a profile or a shared book is illegal or breaks the terms, filed in the
@@ -445,6 +462,17 @@ A book whose plain-text `content` exceeds [`MAX_SYNCED_CONTENT_BYTES`](packages/
 and wordIndex would exceed the bridge and server-body limits, and its wordIndex is not persisted
 (rebuilt on open). Eligibility is a pure function of `books.size` via `isSyncEligible(book)`; there
 is no separate flag. See ADR-0003.
+
+### Image store
+
+A book's body images, content-addressed: kept once per distinct image under its sha256, however
+many books hold it. On a device the bytes are files under `blobs/` (OPFS on web) and `book_blobs`
+says which book uses which hash; the older per-book `book_images` table (base64 rows keyed by
+archive path) remains only for a web build without OPFS and for books not yet moved. On the server
+the bytes live in object storage, `sync_blobs` describes them and `sync_blob_holders` records who
+proved holding them by uploading. A synced book reads an image only when its markup places the
+hash and its account or its [origin](#content-origin) holds it; a share copy's holder places only
+images its origin places. Backups carry the bytes as `blobs/<sha>.<ext>`.
 
 ---
 

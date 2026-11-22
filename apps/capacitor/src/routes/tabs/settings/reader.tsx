@@ -235,7 +235,7 @@ function ReaderSettings() {
 						<ToggleRow
 							id="labs-new-reader"
 							title="New reader"
-							subtitle="Opens books in the reader in the works. It cannot show text yet. On this device only."
+							subtitle="Opens books in the reader in the works, with images and styled text. On this device only."
 							checked={isNewReaderOn}
 							onCheckedChange={setNewReaderOn}
 						/>

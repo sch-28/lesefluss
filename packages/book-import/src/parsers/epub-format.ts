@@ -1,4 +1,10 @@
-import { type Block, type BookMarkup, MARKUP_LIMITS, storableText } from "@lesefluss/core";
+import {
+	type Block,
+	type BookMarkup,
+	MARKUP_LIMITS,
+	storableText,
+	textOffset,
+} from "@lesefluss/core";
 import type { Book as EpubBook } from "epubjs";
 import type { NavItem } from "epubjs/types/navigation";
 import {
@@ -245,6 +251,108 @@ export function readPageList(source: string, parser: DomParserLike): PageListEnt
 	return out;
 }
 
+async function convertStyled(
+	source: string,
+	url: string,
+	path: string,
+	read: ReadArchiveText,
+	ctx: ParseContext,
+): Promise<ConvertedSection> {
+	const parsed = parseSection(source, ctx.domParser);
+	await sanitizeSection(parsed, url, read);
+	const loaded = await loadStyled(ctx.host, parsed, path);
+	try {
+		return convertSection(loaded.body, loaded.styleOf, {
+			sectionPath: path,
+			beforeElement: () => ctx.deadline.check(),
+		});
+	} finally {
+		loaded.dispose();
+	}
+}
+
+const PLAIN_BREAK_TAGS = new Set([
+	"address",
+	"article",
+	"aside",
+	"blockquote",
+	"br",
+	"dd",
+	"div",
+	"dl",
+	"dt",
+	"figcaption",
+	"figure",
+	"footer",
+	"h1",
+	"h2",
+	"h3",
+	"h4",
+	"h5",
+	"h6",
+	"header",
+	"hr",
+	"li",
+	"nav",
+	"ol",
+	"p",
+	"pre",
+	"section",
+	"table",
+	"td",
+	"th",
+	"tr",
+	"ul",
+]);
+const PLAIN_SKIP_TAGS = new Set(["head", "script", "style", "template"]);
+
+/**
+ * A section the styled pass fails on keeps its text as plain paragraphs, so
+ * one bad file never takes words out of the book.
+ */
+function plainSection(source: string, domParser: DomParserLike): ConvertedSection {
+	const doc = domParser.parseFromString(source, "text/html");
+	let raw = "";
+	const walk = (node: Node) => {
+		if (node.nodeType === 3) {
+			raw += node.nodeValue ?? "";
+			return;
+		}
+		if (node.nodeType !== 1) return;
+		const tag = (node as Element).localName.toLowerCase();
+		if (PLAIN_SKIP_TAGS.has(tag)) return;
+		const breaks = PLAIN_BREAK_TAGS.has(tag);
+		if (breaks) raw += "\n\n";
+		for (const child of Array.from(node.childNodes)) walk(child);
+		if (breaks) raw += "\n\n";
+	};
+	walk(doc.body ?? doc.documentElement);
+	const paragraphs = raw
+		.split(/\n{2,}/)
+		.map((p) => storableText(p.replace(/\s+/g, " ").trim()))
+		.filter(Boolean);
+	let text = "";
+	const blocks: Block[] = [];
+	for (const p of paragraphs) {
+		if (text) text += "\n\n";
+		const start = text.length;
+		text += p;
+		blocks.push({ kind: "paragraph", start: textOffset(start), end: textOffset(text.length) });
+	}
+	return {
+		text,
+		blocks,
+		marks: [],
+		headings: [],
+		images: [],
+		pageBreaks: [],
+		internalLinks: [],
+		anchors: new Map(),
+		unknownElements: new Map(),
+		droppedLinks: 0,
+	};
+}
+
 async function parseBook(
 	book: EpubBook,
 	fileName: string,
@@ -290,18 +398,15 @@ async function parseBook(
 				report.sectionsSkipped++;
 				continue;
 			}
-			const parsed = parseSection(source, ctx.domParser);
-			await sanitizeSection(parsed, section.url, read);
 			const path = safeDecode(section.url);
-			const loaded = await loadStyled(ctx.host, parsed, path);
 			let converted: ConvertedSection;
 			try {
-				converted = convertSection(loaded.body, loaded.styleOf, {
-					sectionPath: path,
-					beforeElement: () => ctx.deadline.check(),
-				});
-			} finally {
-				loaded.dispose();
+				converted = await convertStyled(source, section.url, path, read, ctx);
+			} catch (err) {
+				if (err instanceof StyleFailedError || err instanceof ImportLimitError) throw err;
+				console.warn(`[book-import/epub-format] spine[${i}] (${section.href}) kept unstyled:`, err);
+				converted = plainSection(source, ctx.domParser);
+				report.structuresDropped++;
 			}
 			countUnknownElements(report, converted.unknownElements);
 			report.linksDropped += converted.droppedLinks;

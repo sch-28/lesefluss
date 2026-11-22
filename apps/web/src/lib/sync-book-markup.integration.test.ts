@@ -373,6 +373,41 @@ describe.skipIf(!hasDb)("book markup sync (integration)", () => {
 			expect(await pullRaw({}, friend)).not.toContain('"markup"');
 		});
 
+		test("keep only the images the owner's book places when the holder pushes forged anchors", async () => {
+			const placed = "a".repeat(64);
+			const unplaced = "b".repeat(64);
+			const anchorsOf = (...images: string[]) =>
+				markup({ imageAnchors: images.map((image) => ({ at: o(0), image })) });
+			await push([book({ markup: serializeBookMarkup(anchorsOf(placed)) })], REVS_FORMAT);
+			const copyId = await shareToFriend();
+			await push(
+				[
+					book({
+						contentRev: 2,
+						revisionMap: IDENTITY_MAP,
+						markup: serializeBookMarkup(anchorsOf(placed)),
+						updatedAt: 2_000,
+					}),
+				],
+				REVS_FORMAT,
+			);
+			const forged = book({
+				bookId: copyId,
+				contentRev: 2,
+				markup: serializeBookMarkup(anchorsOf(placed, unplaced)),
+				updatedAt: 3_000,
+			});
+			await push([forged], REVS_FORMAT, friend);
+			expect((await storedMarkup(friend, copyId))?.markup).toEqual(anchorsOf(placed));
+
+			// Recreated after Clear cloud data: the copy record still names the origin.
+			await db
+				.delete(syncBooks)
+				.where(and(eq(syncBooks.userId, friend), eq(syncBooks.bookId, copyId)));
+			await push([{ ...forged, updatedAt: 4_000 }], REVS_FORMAT, friend);
+			expect((await storedMarkup(friend, copyId))?.markup).toEqual(anchorsOf(placed));
+		});
+
 		test("follow the owner's identity revision with its markup", async () => {
 			await push([book({ markup: serializeBookMarkup(markup()) })], REVS_FORMAT);
 			const copyId = await shareToFriend();

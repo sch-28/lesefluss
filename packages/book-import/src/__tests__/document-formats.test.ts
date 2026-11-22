@@ -137,6 +137,47 @@ describe("book-format Markdown", () => {
 	});
 });
 
+describe("book-format text, word for word", () => {
+	it("keeps every Markdown word, table cells included, in reading order", async () => {
+		const md = [
+			"# Title",
+			"",
+			"Intro with *em* text.",
+			"",
+			"| Name | Role |",
+			"| --- | :-: |",
+			"| Ann | Pilot |",
+			"| Bo **Lee** | Cook |",
+			"",
+			"- item one",
+			"- item two",
+			"",
+			"Last line.",
+		].join("\n");
+		const r = await parseWith(mdFormatParser, "t.md", md);
+		expect(r.content).toBe(
+			"Title\n\nIntro with em text.\n\nName Role\n\nAnn Pilot\nBo Lee Cook\n\nitem one\n\nitem two\n\nLast line.",
+		);
+	});
+
+	it("keeps every TXT word and its paragraphs as they are", async () => {
+		const txt = "Opening line.\n\nA paragraph\nwith a break.\n\n\n\nAfter blank lines.";
+		const r = await parseWith(txtFormatParser, "t.txt", txt);
+		expect(r.content).toBe("Opening line.\n\nA paragraph\nwith a break.\n\nAfter blank lines.");
+	});
+
+	it("keeps every HTML word, table cells and list items included, in reading order", async () => {
+		const html =
+			"<html><body><h1>Title</h1><p>Intro <em>em</em> text.</p>" +
+			"<table><tr><th>Name</th><th>Role</th></tr><tr><td>Ann</td><td>Pilot</td></tr></table>" +
+			"<ul><li>item one</li><li>item two</li></ul><p>Last line.</p></body></html>";
+		const r = await parseWith(htmlFormatParser, "t.html", html);
+		expect(r.content).toBe(
+			"Title\n\nIntro em text.\n\nName Role\nAnn Pilot\n\nitem one\n\nitem two\n\nLast line.",
+		);
+	});
+});
+
 describe("book-format HTML", () => {
 	it("keeps all of the body, the line breaks and the title, without scripts", async () => {
 		const html =
