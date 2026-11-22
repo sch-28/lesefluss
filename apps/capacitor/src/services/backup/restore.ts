@@ -5,7 +5,6 @@ import {
 	type BookMarkup,
 	FIRST_CONTENT_REV,
 	parseBookMarkup,
-	revisionContentHash,
 	serializeBookMarkup,
 } from "@lesefluss/core";
 import { useSyncExternalStore } from "react";
@@ -25,6 +24,7 @@ import {
 	scheduleSyncPush,
 	withSyncLock,
 } from "../sync/index";
+import { ontoHeldRevisions } from "./held-revisions";
 import { BackupReadError, type OpenedBackup, openBackup } from "./read-backup";
 
 export type RestorePreview = {
@@ -49,7 +49,14 @@ export type RestoreFileCounts = {
 	originalsNotKept: number;
 };
 
-export type RestoreSummary = SnapshotCounts & RestoreFileCounts & { fileName: string };
+export type RestoreSummary = SnapshotCounts &
+	RestoreFileCounts & {
+		fileName: string;
+		/** Titles of the books `heldBack` counts: nothing of them was restored. */
+		heldBackTitles: string[];
+		/** Titles of books restored onto another text here, a mark of which landed beside its missing words. */
+		approximateTitles: string[];
+	};
 
 export type RestoreJob =
 	| { status: "idle" }
@@ -309,41 +316,13 @@ function asFirstRevisions(
 	data: OpenedBackup["data"],
 	localIds: ReadonlySet<string>,
 	accountBooks: ReadonlySet<string> | null,
-	restoredEarlier: ReadonlySet<string>,
 ): OpenedBackup["data"] {
 	const asFirst = (b: OpenedBackup["data"]["books"][number]) =>
-		restoredEarlier.has(b.bookId) ||
-		(accountBooks !== null &&
-			!b.seriesId &&
-			!localIds.has(b.bookId) &&
-			!accountBooks.has(b.bookId));
+		accountBooks !== null && !b.seriesId && !localIds.has(b.bookId) && !accountBooks.has(b.bookId);
 	const books = data.books.map((b) =>
 		asFirst(b) ? { ...b, contentRev: FIRST_CONTENT_REV, contentHash: undefined } : b,
 	);
 	return { ...data, books };
-}
-
-/**
- * Books an earlier run of this restore brought in as a first revision: here at
- * the first, holding the very text the backup names a later revision. Without
- * this, a retry would hold them back and never complete them.
- */
-async function restoredAsFirst(
-	data: OpenedBackup["data"],
-	localBooks: readonly Book[],
-): Promise<Set<string>> {
-	const local = new Map(localBooks.map((b) => [b.id, b]));
-	const ids = new Set<string>();
-	for (const b of data.books) {
-		const here = local.get(b.bookId);
-		if (!here || b.seriesId || !b.contentHash || here.contentRev !== FIRST_CONTENT_REV) continue;
-		if ((b.contentRev ?? FIRST_CONTENT_REV) === FIRST_CONTENT_REV) continue;
-		const content = await queries.getBookContent(b.bookId);
-		if (content && revisionContentHash(content.content, here.tokenizerVersion) === b.contentHash) {
-			ids.add(b.bookId);
-		}
-	}
-	return ids;
 }
 
 /** The backup without what the account has deleted since it was made. */
@@ -377,6 +356,8 @@ export async function runRestore(): Promise<void> {
 	setJob({ status: "running", preview, book: 0, books: backup.data.books.length });
 	try {
 		let counts: SnapshotCounts | undefined;
+		let heldBackTitles: string[] = [];
+		let approximateTitles: string[] = [];
 		const tally: FileTally = {
 			imagesFailed: 0,
 			originalsRestored: 0,
@@ -395,23 +376,33 @@ export async function runRestore(): Promise<void> {
 			const tombstones = await fetchAccountTombstones(
 				[...have].map(([id, contentRev]) => ({ id, contentRev })),
 			);
-			const { data: kept, dropped } = tombstones
-				? withoutAccountDeletes(backup.data, tombstones)
-				: { data: backup.data, dropped: 0 };
-			const localIds = new Set(localBooks.map((b) => b.id));
-			const data = asFirstRevisions(
-				kept,
-				localIds,
-				tombstones?.liveBookIds ?? null,
-				await restoredAsFirst(kept, localBooks),
+			// Before the account's deletes, which drop a deleted book's entry but not its
+			// highlights: those still merge here and must count the words held here.
+			const placed = await ontoHeldRevisions(
+				backup.data,
+				localBooks,
+				async (id) => (await backup.readBookContent(id))?.content ?? null,
 			);
+			const { data: kept, dropped } = tombstones
+				? withoutAccountDeletes(placed.data, tombstones)
+				: { data: placed.data, dropped: 0 };
+			const localIds = new Set(localBooks.map((b) => b.id));
+			const data = asFirstRevisions(kept, localIds, tombstones?.liveBookIds ?? null);
 			const result = await applySnapshot(data, localBooks, {
 				source: "backup",
 				addBook: (row) => addBookFrom(backup, row, tally),
 				completeBook: (local) => completeBook(backup, local, tally),
 				onBook: (book, books) => setJob({ status: "running", preview, book, books }),
 			});
-			counts = { ...result.counts, deletedHere: result.counts.deletedHere + dropped };
+			counts = {
+				...result.counts,
+				deletedHere: result.counts.deletedHere + dropped,
+				heldBack: result.counts.heldBack + placed.unplaced.size,
+			};
+			const titles = new Map(localBooks.map((b) => [b.id, b.title]));
+			const titleOf = (id: string) => titles.get(id) ?? id;
+			heldBackTitles = [...placed.unplaced, ...result.heldBackIds].map(titleOf);
+			approximateTitles = [...placed.approximate].map(titleOf);
 			if (counts.sessionsAdded + counts.sessionsUpdated > 0) {
 				// Sessions push from a watermark and restored ones are older than it;
 				// reset under the lock so a queued push cannot write the old one back.
@@ -426,7 +417,14 @@ export async function runRestore(): Promise<void> {
 		scheduleSyncPush();
 		setJob({
 			status: "done",
-			summary: { ...counts, ...tally, rejected: backup.rejected, fileName: preview.fileName },
+			summary: {
+				...counts,
+				...tally,
+				rejected: backup.rejected,
+				fileName: preview.fileName,
+				heldBackTitles,
+				approximateTitles,
+			},
 		});
 	} catch (err) {
 		log.error("backup", "restore failed:", err);

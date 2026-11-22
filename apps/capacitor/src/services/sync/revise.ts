@@ -3,7 +3,11 @@ import {
 	MAX_SYNCED_JSON_CHARS,
 	MAX_SYNCED_MARKUP_CHARS,
 	type RevisionTranslator,
+	type SyncBookmark,
+	type SyncHighlight,
 	type SyncPayload,
+	type SyncReadingGoal,
+	type SyncReadingSession,
 	shiftedRange,
 	shiftedSession,
 	translateWordPosition,
@@ -48,8 +52,7 @@ export function revisePayload(payload: SyncPayload, revise: BookRevise): boolean
 	if (!entry) return false;
 	const shift: RevisionTranslator = (position, snap) =>
 		translateWordPosition(revise.runs, position, snap);
-	const lastWord = Math.max(0, revise.wordCount - 1);
-	const at = (word: number) => Math.min(shift(word).position, lastWord);
+	const at = wordIn(shift, revise.wordCount);
 
 	payload.books[index] = {
 		...entry,
@@ -65,26 +68,52 @@ export function revisePayload(payload: SyncPayload, revise: BookRevise): boolean
 		revisionMap: { fromRev: revise.fromRev, runs: revise.runs },
 		wordPosition: at(entry.wordPosition),
 	};
-	payload.highlights = payload.highlights.map((h) =>
-		h.bookId === revise.bookId ? { ...h, ...withoutSnapFlag(shiftedRange(shift, h)) } : h,
-	);
-	payload.readingSessions = payload.readingSessions?.map((s) =>
-		s.bookId === revise.bookId ? { ...s, ...shiftedSession(shift, s) } : s,
-	);
-	payload.readingGoals = payload.readingGoals?.map((g) =>
-		g.bookId === revise.bookId
-			? { ...g, startWord: at(g.startWord), planStartWord: at(g.planStartWord) }
-			: g,
-	);
-	payload.bookmarks = payload.bookmarks?.map((b) =>
-		b.bookId === revise.bookId ? { ...b, word: at(b.word) } : b,
-	);
+	Object.assign(payload, shiftedBookAnchors(payload, revise.bookId, shift, revise.wordCount));
 	return true;
 }
 
-function withoutSnapFlag<T extends { anchorSnapped: boolean }>(range: T): Omit<T, "anchorSnapped"> {
-	const { anchorSnapped: _, ...rest } = range;
-	return rest;
+/** A word carried through `shift`, kept on the text of `wordCount` words. */
+export function wordIn(shift: RevisionTranslator, wordCount: number): (word: number) => number {
+	const lastWord = Math.max(0, wordCount - 1);
+	return (word) => Math.min(shift(word).position, lastWord);
+}
+
+type BookAnchors = {
+	highlights: (SyncHighlight & { anchorSnapped?: boolean })[];
+	readingSessions?: SyncReadingSession[];
+	readingGoals?: SyncReadingGoal[];
+	bookmarks?: SyncBookmark[];
+};
+
+/**
+ * Every anchor of the book counted through `shift` in a text of `wordCount`
+ * words. `flagSnapped` marks the highlights an end of which snapped off a
+ * deleted word, for a caller that re-finds them; a push carries no flag.
+ */
+export function shiftedBookAnchors<D extends BookAnchors>(
+	data: D,
+	bookId: string,
+	shift: RevisionTranslator,
+	wordCount: number,
+	{ flagSnapped = false }: { flagSnapped?: boolean } = {},
+): Pick<D, keyof BookAnchors> {
+	const at = wordIn(shift, wordCount);
+	return {
+		highlights: data.highlights.map((h) => {
+			if (h.bookId !== bookId) return h;
+			const { anchorSnapped, ...range } = shiftedRange(shift, h);
+			return flagSnapped ? { ...h, ...range, anchorSnapped } : { ...h, ...range };
+		}),
+		readingSessions: data.readingSessions?.map((s) =>
+			s.bookId === bookId ? { ...s, ...shiftedSession(shift, s) } : s,
+		),
+		readingGoals: data.readingGoals?.map((g) =>
+			g.bookId === bookId
+				? { ...g, startWord: at(g.startWord), planStartWord: at(g.planStartWord) }
+				: g,
+		),
+		bookmarks: data.bookmarks?.map((b) => (b.bookId === bookId ? { ...b, word: at(b.word) } : b)),
+	} as Pick<D, keyof BookAnchors>;
 }
 
 function fitting(value: string | null, max: number): string | null {

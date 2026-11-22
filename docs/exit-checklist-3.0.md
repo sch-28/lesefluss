@@ -119,7 +119,7 @@ Check:
 
 ## Day one: carry the week back
 
-LESE-134.11. The week's reading lives on staging and in the dev build; production never saw it. `pnpm --dir apps/capacitor test:integration`, with `DATABASE_URL` set to a throwaway database, runs this procedure end to end against the real sync server (`carry-back.integration.test.ts`; without `DATABASE_URL` every suite is skipped and a green run proves nothing): the week's sittings, goal and streak reach production once, production's further position, newer revision and deletion win, and new highlights, bookmarks and books arrive once.
+LESE-134.11. The week's reading lives on staging and in the dev build; production never saw it. `pnpm --dir apps/capacitor test:integration`, with `DATABASE_URL` set to a throwaway database, runs this procedure end to end against the real sync server, in both orders below (`carry-back.integration.test.ts`; without `DATABASE_URL` every suite is skipped and a green run proves nothing): the week's sittings, goal and streak reach production once, production's further position, newer revision and deletion win, and new highlights, bookmarks and books arrive once.
 
 Rehearse it once on staging before the release, with a second copy as the stand-in for production:
 
@@ -135,7 +135,7 @@ Rehearse it once on staging before the release, with a second copy as the stand-
 
 Then the same steps with production itself, after the 3.0 deploy.
 
-Restore signed out, then sign in: a library already signed in that took a newer revision of a book from production holds that book back from the backup, and the week's position and highlights on it never arrive (LESE-134.11 open).
+Restoring signed out into a fresh install, then signing in, stays the recommended order: production's state then arrives in one pull on top of the week, and nothing of the release app's own library mixes in. It is no longer a workaround (LESE-134.13): restored into a library already signed in that took production's newer revision of a book, the backup's position, highlights, bookmarks and sittings on that book are counted onto the words of the revision held there. A book whose two texts are too far apart to align is named in the restore summary and left untouched; the backup file still holds its position and highlights. A book some mark of which landed beside words the held text lacks is named too.
 
 ## Version cross-checks
 

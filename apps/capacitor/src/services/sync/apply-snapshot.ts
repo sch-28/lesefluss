@@ -240,6 +240,8 @@ export type SnapshotResult = {
 	inferredContentIds: Set<string>;
 	liveBookIds: Set<string>;
 	counts: SnapshotCounts;
+	/** The books `counts.heldBack` counts. */
+	heldBackIds: ReadonlySet<string>;
 };
 
 /**
@@ -843,7 +845,13 @@ export async function applySnapshot(
 	}
 	// Positions may have moved past the finish on another device or a reader.
 	await queries.completeFinishedGoals();
-	return { changed, inferredContentIds: serverHasContent, liveBookIds, counts };
+	return {
+		changed,
+		inferredContentIds: serverHasContent,
+		liveBookIds,
+		counts,
+		heldBackIds: intake.heldBack,
+	};
 }
 
 /** Refreshes every view a merge can touch. */

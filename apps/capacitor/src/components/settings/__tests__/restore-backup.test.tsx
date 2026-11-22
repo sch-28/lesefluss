@@ -49,6 +49,8 @@ const summary = (over: Partial<RestoreSummary> = {}): RestoreSummary => ({
 	originalsRestored: 0,
 	originalsFailed: 0,
 	originalsNotKept: 0,
+	heldBackTitles: [],
+	approximateTitles: [],
 	...over,
 });
 
@@ -103,13 +105,15 @@ describe("RestoreBackup", () => {
 		view.unmount();
 	});
 
-	it("names what the restore could not bring back, and why web keeps no originals", async () => {
+	it("names what the restore could not bring back, each book held back or placed near its words by title, and why web keeps no originals", async () => {
 		state.job = {
 			status: "done",
 			summary: summary({
 				booksAdded: 1,
 				originalsRestored: 2,
 				heldBack: 1,
+				heldBackTitles: ["Dune"],
+				approximateTitles: ["Emma"],
 				rejected: 4,
 				imagesFailed: 3,
 				originalsFailed: 1,
@@ -126,6 +130,12 @@ describe("RestoreBackup", () => {
 			"Original files not restored: 1",
 		]);
 		expect(view.text()).toContain("so they stay in the backup.");
+		expect(view.container.querySelector("[data-testid=restore-held-back]")?.textContent).toContain(
+			"the text this library holds of them: Dune.",
+		);
+		expect(
+			view.container.querySelector("[data-testid=restore-approximate]")?.textContent,
+		).toContain("another text of Emma.");
 		view.unmount();
 	});
 

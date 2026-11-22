@@ -223,6 +223,7 @@ describe("pushRevision: the server records a revision before the device takes it
 			wordCount: 7,
 		});
 		expect(lastPush().highlights[0]).toMatchObject({ startWord: 4, endWord: 6 });
+		expect(lastPush().highlights[0]).not.toHaveProperty("anchorSnapped");
 		expect(lastPush().bookmarks?.[0]).toMatchObject({ word: 6 });
 		expect(lastPush().readingGoals?.[0]).toMatchObject({ startWord: 1, planStartWord: 4 });
 		expect(lastPush().readingSessions?.[0]).toMatchObject({ startWord: 1, endWord: 5 });

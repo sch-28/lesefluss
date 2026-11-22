@@ -117,9 +117,19 @@ function noon(daysAgo: number): number {
 	return d.getTime();
 }
 
-describe.skipIf(!hasDb)(
-	"carrying a dogfood week on staging back to production (integration)",
-	() => {
+/**
+ * The runbook's order restores into a fresh install signed out, then signs in.
+ * Restoring into the release app signed in, which already took production's
+ * newer revision of a book the backup holds older, must land the same.
+ */
+const ORDERS = [
+	{ order: "restored signed out into a fresh install, then signed in", signedIn: false },
+	{ order: "restored into the signed-in release app after its pull", signedIn: true },
+];
+
+describe.skipIf(!hasDb).each(ORDERS)(
+	"carrying a dogfood week on staging back to production, $order (integration)",
+	({ signedIn: restoreSignedIn }) => {
 		const tag = randomUUID().slice(0, 8);
 		const PROD = `test-prod-${tag}`;
 		const STAGING = `test-staging-${tag}`;
@@ -388,12 +398,19 @@ describe.skipIf(!hasDb)(
 			});
 			await tablet.sync();
 
-			// Day one, as the runbook has it: the release app on production starts from a
-			// fresh install, takes in the dev build's backup signed out, then signs in.
 			backup = await phone.backup();
-			carry = await loadApp(PROD, false);
-			await carry.restore(backup);
-			carry.device.signedIn = true;
+			if (restoreSignedIn) {
+				carry = release;
+				await carry.sync();
+				expect(carry.row("SELECT content_rev FROM books WHERE id = ?", B5)).toEqual({
+					content_rev: 2,
+				});
+				await carry.restore(backup);
+			} else {
+				carry = await loadApp(PROD, false);
+				await carry.restore(backup);
+				carry.device.signedIn = true;
+			}
 			await carry.sync();
 		});
 
@@ -434,7 +451,7 @@ describe.skipIf(!hasDb)(
 			expect(byId.get(B1)).toMatchObject({ wordPosition: 230, deleted: false });
 			expect(byId.get(B3)).toMatchObject({ wordPosition: 300, deleted: false });
 			expect(byId.get(B4)).toMatchObject({ deleted: true });
-			expect(byId.get(B5)).toMatchObject({ contentRev: 2, deleted: false });
+			expect(byId.get(B5)).toMatchObject({ contentRev: 2, wordPosition: 9, deleted: false });
 			expect(prod.highlights.filter((h) => h.bookId === B4 && !h.deleted)).toEqual([]);
 
 			expect(carry.row("SELECT id FROM books WHERE id = ? AND deleted = 0", B4)).toBeUndefined();

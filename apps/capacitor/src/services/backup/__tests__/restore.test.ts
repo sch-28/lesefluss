@@ -568,22 +568,6 @@ describe("restoring a backup", () => {
 		expect((await queries.getBook("b1b1b1b1"))?.contentRev).toBe(1);
 	});
 
-	it("holds back a book this library has at another text revision and counts it", async () => {
-		const library = useLibrary();
-		await addBookWithContent(
-			book("b1b1b1b1", { wordPosition: 1 }),
-			CONTENT,
-			null,
-			null,
-			null,
-			null,
-		);
-		library.raw.prepare("UPDATE books SET content_rev = 2 WHERE id = 'b1b1b1b1'").run();
-		const { summary } = await restore(backup);
-		expect(summary).toMatchObject({ heldBack: 1, booksAdded: 1, highlightsAdded: 0 });
-		expect((await queries.getBook("b1b1b1b1"))?.wordPosition).toBe(1);
-	});
-
 	it("adds the pictures a book already here lacks, and counts the ones it cannot", async () => {
 		useLibrary();
 		await addBookWithContent(book("b1b1b1b1"), CONTENT, null, null, null, [
@@ -747,5 +731,271 @@ describe("restoring a backup", () => {
 			expect(summary).toMatchObject({ originalsRestored: 0, originalsNotKept: 1 });
 			expect(saveOriginalFile).not.toHaveBeenCalled();
 		});
+	});
+});
+
+/** The backup's b1 anchors, CONTENT words: position 4 "Second", h1 1-2, bookmark 3, session 0-4. */
+describe("restoring into a library that holds another text revision of a book", () => {
+	const OPENED = "# One\n\nA new opening line.\n\nFirst paragraph here.\n\nSecond paragraph here.";
+
+	async function useLibraryHolding(
+		content: string,
+		rev: number,
+		over: Record<string, unknown> = {},
+	) {
+		const library = useLibrary();
+		await addBookWithContent(
+			book("b1b1b1b1", { wordPosition: 1, updatedAt: 50, ...over }),
+			content,
+			null,
+			null,
+			null,
+			null,
+		);
+		library.raw.prepare("UPDATE books SET content_rev = ? WHERE id = 'b1b1b1b1'").run(rev);
+		return library;
+	}
+
+	async function anchors(library: ReturnType<typeof createTestDb>) {
+		const b1 = await queries.getBook("b1b1b1b1");
+		const content = await getBookContent("b1b1b1b1");
+		const one = (q: string) => library.raw.prepare(q).get();
+		return {
+			contentRev: b1?.contentRev,
+			content: content?.content,
+			wordPosition: b1?.wordPosition,
+			highlight: one("SELECT start_word, end_word FROM highlights WHERE id = 'h1'"),
+			bookmark: one("SELECT word FROM bookmarks WHERE id = 'bm1'"),
+			session: one("SELECT start_word, end_word FROM reading_sessions WHERE id = 'r1'"),
+		};
+	}
+
+	it("backup older than the app: the position, highlight, bookmark and sitting land on the same words of the newer text", async () => {
+		const library = await useLibraryHolding(OPENED, 2);
+		const { summary } = await restore(backup);
+		expect(summary).toMatchObject({ heldBack: 0, highlightsAdded: 1, positionsUpdated: 1 });
+		expect(summary.heldBackTitles).toEqual([]);
+		expect(summary.approximateTitles).toEqual([]);
+		expect(await anchors(library)).toEqual({
+			contentRev: 2,
+			content: OPENED,
+			wordPosition: 8,
+			highlight: { start_word: 5, end_word: 6 },
+			bookmark: { word: 7 },
+			session: { start_word: 0, end_word: 8 },
+		});
+	});
+
+	it("backup newer than the app: its anchors are counted back into the older text held here", async () => {
+		const newer = await tamper(backup, async (zip, json) => {
+			const books = await json("data/books.json");
+			const b1 = books.find((b: { bookId: string }) => b.bookId === "b1b1b1b1");
+			Object.assign(b1, { contentRev: 3, contentHash: revisionContentHash(CONTENT, 1) });
+			zip.file("data/books.json", JSON.stringify(books));
+		});
+		const library = await useLibraryHolding(OPENED, 2);
+		const { summary } = await restore(newer);
+		expect(summary.heldBack).toBe(0);
+		expect(await anchors(library)).toEqual({
+			contentRev: 2,
+			content: OPENED,
+			wordPosition: 8,
+			highlight: { start_word: 5, end_word: 6 },
+			bookmark: { word: 7 },
+			session: { start_word: 0, end_word: 8 },
+		});
+	});
+
+	it("same revision: the anchors land as the backup has them", async () => {
+		const library = await useLibraryHolding(CONTENT, 1);
+		await restore(backup);
+		expect(await anchors(library)).toMatchObject({
+			contentRev: 1,
+			wordPosition: 4,
+			highlight: { start_word: 1, end_word: 2 },
+			bookmark: { word: 3 },
+		});
+	});
+
+	it("identity revision in between: the same text at a later revision takes the anchors word for word", async () => {
+		const library = await useLibraryHolding(CONTENT, 2);
+		const { summary } = await restore(backup);
+		expect(summary).toMatchObject({ heldBack: 0, booksAdded: 1, highlightsAdded: 1 });
+		expect(await anchors(library)).toMatchObject({
+			contentRev: 2,
+			wordPosition: 4,
+			highlight: { start_word: 1, end_word: 2 },
+			bookmark: { word: 3 },
+			session: { start_word: 0, end_word: 4 },
+		});
+	});
+
+	it("tokenizer v1 backup into a book retokenized to v2: the anchors move past the heading mark v2 counts", async () => {
+		const library = await useLibraryHolding(CONTENT, 2, { tokenizerVersion: 2 });
+		const { summary } = await restore(backup);
+		expect(summary.heldBack).toBe(0);
+		expect(await anchors(library)).toMatchObject({
+			contentRev: 2,
+			wordPosition: 5,
+			highlight: { start_word: 2, end_word: 3 },
+			bookmark: { word: 4 },
+		});
+	});
+
+	it("book deleted on the server: its entry is not restored, and its highlight and bookmark, which the account kept, count the words held here", async () => {
+		const library = await useLibraryHolding(OPENED, 2);
+		accountTombstones.mockResolvedValueOnce(
+			tombstones({ bookIds: new Set(["b1b1b1b1"]), liveBookIds: new Set(["b2b2b2b2"]) }),
+		);
+		const { summary } = await restore(backup);
+		expect(summary).toMatchObject({ deletedHere: 1, heldBack: 0 });
+		expect(await anchors(library)).toMatchObject({
+			contentRev: 2,
+			content: OPENED,
+			wordPosition: 1,
+			highlight: { start_word: 5, end_word: 6 },
+			bookmark: { word: 7 },
+		});
+	});
+
+	it("restore twice: the second run adds nothing and moves nothing", async () => {
+		const library = await useLibraryHolding(OPENED, 2);
+		await restore(backup);
+		const first = await anchors(library);
+		const { summary } = await restore(backup);
+		expect(summary).toMatchObject({ highlightsAdded: 0, positionsUpdated: 0, heldBack: 0 });
+		expect(await anchors(library)).toEqual(first);
+		expect(library.raw.prepare("SELECT count(*) AS n FROM highlights").get()).toEqual({ n: 1 });
+		expect(library.raw.prepare("SELECT count(*) AS n FROM bookmarks").get()).toEqual({ n: 1 });
+	});
+
+	it("restore while the book is open in the reader: a backup never replaces the held text, and the position merges as a pull's does", async () => {
+		const { holdBookText } = await import("../../book-text-holds");
+		const library = await useLibraryHolding(OPENED, 2);
+		const release = holdBookText("b1b1b1b1");
+		onTestFinished(release);
+		const { summary } = await restore(backup);
+		expect(summary.heldBack).toBe(0);
+		expect(await anchors(library)).toMatchObject({
+			contentRev: 2,
+			content: OPENED,
+			wordPosition: 8,
+			highlight: { start_word: 5, end_word: 6 },
+		});
+	});
+
+	it("a further, newer position here stays, and the backup's highlight and bookmark still land on the held text's words", async () => {
+		const library = await useLibraryHolding(OPENED, 2, { wordPosition: 9, updatedAt: 200 });
+		const { summary } = await restore(backup);
+		expect(summary).toMatchObject({ heldBack: 0, keptNewer: 1, highlightsAdded: 1 });
+		expect(await anchors(library)).toMatchObject({
+			contentRev: 2,
+			wordPosition: 9,
+			highlight: { start_word: 5, end_word: 6 },
+			bookmark: { word: 7 },
+		});
+	});
+
+	it("the same revision number holding another text: a revision made apart from the backup's is aligned, not taken word for word", async () => {
+		const hashed = await tamper(backup, async (zip, json) => {
+			const books = await json("data/books.json");
+			const b1 = books.find((b: { bookId: string }) => b.bookId === "b1b1b1b1");
+			Object.assign(b1, { contentRev: 2, contentHash: revisionContentHash(CONTENT, 1) });
+			zip.file("data/books.json", JSON.stringify(books));
+		});
+		const library = await useLibraryHolding(OPENED, 2);
+		library.raw
+			.prepare("UPDATE books SET content_hash = ? WHERE id = 'b1b1b1b1'")
+			.run(revisionContentHash(OPENED, 1));
+		await restore(hashed);
+		expect(await anchors(library)).toMatchObject({
+			contentRev: 2,
+			wordPosition: 8,
+			highlight: { start_word: 5, end_word: 6 },
+			bookmark: { word: 7 },
+		});
+	});
+
+	it("a highlight whose first word the held text lacks: it is kept beside its words and the summary names the book", async () => {
+		const cut = "# One\n\nparagraph here.\n\nSecond paragraph here.";
+		const library = await useLibraryHolding(cut, 2);
+		const { summary } = await restore(backup);
+		expect(summary).toMatchObject({ heldBack: 0, highlightsAdded: 1 });
+		expect(summary.approximateTitles).toEqual(["Book b1b1b1b1"]);
+		expect(await anchors(library)).toMatchObject({
+			contentRev: 2,
+			content: cut,
+			wordPosition: 3,
+			highlight: { start_word: 1, end_word: 1 },
+		});
+	});
+
+	async function withPositionOnFirst() {
+		return tamper(backup, async (zip, json) => {
+			const books = await json("data/books.json");
+			const b1 = books.find((b: { bookId: string }) => b.bookId === "b1b1b1b1");
+			Object.assign(b1, { wordPosition: 1 });
+			zip.file("data/books.json", JSON.stringify(books));
+		});
+	}
+
+	it("a position whose word the held text lacks: it lands beside it a stamp earlier, and the summary names the book", async () => {
+		const cut = "# One\n\nparagraph here.\n\nSecond paragraph here.";
+		const library = await useLibraryHolding(cut, 2);
+		const { summary } = await restore(await withPositionOnFirst());
+		expect(summary.approximateTitles).toEqual(["Book b1b1b1b1"]);
+		expect(await anchors(library)).toMatchObject({ contentRev: 2, wordPosition: 1 });
+		expect(library.raw.prepare("SELECT updated_at FROM books WHERE id = 'b1b1b1b1'").get()).toEqual(
+			{
+				updated_at: 99,
+			},
+		);
+	});
+
+	it("a position only near its word yields to an exact one of the same read held here", async () => {
+		const cut = "# One\n\nparagraph here.\n\nSecond paragraph here.";
+		const library = await useLibraryHolding(cut, 2, { wordPosition: 0, updatedAt: 99 });
+		await restore(await withPositionOnFirst());
+		expect(await anchors(library)).toMatchObject({ contentRev: 2, wordPosition: 0 });
+	});
+
+	it("the same revision number holding a text too far apart: the book is held back, none of its anchors land word for word", async () => {
+		const other = Array.from({ length: 40 }, (_, i) => `unrelated${i}`).join(" ");
+		const hashed = await tamper(backup, async (zip, json) => {
+			const books = await json("data/books.json");
+			const b1 = books.find((b: { bookId: string }) => b.bookId === "b1b1b1b1");
+			Object.assign(b1, { contentRev: 2, contentHash: revisionContentHash(CONTENT, 1) });
+			zip.file("data/books.json", JSON.stringify(books));
+		});
+		const library = await useLibraryHolding(other, 2);
+		library.raw
+			.prepare("UPDATE books SET content_hash = ? WHERE id = 'b1b1b1b1'")
+			.run(revisionContentHash(other, 1));
+		const { summary } = await restore(hashed);
+		expect(summary).toMatchObject({ heldBack: 1, highlightsAdded: 0 });
+		expect(summary.heldBackTitles).toEqual(["Book b1b1b1b1"]);
+		expect(await anchors(library)).toMatchObject({
+			wordPosition: 1,
+			highlight: undefined,
+			bookmark: undefined,
+			session: undefined,
+		});
+	});
+
+	it("texts too far apart: the book is held back by title, nothing of it changes, and the backup keeps it for a retry", async () => {
+		const other = Array.from({ length: 40 }, (_, i) => `unrelated${i}`).join(" ");
+		const library = await useLibraryHolding(other, 2);
+		const { summary } = await restore(backup);
+		expect(summary).toMatchObject({ heldBack: 1, booksAdded: 1, highlightsAdded: 0 });
+		expect(summary.heldBackTitles).toEqual(["Book b1b1b1b1"]);
+		expect(await anchors(library)).toMatchObject({
+			contentRev: 2,
+			content: other,
+			wordPosition: 1,
+			highlight: undefined,
+			bookmark: undefined,
+			session: undefined,
+		});
+		expect((await restore(backup)).summary.heldBackTitles).toEqual(["Book b1b1b1b1"]);
 	});
 });

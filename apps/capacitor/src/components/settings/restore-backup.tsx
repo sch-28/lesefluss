@@ -137,7 +137,7 @@ export function RestoreBackup() {
 		);
 	} else if (job.status === "done") {
 		const rows = summaryRows(job.summary);
-		const { settingsRestored, originalsNotKept } = job.summary;
+		const { settingsRestored, originalsNotKept, heldBackTitles, approximateTitles } = job.summary;
 		body = (
 			<>
 				<div className="flex flex-col gap-1">
@@ -145,6 +145,18 @@ export function RestoreBackup() {
 					<p className={`${MUTED} break-all`}>From {job.summary.fileName}</p>
 				</div>
 				{rows.length > 0 ? <Counts rows={rows} testId="restore-summary" /> : null}
+				{heldBackTitles.length > 0 ? (
+					<p className={MUTED} data-testid="restore-held-back">
+						Not restored onto the text this library holds of them: {heldBackTitles.join(", ")}. The
+						backup still holds their position and highlights.
+					</p>
+				) : null}
+				{approximateTitles.length > 0 ? (
+					<p className={MUTED} data-testid="restore-approximate">
+						This library holds another text of {approximateTitles.join(", ")}. A position, highlight
+						or bookmark of the backup whose words it lacks was placed at the nearest words.
+					</p>
+				) : null}
 				{settingsRestored ? <p className={MUTED}>Settings restored from the backup.</p> : null}
 				{originalsNotKept > 0 ? (
 					<p className={MUTED}>
