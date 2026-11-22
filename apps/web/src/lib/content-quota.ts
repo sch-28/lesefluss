@@ -8,6 +8,7 @@ import {
 import { and, eq, inArray, is, SQL, sql } from "drizzle-orm";
 import type { DbExecutor, Tx } from "~/db";
 import { syncBookRevisions, syncBooks } from "~/db/schema";
+import { blobUsage } from "~/lib/blobs/access";
 import { withoutContent } from "~/lib/book-revisions";
 
 /**
@@ -15,7 +16,8 @@ import { withoutContent } from "~/lib/book-revisions";
  * columns (content, cover, chapters, link ranges), measured server-side with
  * `octet_length`. `file_size` is not used: the client sends it and could claim
  * 0 for anything. Tombstoned rows hold no content and do not count. Shared
- * copies (ADR-0004) count against the recipient.
+ * copies (ADR-0004) count against the recipient. Synced book images count
+ * too (`blobUsage`).
  *
  * 500 MB is a few hundred novels with covers; override with
  * `SYNC_CONTENT_QUOTA_BYTES`.
@@ -76,7 +78,11 @@ export async function contentUsage(exec: DbExecutor, userId: string): Promise<nu
 		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.deleted, false)));
-	return Number(row?.used ?? 0) + (await revisionMapBytes(exec, userId));
+	return (
+		Number(row?.used ?? 0) +
+		(await revisionMapBytes(exec, userId)) +
+		(await blobUsage(exec, userId))
+	);
 }
 
 /** Maps of the account's own origins: they outlive the text they were pushed with. */

@@ -3,6 +3,7 @@ import { canReceiveBook } from "@lesefluss/core";
 import { and, eq, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import type { Tx } from "~/db";
 import { type COPY_SOURCES, syncBookCopy, syncBooks } from "~/db/schema";
+import { copyBlobBytes } from "~/lib/blobs/access";
 import {
 	ContentQuotaExceededError,
 	lockContentQuota,
@@ -97,7 +98,9 @@ async function sourceBlobBytes(tx: Tx, userId: string, bookId: string): Promise<
 
 /** A copy counts against the recipient's quota; one that does not fit is refused, not trimmed. */
 async function reserveCopyQuota(tx: Tx, input: CopyInput): Promise<void> {
-	const bytes = await sourceBlobBytes(tx, input.sourceUserId, input.sourceBookId);
+	const bytes =
+		(await sourceBlobBytes(tx, input.sourceUserId, input.sourceBookId)) +
+		(await copyBlobBytes(tx, input.sourceUserId, input.sourceBookId, input.recipientId));
 	try {
 		await reserveContentQuota(tx, input.recipientId, bytes);
 	} catch (err) {

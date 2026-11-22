@@ -105,6 +105,9 @@ import { Route as ApiSyncDeleteSessionsRouteImport } from './routes/api/sync/del
 import { Route as ApiSyncWipeSessionsRouteImport } from './routes/api/sync/wipe-sessions'
 import { Route as ApiSocialAvatarImageIdRouteImport } from './routes/api/social/avatar-image/$id'
 import { Route as ApiSocialCoverImageTokenRouteImport } from './routes/api/social/cover-image/$token'
+import { Route as ApiSyncBlobsSha256RouteImport } from './routes/api/sync/blobs/$sha256'
+import { Route as ApiSyncBlobsFinalizeRouteImport } from './routes/api/sync/blobs/finalize'
+import { Route as ApiSyncBlobsPrepareRouteImport } from './routes/api/sync/blobs/prepare'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -611,6 +614,21 @@ const ApiSocialCoverImageTokenRoute =
     path: '/api/social/cover-image/$token',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiSyncBlobsSha256Route = ApiSyncBlobsSha256RouteImport.update({
+  id: '/blobs/$sha256',
+  path: '/blobs/$sha256',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncBlobsFinalizeRoute = ApiSyncBlobsFinalizeRouteImport.update({
+  id: '/blobs/finalize',
+  path: '/blobs/finalize',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncBlobsPrepareRoute = ApiSyncBlobsPrepareRouteImport.update({
+  id: '/blobs/prepare',
+  path: '/blobs/prepare',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -708,6 +726,9 @@ export interface FileRoutesByFullPath {
   '/profile/': typeof AuthenticatedProfileIndexRoute
   '/api/social/avatar-image/$id': typeof ApiSocialAvatarImageIdRoute
   '/api/social/cover-image/$token': typeof ApiSocialCoverImageTokenRoute
+  '/api/sync/blobs/$sha256': typeof ApiSyncBlobsSha256Route
+  '/api/sync/blobs/finalize': typeof ApiSyncBlobsFinalizeRoute
+  '/api/sync/blobs/prepare': typeof ApiSyncBlobsPrepareRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -805,6 +826,9 @@ export interface FileRoutesByTo {
   '/profile': typeof AuthenticatedProfileIndexRoute
   '/api/social/avatar-image/$id': typeof ApiSocialAvatarImageIdRoute
   '/api/social/cover-image/$token': typeof ApiSocialCoverImageTokenRoute
+  '/api/sync/blobs/$sha256': typeof ApiSyncBlobsSha256Route
+  '/api/sync/blobs/finalize': typeof ApiSyncBlobsFinalizeRoute
+  '/api/sync/blobs/prepare': typeof ApiSyncBlobsPrepareRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -904,6 +928,9 @@ export interface FileRoutesById {
   '/_authenticated/profile/': typeof AuthenticatedProfileIndexRoute
   '/api/social/avatar-image/$id': typeof ApiSocialAvatarImageIdRoute
   '/api/social/cover-image/$token': typeof ApiSocialCoverImageTokenRoute
+  '/api/sync/blobs/$sha256': typeof ApiSyncBlobsSha256Route
+  '/api/sync/blobs/finalize': typeof ApiSyncBlobsFinalizeRoute
+  '/api/sync/blobs/prepare': typeof ApiSyncBlobsPrepareRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1003,6 +1030,9 @@ export interface FileRouteTypes {
     | '/profile/'
     | '/api/social/avatar-image/$id'
     | '/api/social/cover-image/$token'
+    | '/api/sync/blobs/$sha256'
+    | '/api/sync/blobs/finalize'
+    | '/api/sync/blobs/prepare'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1100,6 +1130,9 @@ export interface FileRouteTypes {
     | '/profile'
     | '/api/social/avatar-image/$id'
     | '/api/social/cover-image/$token'
+    | '/api/sync/blobs/$sha256'
+    | '/api/sync/blobs/finalize'
+    | '/api/sync/blobs/prepare'
   id:
     | '__root__'
     | '/'
@@ -1198,6 +1231,9 @@ export interface FileRouteTypes {
     | '/_authenticated/profile/'
     | '/api/social/avatar-image/$id'
     | '/api/social/cover-image/$token'
+    | '/api/sync/blobs/$sha256'
+    | '/api/sync/blobs/finalize'
+    | '/api/sync/blobs/prepare'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1966,6 +2002,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSocialCoverImageTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/sync/blobs/$sha256': {
+      id: '/api/sync/blobs/$sha256'
+      path: '/blobs/$sha256'
+      fullPath: '/api/sync/blobs/$sha256'
+      preLoaderRoute: typeof ApiSyncBlobsSha256RouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/blobs/finalize': {
+      id: '/api/sync/blobs/finalize'
+      path: '/blobs/finalize'
+      fullPath: '/api/sync/blobs/finalize'
+      preLoaderRoute: typeof ApiSyncBlobsFinalizeRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/blobs/prepare': {
+      id: '/api/sync/blobs/prepare'
+      path: '/blobs/prepare'
+      fullPath: '/api/sync/blobs/prepare'
+      preLoaderRoute: typeof ApiSyncBlobsPrepareRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
   }
 }
 
@@ -1990,12 +2047,18 @@ interface ApiSyncRouteChildren {
   ApiSyncDeleteSessionRoute: typeof ApiSyncDeleteSessionRoute
   ApiSyncDeleteSessionsRoute: typeof ApiSyncDeleteSessionsRoute
   ApiSyncWipeSessionsRoute: typeof ApiSyncWipeSessionsRoute
+  ApiSyncBlobsSha256Route: typeof ApiSyncBlobsSha256Route
+  ApiSyncBlobsFinalizeRoute: typeof ApiSyncBlobsFinalizeRoute
+  ApiSyncBlobsPrepareRoute: typeof ApiSyncBlobsPrepareRoute
 }
 
 const ApiSyncRouteChildren: ApiSyncRouteChildren = {
   ApiSyncDeleteSessionRoute: ApiSyncDeleteSessionRoute,
   ApiSyncDeleteSessionsRoute: ApiSyncDeleteSessionsRoute,
   ApiSyncWipeSessionsRoute: ApiSyncWipeSessionsRoute,
+  ApiSyncBlobsSha256Route: ApiSyncBlobsSha256Route,
+  ApiSyncBlobsFinalizeRoute: ApiSyncBlobsFinalizeRoute,
+  ApiSyncBlobsPrepareRoute: ApiSyncBlobsPrepareRoute,
 }
 
 const ApiSyncRouteWithChildren =

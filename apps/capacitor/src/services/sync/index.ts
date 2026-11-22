@@ -37,6 +37,7 @@ import {
 import { exposeRemoteSettingsApply } from "../../test-hooks/sync";
 import { log } from "../../utils/log";
 import { AuthedFetchError, type AuthedFetchOptions, authedFetch } from "../authed-fetch";
+import { blobBackend } from "../blobs";
 import { bookKeys, settingsKeys, syncKeys } from "../db/hooks/query-keys";
 import { queries } from "../db/queries";
 import type {
@@ -60,6 +61,7 @@ import { notifySessionsDeleted } from "../reading-sessions/deleted";
 import { reportEvent } from "../telemetry";
 import { adoptServerSettings, applySnapshot, invalidateMergedData } from "./apply-snapshot";
 import { SYNC_URL } from "./auth-client";
+import { scheduleBlobUpload } from "./blobs";
 import { pushableBookmarks } from "./bookmark-sync";
 import { type NotBackedUpBook, reportBooksNotBackedUp } from "./cloud-storage";
 import { pushableCollections } from "./collection-sync";
@@ -1322,6 +1324,7 @@ async function push(
 		queryClient.invalidateQueries({ queryKey: syncKeys.cloudStorage });
 		log("sync", "push complete");
 	});
+	scheduleBlobUpload(blobBackend());
 	return notBackedUp;
 }
 

@@ -18,6 +18,8 @@ vi.mock("@capacitor/core", () => ({
 	Capacitor: { isNativePlatform: () => true, convertFileSrc: (uri: string) => uri },
 }));
 vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }));
+const download = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => null));
+vi.mock("../../sync/blobs", () => ({ downloadBookBlob: download }));
 
 /** The `Directory.Data blobs/` store, in memory. */
 const stored = vi.hoisted(() => new Map<string, { bytes: ArrayBuffer; modifiedAt: number }>());
@@ -208,5 +210,16 @@ describe("book image blobs", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 		expect(revoked).toEqual(["blob:0"]);
+	});
+
+	it("asks the server for a hash-keyed image the book does not record, and never for a legacy key", async () => {
+		download.mockClear();
+		const loader = createBookImageLoader("synced-elsewhere");
+		const other = "d".repeat(64);
+		expect(await loader.load(other)).toBeNull();
+		expect(download).toHaveBeenCalledWith("synced-elsewhere", other, expect.anything());
+		download.mockClear();
+		expect(await loader.load("OEBPS/a.png")).toBeNull();
+		expect(download).not.toHaveBeenCalled();
 	});
 });

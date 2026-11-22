@@ -13,6 +13,7 @@ import {
 	getBookImage,
 	getBookImageKeys,
 	getLegacyImageBookIds,
+	getLiveBookBlobs,
 	getReferencedBlobShas,
 	rekeyImageAnchors,
 } from "./book-blobs";
@@ -232,6 +233,7 @@ export const queries = {
 	getBookBlobs,
 	getBookBlob,
 	countBookBlobUsers,
+	getLiveBookBlobs,
 	getReferencedBlobShas,
 	getLegacyImageBookIds,
 	getBookImageKeys,

@@ -3,6 +3,7 @@ import { and, eq, gt, isNotNull, isNull, ne, type SQL, sql } from "drizzle-orm";
 import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { Tx } from "~/db";
 import { syncBooks } from "~/db/schema";
+import { copyBlobBytes } from "~/lib/blobs/access";
 import { revisionMapsBetween } from "./book-revisions";
 import { contentQuotaBytes, contentUsage, lockContentQuota, markupBytesOf } from "./content-quota";
 import { isSharingSuspended } from "./moderation/restrictions";
@@ -32,7 +33,9 @@ export async function catchUpCopies(tx: Tx, userId: string): Promise<void> {
 	const behind = await copiesBehind(tx, userId);
 	let room = contentQuotaBytes() - (await contentUsage(tx, userId));
 	for (const copy of behind) {
-		const addedBytes = Number(copy.addedBytes);
+		const addedBytes =
+			Number(copy.addedBytes) +
+			(await copyBlobBytes(tx, copy.originUserId, copy.originBookId, userId));
 		if (addedBytes > room) continue;
 		try {
 			if (await tx.transaction((sp) => catchUpCopy(sp, userId, copy))) room -= addedBytes;

@@ -43,11 +43,12 @@ export default defineConfig(({ mode }) => {
 	}
 
 	const csp = buildCsp(" 'unsafe-inline'");
-	const appCsp = buildCsp(" 'wasm-unsafe-eval' 'unsafe-eval'", "", [
-		"worker-src 'self'",
-		"frame-src 'self' blob:",
-		"object-src 'none'",
-	]);
+	// Synced book images move through presigned URLs on the R2 bucket's own host.
+	const appCsp = buildCsp(
+		" 'wasm-unsafe-eval' 'unsafe-eval'",
+		" https://*.r2.cloudflarestorage.com",
+		["worker-src 'self'", "frame-src 'self' blob:", "object-src 'none'"],
+	);
 
 	const securityHeaders = {
 		"strict-transport-security": "max-age=31536000; includeSubDomains",

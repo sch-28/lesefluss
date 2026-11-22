@@ -86,10 +86,10 @@ Its parts, in order: controller case matrix (`vitest run src/reader/position`), 
 - [ ] The origin is reachable only through Cloudflare: the docker-compose port is not open to the internet. Rate limits and auth trust only `cf-connecting-ip`. (LESE-228)
 - [ ] Catalog `COVER_CACHE_DIR` points at a mounted volume; unset, covers are lost on every redeploy. (LESE-109)
 - [ ] `ARTICLE_BOOK_FORMAT` unset or off for 3.0: clients before 3.0 never receive book-format articles. Turn it on in a later release. (LESE-85.8)
-- [ ] Every server migration up to `0064_book_markup` applied. (LESE-85)
+- [ ] Every server migration up to `0065_sync_blobs` applied. (LESE-85, LESE-85.5)
 - [ ] `READER_FLAGS` unset (every book in the new reader) or a value that matches the schema in `packages/core/src/reader-flags.ts`; an invalid value falls back to the new reader with only a warning. `GET /api/reader-flags` answers with the value you set. (LESE-92.11)
 - [ ] better-auth advisories: decision recorded. (LESE-228)
-- [ ] Server image store (R2) is not built: images stay on the device for 3.0. (LESE-85.5)
+- [ ] R2 bucket created, the four secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` set in Coolify, and a bucket CORS rule allowing GET and PUT with `Content-Type` from `https://lesefluss.app`, `https://localhost` and `capacitor://localhost`, before deploy; without them books sync without their figures. (LESE-85.5)
 
 ## Android release
 

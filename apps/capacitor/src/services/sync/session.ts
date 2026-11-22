@@ -11,6 +11,7 @@ import { queryClient } from "../query-client";
 import { sittingCarries } from "../reading-sessions/carry";
 import { clearSocialQueries } from "../social/cache";
 import { SYNC_URL } from "./auth-client";
+import { clearUploadedBlobs } from "./blobs";
 import { clearContentQuota, clearQuotaBlock } from "./content-quota";
 import { clearLocalRevisionsReady } from "./local-revisions";
 import { clearServerContentIds } from "./server-content-cache";
@@ -103,6 +104,7 @@ export async function clearToken(): Promise<void> {
 export async function clearAccountScopedState(): Promise<void> {
 	hasPulledThisSignIn = false;
 	await clearServerContentIds();
+	await clearUploadedBlobs();
 	await clearQuotaBlock();
 	await clearContentQuota();
 	await clearWithheldBooks();

@@ -122,6 +122,11 @@ export const syncBooks = pgTable(
 	(t) => [
 		primaryKey({ columns: [t.userId, t.bookId] }),
 		index("sync_books_origin_idx").on(t.originUserId, t.originBookId),
+		// What decides who may read a synced image: a live row whose markup places it.
+		index("sync_books_image_keys_idx").using(
+			"gin",
+			sql`(jsonb_path_query_array(${t.markup}, '$.imageAnchors[*].image'))`,
+		),
 		// One live copy of an origin per account: a racing second accept links instead of duplicating.
 		uniqueIndex("sync_books_user_origin_live_idx")
 			.on(t.userId, t.originUserId, t.originBookId)
@@ -911,6 +916,64 @@ export const syncBookRevisions = pgTable(
 		createdAt: timestamp("created_at").notNull().defaultNow(),
 	},
 	(t) => [primaryKey({ columns: [t.originUserId, t.originBookId, t.rev] })],
+);
+
+/**
+ * sync_blobs - one row per book image the server has verified and stored at
+ * `blobs/<sha256>`. Deleted by the sweep once no live book can read it for a while.
+ */
+export const syncBlobs = pgTable(
+	"sync_blobs",
+	{
+		sha256: text("sha256").primaryKey(),
+		bytes: integer("bytes").notNull(),
+		mime: text("mime").notNull(),
+		width: integer("width").notNull(),
+		height: integer("height").notNull(),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		unreferencedSince: timestamp("unreferenced_since"),
+	},
+	(t) => [check("sync_blobs_sha256_check", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`)],
+);
+
+/**
+ * sync_blob_holders - who has uploaded (or been found to hold) a blob. Reading
+ * one needs a live book of yours that places it and a holder that is you or
+ * the book's origin. No FK to the user: a copy keeps its figures after its
+ * owner's account goes.
+ */
+export const syncBlobHolders = pgTable(
+	"sync_blob_holders",
+	{
+		userId: text("user_id").notNull(),
+		sha256: text("sha256")
+			.notNull()
+			.references(() => syncBlobs.sha256, { onDelete: "cascade" }),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.userId, t.sha256] }),
+		index("sync_blob_holders_sha256_idx").on(t.sha256),
+	],
+);
+
+/** sync_blob_uploads - a signed upload to `uploads/<id>`, kept until its URLs expire; counts against the quota while live. */
+export const syncBlobUploads = pgTable(
+	"sync_blob_uploads",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		userId: text("user_id").notNull(),
+		sha256: text("sha256").notNull(),
+		bytes: integer("bytes").notNull(),
+		mime: text("mime").notNull(),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		/** Finalized or discarded; the row stays until every URL signed for it has expired. */
+		closedAt: timestamp("closed_at"),
+	},
+	(t) => [
+		index("sync_blob_uploads_user_idx").on(t.userId),
+		index("sync_blob_uploads_created_idx").on(t.createdAt),
+	],
 );
 
 export const SHARE_STATUSES = ["pending", "accepted", "declined", "expired", "revoked"] as const;

@@ -10,6 +10,7 @@ import { dataDirFileStore } from "../originals/native";
 import { type OriginalsBackend as BlobBackend, sha256OfBytes } from "../originals/paths";
 import { opfsFileStore } from "../originals/web";
 import { queryClient } from "../query-client";
+import { downloadBookBlob } from "../sync/blobs";
 import { errorMessage, reportEvent } from "../telemetry";
 import { movedImageSha, moveLegacyImages } from "./legacy-images";
 
@@ -157,11 +158,12 @@ export async function sweepBlobs(
 	return removed;
 }
 
+/** A synced book's image this device lacks comes from the server on first read. */
 async function readBlob(bookId: string, key: string, store: BlobBackend) {
 	const sha256 = SHA256.test(key) ? key : movedImageSha(bookId, key);
 	if (!sha256) return null;
 	const row = await queries.getBookBlob(bookId, sha256);
-	if (!row) return null;
+	if (!row) return sha256 === key ? downloadBookBlob(bookId, sha256, store) : null;
 	return { row, bytes: await store.read(sha256) };
 }
 

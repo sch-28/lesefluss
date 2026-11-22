@@ -170,7 +170,7 @@ Drizzle ORM with typed queries. Core tables:
 | `settings` | ESP32 settings with defaults |
 | `books` | Metadata only (text id = 8-char hex PK, title, author, format, path, size, position, isActive, timestamps) |
 | `book_content` | Large data separate (content text, cover image base64, chapters JSON, link ranges JSON, image anchors JSON, serialized word index) |
-| `book_images` | Body images of a book (EPUB only): one row per distinct image file, keyed `(book_id, key)` with mime, pixel width/height, `is_line_art`, base64 `data`. Device-local, never synced. |
+| `book_images` | Body images of a book (EPUB only): one row per distinct image file, keyed `(book_id, key)` with mime, pixel width/height, `is_line_art`, base64 `data`. Device-local, never synced (sha256-keyed `book_blobs` images of a synced book do sync, through `services/sync/blobs.ts`). |
 | `highlights` | Per-book text highlights - startOffset, endOffset (UTF-8 byte, word-start), color, note, timestamps |
 
 - `DatabaseProvider` context wraps the app (`src/contexts/DatabaseContext.tsx`)

@@ -55,6 +55,17 @@ export async function getReferencedBlobShas(): Promise<Set<string>> {
 	return new Set(rows.map((r) => r.sha256));
 }
 
+/** Each blob a live book records, with the book: what image sync may upload. */
+export async function getLiveBookBlobs(): Promise<
+	{ bookId: string; sha256: string; mime: string }[]
+> {
+	return db
+		.select({ bookId: bookBlobs.bookId, sha256: bookBlobs.sha256, mime: bookBlobs.mime })
+		.from(bookBlobs)
+		.innerJoin(books, eq(books.id, bookBlobs.bookId))
+		.where(eq(books.deleted, false));
+}
+
 /** Live books whose images still sit in `book_images`. A book with markup keeps them: its synced markup names the old keys. */
 export async function getLegacyImageBookIds(): Promise<string[]> {
 	const rows = await db
