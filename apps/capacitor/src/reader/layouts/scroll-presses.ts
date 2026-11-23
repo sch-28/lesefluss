@@ -1,3 +1,5 @@
+import { watchMousePresses } from "./mouse-presses";
+
 /** Chrome fires no scrollend after a selection drag's autoscroll (§17 I4d): a mouse scroll quiet this long has ended. */
 export const MOUSE_SCROLL_QUIET_MS = 300;
 
@@ -11,11 +13,11 @@ export type PressHandlers = {
 };
 
 export type ScrollPresses = {
-	/** A finger or a mouse button is down on the view. */
+	/** A finger or a mouse button is down on the view, or a middle-click autoscroll runs. */
 	isPressed(): boolean;
-	/** Call on each user scroll and on its scrollend. */
+	/** Call on each user scroll and on each scrollend, saying whether that end is the layout's own scroll's. */
 	scrolled(): void;
-	scrollEnded(): void;
+	scrollEnded(own: boolean): void;
 	destroy(): void;
 };
 
@@ -25,9 +27,7 @@ export type ScrollPresses = {
  * pan's start (§17 I2j).
  */
 export function watchScrollPresses(viewport: HTMLElement, handlers: PressHandlers): ScrollPresses {
-	const view = viewport.ownerDocument.defaultView;
 	let touches = 0;
-	let mouseDown = false;
 	let quietTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const stopQuietWait = () => {
@@ -38,7 +38,7 @@ export function watchScrollPresses(viewport: HTMLElement, handlers: PressHandler
 		clearTimeout(quietTimer);
 		quietTimer = setTimeout(() => {
 			quietTimer = undefined;
-			if (handlers.isScrolling() && !mouseDown && touches === 0) handlers.endScroll();
+			if (handlers.isScrolling() && !isPressed()) handlers.endScroll();
 		}, MOUSE_SCROLL_QUIET_MS);
 	};
 
@@ -51,42 +51,33 @@ export function watchScrollPresses(viewport: HTMLElement, handlers: PressHandler
 		touches--;
 		handlers.release();
 	};
-	const onPointerDown = (event: PointerEvent) => {
-		if (event.pointerType === "touch" || mouseDown) return;
-		mouseDown = true;
-		handlers.press();
-	};
-	const onPointerUp = (event: PointerEvent) => {
-		if (event.pointerType === "touch" || !mouseDown) return;
-		mouseDown = false;
-		handlers.release();
-		if (handlers.isScrolling()) awaitMouseScrollEnd();
-	};
-	// A scrollbar drag can lose its pointerup (§17 I4b); the next move shows the button is up.
-	const onPointerMove = (event: PointerEvent) => {
-		if (mouseDown && event.pointerType !== "touch" && event.buttons === 0) onPointerUp(event);
-	};
+	const mouse = watchMousePresses(viewport, {
+		press: handlers.press,
+		release() {
+			handlers.release();
+			if (handlers.isScrolling()) awaitMouseScrollEnd();
+		},
+	});
+	const isPressed = () => touches > 0 || mouse.isPressed();
 
 	const passive = { passive: true };
 	viewport.addEventListener("touchstart", onTouchStart, passive);
 	viewport.addEventListener("touchend", onTouchEnd, passive);
 	viewport.addEventListener("touchcancel", onTouchEnd, passive);
-	viewport.addEventListener("pointerdown", onPointerDown);
-	view?.addEventListener("pointerup", onPointerUp);
-	view?.addEventListener("pointercancel", onPointerUp);
-	view?.addEventListener("pointermove", onPointerMove, passive);
 
 	return {
-		isPressed: () => touches > 0 || mouseDown,
+		isPressed,
 		scrolled() {
+			mouse.scrolled();
 			if (quietTimer !== undefined) awaitMouseScrollEnd();
 		},
-		scrollEnded: stopQuietWait,
+		scrollEnded(own) {
+			if (!own) mouse.endAutoscroll();
+			stopQuietWait();
+		},
 		destroy() {
 			stopQuietWait();
-			view?.removeEventListener("pointerup", onPointerUp);
-			view?.removeEventListener("pointercancel", onPointerUp);
-			view?.removeEventListener("pointermove", onPointerMove);
+			mouse.destroy();
 		},
 	};
 }

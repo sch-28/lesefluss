@@ -2,6 +2,7 @@ import { BOOK_FORMAT_VERSION, textOffset, WordIndex } from "@lesefluss/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BookRenderer } from "../../book-renderer";
 import { buildBookModel } from "../../model/book-model";
+import { createIntent } from "../../position/intent";
 import type { NavigationSink } from "../layout";
 import { createScrollLayout } from "../scroll-layout";
 import { MOUSE_SCROLL_QUIET_MS } from "../scroll-presses";
@@ -38,8 +39,8 @@ function mount() {
 	return { layout, sink, viewport };
 }
 
-const pointer = (type: string, pointerType: string, buttons = 0) =>
-	new PointerEvent(type, { pointerType, bubbles: true, buttons });
+const pointer = (type: string, pointerType: string, buttons = 0, button = 0) =>
+	new PointerEvent(type, { pointerType, bubbles: true, buttons, button });
 
 describe("scroll layout input", () => {
 	let destroy = () => {};
@@ -87,23 +88,104 @@ describe("scroll layout input", () => {
 		expect(sink.scrollEnd).toHaveBeenCalledTimes(1);
 	});
 
-	it("I4c: a middle-click autoscroll, its scroll going on after the release and the click that stops it, ends once it is quiet", () => {
-		vi.useFakeTimers();
-		const { layout, sink, viewport } = mount();
-		destroy = () => layout.destroy();
-		viewport.dispatchEvent(pointer("pointerdown", "mouse", 4));
-		window.dispatchEvent(pointer("pointerup", "mouse"));
-		for (let i = 0; i < 5; i++) {
-			viewport.dispatchEvent(new Event("scroll"));
-			vi.advanceTimersByTime(MOUSE_SCROLL_QUIET_MS - 100);
+	describe("I4c: a middle-click autoscroll", () => {
+		/** The layout's reports go to a real intent; the events are watchMousePresses' recording. */
+		function withIntent() {
+			const mounted = mount();
+			destroy = () => mounted.layout.destroy();
+			const intent = createIntent();
+			const verdicts: string[] = [];
+			mounted.sink.press.mockImplementation(() => intent.press());
+			mounted.sink.release.mockImplementation(() => verdicts.push(intent.release()));
+			mounted.sink.scroll.mockImplementation(() => intent.scroll());
+			mounted.sink.scrollEnd.mockImplementation((top: number) =>
+				verdicts.push(intent.scrollEnd(top)),
+			);
+			return { ...mounted, intent, verdicts };
 		}
-		expect(sink.scrollEnd, "the autoscroll still runs").not.toHaveBeenCalled();
-		viewport.dispatchEvent(pointer("pointerdown", "mouse", 1));
-		window.dispatchEvent(pointer("pointerup", "mouse"));
-		vi.advanceTimersByTime(MOUSE_SCROLL_QUIET_MS);
-		expect(sink.scrollEnd).toHaveBeenCalledTimes(1);
-		expect(sink.press).toHaveBeenCalledTimes(2);
-		expect(sink.release).toHaveBeenCalledTimes(2);
+		const middleClick = (viewport: HTMLElement) => {
+			viewport.dispatchEvent(pointer("pointerdown", "mouse", 4, 1));
+			window.dispatchEvent(pointer("pointerup", "mouse", 0, 1));
+		};
+		const autoscroll = (viewport: HTMLElement) => {
+			for (let i = 0; i < 5; i++) {
+				window.dispatchEvent(pointer("pointermove", "mouse", 0, -1));
+				viewport.dispatchEvent(new Event("scroll"));
+			}
+		};
+
+		it("I4c: its rest, after the click that stops it, is the user's scroll end", () => {
+			const { viewport, intent, verdicts } = withIntent();
+			middleClick(viewport);
+			autoscroll(viewport);
+			expect(intent.inGesture(), "the autoscroll is a gesture while it runs").toBe(true);
+			window.dispatchEvent(pointer("pointerup", "mouse", 0, 0));
+			viewport.dispatchEvent(new Event("scrollend"));
+			expect(verdicts.at(-1)).toBe("user");
+			expect(
+				verdicts.filter((v) => v === "user"),
+				"one end",
+			).toHaveLength(1);
+			expect(intent.inGesture()).toBe(false);
+		});
+
+		it("I4c: the click that stops it ends it when no scrollend follows", () => {
+			vi.useFakeTimers();
+			const { viewport, intent, verdicts } = withIntent();
+			middleClick(viewport);
+			autoscroll(viewport);
+			window.dispatchEvent(pointer("pointerup", "mouse", 0, 0));
+			vi.advanceTimersByTime(MOUSE_SCROLL_QUIET_MS);
+			expect(verdicts.at(-1)).toBe("user");
+			expect(intent.inGesture()).toBe(false);
+		});
+
+		it("I4c: its rest after Esc, which only a scrollend shows, is the user's scroll end", () => {
+			const { viewport, verdicts } = withIntent();
+			middleClick(viewport);
+			autoscroll(viewport);
+			viewport.dispatchEvent(new Event("scrollend"));
+			expect(verdicts.at(-1)).toBe("user");
+		});
+
+		it("I4c: an autoscroll stopped before it scrolled, which sends no scrollend, ends when the window loses focus", () => {
+			const { viewport, intent } = withIntent();
+			middleClick(viewport);
+			window.dispatchEvent(pointer("pointermove", "mouse", 0, -1));
+			expect(intent.inGesture()).toBe(true);
+			window.dispatchEvent(new Event("blur"));
+			expect(intent.inGesture()).toBe(false);
+		});
+
+		it("I4c: a middle click that starts no autoscroll holds nothing: its auxclick ends it", () => {
+			const { viewport, sink, intent } = withIntent();
+			middleClick(viewport);
+			window.dispatchEvent(new MouseEvent("auxclick", { button: 1 }));
+			window.dispatchEvent(pointer("pointermove", "mouse", 0, -1));
+			expect(sink.press).toHaveBeenCalledTimes(1);
+			expect(intent.inGesture()).toBe(false);
+		});
+
+		it("I4c: a scroll the mouse did not steer after a middle click stays no user scroll", () => {
+			const { viewport, intent, verdicts } = withIntent();
+			middleClick(viewport);
+			viewport.dispatchEvent(new Event("scroll"));
+			viewport.dispatchEvent(new Event("scrollend"));
+			expect(verdicts.at(-1)).toBe("foreign");
+			expect(intent.inGesture()).toBe(false);
+		});
+
+		it("I4c: a middle drag ends at its own release, as a scrollbar drag", () => {
+			const { viewport, verdicts, sink } = withIntent();
+			viewport.dispatchEvent(pointer("pointerdown", "mouse", 4, 1));
+			window.dispatchEvent(pointer("pointermove", "mouse", 4, -1));
+			viewport.dispatchEvent(new Event("scroll"));
+			window.dispatchEvent(pointer("pointerup", "mouse", 0, 1));
+			window.dispatchEvent(pointer("pointermove", "mouse", 0, -1));
+			expect(sink.press, "the release starts no autoscroll hold").toHaveBeenCalledTimes(1);
+			viewport.dispatchEvent(new Event("scrollend"));
+			expect(verdicts.at(-1)).toBe("user");
+		});
 	});
 
 	it("I4d: a real scrollend after the release leaves nothing to end later", () => {

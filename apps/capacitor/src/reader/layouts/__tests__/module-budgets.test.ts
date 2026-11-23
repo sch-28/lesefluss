@@ -11,6 +11,7 @@ const source = (file: string) => readFileSync(join(dir, file), "utf8");
 const BUDGETS: Record<string, number> = {
 	"scroll-layout.ts": 380,
 	"scroll-presses.ts": 100,
+	"mouse-presses.ts": 100,
 	"page-layout.ts": 300,
 	"page-chunks.ts": 120,
 	"page-geometry.ts": 120,

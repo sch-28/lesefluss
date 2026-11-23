@@ -34,6 +34,20 @@ export type ScrollLayout = ReaderLayout & {
 type Side = "above" | "below";
 
 /**
+ * The chapter title the renderer adds above `word`, when `word` is the first of
+ * the block under it. The title holds no word, so a jump to its chapter shows
+ * it as the heading item (§17 C2).
+ */
+function titleAbove(section: MountedSection, word: number): Element | null {
+	let block = section.textMap.wordRange(word)?.startContainer ?? null;
+	while (block && block.parentNode !== section.el) block = block.parentNode;
+	const title = block instanceof Element ? block.previousElementSibling : null;
+	if (!block || !title?.classList.contains("lf-chapter-title")) return null;
+	const before = word > section.textMap.section.startWord && section.textMap.wordRange(word - 1);
+	return before && block.contains(before.startContainer) ? null : title;
+}
+
+/**
  * Real DOM per section, no virtualization. Below the screen sections come and
  * go at any time; above it only at idle (no finger down, no scroll running),
  * with scrollTop compensated in the same task, so text on screen never moves.
@@ -201,8 +215,8 @@ export function createScrollLayout(
 	};
 
 	const onScrollEnd = () => {
-		presses.scrollEnded();
 		const own = isOwnScroll();
+		presses.scrollEnded(own);
 		ownTop = null;
 		if (own) return void sink?.rested();
 		moving = false;
@@ -274,11 +288,14 @@ export function createScrollLayout(
 			section = mounted[0];
 		}
 		ensureRoom(section, kept);
-		const rect = lineRectOf(section, kept.word);
+		const title = kept.offsetPx ? null : titleAbove(section, kept.word);
+		const top = title ? title.getBoundingClientRect().top : lineRectOf(section, kept.word)?.top;
 		// The book starts at its very top: a cover or title image sits above word 0's line.
 		const max = !kept.word && !kept.offsetPx ? 0 : viewport.scrollHeight - viewport.clientHeight;
 		const target =
-			rect && Math.min(Math.max(viewport.scrollTop + rect.top - viewTop() - kept.offsetPx, 0), max);
+			top === undefined
+				? null
+				: Math.min(Math.max(viewport.scrollTop + top - viewTop() - kept.offsetPx, 0), max);
 		if (target === null || Math.abs(target - viewport.scrollTop) < 0.5) {
 			pump();
 			return null;

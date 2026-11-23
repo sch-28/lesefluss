@@ -14,6 +14,8 @@ const box = (top: number, height: number) =>
 function stubLayout(tops: Record<string, number>) {
 	vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
 		if (this.classList.contains("lf-scroll")) return box(0, 600);
+		const title = this.classList.contains("lf-chapter-title") && tops[`title ${this.textContent}`];
+		if (typeof title === "number") return box(title, 40);
 		// The first chapter ends with the figure, cut by the top edge; the next starts right below.
 		const section = (this as HTMLElement).dataset.section;
 		if (section === "0") return box(-400, 420);
@@ -115,6 +117,33 @@ describe("the word a layout samples below content that has no words", () => {
 		const title = document.querySelector('[data-section="1"] .lf-chapter-title');
 		expect(title?.textContent).toBe("Two");
 		expect(layout.sample()).toEqual({ word: 3, offsetPx: 40 });
+	});
+
+	it("C2: a jump to the first word under an injected chapter title shows the title at the view top, as the heading item", () => {
+		const text = "one two three\n\nfour five six";
+		const { layout } = scrollLayoutOver(
+			text,
+			null,
+			{ "one two three": -320, "title Two": 0, "four five six": 40 },
+			{
+				chapters: [{ title: "Two", startWord: 3 }] as LegacyColumns["chapters"],
+				links: [],
+				images: [],
+			},
+		);
+		destroy = () => layout.destroy();
+		const viewport = document.querySelector(".lf-scroll") as HTMLElement;
+		Object.defineProperty(viewport, "scrollHeight", { value: 5000 });
+
+		expect(layout.goToWord({ word: 3, offsetPx: 0 }), "the title is at the top already").toBeNull();
+		expect(
+			layout.goToWord({ word: 3, offsetPx: 40 }),
+			"a sampled offset keeps the word's line",
+		).toBeNull();
+		expect(
+			layout.goToWord({ word: 4, offsetPx: 0 }),
+			"a later word aims at its own line",
+		).not.toBeNull();
 	});
 
 	it("C2: a chapter title the renderer injects on the page: the page's anchor is the chapter's first word below it", () => {

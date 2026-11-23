@@ -1,6 +1,7 @@
 import { type CDPSession, expect, type Page } from "@playwright/test";
 import { test } from "../helpers/framed-page";
 import {
+	controllerWord,
 	expectSavedAtRest,
 	expectStill,
 	openPositionHarness,
@@ -14,8 +15,9 @@ import {
 
 /**
  * Desktop mouse input in scroll mode (LESE-240), titled by §17 row id: scrollbar
- * drags and a selection drag's autoscroll. Its own file because showing classic
- * scrollbars needs launch options, which a describe cannot set.
+ * drags, a selection drag's autoscroll and a middle-click autoscroll. Its own file
+ * because classic scrollbars and middle-click autoscroll (off in Chromium on Linux)
+ * need launch options, which a describe cannot set.
  */
 const WORDS = 3000;
 const START = sectionStart(20, WORDS) + 2;
@@ -44,7 +46,10 @@ const scrollbar = (page: Page) =>
 test.use({
 	viewport: { width: 1280, height: 800 },
 	hasTouch: false,
-	launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] },
+	launchOptions: {
+		ignoreDefaultArgs: ["--hide-scrollbars"],
+		args: ["--enable-blink-features=MiddleClickAutoscroll"],
+	},
 });
 
 test.describe("mouse lane", () => {
@@ -121,5 +126,60 @@ test.describe("mouse lane", () => {
 		);
 		await expectSavedAtRest(page, "selection autoscroll");
 		await expectStill(page);
+	});
+	/** A middle click on the text, then the mouse `by` px below it for `ms`, then a left click stops it. */
+	async function middleClickAutoscroll(page: Page, by: number, ms: number) {
+		await page.mouse.move(400, 300);
+		await page.mouse.down({ button: "middle" });
+		await page.mouse.up({ button: "middle" });
+		await page.mouse.move(400, 300 + by, { steps: 4 });
+		await sleep(ms);
+		await page.mouse.down();
+		await page.mouse.up();
+	}
+
+	for (const [length, by, ms] of [
+		["under half a screen", 30, 300],
+		["over a screen", 120, 900],
+	] as const) {
+		test(`I4c: a middle-click autoscroll ${length} saves the word where the stopping click leaves it, once`, async ({
+			page,
+		}) => {
+			await open(page);
+			await readingPace(page);
+			const from = await scrollTop(page);
+			await middleClickAutoscroll(page, by, ms);
+			await rest(page);
+			const moved = (await scrollTop(page)) - from;
+			expect(moved, "the autoscroll scrolled the view").toBeGreaterThan(20);
+			if (length === "over a screen") expect(moved).toBeGreaterThan(800);
+			else expect(moved).toBeLessThan(400);
+			await expectSavedAtRest(page, "middle-click autoscroll");
+			expect(await saves(page), "one save, at rest").toHaveLength(1);
+			await expectStill(page);
+		});
+	}
+
+	test("I4c: a jump after a middle click the mouse never moved from is no user scroll: nothing is saved", async ({
+		page,
+	}) => {
+		await open(page);
+		await readingPace(page);
+		await page.mouse.move(400, 300);
+		await page.mouse.down({ button: "middle" });
+		await page.mouse.up({ button: "middle" });
+		await page.evaluate(
+			(word) =>
+				(
+					window as unknown as { harness: { controller: { jump(word: number): void } } }
+				).harness.controller.jump(word),
+			sectionStart(40, WORDS) + 2,
+		);
+		await rest(page);
+		await page.mouse.down();
+		await page.mouse.up();
+		await rest(page);
+		expect(await saves(page), "a jump browses and saves nothing").toEqual([]);
+		expect(await controllerWord(page)).toBe(START);
 	});
 });

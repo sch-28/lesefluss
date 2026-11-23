@@ -108,3 +108,52 @@ for (const viewport of [
 		expect(box?.height).toBeGreaterThanOrEqual(44);
 	});
 }
+
+test("N14: resizing the window while RSVP is paused moves no word and saves nothing", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const title = await seedFixture(page, bigBookFixture(), "big.epub");
+	await openBookFromLibrary(page, title);
+	await reader.expectLoaded(page);
+	await reader.waitOpenSettled(page);
+	await reader.toggleRsvp(page);
+	await expect(page.locator(".rsvp-band")).toBeVisible();
+	const display = page.locator(".rsvp-display");
+	// Off the book's first word the paused view centres its scroll range, which a smaller window clamps.
+	await display.hover();
+	for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 100);
+	await expect(display).not.toHaveAttribute("data-word-index", "0");
+	await reader.waitPositionQuiet(page, 600);
+	const word = await display.getAttribute("data-word-index");
+	const saves = await reader.saveRequestCount(page);
+	for (const size of [
+		{ width: 390, height: 600 },
+		{ width: 844, height: 390 },
+		{ width: 390, height: 844 },
+		{ width: 1280, height: 500 },
+	]) {
+		await page.setViewportSize(size);
+		await page.waitForTimeout(300);
+	}
+	await reader.waitPositionQuiet(page, 600);
+	await expect(display, "the paused word stays").toHaveAttribute("data-word-index", word ?? "");
+	expect(await reader.saveRequestCount(page), "nothing is saved").toBe(saves);
+
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+	const drag = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
+		cdp.send("Input.dispatchTouchEvent", {
+			type,
+			touchPoints: type === "touchEnd" ? [] : [{ x: 640, y }],
+		});
+	await drag("touchStart", 400);
+	for (let y = 390; y >= 200; y -= 10) await drag("touchMove", y);
+	await drag("touchEnd", 200);
+	await expect
+		.poll(
+			async () => Number(await display.getAttribute("data-word-index")),
+			"a scrub still moves the word",
+		)
+		.toBeGreaterThan(Number(word));
+});

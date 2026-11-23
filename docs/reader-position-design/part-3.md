@@ -264,7 +264,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | N7 | virtua first measurement (nudge ±1, resize above, resize the cut item), at normal rate and at 1 fps | zero writes; anchor ±2 px | Ex, E-1fps | exp | 206.2 (save), 206.9 (view) |
 | N8 | Fractional CSS geometry + one DPR 2.625 smoke; reopen ×5 | zero writes | Ex | exp | 206.2 |
 | N9 | Selection toolbar / dictionary / note sheet | zero writes | E | partial | 206.8 |
-| N10 | Newer sync pull while idle | adopt + smooth jump + toast; later flush clean | E, EA | exp | 206.7 |
+| N10 | Newer sync pull while idle | adopt + smooth jump + toast; later flush clean. Idle only: a pull mid-gesture or during playback waits and is decided at its end (N10e, I16) | E, EA | exp | 206.7 |
 | N10b | Pull while local is newer | kept, re-persisted above; Go-there toast | U, E | ? | 206.7 |
 | N10c | Auto-open racing the startup sync | as N10 / N10b | E | exp | 206.7 |
 | N10d | Pull while browsing | held moves only; no toast | U, E | exp | 206.7 |
@@ -289,7 +289,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | N13d | RSVP fallback index | no notes until the canonical index | U | ? | 206.12 |
 | N13e | Writer remap; swap drains first; a gate commit arriving between the drain and the unit commit | held by the swap lock, remapped, then written in new units; no old-unit write after the swap | U | exp | 206.13 |
 | N13f | Native record with a mismatched fingerprint | scaled | U | exp | 206.15 |
-| N14 | RSVP scrub container resize | no report | E | ? | 206.12 |
+| N14 | RSVP scrub container resize | no report: the paused word stays, zero writes; a scrub after it still moves the word | E | ? | 206.12 |
 | N15 | Compensation while browsing | no browse entry or auto-commit | E | ? | 206.8 |
 | N16 | `commitChapter` | `updated_at` unchanged | U | exp | 206.7 |
 | N17 | BLE single connect while open | silent adopt when ahead | E | exp | 206.7 |

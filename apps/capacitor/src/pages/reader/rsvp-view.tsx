@@ -56,6 +56,7 @@ const SCROLL_END_MS = 150;
 // want roughly one word per notch (trackpad sends smaller deltas that accumulate).
 const WHEEL_PX_PER_WORD = 50;
 const X_OFFSET_CENTER = 50;
+const sizeOf = (el: HTMLElement) => `${el.clientHeight}x${el.scrollHeight}`;
 const PAUSE_CONTROL = { role: "button", "aria-label": "Pause" } as const;
 
 const SETTINGS_SNAP_POINTS = drawerSnapPoints([0.3, 0.5, 1]);
@@ -254,6 +255,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 	const anchorScrollTopRef = useRef(0);
 	const lastAppliedDeltaRef = useRef(0);
 	const suppressScrollRef = useRef(false);
+	const anchorSizeRef = useRef("");
 	const scrollEndTimerRef = useRef<number | null>(null);
 
 	const wordIndexRef = useRef(wordIndex);
@@ -309,6 +311,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 		lastAppliedDeltaRef.current = 0;
 		const middle = (container.scrollHeight - container.clientHeight) / 2;
 		anchorScrollTopRef.current = middle;
+		anchorSizeRef.current = sizeOf(container);
 		if (Math.abs(container.scrollTop - middle) > 1) {
 			suppressScrollRef.current = true;
 			container.scrollTop = middle;
@@ -339,6 +342,9 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 		if (isShowingPlaybackRef.current) return;
 		const container = containerRef.current;
 		if (!container) return;
+		// A resize clamps or anchors scrollTop: no scrub, so the word stays (§17 N14).
+		const size = sizeOf(container);
+		if (anchorSizeRef.current && size !== anchorSizeRef.current) return reAnchor();
 
 		const deltaPx = container.scrollTop - anchorScrollTopRef.current;
 		const deltaWords = Math.round(deltaPx / PX_PER_WORD);

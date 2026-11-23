@@ -50,8 +50,8 @@ const property = (id: string): CaseCoverage => ({ test: PROPERTIES, title: `${id
 const pageJump = (title: string): CaseCoverage => ({ spec: PAGE_JUMP_LANE, title });
 const lifecycle = (title: string): CaseCoverage => ({ spec: LIFECYCLE_LANE, title });
 const device: CaseCoverage = { lane: "device", ticket: "LESE-134.3" };
-/** A row LESE-240 left open: the reason is its diagnosis. */
-const diagnosed = (why: string): CaseCoverage => ({ open: why, ticket: "LESE-240" });
+/** A row LESE-240 left open and LESE-241 diagnosed again: the reason is its diagnosis. */
+const diagnosed = (why: string): CaseCoverage => ({ open: why, ticket: "LESE-241" });
 
 const WRITER =
 	"the save writer orders these saves and the DB layer applies them; no layout, scroll or lifecycle event takes part";
@@ -172,7 +172,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		session("N10, N10c, N10j:"),
 		{ spec: "e2e/position-external.spec.ts", title: "N10:" },
 		diagnosed(
-			"the EA half: no e2e-app spec pulls a newer row from the real server into an open reader",
+			"the EA half: the dev lane's __lesefluss_e2e_remotePosition hook stands in for the pull; no e2e-app spec has a second signed-in device push a position through the real server's sync and the open reader's pull adopt it, so the server's revision order on that path is untested",
 		),
 	],
 	N10c: session(
@@ -203,7 +203,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			title: "lets a newer row from another device reach a reader whose clock ran ahead",
 		},
 		diagnosed(
-			"the EA half needs the e2e-app lane's real server answering a client whose clock runs 2 min ahead; serve.mjs has no clock skew and no hook moves the client clock, so the server side of the stamp is untested",
+			"the EA half needs the e2e-app lane's real server answering a client whose clock runs 2 min ahead; serve.mjs has no clock skew and no hook moves the client clock (page.clock would also stop the reader's timers), so whether the server keeps a stamp from the future and a later honest write still lands is untested",
 		),
 	],
 	N10i: { test: STAMPS, title: "never moves a stamp below 0" },
@@ -234,7 +234,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		"the takeover screen is a DatabaseProvider state shown before any DB opens; no reader, layout or scroll exists yet",
 	),
 	N19b: diagnosed(
-		"no steal exists to test: ownership.ts acquireOwnership has no steal and no fence, a claim on a frozen holder ends in DbInUseError after CLAIM_WAIT_MS; the fence and the pending reconcile are design work",
+		"a product gap, not a harness gap: ownership.ts acquireOwnership has no steal and no fence, so a claim on a frozen holder ends in DbInUseError after CLAIM_WAIT_MS and the row's fence, snapshot guard and pending reconcile have nothing to test; the cooperative handover is N19c's. Building the steal is design work for its own ticket",
 	),
 	N19c: ruled(
 		"src/pages/reader/__tests__/position-write.test.ts",
@@ -322,9 +322,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		"no swap reaches an open reader: sync intake defers a held book and takes the new revision with its remapped row once the last hold goes (revision-intake.ts), and the book upgrade refuses a held book; the unit proves the new reader holds, the classic reader held before",
 	),
 	N13d: { test: "src/reader/__tests__/labs-reader-playback.test.tsx", title: "N13d:" },
-	N14: diagnosed(
-		"rsvp-view.tsx handleScroll takes every scroll event while paused as a user scrub; a scroll a container resize causes (a scrollTop clamp as the spacer shrinks, or scroll anchoring) would jump and save; it needs the harness to resize under RSVP and a fix that gates on recent user input",
-	),
+	N14: { spec: "e2e/rsvp-band-layout.spec.ts", title: "N14:" },
 	C3r: { test: SAMPLE_ANCHOR, title: "C3r:" },
 	L19d: ruled(RECONCILE, "L19d:", STARTUP),
 
@@ -376,7 +374,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ test: SAMPLE_ANCHOR, title: "C2:" },
 		input("C2:"),
 		diagnosed(
-			"the tests anchor below headings with words; no test turns red when the injected title has no words, and heading-item mode for such a title is untested",
+			"the E half: the input lane's C2 anchors below the harness's # heading, which has words; the harness builds no book with an injected lf-chapter-title (legacy chapters only reach buildBookModel without markup), so the heading-item jump is proven only by the sample-anchor unit with stubbed geometry",
 		),
 	],
 	C3: input("C3:"),
@@ -385,20 +383,9 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	I2j: [{ test: SCROLL_INPUT, title: "I2j:" }, input("I2j:")],
 	I4: mouse("I4:"),
 	I4b: [{ test: SCROLL_INPUT, title: "I4b:" }, mouse("I4b:")],
-	I4c: [
-		{ test: SCROLL_INPUT, title: "I4c:" },
-		diagnosed(
-			"the layout ends the autoscroll, but intent never sees it as the user's: the middle click's release closes its window unmoved and the scroll after it has no window; an end after the stopping click reads as foreign (under half a screen unsaved, longer saved as foreign-scroll), an end while that button is down reads as none (nothing saved)",
-		),
-		device,
-	],
+	I4c: [{ test: SCROLL_INPUT, title: "I4c:" }, mouse("I4c:"), device],
 	I4d: [{ test: SCROLL_INPUT, title: "I4d:" }, mouse("I4d:")],
-	N9: [
-		input("N9:"),
-		diagnosed(
-			"only the selection long press is driven; no lane opens the selection toolbar, the dictionary or the note sheet and counts writes",
-		),
-	],
+	N9: [input("N9:"), { spec: "e2e/labs-reader-annotations.spec.ts", title: "N9:" }],
 	L22: { none: "runUnit was never built; the save writer has one write in flight instead" },
 
 	...Object.fromEntries(

@@ -88,6 +88,39 @@ test("a highlight tap opens its colours, note and delete, and saves no position"
 	expect(await positionMark(page)).toEqual(before);
 });
 
+test("N9: the selection toolbar, the dictionary and a note sheet open and close and save no position", async ({
+	page,
+}) => {
+	await page.route(
+		(url) => url.pathname.endsWith("/dictionary"),
+		(route) => route.fulfill({ status: 404, contentType: "application/json", body: "{}" }),
+	);
+	await openOnNewReader(page);
+	await reader.waitPositionQuiet(page, 1000);
+	const before = await positionMark(page);
+	const sheet = page.getByRole("dialog");
+
+	await selectWord(page, "lighthouse");
+	await expect(page.getByRole("toolbar", { name: "Selection" })).toBeVisible();
+	await page.getByRole("button", { name: "Look up", exact: true }).click();
+	await expect(sheet).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(sheet).toHaveCount(0);
+	await reader.waitPositionQuiet(page, 1000);
+	expect(await positionMark(page), "the dictionary saved nothing").toEqual(before);
+
+	await selectWord(page, "lighthouse");
+	await page.getByRole("button", { name: "Note", exact: true }).click();
+	await expect(sheet).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(sheet).toHaveCount(0);
+	await clearSelection(page);
+	await expect(page.getByRole("toolbar")).toHaveCount(0);
+
+	await reader.waitPositionQuiet(page, 1000);
+	expect(await positionMark(page), "the note sheet saved nothing").toEqual(before);
+});
+
 /** The first `alphaN` word shown in the right third of the page: a tap there turns forward. */
 const rightZoneWord = (page: Page) =>
 	page.locator("[data-testid=labs-reader-text]").evaluate((host) => {

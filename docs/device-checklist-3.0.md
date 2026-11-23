@@ -151,7 +151,7 @@ Run with TalkBack on, on the Pixel. Check the tree with uiautomator where speech
 
 ## Desktop Chrome on Windows
 
-- [ ] Scroll mode: middle-click on text to autoscroll, click to stop, once for under half a screen and once for several screens; leave and reopen: the reader opens at the word at rest, nothing pulls back. Known open since LESE-240: the short one, and possibly any length, is not saved. (§17 I4c, LESE-240, LESE-134.3)
+- [ ] Scroll mode: middle-click on text to autoscroll, click to stop, once for under half a screen and once for several screens; also stop one with Esc; leave and reopen: the reader opens at the word at rest each time, nothing pulls back. A middle click on a link opens it and moves nothing. Headless Chromium covers the click stop since LESE-241; this checks Windows Chrome's own autoscroll. (§17 I4c, LESE-241, LESE-134.3)
 
 ## WebKit / iOS, not on these devices
 

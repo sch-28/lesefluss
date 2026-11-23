@@ -115,6 +115,7 @@ const BUDGETS: Record<string, number> = {
 	"dom/word-ranges.ts": 100,
 	"layouts/idle.ts": 30,
 	"layouts/layout.ts": 140,
+	"layouts/mouse-presses.ts": 100,
 	"layouts/page-chunks.ts": 120,
 	"layouts/page-geometry.ts": 120,
 	"layouts/page-layout.ts": 300,
