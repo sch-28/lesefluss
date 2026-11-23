@@ -226,6 +226,41 @@ test.describe("jumps on the new reader", () => {
 		expect(await oracleTopWord(page)).toBe(START);
 	});
 
+	test("I6: a contents jump to a chapter heading holds the heading item at the top ±2 px for 3 s; Read from here saves the chapter's first word", async ({
+		page,
+	}) => {
+		await open(page);
+		const chapter = await page.evaluate(
+			() => (window as unknown as JumpWindow).harness.chapters[40],
+		);
+		await goTo(page, chapter.startWord);
+		const headingTop = () =>
+			page.evaluate((first) => {
+				const top = (document.querySelector(".lf-scroll") as HTMLElement).getBoundingClientRect()
+					.top;
+				const heading = [...document.querySelectorAll(".lf-section h2")].find((h) =>
+					(h.textContent ?? "").startsWith(`w${first} `),
+				);
+				return heading ? heading.getBoundingClientRect().top - top : null;
+			}, chapter.startWord);
+		await rest(page);
+		for (const at of [0, 1000, 2000, 3000]) {
+			if (at > 0) await page.waitForTimeout(1000);
+			const offset = await headingTop();
+			expect(offset, `${at} ms: the heading is drawn`).not.toBeNull();
+			expect(
+				Math.abs(offset as number),
+				`${at} ms: the heading item at the top ±2 px`,
+			).toBeLessThanOrEqual(2);
+		}
+		expect(await oracleTopWord(page), "the first rendered word is the heading's").toBe(
+			chapter.startWord,
+		);
+		expect(await saves(page), "the jump browses (LESE-232)").toEqual([]);
+		await harness(page, (h) => h.controller.readFromHere());
+		expect(await saves(page)).toEqual([{ word: chapter.startWord, source: "browse" }]);
+	});
+
 	test("J4: a scrub release mid-paragraph shows the word and saves nothing", async ({ page }) => {
 		await open(page);
 		const target = Math.round(60 * WORDS * 0.73) + 7;

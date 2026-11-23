@@ -241,6 +241,43 @@ describe("a web serial's chapters on the new reader", () => {
 		});
 	});
 
+	it("L12: moving on keeps the left chapter at the word read there and opens the next chapter at its own word", async () => {
+		const left = bookId;
+		const next = `${bookId}-next`;
+		const row = (id: string) => ({
+			id,
+			title: "Coast",
+			wordPosition: id === left ? startWord : 7,
+			updatedAt: 1,
+			lastRead: 1,
+			contentRev: 1,
+			...chapter,
+			chapterIndex: id === left ? 0 : 1,
+		});
+		db.getBook.mockImplementation(async (id: string) => row(id));
+		db.getNextChapter.mockResolvedValueOnce({ id: next, chapterIndex: 1 });
+		const writesFor = (id: string) =>
+			(db.writeReaderPosition.mock.calls as unknown as [string, { wordPosition: number }][])
+				.filter(([bookOf]) => bookOf === id)
+				.map(([, written]) => written.wordPosition);
+
+		view = await openReady();
+		await act(async () => controller()?.navigate(wordCount - 1, "settle"));
+		for (let i = 0; i < 5; i++) await flush();
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/tabs/reader/$id",
+			params: { id: next },
+			replace: true,
+		});
+		view.unmount();
+		bookId = next;
+		view = await openReady();
+
+		expect(controller()?.word()).toBe(7);
+		expect(writesFor(next)).toEqual([]);
+		expect(writesFor(left)).toEqual([wordCount - 1]);
+	});
+
 	it("does not move on from a word short of the end, nor on a tap on the last word", async () => {
 		seed(chapter);
 		view = await openReady();
@@ -270,6 +307,58 @@ describe("a web serial's chapters on the new reader", () => {
 		expect(readFromHere).toHaveBeenCalled();
 		await flush();
 		await flush();
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/tabs/reader/$id",
+			params: { id: "chapter-2" },
+			replace: true,
+		});
+	});
+
+	it("I11: two settles on the last word and RSVP running out move on to the next chapter exactly once", async () => {
+		let onWord: (word: number, source: string) => void = () => {};
+		const session = {
+			controller: {
+				subscribe: (fn: typeof onWord) => {
+					onWord = fn;
+					return () => {};
+				},
+				browseAnchor: () => null,
+				readFromHere: vi.fn(),
+			},
+			renderer: { model: { wordChars: { length: 100 } } },
+		};
+		const layoutView = {
+			api: { visibleWords: () => ({ first: 80, last: 99 }) },
+			onMoved: () => () => {},
+		};
+		const book = { id: "chapter-1", ...chapter } as never;
+		let nav!: ReturnType<typeof useChapterNav>;
+		function Footer() {
+			nav = useChapterNav(book, layoutView as never, session as never);
+			return nav.footer;
+		}
+		let found!: (next: { id: string; chapterIndex: number }) => void;
+		db.getNextChapter.mockReturnValueOnce(
+			new Promise((resolve) => {
+				found = resolve;
+			}),
+		);
+		view = await render(<Footer />);
+		for (let i = 0; i < 5; i++) await flush();
+
+		await act(async () => {
+			onWord(99, "settle");
+			onWord(99, "settle");
+			void nav.onRsvpFinished();
+		});
+		await act(async () => found({ id: "chapter-2", chapterIndex: 1 }));
+		await act(async () => {
+			onWord(99, "settle");
+			void nav.onRsvpFinished();
+		});
+		for (let i = 0; i < 5; i++) await flush();
+
+		expect(navigate).toHaveBeenCalledTimes(1);
 		expect(navigate).toHaveBeenCalledWith({
 			to: "/tabs/reader/$id",
 			params: { id: "chapter-2" },

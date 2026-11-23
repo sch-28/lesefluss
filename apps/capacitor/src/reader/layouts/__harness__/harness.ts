@@ -41,16 +41,36 @@ const hints = params.has("hints");
 const paragraphWords = num("para", 0);
 /** A cover image this tall above word 0, as an EPUB's cover and title page sit above its first text. */
 const coverPx = num("cover", 0);
+/** A figure this tall before every chapter heading; 0 for none. */
+const figurePx = num("figure", 0);
+/** Paragraphs carry hyphenated words (`w5-x`, one word) and em dashes (`w8—w10`, the dash is word 9). */
+const splits = params.has("splits");
+
+/** `count` words from `w<first>` on; a split keeps every label equal to its word index. */
+function wordsFrom(first: number, count: number, isSplit: boolean) {
+	const parts: string[] = [];
+	for (let i = 0, w = first; i < count; i++, w++) {
+		if (isSplit && i % 11 === 5) parts.push(`w${w}-x`);
+		else if (isSplit && i % 11 === 8 && i + 2 < count) {
+			parts.push(`w${w}—w${w + 2}`);
+			i += 2;
+			w += 2;
+		} else parts.push(`w${w}`);
+	}
+	return parts.join(" ");
+}
 
 function syntheticBook() {
 	const pieces: string[] = [];
 	const blocks: BookMarkup["blocks"] = [];
 	const headings: BookMarkup["headings"] = [];
 	const chapters: BookMarkup["chapters"] = [];
+	const figures: BookMarkup["imageAnchors"] = [];
 	let at = 0;
 	let word = 0;
-	const add = (count: number) => {
-		const piece = Array.from({ length: count }, () => `w${word++}`).join(" ");
+	const add = (count: number, isParagraph = false) => {
+		const piece = wordsFrom(word, count, splits && isParagraph);
+		word += count;
 		const range = { start: textOffset(at), end: textOffset(at + piece.length) };
 		pieces.push(piece);
 		at += piece.length + 2;
@@ -59,6 +79,8 @@ function syntheticBook() {
 		return range;
 	};
 	for (let s = 0; s < sections; s++) {
+		// In the gap before the heading, as an EPUB's chapter-opening figure sits.
+		if (figurePx > 0 && s > 0) figures.push({ at: textOffset(at - 1), image: "figure", alt: "" });
 		const heading = add(2);
 		chapters.push({ title: `Chapter ${s + 1}`, start: heading.start });
 		headings.push({ ...heading, level: 2 });
@@ -69,7 +91,7 @@ function syntheticBook() {
 				headings.push({ ...add(3), level: 3 });
 				nextSubhead = word + subheads + ((p * 53) % subheads);
 			}
-			add(Math.min(end - word, paragraphWords || 30 + ((p * 37) % 140)));
+			add(Math.min(end - word, paragraphWords || 30 + ((p * 37) % 140)), true);
 		}
 	}
 	const text = pieces.join("\n\n");
@@ -79,7 +101,10 @@ function syntheticBook() {
 		marks: [],
 		headings,
 		chapters,
-		imageAnchors: coverPx > 0 ? [{ at: textOffset(0), image: "cover", alt: "Cover" }] : [],
+		imageAnchors: [
+			...(coverPx > 0 ? [{ at: textOffset(0), image: "cover", alt: "Cover" }] : []),
+			...figures,
+		],
 		pageBreaks: [],
 	} as BookMarkup;
 	return { text, markup: JSON.stringify(markup) };
@@ -89,7 +114,7 @@ const { text, markup } = syntheticBook();
 const openStart = performance.now();
 const model = buildBookModel(text, markup, WordIndex.build(text));
 const renderer = new BookRenderer(model, {
-	imageSize: () => ({ width: 300, height: coverPx }),
+	imageSize: (image) => ({ width: 300, height: image === "figure" ? figurePx : coverPx }),
 });
 const saves: { word: number; source: SaveSource }[] = [];
 const writer: SaveWriter = {
@@ -198,6 +223,7 @@ const playback = {
 const selections: (WordSelection | null)[] = [];
 if (params.has("input")) {
 	attachInput(host, layout, {
+		wordTap: mode === "page" ? undefined : (word) => controller.navigate(word, "word-tap"),
 		twoFingerTap: () => {},
 		selection: (words) => selections.push(words),
 		edgeTurn: mode === "page" ? (direction) => (layout as PageLayout).turn(direction) : undefined,

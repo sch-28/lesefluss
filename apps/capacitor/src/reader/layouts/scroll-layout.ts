@@ -13,6 +13,7 @@ import {
 	sectionHolding,
 	sectionsEmitter,
 } from "./layout";
+import { watchScrollPresses } from "./scroll-presses";
 
 export const MAX_MOUNTED_SECTIONS = 8;
 /** Below this many viewports of text left in a direction, the next section is mounted there. */
@@ -48,8 +49,6 @@ export function createScrollLayout(
 	let mounted: MountedSection[] = [];
 	const sections = sectionsEmitter(() => mounted);
 	let sink: NavigationSink | null = null;
-	let touches = 0;
-	let mouseDown = false;
 	let moving = false;
 	/** scrollTop right after the layout's own compensation: the scroll events it causes are not the user's. */
 	let ownTop: number | null = null;
@@ -68,7 +67,7 @@ export function createScrollLayout(
 	viewport.tabIndex = 0;
 	viewport.append(flow);
 
-	const isIdle = () => touches === 0 && !mouseDown && !moving;
+	const isIdle = () => !presses.isPressed() && !moving;
 	const viewTop = () => viewport.getBoundingClientRect().top;
 	const height = () => viewport.clientHeight;
 
@@ -198,9 +197,11 @@ export function createScrollLayout(
 		moving = true;
 		sink?.scroll();
 		pump();
+		presses.scrolled();
 	};
 
 	const onScrollEnd = () => {
+		presses.scrollEnded();
 		const own = isOwnScroll();
 		ownTop = null;
 		if (own) return void sink?.rested();
@@ -209,45 +210,23 @@ export function createScrollLayout(
 		pump();
 	};
 
-	const press = () => sink?.press();
-	const release = () => {
-		sink?.release();
-		pump();
-	};
-	const onTouchStart = () => {
-		touches++;
-		press();
-	};
-	const onTouchEnd = () => {
-		if (touches === 0) return;
-		touches--;
-		release();
-	};
-	const onPointerDown = (event: PointerEvent) => {
-		if (event.pointerType === "touch" || mouseDown) return;
-		mouseDown = true;
-		press();
-	};
-	const onPointerUp = (event: PointerEvent) => {
-		if (event.pointerType === "touch" || !mouseDown) return;
-		mouseDown = false;
-		release();
-	};
+	const presses = watchScrollPresses(viewport, {
+		press: () => sink?.press(),
+		release: () => {
+			sink?.release();
+			pump();
+		},
+		isScrolling: () => moving,
+		endScroll: onScrollEnd,
+	});
 	const onWheel = () => sink?.wheel();
 	const onKey = () => sink?.key();
 
 	const passive = { passive: true };
 	viewport.addEventListener("scroll", onScroll, passive);
 	viewport.addEventListener("scrollend", onScrollEnd);
-	viewport.addEventListener("touchstart", onTouchStart, passive);
-	viewport.addEventListener("touchend", onTouchEnd, passive);
-	viewport.addEventListener("touchcancel", onTouchEnd, passive);
-	viewport.addEventListener("pointerdown", onPointerDown);
 	viewport.addEventListener("wheel", onWheel, passive);
 	viewport.addEventListener("keydown", onKey);
-	const view = doc.defaultView;
-	view?.addEventListener("pointerup", onPointerUp);
-	view?.addEventListener("pointercancel", onPointerUp);
 	// A late face swap can rewrap lines without resizing a section.
 	doc.fonts?.addEventListener("loadingdone", relayout);
 
@@ -370,8 +349,7 @@ export function createScrollLayout(
 		},
 		destroy() {
 			releaseRoot();
-			view?.removeEventListener("pointerup", onPointerUp);
-			view?.removeEventListener("pointercancel", onPointerUp);
+			presses.destroy();
 			doc.fonts?.removeEventListener("loadingdone", relayout);
 			viewport.remove();
 		},

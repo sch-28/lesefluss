@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { useTheme } from "@/contexts/theme-context";
 import {
@@ -12,6 +12,7 @@ import { ReaderApiContext } from "@/pages/reader/reader-api/context";
 import { SessionPauseOverlay } from "@/pages/reader/session-pause-overlay";
 import { useLoadedReaderFont } from "@/pages/reader/use-loaded-reader-font";
 import { useReadingSession } from "@/pages/reader/use-reading-session";
+import { holdBookText } from "@/services/book-text-holds";
 import { queryHooks } from "@/services/db/hooks";
 import type { WordSelection } from "../input/selection";
 import { useBookAnchors } from "./book-anchors";
@@ -40,6 +41,8 @@ import "../dom/reader.css";
 
 /** The labs reader's entry point; it saves the position the legacy reader opens at. */
 export default function LabsReaderShell({ id }: { id: string }) {
+	// A pull that swaps the text waits until the reader lets go; an upgrade is refused meanwhile (§17 N13b).
+	useEffect(() => holdBookText(id), [id]);
 	const { data: book } = queryHooks.useBook(id);
 	const { data: content, isError } = queryHooks.useBookContent(id);
 	const { data: wordIndex } = queryHooks.useBookWordIndex(id);

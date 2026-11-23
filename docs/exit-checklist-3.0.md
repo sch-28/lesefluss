@@ -10,7 +10,7 @@ From docs/release-3.0.0-plan.md §2.
 
 - [ ] Every "must" row of the E1 carry-over table passes, by an e2e spec or a device-checklist line. (plan §2)
 - [ ] RSVP and read aloud run on the new renderer under the D5 owner rules. (plan §2, LESE-92.7, LESE-92.13)
-- [ ] Position harness green: `pnpm --dir apps/capacitor e2e:position`, part of the release gate. (plan §2, LESE-103, LESE-134.2)
+- [ ] Position harness green: `pnpm --dir apps/capacitor e2e:position`, part of the release gate; it runs alone on one worker. `pnpm e2e` leaves `e2e/position` out: its timed rests flaked under four parallel workers. (plan §2, LESE-103, LESE-134.2, LESE-240)
 - [ ] Main-suite 1 fps specs green: `pnpm --dir apps/capacitor e2e:lowfps` (not in the release gate; e2e:position already runs its own 1 fps tests). (LESE-103)
 - [ ] Format fidelity suite green, unit and Chromium, part of the release gate. (plan §2, LESE-85)
 - [ ] Private fidelity run on your own EPUBs: `FIDELITY_EPUB_DIR=<folder> pnpm --dir apps/capacitor fidelity:private`. (LESE-85)

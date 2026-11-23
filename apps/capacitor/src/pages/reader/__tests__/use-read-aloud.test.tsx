@@ -175,6 +175,22 @@ describe("useReadAloud, playing", () => {
 		expect(reported).toEqual([]);
 	});
 
+	it("I14h: the voice stopped while the app was away: its last spoken word, delivered before the resume, is saved and the resume persists nothing older", async () => {
+		const playing = await listenTo12({ pause: false });
+		clearRecords();
+		playing.position = 12;
+
+		act(() => {
+			playing.options.onWord(70);
+			playing.options.onPlayingChange(false, "stopped");
+		});
+		await act(async () => appStateListener?.({ isActive: true }));
+
+		expect(saved).toEqual([70]);
+		expect(reported.filter((word) => word < 70)).toEqual([]);
+		expect(hook?.status).toBe("off");
+	});
+
 	it("starts only after a reader browsing elsewhere commits that spot", async () => {
 		view = await render(<Probe />);
 		act(() => hook?.toggle());

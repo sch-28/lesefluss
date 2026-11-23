@@ -139,6 +139,24 @@ describe("initDb and resetAppData", () => {
 		expect(state.calls).toEqual(["restore", "reconcile"]);
 	});
 
+	it("L19e: the start resolves only once the start reconcile has finished", async () => {
+		let finishReconcile = () => {};
+		state.reconcilePendingPositions.mockImplementationOnce(
+			() => new Promise<void>((resolve) => (finishReconcile = resolve)),
+		);
+		state.drivers = [fakeDriver()];
+		let started = false;
+		const starting = initDb().then(() => {
+			started = true;
+		});
+		await vi.waitFor(() => expect(state.reconcilePendingPositions).toHaveBeenCalled());
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(started).toBe(false);
+		finishReconcile();
+		await starting;
+		expect(started).toBe(true);
+	});
+
 	it("refuses queries until the migrations have run", async () => {
 		let finishMigrations = () => {};
 		state.drivers = [fakeDriver()];

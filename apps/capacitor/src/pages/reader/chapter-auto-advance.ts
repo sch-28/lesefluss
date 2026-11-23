@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { queries } from "../../services/db/queries";
 import type { Book } from "../../services/db/schema";
 import { log } from "../../utils/log";
@@ -34,10 +34,16 @@ export function useChapterAutoAdvance(book: Book | undefined): {
 } {
 	const navigate = useNavigate();
 	const navigatingRef = useRef(false);
+	// Until the route swaps the book, a late settle or RSVP end must not navigate a second time.
+	const leftRef = useRef(false);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new book is the only reset that counts.
+	useEffect(() => {
+		leftRef.current = false;
+	}, [book?.id]);
 
 	const advance = useCallback(
 		async (direction: "next" | "prev") => {
-			if (navigatingRef.current) return;
+			if (navigatingRef.current || leftRef.current) return;
 			if (!book?.seriesId || book.chapterIndex == null) return;
 			if (direction === "prev" && book.chapterIndex <= 0) return;
 			navigatingRef.current = true;
@@ -47,6 +53,7 @@ export function useChapterAutoAdvance(book: Book | undefined): {
 						? await queries.getNextChapter(book.seriesId, book.chapterIndex)
 						: await queries.getPreviousChapter(book.seriesId, book.chapterIndex);
 				if (target) {
+					leftRef.current = true;
 					log("reader", `${direction} ${book.id} → ${target.id} (chapter ${target.chapterIndex})`);
 					navigate({ to: "/tabs/reader/$id", params: { id: target.id }, replace: true });
 				}

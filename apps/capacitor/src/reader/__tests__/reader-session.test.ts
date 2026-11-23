@@ -19,6 +19,7 @@ const io = vi.hoisted(() => ({
 	refreshed: vi.fn(),
 	syncPush: vi.fn(),
 	pauses: new Set<() => void>(),
+	held: null as Promise<{ kind: "written" }> | null,
 }));
 
 vi.mock("../../pages/reader/position-write", async (importOriginal) => ({
@@ -27,7 +28,7 @@ vi.mock("../../pages/reader/position-write", async (importOriginal) => ({
 		io.writes.push(input);
 		return {
 			stamp: Math.max(input.readStamp ?? input.baseRev + 1, input.baseRev + 1),
-			outcome: Promise.resolve({ kind: "written" }),
+			outcome: io.held ?? Promise.resolve({ kind: "written" }),
 		};
 	},
 	requestSyncPush: io.syncPush,
@@ -53,6 +54,7 @@ let book: SessionBook;
 beforeEach(() => {
 	vi.useFakeTimers();
 	io.writes.length = 0;
+	io.held = null;
 	book = {
 		id: `b${++n}`,
 		seriesId: null,
@@ -101,6 +103,25 @@ describe("reader session", () => {
 		expect(second.session.controller.word()).toBe(250);
 		expect(io.writes.map((w) => w.word)).toEqual([250]);
 		second.leave();
+	});
+
+	it("L11d: two commits, a leave and a reopen within the grace period while the second write is in flight seed the second word; the DB ends at the second", async () => {
+		const first = open();
+		first.session.controller.navigate(200, "jump");
+		await settled();
+		let land!: () => void;
+		io.held = new Promise((resolve) => {
+			land = () => resolve({ kind: "written" });
+		});
+		first.session.controller.navigate(250, "jump");
+		first.leave();
+		const reopened = open({ ...book, wordPosition: 200, updatedAt: io.writes[0].baseRev + 1 });
+		expect(reopened.session.controller.word()).toBe(250);
+		land();
+		await settled();
+		reopened.leave();
+		await vi.advanceTimersByTimeAsync(RELEASE_GRACE_MS);
+		expect(written()).toEqual([200, 250]);
 	});
 
 	it("leaving saves the word RSVP held back for its cadence; a reopen after the grace starts from it", async () => {
@@ -605,6 +626,24 @@ describe("reader session", () => {
 		held.leave();
 		await settled();
 		expect(written()).toEqual([250]);
+	});
+
+	it("N10c: a newer row that arrives while the session opens, before its view attaches, is adopted with an Undo toast; the view then opens on it and nothing is written", async () => {
+		const held = open();
+		held.session.considerRow({ wordPosition: 300, updatedAt: 9_000 });
+		expect(held.session.controller.word()).toBe(300);
+		expect(toast.info).toHaveBeenLastCalledWith(
+			"Moved to where you left off on another device",
+			expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }),
+		);
+		const { view, state } = fakeView();
+		const detach = held.session.controller.attach(view);
+		expect(view.sample()?.word).toBe(300);
+		expect(state.seeks).toBe(1);
+		detach();
+		held.leave();
+		await vi.advanceTimersByTimeAsync(RELEASE_GRACE_MS);
+		expect(written()).toEqual([]);
 	});
 
 	it("N10k: two pulls while idle are both adopted", async () => {

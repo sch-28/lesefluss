@@ -118,6 +118,30 @@ test.describe("foreign scrolls", () => {
 		expect((await saves(page)).at(-1)).toEqual({ word, source: "foreign-scroll" });
 	});
 
+	test("N20: a focus scroll more than half a screen long right after a relayout signal that moved nothing is no foreign scroll: nothing is saved", async ({
+		page,
+	}) => {
+		await open(page);
+		await readingPace(page);
+		await page.evaluate((w) => {
+			// As a ResizeObserver's first observation reports: nothing moved, so no re-aim claims the scroll.
+			(window as unknown as ForeignWindow).harness.layout.relayout();
+			const token = new RegExp(`(^|\\s)w${w}(?=\\s|$)`);
+			const p = [...document.querySelectorAll<HTMLElement>(".lf-section p")].find((el) =>
+				token.test(el.textContent ?? ""),
+			) as HTMLElement;
+			p.tabIndex = -1;
+			p.focus();
+		}, START + 900);
+		const moved = await oracleTopWord(page);
+		await rest(page);
+		await page.waitForTimeout(1000);
+		await rest(page);
+		expect(moved, "the focus scrolled the view").toBeGreaterThan(START + 200);
+		expect(await saves(page)).toEqual([]);
+		expect(await controllerWord(page)).toBe(START);
+	});
+
 	test("I18b: a focus that scrolls under half a screen saves nothing, and a relayout then keeps the spot it moved to", async ({
 		page,
 	}) => {

@@ -1,0 +1,143 @@
+import { serializeBookMarkup, textOffset, WordIndex } from "@lesefluss/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { BookRenderer } from "../../book-renderer";
+import { block, markupOf, TextBuilder } from "../../dom/__tests__/fixture";
+import { buildBookModel } from "../../model/book-model";
+import type { LegacyColumns } from "../../model/legacy-markup";
+import { createPageLayout } from "../page-layout";
+import { createScrollLayout } from "../scroll-layout";
+
+const box = (top: number, height: number) =>
+	({ left: 0, top, width: 300, height, right: 300, bottom: top + height }) as DOMRect;
+
+/** Lays the blocks out at the given tops; words in visually hidden markers get no box. */
+function stubLayout(tops: Record<string, number>) {
+	vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+		if (this.classList.contains("lf-scroll")) return box(0, 600);
+		// The first chapter ends with the figure, cut by the top edge; the next starts right below.
+		const section = (this as HTMLElement).dataset.section;
+		if (section === "0") return box(-400, 420);
+		if (section === "1") return box(20, 800);
+		return box(-400, 1200);
+	});
+	vi.spyOn(Range.prototype, "getClientRects").mockImplementation(function (this: Range) {
+		const el = this.startContainer.parentElement;
+		if (!el || el.closest(".lf-alt-hidden")) return [] as unknown as DOMRectList;
+		const line = el.closest("p, h1, h2, h3");
+		const top = line ? tops[line.textContent ?? ""] : undefined;
+		return (top === undefined ? [] : [box(top, 20)]) as unknown as DOMRectList;
+	});
+}
+
+function scrollLayoutOver(
+	text: string,
+	markup: object | null,
+	tops: Record<string, number>,
+	legacy?: LegacyColumns,
+) {
+	const json = markup && serializeBookMarkup(markupOf(markup));
+	const model = buildBookModel(text, json, WordIndex.build(text), legacy);
+	const layout = createScrollLayout(new BookRenderer(model, {}));
+	const host = document.createElement("div");
+	document.body.append(host);
+	layout.render(host);
+	stubLayout(tops);
+	const viewport = host.querySelector(".lf-scroll") as HTMLElement;
+	Object.defineProperty(viewport, "clientHeight", { value: 600 });
+	layout.goToWord({ word: 0, offsetPx: 0 });
+	return { layout, index: WordIndex.build(text) };
+}
+
+const wordAt = (index: WordIndex, char: number) => {
+	let w = 0;
+	while (w + 1 < index.wordCount && index.charOf(w + 1) <= char) w++;
+	return w;
+};
+
+describe("the word a layout samples below content that has no words", () => {
+	let destroy = () => {};
+	afterEach(() => {
+		destroy();
+		vi.restoreAllMocks();
+		document.body.replaceChildren();
+	});
+
+	it("C3r: a figure cut by the top edge above a `# ` heading: the anchor is the heading's first rendered word", () => {
+		const t = new TextBuilder();
+		const before = t.add("one two three");
+		t.add("\n\n");
+		const figureAt = t.add("").start;
+		const nextChapter = t.add("\n\n").end;
+		t.add("# ");
+		const heading = t.add("Two");
+		t.add("\n\n");
+		const after = t.add("four five six");
+		const { layout, index } = scrollLayoutOver(
+			t.text,
+			{
+				blocks: [
+					block("paragraph", before),
+					block("figure", { start: figureAt, end: figureAt }, { width: 300, height: 400 }),
+					block("heading", heading, { level: 1 }),
+					block("paragraph", after),
+				],
+				headings: [{ ...heading, level: 1 }],
+				chapters: [
+					{ title: "One", start: textOffset(0) },
+					{ title: "Two", start: nextChapter },
+				],
+				imageAnchors: [{ at: textOffset(figureAt), image: "map", alt: "" }],
+			},
+			{ "one two three": -320, Two: 30, "four five six": 70 },
+		);
+		destroy = () => layout.destroy();
+
+		const headingWord = wordAt(index, heading.start);
+		expect(index.charOf(headingWord)).toBe(heading.start);
+		expect(document.querySelectorAll(".lf-section")).toHaveLength(2);
+		expect(layout.sample()).toEqual({ word: headingWord, offsetPx: 30 });
+	});
+
+	it("C2: a chapter title the renderer injects at the top edge: the anchor is the chapter's first word below it", () => {
+		const text = "one two three\n\nfour five six";
+		const { layout } = scrollLayoutOver(
+			text,
+			null,
+			{ "one two three": -320, "four five six": 40 },
+			{
+				chapters: [{ title: "Two", startWord: 3 }] as LegacyColumns["chapters"],
+				links: [],
+				images: [],
+			},
+		);
+		destroy = () => layout.destroy();
+
+		const title = document.querySelector('[data-section="1"] .lf-chapter-title');
+		expect(title?.textContent).toBe("Two");
+		expect(layout.sample()).toEqual({ word: 3, offsetPx: 40 });
+	});
+
+	it("C2: a chapter title the renderer injects on the page: the page's anchor is the chapter's first word below it", () => {
+		const text = "one two three\n\nfour five six";
+		const legacy: LegacyColumns = {
+			chapters: [{ title: "Two", startWord: 3 }] as LegacyColumns["chapters"],
+			links: [],
+			images: [],
+		};
+		const model = buildBookModel(text, null, WordIndex.build(text), legacy);
+		const layout = createPageLayout(new BookRenderer(model, {}), {
+			animate: false,
+			yieldToBrowser: async () => {},
+		});
+		destroy = () => layout.destroy();
+		const host = document.createElement("div");
+		Object.defineProperty(host, "clientWidth", { value: 400 });
+		document.body.append(host);
+		layout.render(host);
+		stubLayout({ "one two three": 0, "four five six": 40 });
+		layout.goToWord({ word: 4, offsetPx: 0 });
+
+		expect(document.querySelector(".lf-pages .lf-chapter-title")?.textContent).toBe("Two");
+		expect(layout.sample()).toEqual({ word: 3, offsetPx: 0 });
+	});
+});

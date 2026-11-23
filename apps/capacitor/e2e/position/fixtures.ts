@@ -1,6 +1,6 @@
-import type { CDPSession, Page } from "@playwright/test";
+import { type CDPSession, expect, type Page } from "@playwright/test";
 import { type HarnessWindow, openHarness } from "../helpers/layout-harness";
-import { installOracle } from "./oracle";
+import { installOracle, oracleTopWord } from "./oracle";
 
 export { sectionStart } from "../helpers/layout-harness";
 
@@ -146,3 +146,26 @@ export const browseAnchor = (page: Page) =>
 				}
 			).harness.controller.browseAnchor()?.word ?? null,
 	);
+
+/** The last save is the user's settle at the word at rest by the oracle, and the controller holds it. */
+export async function expectSavedAtRest(page: Page, label: string) {
+	const expected = await oracleTopWord(page);
+	expect((await saves(page)).at(-1), `${label}: the last save is the word at rest`).toEqual({
+		word: expected,
+		source: "settle",
+	});
+	expect(await controllerWord(page), `${label}: the controller holds it`).toBe(expected);
+	return expected;
+}
+
+/** After the rest, nothing scrolls and nothing more is saved. */
+export async function expectStill(page: Page, ms = 1500) {
+	const count = (await saves(page)).length;
+	const top = await scrollTop(page);
+	await page.waitForTimeout(ms);
+	await rest(page);
+	expect(await scrollTop(page), "nothing pulls the view").toBe(top);
+	expect((await saves(page)).length, "nothing more is saved").toBe(count);
+}
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

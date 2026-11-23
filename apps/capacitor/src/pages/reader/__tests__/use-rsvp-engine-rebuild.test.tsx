@@ -24,11 +24,13 @@ let renders = 0;
 /** `refetch` stands for a query refetch: a new value builds a new WordIndex object for the same text. */
 function Probe({
 	refetch = 0,
+	onPositionChange = () => {},
 	...props
 }: {
 	content: string;
 	initialWord: number;
 	refetch?: number;
+	onPositionChange?: (word: number, isPlaying: boolean) => void;
 }) {
 	if (++renders > MAX_RENDERS) throw new Error("Probe re-rendered without end");
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `refetch` is the trigger for a new object.
@@ -36,7 +38,7 @@ function Probe({
 	engine = useRsvpEngine({
 		...props,
 		settings: SETTINGS,
-		onPositionChange: () => {},
+		onPositionChange,
 		onFinished: () => {},
 		onLookup: () => {},
 		onWpmChange: () => {},
@@ -76,6 +78,35 @@ describe("useRsvpEngine when its words are rebuilt", () => {
 		expect(engine?.isPlaying).toBe(true);
 		playFor(2);
 		expect(engine?.wordIndex ?? -1).toBeGreaterThan(before);
+	});
+
+	it("N13: a new word index object for the same text, playing or paused, reports nothing and never rewinds", async () => {
+		const reports: number[] = [];
+		const report = (word: number) => reports.push(word);
+		view = await render(<Probe content={content} initialWord={1} onPositionChange={report} />);
+		act(() => engine?.togglePlayPause());
+		playFor(3);
+		const playing = engine?.wordIndex ?? -1;
+		const before = reports.length;
+
+		await view.rerender(
+			<Probe content={content} initialWord={1} refetch={1} onPositionChange={report} />,
+		);
+
+		expect(reports).toHaveLength(before);
+		expect(engine?.wordIndex).toBe(playing);
+		act(() => vi.advanceTimersByTime(200));
+		act(() => engine?.togglePlayPause());
+		const paused = engine?.wordIndex ?? -1;
+		const afterPause = reports.length;
+
+		await view.rerender(
+			<Probe content={content} initialWord={1} refetch={2} onPositionChange={report} />,
+		);
+
+		expect(reports).toHaveLength(afterPause);
+		expect(engine?.wordIndex).toBe(paused);
+		expect(reports).toEqual([...reports].sort((a, b) => a - b));
 	});
 
 	it("keeps a paused word, not the one after it, through a refetch", async () => {

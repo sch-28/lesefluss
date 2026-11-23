@@ -64,6 +64,7 @@ Tick a line only after you ran it on the device.
 - [ ] Native read aloud: the view follows the spoken word. (LESE-92.7)
 - [ ] During read aloud, scroll by hand: it detaches, the position does not move. (LESE-92.7)
 - [ ] Leave the reader mid read aloud: the position mirrors the spoken word. (LESE-92.7)
+- [ ] Read aloud, background the app, let it speak a few sentences, tap Stop in the media notification, reopen the app: the reader shows the last spoken word, and scrolling then moves and saves the view's word. (§17 I23, LESE-240, LESE-134.3)
 - [ ] Resume after RSVP: the reader opens at the RSVP word. (LESE-92.13)
 - [ ] Search, jump to a hit, Back: nothing saved. (LESE-92.13)
 - [ ] Wake lock holds the screen on in RSVP and is released on leaving RSVP or the book. (LESE-92.22)
@@ -147,6 +148,10 @@ Run with TalkBack on, on the Pixel. Check the tree with uiautomator where speech
 - [ ] RSVP on the device with legacy `# ` headings: reads right. (LESE-109.6)
 - [ ] Device ahead of the phone: syncs like a reader move. (LESE-103.10)
 - [ ] Pair the ESP32, open the book in the new reader in scroll mode, then in page mode; read ahead on the device: the reader follows with no toast, and the device keeps its word, the page start is not pushed back (§17 I16). (LESE-227, LESE-134.3)
+
+## Desktop Chrome on Windows
+
+- [ ] Scroll mode: middle-click on text to autoscroll, click to stop, once for under half a screen and once for several screens; leave and reopen: the reader opens at the word at rest, nothing pulls back. Known open since LESE-240: the short one, and possibly any length, is not saved. (§17 I4c, LESE-240, LESE-134.3)
 
 ## WebKit / iOS, not on these devices
 

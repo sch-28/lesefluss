@@ -120,6 +120,7 @@ const BUDGETS: Record<string, number> = {
 	"layouts/page-layout.ts": 300,
 	"layouts/page-move.ts": 60,
 	"layouts/scroll-layout.ts": 380,
+	"layouts/scroll-presses.ts": 100,
 	"model/book-model.ts": 220,
 	"model/legacy-links.ts": 60,
 	"model/legacy-markup.ts": 160,

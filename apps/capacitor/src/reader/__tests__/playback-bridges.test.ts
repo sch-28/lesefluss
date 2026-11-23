@@ -124,6 +124,25 @@ describe("voice bridge", () => {
 		expect(await c.landed()).toEqual([120, 150]);
 	});
 
+	it("I23: a voice that died while the app was away hands the position to the view first, then its last spoken word is saved", async () => {
+		const c = voiceSetup();
+		c.voice.starting();
+		c.voice.status("playing", null);
+		c.voice.spoken(120);
+		c.clock.advance(OWNER_SAVE_MS / 2);
+		c.voice.spoken(170);
+
+		c.voice.status("off", 170);
+
+		expect(c.controller.playback()).toBeNull();
+		expect(c.controller.word()).toBe(170);
+		expect(await c.landed()).toEqual([120, 170]);
+		c.controller.navigate(200, "settle");
+		c.voice.spoken(175);
+		expect(c.controller.word()).toBe(200);
+		expect(await c.landed()).toEqual([120, 170, 200]);
+	});
+
 	it("off hands the position back to the view; a later spoken report changes nothing", async () => {
 		const c = voiceSetup();
 		c.voice.starting();

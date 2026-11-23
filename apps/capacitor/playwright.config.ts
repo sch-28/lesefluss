@@ -38,9 +38,13 @@ export default defineConfig({
 	workers: workersFromEnv(process.env.E2E_WORKERS) ?? 4,
 	grepInvert: optInLanesOff(),
 	// Timed specs under four parallel workers measure the load, not the renderer.
-	testIgnore: process.env.E2E_RENDERER_PERF
-		? undefined
-		: RENDERER_SPECS.map((spec) => `**/${spec.split("/").pop()}`),
+	// The position harness times rests and 1 fps frames too: it runs alone in `pnpm e2e:position`.
+	testIgnore: [
+		"**/position/**",
+		...(process.env.E2E_RENDERER_PERF
+			? []
+			: RENDERER_SPECS.map((spec) => `**/${spec.split("/").pop()}`)),
+	],
 	reporter: process.env.CI ? "line" : "list",
 	use: {
 		baseURL: `http://localhost:${PORT}`,

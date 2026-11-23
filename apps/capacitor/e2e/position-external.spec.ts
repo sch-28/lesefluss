@@ -81,7 +81,7 @@ async function expectOnTop(page: Page, word: number) {
 }
 
 for (const leave of ["visibility", "back"] as const) {
-	test(`a reader that hasn't moved goes to a newer position from another device, and its ${leave} flush writes nothing`, async ({
+	test(`N10: a reader that hasn't moved goes to a newer position from another device, and its ${leave} flush writes nothing`, async ({
 		page,
 	}) => {
 		const { id, start } = await openIdle(page);

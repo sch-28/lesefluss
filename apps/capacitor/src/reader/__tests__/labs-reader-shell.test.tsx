@@ -53,6 +53,7 @@ vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 const { allCommands } = await import("@/commands/registry");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
+const { isBookTextHeld } = await import("@/services/book-text-holds");
 
 const one = "Chapter one opens here.";
 const two = "Chapter two goes on.";
@@ -131,6 +132,13 @@ describe("the labs reader shell", () => {
 		expect(sectionEl(r)?.textContent).toBe(two);
 		expect(r.text()).not.toContain("Chapter one");
 		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("N13b: holds the book's text while open, so a content swap waits until the reader closes", async () => {
+		const opened = await openReady();
+		expect(isBookTextHeld(bookId)).toBe(true);
+		opened.unmount();
+		expect(isBookTextHeld(bookId)).toBe(false);
 	});
 
 	it("keeps the renderer and its DOM across an unmount and remount", async () => {

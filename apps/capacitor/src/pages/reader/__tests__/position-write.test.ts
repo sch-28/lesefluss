@@ -10,6 +10,10 @@ vi.stubGlobal("localStorage", {
 	setItem: (k: string, v: string) => store.set(k, v),
 	removeItem: (k: string) => store.delete(k),
 	clear: () => store.clear(),
+	get length() {
+		return store.size;
+	},
+	key: (i: number) => [...store.keys()][i] ?? null,
 });
 
 const { db, raw, close } = createTestDb();
@@ -36,6 +40,7 @@ const { readPendingPosition } = await import("../../../services/pending-position
 const { _resetOwnRevisionsForTests, isOwnRevision, loadOwnRevisions, recordOwnRevision } =
 	await import("../../../services/position-revisions");
 const { decideExternalPosition } = await import("../external-position");
+const { reconcilePendingPositions } = await import("../../../services/db/reconcile-positions");
 const { queries } = await import("../../../services/db/queries");
 const { bookKeys } = await import("../../../services/db/hooks/query-keys");
 
@@ -294,6 +299,25 @@ describe("a position chosen outside the reader", () => {
 		expect(finishedAt()).toBeNull();
 	});
 
+	it("I9: a chapter jump stores the chapter's word above the row it read, never finished, and loses to a row written after that read", async () => {
+		const jumped = await writeOutsidePosition(new QueryClient(), "b1", 999, {
+			stampsFinished: false,
+		});
+		const stamp = jumped.kind === "written" ? jumped.stamp : 0;
+		expect(row()).toMatchObject({ word_position: 999, updated_at: stamp });
+		expect(stamp).toBeGreaterThan(1000);
+		expect(finishedAt()).toBeNull();
+
+		const read = await queries.getBook("b1");
+		raw.exec(`UPDATE books SET word_position = 400, updated_at = ${stamp + 1} WHERE id = 'b1'`);
+		const spy = vi.spyOn(queries, "getBook").mockResolvedValueOnce(read as never);
+		expect(
+			await writeOutsidePosition(new QueryClient(), "b1", 50, { stampsFinished: false }),
+		).toEqual({ kind: "stale" });
+		expect(row().word_position).toBe(400);
+		spy.mockRestore();
+	});
+
 	it("finishes the book when a device read to its end", async () => {
 		await writeOutsidePosition(new QueryClient(), "b1", 999);
 		expect(finishedAt()).not.toBeNull();
@@ -301,6 +325,44 @@ describe("a position chosen outside the reader", () => {
 
 	it("reports a missing book", async () => {
 		expect(await writeOutsidePosition(new QueryClient(), "nope", 5)).toEqual({ kind: "missing" });
+	});
+});
+
+describe("a save of a tab whose library another tab claimed", () => {
+	const saveAsTheClaimClosesTheDb = async (word: number) => {
+		const spy = vi
+			.spyOn(queries, "writeReaderPosition")
+			.mockRejectedValueOnce(new Error("database closed"));
+		const write = writeBookPosition(new QueryClient(), {
+			bookId: "b1",
+			seriesId: null,
+			word,
+			baseRev: 1000,
+			contentRev: 1,
+		});
+		expect(await write.outcome).toEqual({ kind: "failed" });
+		spy.mockRestore();
+		return write.stamp;
+	};
+
+	it("N19c: survives as a pending entry that the claiming tab's start writes over the row it read", async () => {
+		const stamp = await saveAsTheClaimClosesTheDb(400);
+		expect(readPendingPosition("b1")?.word).toBe(400);
+
+		await reconcilePendingPositions();
+
+		expect(row()).toMatchObject({ word_position: 400, updated_at: stamp });
+		expect(readPendingPosition("b1")).toBeNull();
+	});
+
+	it("N19c: loses to a row the claiming tab wrote after that save, and is cleared", async () => {
+		const stamp = await saveAsTheClaimClosesTheDb(400);
+		raw.exec(`UPDATE books SET word_position = 650, updated_at = ${stamp + 1} WHERE id = 'b1'`);
+
+		await reconcilePendingPositions();
+
+		expect(row()).toMatchObject({ word_position: 650, updated_at: stamp + 1 });
+		expect(readPendingPosition("b1")).toBeNull();
 	});
 });
 

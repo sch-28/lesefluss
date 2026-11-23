@@ -50,6 +50,7 @@ const rsvpView = vi.hoisted(() => ({
 	shown: 0,
 	report: null as Report | null,
 	lookup: null as ((word: string) => void) | null,
+	wordIndex: undefined as unknown,
 }));
 const readAloud = vi.hoisted(() => ({
 	options: null as ReadAloudOptions | null,
@@ -125,11 +126,17 @@ vi.mock("@/services/tts", () => ({ IS_READ_ALOUD_SUPPORTED: true }));
 vi.mock("@/services/tts/voices", () => ({ speechFor: () => ({}) }));
 vi.mock("@/pages/reader/rsvp-view", async () => {
 	const React = await import("react");
-	type Props = { initialWord: number; onPositionChange: Report; onLookup(word: string): void };
+	type Props = {
+		initialWord: number;
+		onPositionChange: Report;
+		onLookup(word: string): void;
+		bookWordIndex?: unknown;
+	};
 	const Fake = React.forwardRef<unknown, Props>(function Fake(props, ref) {
 		rsvpView.renders++;
 		rsvpView.report = props.onPositionChange;
 		rsvpView.lookup = props.onLookup;
+		rsvpView.wordIndex = props.bookWordIndex;
 		React.useImperativeHandle(ref, () => ({
 			pause: () => props.onPositionChange(rsvpView.shown, false),
 			togglePlayPause: () => {},
@@ -303,7 +310,26 @@ describe("RSVP on the labs reader", () => {
 		expect(rsvpView.renders).toBe(renders);
 	});
 
-	it("a contents jump from RSVP leaves RSVP and previews the chapter in the layout, saving nothing there", async () => {
+	it("N13d: RSVP runs only on the book's canonical word index: while it loads there is no reader, no RSVP and no save", async () => {
+		const canonical = WordIndex.build(text);
+		let loaded!: (index: WordIndex) => void;
+		db.loadBookWordIndex.mockReturnValueOnce(
+			new Promise<WordIndex>((resolve) => {
+				loaded = resolve;
+			}),
+		);
+		view = await openReady();
+		expect(view.container.querySelector("[data-testid=labs-reader-text]")).toBeNull();
+		expect(allCommands().find((c) => c.id === "reader.rsvp-toggle")).toBeUndefined();
+		expect(controller()).toBeUndefined();
+		expect(savedWords()).toEqual([]);
+
+		await during(view, () => loaded(canonical));
+		await click(view.getButton("Switch to RSVP reader"));
+		expect(rsvpView.wordIndex).toBe(canonical);
+	});
+
+	it("M2: a contents jump from RSVP leaves RSVP and previews the chapter in the layout, saving nothing there", async () => {
 		view = await openReady();
 		await click(view.getButton("Switch to RSVP reader"));
 		rsvpView.shown = 5;
@@ -314,7 +340,9 @@ describe("RSVP on the labs reader", () => {
 		);
 		expect(view.container.querySelector("[data-testid=fake-rsvp]")).toBeNull();
 		expect(controller()?.playback()).toBeNull();
+		expect(controller()?.kept().word).toBe(0);
 		expect(controller()?.browseAnchor()?.word).toBe(5);
+		expect(controller()?.word()).toBe(5);
 		expect(savedWords()).not.toContain(0);
 	});
 

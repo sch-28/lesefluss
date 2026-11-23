@@ -214,9 +214,9 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | I4c | Middle-click autoscroll started on text | commit | E / manual | exp | 206.8 |
 | I4d | Selection-drag autoscroll | no aim fight; commit at rest | E | ? | 206.8 |
 | I5 | Word tap | tapped word | E | ? | 206.6a |
-| I6 | TOC jump to a chapter heading (Morning Star "Chapter 22") | heading item at the top ±2 px after 3 s; commit = chapter's first rendered word; Read from here = same | E, real Chrome | seen | 206.9 (landing), 206.6c (read-from-here word) |
+| I6 | TOC jump to a chapter heading (Morning Star "Chapter 22") | heading item at the top ±2 px after 3 s; the jump browses and saves nothing; Read from here = chapter's first rendered word | E, real Chrome | seen | 206.9 (landing), 206.6c (read-from-here word) |
 | I6b | Jump during momentum | jump target kept; window cancelled | E | exp | 206.8 |
-| I6c | Jump cancels a window while pressed; drag continues | re-armed; the drag commits | ET, U | exp | 206.8 |
+| I6c | Jump cancels a window while pressed; drag continues | re-armed; after Go there (a committing navigate) the drag commits; after a contents jump it browses on | ET, U | exp | 206.8 |
 | I7 | Search jump | target | E | green | 206.6a |
 | I8 | Highlight / glossary jump | target | E | ? | 206.6a |
 | I9 | Book-detail chapter jump | seed = chapter word; CAS; `stampFinished` false | E | green | 206.5 |
