@@ -11,9 +11,9 @@ import type { GlossaryInput } from "./glossary-entry-sheet";
 import type { ProgressExtras } from "./progress-label";
 import { useLabsReaderBack } from "./reader-back";
 import { ReaderHeader } from "./reader-header";
+import { ReaderNav } from "./reader-nav";
 import type { ReaderSession } from "./reader-session";
 import { CLOSED, ReaderSheets } from "./reader-sheets";
-import { ScrubBar } from "./scrub-bar";
 import { SearchHitBar } from "./search-hit-bar";
 import type { LayoutView } from "./use-layout-view";
 import type { Playback } from "./use-playback";
@@ -158,7 +158,7 @@ export function ReaderChrome({
 			<div className="contents" style={{ "--reader-column": `${column}px` } as CSSProperties}>
 				<SearchHitBar nav={search} />
 				{model && (
-					<ScrubBar
+					<ReaderNav
 						book={book}
 						model={model}
 						chapters={chapters}
@@ -168,6 +168,8 @@ export function ReaderChrome({
 						api={api}
 						rsvp={rsvp}
 						extras={props.progress}
+						browsing={browsing && !rsvp}
+						controller={controller}
 					/>
 				)}
 			</div>

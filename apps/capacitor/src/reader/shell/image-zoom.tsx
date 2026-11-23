@@ -3,7 +3,9 @@ import { useState } from "react";
 
 export type Zoomed = { src: string; alt: string };
 
-export function ImageZoom({ image, onClose }: { image: Zoomed | null; onClose: () => void }) {
+type Props = { image: Zoomed | null; onClose: () => void; onCloseAutoFocus: (e: Event) => void };
+
+export function ImageZoom({ image, onClose, onCloseAutoFocus }: Props) {
 	const [isEnlarged, setEnlarged] = useState(false);
 	return (
 		<Dialog
@@ -18,6 +20,7 @@ export function ImageZoom({ image, onClose }: { image: Zoomed | null; onClose: (
 				className="h-dvh max-h-none w-screen max-w-none overflow-auto rounded-none border-0 bg-black p-0 text-white sm:max-w-none"
 				data-testid="labs-image-zoom"
 				aria-describedby={undefined}
+				onCloseAutoFocus={onCloseAutoFocus}
 			>
 				<DialogTitle className="sr-only">{image?.alt || "Image"}</DialogTitle>
 				{image && (

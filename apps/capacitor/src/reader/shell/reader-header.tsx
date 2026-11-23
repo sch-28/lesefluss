@@ -29,7 +29,8 @@ type Props = Omit<HeaderProps, "fold"> & { columnPx: number };
 
 /**
  * The classic reader's header row on the text column. Measured in rem, so large
- * system text folds icons into ⋯ and the title keeps a few letters.
+ * system text folds icons into ⋯ and, with no room left, hides the title; on touch
+ * the ⋯ sheet's header still names the book.
  */
 export function ReaderHeader({ columnPx, ...props }: Props) {
 	const ref = useRef<HTMLElement>(null);
@@ -45,6 +46,7 @@ export function ReaderHeader({ columnPx, ...props }: Props) {
 			width="text"
 			columnWidth={`${columnPx}px`}
 			title={props.book.title}
+			isTitleHidden={fold.isTight}
 			backTo="/tabs/library"
 			right={
 				<>

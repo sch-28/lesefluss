@@ -155,6 +155,10 @@ body.sidebar-collapsed {
 .high-contrast [data-slot="switch-thumb"][data-state="checked"] {
 	background-color: #000000;
 }
+/* The off track is a faint grey on black (about 2:1); the border carries it past 3:1. */
+.high-contrast [data-slot="switch"][data-state="unchecked"] {
+	border-color: var(--border);
+}
 .high-contrast .text-muted-foreground\/70 {
 	color: var(--muted-foreground);
 }

@@ -56,5 +56,15 @@ export function useBookTaps(hostRef: RefObject<HTMLElement | null>, onAnchor: On
 			host.removeEventListener("keydown", onKey);
 		};
 	}, [hostRef]);
-	return <ImageZoom image={zoomed} onClose={() => setZoomed(null)} />;
+	return (
+		<ImageZoom
+			image={zoomed}
+			onClose={() => setZoomed(null)}
+			onCloseAutoFocus={(event) => {
+				// No trigger to return to: the focus would land on the body and keys would stop paging.
+				event.preventDefault();
+				hostRef.current?.querySelector<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
+			}}
+		/>
+	);
 }

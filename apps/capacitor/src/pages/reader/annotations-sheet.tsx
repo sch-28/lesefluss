@@ -132,6 +132,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 		}
 		return { bookEntries: book, globalEntries: global };
 	}, [glossary, currentBookId]);
+	const isGlossaryEmpty = bookEntries.length === 0 && globalEntries.length === 0;
 
 	return (
 		<Drawer
@@ -296,10 +297,15 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 
 					{tab === "glossary" && (
 						<>
-							{bookEntries.length === 0 && globalEntries.length === 0 ? (
-								<p className="m-0 px-5 py-8 text-center text-muted-foreground text-sm">
-									No entries yet. Tap + to add one.
-								</p>
+							{isGlossaryEmpty ? (
+								// In the flow, not the corner button: at the half snap the sheet's bottom is off screen.
+								<div className="flex flex-col items-center gap-3 px-5 py-8">
+									<p className="m-0 text-center text-muted-foreground text-sm">No entries yet.</p>
+									<Button variant="outline" size="sm" onClick={onAddEntry} data-toast-clear>
+										<Plus />
+										Add glossary entry
+									</Button>
+								</div>
 							) : (
 								<div className="flex flex-col">
 									{bookEntries.length > 0 && (
@@ -326,17 +332,19 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 									)}
 								</div>
 							)}
-							<button
-								type="button"
-								onClick={onAddEntry}
-								aria-label="Add glossary entry"
-								data-toast-clear
-								className="fixed right-4 bottom-4 inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:bg-primary/90 active:scale-[0.97]"
-								// ui-rules-allow: inline-style-type -- the reader stays as it is (LESE-215)
-								style={{ marginBottom: "var(--safe-bottom)" }}
-							>
-								<Plus className="size-5" />
-							</button>
+							{!isGlossaryEmpty && (
+								<button
+									type="button"
+									onClick={onAddEntry}
+									aria-label="Add glossary entry"
+									data-toast-clear
+									className="fixed right-4 bottom-4 inline-flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition hover:bg-primary/90 active:scale-[0.97]"
+									// ui-rules-allow: inline-style-type -- the reader stays as it is (LESE-215)
+									style={{ marginBottom: "var(--safe-bottom)" }}
+								>
+									<Plus className="size-5" />
+								</button>
+							)}
 						</>
 					)}
 				</div>

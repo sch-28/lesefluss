@@ -256,8 +256,9 @@ describe("the new reader's features", () => {
 		view = await openReady();
 		const columnPx = `${readerColumnWidthPx(appearance.fontSize, appearance.margin)}px`;
 		const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
-		expect(bar?.parentElement?.style.getPropertyValue("--reader-column")).toBe(columnPx);
-		// Relative, the bar is a flex item with auto margins and would shrink to its label.
+		expect(bar?.closest<HTMLElement>(".contents")?.style.getPropertyValue("--reader-column")).toBe(
+			columnPx,
+		);
 		expect(bar?.style.width).toBe("100%");
 		expect(view.container.querySelector("header")?.dataset.column).toBe(columnPx);
 	});
@@ -269,7 +270,9 @@ describe("the new reader's features", () => {
 			view = await openReady();
 			const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
 			const spreadPx = `${pageGeometry(1280, appearance.margin).pageWidth + 2 * appearance.margin}px`;
-			expect(bar?.parentElement?.style.getPropertyValue("--reader-column")).toBe(spreadPx);
+			expect(
+				bar?.closest<HTMLElement>(".contents")?.style.getPropertyValue("--reader-column"),
+			).toBe(spreadPx);
 			expect(view.container.querySelector("header")?.dataset.column).toBe(spreadPx);
 		} finally {
 			appearance.paginationStyle = "scroll";
@@ -434,10 +437,7 @@ describe("the new reader's features", () => {
 		if (!row) throw new Error("no glossary row");
 		await click(row);
 		expect(document.body.textContent).toContain("Glossary entry");
-		expect(
-			document.querySelector("[aria-label='Add glossary entry']"),
-			"the sheet closed",
-		).toBeNull();
+		expect(view.queryButton("Add glossary entry"), "the sheet closed").toBeNull();
 		await click(view.getButton("Jump to first mention"));
 		for (let i = 0; i < 10; i++) await flush();
 		expect(view.text(), "the jump shows the first mention").toContain("p2w6");
@@ -448,11 +448,12 @@ describe("the new reader's features", () => {
 		view = await openReady();
 		await click(await menuItem(view, "Contents and annotations"));
 		await click(view.getButton(/^Glossary/));
+		expect(
+			view.getButton("Add glossary entry").classList.contains("fixed"),
+			"the empty state's own Add",
+		).toBe(false);
 		await click(view.getButton("Add glossary entry"));
 		expect(document.body.textContent).toContain("Glossary entry");
-		expect(
-			document.querySelector("[aria-label='Add glossary entry']"),
-			"the sheet closed",
-		).toBeNull();
+		expect(view.queryButton("Add glossary entry"), "the sheet closed").toBeNull();
 	});
 });

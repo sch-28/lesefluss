@@ -1457,6 +1457,19 @@ body.theme-sepia .cover-image-shimmer {
 	min-width: 0;
 }
 
+/* The new reader's pill sits on the progress label, under the track, so no line of the page hides behind it. */
+.reader-browse-bar.reader-browse-bar--over-label {
+	top: 18px;
+	bottom: auto;
+	z-index: 1;
+}
+
+/* An empty chapter line holds the pill's room: growing the label on browse would reflow the page. */
+.reader-progress-label--two-lines:not(:has(.reader-progress-chapter-time))::after {
+	content: "\00a0";
+	font-size: 0.72rem; /* ui-rules-allow: font-size -- the chapter line's, whose height it holds */
+}
+
 .reader-browse-bar button,
 .read-aloud-detached button {
 	display: inline-flex;

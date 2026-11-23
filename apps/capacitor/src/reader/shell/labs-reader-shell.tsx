@@ -23,7 +23,6 @@ import { PlaybackControls } from "./playback-controls";
 import { useProgressExtras } from "./progress-label";
 import { MiniBanner, useQuickRsvp } from "./quick-rsvp";
 import { ReaderChrome } from "./reader-chrome";
-import { ReaderNav } from "./reader-nav";
 import { RsvpMode } from "./rsvp-mode";
 import { SelectionBar } from "./selection-bar";
 import { type AnnotationTap, useAnnotationTaps } from "./use-annotation-taps";
@@ -215,7 +214,6 @@ function RenderedBook(props: RenderedBookProps) {
 							onFinished={chapter.onRsvpFinished}
 						/>
 					)}
-					<ReaderNav browsing={browsing && !playback.rsvp} controller={controller} words={words} />
 					<PlaybackControls playback={playback} />
 				</div>
 				{zoom}

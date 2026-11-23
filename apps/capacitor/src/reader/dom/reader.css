@@ -324,6 +324,40 @@ html.eink .lf-ruler {
 	background-color: rgba(240, 98, 146, 0.35);
 }
 
+/* A fill is faint on black and grey on e-ink, so each colour also gets an underline whose
+ * style tells the four apart. Dotted stays the glossary's, solid 2px the active word's. */
+.reader-theme-high-contrast ::highlight(lf-highlight-yellow) {
+	text-decoration: underline solid 1px #ffeb3b;
+}
+
+.reader-theme-high-contrast ::highlight(lf-highlight-blue) {
+	text-decoration: underline double 2px #64b5f6;
+}
+
+.reader-theme-high-contrast ::highlight(lf-highlight-orange) {
+	text-decoration: underline dashed 2px #ffb74d;
+}
+
+.reader-theme-high-contrast ::highlight(lf-highlight-pink) {
+	text-decoration: underline wavy 1px #f06292;
+}
+
+html.eink ::highlight(lf-highlight-yellow) {
+	text-decoration: underline solid 1px #000000;
+}
+
+html.eink ::highlight(lf-highlight-blue) {
+	text-decoration: underline double 2px #000000;
+}
+
+html.eink ::highlight(lf-highlight-orange) {
+	text-decoration: underline dashed 2px #000000;
+}
+
+html.eink ::highlight(lf-highlight-pink) {
+	text-decoration: underline wavy 1px #000000;
+}
+
 ::highlight(lf-search) {
 	background-color: color-mix(in srgb, var(--primary, #c94b2a) 30%, transparent);
 }

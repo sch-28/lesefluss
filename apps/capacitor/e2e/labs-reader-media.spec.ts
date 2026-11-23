@@ -158,6 +158,10 @@ test("a figure tap opens it full screen, and closing comes back to the same word
 	await expect(zoom.locator("img")).toHaveAttribute("draggable", "false");
 	await page.keyboard.press("Escape");
 	await expect(zoom).toHaveCount(0);
+	await expect(
+		page.locator("[data-testid=labs-reader-text] [tabindex]").first(),
+		"keys page the book again: the focus is back on it (LESE-242)",
+	).toBeFocused();
 	await page.waitForTimeout(600);
 	expect(await positionMark(page)).toEqual(before);
 });

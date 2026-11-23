@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Chapter } from "../../../services/db/schema";
-import { flush, type Rendered, render } from "../../../test/render";
+import type { Chapter, GlossaryEntry } from "../../../services/db/schema";
+import { click, flush, type Rendered, render } from "../../../test/render";
 
 const { default: AnnotationsSheet } = await import("../annotations-sheet");
 
@@ -15,7 +15,11 @@ const chapters = [
 	{ title: "Two", startWord: 100, level: 0 },
 ] as unknown as Chapter[];
 
-async function open(onClose: () => void, onToggle: () => void) {
+async function open(
+	onClose: () => void,
+	onToggle: () => void,
+	glossary: { entries: GlossaryEntry[]; onAdd: () => void } = { entries: [], onAdd: () => {} },
+) {
 	view = await render(
 		<AnnotationsSheet
 			isOpen
@@ -31,10 +35,10 @@ async function open(onClose: () => void, onToggle: () => void) {
 			onDeleteBookmark={() => {}}
 			highlights={[]}
 			onJumpHighlight={() => {}}
-			glossary={[]}
+			glossary={glossary.entries}
 			currentBookId="b1"
 			onOpenEntry={() => {}}
-			onAddEntry={() => {}}
+			onAddEntry={glossary.onAdd}
 			browse={{ isBrowsing: false, onToggle }}
 		/>,
 	);
@@ -65,5 +69,36 @@ describe("AnnotationsSheet", () => {
 
 		buttonNamed("Close")?.click();
 		expect(onClose).toHaveBeenCalled();
+	});
+
+	it("an empty glossary offers Add in the list, where the half-open sheet shows it (LESE-242)", async () => {
+		const onAdd = vi.fn();
+		await open(vi.fn(), vi.fn(), { entries: [], onAdd });
+		const tab = [...document.body.querySelectorAll("button")].find((b) =>
+			b.textContent?.startsWith("Glossary"),
+		);
+		if (!tab) throw new Error("no Glossary tab");
+		await click(tab);
+		const adds = [...document.body.querySelectorAll("button")].filter(
+			(b) => (b.getAttribute("aria-label") ?? b.textContent?.trim()) === "Add glossary entry",
+		);
+		expect(adds, "one Add control, not the corner one too").toHaveLength(1);
+		expect(adds[0].className, "in the flow, not pinned to the sheet's bottom").not.toContain(
+			"fixed",
+		);
+		await click(adds[0]);
+		expect(onAdd).toHaveBeenCalledOnce();
+	});
+
+	it("a glossary with entries keeps its corner Add button", async () => {
+		const entry = { id: "g1", bookId: "b1", label: "Sefi" } as unknown as GlossaryEntry;
+		await open(vi.fn(), vi.fn(), { entries: [entry], onAdd: vi.fn() });
+		const tab = [...document.body.querySelectorAll("button")].find((b) =>
+			b.textContent?.startsWith("Glossary"),
+		);
+		if (!tab) throw new Error("no Glossary tab");
+		await click(tab);
+		expect(document.body.textContent).not.toContain("No entries yet");
+		expect(buttonNamed("Add glossary entry")?.className).toContain("fixed");
 	});
 });

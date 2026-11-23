@@ -5,12 +5,13 @@ type Props = {
 	anchorPct: number;
 	onBack: () => void;
 	onReadFromHere: () => void;
+	className?: string;
 };
 
-export function BrowseBar({ anchorPct, onBack, onReadFromHere }: Props) {
+export function BrowseBar({ anchorPct, onBack, onReadFromHere, className }: Props) {
 	return (
 		<fieldset
-			className="reader-browse-bar"
+			className={className ? `reader-browse-bar ${className}` : "reader-browse-bar"}
 			data-toast-clear
 			aria-label="Browsing, position not saved"
 			data-testid="browse-bar"

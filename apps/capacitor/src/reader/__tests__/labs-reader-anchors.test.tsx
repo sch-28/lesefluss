@@ -181,16 +181,23 @@ describe("footnotes and in-book links on the new reader", () => {
 		expect(saved()).toBe(0);
 	});
 
-	it("browses with the bar over the text and adds no buttons below the progress bar (LESE-236)", async () => {
+	it("browses with the bar laid over the progress label, off the text, and adds no row below the progress bar (LESE-236, LESE-242)", async () => {
 		view = await openReady();
 		await click(anchor(view, "a.lf-link[data-target]"));
 		for (let i = 0; i < 5; i++) await flush();
 		const back = view.getButton(/^Back to/);
 		const textArea = view.container.querySelector("[data-testid=labs-reader-text]")?.parentElement;
-		expect(textArea?.contains(back)).toBe(true);
+		expect(textArea?.contains(back), "not over the page's lines").toBe(false);
 		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]") as HTMLElement;
+		const pill = back.closest(".reader-browse-bar");
+		expect(pill?.classList.contains("reader-browse-bar--over-label")).toBe(true);
+		expect(pill?.parentElement, "positioned on the progress bar's box").toBe(bar.parentElement);
+		expect(bar.contains(back), "outside the bar, so its taps do not scrub").toBe(false);
 		const below = [...view.container.querySelectorAll("button")].filter(
-			(b) => bar.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING && !bar.contains(b),
+			(b) =>
+				bar.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING &&
+				!bar.contains(b) &&
+				!pill?.contains(b),
 		);
 		expect(below).toEqual([]);
 	});

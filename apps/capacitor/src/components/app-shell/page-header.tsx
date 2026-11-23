@@ -16,8 +16,11 @@ export function PageHeader({
 	backTo,
 	onBack,
 	ref,
+	isTitleHidden = false,
 }: {
 	title?: string;
+	/** Too narrow a row for a readable title: screen readers still get it, as in the classic reader. */
+	isTitleHidden?: boolean;
 	/** The page's content width, so back, title and actions line up with the content column. */
 	width: PageWidth;
 	/** A narrower content column than `width`, e.g. a reader's text column at its font size. */
@@ -46,7 +49,8 @@ export function PageHeader({
 					<ChevronLeft />
 				</IconButton>
 				{Icon && <Icon className="size-5 shrink-0 text-muted-foreground" />}
-				{title ? <h1 className={HEADER_TITLE}>{title}</h1> : <div className="flex-1" />}
+				{title && <h1 className={isTitleHidden ? "sr-only" : HEADER_TITLE}>{title}</h1>}
+				{(!title || isTitleHidden) && <div className="flex-1" />}
 				{right}
 			</PageContainer>
 		</header>

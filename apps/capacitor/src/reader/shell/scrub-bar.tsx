@@ -103,7 +103,7 @@ export function ScrubBar({
 			>
 				<div className="reader-progress-fill" style={{ width: `${pct}%` }} />
 			</div>
-			<div className="reader-progress-label">
+			<div className="reader-progress-label reader-progress-label--two-lines">
 				<span>
 					{formatPercent(pct)}
 					{left.book}
