@@ -3,7 +3,12 @@ import {
 	strayAnchorFixture,
 } from "@lesefluss/book-import/test-fixtures/build-epub";
 import { expect, type Page, type Route, test } from "@playwright/test";
-import { MOCK_EMAIL, MOCK_SESSION_TOKEN, mockPasswordSignIn } from "./helpers/auth-mock";
+import {
+	MOCK_EMAIL,
+	MOCK_SESSION_TOKEN,
+	mockPasswordSignIn,
+	serverSyncAnswer,
+} from "./helpers/auth-mock";
 import { resetStorage } from "./helpers/seed";
 
 const CATALOG_HOST = "https://catalog.lesefluss.app";
@@ -149,28 +154,25 @@ async function signInWithServerWishlist(page: Page) {
 		if (req.method() === "POST" && new URL(req.url()).pathname === "/api/sync") {
 			pushes.push(req.postDataJSON() as PushBody);
 		}
-		return json(route, {
-			serverTime: Date.now(),
-			books: [],
-			series: [],
-			highlights: [],
-			glossaryEntries: [],
-			readingSessions: [],
-			contentBookIds: [],
-			wishlist: [
-				{
-					itemId: "remote-item-0001",
-					kind: "catalog",
-					ref: "gutenberg:77002",
-					title: "Saved Elsewhere",
-					author: null,
-					coverUrl: null,
-					deleted: false,
-					createdAt: now,
-					updatedAt: now,
-				},
-			],
-		});
+		return json(
+			route,
+			serverSyncAnswer({
+				serverTime: Date.now(),
+				wishlist: [
+					{
+						itemId: "remote-item-0001",
+						kind: "catalog",
+						ref: "gutenberg:77002",
+						title: "Saved Elsewhere",
+						author: null,
+						coverUrl: null,
+						deleted: false,
+						createdAt: now,
+						updatedAt: now,
+					},
+				],
+			}),
+		);
 	});
 	await mockPasswordSignIn(page);
 

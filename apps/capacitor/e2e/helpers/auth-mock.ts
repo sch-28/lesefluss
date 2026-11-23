@@ -1,7 +1,26 @@
+import { SERVER_SYNC_CAPABILITIES, type SyncResponse } from "@lesefluss/core";
 import type { Page } from "@playwright/test";
 
 export const MOCK_EMAIL = "reader@example.com";
 export const MOCK_SESSION_TOKEN = "e2e-session-token";
+
+/**
+ * A pull answer as a 3.0 server sends it. Without `serverCapabilities` the app
+ * takes the server for an older one and pauses all sync (LESE-134.12).
+ */
+export function serverSyncAnswer(answer: Partial<SyncResponse> = {}): SyncResponse {
+	return {
+		books: [],
+		settings: null,
+		series: [],
+		highlights: [],
+		glossaryEntries: [],
+		readingSessions: [],
+		contentBookIds: [],
+		serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
+		...answer,
+	};
+}
 
 /**
  * Answers everything the app calls after a sign-in: the session check and an
@@ -17,14 +36,7 @@ export async function mockSessionAndSync(page: Page) {
 			body: JSON.stringify({ user: { email: MOCK_EMAIL }, session: { token: MOCK_SESSION_TOKEN } }),
 		}),
 	);
-	const emptySync = JSON.stringify({
-		books: [],
-		series: [],
-		highlights: [],
-		glossaryEntries: [],
-		readingSessions: [],
-		contentBookIds: [],
-	});
+	const emptySync = JSON.stringify(serverSyncAnswer());
 	await page.route(/\/api\/sync(\/|\?|$)/, (route) =>
 		route.fulfill({ status: 200, contentType: "application/json", body: emptySync }),
 	);
