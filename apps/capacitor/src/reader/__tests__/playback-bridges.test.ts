@@ -96,7 +96,7 @@ describe("voice bridge", () => {
 		expect(await c.landed()).toEqual([120, 125]);
 		expect(c.voice.status("playing", 125)).toBeNull();
 		c.voice.status("paused", 125);
-		c.controller.navigate(400, "word-tap");
+		c.controller.tapWord(400);
 		expect(c.voice.status("playing", 125)).toBe(400);
 		expect(await c.landed()).toEqual([120, 125, 400]);
 	});

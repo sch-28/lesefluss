@@ -106,16 +106,19 @@ test.describe("input lane, touch", () => {
 		]);
 	});
 
-	test("I5: a word tap saves the tapped word", async ({ page }) => {
+	test("I5: a word tap saves the tapped word and does not scroll", async ({ page }) => {
 		await open(page, { input: 1 });
 		const tapped = await wordAt(page, 195, 400);
 		expect(tapped, "a word is drawn under the finger").not.toBeNull();
+		const from = await scrollTop(page);
 		const cdp = await touch(page);
 		await tap(cdp, 80);
 		await sleep(400);
 		await rest(page);
 		expect(await saves(page)).toEqual([{ word: tapped, source: "word-tap" }]);
 		expect(await controllerWord(page)).toBe(tapped);
+		expect(await scrollTop(page), "the tapped line stays where it was").toBe(from);
+		await expectStill(page);
 	});
 
 	test("N9: a long press that selects words saves nothing", async ({ page }) => {

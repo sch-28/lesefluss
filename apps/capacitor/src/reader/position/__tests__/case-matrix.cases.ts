@@ -117,7 +117,11 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	I12c: here("I12c", CONTROLLER),
 	N20: [here("N20", CONTROLLER), { spec: FOREIGN, title: "N20:" }],
 	N1b: ["here", scroll("N5: a font reflow during a fling")],
-	I5: ["here", input("I5:")],
+	I5: [
+		"here",
+		input("I5:"),
+		{ test: "src/reader/__tests__/labs-reader-shell.test.tsx", title: "I5:" },
+	],
 	I6: [
 		{ spec: JUMPS, title: "J3:" },
 		{ spec: JUMPS, title: "I6:" },
@@ -132,6 +136,10 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	L11c: [
 		ruled(PENDING, "L11c: is recovered after a lastRead-only write", SEED),
 		{ test: PENDING, title: "L11c: is never recovered over a stored position" },
+		{
+			test: STAMPS,
+			title: "L11c: a word the reader could not save is still recovered after a chapter commit",
+		},
 		session("L11c:", SEED),
 	],
 	L19: [
@@ -212,7 +220,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	N10o: session("N10l, N10o:"),
 	N10n: { test: SESSION, title: "N10n:" },
 	N10q: { test: SESSION, title: "N10q:" },
-	N16: { test: STAMPS, title: "stamps an offline delete and a fetched chapter with server time" },
+	N16: { test: STAMPS, title: "N16: commitChapter writes lastRead device-local" },
 	I16: [
 		session("I16, I16d, N17:"),
 		session("I16:"),

@@ -69,7 +69,7 @@ export function useLayoutView(
 		const decorations = withSpokenRuler(createDecorations(), overlays.ruler);
 		const stopDecorating = layout.onSectionsChange(decorations.sync);
 		const input = attachInput(host, layout, {
-			wordTap: page ? undefined : (word) => controller.navigate(word, "word-tap"),
+			wordTap: page ? undefined : controller.tapWord,
 			annotationTap: (word, x, y) => on.onAnnotationTap({ word, badge: overlays.badgeAt(x, y) }),
 			twoFingerTap: on.onTwoFingerTap,
 			selection: on.onSelection,

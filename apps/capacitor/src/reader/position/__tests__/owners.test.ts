@@ -46,7 +46,7 @@ describe("owner: view (ac-1)", () => {
 	it("moves the position on a user settle and a navigate, never on its own scroll end", async () => {
 		const c = setup();
 		c.scrollToWord(120);
-		c.controller.navigate(400, "word-tap");
+		c.controller.navigate(400, "jump");
 		c.controller.scroll();
 		c.controller.scrollEnd(8000);
 		expect(c.controller.word()).toBe(400);
@@ -58,7 +58,7 @@ describe("owner: view (ac-1)", () => {
 		const rsvp = c.controller.rsvp();
 		rsvp.jump(300);
 		c.scrollToWord(150);
-		c.controller.navigate(500, "word-tap");
+		c.controller.tapWord(500);
 		c.controller.jump(700);
 		c.controller.readFromHere();
 		c.controller.back();

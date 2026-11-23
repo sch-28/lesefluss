@@ -151,7 +151,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | L10b | Freeze → reopen (if feasible headless, per 206.1) | last intent | E | ? | 206.10 |
 | L11 | Write abandoned → reopen | recovered once | U, E | green | 206.6b |
 | L11b | A in flight, B queued, A applies, B abandoned | B recovered | U | exp | 206.6a |
-| L11c | Abandoned write, then a lastRead-only write (the sync lastRead backfill) | still recovered: a stamped entry's position revision is compared with the row's, never its time with `lastRead` (an unstamped one, from the legacy teardown or the Quick RSVP window, still falls back to its time); never recovered over a row at or above its revision (a write that stamps one, like commitChapter, outranks it) | U, E | exp | 206.6b |
+| L11c | Abandoned write, then a lastRead-only write (the sync lastRead backfill) | still recovered: a stamped entry's position revision is compared with the row's, never its time with `lastRead` (an unstamped one, from the legacy teardown or the Quick RSVP window, still falls back to its time); never recovered over a row at or above its revision; `commitChapter` stamps none (N16, §11.4), so a chapter fetch never outranks it | U, E | exp | 206.6b |
 | L11d | Back within write latency after two commits, quick reopen | seeds the second; DB = second | U, E | exp | 206.6b |
 | L11e | ABA: acked A, B in flight, commit A | A written after B | U | exp | 206.6a |
 | L11f | Reader closed; queued write conflicts with a newer row | row stands; queued dropped (E3) | U | exp | 206.5 |
@@ -213,7 +213,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | I4b | Dropped pointerup after a scrollbar drag | release via `buttons === 0`, or checkpoint | E | exp | 206.8 |
 | I4c | Middle-click autoscroll started on text | commit | E / manual | exp | 206.8 |
 | I4d | Selection-drag autoscroll | no aim fight; commit at rest | E | ? | 206.8 |
-| I5 | Word tap | tapped word | E | ? | 206.6a |
+| I5 | Word tap | tapped word, its line stays where it is: no scroll (part 2 §7.2) | U, E | ? | 206.6a |
 | I6 | TOC jump to a chapter heading (Morning Star "Chapter 22") | heading item at the top ±2 px after 3 s; the jump browses and saves nothing; Read from here = chapter's first rendered word | E, real Chrome | seen | 206.9 (landing), 206.6c (read-from-here word) |
 | I6b | Jump during momentum | jump target kept; window cancelled | E | exp | 206.8 |
 | I6c | Jump cancels a window while pressed; drag continues | re-armed; after Go there (a committing navigate) the drag commits; after a contents jump it browses on | ET, U | exp | 206.8 |

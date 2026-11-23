@@ -223,7 +223,7 @@ const playback = {
 const selections: (WordSelection | null)[] = [];
 if (params.has("input")) {
 	attachInput(host, layout, {
-		wordTap: mode === "page" ? undefined : (word) => controller.navigate(word, "word-tap"),
+		wordTap: mode === "page" ? undefined : controller.tapWord,
 		twoFingerTap: () => {},
 		selection: (words) => selections.push(words),
 		edgeTurn: mode === "page" ? (direction) => (layout as PageLayout).turn(direction) : undefined,

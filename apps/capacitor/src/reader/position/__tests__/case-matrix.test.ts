@@ -283,7 +283,7 @@ describe("§17 mode switches", () => {
 		const c = setup();
 		const { voice, moveVoice } = listen(c);
 		voice.spoken(110);
-		c.controller.navigate(300, "word-tap");
+		c.controller.tapWord(300);
 		void c.controller.dispose();
 		expect(moveVoice).toHaveBeenCalledWith(300);
 		expect(await c.landed()).toEqual([110, 300]);
@@ -353,11 +353,17 @@ describe("§17 mode switches", () => {
 });
 
 describe("§17 intent inputs", () => {
-	it("I5: a word tap shows the tapped word on the top line and saves it", async () => {
+	it("I5: a word tap saves the tapped word and keeps its line where it is, no scroll", async () => {
 		const c = setup();
-		c.controller.navigate(321, "word-tap");
-		expect(c.state.scrollTop).toBe(6420);
-		expect(await c.landed()).toEqual([321]);
+		const seeks = c.state.seeks;
+		c.controller.tapWord(130);
+		expect(c.state.scrollTop).toBe(2000);
+		expect(c.state.seeks).toBe(seeks);
+		expect(c.controller.kept()).toEqual({ word: 130, offsetPx: 600 });
+		expect(await c.landed()).toEqual([130]);
+		c.state.lineHeight = 30;
+		c.controller.relayout();
+		expect(c.state.scrollTop).toBe(130 * 30 - 600);
 	});
 
 	it("I12: browse, Back and Read from here hold the word precisely: Back saves nothing, Read from here saves the browsed word", async () => {

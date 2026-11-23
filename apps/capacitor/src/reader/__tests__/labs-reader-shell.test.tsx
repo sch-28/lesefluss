@@ -50,6 +50,18 @@ vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 	useAppearanceSettings: () => appearance,
 }));
 
+const input = vi.hoisted(() => ({ handlers: [] as { wordTap?: (word: number) => void }[] }));
+vi.mock("../input/attach-input", async (importOriginal) => {
+	const real = await importOriginal<typeof import("../input/attach-input")>();
+	return {
+		...real,
+		attachInput: (...args: Parameters<typeof real.attachInput>) => {
+			input.handlers.push(args[2]);
+			return real.attachInput(...args);
+		},
+	};
+});
+
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 const { allCommands } = await import("@/commands/registry");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
@@ -283,6 +295,20 @@ describe("the labs reader shell", () => {
 		view = await openReady();
 		expect(view.text()).toContain("This book's text could not be loaded.");
 		expect(view.text()).not.toContain("no text to show");
+	});
+});
+
+describe("a word tap", () => {
+	it("I5: in scroll mode reaches the controller's tap, which keeps the view where it is; page mode has none", async () => {
+		input.handlers.length = 0;
+		view = await openReady();
+		const session = peekReaderSession(sessionKey(bookId, 1, text.length, markup.length));
+		expect(input.handlers.at(-1)?.wordTap).toBe(session?.controller.tapWord);
+
+		view.unmount();
+		appearance.paginationStyle = "page";
+		view = await openReady();
+		expect(input.handlers.at(-1)?.wordTap).toBeUndefined();
 	});
 });
 

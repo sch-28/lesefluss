@@ -139,6 +139,17 @@ describe("position controller: navigation", () => {
 		expect(c.writes.words()).toEqual([500]);
 	});
 
+	it("a word tap during a wheel scroll keeps the tapped word when that scroll's end comes late", () => {
+		const c = setup();
+		c.controller.wheel();
+		c.state.scrollTop = 2400;
+		c.controller.scroll();
+		c.controller.tapWord(130);
+		c.controller.scrollEnd(2400);
+		expect(c.writes.words()).toEqual([130]);
+		expect(c.controller.word()).toBe(130);
+	});
+
 	it("clamps a jump past the end to the last word", () => {
 		const c = setup();
 		c.controller.navigate(5000, "jump");

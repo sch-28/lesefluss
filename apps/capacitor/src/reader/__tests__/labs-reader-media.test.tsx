@@ -282,7 +282,7 @@ describe("a web serial's chapters on the new reader", () => {
 		seed(chapter);
 		view = await openReady();
 		await act(async () => controller()?.navigate(wordCount - 2, "settle"));
-		await act(async () => controller()?.navigate(wordCount - 1, "word-tap"));
+		await act(async () => controller()?.tapWord(wordCount - 1));
 		await flush();
 		expect(navigate).not.toHaveBeenCalled();
 	});

@@ -233,21 +233,21 @@ export function createPositionController(options: {
 		view = null;
 	};
 
-	/** The voice goes to `word`, following again. */
 	const moveVoiceTo = (word: number) => {
 		if (owner.kind !== "voice") return;
 		if (owner.playing) owner.moveVoice(word);
 		owner.detached = false;
 	};
 
-	function navigate(word: number, source: SaveSource) {
+	function navigate(word: number, source: SaveSource, offsetPx?: number) {
 		if (owner.kind === "rsvp") return;
 		relayoutDeferred = false;
-		keep(at(word));
+		keep({ word: clampWord(word, wordCount), offsetPx: offsetPx ?? 0 });
 		moveVoiceTo(kept.word);
 		endBrowse("navigate");
 		commit(source);
-		seek();
+		if (offsetPx === undefined) seek();
+		else intent.aim(null);
 	}
 
 	function readFromHere(streak: ReadingStreak | null = null) {
@@ -294,6 +294,8 @@ export function createPositionController(options: {
 		scrollEnd: (top) => settle(intent.scrollEnd(top)),
 		turn: () => settle("user"),
 		navigate,
+		tapWord: (word) =>
+			navigate(word, "word-tap", view?.offsetOf(clampWord(word, wordCount)) ?? undefined),
 		adopt(word) {
 			if (!browse) return navigate(word, "adopted");
 			browse.anchor = at(word);

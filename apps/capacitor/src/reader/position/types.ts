@@ -50,8 +50,10 @@ export type PositionController = {
 	scrollEnd(top: number): void;
 	/** The user turned a page: the new page's first word settles like the end of a scroll. */
 	turn(): void;
-	/** A move the reader commits to (a chapter picked, a word tapped): shows its word at the top and saves it. */
+	/** A move the reader commits to (a chapter picked): shows its word at the top and saves it. */
 	navigate(word: number, source: SaveSource): void;
+	/** A word tapped in scroll mode: saves it and keeps its line where it is, no scroll (part 2 §7.2). */
+	tapWord(word: number): void;
 	/** A newer position from another device: while browsing it moves only the anchor, the view stays. */
 	adopt(word: number): void;
 	/** A search, contents or link jump: browses there, saving nothing until the reader reads there. */
@@ -97,8 +99,8 @@ export type Intent = {
 	key(): void;
 	scroll(): void;
 	scrollEnd(top: number): ScrollVerdict;
-	/** The reader jumps to `top`, cancelling open input; a scroll end there is its own, not the user's. */
-	aim(top: number): void;
+	/** The reader jumps to `top` (null: a word tap saves in place), cancelling open input; a scroll end there is its own, not the user's. */
+	aim(top: number | null): void;
 	/**
 	 * The reader re-shows its word at `top` (a relayout, a read-aloud follow)
 	 * while wheel or key input may still be on its way: that input stays the

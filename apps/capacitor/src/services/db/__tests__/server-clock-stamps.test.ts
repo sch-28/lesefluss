@@ -25,6 +25,7 @@ const {
 	writeReaderPosition,
 } = await import("../queries/books");
 const { commitChapter } = await import("../../serial-scrapers/commit");
+const { recoverPendingWord } = await import("../../pending-position");
 const { getSettings, saveSettings, shiftSettingsStamp } = await import("../queries/settings");
 const { buildBookMergeUpdate } = await import("../../sync/book-merge");
 const { aheadOnFirstMeasurement, recordServerTime, _resetForTests } = await import(
@@ -130,11 +131,8 @@ describe("a fast clock that has synced once", () => {
 		expect((await getSettings()).updatedAt).toBe(TEN);
 	});
 
-	it("stamps an offline delete and a fetched chapter with server time", async () => {
+	it("stamps an offline delete with server time", async () => {
 		deviceClock(TEN, HOUR_AHEAD);
-		await commitChapter("b1", { status: "locked" });
-		expect(row().updated_at).toBe(TEN);
-
 		await deleteBook("b1");
 		expect(row().updated_at).toBe(TEN);
 	});
@@ -145,6 +143,31 @@ describe("a fast clock that has synced once", () => {
 		const second = await readOffline(310);
 		expect(second).toBeGreaterThan(first);
 		expect(row()).toMatchObject({ word_position: 310, updated_at: second });
+	});
+});
+
+describe("N16: commitChapter writes lastRead device-local", () => {
+	const lastRead = () =>
+		(raw.prepare("SELECT last_read FROM books WHERE id = 'b1'").get() as { last_read: number })
+			.last_read;
+
+	it.each([
+		["fetched", { status: "fetched", content: "One two three." }],
+		["locked", { status: "locked" }],
+		["error", { status: "error", reason: "offline" }],
+	] as const)("a %s chapter leaves updated_at unchanged", async (_, result) => {
+		deviceClock(TEN, HOUR_AHEAD);
+		await commitChapter("b1", result);
+		expect(row().updated_at).toBe(SERVER_STAMP);
+		expect(lastRead()).toBe(TEN + HOUR_AHEAD);
+	});
+
+	it("L11c: a word the reader could not save is still recovered after a chapter commit", async () => {
+		deviceClock(TEN, HOUR_AHEAD);
+		const pending = { word: 620, at: SERVER_STAMP + MINUTE, rev: 1, stamp: SERVER_STAMP + MINUTE };
+		await commitChapter("b1", { status: "fetched", content: "One two three." });
+		const stored = { updatedAt: row().updated_at, lastRead: lastRead() };
+		expect(recoverPendingWord(100, stored, 1, 1000, pending)).toBe(620);
 	});
 });
 

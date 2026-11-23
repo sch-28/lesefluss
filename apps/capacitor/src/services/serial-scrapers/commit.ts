@@ -4,10 +4,8 @@ import { log } from "../../utils/log";
 import type { StoredText } from "../book-upgrade/match";
 import { queries } from "../db/queries";
 import type { NewBook, NewSeries, Series } from "../db/schema";
-import { recordOwnRevision } from "../position-revisions";
 import { isNewReaderOn } from "../reader-labs";
 import { scheduleSyncPush } from "../sync";
-import { serverNow } from "../sync/server-clock";
 import type { ChapterFetchResult, ChapterRef, SeriesMetadata } from "./types";
 
 /** How long a fetch waits for the chapter's styling, so it usually opens styled; a later one lands for the next open. */
@@ -117,10 +115,9 @@ export async function commitSeries(meta: SeriesMetadata, chapters: ChapterRef[])
  */
 export async function commitChapter(chapterId: string, result: ChapterFetchResult): Promise<void> {
 	const now = Date.now();
-	const revision = serverNow();
-	// lastRead moves the position's revision; this device made it, so the open
-	// chapter must not take it for a position from another device.
-	void recordOwnRevision(chapterId, revision);
+	// lastRead here only sorts the library; stamping the position revision would
+	// outrank a reader's unsaved word on this chapter (part 2 §11.4, D6).
+	const deviceLocal = { isDeviceLocal: true };
 
 	switch (result.status) {
 		case "fetched": {
@@ -139,7 +136,8 @@ export async function commitChapter(chapterId: string, result: ChapterFetchResul
 					wordCount: wi.wordCount,
 					lastRead: now,
 				},
-				revision,
+				now,
+				deviceLocal,
 			);
 			await queries.setChapterContent(chapterId, result.content, {
 				wordIndexSerialized: JSON.stringify(wi.serialize()),
@@ -163,7 +161,8 @@ export async function commitChapter(chapterId: string, result: ChapterFetchResul
 					chapterError: null,
 					lastRead: now,
 				},
-				revision,
+				now,
+				deviceLocal,
 			);
 			scheduleSyncPush();
 			return;
@@ -177,7 +176,8 @@ export async function commitChapter(chapterId: string, result: ChapterFetchResul
 					chapterError: result.reason,
 					lastRead: now,
 				},
-				revision,
+				now,
+				deviceLocal,
 			);
 			return;
 		}
