@@ -14,8 +14,10 @@ export type ExternalFollow = {
 	written(word: number, source: SaveSource): void;
 	/** A push lowered the row's revision `from` to `to`. */
 	lowered(from: number, to: number): void;
-	/** A paired device stored `word` at `rev`: the reader follows it silently, but never back behind its own word and never while playback produces. */
-	device(word: number, rev: number): void;
+	/** A paired device stored `word` at `rev`: ahead, the caller moves there by `adoptDevice`; behind the reader's word it is kept off (part 2 §11.2 rule 5, I16b). */
+	device(word: number, rev: number): "ahead" | "behind" | "seen";
+	/** Moves the reader silently to a device's `word`, unless it read past it meanwhile. */
+	adoptDevice(word: number): void;
 };
 
 /** The legacy reader's rule for a position from another device, over the controller and its writer. */
@@ -51,17 +53,16 @@ export function createExternalFollow(options: {
 			if (writer.lowered(from, to)) seenRev = Math.min(seenRev, to);
 		},
 		device(word, rev) {
-			if (word < 0 || word >= wordCount || rev <= seenRev) return;
+			if (word < 0 || word >= wordCount || rev <= seenRev) return "seen";
 			seenRev = rev;
 			const ours = controller.word();
 			hold(word, rev);
-			// Never back behind the reader's word (part 2 §11.2 rule 5, I16b), never under RSVP or the voice (§11.3, A12).
-			if (word < ours || controller.playback() !== null || options.isPlayingElsewhere?.()) {
-				writer.save(ours, "kept-local");
-				if (word > ours && isShown())
-					offerPosition(controller, "Newer position from another device", "Go there", word);
-				return;
-			}
+			if (word >= ours) return "ahead";
+			writer.save(ours, "kept-local");
+			return "behind";
+		},
+		adoptDevice(word) {
+			if (word < controller.word()) return;
 			isPlaybackSaveNewest = false;
 			controller.adopt(word);
 		},

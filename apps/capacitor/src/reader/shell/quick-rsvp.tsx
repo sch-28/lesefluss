@@ -13,6 +13,7 @@ import { onSuspend } from "./on-suspend";
 import type { ReaderSession } from "./reader-session";
 import { useRsvpSettings } from "./rsvp-settings";
 import type { Playback } from "./use-playback";
+import { usePlayingElsewhere } from "./use-playing-elsewhere";
 import type { RenderedBookProps } from "./use-reader-session";
 
 export type QuickRsvp = MiniFollow & { wpm: number };
@@ -145,8 +146,7 @@ export function useQuickRsvp(
 			if (!isOpen) toast.error("The browser didn't open Quick RSVP. Allow pop-ups for this site.");
 		});
 	}, [book.id, controller, exitRsvp, stopVoice]);
-	const { isPlayingNow } = mini;
-	useEffect(() => session?.setIsPlayingElsewhere(isPlayingNow), [session, isPlayingNow]);
+	usePlayingElsewhere(session, mini.isPlayingNow, mini.isPlaying);
 	useRegisterCommands(isMiniAvailable() ? [miniCommand(open, () => !!controller)] : []);
 	return { ...mini, wpm: settings.wpm };
 }

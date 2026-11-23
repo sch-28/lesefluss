@@ -14,8 +14,8 @@ import { createGraceRegistry } from "../grace-registry";
 import type { BookModel } from "../model/book-model";
 import { createPositionController, type PositionController } from "../position/controller";
 import { createSaveWriter } from "../position/save-writer";
-import { createExternalFollow, type ExternalFollow } from "./external-follow";
-import { deferredInGestures } from "./gesture-deferral";
+import { deferredWhileBusy } from "./device-deferral";
+import { createExternalFollow } from "./external-follow";
 import { listenForPositionSignals } from "./position-signals";
 
 /** The book row as the reader opens it. */
@@ -60,7 +60,7 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 	const pending = readPendingPosition(book.id);
 	const recovered = recoverPendingWord(
 		book.wordPosition,
-		book.lastRead ?? 0,
+		book,
 		book.contentRev,
 		wordCount,
 		pending,
@@ -68,8 +68,9 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 	clearPendingPosition(book.id);
 
 	let onWritten: ((word: number) => void) | null = null;
-	let follow: ExternalFollow | null = null;
+	let follow: ReturnType<typeof deferredWhileBusy> | null = null;
 	let isPlayingElsewhere: (() => boolean) | null = null;
+	const isPlayingOther = () => isPlayingElsewhere?.() ?? false;
 	let holds = 0;
 	const writer = createSaveWriter({
 		bookId: book.id,
@@ -101,10 +102,10 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 		controller,
 		writer,
 		isShown: () => holds > 0,
-		isPlayingElsewhere: () => isPlayingElsewhere?.() ?? false,
+		isPlayingElsewhere: isPlayingOther,
 		now,
 	});
-	follow = deferredInGestures(controller, followNow);
+	follow = deferredWhileBusy(book.id, controller, followNow, isPlayingOther);
 	if (recovered !== null && pending)
 		writer.save(recovered, "recovered", { at: pending.at, stamp: pending.stamp });
 
@@ -123,6 +124,7 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 		},
 		setIsPlayingElsewhere(next) {
 			isPlayingElsewhere = next;
+			follow?.recheck();
 			return () => {
 				if (isPlayingElsewhere === next) isPlayingElsewhere = null;
 			};

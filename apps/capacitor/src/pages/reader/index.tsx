@@ -568,7 +568,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 
 		// Durable-resume reconcile: a teardown may have left a synchronously
 		// persisted position whose async DB write never committed. Prefer it
-		// ONLY when strictly newer than the row's lastRead, so a committed save
+		// ONLY when strictly newer than the row (isPendingNewer), so a committed save
 		// or a cloud-synced position from another device always wins. Hand the
 		// recovered word to the persist effect below (we do NOT set userMovedRef
 		// here. That flag gates the unmount flush against the transient-remount
@@ -577,7 +577,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		const pending = pendingSnapshotRef.current?.value ?? null;
 		const recovered = recoverPendingWord(
 			seedWord,
-			seedLastRead,
+			{ lastRead: seedLastRead, updatedAt: seedRev },
 			seedContentRev,
 			seedWordCount,
 			pending,

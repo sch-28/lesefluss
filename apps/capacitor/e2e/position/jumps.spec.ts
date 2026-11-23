@@ -25,7 +25,16 @@ type JumpWindow = HarnessWindow & {
 		api: { goToWord(word: number): void };
 		chapters: { title: string; startWord: number }[];
 		search(query: string): { spans: { start: number; end: number }[] } | null;
-		controller: { flush(): Promise<boolean>; browseAnchor(): { word: number } | null };
+		controller: {
+			flush(): Promise<boolean>;
+			browseAnchor(): { word: number } | null;
+			back(): void;
+			readFromHere(): void;
+		};
+		playback: {
+			rsvp: { enter(): void; exit(): void };
+			voice: { starting(): void; stop(): void };
+		};
 		decorations: { set(group: "search", spans: { start: number; end: number }[]): void } | null;
 	};
 };
@@ -37,6 +46,9 @@ async function open(page: Page, start = START, mode = "scroll") {
 	await openHarness(page, params);
 	await page.waitForTimeout(700);
 }
+
+const harness = (page: Page, call: (h: JumpWindow["harness"]) => void) =>
+	page.evaluate(`(${call})(window.harness)`);
 
 const goTo = (page: Page, word: number) =>
 	page.evaluate((w) => (window as unknown as JumpWindow).harness.api.goToWord(w), word);
@@ -119,7 +131,7 @@ test.describe("jumps on the new reader", () => {
 		expect(await oracleTopWord(page), "reopened at the word read before the search").toBe(START);
 	});
 
-	test("J2: reading on after a search jump saves there, and the reader reopens there", async ({
+	test("I17, J2: a search jump, then reading on at reading pace past the resume threshold saves the word read to, and the reader reopens there", async ({
 		page,
 	}) => {
 		await open(page);
@@ -135,6 +147,64 @@ test.describe("jumps on the new reader", () => {
 
 		expect(await leaveAndReopen(page)).toBe(word);
 		expect(await oracleTopWord(page)).toBe(word);
+	});
+
+	test("I17: a contents jump, then a quick scroll follows at once and saves nothing, and Back returns to the pre-jump word", async ({
+		page,
+	}) => {
+		await open(page);
+		const chapter = sectionStart(40, WORDS);
+		await goTo(page, chapter);
+		await rest(page);
+		await page.mouse.move(195, 400);
+		for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 600);
+		await rest(page);
+		expect((await oracleTopWord(page)) - chapter, "the scroll moved the view on").toBeGreaterThan(
+			0,
+		);
+		expect(await saves(page), "a quick scroll after a jump saves nothing").toEqual([]);
+		expect(await controllerWord(page), "the reading position is the pre-jump word").toBe(START);
+
+		await harness(page, (h) => h.controller.back());
+		await rest(page);
+		expect(await oracleTopWord(page), "Back shows the pre-jump word").toBe(START);
+		expect(await saves(page), "Back saves nothing").toEqual([]);
+	});
+
+	test("I17: a search jump, then Read from here saves the target, and the reader reopens there", async ({
+		page,
+	}) => {
+		await open(page);
+		const target = START + 9000;
+		await goTo(page, target);
+		await rest(page);
+		await harness(page, (h) => h.controller.readFromHere());
+		expect(await saves(page)).toEqual([{ word: target, source: "browse" }]);
+		expect(await leaveAndReopen(page)).toBe(target);
+	});
+
+	test("I17, M7: a jump, then an RSVP or a Listen start saves the jump target", async ({
+		page,
+	}) => {
+		await open(page);
+		await goTo(page, START + 9000);
+		await rest(page);
+		await harness(page, (h) => h.playback.rsvp.enter());
+		expect((await saves(page)).at(-1), "RSVP starts from the jump").toEqual({
+			word: START + 9000,
+			source: "browse",
+		});
+		await harness(page, (h) => h.playback.rsvp.exit());
+		await rest(page);
+
+		await goTo(page, START + 12000);
+		await rest(page);
+		await harness(page, (h) => h.playback.voice.starting());
+		expect((await saves(page)).at(-1), "Listen starts from the jump").toEqual({
+			word: START + 12000,
+			source: "browse",
+		});
+		await harness(page, (h) => h.playback.voice.stop());
 	});
 
 	test("J3: a contents jump shows the chapter's first word and saves nothing; reopened, the reader is at the pre-jump word", async ({

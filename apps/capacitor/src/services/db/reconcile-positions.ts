@@ -3,6 +3,7 @@ import { log } from "../../utils/log";
 import {
 	clearOwnPendingPosition,
 	clearPendingPosition,
+	isPendingNewer,
 	type PendingPosition,
 	pendingPositionBookIds,
 	readPendingPosition,
@@ -56,11 +57,8 @@ async function reconcileOne(
 ): Promise<void> {
 	const book = await read(bookId);
 	if (!book || book.deleted) return clearPendingPosition(bookId);
-	// Entries from before position revisions only know when the reader was there.
-	const isNewer =
-		entry.stamp !== undefined ? entry.stamp > book.updatedAt : entry.at > (book.lastRead ?? 0);
 	const isPastEnd = book.wordCount > 0 && entry.word >= book.wordCount;
-	if (isNewer && !isPastEnd && entry.word !== book.wordPosition) {
+	if (isPendingNewer(entry, book) && !isPastEnd && entry.word !== book.wordPosition) {
 		const result = await writeReaderPosition(bookId, {
 			wordPosition: wordPos(entry.word),
 			lastRead: entry.at,

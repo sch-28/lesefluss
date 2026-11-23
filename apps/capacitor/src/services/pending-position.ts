@@ -9,9 +9,9 @@
  * next start writes a newer entry to the DB (reconcile-positions), the next
  * mount recovers one that start could not write.
  *
- * Reconcile rule: a pending entry is preferred only when its timestamp is
- * STRICTLY newer than the book row's `lastRead`, so a committed save or a cloud
- * sync from another device always wins. The entry is consumed (cleared) once
+ * Reconcile rule (`isPendingNewer`): a pending entry is preferred only when it
+ * is STRICTLY newer than the book row, so a committed save or a cloud sync from
+ * another device always wins. The entry is consumed (cleared) once
  * read, and `savePosition` clears it as soon as the async DB write commits, so
  * an entry only lingers when the latest write did not land. Keyed per book, so
  * one book's fallback never bleeds into another.
@@ -161,20 +161,31 @@ export function shiftPendingStamps(offsetMs: number): void {
 	}
 }
 
+export type PositionClock = { updatedAt: number; lastRead: number | null };
+
+/**
+ * An entry with a position revision is newer only above the row's revision, so
+ * a write that stamps lastRead alone (the sync backfill) never hides it; one
+ * written before revisions existed falls back to its reading time.
+ */
+export function isPendingNewer(entry: PendingPosition, row: PositionClock): boolean {
+	return entry.stamp !== undefined ? entry.stamp > row.updatedAt : entry.at > (row.lastRead ?? 0);
+}
+
 /**
  * Decide whether a pending fallback should override the DB-seeded resume word.
  * Returns the recovered word, or null to keep the seeded value.
  *
- * Prefer the pending entry ONLY when it is strictly newer than the row's
- * `lastRead` AND points somewhere different, so a committed save or a cloud sync
- * from another device always wins, and writing the seed back to the fallback can
+ * Prefer the pending entry ONLY when it is newer than the row (`isPendingNewer`)
+ * AND points somewhere different, so a committed save or a cloud sync from
+ * another device always wins, and writing the seed back to the fallback can
  * never clobber a real position on the next open. An entry counting words of
  * another revision than the row's text, or past its last word, is never a word
  * of it: the row's own word stays. A `wordCount` of 0 is not known yet.
  */
 export function recoverPendingWord(
 	seedWord: number,
-	seedLastRead: number,
+	seed: PositionClock,
 	seedRev: number,
 	wordCount: number,
 	pending: PendingPosition | null,
@@ -183,7 +194,7 @@ export function recoverPendingWord(
 		pending &&
 		pending.rev === seedRev &&
 		(wordCount === 0 || pending.word < wordCount) &&
-		pending.at > seedLastRead &&
+		isPendingNewer(pending, seed) &&
 		pending.word !== seedWord
 	) {
 		return pending.word;

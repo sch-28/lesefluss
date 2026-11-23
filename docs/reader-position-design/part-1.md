@@ -117,7 +117,7 @@ The same "write unless filtered" pattern exists elsewhere:
 | # | Exception | Why acceptable | Row |
 |---|---|---|---|
 | E1 | A foreign scroll smaller than 0.5 vh with no attributable input (small TalkBack or find-in-page scrolls) is not saved. The view anchor follows it, so the view is never pulled back. | It can't be told apart from layout drift; the next real input commits. | I18b |
-| E2 | Input during the initial landing (keys, volume, wheel, touch before `initialSettled`) is ignored. | Lasts a few hundred ms while the skeleton still covers the view. | I3c |
+| E2 | Input during the initial landing (keys, volume, wheel, touch before `initialSettled`) is ignored. | Lasts a few hundred ms while the skeleton still covers the view. Input during a later jump's landing is not ignored (I3c). | W6 |
 | E3 | With the reader closed, a queued local write that conflicts with a higher-rev row already in the DB loses (plain LWW). | Nothing open can judge causality; every other device behaves the same. | L11f |
 | E4 | BLE furthest-wins: a device notify ahead of a deliberate local backward move that hasn't reached the device yet wins. | Bounded by BLE push latency. TASK-207 fixes it. | I16c |
 

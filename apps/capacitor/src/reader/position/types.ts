@@ -76,6 +76,8 @@ export type PositionController = {
 	 * gesture; returns the stop.
 	 */
 	onGestureEnd(listener: (flushed: boolean) => void): () => void;
+	/** Calls `listener` once RSVP exits or the voice pauses or stops, when `playback()` may have become null; returns the stop. */
+	onPlaybackEnd(listener: () => void): () => void;
 	subscribe(listener: PositionListener): () => void;
 	onBrowse(listener: (event: BrowseEvent) => void): () => void;
 	/** Saves a word RSVP or the voice holds back for its cadence, then waits for the writer. */

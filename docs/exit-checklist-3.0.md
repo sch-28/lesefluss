@@ -18,6 +18,7 @@ From docs/release-3.0.0-plan.md §2.
 - [ ] ESP32 round trip `tokenize(serialize(words)) == words` green. (plan §2)
 - [ ] Screen-reader retest done: TalkBack section of the device checklist. (plan §2, LESE-92.10)
 - [ ] Android WebView budgets met on the Pixel and the Boox: the result table of the device checklist, verdict go. (plan §2, LESE-80.1, LESE-134.3)
+- [ ] Known 3.0 limit accepted: in the new page layout a figure-only page reopens on the page holding its anchor word, not on the figure page (rows C3p, C3p2, C3p3, C3q; no figure-page hint). (LESE-232)
 - [ ] Module budgets (D4): reader `index.tsx` is composition only, no virtualization dependency. (plan §2)
 - [ ] One week of dogfooding with zero position regressions, below. (plan §2, LESE-134.4)
 - [ ] Telemetry error budget met: zero `reader_save_dropped` and `reader_restore_off` from the dogfooding devices, below. (plan §2, LESE-92.17, LESE-134.4)

@@ -27,32 +27,51 @@ import {
 const BOOK = "book-1";
 
 const WORDS = 1000;
+const row = (at: number) => ({ lastRead: at, updatedAt: at });
 
 describe("recoverPendingWord (resume reconcile)", () => {
 	const pending = (word: number, at: number): PendingPosition => ({ word, at, rev: 1 });
 
 	it("recovers a pending word that is newer than the DB row and points elsewhere", () => {
-		expect(recoverPendingWord(100, 1000, 1, WORDS, pending(500, 2000))).toBe(500);
+		expect(recoverPendingWord(100, row(1000), 1, WORDS, pending(500, 2000))).toBe(500);
 	});
 
 	it("keeps the seeded word when the pending entry is older (committed save wins)", () => {
-		expect(recoverPendingWord(500, 2000, 1, WORDS, pending(100, 1000))).toBeNull();
+		expect(recoverPendingWord(500, row(2000), 1, WORDS, pending(100, 1000))).toBeNull();
 	});
 
 	it("requires the pending entry to be STRICTLY newer (equal timestamp keeps seed)", () => {
-		expect(recoverPendingWord(500, 2000, 1, WORDS, pending(100, 2000))).toBeNull();
+		expect(recoverPendingWord(500, row(2000), 1, WORDS, pending(100, 2000))).toBeNull();
 	});
 
 	it("ignores a pending entry that just mirrors the seed (no clobber-back)", () => {
-		expect(recoverPendingWord(500, 1000, 1, WORDS, pending(500, 9999))).toBeNull();
+		expect(recoverPendingWord(500, row(1000), 1, WORDS, pending(500, 9999))).toBeNull();
 	});
 
 	it("never applies an entry counted in another revision's words", () => {
-		expect(recoverPendingWord(100, 1000, 2, WORDS, pending(500, 2000))).toBeNull();
+		expect(recoverPendingWord(100, row(1000), 2, WORDS, pending(500, 2000))).toBeNull();
 	});
 
 	it("keeps the seeded word when there is no pending entry", () => {
-		expect(recoverPendingWord(500, 1000, 1, WORDS, null)).toBeNull();
+		expect(recoverPendingWord(500, row(1000), 1, WORDS, null)).toBeNull();
+	});
+});
+
+describe("L11c: a pending word with a position revision", () => {
+	const abandoned: PendingPosition = { word: 620, at: 2000, rev: 1, stamp: 7000 };
+
+	it("L11c: is recovered after a lastRead-only write moved the row's lastRead past it", () => {
+		const backfilled = { lastRead: 9000, updatedAt: 5000 };
+		expect(recoverPendingWord(500, backfilled, 1, WORDS, abandoned)).toBe(620);
+	});
+
+	it("L11c: is never recovered over a stored position of its revision or later, whatever lastRead says", () => {
+		expect(
+			recoverPendingWord(500, { lastRead: 1000, updatedAt: 7000 }, 1, WORDS, abandoned),
+		).toBeNull();
+		expect(
+			recoverPendingWord(500, { lastRead: 1000, updatedAt: 8000 }, 1, WORDS, abandoned),
+		).toBeNull();
 	});
 });
 
@@ -60,11 +79,13 @@ describe("a corrupt stored position", () => {
 	beforeEach(() => localStorage.clear());
 
 	it("past the book's last word leaves the row's word, never word 0", () => {
-		expect(recoverPendingWord(400, 1000, 1, WORDS, { word: WORDS, at: 2000, rev: 1 })).toBeNull();
+		expect(
+			recoverPendingWord(400, row(1000), 1, WORDS, { word: WORDS, at: 2000, rev: 1 }),
+		).toBeNull();
 	});
 
 	it("is still taken while the row's word count is not known yet", () => {
-		expect(recoverPendingWord(400, 1000, 1, 0, { word: 5000, at: 2000, rev: 1 })).toBe(5000);
+		expect(recoverPendingWord(400, row(1000), 1, 0, { word: 5000, at: 2000, rev: 1 })).toBe(5000);
 	});
 
 	it.each([
@@ -74,7 +95,7 @@ describe("a corrupt stored position", () => {
 		["no time", JSON.stringify({ word: 5, rev: 1 })],
 	])("%s is no entry, so the row's word stays", (_, raw) => {
 		localStorage.setItem(pendingPositionKey(BOOK), raw);
-		expect(recoverPendingWord(400, 1000, 1, WORDS, readPendingPosition(BOOK))).toBeNull();
+		expect(recoverPendingWord(400, row(1000), 1, WORDS, readPendingPosition(BOOK))).toBeNull();
 	});
 });
 
@@ -115,7 +136,7 @@ describe("the native mirror", () => {
 		await restoreMirroredPositions();
 		expect(readPendingPosition(BOOK)).toEqual({ word: 620, at: 2600, rev: 1 });
 		expect(readPendingPosition("book-2")).toEqual({ word: 40, at: 10, rev: 2 });
-		expect(recoverPendingWord(500, 2000, 1, WORDS, readPendingPosition(BOOK))).toBe(620);
+		expect(recoverPendingWord(500, row(2000), 1, WORDS, readPendingPosition(BOOK))).toBe(620);
 		expect(mirror.mirrorPosition).not.toHaveBeenCalled();
 	});
 
@@ -130,7 +151,7 @@ describe("the native mirror", () => {
 	it("is no source on its own: a copy older than the row is never taken", async () => {
 		mirror.entries = { [BOOK]: { word: 620, at: 1500, rev: 1 } };
 		await restoreMirroredPositions();
-		expect(recoverPendingWord(500, 2000, 1, WORDS, readPendingPosition(BOOK))).toBeNull();
+		expect(recoverPendingWord(500, row(2000), 1, WORDS, readPendingPosition(BOOK))).toBeNull();
 	});
 });
 
@@ -143,14 +164,14 @@ describe("teardown safety net round-trip", () => {
 		// fallback. Next open must restore 500, not 100.
 		writePendingPosition(BOOK, 500, 2000, 1);
 		const pending = readPendingPosition(BOOK);
-		expect(recoverPendingWord(100, 1000, 1, WORDS, pending)).toBe(500);
+		expect(recoverPendingWord(100, row(1000), 1, WORDS, pending)).toBe(500);
 	});
 
 	it("does not resurrect a stale fallback once the DB has caught up", () => {
 		writePendingPosition(BOOK, 500, 2000, 1);
 		const pending = readPendingPosition(BOOK);
 		// DB committed 500 at a later time -> seed already at 500, fallback ignored.
-		expect(recoverPendingWord(500, 3000, 1, WORDS, pending)).toBeNull();
+		expect(recoverPendingWord(500, row(3000), 1, WORDS, pending)).toBeNull();
 	});
 });
 
@@ -210,7 +231,7 @@ describe("pending entries across a revision intake", () => {
 			// After a restart the step is gone; the entry still matches the row at revision 2.
 			forgetSameTextRevisions(BOOK);
 			expect(readPendingPosition(BOOK)).toEqual({ word: 500, at: 2000, rev: 2 });
-			expect(recoverPendingWord(30, 1000, 2, 0, readPendingPosition(BOOK))).toBe(500);
+			expect(recoverPendingWord(30, row(1000), 2, 0, readPendingPosition(BOOK))).toBe(500);
 		} finally {
 			forgetSameTextRevisions(BOOK);
 		}

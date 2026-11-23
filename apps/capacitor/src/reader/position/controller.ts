@@ -48,6 +48,13 @@ type Browse = { anchor: KeptWord; byVoice: boolean };
 
 const VIEW: Owner = { kind: "view" };
 
+const listenTo =
+	<L>(set: Set<L>) =>
+	(listener: L) => {
+		set.add(listener);
+		return () => set.delete(listener);
+	};
+
 /**
  * The position changes only at explicit user navigation (KOReader's rule,
  * TASK-206), and only by its owner (reader-position-design §10). Owned per
@@ -68,6 +75,7 @@ export function createPositionController(options: {
 	const listeners = new Set<PositionListener>();
 	const browseListeners = new Set<(event: BrowseEvent) => void>();
 	const gestureListeners = new Set<(flushed: boolean) => void>();
+	const playbackListeners = new Set<() => void>();
 	let kept: KeptWord = { word: clampWord(options.word, wordCount), offsetPx: 0 };
 	let browse: Browse | null = null;
 	let owner: Owner = VIEW;
@@ -175,6 +183,9 @@ export function createPositionController(options: {
 
 	const gestureEnded = (flushed: boolean) => {
 		for (const listener of gestureListeners) listener(flushed);
+	};
+	const playbackEnded = () => {
+		for (const listener of playbackListeners) listener();
 	};
 
 	/** Part 2 §7.3: a far one is saved; a near one looks like layout drift, so only the view anchor follows it (E1). */
@@ -330,6 +341,7 @@ export function createPositionController(options: {
 					saveDue("rsvp-exit");
 					owner = VIEW;
 					seek();
+					playbackEnded();
 				},
 			};
 		},
@@ -355,6 +367,7 @@ export function createPositionController(options: {
 					if (!isOwner("voice", token)) return;
 					voice.playing = false;
 					saveDue();
+					playbackEnded();
 				},
 				resume() {
 					if (!isOwner("voice", token)) return position();
@@ -367,6 +380,7 @@ export function createPositionController(options: {
 					owner = VIEW;
 					// Stopped while detached: browse anchored at the spoken word (design Q2).
 					if (browse) browse.byVoice = false;
+					playbackEnded();
 				},
 			};
 		},
@@ -382,18 +396,10 @@ export function createPositionController(options: {
 		},
 		rested: () => intent.rested(),
 		inGesture: () => intent.inGesture(),
-		onGestureEnd(listener) {
-			gestureListeners.add(listener);
-			return () => gestureListeners.delete(listener);
-		},
-		subscribe(listener) {
-			listeners.add(listener);
-			return () => listeners.delete(listener);
-		},
-		onBrowse(listener) {
-			browseListeners.add(listener);
-			return () => browseListeners.delete(listener);
-		},
+		onGestureEnd: listenTo(gestureListeners),
+		onPlaybackEnd: listenTo(playbackListeners),
+		subscribe: listenTo(listeners),
+		onBrowse: listenTo(browseListeners),
 		flush: flushAll,
 		async dispose() {
 			letGoOfView();
@@ -404,6 +410,7 @@ export function createPositionController(options: {
 			listeners.clear();
 			browseListeners.clear();
 			gestureListeners.clear();
+			playbackListeners.clear();
 			await writer.dispose();
 		},
 	};

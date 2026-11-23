@@ -383,7 +383,45 @@ test.describe("position harness, page lane", () => {
 		expect(await controllerWord(page)).toBe(target);
 	});
 
-	test("I17: in page mode a turn within 1.5 s of a navigation's landing saves the turned-to page after the target", async ({
+	test("I17: in page mode a jump, then quick turns follow at once, save nothing, and Back returns to the pre-jump page", async ({
+		framedPage,
+	}) => {
+		const { page } = await openPages(framedPage);
+		const target = sectionStart(40, WORDS) + 2;
+		await harnessCall(page, "jump", target);
+		await framesDrawn(page);
+		for (let i = 0; i < 3; i++) {
+			const from = await firstWordOnPage(page);
+			await page.keyboard.press("ArrowRight");
+			await stripAtRest(page);
+			await framesDrawn(page);
+			expect(await firstWordOnPage(page), "each turn shows the next page").toBeGreaterThan(from);
+		}
+		expect(await saves(page), "turns after a jump save nothing").toEqual([]);
+		expect(await controllerWord(page), "the saved word is the pre-jump one").toBe(START);
+
+		await harnessCall(page, "back");
+		await framesDrawn(page);
+		expect(await wordsOnPage(page), "back shows the pre-jump page").toContain(START);
+		expect(await saves(page), "back saves nothing").toEqual([]);
+	});
+
+	test("I17: in page mode a jump, then turns at reading pace adopt the page read to", async ({
+		framedPage,
+	}) => {
+		const { page } = await openPages(framedPage);
+		await harnessCall(page, "jump", sectionStart(40, WORDS) + 2);
+		await framesDrawn(page);
+		for (let i = 0; i < 4; i++) await turn(page, "ArrowRight");
+		const shown = await firstWordOnPage(page);
+		expect((await saves(page)).at(-1), "reading on saves the page read to").toEqual({
+			word: shown,
+			source: "browse",
+		});
+		expect(await controllerWord(page)).toBe(shown);
+	});
+
+	test("I3c: in page mode a turn right after a Go there landing saves the turned-to page after the target", async ({
 		framedPage,
 	}) => {
 		const { page } = await openPages(framedPage);
@@ -446,7 +484,7 @@ test.describe("position harness, jump lane", () => {
 	];
 
 	for (const [label, input] of INPUTS) {
-		test(`I17: during a jump's landing at 1 fps, ${label} wins: the view rests past the target and only reading from there saves it @lowfps`, async ({
+		test(`I3c: during a jump's landing at 1 fps, ${label} wins: the view rests past the target and only reading from there saves it @lowfps`, async ({
 			framedPage,
 		}) => {
 			test.setTimeout(240_000);
@@ -483,7 +521,7 @@ test.describe("position harness, jump lane", () => {
 		});
 	}
 
-	test("I17: a wheel during a navigation's landing at 1 fps wins: after the target, the word at rest is saved @lowfps", async ({
+	test("I3c: a wheel during a Go there landing at 1 fps wins: after the target, the word at rest is saved @lowfps", async ({
 		framedPage,
 	}) => {
 		test.setTimeout(240_000);

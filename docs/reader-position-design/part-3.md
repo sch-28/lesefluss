@@ -151,7 +151,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | L10b | Freeze → reopen (if feasible headless, per 206.1) | last intent | E | ? | 206.10 |
 | L11 | Write abandoned → reopen | recovered once | U, E | green | 206.6b |
 | L11b | A in flight, B queued, A applies, B abandoned | B recovered | U | exp | 206.6a |
-| L11c | Abandoned write, then a lastRead-only write (commitChapter, BLE lastRead, sync lastRead backfill) | still recovered (by rev) | U, E | exp | 206.6b |
+| L11c | Abandoned write, then a lastRead-only write (the sync lastRead backfill) | still recovered: a stamped entry's position revision is compared with the row's, never its time with `lastRead` (an unstamped one, from the legacy teardown or the Quick RSVP window, still falls back to its time); never recovered over a row at or above its revision (a write that stamps one, like commitChapter, outranks it) | U, E | exp | 206.6b |
 | L11d | Back within write latency after two commits, quick reopen | seeds the second; DB = second | U, E | exp | 206.6b |
 | L11e | ABA: acked A, B in flight, commit A | A written after B | U | exp | 206.6a |
 | L11f | Reader closed; queued write conflicts with a newer row | row stands; queued dropped (E3) | U | exp | 206.5 |
@@ -207,7 +207,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | I2m | Stuck press: missed touchend / scrollbar drag without mouseup | checkpoint commit within `MAX_IDLE_LIVE_MS` | U, E | exp | 206.8 |
 | I3 | Scroll keys | commit per rest | E | ? | 206.8 |
 | I3b | Non-scroll key during a compensation | no window, no commit | E | ? | 206.8 |
-| I3c | Keys / volume / wheel / touch during the landing | ignored | E | exp | 206.8 |
+| I3c | Keys / wheel / touch during a jump's or a Go there's landing, scroll + page | the input wins, the view never returns to the target: after a jump (contents, search, link) it browses as I17; after Go there (a committing navigate) the target, then the word at rest is saved | E | exp | 206.8 |
 | I3d | Page mode: volume / arrow keys | commit per turn | E | green | 206.11 |
 | I4 | Scrollbar drag (classic, emulated overlay; desktop) | commit | E | ? | 206.8 |
 | I4b | Dropped pointerup after a scrollbar drag | release via `buttons === 0`, or checkpoint | E | exp | 206.8 |
@@ -235,11 +235,11 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | I14g | Native record while detached | `followHeld` + persist | U | exp | 206.15 |
 | I14h | Native stopped event delivered before the resume handler (H1 order) | the native record wins; no stale persist | U, E | exp | 206.15 |
 | I15 | RSVP play / pause / step; repeated pause | persisted; repeated pause writes nothing | E | exp | 206.12 |
-| I16 | BLE notify, scroll + page | silent adopt, no toast; page mode doesn't echo the page start | E, D | exp | 206.7 (scroll), 206.11 (page) |
+| I16 | BLE notify, scroll + page | silent adopt, no toast; page mode doesn't echo the page start. During a gesture, RSVP (playing or paused), the voice or Quick RSVP playing, a device ahead waits and is decided when the gesture ends, RSVP exits, the voice pauses or stops, or Quick RSVP stops: still ahead of the reader's word and no newer row of another device seen meanwhile (its own rows echoed back do not count), adopted silently, else kept local; a later device move replaces the waiting one (§11.2 rules 3 and 5) | E, D | exp | 206.7 (scroll), 206.11 (page) |
 | I16b | BLE ahead of the DB but behind a queued local word | compares the gate/writer word | U, E | exp | 206.7 |
 | I16c | BLE ahead of a dirty local backward move (E4) | device wins silently | U | exp | 206.7 |
 | I16d | BLE-sourced write | no BLE push; no sync/db external derived | U | exp | 206.7 |
-| I17 | User scroll within 1.5 s of a jump, scroll + page | saved | E | exp | 206.8 (scroll), 206.11 (page) |
+| I17 | User scroll or turn right after a jump, scroll + page | the view follows at once, nothing is saved, Back returns to the pre-jump word; the browsed word is adopted only by the browse detectors (reading-paced forward settles past the resume threshold, as legacy), Read from here, or an RSVP or Listen start (M7) | E | exp | 206.8 (scroll), 206.11 (page) |
 | I18 | Foreign scroll ≥ 0.5 vh | `foreign-scroll` commit + telemetry | E | exp | 206.8 |
 | I18b | Foreign scroll < 0.5 vh, then relayout | no save; the anchor follows; relayout aims at the foreign spot | Ex | exp | 206.8 |
 | I18c | TalkBack scroll actions | per the device findings | D manual | ? | 206.8 |
@@ -306,10 +306,10 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | C1 | End of book / trailing figure (scroll) | end-of-book rule; no chase | E | green | 206.9 |
 | C2 | Span-less heading, scroll + page | ceiling anchor, heading-item mode | E, U | page ? | 206.9, 206.11 |
 | C3 | Figure at the top (scroll) | stable | E | green | 206.9 |
-| C3p | Page mode, turn onto a figure-only page, then reopen / rotate / font change on the same device | reopens **on that figure page**, via the hint (`hint.rev === ack.rev`); DB = ceiling anchor; another device lands on the text after the figure | E, U | exp | 206.11 |
-| C3p2 | Page mode: on a figure page F, turn forward to the text page P (same anchor word, no write), then reopen | reopens on **P** (hint cleared by the word-page commit) | E, U | exp | 206.11 |
-| C3p3 | Page mode: jump to P, turn back to the figure page F (same anchor word, no write), then reopen | reopens on **F** (hint set with the current `ack.rev`) | E, U | exp | 206.11 |
-| C3q | Page mode: several figure-only pages before one paragraph; trailing-figure page (serial) | each reopens on its own figure page; a trailing commit triggers no `advanceChapter` | E, U | exp | 206.11 |
+| C3p | Page mode, turn onto a figure-only page, then reopen / rotate / font change on the same device | reopens **on that figure page**, via the hint (`hint.rev === ack.rev`); DB = ceiling anchor; another device lands on the text after the figure | E, U | known 3.0 limit: the new page layout keeps no figure-page hint, it reopens on the page holding the anchor word (exit checklist) | 206.11 |
+| C3p2 | Page mode: on a figure page F, turn forward to the text page P (same anchor word, no write), then reopen | reopens on **P** (hint cleared by the word-page commit) | E, U | known 3.0 limit: the new page layout keeps no figure-page hint, it reopens on the page holding the anchor word (exit checklist) | 206.11 |
+| C3p3 | Page mode: jump to P, turn back to the figure page F (same anchor word, no write), then reopen | reopens on **F** (hint set with the current `ack.rev`) | E, U | known 3.0 limit: the new page layout keeps no figure-page hint, it reopens on the page holding the anchor word (exit checklist) | 206.11 |
+| C3q | Page mode: several figure-only pages before one paragraph; trailing-figure page (serial) | each reopens on its own figure page; a trailing commit triggers no `advanceChapter` | E, U | known 3.0 limit: the new page layout keeps no figure-page hint, it reopens on the page holding the anchor word (exit checklist) | 206.11 |
 | C3r | Figure before a `# ` heading | anchor = the heading's first rendered word (ceiling), not the previous chapter's last word | U | exp | 206.11 |
 | C4 | Hyphen / dash splits | correct span | E | ? | 206.8 |
 | C5 | 3k-word paragraph reopen | stable | Ex | ? | 206.9 |

@@ -130,10 +130,9 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	L9: [here("L6, L9", SUSPEND), session("L9:", SUSPEND)],
 	L13: session("L13:", SEED),
 	L11c: [
-		{ test: PENDING, title: "recovers a pending word that is newer than the DB row" },
-		open(
-			"FINDING: recoverPendingWord gates on pending.at > lastRead, and a chapter fetch, lock or the sync lastRead backfill sets lastRead to now, so the abandoned word is lost; needs a revision gate",
-		),
+		ruled(PENDING, "L11c: is recovered after a lastRead-only write", SEED),
+		{ test: PENDING, title: "L11c: is never recovered over a stored position" },
+		session("L11c:", SEED),
 	],
 	L19: [
 		{ test: INIT, title: "takes in the positions the native mirror kept" },
@@ -231,12 +230,9 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	N13f: { none: "native read-aloud records carry no fingerprint in the new reader" },
 	N18: { none: "the new intent model has no tail reopen, as W10" },
 	N22: { none: "the new reader sends no position_rev_regression telemetry" },
-	...each(
-		["C3p", "C3p2", "C3p3", "C3q"],
-		open(
-			"DECISION: the new page layout keeps no figure-page hint, so a figure page reopens on the page holding its anchor word, not on the figure page",
-		),
-	),
+	...each(["C3p", "C3p2", "C3p3", "C3q"], {
+		none: "known 3.0 limit (exit checklist): the new page layout keeps no figure-page hint, so a figure page reopens on the page holding its anchor word, not on the figure page",
+	}),
 
 	I1: scroll("I1: a wheel burst"),
 	I2: scroll("I2: a touch fling"),
@@ -266,10 +262,19 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		pageJump("N1, N3: font size, window size and rotation"),
 		scroll("N1, N2, N3, N4: text settings"),
 	],
-	I17: [pageJump("I17: a wheel during a navigation's landing"), pageJump("I17: in page mode")],
-	I3c: open(
-		"DECISION: the row ignores input during a landing, but I17 saves a user scroll within 1.5 s of a jump; the new model follows I17",
-	),
+	I17: [
+		{ spec: JUMPS, title: "I17: a contents jump, then a quick scroll" },
+		{ spec: JUMPS, title: "I17, J2: a search jump, then reading on" },
+		{ spec: JUMPS, title: "I17: a search jump, then Read from here" },
+		{ spec: JUMPS, title: "I17, M7: a jump, then an RSVP or a Listen start" },
+		pageJump("I17: in page mode a jump, then quick turns"),
+		pageJump("I17: in page mode a jump, then turns at reading pace"),
+	],
+	I3c: [
+		pageJump("I3c: during a jump's landing at 1 fps"),
+		pageJump("I3c: a wheel during a Go there landing"),
+		pageJump("I3c: in page mode a turn right after a Go there landing"),
+	],
 	M2: open("no test leaves RSVP through a jump yet"),
 	I9: open("no test drives the book-detail chapter jump's seed yet"),
 	I14h: open("no test drives the native stopped event before the resume handler yet"),
