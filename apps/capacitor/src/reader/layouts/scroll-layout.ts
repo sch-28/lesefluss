@@ -296,7 +296,8 @@ export function createScrollLayout(
 		}
 		ensureRoom(section, kept);
 		const rect = lineRectOf(section, kept.word);
-		const max = viewport.scrollHeight - viewport.clientHeight;
+		// The book starts at its very top: a cover or title image sits above word 0's line.
+		const max = !kept.word && !kept.offsetPx ? 0 : viewport.scrollHeight - viewport.clientHeight;
 		const target =
 			rect && Math.min(Math.max(viewport.scrollTop + rect.top - viewTop() - kept.offsetPx, 0), max);
 		if (target === null || Math.abs(target - viewport.scrollTop) < 0.5) {

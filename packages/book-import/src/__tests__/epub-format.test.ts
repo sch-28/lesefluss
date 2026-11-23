@@ -186,6 +186,40 @@ describe("epubFormatParser", () => {
 		expect(r.imageAnchors?.[0]).toMatchObject({ key: markup.imageAnchors[0].image, alt: "Plate" });
 	});
 
+	it("links a printed contents page to its chapters, by file and by fragment (LESE-238)", async () => {
+		const r = await parse({
+			title: "Printed contents",
+			opfDir: "OEBPS",
+			chapters: [
+				{
+					id: "toc",
+					href: "text/toc.xhtml",
+					title: "Contents",
+					body:
+						'<h1>Contents</h1><p><a href="c1.xhtml">Chapter 1: Dawn</a></p>' +
+						'<p><a href="../text/part.xhtml#ch2">Chapter 2: Dusk</a></p>',
+				},
+				{ id: "c1", href: "text/c1.xhtml", title: "Dawn", body: "<h1>Dawn</h1><p>Morning.</p>" },
+				{
+					id: "part",
+					href: "text/part.xhtml",
+					title: "Part",
+					body: '<p>Interlude.</p><h1 id="ch2">Dusk</h1><p>Evening.</p>',
+				},
+			],
+			navPoints: [{ label: "Dawn", href: "text/c1.xhtml" }],
+		});
+		const links = (r.markup?.marks ?? []).filter((m) => m.type === "internalLink");
+		const targets = links.map((m) => [
+			r.content.slice(m.start, m.end),
+			m.type === "internalLink" && r.content.slice(m.target, m.target + 4),
+		]);
+		expect(targets).toEqual([
+			["Chapter 1: Dawn", "Dawn"],
+			["Chapter 2: Dusk", "Dusk"],
+		]);
+	});
+
 	const FIGURE: EpubFixture = {
 		title: "Figure",
 		images: [{ href: "images/plate.png", base64: LANDSCAPE_PNG_BASE64, mediaType: "image/png" }],

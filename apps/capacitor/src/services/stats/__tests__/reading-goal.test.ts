@@ -452,6 +452,47 @@ describe("counters", () => {
 		expect(p.aheadBehind.words).toBe(100);
 	});
 
+	it("counts only the words read earlier that day, not a jump the reader stayed at (LESE-238)", () => {
+		const created = at("2026-03-01", "15:00");
+		const goal = paceGoal(3.3, created, 450);
+		const morning = session("2026-03-01", "09:00", 0, 10);
+		const atJump = plan(
+			input(goal, {
+				now: at("2026-03-01", "15:01"),
+				sessions: [morning],
+				book: { wordCount: WORDS, wordPosition: 450 },
+			}),
+		);
+		expect(atJump.dayStartWord).toBe(440);
+		expect(atJump.progressToday.words).toBe(10);
+		expect(atJump.isTodayMet).toBe(false);
+
+		const readALittle = plan(
+			input(goal, {
+				now: at("2026-03-01", "16:00"),
+				sessions: [morning, session("2026-03-01", "15:30", 450, 460)],
+				book: { wordCount: WORDS, wordPosition: 460 },
+			}),
+		);
+		expect(readALittle.progressToday.words).toBe(20);
+		expect(readALittle.isTodayMet).toBe(false);
+	});
+
+	it("counts the sittings either side of a jump, and not the jump, for a deadline goal", () => {
+		const created = at("2026-03-01", "15:00");
+		const goal = deadlineGoal("2026-03-10", created, 460);
+		const result = plan(
+			input(goal, {
+				now: at("2026-03-01", "15:01"),
+				sessions: [session("2026-03-01", "09:00", 0, 10), session("2026-03-01", "12:00", 450, 460)],
+				book: { wordCount: WORDS, wordPosition: 460 },
+			}),
+		);
+		expect(result.dayStartWord).toBe(440);
+		expect(result.progressToday.words).toBe(20);
+		expect(result.isTodayMet).toBe(false);
+	});
+
 	it("leaves reading from before the goal's day out", () => {
 		const created = at("2026-03-02", "15:00");
 		const goal = deadlineGoal("2026-03-11", created, 200);

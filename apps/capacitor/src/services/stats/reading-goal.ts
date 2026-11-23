@@ -242,10 +242,11 @@ function dayTargetWords(
 
 /**
  * Reading done earlier on the day a goal starts counts toward that day: the day
- * then starts at its first sitting, so no word counts twice. A deadline goal's
- * line starts there too; a pace goal's line keeps its stored start, because its
- * stored target date is where that line ends. Only while the plan still starts
- * on that day; a later replan stands.
+ * then starts as many words back as those sittings read, never before the first
+ * of them, so no word counts twice and a jump between them counts nothing. A
+ * deadline goal's line starts there too; a pace goal's line keeps its stored
+ * start, because its stored target date is where that line ends. Only while the
+ * plan still starts on that day; a later replan stands.
  */
 function withStartDayReading(
 	goal: GoalParams,
@@ -256,12 +257,16 @@ function withStartDayReading(
 	if (goal.planStartDate !== startDate) return unchanged;
 	const midnight = localMidnightOf(requireDayNumber(startDate));
 	let first: GoalSession | null = null;
+	let wordsRead = 0;
 	for (const s of sessions) {
 		if (s.startedAt < midnight || s.startedAt >= goal.startedAt) continue;
+		wordsRead += s.wordsRead;
 		if (!first || s.startedAt < first.startedAt) first = s;
 	}
 	if (!first) return unchanged;
-	const firstDayStart = wordPos(Math.min(goal.planStartWord, first.startWord));
+	const firstDayStart = wordPos(
+		Math.min(goal.planStartWord, Math.max(first.startWord, goal.planStartWord - wordsRead)),
+	);
 	const planStartWord = goal.mode === "deadline" ? firstDayStart : goal.planStartWord;
 	return { goal: { ...goal, startedAt: first.startedAt, planStartWord }, firstDayStart };
 }

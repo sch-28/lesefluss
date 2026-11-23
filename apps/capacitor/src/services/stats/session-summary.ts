@@ -47,11 +47,17 @@ function percentOf(word: number, wordCount: number): number | null {
 	return wordCount > 0 ? Math.min(100, Math.max(0, (word / wordCount) * 100)) : null;
 }
 
-/** `sittings` sorted by start, as the summary store hands them over. */
+/**
+ * `sittings` sorted by start, as the summary store hands them over. `position` is the
+ * book's saved word, which a jump the reader stayed at moves without any sitting
+ * reading it: the summary's span then ends there and starts no further back than
+ * the words read.
+ */
 export function summarize(
 	sittings: SessionRow[],
 	wordCount: number,
 	model: SpeedModel | undefined,
+	position: number | null = null,
 ): SummaryStats {
 	const mode = dominantMode(sittings);
 	const isRsvp = mode === "rsvp";
@@ -70,14 +76,22 @@ export function summarize(
 		}
 	}
 
+	const words = sittings.reduce((sum, s) => sum + s.wordsRead, 0);
+	let from: number | undefined = first?.startWord;
+	let to: number | undefined = last?.endWord;
+	if (first && position !== null) {
+		const lowest = Math.min(...sittings.map((s) => s.startWord));
+		from = Math.min(position, Math.max(lowest, position - words));
+		to = position;
+	}
 	return {
 		isRsvp,
 		activeMs: sittings.reduce((sum, s) => sum + s.durationMs, 0),
-		words: sittings.reduce((sum, s) => sum + s.wordsRead, 0),
+		words,
 		wpm,
 		deltaWpm: wpm !== null && average !== null ? wpm - average : null,
-		fromPercent: first ? percentOf(first.startWord, wordCount) : null,
-		toPercent: last ? percentOf(last.endWord, wordCount) : null,
+		fromPercent: from !== undefined ? percentOf(from, wordCount) : null,
+		toPercent: to !== undefined ? percentOf(to, wordCount) : null,
 		rsvp,
 	};
 }

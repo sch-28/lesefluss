@@ -103,6 +103,38 @@ describe("summarize", () => {
 		expect([stats.fromPercent, stats.toPercent]).toEqual([1, 11.5]);
 	});
 
+	it("ends at the saved position after a jump the reader stayed at, counting only the words read (LESE-238)", () => {
+		const read = row({ wordsRead: 300, startWord: wordPos(0), endWord: wordPos(300) });
+		const stats = summarize([read], 100_000, history, 45_000);
+		expect([stats.fromPercent, stats.toPercent]).toEqual([44.7, 45]);
+	});
+
+	it("starts no earlier than the first sitting when words were read twice", () => {
+		const reread = row({ wordsRead: 2000, startWord: wordPos(41_000), endWord: wordPos(42_000) });
+		const stats = summarize([reread], 100_000, history, 42_000);
+		expect([stats.fromPercent, stats.toPercent]).toEqual([41, 42]);
+	});
+
+	it("spans the words read up to the saved position when the sittings straddle a jump", () => {
+		const before = row({ wordsRead: 300, startWord: wordPos(0), endWord: wordPos(300) });
+		const after = row({ wordsRead: 300, startWord: wordPos(45_000), endWord: wordPos(45_300) });
+		const stats = summarize([before, after], 100_000, history, 45_300);
+		expect(stats.fromPercent).toBeCloseTo(44.7);
+		expect(stats.toPercent).toBeCloseTo(45.3);
+	});
+
+	it("sits at the saved position after a jump back the reader stayed at", () => {
+		const read = row({ wordsRead: 300, startWord: wordPos(41_000), endWord: wordPos(41_300) });
+		const stats = summarize([read], 100_000, history, 10_000);
+		expect([stats.fromPercent, stats.toPercent]).toEqual([10, 10]);
+	});
+
+	it("spans the sittings when the saved position is unknown", () => {
+		const read = row({ wordsRead: 300, startWord: wordPos(41_000), endWord: wordPos(41_300) });
+		const stats = summarize([read], 100_000, history, null);
+		expect([stats.fromPercent, stats.toPercent]).toEqual([41, 41.3]);
+	});
+
 	it("leaves out what it cannot know", () => {
 		const stats = summarize([row({ mode: "rsvp", wordsRead: 30 * 500 })], 0, undefined);
 		expect(stats).toMatchObject({ deltaWpm: null, fromPercent: null, toPercent: null, rsvp: null });

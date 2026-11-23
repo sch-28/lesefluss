@@ -436,6 +436,26 @@ test.describe("scroll lane", () => {
 		expect(await saves(page)).toEqual([]);
 	});
 
+	test("L1: opening at word 0 of a book with a cover above it shows the cover and saves nothing (LESE-238)", async ({
+		page,
+	}) => {
+		await open(page, { start: 0, cover: 600 });
+		await page.waitForTimeout(1000);
+		await rest(page);
+		const coverTop = await page.evaluate(
+			() => (document.querySelector(".lf-image") as HTMLElement).getBoundingClientRect().top,
+		);
+		expect(await scrollTop(page), "the view is at the book's very top").toBe(0);
+		expect(coverTop, "the cover is on screen").toBeLessThan(PHONE.height / 2);
+		expect(await controllerWord(page)).toBe(0);
+		expect(await saves(page)).toEqual([]);
+
+		await typography(page, { fontSizePx: 22 });
+		await rest(page);
+		expect(await scrollTop(page), "a relayout keeps the cover in view").toBe(0);
+		expect(await saves(page), "and saves nothing").toEqual([]);
+	});
+
 	test("L2, L2n: a saved word reopened ×5 at 1 fps, and ×2 in a book with subheads and alignment hints, comes back on the top line and saves nothing @lowfps", async ({
 		page,
 		framedPage,

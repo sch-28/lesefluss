@@ -23,13 +23,14 @@ let goalPlan: { plan: Partial<ReadingGoalPlan> } | null = null;
 let isTrendPending = false;
 let isMilestonesFetching = false;
 let isBookFetching = false;
+let libraryBooks: { id: string; wordPosition: number }[] = [];
 const MIN = 60_000;
 const settings = { showSessionSummary: true, speedWindow: "recent" };
 
 vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: {
 		useBook: () => ({
-			data: { id: "b1", title: "Morning Star", wordCount: 100_000 },
+			data: { id: "b1", title: "Morning Star", wordCount: 100_000, wordPosition: 41_000 },
 			isFetching: isBookFetching,
 		}),
 		useStatsSpeedModelWithout: (ids: string[]) => {
@@ -43,7 +44,7 @@ vi.mock("../../../services/db/hooks", () => ({
 		useStatsWpmTrend: () => ({ data: undefined, isPending: isTrendPending }),
 		useStatsMilestones: () => ({ data: milestones, isFetching: isMilestonesFetching }),
 		useBooks: () => ({
-			data: { books: [], covers: new Map([["b1", "data:image/png;base64,AA"]]) },
+			data: { books: libraryBooks, covers: new Map([["b1", "data:image/png;base64,AA"]]) },
 		}),
 	},
 }));
@@ -139,6 +140,7 @@ beforeEach(() => {
 	isTrendPending = false;
 	isMilestonesFetching = false;
 	isBookFetching = false;
+	libraryBooks = [];
 	navigate.mockClear();
 	pathname = "/tabs/library";
 });
@@ -174,6 +176,19 @@ describe("SessionSummarySheet", () => {
 		);
 		expect(document.querySelector("[data-testid=summary-words]")?.textContent).toContain("8,500");
 		expect(document.querySelector("[data-testid=summary-speed]")?.textContent).toContain("250");
+		expect(document.querySelector("[data-testid=summary-book]")?.textContent).toContain("41 → 50%");
+	});
+
+	it("shows the book's saved position after a jump the reader stayed at, not the sitting's end (LESE-238)", async () => {
+		libraryBooks = [{ id: "b1", wordPosition: 60_000 }];
+		view = await render(<SessionSummarySheet />);
+		await readAndClose(4 * MIN);
+		expect(document.querySelector("[data-testid=summary-book]")?.textContent).toContain("59 → 60%");
+	});
+
+	it("keeps the sittings' span for a series chapter, which the library list leaves out", async () => {
+		view = await render(<SessionSummarySheet />);
+		await readAndClose(34 * MIN);
 		expect(document.querySelector("[data-testid=summary-book]")?.textContent).toContain("41 → 50%");
 	});
 

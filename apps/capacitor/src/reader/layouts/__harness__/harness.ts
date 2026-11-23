@@ -39,6 +39,8 @@ const subheads = num("subheads", 0);
 const hints = params.has("hints");
 /** Every paragraph this many words long; 0 for the mixed lengths. */
 const paragraphWords = num("para", 0);
+/** A cover image this tall above word 0, as an EPUB's cover and title page sit above its first text. */
+const coverPx = num("cover", 0);
 
 function syntheticBook() {
 	const pieces: string[] = [];
@@ -77,7 +79,7 @@ function syntheticBook() {
 		marks: [],
 		headings,
 		chapters,
-		imageAnchors: [],
+		imageAnchors: coverPx > 0 ? [{ at: textOffset(0), image: "cover", alt: "Cover" }] : [],
 		pageBreaks: [],
 	} as BookMarkup;
 	return { text, markup: JSON.stringify(markup) };
@@ -86,7 +88,9 @@ function syntheticBook() {
 const { text, markup } = syntheticBook();
 const openStart = performance.now();
 const model = buildBookModel(text, markup, WordIndex.build(text));
-const renderer = new BookRenderer(model);
+const renderer = new BookRenderer(model, {
+	imageSize: () => ({ width: 300, height: coverPx }),
+});
 const saves: { word: number; source: SaveSource }[] = [];
 const writer: SaveWriter = {
 	save: (word, source) => saves.push({ word, source }),

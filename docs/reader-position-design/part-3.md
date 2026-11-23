@@ -135,7 +135,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 ### Lifecycle
 | ID | Scenario | Expected | Test | Red | Owner |
 |---|---|---|---|---|---|
-| L1 | Open at 0 / span-less heading first | no persist | E | exp | 206.6b |
+| L1 | Open at 0 / span-less heading first / a cover above word 0 (scroll: view at the book's very top) | no persist | E | exp | 206.6b |
 | L2 | Reopen at depth ×5 at **1 fps (BeginFrameControl lane)**, uniform fixture plus the novel fixture as a variant (in-app back and `page.goto`) | DB word and save count unchanged; top line = saved ±2 px | E-1fps, D, real Chrome | seen (1 fps, real Chrome) | 206.2 (save), 206.8 (windows) |
 | L2n | The same at normal frame rate | unchanged | E | green | 206.2 |
 | L2p | Same in page mode | unchanged | Ex | ? | 206.11 |

@@ -286,7 +286,11 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	C3r: open("no unit checks the anchor of a figure before a heading yet"),
 	L19d: ruled(RECONCILE, "L19d:", STARTUP),
 
-	L1: [scroll("L1: opening at word 0"), pageJump("L1, C6: opening at word 0")],
+	L1: [
+		scroll("L1: opening at word 0 on the chapter heading"),
+		scroll("L1: opening at word 0 of a book with a cover"),
+		pageJump("L1, C6: opening at word 0"),
+	],
 	C6: [scroll("C6: an empty or a two-word book"), pageJump("L1, C6: opening at word 0")],
 	L2: scroll("L2, L2n: a saved word reopened"),
 	L2p: pageJump("L2p: a turned-to page reopened"),

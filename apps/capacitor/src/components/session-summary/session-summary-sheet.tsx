@@ -57,9 +57,13 @@ function SummaryDrawer({ summary, isOpen, landedOn, onClose }: SummaryProps) {
 	const today = queryHooks.useStatsPeriodTotals(dayStart, dayStart + DAY_MS);
 	const goal = queryHooks.useReadingGoalPlan(summary.bookId);
 	const milestones = queryHooks.useStatsMilestones();
-	const { data: library } = queryHooks.useBooks();
+	const { data: library, isPending: isLibraryPending } = queryHooks.useBooks();
 	const [card, setCard] = useState<ShareCardData | null>(null);
-	const stats = summarize(summary.sittings, book.data?.wordCount ?? 0, model.data);
+	// The library list, not the book's own query, which still holds the open-time position:
+	// every position save updates the list in place. A series chapter is not in it, so its
+	// summary keeps the sittings' own span.
+	const position = library?.books.find((b) => b.id === summary.bookId)?.wordPosition ?? null;
+	const stats = summarize(summary.sittings, book.data?.wordCount ?? 0, model.data, position);
 	const trend = queryHooks.useStatsWpmTrend(
 		settings?.speedWindow ?? DEFAULT_SETTINGS.SPEED_WINDOW,
 		stats.isRsvp ? "rsvp" : "reading",
@@ -70,6 +74,7 @@ function SummaryDrawer({ summary, isOpen, landedOn, onClose }: SummaryProps) {
 	// its title or cover. Latched, so a later refetch never closes the open sheet.
 	const isSettled =
 		!book.isPending &&
+		!isLibraryPending &&
 		![model, today, goal, milestones, trend].some((q) => q.isPending || q.isFetching);
 	// The summary is about leaving the book, so once the user has moved on from the screen
 	// the reader closed to, it would land on a screen it has nothing to do with.
