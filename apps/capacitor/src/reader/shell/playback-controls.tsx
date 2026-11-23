@@ -1,35 +1,19 @@
 import { Button } from "@lesefluss/ui/button";
-import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
+import { listenLabel } from "./reader-header-actions";
 import type { Playback } from "./use-playback";
 
+/** The voice's pause and stop over the text while it reads; RSVP plays from its own centre control. */
 export function PlaybackControls({ playback }: { playback: Playback }) {
-	const { voice, rsvp } = playback;
-	if (rsvp)
-		return (
-			<>
-				<Button variant="outline" onClick={() => rsvp.handle.current?.togglePlayPause()}>
-					{playback.isRsvpPlaying ? "Pause" : "Play"}
-				</Button>
-				<Button variant="outline" onClick={playback.exitRsvp}>
-					Exit RSVP
-				</Button>
-			</>
-		);
+	const { voice } = playback;
+	if (voice.status === "off") return null;
 	return (
-		<>
-			<Button variant="outline" onClick={playback.enterRsvp}>
-				RSVP
+		<div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center gap-2 *:pointer-events-auto">
+			<Button variant="outline" className="bg-background" onClick={() => void voice.toggle()}>
+				{listenLabel(playback)}
 			</Button>
-			{IS_READ_ALOUD_SUPPORTED && (
-				<Button variant="outline" onClick={() => void voice.toggle()}>
-					{voice.status === "playing" ? "Pause reading" : "Listen"}
-				</Button>
-			)}
-			{voice.status !== "off" && (
-				<Button variant="outline" onClick={voice.stop}>
-					Stop
-				</Button>
-			)}
-		</>
+			<Button variant="outline" className="bg-background" onClick={voice.stop}>
+				Stop
+			</Button>
+		</div>
 	);
 }

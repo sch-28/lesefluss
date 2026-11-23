@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect } from "react";
+import { ManageBookContext } from "@/contexts/manage-book-context";
+import { useBookActions } from "@/pages/library/book-actions/use-book-actions";
 import BookReader from "@/pages/reader";
 import { bookKeys } from "@/services/db/hooks/query-keys";
 import { queries } from "@/services/db/queries";
@@ -48,13 +50,21 @@ function ReaderRoute() {
 	}, [mode, navigate]);
 	if (reader === null) return <div className="min-h-screen bg-background" />;
 	if (reader === "new") {
-		return (
-			<Suspense fallback={<div className="min-h-screen bg-background" />}>
-				<LabsReaderShell key={id} id={id} />
-			</Suspense>
-		);
+		return <LabsReader key={id} id={id} />;
 	}
 	// Keyed: a serial chapter switch must not reuse the previous chapter's
 	// position refs, browse state or flushes.
 	return <BookReader key={id} id={id} isRsvpStart={mode === "rsvp"} />;
+}
+
+function LabsReader({ id }: { id: string }) {
+	const bookActions = useBookActions({ surface: "reader" });
+	return (
+		<ManageBookContext.Provider value={bookActions.open}>
+			<Suspense fallback={<div className="min-h-screen bg-background" />}>
+				<LabsReaderShell id={id} />
+			</Suspense>
+			{bookActions.overlays}
+		</ManageBookContext.Provider>
+	);
 }

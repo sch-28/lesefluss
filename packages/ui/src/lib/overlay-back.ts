@@ -70,3 +70,24 @@ export function useOverlayOpen(
 	);
 	return [isControlled ? open : uncontrolled, setOpen];
 }
+
+/** Asked in the DOM: the back stack also holds page states (browse, RSVP, a busy save) that leave the page tappable. */
+const OPEN_MODAL_LAYER = [
+	"[role=dialog][data-state=open]",
+	"[role=alertdialog][data-state=open]",
+	"[role=menu][data-state=open]",
+].join(",");
+
+/**
+ * Radix and vaul keep the page inert (`body` pointer-events none) until a closed
+ * overlay's exit animation ends, and vaul does not restore it at all on a close
+ * through `open`. The first tap after a Close button then did nothing.
+ */
+export function useReleasePageOnClose(isOpen: boolean) {
+	const wasOpen = useRef(isOpen);
+	useEffect(() => {
+		if (wasOpen.current && !isOpen && !document.querySelector(OPEN_MODAL_LAYER))
+			document.body.style.pointerEvents = "";
+		wasOpen.current = isOpen;
+	}, [isOpen]);
+}

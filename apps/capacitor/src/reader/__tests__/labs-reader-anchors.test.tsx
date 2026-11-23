@@ -174,11 +174,25 @@ describe("footnotes and in-book links on the new reader", () => {
 		expect(jump).toHaveBeenCalledWith(targetWord);
 		expect(controller()?.browseAnchor()?.word).toBe(startWord);
 		expect(openLink).not.toHaveBeenCalled();
-		await click(view.getButton("Back"));
+		await click(view.getButton(/^Back to/));
 		for (let i = 0; i < 5; i++) await flush();
 		expect(controller()?.browseAnchor()).toBeNull();
 		expect(controller()?.word()).toBe(startWord);
 		expect(saved()).toBe(0);
+	});
+
+	it("browses with the bar over the text and adds no buttons below the progress bar (LESE-236)", async () => {
+		view = await openReady();
+		await click(anchor(view, "a.lf-link[data-target]"));
+		for (let i = 0; i < 5; i++) await flush();
+		const back = view.getButton(/^Back to/);
+		const textArea = view.container.querySelector("[data-testid=labs-reader-text]")?.parentElement;
+		expect(textArea?.contains(back)).toBe(true);
+		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]") as HTMLElement;
+		const below = [...view.container.querySelectorAll("button")].filter(
+			(b) => bar.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING && !bar.contains(b),
+		);
+		expect(below).toEqual([]);
 	});
 
 	it("Read from here after a link jump saves the jumped-to spot", async () => {

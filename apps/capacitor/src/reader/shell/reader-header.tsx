@@ -1,0 +1,57 @@
+import { useRef } from "react";
+import { PageHeader } from "@/components/app-shell/page-header";
+import { useElementWidth } from "@/hooks/use-element-width";
+import {
+	headerRowWidthPx,
+	isReaderHeaderNarrow,
+	isReaderTitleHidden,
+} from "@/pages/reader/header-width";
+import type { Book } from "@/services/db/schema";
+import { ReaderHeaderActions } from "./reader-header-actions";
+import { ReaderMenu } from "./reader-menu";
+import type { Playback } from "./use-playback";
+
+export type HeaderProps = {
+	book: Book;
+	isReady: boolean;
+	playback: Playback;
+	bookmark: { isOnScreen: boolean; toggle: () => void };
+	fullscreen: { isOn: boolean; toggle: () => void } | null;
+	quickRsvp: { isAttached: boolean; open: () => void };
+	appearance: { isOpen: boolean; setOpen: (open: boolean) => void };
+	onSearch: () => void;
+	onContents: () => void;
+	/** Listen and Bookmark move into ⋯ on a narrow row, the RSVP switch too when the title would have no room. */
+	fold: { isNarrow: boolean; isTight: boolean };
+};
+
+type Props = Omit<HeaderProps, "fold"> & { columnPx: number };
+
+/**
+ * The classic reader's header row on the text column. Measured in rem, so large
+ * system text folds icons into ⋯ and the title keeps a few letters.
+ */
+export function ReaderHeader({ columnPx, ...props }: Props) {
+	const ref = useRef<HTMLElement>(null);
+	const size = {
+		widthPx: headerRowWidthPx(useElementWidth(ref), columnPx),
+		remPx: Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+		hasSeriesNav: false,
+	};
+	const fold = { isNarrow: isReaderHeaderNarrow(size), isTight: isReaderTitleHidden(size) };
+	return (
+		<PageHeader
+			ref={ref}
+			width="text"
+			columnWidth={`${columnPx}px`}
+			title={props.book.title}
+			backTo="/tabs/library"
+			right={
+				<>
+					<ReaderHeaderActions {...props} fold={fold} />
+					<ReaderMenu {...props} fold={fold} />
+				</>
+			}
+		/>
+	);
+}

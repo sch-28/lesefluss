@@ -1,4 +1,5 @@
 import { serializeBookMarkup, WordIndex } from "@lesefluss/core";
+import type React from "react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { click, flush, type Rendered, render } from "../../test/render";
@@ -46,6 +47,7 @@ const mini = vi.hoisted(() => ({
 	state: { isAttached: false, isPlaying: false },
 	takeover: vi.fn(),
 	open: vi.fn(async () => true),
+	close: vi.fn(),
 }));
 
 vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: true }) }));
@@ -54,7 +56,20 @@ vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	useTheme: () => ({ theme: "light" }),
 }));
 vi.mock("@/components/app-shell/page-header", () => ({
-	PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+	PageHeader: ({
+		title,
+		right,
+		columnWidth,
+	}: {
+		title: string;
+		right?: React.ReactNode;
+		columnWidth?: string;
+	}) => (
+		<header data-column={columnWidth}>
+			<h1>{title}</h1>
+			{right}
+		</header>
+	),
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -128,8 +143,19 @@ vi.mock("@/pages/mini/use-mini-follow", () => ({
 vi.mock("@/pages/mini/open-mini", () => ({
 	isMiniAvailable: () => true,
 	openMini: mini.open,
-	closeMini: vi.fn(),
+	closeMini: mini.close,
 }));
+vi.mock("@/hooks/use-media-query", async (importOriginal) => {
+	const original = await importOriginal<typeof import("@/hooks/use-media-query")>();
+	// Touch, so ⋯ opens its sheet: happy-dom matches (pointer: fine).
+	return {
+		...original,
+		useMediaQuery: (q: string) => {
+			const matches = original.useMediaQuery(q);
+			return q !== original.FINE_POINTER_QUERY && matches;
+		},
+	};
+});
 
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
@@ -289,6 +315,23 @@ describe("Quick RSVP on the new reader", () => {
 		expect(savedWords()).toEqual([]);
 	});
 
+	it.each([
+		[false, "Quick RSVP"],
+		[true, "Quick RSVP · on"],
+	])("is in ⋯ by touch, and with the window attached (%s) the same entry closes it (LESE-236)", async (isAttached, label) => {
+		mini.state = { isAttached, isPlaying: false };
+		view = await openReady();
+		await click(view.getButton("More actions"));
+		const item = [...document.querySelectorAll<HTMLElement>("[role=dialog] button")].find(
+			(b) => b.textContent?.trim() === label,
+		);
+		if (!item) throw new Error(`No ${label} in ⋯`);
+		await click(item);
+		for (let i = 0; i < 5; i++) await flush();
+		expect(isAttached ? mini.close : mini.open).toHaveBeenCalled();
+		expect(isAttached ? mini.open : mini.close).not.toHaveBeenCalled();
+	});
+
 	it("saves the window's words without taking it over, and a move in the reader takes over", async () => {
 		view = await openReady();
 		await run(() => mini.options?.onSave(9 as never, true as never));
@@ -313,7 +356,7 @@ describe("Quick RSVP on the new reader", () => {
 	it("playing on in the window leaves the reader's RSVP and saves the window's words", async () => {
 		mini.state = { isAttached: true, isPlaying: false };
 		view = await openReady();
-		await click(view.getButton("RSVP"));
+		await click(view.getButton("Switch to RSVP reader"));
 		expect(controller()?.playback()).toBe("rsvp");
 		await run(() => mini.options?.onSave(20 as never, true as never));
 		expect(controller()?.playback()).toBeNull();
@@ -342,7 +385,7 @@ describe("Quick RSVP on the new reader", () => {
 	it("the window's echo of a takeover is the reader's own word: a page hide keeps the reader's RSVP", async () => {
 		mini.state = { isAttached: true, isPlaying: false };
 		view = await openReady();
-		await click(view.getButton("RSVP"));
+		await click(view.getButton("Switch to RSVP reader"));
 		const taken = mini.takeover.mock.lastCall?.[0] as number;
 		expect(taken).toBe(3);
 		// A shown sent late under the new takeover, then the echo that corrects it.
@@ -373,7 +416,7 @@ describe("Quick RSVP on the new reader", () => {
 		view = await openReady();
 		await run(() => mini.options?.onSave(9 as never, true as never));
 		await run(() => mini.options?.onShown(14 as never));
-		await click(view.getButton("RSVP"));
+		await click(view.getButton("Switch to RSVP reader"));
 		expect(controller()?.playback()).toBe("rsvp");
 		expect(controller()?.word()).toBe(14);
 		expect(mini.takeover).toHaveBeenLastCalledWith(14);

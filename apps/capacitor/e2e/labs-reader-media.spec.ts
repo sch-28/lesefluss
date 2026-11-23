@@ -161,3 +161,48 @@ test("a figure tap opens it full screen, and closing comes back to the same word
 	await page.waitForTimeout(600);
 	expect(await positionMark(page)).toEqual(before);
 });
+
+test.describe("on a phone", () => {
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+	async function openContents(page: Page) {
+		await page.getByRole("button", { name: "More actions" }).tap();
+		await page.getByRole("button", { name: "Contents and annotations" }).tap();
+		await expect(page.getByRole("dialog", { name: "Contents and annotations" })).toBeVisible();
+	}
+
+	test("the first tap after a sheet closes does what it would do otherwise (LESE-236)", async ({
+		page,
+	}) => {
+		await openOnNewReader(page);
+		await openContents(page);
+		await page.getByRole("button", { name: "Close" }).tap();
+		// Read while the sheet still animates out: until it was gone the page took no taps.
+		const inert = await page.evaluate(() => {
+			const overlay = document.querySelector("[data-slot=drawer-overlay]");
+			return {
+				page: document.body.style.pointerEvents,
+				closingOverlay: overlay ? getComputedStyle(overlay).pointerEvents : "none",
+			};
+		});
+		expect(inert).toEqual({ page: "", closingOverlay: "none" });
+		const appearance = page.getByRole("button", { name: "Appearance" });
+		const box = await appearance.boundingBox();
+		if (!box) throw new Error("no Appearance button");
+		// At its spot and at once: locator.tap would wait until the page takes taps again.
+		await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+		await expect(appearance).toHaveAttribute("aria-expanded", "true");
+	});
+
+	test("a tap on the dim over the text closes the sheet and neither turns nor saves (LESE-236)", async ({
+		page,
+	}) => {
+		await openOnNewReader(page);
+		const before = await positionMark(page);
+		await openContents(page);
+		await page.touchscreen.tap(195, 200);
+		await expect(page.getByRole("dialog", { name: "Contents and annotations" })).toHaveCount(0);
+		await page.waitForTimeout(600);
+		expect(await positionMark(page)).toEqual(before);
+	});
+});

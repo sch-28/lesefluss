@@ -1,5 +1,4 @@
 import { type CSSProperties, type ReactNode, useCallback, useMemo, useState } from "react";
-import { PageHeader } from "@/components/app-shell/page-header";
 import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { RSVP_COLUMN_PX, readerColumnWidthPx } from "@/pages/reader/column-width";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
@@ -10,7 +9,7 @@ import type { Book } from "@/services/db/schema";
 import { bookmarkRows, chaptersOf } from "./book-outline";
 import type { ProgressExtras } from "./progress-label";
 import { useLabsReaderBack } from "./reader-back";
-import { ReaderHeaderActions } from "./reader-header-actions";
+import { ReaderHeader } from "./reader-header";
 import type { ReaderSession } from "./reader-session";
 import { CLOSED, ReaderSheets } from "./reader-sheets";
 import { ScrubBar } from "./scrub-bar";
@@ -37,6 +36,7 @@ type Props = {
 	/** Below the progress bar. */
 	footer: ReactNode;
 	progress: ProgressExtras;
+	quickRsvp: { isAttached: boolean; open: () => void };
 };
 
 const NO_API: ReaderApi = {
@@ -48,13 +48,16 @@ const NO_API: ReaderApi = {
 	onUserNavigate: () => () => {},
 };
 
-/** The header's and progress bar's width, as on the classic reader; rounded as the page layout's clientWidth is. */
+/**
+ * The header's and progress bar's width: the text plus the reader margin each side, as
+ * in scroll, so a spread's wider page margins do not push them past the text.
+ */
 function columnWidth(appearance: Props["appearance"], readerWidth: number, isRsvp: boolean) {
 	const { fontSize, margin, paginationStyle } = appearance;
-	if (isRsvp) return `${RSVP_COLUMN_PX}px`;
+	if (isRsvp) return RSVP_COLUMN_PX;
 	if (paginationStyle === "page" && readerWidth > 0)
-		return `${pageGeometry(Math.round(readerWidth), margin).width}px`;
-	return `${readerColumnWidthPx(fontSize, margin)}px`;
+		return pageGeometry(Math.round(readerWidth), margin).pageWidth + 2 * margin;
+	return readerColumnWidthPx(fontSize, margin);
 }
 
 /** The classic reader's header, search, contents, bookmarks, progress bar and palette actions on the new reader. */
@@ -137,24 +140,20 @@ export function ReaderChrome({
 
 	return (
 		<>
-			<PageHeader
-				width="text"
-				columnWidth={column}
-				title={book.title}
-				backTo="/tabs/library"
-				right={
-					<ReaderHeaderActions
-						isReady={isReady}
-						onSearch={() => open("search")}
-						onContents={() => open("annotations")}
-						appearance={{ isOpen: isAppearanceOpen, setOpen: setAppearanceOpen }}
-						bookmark={bookmarks}
-						fullscreen={fullscreen}
-					/>
-				}
+			<ReaderHeader
+				book={book}
+				columnPx={column}
+				isReady={isReady}
+				playback={playback}
+				quickRsvp={props.quickRsvp}
+				onSearch={() => open("search")}
+				onContents={() => open("annotations")}
+				appearance={{ isOpen: isAppearanceOpen, setOpen: setAppearanceOpen }}
+				bookmark={bookmarks}
+				fullscreen={fullscreen}
 			/>
 			{props.children}
-			<div className="contents" style={{ "--reader-column": column } as CSSProperties}>
+			<div className="contents" style={{ "--reader-column": `${column}px` } as CSSProperties}>
 				<SearchHitBar nav={search} />
 				{model && (
 					<ScrubBar

@@ -16,7 +16,7 @@ import type { Playback } from "./use-playback";
 import { usePlayingElsewhere } from "./use-playing-elsewhere";
 import type { RenderedBookProps } from "./use-reader-session";
 
-export type QuickRsvp = MiniFollow & { wpm: number };
+export type QuickRsvp = MiniFollow & { wpm: number; open: () => void };
 
 /**
  * The Quick RSVP window on the new reader. The window reports and the
@@ -148,7 +148,7 @@ export function useQuickRsvp(
 	}, [book.id, controller, exitRsvp, stopVoice]);
 	usePlayingElsewhere(session, mini.isPlayingNow, mini.isPlaying);
 	useRegisterCommands(isMiniAvailable() ? [miniCommand(open, () => !!controller)] : []);
-	return { ...mini, wpm: settings.wpm };
+	return { ...mini, open, wpm: settings.wpm };
 }
 
 /** In flow above the text, as on the classic reader: it must not cover the chapter heading. */

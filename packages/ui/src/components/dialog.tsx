@@ -2,7 +2,7 @@ import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
 
-import { useOverlayBack, useOverlayOpen } from "../lib/overlay-back";
+import { useOverlayBack, useOverlayOpen, useReleasePageOnClose } from "../lib/overlay-back";
 import { cn } from "../lib/utils";
 
 function Dialog({
@@ -17,6 +17,7 @@ function Dialog({
 }) {
 	const [isOpen, setOpen] = useOverlayOpen(open, defaultOpen, onOpenChange);
 	useOverlayBack(isOpen, () => setOpen(false), dismissible);
+	useReleasePageOnClose(isOpen);
 	return (
 		<DialogPrimitive.Root data-slot="dialog" open={isOpen} onOpenChange={setOpen} {...props} />
 	);
@@ -42,7 +43,7 @@ function DialogOverlay({
 		<DialogPrimitive.Overlay
 			data-slot="dialog-overlay"
 			className={cn(
-				"data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/30 data-[state=closed]:animate-out data-[state=open]:animate-in dark:bg-black/60 data-[state=closed]:[animation-duration:160ms] data-[state=open]:[animation-duration:200ms]",
+				"data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/30 data-[state=closed]:animate-out data-[state=open]:animate-in dark:bg-black/60 data-[state=closed]:[animation-duration:160ms] data-[state=open]:[animation-duration:200ms]",
 				className,
 			)}
 			{...props}
@@ -65,7 +66,7 @@ function DialogContent({
 				data-slot="dialog-content"
 				className={cn(
 					"fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-xl border border-border bg-popover p-6 text-popover-foreground shadow-2xl outline-none",
-					"data-[state=closed]:animate-out data-[state=open]:animate-in",
+					"data-[state=closed]:pointer-events-none! data-[state=closed]:animate-out data-[state=open]:animate-in",
 					"data-[state=closed]:[animation-duration:160ms] data-[state=open]:[animation-duration:200ms]",
 					"data-[state=closed]:[animation-timing-function:cubic-bezier(0.7,0,0.84,0)] data-[state=open]:[animation-timing-function:cubic-bezier(0.16,1,0.3,1)]",
 					"data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",

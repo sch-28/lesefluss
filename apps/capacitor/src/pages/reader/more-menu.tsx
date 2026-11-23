@@ -60,7 +60,10 @@ export const ReaderMoreMenu: React.FC<{ title: string; items: ReaderMenuItem[] }
 					<TriggerContent />
 				</IconButton>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end" className="w-80 p-1.5">
+			<DropdownMenuContent
+				align="end"
+				className="w-80 max-w-(--radix-dropdown-menu-content-available-width) p-1.5"
+			>
 				{items.map((item) => {
 					const Icon = item.icon;
 					return [

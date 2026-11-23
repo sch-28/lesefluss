@@ -434,7 +434,7 @@ test.describe("position harness, lifecycle lane", () => {
 		const bookId = await importBook(page);
 		const text = await storedText(page, bookId);
 		const start = await readOn(page, bookId);
-		await page.getByRole("button", { name: "RSVP", exact: true }).click();
+		await page.getByRole("button", { name: "Switch to RSVP reader" }).click();
 		await expect(page.getByTestId("labs-rsvp")).toBeVisible();
 		await page.evaluate(() => {
 			const w = window as unknown as { __rsvpShown: string | null };

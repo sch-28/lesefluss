@@ -227,7 +227,7 @@ describe("browser read aloud on the new reader", () => {
 		await click(view.getButton("Listen"));
 		await settle(view);
 		await act(async () => speech.spoken[0].onstart?.());
-		await click(view.getButton("Pause reading"));
+		await click(view.getButton("Pause listening"));
 		await settle(view);
 		mini.state = { isAttached: true, isPlaying: true };
 		await act(async () => {

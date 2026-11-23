@@ -34,6 +34,17 @@ const appearance = vi.hoisted(() => ({
 
 const readerWidth = vi.hoisted(() => ({ px: 0 }));
 
+vi.mock("@/hooks/use-media-query", async (importOriginal) => {
+	const original = await importOriginal<typeof import("@/hooks/use-media-query")>();
+	// Touch, so ⋯ opens its sheet: happy-dom matches (pointer: fine).
+	return {
+		...original,
+		useMediaQuery: (q: string) => {
+			const matches = original.useMediaQuery(q);
+			return q !== original.FINE_POINTER_QUERY && matches;
+		},
+	};
+});
 vi.mock("@/hooks/use-element-width", () => ({ useElementWidth: () => readerWidth.px }));
 vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
@@ -80,6 +91,7 @@ vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 const { allCommands } = await import("@/commands/registry");
 const { readerColumnWidthPx } = await import("@/pages/reader/column-width");
+const { pageGeometry } = await import("../layouts/page-geometry");
 
 const paragraphs = Array.from({ length: 4 }, (_, p) =>
 	Array.from({ length: 12 }, (_, w) => (w === 5 ? "needle" : `p${p}w${w}`)).join(" "),
@@ -142,18 +154,79 @@ async function search(query: string) {
 	await flush();
 }
 
+/** An item's text without the shortcut chip the mouse menu shows beside it. */
+const labelOf = (el: Element) =>
+	[...el.querySelectorAll("kbd")]
+		.reduce((text, kbd) => text.replace(kbd.textContent ?? "", ""), el.textContent ?? "")
+		.trim();
+
+/** Opens ⋯ (a sheet on touch) and returns its item. */
+async function menuItem(r: Rendered, name: string) {
+	const find = () => [...document.querySelectorAll("button")].find((b) => labelOf(b) === name);
+	if (!find()) await click(r.getButton("More actions"));
+	const item = find();
+	if (!item) throw new Error(`No menu item named ${name}`);
+	return item;
+}
+
 const hitStatus = (r: Rendered) =>
 	r.container.querySelector("[role=toolbar][aria-label='Search hits']")?.textContent ?? null;
 
 describe("the new reader's features", () => {
 	it("shows search, contents, appearance, bookmark and the progress bar once the book is ready", async () => {
 		view = await openReady();
-		for (const name of ["Search in book", "Contents and annotations", "Appearance", "Bookmark"])
-			expect(view.getButton(name), name).toBeTruthy();
+		for (const name of ["Appearance", "Bookmark"]) expect(view.getButton(name), name).toBeTruthy();
 		expect(
 			view.container.querySelector("[role=slider][aria-label='Reading progress']"),
 		).not.toBeNull();
-		expect(view.container.querySelector("nav[aria-label=Reading]")).not.toBeNull();
+		for (const name of ["Search in book", "Contents and annotations"])
+			expect(await menuItem(view, name), name).toBeTruthy();
+	});
+
+	/** What the header row shows itself, and what ⋯ holds. */
+	async function reachable(r: Rendered) {
+		const header = r.container.querySelector("header");
+		const inHeader = [...(header?.querySelectorAll("button") ?? [])].map(
+			(b) => b.getAttribute("aria-label") ?? "",
+		);
+		await click(r.getButton("More actions"));
+		const inMenu = [...document.querySelectorAll("[data-testid=sheet] button")].map(labelOf);
+		return { title: header?.querySelector("h1")?.textContent, inHeader, inMenu };
+	}
+	const ACTIONS = ["Appearance", "Switch to RSVP reader", "Bookmark", "Search in book"];
+	const reached = (name: string, { inHeader, inMenu }: { inHeader: string[]; inMenu: string[] }) =>
+		inHeader.includes(name) || inMenu.includes(name === "Bookmark" ? "Bookmark here" : name);
+
+	it.each([
+		[390, 32, ["Appearance", "More actions"]],
+		[360, 16, ["Appearance", "Switch to RSVP reader", "More actions"]],
+	])("at %ipx with %ipx text keeps the title and every action, the rest in ⋯ (LESE-236)", async (px, remPx, header) => {
+		readerWidth.px = px;
+		document.documentElement.style.fontSize = `${remPx}px`;
+		try {
+			view = await openReady();
+			const row = await reachable(view);
+			expect(row.title).toBe("Four Paragraphs");
+			expect(row.inHeader).toEqual(header);
+			for (const name of [...ACTIONS, "Contents and annotations"])
+				expect(reached(name, row), name).toBe(true);
+			for (const button of view.container.querySelectorAll(
+				"header button[data-slot=header-action]",
+			))
+				expect(button.className, "a 44px touch target").toContain("before:-inset-[7px]");
+		} finally {
+			readerWidth.px = 0;
+			document.documentElement.style.fontSize = "";
+		}
+	});
+
+	it("keeps the header row and gives the text's room to the status while the book loads", async () => {
+		db.getBookContent.mockReturnValue(new Promise(() => {}));
+		view = await openReady();
+		expect(view.container.querySelector("header h1")?.textContent).toBe("Four Paragraphs");
+		expect(view.container.querySelector("[role=status]:not(.sr-only)")?.className).toContain(
+			"flex-1",
+		);
 	});
 
 	it("puts the header and the full-width progress bar on the text column", async () => {
@@ -172,8 +245,9 @@ describe("the new reader's features", () => {
 		try {
 			view = await openReady();
 			const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
-			expect(bar?.parentElement?.style.getPropertyValue("--reader-column")).toBe("1280px");
-			expect(view.container.querySelector("header")?.dataset.column).toBe("1280px");
+			const spreadPx = `${pageGeometry(1280, appearance.margin).pageWidth + 2 * appearance.margin}px`;
+			expect(bar?.parentElement?.style.getPropertyValue("--reader-column")).toBe(spreadPx);
+			expect(view.container.querySelector("header")?.dataset.column).toBe(spreadPx);
 		} finally {
 			appearance.paginationStyle = "scroll";
 			readerWidth.px = 0;
@@ -266,13 +340,13 @@ describe("the new reader's features", () => {
 		});
 		try {
 			view = await openReady();
-			await click(view.getButton("Fullscreen"));
+			await click(await menuItem(view, "Fullscreen"));
 			expect(request).toHaveBeenCalledTimes(1);
-			expect(view.getButton("Leave fullscreen").getAttribute("aria-pressed")).toBe("true");
+			expect(await menuItem(view, "Leave fullscreen")).toBeTruthy();
 			expect(command("reader.fullscreen")?.title).toBe("Leave fullscreen");
 			await act(async () => command("reader.fullscreen")?.run());
 			expect(element).toBeNull();
-			expect(view.getButton("Fullscreen").getAttribute("aria-pressed")).toBe("false");
+			expect(await menuItem(view, "Fullscreen")).toBeTruthy();
 			expect(view.text(), "the view stays on the word").toContain("p0w3");
 			expect(db.updateBook).not.toHaveBeenCalled();
 		} finally {
@@ -302,7 +376,7 @@ describe("the new reader's features", () => {
 		view = await openReady();
 		expect(view.container.querySelectorAll(".reader-bookmark-tick")).toHaveLength(1);
 		expect(view.text()).not.toContain("p2w6");
-		await click(view.getButton("Contents and annotations"));
+		await click(await menuItem(view, "Contents and annotations"));
 		await click(view.getButton(/^Bookmarks/));
 		const row = [...document.querySelectorAll("button")].find((b) =>
 			b.textContent?.includes("Marked"),

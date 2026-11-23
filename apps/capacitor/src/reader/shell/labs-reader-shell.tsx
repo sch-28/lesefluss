@@ -1,4 +1,3 @@
-import { Button } from "@lesefluss/ui/button";
 import { useRef, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { useTheme } from "@/contexts/theme-context";
@@ -14,11 +13,11 @@ import { SessionPauseOverlay } from "@/pages/reader/session-pause-overlay";
 import { useLoadedReaderFont } from "@/pages/reader/use-loaded-reader-font";
 import { useReadingSession } from "@/pages/reader/use-reading-session";
 import { queryHooks } from "@/services/db/hooks";
-import { setNewReaderOn } from "@/services/reader-labs";
 import type { WordSelection } from "../input/selection";
 import { useBookAnchors } from "./book-anchors";
 import { useBookTaps } from "./book-taps";
 import { LoadStatus, useChapterGate } from "./chapter-gate";
+import { ClassicReaderButton } from "./classic-reader-button";
 import { PlaybackControls } from "./playback-controls";
 import { useProgressExtras } from "./progress-label";
 import { MiniBanner, useQuickRsvp } from "./quick-rsvp";
@@ -77,13 +76,11 @@ export default function LabsReaderShell({ id }: { id: string }) {
 					isBold={font.isBold}
 				/>
 			) : (
-				<LoadStatus chapter={chapter} isError={isError} isEmpty={!!content && !text} />
+				<>
+					<LoadStatus chapter={chapter} isError={isError} isEmpty={!!content && !text} />
+					<ClassicReaderButton />
+				</>
 			)}
-			<div className="flex justify-center py-3">
-				<Button variant="outline" onClick={() => setNewReaderOn(false)}>
-					Use the classic reader
-				</Button>
-			</div>
 		</div>
 	);
 }
@@ -156,10 +153,11 @@ function RenderedBook(props: RenderedBookProps) {
 		isPlayingElsewhere: mini.isPlaying,
 	});
 	sittingRef.current = sitting;
+	const words = session?.renderer.model.wordChars.length ?? 0;
 	const progress = useProgressExtras({
 		book: props.book,
 		controller,
-		wordCount: session?.renderer.model.wordChars.length ?? 0,
+		wordCount: words,
 		goal,
 		mode,
 		isListening: playback.voice.status !== "off",
@@ -180,12 +178,8 @@ function RenderedBook(props: RenderedBookProps) {
 				appearance={appearance}
 				readerWidth={readerWidth}
 				progress={progress}
-				footer={
-					<ReaderNav browsing={browsing} controller={controller}>
-						<PlaybackControls playback={playback} />
-						{chapter.footer}
-					</ReaderNav>
-				}
+				quickRsvp={mini}
+				footer={chapter.footer}
 			>
 				<MiniBanner mini={mini} />
 				<div className="relative flex min-h-0 flex-1 flex-col">
@@ -208,6 +202,8 @@ function RenderedBook(props: RenderedBookProps) {
 							onFinished={chapter.onRsvpFinished}
 						/>
 					)}
+					<ReaderNav browsing={browsing && !playback.rsvp} controller={controller} words={words} />
+					<PlaybackControls playback={playback} />
 				</div>
 				{zoom}
 				{anchors.popup}

@@ -1,4 +1,5 @@
 import { serializeBookMarkup, textOffset, WordIndex } from "@lesefluss/core";
+import type React from "react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { click, flush, type Rendered, render } from "../../test/render";
@@ -63,9 +64,24 @@ vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	useTheme: () => ({ theme: "light" }),
 }));
 vi.mock("@/components/app-shell/page-header", () => ({
-	PageHeader: ({ title, columnWidth }: { title: string; columnWidth?: string }) => (
-		<h1 data-column={columnWidth}>{title}</h1>
+	PageHeader: ({
+		title,
+		right,
+		columnWidth,
+	}: {
+		title: string;
+		right?: React.ReactNode;
+		columnWidth?: string;
+	}) => (
+		<header data-column={columnWidth}>
+			<h1>{title}</h1>
+			{right}
+		</header>
 	),
+}));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useRouter: () => ({ navigate: vi.fn() }),
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
 vi.mock("@/contexts/book-sync-context", () => ({
@@ -239,7 +255,7 @@ const during = async (r: Rendered, run: () => unknown) => {
 describe("RSVP on the labs reader", () => {
 	it("opens at the reader's word; back in the layout at RSVP's word, its unmount report of an older word is ignored (trap 1)", async () => {
 		view = await openReady();
-		await click(view.getButton("RSVP"));
+		await click(view.getButton("Switch to RSVP reader"));
 		expect(rsvpView.initialWord).toBe(5);
 		expect(controller()?.playback()).toBe("rsvp");
 		expect(view.container.querySelector("[data-testid=labs-reader-text]")?.className).toContain(
@@ -249,7 +265,7 @@ describe("RSVP on the labs reader", () => {
 		await during(view, () => {
 			rsvpView.shown = 1;
 		});
-		await click(view.getButton("Exit RSVP"));
+		await click(view.getButton("Switch to standard reader"));
 		expect(view.container.querySelector("[data-testid=fake-rsvp]")).toBeNull();
 		expect(controller()?.playback()).toBeNull();
 		expect(controller()?.word()).toBe(1);
@@ -264,7 +280,7 @@ describe("RSVP on the labs reader", () => {
 		expect(controller()?.playback()).toBe("rsvp");
 		expect(toggle()?.title).toBe("Switch to standard reader");
 		expect(
-			view.container.querySelector("h1")?.dataset.column,
+			view.container.querySelector("header")?.dataset.column,
 			"RSVP's column, as on the classic reader",
 		).toBe("700px");
 		await during(view, () => {
@@ -273,12 +289,12 @@ describe("RSVP on the labs reader", () => {
 		await during(view, () => toggle()?.run());
 		expect(view.container.querySelector("[data-testid=fake-rsvp]")).toBeNull();
 		expect(controller()?.word()).toBe(2);
-		expect(view.container.querySelector("h1")?.dataset.column).toBe("608px");
+		expect(view.container.querySelector("header")?.dataset.column).toBe("608px");
 	});
 
 	it("a cadence save re-renders the reader but never the view showing the words (trap 2)", async () => {
 		view = await openReady();
-		await click(view.getButton("RSVP"));
+		await click(view.getButton("Switch to RSVP reader"));
 		const renders = rsvpView.renders;
 		await during(view, () => rsvpView.report?.(6, true));
 		await during(view, () => rsvpView.report?.(7, false));
@@ -289,7 +305,7 @@ describe("RSVP on the labs reader", () => {
 
 	it("a contents jump from RSVP leaves RSVP and previews the chapter in the layout, saving nothing there", async () => {
 		view = await openReady();
-		await click(view.getButton("RSVP"));
+		await click(view.getButton("Switch to RSVP reader"));
 		rsvpView.shown = 5;
 		await during(view, () =>
 			allCommands()
@@ -304,7 +320,7 @@ describe("RSVP on the labs reader", () => {
 
 	it("in RSVP the bookmark marks the word RSVP shows, not the layout's page under it", async () => {
 		view = await openReady();
-		await click(view.getButton("RSVP"));
+		await click(view.getButton("Switch to RSVP reader"));
 		await during(view, () => rsvpView.report?.(7, false));
 		const bookmark = allCommands().find((c) => c.id === "reader.bookmark");
 		await during(view, () => bookmark?.run());
@@ -313,14 +329,14 @@ describe("RSVP on the labs reader", () => {
 
 	it("Look up on the word shown opens the dictionary in the book's language", async () => {
 		view = await openReady();
-		await click(view.getButton("RSVP"));
+		await click(view.getButton("Switch to RSVP reader"));
 		await during(view, () => rsvpView.lookup?.("Opens"));
 		expect(view.container.querySelector("[data-testid=dictionary]")?.textContent).toBe("Opens/en");
 	});
 
 	it("leaving mid-play saves the word on screen the engine had not reported yet (trap 4)", async () => {
 		view = await openReady();
-		await click(view.getButton("RSVP"));
+		await click(view.getButton("Switch to RSVP reader"));
 		await during(view, () => rsvpView.report?.(6, true));
 		rsvpView.shown = 7;
 		view.unmount();
@@ -376,9 +392,20 @@ describe("read aloud on the labs reader", () => {
 		expect(view.text()).not.toContain("Stop");
 
 		await click(view.getButton("Listen"));
-		await click(view.getButton("RSVP"));
+		await click(view.getButton("Switch to RSVP reader"));
 		expect(readAloud.stopped).toBe(2);
 		expect(controller()?.playback()).toBe("rsvp");
+	});
+
+	it("leaves RSVP's play control to the RSVP view, with no second one and no voice pill (LESE-236)", async () => {
+		view = await openReady();
+		await click(view.getButton("Switch to RSVP reader"));
+		const shell = [...view.container.querySelectorAll("button")].filter(
+			(b) => !b.closest("[data-testid=fake-rsvp]"),
+		);
+		const names = shell.map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim());
+		for (const name of ["Play", "Pause", "Stop", "Listen"]) expect(names).not.toContain(name);
+		expect(names).toContain("Switch to standard reader");
 	});
 });
 
@@ -404,9 +431,9 @@ describe("the reading ruler under playback (LESE-92.26)", () => {
 		view = await openReady();
 		expect(ruler.lines).toBe(2);
 		expect(ruler.reading).toBe(5);
-		await click(view.getButton("RSVP"));
+		await click(view.getButton("Switch to RSVP reader"));
 		expect(ruler.lines).toBeNull();
-		await click(view.getButton("Exit RSVP"));
+		await click(view.getButton("Switch to standard reader"));
 		expect(ruler.lines).toBe(2);
 	});
 

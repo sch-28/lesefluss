@@ -1,7 +1,7 @@
 import type * as React from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
 
-import { useOverlayBack, useOverlayOpen } from "../lib/overlay-back";
+import { useOverlayBack, useOverlayOpen, useReleasePageOnClose } from "../lib/overlay-back";
 import { cn } from "../lib/utils";
 import { SHEET_HEADER_CLASS, SHEET_SUBTITLE_CLASS, SHEET_TITLE_CLASS } from "./sheet-header";
 
@@ -49,6 +49,7 @@ function Drawer({
 }: React.ComponentProps<typeof DrawerPrimitive.Root>) {
 	const [isOpen, setOpen] = useOverlayOpen(open, defaultOpen, onOpenChange);
 	useOverlayBack(isOpen, () => setOpen(false), props.dismissible ?? true);
+	useReleasePageOnClose(isOpen);
 	// vaul dims only from the last snap point by default; every snap of ours is a modal sheet.
 	const snapDim = props.snapPoints ? { fadeFromIndex: props.fadeFromIndex ?? 0 } : {};
 	return (
@@ -83,7 +84,7 @@ function DrawerOverlay({
 		<DrawerPrimitive.Overlay
 			data-slot="drawer-overlay"
 			className={cn(
-				"data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/30 data-[state=closed]:animate-out data-[state=open]:animate-in dark:bg-black/60",
+				"data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:pointer-events-none! fixed inset-0 z-50 bg-black/30 data-[state=closed]:animate-out data-[state=open]:animate-in dark:bg-black/60",
 				className,
 			)}
 			{...props}
@@ -105,7 +106,7 @@ function DrawerContent({
 			<DrawerPrimitive.Content
 				data-slot="drawer-content"
 				className={cn(
-					"group/drawer-content fixed z-50 flex h-auto flex-col bg-popover text-popover-foreground outline-none",
+					"group/drawer-content data-[state=closed]:pointer-events-none! fixed z-50 flex h-auto flex-col bg-popover text-popover-foreground outline-none",
 					"data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[85vh] data-[vaul-drawer-direction=bottom]:rounded-t-2xl data-[vaul-drawer-direction=bottom]:pb-[var(--safe-bottom)]",
 					// Desktop: a centered panel, never a full-width bottom drawer (LESE-185.14).
 					// vaul's ::after overscroll fill (unlayered, so only `!` beats it) would paint a
