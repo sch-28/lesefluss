@@ -22,7 +22,7 @@
 		"test:watch": "vitest",
 		"e2e": "sh scripts/e2e-isolated.sh playwright test",
 		"e2e:ui": "playwright test --ui",
-		"e2e:lowfps": "E2E_LOWFPS=1 E2E_WORKERS=2 sh scripts/e2e-isolated.sh playwright test --grep @lowfps",
+		"e2e:lowfps": "E2E_LOWFPS=1 E2E_WORKERS=1 sh scripts/e2e-isolated.sh playwright test --retries 1 --grep @lowfps",
 		"e2e:dbscale": "E2E_DBSCALE=1 E2E_WORKERS=1 sh scripts/e2e-isolated.sh playwright test --grep @dbscale",
 		"e2e:app": "playwright test -c playwright.app.config.ts",
 		"e2e:app:webkit": "sh scripts/e2e-app-webkit.sh",

@@ -8,13 +8,13 @@ import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { RENDERER_SPECS } from "./renderer-specs.mjs";
+import { FRAMED_SPECS, RENDERER_SPECS } from "./gate-specs.mjs";
 
 const APP_DIR = fileURLToPath(new URL("..", import.meta.url));
 const REPO_DIR = join(APP_DIR, "../..");
 const MIN = 60_000;
 
-export { RENDERER_SPECS };
+export { FRAMED_SPECS, RENDERER_SPECS };
 
 export function releaseParts(reportDir) {
 	const rendererReport = join(reportDir, "renderer.json");
@@ -66,6 +66,24 @@ export function releaseParts(reportDir) {
 				"1",
 			],
 			timeoutMs: 15 * MIN,
+		},
+		{
+			name: "framed specs",
+			command: "pnpm",
+			args: [
+				"exec",
+				"sh",
+				"scripts/e2e-isolated.sh",
+				"playwright",
+				"test",
+				...FRAMED_SPECS,
+				"--workers",
+				"1",
+				"--retries",
+				"1",
+			],
+			env: { E2E_FRAMED: "1" },
+			timeoutMs: 20 * MIN,
 		},
 		{ name: "e2e", command: "pnpm", args: ["e2e"], timeoutMs: 90 * MIN },
 		{ name: "e2e:app", command: "pnpm", args: ["e2e:app"], timeoutMs: 60 * MIN },

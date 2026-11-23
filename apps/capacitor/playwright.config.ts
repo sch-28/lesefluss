@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { RENDERER_SPECS } from "./scripts/renderer-specs.mjs";
+import { FRAMED_SPECS, RENDERER_SPECS } from "./scripts/gate-specs.mjs";
 
 /** E2E_PORT when something else already serves 3001 (on the host; `pnpm e2e` runs in its own network namespace). */
 function portFromEnv(value: string | undefined): number {
@@ -39,11 +39,15 @@ export default defineConfig({
 	grepInvert: optInLanesOff(),
 	// Timed specs under four parallel workers measure the load, not the renderer.
 	// The position harness times rests and 1 fps frames too: it runs alone in `pnpm e2e:position`.
+	// So do the framed specs: in the release gate (E2E_FRAMED) and in `pnpm e2e:lowfps`.
 	testIgnore: [
 		"**/position/**",
 		...(process.env.E2E_RENDERER_PERF
 			? []
 			: RENDERER_SPECS.map((spec) => `**/${spec.split("/").pop()}`)),
+		...(process.env.E2E_FRAMED || process.env.E2E_LOWFPS
+			? []
+			: FRAMED_SPECS.map((spec) => `**/${spec.split("/").pop()}`)),
 	],
 	reporter: process.env.CI ? "line" : "list",
 	use: {

@@ -1,17 +1,21 @@
 // @vitest-environment node
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
 	collectMetrics,
+	FRAMED_SPECS,
 	judgeMetrics,
 	RENDERER_SPECS,
 	readThresholds,
 	releaseParts,
 	runGate,
 } from "./release-gate.mjs";
+
+const importsFramedTest = /import \{[^}]*\btest\b[^}]*\} from "[./]+\/helpers\/framed-page"/;
 
 const node = (name, script, extra = {}) => ({
 	name,
@@ -195,6 +199,32 @@ describe("renderer metrics against thresholds", () => {
 		expect(renderer?.args).toEqual(expect.arrayContaining(RENDERER_SPECS));
 		const e2e = releaseParts("/tmp/r").find((p) => p.name === "e2e");
 		expect(e2e?.env?.E2E_RENDERER_PERF).toBeUndefined();
+	});
+
+	it("runs the framed specs one at a time with a retry; the parallel e2e leaves them out", () => {
+		const framed = releaseParts("/tmp/r").find((p) => p.name === "framed specs");
+		expect(framed?.env?.E2E_FRAMED).toBe("1");
+		expect(framed?.args).toEqual(expect.arrayContaining([...FRAMED_SPECS, "--workers", "1"]));
+		expect(framed?.args.join(" ")).toContain("--retries 1");
+		const e2e = releaseParts("/tmp/r").find((p) => p.name === "e2e");
+		expect(e2e?.env?.E2E_FRAMED).toBeUndefined();
+	});
+
+	it("gives every position spec framed-page's retry guard, since the position harness retries", () => {
+		const dir = fileURLToPath(new URL("../e2e/position", import.meta.url));
+		const unguarded = readdirSync(dir)
+			.filter((f) => f.endsWith(".spec.ts"))
+			.filter((f) => !importsFramedTest.test(readFileSync(join(dir, f), "utf8")));
+		expect(unguarded).toEqual([]);
+	});
+
+	it("lists every spec outside e2e/position that opens a framed page", () => {
+		const app = fileURLToPath(new URL("..", import.meta.url));
+		const framed = readdirSync(join(app, "e2e"))
+			.filter((f) => f.endsWith(".spec.ts"))
+			.filter((f) => importsFramedTest.test(readFileSync(join(app, "e2e", f), "utf8")))
+			.map((f) => `e2e/${f}`);
+		expect([...FRAMED_SPECS].sort()).toEqual(framed.sort());
 	});
 
 	it("passes values on the threshold", () => {

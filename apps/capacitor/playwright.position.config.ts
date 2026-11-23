@@ -13,6 +13,8 @@ export default defineConfig({
 	testDir: "./e2e/position",
 	fullyParallel: false,
 	workers: 1,
+	// framed-page lets a test retry only after a Chromium frame stall (LESE-243).
+	retries: 1,
 	grepInvert: undefined,
 	testIgnore: undefined,
 });

@@ -1,6 +1,8 @@
 import { buildEpubBuffer } from "@lesefluss/book-import/test-fixtures/build-epub";
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { type BrowserContext, expect, type Page } from "@playwright/test";
 import { pendingPositionKey } from "../../src/services/pending-position";
+// Its pages are not framed: the import brings the guard that refuses a retry without a frame stall.
+import { test } from "../helpers/framed-page";
 import { importEpubViaFilePicker, openBookFromLibrary, resetStorage } from "../helpers/seed";
 import { reader } from "../page-objects/reader";
 import { PHONE } from "./fixtures";
