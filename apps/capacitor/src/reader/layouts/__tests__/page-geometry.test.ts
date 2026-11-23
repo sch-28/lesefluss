@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { chunkStarts, pageCountOf, pageGeometry } from "../page-geometry";
+import { chunkStarts, pageCountOf, pageGeometry, tapZone } from "../page-geometry";
 
 describe("page geometry", () => {
 	it("is one column the reader's width on a phone", () => {
@@ -65,5 +65,14 @@ describe("chunk starts", () => {
 	it("starts chunks about the target apart", () => {
 		const children = Array.from({ length: 100 }, (_, i) => para(i * 100));
 		expect(chunkStarts(children, 2000)).toEqual([0, 20, 40, 60, 80]);
+	});
+});
+
+describe("tap zone", () => {
+	it("LESE-245: the side thirds turn back and on, the middle third turns nothing", () => {
+		const box = { left: 100, width: 300 };
+		expect([150, 199, 201, 299, 301, 399].map((x) => tapZone(box, x))).toEqual([
+			-1, -1, 0, 0, 1, 1,
+		]);
 	});
 });

@@ -194,6 +194,21 @@ describe("book input", () => {
 			expect(handlers.wordTap).toHaveBeenCalledWith(2);
 		});
 
+		it("LESE-245: a tap that opened nothing reaches `tap` after the word tap; one that opened a note does not", () => {
+			const calls: string[] = [];
+			const opens = { value: false };
+			const { section } = setup({
+				annotationTap: () => opens.value,
+				wordTap: () => calls.push("word"),
+				tap: (x) => calls.push(`tap ${x}`),
+			});
+			tapOn(section.el, 12);
+			expect(calls).toEqual(["word", `tap ${at(12)}`]);
+			opens.value = true;
+			tapOn(section.el, 12);
+			expect(calls).toHaveLength(2);
+		});
+
 		it("a drag, or the click that ends a selection, is no annotation tap", () => {
 			const annotationTap = vi.fn(() => true);
 			const { section, select } = setup({ annotationTap });

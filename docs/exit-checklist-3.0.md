@@ -19,6 +19,7 @@ From docs/release-3.0.0-plan.md §2.
 - [ ] Screen-reader retest done: TalkBack section of the device checklist. (plan §2, LESE-92.10)
 - [ ] Android WebView budgets met on the Pixel and the Boox: the result table of the device checklist, verdict go. (plan §2, LESE-80.1, LESE-134.3)
 - [ ] Known 3.0 limit accepted: in the new page layout a figure-only page reopens on the page holding its anchor word, not on the figure page (rows C3p, C3p2, C3p3, C3q; no figure-page hint). (LESE-232)
+- [ ] Known 3.0 limit accepted: on the web app a frozen tab that holds the library cannot be taken over by "Use it here"; the user closes that tab, then the other tab opens the library (row N19b; no steal or fence). (LESE-246)
 - [ ] Module budgets (D4): reader `index.tsx` is composition only, no virtualization dependency. (plan §2)
 - [ ] One week of dogfooding with zero position regressions, below. (plan §2, LESE-134.4)
 - [ ] Telemetry error budget met: zero `reader_save_dropped` and `reader_restore_off` from the dogfooding devices, below. (plan §2, LESE-92.17, LESE-134.4)
@@ -187,6 +188,7 @@ Its parts, in order: controller case matrix (`vitest run src/reader/position`), 
 - [ ] `READER_FLAGS` unset (every book in the new reader) or a value that matches the schema in `packages/core/src/reader-flags.ts`; an invalid value falls back to the new reader with only a warning. `GET /api/reader-flags` answers with the value you set. (LESE-92.11)
 - [ ] better-auth advisories: decision recorded. (LESE-228)
 - [ ] R2 bucket created, the four secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` set in Coolify, and a bucket CORS rule allowing GET and PUT with `Content-Type` from `https://lesefluss.app`, `https://localhost` and `capacitor://localhost`, before deploy; without them books sync without their figures. (LESE-85.5)
+- [ ] R2 bucket lifecycle rule that deletes objects under the `uploads/` prefix one day after creation. The server moves a finished upload to `blobs/` and sweeps expired ones, so the rule only catches a staged object whose removal failed or that was PUT after its sweep. (LESE-85.5, LESE-246)
 
 ## Android release
 

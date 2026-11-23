@@ -10,6 +10,8 @@ export type InputHandlers = {
 	/** Any layout: true when the tap opened something, and then it neither turns a page nor reaches `wordTap`. */
 	annotationTap?(word: number | null, x: number, y: number): boolean;
 	twoFingerTap(): void;
+	/** Any layout: a tap on the book that opened nothing, after `wordTap`. */
+	tap?(x: number): void;
 	/** The selection settled on these words, or went away. */
 	selection(words: WordSelection | null): void;
 	/** Page layout: turns a page as a selection drag holds at the edge; false at the book's ends. */
@@ -181,6 +183,7 @@ export function attachInput(
 			return;
 		}
 		if (onWord !== null) handlers.wordTap?.(onWord);
+		handlers.tap?.(event.clientX);
 	};
 
 	const onKey = (event: KeyboardEvent) => {

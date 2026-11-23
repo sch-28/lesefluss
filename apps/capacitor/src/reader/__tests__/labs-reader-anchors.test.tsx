@@ -241,6 +241,34 @@ describe("book-text links by keyboard and by an assistive click (LESE-92.10)", (
 		expect(saved()).toBe(0);
 	});
 
+	it("closing the note puts the focus back on the reference that opened it (LESE-246 ac-4)", async () => {
+		view = await openReady();
+		const ref = anchor(view, "a.lf-footnote-ref[data-footnote-ref=n1]");
+		await enter(ref);
+		const popup = document.querySelector("[data-testid=labs-footnote]");
+		expect(popup?.contains(document.activeElement)).toBe(true);
+		await act(async () => {
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		for (let i = 0; i < 5; i++) await flush();
+		expect(document.querySelector("[data-testid=labs-footnote]")).toBeNull();
+		expect(document.activeElement).toBe(ref);
+		expect(saved()).toBe(0);
+	});
+
+	it("closing the note focuses the book view when the reference is gone", async () => {
+		view = await openReady();
+		const ref = anchor(view, "a.lf-footnote-ref[data-footnote-ref=n1]");
+		await enter(ref);
+		const viewport = view.container.querySelector<HTMLElement>("[tabindex]");
+		ref.remove();
+		await act(async () => {
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		for (let i = 0; i < 5; i++) await flush();
+		expect(document.activeElement).toBe(viewport);
+	});
+
 	it("a click with no pointer first, as TalkBack sends, opens a web link outside and saves nothing", async () => {
 		view = await openReady();
 		const link = anchor(view, "a.lf-link[href]");

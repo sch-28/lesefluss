@@ -295,7 +295,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | N17 | BLE single connect while open | silent adopt when ahead | E | exp | 206.7 |
 | N18 | Momentum tail after close | tail reopen only on content delta; one commit | ET | ? | 206.8 |
 | N19 | Web second tab | takeover screen; no DB | E | exp | 206.16 |
-| N19b | Steal from a frozen holder | fence blocks the old tab; no snapshot overwrite; pending reconciled | E | exp | 206.16 |
+| N19b | Steal from a frozen holder | fence blocks the old tab; no snapshot overwrite; pending reconciled | E | known 3.0 limit: there is no steal, a frozen tab cannot be taken over by "Use it here"; the user closes that tab (exit checklist) | 206.16 |
 | N19c | Old tab save racing a steal (TOCTOU) | pending survives; reconciled via CAS | E | exp | 206.16 |
 | N20 | Relayout signal (including a first RO observation) suppresses foreign | no foreign commit within `AIM_SETTLE_MS` | U, Ex | exp | 206.8 |
 | N22 | `position_rev_regression` never fires in the suite (tombstones/inserts excluded) | – | E | exp | 206.5 |

@@ -322,6 +322,20 @@
 	opacity: 0.4;
 }
 
+/* The new reader's resting bar keeps its full height, since its strip sits in the
+ * flow and a change would move the text: only the track shows, dimmed. */
+.reader-progress-bar--resting:not(:focus-within) {
+	border-top-color: transparent;
+}
+
+.reader-progress-bar--resting:not(:focus-within) .reader-progress-fill-track {
+	opacity: 0.4;
+}
+
+.reader-progress-bar--resting:not(:focus-within) .reader-progress-label {
+	opacity: 0;
+}
+
 .reader-progress-fill-track {
 	width: 100%;
 	height: 4px;

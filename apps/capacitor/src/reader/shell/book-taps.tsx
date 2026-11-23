@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { publishLinkOpen } from "@/test-hooks/reader";
 import { openLink } from "@/utils/open-link";
+import { focusBack } from "./focus-back";
 import { ImageZoom, type Zoomed } from "./image-zoom";
 
 type OnAnchor = (anchor: HTMLAnchorElement) => void;
@@ -60,11 +61,7 @@ export function useBookTaps(hostRef: RefObject<HTMLElement | null>, onAnchor: On
 		<ImageZoom
 			image={zoomed}
 			onClose={() => setZoomed(null)}
-			onCloseAutoFocus={(event) => {
-				// No trigger to return to: the focus would land on the body and keys would stop paging.
-				event.preventDefault();
-				hostRef.current?.querySelector<HTMLElement>("[tabindex]")?.focus({ preventScroll: true });
-			}}
+			onCloseAutoFocus={(event) => focusBack(event, hostRef.current, null)}
 		/>
 	);
 }

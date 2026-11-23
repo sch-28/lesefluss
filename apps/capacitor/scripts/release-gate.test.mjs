@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
 	collectMetrics,
 	FRAMED_SPECS,
+	flakyCounter,
 	judgeMetrics,
 	RENDERER_SPECS,
 	readThresholds,
@@ -76,6 +77,22 @@ describe("release gate runner", () => {
 		expect(out).toMatch(/FAIL {2}broken part \(\d+ s, exit 3\)/);
 		expect(out).toMatch(/PASS {2}last part/);
 		expect(out).toContain("Release gate red: 1 of 3 parts failed");
+	});
+
+	it("names how many tests a part passed only on a retry (LESE-246 ac-2)", async () => {
+		const summary = [
+			"  1) [chromium] › e2e/position/lifecycle-lane.spec.ts:12:1 › I10 ──",
+			"  \u001b[33m2 flaky\u001b[39m",
+			"    [chromium] › e2e/position/lifecycle-lane.spec.ts:12:1 › I10",
+			"  \u001b[32m40 passed\u001b[39m (2.1m)",
+		].join("\n");
+		const { code, out } = await gate([
+			node("position harness", `process.stdout.write(${JSON.stringify(summary)})`),
+			node("clean part", "console.log('  12 passed (3s)')"),
+		]);
+		expect(code).toBe(0);
+		expect(out).toMatch(/PASS {2}position harness \(\d+ s, 2 retried \(flaky\)\)/);
+		expect(out).toMatch(/PASS {2}clean part \(\d+ s\)/);
 	});
 
 	it("exits zero when every part passes", async () => {
@@ -164,6 +181,22 @@ describe("release gate runner", () => {
 		expect(isAlive(Number(readFileSync(pidFile, "utf8")))).toBe(false);
 		expect(existsSync(nextFile)).toBe(false);
 	}, 20_000);
+});
+
+describe("flaky counter", () => {
+	it("adds up the flaky lines of several Playwright runs, also split across chunks", () => {
+		const counter = flakyCounter();
+		counter.write("  1 fla");
+		counter.write("ky\n  3 passed\n");
+		counter.write("  2 flaky");
+		expect(counter.total()).toBe(3);
+	});
+
+	it("ignores a test title that mentions flaky", () => {
+		const counter = flakyCounter();
+		counter.write("  ✓ 3 flaky network retries are absorbed (120ms)\n");
+		expect(counter.total()).toBe(0);
+	});
 });
 
 describe("renderer metrics against thresholds", () => {

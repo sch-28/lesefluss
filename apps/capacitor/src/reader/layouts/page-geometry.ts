@@ -14,6 +14,14 @@ const SPREAD_MAX_WIDTH = 1400;
 export const SPREAD_MIN_MARGIN = 48;
 export const SPREAD_MIN_GUTTER = 64;
 
+export const isSpreadAt = (available: number) => available >= SPREAD_MIN_WIDTH;
+
+/** A tap's third of the page view: -1 back, 1 on, 0 the middle, which turns no page. */
+export function tapZone(box: { left: number; width: number }, clientX: number): -1 | 0 | 1 {
+	const x = (clientX - box.left) / box.width;
+	return x < 1 / 3 ? -1 : x > 2 / 3 ? 1 : 0;
+}
+
 export interface PageGeometry {
 	/** The page view's own width, its margins included. */
 	width: number;
@@ -33,7 +41,7 @@ export interface PageGeometry {
 
 /** Page layout for a reader `available` px wide (before the view's max-width). */
 export function pageGeometry(available: number, margin: number): PageGeometry {
-	const isSpread = available >= SPREAD_MIN_WIDTH;
+	const isSpread = isSpreadAt(available);
 	const columnsPerPage = isSpread ? 2 : 1;
 	const width = Math.min(available, isSpread ? SPREAD_MAX_WIDTH : SINGLE_PAGE_MAX_WIDTH);
 	const outerMargin = isSpread ? Math.max(margin, SPREAD_MIN_MARGIN) : margin;

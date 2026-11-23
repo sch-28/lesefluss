@@ -403,6 +403,7 @@ test.describe("position harness, lifecycle lane", () => {
 			.map((_, i) => i)
 			.filter((i) => i === 0 || text.slice(starts[i - 1], starts[i]).includes("\n"));
 		await page.waitForTimeout(500);
+		await reader.showLabsBar(page);
 		const row = await dbRow(page, bookId);
 		const requests = await saveRequests(page);
 

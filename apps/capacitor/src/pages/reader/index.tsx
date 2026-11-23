@@ -164,6 +164,7 @@ import type { ParagraphWordEntry } from "./paragraph";
 import { buildParagraphIndex, paragraphWordEntries } from "./paragraph-index";
 import { createPersistedWord } from "./persisted-word";
 import { requestSyncPush, type SaveOptions, writeBookPosition } from "./position-write";
+import { isProgressCollapsed } from "./progress-collapse";
 import { ReadAloudControls } from "./read-aloud-controls";
 import { ReaderAnnouncer } from "./reader-announcer";
 import { ReaderApiContext } from "./reader-api/context";
@@ -2589,9 +2590,11 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	);
 	const currentBookmarkId =
 		lastAtOrBefore(bookmarkRows, progressWord, (row) => row.word)?.id ?? null;
-	// A spread keeps the bar open: page mode reserves its strip anyway, so it covers no text.
-	const isProgressCollapsed =
-		!progressBarVisible && readerMode !== "rsvp" && !(isPageMode && pageLayout?.isSpread);
+	const isBarCollapsed = isProgressCollapsed({
+		isShown: progressBarVisible,
+		isRsvp: readerMode === "rsvp",
+		isSpread: isPageMode && !!pageLayout?.isSpread,
+	});
 	const isShowingSkeleton =
 		chapterFetch.kind !== "locked" &&
 		chapterFetch.kind !== "error" &&
@@ -3048,7 +3051,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 
 					{/* ── Progress bar ── */}
 					{/* Collapsed, the bar rests as a thin line so progress is always in view. */}
-					{isProgressCollapsed ? (
+					{isBarCollapsed ? (
 						!isShowingSkeleton && (
 							<div className="reader-progress-bar reader-progress-bar--collapsed" aria-hidden>
 								<BuddyReadMarkers

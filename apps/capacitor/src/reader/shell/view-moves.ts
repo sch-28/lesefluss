@@ -6,8 +6,11 @@ export type ViewMoves = {
 	subscribe(listener: () => void): () => void;
 };
 
-/** The controller as a layout's sink that also tells when the view came to rest somewhere new. */
-export function viewMoves(controller: NavigationSink): ViewMoves {
+/**
+ * The controller as a layout's sink that also tells when the view came to
+ * rest somewhere new, and calls `onUserMove` on the user's own scroll or turn.
+ */
+export function viewMoves(controller: NavigationSink, onUserMove = () => {}): ViewMoves {
 	const listeners = new Set<() => void>();
 	const moved = () => {
 		for (const listener of listeners) listener();
@@ -18,7 +21,10 @@ export function viewMoves(controller: NavigationSink): ViewMoves {
 			release: () => controller.release(),
 			wheel: () => controller.wheel(),
 			key: () => controller.key(),
-			scroll: () => controller.scroll(),
+			scroll() {
+				controller.scroll();
+				onUserMove();
+			},
 			relayout: () => controller.relayout(),
 			scrollEnd(top) {
 				controller.scrollEnd(top);
@@ -26,6 +32,7 @@ export function viewMoves(controller: NavigationSink): ViewMoves {
 			},
 			turn() {
 				controller.turn();
+				onUserMove();
 				moved();
 			},
 			rested() {

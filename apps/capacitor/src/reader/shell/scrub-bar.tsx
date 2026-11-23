@@ -21,6 +21,9 @@ type Props = {
 	api: ReaderApi | null;
 	rsvp: RsvpSlot | null;
 	extras: ProgressExtras;
+	/** Collapsed to its line, as the classic reader's at rest; a tap or drag on it still works. */
+	isResting: boolean;
+	onShow: () => void;
 };
 
 const noop = () => {};
@@ -40,6 +43,8 @@ export function ScrubBar({
 	api,
 	rsvp,
 	extras,
+	isResting,
+	onShow,
 }: Props) {
 	const total = model.wordChars.length;
 	const starts = useMemo(() => blockStartWords(model), [model]);
@@ -59,7 +64,7 @@ export function ScrubBar({
 		lastWordRef,
 		setProgressWord: noop,
 		setRsvpInitWord: noop,
-		setProgressBarVisible: noop,
+		setProgressBarVisible: onShow,
 		isReadingAloud: () => false,
 	});
 	const pctOf = (word: number) => (total > 0 ? Math.min(100, (word / total) * 100) : 0);
@@ -69,7 +74,9 @@ export function ScrubBar({
 	return (
 		<div
 			ref={scrub.progressBarRef}
-			className="reader-progress-bar"
+			className={
+				isResting ? "reader-progress-bar reader-progress-bar--resting" : "reader-progress-bar"
+			}
 			style={{ position: "relative", width: "100%", paddingBottom: 10 }}
 			data-testid="labs-scrub-bar"
 			onPointerDown={scrub.handleProgressPointerDown}
@@ -92,11 +99,11 @@ export function ScrubBar({
 					<div key={id} className="reader-bookmark-tick" style={{ left: `${pctOf(word)}%` }} />
 				))}
 			</div>
-			{/* biome-ignore lint/a11y/useFocusableInteractive: the classic reader's scrubber */}
 			<div
 				className="reader-progress-fill-track"
 				aria-label="Reading progress"
 				role="slider"
+				tabIndex={0}
 				aria-valuenow={Math.round(pct)}
 				aria-valuemin={0}
 				aria-valuemax={100}

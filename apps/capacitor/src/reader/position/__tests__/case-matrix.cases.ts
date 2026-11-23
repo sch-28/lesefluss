@@ -241,9 +241,9 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		"offers to use the library here when another tab holds it, and claims it",
 		"the takeover screen is a DatabaseProvider state shown before any DB opens; no reader, layout or scroll exists yet",
 	),
-	N19b: diagnosed(
-		"a product gap, not a harness gap: ownership.ts acquireOwnership has no steal and no fence, so a claim on a frozen holder ends in DbInUseError after CLAIM_WAIT_MS and the row's fence, snapshot guard and pending reconcile have nothing to test; the cooperative handover is N19c's. Building the steal is design work for its own ticket",
-	),
+	N19b: {
+		none: "known 3.0 limit (exit checklist): acquireOwnership has no steal and no fence, so a frozen tab cannot be taken over by 'Use it here' and the user closes that tab; the cooperative handover is N19c's",
+	},
 	N19c: ruled(
 		"src/pages/reader/__tests__/position-write.test.ts",
 		"N19c:",

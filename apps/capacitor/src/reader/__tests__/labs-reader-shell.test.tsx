@@ -50,7 +50,9 @@ vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 	useAppearanceSettings: () => appearance,
 }));
 
-const input = vi.hoisted(() => ({ handlers: [] as { wordTap?: (word: number) => void }[] }));
+const input = vi.hoisted(() => ({
+	handlers: [] as { wordTap?: (word: number) => void; tap?: (x: number) => void }[],
+}));
 vi.mock("../input/attach-input", async (importOriginal) => {
 	const real = await importOriginal<typeof import("../input/attach-input")>();
 	return {
@@ -309,6 +311,58 @@ describe("a word tap", () => {
 		appearance.paginationStyle = "page";
 		view = await openReady();
 		expect(input.handlers.at(-1)?.wordTap).toBeUndefined();
+	});
+});
+
+describe("the progress bar", () => {
+	const isResting = (r: Rendered) =>
+		r.container
+			.querySelector("[data-testid=labs-scrub-bar]")
+			?.classList.contains("reader-progress-bar--resting");
+	const tap = (x: number) => act(() => input.handlers.at(-1)?.tap?.(x));
+
+	it("LESE-245: rests as a line until a tap on the book, a word tap too, shows it in scroll mode", async () => {
+		view = await openReady();
+		expect(isResting(view)).toBe(true);
+		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]");
+		expect(
+			bar?.getAttribute("aria-hidden"),
+			"a screen reader still reads the bar at rest",
+		).toBeNull();
+		expect(bar?.querySelector("[role=slider]")?.getAttribute("aria-valuenow")).not.toBeNull();
+		expect(bar?.querySelector(".reader-progress-label")?.textContent).toMatch(/%/);
+		tap(5);
+		expect(isResting(view)).toBe(false);
+		tap(5);
+		expect(isResting(view), "a second scroll tap keeps it shown, as in the classic reader").toBe(
+			false,
+		);
+	});
+
+	it("LESE-245: in page mode the middle third toggles it and saves nothing; the side thirds leave it", async () => {
+		appearance.paginationStyle = "page";
+		view = await openReady();
+		const pages = view.container.querySelector<HTMLElement>(".lf-pages");
+		if (!pages) throw new Error("no page view");
+		vi.spyOn(pages, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 600));
+		db.updateBook.mockClear();
+		tap(10);
+		tap(290);
+		expect(isResting(view)).toBe(true);
+		tap(150);
+		expect(isResting(view)).toBe(false);
+		tap(150);
+		expect(isResting(view)).toBe(true);
+		const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
+		if (!bar) throw new Error("no progress bar");
+		bar.setPointerCapture = () => {};
+		for (const type of ["pointerdown", "pointerup"])
+			act(() => {
+				bar.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, clientX: 5 }));
+			});
+		expect(isResting(view), "a tap on the resting strip shows it, never a dead band").toBe(false);
+		await settle(view);
+		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 });
 

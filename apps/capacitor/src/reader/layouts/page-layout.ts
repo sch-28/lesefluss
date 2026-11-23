@@ -19,7 +19,7 @@ import {
 	unwrapChunks,
 	wrapChunks,
 } from "./page-chunks";
-import { type PageGeometry, pageCountOf, pageGeometry } from "./page-geometry";
+import { type PageGeometry, pageCountOf, pageGeometry, tapZone } from "./page-geometry";
 import { createStripMover } from "./page-move";
 
 export type PageLayoutOptions = {
@@ -224,10 +224,8 @@ export function createPageLayout(
 		if ((event.target as Element | null)?.closest("a, img")) return;
 		// A mouse drag that selected text ends in a click too.
 		if (doc.getSelection()?.isCollapsed === false) return;
-		const box = view.getBoundingClientRect();
-		const x = (event.clientX - box.left) / box.width;
-		if (x < 1 / 3) turn(-1);
-		else if (x > 2 / 3) turn(1);
+		const zone = tapZone(view.getBoundingClientRect(), event.clientX);
+		if (zone) turn(zone);
 	};
 
 	let wheelSum = 0;

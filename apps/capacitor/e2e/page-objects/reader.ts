@@ -882,6 +882,23 @@ export const reader = {
 		await expect(reader.progressBar(page)).toBeVisible();
 	},
 
+	/**
+	 * The new reader's bar, which rests as a line until a tap on the book: a tap on blank
+	 * space in scroll, so no word is saved, and in the middle third in page, so no page turns.
+	 */
+	showLabsBar: async (page: Page) => {
+		const bar = page.getByTestId("labs-scrub-bar");
+		if (!(await bar.evaluate((el) => el.classList.contains("reader-progress-bar--resting"))))
+			return;
+		const host = page.locator("[data-testid=labs-reader-text][data-layout]");
+		const view = host.locator("[tabindex]").first();
+		const box = await view.boundingBox();
+		if (!box) throw new Error("no reader view");
+		const isPage = (await host.getAttribute("data-layout")) === "page";
+		await page.mouse.click(isPage ? box.x + box.width / 2 : box.x + 4, box.y + box.height / 2);
+		await expect(bar).not.toHaveClass(/reader-progress-bar--resting/);
+	},
+
 	// ── Appearance popover steppers ──────────────────────────────────────
 
 	/** Bump the reader font size one step up, via the appearance popover. */

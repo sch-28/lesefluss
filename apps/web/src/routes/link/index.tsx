@@ -122,14 +122,10 @@ function RequestLine({ request }: { request: DeviceLinkRequest }) {
 function ConfirmForm({
 	initialCode,
 	email,
-	isDeviceInFront,
-	onDeviceInFrontChange,
 	onOutcome,
 }: {
 	initialCode: string | undefined;
 	email: string;
-	isDeviceInFront: boolean;
-	onDeviceInFrontChange: (isDeviceInFront: boolean) => void;
 	onOutcome: (state: DeviceLinkState) => void;
 }) {
 	const [code, setCode] = React.useState(initialCode ? formatDeviceLinkCode(initialCode) : "");
@@ -187,26 +183,21 @@ function ConfirmForm({
 					</p>
 				)
 			)}
-			{/* Device-code phishing: a stranger can request a code and send the link.
-			    The code alone must not be enough to approve. */}
-			<label className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm">
-				<input
-					type="checkbox"
-					className="mt-0.5 size-4 shrink-0"
-					checked={isDeviceInFront}
-					onChange={(e) => onDeviceInFrontChange(e.target.checked)}
-					disabled={pending !== null}
-				/>
-				<span>
-					The device showing this code is in front of me. I did not get this code or link from
-					someone else.
-				</span>
-			</label>
 			{hint && <p className="text-destructive text-sm">{hint}</p>}
+			{/* Device-code phishing: a stranger can request a code and send the link. */}
+			<p
+				className="rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm"
+				id="device-link-warning"
+				data-testid="device-link-warning"
+			>
+				Only sign in a device that is in front of you. Never confirm a code or link someone sent
+				you.
+			</p>
 			<Button
 				type="button"
 				className="w-full"
-				disabled={pending !== null || !isDeviceInFront || !isRequestPending}
+				disabled={pending !== null || !isRequestPending}
+				aria-describedby="device-link-warning"
 				onClick={() => handleDecision("approve")}
 			>
 				{pending === "approve" ? "Signing in…" : "Sign in that device"}
@@ -228,8 +219,6 @@ function LinkDevicePage() {
 	const session = useAuthSession();
 	const { user_code: code } = Route.useSearch();
 	const [outcome, setOutcome] = React.useState<DeviceLinkState | null>(null);
-	// Kept above the form so "Try another code" after a wrong code does not untick it.
-	const [isDeviceInFront, setIsDeviceInFront] = React.useState(false);
 
 	if (!session?.user) {
 		const redirect = code ? `/link?user_code=${code}` : "/link";
@@ -263,13 +252,7 @@ function LinkDevicePage() {
 
 	return (
 		<Shell title="Sign in another device">
-			<ConfirmForm
-				initialCode={code}
-				email={session.user.email}
-				isDeviceInFront={isDeviceInFront}
-				onDeviceInFrontChange={setIsDeviceInFront}
-				onOutcome={setOutcome}
-			/>
+			<ConfirmForm initialCode={code} email={session.user.email} onOutcome={setOutcome} />
 		</Shell>
 	);
 }

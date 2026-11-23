@@ -6,10 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("~/lib/session-context", () => ({
 	useAuthSession: () => ({ user: { email: "fay@example.test" } }),
 }));
-vi.mock("~/lib/device-link", () => ({
-	describeDeviceLink: vi.fn(async () => ({ state: "invalid" })),
-	decideDeviceLink: vi.fn(async () => "invalid"),
+const deviceLink = vi.hoisted(() => ({
+	describeDeviceLink: vi.fn(),
+	decideDeviceLink: vi.fn(),
 }));
+vi.mock("~/lib/device-link", () => deviceLink);
 
 const { Route } = await import("~/routes/link/index");
 
@@ -20,29 +21,57 @@ afterEach(() => {
 	act(() => root?.unmount());
 	root = undefined;
 	document.body.innerHTML = "";
+	vi.clearAllMocks();
 });
 
 const buttonNamed = (name: string) =>
 	[...document.querySelectorAll("button")].find((b) => b.textContent === name) as HTMLButtonElement;
 
+async function renderPage() {
+	vi.spyOn(Route, "useSearch").mockReturnValue({ user_code: "ABCD2345" } as never);
+	const Page = Route.options.component as () => React.ReactElement;
+	const container = document.body.appendChild(document.createElement("div"));
+	await act(async () => {
+		root = createRoot(container);
+		root.render(<Page />);
+	});
+}
+
 describe("device link page", () => {
-	it("keeps the confirmation tick after a wrong code", async () => {
-		vi.spyOn(Route, "useSearch").mockReturnValue({ user_code: "ABCD2345" } as never);
-		const Page = Route.options.component as () => React.ReactElement;
-		const container = document.body.appendChild(document.createElement("div"));
-		await act(async () => {
-			root = createRoot(container);
-			root.render(<Page />);
+	it("links a pending code with one press, under a warning and without a tick box", async () => {
+		deviceLink.describeDeviceLink.mockResolvedValue({
+			state: "pending",
+			clientName: "the Lesefluss app",
+			requestedAt: new Date().toISOString(),
 		});
+		deviceLink.decideDeviceLink.mockResolvedValue("approved");
+		await renderPage();
 
-		const tick = () => document.querySelector("input[type=checkbox]") as HTMLInputElement;
-		await act(async () => tick().click());
-		expect(tick().checked).toBe(true);
+		expect(document.querySelector("input[type=checkbox]")).toBeNull();
+		const confirm = buttonNamed("Sign in that device");
+		const warning = document.querySelector("[data-testid=device-link-warning]") as HTMLElement;
+		expect(warning.textContent).toContain("Never confirm a code or link someone sent you.");
+		expect(warning.nextElementSibling).toBe(confirm);
+		expect(confirm.getAttribute("aria-describedby")).toBe(warning.id);
+		expect(confirm.disabled).toBe(false);
 
+		await act(async () => confirm.click());
+		expect(deviceLink.decideDeviceLink).toHaveBeenCalledTimes(1);
+		expect(deviceLink.decideDeviceLink).toHaveBeenCalledWith({
+			data: { code: "ABCD-2345", decision: "approve" },
+		});
+		expect(document.querySelector("h1")?.textContent).toBe("Done");
+	});
+
+	it("keeps Confirm off for a code that is not pending", async () => {
+		deviceLink.describeDeviceLink.mockResolvedValue({ state: "invalid" });
+		deviceLink.decideDeviceLink.mockResolvedValue("invalid");
+		await renderPage();
+
+		expect(buttonNamed("Sign in that device").disabled).toBe(true);
 		await act(async () => buttonNamed("Not me, deny").click());
 		expect(document.querySelector("h1")?.textContent).toBe("That code didn't match");
-
 		await act(async () => buttonNamed("Try another code").click());
-		expect(tick().checked).toBe(true);
+		expect(buttonNamed("Sign in that device")).toBeDefined();
 	});
 });

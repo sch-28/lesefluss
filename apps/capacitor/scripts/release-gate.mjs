@@ -7,7 +7,9 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { finished } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 import { FRAMED_SPECS, RENDERER_SPECS } from "./gate-specs.mjs";
 
 const APP_DIR = fileURLToPath(new URL("..", import.meta.url));
@@ -227,6 +229,31 @@ function metricMisses(path, thresholds) {
 	return judgeMetrics(collectMetrics(report), thresholds);
 }
 
+/**
+ * Counts the tests Playwright passed only on a retry, from the "N flaky" lines
+ * of its summary; a part that runs Playwright more than once adds them up.
+ */
+export function flakyCounter() {
+	let rest = "";
+	let flaky = 0;
+	const scan = (line) => {
+		const match = /^\s*(\d+) flaky\s*$/.exec(stripVTControlCharacters(line));
+		if (match) flaky += Number(match[1]);
+	};
+	return {
+		write(chunk) {
+			const lines = (rest + chunk).split(/\r?\n/);
+			rest = lines.pop() ?? "";
+			lines.forEach(scan);
+		},
+		total() {
+			scan(rest);
+			rest = "";
+			return flaky;
+		},
+	};
+}
+
 let running = null;
 
 export async function runPart(part, { stdio = "inherit", graceMs = 20_000, pollMs, thresholds }) {
@@ -234,9 +261,15 @@ export async function runPart(part, { stdio = "inherit", graceMs = 20_000, pollM
 	const child = spawn(part.command, part.args, {
 		cwd: part.cwd ?? APP_DIR,
 		env: { ...process.env, ...part.env },
-		stdio,
+		stdio: [stdio, "pipe", stdio],
 		// Its own process group, so a Ctrl-C reaches the part only through the gate's kill.
 		detached: true,
+	});
+	const flaky = flakyCounter();
+	child.stdout?.setEncoding("utf8");
+	child.stdout?.on("data", (chunk) => {
+		flaky.write(chunk);
+		if (stdio === "inherit") process.stdout.write(chunk);
 	});
 	const tracker = child.pid ? trackTree(child.pid, pollMs) : null;
 	running = tracker;
@@ -257,6 +290,12 @@ export async function runPart(part, { stdio = "inherit", graceMs = 20_000, pollM
 	});
 	const leftovers = tracker ? await tracker.kill(graceMs) : 0;
 	tracker?.stop();
+	// "exit" can come before the last output; the summary with its flaky count is at the end.
+	if (child.stdout)
+		await Promise.race([
+			finished(child.stdout).catch(() => {}),
+			new Promise((r) => setTimeout(r, 2000).unref()),
+		]);
 	running = null;
 	const misses =
 		part.metricsReport && !timedOut ? metricMisses(part.metricsReport, thresholds) : [];
@@ -268,6 +307,7 @@ export async function runPart(part, { stdio = "inherit", graceMs = 20_000, pollM
 		...exit,
 		leftovers,
 		misses,
+		retried: flaky.total(),
 		seconds: Math.round((Date.now() - started) / 1000),
 	};
 }
@@ -276,7 +316,8 @@ function verdict(r, timeoutMs) {
 	if (r.timedOut) return `TIME  ${r.name}: timed out after ${Math.round(timeoutMs / MIN)} min`;
 	if (r.error) return `FAIL  ${r.name}: did not start (${r.error})`;
 	const how = r.code === 0 ? "" : r.signal ? `, killed by ${r.signal}` : `, exit ${r.code}`;
-	return `${r.ok ? "PASS" : "FAIL"}  ${r.name} (${r.seconds} s${how})`;
+	const retried = r.retried ? `, ${r.retried} retried (flaky)` : "";
+	return `${r.ok ? "PASS" : "FAIL"}  ${r.name} (${r.seconds} s${how}${retried})`;
 }
 
 /** Runs the parts in order and returns 0 when every one is green, else 1. */

@@ -85,8 +85,9 @@ Security properties:
   refused (`slow_down`). The website page calls `auth.api` server-side, which bypasses that
   limiter, so `lib/device-link.ts` limits decisions per IP itself.
 - Device-code phishing (a stranger requests a code and sends the victim the link) is the
-  flow's inherent risk: the page names the account, warns against codes received from others,
-  and only enables Approve after the user confirms the device is in front of them.
+  flow's inherent risk: the page names the account and, directly above the Approve button,
+  warns to sign in only a device in front of you and never a code or link someone sent you.
+  One press approves, as in GitHub's device flow; Approve stays off until the code is pending.
 
 `/link/` could later be claimed as an App Link so a phone with Lesefluss installed confirms
 inside the app with its bearer session (parser destination, `PendingLink` variant, manifest

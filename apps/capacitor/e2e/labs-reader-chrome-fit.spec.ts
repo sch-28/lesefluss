@@ -90,6 +90,7 @@ for (const timeLeft of [true, false])
 		const before = await layout();
 
 		// A scrub jump is the new reader's way into browse.
+		await reader.showLabsBar(page);
 		const bar = page.getByTestId("labs-scrub-bar");
 		const barBox = await bar.boundingBox();
 		if (!barBox) throw new Error("no scrub bar");
@@ -119,3 +120,93 @@ for (const timeLeft of [true, false])
 			"the pill stays inside the progress bar",
 		).toBeLessThanOrEqual(shownBar.y + shownBar.height);
 	});
+
+test.describe("the progress bar at rest on a phone (LESE-245)", () => {
+	test.use({ viewport: { width: 390, height: 800 } });
+	const bar = (page: Page) => page.getByTestId("labs-scrub-bar");
+	const resting = /reader-progress-bar--resting/;
+	const textView = (page: Page) =>
+		page.locator("[data-testid=labs-reader-text][data-layout] [tabindex]").first();
+	const textFlow = (page: Page) =>
+		textView(page).evaluate((el) => {
+			const word = el.querySelector("span[data-word], [data-word]") ?? el;
+			const box = el.getBoundingClientRect();
+			return [box.height, word.getBoundingClientRect().top, (el as HTMLElement).scrollTop];
+		});
+
+	test("scroll: a tap on blank space shows the bar and a scroll hides it, and the text never moves", async ({
+		page,
+	}) => {
+		await openOnNewReader(page);
+		await expect(bar(page)).toHaveClass(resting);
+		await expect(bar(page).locator(".reader-progress-label")).toHaveCSS("opacity", "0");
+		const barBox = await bar(page).boundingBox();
+		const flow = await textFlow(page);
+		await reader.showLabsBar(page);
+		await expect(bar(page).locator(".reader-progress-label")).toHaveCSS("opacity", "1");
+		expect(await bar(page).boundingBox(), "the bar keeps its height").toEqual(barBox);
+		expect(await textFlow(page), "the text stays where it was").toEqual(flow);
+		const box = await textView(page).boundingBox();
+		if (!box) throw new Error("no reader view");
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.wheel(0, 300);
+		await expect(bar(page)).toHaveClass(resting);
+		await bar(page).getByRole("slider", { name: "Reading progress" }).focus();
+		await expect(
+			bar(page).locator(".reader-progress-label"),
+			"a keyboard user reaches the percent and time left",
+		).toHaveCSS("opacity", "1");
+		await textView(page).focus();
+		await expect(bar(page).locator(".reader-progress-label")).toHaveCSS("opacity", "0");
+		await expect(page.getByTestId("toast-card")).toHaveCount(0, { timeout: 15_000 });
+		await bar(page).click({ position: { x: 20, y: 30 } });
+		await expect(
+			bar(page),
+			"a tap on the resting strip shows it, never a dead band",
+		).not.toHaveClass(resting);
+	});
+
+	test("page: the middle third toggles the bar, a side tap turns and hides it, the browse pill stays usable at rest", async ({
+		page,
+	}) => {
+		await openOnNewReader(page);
+		await page.getByRole("button", { name: "Appearance", exact: true }).click();
+		await page
+			.locator(".appearance-popover-content")
+			.getByRole("group", { name: "Layout", exact: true })
+			.getByRole("radio", { name: "Page", exact: true })
+			.click();
+		await page.keyboard.press("Escape");
+		await expect(page.locator("[data-testid=labs-reader-text][data-layout=page]")).toBeVisible();
+		await reader.waitPositionQuiet(page, 1000);
+		await expect(bar(page)).toHaveClass(resting);
+		const flow = await textFlow(page);
+		await reader.showLabsBar(page);
+		expect(await textFlow(page), "the page stays as it was").toEqual(flow);
+		const box = await textView(page).boundingBox();
+		if (!box) throw new Error("no reader view");
+		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		await expect(bar(page)).toHaveClass(resting);
+		await reader.showLabsBar(page);
+		await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2);
+		await expect(bar(page)).toHaveClass(resting);
+
+		await reader.showLabsBar(page);
+		const barBox = await bar(page).boundingBox();
+		if (!barBox) throw new Error("no scrub bar");
+		const y = barBox.y + barBox.height / 2;
+		// The import toast sits over the bar on a phone until it times out.
+		await expect(page.getByTestId("toast-card")).toHaveCount(0, { timeout: 15_000 });
+		await page.mouse.move(barBox.x + barBox.width * 0.2, y);
+		await page.mouse.down();
+		await page.mouse.move(barBox.x + barBox.width * 0.5, y, { steps: 8 });
+		await page.mouse.up();
+		const pill = reader.browseBar(page);
+		await expect(pill).toBeVisible();
+		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		await expect(bar(page)).toHaveClass(resting);
+		await expect(pill).toBeVisible();
+		await page.getByTestId("browse-back").click();
+		await expect(pill).toBeHidden();
+	});
+});

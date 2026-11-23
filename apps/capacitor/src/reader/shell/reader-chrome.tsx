@@ -4,7 +4,7 @@ import { RSVP_COLUMN_PX, readerColumnWidthPx } from "@/pages/reader/column-width
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { isFullscreenSupported, useFullscreen } from "@/pages/reader/use-fullscreen";
 import { useReaderBookmarks } from "@/pages/reader/use-reader-bookmarks";
-import { pageGeometry } from "@/reader/layouts/page-geometry";
+import { isSpreadAt, pageGeometry } from "@/reader/layouts/page-geometry";
 import type { Book } from "@/services/db/schema";
 import { bookmarkRows, chaptersOf } from "./book-outline";
 import type { GlossaryInput } from "./glossary-entry-sheet";
@@ -170,6 +170,8 @@ export function ReaderChrome({
 						extras={props.progress}
 						browsing={browsing && !rsvp}
 						controller={controller}
+						view={view}
+						isSpread={appearance.paginationStyle === "page" && isSpreadAt(Math.round(readerWidth))}
 					/>
 				)}
 			</div>

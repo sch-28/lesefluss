@@ -146,7 +146,7 @@ function RenderedBook(props: RenderedBookProps) {
 		!playback.rsvp,
 	);
 	const mini = useQuickRsvp(session, props, playback, () => sittingRef.current?.markActivity());
-	const anchors = useBookAnchors(session);
+	const anchors = useBookAnchors(session, hostRef);
 	const zoom = useBookTaps(hostRef, anchors.onAnchor);
 	const chapter = useChapterNav(props.book, view, session);
 	useVolumeKeys(appearance.volumeKeys, view, playback);

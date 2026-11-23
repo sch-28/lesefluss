@@ -1,7 +1,8 @@
 import type { Block } from "@lesefluss/core";
 import { Dialog, DialogContent, DialogTitle } from "@lesefluss/ui/dialog";
-import { useCallback, useState } from "react";
+import { type RefObject, useCallback, useRef, useState } from "react";
 import { type BookModel, wordAtOrAfterChar } from "../model/book-model";
+import { focusBack } from "./focus-back";
 import type { ReaderSession } from "./reader-session";
 
 type Note = { label: string; text: string };
@@ -26,15 +27,22 @@ function noteFor(model: BookModel, id: string): Note | null {
  * A footnote reference opens its note over the text and moves nothing; an
  * in-book link is a jump, so it browses there and the reader's Back returns.
  */
-export function useBookAnchors(session: ReaderSession | null) {
+export function useBookAnchors(
+	session: ReaderSession | null,
+	hostRef: RefObject<HTMLElement | null>,
+) {
 	const [note, setNote] = useState<Note | null>(null);
+	const focusedBefore = useRef<HTMLElement | null>(null);
 	const onAnchor = useCallback(
 		(anchor: HTMLAnchorElement) => {
 			if (!session) return;
 			const ref = anchor.dataset.footnoteRef;
 			if (ref !== undefined) {
 				const found = noteFor(session.renderer.model, ref);
-				if (found) setNote(found);
+				if (!found) return;
+				const active = anchor.ownerDocument.activeElement;
+				focusedBefore.current = active instanceof HTMLElement ? active : null;
+				setNote(found);
 				return;
 			}
 			const target = Number(anchor.dataset.target);
@@ -51,6 +59,10 @@ export function useBookAnchors(session: ReaderSession | null) {
 				className="max-h-[70dvh] overflow-auto"
 				data-testid="labs-footnote"
 				aria-describedby={undefined}
+				onCloseAutoFocus={(event) => {
+					focusBack(event, hostRef.current, focusedBefore.current);
+					focusedBefore.current = null;
+				}}
 			>
 				<DialogTitle>{note?.label ? `Note ${note.label}` : "Note"}</DialogTitle>
 				<p className="whitespace-pre-line">{note?.text}</p>

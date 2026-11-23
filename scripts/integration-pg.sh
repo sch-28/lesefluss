@@ -47,8 +47,11 @@ elif command -v docker >/dev/null && docker info >/dev/null 2>&1; then
 	done
 	docker exec "$container" createdb -U postgres catalog
 else
-	echo "integration: SKIPPED, no Postgres binary (initdb/pg_ctl) and no container runtime"
-	exit 0
+	# A skip would pass the gate without running a single integration test.
+	echo "integration: FAILED, no Postgres binary (initdb/pg_ctl) and no running container runtime." >&2
+	echo "Install the Postgres server binaries (e.g. 'pacman -S postgresql' or 'apt install postgresql'," >&2
+	echo "with initdb and pg_ctl on PATH), or start Docker." >&2
+	exit 1
 fi
 
 url="postgres://postgres@127.0.0.1:$port"
