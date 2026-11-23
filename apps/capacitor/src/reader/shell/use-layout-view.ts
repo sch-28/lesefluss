@@ -10,6 +10,7 @@ import { createOverlays, type Overlays } from "../overlays/overlays";
 import { createReaderApi } from "./reader-api";
 import { watchReaderView } from "./reader-diagnostics";
 import type { ReaderSession } from "./reader-session";
+import { markTabFocus } from "./tab-focus";
 import { withSpokenRuler } from "./use-reading-ruler";
 import { scrollScreen, viewMoves } from "./view-moves";
 
@@ -58,6 +59,7 @@ export function useLayoutView(
 		// Keys page the book only while its view has the focus.
 		const viewport = host.querySelector<HTMLElement>("[tabindex]");
 		viewport?.focus({ preventScroll: true });
+		const stopTabFocus = viewport ? markTabFocus(viewport) : () => {};
 		const moves = viewMoves(controller);
 		const stopNavigate = layout.onUserNavigate(moves.sink);
 		const detach = controller.attach(positionViewOf(layout));
@@ -82,6 +84,7 @@ export function useLayoutView(
 			setView(null);
 			on.onSelection(null);
 			input.stop();
+			stopTabFocus();
 			stopDecorating();
 			decorations.dispose();
 			overlays.dispose();

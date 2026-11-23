@@ -171,13 +171,14 @@ export function createPageLayout(
 	};
 
 	function goToWord(kept: KeptWord): number | null {
-		const section = placeSection(sectionOfWord(model, kept.word).index);
+		const atBookStart = !kept.word && !kept.offsetPx;
+		const section = placeSection(atBookStart ? 0 : sectionOfWord(model, kept.word).index);
 		const k = Math.max(
 			0,
 			section.chunks.findIndex((c) => kept.word >= c.startWord && kept.word < c.endWord),
 		);
 		if (k !== chunk || section.chunks[k].el.hidden) showChunk(k);
-		page = Math.min(Math.max(pageOfWord(kept.word) ?? 0, 0), pages - 1);
+		page = atBookStart ? 0 : Math.min(Math.max(pageOfWord(kept.word) ?? 0, 0), pages - 1);
 		moveStrip(false);
 		return null;
 	}

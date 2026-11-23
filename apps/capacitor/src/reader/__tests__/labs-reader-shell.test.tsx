@@ -285,3 +285,19 @@ describe("the labs reader shell", () => {
 		expect(view.text()).not.toContain("no text to show");
 	});
 });
+
+describe("the reading surface focus ring", () => {
+	it("marks the book's view when Tab brings the focus back to it, and not on a tap", async () => {
+		view = await openReady();
+		const surface = view.container.querySelector<HTMLElement>(".lf-scroll");
+		if (!surface) throw new Error("no reading surface");
+		const button = view.container.appendChild(document.createElement("button"));
+		button.focus();
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+		surface.focus();
+		expect(surface.hasAttribute("data-tab-focus")).toBe(true);
+
+		document.dispatchEvent(new Event("pointerdown"));
+		expect(surface.hasAttribute("data-tab-focus")).toBe(false);
+	});
+});

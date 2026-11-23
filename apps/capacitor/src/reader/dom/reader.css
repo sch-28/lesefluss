@@ -207,6 +207,16 @@
 	outline: none;
 }
 
+.lf-scroll[data-tab-focus],
+.lf-pages[data-tab-focus] {
+	outline: 2px solid var(--ring, currentColor);
+	outline-offset: -2px;
+}
+
+.reader-theme-high-contrast :is(.lf-scroll, .lf-pages)[data-tab-focus] {
+	outline-color: #ffd60a;
+}
+
 .lf-pages-clip {
 	height: 100%;
 	overflow: clip;

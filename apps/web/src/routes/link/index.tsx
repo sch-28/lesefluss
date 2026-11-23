@@ -122,14 +122,17 @@ function RequestLine({ request }: { request: DeviceLinkRequest }) {
 function ConfirmForm({
 	initialCode,
 	email,
+	isDeviceInFront,
+	onDeviceInFrontChange,
 	onOutcome,
 }: {
 	initialCode: string | undefined;
 	email: string;
+	isDeviceInFront: boolean;
+	onDeviceInFrontChange: (isDeviceInFront: boolean) => void;
 	onOutcome: (state: DeviceLinkState) => void;
 }) {
 	const [code, setCode] = React.useState(initialCode ? formatDeviceLinkCode(initialCode) : "");
-	const [isDeviceInFront, setIsDeviceInFront] = React.useState(false);
 	const [pending, setPending] = React.useState<DeviceLinkDecision | null>(null);
 	const [hint, setHint] = React.useState<string | null>(null);
 	const request = useDeviceLinkRequest(code);
@@ -191,7 +194,7 @@ function ConfirmForm({
 					type="checkbox"
 					className="mt-0.5 size-4 shrink-0"
 					checked={isDeviceInFront}
-					onChange={(e) => setIsDeviceInFront(e.target.checked)}
+					onChange={(e) => onDeviceInFrontChange(e.target.checked)}
 					disabled={pending !== null}
 				/>
 				<span>
@@ -225,6 +228,8 @@ function LinkDevicePage() {
 	const session = useAuthSession();
 	const { user_code: code } = Route.useSearch();
 	const [outcome, setOutcome] = React.useState<DeviceLinkState | null>(null);
+	// Kept above the form so "Try another code" after a wrong code does not untick it.
+	const [isDeviceInFront, setIsDeviceInFront] = React.useState(false);
 
 	if (!session?.user) {
 		const redirect = code ? `/link?user_code=${code}` : "/link";
@@ -258,7 +263,13 @@ function LinkDevicePage() {
 
 	return (
 		<Shell title="Sign in another device">
-			<ConfirmForm initialCode={code} email={session.user.email} onOutcome={setOutcome} />
+			<ConfirmForm
+				initialCode={code}
+				email={session.user.email}
+				isDeviceInFront={isDeviceInFront}
+				onDeviceInFrontChange={setIsDeviceInFront}
+				onOutcome={setOutcome}
+			/>
 		</Shell>
 	);
 }

@@ -321,6 +321,41 @@ test.describe("position harness, page lane", () => {
 		expect(errors).toEqual([]);
 	});
 
+	test("L1c: opening at word 0 of a book with a cover a page tall shows the cover, saves nothing, and the next page starts at word 0 (LESE-239)", async ({
+		framedPage,
+	}) => {
+		const { page } = await framedPage({ viewport: PHONE });
+		await openHarness(page, { mode: "page", sections: 4, words: WORDS, start: 0, cover: 2000 });
+		const coverShown = () =>
+			page.evaluate(() => {
+				const clip = document.querySelector(".lf-pages-clip")?.getBoundingClientRect();
+				const cover = document.querySelector(".lf-image")?.getBoundingClientRect();
+				return !!clip && !!cover && cover.left >= clip.left && cover.right <= clip.right;
+			});
+		const relayout = async (fontSizePx: number) => {
+			await page.evaluate(
+				(px) => (window as unknown as PageHarness).harness.typography({ fontSizePx: px }),
+				fontSizePx,
+			);
+			await stripAtRest(page);
+			await framesDrawn(page);
+		};
+		await expect.poll(coverShown, { message: "the cover is on the shown page" }).toBe(true);
+		expect(await wordsOnPage(page), "no text shares the cover's page").toEqual([]);
+		expect(await saves(page), "the open saves nothing").toEqual([]);
+
+		await relayout(22);
+		expect(await coverShown(), "a relayout keeps the cover").toBe(true);
+
+		await page.locator(".lf-pages").focus();
+		await turn(page, "ArrowRight");
+		expect(await firstWordOnPage(page)).toBe(0);
+		await relayout(18);
+		expect(await firstWordOnPage(page), "a relayout keeps the first text page").toBe(0);
+		expect(await coverShown(), "and does not snap back to the cover").toBe(false);
+		expect(await saves(page), "nothing saved").toEqual([]);
+	});
+
 	test("L2p: a turned-to page reopened ×5 shows the saved word first and saves nothing", async ({
 		framedPage,
 	}) => {

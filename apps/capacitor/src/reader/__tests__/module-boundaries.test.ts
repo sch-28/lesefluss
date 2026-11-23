@@ -161,6 +161,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/reader-session.ts": 190,
 	"shell/reader-sheets.tsx": 90,
 	"shell/rsvp-mode.tsx": 90,
+	"shell/tab-focus.ts": 35,
 	"shell/rsvp-settings.ts": 30,
 	"shell/scrub-bar.tsx": 120,
 	"shell/search-hit-bar.tsx": 40,
