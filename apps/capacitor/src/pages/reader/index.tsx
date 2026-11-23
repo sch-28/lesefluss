@@ -17,7 +17,6 @@ import {
 	FIRST_CONTENT_REV,
 	paragraphIndexForWord,
 	SETTING_CONSTRAINTS,
-	timeLeftWpm,
 	tokenizerVersionOf,
 	utf8ByteLength,
 	wordPos,
@@ -87,7 +86,7 @@ import { queryHooks } from "../../services/db/hooks";
 import { queries } from "../../services/db/queries";
 import { devicePositionWrite, type PositionRow } from "../../services/db/queries/books";
 import { revisionsWithSameText } from "../../services/db/same-text-revisions";
-import type { GlossaryEntry, Highlight } from "../../services/db/schema";
+import type { Highlight } from "../../services/db/schema";
 import { requestReminderSync } from "../../services/goal-reminders";
 import {
 	clearPendingPosition,
@@ -128,6 +127,7 @@ import { liveToday } from "../library/reading-goal/goal-model";
 import { closeMini, isMiniAvailable, openMini } from "../mini/open-mini";
 import { useMiniFollow } from "../mini/use-mini-follow";
 import { useMiniTakeover } from "../mini/use-mini-takeover";
+import { glossaryEntryAt } from "./annotation-at";
 import AnnotationsSheet from "./annotations-sheet";
 import AppearancePopover from "./appearance-popover";
 import type { BookmarkRow } from "./bookmark-list";
@@ -149,9 +149,7 @@ import { RSVP_COLUMN_PX, readerColumnWidthPx } from "./column-width";
 import { readerActionCommands } from "./commands";
 import DictionaryModal from "./dictionary-modal";
 import { clampWord, decideExternalPosition, followLoweredRevision } from "./external-position";
-import { colorFromLabel } from "./glossary-avatar";
 import GlossaryEntryModal from "./glossary-entry-modal";
-import { generateGlossaryId, normalizeGlossaryLabel } from "./glossary-utils";
 import { GoalChip } from "./goal-chip";
 import { headerRowWidthPx, isReaderHeaderNarrow, isReaderTitleHidden } from "./header-width";
 import { hyphenationLang } from "./hyphenation-lang";
@@ -182,6 +180,7 @@ import SelectionOverlay from "./selection-overlay";
 import { SessionDebugBadge } from "./session-debug-badge";
 import { SessionPauseOverlay } from "./session-pause-overlay";
 import { firstVisibleWordInView, markSpokenWord } from "./spoken-word";
+import { minutesLeft, readingTimeWpm } from "./time-left";
 import { createTwoFingerTapDetector } from "./two-finger-tap";
 import { NATIVE_SCROLL_KEYS } from "./use-anchor-hold";
 import { useBrowseMode } from "./use-browse-mode";
@@ -192,6 +191,7 @@ import {
 	getMentionContext,
 	useGlossaryDecorations,
 } from "./use-glossary-decorations";
+import { useGlossaryEditor } from "./use-glossary-editor";
 import { bookWordTotal, useHealWordCount } from "./use-heal-word-count";
 import { useHighlightSelection } from "./use-highlight-selection";
 import { useKeyboardShortcuts } from "./use-keyboard-shortcuts";
@@ -295,9 +295,9 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	}, [id, bookFilePath, wantsUpgrade]);
 	const { data: highlightRows = [] } = queryHooks.useHighlights(id);
 	const { data: glossaryEntries = [] } = queryHooks.useGlossary(id);
-	const addGlossaryEntry = queryHooks.useAddGlossaryEntry();
-	const updateGlossaryEntry = queryHooks.useUpdateGlossaryEntry();
-	const deleteGlossaryEntry = queryHooks.useDeleteGlossaryEntry();
+	const glossaryEditor = useGlossaryEditor(id, glossaryEntries);
+	const editingGlossaryEntry = glossaryEditor.entry;
+	const setEditingGlossaryEntry = glossaryEditor.open;
 
 	// ── Chapter (serial) integration — no-ops for standalone books ────────
 	// Both hooks early-return when `book.seriesId` is null, so the existing
@@ -325,12 +325,6 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		setAnnotationsOpen(true);
 	}, []);
 	const { data: series } = queryHooks.useSeries(book?.seriesId);
-	const [editingGlossaryEntry, setEditingGlossaryEntry] = useState<GlossaryEntry | null>(null);
-	// Tracks entry IDs that exist only in component state, not in SQLite yet.
-	// "Add" creates one of these so we don't push an empty-label row to sync
-	// (which would fail SyncGlossaryEntrySchema validation and break the whole payload).
-	// First non-empty label commit promotes the draft to a real DB row.
-	const draftGlossaryIdsRef = useRef<Set<string>>(new Set());
 	const [searchOpen, setSearchOpen] = useState(false);
 	const [searchInitialQuery, setSearchInitialQuery] = useState<string | undefined>(undefined);
 	// Original casing, as the word appears in the book. The dictionary API folds
@@ -729,15 +723,6 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 				: buildFigureMap(id, [], [], paragraphOffsets, 0, () => 0),
 		[id, imageAnchors, bookImages, paragraphOffsets, totalWordCount, wordIndex],
 	);
-
-	const chapterWordCounts = useMemo(() => {
-		if (!chapters.length) return [];
-		const totalWords = bookWordTotal(book?.wordCount, wordIndex?.wordCount);
-		return chapters.map((ch, i) => {
-			const nextStart = chapters[i + 1]?.startWord ?? totalWords;
-			return Math.max(0, nextStart - ch.startWord);
-		});
-	}, [chapters, book?.wordCount, wordIndex?.wordCount]);
 
 	const currentChapterIndex = useMemo(
 		() => chapterIndexAt(chapters, progressWord),
@@ -1154,16 +1139,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 
 	/** Find any glossary range covering this word index (used by tap handlers). */
 	const findGlossaryAt = useCallback(
-		(wordIdx: number): GlossaryEntry | undefined => {
-			for (const ranges of glossaryByParagraph.values()) {
-				for (const r of ranges) {
-					if (wordIdx >= r.startWord && wordIdx <= r.endWord) {
-						return glossaryEntries.find((e) => e.id === r.entryId);
-					}
-				}
-			}
-			return undefined;
-		},
+		(wordIdx: number) => glossaryEntryAt(glossaryByParagraph, glossaryEntries, wordIdx),
 		[glossaryByParagraph, glossaryEntries],
 	);
 
@@ -1461,6 +1437,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 			handleLinkTap,
 			openDictionaryModal,
 			markLocalMove,
+			setEditingGlossaryEntry,
 		],
 	);
 
@@ -1568,37 +1545,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		sel.cancelSelection();
 	}, [sel, openDictionaryModal]);
 
-	// Open an existing entry whose label matches case-insensitively, or commit a
-	// new one. Used by both the selection toolbar and the dictionary modal so the
-	// dedupe/create rules stay in lockstep.
-	const findOrCreateGlossary = useCallback(
-		(snippet: string) => {
-			// Strip surrounding punctuation so a selection like "pause." or `"Harmony"`
-			// becomes the clean label "pause" / "Harmony".
-			const trimmed = normalizeGlossaryLabel(snippet);
-			if (!trimmed) return;
-			const existing = glossaryEntries.find((e) => e.label.toLowerCase() === trimmed.toLowerCase());
-			if (existing) {
-				setEditingGlossaryEntry(existing);
-				return;
-			}
-			const now = Date.now();
-			const newEntry: GlossaryEntry = {
-				id: generateGlossaryId(),
-				bookId: id,
-				label: trimmed,
-				notes: null,
-				color: colorFromLabel(trimmed),
-				hideMarker: false,
-				createdAt: now,
-				updatedAt: now,
-			};
-			addGlossaryEntry.mutate(newEntry, {
-				onSuccess: () => setEditingGlossaryEntry(newEntry),
-			});
-		},
-		[id, addGlossaryEntry, glossaryEntries],
-	);
+	const findOrCreateGlossary = glossaryEditor.findOrCreate;
 
 	// Long-press → selection toolbar → "Add to glossary" extracts the selected
 	// text snippet and routes it through findOrCreateGlossary.
@@ -1635,74 +1582,10 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		[closeDictionaryModal],
 	);
 
-	// "Add" from the annotations sheet — opens a *draft* entry that lives only in
-	// component state. The first label commit promotes it to a DB row. This avoids
-	// pushing empty-label rows that fail SyncGlossaryEntrySchema (label.min(1)).
 	const handleAddEntryFromSheet = useCallback(() => {
-		const now = Date.now();
-		const draft: GlossaryEntry = {
-			id: generateGlossaryId(),
-			bookId: id,
-			label: "",
-			notes: null,
-			color: colorFromLabel(""),
-			hideMarker: false,
-			createdAt: now,
-			updatedAt: now,
-		};
-		draftGlossaryIdsRef.current.add(draft.id);
 		setAnnotationsOpen(false);
-		setEditingGlossaryEntry(draft);
-	}, [id]);
-
-	const handleGlossarySave = useCallback(
-		(
-			entryId: string,
-			patch: Partial<Pick<GlossaryEntry, "label" | "notes" | "color" | "bookId" | "hideMarker">>,
-		) => {
-			const now = Date.now();
-			setEditingGlossaryEntry((prev) => {
-				if (!prev || prev.id !== entryId) return prev;
-				const next: GlossaryEntry = { ...prev, ...patch, updatedAt: now };
-				if (draftGlossaryIdsRef.current.has(entryId)) {
-					// Promote to DB row only once the label is non-empty
-					if (next.label.trim().length > 0) {
-						addGlossaryEntry.mutate(next);
-						draftGlossaryIdsRef.current.delete(entryId);
-					}
-				} else {
-					updateGlossaryEntry.mutate({
-						id: entryId,
-						data: { ...patch, updatedAt: now },
-					});
-				}
-				return next;
-			});
-		},
-		[addGlossaryEntry, updateGlossaryEntry],
-	);
-
-	const handleGlossaryDelete = useCallback(
-		(entryId: string) => {
-			if (draftGlossaryIdsRef.current.has(entryId)) {
-				// Never made it to the DB — just discard
-				draftGlossaryIdsRef.current.delete(entryId);
-				return;
-			}
-			deleteGlossaryEntry.mutate({ id: entryId });
-		},
-		[deleteGlossaryEntry],
-	);
-
-	// On modal close, if a draft was abandoned without a label, drop it silently.
-	const handleGlossaryModalClose = useCallback(() => {
-		setEditingGlossaryEntry((prev) => {
-			if (prev && draftGlossaryIdsRef.current.has(prev.id)) {
-				draftGlossaryIdsRef.current.delete(prev.id);
-			}
-			return null;
-		});
-	}, []);
+		glossaryEditor.addDraft();
+	}, [glossaryEditor.addDraft]);
 
 	const editingMentionContext = useMemo(
 		() => (editingGlossaryEntry ? getMentionContext(editingGlossaryEntry.label, paragraphs) : null),
@@ -2720,34 +2603,24 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 			(readerMode !== "rsvp" && !readerFont) ||
 			chapterFetch.kind === "loading");
 
-	const showReadingTime = dbSettings?.showReadingTime ?? DEFAULT_SETTINGS.SHOW_READING_TIME;
-	const estimateWpm = timeLeftWpm(
+	const estimateWpm = readingTimeWpm(
+		dbSettings,
 		speedModel.data,
 		id,
 		readerMode === "rsvp" ? "rsvp" : paginationStyle,
-		rsvpSettings.wpm,
 	);
-	const bookMinutesRemaining =
-		showReadingTime && totalWordCount > 0
-			? (totalWordCount * (1 - progressPct / 100)) / estimateWpm
-			: 0;
-	let chapterMinutesRemaining: number | null = null;
-	if (showReadingTime && currentChapterIndex >= 0) {
-		const ch = chapters[currentChapterIndex];
-		const chapterEndWord = chapters[currentChapterIndex + 1]?.startWord ?? totalWordCount;
-		const chapterProgress =
-			chapterEndWord > ch.startWord
-				? Math.max(0, (progressWord - ch.startWord) / (chapterEndWord - ch.startWord))
-				: 0;
-		chapterMinutesRemaining =
-			(chapterWordCounts[currentChapterIndex] * (1 - chapterProgress)) / estimateWpm;
-	}
+	const timeLeft =
+		estimateWpm === null
+			? null
+			: minutesLeft(progressWord, totalWordCount, chapters, currentChapterIndex, estimateWpm);
+	const bookMinutesRemaining = timeLeft?.book ?? 0;
+	const chapterMinutesRemaining = timeLeft?.chapter ?? null;
 
 	const nextChapter = hasNext
 		? seriesChapters?.find((c) => c.chapterIndex === (book.chapterIndex ?? -1) + 1)
 		: undefined;
 	const nextChapterMinutes =
-		showReadingTime && nextChapter && nextChapter.wordCount > 0
+		estimateWpm !== null && nextChapter && nextChapter.wordCount > 0
 			? nextChapter.wordCount / estimateWpm
 			: null;
 
@@ -3362,9 +3235,9 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 					entry={editingGlossaryEntry}
 					currentBookId={id}
 					firstMentionContext={editingMentionContext}
-					onClose={handleGlossaryModalClose}
-					onSave={handleGlossarySave}
-					onDelete={handleGlossaryDelete}
+					onClose={glossaryEditor.close}
+					onSave={glossaryEditor.save}
+					onDelete={glossaryEditor.remove}
 					onJumpFirst={handleJumpFirstMention}
 					onJumpNext={handleJumpNextMention}
 					theme={theme}

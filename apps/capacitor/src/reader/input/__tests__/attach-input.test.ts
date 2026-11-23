@@ -158,4 +158,70 @@ describe("book input", () => {
 		vi.advanceTimersByTime(EDGE_HOLD_MS * 2);
 		expect(edgeTurn).toHaveBeenCalledOnce();
 	});
+
+	describe("annotation taps", () => {
+		const tapOn = (el: Element, char: number, moveTo = char) => {
+			el.dispatchEvent(pointer("pointerdown", at(char)));
+			const click = new MouseEvent("click", {
+				clientX: at(moveTo),
+				clientY: 10,
+				bubbles: true,
+				cancelable: true,
+			});
+			el.dispatchEvent(click);
+			return click;
+		};
+
+		it("a tap the handler takes never reaches the page layout's turn below nor the word tap", () => {
+			const annotationTap = vi.fn(() => true);
+			const { section, handlers } = setup({ annotationTap });
+			const turn = vi.fn();
+			section.el.addEventListener("click", turn);
+			const click = tapOn(section.el, 12);
+			expect(annotationTap).toHaveBeenCalledWith(2, at(12), 10);
+			expect(turn).not.toHaveBeenCalled();
+			expect(handlers.wordTap).not.toHaveBeenCalled();
+			expect(click.defaultPrevented).toBe(true);
+		});
+
+		it("a tap it declines turns and moves as before", () => {
+			const annotationTap = vi.fn(() => false);
+			const { section, handlers } = setup({ annotationTap });
+			const turn = vi.fn();
+			section.el.addEventListener("click", turn);
+			tapOn(section.el, 12);
+			expect(turn).toHaveBeenCalledOnce();
+			expect(handlers.wordTap).toHaveBeenCalledWith(2);
+		});
+
+		it("a drag, or the click that ends a selection, is no annotation tap", () => {
+			const annotationTap = vi.fn(() => true);
+			const { section, select } = setup({ annotationTap });
+			tapOn(section.el, 2, 12);
+			select(0, 5);
+			// A browser collapses the selection on mousedown, before the click that ends it.
+			section.el.dispatchEvent(pointer("pointerdown", at(2)));
+			document.getSelection()?.removeAllRanges();
+			section.el.dispatchEvent(
+				new MouseEvent("click", { clientX: at(2), clientY: 10, bubbles: true }),
+			);
+			expect(annotationTap).not.toHaveBeenCalled();
+		});
+
+		it("long-press still selects the word when annotation taps are on", () => {
+			const annotationTap = vi.fn(() => true);
+			const { target, handlers } = setup({ annotationTap });
+			target.dispatchEvent(touchEvent("touchstart", [{ x: at(7), y: 10, id: 0 }]));
+			vi.advanceTimersByTime(LONG_PRESS_MS);
+			expect(handlers.selection).toHaveBeenLastCalledWith({ start: 1, end: 1 });
+			expect(annotationTap).not.toHaveBeenCalled();
+		});
+
+		it("select() selects the words and reports them as the selection", () => {
+			const { input, handlers } = setup();
+			expect(input.select({ start: 1, end: 2 })).toBe(true);
+			expect(document.getSelection()?.toString()).toBe("beta gamma");
+			expect(handlers.selection).toHaveBeenLastCalledWith({ start: 1, end: 2 });
+		});
+	});
 });

@@ -9,20 +9,20 @@ const NO_ENTRIES: never[] = [];
 
 /**
  * Feeds the book's saved highlights and glossary names into the decorations;
- * stored word ranges are inclusive. Returns the glossary ranges for the badges.
+ * stored word ranges are inclusive. Returns what the badges and annotation taps read.
  */
 export function useDecorationData(
 	decorations: Decorations | null,
 	input: { bookId: string; text: string; wordIndex: WordIndex; glossaryUnderline: boolean },
 ) {
-	const { data: highlights } = queryHooks.useHighlights(input.bookId);
-	const { data: glossary } = queryHooks.useGlossary(input.bookId);
+	const { data: highlights = NO_ENTRIES } = queryHooks.useHighlights(input.bookId);
+	const { data: glossary = NO_ENTRIES } = queryHooks.useGlossary(input.bookId);
 	const { paragraphs, paragraphOffsets } = useMemo(
 		() => buildParagraphIndex(input.text),
 		[input.text],
 	);
 	const glossaryRanges = useGlossaryDecorations({
-		entries: glossary ?? NO_ENTRIES,
+		entries: glossary,
 		paragraphs,
 		paragraphOffsets,
 		enabled: input.glossaryUnderline,
@@ -32,7 +32,7 @@ export function useDecorationData(
 	useEffect(() => {
 		if (!decorations) return;
 		for (const color of HIGHLIGHT_GROUPS) {
-			const spans = (highlights ?? [])
+			const spans = highlights
 				.filter((h) => h.color === color)
 				.map((h) => ({ start: h.startWord, end: h.endWord + 1 }));
 			decorations.set(`highlight-${color}`, spans);
@@ -46,5 +46,5 @@ export function useDecorationData(
 			.map((g) => ({ start: g.startWord, end: g.endWord + 1 }));
 		decorations.set("glossary", spans);
 	}, [decorations, glossaryRanges]);
-	return glossaryRanges;
+	return { highlights, glossary, glossaryRanges, paragraphs, paragraphOffsets };
 }

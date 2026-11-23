@@ -7,6 +7,8 @@ export type GoalMark = { word: number; label: string; isMet: boolean };
 export type Overlays = {
 	setBadges(badges: readonly Badge[]): void;
 	setGoal(goal: GoalMark | null): void;
+	/** The word of the badge drawn under this point; the layer itself lets taps through. */
+	badgeAt(x: number, y: number): number | null;
 	ruler: ReadingRuler;
 	dispose(): void;
 };
@@ -48,6 +50,7 @@ export function createOverlays(
 		const el = doc.createElement("span");
 		el.className = "glossary-inline-avatar lf-badge";
 		el.dataset.initial = badge.initial;
+		el.dataset.word = String(badge.word);
 		el.style.background = badge.color;
 		// On a column's first line the page clip would cut the disc above it.
 		const chunk = range.startContainer.parentElement?.closest(".lf-chunk");
@@ -99,6 +102,14 @@ export function createOverlays(
 		setGoal(next) {
 			goal = next;
 			place();
+		},
+		badgeAt(x, y) {
+			for (const el of layer.querySelectorAll<HTMLElement>(".lf-badge")) {
+				const r = el.getBoundingClientRect();
+				if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+					return Number(el.dataset.word);
+			}
+			return null;
 		},
 		dispose() {
 			stop();

@@ -30,6 +30,8 @@ type Options = {
 	margin: number;
 	onTwoFingerTap: () => void;
 	onSelection: (words: WordSelection | null) => void;
+	/** True when the tap on this word or glossary badge opened something. */
+	onAnnotationTap: (tap: { word: number | null; badge: number | null }) => boolean;
 };
 
 /**
@@ -39,10 +41,10 @@ type Options = {
 export function useLayoutView(
 	hostRef: RefObject<HTMLDivElement | null>,
 	session: ReaderSession | null,
-	{ paginationStyle, pageTurnAnimation, margin, onTwoFingerTap, onSelection }: Options,
+	{ paginationStyle, pageTurnAnimation, margin, ...on }: Options,
 ) {
 	const [view, setView] = useState<LayoutView | null>(null);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the callbacks are state setters, stable for the mount
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the callbacks are state setters or ref forwarders, stable for the mount
 	useEffect(() => {
 		const host = hostRef.current;
 		if (!host || !session) return;
@@ -66,8 +68,9 @@ export function useLayoutView(
 		const stopDecorating = layout.onSectionsChange(decorations.sync);
 		const input = attachInput(host, layout, {
 			wordTap: page ? undefined : (word) => controller.navigate(word, "word-tap"),
-			twoFingerTap: onTwoFingerTap,
-			selection: onSelection,
+			annotationTap: (word, x, y) => on.onAnnotationTap({ word, badge: overlays.badgeAt(x, y) }),
+			twoFingerTap: on.onTwoFingerTap,
+			selection: on.onSelection,
 			edgeTurn: page ? (direction) => page.turn(direction) : undefined,
 		});
 		const api = { ...readerApi, relayout: () => layout.relayout() };
@@ -77,7 +80,7 @@ export function useLayoutView(
 		setView({ api, decorations, overlays, input, rectsFor, step, onMoved: moves.subscribe });
 		return () => {
 			setView(null);
-			onSelection(null);
+			on.onSelection(null);
 			input.stop();
 			stopDecorating();
 			decorations.dispose();

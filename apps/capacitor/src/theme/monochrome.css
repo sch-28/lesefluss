@@ -1394,6 +1394,13 @@ body.theme-sepia .cover-image-shimmer {
 	height: 0;
 }
 
+/* The new reader's bar sits in the flow: the row always renders and takes back
+ * its bar gap, so a bookmark or browse anchor never changes the footer height. */
+.reader-browse-anchor-row--flush {
+	top: -6px;
+	margin-bottom: -6px;
+}
+
 /* Spans the track below the zero-height row (bar gap 6px + track 4px). */
 .reader-browse-anchor {
 	position: absolute;

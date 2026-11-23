@@ -7,6 +7,7 @@ import { formatPercent } from "@/utils/format-percent";
 import type { BookModel } from "../model/book-model";
 import { blockStartWords, lastIndexAtOrBefore } from "./book-outline";
 import type { ProgressExtras } from "./progress-label";
+import { timeLeftLabel } from "./time-left-label";
 import type { RsvpSlot } from "./use-playback";
 
 type Props = {
@@ -64,6 +65,7 @@ export function ScrubBar({
 	const pctOf = (word: number) => (total > 0 ? Math.min(100, (word / total) * 100) : 0);
 	const pct = pctOf(viewWord ?? 0);
 	const bubbleWord = scrub.previewWord ?? viewWord ?? 0;
+	const left = timeLeftLabel(book, chapters, viewWord ?? 0, total, extras.timeLeftWpm);
 	return (
 		<div
 			ref={scrub.progressBarRef}
@@ -82,7 +84,7 @@ export function ScrubBar({
 				/>
 			)}
 			{extras.markers}
-			<div className="reader-browse-anchor-row" aria-hidden>
+			<div className="reader-browse-anchor-row reader-browse-anchor-row--flush" aria-hidden>
 				{browseAnchor !== null && (
 					<div className="reader-browse-anchor" style={{ left: `${pctOf(browseAnchor)}%` }} />
 				)}
@@ -104,8 +106,10 @@ export function ScrubBar({
 			<div className="reader-progress-label">
 				<span>
 					{formatPercent(pct)}
+					{left.book}
 					{extras.label}
 				</span>
+				{left.chapter}
 			</div>
 		</div>
 	);

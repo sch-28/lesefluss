@@ -1,4 +1,3 @@
-import { toast } from "@/components/toast";
 import { useTheme } from "@/contexts/theme-context";
 import AnnotationsSheet from "@/pages/reader/annotations-sheet";
 import type { BookmarkRow } from "@/pages/reader/bookmark-list";
@@ -7,6 +6,7 @@ import { lastAtOrBefore } from "@/pages/reader/use-reader-bookmarks";
 import { chapterIndexAt } from "@/pages/reader/use-scrub-progress";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book, Chapter } from "@/services/db/schema";
+import { GlossaryEntrySheet, type GlossaryInput } from "./glossary-entry-sheet";
 
 export type SheetState = { search: boolean; annotations: boolean; onContents: boolean };
 export const CLOSED: SheetState = { search: false, annotations: false, onContents: false };
@@ -22,6 +22,7 @@ type Props = {
 	/** A jump preview: the saved position stays until the user reads there. */
 	goToWord: (word: number) => void;
 	onSearchJump: (charOffset: number, query: string) => void;
+	glossary: GlossaryInput;
 };
 
 /** The classic reader's search and its contents and annotations sheet, over the new reader. */
@@ -33,8 +34,7 @@ export function ReaderSheets(props: Props) {
 	const { mutate: rename } = queryHooks.useRenameBookmark();
 	const { mutate: remove } = queryHooks.useDeleteBookmark();
 	const close = () => setSheets(CLOSED);
-	const glossaryInClassic = () =>
-		toast.info("Glossary entries open in the classic reader for now.");
+	const { editor } = props.glossary;
 	return (
 		<>
 			<SearchModal
@@ -64,8 +64,20 @@ export function ReaderSheets(props: Props) {
 				onJumpHighlight={(h) => goToWord(h.startWord)}
 				glossary={glossary}
 				currentBookId={book.id}
-				onOpenEntry={glossaryInClassic}
-				onAddEntry={glossaryInClassic}
+				onOpenEntry={(entry) => {
+					close();
+					editor.open(entry);
+				}}
+				onAddEntry={() => {
+					close();
+					editor.addDraft();
+				}}
+			/>
+			<GlossaryEntrySheet
+				{...props.glossary}
+				bookId={book.id}
+				viewWord={props.viewWord}
+				goToWord={goToWord}
 			/>
 		</>
 	);

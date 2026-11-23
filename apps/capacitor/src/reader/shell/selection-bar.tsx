@@ -2,7 +2,6 @@ import { wordPos } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { toast } from "@/components/toast";
 import DictionaryModal from "@/pages/reader/dictionary-modal";
 import SelectionToolbar, { type HighlightColor } from "@/pages/reader/selection-toolbar";
 import { computeToolbarPosition } from "@/pages/reader/toolbar-position";
@@ -20,6 +19,7 @@ interface SelectionBarProps {
 	rectsFor(span: WordSpan): DOMRect[];
 	onHold(held: boolean): void;
 	onDone(): void;
+	onAddToGlossary(snippet: string): void;
 }
 
 function textOf({ text, wordChars }: BookModel, words: WordSelection): string {
@@ -28,7 +28,8 @@ function textOf({ text, wordChars }: BookModel, words: WordSelection): string {
 }
 
 /** The selection toolbar over the reader's real DOM selection; the words are already snapped. */
-export function SelectionBar({ book, model, words, rectsFor, onHold, onDone }: SelectionBarProps) {
+export function SelectionBar({ book, model, words, rectsFor, ...on }: SelectionBarProps) {
+	const { onHold, onDone } = on;
 	const { data: highlights } = queryHooks.useHighlights(book.id);
 	const add = queryHooks.useAddHighlight();
 	const update = queryHooks.useUpdateHighlight();
@@ -38,6 +39,11 @@ export function SelectionBar({ book, model, words, rectsFor, onHold, onDone }: S
 	const savedId = existing?.id ?? createdId;
 	const [lookup, setLookup] = useState<string | null>(null);
 	const [note, setNote] = useState<string | null>(null);
+	const addToGlossary = (snippet: string) => {
+		setLookup(null);
+		on.onAddToGlossary(snippet);
+		onDone();
+	};
 	const ref = useRef<HTMLDivElement>(null);
 	const drawerOpen = lookup !== null || note !== null;
 
@@ -114,16 +120,19 @@ export function SelectionBar({ book, model, words, rectsFor, onHold, onDone }: S
 					onColorChange={recolor}
 					onNote={() => setNote(existing?.note ?? "")}
 					onLookup={() => setLookup(textOf(model, words).replace(/[^\p{L}\p{N}'’-]/gu, ""))}
-					onAddToGlossary={() =>
-						toast.info("Glossary entries are added in the classic reader for now")
-					}
+					onAddToGlossary={() => addToGlossary(textOf(model, words))}
 					onDelete={() => {
 						if (savedId) remove.mutate({ id: savedId, bookId: book.id });
 						onDone();
 					}}
 				/>
 			</div>
-			<DictionaryModal word={lookup} lang={book.language} onClose={() => setLookup(null)} />
+			<DictionaryModal
+				word={lookup}
+				lang={book.language}
+				onClose={() => setLookup(null)}
+				onAddToGlossary={addToGlossary}
+			/>
 			<Drawer open={note !== null} onOpenChange={(open) => !open && saveNote()}>
 				<DrawerContent>
 					<DrawerHeader className="flex flex-row items-center justify-between gap-2">

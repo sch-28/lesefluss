@@ -11,13 +11,19 @@ import { GoalChip } from "@/pages/reader/goal-chip";
 import { useLiveReading } from "@/pages/reader/live-board";
 import { LiveWpm } from "@/pages/reader/live-wpm";
 import type { ReadingSessionMode } from "@/pages/reader/session-tracker";
+import { readingTimeWpm } from "@/pages/reader/time-left";
 import type { useReaderGoal } from "@/pages/reader/use-reader-goal";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book } from "@/services/db/schema";
 import { useIsOnline } from "@/services/social/cache";
 import type { PositionController } from "../position/controller";
 
-export type ProgressExtras = { label: ReactNode; markers: ReactNode };
+export type ProgressExtras = {
+	label: ReactNode;
+	markers: ReactNode;
+	/** The pace the time left is estimated at; null when the reader shows none. */
+	timeLeftWpm: number | null;
+};
 
 type Input = {
 	book: Book;
@@ -32,11 +38,12 @@ type Input = {
 
 /**
  * The classic reader's additions to the progress bar: the buddy read's markers
- * and who reads it now, the live wpm and the goal chip.
+ * and who reads it now, the time left's pace, the live wpm and the goal chip.
  */
 export function useProgressExtras({ book, controller, goal, mode, isListening, ...input }: Input) {
 	const router = useRouter();
 	const { data: settings } = queryHooks.useSettings();
+	const speedModel = queryHooks.useStatsSpeedModel();
 	const { isLoggedIn } = useSyncContext();
 	const running = useRunningBuddyRead(book.originKey ?? null, isLoggedIn);
 	const liveRead = running?.status === "in_progress" ? running : null;
@@ -80,5 +87,6 @@ export function useProgressExtras({ book, controller, goal, mode, isListening, .
 			isCollapsed={false}
 		/>
 	);
-	return { label, markers } satisfies ProgressExtras;
+	const timeLeftWpm = readingTimeWpm(settings, speedModel.data, book.id, mode);
+	return { label, markers, timeLeftWpm } satisfies ProgressExtras;
 }

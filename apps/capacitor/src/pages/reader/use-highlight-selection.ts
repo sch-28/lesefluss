@@ -14,6 +14,7 @@ import { queryHooks } from "../../services/db/hooks";
 import type { Highlight } from "../../services/db/schema";
 import { dragStep, tick } from "../../services/haptics";
 import { randomHexId } from "../../utils/random-id";
+import { highlightAt } from "./annotation-at";
 import { firstLineRect, lastLineRect } from "./line-rects";
 import type { HighlightRange } from "./paragraph";
 import { HIGHLIGHT_COLORS, type HighlightColor } from "./selection-toolbar";
@@ -180,9 +181,7 @@ export function useHighlightSelection({
 	);
 
 	const findHighlightAt = useCallback(
-		(word: number): Highlight | undefined => {
-			return highlightRows.find((h) => word >= h.startWord && word <= h.endWord);
-		},
+		(word: number): Highlight | undefined => highlightAt(highlightRows, word),
 		[highlightRows],
 	);
 

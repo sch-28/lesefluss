@@ -7,6 +7,8 @@ import { caretAt, wordAtPoint } from "./word-at-point";
 export type InputHandlers = {
 	/** A tap on a word, reported only where the layout gives taps no other meaning (scroll). */
 	wordTap?(word: number): void;
+	/** Any layout: true when the tap opened something, and then it neither turns a page nor reaches `wordTap`. */
+	annotationTap?(word: number | null, x: number, y: number): boolean;
 	twoFingerTap(): void;
 	/** The selection settled on these words, or went away. */
 	selection(words: WordSelection | null): void;
@@ -16,6 +18,8 @@ export type InputHandlers = {
 
 export type BookInput = {
 	clearSelection(): void;
+	/** Selects these words as if the user had; false while they are not mounted. */
+	select(words: WordSelection): boolean;
 	/** While held, selection changes are not reported: a drawer over the selection may collapse it. */
 	hold(held: boolean): void;
 	stop(): void;
@@ -52,7 +56,7 @@ export function attachInput(
 	let pressTimer: ReturnType<typeof setTimeout> | undefined;
 	let edgeTimer: ReturnType<typeof setTimeout> | undefined;
 	let edgeSide: 1 | -1 | 0 = 0;
-	let press: { x: number; y: number; word: number | null } | null = null;
+	let press: { x: number; y: number; word: number | null; hadSelection: boolean } | null = null;
 	let pressAt: { x: number; y: number } | null = null;
 	const twoFinger = createTwoFingerTapDetector(() => handlers.twoFingerTap());
 
@@ -145,6 +149,7 @@ export function attachInput(
 			x: event.clientX,
 			y: event.clientY,
 			word: hadSelection ? null : wordAtPoint(sections, event.clientX, event.clientY),
+			hadSelection,
 		};
 		if (event.pointerType !== "touch") pointers = 1;
 	};
@@ -160,15 +165,22 @@ export function attachInput(
 	};
 
 	// A TalkBack activation clicks with no pointerdown first, and must not move the position.
+	// Capture phase: an annotation tap must stop the page layout's turn on the text below.
 	const onClick = (event: MouseEvent) => {
 		const down = press;
 		press = null;
-		if (!handlers.wordTap || down?.word == null) return;
+		if (!down || down.hadSelection) return;
 		if ((event.target as Element | null)?.closest("a, img")) return;
 		if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > MOVE_PX) return;
 		if (!doc.getSelection()?.isCollapsed) return;
-		if (wordAtPoint(sections, event.clientX, event.clientY) === down.word)
-			handlers.wordTap(down.word);
+		const word = wordAtPoint(sections, event.clientX, event.clientY);
+		const onWord = word !== null && word === down.word ? word : null;
+		if (handlers.annotationTap?.(onWord, event.clientX, event.clientY)) {
+			event.stopPropagation();
+			event.preventDefault();
+			return;
+		}
+		if (onWord !== null) handlers.wordTap?.(onWord);
 	};
 
 	const onKey = (event: KeyboardEvent) => {
@@ -188,13 +200,19 @@ export function attachInput(
 	target.addEventListener("touchcancel", onTouchCancel, passive);
 	target.addEventListener("pointerdown", onPointerDown);
 	target.addEventListener("pointermove", onMouseMove);
-	target.addEventListener("click", onClick);
+	target.addEventListener("click", onClick, true);
 	target.addEventListener("keydown", onKey);
 	doc.addEventListener("pointerup", onPointerUp);
 	doc.addEventListener("selectionchange", scheduleSettle);
 
 	return {
 		clearSelection,
+		select(words) {
+			const selection = doc.getSelection();
+			if (!selection || !selectWords(selection, sections, words)) return false;
+			settle();
+			return true;
+		},
 		hold(next) {
 			held = next;
 			if (next) clearTimeout(settleTimer);
@@ -211,7 +229,7 @@ export function attachInput(
 			target.removeEventListener("touchcancel", onTouchCancel);
 			target.removeEventListener("pointerdown", onPointerDown);
 			target.removeEventListener("pointermove", onMouseMove);
-			target.removeEventListener("click", onClick);
+			target.removeEventListener("click", onClick, true);
 			target.removeEventListener("keydown", onKey);
 			doc.removeEventListener("pointerup", onPointerUp);
 			doc.removeEventListener("selectionchange", scheduleSettle);

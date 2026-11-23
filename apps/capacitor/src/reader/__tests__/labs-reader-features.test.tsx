@@ -1,4 +1,10 @@
-import { serializeBookMarkup, textOffset, WordIndex } from "@lesefluss/core";
+import {
+	DEFAULT_SETTINGS,
+	serializeBookMarkup,
+	textOffset,
+	timeLeftWpm,
+	WordIndex,
+} from "@lesefluss/core";
 import type React from "react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -92,6 +98,8 @@ const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 const { allCommands } = await import("@/commands/registry");
 const { readerColumnWidthPx } = await import("@/pages/reader/column-width");
 const { pageGeometry } = await import("../layouts/page-geometry");
+const { minutesLeft } = await import("@/pages/reader/time-left");
+const { formatReadingTime } = await import("@/utils/reading-time");
 
 const paragraphs = Array.from({ length: 4 }, (_, p) =>
 	Array.from({ length: 12 }, (_, w) => (w === 5 ? "needle" : `p${p}w${w}`)).join(" "),
@@ -181,6 +189,21 @@ describe("the new reader's features", () => {
 		).not.toBeNull();
 		for (const name of ["Search in book", "Contents and annotations"])
 			expect(await menuItem(view, name), name).toBeTruthy();
+	});
+
+	it("shows the time left after the percent and the chapter's below it, by the classic reader's formula", async () => {
+		const stored = await db.getBook();
+		db.getBook.mockResolvedValue({ ...stored, wordCount: 48_000 });
+		view = await openReady();
+		const wpm = timeLeftWpm(undefined, bookId, "scroll", DEFAULT_SETTINGS.WPM);
+		const left = minutesLeft(3, 48_000, [{ startWord: 0 }, { startWord: 24 }], 0, wpm);
+		const label = view.container.querySelector(".reader-progress-label");
+		expect(label?.querySelector("span")?.textContent).toBe(
+			`6% · ${formatReadingTime(left.book)} left`,
+		);
+		expect(view.container.querySelector("[data-testid=labs-chapter-time]")?.textContent).toBe(
+			`One · ${formatReadingTime(left.chapter ?? 0)} left`,
+		);
 	});
 
 	/** What the header row shows itself, and what ⋯ holds. */
@@ -386,5 +409,50 @@ describe("the new reader's features", () => {
 		for (let i = 0; i < 10; i++) await flush();
 		expect(view.text(), "opening the bookmark shows its chapter").toContain("p2w6");
 		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("opens a glossary entry from the annotations sheet, and its first-mention jump previews without saving", async () => {
+		db.getEntriesForBook.mockResolvedValue([
+			{
+				id: "g1",
+				bookId,
+				label: "p2w6",
+				notes: null,
+				color: "#c33",
+				hideMarker: false,
+				createdAt: 1,
+				updatedAt: 1,
+			},
+		] as never);
+		view = await openReady();
+		expect(view.text()).not.toContain("p2w6");
+		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton(/^Glossary/));
+		const row = [...document.querySelectorAll("button")].find((b) =>
+			b.textContent?.includes("p2w6"),
+		);
+		if (!row) throw new Error("no glossary row");
+		await click(row);
+		expect(document.body.textContent).toContain("Glossary entry");
+		expect(
+			document.querySelector("[aria-label='Add glossary entry']"),
+			"the sheet closed",
+		).toBeNull();
+		await click(view.getButton("Jump to first mention"));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.text(), "the jump shows the first mention").toContain("p2w6");
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("adds a glossary entry from the annotations sheet as a draft in the entry sheet", async () => {
+		view = await openReady();
+		await click(await menuItem(view, "Contents and annotations"));
+		await click(view.getButton(/^Glossary/));
+		await click(view.getButton("Add glossary entry"));
+		expect(document.body.textContent).toContain("Glossary entry");
+		expect(
+			document.querySelector("[aria-label='Add glossary entry']"),
+			"the sheet closed",
+		).toBeNull();
 	});
 });

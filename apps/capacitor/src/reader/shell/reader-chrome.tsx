@@ -7,6 +7,7 @@ import { useReaderBookmarks } from "@/pages/reader/use-reader-bookmarks";
 import { pageGeometry } from "@/reader/layouts/page-geometry";
 import type { Book } from "@/services/db/schema";
 import { bookmarkRows, chaptersOf } from "./book-outline";
+import type { GlossaryInput } from "./glossary-entry-sheet";
 import type { ProgressExtras } from "./progress-label";
 import { useLabsReaderBack } from "./reader-back";
 import { ReaderHeader } from "./reader-header";
@@ -37,6 +38,7 @@ type Props = {
 	footer: ReactNode;
 	progress: ProgressExtras;
 	quickRsvp: { isAttached: boolean; open: () => void };
+	glossary: GlossaryInput;
 };
 
 const NO_API: ReaderApi = {
@@ -181,6 +183,7 @@ export function ReaderChrome({
 					viewWord={tracked.word ?? 0}
 					goToWord={goToWord}
 					onSearchJump={search.start}
+					glossary={props.glossary}
 				/>
 			)}
 		</>

@@ -25,6 +25,7 @@ import { ReaderChrome } from "./reader-chrome";
 import { ReaderNav } from "./reader-nav";
 import { RsvpMode } from "./rsvp-mode";
 import { SelectionBar } from "./selection-bar";
+import { type AnnotationTap, useAnnotationTaps } from "./use-annotation-taps";
 import { useChapterNav } from "./use-chapter-nav";
 import { useDecorationData } from "./use-decoration-data";
 import { useLayoutView } from "./use-layout-view";
@@ -95,12 +96,14 @@ function RenderedBook(props: RenderedBookProps) {
 	const [browsing, setBrowsing] = useState(false);
 	const [paused, setPaused] = useState(false);
 	const [selected, setSelected] = useState<WordSelection | null>(null);
+	const tapRef = useRef<(tap: AnnotationTap) => boolean>(() => false);
 	const view = useLayoutView(hostRef, session, {
 		paginationStyle,
 		pageTurnAnimation,
 		margin,
 		onTwoFingerTap: () => setPaused((was) => !was),
 		onSelection: setSelected,
+		onAnnotationTap: (tap) => tapRef.current(tap),
 	});
 	const api = view?.api ?? null;
 	const controller = session?.controller;
@@ -112,13 +115,19 @@ function RenderedBook(props: RenderedBookProps) {
 		props.book.language,
 		() => api?.relayout(),
 	);
-	const glossaryRanges = useDecorationData(view?.decorations ?? null, {
+	const annotations = useDecorationData(view?.decorations ?? null, {
 		bookId: props.book.id,
 		text: props.text,
 		wordIndex: props.wordIndex,
 		glossaryUnderline: appearance.showGlossaryUnderline,
 	});
+	const { glossaryRanges } = annotations;
 	const goal = useOverlayData(view?.overlays ?? null, props.book, controller, glossaryRanges);
+	const taps = useAnnotationTaps(view, annotations, {
+		id: props.book.id,
+		wordIndex: props.wordIndex,
+	});
+	tapRef.current = taps.tap;
 
 	useSessionFeed(session, sittingRef, setBrowsing);
 
@@ -180,6 +189,7 @@ function RenderedBook(props: RenderedBookProps) {
 				progress={progress}
 				quickRsvp={mini}
 				footer={chapter.footer}
+				glossary={taps.glossary}
 			>
 				<MiniBanner mini={mini} />
 				<div className="relative flex min-h-0 flex-1 flex-col">
@@ -217,6 +227,7 @@ function RenderedBook(props: RenderedBookProps) {
 						rectsFor={view.rectsFor}
 						onHold={view.input.hold}
 						onDone={view.input.clearSelection}
+						onAddToGlossary={taps.glossary.editor.findOrCreate}
 					/>
 				)}
 			</ReaderChrome>
