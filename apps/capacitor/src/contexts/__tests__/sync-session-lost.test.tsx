@@ -27,6 +27,7 @@ vi.mock("../../services/social/cache", () => ({ invalidateAfterSync: vi.fn() }))
 vi.mock("../../services/sync", () => ({
 	adoptSyncIdentity: vi.fn(() => Promise.resolve()),
 	consumeAuthLoginHandoffState: vi.fn(),
+	consumeAuthLoginVerifier: vi.fn(),
 	finalizeVerifiedAuthLoginHandoff: vi.fn(),
 	fullSync: vi.fn(() => Promise.resolve()),
 	getCloudStorage: vi.fn(),
@@ -45,6 +46,7 @@ vi.mock("../../services/sync", () => ({
 	signInWithPassword: vi.fn(),
 	retryPendingSignOut: vi.fn(),
 	SYNC_ENABLED: true,
+	sessionTokenFromCallback: vi.fn(),
 	syncedWithBlockedMessage: vi.fn(),
 	signOut: vi.fn(),
 }));

@@ -29,18 +29,18 @@ describe("where mobile sign-in hands the token (LESE-134.9)", () => {
 		expect(mobileCallbackBase("")).toBeNull();
 	});
 
-	it("builds the deep link with the token and state", () => {
-		expect(buildMobileDeepLink("lesefluss-dev://auth-callback", "t k", "s+1")).toBe(
-			"lesefluss-dev://auth-callback?token=t+k&state=s%2B1",
+	it("builds the deep link with the credential and state", () => {
+		expect(buildMobileDeepLink("lesefluss-dev://auth-callback", { code: "c k" }, "s+1")).toBe(
+			"lesefluss-dev://auth-callback?code=c+k&state=s%2B1",
 		);
-		expect(buildMobileDeepLink("lesefluss://auth-callback", "t", undefined)).toBe(
-			"lesefluss://auth-callback?token=t",
+		expect(buildMobileDeepLink("lesefluss://auth-callback", { token: "t" }, "s")).toBe(
+			"lesefluss://auth-callback?token=t&state=s",
 		);
 	});
 
-	it("keeps state and app through the sign-in redirect", () => {
-		expect(mobileCallbackPath({ state: "a+b", app: "dev" })).toBe(
-			"/auth/mobile-callback?state=a%2Bb&app=dev",
+	it("keeps state, challenge and app through the sign-in redirect", () => {
+		expect(mobileCallbackPath({ state: "a+b", challenge: "c", app: "dev" })).toBe(
+			"/auth/mobile-callback?state=a%2Bb&challenge=c&app=dev",
 		);
 		expect(mobileCallbackPath({})).toBe("/auth/mobile-callback");
 	});

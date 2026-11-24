@@ -1,6 +1,5 @@
 import { isUuid } from "./uuid";
 
-/** Origins shared by CORS middleware and better-auth trustedOrigins. */
 const DEV_ORIGINS = ["http://localhost", "http://localhost:3001"];
 
 const CHROME_EXTENSION_ORIGIN_ID = "[a-p]{32}";
@@ -65,9 +64,16 @@ function configuredExtensionRedirectUris(): Set<string> {
 	]);
 }
 
+// better-auth checks redirect targets (redirectTo, callbackURL) against the
+// same list as request origins, and matches a non-http entry by prefix: with
+// `lesefluss://` listed, a reset link could carry its token to any app that
+// registers the scheme. Custom app schemes stay CORS-only; the app's WebView
+// origin is https://localhost.
+const AUTH_ORIGINS = ALLOWED_ORIGINS.filter((origin) => /^https?:\/\//.test(origin));
+
 export function getTrustedAuthOrigins(request?: Request): string[] {
 	const origin = request?.headers.get("origin") ?? null;
-	return isAllowedCorsOrigin(origin) ? [...ALLOWED_ORIGINS, origin] : ALLOWED_ORIGINS;
+	return origin && isAllowedExtensionOrigin(origin) ? [...AUTH_ORIGINS, origin] : AUTH_ORIGINS;
 }
 
 const ALLOWED_ORIGINS_SET = new Set(ALLOWED_ORIGINS);

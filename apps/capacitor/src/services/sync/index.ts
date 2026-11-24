@@ -138,6 +138,7 @@ export {
 	pollDeviceToken,
 	requestDeviceCode,
 } from "./device-sign-in";
+export { sessionTokenFromCallback } from "./mobile-handoff";
 export { PasswordResetError, requestPasswordReset } from "./password-reset";
 export { PasswordSignInError, signInWithPassword } from "./password-sign-in";
 export { loadServerClockOffset } from "./server-clock";
@@ -146,6 +147,7 @@ export {
 	adoptSyncIdentity,
 	beginAuthLoginHandoff,
 	consumeAuthLoginHandoffState,
+	consumeAuthLoginVerifier,
 	finalizeVerifiedAuthLoginHandoff,
 	getLastSynced,
 	getToken,

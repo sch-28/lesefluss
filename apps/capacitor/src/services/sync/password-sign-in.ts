@@ -1,5 +1,5 @@
 import { SYNC_URL } from "./auth-client";
-import { SIGN_IN_FAILED_MESSAGE } from "./sign-in-copy";
+import { SIGN_IN_FAILED_MESSAGE, SIGN_IN_OFFLINE_MESSAGE } from "./sign-in-copy";
 
 type PasswordSignInFailure =
 	| "invalid-credentials"
@@ -24,7 +24,7 @@ function passwordSignInMessage(reason: PasswordSignInFailure): string {
 		case "rate-limited":
 			return "Too many attempts. Wait a moment and try again.";
 		case "offline":
-			return "Can't reach the server. Check your connection and try again.";
+			return SIGN_IN_OFFLINE_MESSAGE;
 		case "unknown":
 			return SIGN_IN_FAILED_MESSAGE;
 	}

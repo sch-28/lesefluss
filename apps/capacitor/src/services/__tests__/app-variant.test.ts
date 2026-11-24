@@ -7,7 +7,9 @@ vi.mock("@capacitor/core", () => ({
 vi.mock("../sync/auth-client", () => ({ SYNC_URL: "https://sync.test", syncAuthClient: null }));
 const browserOpen = vi.hoisted(() => vi.fn());
 vi.mock("@capacitor/browser", () => ({ Browser: { open: browserOpen } }));
-vi.mock("../sync/session", () => ({ beginAuthLoginHandoff: async () => "nonce" }));
+vi.mock("../sync/session", () => ({
+	beginAuthLoginHandoff: async () => ({ state: "nonce", challenge: "chal" }),
+}));
 const installed = vi.hoisted(() => ({ id: "app.lesefluss" }));
 vi.mock("@capacitor/app", () => ({ App: { getInfo: async () => ({ id: installed.id }) } }));
 
@@ -57,7 +59,7 @@ describe("a release build (LESE-134.9)", () => {
 		expect(isPushSupported()).toBe(true);
 		await openBrowserSignIn();
 		expect(browserOpen).toHaveBeenCalledWith({
-			url: "https://sync.test/auth/mobile-callback?state=nonce",
+			url: "https://sync.test/auth/mobile-callback?state=nonce&challenge=chal",
 		});
 	});
 });
@@ -94,7 +96,7 @@ describe("the dev build (LESE-134.9)", () => {
 		expect(isPushSupported()).toBe(false);
 		await openBrowserSignIn();
 		expect(browserOpen).toHaveBeenCalledWith({
-			url: "https://sync.test/auth/mobile-callback?state=nonce&app=dev",
+			url: "https://sync.test/auth/mobile-callback?state=nonce&challenge=chal&app=dev",
 		});
 	});
 });
@@ -104,14 +106,14 @@ describe("a bundle packed by the other Gradle variant (LESE-134.9)", () => {
 		vi.stubEnv("VITE_APP_VARIANT", "dev");
 		await openBrowserSignIn();
 		expect(browserOpen).toHaveBeenLastCalledWith({
-			url: "https://sync.test/auth/mobile-callback?state=nonce",
+			url: "https://sync.test/auth/mobile-callback?state=nonce&challenge=chal",
 		});
 
 		vi.stubEnv("VITE_APP_VARIANT", "");
 		installed.id = "app.lesefluss.dev";
 		await openBrowserSignIn();
 		expect(browserOpen).toHaveBeenLastCalledWith({
-			url: "https://sync.test/auth/mobile-callback?state=nonce&app=dev",
+			url: "https://sync.test/auth/mobile-callback?state=nonce&challenge=chal&app=dev",
 		});
 	});
 

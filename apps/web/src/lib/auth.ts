@@ -12,6 +12,7 @@ import { authRateRules, SIGN_IN_PATH, unaddressedSignInRefusal } from "./auth-ra
 import { CLIENT_ADDRESS_HEADER } from "./client-address";
 import { generateDeviceLinkUserCode } from "./device-link-code";
 import { passwordResetEmail, sendMail, verificationEmail } from "./mailer";
+import { mobileHandoff } from "./mobile-handoff";
 
 function requireEnv(name: string): string {
 	const value = process.env[name];
@@ -65,7 +66,12 @@ export const auth = betterAuth({
 	},
 	// The server entry sets this header from the trusted proxy hop and drops any
 	// copy the client sent (lib/client-address.ts).
-	advanced: { ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] } },
+	advanced: {
+		ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
+		// better-auth turns the origin and redirect checks off under a test runner;
+		// pinned on so the integration tests run the checks production runs.
+		disableOriginCheck: false,
+	},
 	hooks: {
 		before: createAuthMiddleware(async (ctx) => {
 			if (ctx.path !== SIGN_IN_PATH) return;
@@ -108,6 +114,7 @@ export const auth = betterAuth({
 			validateClient: (clientId) => clientId === DEVICE_LINK_CLIENT_ID,
 			verificationUri: `${requireEnv("BETTER_AUTH_URL")}/link`,
 		}),
+		mobileHandoff(),
 		tanstackStartCookies(),
 	],
 	disabledPaths: DISABLED_AUTH_PATHS,

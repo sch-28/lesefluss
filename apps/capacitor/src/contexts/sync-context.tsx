@@ -23,6 +23,7 @@ import { invalidateAfterSync } from "../services/social/cache";
 import {
 	adoptSyncIdentity,
 	consumeAuthLoginHandoffState,
+	consumeAuthLoginVerifier,
 	finalizeVerifiedAuthLoginHandoff,
 	fullSync,
 	getCloudStorage,
@@ -38,6 +39,7 @@ import {
 	signInWithPassword as requestPasswordSignIn,
 	retryPendingSignOut,
 	SYNC_ENABLED,
+	sessionTokenFromCallback,
 	syncedWithBlockedMessage,
 	signOut as syncSignOut,
 } from "../services/sync";
@@ -281,18 +283,11 @@ function useMobileAuthCallback(
 				return;
 			}
 
-			const token = parsed.searchParams.get("token");
-			if (!token) {
-				const msg = "Sign-in failed: no token returned";
-				setSyncError(msg);
-				toast.error(msg);
-				return;
-			}
-
 			setSyncError(null);
 			await Browser.close().catch(() => {});
 			try {
-				await completeLogin(token);
+				const verifier = await consumeAuthLoginVerifier();
+				await completeLogin(await sessionTokenFromCallback(parsed.searchParams, verifier));
 			} catch (err) {
 				const msg = err instanceof Error ? err.message : "Sign-in failed";
 				setSyncError(msg);

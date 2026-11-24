@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	getTrustedAuthOrigins,
 	isAllowedCorsOrigin,
 	isAllowedExtensionOrigin,
 	isAllowedExtensionRedirectUri,
@@ -70,5 +71,31 @@ describe("production extension redirect URI allowlist", () => {
 		expect(isAllowedExtensionRedirectUri(`https://${chromeId}.chromiumapp.org/`)).toBe(false);
 		vi.stubEnv("LESEFLUSS_CHROME_EXTENSION_IDS", chromeId);
 		expect(isAllowedExtensionRedirectUri(`https://${chromeId}.chromiumapp.org/`)).toBe(true);
+	});
+});
+
+describe("better-auth trusted origins (LESE-249)", () => {
+	// A DOM test environment drops `origin` from a Request's headers.
+	const fromOrigin = (origin: string) =>
+		({ headers: new Map([["origin", origin]]) }) as unknown as Request;
+
+	it("lists only http(s) origins, so no custom scheme passes as a redirect prefix", () => {
+		const trusted = getTrustedAuthOrigins();
+		expect(trusted).toContain("https://localhost");
+		expect(trusted.every((origin) => /^https?:\/\//.test(origin))).toBe(true);
+	});
+
+	it("adds an allowed extension origin and nothing else from the request", () => {
+		vi.stubEnv("LESEFLUSS_CHROME_EXTENSION_IDS", chromeId);
+		expect(getTrustedAuthOrigins(fromOrigin(`chrome-extension://${chromeId}`))).toContain(
+			`chrome-extension://${chromeId}`,
+		);
+		expect(getTrustedAuthOrigins(fromOrigin("lesefluss://"))).not.toContain("lesefluss://");
+	});
+
+	it("keeps the app schemes allowed for CORS", () => {
+		expect(isAllowedCorsOrigin("capacitor://localhost")).toBe(true);
+		expect(isAllowedCorsOrigin("https://localhost")).toBe(true);
+		expect(isAllowedCorsOrigin("lesefluss://")).toBe(true);
 	});
 });

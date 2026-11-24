@@ -15,6 +15,7 @@ import { clearUploadedBlobs } from "./blobs";
 import { clearContentQuota, clearQuotaBlock } from "./content-quota";
 import { clearLocalRevisionsReady } from "./local-revisions";
 import { clearMergedLists } from "./merged-lists";
+import { createPkcePair } from "./pkce";
 import { clearServerContentIds } from "./server-content-cache";
 import { clearServerOlder } from "./server-older";
 import { clearWithheldBooks } from "./withheld-books";
@@ -36,6 +37,7 @@ const TOKEN_KEY = "sync_token";
 export const LAST_SYNCED_KEY = "sync_last_synced";
 const USER_EMAIL_KEY = "sync_user_email";
 const AUTH_STATE_KEY = "sync_auth_state";
+const AUTH_VERIFIER_KEY = "sync_auth_verifier";
 export const SESSIONS_PUSHED_KEY = "sync_sessions_pushed_at";
 const SESSION_TOMBSTONES_KEY = "sync_session_tombstones_at";
 const SETTINGS_ADOPTED_KEY = "sync_settings_adopted";
@@ -101,6 +103,7 @@ export async function clearToken(): Promise<void> {
 	await Preferences.remove({ key: TOKEN_KEY });
 	await Preferences.remove({ key: USER_EMAIL_KEY });
 	await Preferences.remove({ key: AUTH_STATE_KEY });
+	await Preferences.remove({ key: AUTH_VERIFIER_KEY });
 	await clearAccountScopedState();
 }
 
@@ -220,12 +223,23 @@ export async function getUserEmail(): Promise<string | null> {
 // ---------------------------------------------------------------------------
 
 /**
- * Start an auth handoff: generate a random state, persist it, and return
- * it to be embedded in the web callback URL. Paired with {@link consumeAuthLoginHandoffState}
- * to defend the deep-link callback against session fixation from other apps.
+ * Start an auth handoff: generate a random state and a PKCE verifier, persist
+ * both, and return the state and the verifier's challenge for the web callback
+ * URL. The state defends the deep-link callback against session fixation from
+ * other apps ({@link consumeAuthLoginHandoffState}); the verifier lets only this
+ * app redeem the code the callback carries ({@link consumeAuthLoginVerifier}).
  */
-export async function beginAuthLoginHandoff(): Promise<string> {
-	return beginAuthHandoff(preferencesAuthStorage, authHandoffOptions);
+export async function beginAuthLoginHandoff(): Promise<{ state: string; challenge: string }> {
+	const state = await beginAuthHandoff(preferencesAuthStorage, authHandoffOptions);
+	const { verifier, challenge } = await createPkcePair();
+	await Preferences.set({ key: AUTH_VERIFIER_KEY, value: verifier });
+	return { state, challenge };
+}
+
+export async function consumeAuthLoginVerifier(): Promise<string | null> {
+	const { value } = await Preferences.get({ key: AUTH_VERIFIER_KEY });
+	await Preferences.remove({ key: AUTH_VERIFIER_KEY });
+	return value;
 }
 
 /**

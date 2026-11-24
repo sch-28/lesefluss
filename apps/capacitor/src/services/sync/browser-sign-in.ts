@@ -10,8 +10,8 @@ import { beginAuthLoginHandoff } from "./session";
  * server for the dev app's own scheme.
  */
 export async function openBrowserSignIn(): Promise<void> {
-	const state = await beginAuthLoginHandoff();
-	const params = new URLSearchParams({ state });
+	const { state, challenge } = await beginAuthLoginHandoff();
+	const params = new URLSearchParams({ state, challenge });
 	if (await isDevAppInstall()) params.set("app", "dev");
 	await Browser.open({ url: `${SYNC_URL}/auth/mobile-callback?${params.toString()}` });
 }

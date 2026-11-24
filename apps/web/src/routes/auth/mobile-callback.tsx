@@ -1,29 +1,42 @@
 import { Button } from "@lesefluss/ui/button";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
+import { getRequest, setCookie, setResponseHeader } from "@tanstack/react-start/server";
 import * as React from "react";
-import { z } from "zod";
-import { auth } from "~/lib/auth";
-import { buildMobileDeepLink, mobileCallbackBase, mobileCallbackPath } from "~/lib/mobile-callback";
+import { mobileCallbackPath } from "~/lib/mobile-callback";
+import {
+	MOBILE_FLOW_COOKIE,
+	type MobileSearch,
+	MobileSearchSchema,
+	mobileDeepLinkFor,
+	mobileFlowMark,
+} from "~/lib/mobile-deep-link";
 import { seo } from "~/utils/seo";
-
-const MobileSearchSchema = z.object({ state: z.string().optional(), app: z.string().optional() });
-type MobileSearch = z.infer<typeof MobileSearchSchema>;
 
 // The app check runs here, not in beforeLoad: its server env is not in the client bundle.
 const getMobileDeepLink = createServerFn({ method: "GET" })
 	.inputValidator((data: unknown) => MobileSearchSchema.parse(data))
 	.handler(async ({ data }) => {
-		const base = mobileCallbackBase(data.app);
-		if (!base) return { kind: "refused" as const };
-		const request = getRequest();
-		const session = await auth.api.getSession({ headers: request.headers });
-		if (!session) return { kind: "signed-out" as const };
-		return {
-			kind: "ok" as const,
-			deepLink: buildMobileDeepLink(base, session.session.token, data.state),
-		};
+		setResponseHeader("Cache-Control", "no-store");
+		const { headers } = getRequest();
+		if (data.state && headers.get("sec-fetch-site") === "none") {
+			setCookie(MOBILE_FLOW_COOKIE, mobileFlowMark(data), {
+				httpOnly: true,
+				secure: true,
+				sameSite: "lax",
+				path: "/",
+				maxAge: 10 * 60,
+			});
+		}
+		return mobileDeepLinkFor(data, headers);
+	});
+
+// POST: the server-fn CSRF check admits only our own page, so this is the user's tap.
+const confirmMobileHandoff = createServerFn({ method: "POST" })
+	.inputValidator((data: unknown) => MobileSearchSchema.parse(data))
+	.handler(async ({ data }) => {
+		setResponseHeader("Cache-Control", "no-store");
+		return mobileDeepLinkFor(data, getRequest().headers, { confirmed: true });
 	});
 
 export const Route = createFileRoute("/auth/mobile-callback")({
@@ -32,8 +45,10 @@ export const Route = createFileRoute("/auth/mobile-callback")({
 			title: "Returning to Lesefluss",
 			isNoindex: true,
 		}),
+	headers: () => ({ "Cache-Control": "no-store" }),
 	validateSearch: (search: Record<string, unknown>): MobileSearch => ({
 		...(typeof search.state === "string" ? { state: search.state } : {}),
+		...(typeof search.challenge === "string" ? { challenge: search.challenge } : {}),
 		...(typeof search.app === "string" ? { app: search.app } : {}),
 	}),
 	beforeLoad: async ({ search }) => {
@@ -43,12 +58,29 @@ export const Route = createFileRoute("/auth/mobile-callback")({
 		}
 		return result;
 	},
-	loader: ({ context }) =>
-		context.kind === "ok"
-			? { kind: "ok" as const, deepLink: context.deepLink }
-			: { kind: "refused" as const },
+	loader: ({ context }) => {
+		if (context.kind === "ok") return { kind: "ok" as const, deepLink: context.deepLink };
+		if (context.kind === "confirm") return { kind: "confirm" as const, email: context.email };
+		return {
+			kind: "refused" as const,
+			reason: context.kind === "refused" ? context.reason : "request",
+		};
+	},
 	component: MobileCallback,
 });
+
+const RESTART_COPY = "Start the sign-in again from the Lesefluss app.";
+
+function Shell({ title, children }: { title: string; children: React.ReactNode }) {
+	return (
+		<div className="flex min-h-[calc(100vh-8rem)] items-center justify-center px-6 py-16">
+			<div className="w-full max-w-sm text-center">
+				<h1 className="font-bold text-2xl tracking-tight">{title}</h1>
+				{children}
+			</div>
+		</div>
+	);
+}
 
 function MobileCallback() {
 	const data = Route.useLoaderData();
@@ -58,30 +90,67 @@ function MobileCallback() {
 		if (deepLink) window.location.href = deepLink;
 	}, [deepLink]);
 
-	if (!deepLink) {
+	if (data.kind === "confirm") return <ConfirmHandoff email={data.email} />;
+
+	if (data.kind === "refused") {
 		return (
-			<div className="flex min-h-[calc(100vh-8rem)] items-center justify-center px-6 py-16">
-				<div className="w-full max-w-sm text-center">
-					<h1 className="font-bold text-2xl tracking-tight">Sign-in could not continue</h1>
-					<p className="mt-2 text-muted-foreground text-sm">
-						This server does not sign in this build of the app.
-					</p>
-				</div>
-			</div>
+			<Shell title="Sign-in could not continue">
+				<p className="mt-2 text-muted-foreground text-sm">
+					{data.reason === "app"
+						? "This server does not sign in this build of the app."
+						: RESTART_COPY}
+				</p>
+			</Shell>
 		);
 	}
 
 	return (
-		<div className="flex min-h-[calc(100vh-8rem)] items-center justify-center px-6 py-16">
-			<div className="w-full max-w-sm text-center">
-				<h1 className="font-bold text-2xl tracking-tight">Returning to Lesefluss…</h1>
-				<p className="mt-2 text-muted-foreground text-sm">
-					If the app doesn't open automatically, tap the button below.
-				</p>
+		<Shell title="Returning to Lesefluss…">
+			<p className="mt-2 text-muted-foreground text-sm">
+				If the app doesn't open automatically, tap the button below.
+			</p>
+			<Button asChild className="mt-6 w-full">
+				<a href={deepLink}>Open Lesefluss</a>
+			</Button>
+		</Shell>
+	);
+}
+
+function ConfirmHandoff({ email }: { email: string }) {
+	const search = Route.useSearch();
+	const [failed, setFailed] = React.useState(false);
+	const [pending, setPending] = React.useState(false);
+	const [deepLink, setDeepLink] = React.useState<string>();
+
+	const handOver = async () => {
+		setPending(true);
+		setFailed(false);
+		const result = await confirmMobileHandoff({ data: search }).catch(() => null);
+		if (result?.kind === "ok") {
+			setDeepLink(result.deepLink);
+			window.location.href = result.deepLink;
+			return;
+		}
+		setPending(false);
+		setFailed(true);
+	};
+
+	return (
+		<Shell title="Sign in to the Lesefluss app?">
+			<p className="mt-2 text-muted-foreground text-sm">
+				The app will be signed in as <span className="font-medium text-foreground">{email}</span>.
+				Continue only if you started this sign-in from the Lesefluss app.
+			</p>
+			{deepLink ? (
 				<Button asChild className="mt-6 w-full">
 					<a href={deepLink}>Open Lesefluss</a>
 				</Button>
-			</div>
-		</div>
+			) : (
+				<Button className="mt-6 w-full" disabled={pending} onClick={handOver}>
+					{pending ? "Signing in…" : "Continue to the app"}
+				</Button>
+			)}
+			{failed && <p className="mt-3 text-destructive text-sm">{RESTART_COPY}</p>}
+		</Shell>
 	);
 }
