@@ -133,5 +133,11 @@ export function createIntent(
 			return presses > 0 || (open && moved);
 		},
 		takeOpenScroll: () => open && moved && close() === "user",
+		detach() {
+			const took = open && moved;
+			close();
+			presses = 0;
+			return took;
+		},
 	};
 }

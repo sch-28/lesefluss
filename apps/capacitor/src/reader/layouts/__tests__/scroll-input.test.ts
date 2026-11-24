@@ -5,7 +5,7 @@ import { buildBookModel } from "../../model/book-model";
 import { createIntent } from "../../position/intent";
 import type { NavigationSink } from "../layout";
 import { createScrollLayout } from "../scroll-layout";
-import { MOUSE_SCROLL_QUIET_MS } from "../scroll-presses";
+import { MOUSE_SCROLL_QUIET_MS, OWN_DEBOUNCE_MS } from "../scroll-presses";
 
 function mount() {
 	const text = "w0 w1 w2 w3 w4 w5";
@@ -42,6 +42,33 @@ function mount() {
 const pointer = (type: string, pointerType: string, buttons = 0, button = 0) =>
 	new PointerEvent(type, { pointerType, bubbles: true, buttons, button });
 
+/** `touches`: the identifiers of every finger on the screen after the event; `changed`: the event's own. */
+const touch = (type: string, touches: number[], changed: number[]) => {
+	const list = (ids: number[]) => ids.map((identifier) => ({ identifier }));
+	const event = new Event(type);
+	Object.defineProperties(event, {
+		touches: { value: list(touches) },
+		changedTouches: { value: list(changed) },
+	});
+	return event;
+};
+
+/** Runs `body` in a window without scrollend, as Safari before 26.2. */
+function withoutScrollEnd(body: () => void) {
+	let owner: object | null = window;
+	const ownDescriptor = (o: object | null) =>
+		o && Object.getOwnPropertyDescriptor(o, "onscrollend");
+	while (owner && !ownDescriptor(owner)) owner = Object.getPrototypeOf(owner);
+	const descriptor = ownDescriptor(owner);
+	if (owner) Reflect.deleteProperty(owner, "onscrollend");
+	try {
+		expect("onscrollend" in window).toBe(false);
+		body();
+	} finally {
+		if (owner && descriptor) Object.defineProperty(owner, "onscrollend", descriptor);
+	}
+}
+
 describe("scroll layout input", () => {
 	let destroy = () => {};
 	afterEach(() => {
@@ -52,13 +79,79 @@ describe("scroll layout input", () => {
 	it("I2j: a touch pointercancel at pan start is ignored; the touch's own end releases", () => {
 		const { layout, sink, viewport } = mount();
 		destroy = () => layout.destroy();
-		viewport.dispatchEvent(new Event("touchstart"));
+		viewport.dispatchEvent(touch("touchstart", [0], [0]));
 		viewport.dispatchEvent(pointer("pointerdown", "touch"));
 		window.dispatchEvent(pointer("pointercancel", "touch"));
 		expect(sink.press).toHaveBeenCalledTimes(1);
 		expect(sink.release, "the browser's pan cancel ends no press").not.toHaveBeenCalled();
-		viewport.dispatchEvent(new Event("touchend"));
+		viewport.dispatchEvent(touch("touchend", [], [0]));
 		expect(sink.release).toHaveBeenCalledTimes(1);
+	});
+
+	it("I2n: presses follow the fingers that touched the view: a lost touchend, a cancel of two touches, a finger on a bar, a blur", () => {
+		const { layout, sink, viewport } = mount();
+		destroy = () => layout.destroy();
+		viewport.dispatchEvent(touch("touchstart", [1], [1]));
+		viewport.dispatchEvent(touch("touchstart", [2], [2]));
+		expect(sink.release, "the first finger's lost end is released").toHaveBeenCalledTimes(1);
+		expect(sink.press).toHaveBeenCalledTimes(2);
+		viewport.dispatchEvent(touch("touchstart", [2, 3], [3]));
+		viewport.dispatchEvent(touch("touchcancel", [], [2, 3]));
+		expect(sink.release, "one cancel ends both fingers").toHaveBeenCalledTimes(3);
+		viewport.dispatchEvent(touch("touchend", [], [3]));
+		expect(sink.release).toHaveBeenCalledTimes(3);
+
+		viewport.dispatchEvent(touch("touchstart", [9, 4], [4]));
+		expect(sink.press, "a finger resting on a bar is no press on the view").toHaveBeenCalledTimes(
+			4,
+		);
+		viewport.dispatchEvent(touch("touchend", [9], [4]));
+		expect(sink.release).toHaveBeenCalledTimes(4);
+		viewport.dispatchEvent(new Event("scroll"));
+		viewport.dispatchEvent(new Event("scrollend"));
+		expect(sink.scrollEnd, "the rest after the lift is saved").toHaveBeenCalled();
+
+		viewport.dispatchEvent(touch("touchstart", [5], [5]));
+		window.dispatchEvent(new Event("blur"));
+		expect(sink.release, "a blur ends the touch").toHaveBeenCalledTimes(5);
+		viewport.dispatchEvent(touch("touchstart", [6], [6]));
+		Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+		document.dispatchEvent(new Event("visibilitychange"));
+		Reflect.deleteProperty(document, "visibilityState");
+		expect(sink.release, "a hidden page ends the touch").toHaveBeenCalledTimes(6);
+
+		viewport.dispatchEvent(touch("touchstart", [0], [0]));
+		viewport.dispatchEvent(touch("touchstart", [0], [0]));
+		viewport.dispatchEvent(touch("touchend", [], [0]));
+		expect(sink.release, "a reused identifier is one finger").toHaveBeenCalledTimes(7);
+	});
+
+	it("I2p: without scrollend a scroll ends once it is quiet, once, and never under a finger", () => {
+		vi.useFakeTimers();
+		withoutScrollEnd(() => {
+			const { layout, sink, viewport } = mount();
+			destroy = () => layout.destroy();
+			viewport.dispatchEvent(new Event("wheel"));
+			viewport.dispatchEvent(new Event("scroll"));
+			vi.advanceTimersByTime(OWN_DEBOUNCE_MS - 50);
+			viewport.dispatchEvent(new Event("scroll"));
+			vi.advanceTimersByTime(OWN_DEBOUNCE_MS - 10);
+			expect(sink.scrollEnd, "a scroll still running is not ended").not.toHaveBeenCalled();
+			vi.advanceTimersByTime(11);
+			expect(sink.scrollEnd, "the quiet frames come after the debounce").not.toHaveBeenCalled();
+			vi.advanceTimersByTime(89);
+			expect(sink.scrollEnd).toHaveBeenCalledTimes(1);
+			vi.advanceTimersByTime(1000);
+			expect(sink.scrollEnd, "never twice for one scroll").toHaveBeenCalledTimes(1);
+
+			viewport.dispatchEvent(touch("touchstart", [1], [1]));
+			viewport.dispatchEvent(new Event("scroll"));
+			vi.advanceTimersByTime(1000);
+			expect(sink.scrollEnd, "a held finger's scroll is not over").toHaveBeenCalledTimes(1);
+			viewport.dispatchEvent(touch("touchend", [], [1]));
+			vi.advanceTimersByTime(1000);
+			expect(sink.scrollEnd).toHaveBeenCalledTimes(2);
+		});
 	});
 
 	it("I4b: a mouse move with no button down releases a press whose pointerup was lost", () => {

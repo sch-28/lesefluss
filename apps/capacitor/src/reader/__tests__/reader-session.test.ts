@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "../../components/toast";
-import type { PositionWriteInput } from "../../pages/reader/position-write";
+import type { PositionWriteInput, PositionWriteOutcome } from "../../pages/reader/position-write";
 import { readPendingPosition, writePendingPosition } from "../../services/pending-position";
 import {
 	recordOwnRevision,
@@ -19,7 +19,7 @@ const io = vi.hoisted(() => ({
 	refreshed: vi.fn(),
 	syncPush: vi.fn(),
 	pauses: new Set<() => void>(),
-	held: null as Promise<{ kind: "written" }> | null,
+	held: null as Promise<PositionWriteOutcome> | null,
 }));
 
 vi.mock("../../pages/reader/position-write", async (importOriginal) => ({
@@ -124,6 +124,25 @@ describe("reader session", () => {
 		expect(written()).toEqual([200, 250]);
 	});
 
+	it("L11h: a save queued behind a stalled write is handed to the pending entry at once; a fresh process recovers it", async () => {
+		const held = open();
+		io.held = new Promise(() => {});
+		held.session.controller.navigate(200, "jump");
+		held.session.controller.navigate(250, "jump");
+		await settled();
+		expect(written(), "the queued save is not written yet").toEqual([200]);
+		expect(readPendingPosition(book.id)).toMatchObject({ word: 250 });
+		const afterKill = acquireReaderSession(`${book.id}:after-kill`, {
+			book,
+			model,
+			loadImage: async () => null,
+			queryClient,
+		});
+		expect(afterKill.session.controller.word()).toBe(250);
+		afterKill.leave();
+		held.leave();
+	});
+
 	it("leaving saves the word RSVP held back for its cadence; a reopen after the grace starts from it", async () => {
 		const held = open();
 		const rsvp = held.session.controller.rsvp();
@@ -183,6 +202,210 @@ describe("reader session", () => {
 		expect(held.session.controller.word()).toBe(320);
 		expect(io.writes.at(-1)).toMatchObject({ word: 320 });
 		expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(7_000);
+		held.leave();
+	});
+
+	it("L5c: a newer row this device wrote outside the session moves a reader that has not moved, silently; its next save builds on it", async () => {
+		const held = open();
+		void recordOwnRevision(book.id, 6_000);
+		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
+		expect(held.session.controller.word(), "the cached seed gives way to the fresh row").toBe(300);
+		expect(toast.info).not.toHaveBeenCalled();
+		await settled();
+		expect(io.writes).toEqual([]);
+		held.session.controller.navigate(320, "jump");
+		await settled();
+		expect(io.writes.at(-1)).toMatchObject({ word: 320 });
+		expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(6_000);
+		held.leave();
+	});
+
+	const stampOf = (write: PositionWriteInput) =>
+		Math.max(write.readStamp ?? write.baseRev + 1, write.baseRev + 1);
+
+	it("L5c: a chapter picked in book detail right after leaving opens the reopened session there", async () => {
+		const first = open();
+		first.session.controller.navigate(250, "jump");
+		await settled();
+		first.leave();
+		await settled();
+		const picked = stampOf(io.writes[0]) + 1_000;
+		void recordOwnRevision(book.id, picked);
+		const second = open({ ...book, wordPosition: 40, updatedAt: picked });
+		expect(second.session).toBe(first.session);
+		second.session.considerRow({ wordPosition: 40, updatedAt: picked });
+		expect(second.session.controller.word()).toBe(40);
+		expect(toast.info).not.toHaveBeenCalled();
+		second.leave();
+	});
+
+	it("L5c: a chapter pick that lands while the session's last save is in flight wins over it", async () => {
+		const held = open();
+		io.held = new Promise(() => {});
+		held.session.controller.navigate(250, "jump");
+		held.leave();
+		await settled();
+		const picked = stampOf(io.writes[0]) + 1_000;
+		void recordOwnRevision(book.id, picked);
+		held.session.considerRow({ wordPosition: 40, updatedAt: picked });
+		await settled();
+		expect(held.session.controller.word()).toBe(40);
+		expect(written()).toEqual([250]);
+	});
+
+	it("L5c: a chapter pick after leaving wins over a save queued behind a stalled write; the stale write lands nothing, a reopen opens at the pick", async () => {
+		const held = open();
+		let land!: (outcome: PositionWriteOutcome) => void;
+		io.held = new Promise((resolve) => {
+			land = resolve;
+		});
+		held.session.controller.navigate(250, "jump");
+		held.session.controller.navigate(260, "jump");
+		held.leave();
+		await settled();
+		const picked = stampOf(io.writes[0]) + 1_000;
+		void recordOwnRevision(book.id, picked);
+		held.session.considerRow({ wordPosition: 40, updatedAt: picked });
+		expect(held.session.controller.word()).toBe(40);
+		land({ kind: "stale", row: { wordPosition: 40, updatedAt: picked } });
+		await settled();
+		expect(written(), "the queued 260 is dropped").toEqual([250]);
+		await vi.advanceTimersByTimeAsync(RELEASE_GRACE_MS);
+		const reopened = open({ ...book, wordPosition: 40, updatedAt: picked });
+		expect(reopened.session.controller.word()).toBe(40);
+		reopened.leave();
+	});
+
+	it("L5c: a pick adopted while a save waits behind a stalled write replaces it, even when the stalled write then lands", async () => {
+		const held = open();
+		let land!: (outcome: PositionWriteOutcome) => void;
+		io.held = new Promise((resolve) => {
+			land = resolve;
+		});
+		held.session.controller.navigate(250, "jump");
+		held.session.controller.navigate(260, "jump");
+		held.leave();
+		await settled();
+		const picked = stampOf(io.writes[0]) + 1_000;
+		void recordOwnRevision(book.id, picked);
+		held.session.considerRow({ wordPosition: 40, updatedAt: picked });
+		land({ kind: "written" });
+		await settled();
+		expect(written(), "the queued 260 is not written over the pick").toEqual([250]);
+	});
+
+	it("L5c: a chapter pick after a paired device's move was adopted opens there; the adopted word is no local move", async () => {
+		const first = open();
+		first.session.controller.navigate(200, "jump");
+		await settled();
+		const devRev = stampOf(io.writes[0]) + 500;
+		first.session.followDevice(350, devRev);
+		await settled();
+		expect(first.session.controller.word()).toBe(350);
+		first.leave();
+		await settled();
+		const picked = devRev + 1_000;
+		void recordOwnRevision(book.id, picked);
+		const second = open({ ...book, wordPosition: 30, updatedAt: picked });
+		second.session.considerRow({ wordPosition: 30, updatedAt: picked });
+		await settled();
+		expect(second.session.controller.word()).toBe(30);
+		expect(written(), "nothing kept over the pick").toEqual([200]);
+		second.leave();
+	});
+
+	it("L5c: a chapter picked after leaving while browsing opens there, not at the browsed spot", async () => {
+		const held = open();
+		held.session.controller.navigate(250, "jump");
+		await settled();
+		held.session.controller.jump(350);
+		held.leave();
+		await settled();
+		const picked = stampOf(io.writes[0]) + 1_000;
+		void recordOwnRevision(book.id, picked);
+		const reopened = open({ ...book, wordPosition: 40, updatedAt: picked });
+		reopened.session.considerRow({ wordPosition: 40, updatedAt: picked });
+		expect(reopened.session.controller.browseAnchor()).toBeNull();
+		expect(reopened.session.controller.word()).toBe(40);
+		expect(written()).toEqual([250]);
+		reopened.leave();
+	});
+
+	it("L5c: after a push lowered the newest of the session's stamps, its older rows are still its own: a stale one moves nothing", async () => {
+		const held = open();
+		held.session.controller.navigate(250, "jump");
+		await settled();
+		held.session.controller.navigate(260, "jump");
+		await settled();
+		const [first, second] = io.writes.map(stampOf);
+		held.session.considerRow({ wordPosition: 260, updatedAt: second });
+		reportLoweredRevision(book.id, second, 5_500);
+		void recordOwnRevision(book.id, first);
+		held.session.considerRow({ wordPosition: 250, updatedAt: first });
+		expect(held.session.controller.word()).toBe(260);
+		held.leave();
+	});
+
+	it("L5c: a newer row of this device keeps the word RSVP plays, silently", async () => {
+		const held = open();
+		const rsvp = held.session.controller.rsvp();
+		rsvp.word(210);
+		await settled();
+		const newer = stampOf(io.writes[0]) + 1_000;
+		void recordOwnRevision(book.id, newer);
+		held.session.considerRow({ wordPosition: 30, updatedAt: newer });
+		await settled();
+		expect(held.session.controller.word()).toBe(210);
+		expect(io.writes.at(-1)).toMatchObject({ word: 210 });
+		expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(newer);
+		expect(toast.info).not.toHaveBeenCalled();
+		rsvp.exit();
+		held.leave();
+	});
+
+	it("L5c: the session's own rows echoed back never move a reader that has not moved since", async () => {
+		const held = open();
+		held.session.controller.navigate(250, "jump");
+		await settled();
+		held.session.controller.navigate(260, "jump");
+		await settled();
+		const echo = stampOf(io.writes[0]);
+		void recordOwnRevision(book.id, echo);
+		held.session.considerRow({ wordPosition: 250, updatedAt: echo });
+		await settled();
+		expect(held.session.controller.word()).toBe(260);
+		expect(written()).toEqual([250, 260]);
+		held.leave();
+	});
+
+	it("L5c: an older row of this device, below the session's newest save, never moves it back", async () => {
+		const held = open();
+		held.session.controller.navigate(250, "jump");
+		await settled();
+		const older = stampOf(io.writes[0]) - 1;
+		void recordOwnRevision(book.id, older);
+		held.session.considerRow({ wordPosition: 30, updatedAt: older });
+		await settled();
+		expect(held.session.controller.word()).toBe(250);
+		expect(written()).toEqual([250]);
+		held.leave();
+	});
+
+	it("L5c: a newer row of this device keeps the word the voice speaks, silently", async () => {
+		const held = open();
+		const voice = held.session.controller.voice(() => {});
+		vi.advanceTimersByTime(OWNER_SAVE_MS);
+		voice.spoken(210);
+		await settled();
+		const newer = stampOf(io.writes[0]) + 1_000;
+		void recordOwnRevision(book.id, newer);
+		held.session.considerRow({ wordPosition: 30, updatedAt: newer });
+		await settled();
+		expect(held.session.controller.word()).toBe(210);
+		expect(io.writes.at(-1)).toMatchObject({ word: 210 });
+		expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(newer);
+		expect(toast.info).not.toHaveBeenCalled();
+		voice.stop();
 		held.leave();
 	});
 
@@ -370,6 +593,20 @@ describe("reader session", () => {
 		held.leave();
 	});
 
+	it("L5c: after a lowered revision of its own row, this device's chapter pick stamped in between is followed", async () => {
+		const held = open();
+		held.session.controller.navigate(250, "jump");
+		await settled();
+		const stamp = stampOf(io.writes[0]);
+		held.session.considerRow({ wordPosition: 250, updatedAt: stamp });
+		reportLoweredRevision(book.id, stamp, 5_500);
+		void recordOwnRevision(book.id, 6_000);
+		held.session.considerRow({ wordPosition: 30, updatedAt: 6_000 });
+		expect(held.session.controller.word()).toBe(30);
+		expect(toast.info).not.toHaveBeenCalled();
+		held.leave();
+	});
+
 	it("L5: a mount that leaves at once, as a route transition's passing one does, saves nothing; the next keeps the word", async () => {
 		open().leave();
 		await settled();
@@ -508,14 +745,31 @@ describe("reader session", () => {
 		held.leave();
 	});
 
+	it("L5c, I16: a newer row of this device's other writer replaces a device move waiting on RSVP", async () => {
+		const held = open();
+		const { controller } = held.session;
+		const rsvp = controller.rsvp();
+		rsvp.jump(200);
+		held.session.followDevice(300, 6_000);
+		const newer = Math.max(6_000, ...io.writes.map(stampOf)) + 1_000;
+		void recordOwnRevision(book.id, newer);
+		held.session.considerRow({ wordPosition: 40, updatedAt: newer });
+		expect(controller.word(), "RSVP keeps its word").toBe(200);
+		rsvp.exit();
+		expect(controller.word()).toBe(200);
+		expect(toast.info).not.toHaveBeenCalled();
+		held.leave();
+	});
+
 	it("I16: the reader's own row echoed back while a device move waits on RSVP does not cancel it", async () => {
 		const held = open();
 		const { controller } = held.session;
 		const rsvp = controller.rsvp();
 		rsvp.jump(200);
 		held.session.followDevice(300, 6_000);
-		void recordOwnRevision(book.id, 8_000);
-		held.session.considerRow({ wordPosition: 200, updatedAt: 8_000 });
+		const echo = stampOf(io.writes.at(-1) as PositionWriteInput);
+		void recordOwnRevision(book.id, echo);
+		held.session.considerRow({ wordPosition: 200, updatedAt: echo });
 		rsvp.exit();
 		expect(controller.word()).toBe(300);
 		held.leave();

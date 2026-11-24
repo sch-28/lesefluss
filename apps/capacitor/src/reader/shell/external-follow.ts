@@ -1,28 +1,12 @@
 import { clampWord, decideExternalPosition } from "../../pages/reader/external-position";
-import type { PositionRow } from "../../services/db/queries/books";
-import { isOwnRevision } from "../../services/position-revisions";
-import type { SaveSource } from "../../test-hooks/reader";
 import type { PositionController } from "../position/controller";
 import type { SaveWriter } from "../position/save-writer";
+import type { ExternalFollow } from "./external-follow-types";
 import { FOLLOW_TOAST_MS, offerPosition } from "./follow-toast";
-
-export type ExternalFollow = {
-	/** A row newer than the reader may have seen: from the book query, a stale write, or a pull that
-	 * skipped it (`isInDb` false: the DB still holds ours). `canOffer` false: the reader left, no toast. */
-	consider(row: PositionRow | null, isInDb: boolean, canOffer?: boolean): void;
-	/** The DB now holds `word`, written by this reader. */
-	written(word: number, source: SaveSource): void;
-	/** A push lowered the row's revision `from` to `to`. */
-	lowered(from: number, to: number): void;
-	/** A paired device stored `word` at `rev`: ahead, the caller moves there by `adoptDevice`; behind the reader's word it is kept off (part 2 §11.2 rule 5, I16b). */
-	device(word: number, rev: number): "ahead" | "behind" | "seen";
-	/** Moves the reader silently to a device's `word`, unless it read past it meanwhile. */
-	adoptDevice(word: number): void;
-};
+import type { SessionStamps } from "./session-stamps";
 
 /** The legacy reader's rule for a position from another device, over the controller and its writer. */
 export function createExternalFollow(options: {
-	bookId: string;
 	wordCount: number;
 	seenRev: number;
 	durableWord: number;
@@ -30,11 +14,12 @@ export function createExternalFollow(options: {
 	writer: SaveWriter;
 	/** False once the reader left: the session outlives it by the grace period, its toasts must not. */
 	isShown: () => boolean;
+	stamps: SessionStamps;
 	/** The Quick RSVP window plays this book: it counts as RSVP playing, as on the legacy reader. */
 	isPlayingElsewhere?: () => boolean;
 	now?: () => number;
 }): ExternalFollow {
-	const { bookId, wordCount, controller, writer, isShown, now = Date.now } = options;
+	const { wordCount, controller, writer, isShown, now = Date.now } = options;
 	let seenRev = options.seenRev;
 	let durable = options.durableWord;
 	let undo: { word: number; until: number } | null = null;
@@ -70,13 +55,16 @@ export function createExternalFollow(options: {
 			if (!row) return;
 			const theirs = clampWord(row.wordPosition, wordCount);
 			const ours = controller.word();
+			// Rows from this device's other writers follow the rules of another device's, silently.
+			const isFromElsewhere = options.stamps.isFromElsewhereOnDevice(row.updatedAt);
+			const lastWritten = isFromElsewhere ? (options.stamps.lastWord() ?? durable) : durable;
 			const decision = decideExternalPosition(
 				{ wordPosition: theirs, updatedAt: row.updatedAt },
 				{
 					seenRev,
-					isOwnRevision: (rev) => isOwnRevision(bookId, rev),
+					isOwnRevision: (rev) => !options.stamps.isOthers(rev),
 					ourWord: ours,
-					hasLocalMove: ours !== durable,
+					hasLocalMove: ours !== lastWritten,
 					isRsvpPlaying:
 						controller.playback() === "rsvp" || (options.isPlayingElsewhere?.() ?? false),
 					isReadAloudPlaying: controller.playback() === "voice",
@@ -89,20 +77,23 @@ export function createExternalFollow(options: {
 				if (theirs === ours) hold(theirs, row.updatedAt);
 				return;
 			}
+			const isOffered = canOffer && !isFromElsewhere;
 			// What the DB holds now, at the row's revision: a save after this builds on it.
 			hold(isInDb ? theirs : ours, row.updatedAt);
 			if (decision === "keep") {
 				writer.save(ours, "kept-local");
-				if (canOffer)
+				if (isOffered)
 					offerPosition(controller, "Newer position from another device", "Go there", theirs);
 				return;
 			}
 			const back = undo && undo.until > now() ? undo.word : ours;
 			undo = { word: back, until: now() + FOLLOW_TOAST_MS };
 			isPlaybackSaveNewest = false;
-			controller.adopt(theirs);
+			// A pick made elsewhere on this device is where the reader opens, browsing or not.
+			if (isFromElsewhere) controller.navigate(theirs, "adopted");
+			else controller.adopt(theirs);
 			// Browsing, only the spot Back returns to moved: nothing on screen changed to announce.
-			if (!canOffer || !isShown() || controller.browseAnchor() !== null) return;
+			if (!isOffered || !isShown() || controller.browseAnchor() !== null) return;
 			offerPosition(controller, "Moved to where you left off on another device", "Undo", back);
 		},
 	};

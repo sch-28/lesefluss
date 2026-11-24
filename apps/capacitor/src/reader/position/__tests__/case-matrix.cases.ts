@@ -42,6 +42,9 @@ const INPUT_LANE = "e2e/position/input-lane.spec.ts";
 const MOUSE_LANE = "e2e/position/mouse-lane.spec.ts";
 const SCROLL_INPUT = "src/reader/layouts/__tests__/scroll-input.test.ts";
 const SAMPLE_ANCHOR = "src/reader/layouts/__tests__/sample-anchor.test.ts";
+const WORD_AT_POINT = "src/reader/input/__tests__/word-at-point.test.ts";
+const WORD_GESTURES = "src/pages/reader/__tests__/word-gestures.test.ts";
+const SAVE_WRITER = "src/reader/position/__tests__/save-writer.test.ts";
 
 const scroll = (title: string): CaseCoverage => ({ spec: SCROLL_LANE, title });
 const input = (title: string): CaseCoverage => ({ spec: INPUT_LANE, title });
@@ -64,7 +67,7 @@ const SEED =
 const STARTUP =
 	"initDb restores the mirror and reconciles the entries before it resolves, and DatabaseProvider renders the app only after that: no reader, sync or BLE event exists yet";
 const SWAP =
-	"a view swap or unmount is detach then attach on the controller, and useLayoutView detaches before it destroys the layout; the unit's view stands in for the scroll layout, and one whose seek scrolls nothing for the page layout";
+	"a view swap or unmount is detach then attach on the controller, and useLayoutView detaches before it destroys the layout; a double mount can attach a view over one still attached; the unit's view stands in for the scroll layout, and one whose seek scrolls nothing for the page layout";
 const SUSPEND =
 	"onSuspend listens to the pagehide, visibilitychange and App pause events the browser and Capacitor fire; the flush needs no view once no gesture is open (L6)";
 const CONTROLLER =
@@ -113,6 +116,14 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	I12b: ["here", scroll("I12b: a move too fast to be reading")],
 	I13: ["here", scroll("I13: rapid input")],
 	I2m: here("I2m", CONTROLLER),
+	I2n: { test: SCROLL_INPUT, title: "I2n:" },
+	I2o: here("I2o", SWAP),
+	I2p: [{ test: SCROLL_INPUT, title: "I2p:" }, input("I2p:")],
+	I5b: here("I5b", CONTROLLER),
+	I5c: [{ test: WORD_AT_POINT, title: "I5c:" }, input("I5c:")],
+	I5d: { test: WORD_GESTURES, title: "I5d:" },
+	L11h: [here("L11h", WRITER), { test: SAVE_WRITER, title: "L11h:" }, session("L11h:")],
+	L5c: session("L5c:"),
 	I6c: [here("I6c", CONTROLLER), input("I6c:")],
 	I12c: here("I12c", CONTROLLER),
 	N20: [here("N20", CONTROLLER), { spec: FOREIGN, title: "N20:" }],

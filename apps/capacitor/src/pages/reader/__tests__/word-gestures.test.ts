@@ -149,6 +149,37 @@ describe("word taps", () => {
 		expect(h.onWordTap).toHaveBeenCalledWith(11, "Beta");
 	});
 
+	it("I5d: ignores a press on the resting progress line, or just above it, over a word", () => {
+		const h = setUp();
+		const line = document.createElement("div");
+		line.dataset.wordGesturesOff = "";
+		document.body.append(line);
+		vi.spyOn(line, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 780, 390, 20));
+		const tapAt = (y: number) => {
+			pointer(word(10), "pointerdown", { x: 100, y });
+			pointer(word(10), "pointerup", { x: 100, y });
+			click(word(10));
+		};
+		tapAt(795);
+		tapAt(770);
+		expect(h.onWordTap, "the line, and its slop above").not.toHaveBeenCalled();
+		pointer(word(10), "pointerdown", { x: 100, y: 795 });
+		vi.advanceTimersByTime(LONG_PRESS_MS);
+		pointer(word(10), "pointerup", { x: 100, y: 795 });
+		expect(h.onWordLongPress, "nor a long press on the line").not.toHaveBeenCalled();
+		tapAt(700);
+		expect(h.onWordTap).toHaveBeenCalledWith(10, "Alpha");
+	});
+
+	it("I5d: the classic reader's resting progress line carries the marker the gestures skip", () => {
+		const [page] = Object.values(
+			import.meta.glob<string>("../index.tsx", { query: "?raw", import: "default", eager: true }),
+		);
+		expect(page).toMatch(
+			/"reader-progress-bar reader-progress-bar--collapsed"\s+data-word-gestures-off/,
+		);
+	});
+
 	it("leaves words outside a registered reader alone, and serves every registered one", () => {
 		const h = setUp();
 		const other = handlers();

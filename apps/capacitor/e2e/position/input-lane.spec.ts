@@ -5,6 +5,7 @@ import {
 	controllerWord,
 	expectSavedAtRest,
 	expectStill,
+	fling,
 	openPositionHarness,
 	PHONE,
 	readingPace,
@@ -264,5 +265,77 @@ test.describe("input lane, touch", () => {
 			await rest(page);
 			await expectSavedAtRest(page, `wheel ${delta}`);
 		}
+	});
+});
+
+test.describe("input lane, no scrollend", () => {
+	test.use({ viewport: PHONE, hasTouch: true });
+
+	test("I2p: on a browser without scrollend, flings back through the book save the word at rest and mount the sections above", async ({
+		page,
+	}) => {
+		await page.addInitScript(() => {
+			for (let o: object | null = window; o; o = Object.getPrototypeOf(o))
+				Reflect.deleteProperty(o, "onscrollend");
+			for (const proto of [Element.prototype, HTMLElement.prototype, Document.prototype])
+				Reflect.deleteProperty(proto, "onscrollend");
+			window.addEventListener("scrollend", (e) => e.stopImmediatePropagation(), { capture: true });
+		});
+		const start = sectionStart(20, 200) + 2;
+		await open(page, { words: 200, start });
+		expect(await page.evaluate(() => "onscrollend" in window)).toBe(false);
+		const mounted = () =>
+			page.evaluate(() =>
+				(
+					window as unknown as { harness: { layout: { mountedSections(): number[] } } }
+				).harness.layout.mountedSections(),
+			);
+		const firstMounted = Math.min(...(await mounted()));
+		const cdp = await touch(page);
+		await readingPace(page);
+		for (let i = 0; i < 4; i++) {
+			await fling(cdp, -500, { from: 150 });
+			await rest(page);
+		}
+		const word = await oracleTopWord(page);
+		expect(word, "the flings went back").toBeLessThan(start);
+		expect((await saves(page)).at(-1)?.word, "the word at rest is saved").toBe(word);
+		expect(Math.min(...(await mounted())), "sections above went in").toBeLessThan(firstMounted);
+	});
+});
+
+test.describe("input lane, mouse", () => {
+	test.use({ viewport: { width: 1280, height: 800 }, hasTouch: false });
+
+	test("I5c: a click beside the text column, level with a line, saves nothing; a click on a word still saves it", async ({
+		page,
+	}) => {
+		await open(page, { input: 1 });
+		const column = await page.evaluate(() => {
+			const caret = document.caretRangeFromPoint(640, 400);
+			const box = caret?.startContainer.parentElement?.getBoundingClientRect();
+			return box ? { left: box.left, right: box.right } : null;
+		});
+		expect(column, "a line of text at the middle of the screen").not.toBeNull();
+		const beside = [(column?.left ?? 0) - 60, (column?.right ?? 0) + 60];
+		expect(beside[0], "there is a margin left of the column").toBeGreaterThan(20);
+		expect(beside[1], "and right of it").toBeLessThan(1260);
+		for (const x of beside) {
+			expect(
+				await wordAt(page, x, 400),
+				"the browser's caret snaps to the line's text",
+			).not.toBeNull();
+			await page.mouse.click(x, 400);
+			await sleep(400);
+		}
+		await rest(page);
+		expect(await saves(page)).toEqual([]);
+		expect(await controllerWord(page)).toBe(START);
+
+		const tapped = await wordAt(page, 640, 400);
+		await page.mouse.click(640, 400);
+		await sleep(400);
+		await rest(page);
+		expect(await saves(page)).toEqual([{ word: tapped, source: "word-tap" }]);
 	});
 });

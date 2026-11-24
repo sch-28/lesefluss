@@ -7,8 +7,8 @@ type CaretDocument = Document & {
 	caretRangeFromPoint?(x: number, y: number): Range | null;
 };
 
-const holds = (rect: DOMRect, x: number, y: number) =>
-	x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+const holds = (r: DOMRect, x: number, y: number, slop = 0, slopY = slop) =>
+	x >= r.left - slop && x <= r.right + slop && y >= r.top - slopY && y <= r.bottom + slopY;
 
 /**
  * The caret by hit-testing character boxes, for WebViews with neither caret
@@ -74,6 +74,10 @@ export function wordAtCaret(sections: readonly MountedSection[], caret: Caret): 
 	return section.textMap.wordAt(node, offset);
 }
 
+/** How far beside a word's box a press still hits it; above and below, half the line gap at least. */
+export const WORD_SLOP_PX = 8;
+
+/** The word drawn under a point: the caret APIs snap to text even from the margin (§17 I5c). */
 export function wordAtPoint(
 	sections: readonly MountedSection[],
 	x: number,
@@ -82,5 +86,13 @@ export function wordAtPoint(
 ): number | null {
 	const doc = sections[0]?.el.ownerDocument;
 	const hit = doc && caret(doc, x, y);
-	return hit ? wordAtCaret(sections, hit) : null;
+	if (!hit) return null;
+	const word = wordAtCaret(sections, hit);
+	if (word === null) return null;
+	const section = sections.find((s) => s.el.contains(hit.node));
+	const line = hit.node.parentElement;
+	const lineHeight = (line && Number.parseFloat(getComputedStyle(line).lineHeight)) || 0;
+	const rects = section?.textMap.wordRange(word)?.getClientRects() ?? [];
+	const slopY = (r: DOMRect) => Math.max(WORD_SLOP_PX, (lineHeight - r.height) / 2);
+	return [...rects].some((r) => holds(r, x, y, WORD_SLOP_PX, slopY(r))) ? word : null;
 }

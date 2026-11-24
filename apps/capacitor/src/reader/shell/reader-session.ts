@@ -17,6 +17,7 @@ import { createSaveWriter } from "../position/save-writer";
 import { deferredWhileBusy } from "./device-deferral";
 import { createExternalFollow } from "./external-follow";
 import { listenForPositionSignals } from "./position-signals";
+import { trackStamps } from "./session-stamps";
 
 /** The book row as the reader opens it. */
 export type SessionBook = {
@@ -72,22 +73,25 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 	let isPlayingElsewhere: (() => boolean) | null = null;
 	const isPlayingOther = () => isPlayingElsewhere?.() ?? false;
 	let holds = 0;
-	const writer = createSaveWriter({
-		bookId: book.id,
-		seriesId: book.seriesId,
-		contentRev: book.contentRev,
-		baseRev: book.updatedAt,
-		persistedWord: book.wordPosition,
-		write: (input) => writeBookPosition(queryClient, input),
-		stampAt: nextPositionRevision,
-		now,
-		onWritten(word, source) {
-			follow?.written(word, source);
-			onWritten?.(word);
-			requestSyncPush();
-		},
-		onStale: (row) => follow?.consider(row, true),
-	});
+	const stamps = trackStamps(book.id, (input) => writeBookPosition(queryClient, input));
+	const writer = stamps.watch(
+		createSaveWriter({
+			bookId: book.id,
+			seriesId: book.seriesId,
+			contentRev: book.contentRev,
+			baseRev: book.updatedAt,
+			persistedWord: book.wordPosition,
+			write: stamps.write,
+			stampAt: nextPositionRevision,
+			now,
+			onWritten(word, source) {
+				follow?.written(word, source);
+				onWritten?.(word);
+				requestSyncPush();
+			},
+			onStale: (row) => follow?.consider(row, true),
+		}),
+	);
 	const controller = createPositionController({
 		word: recovered ?? book.wordPosition,
 		wordCount,
@@ -95,17 +99,17 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 		now,
 	});
 	const followNow = createExternalFollow({
-		bookId: book.id,
 		wordCount,
 		seenRev: book.updatedAt,
 		durableWord: book.wordPosition,
 		controller,
 		writer,
 		isShown: () => holds > 0,
+		stamps,
 		isPlayingElsewhere: isPlayingOther,
 		now,
 	});
-	follow = deferredWhileBusy(book.id, controller, followNow, isPlayingOther);
+	follow = deferredWhileBusy(controller, followNow, isPlayingOther, stamps);
 	if (recovered !== null && pending)
 		writer.save(recovered, "recovered", { at: pending.at, stamp: pending.stamp });
 

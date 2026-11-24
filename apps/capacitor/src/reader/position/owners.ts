@@ -40,6 +40,11 @@ export type VoiceOwner = {
 /** Moves the voice to a word the reader chose (a jump, Read from here while detached). */
 export type MoveVoice = (word: number) => void;
 
+export type Owner =
+	| { kind: "view" }
+	| { kind: "rsvp"; token: number }
+	| { kind: "voice"; token: number; playing: boolean; detached: boolean; moveVoice: MoveVoice };
+
 /** Telling skimming from reading by pace: the legacy reader's browse detectors, unchanged. */
 export function createBrowseDetectors(now: () => number) {
 	const longMove = createLongMoveDetector();

@@ -1,6 +1,6 @@
 import type { PositionRow } from "../../services/db/queries/books";
 import type { PositionController } from "../position/controller";
-import type { ExternalFollow } from "./external-follow";
+import type { ExternalFollow } from "./external-follow-types";
 
 /**
  * Part 2 §11.2 rule 3: a row that comes in during a gesture is decided when the

@@ -17,7 +17,7 @@ const READING_STEP_MS = 45_000;
 const setup = (word = 100, wordCount = 100_000) => {
 	const clock = fakeClock();
 	const onStale = vi.fn();
-	const { writer, writes, timers, handedOff } = testWriter({
+	const { writer, writes, timers, handedOff, keptQueued } = testWriter({
 		persistedWord: word,
 		now: clock.now,
 		onStale,
@@ -53,6 +53,7 @@ const setup = (word = 100, wordCount = 100_000) => {
 		clock,
 		timers,
 		handedOff,
+		keptQueued,
 		onStale,
 		detach,
 		scrollTo,
@@ -178,6 +179,18 @@ describe("§17 lifecycle", () => {
 		expect(c.writes.words()).toEqual([120, 150]);
 		await c.disposeWedged();
 		expect(c.handedOff).toEqual([150]);
+	});
+
+	it("L11h: a save queued behind a stalled write reaches the pending entry at once, before any dispose", async () => {
+		const c = setup();
+		c.scrollToWord(120);
+		c.clock.advance(READING_STEP_MS);
+		c.scrollToWord(150);
+		c.clock.advance(READING_STEP_MS);
+		c.scrollToWord(170);
+		expect(c.writes.words()).toEqual([120]);
+		expect(c.keptQueued, "a kill now still finds the newest word").toEqual([150, 170]);
+		expect(c.handedOff).toEqual([]);
 	});
 
 	it("L11d: closed within write latency after two commits: the second is what the next open seeds", async () => {
@@ -364,6 +377,52 @@ describe("§17 intent inputs", () => {
 		c.state.lineHeight = 30;
 		c.controller.relayout();
 		expect(c.state.scrollTop).toBe(130 * 30 - 600);
+	});
+
+	it("I5b: a word tap while browsing saves nothing and keeps Back; Read from here saves the tapped word", async () => {
+		const c = setup();
+		c.controller.jump(500);
+		const seeks = c.state.seeks;
+		c.controller.tapWord(520);
+		expect(c.state.seeks, "the tap scrolls nothing").toBe(seeks);
+		expect(c.controller.browseAnchor()?.word).toBe(100);
+		expect(c.controller.kept().word).toBe(520);
+		expect(await c.landed()).toEqual([]);
+		c.controller.back();
+		expect(c.controller.word()).toBe(100);
+		expect(c.state.scrollTop).toBe(2000);
+		c.controller.jump(500);
+		c.controller.tapWord(530);
+		c.controller.readFromHere();
+		expect(await c.landed()).toEqual([530]);
+	});
+
+	it("I2o: a view swap with a finger down drops the press: the new view's next scroll at rest saves", async () => {
+		const c = setup();
+		c.controller.press();
+		c.detach();
+		const swapped = fakeView();
+		c.controller.attach(swapped.view);
+		expect(c.controller.inGesture()).toBe(false);
+		c.controller.wheel();
+		swapped.state.scrollTop = 2400;
+		c.controller.scroll();
+		c.controller.scrollEnd(2400);
+		expect(await c.landed()).toEqual([120]);
+	});
+
+	it("I2o: a view mounted over one still attached drops the old view's press; the old view's late detach changes nothing", async () => {
+		const c = setup();
+		c.controller.press();
+		const swapped = fakeView();
+		c.controller.attach(swapped.view);
+		expect(c.controller.inGesture()).toBe(false);
+		c.detach();
+		c.controller.wheel();
+		swapped.state.scrollTop = 2400;
+		c.controller.scroll();
+		c.controller.scrollEnd(2400);
+		expect(await c.landed()).toEqual([120]);
 	});
 
 	it("I12: browse, Back and Read from here hold the word precisely: Back saves nothing, Read from here saves the browsed word", async () => {

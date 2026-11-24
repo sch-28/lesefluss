@@ -155,6 +155,20 @@ describe("save writer (ac-2)", () => {
 		expect(onStale).not.toHaveBeenCalled();
 	});
 
+	it("L11h: by default a queued save goes to the pending entry with the stamp it was read at", () => {
+		const handOff = vi.fn();
+		const { writer, writes } = testWriter({ handOff, keepQueued: undefined });
+		writer.save(101, "settle");
+		writer.save(102, "settle", { at: 20_000 });
+		expect(writes.words()).toEqual([101]);
+		expect(handOff).toHaveBeenCalledWith({
+			word: 102,
+			source: "settle",
+			readAt: 20_000,
+			readStamp: 20_000,
+		});
+	});
+
 	it("adopting a word another device wrote makes saving it a no-op", () => {
 		const { writer, writes } = testWriter();
 		writer.adopt(300, 20_000);

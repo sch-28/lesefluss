@@ -3053,7 +3053,11 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 					{/* Collapsed, the bar rests as a thin line so progress is always in view. */}
 					{isBarCollapsed ? (
 						!isShowingSkeleton && (
-							<div className="reader-progress-bar reader-progress-bar--collapsed" aria-hidden>
+							<div
+								className="reader-progress-bar reader-progress-bar--collapsed"
+								data-word-gestures-off
+								aria-hidden
+							>
 								<BuddyReadMarkers
 									markers={buddy.markers}
 									myWord={progressWord}

@@ -4,7 +4,7 @@ import { reportForeignScroll } from "../../services/telemetry/reader-events";
 import type { SaveSource } from "../../test-hooks/reader";
 import { afterThreeFrames } from "./input-frames";
 import { createIntent } from "./intent";
-import { createBrowseDetectors, type MoveVoice, type ReadingStreak } from "./owners";
+import { createBrowseDetectors, type Owner, type ReadingStreak } from "./owners";
 import type { SaveWriter } from "./save-writer";
 import type {
 	AfterInputFrames,
@@ -32,17 +32,6 @@ const SHIFT_TOLERANCE_PX = 1;
 export const FOREIGN_MOVE_VH = 0.5;
 /** A scroll end this soon after a relayout may be the layout settling, never a foreign scroll. */
 export const AIM_SETTLE_MS = 300;
-
-type Owner =
-	| { kind: "view" }
-	| { kind: "rsvp"; token: number }
-	| {
-			kind: "voice";
-			token: number;
-			playing: boolean;
-			detached: boolean;
-			moveVoice: MoveVoice;
-	  };
 
 type Browse = { anchor: KeptWord; byVoice: boolean };
 
@@ -224,12 +213,12 @@ export function createPositionController(options: {
 	};
 
 	// A leave, a flush or a view swap mid-scroll: the scroll so far is the user's (part 2 §12.2). A resting finger moved nothing.
-	const settleOpenScroll = () => {
-		if (intent.takeOpenScroll()) settleView("user");
+	const settleOpenScroll = (took = intent.takeOpenScroll()) => {
+		if (took) settleView("user");
 		gestureEnded(true);
 	};
 	const letGoOfView = () => {
-		settleOpenScroll();
+		settleOpenScroll(intent.detach());
 		view = null;
 	};
 
@@ -239,15 +228,20 @@ export function createPositionController(options: {
 		owner.detached = false;
 	};
 
-	function navigate(word: number, source: SaveSource, offsetPx?: number) {
-		if (owner.kind === "rsvp") return;
+	/** `offsetPx`: where the view already shows the word, so nothing scrolls. */
+	function show(word: number, offsetPx?: number) {
 		relayoutDeferred = false;
 		keep({ word: clampWord(word, wordCount), offsetPx: offsetPx ?? 0 });
+		if (offsetPx === undefined) seek();
+		else intent.aim(null);
+	}
+
+	function navigate(word: number, source: SaveSource, offsetPx?: number) {
+		if (owner.kind === "rsvp") return;
+		show(word, offsetPx);
 		moveVoiceTo(kept.word);
 		endBrowse("navigate");
 		commit(source);
-		if (offsetPx === undefined) seek();
-		else intent.aim(null);
 	}
 
 	function readFromHere(streak: ReadingStreak | null = null) {
@@ -279,6 +273,8 @@ export function createPositionController(options: {
 		browseAnchor: () => browse?.anchor ?? null,
 		attach(next) {
 			const token = ++mount;
+			// A view mounted over one still attached: the old one's detach is never called.
+			if (view) letGoOfView();
 			view = next;
 			relayoutDeferred = false;
 			seek();
@@ -294,8 +290,12 @@ export function createPositionController(options: {
 		scrollEnd: (top) => settle(intent.scrollEnd(top)),
 		turn: () => settle("user"),
 		navigate,
-		tapWord: (word) =>
-			navigate(word, "word-tap", view?.offsetOf(clampWord(word, wordCount)) ?? undefined),
+		tapWord(word) {
+			const offsetPx = view?.offsetOf(clampWord(word, wordCount)) ?? undefined;
+			// Browsing, a tap moves only the browsed spot: Read from here saves it, Back still returns (§17 I5b).
+			if (browse && owner.kind === "view") show(word, offsetPx);
+			else navigate(word, "word-tap", offsetPx);
+		},
 		adopt(word) {
 			if (!browse) return navigate(word, "adopted");
 			browse.anchor = at(word);
@@ -306,10 +306,8 @@ export function createPositionController(options: {
 			const target = at(word);
 			// Playing, the voice goes there; paused, the jump is the reader's spot (the legacy reader's rule).
 			if (owner.kind === "voice") return navigate(target.word, "jump");
-			relayoutDeferred = false;
 			if (!browse && target.word !== kept.word) startBrowse(kept);
-			keep(target);
-			seek();
+			show(target.word);
 		},
 		back() {
 			if (!browse || owner.kind === "rsvp") return;

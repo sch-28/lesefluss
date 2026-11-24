@@ -47,6 +47,8 @@ export type SaveWriterOptions = {
 	disposeWaitMs?: number;
 	/** Keeps a save that could not be written for the next mount to recover; the pending entry in the app. */
 	handOff?: (save: Save) => void;
+	/** Keeps a save waiting behind the write in flight, which a wedged DB queue never lands (§17 L11h); `handOff` by default, apart for tests. */
+	keepQueued?: (save: Save) => void;
 };
 
 export type SaveWriter = {
@@ -82,6 +84,7 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 		options.handOff ??
 		((save: Save) =>
 			writePendingPosition(bookId, save.word, save.readAt, contentRev, save.readStamp));
+	const keepQueued = options.keepQueued ?? handOff;
 	const persisted = createPersistedWord();
 	persisted.set(options.persistedWord);
 	let baseRev = options.baseRev;
@@ -175,6 +178,7 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 		const next: Save = { word, source, readAt, readStamp };
 		if (inFlight) {
 			queued = next;
+			keepQueued(next);
 			return;
 		}
 		if (!persisted.needsWrite(word)) {
@@ -197,8 +201,6 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 	};
 
 	const unregister = registerPositionFlush(flush);
-
-	const newestUnwritten = () => queued ?? failed ?? inFlight;
 
 	return {
 		save,
@@ -226,7 +228,7 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 			});
 			const landed = await Promise.race([flush(), waited]);
 			cancelWait();
-			const unwritten = newestUnwritten();
+			const unwritten = queued ?? failed ?? inFlight;
 			if (!landed && unwritten) {
 				handOff(unwritten);
 				reportSaveDropped(unwritten.source);

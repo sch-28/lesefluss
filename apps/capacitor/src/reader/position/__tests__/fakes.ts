@@ -75,6 +75,7 @@ export function testWriter(overrides: Partial<SaveWriterOptions> = {}) {
 	const clock = fakeClock();
 	const timers = fakeTimers();
 	const handedOff: number[] = [];
+	const keptQueued: number[] = [];
 	const writer = createSaveWriter({
 		bookId: "b1",
 		seriesId: null,
@@ -86,9 +87,10 @@ export function testWriter(overrides: Partial<SaveWriterOptions> = {}) {
 		now: clock.now,
 		schedule: timers.schedule,
 		handOff: (save) => handedOff.push(save.word),
+		keepQueued: (save) => keptQueued.push(save.word),
 		...overrides,
 	});
-	return { writer, writes, clock, timers, handedOff };
+	return { writer, writes, clock, timers, handedOff, keptQueued };
 }
 
 /** One word per line; a relayout changes the line height. */

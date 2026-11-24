@@ -1,6 +1,6 @@
 import { onLoweredRevision, onMissedPosition } from "../../services/position-revisions";
 import type { PositionController } from "../position/controller";
-import type { ExternalFollow } from "./external-follow";
+import type { ExternalFollow } from "./external-follow-types";
 import { onSuspend } from "./on-suspend";
 
 /** The app-wide position signals one open book listens to; returns the unsubscribe. */

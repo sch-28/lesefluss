@@ -142,6 +142,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | L3 | Reopen near the end | unchanged; no chase | E | green | 206.9 |
 | L5 | Forced remount during a route transition | no persist from the transient mount | E | ? | 206.10 |
 | L5b | Re-entry with a cached TanStack match (stale loader row) | seed = max-by-rev; view on the latest | E | exp | 206.6b |
+| L5c | A newer row this device wrote outside the session: a book-detail chapter pick within the grace period (also while the session's last save is still in flight), or the fresh row after a stale cached seed | newer than every save the session started, it follows another device's rules without a toast: a reader whose word is the one it last handed to its writer (queued, or adopted, included) adopts it, browsing or not (the browse ends there), and a save still waiting behind a stalled write gives way; one that moved since, or plays RSVP or the voice, keeps its word and saves it on that row's revision. The session's own rows echoed back, and older rows of this device, move nothing; "newer" follows a push that lowered the session's newest stamp, and the session's lowered rows stay its own; a waiting paired-device move gives way to it | U | exp | LESE-250 |
 | L6 | Unmount within 100 ms of a wheel burst / mid-fling | top word at close, word-precise | E, ET | exp | 206.10 |
 | L6b | Unmount under `<Activity mode="hidden">`, show, unmount | fallback used; re-armed | H, E | ? | 206.10 |
 | L7 | Leave without moving ×3 | zero writes; `updatedAt` unchanged | E | exp | 206.6a |
@@ -156,6 +157,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | L11e | ABA: acked A, B in flight, commit A | A written after B | U | exp | 206.6a |
 | L11f | Reader closed; queued write conflicts with a newer row | row stands; queued dropped (E3) | U | exp | 206.5 |
 | L11g | No gate; `queued.rev > row.rev` after a conflict | queued written | U | exp | 206.5 |
+| L11h | A save queued behind a stalled write, then a kill | the queued save reaches the pending entry at once, with its read stamp; a fresh process recovers it | U | exp | LESE-250 |
 | L12 | Serial chapter switch | correct on both sides | E | ? | 206.10 |
 | L13 | Recovered pending + warm cache | view on the recovered word | E | exp | 206.6b |
 | L14 | Same-session reopen right after back | seed = flushed word | E | ? | 206.6b |
@@ -205,6 +207,9 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | I2k | Compositor flick during a stall | committed (baseline = anchor) | ET | ? | 206.8 |
 | I2l | Native `scrollend` mid-fling after compensation (206.1 measurement) | one commit at rest | D, real Chrome | ? | 206.8 |
 | I2m | Stuck press: missed touchend / scrollbar drag without mouseup | checkpoint commit within `MAX_IDLE_LIVE_MS` | U, E | exp | 206.8 |
+| I2n | Lost touchend before the next touch; one touchcancel for two touches; a finger resting on a bar; a blur or hidden page with a finger down | presses follow the fingers that touched the view, by identifier, a reused identifier one finger; a finger elsewhere is no press; the next rest saves | U | exp | LESE-250 |
+| I2o | Layout swap or remount with a finger down, also a double mount attaching over a view still attached | the press goes with the view; the new view's next rest saves | U, E | exp | LESE-250 |
+| I2p | No native `scrollend` (Safari before 26.2) | own close detector for user scrolls, `OWN_DEBOUNCE_MS` then `QUIET_FRAMES`: one end per scroll, none under a finger, so the rest saves and the sections above load. The layout's own scrolls get no end there: their aim lingers until the next input | U, E | exp | LESE-250 |
 | I3 | Scroll keys | commit per rest | E | ? | 206.8 |
 | I3b | Non-scroll key during a compensation | no window, no commit | E | ? | 206.8 |
 | I3c | Keys / wheel / touch during a jump's or a Go there's landing, scroll + page | the input wins, the view never returns to the target: after a jump (contents, search, link) it browses as I17; after Go there (a committing navigate) the target, then the word at rest is saved | E | exp | 206.8 |
@@ -214,6 +219,9 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | I4c | Middle-click autoscroll started on text | commit | E / manual | exp | 206.8 |
 | I4d | Selection-drag autoscroll | no aim fight; commit at rest | E | ? | 206.8 |
 | I5 | Word tap | tapped word, its line stays where it is: no scroll (part 2 §7.2) | U, E | ? | 206.6a |
+| I5b | Word tap while browsing | moves only the browsed spot: no save, Back returns, Read from here saves the tapped word; the bar shows | U | exp | LESE-250 |
+| I5c | Desktop click in the margin beside the column, level with a line | no word (the caret APIs snap to the line's text): no save; the bar shows. A press within a word space beside a word, or half the line gap above or below it, still hits it | U, E | seen | LESE-250 |
+| I5d | Classic reader: tap or long press on the resting progress line, or just above it, over a word | no word tap, no selection: no save; the bar shows | U | seen | LESE-250 |
 | I6 | TOC jump to a chapter heading (Morning Star "Chapter 22") | heading item at the top ±2 px after 3 s; the jump browses and saves nothing; Read from here = chapter's first rendered word | E, real Chrome | seen | 206.9 (landing), 206.6c (read-from-here word) |
 | I6b | Jump during momentum | jump target kept; window cancelled | E | exp | 206.8 |
 | I6c | Jump cancels a window while pressed; drag continues | re-armed; after Go there (a committing navigate) the drag commits; after a contents jump it browses on | ET, U | exp | 206.8 |

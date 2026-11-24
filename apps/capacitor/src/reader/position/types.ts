@@ -52,7 +52,7 @@ export type PositionController = {
 	turn(): void;
 	/** A move the reader commits to (a chapter picked): shows its word at the top and saves it. */
 	navigate(word: number, source: SaveSource): void;
-	/** A word tapped in scroll mode: saves it and keeps its line where it is, no scroll (part 2 §7.2). */
+	/** A word tapped in scroll mode: saves it (browsing: only moves the browsed spot) and keeps its line where it is, no scroll (part 2 §7.2). */
 	tapWord(word: number): void;
 	/** A newer position from another device: while browsing it moves only the anchor, the view stays. */
 	adopt(word: number): void;
@@ -101,11 +101,7 @@ export type Intent = {
 	scrollEnd(top: number): ScrollVerdict;
 	/** The reader jumps to `top` (null: a word tap saves in place), cancelling open input; a scroll end there is its own, not the user's. */
 	aim(top: number | null): void;
-	/**
-	 * The reader re-shows its word at `top` (a relayout, a read-aloud follow)
-	 * while wheel or key input may still be on its way: that input stays the
-	 * user's, so the scroll it brings is still navigation.
-	 */
+	/** The reader re-shows its word at `top` (a relayout, a read-aloud follow); wheel or key input on its way stays the user's navigation. */
 	reaim(top: number): void;
 	/** The aim's scroll came to rest where it aimed: a later end is not its. */
 	rested(): void;
@@ -113,6 +109,8 @@ export type Intent = {
 	inGesture(): boolean;
 	/** A leave or flush takes an unended user scroll as the user's and closes its window; a resting finger scrolled nothing. */
 	takeOpenScroll(): boolean;
+	/** The view went away: as `takeOpenScroll`, and the presses go too, since their ends went with the view (§17 I2o). */
+	detach(): boolean;
 };
 
 /** Calls `done` once the scroll an input causes has reached the page; until then the armed quiet cannot run out. */

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bisectCaret, type Caret, caretAt, wordAtPoint } from "../word-at-point";
-import { CHAR_PX, mountedLine, nearestBoundary, TEXT } from "./input-fixture";
+import { CHAR_PX, LINE_PX, mountedLine, nearestBoundary, TEXT } from "./input-fixture";
 
 type CaretDoc = {
 	caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number };
@@ -51,6 +51,26 @@ describe("word at point", () => {
 			return range;
 		};
 		expect(caretAt(document, 25, 10)).toEqual({ node, offset: 7 });
+	});
+
+	it("I5c: finds no word beside the column, where the caret APIs snap to the line's last letter", () => {
+		const { section, node } = mountedLine();
+		doc.caretPositionFromPoint = (x) => ({ offsetNode: node, offset: nearestBoundary(node, x) });
+		const end = TEXT.length * CHAR_PX;
+		expect(wordAtPoint([section], end + 4, 10), "a press just past the last letter").toBe(3);
+		expect(wordAtPoint([section], end + 60, 10), "a click in the margin").toBeNull();
+		expect(wordAtPoint([section], 25, 10 + 60), "below the line").toBeNull();
+	});
+
+	it("I5c: a press in a wide line gap still finds the word on its line", () => {
+		const { section, node } = mountedLine();
+		doc.caretPositionFromPoint = (x) => ({ offsetNode: node, offset: nearestBoundary(node, x) });
+		const line = node.parentElement as HTMLElement;
+		line.style.lineHeight = `${LINE_PX + 40}px`;
+		expect(wordAtPoint([section], 25, LINE_PX + 18), "within half the gap below").toBe(
+			expectedWord(25),
+		);
+		expect(wordAtPoint([section], 25, LINE_PX + 24), "past half the gap").toBeNull();
 	});
 
 	it("finds no word outside the book text", () => {

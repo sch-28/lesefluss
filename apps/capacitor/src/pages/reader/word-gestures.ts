@@ -32,6 +32,8 @@ const CLICK_AFTER_RELEASE_MS = 1000;
 // spans no longer are; a press this close to a word still counts as on it.
 const NEAR_MISS_PX = 8;
 
+/** How far above the resting progress line a press still lands on it, not on the text. */
+const RESTING_LINE_SLOP_PX = 12;
 const roots = new Map<Element, () => WordGestureHandlers>();
 
 type Hit = { span: HTMLElement; word: number; handlers: WordGestureHandlers };
@@ -196,8 +198,15 @@ function startLongPress(ev: PointerEvent, hit: Hit): void {
 	document.addEventListener("pointercancel", onEnd);
 }
 
+/** The resting line takes no pointer events, so a press on it hits the word behind it (§17 I5d). */
+function isOnRestingLine(x: number, y: number): boolean {
+	const line = document.querySelector("[data-word-gestures-off]")?.getBoundingClientRect();
+	return !!line && x >= line.left && x <= line.right && y >= line.top - RESTING_LINE_SLOP_PX;
+}
+
 function onPointerDown(ev: PointerEvent): void {
 	press = null;
+	if (isOnRestingLine(ev.clientX, ev.clientY)) return;
 	const direct = hitOf(spanOf(ev.target));
 	if (direct) {
 		press = { span: direct.span, target: ev.target, pointerId: ev.pointerId, releasedAt: null };
