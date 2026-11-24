@@ -19,6 +19,8 @@ export type RsvpOwner = {
 	pause(): void;
 	/** Saves the last word and hands the position back to the view, which shows it. */
 	exit(): void;
+	/** Whether this handle still holds the position (the voice can take it while RSVP shows). */
+	isCurrent(): boolean;
 };
 
 /**

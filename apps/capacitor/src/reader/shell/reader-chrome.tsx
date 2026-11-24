@@ -154,13 +154,15 @@ export function ReaderChrome({
 					className={canRest ? "absolute inset-x-0 bottom-0" : "relative"}
 					style={{ "--reader-column": `${column}px` } as CSSProperties}
 				>
-					<PlaybackControls
-						voice={voice}
-						language={book.language ?? null}
-						hasChapters={chapters.length > 0}
-						controller={controller}
-						browsing={browsing}
-					/>
+					{!rsvp && (
+						<PlaybackControls
+							voice={voice}
+							language={book.language ?? null}
+							hasChapters={chapters.length > 0}
+							controller={controller}
+							browsing={browsing}
+						/>
+					)}
 					<SearchHitBar nav={search} />
 					{model && (
 						<ReaderNav

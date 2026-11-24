@@ -65,6 +65,80 @@ describe("RSVP bridge", () => {
 	});
 });
 
+describe("RSVP with audio (LESE-261)", () => {
+	const audioSetup = () => {
+		const c = setup();
+		const moveVoice = vi.fn();
+		const voice = createVoiceBridge(c.controller, moveVoice);
+		return { ...c, moveVoice, voice, rsvp: createRsvpBridge(c.controller, voice.isOn) };
+	};
+
+	it("entered under a playing voice, RSVP leaves it the position; the spoken word's own reports change nothing", async () => {
+		const c = audioSetup();
+		c.voice.starting();
+		c.voice.status("playing", null);
+		c.voice.spoken(120);
+		c.rsvp.enter();
+		expect(c.controller.playback()).toBe("voice");
+		c.rsvp.report(120, false);
+		c.clock.advance(OWNER_SAVE_MS);
+		c.voice.spoken(130);
+		c.rsvp.report(130, false);
+		expect(c.moveVoice).not.toHaveBeenCalled();
+		expect(await c.landed()).toEqual([120, 130]);
+	});
+
+	it("a step while the voice plays moves the voice there; paused, it is the reader's spot the voice reads on from", async () => {
+		const c = audioSetup();
+		c.rsvp.enter();
+		c.voice.starting();
+		c.voice.status("playing", null);
+		c.voice.spoken(120);
+		c.rsvp.report(140, false);
+		expect(c.moveVoice).toHaveBeenCalledWith(140);
+		expect(await c.landed()).toEqual([120, 140]);
+		c.voice.spoken(140);
+		c.voice.status("paused", 140);
+		c.rsvp.report(160, false);
+		expect(c.controller.word()).toBe(160);
+		expect(c.voice.status("playing", 140)).toBe(160);
+		expect(await c.landed()).toEqual([120, 140, 160]);
+	});
+
+	it("leaving RSVP with a jump while the voice's pause is on its way: the voice stays put and the jump is the reader's spot", async () => {
+		const c = audioSetup();
+		c.voice.starting();
+		c.voice.status("playing", null);
+		c.voice.spoken(120);
+		c.rsvp.enter();
+		c.voice.pausing();
+		c.rsvp.exit();
+		c.controller.jump(5000);
+		c.voice.status("paused", 120);
+		expect(c.moveVoice).not.toHaveBeenCalled();
+		expect(c.controller.word()).toBe(5000);
+		expect(c.voice.status("playing", 120)).toBe(5000);
+		expect(await c.landed()).toEqual([120, 5000]);
+	});
+
+	it("once the voice is off, RSVP takes the position back for its own words", async () => {
+		const c = audioSetup();
+		c.rsvp.enter();
+		c.voice.starting();
+		c.voice.status("playing", null);
+		c.voice.spoken(150);
+		c.voice.status("off", 150);
+		c.rsvp.report(170, false);
+		expect(c.controller.playback()).toBe("rsvp");
+		expect(await c.landed()).toEqual([150, 170]);
+		c.rsvp.report(180, true);
+		c.rsvp.exit();
+		expect(c.controller.playback()).toBeNull();
+		expect(c.state.scrollTop).toBe(180 * 20);
+		expect(await c.landed()).toEqual([150, 170, 180]);
+	});
+});
+
 describe("voice bridge", () => {
 	const voiceSetup = () => {
 		const c = setup();

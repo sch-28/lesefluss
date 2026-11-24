@@ -51,7 +51,7 @@ Each item is checked by the release gate, a device-checklist line or a step belo
 | Goal chip, buddy-read markers, live board, dictionary, scrub, wake lock, volume keys | outside the text | must |
 | Screen readers | real semantic DOM (headings, lists, tables); re-test | must |
 
-Not built yet in the new reader, so these rows cannot pass today: swipe page turn in page layout, RSVP keyboard and default RSVP mode, read-aloud controls beyond pause and stop, buddy-read discussion, fullscreen parity, dictionary on second tap, serial chapter buttons (LESE-252, LESE-253, LESE-254).
+Not built yet in the new reader, so these rows cannot pass today: buddy-read discussion (LESE-254). Swipe page turn, RSVP keys and default mode, fullscreen, dictionary on second tap and serial chapter buttons (LESE-252), the read-aloud controls (LESE-253) and RSVP audio (LESE-261) are built; their device lines are in the device checklist.
 
 ## Dogfooding, one week
 
@@ -106,7 +106,7 @@ Info events are capped at 3 per type per launch, every type at one per 30 s, and
 LESE-134.10. Staging is a copy of production that the dev build reads against for the week; production stays on 2.2 until the release. None of this has been run by an agent; these steps are yours. Every command runs from a shell that already has access to both databases; no URL or secret goes here.
 
 1. Dump production and restore it into a new, empty staging database (`pg_dump --format=custom`, then `pg_restore --no-owner` into the staging database).
-2. Deploy the 3.0 server against the staging database with its own env. Apply every server migration up to `0065_sync_blobs` to the copy, never to production.
+2. Deploy the 3.0 server against the staging database with its own env. Apply every server migration up to `0066_markup_bytes` to the copy, never to production. A staging or dev database that already ran the old `0064_book_markup` (before LESE-248 changed it in place) keeps a stray generated column `format_version` that drizzle never removes, because it does not re-run a changed file. Check with `SELECT 1 FROM information_schema.columns WHERE table_name = 'sync_books' AND column_name = 'format_version';` and, if a row comes back, drop it by hand: `ALTER TABLE sync_books DROP COLUMN format_version;` (no table rewrite).
 3. Staging env, each one different from production:
    - `BETTER_AUTH_URL` is the staging https origin; it is also the origin server functions accept.
    - `BETTER_AUTH_SECRET` is new, so no production session cookie works on staging.
@@ -120,7 +120,7 @@ LESE-134.10. Staging is a copy of production that the dev build reads against fo
    - Catalog `COVER_CACHE_DIR` on its own volume, not production's.
 4. The staging origin shows it is staging (another host name, `SENTRY_ENVIRONMENT=staging`), so no one mistakes it for production. `SENTRY_ENVIRONMENT` tags server errors only: the web client reads the build-time `VITE_SENTRY_ENVIRONMENT`, so set that in the staging build too, or staging browser errors report as production.
 5. Staging's Coolify app tracks the `3.0.0` branch; production's does not.
-6. Build the dev app against it (next section). Time migrations `0064` and `0065` on the copy (`0064` rewrites no table): that is how long the production deploy takes to migrate.
+6. Build the dev app against it (next section). Time migrations `0064`, `0065` and `0066` on the copy (`0064` rewrites no table; `0066` adds a nullable `markup_bytes` column and a trigger that fills it on insert or markup update, with no rewrite and no backfill, so older rows use the slower size fallback): that is how long the production deploy takes to migrate.
 
 Check:
 
@@ -244,9 +244,10 @@ Server before app: a 2.2 app is safe on a 3.0 server, a 3.0 app pauses on a 2.2 
 2. [ ] CI and fidelity green; merge.
 3. [ ] The server env of the deploy checks below set; deploy the catalog, then the web server (it migrates on start).
 4. [ ] The deploy checks below pass.
-5. [ ] The Android release below.
-6. [ ] Tag `v<version>` on the merged release commit and push the tag: the Release workflow publishes the APK as a GitHub release (`assembleRelease` only, no AAB), so it waits until the server runs 3.0. (LESE-134)
-7. [ ] Once 3.0.0 is live on Play: set `LATEST_ANDROID_VERSION=3.0.0` on the server and restart, so 2.2 users get the update nudge.
+5. [ ] Restore the highlights and glossary entries the 2.2 sync-toggle bug deleted (LESE-248), below: count, then your decision per account. Before any admin tombstone purge and before the Android release.
+6. [ ] The Android release below.
+7. [ ] Tag `v<version>` on the merged release commit and push the tag: the Release workflow publishes the APK as a GitHub release (`assembleRelease` only, no AAB), so it waits until the server runs 3.0. (LESE-134)
+8. [ ] Once 3.0.0 is live on Play: set `LATEST_ANDROID_VERSION=3.0.0` on the server and restart, so 2.2 users get the update nudge.
 
 ## Deploy checks
 
@@ -256,11 +257,92 @@ Server before app: a 2.2 app is safe on a 3.0 server, a 3.0 app pauses on a 2.2 
 - [ ] After deploy: on two networks (home wifi and phone data), sign in with a wrong password four times quickly on the first; the fourth answers "too many requests", and a wrong password on the second still answers "invalid". The server log shows neither `[rate-limit] request without a trusted client address` nor better-auth's "could not determine a client IP" warning. Signed in on https://lesefluss.app, navigating between pages sends `_serverFn` requests that answer 200, none 403 (DevTools, Network). Browsers send `Sec-Fetch-Site`, which passes before the origin is compared, so this shows server functions work, not that `BETTER_AUTH_URL` is right. That is checked from a terminal: `curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' https://lesefluss.app/_serverFn/x` answers 403, and the same call with `Origin: https://lesefluss.app` answers anything but 403. (LESE-230)
 - [ ] Catalog `COVER_CACHE_DIR` points at a mounted volume; unset, covers are lost on every redeploy. (LESE-109)
 - [ ] `ARTICLE_BOOK_FORMAT` unset or off for 3.0: clients before 3.0 never receive book-format articles. Turn it on in a later release. (LESE-85.8)
-- [ ] Every server migration up to `0065_sync_blobs` applied: the web container runs them on start, so the deploy is the migration. There is no down migration: if the deploy goes wrong, roll forward with a fix, never back to the 2.2 image. (LESE-85, LESE-85.5)
-- [ ] `READER_FLAGS` unset (every book in the new reader) or a value that matches the schema in `packages/core/src/reader-flags.ts`; an invalid value falls back to the new reader with only a warning. `GET /api/reader-flags` answers with the value you set. (LESE-92.11)
+- [ ] Every server migration up to `0066_markup_bytes` applied: the web container runs them on start, so the deploy is the migration. There is no down migration: if the deploy goes wrong, roll forward with a fix, never back to the 2.2 image. (LESE-85, LESE-85.5)
+- [ ] `READER_FLAGS` unset or a value that matches the schema in `packages/core/src/reader-flags.ts`; an invalid value falls back to the default with only a warning. `GET /api/reader-flags` answers with the value you set. Unset serves `readerDefault: "new"`, but the app fetches and obeys the flag only while the labs reader is on, so a release-build user who never unlocked labs keeps the classic reader whatever the server says; the flag can only send labs users back to classic (`readerFor` in `apps/capacitor/src/services/reader-flags.ts`). (LESE-92.11, LESE-260)
+- [ ] `LESEFLUSS_LEGACY_MOBILE_TOKEN` unset. Unset keeps the released 2.2 app's browser sign-in (email in the browser, Google, Discord) working: 2.2 sends no PKCE challenge and gets a session token from a fresh session, behind the same confirm gate as 3.0; the server logs `mobile-callback: legacy token hand-over` for each one. Set it to `off` only once 2.2 is no longer in use; 2.2's in-app password and device-code sign-in do not use this path. (LESE-249)
+- [ ] Sign-in hand-over facts for the rollout (LESE-249): the server goes out before the app, because the 3.0 app refuses a callback that carries a token instead of a single-use code; a sign-in that did not start in the app's own browser tab (another web page sent the browser there) shows one confirm tap, "Sign in to the Lesefluss app?", and the app's own flows should not (a device check in the device checklist); an app installed on the phone that claims `lesefluss://` can still start its own sign-in, which only verified App Links close (a follow-up after 3.0, LESE-249 d-2).
 - [ ] better-auth advisories: decision recorded. (LESE-228)
 - [ ] R2 bucket created, the four secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` set in Coolify, and a bucket CORS rule allowing GET and PUT with `Content-Type` from `https://lesefluss.app`, `https://localhost` and `capacitor://localhost`, before deploy; without them books sync without their figures. After deploy, watch `POST /api/sync/blobs/prepare` for 404 and 429 answers in the access log. (LESE-85.5)
 - [ ] R2 bucket lifecycle rule that deletes objects under the `uploads/` prefix one day after creation. The server moves a finished upload to `blobs/` and sweeps expired ones, so the rule only catches a staged object whose removal failed or that was PUT after its sweep. (LESE-85.5, LESE-246)
+
+## Highlight and glossary restore
+
+LESE-248. Before the fix, a 2.2 app with a highlight or glossary sync toggle turned off pushed an empty list, and the server tombstoned every highlight or every glossary entry of that account (other paths deleted the rows of a held-back book the same way). The fixed server ignores those pushes, but rows already tombstoned stay deleted. Nothing restores them automatically: the count is read-only, and each restore is your decision for one account. No agent has run any of this against production or staging; these steps are yours, from a shell that already has access (no URL or secret here).
+
+Order:
+
+1. [ ] Rehearse every statement below on a staging dump first (Staging copy above), restored rows checked in the dev build after a pull.
+2. [ ] After the fixed 3.0 server is deployed and the deploy checks pass, never before: on the old server a device's next push deletes the restored rows again.
+3. [ ] Before any admin tombstone purge (`apps/web/src/lib/sync-tombstone-purge.ts`): the purge hard-deletes highlight tombstones (and tombstoned books), and no query brings a purged row back. Glossary tombstones are never purged. If a purge already ran since 2.2, the highlights tombstoned before it are gone.
+4. [ ] Before the Android release (Ship step 6), so only 2.2 apps and dogfood devices push in between.
+
+A burst is many rows of one account tombstoned by the same statement: every write stamps `updated_at` once per statement, so the rows share it. The threshold 5 is a guess; compare the counts at 2, 5 and 20 before you choose one.
+
+### Count, read-only
+
+```sql
+BEGIN READ ONLY;
+SHOW timezone;
+SELECT 'highlights' AS kind, count(*) AS bursts, sum(n) AS rows_upper_bound
+FROM (SELECT user_id, updated_at, count(*) AS n FROM sync_highlights
+      WHERE deleted GROUP BY 1, 2 HAVING count(*) >= 5) b
+UNION ALL
+SELECT 'glossary', count(*), sum(n)
+FROM (SELECT user_id, updated_at, count(*) AS n FROM sync_glossary_entries
+      WHERE deleted GROUP BY 1, 2 HAVING count(*) >= 5) b;
+-- Per account, only rows the restore below would bring back (their book is live):
+SELECT h.user_id, count(*) AS restorable_highlights
+FROM sync_highlights h
+WHERE h.deleted
+  AND (h.user_id, h.updated_at) IN (SELECT user_id, updated_at FROM sync_highlights
+                                    WHERE deleted GROUP BY 1, 2 HAVING count(*) >= 5)
+  AND EXISTS (SELECT 1 FROM sync_books k WHERE k.user_id = h.user_id
+              AND k.book_id = h.book_id AND NOT k.deleted)
+GROUP BY 1 ORDER BY 2 DESC;
+SELECT e.user_id, count(*) AS restorable_glossary
+FROM sync_glossary_entries e
+WHERE e.deleted
+  AND (e.user_id, e.updated_at) IN (SELECT user_id, updated_at FROM sync_glossary_entries
+                                    WHERE deleted GROUP BY 1, 2 HAVING count(*) >= 5)
+  AND (e.book_id IS NULL OR EXISTS (SELECT 1 FROM sync_books k WHERE k.user_id = e.user_id
+                                    AND k.book_id = e.book_id AND NOT k.deleted))
+GROUP BY 1 ORDER BY 2 DESC;
+ROLLBACK;
+```
+
+The first result is an upper bound, never the number the restore changes: a moderation takedown (`apps/web/src/lib/moderation/takedown.ts`) also tombstones a book's highlights in one statement, and those bursts count there. The per-account results leave them out, because a taken-down book is tombstoned too. They print account ids and counts only, no text.
+
+- [ ] Counts recorded on LESE-248, at the threshold you chose.
+
+### Restore, one account at a time (your manual step)
+
+Only for an account you decided to restore. A user who really deleted 5 or more highlights in one sync gets them back too; "data is never lost" accepts that, but know it before you run it. Replace `<account id>` in all four places, then:
+
+```sql
+BEGIN;
+-- updated_at is timestamp without time zone and the app writes UTC: never a bare now(),
+-- which converts by the session's TimeZone.
+UPDATE sync_highlights h SET deleted = false, updated_at = now() AT TIME ZONE 'UTC'
+WHERE h.user_id = '<account id>' AND h.deleted
+  AND (h.user_id, h.updated_at) IN (SELECT user_id, updated_at FROM sync_highlights
+                                    WHERE deleted AND user_id = '<account id>'
+                                    GROUP BY 1, 2 HAVING count(*) >= 5)
+  AND EXISTS (SELECT 1 FROM sync_books k WHERE k.user_id = h.user_id
+              AND k.book_id = h.book_id AND NOT k.deleted);
+UPDATE sync_glossary_entries e SET deleted = false, updated_at = now() AT TIME ZONE 'UTC'
+WHERE e.user_id = '<account id>' AND e.deleted
+  AND (e.user_id, e.updated_at) IN (SELECT user_id, updated_at FROM sync_glossary_entries
+                                    WHERE deleted AND user_id = '<account id>'
+                                    GROUP BY 1, 2 HAVING count(*) >= 5)
+  AND (e.book_id IS NULL OR EXISTS (SELECT 1 FROM sync_books k WHERE k.user_id = e.user_id
+                                    AND k.book_id = e.book_id AND NOT k.deleted));
+-- Each UPDATE count must equal that account's line of the per-account count; else ROLLBACK.
+COMMIT;
+```
+
+The new `updated_at` makes each device's next pull bring the rows back. Caveat: any device with that toggle on, 2.2 or 3.0, that pushes before its next pull sends its list without the restored rows, and the server tombstones them again on the books that list names (the absence pass has no as-of time guard). After the fixed server has been live a while, most devices have pulled once, so this is less likely; run the per-account count again a day later, and if rows were tombstoned again, run the restore once more.
+
+- [ ] Each restored account and its row counts recorded on LESE-248.
 
 ## Android release
 

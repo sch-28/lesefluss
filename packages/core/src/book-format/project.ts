@@ -12,7 +12,8 @@ export type ProjectionText = { text: string; index: WordIndex };
  * from `from`'s words to `to`'s. A range keeps the words it covers that `to`
  * has, and its character offsets inside a word that both texts share; a range
  * left with no word of `to` is dropped, nested blocks with their parent. A
- * point (an image, a chapter start) moves forward to the next word `to` has.
+ * point (an image, a chapter start, an empty block) moves forward to the next
+ * word `to` has.
  * Null when the result does not pass `checkBookMarkup` over `to`'s text.
  */
 export function projectBookMarkup(
@@ -30,11 +31,19 @@ export function projectBookMarkup(
 	};
 	const point = (at: TextOffset) => textOffset(map.start(at));
 
-	const blocks = (list: readonly Block[]): Block[] =>
+	// An empty block (a blank cell, a scene break) has no word to keep it: it is a point, held
+	// inside its parent so a trailing blank cell does not move into the next row.
+	const block = (b: Block, outer: TextRange | null): Block | null => {
+		if (b.start !== b.end) return range(b);
+		const p = point(b.start);
+		const held = outer ? Math.min(Math.max(p, outer.start), outer.end) : p;
+		return { ...b, start: textOffset(held), end: textOffset(held) };
+	};
+	const blocks = (list: readonly Block[], outer: TextRange | null): Block[] =>
 		list.flatMap((b) => {
-			const placed = range(b);
+			const placed = block(b, outer);
 			if (!placed) return [];
-			return [b.children ? { ...placed, children: blocks(b.children) } : placed];
+			return [b.children ? { ...placed, children: blocks(b.children, placed) } : placed];
 		});
 	const marks = markup.marks.flatMap((m): Mark[] => {
 		const placed = range(m);
@@ -44,7 +53,7 @@ export function projectBookMarkup(
 
 	const projected: BookMarkup = {
 		formatVersion: markup.formatVersion,
-		blocks: blocks(markup.blocks),
+		blocks: blocks(markup.blocks, null),
 		marks,
 		headings: markup.headings.flatMap((h) => range(h) ?? []),
 		chapters: markup.chapters.map((c) => ({ ...c, start: point(c.start) })),

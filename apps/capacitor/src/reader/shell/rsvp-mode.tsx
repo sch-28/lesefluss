@@ -1,14 +1,14 @@
 import { tokenizerVersionOf, type WordIndex } from "@lesefluss/core";
-import { memo, useCallback, useLayoutEffect, useState } from "react";
+import { memo, useCallback, useLayoutEffect } from "react";
 import { readerFontFamilyFor, type TextAlign } from "@/hooks/use-appearance-settings";
 import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
-import DictionaryModal from "@/pages/reader/dictionary-modal";
 import RsvpView from "@/pages/reader/rsvp-view";
 import { queryHooks } from "@/services/db/hooks";
 import type { BookModel } from "../model/book-model";
 import { openBookLink } from "./book-taps";
 import { useRsvpSettings } from "./rsvp-settings";
-import type { RsvpSlot } from "./use-playback";
+import type { RsvpSlot } from "./use-rsvp";
+import { useRsvpAudio } from "./use-rsvp-audio";
 
 type Props = {
 	text: string;
@@ -20,6 +20,8 @@ type Props = {
 	isSessionPaused: boolean;
 	textAlign: TextAlign;
 	model: BookModel | undefined;
+	/** Must be stable: RsvpMode is memoized. */
+	onLookup(word: string): void;
 	/** After RSVP ran out and handed back to the layout. */
 	onFinished(): void;
 };
@@ -44,7 +46,7 @@ export const RsvpMode = memo(function RsvpMode({ rsvp, onFinished, ...props }: P
 	const { updateSetting } = useAutoSaveSettings();
 	const rsvpSettings = useRsvpSettings();
 	const changeWpm = useCallback((wpm: number) => updateSetting("wpm", wpm), [updateSetting]);
-	const [lookup, setLookup] = useState<string | null>(null);
+	const { audio, sheets } = useRsvpAudio(rsvp, props.language);
 
 	// Leaving the reader mid-play: the engine reports its word only every 2 s,
 	// so pausing it here hands the latest word over before the session's leave
@@ -68,17 +70,18 @@ export const RsvpMode = memo(function RsvpMode({ rsvp, onFinished, ...props }: P
 					onFinished();
 				}}
 				onWpmChange={changeWpm}
-				onLookup={setLookup}
+				onLookup={props.onLookup}
 				bookWordIndex={props.wordIndex}
 				tokenizerVersion={tokenizerVersionOf(props.tokenizerVersion)}
 				isSessionPaused={props.isSessionPaused}
+				audio={audio}
 				onPlayingChange={rsvp.setPlaying}
 				linkHrefAt={(word) => props.model && webLinkAt(props.model, word)}
 				onLinkTap={openBookLink}
 				contextFontFamily={readerFontFamilyFor(settings?.readerFontFamily)}
 				contextTextAlign={props.textAlign}
 			/>
-			<DictionaryModal word={lookup} lang={props.language} onClose={() => setLookup(null)} />
+			{sheets}
 		</div>
 	);
 });

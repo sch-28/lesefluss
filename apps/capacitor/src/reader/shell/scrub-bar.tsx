@@ -9,7 +9,7 @@ import { blockStartWords, lastIndexAtOrBefore } from "./book-outline";
 import type { ProgressExtras } from "./progress-label";
 import { ProgressSlider } from "./progress-slider";
 import { timeLeftLabel } from "./time-left-label";
-import type { RsvpSlot } from "./use-playback";
+import type { RsvpSlot } from "./use-rsvp";
 
 type Props = {
 	book: Book;

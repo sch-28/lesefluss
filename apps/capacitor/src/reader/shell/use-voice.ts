@@ -1,5 +1,5 @@
 import type { WordIndex } from "@lesefluss/core";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useReadAloud } from "@/pages/reader/use-read-aloud";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book, Chapter } from "@/services/db/schema";
@@ -7,6 +7,7 @@ import { speechFor } from "@/services/tts/voices";
 import type { Decorations } from "../decorations/decorations";
 import type { PositionController } from "../position/controller";
 import { createVoiceBridge, type VoiceBridge } from "./playback-bridges";
+import { useVoiceControls } from "./use-voice-controls";
 
 type Options = {
 	book: Book;
@@ -82,7 +83,6 @@ export function useVoice(options: Options) {
 	});
 	moveRef.current = (word) => void readAloud.moveTo(word);
 	const { status, readFromView, spokenWordRef, measuredWpm, sleepTimer, setSleepTimer } = readAloud;
-	const { toggle, stop: stopSpeech, skip: skipSpeech } = readAloud;
 	const beforeStartRef = useRef(options.beforeStart);
 	beforeStartRef.current = options.beforeStart;
 	useEffect(() => {
@@ -92,18 +92,8 @@ export function useVoice(options: Options) {
 		if (status === "off") showActive(null);
 		if (from !== null) readFromView();
 	}, [status, readFromView, spokenWordRef]);
-	useEffect(() => {
-		decorations?.setActiveWord(activeRef.current);
-	}, [decorations]);
+	useEffect(() => void decorations?.setActiveWord(activeRef.current), [decorations]);
 
-	// Stops at once: the position is the view's again before anything else takes it.
-	const stop = useCallback(() => {
-		bridgeRef.current?.stop();
-		stopSpeech();
-	}, [stopSpeech]);
-	const skip = (direction: 1 | -1) => {
-		bridgeRef.current?.skipping();
-		skipSpeech(direction);
-	};
-	return { status, toggle, stop, skip, speech, measuredWpm, sleepTimer, setSleepTimer };
+	const controls = useVoiceControls(bridgeRef, readAloud);
+	return { status, ...controls, speech, measuredWpm, sleepTimer, setSleepTimer };
 }

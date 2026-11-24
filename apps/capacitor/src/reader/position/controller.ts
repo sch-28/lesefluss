@@ -343,6 +343,7 @@ export function createPositionController(options: {
 					seek();
 					playbackEnded();
 				},
+				isCurrent: () => isOwner("rsvp", token),
 			};
 		},
 		voice(moveVoice) {

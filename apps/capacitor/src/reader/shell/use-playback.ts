@@ -1,19 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { RsvpViewHandle } from "@/pages/reader/rsvp-view";
+import { DEFAULT_SETTINGS } from "@lesefluss/core";
+import { useMemo, useRef } from "react";
 import { queryHooks } from "@/services/db/hooks";
 import { queries } from "@/services/db/queries";
+import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
 import type { Decorations } from "../decorations/decorations";
 import type { PositionController } from "../position/controller";
-import { createRsvpBridge } from "./rsvp-bridge";
 import type { RenderedBookProps } from "./use-reader-session";
+import { useRsvp } from "./use-rsvp";
 import { useVoice } from "./use-voice";
 
 export type Playback = ReturnType<typeof usePlayback>;
 
-/**
- * RSVP and read aloud on the new reader. They own the position one at a time:
- * RSVP stops the voice, and the voice is not offered while RSVP is on.
- */
+/** RSVP and read aloud on the new reader. */
 export function usePlayback(
 	controller: PositionController | undefined,
 	{ book, text, wordIndex, content }: RenderedBookProps,
@@ -22,7 +20,9 @@ export function usePlayback(
 ) {
 	const chapters = useMemo(() => queries.parseChapters(content.chapters), [content]);
 	const cover = content.coverImage ?? null;
-	const wpm = queryHooks.useSettings().data?.wpm;
+	const settings = queryHooks.useSettings().data;
+	const wpm = settings?.wpm;
+	const isAudioOn = IS_READ_ALOUD_SUPPORTED && (settings?.rsvpAudio ?? DEFAULT_SETTINGS.RSVP_AUDIO);
 	const beforeStart = useRef<(() => void) | null>(null);
 	const voice = useVoice({
 		book,
@@ -35,48 +35,17 @@ export function usePlayback(
 		onFurthestRead,
 		beforeStart: () => beforeStart.current?.(),
 	});
-	const rsvpBridge = useMemo(
-		() => (controller ? createRsvpBridge(controller) : null),
-		[controller],
-	);
-	const rsvpHandle = useRef<RsvpViewHandle | null>(null);
-	const [rsvpWord, setRsvpWord] = useState<number | null>(null);
-	const [isRsvpPlaying, setRsvpPlaying] = useState(false);
-	const stopVoice = voice.stop;
-	// A session outlives the reader by its grace period; it must not reopen under RSVP.
-	useEffect(() => () => rsvpBridge?.exit(), [rsvpBridge]);
-
-	const enterRsvp = useCallback(() => {
-		if (!controller || !rsvpBridge) return;
-		beforeStart.current?.();
-		stopVoice();
-		rsvpBridge.enter();
-		setRsvpWord(controller.word());
-	}, [controller, rsvpBridge, stopVoice]);
-
-	// The pause reports the word on screen, which the owner saves, before the
-	// owner goes: RsvpView's unmount report after that is its old word.
-	const exitRsvp = useCallback(() => {
-		rsvpHandle.current?.pause();
-		rsvpBridge?.exit();
-		setRsvpWord(null);
-		setRsvpPlaying(false);
-	}, [rsvpBridge]);
-
-	const rsvp = useMemo(
-		() =>
-			rsvpWord !== null && rsvpBridge
-				? {
-						word: rsvpWord,
-						bridge: rsvpBridge,
-						handle: rsvpHandle,
-						setPlaying: setRsvpPlaying,
-						exit: exitRsvp,
-					}
-				: null,
-		[rsvpWord, rsvpBridge, exitRsvp],
-	);
-	return { voice, rsvp, isRsvpPlaying, wpm, enterRsvp, exitRsvp, beforeStart };
+	const rsvp = useRsvp(controller, voice, beforeStart, {
+		isAudioOn,
+		hasChapters: chapters.length > 0,
+	});
+	return {
+		voice,
+		rsvp: rsvp.slot,
+		isRsvpPlaying: rsvp.isPlaying,
+		wpm,
+		enterRsvp: rsvp.enter,
+		exitRsvp: rsvp.exit,
+		beforeStart,
+	};
 }
-
-export type RsvpSlot = NonNullable<Playback["rsvp"]>;

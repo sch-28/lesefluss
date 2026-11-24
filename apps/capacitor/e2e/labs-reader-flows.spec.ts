@@ -512,6 +512,148 @@ test.describe("new reader flows", () => {
 			.toBe(ours);
 	});
 
+	test("N10: after following another device's position, leaving the book writes nothing", async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const { bookId, text } = await importBook(page);
+		const remote = wordOfLabel(text, `q${CHAPTER_WORDS * 2}`);
+		const rev = Date.now();
+		await page.evaluate(
+			([id, word, at]) =>
+				(window as unknown as FlowsWindow).__lesefluss_e2e_remotePosition?.(id, word, at),
+			[bookId, remote, rev] as const,
+		);
+		await expect(page.getByText(ADOPTED)).toBeVisible();
+		await rest(page);
+		await expectNearTop(page, remote, "the idle reader moves to the remote word");
+		await page.waitForTimeout(1000);
+		const requests = await saveRequests(page);
+
+		await page.goBack();
+		await expect(readerText(page)).toHaveCount(0);
+		// Past the 2 s release grace, after which a disposed session would write.
+		await page.waitForTimeout(2500);
+
+		expect(await saveRequests(page), "leaving sends no save").toBe(requests);
+		const row = await page.evaluate(
+			(id) => (window as unknown as FlowsWindow).__lesefluss_e2e_readBookRow(id),
+			bookId,
+		);
+		expect(row, "the pull's row, untouched").toMatchObject({
+			wordPosition: remote,
+			updatedAt: rev,
+		});
+	});
+
+	test("LESE-261: RSVP with audio on plays the voice, its words follow it, and the pause saves the spoken word", async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		await page.addInitScript(() => {
+			window.__lesefluss_e2e_fakeTts = true;
+		});
+		const { bookId, text } = await importBook(page);
+		await page.getByRole("button", { name: "Switch to RSVP reader" }).click();
+		const rsvp = page.getByTestId("labs-rsvp");
+		const listen = rsvp
+			.locator(".rsvp-wpm-stepper")
+			.getByRole("button", { name: "Listen", exact: true });
+		await listen.click();
+		await expect(listen).toHaveAttribute("aria-pressed", "true");
+		await expect(rsvp.getByRole("button", { name: "Sleep timer" })).toBeVisible();
+		const start = wordOfLabel(text, await rsvpShownWord(page));
+
+		await rsvp.getByRole("button", { name: "Play", exact: true }).click();
+		await expect
+			.poll(() => page.evaluate(() => window.__lesefluss_e2e_tts?.isPlaying() ?? false))
+			.toBe(true);
+		expect(await page.evaluate(() => window.__lesefluss_e2e_tts?.starts())).toBe(1);
+		await page.evaluate(() => window.__lesefluss_e2e_tts?.speak(6));
+		await expect.poll(async () => wordOfLabel(text, await rsvpShownWord(page))).toBe(start + 5);
+		await expect(page.locator(".read-aloud-controls"), "no second listen bar").toHaveCount(0);
+
+		await rsvp.getByRole("button", { name: "Pause", exact: true }).click();
+		await expect
+			.poll(() => page.evaluate(() => window.__lesefluss_e2e_tts?.isPlaying() ?? true))
+			.toBe(false);
+		await expect.poll(() => dbWord(page, bookId)).toBe(start + 5);
+	});
+
+	test("LESE-261: leaving RSVP while its voice plays pauses the voice on the spoken word; Listen off hands RSVP back its own play", async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		await page.addInitScript(() => {
+			window.__lesefluss_e2e_fakeTts = true;
+		});
+		const { bookId, text } = await importBook(page);
+		const tts = <T>(read: (t: NonNullable<Window["__lesefluss_e2e_tts"]>) => T) =>
+			page.evaluate(`(${read})(window.__lesefluss_e2e_tts)`) as Promise<T>;
+		await page.getByRole("button", { name: "Switch to RSVP reader" }).click();
+		const rsvp = page.getByTestId("labs-rsvp");
+		const listen = rsvp
+			.locator(".rsvp-wpm-stepper")
+			.getByRole("button", { name: "Listen", exact: true });
+		await listen.click();
+		const start = wordOfLabel(text, await rsvpShownWord(page));
+		await rsvp.getByRole("button", { name: "Play", exact: true }).click();
+		await expect.poll(() => tts((t) => t.isPlaying())).toBe(true);
+		await tts((t) => t.speak(8));
+		await expect.poll(async () => wordOfLabel(text, await rsvpShownWord(page))).toBe(start + 7);
+
+		await page.getByRole("button", { name: "Switch to standard reader" }).click();
+		await expect(rsvp).toHaveCount(0);
+		await expect.poll(() => tts((t) => t.isPlaying())).toBe(false);
+		await expect.poll(() => dbWord(page, bookId)).toBe(start + 7);
+		await rest(page);
+		await expectNearTop(page, start + 7, "the standard view opens on the spoken word");
+
+		await page.getByRole("button", { name: "Switch to RSVP reader" }).click();
+		await expect(listen).toHaveAttribute("aria-pressed", "true");
+		await listen.click();
+		await expect(listen).toHaveAttribute("aria-pressed", "false");
+		await rsvp.getByRole("button", { name: "Play", exact: true }).click();
+		await expect(rsvp.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+		expect(await tts((t) => t.isPlaying()), "RSVP plays on its own").toBe(false);
+		expect(await tts((t) => t.starts())).toBe(1);
+	});
+
+	test("LESE-261: another device's position taken while RSVP's voice is paused survives leaving RSVP", async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		await page.addInitScript(() => {
+			window.__lesefluss_e2e_fakeTts = true;
+		});
+		const { bookId, text } = await importBook(page);
+		await page.getByRole("button", { name: "Switch to RSVP reader" }).click();
+		const rsvp = page.getByTestId("labs-rsvp");
+		await rsvp
+			.locator(".rsvp-wpm-stepper")
+			.getByRole("button", { name: "Listen", exact: true })
+			.click();
+		await rsvp.getByRole("button", { name: "Play", exact: true }).click();
+		await expect
+			.poll(() => page.evaluate(() => window.__lesefluss_e2e_tts?.isPlaying() ?? false))
+			.toBe(true);
+		await page.evaluate(() => window.__lesefluss_e2e_tts?.speak(4));
+		await rsvp.getByRole("button", { name: "Pause", exact: true }).click();
+		const remote = wordOfLabel(text, `q${CHAPTER_WORDS * 2}`);
+		await page.evaluate(
+			([id, word, at]) =>
+				(window as unknown as FlowsWindow).__lesefluss_e2e_remotePosition?.(id, word, at),
+			[bookId, remote, Date.now()] as const,
+		);
+		await expect.poll(() => dbWord(page, bookId)).toBe(remote);
+		await expect.poll(async () => wordOfLabel(text, await rsvpShownWord(page))).toBe(remote);
+
+		await page.getByRole("button", { name: "Switch to standard reader" }).click();
+		await expect(rsvp).toHaveCount(0);
+		await page.waitForTimeout(1500);
+		expect(await dbWord(page, bookId), "leaving RSVP keeps the taken position").toBe(remote);
+	});
+
 	test("N14: resizing the window while RSVP is paused moves no word and saves nothing", async ({
 		page,
 	}) => {

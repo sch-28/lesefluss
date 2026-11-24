@@ -38,8 +38,10 @@ vi.mock("@/components/read-aloud/voice-sheet", () => ({
 const voice = (over: Partial<Voice> = {}): Voice => ({
 	status: "playing",
 	toggle: vi.fn(),
+	pause: vi.fn(),
 	stop: vi.fn(),
 	skip: vi.fn(),
+	isOn: () => true,
 	speech: { wpm: 180, voice: null } as Voice["speech"],
 	measuredWpm: null,
 	sleepTimer: { endsAt: null, isAtChapterEnd: false },
@@ -130,6 +132,15 @@ describe("the new reader's listen controls (LESE-253)", () => {
 		expect(controller.back).toHaveBeenCalledOnce();
 		await click(view.getButton("Listen from here"));
 		expect(controller.readFromHere).toHaveBeenCalledOnce();
+	});
+
+	it("LESE-261: Listen from here while paused reads on from the browsed spot, as in the classic reader", async () => {
+		const v = voice({ status: "paused" });
+		const { r, controller } = await mount(v, { browsing: true });
+		view = r;
+		await click(view.getButton("Listen from here"));
+		expect(controller.readFromHere).toHaveBeenCalledOnce();
+		expect(v.toggle).toHaveBeenCalledOnce();
 	});
 
 	it("show nothing while the voice is off", async () => {

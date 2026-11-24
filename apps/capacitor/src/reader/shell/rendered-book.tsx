@@ -119,11 +119,10 @@ export function RenderedBook({
 		isPlayingElsewhere: mini.isPlaying,
 	});
 	sittingRef.current = sitting;
-	const words = session?.renderer.model.wordChars.length ?? 0;
 	const progress = useProgressExtras({
 		book: props.book,
 		controller,
-		wordCount: words,
+		wordCount: session?.renderer.model.wordChars.length ?? 0,
 		goal,
 		mode,
 		isListening: playback.voice.status !== "off",
@@ -174,6 +173,7 @@ export function RenderedBook({
 							isSessionPaused={paused}
 							textAlign={appearance.textAlign}
 							model={session?.renderer.model}
+							onLookup={wordTaps.lookup}
 							onFinished={chapter.onRsvpFinished}
 						/>
 					)}

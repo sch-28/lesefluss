@@ -239,6 +239,42 @@ describe("reader session", () => {
 		second.leave();
 	});
 
+	it("L5c: a pick written before a stale-seeded session opened wins over the session's first save, which comes back stale (LESE-261)", async () => {
+		const held = open();
+		void recordOwnRevision(book.id, 6_000);
+		io.held = Promise.resolve({ kind: "stale", row: { wordPosition: 40, updatedAt: 6_000 } });
+		held.session.controller.navigate(250, "jump");
+		await settled();
+		expect(held.session.controller.word(), "the reader moves to the pick").toBe(40);
+		io.held = null;
+		held.session.considerRow({ wordPosition: 40, updatedAt: 6_000 });
+		await settled();
+		expect(written(), "no save undoes the pick").toEqual([250]);
+		held.session.controller.navigate(60, "jump");
+		await settled();
+		expect(io.writes.at(-1)).toMatchObject({ word: 60 });
+		expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(6_000);
+		held.leave();
+	});
+
+	it("L5c: a pick written before a stale-seeded session opened, seen while its first save is in flight, wins over it (LESE-261)", async () => {
+		const held = open();
+		let land!: (outcome: PositionWriteOutcome) => void;
+		io.held = new Promise((resolve) => {
+			land = resolve;
+		});
+		held.session.controller.navigate(250, "jump");
+		await settled();
+		void recordOwnRevision(book.id, 6_000);
+		held.session.considerRow({ wordPosition: 40, updatedAt: 6_000 });
+		expect(held.session.controller.word()).toBe(40);
+		land({ kind: "stale", row: { wordPosition: 40, updatedAt: 6_000 } });
+		await settled();
+		expect(held.session.controller.word()).toBe(40);
+		expect(written(), "no save undoes the pick").toEqual([250]);
+		held.leave();
+	});
+
 	it("L5c: a chapter pick that lands while the session's last save is in flight wins over it", async () => {
 		const held = open();
 		io.held = new Promise(() => {});

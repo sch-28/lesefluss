@@ -147,6 +147,78 @@ test.describe("page layout", () => {
 		expect(moved, "some heading had to move").toBeGreaterThan(0);
 	});
 
+	test("LESE-261: a jump next to a chunk boundary shows the same pages as turning there, and only a chunk's last page ends early", async ({
+		page,
+	}) => {
+		test.setTimeout(180_000);
+		await page.setViewportSize({ width: 390, height: 701 });
+		await openHarness(page, { mode: "page", anim: 0, sections: 2, words: 6000 });
+		const blankLines = () =>
+			page.evaluate(() => {
+				const box = document.querySelector(".lf-pages-clip")?.getBoundingClientRect();
+				const root = document.querySelector(".lf-chunk:not([hidden])");
+				if (!box || !root) return Number.NaN;
+				const lineHeight = Number.parseFloat(getComputedStyle(root).lineHeight);
+				let bottom = box.top;
+				const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+				const range = document.createRange();
+				for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+					range.selectNodeContents(node);
+					for (const rect of range.getClientRects()) {
+						const mid = rect.left + rect.width / 2;
+						if (mid >= box.left && mid <= box.right) bottom = Math.max(bottom, rect.bottom);
+					}
+				}
+				return (box.bottom - bottom) / lineHeight;
+			});
+
+		type Turned = { words: number[]; chunk: number; isChunkEnd: boolean; blank: number };
+		const turned: Turned[] = [];
+		for (let i = 0; i < 200; i++) {
+			const at = await harness(page, (h) => h.layout.where());
+			if (at.section !== 0) break;
+			turned.push({
+				words: await wordsOnPage(page),
+				chunk: at.chunk,
+				isChunkEnd: at.page === at.pages - 1,
+				blank: await blankLines(),
+			});
+			await harness(page, (h) => h.layout.turn(1));
+			await frames(page);
+		}
+		const boundaries = turned.flatMap((p, k) =>
+			k > 1 && k < turned.length - 1 && p.chunk !== turned[k - 1].chunk ? [k] : [],
+		);
+		expect(boundaries.length, "the chapter spans several chunks").toBeGreaterThan(1);
+		for (const p of turned.filter((p) => !p.isChunkEnd))
+			expect(p.blank, `page from w${p.words[0]} is full`).toBeLessThan(3);
+
+		for (const k of boundaries) {
+			for (const [target, at] of [
+				[turned[k].words[3], k],
+				[turned[k - 1].words[3], k - 1],
+			]) {
+				await page.evaluate(
+					(w) =>
+						(
+							window as unknown as { harness: { api: { goToWord(word: number): void } } }
+						).harness.api.goToWord(w),
+					target,
+				);
+				await frames(page);
+				expect(await wordsOnPage(page), `jump to w${target}`).toEqual(turned[at].words);
+				expect(await blankLines()).toBeCloseTo(turned[at].blank, 1);
+				await harness(page, (h) => h.layout.turn(-1));
+				await frames(page);
+				expect(await wordsOnPage(page), `the page before w${target}`).toEqual(turned[at - 1].words);
+				await harness(page, (h) => h.layout.turn(1));
+				await harness(page, (h) => h.layout.turn(1));
+				await frames(page);
+				expect(await wordsOnPage(page), `the page after w${target}`).toEqual(turned[at + 1].words);
+			}
+		}
+	});
+
 	test("with animation off (e-ink) a turn moves the page at once (ac-5)", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 800 });
 		for (const anim of [0, 1]) {

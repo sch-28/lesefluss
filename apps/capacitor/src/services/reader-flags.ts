@@ -100,7 +100,7 @@ export function setReaderChoice(bookId: string, choice: ReaderKind | null): void
 
 /**
  * Which reader opens a book: with the labs reader off always the legacy one;
- * else the book's own choice, then the remote flag, then the build default.
+ * else the book's own choice, then the remote flag, then the new reader.
  * `book` is null while it loads; the answer is null only when it needs the book.
  */
 export function readerFor(

@@ -133,4 +133,94 @@ describe("projectBookMarkup", () => {
 		);
 		expect(projected?.marks).toEqual([{ type: "em", start: 3, end: 4 }]);
 	});
+
+	it("keeps empty table cells and scene breaks, each inside its parent (LESE-261)", () => {
+		const original = textOf("Name Age\nBob 42\n\nThe end.");
+		const stored = textOf("Intro\n\nName Age\nBob 42\n\nThe end.");
+		const cell = (start: number, end: number) => ({
+			kind: "tableCell" as const,
+			start: at(start),
+			end: at(end),
+		});
+		const projected = projectBookMarkup(
+			markupOf({
+				blocks: [
+					{
+						kind: "table",
+						start: at(0),
+						end: at(15),
+						children: [
+							{
+								kind: "tableRow",
+								start: at(0),
+								end: at(8),
+								children: [cell(0, 4), cell(5, 8), cell(8, 8)],
+							},
+							{
+								kind: "tableRow",
+								start: at(9),
+								end: at(15),
+								children: [cell(9, 9), cell(9, 12), cell(13, 15)],
+							},
+						],
+					},
+					{ kind: "sceneBreak", start: at(16), end: at(16) },
+					{ kind: "paragraph", start: at(17), end: at(25) },
+				],
+			}),
+			original,
+			stored,
+			[{ from: 0, to: 1, length: 6 }],
+		);
+		expect(projected?.blocks).toEqual([
+			{
+				kind: "table",
+				start: 7,
+				end: 22,
+				children: [
+					{
+						kind: "tableRow",
+						start: 7,
+						end: 15,
+						children: [cell(7, 11), cell(12, 15), cell(15, 15)],
+					},
+					{
+						kind: "tableRow",
+						start: 16,
+						end: 22,
+						children: [cell(16, 16), cell(16, 19), cell(20, 22)],
+					},
+				],
+			},
+			{ kind: "sceneBreak", start: 24, end: 24 },
+			{ kind: "paragraph", start: 24, end: 32 },
+		]);
+	});
+
+	it("keeps an empty block after the last word at the end of the text (LESE-261)", () => {
+		const original = textOf("Gone words. The end.");
+		const stored = textOf("The end.");
+		const projected = projectBookMarkup(
+			markupOf({
+				blocks: [
+					{ kind: "paragraph", start: at(12), end: at(20) },
+					{
+						kind: "table",
+						start: at(20),
+						end: at(20),
+						children: [{ kind: "tableCell", start: at(20), end: at(20) }],
+					},
+					{ kind: "sceneBreak", start: at(20), end: at(20) },
+				],
+			}),
+			original,
+			stored,
+			[{ from: 2, to: 0, length: 2 }],
+		);
+		expect(projected?.blocks).toEqual([
+			{ kind: "paragraph", start: 0, end: 8 },
+			{ kind: "table", start: 8, end: 8, children: [{ kind: "tableCell", start: 8, end: 8 }] },
+			{ kind: "sceneBreak", start: 8, end: 8 },
+		]);
+	});
 });

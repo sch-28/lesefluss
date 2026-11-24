@@ -9,12 +9,16 @@ export type VoiceBridge = {
 	spoken(word: number): void;
 	/** A sentence skip: paused and unmoved, the word it lands on is the reader's own move, as in the classic reader. */
 	skipping(): void;
+	/** The pause is on its way: the voice holds the spoken word and no longer moves on a jump. */
+	pausing(): void;
 	/**
 	 * The voice's status changed. On a resume, returns the word to read on from
 	 * when it is not the spoken one (the reader moved while it was paused).
 	 */
 	status(next: VoiceStatus, spokenWord: number | null): number | null;
 	stop(): void;
+	/** Holds the position: from the first start until off, paused included. */
+	isOn(): boolean;
 };
 
 /** Read aloud's session into the controller's voice owner, from the first start until it is off. */
@@ -47,6 +51,7 @@ export function createVoiceBridge(
 		skipping() {
 			isPausedSkip = current === "paused";
 		},
+		pausing: () => owner?.pause(),
 		status(next, spokenWord) {
 			isPausedSkip = false;
 			const was = current;
@@ -63,5 +68,15 @@ export function createVoiceBridge(
 			return null;
 		},
 		stop,
+		isOn: () => owner !== null,
 	};
+}
+
+/** The classic reader's Read from here: the voice reads on from the browsed spot, paused or not. */
+export function readFromHere(
+	controller: PositionController | undefined,
+	voice: { status: VoiceStatus; toggle(): unknown },
+) {
+	controller?.readFromHere();
+	if (voice.status === "paused") void voice.toggle();
 }

@@ -25,15 +25,9 @@ Tick a line only after you ran it on the device.
 
 ### Known gaps, do not report
 
-The new reader does not have these yet; they are tickets, not findings (LESE-252, LESE-253, LESE-254):
+The new reader does not have these yet; they are tickets, not findings:
 
-- swipe to turn the page in page layout;
-- RSVP keyboard controls and RSVP as the default mode;
-- read-aloud controls beyond pause and stop;
-- buddy-read discussion;
-- fullscreen parity with the legacy reader;
-- the dictionary on a second tap;
-- previous and next chapter buttons for serials.
+- buddy-read discussion (LESE-254).
 
 ### New since the last device pass
 
@@ -50,6 +44,19 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] Close a footnote popup and the image viewer: focus is back on the text (TalkBack reads from there). (LESE-242, LESE-246)
 - [ ] **(staging)** Switch sync off in Settings and on again: highlights and glossary entries are all still there, on this device and on the other one. (LESE-248)
 - [ ] `/link` on the website: a warning sentence, no tick box. (LESE-246)
+- [ ] Page layout: a swipe left or right turns the page; a swipe selects no text, and a slow drag or a long press after a short drag does not turn the page by accident. (LESE-252)
+- [ ] Settings > General, reader mode RSVP: a book opens in RSVP. With a keyboard (web, or a Bluetooth keyboard), the RSVP keys work as in the classic reader. (LESE-252)
+- [ ] Fullscreen on, then leave it with its own button and with Android back: the bars come back, the word stays. (LESE-252)
+- [ ] Tap a word, tap it again: the second tap opens the dictionary. (LESE-252)
+- [ ] A web serial chapter: the previous and next chapter buttons open the neighbouring chapters. (LESE-252)
+- [ ] Read aloud in the new reader: skip back and forward, speed, sleep timer (minutes and end of chapter) and the voice choice each change what you hear on the device. (LESE-253)
+- [ ] RSVP with Listen on: play speaks the book and the RSVP word follows the voice; pause, then leave RSVP: the reader shows the last spoken word, and reopening the book keeps it. Listen off stops the voice. (LESE-261)
+- [ ] Read aloud paused, browse elsewhere, Listen from here: the voice starts reading there. (LESE-261)
+- [ ] A toast (e.g. "Your place is saved.") never covers the read-aloud controls or the progress bar. (LESE-255)
+- [ ] Rotate to landscape and back with a selection open and with the image viewer open: the selection bar and the viewer's close button stay inside the safe area (notch, gesture bar). (LESE-255)
+- [ ] The header buttons of the new reader are easy to hit (44 px targets), also at large system text. (LESE-255)
+- [ ] A TXT of a few thousand lines with no blank lines between paragraphs: it opens, scrolls smoothly and pages without a stall. (LESE-256)
+- [ ] An old book whose chapter headings have no literal "# " in the text: the headings still show as headings, in both readers. (LESE-256)
 
 ## Pixel (Android, current WebView)
 

@@ -3,33 +3,37 @@ import type { RsvpOwner } from "../position/owners";
 
 export type RsvpBridge = {
 	enter(): void;
-	/** RsvpView's `onPositionChange`. */
 	report(word: number, isPlaying: boolean): void;
 	exit(): void;
 	isOn(): boolean;
 };
 
-/**
- * RSVP's word reports into the controller's RSVP owner. The owner is dropped
- * before its exit saves, so the report RsvpView's unmount flushes after the
- * switch (its old word) changes nothing.
- */
-export function createRsvpBridge(controller: PositionController): RsvpBridge {
+/** RSVP's reports into its owner, dropped before its exit saves: RsvpView's unmount report changes
+ * nothing. With RSVP audio the voice holds the position, and a step is a move it reads on from. */
+export function createRsvpBridge(controller: PositionController, isVoiceOn = () => false) {
+	let isOn = false;
 	let owner: RsvpOwner | null = null;
+	const current = () => {
+		if (!owner?.isCurrent()) owner = controller.rsvp();
+		return owner;
+	};
 	return {
 		enter() {
-			owner ??= controller.rsvp();
+			if (!isOn && !isVoiceOn()) current();
+			isOn = true;
 		},
 		report(word, isPlaying) {
-			if (!owner) return;
-			if (isPlaying) owner.word(word);
-			else owner.jump(word);
+			if (!isOn) return;
+			// Following the voice and pausing under it report the spoken word itself.
+			if (!isVoiceOn()) current()[isPlaying ? "word" : "jump"](word);
+			else if (word !== controller.word()) controller.navigate(word, "rsvp");
 		},
 		exit() {
+			isOn = false;
 			const leaving = owner;
 			owner = null;
 			leaving?.exit();
 		},
-		isOn: () => owner !== null,
-	};
+		isOn: () => isOn,
+	} satisfies RsvpBridge;
 }

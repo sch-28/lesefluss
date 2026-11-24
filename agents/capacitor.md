@@ -299,6 +299,14 @@ Full-screen virtualized scroll reader split across three files:
 
 Uses `virtua`'s `VList` for virtualisation (~20–30 paragraphs in the DOM at any time regardless of book size).
 
+### Which reader opens a book
+
+`useBookReader` (`services/use-book-reader.ts`) asks `readerFor` (`services/reader-flags.ts`), in this order:
+1. Labs reader off: the classic reader, whatever the server flag or the book's choice. `isNewReaderOn()` (`services/reader-labs.ts`) is true only with labs unlocked (seven taps, `import.meta.env.DEV` or the dev build) and the stored flag `"1"` (or nothing stored in the dev build).
+2. Labs on: the book's own choice ("Read in classic/new reader"), then the server's `GET /api/reader-flags` (`readerDefault` plus its legacy lists), then the new reader when no flag was ever fetched.
+
+The server flag is fetched only while labs is on, and it can only send books back to classic: `READER_FLAGS` unset serves `readerDefault: "new"`, which reaches only labs users. The default flip (LESE-92.25) is a code change in the app, not a server setting.
+
 ### Position = UTF-8 byte offset
 
 All positions are **UTF-8 byte offsets** into the content string - the same number the ESP32 stores in `position.txt` and reports over BLE. This is critical: use `utf8ByteLength()` (exported from `Paragraph.tsx`, wraps `TextEncoder`) everywhere offsets are calculated. Never use JS `.length`, which counts UTF-16 code units and diverges for any non-ASCII character.

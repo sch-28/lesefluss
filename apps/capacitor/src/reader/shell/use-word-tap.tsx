@@ -76,5 +76,5 @@ export function useWordTap(
 			theme={options.theme}
 		/>
 	);
-	return { wordTap, dictionary };
+	return { wordTap, dictionary, lookup: setLookup };
 }

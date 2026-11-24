@@ -46,6 +46,42 @@ describe("which reader opens a book (LESE-92.11)", () => {
 		expect(readerFor("b", null, false)).toBe("legacy");
 	});
 
+	it("keeps a release build without labs on the legacy reader, even with the server's unset default stored (LESE-260)", async () => {
+		vi.stubEnv("DEV", false);
+		vi.stubEnv("VITE_APP_VARIANT", "release");
+		localStorage.removeItem("lesefluss:labs-new-reader");
+		localStorage.setItem(
+			FLAGS_KEY,
+			JSON.stringify({
+				v: 0,
+				readerDefault: "new",
+				legacy: { contentHashes: [], originKeyPrefixes: [] },
+			}),
+		);
+		try {
+			const { readerFor, watchReaderFlags } = await load();
+			expect(readerFor("b", null)).toBe("legacy");
+			watchReaderFlags()();
+			expect(fetchMock).not.toHaveBeenCalled();
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it("keeps a release build with labs unlocked but the new reader never turned on on the legacy reader (LESE-260)", async () => {
+		vi.stubEnv("DEV", false);
+		vi.stubEnv("VITE_APP_VARIANT", "release");
+		localStorage.setItem("lesefluss:labs-unlocked", "1");
+		localStorage.removeItem("lesefluss:labs-new-reader");
+		try {
+			const { readerFor } = await load();
+			expect(readerFor("b", null)).toBe("legacy");
+		} finally {
+			localStorage.removeItem("lesefluss:labs-unlocked");
+			vi.unstubAllEnvs();
+		}
+	});
+
 	it("opens the new reader under labs while no flag was ever fetched: nothing flips the default", async () => {
 		const { readerFor } = await load();
 		expect(readerFor("b", null, true)).toBe("new");

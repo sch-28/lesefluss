@@ -8,17 +8,18 @@ export function trackStamps(bookId: string, write: (input: PositionWriteInput) =
 	const mine = new Set<number>();
 	let newest = 0;
 	let lastWord: number | null = null;
-	const isFromElsewhereOnDevice = (rev: number) =>
-		rev > newest && !mine.has(rev) && isOwnRevision(bookId, rev);
+	const noteLanded = (stamp: number) => (outcome: Awaited<PositionWrite["outcome"]>) => {
+		if (outcome.kind === "written") newest = Math.max(newest, stamp);
+	};
+	const elsewhere = (rev: number) => rev > newest && !mine.has(rev) && isOwnRevision(bookId, rev);
 	return {
 		write(input: PositionWriteInput): PositionWrite {
 			const started = write(input);
 			if (import.meta.env.DEV) void started.outcome.then(publishSaveFinished, publishSaveFinished);
 			mine.add(started.stamp);
-			newest = Math.max(newest, started.stamp);
+			void started.outcome.then(noteLanded(started.stamp), () => {});
 			return started;
 		},
-		/** The writer, noting each save handed to it and each lowered revision of its stamps. */
 		watch: (writer: SaveWriter): SaveWriter => ({
 			...writer,
 			save(word, source, read) {
@@ -31,11 +32,10 @@ export function trackStamps(bookId: string, write: (input: PositionWriteInput) =
 				return writer.lowered(from, to);
 			},
 		}),
-		/** Newer than every write this session started, by another writer on this device: a chapter
-		 * picked in book detail, or a visit after the one the cached seed came from (§17 L5c). */
-		isFromElsewhereOnDevice,
+		/** Newer than every write of this session that landed: a pick elsewhere on this device (§17 L5c). */
+		isFromElsewhereOnDevice: elsewhere,
 		/** Another device's row, or this device's newer one: no echo of this session's writes. */
-		isOthers: (rev: number) => !isOwnRevision(bookId, rev) || isFromElsewhereOnDevice(rev),
+		isOthers: (rev: number) => !isOwnRevision(bookId, rev) || elsewhere(rev),
 		/** The word of the newest save this session handed to its writer, or null before its first. */
 		lastWord: () => lastWord,
 	};
