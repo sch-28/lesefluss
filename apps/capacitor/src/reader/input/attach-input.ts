@@ -2,6 +2,7 @@ import { LONG_PRESS_MS } from "@/pages/reader/long-press";
 import { createTwoFingerTapDetector } from "@/pages/reader/two-finger-tap";
 import type { MountedSection, ReaderLayout } from "../layouts/layout";
 import { selectedWords, selectWords, type WordSelection } from "./selection";
+import { watchSwipeTurns } from "./swipe-turns";
 import { caretAt, wordAtPoint } from "./word-at-point";
 
 export type InputHandlers = {
@@ -16,6 +17,8 @@ export type InputHandlers = {
 	selection(words: WordSelection | null): void;
 	/** Page layout: turns a page as a selection drag holds at the edge; false at the book's ends. */
 	edgeTurn?(direction: 1 | -1): boolean;
+	/** Page layout: a horizontal swipe, a user turn like a tap in a side zone. */
+	swipe?(direction: 1 | -1): void;
 };
 
 export type BookInput = {
@@ -60,6 +63,7 @@ export function attachInput(
 	let edgeSide: 1 | -1 | 0 = 0;
 	let press: { x: number; y: number; word: number | null; hadSelection: boolean } | null = null;
 	let pressAt: { x: number; y: number } | null = null;
+	let hasLongPressed = false;
 	const twoFinger = createTwoFingerTapDetector(() => handlers.twoFingerTap());
 
 	const report = (words: WordSelection | null) => {
@@ -108,6 +112,7 @@ export function attachInput(
 		const word = wordAtPoint(sections, x, y);
 		const selection = doc.getSelection();
 		if (word === null || !selection) return;
+		hasLongPressed = true;
 		selectWords(selection, sections, { start: word, end: word });
 		settle();
 	};
@@ -117,6 +122,7 @@ export function attachInput(
 		twoFinger.touchstart(event);
 		clearTimeout(pressTimer);
 		if (event.touches.length !== 1) return;
+		hasLongPressed = false;
 		const { clientX: x, clientY: y } = event.touches[0];
 		pressAt = { x, y };
 		pressTimer = setTimeout(() => longPress(x, y), LONG_PRESS_MS);
@@ -196,6 +202,18 @@ export function attachInput(
 		report(null);
 	}
 
+	const { swipe } = handlers;
+	const stopSwipes = swipe
+		? watchSwipeTurns(target, {
+				hasLongPressed: () => hasLongPressed,
+				locked() {
+					clearTimeout(pressTimer);
+					if (shown || !doc.getSelection()?.isCollapsed) clearSelection();
+				},
+				turn: swipe,
+			})
+		: () => {};
+
 	const passive = { passive: true };
 	target.addEventListener("touchstart", onTouchStart, passive);
 	target.addEventListener("touchmove", onTouchMove, passive);
@@ -223,6 +241,7 @@ export function attachInput(
 		},
 		stop() {
 			stopSections();
+			stopSwipes();
 			clearTimeout(settleTimer);
 			clearTimeout(pressTimer);
 			stopEdge();

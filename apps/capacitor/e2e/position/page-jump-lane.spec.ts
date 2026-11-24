@@ -393,6 +393,53 @@ test.describe("position harness, page lane", () => {
 		}
 	});
 
+	test("I3e: a swipe left and right each save the new page's first word, once per turn; a vertical drag saves nothing", async ({
+		framedPage,
+	}) => {
+		const { page } = await framedPage({ viewport: PHONE });
+		await openHarness(page, { mode: "page", sections: 60, words: WORDS, start: START, input: 1 });
+		await framesDrawn(page);
+		const box = await page.locator(".lf-pages").boundingBox();
+		if (!box) throw new Error("no page view");
+		const y = box.y + box.height / 2;
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+		const drag = async (fromX: number, dx: number, dy = 0) => {
+			await cdp.send("Input.dispatchTouchEvent", {
+				type: "touchStart",
+				touchPoints: [{ x: fromX, y }],
+			});
+			for (let step = 1; step <= 5; step++)
+				await cdp.send("Input.dispatchTouchEvent", {
+					type: "touchMove",
+					touchPoints: [{ x: fromX + (dx * step) / 5, y: y + (dy * step) / 5 }],
+				});
+			await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			await stripAtRest(page);
+			await framesDrawn(page);
+		};
+		const left = box.x + box.width * 0.7;
+		for (const dx of [-120, -120, 120]) {
+			await readingPace(page);
+			const count = (await saves(page)).length;
+			const from = await firstWordOnPage(page);
+			await drag(dx < 0 ? left : box.x + box.width * 0.3, dx);
+			const shown = await firstWordOnPage(page);
+			expect(shown, `a ${dx}px swipe turned the page`).not.toBe(from);
+			expect((await saves(page)).slice(count), `${dx}px: one save`).toEqual([
+				{ word: shown, source: "settle" },
+			]);
+			expect(await controllerWord(page)).toBe(shown);
+		}
+		const count = (await saves(page)).length;
+		const from = await firstWordOnPage(page);
+		await drag(left, -30, 160);
+		expect(await firstWordOnPage(page), "a vertical drag turns nothing").toBe(from);
+		expect((await saves(page)).slice(count), "a vertical drag saves nothing").toEqual([]);
+		expect(await page.evaluate(() => document.getSelection()?.isCollapsed ?? true)).toBe(true);
+		await cdp.detach();
+	});
+
 	test("I12: in page mode a jump browses without a save, back returns to the anchor's page, and reading from a jump saves its target", async ({
 		framedPage,
 	}) => {

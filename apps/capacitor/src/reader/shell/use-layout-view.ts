@@ -23,6 +23,8 @@ export type LayoutView = {
 	rectsFor: ReaderLayout["rectsFor"];
 	/** A page in page mode, a screen in scroll mode: the volume keys' move. */
 	step(direction: 1 | -1): void;
+	/** The focus is on the book's view, whose own keys page or scroll it. */
+	hasFocus(): boolean;
 	onMoved(listener: () => void): () => void;
 	onBarCue: BarCues["onBarCue"];
 };
@@ -32,6 +34,8 @@ type Options = {
 	pageTurnAnimation: boolean;
 	margin: number;
 	onTwoFingerTap: () => void;
+	/** Scroll layout: a tap on a word. */
+	onWordTap: (word: number) => void;
 	onSelection: (words: WordSelection | null) => void;
 	/** True when the tap on this word or glossary badge opened something. */
 	onAnnotationTap: (tap: { word: number | null; badge: number | null }) => boolean;
@@ -72,20 +76,22 @@ export function useLayoutView(
 		const decorations = withSpokenRuler(createDecorations(), overlays.ruler);
 		const stopDecorating = layout.onSectionsChange(decorations.sync);
 		const input = attachInput(host, layout, {
-			wordTap: page ? undefined : controller.tapWord,
+			wordTap: page ? undefined : on.onWordTap,
 			annotationTap: (word, x, y) => on.onAnnotationTap({ word, badge: overlays.badgeAt(x, y) }),
 			twoFingerTap: on.onTwoFingerTap,
 			selection: on.onSelection,
 			edgeTurn: page ? (direction) => page.turn(direction) : undefined,
+			swipe: page ? (direction) => void page.turn(direction) : undefined,
 			tap: barTap(cues, viewport, !!page),
 		});
 		const api = { ...readerApi, relayout: () => layout.relayout() };
 		const step = (to: 1 | -1) =>
 			page ? page.turn(to) : viewport && scrollScreen(viewport, moves.sink, to);
+		const hasFocus = () => !!viewport?.contains(viewport.ownerDocument.activeElement);
 		const { rectsFor } = layout;
 		const { subscribe: onMoved } = moves;
 		const { onBarCue } = cues;
-		setView({ api, decorations, overlays, input, rectsFor, step, onMoved, onBarCue });
+		setView({ api, decorations, overlays, input, rectsFor, step, hasFocus, onMoved, onBarCue });
 		return () => {
 			setView(null);
 			on.onSelection(null);

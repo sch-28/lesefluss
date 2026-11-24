@@ -4,6 +4,11 @@ import { openLink } from "@/utils/open-link";
 import { focusBack } from "./focus-back";
 import { ImageZoom, type Zoomed } from "./image-zoom";
 
+export function openBookLink(href: string) {
+	if (import.meta.env.DEV) publishLinkOpen(href);
+	openLink(href);
+}
+
 type OnAnchor = (anchor: HTMLAnchorElement) => void;
 
 /**
@@ -35,10 +40,7 @@ export function useBookTaps(hostRef: RefObject<HTMLElement | null>, onAnchor: On
 			if (link) {
 				event.preventDefault();
 				if (!link.hasAttribute("href")) onAnchorRef.current(link);
-				else {
-					if (import.meta.env.DEV) publishLinkOpen(link.href);
-					openLink(link.href);
-				}
+				else openBookLink(link.href);
 				return;
 			}
 			const image = target?.closest<HTMLImageElement>("img.lf-image");

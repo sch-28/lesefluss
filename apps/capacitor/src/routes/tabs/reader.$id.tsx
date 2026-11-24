@@ -50,19 +50,19 @@ function ReaderRoute() {
 	}, [mode, navigate]);
 	if (reader === null) return <div className="min-h-screen bg-background" />;
 	if (reader === "new") {
-		return <LabsReader key={id} id={id} />;
+		return <LabsReader key={id} id={id} isRsvpStart={mode === "rsvp"} />;
 	}
 	// Keyed: a serial chapter switch must not reuse the previous chapter's
 	// position refs, browse state or flushes.
 	return <BookReader key={id} id={id} isRsvpStart={mode === "rsvp"} />;
 }
 
-function LabsReader({ id }: { id: string }) {
+function LabsReader({ id, isRsvpStart }: { id: string; isRsvpStart: boolean }) {
 	const bookActions = useBookActions({ surface: "reader" });
 	return (
 		<ManageBookContext.Provider value={bookActions.open}>
 			<Suspense fallback={<div className="min-h-screen bg-background" />}>
-				<LabsReaderShell id={id} />
+				<LabsReaderShell id={id} isRsvpStart={isRsvpStart} />
 			</Suspense>
 			{bookActions.overlays}
 		</ManageBookContext.Provider>

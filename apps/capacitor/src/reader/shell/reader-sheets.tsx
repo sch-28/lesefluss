@@ -7,9 +7,7 @@ import { chapterIndexAt } from "@/pages/reader/use-scrub-progress";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book, Chapter } from "@/services/db/schema";
 import { GlossaryEntrySheet, type GlossaryInput } from "./glossary-entry-sheet";
-
-export type SheetState = { search: boolean; annotations: boolean; onContents: boolean };
-export const CLOSED: SheetState = { search: false, annotations: false, onContents: false };
+import { CLOSED, type SheetState } from "./use-sheets";
 
 type Props = {
 	book: Book;
@@ -43,6 +41,7 @@ export function ReaderSheets(props: Props) {
 				content={props.text}
 				onJump={props.onSearchJump}
 				theme={theme}
+				initialQuery={sheets.query}
 			/>
 			<AnnotationsSheet
 				isOpen={sheets.annotations}

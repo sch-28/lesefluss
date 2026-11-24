@@ -1,10 +1,12 @@
 import { tokenizerVersionOf, type WordIndex } from "@lesefluss/core";
 import { memo, useCallback, useLayoutEffect, useState } from "react";
-import { readerFontFamilyFor } from "@/hooks/use-appearance-settings";
+import { readerFontFamilyFor, type TextAlign } from "@/hooks/use-appearance-settings";
 import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
 import DictionaryModal from "@/pages/reader/dictionary-modal";
 import RsvpView from "@/pages/reader/rsvp-view";
 import { queryHooks } from "@/services/db/hooks";
+import type { BookModel } from "../model/book-model";
+import { openBookLink } from "./book-taps";
 import { useRsvpSettings } from "./rsvp-settings";
 import type { RsvpSlot } from "./use-playback";
 
@@ -16,9 +18,20 @@ type Props = {
 	rsvp: RsvpSlot;
 	fontSize: number;
 	isSessionPaused: boolean;
+	textAlign: TextAlign;
+	model: BookModel | undefined;
 	/** After RSVP ran out and handed back to the layout. */
 	onFinished(): void;
 };
+
+/** The web link over `word`; the classic RSVP context opens a tapped one. */
+export function webLinkAt({ markup, wordChars }: BookModel, word: number): string | undefined {
+	const char = wordChars[word];
+	for (const mark of markup.marks) {
+		if (mark.type === "link" && mark.start <= char && char < mark.end) return mark.href;
+	}
+	return undefined;
+}
 
 /**
  * The legacy RSVP view on the book's canonical words; its reports go to the
@@ -60,7 +73,10 @@ export const RsvpMode = memo(function RsvpMode({ rsvp, onFinished, ...props }: P
 				tokenizerVersion={tokenizerVersionOf(props.tokenizerVersion)}
 				isSessionPaused={props.isSessionPaused}
 				onPlayingChange={rsvp.setPlaying}
+				linkHrefAt={(word) => props.model && webLinkAt(props.model, word)}
+				onLinkTap={openBookLink}
 				contextFontFamily={readerFontFamilyFor(settings?.readerFontFamily)}
+				contextTextAlign={props.textAlign}
 			/>
 			<DictionaryModal word={lookup} lang={props.language} onClose={() => setLookup(null)} />
 		</div>

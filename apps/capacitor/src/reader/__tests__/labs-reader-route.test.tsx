@@ -25,7 +25,13 @@ vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 vi.mock("@/components/app-shell/page-header", () => ({
 	PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
-vi.mock("@/services/db/queries", () => ({ queries: { updateBook } }));
+// The book row exists: a missing one shows the not-found page instead of the shell.
+vi.mock("@/services/db/queries", () => ({
+	queries: {
+		updateBook,
+		getBook: async (id: string) => ({ id, title: "Book", wordPosition: 0, seriesId: null }),
+	},
+}));
 vi.mock("@/reader/shell/labs-reader-shell", async (importOriginal) => {
 	shellModule.loaded = true;
 	return importOriginal();

@@ -7,9 +7,11 @@ import { readerActionCommands } from "@/pages/reader/commands";
 import type { Book, Chapter } from "@/services/db/schema";
 import { setReaderChoice } from "@/services/reader-flags";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
+import { readerKeyCommandsFor } from "./key-commands";
+import type { LayoutView } from "./use-layout-view";
 import type { Playback } from "./use-playback";
 
-type Input = {
+export type ReaderCommandsInput = {
 	book: Book;
 	isReady: boolean;
 	appearance: Pick<
@@ -24,15 +26,31 @@ type Input = {
 	open: (sheet: "search" | "appearance" | "annotations") => void;
 	fullscreen: { isOn: boolean; toggle: () => void; exit: () => void } | null;
 	isSelecting: boolean;
+	clearSelection: () => void;
+	/** A sheet, the appearance popover or a selection takes the keys, as on the classic reader. */
+	isBlocked: boolean;
+	view: LayoutView | null;
+	/** Set while the search hit bar shows. */
+	closeSearch: (() => void) | null;
 };
 
 /** The classic reader's palette actions, acting on the new reader. */
-export function useReaderCommands(input: Input) {
+export function useReaderCommands(input: ReaderCommandsInput) {
 	const router = useRouter();
 	const { appearance, playback, book } = input;
 	const { voice } = playback;
 	const step = SETTING_CONSTRAINTS.READER_FONT_SIZE.step;
 	useRegisterCommands([
+		...readerKeyCommandsFor(input),
+		{
+			id: "reader.close-search",
+			title: "Close search",
+			scope: "reader",
+			keys: ["Escape"],
+			inControls: true,
+			when: () => !!input.closeSearch && !input.isBlocked,
+			run: () => input.closeSearch?.(),
+		},
 		{
 			id: "reader.rsvp-toggle",
 			title: playback.rsvp ? "Switch to standard reader" : "Switch to RSVP reader",

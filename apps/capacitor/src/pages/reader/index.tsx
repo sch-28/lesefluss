@@ -33,7 +33,6 @@ import {
 	BookOpenText,
 	BookText,
 	ChevronLeft,
-	ChevronRight,
 	ExternalLink,
 	Headphones,
 	ListTree,
@@ -142,6 +141,7 @@ import {
 	useRunningBuddyRead,
 } from "./buddy-read-markers";
 import { useChapterAutoAdvance } from "./chapter-auto-advance";
+import { ChapterButtons } from "./chapter-buttons";
 import { useChapterFetch } from "./chapter-fetch";
 import { buildChapterHeadingMap } from "./chapter-headings";
 import { ChapterStateOverlay } from "./chapter-state-overlay";
@@ -2693,28 +2693,12 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 							<ChevronLeft />
 						</IconButton>
 						{book.seriesId != null && (
-							<>
-								<Button
-									variant="ghost"
-									size="icon"
-									onClick={() => void chapterAdvance.tryRetreat()}
-									disabled={!hasPrev}
-									aria-label="Previous chapter"
-									title="Previous chapter"
-								>
-									<ChevronLeft />
-								</Button>
-								<Button
-									variant="ghost"
-									size="icon"
-									onClick={handleNextChapter}
-									disabled={!hasNext}
-									aria-label="Next chapter"
-									title="Next chapter"
-								>
-									<ChevronRight />
-								</Button>
-							</>
+							<ChapterButtons
+								hasPrev={hasPrev}
+								hasNext={hasNext}
+								onPrev={() => void chapterAdvance.tryRetreat()}
+								onNext={handleNextChapter}
+							/>
 						)}
 						<h1
 							className={cn(

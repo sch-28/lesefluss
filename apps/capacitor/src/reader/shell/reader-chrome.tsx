@@ -1,12 +1,12 @@
-import { type CSSProperties, type ReactNode, useCallback, useMemo, useState } from "react";
+import { type CSSProperties, type ReactNode, type RefObject, useCallback, useMemo } from "react";
 import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { RSVP_COLUMN_PX, readerColumnWidthPx } from "@/pages/reader/column-width";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
-import { isFullscreenSupported, useFullscreen } from "@/pages/reader/use-fullscreen";
 import { useReaderBookmarks } from "@/pages/reader/use-reader-bookmarks";
 import { isSpreadAt, pageGeometry } from "@/reader/layouts/page-geometry";
 import type { Book } from "@/services/db/schema";
 import { bookmarkRows, chaptersOf } from "./book-outline";
+import { FullscreenFrame, useReaderFullscreen } from "./fullscreen-frame";
 import type { GlossaryInput } from "./glossary-entry-sheet";
 import { PlaybackControls } from "./playback-controls";
 import type { ProgressExtras } from "./progress-label";
@@ -14,12 +14,13 @@ import { useLabsReaderBack } from "./reader-back";
 import { ReaderHeader } from "./reader-header";
 import { ReaderNav } from "./reader-nav";
 import type { ReaderSession } from "./reader-session";
-import { CLOSED, ReaderSheets } from "./reader-sheets";
+import { ReaderSheets } from "./reader-sheets";
 import { SearchHitBar } from "./search-hit-bar";
 import type { LayoutView } from "./use-layout-view";
 import type { Playback } from "./use-playback";
 import { useReaderCommands } from "./use-reader-commands";
 import { useSearchHits } from "./use-search-hits";
+import { useSheets } from "./use-sheets";
 import { useTrackedView } from "./use-tracked-view";
 
 type Props = {
@@ -37,9 +38,12 @@ type Props = {
 	children: ReactNode;
 	/** Below the progress bar. */
 	footer: ReactNode;
+	seriesNav: ReactNode;
 	progress: ProgressExtras;
 	quickRsvp: { isAttached: boolean; open: () => void };
 	glossary: GlossaryInput;
+	/** Set to open search for a word, as the dictionary's Search in book does. */
+	searchRef: RefObject<(query: string) => void>;
 };
 
 const NO_API: ReaderApi = {
@@ -95,26 +99,15 @@ export function ReaderChrome({
 		() => (model ? bookmarkRows(bookmarks.bookmarks, chapters, model) : []),
 		[bookmarks.bookmarks, chapters, model],
 	);
-	const [sheets, setSheets] = useState(CLOSED);
-	const [isAppearanceOpen, setAppearanceOpen] = useState(false);
-	const screen = useFullscreen({ onExit: () => {} });
-	const fullscreen = isFullscreenSupported()
-		? { isOn: screen.isFullscreen, toggle: screen.toggle, exit: screen.exit }
-		: null;
+	const sheets = useSheets(chapters.length > 0);
+	props.searchRef.current = sheets.searchFor;
+	const fullscreen = useReaderFullscreen(playback);
 	const isReady = !!api && !!model;
 	const column = columnWidth(appearance, readerWidth, !!rsvp);
 	const isSpread = appearance.paginationStyle === "page" && isSpreadAt(Math.round(readerWidth));
 	// Where the bar can rest it lies over the text; RSVP and a spread keep it open in the flow, and
 	// so do search hits, since a hit on a page's last line must not hide under their toolbar.
 	const canRest = !rsvp && !isSpread && !search.hits;
-	const open = (sheet: "search" | "appearance" | "annotations") =>
-		sheet === "appearance"
-			? setAppearanceOpen(true)
-			: setSheets({
-					...CLOSED,
-					[sheet]: true,
-					onContents: sheet === "annotations" && chapters.length > 0,
-				});
 	useReaderCommands({
 		book,
 		isReady,
@@ -124,9 +117,13 @@ export function ReaderChrome({
 		goToWord,
 		bookmarks,
 		bookmarkRows: rows,
-		open,
+		open: sheets.open,
 		fullscreen,
 		isSelecting: selection.isOn,
+		clearSelection: selection.clear,
+		isBlocked: selection.isOn || sheets.isAnyOpen,
+		view,
+		closeSearch: search.hits ? search.close : null,
 	});
 	useLabsReaderBack(
 		{
@@ -147,18 +144,21 @@ export function ReaderChrome({
 
 	return (
 		<>
-			<ReaderHeader
-				book={book}
-				columnPx={column}
-				isReady={isReady}
-				playback={playback}
-				quickRsvp={props.quickRsvp}
-				onSearch={() => open("search")}
-				onContents={() => open("annotations")}
-				appearance={{ isOpen: isAppearanceOpen, setOpen: setAppearanceOpen }}
-				bookmark={bookmarks}
-				fullscreen={fullscreen}
-			/>
+			<FullscreenFrame fullscreen={fullscreen}>
+				<ReaderHeader
+					book={book}
+					columnPx={column}
+					isReady={isReady}
+					playback={playback}
+					quickRsvp={props.quickRsvp}
+					onSearch={() => sheets.open("search")}
+					onContents={() => sheets.open("annotations")}
+					appearance={sheets.appearance}
+					bookmark={bookmarks}
+					fullscreen={fullscreen}
+					seriesNav={props.seriesNav}
+				/>
+			</FullscreenFrame>
 			<div
 				className={canRest ? "reader-nav-room relative flex min-h-0 flex-1 flex-col" : "contents"}
 			>
@@ -193,8 +193,8 @@ export function ReaderChrome({
 				<ReaderSheets
 					book={book}
 					text={props.text}
-					sheets={sheets}
-					setSheets={setSheets}
+					sheets={sheets.sheets}
+					setSheets={sheets.setSheets}
 					chapters={chapters}
 					bookmarks={rows}
 					viewWord={tracked.word ?? 0}

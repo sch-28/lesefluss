@@ -398,6 +398,58 @@ test.describe("new reader flows", () => {
 		expect(await dbWord(page, bookId)).toBe(turned);
 	});
 
+	test("page layout: a touch swipe turns forward and back and saves each page's word; a vertical drag and a swipe select nothing and tap no word", async ({
+		page,
+	}) => {
+		test.setTimeout(120_000);
+		const { bookId, text } = await importBook(page);
+		await switchToPageLayout(page);
+		await expect(page.locator(".appearance-popover-content")).toBeHidden();
+		await rest(page);
+		const box = await readerText(page).boundingBox();
+		if (!box) throw new Error("no reader text");
+		const y = box.y + box.height / 2;
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+		const swipe = async (fromX: number, dx: number, dy = 0) => {
+			await cdp.send("Input.dispatchTouchEvent", {
+				type: "touchStart",
+				touchPoints: [{ x: fromX, y }],
+			});
+			for (let step = 1; step <= 6; step++)
+				await cdp.send("Input.dispatchTouchEvent", {
+					type: "touchMove",
+					touchPoints: [{ x: fromX + (dx * step) / 6, y: y + (dy * step) / 6 }],
+				});
+			await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		};
+		const first = (await dbWord(page, bookId)) ?? 0;
+		await swipe(box.x + box.width * 0.7, -150);
+		await expect
+			.poll(async () => (await dbWord(page, bookId)) ?? 0, "the swipe left saves the next page")
+			.toBeGreaterThan(first);
+		await rest(page);
+		const turned = (await dbWord(page, bookId)) as number;
+		await expect
+			.poll(() => isOnScreen(page, labelOfWord(text, turned)), "the saved word is on the page")
+			.toBe(true);
+		expect(await page.evaluate(() => document.getSelection()?.isCollapsed ?? true)).toBe(true);
+
+		const requests = await saveRequests(page);
+		await swipe(box.x + box.width * 0.5, -20, 200);
+		await rest(page);
+		expect(await dbWord(page, bookId), "a vertical drag saves nothing").toBe(turned);
+		expect(await saveRequests(page), "a vertical drag sends no save").toBe(requests);
+
+		await swipe(box.x + box.width * 0.3, 150);
+		await expect
+			.poll(async () => (await dbWord(page, bookId)) ?? 0, "the swipe right saves the page before")
+			.toBeLessThan(turned);
+		await rest(page);
+		expect(await page.evaluate(() => document.getSelection()?.isCollapsed ?? true)).toBe(true);
+		await cdp.detach();
+	});
+
 	test("a reload reopens the book at the word read", async ({ page }) => {
 		test.setTimeout(120_000);
 		const { bookId } = await importBook(page);

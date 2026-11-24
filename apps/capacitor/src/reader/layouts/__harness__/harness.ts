@@ -227,6 +227,7 @@ if (params.has("input")) {
 		twoFingerTap: () => {},
 		selection: (words) => selections.push(words),
 		edgeTurn: mode === "page" ? (direction) => (layout as PageLayout).turn(direction) : undefined,
+		swipe: mode === "page" ? (direction) => void (layout as PageLayout).turn(direction) : undefined,
 	});
 }
 

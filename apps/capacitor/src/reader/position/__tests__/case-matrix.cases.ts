@@ -291,6 +291,13 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		pageJump("I3d: arrow, page and space keys"),
 		device,
 	],
+	I3e: [
+		pageJump("I3e: a swipe left and right"),
+		{
+			test: "src/reader/input/__tests__/attach-input.test.ts",
+			title: "a drag after the long press",
+		},
+	],
 	N1: [
 		pageJump("N1, N3: font size, window size and rotation"),
 		scroll("N1, N2, N3, N4: text settings"),

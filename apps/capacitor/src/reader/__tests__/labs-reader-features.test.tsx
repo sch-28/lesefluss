@@ -96,6 +96,7 @@ vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({
 
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 const { allCommands } = await import("@/commands/registry");
+const { dispatchCommandKey } = await import("@/commands/dispatcher");
 const { readerColumnWidthPx } = await import("@/pages/reader/column-width");
 const { pageGeometry } = await import("../layouts/page-geometry");
 const { minutesLeft } = await import("@/pages/reader/time-left");
@@ -308,6 +309,19 @@ describe("the new reader's features", () => {
 		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
+	it("closes the search hit bar on Escape", async () => {
+		view = await openReady();
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		await click((document.querySelectorAll("li button") as NodeListOf<HTMLButtonElement>)[1]);
+		expect(hitStatus(view)).toContain("Hit 2 of 4");
+		await act(async () => {
+			dispatchCommandKey(new KeyboardEvent("keydown", { key: "Escape" }), allCommands());
+		});
+		expect(hitStatus(view)).toBeNull();
+	});
+
 	it("keeps the search toolbar and the bar in the flow while hits show, so no hit hides under them (LESE-247)", async () => {
 		view = await openReady();
 		const room = () =>
@@ -398,6 +412,20 @@ describe("the new reader's features", () => {
 			expect(request).toHaveBeenCalledTimes(1);
 			expect(await menuItem(view, "Leave fullscreen")).toBeTruthy();
 			expect(command("reader.fullscreen")?.title).toBe("Leave fullscreen");
+			const header = () => view?.container.querySelector("[data-testid=fullscreen-header]");
+			expect(header()?.className, "the header lies over the text, out of sight").toContain(
+				"-translate-y-full",
+			);
+			await act(async () => {
+				view?.container
+					.querySelector("[data-testid=fullscreen-reveal-zone]")
+					?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+			});
+			expect(header()?.className, "the top edge reveals it").not.toContain("-translate-y-full");
+			await click(view.getButton(/^Leave fullscreen/));
+			expect(element).toBeNull();
+			expect(header()).toBeNull();
+			await click(await menuItem(view, "Fullscreen"));
 			await act(async () => command("reader.fullscreen")?.run());
 			expect(element).toBeNull();
 			expect(await menuItem(view, "Fullscreen")).toBeTruthy();

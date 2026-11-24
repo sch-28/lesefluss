@@ -51,6 +51,7 @@ const rsvpView = vi.hoisted(() => ({
 	report: null as Report | null,
 	lookup: null as ((word: string) => void) | null,
 	wordIndex: undefined as unknown,
+	calls: [] as string[],
 }));
 const readAloud = vi.hoisted(() => ({
 	options: null as ReadAloudOptions | null,
@@ -138,8 +139,14 @@ vi.mock("@/pages/reader/rsvp-view", async () => {
 		rsvpView.lookup = props.onLookup;
 		rsvpView.wordIndex = props.bookWordIndex;
 		React.useImperativeHandle(ref, () => ({
-			pause: () => props.onPositionChange(rsvpView.shown, false),
-			togglePlayPause: () => {},
+			pause: () => {
+				rsvpView.calls.push("pause");
+				props.onPositionChange(rsvpView.shown, false);
+			},
+			togglePlayPause: () => rsvpView.calls.push("toggle"),
+			forwardWord: () => rsvpView.calls.push("forward"),
+			backWord: () => rsvpView.calls.push("back"),
+			stepWpm: (direction: number) => rsvpView.calls.push(`wpm ${direction}`),
 		}));
 		React.useEffect(() => {
 			rsvpView.initialWord = props.initialWord;
@@ -194,6 +201,7 @@ vi.mock("@/pages/reader/use-read-aloud", async () => {
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 const { allCommands } = await import("@/commands/registry");
+const { dispatchCommandKey } = await import("@/commands/dispatcher");
 
 const one = "Chapter one opens here.";
 const two = "Chapter two goes on.";
@@ -231,6 +239,7 @@ beforeEach(() => {
 	db.getSettings.mockResolvedValue({ readerFontFamily: "sans", readerFontSize: 18 });
 	appearance.paginationStyle = "scroll";
 	rsvpView.renders = 0;
+	rsvpView.calls = [];
 	readAloud.stopped = 0;
 });
 
@@ -260,6 +269,88 @@ const during = async (r: Rendered, run: () => unknown) => {
 };
 
 describe("RSVP on the labs reader", () => {
+	it("opens in RSVP when the default reader mode is RSVP, as the classic reader does", async () => {
+		db.getSettings.mockResolvedValue({
+			readerFontFamily: "sans",
+			readerFontSize: 18,
+			defaultReaderMode: "rsvp",
+		});
+		view = await openReady();
+		expect(view.container.querySelector("[data-testid=fake-rsvp]")).not.toBeNull();
+		expect(controller()?.playback()).toBe("rsvp");
+		expect(rsvpView.initialWord).toBe(5);
+		expect(savedWords()).toEqual([]);
+
+		await click(view.getButton("Switch to standard reader"));
+		await settle(view);
+		expect(view.container.querySelector("[data-testid=fake-rsvp]")).toBeNull();
+	});
+
+	it("opens in RSVP from ?mode=rsvp with the default mode standard", async () => {
+		view = await settle(await render(<LabsReaderShell id={bookId} isRsvpStart />));
+		expect(controller()?.playback()).toBe("rsvp");
+		expect(savedWords()).toEqual([]);
+	});
+
+	it("keeps a ?mode=rsvp the route clears before the reader is up, and takes one on a reader already open", async () => {
+		const r = await render(<LabsReaderShell id={bookId} isRsvpStart />);
+		view = r;
+		await r.rerender(<LabsReaderShell id={bookId} />);
+		await settle(r);
+		expect(controller()?.playback()).toBe("rsvp");
+		r.unmount();
+
+		view = await openReady();
+		expect(controller()?.playback()).toBeNull();
+		await view.rerender(<LabsReaderShell id={bookId} isRsvpStart />);
+		await view.rerender(<LabsReaderShell id={bookId} />);
+		await settle(view);
+		expect(controller()?.playback()).toBe("rsvp");
+	});
+
+	it("leaving fullscreen pauses RSVP, and the Escape that left it stays in RSVP", async () => {
+		let element: Element | null = null;
+		const change = (next: Element | null) => {
+			element = next;
+			document.dispatchEvent(new Event("fullscreenchange"));
+		};
+		Object.defineProperty(document, "fullscreenElement", {
+			configurable: true,
+			get: () => element,
+		});
+		try {
+			view = await settle(await render(<LabsReaderShell id={bookId} isRsvpStart />));
+			await during(view, () => change(document.documentElement));
+			expect(rsvpView.calls).toEqual([]);
+			await during(view, () => change(null));
+			expect(rsvpView.calls).toEqual(["pause"]);
+			await during(view, () =>
+				dispatchCommandKey(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })),
+			);
+			expect(controller()?.playback()).toBe("rsvp");
+		} finally {
+			Reflect.deleteProperty(document, "fullscreenElement");
+		}
+	});
+
+	it("the classic reader's RSVP keys drive RSVP: Space plays, arrows step, Escape leaves", async () => {
+		view = await openReady();
+		const press = (key: string) =>
+			during(view as Rendered, () =>
+				dispatchCommandKey(new KeyboardEvent("keydown", { key, cancelable: true })),
+			);
+		await press(" ");
+		expect(rsvpView.calls).toEqual([]);
+		await click(view.getButton("Switch to RSVP reader"));
+		await press(" ");
+		await press("ArrowRight");
+		await press("ArrowLeft");
+		await press("ArrowUp");
+		expect(rsvpView.calls).toEqual(["toggle", "forward", "back", "wpm 1"]);
+		await press("Escape");
+		expect(controller()?.playback()).toBeNull();
+	});
+
 	it("opens at the reader's word; back in the layout at RSVP's word, its unmount report of an older word is ignored (trap 1)", async () => {
 		view = await openReady();
 		await click(view.getButton("Switch to RSVP reader"));

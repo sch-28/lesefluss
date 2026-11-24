@@ -214,6 +214,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | I3b | Non-scroll key during a compensation | no window, no commit | E | ? | 206.8 |
 | I3c | Keys / wheel / touch during a jump's or a Go there's landing, scroll + page | the input wins, the view never returns to the target: after a jump (contents, search, link) it browses as I17; after Go there (a committing navigate) the target, then the word at rest is saved | E | exp | 206.8 |
 | I3d | Page mode: volume / arrow keys | commit per turn | E | green | 206.11 |
+| I3e | Page mode: horizontal swipe (classic thresholds: 8 px axis lock, 40 px flick), vertical drag, a drag after a long press | a swipe is a user turn: commit per turn, fast turns over 2000 words browse as I17; a vertical drag or a long-press drag turns nothing and saves nothing | E, U | exp | LESE-252 |
 | I4 | Scrollbar drag (classic, emulated overlay; desktop) | commit | E | ? | 206.8 |
 | I4b | Dropped pointerup after a scrollbar drag | release via `buttons === 0`, or checkpoint | E | exp | 206.8 |
 | I4c | Middle-click autoscroll started on text | commit | E / manual | exp | 206.8 |

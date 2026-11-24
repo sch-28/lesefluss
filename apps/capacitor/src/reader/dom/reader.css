@@ -205,6 +205,8 @@
 	margin: 0 auto;
 	padding-block: 1.5rem;
 	outline: none;
+	/* A horizontal drag is a swipe turn, never the browser's own pan. */
+	touch-action: pan-y pinch-zoom;
 }
 
 .lf-scroll[data-tab-focus],
@@ -368,6 +370,24 @@ html.eink ::highlight(lf-highlight-pink) {
 
 ::highlight(lf-active) {
 	text-decoration: underline 2px;
+	text-underline-offset: 3px;
+}
+
+/* The classic reader's "underline active word" setting; the spoken word then keeps the classic voice's tint. */
+[data-active-underline="off"] ::highlight(lf-active) {
+	text-decoration: none;
+}
+[data-active-underline="off"][data-voice] ::highlight(lf-active) {
+	background-color: color-mix(in srgb, var(--reader-text) 32%, transparent);
+}
+html.eink [data-active-underline="off"][data-voice] ::highlight(lf-active) {
+	background-color: transparent;
+	text-decoration: underline 3px var(--reader-text);
+}
+
+.reader-theme-high-contrast ::highlight(lf-active) {
+	text-decoration-style: dotted;
+	text-decoration-color: var(--reader-text);
 }
 
 /* A tint ghosts on e-ink; underlines refresh cleanly. */

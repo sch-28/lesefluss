@@ -11,6 +11,7 @@ export function PageHeader({
 	title,
 	width,
 	icon: Icon,
+	left,
 	right,
 	columnWidth,
 	backTo,
@@ -27,6 +28,8 @@ export function PageHeader({
 	columnWidth?: string;
 	ref?: Ref<HTMLElement>;
 	icon?: ComponentType<{ className?: string }>;
+	/** Actions between Back and the title, e.g. a serial's chapter arrows. */
+	left?: ReactNode;
 	right?: ReactNode;
 	/** Where Back goes when there is no history, e.g. after opening a link from outside the app. */
 	backTo?: NavigateOptions["to"];
@@ -48,6 +51,7 @@ export function PageHeader({
 				>
 					<ChevronLeft />
 				</IconButton>
+				{left}
 				{Icon && <Icon className="size-5 shrink-0 text-muted-foreground" />}
 				{title && <h1 className={isTitleHidden ? "sr-only" : HEADER_TITLE}>{title}</h1>}
 				{(!title || isTitleHidden) && <div className="flex-1" />}

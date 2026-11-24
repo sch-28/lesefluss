@@ -68,6 +68,13 @@ import type {
 	ParagraphWordEntry,
 } from "../paragraph";
 import type { ReaderFigureData } from "../reader-figures";
+import {
+	NO_FOLLOW_SWIPE_COMMIT_PX,
+	SWIPE_COMMIT_FRACTION,
+	swipeAxis,
+	swipeTurn,
+	TAP_THRESHOLD_PX,
+} from "../swipe";
 import { useFontLoadCount } from "../use-font-load-count";
 import { useValueWhenIdle } from "../use-value-when-idle";
 import type { ReaderViewHandle } from "../view-types";
@@ -84,8 +91,6 @@ import {
 import { findPageForWord, readFirstVisibleWord } from "./measurements";
 
 // ─── Tuning ──────────────────────────────────────────────────────────────────
-const TAP_THRESHOLD_PX = 8; // movement under this is a tap, not a swipe
-const SWIPE_COMMIT_FRACTION = 0.22; // swipe must cross this fraction of a page's width to commit
 const RUBBER_BAND_FACTOR = 0.4; // resistance at the absolute first/last page
 const PAGE_TRANSITION_MS = 220;
 /**
@@ -102,8 +107,6 @@ const SPREAD_PAD_TOP_PX = 32;
 const SPREAD_PAD_BOTTOM_PX = 16;
 const TAP_ZONE_FRACTION = 0.33; // left/right third of viewport
 const DRAG_HOLD_MAX_MS = 2000; // a font-load re-anchor waits at most this long for a drag
-// Without finger-follow there is no page to drag against, so a short flick must do.
-const NO_FOLLOW_SWIPE_COMMIT_PX = 40;
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
@@ -910,8 +913,9 @@ const PageView = forwardRef<ReaderViewHandle, PageViewProps>(function PageView(
 		const dy = e.clientY - d.originY;
 
 		if (d.isHorizontal === null) {
-			if (Math.abs(dx) < TAP_THRESHOLD_PX && Math.abs(dy) < TAP_THRESHOLD_PX) return;
-			d.isHorizontal = Math.abs(dx) > Math.abs(dy);
+			const axis = swipeAxis(dx, dy);
+			if (axis === null) return;
+			d.isHorizontal = axis === "horizontal";
 			if (!d.isHorizontal) {
 				dragRef.current = null;
 				return;
@@ -986,8 +990,9 @@ const PageView = forwardRef<ReaderViewHandle, PageViewProps>(function PageView(
 		const threshold = followFinger
 			? columnWidth * SWIPE_COMMIT_FRACTION
 			: NO_FOLLOW_SWIPE_COMMIT_PX;
-		if (dx <= -threshold) goNext();
-		else if (dx >= threshold) goPrev();
+		const turn = swipeTurn(dx, threshold);
+		if (turn === 1) goNext();
+		else if (turn === -1) goPrev();
 		else animateTo(computeTransform()); // snap back to current page
 	};
 

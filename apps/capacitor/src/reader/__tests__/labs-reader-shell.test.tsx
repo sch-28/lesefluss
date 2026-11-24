@@ -28,9 +28,17 @@ const appearance = vi.hoisted(() => ({
 	adjustFontSize: vi.fn(),
 	volumeKeys: { enabled: false, invert: false },
 	isEinkMode: false,
+	showActiveWordUnderline: true,
 }));
+const sync = vi.hoisted(() => ({ isSyncing: false }));
 
-vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
+vi.mock("@/contexts/sync-context-value", () => ({
+	useSyncContext: () => ({ isLoggedIn: false, isSyncing: sync.isSyncing }),
+}));
+vi.mock("@/pages/reader/dictionary-modal", () => ({
+	default: ({ word }: { word: string | null }) =>
+		word ? <output data-testid="dictionary">{word}</output> : null,
+}));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useTheme: () => ({ theme: "light" }),
@@ -103,6 +111,8 @@ beforeEach(() => {
 	db.loadBookWordIndex.mockResolvedValue(WordIndex.build(text));
 	db.getSettings.mockResolvedValue({ readerFontFamily: "sans", readerFontSize: 18 });
 	appearance.paginationStyle = "scroll";
+	appearance.showActiveWordUnderline = true;
+	sync.isSyncing = false;
 	font.load.mockImplementation(
 		() =>
 			new Promise<void>((resolve) => {
@@ -293,6 +303,26 @@ describe("the labs reader shell", () => {
 		expect(view.getButton("Use the classic reader")).toBeTruthy();
 	});
 
+	it("says the book is gone, with the way back to the library, as the classic reader does", async () => {
+		db.getBook.mockResolvedValue(undefined);
+		view = await openReady();
+		expect(view.text()).toContain("Book not found");
+		expect(view.text()).toContain("This book is no longer in your library.");
+		expect(view.text()).toContain("Back to library");
+	});
+
+	it("while a sync runs or the row still loads, a missing book is not called gone yet", async () => {
+		db.getBook.mockResolvedValue(undefined);
+		sync.isSyncing = true;
+		view = await openReady();
+		expect(view.text()).not.toContain("Book not found");
+		view.unmount();
+		sync.isSyncing = false;
+		db.getBook.mockReturnValue(new Promise(() => {}));
+		view = await openReady();
+		expect(view.text()).not.toContain("Book not found");
+	});
+
 	it("says the text failed to load, not that there is none, when the load fails", async () => {
 		db.getBookContent.mockRejectedValue(new Error("db closed"));
 		view = await openReady();
@@ -306,12 +336,46 @@ describe("a word tap", () => {
 		input.handlers.length = 0;
 		view = await openReady();
 		const session = peekReaderSession(sessionKey(bookId, 1, text.length, markup.length));
-		expect(input.handlers.at(-1)?.wordTap).toBe(session?.controller.tapWord);
+		const tapWord = vi.spyOn(
+			session?.controller as NonNullable<typeof session>["controller"],
+			"tapWord",
+		);
+		await act(async () => input.handlers.at(-1)?.wordTap?.(2));
+		expect(tapWord).toHaveBeenCalledWith(2);
 
 		view.unmount();
 		appearance.paginationStyle = "page";
 		view = await openReady();
 		expect(input.handlers.at(-1)?.wordTap).toBeUndefined();
+	});
+});
+
+describe("a second tap on the same word", () => {
+	const looked = (r: Rendered) =>
+		r.container.querySelector("[data-testid=dictionary]")?.textContent;
+
+	it("opens the dictionary on the real controller and saves nothing more", async () => {
+		input.handlers.length = 0;
+		view = await openReady();
+		await act(async () => input.handlers.at(-1)?.wordTap?.(2));
+		await settle(view);
+		const saves = db.writeReaderPosition.mock.calls.length;
+		expect(looked(view)).toBeUndefined();
+		await act(async () => input.handlers.at(-1)?.wordTap?.(2));
+		expect(looked(view)).toBe("opens");
+		expect(db.writeReaderPosition.mock.calls.length).toBe(saves);
+	});
+});
+
+describe("the 'underline active word' setting", () => {
+	it("turns the word underline off on the text, as on the classic reader", async () => {
+		view = await openReady();
+		const host = () => view?.container.querySelector<HTMLElement>("[data-testid=labs-reader-text]");
+		expect(host()?.dataset.activeUnderline).toBeUndefined();
+		view.unmount();
+		appearance.showActiveWordUnderline = false;
+		view = await openReady();
+		expect(host()?.dataset.activeUnderline).toBe("off");
 	});
 });
 

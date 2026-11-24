@@ -1,4 +1,5 @@
 import { serializeBookMarkup, textOffset, WordIndex } from "@lesefluss/core";
+import type React from "react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { click, flush, type Rendered, render } from "../../test/render";
@@ -43,7 +44,12 @@ vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	useTheme: () => ({ theme: "light" }),
 }));
 vi.mock("@/components/app-shell/page-header", () => ({
-	PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+	PageHeader: ({ title, left }: { title: string; left?: React.ReactNode }) => (
+		<header>
+			{left}
+			<h1>{title}</h1>
+		</header>
+	),
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -394,6 +400,27 @@ describe("a web serial's chapters on the new reader", () => {
 		expect(row?.isConnected).toBe(true);
 		expect(row?.classList.contains("invisible")).toBe(false);
 		expect(row?.hasAttribute("inert")).toBe(false);
+	});
+
+	it("the header offers previous and next chapter after Back, as on the classic reader", async () => {
+		seed(chapter);
+		view = await openReady();
+		expect(
+			view.getButton("Previous chapter").disabled,
+			"the first chapter has none before it",
+		).toBe(true);
+		await click(view.getButton("Next chapter"));
+		await flush();
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/tabs/reader/$id",
+			params: { id: "chapter-2" },
+			replace: true,
+		});
+	});
+
+	it("a book that is not a serial has no chapter buttons in its header", async () => {
+		view = await openReady();
+		expect(view.queryButton("Next chapter")).toBeNull();
 	});
 
 	it("never moves on for a book that is not a serial", async () => {

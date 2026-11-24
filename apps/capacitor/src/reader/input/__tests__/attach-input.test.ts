@@ -240,3 +240,86 @@ describe("book input", () => {
 		});
 	});
 });
+
+describe("swipe turns (page layout)", () => {
+	const drag = (target: HTMLElement, from: number, to: number, y = 10, toY = y) => {
+		target.dispatchEvent(touchEvent("touchstart", [{ x: from, y, id: 0 }]));
+		target.dispatchEvent(
+			touchEvent("touchmove", [{ x: (from + to) / 2, y: (y + toY) / 2, id: 0 }]),
+		);
+		target.dispatchEvent(touchEvent("touchmove", [{ x: to, y: toY, id: 0 }]));
+		target.dispatchEvent(touchEvent("touchend", [], [{ x: to, y: toY, id: 0 }]));
+	};
+
+	it("a flick left turns forward and one right turns back, past the classic 40px", () => {
+		const swipe = vi.fn();
+		const { target } = setup({ swipe });
+		drag(target, 150, 100);
+		drag(target, 100, 150);
+		expect(swipe.mock.calls).toEqual([[1], [-1]]);
+	});
+
+	it("a short drag, a vertical drag, and a tap turn nothing; a swipe fires no word tap", () => {
+		const swipe = vi.fn();
+		const { target, handlers } = setup({ swipe });
+		drag(target, 150, 115);
+		drag(target, 150, 140, 10, 200);
+		drag(target, 150, 150);
+		expect(swipe).not.toHaveBeenCalled();
+		target.dispatchEvent(pointer("pointerdown", 150, { pointerType: "touch" }));
+		drag(target, 150, 60);
+		target.dispatchEvent(new MouseEvent("click", { clientX: 60, clientY: 10, bubbles: true }));
+		expect(swipe).toHaveBeenCalledOnce();
+		expect(handlers.wordTap).not.toHaveBeenCalled();
+	});
+
+	it("a drag after the long press selected a word extends the selection, never turns", () => {
+		const swipe = vi.fn();
+		const { target, handlers } = setup({ swipe });
+		target.dispatchEvent(touchEvent("touchstart", [{ x: at(7), y: 10, id: 0 }]));
+		vi.advanceTimersByTime(LONG_PRESS_MS);
+		target.dispatchEvent(touchEvent("touchmove", [{ x: at(7) + 80, y: 10, id: 0 }]));
+		target.dispatchEvent(touchEvent("touchend", [], [{ x: at(7) + 80, y: 10, id: 0 }]));
+		expect(swipe).not.toHaveBeenCalled();
+		expect(handlers.selection).toHaveBeenLastCalledWith({ start: 1, end: 1 });
+	});
+
+	it("a swipe clears a selection it starts on, as on the classic page view", () => {
+		const swipe = vi.fn();
+		const { target, handlers, select } = setup({ swipe });
+		select(6, 10);
+		vi.advanceTimersByTime(SETTLE_MS);
+		drag(target, 150, 90);
+		expect(swipe).toHaveBeenCalledWith(1);
+		expect(document.getSelection()?.isCollapsed).toBe(true);
+		expect(handlers.selection).toHaveBeenLastCalledWith(null);
+	});
+
+	it("a second finger before the lock is a pinch: no turn", () => {
+		const swipe = vi.fn();
+		const { target } = setup({ swipe });
+		const fingers = [
+			{ x: 150, y: 10, id: 0 },
+			{ x: 60, y: 200, id: 1 },
+		];
+		target.dispatchEvent(touchEvent("touchstart", [fingers[0]]));
+		target.dispatchEvent(touchEvent("touchstart", fingers, [fingers[1]]));
+		target.dispatchEvent(
+			touchEvent("touchmove", [
+				{ x: 90, y: 10, id: 0 },
+				{ x: 20, y: 260, id: 1 },
+			]),
+		);
+		target.dispatchEvent(
+			touchEvent(
+				"touchend",
+				[],
+				[
+					{ x: 90, y: 10, id: 0 },
+					{ x: 20, y: 260, id: 1 },
+				],
+			),
+		);
+		expect(swipe).not.toHaveBeenCalled();
+	});
+});
