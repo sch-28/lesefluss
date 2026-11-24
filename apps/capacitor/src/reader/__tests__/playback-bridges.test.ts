@@ -8,7 +8,8 @@ import {
 	tick,
 } from "../position/__tests__/fakes";
 import { createPositionController, OWNER_SAVE_MS } from "../position/controller";
-import { createRsvpBridge, createVoiceBridge } from "../shell/playback-bridges";
+import { createVoiceBridge } from "../shell/playback-bridges";
+import { createRsvpBridge } from "../shell/rsvp-bridge";
 
 afterEach(settleLeftovers);
 
@@ -153,5 +154,69 @@ describe("voice bridge", () => {
 		c.voice.spoken(180);
 		expect(c.controller.word()).toBe(120);
 		expect(await c.landed()).toEqual([120]);
+	});
+
+	it("LESE-253: a sentence skip while paused moves and saves the reader's spot; the resume reads on from it", async () => {
+		const c = voiceSetup();
+		c.voice.starting();
+		c.voice.status("playing", null);
+		c.voice.spoken(120);
+		c.voice.status("paused", 120);
+		c.voice.skipping();
+		c.voice.spoken(140);
+		expect(c.controller.word()).toBe(140);
+		expect(c.state.scrollTop).toBe(140 * 20);
+		expect(await c.landed()).toEqual([120, 140]);
+		expect(c.voice.status("playing", 140)).toBeNull();
+		c.voice.spoken(150);
+		expect(c.moveVoice).not.toHaveBeenCalled();
+	});
+
+	it("LESE-253: once the reader moved while paused, a skip moves only the voice, as in the classic reader", async () => {
+		const c = voiceSetup();
+		c.voice.starting();
+		c.voice.status("playing", null);
+		c.voice.spoken(120);
+		c.voice.status("paused", 120);
+		c.controller.tapWord(200);
+		c.voice.skipping();
+		c.voice.spoken(140);
+		expect(c.controller.word()).toBe(200);
+		expect(await c.landed()).toEqual([120, 200]);
+
+		c.controller.jump(300);
+		const shown = c.state.scrollTop;
+		c.voice.skipping();
+		c.voice.spoken(160);
+		expect(c.state.scrollTop, "the jumped-to view stays").toBe(shown);
+		expect(await c.landed()).not.toContain(160);
+	});
+
+	it("LESE-253: a skip while playing is a spoken word like any other: saved on the cadence, nothing extra", async () => {
+		const c = voiceSetup();
+		c.voice.starting();
+		c.voice.status("playing", null);
+		c.voice.spoken(120);
+		c.voice.skipping();
+		c.voice.spoken(140);
+		expect(c.controller.word()).toBe(140);
+		expect(await c.landed()).toEqual([120]);
+		c.clock.advance(OWNER_SAVE_MS);
+		c.voice.spoken(150);
+		expect(await c.landed()).toEqual([120, 150]);
+	});
+
+	it("LESE-253: a skip that reports no word leaves the next spoken word to the voice", async () => {
+		const c = voiceSetup();
+		c.voice.starting();
+		c.voice.status("playing", null);
+		c.voice.spoken(120);
+		c.voice.status("paused", 120);
+		c.voice.skipping();
+		c.voice.status("playing", 120);
+		c.voice.spoken(125);
+		c.voice.status("paused", 125);
+		c.voice.spoken(300);
+		expect(c.controller.word()).toBe(125);
 	});
 });

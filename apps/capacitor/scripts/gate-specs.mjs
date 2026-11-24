@@ -30,5 +30,6 @@ export const NEW_READER_SPECS = [
 	"e2e/labs-reader-annotations.spec.ts",
 	"e2e/labs-reader-chrome-fit.spec.ts",
 	"e2e/labs-reader-flows.spec.ts",
+	"e2e/labs-reader-listen.spec.ts",
 	"e2e/labs-reader-media.spec.ts",
 ];

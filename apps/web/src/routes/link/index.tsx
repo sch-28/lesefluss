@@ -78,11 +78,16 @@ function requestedAgo(requestedAt: string, now: number): string {
 	return `${minutes} min ago`;
 }
 
-function useDeviceLinkRequest(code: string): DeviceLinkRequest | null {
-	const [request, setRequest] = React.useState<DeviceLinkRequest | null>(null);
+/** The lookup itself failed (network, server), as opposed to an answer about the code. */
+type DeviceLinkLookup = DeviceLinkRequest | { state: "unreachable" };
+
+function useDeviceLinkRequest(code: string) {
+	const [request, setRequest] = React.useState<DeviceLinkLookup | null>(null);
+	const [attempt, setAttempt] = React.useState(0);
 	const normalized = normalizeDeviceLinkCode(code);
 	const isComplete = isDeviceLinkCode(normalized);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` re-runs the lookup on Retry.
 	React.useEffect(() => {
 		setRequest(null);
 		if (!isComplete) return;
@@ -92,21 +97,33 @@ function useDeviceLinkRequest(code: string): DeviceLinkRequest | null {
 				if (isCurrent) setRequest(result);
 			})
 			.catch(() => {
-				if (isCurrent) setRequest({ state: "invalid" });
+				if (isCurrent) setRequest({ state: "unreachable" });
 			});
 		return () => {
 			isCurrent = false;
 		};
-	}, [normalized, isComplete]);
+	}, [normalized, isComplete, attempt]);
 
-	return request;
+	return { request, retry: () => setAttempt((n) => n + 1) };
 }
 
-function RequestLine({ request }: { request: DeviceLinkRequest }) {
+function RequestLine({ request, onRetry }: { request: DeviceLinkLookup; onRetry: () => void }) {
+	if (request.state === "unreachable") {
+		return (
+			<p className="text-muted-foreground text-sm" role="status">
+				Couldn't check the code just now.{" "}
+				<button type="button" className="font-medium text-foreground underline" onClick={onRetry}>
+					Try again
+				</button>
+			</p>
+		);
+	}
 	if (request.state !== "pending") {
 		const copy = OUTCOME_COPY[request.state];
+		// A used code was approved or denied already: an outcome, not a mistake.
+		const tone = request.state === "already-used" ? "text-muted-foreground" : "text-destructive";
 		return (
-			<p className="text-destructive text-sm">
+			<p className={`${tone} text-sm`}>
 				{copy.title}. {copy.body}
 			</p>
 		);
@@ -131,7 +148,7 @@ function ConfirmForm({
 	const [code, setCode] = React.useState(initialCode ? formatDeviceLinkCode(initialCode) : "");
 	const [pending, setPending] = React.useState<DeviceLinkDecision | null>(null);
 	const [hint, setHint] = React.useState<string | null>(null);
-	const request = useDeviceLinkRequest(code);
+	const { request, retry } = useDeviceLinkRequest(code);
 	const isRequestPending = request?.state === "pending";
 
 	const handleDecision = async (decision: DeviceLinkDecision) => {
@@ -175,7 +192,7 @@ function ConfirmForm({
 				/>
 			</Field>
 			{request ? (
-				<RequestLine request={request} />
+				<RequestLine request={request} onRetry={retry} />
 			) : (
 				isDeviceLinkCode(normalizeDeviceLinkCode(code)) && (
 					<p className="text-sm" aria-hidden="true">

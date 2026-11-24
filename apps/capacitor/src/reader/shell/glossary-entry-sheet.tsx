@@ -21,6 +21,7 @@ type Props = GlossaryInput & {
 	viewWord: number;
 	/** A jump preview: the saved position stays until the user reads there. */
 	goToWord: (word: number) => void;
+	onCloseAutoFocus: (event: Event) => void;
 };
 
 /** The classic reader's glossary entry drawer; a mention jump lands as a preview. */
@@ -55,6 +56,7 @@ export function GlossaryEntrySheet({
 				jump(findNextMention(label, props.viewWord, paragraphs, paragraphOffsets, wordIndex))
 			}
 			theme={theme}
+			onCloseAutoFocus={props.onCloseAutoFocus}
 		/>
 	);
 }

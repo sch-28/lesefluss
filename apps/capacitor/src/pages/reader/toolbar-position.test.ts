@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	computeToolbarPosition,
+	placeToolbar,
 	type ToolbarPositionInput,
 	type WordRect,
 } from "./toolbar-position";
@@ -88,5 +89,24 @@ describe("computeToolbarPosition", () => {
 			}),
 		);
 		expect(landscape.top).toBe(80 + 30 + 4);
+	});
+});
+
+describe("placeToolbar", () => {
+	it("keeps a toolbar pinned to the bottom above the inset its scroll-margin carries", () => {
+		const toolbar = document.createElement("div");
+		toolbar.style.scrollMarginTop = "24px";
+		toolbar.style.scrollMarginBottom = "48px";
+		Object.defineProperty(toolbar, "offsetWidth", { value: 200 });
+		Object.defineProperty(toolbar, "offsetHeight", { value: 56 });
+		document.body.append(toolbar);
+		const line = rect(window.innerHeight / 2 - 10, 100, 40, 20);
+		const tall = { ...line, top: 0, bottom: window.innerHeight };
+		placeToolbar(toolbar, tall, tall);
+		const pinned = Number.parseFloat(toolbar.style.top);
+		toolbar.style.scrollMarginBottom = "0px";
+		placeToolbar(toolbar, tall, tall);
+		expect(Number.parseFloat(toolbar.style.top) - pinned).toBe(48);
+		toolbar.remove();
 	});
 });

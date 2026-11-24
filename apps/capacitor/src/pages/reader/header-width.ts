@@ -2,8 +2,8 @@
 const NARROW_HEADER_REM = 28;
 /** Back, Aa, RSVP and ⋮ plus a title of a few words; below it the title has no readable room. */
 const TITLE_HEADER_REM = 18;
-/** Room the series Previous and Next chapter buttons take from the title. */
-const SERIES_NAV_REM = 5;
+/** Room the series Previous and Next chapter buttons (44px each) take from the title. */
+const SERIES_NAV_REM = 5.5;
 
 type HeaderSize = { widthPx: number; remPx: number; hasSeriesNav: boolean };
 

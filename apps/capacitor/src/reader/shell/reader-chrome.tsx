@@ -1,11 +1,10 @@
 import { type CSSProperties, type ReactNode, type RefObject, useCallback, useMemo } from "react";
 import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
-import { RSVP_COLUMN_PX, readerColumnWidthPx } from "@/pages/reader/column-width";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { useReaderBookmarks } from "@/pages/reader/use-reader-bookmarks";
-import { isSpreadAt, pageGeometry } from "@/reader/layouts/page-geometry";
 import type { Book } from "@/services/db/schema";
 import { bookmarkRows, chaptersOf } from "./book-outline";
+import { chromeColumn } from "./chrome-column";
 import { FullscreenFrame, useReaderFullscreen } from "./fullscreen-frame";
 import type { GlossaryInput } from "./glossary-entry-sheet";
 import { PlaybackControls } from "./playback-controls";
@@ -36,6 +35,7 @@ type Props = {
 	readerWidth: number;
 	/** The book and its modes, between the header and the progress bar. */
 	children: ReactNode;
+	hostRef: RefObject<HTMLElement | null>;
 	/** Below the progress bar. */
 	footer: ReactNode;
 	seriesNav: ReactNode;
@@ -54,18 +54,6 @@ const NO_API: ReaderApi = {
 	rectsFor: () => [],
 	onUserNavigate: () => () => {},
 };
-
-/**
- * The header's and progress bar's width: the text plus the reader margin each side, as
- * in scroll, so a spread's wider page margins do not push them past the text.
- */
-function columnWidth(appearance: Props["appearance"], readerWidth: number, isRsvp: boolean) {
-	const { fontSize, margin, paginationStyle } = appearance;
-	if (isRsvp) return RSVP_COLUMN_PX;
-	if (paginationStyle === "page" && readerWidth > 0)
-		return pageGeometry(Math.round(readerWidth), margin).pageWidth + 2 * margin;
-	return readerColumnWidthPx(fontSize, margin);
-}
 
 /** The classic reader's header, search, contents, bookmarks, progress bar and palette actions on the new reader. */
 export function ReaderChrome({
@@ -103,8 +91,7 @@ export function ReaderChrome({
 	props.searchRef.current = sheets.searchFor;
 	const fullscreen = useReaderFullscreen(playback);
 	const isReady = !!api && !!model;
-	const column = columnWidth(appearance, readerWidth, !!rsvp);
-	const isSpread = appearance.paginationStyle === "page" && isSpreadAt(Math.round(readerWidth));
+	const { column, isSpread } = chromeColumn(appearance, readerWidth, !!rsvp);
 	// Where the bar can rest it lies over the text; RSVP and a spread keep it open in the flow, and
 	// so do search hits, since a hit on a page's last line must not hide under their toolbar.
 	const canRest = !rsvp && !isSpread && !search.hits;
@@ -167,7 +154,13 @@ export function ReaderChrome({
 					className={canRest ? "absolute inset-x-0 bottom-0" : "relative"}
 					style={{ "--reader-column": `${column}px` } as CSSProperties}
 				>
-					<PlaybackControls playback={playback} />
+					<PlaybackControls
+						voice={voice}
+						language={book.language ?? null}
+						hasChapters={chapters.length > 0}
+						controller={controller}
+						browsing={browsing}
+					/>
 					<SearchHitBar nav={search} />
 					{model && (
 						<ReaderNav
@@ -180,7 +173,7 @@ export function ReaderChrome({
 							api={api}
 							rsvp={rsvp}
 							extras={props.progress}
-							browsing={browsing && !rsvp}
+							browsing={browsing && !rsvp && voice.status === "off"}
 							controller={controller}
 							view={view}
 							canRest={canRest}
@@ -201,6 +194,7 @@ export function ReaderChrome({
 					goToWord={goToWord}
 					onSearchJump={search.start}
 					glossary={props.glossary}
+					hostRef={props.hostRef}
 				/>
 			)}
 		</>

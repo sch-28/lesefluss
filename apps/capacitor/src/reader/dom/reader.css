@@ -242,8 +242,10 @@
 	display: contents;
 }
 
+/* Its own stacking context: the image blend modes need the page colour inside it. */
 .lf-pages .lf-reader {
 	will-change: transform;
+	background: var(--reader-bg);
 }
 
 /* Placed from the words' boxes once per layout, outside every section. */

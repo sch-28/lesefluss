@@ -244,6 +244,49 @@ describe("renderSection", () => {
 		expect(unknown).toEqual([null, null]);
 		expect(sized).toEqual(["640", "480"]);
 	});
+
+	it("draws an image a Kindle EPUB repeats at one place once, as the classic reader does (LESE-255)", () => {
+		const t = new TextBuilder();
+		const first = t.add("Before.");
+		const model = modelOf(
+			t.text,
+			markupOf({
+				blocks: [block("paragraph", first)],
+				imageAnchors: [
+					{ at: first.start, image: "cover" },
+					{ at: first.start, image: "title" },
+					{ at: first.start, image: "title" },
+					{ at: first.end, image: "title" },
+				],
+			}),
+		);
+		const el = renderSection(model, model.sections[0], {});
+		expect(el.querySelectorAll("img")).toHaveLength(3);
+	});
+
+	it("marks line art, so the dark themes invert it as the classic reader does (LESE-255)", () => {
+		const t = new TextBuilder();
+		const first = t.add("Before.");
+		const model = modelOf(
+			t.text,
+			markupOf({
+				blocks: [block("paragraph", first)],
+				imageAnchors: [
+					{ at: first.start, image: "art" },
+					{ at: first.end, image: "photo" },
+				],
+			}),
+		);
+		const stored: Record<string, { width: number; height: number; isLineArt: boolean }> = {
+			art: { width: 300, height: 200, isLineArt: true },
+			photo: { width: 300, height: 200, isLineArt: false },
+		};
+		const el = renderSection(model, model.sections[0], { imageSize: (key) => stored[key] });
+		const marked = [...el.querySelectorAll("img")].map((img) =>
+			img.classList.contains("lf-image--line-art"),
+		);
+		expect(marked).toEqual([true, false]);
+	});
 });
 
 describe("many marks in one paragraph", () => {

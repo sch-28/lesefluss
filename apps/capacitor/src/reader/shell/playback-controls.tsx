@@ -1,19 +1,49 @@
-import { Button } from "@lesefluss/ui/button";
-import { listenLabel } from "./reader-header-actions";
-import type { Playback } from "./use-playback";
+import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
+import { ReadAloudControls } from "@/pages/reader/read-aloud-controls";
+import { useReadAloudSheets } from "@/pages/reader/read-aloud-sheets";
+import type { PositionController } from "../position/controller";
+import type { Voice } from "./use-voice";
 
-/** The voice's pause and stop over the text, above the progress bar, while it reads; RSVP plays from its own centre control. */
-export function PlaybackControls({ playback }: { playback: Playback }) {
-	const { voice } = playback;
-	if (voice.status === "off") return null;
+type Props = {
+	voice: Voice;
+	language: string | null;
+	hasChapters: boolean;
+	controller: PositionController | undefined;
+	/** The view left the voice: the controls carry the browse bar's Back and Read from here. */
+	browsing: boolean;
+};
+
+/** The classic reader's listen controls, docked above the progress bar and search toolbar so they cover neither. */
+export function PlaybackControls({ voice, language, hasChapters, controller, browsing }: Props) {
+	const { updateSetting } = useAutoSaveSettings();
+	const sheets = useReadAloudSheets({
+		setSleepTimer: voice.setSleepTimer,
+		hasChapters,
+		language,
+		speech: voice.speech,
+	});
+	if (voice.status === "off") return sheets.sheets;
 	return (
-		<div className="pointer-events-none absolute inset-x-0 bottom-full mb-4 flex justify-center gap-2 *:pointer-events-auto">
-			<Button variant="outline" className="bg-background" onClick={() => void voice.toggle()}>
-				{listenLabel(playback)}
-			</Button>
-			<Button variant="outline" className="bg-background" onClick={voice.stop}>
-				Stop
-			</Button>
-		</div>
+		<>
+			<div className="absolute inset-x-0 bottom-full h-0">
+				<ReadAloudControls
+					className="read-aloud-controls--docked"
+					status={voice.status}
+					wpm={voice.speech.wpm}
+					measuredWpm={voice.measuredWpm}
+					sleepTimer={voice.sleepTimer}
+					isFollowing={!browsing}
+					onTogglePlay={() => void voice.toggle()}
+					onSkip={voice.skip}
+					onWpmChange={(wpm) => updateSetting("ttsWpm", wpm)}
+					onOpenSleepTimer={sheets.openSleepTimer}
+					onOpenVoice={sheets.openVoice}
+					onStop={voice.stop}
+					onBackToVoice={() => controller?.back()}
+					onReadFromView={() => controller?.readFromHere()}
+				/>
+			</div>
+			{sheets.sheets}
+		</>
 	);
 }

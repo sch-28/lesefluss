@@ -22,6 +22,8 @@ export interface SearchModalProps {
 	onJump: (charOffset: number, query: string) => void;
 	theme?: string;
 	initialQuery?: string;
+	/** Where focus goes when it closes; the default is the element focused before it opened. */
+	onCloseAutoFocus?: (event: Event) => void;
 }
 
 interface SearchResult {
@@ -91,6 +93,7 @@ const SearchModal: React.FC<SearchModalProps> = ({
 	onJump,
 	theme,
 	initialQuery,
+	onCloseAutoFocus,
 }) => {
 	const [query, setQuery] = useState("");
 	const inputRef = useRef<HTMLInputElement>(null);
@@ -135,7 +138,10 @@ const SearchModal: React.FC<SearchModalProps> = ({
 				}
 			}}
 		>
-			<DrawerContent className={theme ? `reader-theme-${theme}` : undefined}>
+			<DrawerContent
+				className={theme ? `reader-theme-${theme}` : undefined}
+				onCloseAutoFocus={onCloseAutoFocus}
+			>
 				<DrawerHeader className="flex flex-row items-center justify-between gap-2">
 					<DrawerTitle className="flex-1">Search</DrawerTitle>
 					<Button variant="ghost" size="sm" onClick={onClose}>

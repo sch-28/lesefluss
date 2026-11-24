@@ -1,4 +1,4 @@
-import { HeaderAction } from "@lesefluss/ui/header-action";
+import { IconButton } from "@lesefluss/ui/icon-button";
 import { useRouter } from "@tanstack/react-router";
 import { BookOpenText, Headphones, Pause, Zap } from "lucide-react";
 import { withKey } from "@/commands/keys";
@@ -36,7 +36,7 @@ export function ReaderHeaderActions({
 					router.navigate({ href: "/tabs/settings/reader" });
 				}}
 				anchor={
-					<HeaderAction
+					<IconButton
 						aria-label="Appearance"
 						title="Appearance"
 						aria-expanded={appearance.isOpen}
@@ -45,11 +45,11 @@ export function ReaderHeaderActions({
 						<span aria-hidden className="font-semibold text-base leading-none">
 							Aa
 						</span>
-					</HeaderAction>
+					</IconButton>
 				}
 			/>
 			{IS_READ_ALOUD_SUPPORTED && !fold.isNarrow && !rsvp && (
-				<HeaderAction
+				<IconButton
 					aria-label={listenLabel(playback)}
 					title={withKey(listenLabel(playback), listenKey)}
 					disabled={!isReady}
@@ -57,10 +57,10 @@ export function ReaderHeaderActions({
 					onClick={() => void voice.toggle()}
 				>
 					{voice.status === "playing" ? <Pause /> : <Headphones />}
-				</HeaderAction>
+				</IconButton>
 			)}
 			{!fold.isTight && (
-				<HeaderAction
+				<IconButton
 					aria-label={rsvpLabel(playback)}
 					title={withKey(rsvpLabel(playback), rsvpKey)}
 					disabled={!isReady}
@@ -68,7 +68,7 @@ export function ReaderHeaderActions({
 					onClick={rsvp ? playback.exitRsvp : playback.enterRsvp}
 				>
 					{rsvp ? <BookOpenText /> : <Zap />}
-				</HeaderAction>
+				</IconButton>
 			)}
 			{!fold.isNarrow && (
 				<BookmarkRibbon

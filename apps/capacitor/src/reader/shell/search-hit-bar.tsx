@@ -12,6 +12,7 @@ export function SearchHitBar({ nav }: { nav: SearchHitNav }) {
 			className="mx-auto flex w-full max-w-[var(--reader-column,700px)] items-center gap-2 bg-[var(--reader-bg)] px-4 pt-2"
 			role="toolbar"
 			aria-label="Search hits"
+			data-toast-clear
 		>
 			<span className="flex-1 text-muted-foreground text-sm" role="status">
 				Hit {hits.index + 1} of {count}

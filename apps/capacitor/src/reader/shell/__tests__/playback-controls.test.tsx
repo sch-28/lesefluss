@@ -1,0 +1,139 @@
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type Rendered, render } from "@/test/render";
+import type { PositionController } from "../../position/controller";
+import { PlaybackControls } from "../playback-controls";
+import type { Voice } from "../use-voice";
+
+const settings = vi.hoisted(() => ({ update: vi.fn() }));
+const sheets = vi.hoisted(() => ({
+	timer: null as null | { open: boolean; items: { label: string; onSelect(): void }[] },
+	voice: null as null | {
+		open: boolean;
+		language: string | null;
+		onSelect(v: string | null): void;
+	},
+}));
+
+vi.mock("@/hooks/use-auto-save-settings", () => ({
+	useAutoSaveSettings: () => ({ updateSetting: settings.update }),
+}));
+vi.mock("@/services/db/hooks", () => ({
+	queryHooks: { useSettings: () => ({ data: { ttsVoices: "{}" } }) },
+}));
+vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ theme: "dark" }) }));
+vi.mock("@/components/action-sheet", () => ({
+	ActionSheet(props: NonNullable<typeof sheets.timer>) {
+		sheets.timer = props;
+		return null;
+	},
+}));
+vi.mock("@/components/read-aloud/voice-sheet", () => ({
+	VoiceSheet(props: NonNullable<typeof sheets.voice>) {
+		sheets.voice = props;
+		return null;
+	},
+}));
+
+const voice = (over: Partial<Voice> = {}): Voice => ({
+	status: "playing",
+	toggle: vi.fn(),
+	stop: vi.fn(),
+	skip: vi.fn(),
+	speech: { wpm: 180, voice: null } as Voice["speech"],
+	measuredWpm: null,
+	sleepTimer: { endsAt: null, isAtChapterEnd: false },
+	setSleepTimer: vi.fn(),
+	...over,
+});
+
+let view: Rendered | null = null;
+afterEach(() => {
+	view?.unmount();
+	view = null;
+	settings.update.mockReset();
+});
+
+const click = (button: HTMLButtonElement) => act(() => button.click());
+
+const mount = (v: Voice, { browsing = false, hasChapters = true } = {}) => {
+	const controller = { back: vi.fn(), readFromHere: vi.fn() };
+	return render(
+		<PlaybackControls
+			voice={v}
+			language="de"
+			hasChapters={hasChapters}
+			controller={controller as unknown as PositionController}
+			browsing={browsing}
+		/>,
+	).then((r) => ({ r, controller }));
+};
+
+describe("the new reader's listen controls (LESE-253)", () => {
+	it("are the classic ones: sentence skips, pause and stop reach the voice", async () => {
+		const v = voice();
+		({ r: view } = await mount(v));
+		await click(view.getButton("Previous sentence"));
+		await click(view.getButton("Next sentence"));
+		expect(v.skip).toHaveBeenNthCalledWith(1, -1);
+		expect(v.skip).toHaveBeenNthCalledWith(2, 1);
+		await click(view.getButton("Pause listening"));
+		expect(v.toggle).toHaveBeenCalledOnce();
+		await click(view.getButton("Stop listening"));
+		expect(v.stop).toHaveBeenCalledOnce();
+		expect(
+			view.container.querySelector(".read-aloud-controls")?.hasAttribute("data-toast-clear"),
+		).toBe(true);
+	});
+
+	it("step the voice speed in the classic steps and save it as the voice's wpm", async () => {
+		({ r: view } = await mount(voice()));
+		await click(view.getButton("Increase voice speed"));
+		expect(settings.update).toHaveBeenCalledWith("ttsWpm", expect.any(Number));
+		expect(settings.update.mock.calls[0][1]).toBeGreaterThan(180);
+	});
+
+	it("open the sleep timer with the classic choices, end of chapter only in a book with chapters", async () => {
+		const v = voice();
+		({ r: view } = await mount(v));
+		await click(view.getButton("Sleep timer"));
+		expect(sheets.timer?.open).toBe(true);
+		expect(sheets.timer?.items.map((i) => i.label)).toEqual([
+			"Off",
+			"15 minutes",
+			"30 minutes",
+			"45 minutes",
+			"60 minutes",
+			"End of chapter",
+		]);
+		act(() => sheets.timer?.items[1].onSelect());
+		expect(v.setSleepTimer).toHaveBeenCalledWith({ minutes: 15 });
+		view.unmount();
+		({ r: view } = await mount(v, { hasChapters: false }));
+		expect(sheets.timer?.items.map((i) => i.label)).not.toContain("End of chapter");
+	});
+
+	it("open the voice picker for the book's language and save the choice under it", async () => {
+		({ r: view } = await mount(voice()));
+		await click(view.getButton("Voice"));
+		expect(sheets.voice?.open).toBe(true);
+		expect(sheets.voice?.language).toBe("de");
+		act(() => sheets.voice?.onSelect("Anna"));
+		expect(settings.update).toHaveBeenCalledWith("ttsVoices", JSON.stringify({ de: "Anna" }));
+		expect(sheets.voice?.open).toBe(false);
+	});
+
+	it("while browsing carry the browse bar's Back to voice and Listen from here", async () => {
+		const { r, controller } = await mount(voice(), { browsing: true });
+		view = r;
+		await click(view.getButton("Back to voice"));
+		expect(controller.back).toHaveBeenCalledOnce();
+		await click(view.getButton("Listen from here"));
+		expect(controller.readFromHere).toHaveBeenCalledOnce();
+	});
+
+	it("show nothing while the voice is off", async () => {
+		({ r: view } = await mount(voice({ status: "off" })));
+		expect(view.container.querySelector(".read-aloud-controls")).toBeNull();
+	});
+});

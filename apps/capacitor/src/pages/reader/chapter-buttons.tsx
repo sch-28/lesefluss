@@ -1,4 +1,4 @@
-import { Button } from "@lesefluss/ui/button";
+import { IconButton } from "@lesefluss/ui/icon-button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 /** The reader header's previous and next chapter buttons for a serial book. */
@@ -15,26 +15,22 @@ export function ChapterButtons({
 }) {
 	return (
 		<>
-			<Button
-				variant="ghost"
-				size="icon"
+			<IconButton
 				onClick={onPrev}
 				disabled={!hasPrev}
 				aria-label="Previous chapter"
 				title="Previous chapter"
 			>
 				<ChevronLeft />
-			</Button>
-			<Button
-				variant="ghost"
-				size="icon"
+			</IconButton>
+			<IconButton
 				onClick={onNext}
 				disabled={!hasNext}
 				aria-label="Next chapter"
 				title="Next chapter"
 			>
 				<ChevronRight />
-			</Button>
+			</IconButton>
 		</>
 	);
 }

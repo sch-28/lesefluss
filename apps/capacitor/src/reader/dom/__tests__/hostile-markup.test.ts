@@ -2,7 +2,8 @@ import { type BookMarkup, WordIndex } from "@lesefluss/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildBookModel } from "../../model/book-model";
 import { renderedCanonicalText } from "../render-invariant";
-import { isOwnImageUrl, renderSection, safeHref } from "../render-section";
+import { renderSection } from "../render-section";
+import { isOwnImageUrl, safeHref } from "../safe-values";
 import { block, hostileBook, markupOf, modelOf, payload } from "./fixture";
 
 declare global {

@@ -137,6 +137,7 @@ export function RenderedBook({
 				book={props.book}
 				text={props.text}
 				session={session}
+				hostRef={hostRef}
 				view={view}
 				playback={playback}
 				browsing={browsing}

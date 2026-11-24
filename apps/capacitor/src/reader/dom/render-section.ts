@@ -14,6 +14,7 @@ import { type BookModel, type Section, wordAtOrAfterChar } from "../model/book-m
 import { buildMath } from "./build-math";
 import { Sweep } from "./mark-sweep";
 import { assertRenderInvariant } from "./render-invariant";
+import { cssString, isOwnImageUrl, pixelSize, safeHref, spanCount } from "./safe-values";
 
 /**
  * Marks an element whose text is not canonical text (ruby annotations,
@@ -33,7 +34,9 @@ const MAX_SPAN_DEPTH = 16;
 export type ImageLoader = (key: string) => Promise<string | null>;
 
 /** The size an image was stored with, for a figure whose markup has none. */
-export type ImageSize = (key: string) => { width: unknown; height: unknown } | undefined;
+export type ImageSize = (
+	key: string,
+) => { width: unknown; height: unknown; isLineArt?: unknown } | undefined;
 
 export interface RenderOptions {
 	loadImage?: ImageLoader;
@@ -89,7 +92,8 @@ export function renderSection(
 		),
 		anchors: model.markup.imageAnchors
 			.filter((a) => a.at >= start && (a.at < end || (a.at === end && end === model.text.length)))
-			.sort((a, b) => a.at - b.at),
+			.sort((a, b) => a.at - b.at)
+			.filter((a, i, sorted) => !isRepeat(a, sorted[i - 1])),
 		loadImage: options.loadImage,
 		imageSize: options.imageSize,
 		images: new Map(),
@@ -355,6 +359,10 @@ function isHeadingLevel(level: unknown): boolean {
 	return Number.isInteger(level) && (level as number) >= 1 && (level as number) <= 6;
 }
 
+/** Kindle EPUBs carry every image twice, one per render target; the classic import drops the repeat too. */
+const isRepeat = (anchor: ImageAnchor, previous: ImageAnchor | undefined): boolean =>
+	previous !== undefined && previous.at === anchor.at && previous.image === anchor.image;
+
 function anchorsIn(ctx: Ctx, from: number, to: number): ImageAnchor[] {
 	const { anchors } = ctx;
 	let lo = 0;
@@ -572,10 +580,11 @@ function imageFor(ctx: Ctx, anchor: ImageAnchor, figure?: Figure): HTMLImageElem
 	img.setAttribute(NON_CANONICAL_ATTR, "");
 	img.draggable = false;
 	img.alt = typeof anchor.alt === "string" ? anchor.alt : "";
+	const stored = typeof anchor.image === "string" ? ctx.imageSize?.(anchor.image) : undefined;
+	if (stored?.isLineArt === true) img.classList.add("lf-image--line-art");
 	let width = pixelSize(figure?.width);
 	let height = pixelSize(figure?.height);
-	if (!(width && height) && typeof anchor.image === "string") {
-		const stored = ctx.imageSize?.(anchor.image);
+	if (!(width && height) && stored) {
 		width = pixelSize(stored?.width);
 		height = pixelSize(stored?.height);
 	}
@@ -597,20 +606,6 @@ function imageFor(ctx: Ctx, anchor: ImageAnchor, figure?: Figure): HTMLImageElem
 	return img;
 }
 
-export function isOwnImageUrl(url: string): boolean {
-	return /^data:image\//i.test(url) || url.startsWith("blob:");
-}
-
-export function safeHref(href: unknown): string | null {
-	if (typeof href !== "string") return null;
-	try {
-		const url = new URL(href);
-		return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
-	} catch {
-		return null;
-	}
-}
-
 function applyBlockBase(el: Element, block: Block): void {
 	const style = (el as HTMLElement).style;
 	if (typeof block.align === "string" && aligns.has(block.align)) style.textAlign = block.align;
@@ -629,21 +624,4 @@ function stampPosition(ctx: Ctx, el: Element, from: number): void {
 function withClass<T extends Element>(el: T, cls: string): T {
 	el.className = cls;
 	return el;
-}
-
-function spanCount(value: unknown): number | undefined {
-	return Number.isInteger(value) && (value as number) > 1
-		? Math.min(value as number, 1000)
-		: undefined;
-}
-
-function pixelSize(value: unknown): number | undefined {
-	return typeof value === "number" && Number.isFinite(value) && value > 0
-		? Math.round(Math.min(value, 10_000))
-		: undefined;
-}
-
-/** A CSS string literal; escapes stop the marker from ending the string early. */
-function cssString(value: string): string {
-	return `"${value.replace(/["\\\n\r\f]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"`;
 }

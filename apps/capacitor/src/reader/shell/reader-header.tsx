@@ -6,8 +6,8 @@ import {
 	isReaderHeaderNarrow,
 	isReaderTitleHidden,
 } from "@/pages/reader/header-width";
+import { LeaveFullscreenButton } from "@/pages/reader/leave-fullscreen-button";
 import type { Book } from "@/services/db/schema";
-import { LeaveFullscreenButton } from "./fullscreen-frame";
 import { ReaderHeaderActions } from "./reader-header-actions";
 import { ReaderMenu } from "./reader-menu";
 import type { Playback } from "./use-playback";
@@ -57,7 +57,7 @@ export function ReaderHeader({ columnPx, seriesNav, ...props }: Props) {
 			right={
 				<>
 					<ReaderHeaderActions {...props} fold={fold} />
-					<LeaveFullscreenButton fullscreen={props.fullscreen} />
+					{props.fullscreen?.isOn && <LeaveFullscreenButton onLeave={props.fullscreen.toggle} />}
 					<ReaderMenu {...props} fold={fold} />
 				</>
 			}

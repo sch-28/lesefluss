@@ -18,7 +18,7 @@ import { highlightAt } from "./annotation-at";
 import { firstLineRect, lastLineRect } from "./line-rects";
 import type { HighlightRange } from "./paragraph";
 import { HIGHLIGHT_COLORS, type HighlightColor } from "./selection-toolbar";
-import { computeToolbarPosition, HANDLE_V_PAD } from "./toolbar-position";
+import { HANDLE_V_PAD, placeToolbar } from "./toolbar-position";
 import { wordIndexAt } from "./word-at-point";
 
 const _decoder = new TextDecoder();
@@ -284,18 +284,7 @@ export function useHighlightSelection({
 		const toolbar = toolbarRef.current;
 		// Zero size while hidden behind the note sheet; the sheet closing re-syncs.
 		if (toolbar && toolbar.offsetWidth > 0 && startSpan && endSpan) {
-			// The toolbar's scroll-margin carries the safe-area insets (see monochrome.css).
-			const style = getComputedStyle(toolbar);
-			const { top, left } = computeToolbarPosition({
-				startRect: firstLineRect(startSpan),
-				endRect: lastLineRect(endSpan),
-				toolbar: { width: toolbar.offsetWidth, height: toolbar.offsetHeight },
-				viewport: { width: window.innerWidth, height: window.innerHeight },
-				safeTop: Number.parseFloat(style.scrollMarginTop) || 0,
-				safeBottom: Number.parseFloat(style.scrollMarginBottom) || 0,
-			});
-			toolbar.style.top = `${top}px`;
-			toolbar.style.left = `${left}px`;
+			placeToolbar(toolbar, firstLineRect(startSpan), lastLineRect(endSpan));
 		}
 	}, [selectionRange]);
 

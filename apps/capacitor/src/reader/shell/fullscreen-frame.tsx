@@ -1,8 +1,6 @@
-import { Button } from "@lesefluss/ui/button";
 import { cn } from "@lesefluss/ui/utils";
 import type { ReactNode } from "react";
 import { hasOpenOverlay } from "@/commands/guard";
-import { KeyChips } from "@/components/command-palette";
 import {
 	isFullscreenSupported,
 	useFullscreen,
@@ -57,19 +55,5 @@ export function FullscreenFrame({
 				{children}
 			</div>
 		</>
-	);
-}
-
-export function LeaveFullscreenButton({
-	fullscreen,
-}: {
-	fullscreen: { isOn: boolean; toggle: () => void } | null;
-}) {
-	if (!fullscreen?.isOn) return null;
-	return (
-		<Button variant="outline" size="sm" onClick={fullscreen.toggle} className="mx-1 gap-2">
-			Leave fullscreen
-			<KeyChips spec="f" />
-		</Button>
 	);
 }

@@ -209,12 +209,15 @@
  * survive it. On dark, only line art is inverted: white becomes black, which
  * screen then dissolves into the page, leaving light strokes. A photo would
  * come out as a negative, so it keeps its white box instead. */
-.reader-theme-sepia .reader-figure img {
+.reader-theme-sepia .reader-figure img,
+.reader-theme-sepia .lf-image {
 	mix-blend-mode: multiply;
 }
 
 .reader-theme-dark .reader-figure--line-art img,
-.reader-theme-high-contrast .reader-figure--line-art img {
+.reader-theme-high-contrast .reader-figure--line-art img,
+.reader-theme-dark .lf-image--line-art,
+.reader-theme-high-contrast .lf-image--line-art {
 	filter: invert(1);
 	mix-blend-mode: screen;
 }
@@ -688,6 +691,11 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	border-bottom: 1px solid var(--reader-progress-track, rgba(128, 128, 128, 0.25));
 	font-size: 0.85rem; /* ui-rules-allow: font-size -- the reader stays as it is (LESE-215) */
 	white-space: nowrap;
+}
+
+/* Its box is the new reader's nav, so it sits on the bar's top edge, resting or shown. */
+.read-aloud-controls.read-aloud-controls--docked {
+	bottom: 12px;
 }
 
 .read-aloud-controls .read-aloud-detached button {

@@ -50,10 +50,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { hasOpenOverlay, isShortcutAllowed } from "../../commands/guard";
 import { withKey } from "../../commands/keys";
 import { useCommandKey, useRegisterCommands } from "../../commands/registry";
-import { ActionSheet } from "../../components/action-sheet";
 import { NotFound } from "../../components/app-shell/not-found";
-import { KeyChips } from "../../components/command-palette";
-import { VoiceSheet } from "../../components/read-aloud/voice-sheet";
 import {
 	CommentComposerSheet,
 	type CommentSelection,
@@ -108,7 +105,7 @@ import { useIsOnline } from "../../services/social/cache";
 import { pushSync } from "../../services/sync";
 import { reportEvent } from "../../services/telemetry";
 import { IS_READ_ALOUD_SUPPORTED } from "../../services/tts";
-import { languageName, parseVoiceChoices, speechFor, withVoice } from "../../services/tts/voices";
+import { speechFor } from "../../services/tts/voices";
 import {
 	exposeDevicePosition,
 	publishLinkOpen,
@@ -152,6 +149,7 @@ import GlossaryEntryModal from "./glossary-entry-modal";
 import { GoalChip } from "./goal-chip";
 import { headerRowWidthPx, isReaderHeaderNarrow, isReaderTitleHidden } from "./header-width";
 import { hyphenationLang } from "./hyphenation-lang";
+import { LeaveFullscreenButton } from "./leave-fullscreen-button";
 import { refreshAfterLeaving } from "./leave-invalidation";
 import { useLiveReading } from "./live-board";
 import { LiveWpm } from "./live-wpm";
@@ -165,6 +163,7 @@ import { createPersistedWord } from "./persisted-word";
 import { requestSyncPush, type SaveOptions, writeBookPosition } from "./position-write";
 import { isProgressCollapsed } from "./progress-collapse";
 import { ReadAloudControls } from "./read-aloud-controls";
+import { useReadAloudSheets } from "./read-aloud-sheets";
 import { ReaderAnnouncer } from "./reader-announcer";
 import { ReaderApiContext } from "./reader-api/context";
 import { createLegacyReaderApi, createNavigateEmitter } from "./reader-api/legacy-adapter";
@@ -225,7 +224,6 @@ type ExternalPositionHandler = (row: PositionRow | null, seenRev: number, isInDb
 
 const NO_HIGHLIGHT = -1;
 
-const SLEEP_TIMER_MINUTES = [15, 30, 45, 60];
 const DETACH_DRAG_PX = 8;
 const JUMP_MARK_DELAY_MS = 300;
 const BOOKMARK_LINE_WORDS = 12;
@@ -1751,7 +1749,6 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		void chapterAdvance.tryAdvance();
 	}, [browse, chapterAdvance]);
 
-	const ttsVoices = dbSettings?.ttsVoices ?? DEFAULT_SETTINGS.TTS_VOICES;
 	const ttsSpeech = useMemo(
 		() => speechFor(dbSettings, book?.language ?? null),
 		[dbSettings, book?.language],
@@ -2011,32 +2008,13 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		scrollViewRef.current?.jumpTo(word, { highlight: false, smooth: true });
 	}, [readAloud.resumeFollowing, readAloud.spokenWordRef, stampJump, browse]);
 
-	const [isSleepTimerOpen, setIsSleepTimerOpen] = useState(false);
-	const [isVoiceSheetOpen, setIsVoiceSheetOpen] = useState(false);
-	const sleepTimerItems = useMemo(
-		() => [
-			{ label: "Off", onSelect: () => readAloud.setSleepTimer(null) },
-			...SLEEP_TIMER_MINUTES.map((minutes) => ({
-				label: `${minutes} minutes`,
-				onSelect: () => readAloud.setSleepTimer({ minutes }),
-			})),
-			...(chapters.length > 0
-				? [{ label: "End of chapter", onSelect: () => readAloud.setSleepTimer("chapterEnd") }]
-				: []),
-		],
-		[readAloud.setSleepTimer, chapters.length],
-	);
+	const readAloudSheets = useReadAloudSheets({
+		setSleepTimer: readAloud.setSleepTimer,
+		hasChapters: chapters.length > 0,
+		language: book?.language ?? null,
+		speech: ttsSpeech,
+	});
 	backToVoiceRef.current = handleBackToVoice;
-	const handleVoiceSelect = useCallback(
-		(voice: string | null) => {
-			updateSetting(
-				"ttsVoices",
-				JSON.stringify(withVoice(parseVoiceChoices(ttsVoices), book?.language ?? null, voice)),
-			);
-			setIsVoiceSheetOpen(false);
-		},
-		[updateSetting, ttsVoices, book?.language],
-	);
 
 	const isRsvpAudioOn =
 		IS_READ_ALOUD_SUPPORTED && (dbSettings?.rsvpAudio ?? DEFAULT_SETTINGS.RSVP_AUDIO);
@@ -2062,8 +2040,8 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 						wpm: ttsSpeech.wpm,
 						onWpmChange: handleTtsWpmChange,
 						isSleepTimerOn,
-						onOpenVoice: () => setIsVoiceSheetOpen(true),
-						onOpenSleepTimer: () => setIsSleepTimerOpen(true),
+						onOpenVoice: readAloudSheets.openVoice,
+						onOpenSleepTimer: readAloudSheets.openSleepTimer,
 					}
 				: null,
 		[
@@ -2074,6 +2052,8 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 			ttsSpeech.wpm,
 			handleTtsWpmChange,
 			isSleepTimerOn,
+			readAloudSheets.openVoice,
+			readAloudSheets.openSleepTimer,
 		],
 	);
 
@@ -2749,12 +2729,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 								onToggle={readerBookmarks.toggle}
 							/>
 						)}
-						{fullscreen.isFullscreen && (
-							<Button variant="outline" size="sm" onClick={fullscreen.exit} className="mx-1 gap-2">
-								Leave fullscreen
-								<KeyChips spec="f" />
-							</Button>
-						)}
+						{fullscreen.isFullscreen && <LeaveFullscreenButton onLeave={fullscreen.exit} />}
 						<ReaderMoreMenu
 							title={book.title}
 							items={[
@@ -3134,8 +3109,8 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 							onTogglePlay={readAloud.toggle}
 							onSkip={readAloud.skip}
 							onWpmChange={(wpm) => updateSetting("ttsWpm", wpm)}
-							onOpenSleepTimer={() => setIsSleepTimerOpen(true)}
-							onOpenVoice={() => setIsVoiceSheetOpen(true)}
+							onOpenSleepTimer={readAloudSheets.openSleepTimer}
+							onOpenVoice={readAloudSheets.openVoice}
 							onStop={readAloud.stop}
 							onBackToVoice={handleBackToVoice}
 							onReadFromView={readAloud.readFromView}
@@ -3271,22 +3246,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 					</>
 				)}
 
-				<ActionSheet
-					open={isSleepTimerOpen}
-					onOpenChange={setIsSleepTimerOpen}
-					title="Stop listening after"
-					items={sleepTimerItems}
-				/>
-				<VoiceSheet
-					open={isVoiceSheetOpen}
-					onOpenChange={setIsVoiceSheetOpen}
-					language={book.language ?? null}
-					languageLabel={languageName(book.language ?? null)}
-					selected={ttsSpeech.voice}
-					speech={ttsSpeech}
-					onSelect={handleVoiceSelect}
-					className={`reader-theme-${theme}`}
-				/>
+				{readAloudSheets.sheets}
 
 				{/* Note input drawer (during selection). */}
 				<Drawer

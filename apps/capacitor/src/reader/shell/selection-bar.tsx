@@ -1,16 +1,16 @@
 import { wordPos } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import DictionaryModal from "@/pages/reader/dictionary-modal";
 import SelectionToolbar, { type HighlightColor } from "@/pages/reader/selection-toolbar";
-import { computeToolbarPosition } from "@/pages/reader/toolbar-position";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book } from "@/services/db/schema";
 import { randomHexId } from "@/utils/random-id";
 import type { WordSelection } from "../input/selection";
 import type { WordSpan } from "../layouts/layout";
 import type { BookModel } from "../model/book-model";
+import { useToolbarPlacement } from "./use-toolbar-placement";
 
 interface SelectionBarProps {
 	book: Book;
@@ -53,26 +53,7 @@ export function SelectionBar({ book, model, words, rectsFor, ...on }: SelectionB
 		return () => onHold(false);
 	}, [drawerOpen, onHold]);
 
-	useLayoutEffect(() => {
-		const place = () => {
-			const el = ref.current;
-			const rects = rectsFor({ start: words.start, end: words.end + 1 });
-			if (!el || rects.length === 0) return;
-			const { top, left } = computeToolbarPosition({
-				startRect: rects[0],
-				endRect: rects[rects.length - 1],
-				toolbar: { width: el.offsetWidth, height: el.offsetHeight },
-				viewport: { width: window.innerWidth, height: window.innerHeight },
-				safeTop: 0,
-				safeBottom: 0,
-			});
-			el.style.top = `${top}px`;
-			el.style.left = `${left}px`;
-		};
-		place();
-		window.addEventListener("scroll", place, { capture: true, passive: true });
-		return () => window.removeEventListener("scroll", place, { capture: true });
-	}, [words, rectsFor]);
+	useToolbarPlacement(ref, words, rectsFor);
 
 	const create = (color: HighlightColor) => {
 		const id = randomHexId();

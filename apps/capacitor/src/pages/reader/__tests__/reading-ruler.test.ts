@@ -111,6 +111,24 @@ describe("ReadingRuler", () => {
 		expect(nodes.dimAbove.style.width).toBe("400px");
 	});
 
+	it("in a spread dims only the marked page, down to its clip and not over the footer below (LESE-255)", () => {
+		const { root, nodes } = view({ 1: { left: 30, top: 100 } });
+		const clip = document.createElement("div");
+		clip.className = "page-clip";
+		clip.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 20, width: 400, height: 700 });
+		root.appendChild(clip);
+		const ruler = new ReadingRuler();
+		ruler.attach(root, nodes);
+		ruler.setColumns({ stride: 210, width: 190 });
+		ruler.show(1);
+		expect(nodes.band.style.transform).toBe("translate(0px, 95px)");
+		expect(nodes.dimAbove.style.width).toBe("190px");
+		expect(nodes.dimAbove.style.transform).toBe("translate(0px, 20px)");
+		expect(nodes.dimAbove.style.height).toBe("75px");
+		expect(nodes.dimBelow.style.transform).toBe("translate(0px, 125px)");
+		expect(nodes.dimBelow.style.height, "ends at the clip's bottom, 720").toBe("595px");
+	});
+
 	it("writes nothing for a word on the same line", () => {
 		const { root, nodes } = view({ 1: { left: 30, top: 100 }, 2: { left: 90, top: 100 } });
 		const ruler = new ReadingRuler();

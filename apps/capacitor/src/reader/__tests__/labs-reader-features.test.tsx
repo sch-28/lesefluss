@@ -234,10 +234,10 @@ describe("the new reader's features", () => {
 			expect(row.inHeader).toEqual(header);
 			for (const name of [...ACTIONS, "Contents and annotations"])
 				expect(reached(name, row), name).toBe(true);
-			for (const button of view.container.querySelectorAll(
-				"header button[data-slot=header-action]",
-			))
-				expect(button.className, "a 44px touch target").toContain("before:-inset-[7px]");
+			for (const name of header.filter((n) => n !== "More actions"))
+				expect(view.getButton(name).className, `${name}: 44px, as in the classic header`).toMatch(
+					/\bsize-11\b/,
+				);
 		} finally {
 			readerWidth.px = 0;
 			document.documentElement.style.fontSize = "";
@@ -251,6 +251,12 @@ describe("the new reader's features", () => {
 		expect(view.container.querySelector("[role=status]:not(.sr-only)")?.className).toContain(
 			"flex-1",
 		);
+	});
+
+	it("shows no Labs name in the header while the book row loads (LESE-255)", async () => {
+		db.getBook.mockReturnValue(new Promise(() => {}));
+		view = await openReady();
+		expect(view.container.querySelector("header h1")?.textContent).toBe("");
 	});
 
 	it("puts the header and the full-width progress bar on the text column", async () => {
@@ -298,6 +304,12 @@ describe("the new reader's features", () => {
 		expect(results).toHaveLength(4);
 		await click(results[1]);
 		expect(hitStatus(view)).toContain("Hit 2 of 4");
+		expect(
+			view.container
+				.querySelector("[role=toolbar][aria-label='Search hits']")
+				?.closest("[data-toast-clear]"),
+			"LESE-255: a toast clears the hit bar",
+		).not.toBeNull();
 		await click(view.getButton("Next hit"));
 		await click(view.getButton("Next hit"));
 		await click(view.getButton("Next hit"));
@@ -498,6 +510,48 @@ describe("the new reader's features", () => {
 		for (let i = 0; i < 10; i++) await flush();
 		expect(view.text(), "the jump shows the first mention").toContain("p2w6");
 		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("gives the focus back to the book after a jump from search or contents, so the keys page it (LESE-255)", async () => {
+		db.getBookmarksByBook.mockResolvedValue([
+			{ id: "b1", bookId: "x", word: 30, label: "Marked", createdAt: 1, updatedAt: 1 },
+		]);
+		db.getEntriesForBook.mockResolvedValue([
+			{ id: "g1", bookId, label: "p2w6", notes: null, color: "#c33", hideMarker: false },
+		] as never);
+		view = await openReady();
+		const viewport = view.container.querySelector<HTMLElement>("[tabindex]");
+		const settle = async () => {
+			for (let i = 0; i < 10; i++) await flush();
+		};
+		// As after a pick from ⋯, whose menu hands the focus back to its trigger.
+		const fromMenu = () => view?.getButton("More actions").focus();
+		fromMenu();
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		await click((document.querySelectorAll("li button") as NodeListOf<HTMLButtonElement>)[1]);
+		await settle();
+		expect(document.activeElement, "after a search hit").toBe(viewport);
+		await click(await menuItem(view, "Contents and annotations"));
+		fromMenu();
+		await click(view.getButton(/^Bookmarks/));
+		const row = [...document.querySelectorAll("button")].find((b) =>
+			b.textContent?.includes("Marked"),
+		);
+		await click(row as HTMLButtonElement);
+		await settle();
+		expect(document.activeElement, "after a bookmark jump").toBe(viewport);
+		await click(await menuItem(view, "Contents and annotations"));
+		fromMenu();
+		await click(view.getButton(/^Glossary/));
+		const entry = [...document.querySelectorAll("button")].find((b) =>
+			b.textContent?.includes("p2w6"),
+		);
+		await click(entry as HTMLButtonElement);
+		await click(view.getButton("Jump to first mention"));
+		await settle();
+		expect(document.activeElement, "after a glossary mention jump").toBe(viewport);
 	});
 
 	it("adds a glossary entry from the annotations sheet as a draft in the entry sheet", async () => {

@@ -230,6 +230,28 @@ describe("links and figures on the new reader", () => {
 	});
 });
 
+describe("the image viewer's close (LESE-255)", () => {
+	it("is a 44px dark-backed button outside the image's scroll, and closes the viewer", async () => {
+		view = await openReady();
+		await click(view.container.querySelector<HTMLImageElement>("img.lf-image") as HTMLImageElement);
+		const zoom = document.querySelector("[data-testid=labs-image-zoom]");
+		const closes = [...(zoom?.querySelectorAll("button") ?? [])].filter(
+			(b) => b.textContent === "Close",
+		);
+		expect(closes).toHaveLength(1);
+		const [close] = closes;
+		expect(close.className).toMatch(/\bsize-11\b/);
+		expect(close.className).toMatch(/\bbg-black\/70\b/);
+		expect(close.className).toContain("var(--safe-top)");
+		expect(close.parentElement).toBe(zoom);
+		expect(zoom?.querySelector(".overflow-auto")?.contains(close)).toBe(false);
+		await click(close);
+		await flush();
+		expect(document.querySelector("[data-testid=labs-image-zoom]")).toBeNull();
+		expect(controller()?.word()).toBe(startWord);
+	});
+});
+
 describe("a web serial's chapters on the new reader", () => {
 	const chapter = { seriesId: "series-1", chapterIndex: 0, chapterStatus: "fetched" };
 
@@ -409,6 +431,8 @@ describe("a web serial's chapters on the new reader", () => {
 			view.getButton("Previous chapter").disabled,
 			"the first chapter has none before it",
 		).toBe(true);
+		for (const name of ["Previous chapter", "Next chapter"])
+			expect(view.getButton(name).className, `${name}: 44px (LESE-255)`).toMatch(/\bsize-11\b/);
 		await click(view.getButton("Next chapter"));
 		await flush();
 		expect(navigate).toHaveBeenCalledWith({

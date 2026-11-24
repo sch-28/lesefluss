@@ -60,6 +60,8 @@ interface AnnotationsSheetProps {
 	onAddEntry: () => void;
 	/** Absent in RSVP, which never browses. */
 	browse?: { isBrowsing: boolean; onToggle: () => void };
+	/** Where focus goes when it closes; the default is the element focused before it opened. */
+	onCloseAutoFocus?: (event: Event) => void;
 }
 
 const SNAP_POINTS = drawerSnapPoints([0.5, 1]);
@@ -85,6 +87,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	onOpenEntry,
 	onAddEntry,
 	browse,
+	onCloseAutoFocus,
 }) => {
 	const hasContents = chapters.length > 0;
 	const hasChapters = seriesId != null;
@@ -146,6 +149,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 		>
 			<DrawerContent
 				aria-describedby={undefined}
+				onCloseAutoFocus={onCloseAutoFocus}
 				className={cn(
 					"h-full md:data-[vaul-drawer-direction=right]:max-w-md",
 					theme ? `reader-theme-${theme}` : undefined,

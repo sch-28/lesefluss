@@ -24,10 +24,9 @@ type Options = {
 export type Voice = ReturnType<typeof useVoice>;
 
 /**
- * Read aloud as the legacy reader runs it, with the controller's voice owner
- * holding the position: it saves the spoken word, follows it on screen and
- * detaches on a user scroll or turn. The hook itself never detaches, so its
- * own save and detach callbacks stay unused.
+ * Read aloud as the legacy reader runs it, with the controller's voice owner holding the position:
+ * it saves the spoken word, follows it on screen and detaches on a user scroll or turn. The hook
+ * itself never detaches, so its own save and detach callbacks stay unused.
  */
 export function useVoice(options: Options) {
 	const { book, wordIndex, controller, decorations } = options;
@@ -82,8 +81,8 @@ export function useVoice(options: Options) {
 		onFurthestRead: options.onFurthestRead,
 	});
 	moveRef.current = (word) => void readAloud.moveTo(word);
-
-	const { status, readFromView, spokenWordRef } = readAloud;
+	const { status, readFromView, spokenWordRef, measuredWpm, sleepTimer, setSleepTimer } = readAloud;
+	const { toggle, stop: stopSpeech, skip: skipSpeech } = readAloud;
 	const beforeStartRef = useRef(options.beforeStart);
 	beforeStartRef.current = options.beforeStart;
 	useEffect(() => {
@@ -93,16 +92,18 @@ export function useVoice(options: Options) {
 		if (status === "off") showActive(null);
 		if (from !== null) readFromView();
 	}, [status, readFromView, spokenWordRef]);
-
 	useEffect(() => {
 		decorations?.setActiveWord(activeRef.current);
 	}, [decorations]);
 
-	const stopSpeech = readAloud.stop;
 	// Stops at once: the position is the view's again before anything else takes it.
 	const stop = useCallback(() => {
 		bridgeRef.current?.stop();
 		stopSpeech();
 	}, [stopSpeech]);
-	return { status, toggle: readAloud.toggle, stop };
+	const skip = (direction: 1 | -1) => {
+		bridgeRef.current?.skipping();
+		skipSpeech(direction);
+	};
+	return { status, toggle, stop, skip, speech, measuredWpm, sleepTimer, setSleepTimer };
 }

@@ -74,4 +74,34 @@ describe("device link page", () => {
 		await act(async () => buttonNamed("Try another code").click());
 		expect(buttonNamed("Sign in that device")).toBeDefined();
 	});
+
+	it("tells a failed lookup from a wrong code and checks again on Try again (LESE-255)", async () => {
+		deviceLink.describeDeviceLink.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({
+			state: "pending",
+			clientName: "the Lesefluss app",
+			requestedAt: new Date().toISOString(),
+		});
+		await renderPage();
+
+		const status = document.querySelector("[role=status]") as HTMLElement;
+		expect(status.textContent).toContain("Couldn't check the code");
+		expect(status.className).not.toContain("destructive");
+		expect(document.body.textContent).not.toContain("didn't match");
+		expect(buttonNamed("Sign in that device").disabled).toBe(true);
+
+		await act(async () => buttonNamed("Try again").click());
+		expect(deviceLink.describeDeviceLink).toHaveBeenCalledTimes(2);
+		expect(document.querySelector("[data-testid=device-link-request]")).not.toBeNull();
+		expect(buttonNamed("Sign in that device").disabled).toBe(false);
+	});
+
+	it("shows an already used code in neutral colours, a wrong one as an error", async () => {
+		deviceLink.describeDeviceLink.mockResolvedValue({ state: "already-used" });
+		await renderPage();
+		const line = [...document.querySelectorAll("p")].find((p) =>
+			p.textContent?.startsWith("That code was already used"),
+		);
+		expect(line?.className).toContain("text-muted-foreground");
+		expect(line?.className).not.toContain("destructive");
+	});
 });

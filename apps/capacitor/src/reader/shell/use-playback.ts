@@ -4,7 +4,7 @@ import { queryHooks } from "@/services/db/hooks";
 import { queries } from "@/services/db/queries";
 import type { Decorations } from "../decorations/decorations";
 import type { PositionController } from "../position/controller";
-import { createRsvpBridge } from "./playback-bridges";
+import { createRsvpBridge } from "./rsvp-bridge";
 import type { RenderedBookProps } from "./use-reader-session";
 import { useVoice } from "./use-voice";
 

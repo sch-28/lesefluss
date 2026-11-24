@@ -1,38 +1,5 @@
 import type { PositionController } from "../position/controller";
-import type { MoveVoice, RsvpOwner, VoiceOwner } from "../position/owners";
-
-export type RsvpBridge = {
-	enter(): void;
-	/** RsvpView's `onPositionChange`. */
-	report(word: number, isPlaying: boolean): void;
-	exit(): void;
-	isOn(): boolean;
-};
-
-/**
- * RSVP's word reports into the controller's RSVP owner. The owner is dropped
- * before its exit saves, so the report RsvpView's unmount flushes after the
- * switch (its old word) changes nothing.
- */
-export function createRsvpBridge(controller: PositionController): RsvpBridge {
-	let owner: RsvpOwner | null = null;
-	return {
-		enter() {
-			owner ??= controller.rsvp();
-		},
-		report(word, isPlaying) {
-			if (!owner) return;
-			if (isPlaying) owner.word(word);
-			else owner.jump(word);
-		},
-		exit() {
-			const leaving = owner;
-			owner = null;
-			leaving?.exit();
-		},
-		isOn: () => owner !== null,
-	};
-}
+import type { MoveVoice, VoiceOwner } from "../position/owners";
 
 export type VoiceStatus = "off" | "playing" | "paused";
 
@@ -40,6 +7,8 @@ export type VoiceBridge = {
 	/** Read aloud is about to speak: a first start takes the position, a restart plays on. */
 	starting(): void;
 	spoken(word: number): void;
+	/** A sentence skip: paused and unmoved, the word it lands on is the reader's own move, as in the classic reader. */
+	skipping(): void;
 	/**
 	 * The voice's status changed. On a resume, returns the word to read on from
 	 * when it is not the spoken one (the reader moved while it was paused).
@@ -55,6 +24,8 @@ export function createVoiceBridge(
 ): VoiceBridge {
 	let owner: VoiceOwner | null = null;
 	let current: VoiceStatus = "off";
+	let isPausedSkip = false;
+	let pausedAt: number | null = null;
 	const stop = () => {
 		owner?.stop();
 		owner = null;
@@ -65,14 +36,27 @@ export function createVoiceBridge(
 			if (owner) owner.resume();
 			else owner = controller.voice(moveVoice);
 		},
-		spoken: (word) => owner?.spoken(word),
+		spoken(word) {
+			if (!isPausedSkip) return owner?.spoken(word);
+			isPausedSkip = false;
+			// Once the reader moved while paused, the view is theirs: the skip moves only the voice.
+			if (!owner || controller.browseAnchor() || controller.word() !== pausedAt) return;
+			controller.navigate(word, "read-aloud");
+			pausedAt = word;
+		},
+		skipping() {
+			isPausedSkip = current === "paused";
+		},
 		status(next, spokenWord) {
+			isPausedSkip = false;
 			const was = current;
 			current = next;
 			if (!owner) return null;
 			if (next === "off") stop();
-			else if (next === "paused") owner.pause();
-			else if (was === "paused") {
+			else if (next === "paused") {
+				owner.pause();
+				pausedAt = controller.word();
+			} else if (was === "paused") {
 				const from = owner.resume();
 				return from === spokenWord ? null : from;
 			}

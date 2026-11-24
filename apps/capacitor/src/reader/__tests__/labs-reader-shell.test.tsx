@@ -279,6 +279,44 @@ describe("the labs reader shell", () => {
 		expect(toolbar()?.getAttribute("aria-label")).toBe("Selection");
 	});
 
+	it("re-places the selection toolbar when a resize moves the text, also after the relayout (LESE-255)", async () => {
+		const line = new DOMRect(20, 300, 120, 24);
+		const rects = vi.spyOn(Range.prototype, "getClientRects").mockReturnValue([line] as never);
+		view = await openReady();
+		const node = sectionEl(view)?.querySelector("p")?.firstChild as Text;
+		const range = document.createRange();
+		range.setStart(node, 0);
+		range.setEnd(node, 11);
+		document.getSelection()?.removeAllRanges();
+		document.getSelection()?.addRange(range);
+		await act(async () => {
+			document.dispatchEvent(new Event("selectionchange"));
+			await new Promise((r) => setTimeout(r, 300));
+		});
+		await settle(view);
+		const toolbar = view.container.querySelector<HTMLElement>(".selection-toolbar");
+		if (!toolbar) throw new Error("no toolbar");
+		const before = toolbar.style.top;
+		expect(before).not.toBe("");
+		try {
+			// A rotation reflows the text: the selected line now sits lower.
+			rects.mockReturnValue([new DOMRect(20, 500, 120, 24)] as never);
+			await act(async () => window.dispatchEvent(new Event("resize")));
+			expect(toolbar.style.top).not.toBe(before);
+			const atResize = toolbar.style.top;
+			// Page layout re-pages after the resize event, by transform, with no scroll to follow.
+			rects.mockReturnValue([new DOMRect(20, 700, 120, 24)] as never);
+			await act(async () => {
+				await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+				await new Promise((r) => requestAnimationFrame(r));
+			});
+			expect(toolbar.style.top, "placed again once the relayout ran").not.toBe(atResize);
+		} finally {
+			document.getSelection()?.removeAllRanges();
+			rects.mockRestore();
+		}
+	});
+
 	it("keeps the palette's RSVP switch off while words are selected, as the classic reader does", async () => {
 		view = await openReady();
 		const toggle = () => allCommands().find((c) => c.id === "reader.rsvp-toggle");
@@ -423,8 +461,14 @@ describe("the progress bar", () => {
 		).toBeNull();
 		expect(bar?.querySelector("[role=slider]")?.getAttribute("aria-valuenow")).not.toBeNull();
 		expect(bar?.querySelector(".reader-progress-label")?.textContent).toMatch(/%/);
+		expect(bar?.hasAttribute("data-toast-clear"), "a toast may lie over the resting line").toBe(
+			false,
+		);
 		tap(5);
 		expect(isResting(view)).toBe(false);
+		expect(bar?.hasAttribute("data-toast-clear"), "LESE-255: a toast clears the shown bar").toBe(
+			true,
+		);
 		tap(5);
 		expect(isResting(view), "a second scroll tap keeps it shown, as in the classic reader").toBe(
 			false,

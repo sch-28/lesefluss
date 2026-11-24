@@ -57,6 +57,8 @@ const readAloud = vi.hoisted(() => ({
 	options: null as ReadAloudOptions | null,
 	stopped: 0,
 	startWord: -1,
+	skips: [] as number[],
+	sleepTimer: null as unknown,
 }));
 const sittingIsReading = vi.hoisted(() => ({ last: null as boolean | null }));
 
@@ -123,8 +125,14 @@ vi.mock("../overlays/reading-ruler", async (importOriginal) => {
 vi.mock("@/hooks/use-auto-save-settings", () => ({
 	useAutoSaveSettings: () => ({ updateSetting: () => {} }),
 }));
-vi.mock("@/services/tts", () => ({ IS_READ_ALOUD_SUPPORTED: true }));
-vi.mock("@/services/tts/voices", () => ({ speechFor: () => ({}) }));
+vi.mock("@/services/tts", () => ({
+	IS_READ_ALOUD_SUPPORTED: true,
+	HAS_SYSTEM_VOICE_SETTINGS: false,
+}));
+vi.mock("@/services/tts/voices", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/services/tts/voices")>()),
+	speechFor: () => ({ wpm: 180, voice: null }),
+}));
 vi.mock("@/pages/reader/rsvp-view", async () => {
 	const React = await import("react");
 	type Props = {
@@ -193,6 +201,12 @@ vi.mock("@/pages/reader/use-read-aloud", async () => {
 				}, []),
 				readFromView: React.useCallback(() => {}, []),
 				moveTo: () => {},
+				skip: React.useCallback((direction: 1 | -1) => readAloud.skips.push(direction), []),
+				measuredWpm: null,
+				sleepTimer: { endsAt: null, isAtChapterEnd: false },
+				setSleepTimer: React.useCallback((choice: unknown) => {
+					readAloud.sleepTimer = choice;
+				}, []),
 			};
 		},
 	};
@@ -241,6 +255,8 @@ beforeEach(() => {
 	rsvpView.renders = 0;
 	rsvpView.calls = [];
 	readAloud.stopped = 0;
+	readAloud.skips = [];
+	readAloud.sleepTimer = null;
 });
 
 let view: Rendered | undefined;
@@ -487,7 +503,7 @@ describe("read aloud on the labs reader", () => {
 	it("puts its controls above the progress bar, which would cover them over the text (LESE-247)", async () => {
 		view = await openReady();
 		await click(view.getButton("Listen"));
-		const stop = view.getButton("Stop");
+		const stop = view.getButton("Stop listening");
 		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]");
 		expect(stop.closest(".bottom-full")?.parentElement).toBe(bar?.parentElement?.parentElement);
 		expect(view.container.querySelector("[data-testid=labs-reader-text]")?.contains(stop)).toBe(
@@ -510,16 +526,16 @@ describe("read aloud on the labs reader", () => {
 		expect(sittingIsReading.last).toBe(true);
 		await click(view.getButton("Listen"));
 		expect(sittingIsReading.last).toBe(false);
-		await click(view.getButton("Stop"));
+		await click(view.getButton("Stop listening"));
 		expect(sittingIsReading.last).toBe(true);
 	});
 
 	it("Stop hands the position back to the view; RSVP stops the voice before it takes over", async () => {
 		view = await openReady();
 		await click(view.getButton("Listen"));
-		await click(view.getButton("Stop"));
+		await click(view.getButton("Stop listening"));
 		expect(controller()?.playback()).toBeNull();
-		expect(view.text()).not.toContain("Stop");
+		expect(view.queryButton("Stop listening")).toBeNull();
 
 		await click(view.getButton("Listen"));
 		await click(view.getButton("Switch to RSVP reader"));
@@ -534,7 +550,8 @@ describe("read aloud on the labs reader", () => {
 			(b) => !b.closest("[data-testid=fake-rsvp]"),
 		);
 		const names = shell.map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim());
-		for (const name of ["Play", "Pause", "Stop", "Listen"]) expect(names).not.toContain(name);
+		for (const name of ["Play", "Pause", "Stop", "Listen", "Stop listening", "Pause listening"])
+			expect(names).not.toContain(name);
 		expect(names).toContain("Switch to standard reader");
 	});
 });
@@ -573,7 +590,7 @@ describe("the reading ruler under playback (LESE-92.26)", () => {
 		await during(view, () => readAloud.options?.onWord(7));
 		expect(ruler.spoken).toBe(7);
 		expect(ruler.reading).toBe(7);
-		await click(view.getButton("Stop"));
+		await click(view.getButton("Stop listening"));
 		expect(ruler.spoken).toBeNull();
 		expect(ruler.lines).toBe(2);
 	});

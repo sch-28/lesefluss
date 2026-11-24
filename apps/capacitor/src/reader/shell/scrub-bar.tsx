@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { ScrubBubble } from "@/pages/reader/scrub-bubble";
 import { chapterIndexAt, useScrubProgress } from "@/pages/reader/use-scrub-progress";
@@ -7,7 +7,7 @@ import { formatPercent } from "@/utils/format-percent";
 import type { BookModel } from "../model/book-model";
 import { blockStartWords, lastIndexAtOrBefore } from "./book-outline";
 import type { ProgressExtras } from "./progress-label";
-import { markTabFocus } from "./tab-focus";
+import { ProgressSlider } from "./progress-slider";
 import { timeLeftLabel } from "./time-left-label";
 import type { RsvpSlot } from "./use-playback";
 
@@ -50,8 +50,12 @@ export function ScrubBar({
 	const total = model.wordChars.length;
 	const starts = useMemo(() => blockStartWords(model), [model]);
 	const lastWordRef = useRef<number | null>(null);
-	const trackRef = useRef<HTMLDivElement>(null);
-	useEffect(() => (trackRef.current ? markTabFocus(trackRef.current) : undefined), []);
+	const showInRsvp = (word: number) => {
+		rsvp?.handle.current?.pause();
+		rsvp?.handle.current?.showWord(word);
+		rsvp?.bridge.report(word, false);
+	};
+	const jump = (word: number) => (rsvp ? showInRsvp(word) : api?.goToWord(word));
 	const scrub = useScrubProgress({
 		book,
 		readerMode: rsvp ? "rsvp" : "standard",
@@ -59,11 +63,7 @@ export function ScrubBar({
 		paragraphStartWords: starts,
 		findParagraphIndexForWord: (word) => lastIndexAtOrBefore(starts, word),
 		jumpToWord: (word) => api?.goToWord(word),
-		savePosition: (word) => {
-			rsvp?.handle.current?.pause();
-			rsvp?.handle.current?.showWord(word);
-			rsvp?.bridge.report(word, false);
-		},
+		savePosition: showInRsvp,
 		lastWordRef,
 		setProgressWord: noop,
 		setRsvpInitWord: noop,
@@ -73,6 +73,8 @@ export function ScrubBar({
 	const pctOf = (word: number) => (total > 0 ? Math.min(100, (word / total) * 100) : 0);
 	const pct = pctOf(viewWord ?? 0);
 	const bubbleWord = scrub.previewWord ?? viewWord ?? 0;
+	const chapterTitle = chapters[chapterIndexAt(chapters, viewWord ?? 0)]?.title;
+	const chapterStarts = useMemo(() => chapters.map((c) => c.startWord), [chapters]);
 	const left = timeLeftLabel(book, chapters, viewWord ?? 0, total, extras.timeLeftWpm);
 	return (
 		<div
@@ -82,6 +84,7 @@ export function ScrubBar({
 			}
 			style={{ position: "relative", width: "100%" }}
 			data-testid="labs-scrub-bar"
+			data-toast-clear={isResting ? undefined : ""}
 			onPointerDown={scrub.handleProgressPointerDown}
 			onPointerMove={scrub.handleProgressPointerMove}
 			onPointerUp={scrub.handleProgressPointerUp}
@@ -102,18 +105,14 @@ export function ScrubBar({
 					<div key={id} className="reader-bookmark-tick" style={{ left: `${pctOf(word)}%` }} />
 				))}
 			</div>
-			<div
-				ref={trackRef}
-				className="reader-progress-fill-track"
-				aria-label="Reading progress"
-				role="slider"
-				tabIndex={0}
-				aria-valuenow={Math.round(pct)}
-				aria-valuemin={0}
-				aria-valuemax={100}
-			>
-				<div className="reader-progress-fill" style={{ width: `${pct}%` }} />
-			</div>
+			<ProgressSlider
+				pct={pct}
+				valueText={chapterTitle ? `${formatPercent(pct)}, ${chapterTitle}` : formatPercent(pct)}
+				word={viewWord ?? 0}
+				total={total}
+				chapterStarts={chapterStarts}
+				onJump={jump}
+			/>
 			<div className="reader-progress-label reader-progress-label--two-lines">
 				<span>
 					{formatPercent(pct)}

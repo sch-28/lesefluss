@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import type { NavigationSink } from "../../layouts/layout";
-import { viewMoves } from "../view-moves";
+import { scrollScreen, viewMoves } from "../view-moves";
 
 const controller = (): NavigationSink => ({
 	press: vi.fn(),
@@ -39,5 +39,28 @@ describe("view moves", () => {
 		moves.sink.scroll();
 		moves.sink.turn();
 		expect(onUserMove).toHaveBeenCalledTimes(2);
+	});
+
+	describe("LESE-255: a screen scroll", () => {
+		const scrolled = (isEink: boolean, isReduced: boolean) => {
+			vi.stubGlobal("document", {
+				documentElement: { classList: { contains: (name: string) => isEink && name === "eink" } },
+			});
+			vi.stubGlobal("window", { matchMedia: () => ({ matches: isReduced }) });
+			const scrollBy = vi.fn();
+			const viewport = { clientHeight: 800, scrollBy } as unknown as HTMLElement;
+			scrollScreen(viewport, controller(), 1);
+			vi.unstubAllGlobals();
+			return scrollBy.mock.calls[0]?.[0] as ScrollToOptions;
+		};
+
+		it("glides by default", () => {
+			expect(scrolled(false, false).behavior).toBe("smooth");
+		});
+
+		it("jumps at once in e-ink and under reduced motion", () => {
+			expect(scrolled(true, false).behavior).toBe("auto");
+			expect(scrolled(false, true).behavior).toBe("auto");
+		});
 	});
 });

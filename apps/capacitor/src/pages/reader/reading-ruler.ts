@@ -97,6 +97,7 @@ export class ReadingRuler {
 	private suspended = false;
 	/** What is on screen, so a word on the same line writes nothing. */
 	private shown: RulerBand | null = null;
+	private pageClip: { top: number; bottom: number } | null = null;
 
 	attach(view: HTMLElement | null, nodes: RulerNodes | null): void {
 		this.view = view;
@@ -160,16 +161,22 @@ export class ReadingRuler {
 		const parts = [nodes.band, nodes.dimAbove, nodes.dimBelow];
 		// Appearing, it is put in place: sliding in from where it last was (or 0,0) reads as motion.
 		if (appearing) for (const part of parts) part.style.transition = "none";
-		const viewHeight = view.clientHeight;
-		// Scroll mode dims the margins too; a spread dims only the marked page.
-		const dim = this.columns ? band : { left: 0, width: view.clientWidth };
+		// Scroll mode dims the margins too; a spread dims only the marked page, not the facing one or the footer.
+		const page = this.columns ? this.pageClip : null;
+		const dim = page
+			? { left: band.left, width: band.width, top: page.top, bottom: page.bottom }
+			: { left: 0, width: view.clientWidth, top: band.top - view.clientHeight, bottom: null };
+		const bandBottom = band.top + band.height;
 		nodes.band.style.height = `${band.height}px`;
 		nodes.band.style.width = `${band.width}px`;
 		nodes.dimAbove.style.width = `${dim.width}px`;
 		nodes.dimBelow.style.width = `${dim.width}px`;
+		nodes.dimAbove.style.height = page ? `${Math.max(0, band.top - dim.top)}px` : "";
+		nodes.dimBelow.style.height =
+			dim.bottom === null ? "" : `${Math.max(0, dim.bottom - bandBottom)}px`;
 		nodes.band.style.transform = `translate(${band.left}px, ${band.top}px)`;
-		nodes.dimAbove.style.transform = `translate(${dim.left}px, ${band.top - viewHeight}px)`;
-		nodes.dimBelow.style.transform = `translate(${dim.left}px, ${band.top + band.height}px)`;
+		nodes.dimAbove.style.transform = `translate(${dim.left}px, ${dim.top}px)`;
+		nodes.dimBelow.style.transform = `translate(${dim.left}px, ${bandBottom}px)`;
 		nodes.root.dataset.visible = "true";
 		if (appearing) {
 			void nodes.root.offsetWidth;
@@ -188,6 +195,9 @@ export class ReadingRuler {
 		});
 		const pageClip = view.querySelector(".page-clip");
 		const clip = rel((pageClip ?? view).getBoundingClientRect());
+		this.pageClip = pageClip
+			? { top: Math.round(clip.top), bottom: Math.round(clip.bottom) }
+			: null;
 		// Scroll mode's column is the text block; page mode's comes from `columns`.
 		const column = pageClip
 			? clip

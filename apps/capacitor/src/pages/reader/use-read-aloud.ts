@@ -26,7 +26,7 @@ import { log } from "../../utils/log";
 
 export type ReadAloudStatus = "off" | "playing" | "paused";
 
-type SleepTimerChoice = { minutes: number } | "chapterEnd" | null;
+export type SleepTimerChoice = { minutes: number } | "chapterEnd" | null;
 
 /** Same pace as RSVP's position saves: often enough to survive a kill, rarely enough to stay cheap. */
 const POSITION_SAVE_THROTTLE_MS = 2000;

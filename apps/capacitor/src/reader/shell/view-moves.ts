@@ -1,3 +1,4 @@
+import { isMotionReduced } from "@lesefluss/ui/use-prefers-reduced-motion";
 import type { NavigationSink } from "../layouts/layout";
 
 export type ViewMoves = {
@@ -47,12 +48,9 @@ export function viewMoves(controller: NavigationSink, onUserMove = () => {}): Vi
 	};
 }
 
-/**
- * One screen on, the way PageDown scrolls: the controller hears a key, then
- * the scroll and its end arrive like any other.
- */
+/** One screen on, the way PageDown scrolls: the controller hears a key, then the scroll and its end arrive like any other. */
 export function scrollScreen(viewport: HTMLElement, sink: NavigationSink, direction: 1 | -1) {
 	sink.key();
-	const height = viewport.clientHeight;
-	viewport.scrollBy({ top: direction * Math.max(height * 0.875, height - 40), behavior: "smooth" });
+	const top = direction * Math.max(viewport.clientHeight * 0.875, viewport.clientHeight - 40);
+	viewport.scrollBy({ top, behavior: isMotionReduced() ? "auto" : "smooth" });
 }

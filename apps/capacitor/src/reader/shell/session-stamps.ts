@@ -1,5 +1,6 @@
 import type { PositionWrite, PositionWriteInput } from "../../pages/reader/position-write";
 import { isOwnRevision } from "../../services/position-revisions";
+import { publishSaveFinished } from "../../test-hooks/reader";
 import type { SaveWriter } from "../position/save-writer";
 
 /** The revisions a session's own writes were stamped with, as against those of this device's other writers. */
@@ -12,6 +13,7 @@ export function trackStamps(bookId: string, write: (input: PositionWriteInput) =
 	return {
 		write(input: PositionWriteInput): PositionWrite {
 			const started = write(input);
+			if (import.meta.env.DEV) void started.outcome.then(publishSaveFinished, publishSaveFinished);
 			mine.add(started.stamp);
 			newest = Math.max(newest, started.stamp);
 			return started;

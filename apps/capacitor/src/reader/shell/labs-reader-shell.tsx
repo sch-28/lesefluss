@@ -58,9 +58,7 @@ export default function LabsReaderShell({
 			data-testid="labs-reader"
 			data-book-id={id}
 		>
-			{!ready && (
-				<PageHeader width="text" title={book?.title ?? "Labs reader"} backTo="/tabs/library" />
-			)}
+			{!ready && <PageHeader width="text" title={book?.title ?? ""} backTo="/tabs/library" />}
 			<ReaderAnnouncer />
 			{ready ? (
 				<RenderedBook
