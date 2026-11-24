@@ -350,7 +350,7 @@ describe("a book upgraded while signed out, then signed in", () => {
 		expect(highlightRow()).toEqual({ start_word: 6, end_word: 7 });
 		expect(account.get(ID)?.texts).toEqual([OLD, NEW]);
 		expect(account.get(ID)?.wordPosition).toBe(6);
-		const pushed = pushes.at(-1)?.highlights.find((h) => h.highlightId === "h-new");
+		const pushed = pushes.at(-1)?.highlights?.find((h) => h.highlightId === "h-new");
 		expect(pushed).toMatchObject({ startWord: 6, endWord: 7 });
 		for (const entry of entriesOf(ID)) expect(entry.contentRev).toBe(2);
 	});
@@ -586,7 +586,7 @@ describe("a book upgraded while signed out, then signed in", () => {
 
 		// Counted in NEW, none of them may go up as revision 1 of OLD.
 		expect(entriesOf(ID)).toEqual([]);
-		expect(pushes.flatMap((p) => p.highlights).filter((h) => h.bookId === ID)).toEqual([]);
+		expect(pushes.flatMap((p) => p.highlights ?? []).filter((h) => h.bookId === ID)).toEqual([]);
 		expect(account.get(ID)?.wordPosition).toBe(5);
 		expect((await localRevisions()).has(ID)).toBe(true);
 
@@ -831,7 +831,7 @@ describe("missing symbols added while signed out, then signed in", () => {
 		expect(held?.texts).toEqual([SYMBOLS, SYMBOLS]);
 		expect(held?.versions).toEqual([1, 2]);
 		expect(wordOf(v2, held?.wordPosition ?? -1)).toBe("five");
-		const pushed = pushes.at(-1)?.highlights.find((h) => h.highlightId === "h-new");
+		const pushed = pushes.at(-1)?.highlights?.find((h) => h.highlightId === "h-new");
 		expect(pushed).toMatchObject({ startWord: mark.start_word, endWord: mark.end_word });
 		const bookmark = pushes.at(-1)?.bookmarks?.find((b) => b.bookId === ID);
 		expect(wordOf(v2, bookmark?.word ?? -1)).toBe("nine");

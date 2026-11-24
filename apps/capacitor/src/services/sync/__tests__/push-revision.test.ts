@@ -167,6 +167,7 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 
 import { AuthedFetchError } from "../../authed-fetch";
 import { pushRevision } from "../index";
+import { setMergedLists } from "../merged-lists";
 import { type BookRevise, takeInRevision } from "../revise";
 import { recordServerTime } from "../server-clock";
 
@@ -201,7 +202,8 @@ const stamped = (stamps: Partial<SyncPushStamps>) => () =>
 
 const lastPush = () => pushed.at(-1) as SyncPayload;
 
-beforeEach(() => {
+beforeEach(async () => {
+	await setMergedLists({ highlights: true, glossary: true });
 	pushed.length = 0;
 	serverIds.current = new Set([B]);
 	vi.mocked(takeInRevision).mockClear();
@@ -222,8 +224,8 @@ describe("pushRevision: the server records a revision before the device takes it
 			wordPosition: 5,
 			wordCount: 7,
 		});
-		expect(lastPush().highlights[0]).toMatchObject({ startWord: 4, endWord: 6 });
-		expect(lastPush().highlights[0]).not.toHaveProperty("anchorSnapped");
+		expect(lastPush().highlights?.[0]).toMatchObject({ startWord: 4, endWord: 6 });
+		expect(lastPush().highlights?.[0]).not.toHaveProperty("anchorSnapped");
 		expect(lastPush().bookmarks?.[0]).toMatchObject({ word: 6 });
 		expect(lastPush().readingGoals?.[0]).toMatchObject({ startWord: 1, planStartWord: 4 });
 		expect(lastPush().readingSessions?.[0]).toMatchObject({ startWord: 1, endWord: 5 });
@@ -251,7 +253,7 @@ describe("pushRevision: the server records a revision before the device takes it
 			revisionMap: { fromRev: 3, runs: identity.runs },
 			wordPosition: 4,
 		});
-		expect(lastPush().highlights[0]).toMatchObject({ startWord: 3, endWord: 5 });
+		expect(lastPush().highlights?.[0]).toMatchObject({ startWord: 3, endWord: 5 });
 		expect(lastPush().bookmarks?.[0]).toMatchObject({ word: 5 });
 	});
 

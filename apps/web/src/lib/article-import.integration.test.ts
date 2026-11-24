@@ -140,7 +140,6 @@ describe.skipIf(!hasDb)("article import (integration)", () => {
 		expect(row.tokenizerVersion).toBe(app.tokenizerVersion);
 		expect(row.tokenizerVersion).toBe(2);
 		expect(row.markup).toEqual(JSON.parse(serializeBookMarkup(app.markup as BookMarkup)));
-		expect(row.formatVersion).toBe((app.markup as BookMarkup).formatVersion);
 	});
 
 	test("a 3.0 device pulls the saved article with its styling", async () => {
@@ -170,7 +169,7 @@ describe.skipIf(!hasDb)("article import (integration)", () => {
 	test("with the switch off, a 2.2 client receives the legacy importer's v1 article", async () => {
 		const bookId = await saveFromExtension({ articleBookFormat: false });
 		const row = await storedRow(bookId);
-		expect(row).toMatchObject({ tokenizerVersion: 1, markup: null, formatVersion: null });
+		expect(row).toMatchObject({ tokenizerVersion: 1, markup: null });
 
 		const legacy = await pull();
 		expect(legacy.withheldBookIds ?? []).toEqual([]);

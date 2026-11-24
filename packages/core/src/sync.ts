@@ -490,8 +490,11 @@ export const SyncPayloadSchema = z.object({
 	// ceiling on push size is the proxy body limit, not the row count.
 	books: z.array(SyncBookSchema).max(50_000),
 	settings: SyncSettingsSchema.nullable(),
-	highlights: z.array(SyncHighlightSchema).max(5000),
-	glossaryEntries: z.array(SyncGlossaryEntrySchema).max(5000).optional().default([]),
+	// No default: a client with highlight or glossary sync off omits the field,
+	// and an omission deletes nothing. A list sent speaks only for the books the
+	// push lists, plus glossary entries of no book.
+	highlights: z.array(SyncHighlightSchema).max(5000).optional(),
+	glossaryEntries: z.array(SyncGlossaryEntrySchema).max(5000).optional(),
 	series: z.array(SyncSeriesSchema).max(500).optional().default([]),
 	// Pushed incrementally against a watermark; deletions travel through their own
 	// endpoints, never as omissions. Clients with more local rows clip before pushing.
@@ -510,6 +513,16 @@ export const SyncPayloadSchema = z.object({
 	// No default, as with goals: an omitted array never means "no speed tests".
 	speedTests: z.array(SyncSpeedTestSchema).max(SPEED_TESTS_PUSH_MAX).optional(),
 });
+
+/**
+ * The body of POST /api/sync/pull: the `X-Sync-Have` ids and the
+ * `SYNC_HAVE_REVS_HEADER` value of a pull whose lists outgrow a header.
+ */
+export const SyncPullBodySchema = z.object({
+	have: z.array(z.string().max(64)).max(50_000),
+	haveRevs: z.string().max(4_000_000).optional(),
+});
+export type SyncPullBody = z.infer<typeof SyncPullBodySchema>;
 
 /** The server's reading of a push. Clients build pushes against `SyncPayloadSchema`. */
 export const SyncPushSchema = SyncPayloadSchema.extend({
@@ -685,7 +698,7 @@ export type SyncResponse = {
 	 * Book ids whose body content the client must not upload: those the server
 	 * holds content for, and shared copies, whose text only the owner's book
 	 * sets. Lets the client skip re-uploading, which it cannot otherwise know:
-	 * content is omitted from the response for every book listed in `X-Sync-Have`,
+	 * content is omitted from the response for every book the pull names as held,
 	 * so its absence there is ambiguous. Optional so a client pointed at an older
 	 * server can fall back instead of treating every book as missing.
 	 */

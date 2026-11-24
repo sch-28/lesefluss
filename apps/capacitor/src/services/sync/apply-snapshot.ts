@@ -34,6 +34,7 @@ import { errorMessage, reportEvent } from "../telemetry";
 import { buildBookMergeUpdate, positionPastText } from "./book-merge";
 import { buildBookmarkMerge } from "./bookmark-sync";
 import { buildCollectionMerge } from "./collection-sync";
+import type { MergedLists } from "./merged-lists";
 import { takeInRevisions, withoutBooks } from "./revision-intake";
 import { markServerSettingsAdopted, setSessionTombstoneWatermark } from "./session";
 import { buildSmartShelfMerge } from "./smart-shelf-sync";
@@ -242,6 +243,7 @@ export type SnapshotResult = {
 	counts: SnapshotCounts;
 	/** The books `counts.heldBack` counts. */
 	heldBackIds: ReadonlySet<string>;
+	mergedLists: MergedLists;
 };
 
 /**
@@ -851,6 +853,10 @@ export async function applySnapshot(
 		liveBookIds,
 		counts,
 		heldBackIds: intake.heldBack,
+		mergedLists: {
+			highlights: !!backup || localSettings.syncHighlights,
+			glossary: !!backup || localSettings.syncGlossary,
+		},
 	};
 }
 

@@ -143,7 +143,7 @@ describe.skipIf(!hasDb)("book markup sync (integration)", () => {
 
 	async function storedMarkup(as = userId, bookId = BOOK) {
 		const [row] = await db
-			.select({ markup: syncBooks.markup, formatVersion: syncBooks.formatVersion })
+			.select({ markup: syncBooks.markup })
 			.from(syncBooks)
 			.where(and(eq(syncBooks.userId, as), eq(syncBooks.bookId, bookId)));
 		return row;
@@ -186,7 +186,7 @@ describe.skipIf(!hasDb)("book markup sync (integration)", () => {
 		test("drops the stored markup with a text it replaces", async () => {
 			await push([book({ markup: serializeBookMarkup(markup()) })], FORMAT);
 			await push([book({ content: "Hello, world", fileSize: 12, updatedAt: 2_000 })]);
-			expect(await storedMarkup()).toEqual({ markup: null, formatVersion: null });
+			expect(await storedMarkup()).toEqual({ markup: null });
 		});
 	});
 
@@ -195,7 +195,7 @@ describe.skipIf(!hasDb)("book markup sync (integration)", () => {
 		await push([book({ contentRev: 2, revisionMap: IDENTITY_MAP, updatedAt: 2_000 })], {
 			"X-Sync-Capabilities": "book-revisions",
 		});
-		expect(await storedMarkup()).toEqual({ markup: null, formatVersion: null });
+		expect(await storedMarkup()).toEqual({ markup: null });
 	});
 
 	test("a deleted or taken-down book keeps no markup", async () => {
@@ -210,9 +210,9 @@ describe.skipIf(!hasDb)("book markup sync (integration)", () => {
 	});
 
 	describe("a client with book-format:v1", () => {
-		test("round-trips the markup with the content, with format_version generated", async () => {
+		test("round-trips the markup with the content", async () => {
 			await push([book({ markup: serializeBookMarkup(markup()) })], FORMAT);
-			expect(await storedMarkup()).toEqual({ markup: markup(), formatVersion: 1 });
+			expect(await storedMarkup()).toEqual({ markup: markup() });
 
 			const fresh = await pull(FORMAT);
 			expect(fresh.books[0]?.content).toBe(TEXT);
@@ -345,7 +345,7 @@ describe.skipIf(!hasDb)("book markup sync (integration)", () => {
 				markup: serializeBookMarkup(markup()),
 			});
 			await push([chapter], FORMAT, userId, [serial]);
-			expect(await storedMarkup()).toEqual({ markup: null, formatVersion: null });
+			expect(await storedMarkup()).toEqual({ markup: null });
 		});
 	});
 

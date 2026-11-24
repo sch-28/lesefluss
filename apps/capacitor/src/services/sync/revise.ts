@@ -79,7 +79,7 @@ export function wordIn(shift: RevisionTranslator, wordCount: number): (word: num
 }
 
 type BookAnchors = {
-	highlights: (SyncHighlight & { anchorSnapped?: boolean })[];
+	highlights?: (SyncHighlight & { anchorSnapped?: boolean })[];
 	readingSessions?: SyncReadingSession[];
 	readingGoals?: SyncReadingGoal[];
 	bookmarks?: SyncBookmark[];
@@ -99,7 +99,7 @@ export function shiftedBookAnchors<D extends BookAnchors>(
 ): Pick<D, keyof BookAnchors> {
 	const at = wordIn(shift, wordCount);
 	return {
-		highlights: data.highlights.map((h) => {
+		highlights: data.highlights?.map((h) => {
 			if (h.bookId !== bookId) return h;
 			const { anchorSnapped, ...range } = shiftedRange(shift, h);
 			return flagSnapped ? { ...h, ...range, anchorSnapped } : { ...h, ...range };

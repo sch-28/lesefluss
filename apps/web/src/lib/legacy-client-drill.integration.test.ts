@@ -326,16 +326,20 @@ describe.skipIf(!hasDb)("drill: a 2.2 client beside a 3.0 client (integration)",
 	test("a 2.2 client never deletes what it is not sent, nor writes its old text over the new one", async () => {
 		await push({
 			books: [book22(ID), book22(OTHER)],
-			highlights: [highlight(ID)],
+			highlights: [highlight(ID), highlight(OTHER)],
 			bookmarks: [mark(ID)],
 			readingSessions: [sitting(ID)],
 		});
 		await reviseText();
 
 		// A 2.2 pull lists neither the book nor its rows, so its next push carries none of them.
-		await push({ books: [book22(OTHER, { content: undefined })], highlights: [], bookmarks: [] });
+		await push({
+			books: [book22(OTHER, { content: undefined })],
+			highlights: [highlight(OTHER)],
+			bookmarks: [],
+		});
 		// One that still uploads the book carries the text it holds, the first one.
-		await push({ books: [book22(ID, { updatedAt: 1_500 })] });
+		await push({ books: [book22(ID, { updatedAt: 1_500 })], highlights: [highlight(OTHER)] });
 
 		const [row] = await db
 			.select({
@@ -347,7 +351,9 @@ describe.skipIf(!hasDb)("drill: a 2.2 client beside a 3.0 client (integration)",
 			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, ID)));
 		expect(row).toEqual({ content: "Hello there world", contentRev: 2, deleted: false });
 		const current = await pull(APP_3_0);
-		expect(current.highlights).toEqual([expect.objectContaining({ bookId: ID, deleted: false })]);
+		expect(current.highlights.filter((h) => h.bookId === ID)).toEqual([
+			expect.objectContaining({ deleted: false }),
+		]);
 		expect(current.bookmarks).toEqual([expect.objectContaining({ bookId: ID, deleted: false })]);
 		expect(current.readingSessions).toEqual([expect.objectContaining({ bookId: ID })]);
 		expect(current.books.find((b) => b.bookId === ID)).toMatchObject({ wordPosition: 0 });

@@ -102,6 +102,7 @@ import { Route as ApiSocialSharesForBookRouteImport } from './routes/api/social/
 import { Route as ApiSocialUnblockRouteImport } from './routes/api/social/unblock'
 import { Route as ApiSyncDeleteSessionRouteImport } from './routes/api/sync/delete-session'
 import { Route as ApiSyncDeleteSessionsRouteImport } from './routes/api/sync/delete-sessions'
+import { Route as ApiSyncPullRouteImport } from './routes/api/sync/pull'
 import { Route as ApiSyncWipeSessionsRouteImport } from './routes/api/sync/wipe-sessions'
 import { Route as ApiSocialAvatarImageIdRouteImport } from './routes/api/social/avatar-image/$id'
 import { Route as ApiSocialCoverImageTokenRouteImport } from './routes/api/social/cover-image/$token'
@@ -598,6 +599,11 @@ const ApiSyncDeleteSessionsRoute = ApiSyncDeleteSessionsRouteImport.update({
   path: '/delete-sessions',
   getParentRoute: () => ApiSyncRoute,
 } as any)
+const ApiSyncPullRoute = ApiSyncPullRouteImport.update({
+  id: '/pull',
+  path: '/pull',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
 const ApiSyncWipeSessionsRoute = ApiSyncWipeSessionsRouteImport.update({
   id: '/wipe-sessions',
   path: '/wipe-sessions',
@@ -720,6 +726,7 @@ export interface FileRoutesByFullPath {
   '/api/social/unblock': typeof ApiSocialUnblockRoute
   '/api/sync/delete-session': typeof ApiSyncDeleteSessionRoute
   '/api/sync/delete-sessions': typeof ApiSyncDeleteSessionsRoute
+  '/api/sync/pull': typeof ApiSyncPullRoute
   '/api/sync/wipe-sessions': typeof ApiSyncWipeSessionsRoute
   '/account/': typeof AuthenticatedAccountIndexRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
@@ -820,6 +827,7 @@ export interface FileRoutesByTo {
   '/api/social/unblock': typeof ApiSocialUnblockRoute
   '/api/sync/delete-session': typeof ApiSyncDeleteSessionRoute
   '/api/sync/delete-sessions': typeof ApiSyncDeleteSessionsRoute
+  '/api/sync/pull': typeof ApiSyncPullRoute
   '/api/sync/wipe-sessions': typeof ApiSyncWipeSessionsRoute
   '/account': typeof AuthenticatedAccountIndexRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
@@ -922,6 +930,7 @@ export interface FileRoutesById {
   '/api/social/unblock': typeof ApiSocialUnblockRoute
   '/api/sync/delete-session': typeof ApiSyncDeleteSessionRoute
   '/api/sync/delete-sessions': typeof ApiSyncDeleteSessionsRoute
+  '/api/sync/pull': typeof ApiSyncPullRoute
   '/api/sync/wipe-sessions': typeof ApiSyncWipeSessionsRoute
   '/_authenticated/account/': typeof AuthenticatedAccountIndexRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
@@ -1024,6 +1033,7 @@ export interface FileRouteTypes {
     | '/api/social/unblock'
     | '/api/sync/delete-session'
     | '/api/sync/delete-sessions'
+    | '/api/sync/pull'
     | '/api/sync/wipe-sessions'
     | '/account/'
     | '/admin/'
@@ -1124,6 +1134,7 @@ export interface FileRouteTypes {
     | '/api/social/unblock'
     | '/api/sync/delete-session'
     | '/api/sync/delete-sessions'
+    | '/api/sync/pull'
     | '/api/sync/wipe-sessions'
     | '/account'
     | '/admin'
@@ -1225,6 +1236,7 @@ export interface FileRouteTypes {
     | '/api/social/unblock'
     | '/api/sync/delete-session'
     | '/api/sync/delete-sessions'
+    | '/api/sync/pull'
     | '/api/sync/wipe-sessions'
     | '/_authenticated/account/'
     | '/_authenticated/admin/'
@@ -1981,6 +1993,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSyncDeleteSessionsRouteImport
       parentRoute: typeof ApiSyncRoute
     }
+    '/api/sync/pull': {
+      id: '/api/sync/pull'
+      path: '/pull'
+      fullPath: '/api/sync/pull'
+      preLoaderRoute: typeof ApiSyncPullRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
     '/api/sync/wipe-sessions': {
       id: '/api/sync/wipe-sessions'
       path: '/wipe-sessions'
@@ -2046,6 +2065,7 @@ const AuthenticatedRouteRouteWithChildren =
 interface ApiSyncRouteChildren {
   ApiSyncDeleteSessionRoute: typeof ApiSyncDeleteSessionRoute
   ApiSyncDeleteSessionsRoute: typeof ApiSyncDeleteSessionsRoute
+  ApiSyncPullRoute: typeof ApiSyncPullRoute
   ApiSyncWipeSessionsRoute: typeof ApiSyncWipeSessionsRoute
   ApiSyncBlobsSha256Route: typeof ApiSyncBlobsSha256Route
   ApiSyncBlobsFinalizeRoute: typeof ApiSyncBlobsFinalizeRoute
@@ -2055,6 +2075,7 @@ interface ApiSyncRouteChildren {
 const ApiSyncRouteChildren: ApiSyncRouteChildren = {
   ApiSyncDeleteSessionRoute: ApiSyncDeleteSessionRoute,
   ApiSyncDeleteSessionsRoute: ApiSyncDeleteSessionsRoute,
+  ApiSyncPullRoute: ApiSyncPullRoute,
   ApiSyncWipeSessionsRoute: ApiSyncWipeSessionsRoute,
   ApiSyncBlobsSha256Route: ApiSyncBlobsSha256Route,
   ApiSyncBlobsFinalizeRoute: ApiSyncBlobsFinalizeRoute,

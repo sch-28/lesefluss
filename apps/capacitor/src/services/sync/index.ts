@@ -24,6 +24,7 @@ import {
 	type SyncGlossaryEntry,
 	type SyncHighlight,
 	type SyncPayload,
+	type SyncPullBody,
 	type SyncPushStamps,
 	SyncPushStampsSchema,
 	type SyncReadingGoal,
@@ -80,6 +81,7 @@ import {
 	localRevisions,
 	markLocalRevisionRefused,
 } from "./local-revisions";
+import { getMergedLists, setMergedLists } from "./merged-lists";
 import { type BookRevise, revisePayload, takeInRevision } from "./revise";
 import { pullWhenHeldBookFreed, takeInPushedLocalRevision } from "./revision-intake";
 import {
@@ -376,6 +378,35 @@ async function syncFetch(path: string, options?: AuthedFetchOptions): Promise<Re
 	} catch (err) {
 		throw toSyncError(err);
 	}
+}
+
+/**
+ * Above this the have-lists go in a POST body: Node refuses all headers of a
+ * request past 16 KiB, and several hundred revised books reach that.
+ */
+const HAVE_HEADERS_BUDGET = 6 * 1024;
+
+function pullFetch(
+	tombstonesSince: number,
+	have: string[],
+	haveRevs: string,
+	signal?: AbortSignal,
+): Promise<Response> {
+	const query = `sessionTombstonesSince=${tombstonesSince}`;
+	const capabilities = { [SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities() };
+	const haveHeader = have.join(",");
+	if (haveHeader.length + haveRevs.length <= HAVE_HEADERS_BUDGET) {
+		return syncFetch(`/api/sync?${query}`, {
+			headers: { "X-Sync-Have": haveHeader, [SYNC_HAVE_REVS_HEADER]: haveRevs, ...capabilities },
+			signal,
+		});
+	}
+	return syncFetch(`/api/sync/pull?${query}`, {
+		method: "POST",
+		headers: capabilities,
+		body: JSON.stringify({ have, haveRevs } satisfies SyncPullBody),
+		signal,
+	});
 }
 
 function toSyncError(err: unknown): unknown {
@@ -743,21 +774,13 @@ export async function pullSync(): Promise<Set<string>> {
 		// can have 10k+ chapter rows — large enough to blow past HTTP/2's per-header
 		// frame limit and trigger ERR_HTTP2_PROTOCOL_ERROR. (TASK-102)
 		const haveBooks = localBooks.filter((b) => !b.seriesId && !b.deleted);
-		const haveHeader = haveBooks.map((b) => b.id).join(",");
-		log("sync", `pull request haveCount=${localBooks.length} haveHeaderBytes=${haveHeader.length}`);
+		const have = haveBooks.map((b) => b.id);
+		const haveRevs = formatHaveRevs(haveBooks, new Set((await localRevisions()).keys()));
+		log("sync", `pull request haveCount=${have.length} haveRevsBytes=${haveRevs.length}`);
 
 		const tombstonesSince = await getSessionTombstoneWatermark();
 		const sentAt = Date.now();
-		const res = await syncFetch(`/api/sync?sessionTombstonesSince=${tombstonesSince}`, {
-			headers: {
-				"X-Sync-Have": haveHeader,
-				[SYNC_HAVE_REVS_HEADER]: formatHaveRevs(
-					haveBooks,
-					new Set((await localRevisions()).keys()),
-				),
-				[SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities(),
-			},
-		});
+		const res = await pullFetch(tombstonesSince, have, haveRevs);
 		const receivedAt = Date.now();
 		const data: SyncResponse = await res.json();
 		// Before anything of the answer lands: an older server's positions and texts count other words.
@@ -783,9 +806,16 @@ export async function pullSync(): Promise<Set<string>> {
 		// servers omit the field; fall back to inferring it per book below.
 		const authoritativeContentIds = data.contentBookIds;
 
-		const { changed, inferredContentIds, liveBookIds } = await applySnapshot(data, localBooks, {
-			source: "sync",
-			isFirstPull: !hasAdoptedSettings,
+		const { changed, inferredContentIds, liveBookIds, mergedLists } = await applySnapshot(
+			data,
+			localBooks,
+			{ source: "sync", isFirstPull: !hasAdoptedSettings },
+		);
+		// A toggle turned off during the merge must not be marked merged.
+		const nowSettings = await queries.getSettings();
+		await setMergedLists({
+			highlights: mergedLists.highlights && nowSettings.syncHighlights,
+			glossary: mergedLists.glossary && nowSettings.syncGlossary,
 		});
 		for (const id of inferredContentIds) serverHasContent.add(id);
 
@@ -831,17 +861,15 @@ export async function fetchAccountTombstones(
 ): Promise<AccountTombstones | null> {
 	if (!(await isSyncReady())) return null;
 	try {
-		const res = await syncFetch("/api/sync?sessionTombstonesSince=0", {
-			headers: {
-				"X-Sync-Have": have.map((b) => b.id).join(","),
-				// Every capability, so no book and none of its highlights are withheld;
-				// the revisions held keep the texts out unless the account is ahead.
-				[SYNC_HAVE_REVS_HEADER]: formatHaveRevs(have),
-				[SYNC_CAPABILITIES_HEADER]: formatSyncCapabilities(),
-			},
+		// Every capability, so no book and none of its highlights are withheld;
+		// the revisions held keep the texts out unless the account is ahead.
+		const res = await pullFetch(
+			0,
+			have.map((b) => b.id),
+			formatHaveRevs(have),
 			// Runs inside the sync lock: a hanging request must not stall sync and the restore.
-			signal: AbortSignal.timeout(15_000),
-		});
+			AbortSignal.timeout(15_000),
+		);
 		const data: SyncResponse = await res.json();
 		if (!serverKeepsRevisions(data.serverCapabilities)) throw new ServerOlderError();
 		const sessions = DeletedSessionIdsSchema.safeParse(data.deletedSessionIds ?? []);
@@ -1089,6 +1117,7 @@ async function push(
 		// Until the account's settings have been pulled, the local row is install
 		// defaults; pushing it would overwrite what the account holds.
 		const hasAdoptedSettings = await hasAdoptedServerSettings();
+		const mergedLists = await getMergedLists();
 
 		const [
 			books,
@@ -1211,14 +1240,20 @@ async function push(
 		const payload: SyncPayload = {
 			books: booksWithContent,
 			settings: hasAdoptedSettings ? settingsToSync(settings) : null,
-			highlights: settings.syncHighlights
-				? highlights.filter((highlight) => pushedBookIds.has(highlight.bookId)).map(highlightToSync)
-				: [],
-			glossaryEntries: settings.syncGlossary
-				? glossaryEntries
-						.filter((entry) => entry.bookId === null || pushedBookIds.has(entry.bookId))
-						.map(entryToSync)
-				: [],
+			// Omitted with the toggle off, or before a pull merged the account's: the list
+			// is read as the full set, so what it lacks would be deleted.
+			highlights:
+				settings.syncHighlights && mergedLists.highlights
+					? highlights
+							.filter((highlight) => pushedBookIds.has(highlight.bookId))
+							.map(highlightToSync)
+					: undefined,
+			glossaryEntries:
+				settings.syncGlossary && mergedLists.glossary
+					? glossaryEntries
+							.filter((entry) => entry.bookId === null || pushedBookIds.has(entry.bookId))
+							.map(entryToSync)
+					: undefined,
 			series: seriesRows.map(seriesToSync),
 			readingSessions: settings.syncStats ? sessionsForPush : [],
 			readingGoals: goalsForPush.pushable,
@@ -1264,7 +1299,7 @@ async function push(
 		const body = JSON.stringify(payload);
 		log(
 			"sync",
-			`push payload books=${booksWithContent.length} standalone=${standaloneCount} chapterRows=${chapterRowCount} contentUploads=${uploadedContentIds.size} highlights=${payload.highlights.length} glossaryEntries=${payload.glossaryEntries.length} series=${payload.series?.length ?? 0} readingSessions=${payload.readingSessions?.length ?? 0} readingGoals=${goalsForPush.pushable.length} collections=${collectionsForPush.collections.length} collectionBooks=${collectionsForPush.collectionBooks.length} bookmarks=${bookmarksForPush.bookmarks.length} wishlist=${wishlistForPush.wishlist.length} bodyBytes=${body.length} topSeries=[${topSeries.join(",")}]`,
+			`push payload books=${booksWithContent.length} standalone=${standaloneCount} chapterRows=${chapterRowCount} contentUploads=${uploadedContentIds.size} highlights=${payload.highlights?.length ?? "off"} glossaryEntries=${payload.glossaryEntries?.length ?? "off"} series=${payload.series?.length ?? 0} readingSessions=${payload.readingSessions?.length ?? 0} readingGoals=${goalsForPush.pushable.length} collections=${collectionsForPush.collections.length} collectionBooks=${collectionsForPush.collectionBooks.length} bookmarks=${bookmarksForPush.bookmarks.length} wishlist=${wishlistForPush.wishlist.length} bodyBytes=${body.length} topSeries=[${topSeries.join(",")}]`,
 		);
 
 		const { quotaRejection, stamps } = await postPush(body);
@@ -1398,8 +1433,8 @@ async function withLocalRevisions(
 
 function dropBookFromPayload(payload: SyncPayload, bookId: string): void {
 	payload.books = payload.books.filter((b) => b.bookId !== bookId);
-	payload.highlights = payload.highlights.filter((h) => h.bookId !== bookId);
-	payload.glossaryEntries = payload.glossaryEntries.filter((e) => e.bookId !== bookId);
+	payload.highlights = payload.highlights?.filter((h) => h.bookId !== bookId);
+	payload.glossaryEntries = payload.glossaryEntries?.filter((e) => e.bookId !== bookId);
 	if (payload.bookmarks) payload.bookmarks = payload.bookmarks.filter((b) => b.bookId !== bookId);
 }
 

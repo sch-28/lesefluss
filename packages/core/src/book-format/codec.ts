@@ -30,7 +30,7 @@ export const MAX_MARKUP_HREF_CHARS = 2000;
 const HREF_PATTERN = /^https?:\/\/[^\s]+$/i;
 // Invisible, zero-width and bidi characters, and userinfo, can make a shown link read as another host.
 const SPOOFING_CHARS = /[\u0080-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069]/;
-// format_version is a Postgres integer column generated from the markup.
+// A Postgres integer, so a query can cast the stored markup's version.
 const MAX_FORMAT_VERSION = 2_147_483_647;
 export const MARKUP_LANG_PATTERN = /^[A-Za-z0-9-]{1,35}$/;
 const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;

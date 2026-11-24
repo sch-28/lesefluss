@@ -1,7 +1,7 @@
 # ADR-0006: The book format and book revisions
 
 Date: 2026-11-19
-Status: Accepted (amended 2026-11-21 by LESE-85.1: format v1 and how markup syncs)
+Status: Accepted (amended 2026-11-21 by LESE-85.1: format v1 and how markup syncs; 2026-11-24 by LESE-248: no generated version column)
 
 ## Context
 
@@ -81,8 +81,8 @@ forward-compatibility rule), `serializeBookMarkup` and `checkBookMarkup` (the se
 - **Sync** exchanges markup only with clients that declare `book-format:v1`. A client without it
   gets the same books as before markup existed, and markup never withholds a book; only the content
   quota it reports counts the markup.
-  - Markup is stored only with the content it belongs to (`sync_books.markup` jsonb, with
-    `format_version` generated from it).
+  - Markup is stored only with the content it belongs to (`sync_books.markup` jsonb; no generated
+    column, which would rewrite the whole table when added).
   - It arrives with the content of a newer revision, or at the same revision with a replaced text;
     either replaces the stored markup, and without markup clears it. A re-upload of the same
     text never changes it.
@@ -91,8 +91,8 @@ forward-compatibility rule), `serializeBookMarkup` and `checkBookMarkup` (the se
 - **Intake check:** the server checks shape, sizes, nesting depth, offsets (inside the text, never
   inside a surrogate pair), link schemes and the MathML allowlist. It drops fields it does not
   know, and keeps only the kind and range of a block or mark of a kind it does not know. A known
-  kind with a value it does not know fails the check. A format version must fit the
-  `format_version` integer column, and a link must be a plain http(s) URL with a host, without
+  kind with a value it does not know fails the check. A format version must fit a
+  Postgres integer, and a link must be a plain http(s) URL with a host, without
   control, zero-width or bidi characters.
   Markup that fails is dropped and the book keeps its text, so one bad book never stops a push.
 - **Copies and quota:** share copies and copy catch-up carry the markup, and the content quota

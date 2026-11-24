@@ -1,7 +1,7 @@
 # ADR-0007: Tokenizer versions and the sync capability gate
 
 Date: 2026-11-19
-Status: Accepted
+Status: Accepted (amended 2026-11-24 by LESE-248: what a push's highlight and glossary lists delete)
 
 ## Context
 
@@ -79,6 +79,14 @@ missing from `V2_SYMBOL`.
   in-place change. LESE-221 and LESE-222.7 are the only in-place amendments, made before any use.
 - ADR-0002's "no min-version gate" is superseded for tokenizer versions: the gate is a capability,
   not an app version.
+- A push speaks for the highlights and glossary entries it leaves out only on the books it lists
+  (glossary also for entries of no book); a missing list deletes nothing. A client up to 2.2 sends
+  an empty list also with that sync off, so an empty list counts only from a client with
+  `book-revisions`: on 2.2 the account's last highlight or entry deleted comes back (LESE-248).
+  A client sends a list only while its toggle is on and its last pull merged that list, so a
+  delete made with the toggle off comes back. A 2.2 client still pushes its unmerged list after
+  its toggle goes back on, which deletes what other devices added on the books it lists; the
+  server cannot tell that push apart until 2.2 is gone.
 
 ## Not revisiting
 

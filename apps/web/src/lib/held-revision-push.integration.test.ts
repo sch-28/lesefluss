@@ -214,6 +214,15 @@ describe.skipIf(!hasDb)("pushes a single statement cannot carry (integration)", 
 		expect(await liveHighlightIds()).toEqual(["h-kept", "h-new"]);
 	});
 
+	test("an empty list from it deletes nothing of what revision 2 has either", async () => {
+		await push({
+			books: [book({ content: undefined, contentRev: 1, updatedAt: 4_000 })],
+			glossaryEntries: [glossaryEntry],
+			highlights: [],
+		});
+		expect(await liveHighlightIds()).toEqual(["h-kept", "h-new"]);
+	});
+
 	test("its glossary is no held set: an entry it deleted is deleted", async () => {
 		await push({
 			books: [book({ content: undefined, contentRev: 1, updatedAt: 4_000 })],
@@ -234,6 +243,8 @@ describe.skipIf(!hasDb)("pushes a single statement cannot carry (integration)", 
 			),
 		});
 		expect(await liveHighlightIds(BIG_BOOK)).toHaveLength(5000);
+		// The push lists only BIG_BOOK: it speaks for no other book's highlights.
+		expect(await liveHighlightIds()).toEqual(["h-kept", "h-new"]);
 	});
 
 	test("a push carrying 5000 sittings lands whole", async () => {

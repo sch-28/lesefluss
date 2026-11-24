@@ -401,16 +401,53 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 		});
 	});
 
-	test("an empty push from such a client still tombstones only what it could see", async () => {
+	test("an empty list from such a client deletes nothing: it sends one with that sync off", async () => {
 		await seedMixedLibrary();
-		await push({ books: [], highlights: [], glossaryEntries: [] });
-		expect(await liveRows(syncHighlights)).toEqual([V2_BOOK]);
-		expect(await liveRows(syncGlossaryEntries)).toEqual([V2_BOOK]);
+		await push({
+			books: [book(V1_BOOK, { content: undefined })],
+			highlights: [],
+			glossaryEntries: [],
+		});
+		expect(await liveRows(syncHighlights)).toEqual([V1_BOOK, V2_BOOK]);
+		expect(await liveRows(syncGlossaryEntries)).toEqual([V1_BOOK, V2_BOOK, null].sort());
+	});
+
+	test("a list from such a client tombstones what it omits on the books it lists", async () => {
+		await seedMixedLibrary();
+		await push({
+			books: [book(V1_BOOK, { content: undefined })],
+			glossaryEntries: [glossary(null)],
+		});
+		expect(await liveRows(syncGlossaryEntries)).toEqual([V2_BOOK, null].sort());
+	});
+
+	test("a list from such a client that names the v2 book leaves that book's rows alone", async () => {
+		await seedMixedLibrary();
+		await push({
+			books: [
+				book(V1_BOOK, { content: undefined }),
+				book(V2_BOOK, { content: undefined, updatedAt: 500 }),
+			],
+			highlights: [highlight(V1_BOOK)],
+			glossaryEntries: [glossary(V1_BOOK), glossary(null)],
+		});
+		expect(await liveRows(syncHighlights)).toEqual([V1_BOOK, V2_BOOK]);
+		expect(await liveRows(syncGlossaryEntries)).toEqual([V1_BOOK, V2_BOOK, null].sort());
 	});
 
 	test("a push from a client that sees the v2 book tombstones what it omits there too", async () => {
 		await seedMixedLibrary();
-		await push({ books: [], highlights: [], glossaryEntries: [] }, V2);
+		await push(
+			{
+				books: [
+					book(V1_BOOK, { content: undefined }),
+					book(V2_BOOK, { content: undefined, tokenizerVersion: 2 }),
+				],
+				highlights: [],
+				glossaryEntries: [],
+			},
+			{ "X-Sync-Capabilities": "tokenizer:v2,book-revisions" },
+		);
 		expect(await liveRows(syncHighlights)).toEqual([]);
 		expect(await liveRows(syncGlossaryEntries)).toEqual([]);
 	});
@@ -429,9 +466,9 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 		expect(legacy.glossaryEntries).toEqual(declared.glossaryEntries);
 		expect(legacy.bookmarks).toEqual(declared.bookmarks);
 		expect(legacy.books[0]).toMatchObject({ bookId: V1_BOOK, tokenizerVersion: 1 });
-		// A highlight removed on the 2.1 client is still tombstoned by omission.
+		// Its last highlight removed reads as highlight sync off, which deletes nothing (LESE-248).
 		await push({ books: [book(V1_BOOK, { content: undefined })], highlights: [] });
-		expect(await liveRows(syncHighlights)).toEqual([]);
+		expect(await liveRows(syncHighlights)).toEqual([V1_BOOK]);
 	});
 
 	test("the version moves with neither a metadata push nor a re-upload of the same revision", async () => {
@@ -535,9 +572,17 @@ describe.skipIf(!hasDb)("sync capability gate (integration)", () => {
 			expect(after.highlights).toEqual([expect.objectContaining({ color: "pink", startWord: 0 })]);
 			expect(after.bookmarks).toEqual([expect.objectContaining({ word: 1 })]);
 
-			// Its pull is the whole state of the book, so what it omits is deleted.
-			await push({ books: [book(V1_BOOK, { content: undefined })], highlights: [] });
-			expect(await liveRows(syncHighlights)).toEqual([]);
+			// Its pull is the whole state of the book, so what it omits is deleted. An empty
+			// list it also sends with highlight sync off, so that deletes nothing, and its
+			// last highlight deleted comes back on its next pull (LESE-248).
+			await push({
+				books: [book(V1_BOOK, { content: undefined })],
+				highlights: [{ ...highlight(V1_BOOK), highlightId: "other" }],
+			});
+			expect(await liveRows(syncHighlights)).toEqual([V1_BOOK]);
+			expect(
+				(await pull(REVS)).highlights.filter((h) => !h.deleted).map((h) => h.highlightId),
+			).toEqual(["other"]);
 		});
 
 		test("one that changes the text withholds the book from a 2.2 client, as before", async () => {
