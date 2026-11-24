@@ -23,12 +23,6 @@ Tick a line only after you ran it on the device.
 - Diagnostics: Settings > Diagnostics > Anonymous diagnostics on, so the reader events reach the server the build names.
 - Test book: `Morning Star - Pierce Brown.epub` (not in the repo; any long EPUB of 150k+ words does), plus one illustrated EPUB, one with footnotes, tables and lists.
 
-### Known gaps, do not report
-
-The new reader does not have these yet; they are tickets, not findings:
-
-- buddy-read discussion (LESE-254).
-
 ### New since the last device pass
 
 Check these first, in the new reader, on the Pixel and the Boox.
@@ -163,6 +157,10 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] **(staging)** Remote flag (`READER_FLAGS`) sends a book back: it opens in the legacy reader at the same word. (LESE-92.11)
 - [ ] Legacy reader on a book-format book: opens and reads. (LESE-92.24)
 - [ ] **(staging)** Signed in: buddy markers and the live board show in the new reader. (LESE-92.20)
+- [ ] **(staging)** Buddy-read discussion in the new reader, in scroll and page mode: ticks on the open progress bar open the thread; Tab and Shift+Tab reach the ticks. (LESE-254.1)
+- [ ] **(staging)** Comment markers on a narrow phone (360px), on a paragraph whose last line is full: the marker sits at the column's right edge below it, never over words; a tap on it opens the block's thread and does not turn the page or move the position. (LESE-254.2)
+- [ ] **(staging)** TalkBack reaches the comment markers of the blocks on screen as "N comment(s), at …" buttons and opens the thread. (LESE-254.2)
+- [ ] **(staging)** Select a passage: Comment posts it to the thread; Highlight then Share shows Share at once and sends it. The position does not move. (LESE-254.3)
 
 ## Boox e-ink / old WebView
 

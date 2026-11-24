@@ -8,6 +8,8 @@ export type DiscussionMarkers = {
 	set(markers: readonly DiscussionMarker[]): void;
 	/** The word of the marker whose touch target holds this point; the layer itself lets taps through. */
 	markerAt(x: number, y: number): number | null;
+	/** The one listener (a later call replaces it), told the placed markers' words at each placing. */
+	onShown(listener: ((words: readonly number[]) => void) | null): void;
 	dispose(): void;
 };
 
@@ -15,22 +17,19 @@ const TARGET_PX = 44;
 
 /** The box of the block's last line of text, where its words end. */
 function lastLineOf(block: HTMLElement): DOMRect | null {
-	const doc = block.ownerDocument;
-	const walker = doc.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+	const walker = block.ownerDocument.createTreeWalker(block, NodeFilter.SHOW_TEXT);
 	let last: Text | null = null;
 	for (let node = walker.nextNode(); node; node = walker.nextNode())
 		if ((node as Text).data.trim()) last = node as Text;
 	if (!last) return null;
-	const range = doc.createRange();
+	const range = block.ownerDocument.createRange();
 	range.setStart(last, 0);
 	range.setEnd(last, last.data.trimEnd().length);
 	return [...range.getClientRects()].filter((r) => r.width > 0).at(-1) ?? null;
 }
 
-/**
- * After the block's last word, or, when that line leaves no room in its column, at the
- * column's right edge one line lower: never over the block's words.
- */
+/** After the block's last word, or, when that line leaves no room in its column, at the
+ * column's right edge one line lower: never over the block's words. */
 function placeAtBlockEnd(el: HTMLElement, block: HTMLElement, origin: DOMRect): boolean {
 	const line = lastLineOf(block);
 	const column = [...block.getClientRects()].at(-1);
@@ -55,12 +54,13 @@ export function createDiscussionMarkers(
 ): DiscussionMarkers {
 	const doc = root.ownerDocument;
 	const layer = doc.createElement("div");
-	layer.className = "lf-overlays";
+	layer.className = "lf-discussion-layer";
 	layer.dataset.nc = "";
 	layer.setAttribute("aria-hidden", "true");
 	let sections: readonly MountedSection[] = [];
 	let markers: readonly DiscussionMarker[] = [];
 	let disposed = false;
+	let shownTo: ((words: readonly number[]) => void) | null = null;
 
 	const place = () => {
 		if (disposed) return;
@@ -78,6 +78,7 @@ export function createDiscussionMarkers(
 		// In the layer first: a marker is measured to find whether it fits after the last word.
 		layer.replaceChildren(...placed.map(({ el }) => el));
 		for (const { el, block } of placed) if (!placeAtBlockEnd(el, block, origin)) el.remove();
+		shownTo?.([...layer.children].map((el) => Number(el.getAttribute("data-word"))));
 	};
 
 	const stop = layout.onSectionsChange((next) => {
@@ -103,6 +104,9 @@ export function createDiscussionMarkers(
 					nearest = { word: Number(el.dataset.word), distance };
 			}
 			return nearest?.word ?? null;
+		},
+		onShown(listener) {
+			shownTo = listener;
 		},
 		dispose() {
 			disposed = true;

@@ -1,5 +1,5 @@
 import type { Block, DiscussionItem } from "@lesefluss/core";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { DiscussionTick } from "@/pages/reader/buddy-read-markers";
 import { type BookModel, wordAtOrAfterChar } from "../model/book-model";
 import { lastIndexAtOrBefore } from "./book-outline";
@@ -60,8 +60,12 @@ export function useDiscussionPlaces({ items, model, view, hasText, openThread }:
 		return groupBy(items, blockOf).map(([word, group]) => ({ word, ids: group.map((i) => i.id) }));
 	}, [items, starts, hasText]);
 	const markers = view?.overlays.discussion;
+	// A string, so a placing with the same words renders nothing.
+	const [shown, setShown] = useState("");
 	useEffect(() => {
+		markers?.onShown((words) => setShown(words.join()));
 		markers?.set(blocks.map(({ word, ids }) => ({ word, count: ids.length })));
+		return () => markers?.onShown(null);
 	}, [markers, blocks]);
 	// A marker hit is always taken, so the tap never reaches the word, the page turn or the bar.
 	const tap = ({ discussion }: AnnotationTap) => {
@@ -70,7 +74,9 @@ export function useDiscussionPlaces({ items, model, view, hasText, openThread }:
 		if (block) openThread(block.ids);
 		return true;
 	};
+	// Only the placed markers' blocks: a tab stop per block in the whole book would bury the bar.
 	const buttons = blocks.map(({ word, ids }) => {
+		if (!shown.split(",").includes(String(word))) return null;
 		const count = ids.length === 1 ? "1 comment" : `${ids.length} comments`;
 		return (
 			<button

@@ -51,7 +51,7 @@ Each item is checked by the release gate, a device-checklist line or a step belo
 | Goal chip, buddy-read markers, live board, dictionary, scrub, wake lock, volume keys | outside the text | must |
 | Screen readers | real semantic DOM (headings, lists, tables); re-test | must |
 
-Not built yet in the new reader, so these rows cannot pass today: buddy-read discussion (LESE-254). Swipe page turn, RSVP keys and default mode, fullscreen, dictionary on second tap and serial chapter buttons (LESE-252), the read-aloud controls (LESE-253) and RSVP audio (LESE-261) are built; their device lines are in the device checklist.
+Swipe page turn, RSVP keys and default mode, fullscreen, dictionary on second tap and serial chapter buttons (LESE-252), the read-aloud controls (LESE-253), RSVP audio (LESE-261) and the buddy-read discussion (LESE-254) are built in the new reader; their device lines are in the device checklist.
 
 ## Dogfooding, one week
 

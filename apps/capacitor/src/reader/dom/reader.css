@@ -249,7 +249,8 @@
 }
 
 /* Placed from the words' boxes once per layout, outside every section. */
-.lf-overlays {
+.lf-overlays,
+.lf-discussion-layer {
 	position: absolute;
 	inset: 0;
 	pointer-events: none;
@@ -310,7 +311,7 @@ html.eink .lf-ruler {
 }
 
 /* Placed by its own box: the classic marker's inline margin would push it off its column. */
-.lf-overlays .lf-discussion {
+.lf-discussion-layer .lf-discussion {
 	position: absolute;
 	margin: 0;
 	white-space: nowrap;

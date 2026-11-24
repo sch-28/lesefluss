@@ -332,46 +332,63 @@
 }
 
 /* Unlike the classic line it takes taps and drags; Tab focus opens it (markTabFocus). */
-.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible)) {
+.reader-progress-bar--resting:not(
+		:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+	) {
 	padding: 0;
 	padding-bottom: var(--safe-bottom);
 	gap: 0;
 	border-top: 0;
 }
 
-.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
+.reader-progress-bar--resting:not(
+		:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+	)
 	.reader-progress-fill-track,
-.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
+.reader-progress-bar--resting:not(
+		:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+	)
 	.reader-progress-fill {
 	height: 3px;
 	border-radius: 0;
 }
 
-.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
+.reader-progress-bar--resting:not(
+		:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+	)
 	.reader-progress-fill-track {
 	opacity: 0.4;
 }
 
-.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
+.reader-progress-bar--resting:not(
+		:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+	)
 	.reader-browse-anchor-row--flush {
 	top: 0;
 	margin-bottom: 0;
 }
 
-.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
+.reader-progress-bar--resting:not(
+		:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+	)
 	:is(.reader-browse-anchor, .reader-bookmark-tick) {
 	top: -4px;
 	height: 7px;
 }
 
-/* The ticks show on the open bar only, and Tab opens it, as it does for the slider. */
-.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
+/* The ticks show on the open bar only; still focusable at rest, so Tab and Shift+Tab reach them and open the bar. */
+.reader-progress-bar--resting:not(
+	:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+)
 .reader-discussion-ticks {
-	display: none;
+	opacity: 0;
+	pointer-events: none;
 }
 
 /* Out of sight but still read by a screen reader. */
-.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
+.reader-progress-bar--resting:not(
+	:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+)
 .reader-progress-label {
 	position: absolute;
 	width: 1px;
@@ -1630,6 +1647,7 @@ body.theme-sepia .cover-image-shimmer {
  * !important: sr-only is a utility, a layer above this file. */
 .reader-discussion-sr:focus-visible {
 	clip: auto !important;
+	clip-path: none !important;
 	width: auto !important;
 	height: auto !important;
 	margin: 0 !important;

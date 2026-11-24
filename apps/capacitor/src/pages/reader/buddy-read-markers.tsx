@@ -183,9 +183,19 @@ export type DiscussionTick = { key: string; percent: number; count: number; onTa
 export function DiscussionTicks({ ticks }: { ticks: DiscussionTick[] }) {
 	if (ticks.length === 0) return null;
 	const stop = (e: React.PointerEvent) => e.stopPropagation();
+	// Close ticks' hit areas overlap, and the later one would take the whole overlap.
+	const nearestTo = (e: React.MouseEvent<HTMLButtonElement>, own: number) => {
+		if (e.detail === 0) return own;
+		const buttons = [...(e.currentTarget.parentElement?.children ?? [])];
+		const distance = (i: number) => {
+			const r = buttons[i].getBoundingClientRect();
+			return Math.abs(r.left + r.width / 2 - e.clientX);
+		};
+		return ticks.reduce((best, _, i) => (distance(i) < distance(best) ? i : best), own);
+	};
 	return (
 		<div className="reader-discussion-ticks">
-			{ticks.map((t) => (
+			{ticks.map((t, i) => (
 				<button
 					key={t.key}
 					type="button"
@@ -197,7 +207,7 @@ export function DiscussionTicks({ ticks }: { ticks: DiscussionTick[] }) {
 					onPointerUp={stop}
 					onClick={(e) => {
 						e.stopPropagation();
-						t.onTap();
+						ticks[nearestTo(e, i)].onTap();
 					}}
 				/>
 			))}

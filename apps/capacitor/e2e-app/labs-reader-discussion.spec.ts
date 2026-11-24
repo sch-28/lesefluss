@@ -125,6 +125,12 @@ test("a comment on a selection in the new reader reaches the other member's tick
 	});
 	await expect.poll(() => readingPlace(dee.page)).toEqual(before);
 	await dee.page.locator("[data-testid=labs-reader-text]").click({ position: { x: 195, y: 400 } });
+	await expect(dee.page.locator("[data-testid=labs-scrub-bar]")).not.toHaveClass(
+		/reader-progress-bar--resting/,
+	);
+	await expect(dee.page.locator(".reader-discussion-ticks")).toHaveCSS("opacity", "1", {
+		timeout: 15_000,
+	});
 	await expect(dee.page.locator(".reader-discussion-tick")).toBeVisible();
 	await shoot(dee.page, "6-ticks-open-bar");
 	await dee.context.close();

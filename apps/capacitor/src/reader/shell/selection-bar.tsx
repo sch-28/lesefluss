@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import DictionaryModal from "@/pages/reader/dictionary-modal";
 import SelectionToolbar, { type HighlightColor } from "@/pages/reader/selection-toolbar";
 import { queryHooks } from "@/services/db/hooks";
-import type { Book } from "@/services/db/schema";
+import type { Book, Highlight } from "@/services/db/schema";
 import { randomHexId } from "@/utils/random-id";
 import type { WordSelection } from "../input/selection";
 import type { WordSpan } from "../layouts/layout";
@@ -36,9 +36,11 @@ export function SelectionBar({ book, model, words, rectsFor, ...on }: SelectionB
 	const update = queryHooks.useUpdateHighlight();
 	const remove = queryHooks.useDeleteHighlight();
 	const existing = highlights?.find((h) => h.startWord === words.start && h.endWord === words.end);
-	const [createdId, setCreatedId] = useState<string | null>(null);
-	const savedId = existing?.id ?? createdId;
-	const savedRow = highlights?.find((h) => h.id === savedId);
+	const [created, setCreated] = useState<Highlight | null>(null);
+	const savedId = existing?.id ?? created?.id ?? null;
+	// A refetch that misses the row still leaves Share: a share syncs the row by its id first.
+	const stored = (add.isSuccess && created) || undefined;
+	const savedRow = highlights?.find((h) => h.id === savedId) ?? stored;
 	const [lookup, setLookup] = useState<string | null>(null);
 	const [note, setNote] = useState<string | null>(null);
 	const thenDone = (action: () => void) => () => {
@@ -63,11 +65,9 @@ export function SelectionBar({ book, model, words, rectsFor, ...on }: SelectionB
 	useToolbarPlacement(ref, words, rectsFor);
 
 	const create = (color: HighlightColor) => {
-		const id = randomHexId();
 		const now = Date.now();
-		setCreatedId(id);
-		add.mutate({
-			id,
+		const row: Highlight = {
+			id: randomHexId(),
 			bookId: book.id,
 			startWord: wordPos(words.start),
 			startCharInWord: 0,
@@ -78,8 +78,10 @@ export function SelectionBar({ book, model, words, rectsFor, ...on }: SelectionB
 			text: textOf(model, words) || null,
 			createdAt: now,
 			updatedAt: now,
-		});
-		return id;
+		};
+		setCreated(row);
+		add.mutate(row);
+		return row.id;
 	};
 	const recolor = (color: HighlightColor) => {
 		if (!savedId) return void create(color);

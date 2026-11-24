@@ -14,6 +14,7 @@ const db = vi.hoisted(() => ({
 	getBookImageData: vi.fn(),
 	getHighlights: vi.fn(async () => []),
 	getHighlightsByBook: vi.fn(async () => []),
+	addHighlight: vi.fn(async (_row: { id: string }) => undefined),
 	updateHighlight: vi.fn(),
 	deleteHighlight: vi.fn(),
 	getEntriesForBook: vi.fn(async () => []),
@@ -110,10 +111,14 @@ vi.mock("../input/attach-input", async (importOriginal) => {
 		},
 	};
 });
-/** The comment markers drawn, and where a tap finds one: happy-dom lays nothing out to measure. */
+/**
+ * The comment markers drawn, which of them are placed, and where a tap finds one:
+ * happy-dom lays nothing out to measure. All are placed unless `placed` names some.
+ */
 const markers = vi.hoisted(() => ({
 	set: [] as { word: number; count: number }[][],
 	at: null as number | null,
+	placed: null as number[] | null,
 }));
 vi.mock("../overlays/discussion-markers", async (importOriginal) => {
 	const real = await importOriginal<typeof import("../overlays/discussion-markers")>();
@@ -121,11 +126,16 @@ vi.mock("../overlays/discussion-markers", async (importOriginal) => {
 		...real,
 		createDiscussionMarkers: (...args: Parameters<typeof real.createDiscussionMarkers>) => {
 			const made = real.createDiscussionMarkers(...args);
+			let shownTo: ((words: readonly number[]) => void) | null = null;
 			return {
 				...made,
 				set: (next: { word: number; count: number }[]) => {
 					markers.set.push(next);
 					made.set(next);
+					shownTo?.(next.map((m) => m.word).filter((w) => markers.placed?.includes(w) ?? true));
+				},
+				onShown: (listener: typeof shownTo) => {
+					shownTo = listener;
 				},
 				markerAt: () => markers.at,
 			};
@@ -290,6 +300,7 @@ beforeEach(() => {
 	discussion.use.mockReturnValue({ data: undefined, refetch: vi.fn() });
 	markers.set = [];
 	markers.at = null;
+	markers.placed = null;
 	goal.words = [];
 	sitting.args = [];
 	mini.options = null;
@@ -619,7 +630,9 @@ describe("the buddy read's discussion on the new reader", () => {
 		for (let i = 0; i < 3; i++) await flush();
 		const host = view.container.querySelector("[data-testid=labs-reader-text]");
 		expect(document.activeElement).toBe(host?.querySelector("[tabindex]"));
-		expect(savedWords()).toEqual([]);
+		await run(() => window.dispatchEvent(new Event("pagehide")));
+		expect(controller()?.word(), "the focus lands without a scroll").toBe(3);
+		expect(savedWords().filter((w) => w !== 3)).toEqual([]);
 	});
 
 	it("ac-3: the discussion, the markers and the live board are asked for this copy's revision", async () => {
@@ -723,7 +736,18 @@ describe("the buddy read's discussion on the new reader", () => {
 		const sheet = document.querySelector<HTMLElement>("[role=dialog]");
 		expect(sheet?.textContent).toContain("first words");
 		expect(sheet?.textContent).not.toContain("later words");
-		expect(savedWords()).toEqual([]);
+		await run(() => window.dispatchEvent(new Event("pagehide")));
+		expect(controller()?.word()).toBe(3);
+		expect(savedWords().filter((w) => w !== 3)).toEqual([]);
+	});
+
+	it("LESE-254: only the blocks whose marker is placed get a button, so the book is not one long tab run", async () => {
+		markers.placed = [24];
+		view = await openReady();
+		const names = [...view.container.querySelectorAll(".reader-discussion-sr")].map((b) =>
+			b.getAttribute("aria-label"),
+		);
+		expect(names).toEqual(["1 comment, at “p2w0 p2w1 p2w2 p2w3 p2w4…”"]);
 	});
 
 	it("ac-4: each landed save reaches the discussion's refetch and the paired device", async () => {
@@ -858,5 +882,26 @@ describe("Comment and Share from the new reader's selection in a buddy read (LES
 		await run(() => window.dispatchEvent(new Event("pagehide")));
 		expect(controller()?.word()).toBe(3);
 		expect(savedWords().filter((w) => w !== 3)).toEqual([]);
+	});
+
+	it("ac-3: Share shows once a new highlight is stored, though the read back misses the row", async () => {
+		db.getHighlightsByBook.mockResolvedValue([]);
+		view = await openReady();
+		await selectFirstWords(view);
+		await click(button(toolbar(view), "Highlight") as HTMLElement);
+		for (let i = 0; i < 5; i++) await flush();
+		expect(db.addHighlight).toHaveBeenCalledWith(
+			expect.objectContaining({ bookId, startWord: 0, endWord: 1, text: "p0w0 p0w1" }),
+			expect.anything(),
+		);
+		await click(button(toolbar(view), "Share") as HTMLElement);
+		for (let i = 0; i < 5; i++) await flush();
+		const sheet = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1) ?? null;
+		await click(button(sheet, "Share") as HTMLElement);
+		const id = db.addHighlight.mock.lastCall?.[0]?.id;
+		expect(discussion.share).toHaveBeenCalledWith(
+			{ highlight: expect.objectContaining({ id }), text: "p0w0 p0w1" },
+			expect.anything(),
+		);
 	});
 });

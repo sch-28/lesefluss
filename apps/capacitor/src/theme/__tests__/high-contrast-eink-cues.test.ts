@@ -83,7 +83,11 @@ describe("high contrast switch (LESE-242)", () => {
 });
 
 describe("the resting progress line (LESE-247)", () => {
-	const css = read("../monochrome.css").replace(/\s+/g, " ");
+	const css = read("../monochrome.css")
+		.replace(/\s+/g, " ")
+		.replace(/\( | \)/g, (m) => m.trim());
+	const RESTING =
+		".reader-progress-bar--resting:not(:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible)))";
 	const fullStrength = css.indexOf(
 		"html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting) .reader-progress-fill-track, .reader-theme-high-contrast :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting) .reader-progress-fill-track { opacity: 1; }",
 	);
@@ -95,11 +99,39 @@ describe("the resting progress line (LESE-247)", () => {
 	it("comes after the dimmed rules, which high contrast's selector only ties", () => {
 		for (const dimmed of [
 			".reader-progress-bar--collapsed .reader-progress-fill-track { opacity: 0.4; }",
-			".reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible)) .reader-progress-fill-track { opacity: 0.4; }",
+			`${RESTING} .reader-progress-fill-track { opacity: 0.4; }`,
 		]) {
 			const at = css.indexOf(dimmed);
 			expect(at, dimmed).toBeGreaterThan(-1);
 			expect(at, dimmed).toBeLessThan(fullStrength);
 		}
+	});
+
+	it("is resting by one attribute's weight only, so the tie still holds", () => {
+		const resting = css.match(/\.reader-progress-bar--resting:not\(:has\([^{]*?\)\)\)?/g) ?? [];
+		expect(resting.length).toBeGreaterThan(5);
+		expect(new Set(resting), "a class inside :has() would outweigh high contrast's rule").toEqual(
+			new Set([RESTING]),
+		);
+	});
+
+	it("hides the discussion ticks until the bar opens or a tick takes Tab focus (LESE-254)", () => {
+		expect(css).toContain(
+			`${RESTING} .reader-discussion-ticks { opacity: 0; pointer-events: none; }`,
+		);
+	});
+});
+
+describe("the keyboard's comment button (LESE-254)", () => {
+	it("shows when focused: it undoes every part of sr-only, Tailwind 4's clip-path too", () => {
+		const rule = block(read("../monochrome.css"), ".reader-discussion-sr:focus-visible");
+		for (const reset of [
+			"clip: auto",
+			"clip-path: none",
+			"width: auto",
+			"height: auto",
+			"overflow: visible",
+		])
+			expect(rule, reset).toContain(`${reset} !important`);
 	});
 });
