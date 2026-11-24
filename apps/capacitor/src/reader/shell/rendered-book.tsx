@@ -8,9 +8,9 @@ import { useReadingSession } from "@/pages/reader/use-reading-session";
 import type { WordSelection } from "../input/selection";
 import { useBookAnchors } from "./book-anchors";
 import { useBookTaps } from "./book-taps";
-import { useProgressExtras } from "./progress-label";
 import { MiniBanner, useQuickRsvp } from "./quick-rsvp";
 import { ReaderChrome } from "./reader-chrome";
+import { useReaderDiscussion } from "./reader-discussion";
 import { RsvpMode } from "./rsvp-mode";
 import { SelectionBar } from "./selection-bar";
 import { type AnnotationTap, useAnnotationTaps } from "./use-annotation-taps";
@@ -76,7 +76,6 @@ export function RenderedBook({
 		wordIndex: props.wordIndex,
 	});
 	tapRef.current = taps.tap;
-
 	useSessionFeed(session, sittingRef, setBrowsing);
 
 	const playback = usePlayback(
@@ -119,10 +118,10 @@ export function RenderedBook({
 		isPlayingElsewhere: mini.isPlaying,
 	});
 	sittingRef.current = sitting;
-	const progress = useProgressExtras({
+	const { progress, discussion } = useReaderDiscussion({
 		book: props.book,
-		controller,
-		wordCount: session?.renderer.model.wordChars.length ?? 0,
+		session,
+		hostRef,
 		goal,
 		mode,
 		isListening: playback.voice.status !== "off",
@@ -180,6 +179,7 @@ export function RenderedBook({
 				</div>
 				{zoom}
 				{anchors.popup}
+				{discussion.sheets}
 				{paused && <SessionPauseOverlay onResume={() => setPaused(false)} />}
 				{selected && view && session && (
 					<SelectionBar

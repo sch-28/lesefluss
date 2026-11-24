@@ -16,6 +16,7 @@ import { createPositionController, type PositionController } from "../position/c
 import { createSaveWriter } from "../position/save-writer";
 import { deferredWhileBusy } from "./device-deferral";
 import { createExternalFollow } from "./external-follow";
+import { listenerSet } from "./listener-set";
 import { listenForPositionSignals } from "./position-signals";
 import { trackStamps } from "./session-stamps";
 
@@ -35,8 +36,8 @@ export type ReaderSession = {
 	/** A row the book query brought; the reader decides whose position wins. */
 	considerRow(row: PositionRow): void;
 	followDevice(word: number, rev: number): void;
-	/** Called after each landed save, e.g. the BLE push to a paired device. */
-	setOnWritten(onWritten: ((word: number) => void) | null): void;
+	/** Hears each landed save, e.g. the BLE push to a paired device; returns the unsubscribe. */
+	onWritten(listener: (word: number) => void): () => void;
 	setIsPlayingElsewhere(isPlaying: () => boolean): () => void;
 };
 
@@ -68,7 +69,7 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 	);
 	clearPendingPosition(book.id);
 
-	let onWritten: ((word: number) => void) | null = null;
+	const written = listenerSet<number>();
 	let follow: ReturnType<typeof deferredWhileBusy> | null = null;
 	let isPlayingElsewhere: (() => boolean) | null = null;
 	const isPlayingOther = () => isPlayingElsewhere?.() ?? false;
@@ -86,7 +87,7 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 			now,
 			onWritten(word, source) {
 				follow?.written(word, source);
-				onWritten?.(word);
+				written.emit(word);
 				requestSyncPush();
 			},
 			onStale: (row) => follow?.consider(row, true),
@@ -123,9 +124,7 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 			follow?.consider(row, true);
 		},
 		followDevice: (word, rev) => follow?.device(word, rev),
-		setOnWritten(next) {
-			onWritten = next;
-		},
+		onWritten: written.add,
 		setIsPlayingElsewhere(next) {
 			isPlayingElsewhere = next;
 			follow?.recheck();

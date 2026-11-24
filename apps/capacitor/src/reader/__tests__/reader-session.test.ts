@@ -682,7 +682,7 @@ describe("reader session", () => {
 	it("I16, I16d, N17: a paired device's position moves the reader silently, is never pushed back, and its row is then seen", async () => {
 		const held = open();
 		const onWritten = vi.fn();
-		held.session.setOnWritten(onWritten);
+		held.session.onWritten(onWritten);
 		held.session.followDevice(250, 6_000);
 		expect(held.session.controller.word()).toBe(250);
 		held.session.considerRow({ wordPosition: 250, updatedAt: 6_000 });
@@ -696,7 +696,7 @@ describe("reader session", () => {
 	it("I16b: a device ahead of the DB but behind the reader's queued word keeps the reader's word and saves it again, silently", async () => {
 		const held = open();
 		const onWritten = vi.fn();
-		held.session.setOnWritten(onWritten);
+		held.session.onWritten(onWritten);
 		held.session.controller.navigate(300, "jump");
 		held.session.followDevice(250, 6_000);
 		expect(held.session.controller.word()).toBe(300);

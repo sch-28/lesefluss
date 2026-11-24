@@ -27,15 +27,19 @@ function Probe({ session }: { session: ReaderSession }) {
 }
 
 function fakeSession() {
-	let onWritten: ((word: number) => void) | null = null;
+	const listeners = new Set<(word: number) => void>();
 	const followDevice = vi.fn();
 	const session = {
 		followDevice,
-		setOnWritten: (next: ((word: number) => void) | null) => {
-			onWritten = next;
+		onWritten: (listener: (word: number) => void) => {
+			listeners.add(listener);
+			return () => listeners.delete(listener);
 		},
 	} as unknown as ReaderSession;
-	return { session, followDevice, written: (word: number) => onWritten?.(word) };
+	const written = (word: number) => {
+		for (const listener of listeners) listener(word);
+	};
+	return { session, followDevice, written };
 }
 
 const notify = (bookId: string, word: number, rev: number) => {

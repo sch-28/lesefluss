@@ -8,8 +8,7 @@ export function usePairedDevice(session: ReaderSession | null, bookId: string) {
 
 	useEffect(() => {
 		if (!session) return;
-		session.setOnWritten((word) => void pushPosition(bookId, word).catch(() => {}));
-		return () => session.setOnWritten(null);
+		return session.onWritten((word) => void pushPosition(bookId, word).catch(() => {}));
 	}, [session, pushPosition, bookId]);
 
 	useEffect(() => {

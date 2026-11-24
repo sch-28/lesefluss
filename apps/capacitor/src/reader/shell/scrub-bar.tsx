@@ -113,6 +113,7 @@ export function ScrubBar({
 				chapterStarts={chapterStarts}
 				onJump={jump}
 			/>
+			{!isResting && extras.ticks}
 			<div className="reader-progress-label reader-progress-label--two-lines">
 				<span>
 					{formatPercent(pct)}

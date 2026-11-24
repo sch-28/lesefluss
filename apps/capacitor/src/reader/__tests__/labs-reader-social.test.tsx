@@ -52,6 +52,11 @@ const buddy = vi.hoisted(() => ({
 	live: vi.fn(),
 	markers: vi.fn(),
 }));
+const discussion = vi.hoisted(() => ({
+	use: vi.fn(),
+	refetchAsYouRead: vi.fn(),
+	pushPosition: vi.fn(async () => {}),
+}));
 const sitting = vi.hoisted(() => ({
 	getLiveRate: () => 312,
 	args: [] as { isPlayingElsewhere?: boolean }[],
@@ -100,10 +105,21 @@ vi.mock("../input/attach-input", async (importOriginal) => {
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useRouter: () => ({ navigate: vi.fn() }),
+	Link: (props: { children: React.ReactNode; onClick?: () => void }) => (
+		<a
+			href="/"
+			onClick={(e) => {
+				e.preventDefault();
+				props.onClick?.();
+			}}
+		>
+			{props.children}
+		</a>
+	),
 }));
 vi.mock("@/contexts/book-sync-context", () => ({
 	useBookSync: () => ({
-		pushPosition: vi.fn(async () => {}),
+		pushPosition: discussion.pushPosition,
 		onDevicePositionUpdate: () => () => {},
 	}),
 }));
@@ -137,6 +153,11 @@ vi.mock("@/pages/reader/buddy-read-markers", async (importOriginal) => ({
 	useBuddyReadMarkers: buddy.markers,
 }));
 vi.mock("@/pages/reader/live-board", () => ({ useLiveReading: buddy.live }));
+vi.mock("@/services/social/buddy-read-discussion", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useDiscussion: discussion.use,
+	useRefetchDiscussionAsYouRead: () => discussion.refetchAsYouRead,
+}));
 vi.mock("@/pages/reader/use-reading-session", async (importOriginal) => {
 	const original = await importOriginal<typeof import("@/pages/reader/use-reading-session")>();
 	return {
@@ -234,6 +255,7 @@ beforeEach(() => {
 		markers: [marker("u1", "Ada", 50, true), marker("u2", "Ben", 25, false)],
 		approximate: false,
 	});
+	discussion.use.mockReturnValue({ data: undefined, refetch: vi.fn() });
 	goal.words = [];
 	sitting.args = [];
 	mini.options = null;
@@ -473,5 +495,111 @@ describe("Quick RSVP on the new reader", () => {
 			"Playing in Quick RSVP · 340 wpm",
 		);
 		expect(sitting.args.at(-1)?.isPlayingElsewhere).toBe(true);
+	});
+});
+
+const sharedHighlight = (id: string, startWord: number, text: string) => ({
+	kind: "highlight" as const,
+	id,
+	author: { id: "u1", name: "Ada", handle: "ada", avatarUrl: null },
+	isOwn: false,
+	startWord,
+	endWord: startWord + 2,
+	createdAt: 1,
+	reactions: [],
+	text,
+	note: null,
+	color: "yellow",
+});
+const openBar = async (r: Rendered) => {
+	await act(async () => input.handlers.at(-1)?.tap?.(150));
+	for (let i = 0; i < 3; i++) await flush();
+	return [...r.container.querySelectorAll<HTMLButtonElement>(".reader-discussion-tick")];
+};
+
+describe("the buddy read's discussion on the new reader", () => {
+	beforeEach(() => {
+		discussion.use.mockReturnValue({
+			data: {
+				items: [sharedHighlight("h1", 0, "first words"), sharedHighlight("h2", 30, "later words")],
+				nextUnlockWord: 40,
+				furthestWord: 3,
+			},
+			refetch: vi.fn(),
+		});
+	});
+
+	it("ac-1: the open bar shows a tick with its count at each place, the resting line none", async () => {
+		view = await openReady();
+		expect(view.container.querySelector(".reader-discussion-tick")).toBeNull();
+		const ticks = await openBar(view);
+		expect(ticks.map((t) => [t.getAttribute("aria-label"), t.style.left])).toEqual([
+			["1 comment here", "0%"],
+			["1 comment here", "63%"],
+		]);
+	});
+
+	it("ac-2: a tick opens the thread sheet with its items, without a scrub or a move", async () => {
+		view = await openReady();
+		const [, later] = await openBar(view);
+		await act(async () => {
+			later.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+			later.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+		});
+		await click(later);
+		for (let i = 0; i < 5; i++) await flush();
+		const sheet = document.querySelector<HTMLElement>("[role=dialog]");
+		expect(sheet?.textContent).toContain("Discussion");
+		expect(sheet?.textContent).toContain("later words");
+		expect(sheet?.textContent).not.toContain("first words");
+		expect(view.container.querySelector(".reader-scrub-bubble")).toBeNull();
+		expect(controller()?.word()).toBe(3);
+		expect(savedWords()).toEqual([]);
+	});
+
+	it("ac-2: closing the thread sheet returns focus to the text", async () => {
+		view = await openReady();
+		const [first] = await openBar(view);
+		first.focus();
+		await click(first);
+		for (let i = 0; i < 5; i++) await flush();
+		const close = [...document.querySelectorAll<HTMLElement>("[role=dialog] a")].find(
+			(a) => a.textContent === "Open the whole discussion",
+		);
+		if (!close) throw new Error("No thread sheet");
+		await click(close);
+		for (let i = 0; i < 10; i++) await flush();
+		const closing = document.querySelector("[role=dialog][data-state=closed]");
+		// happy-dom runs no CSS animation; the drawer unmounts, and hands the focus on, at its end.
+		await act(async () => {
+			closing?.dispatchEvent(
+				Object.assign(new Event("animationend"), { animationName: "slideToBottom" }),
+			);
+		});
+		expect(document.querySelector("[role=dialog]")).toBeNull();
+		for (let i = 0; i < 3; i++) await flush();
+		const host = view.container.querySelector("[data-testid=labs-reader-text]");
+		expect(document.activeElement).toBe(host?.querySelector("[tabindex]"));
+		expect(savedWords()).toEqual([]);
+	});
+
+	it("ac-3: the discussion, the markers and the live board are asked for this copy's revision", async () => {
+		db.getBook.mockResolvedValue({ ...bookRow(3), contentRev: 3 });
+		view = await openReady();
+		expect(discussion.use).toHaveBeenLastCalledWith(
+			"read-1",
+			expect.objectContaining({ contentRev: 3 }),
+		);
+		expect(buddy.live.mock.lastCall?.[0].contentRev).toBe(3);
+		expect(buddy.markers.mock.lastCall?.[3]).toBe(3);
+	});
+
+	it("ac-4: each landed save reaches the discussion's refetch and the paired device", async () => {
+		view = await openReady();
+		await run(() => controller()?.navigate(42, "jump"));
+		await run(() => window.dispatchEvent(new Event("pagehide")));
+		expect(savedWords()).toContain(42);
+		expect(discussion.refetchAsYouRead).toHaveBeenCalledWith(42);
+		expect(discussion.pushPosition).toHaveBeenCalledWith(bookId, 42);
 	});
 });

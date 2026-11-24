@@ -1,11 +1,10 @@
 import { useRouter } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { useSyncContext } from "@/contexts/sync-context-value";
 import { useIsForeground } from "@/hooks/use-is-foreground";
 import {
 	BuddyReadMarkers,
 	useBuddyReadMarkers,
-	useRunningBuddyRead,
+	type useRunningBuddyRead,
 } from "@/pages/reader/buddy-read-markers";
 import { GoalChip } from "@/pages/reader/goal-chip";
 import { useLiveReading } from "@/pages/reader/live-board";
@@ -25,10 +24,13 @@ export type ProgressExtras = {
 	markers: (isCollapsed: boolean) => ReactNode;
 	/** The pace the time left is estimated at; null when the reader shows none. */
 	timeLeftWpm: number | null;
+	/** Shown only while the bar is open, as the classic reader's discussion ticks. */
+	ticks: ReactNode;
 };
 
 type Input = {
 	book: Book;
+	running: ReturnType<typeof useRunningBuddyRead>;
 	controller: PositionController | undefined;
 	wordCount: number;
 	goal: Pick<ReturnType<typeof useReaderGoal>, "goalPlan" | "goalToday">;
@@ -46,9 +48,7 @@ export function useProgressExtras({ book, controller, goal, mode, isListening, .
 	const router = useRouter();
 	const { data: settings } = queryHooks.useSettings();
 	const speedModel = queryHooks.useStatsSpeedModel();
-	const { isLoggedIn } = useSyncContext();
-	const running = useRunningBuddyRead(book.originKey ?? null, isLoggedIn);
-	const liveRead = running?.status === "in_progress" ? running : null;
+	const liveRead = input.running?.status === "in_progress" ? input.running : null;
 	const live = useLiveReading({
 		buddyReadId: liveRead?.id ?? null,
 		getPosition: () => controller?.word() ?? null,
@@ -56,8 +56,9 @@ export function useProgressExtras({ book, controller, goal, mode, isListening, .
 		dialWpm: input.dialWpm,
 		isForeground: useIsForeground(),
 		isOnline: useIsOnline(),
+		contentRev: book.contentRev,
 	});
-	const buddy = useBuddyReadMarkers(liveRead?.id ?? null, input.wordCount, live);
+	const buddy = useBuddyReadMarkers(liveRead?.id ?? null, input.wordCount, live, book.contentRev);
 	const readingNow = buddy.markers.filter((m) => m.live).length;
 	const { goalPlan, goalToday } = goal;
 	const label = (
@@ -94,5 +95,5 @@ export function useProgressExtras({ book, controller, goal, mode, isListening, .
 		</MarkersAtMyWord>
 	);
 	const timeLeftWpm = readingTimeWpm(settings, speedModel.data, book.id, mode);
-	return { label, markers, timeLeftWpm } satisfies ProgressExtras;
+	return { label, markers, timeLeftWpm } satisfies Omit<ProgressExtras, "ticks">;
 }

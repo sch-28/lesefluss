@@ -26,18 +26,24 @@ export function DiscussionThreadSheet({
 	items,
 	onClose,
 	theme,
+	onCloseAutoFocus,
 }: {
 	buddyReadId: string;
 	items: DiscussionItem[] | null;
 	onClose: () => void;
 	theme?: string;
+	/** Where focus goes when it closes; the default is the element focused before it opened. */
+	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const isOnline = useIsOnline();
 	const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
 	return (
 		<>
 			<Drawer open={Boolean(items?.length)} onOpenChange={(open) => !open && onClose()}>
-				<DrawerContent className={theme ? `reader-theme-${theme}` : undefined}>
+				<DrawerContent
+					className={theme ? `reader-theme-${theme}` : undefined}
+					onCloseAutoFocus={onCloseAutoFocus}
+				>
 					<DrawerHeader>
 						<DrawerTitle>Discussion</DrawerTitle>
 					</DrawerHeader>
