@@ -5,7 +5,12 @@ import type { GlossaryInput } from "./glossary-entry-sheet";
 import type { useDecorationData } from "./use-decoration-data";
 import type { LayoutView } from "./use-layout-view";
 
-export type AnnotationTap = { word: number | null; badge: number | null };
+/** The word tapped, and the words of the glossary badge and the comment marker drawn there. */
+export type AnnotationTap = {
+	word: number | null;
+	badge: number | null;
+	discussion: number | null;
+};
 
 /**
  * A tap on a highlight selects it, so the selection bar offers its colour, note

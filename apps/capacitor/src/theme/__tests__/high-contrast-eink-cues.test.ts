@@ -95,7 +95,7 @@ describe("the resting progress line (LESE-247)", () => {
 	it("comes after the dimmed rules, which high contrast's selector only ties", () => {
 		for (const dimmed of [
 			".reader-progress-bar--collapsed .reader-progress-fill-track { opacity: 0.4; }",
-			".reader-progress-bar--resting:not(:has([data-tab-focus])) .reader-progress-fill-track { opacity: 0.4; }",
+			".reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible)) .reader-progress-fill-track { opacity: 0.4; }",
 		]) {
 			const at = css.indexOf(dimmed);
 			expect(at, dimmed).toBeGreaterThan(-1);

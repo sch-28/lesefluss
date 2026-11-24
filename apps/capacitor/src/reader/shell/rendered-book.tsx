@@ -36,7 +36,7 @@ export function RenderedBook({
 	const readerWidth = useElementWidth(hostRef);
 	const appearance = useAppearanceSettings();
 	const { theme } = useTheme();
-	const { paginationStyle, pageTurnAnimation, fontSize, margin } = appearance;
+	const { paginationStyle, pageTurnAnimation, fontSize, margin, readingRuler } = appearance;
 	const session = useReaderSession(props);
 	const [browsing, setBrowsing] = useState(false);
 	const [paused, setPaused] = useState(false);
@@ -75,7 +75,6 @@ export function RenderedBook({
 		id: props.book.id,
 		wordIndex: props.wordIndex,
 	});
-	tapRef.current = taps.tap;
 	useSessionFeed(session, sittingRef, setBrowsing);
 
 	const playback = usePlayback(
@@ -84,12 +83,7 @@ export function RenderedBook({
 		view?.decorations ?? null,
 		goal.reportFurthestRead,
 	);
-	useReadingRuler(
-		view?.overlays.ruler ?? null,
-		controller,
-		appearance.readingRuler,
-		!playback.rsvp,
-	);
+	useReadingRuler(view?.overlays.ruler ?? null, controller, readingRuler, !playback.rsvp);
 	const wordTaps = useWordTap(view, controller, session?.renderer.model, {
 		language: props.book.language,
 		isVoiceOn: playback.voice.status !== "off",
@@ -121,6 +115,7 @@ export function RenderedBook({
 	const { progress, discussion } = useReaderDiscussion({
 		book: props.book,
 		session,
+		view,
 		hostRef,
 		goal,
 		mode,
@@ -128,6 +123,7 @@ export function RenderedBook({
 		dialWpm: playback.wpm ?? null,
 		getRate: sitting.getLiveRate,
 	});
+	tapRef.current = (tap) => discussion.tap(tap) || taps.tap(tap);
 
 	return (
 		<ReaderApiContext.Provider value={api}>
@@ -179,7 +175,7 @@ export function RenderedBook({
 				</div>
 				{zoom}
 				{anchors.popup}
-				{discussion.sheets}
+				{discussion.ui}
 				{paused && <SessionPauseOverlay onResume={() => setPaused(false)} />}
 				{selected && view && session && (
 					<SelectionBar

@@ -332,36 +332,47 @@
 }
 
 /* Unlike the classic line it takes taps and drags; Tab focus opens it (markTabFocus). */
-.reader-progress-bar--resting:not(:has([data-tab-focus])) {
+.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible)) {
 	padding: 0;
 	padding-bottom: var(--safe-bottom);
 	gap: 0;
 	border-top: 0;
 }
 
-.reader-progress-bar--resting:not(:has([data-tab-focus])) .reader-progress-fill-track,
-.reader-progress-bar--resting:not(:has([data-tab-focus])) .reader-progress-fill {
+.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
+	.reader-progress-fill-track,
+.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
+	.reader-progress-fill {
 	height: 3px;
 	border-radius: 0;
 }
 
-.reader-progress-bar--resting:not(:has([data-tab-focus])) .reader-progress-fill-track {
+.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
+	.reader-progress-fill-track {
 	opacity: 0.4;
 }
 
-.reader-progress-bar--resting:not(:has([data-tab-focus])) .reader-browse-anchor-row--flush {
+.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
+	.reader-browse-anchor-row--flush {
 	top: 0;
 	margin-bottom: 0;
 }
 
-.reader-progress-bar--resting:not(:has([data-tab-focus]))
+.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
 	:is(.reader-browse-anchor, .reader-bookmark-tick) {
 	top: -4px;
 	height: 7px;
 }
 
+/* The ticks show on the open bar only, and Tab opens it, as it does for the slider. */
+.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
+.reader-discussion-ticks {
+	display: none;
+}
+
 /* Out of sight but still read by a screen reader. */
-.reader-progress-bar--resting:not(:has([data-tab-focus])) .reader-progress-label {
+.reader-progress-bar--resting:not(:has([data-tab-focus], .reader-discussion-tick:focus-visible))
+.reader-progress-label {
 	position: absolute;
 	width: 1px;
 	height: 1px;
@@ -1581,6 +1592,11 @@ body.theme-sepia .cover-image-shimmer {
 	content: "";
 	position: absolute;
 	inset: -10px;
+}
+
+/* The new reader's ticks: 44px, reaching down over the label rather than up over the slider. */
+.lf-scrub-bar .reader-discussion-tick::before {
+	inset: -4px -19px -34px;
 }
 
 /* Their own hit areas: drop the coarse-pointer box from tokens.css, whose size and

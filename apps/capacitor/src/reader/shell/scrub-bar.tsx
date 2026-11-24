@@ -79,9 +79,7 @@ export function ScrubBar({
 	return (
 		<div
 			ref={scrub.progressBarRef}
-			className={
-				isResting ? "reader-progress-bar reader-progress-bar--resting" : "reader-progress-bar"
-			}
+			className={`reader-progress-bar lf-scrub-bar${isResting ? " reader-progress-bar--resting" : ""}`}
 			style={{ position: "relative", width: "100%" }}
 			data-testid="labs-scrub-bar"
 			data-toast-clear={isResting ? undefined : ""}
@@ -113,7 +111,7 @@ export function ScrubBar({
 				chapterStarts={chapterStarts}
 				onJump={jump}
 			/>
-			{!isResting && extras.ticks}
+			{extras.ticks}
 			<div className="reader-progress-label reader-progress-label--two-lines">
 				<span>
 					{formatPercent(pct)}

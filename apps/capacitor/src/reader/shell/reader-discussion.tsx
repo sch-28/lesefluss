@@ -1,14 +1,9 @@
-import type { DiscussionItem } from "@lesefluss/core";
 import { type RefObject, useEffect, useMemo, useState } from "react";
 import { DiscussionThreadSheet } from "@/components/social/discussion-sheets";
 import { useSyncContext } from "@/contexts/sync-context-value";
 import { useTheme } from "@/contexts/theme-context";
 import { useIsForeground } from "@/hooks/use-is-foreground";
-import {
-	type DiscussionTick,
-	DiscussionTicks,
-	useRunningBuddyRead,
-} from "@/pages/reader/buddy-read-markers";
+import { DiscussionTicks, useRunningBuddyRead } from "@/pages/reader/buddy-read-markers";
 import type { Book } from "@/services/db/schema";
 import {
 	useDiscussion,
@@ -16,26 +11,38 @@ import {
 } from "@/services/social/buddy-read-discussion";
 import { useIsOnline } from "@/services/social/cache";
 import { pushSync } from "@/services/sync";
+import { useDiscussionPlaces } from "./discussion-places";
 import { focusBack } from "./focus-back";
 import { type ProgressExtras, useProgressExtras } from "./progress-label";
 import type { ReaderSession } from "./reader-session";
+import type { LayoutView } from "./use-layout-view";
 
 type ExtrasInput = Parameters<typeof useProgressExtras>[0];
 type Input = Omit<ExtrasInput, "controller" | "wordCount" | "running"> & {
 	session: ReaderSession | null;
+	view: LayoutView | null;
 	hostRef: RefObject<HTMLElement | null>;
 };
 
 /**
  * The running buddy read, resolved once for the progress bar's extras and its
- * discussion: the ticks, the thread sheet, and the refetch as the reader's
- * saves pass where hidden items unlock. Nothing here moves the position.
+ * discussion: the ticks, the markers in the text, the thread sheet, and the
+ * refetch as the reader's saves pass where hidden items unlock. Nothing here
+ * moves the position.
  */
-export function useReaderDiscussion({ session, hostRef, ...input }: Input) {
+export function useReaderDiscussion({ session, view, hostRef, ...input }: Input) {
 	const { isLoggedIn } = useSyncContext();
 	const running = useRunningBuddyRead(input.book.originKey ?? null, isLoggedIn);
-	const wordCount = session?.renderer.model.wordChars.length ?? 0;
-	const discussion = useDiscussionThreads(input.book, running?.id ?? null, wordCount, session);
+	const model = session?.renderer.model;
+	const wordCount = model?.wordChars.length ?? 0;
+	const discussion = useDiscussionThreads(input.book, running?.id ?? null, session);
+	const places = useDiscussionPlaces({
+		items: discussion.items,
+		model,
+		view,
+		hasText: input.mode !== "rsvp",
+		openThread: discussion.openThread,
+	});
 	const extras = useProgressExtras({
 		...input,
 		controller: session?.controller,
@@ -44,25 +51,27 @@ export function useReaderDiscussion({ session, hostRef, ...input }: Input) {
 	});
 	const progress: ProgressExtras = {
 		...extras,
-		ticks: <DiscussionTicks ticks={discussion.ticks} />,
+		ticks: <DiscussionTicks ticks={places.ticks} />,
 	};
 	const { theme } = useTheme();
-	const sheets = running && (
-		<DiscussionThreadSheet
-			buddyReadId={running.id}
-			items={discussion.threadItems}
-			onClose={() => discussion.openThread(null)}
-			theme={theme}
-			onCloseAutoFocus={(event) => focusBack(event, hostRef.current, null)}
-		/>
+	const ui = running && (
+		<>
+			{places.buttons}
+			<DiscussionThreadSheet
+				buddyReadId={running.id}
+				items={discussion.threadItems}
+				onClose={() => discussion.openThread(null)}
+				theme={theme}
+				onCloseAutoFocus={(event) => focusBack(event, hostRef.current, null)}
+			/>
+		</>
 	);
-	return { progress, discussion: { openThread: discussion.openThread, sheets } };
+	return { progress, discussion: { openThread: discussion.openThread, ui, tap: places.tap } };
 }
 
 function useDiscussionThreads(
 	book: Book,
 	buddyReadId: string | null,
-	wordCount: number,
 	session: ReaderSession | null,
 ) {
 	const isOnline = useIsOnline();
@@ -79,19 +88,5 @@ function useDiscussionThreads(
 		() => (threadIds ? (items ?? []).filter((i) => threadIds.includes(i.id)) : null),
 		[threadIds, items],
 	);
-	const ticks = useMemo((): DiscussionTick[] => {
-		if (!items?.length || wordCount <= 0) return [];
-		const byPercent = new Map<number, DiscussionItem[]>();
-		for (const item of items) {
-			const pct = Math.min(100, Math.round((item.startWord / wordCount) * 100));
-			byPercent.set(pct, [...(byPercent.get(pct) ?? []), item]);
-		}
-		return [...byPercent].map(([percent, group]) => ({
-			key: String(percent),
-			percent,
-			count: group.length,
-			onTap: () => openThread(group.map((i) => i.id)),
-		}));
-	}, [items, wordCount]);
-	return { ticks, threadItems, openThread };
+	return { items, threadItems, openThread };
 }

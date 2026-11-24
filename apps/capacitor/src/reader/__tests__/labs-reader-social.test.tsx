@@ -91,14 +91,40 @@ vi.mock("@/components/app-shell/page-header", () => ({
 	),
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
-const input = vi.hoisted(() => ({ handlers: [] as { tap?: (x: number) => void }[] }));
+const input = vi.hoisted(() => ({
+	handlers: [] as { tap?: (x: number) => void }[],
+	targets: [] as HTMLElement[],
+}));
 vi.mock("../input/attach-input", async (importOriginal) => {
 	const real = await importOriginal<typeof import("../input/attach-input")>();
 	return {
 		...real,
 		attachInput: (...args: Parameters<typeof real.attachInput>) => {
 			input.handlers.push(args[2]);
+			input.targets.push(args[0]);
 			return real.attachInput(...args);
+		},
+	};
+});
+/** The comment markers drawn, and where a tap finds one: happy-dom lays nothing out to measure. */
+const markers = vi.hoisted(() => ({
+	set: [] as { word: number; count: number }[][],
+	at: null as number | null,
+}));
+vi.mock("../overlays/discussion-markers", async (importOriginal) => {
+	const real = await importOriginal<typeof import("../overlays/discussion-markers")>();
+	return {
+		...real,
+		createDiscussionMarkers: (...args: Parameters<typeof real.createDiscussionMarkers>) => {
+			const made = real.createDiscussionMarkers(...args);
+			return {
+				...made,
+				set: (next: { word: number; count: number }[]) => {
+					markers.set.push(next);
+					made.set(next);
+				},
+				markerAt: () => markers.at,
+			};
 		},
 	};
 });
@@ -256,6 +282,8 @@ beforeEach(() => {
 		approximate: false,
 	});
 	discussion.use.mockReturnValue({ data: undefined, refetch: vi.fn() });
+	markers.set = [];
+	markers.at = null;
 	goal.words = [];
 	sitting.args = [];
 	mini.options = null;
@@ -529,9 +557,14 @@ describe("the buddy read's discussion on the new reader", () => {
 		});
 	});
 
-	it("ac-1: the open bar shows a tick with its count at each place, the resting line none", async () => {
+	it("ac-1: the open bar shows a tick with its count at each place, kept for Tab on the resting line", async () => {
 		view = await openReady();
-		expect(view.container.querySelector(".reader-discussion-tick")).toBeNull();
+		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]");
+		expect(bar?.classList.contains("reader-progress-bar--resting")).toBe(true);
+		expect(
+			bar?.querySelectorAll(".reader-discussion-tick"),
+			"CSS hides them at rest until one takes the focus",
+		).toHaveLength(2);
 		const ticks = await openBar(view);
 		expect(ticks.map((t) => [t.getAttribute("aria-label"), t.style.left])).toEqual([
 			["1 comment here", "0%"],
@@ -592,6 +625,99 @@ describe("the buddy read's discussion on the new reader", () => {
 		);
 		expect(buddy.live.mock.lastCall?.[0].contentRev).toBe(3);
 		expect(buddy.markers.mock.lastCall?.[3]).toBe(3);
+	});
+
+	it("LESE-254.2: a marker at the end of each block with items, in scroll and page mode, none in RSVP", async () => {
+		view = await openReady();
+		// p2w6 is word 30, in the third paragraph, which starts at word 24.
+		expect(markers.set.at(-1)).toEqual([
+			{ word: 0, count: 1 },
+			{ word: 24, count: 1 },
+		]);
+		view.unmount();
+		appearance.paginationStyle = "page";
+		markers.set = [];
+		view = await openReady();
+		expect(markers.set.at(-1)).toHaveLength(2);
+		await click(view.getButton("Switch to RSVP reader"));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.container.querySelector("[data-testid=fake-rsvp]")).not.toBeNull();
+		expect(markers.set.at(-1), "RSVP shows no text to mark").toEqual([]);
+		expect(view.container.querySelectorAll(".reader-discussion-sr")).toHaveLength(0);
+	});
+
+	it("LESE-254.2: a marker per paragraph inside a quote or a chapter's section, not one for the wrapper", async () => {
+		const paragraph = (i: number) =>
+			block("paragraph", { start: starts[i], end: starts[i] + paragraphs[i].length });
+		const quote = block(
+			"quote",
+			{ start: starts[2], end: starts[3] + paragraphs[3].length },
+			{ children: [paragraph(2), paragraph(3)] },
+		);
+		const nested = serializeBookMarkup(markupOf({ blocks: [paragraph(0), paragraph(1), quote] }));
+		db.getBookContent.mockResolvedValue({ bookId, content: text, markup: nested });
+		discussion.use.mockReturnValue({
+			data: {
+				items: [sharedHighlight("h2", 30, "later words"), sharedHighlight("h3", 40, "last words")],
+				nextUnlockWord: 48,
+				furthestWord: 3,
+			},
+			refetch: vi.fn(),
+		});
+		view = await openReady();
+		expect(markers.set.at(-1)).toEqual([
+			{ word: 24, count: 1 },
+			{ word: 36, count: 1 },
+		]);
+		const names = [...view.container.querySelectorAll(".reader-discussion-sr")].map((b) =>
+			b.getAttribute("aria-label"),
+		);
+		expect(names).toEqual([
+			"1 comment, at “p2w0 p2w1 p2w2 p2w3 p2w4…”",
+			"1 comment, at “p3w0 p3w1 p3w2 p3w3 p3w4…”",
+		]);
+	});
+
+	it("LESE-254.2: a tap on a marker opens its block's thread and nothing else: no word, no bar, no save", async () => {
+		view = await openReady();
+		const word = input.targets.at(-1);
+		if (!word) throw new Error("no reading surface");
+		db.writeReaderPosition.mockClear();
+		markers.at = 24;
+		await act(async () => {
+			word.dispatchEvent(
+				new PointerEvent("pointerdown", {
+					bubbles: true,
+					clientX: 5,
+					clientY: 5,
+					pointerType: "touch",
+				}),
+			);
+			word.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 5, clientY: 5 }));
+		});
+		for (let i = 0; i < 5; i++) await flush();
+		const sheet = document.querySelector<HTMLElement>("[role=dialog]");
+		expect(sheet?.textContent).toContain("later words");
+		expect(sheet?.textContent).not.toContain("first words");
+		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]");
+		expect(bar?.classList.contains("reader-progress-bar--resting"), "no bar cue").toBe(true);
+		await run(() => window.dispatchEvent(new Event("pagehide")));
+		expect(controller()?.word()).toBe(3);
+		expect(savedWords().filter((w) => w !== 3)).toEqual([]);
+	});
+
+	it("LESE-254.2: a screen reader or keyboard opens the same thread from the block's button", async () => {
+		view = await openReady();
+		const buttons = [
+			...view.container.querySelectorAll<HTMLButtonElement>(".reader-discussion-sr"),
+		];
+		expect(buttons.map((b) => b.textContent)).toEqual(["1 comment", "1 comment"]);
+		await click(buttons[0]);
+		for (let i = 0; i < 5; i++) await flush();
+		const sheet = document.querySelector<HTMLElement>("[role=dialog]");
+		expect(sheet?.textContent).toContain("first words");
+		expect(sheet?.textContent).not.toContain("later words");
+		expect(savedWords()).toEqual([]);
 	});
 
 	it("ac-4: each landed save reaches the discussion's refetch and the paired device", async () => {

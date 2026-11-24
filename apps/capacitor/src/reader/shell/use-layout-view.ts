@@ -12,6 +12,7 @@ import { createReaderApi } from "./reader-api";
 import { watchReaderView } from "./reader-diagnostics";
 import type { ReaderSession } from "./reader-session";
 import { markTabFocus } from "./tab-focus";
+import type { AnnotationTap } from "./use-annotation-taps";
 import { withSpokenRuler } from "./use-reading-ruler";
 import { scrollScreen, viewMoves } from "./view-moves";
 
@@ -37,8 +38,8 @@ type Options = {
 	/** Scroll layout: a tap on a word. */
 	onWordTap: (word: number) => void;
 	onSelection: (words: WordSelection | null) => void;
-	/** True when the tap on this word or glossary badge opened something. */
-	onAnnotationTap: (tap: { word: number | null; badge: number | null }) => boolean;
+	/** True when the tap on this word, glossary badge or comment marker opened something. */
+	onAnnotationTap: (tap: AnnotationTap) => boolean;
 };
 
 /**
@@ -73,11 +74,13 @@ export function useLayoutView(
 		const stopWatching = watchReaderView(host, layout, session, paginationStyle);
 		const readerApi = createReaderApi(layout, controller, paginationStyle);
 		const overlays = createOverlays(renderer.root, layout);
+		const { badgeAt, discussion } = overlays;
 		const decorations = withSpokenRuler(createDecorations(), overlays.ruler);
 		const stopDecorating = layout.onSectionsChange(decorations.sync);
 		const input = attachInput(host, layout, {
 			wordTap: page ? undefined : on.onWordTap,
-			annotationTap: (word, x, y) => on.onAnnotationTap({ word, badge: overlays.badgeAt(x, y) }),
+			annotationTap: (word, x, y) =>
+				on.onAnnotationTap({ word, badge: badgeAt(x, y), discussion: discussion.markerAt(x, y) }),
 			twoFingerTap: on.onTwoFingerTap,
 			selection: on.onSelection,
 			edgeTurn: page ? (direction) => page.turn(direction) : undefined,

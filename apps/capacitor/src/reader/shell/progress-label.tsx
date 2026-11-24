@@ -24,7 +24,7 @@ export type ProgressExtras = {
 	markers: (isCollapsed: boolean) => ReactNode;
 	/** The pace the time left is estimated at; null when the reader shows none. */
 	timeLeftWpm: number | null;
-	/** Shown only while the bar is open, as the classic reader's discussion ticks. */
+	/** On the open bar, as the classic reader's ticks; at rest only while one holds the focus. */
 	ticks: ReactNode;
 };
 

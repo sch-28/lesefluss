@@ -309,6 +309,13 @@ html.eink .lf-ruler {
 	right: auto;
 }
 
+/* Placed by its own box: the classic marker's inline margin would push it off its column. */
+.lf-overlays .lf-discussion {
+	position: absolute;
+	margin: 0;
+	white-space: nowrap;
+}
+
 /* Book formatting: reduced drops the book's alignment and small caps, off also its indents and styling. */
 :is([data-formatting="reduced"], [data-formatting="off"]) .lf-section [style*="text-align"] {
 	text-align: inherit !important;

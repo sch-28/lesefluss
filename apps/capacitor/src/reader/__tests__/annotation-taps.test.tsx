@@ -67,29 +67,29 @@ async function mountTaps(selectable = true) {
 describe("annotation taps", () => {
 	it("a tap inside a highlight selects all of it, so the bar offers its colour, note and delete", async () => {
 		const { tap, select, entry } = await mountTaps();
-		expect(tap({ word: 3, badge: null })).toBe(true);
+		expect(tap({ word: 3, badge: null, discussion: null })).toBe(true);
 		expect(select).toHaveBeenCalledWith({ start: 2, end: 4 });
 		expect(entry()).toBeNull();
 	});
 
 	it("a highlight that can't be selected (not all mounted) leaves the tap to the layout", async () => {
 		const { tap, select } = await mountTaps(false);
-		expect(tap({ word: 3, badge: null })).toBe(false);
+		expect(tap({ word: 3, badge: null, discussion: null })).toBe(false);
 		expect(select).toHaveBeenCalled();
 	});
 
 	it("a tap on a glossary term or its badge opens the entry", async () => {
 		const { tap, select, entry } = await mountTaps();
-		expect(tap({ word: 8, badge: null })).toBe(true);
+		expect(tap({ word: 8, badge: null, discussion: null })).toBe(true);
 		expect(entry()?.id).toBe("kel");
-		expect(tap({ word: 3, badge: 8 })).toBe(true);
+		expect(tap({ word: 3, badge: 8, discussion: null })).toBe(true);
 		expect(select).not.toHaveBeenCalled();
 	});
 
 	it("a tap on plain text or off the text opens nothing and is left to the layout", async () => {
 		const { tap, select, entry } = await mountTaps();
-		expect(tap({ word: 6, badge: null })).toBe(false);
-		expect(tap({ word: null, badge: null })).toBe(false);
+		expect(tap({ word: 6, badge: null, discussion: null })).toBe(false);
+		expect(tap({ word: null, badge: null, discussion: null })).toBe(false);
 		expect(select).not.toHaveBeenCalled();
 		expect(entry()).toBeNull();
 	});
