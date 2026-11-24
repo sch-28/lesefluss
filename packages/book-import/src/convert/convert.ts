@@ -50,6 +50,8 @@ export interface PendingInternalLink {
 	end: number;
 	path: string;
 	fragment: string;
+	/** A noteref's footnote id: a footnoteRef when the book has that footnote, else a plain internal link. */
+	noteId?: string;
 }
 
 export interface SectionImage {
@@ -233,6 +235,8 @@ interface Frame {
 	sep: 1 | 2 | 3;
 	effective: Effective;
 	verse: boolean;
+	/** Empty children that sit at the next text, or at this block's end when no text follows inside it. */
+	unplaced?: ((at: number) => void)[];
 	/** Raw first-line indent in ems, for a line inside a verse group. */
 	indentEm?: number;
 }
@@ -555,11 +559,28 @@ export function convertSection(
 		stack.pop();
 		(frame as Frame & { span: OpenSpan }).span.close(text.length);
 		separate(frame.sep);
-		if (frame.draft.start === undefined) return;
+		const parent = stack[stack.length - 1];
 		const block = frame.draft as Block;
 		if (frame.children.length > 0) block.children = frame.children;
-		if (block.kind === "verseGroup") assignVerseIndents(frame);
-		stack[stack.length - 1].children.push(block);
+		if (frame.draft.start === undefined) {
+			if (!KEEPS_EMPTY.has(block.kind)) {
+				// An empty wrapper goes, but a scene break or blank cell inside it stays.
+				parent.children.push(...frame.children);
+				if (frame.unplaced) {
+					parent.unplaced ??= [];
+					parent.unplaced.push(...frame.unplaced);
+				}
+				return;
+			}
+			const place = (at: number) => placeEmpty(block, at);
+			waiting.push(place);
+			parent.unplaced ??= [];
+			parent.unplaced.push(place);
+		} else {
+			for (const place of frame.unplaced ?? []) place(text.length);
+			if (block.kind === "verseGroup") assignVerseIndents(frame);
+		}
+		parent.children.push(block);
 	};
 
 	const lineIndents = new WeakMap<Block, number>();
@@ -797,6 +818,14 @@ export function convertSection(
 			separate(2);
 			return;
 		}
+		if (tag === "hr") {
+			if (stack.length < MAX_BLOCK_DEPTH)
+				closeBlock(
+					openBlock({ kind: "sceneBreak" } as Draft, 3, stack[stack.length - 1].effective, false),
+				);
+			else separate(3);
+			return;
+		}
 		if (tag === "math") {
 			visitMath(el);
 			return;
@@ -890,15 +919,13 @@ export function convertSection(
 				const nid = isNoteRef(el) ? noteId(resolved.path, resolved.fragment) : null;
 				inlineSpans.push(
 					openSpan((start, end) => {
-						if (nid)
-							marks.push({
-								type: "footnoteRef",
-								start: textOffset(start),
-								end: textOffset(end),
-								id: nid,
-							});
-						else
-							internalLinks.push({ start, end, path: resolved.path, fragment: resolved.fragment });
+						internalLinks.push({
+							start,
+							end,
+							path: resolved.path,
+							fragment: resolved.fragment,
+							...(nid && { noteId: nid }),
+						});
 					}),
 				);
 			}
@@ -936,6 +963,19 @@ export function convertSection(
 		unknownElements,
 		droppedLinks,
 	};
+}
+
+/**
+ * Blocks kept with no text, as a zero-length range: a blank table cell or row
+ * holds its column, a scene break is the break itself.
+ */
+const KEEPS_EMPTY = new Set<BlockKind>(["tableCell", "tableRow", "sceneBreak"]);
+
+function placeEmpty(block: Block, at: number): void {
+	if (block.start !== undefined) return;
+	block.start = textOffset(at);
+	block.end = textOffset(at);
+	for (const child of block.children ?? []) placeEmpty(child, at);
 }
 
 /** A block the converter has no mapping for keeps its tag, so a newer reader can still style it. */

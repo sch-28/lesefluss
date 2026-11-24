@@ -244,6 +244,13 @@ function isLatin1Letter(cp: number): boolean {
 	return cp !== 0xd7 && cp !== 0xf7;
 }
 
+/** A word as tokenizer v1 spells it: `approximate` of each character. */
+export function v1Spelling(word: string): string {
+	let out = "";
+	for (const ch of word) out += approximate(ch.codePointAt(0) ?? 0);
+	return out;
+}
+
 /**
  * Returns the normalized replacement string for a codepoint.
  * Empty string = drop (unmappable codepoint or explicit-drop char).

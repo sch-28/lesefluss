@@ -15,7 +15,13 @@ import {
 } from "@lesefluss/core";
 import type { Chapter, ImportImageAnchor, ImportLink } from "../types";
 import { MAX_IMAGE_ANCHORS_PER_BOOK } from "../utils/image-analysis";
-import { type ConvertedSection, resolveHref, shiftBlocks, shiftMark } from "./convert";
+import {
+	type ConvertedSection,
+	type PendingInternalLink,
+	resolveHref,
+	shiftBlocks,
+	shiftMark,
+} from "./convert";
 
 export interface SectionResult {
 	path: string;
@@ -53,7 +59,7 @@ export function assemble(
 	const anchorsOf = new Map<string, Map<string, number>>();
 	let waitingPaths: string[] = [];
 	let waitingImages: { key: string; alt: string }[] = [];
-	const links: { start: number; end: number; path: string; fragment: string }[] = [];
+	const links: PendingInternalLink[] = [];
 
 	for (const { path, converted, images } of sections) {
 		if (converted.text.length === 0) {
@@ -98,7 +104,17 @@ export function assemble(
 		return anchorsOf.get(path)?.get(fragment) ?? start;
 	};
 
+	const footnotes = footnoteIds(blocks);
 	for (const link of links) {
+		if (link.noteId && footnotes.has(link.noteId)) {
+			marks.push({
+				type: "footnoteRef",
+				start: textOffset(link.start),
+				end: textOffset(link.end),
+				id: link.noteId,
+			});
+			continue;
+		}
 		const at = target(link.path, link.fragment);
 		if (at !== null)
 			marks.push({
@@ -172,6 +188,18 @@ export interface Assembled {
 	imagesDropped: number;
 	/** Blocks, marks and the like the markup check removed. */
 	structuresDropped: number;
+}
+
+function footnoteIds(blocks: readonly Block[]): Set<string> {
+	const ids = new Set<string>();
+	const visit = (list: readonly Block[]) => {
+		for (const block of list) {
+			if (block.kind === "footnote") ids.add(block.id);
+			if ("children" in block && block.children) visit(block.children);
+		}
+	};
+	visit(blocks);
+	return ids;
 }
 
 function itemCount(markup: BookMarkup): number {

@@ -114,6 +114,60 @@ describe("out-of-band headings in the legacy reader", () => {
 	});
 });
 
+describe("a styled 2.x book: projected headings on the old importer's `# ` lines", () => {
+	const STYLED = "# Chapter One\n\nIt was a morning.\n\n## Part Two\n\nThe end.";
+	const at = (text: string) => {
+		const start = STYLED.indexOf(text);
+		return { start: textOffset(start), end: textOffset(start + text.length) };
+	};
+	const markup = serializeBookMarkup({
+		formatVersion: 1,
+		blocks: [],
+		marks: [],
+		headings: [
+			{ ...at("Chapter One"), level: 1 },
+			{ ...at("Part Two"), level: 2 },
+		],
+		chapters: [],
+		imageAnchors: [],
+		pageBreaks: [],
+	} as BookMarkup);
+
+	it("renders each `# ` line as its heading without the marker", async () => {
+		const wi = WordIndex.build(STYLED, 2);
+		const index = buildParagraphIndex(STYLED);
+		const entries = paragraphWordEntries(
+			index.paragraphs,
+			index.paragraphOffsets,
+			index.contentByteLength,
+			wi,
+		);
+		const levels = markupHeadingLevels(markup, STYLED, index.paragraphs);
+		expect([...(levels ?? [])]).toEqual([
+			[0, 1],
+			[2, 2],
+		]);
+		view = await render(
+			<div>
+				{index.paragraphs.map((text, i) => (
+					<Paragraph
+						// biome-ignore lint/suspicious/noArrayIndexKey: fixed fixture paragraphs
+						key={i}
+						text={text}
+						entries={entries[i]}
+						activeWord={-1}
+						showActiveWordUnderline={false}
+						headingLevel={markupHeadingLevelOf(levels, i)}
+					/>
+				))}
+			</div>,
+		);
+		expect(view.container.querySelector("h2")?.textContent).toBe("Chapter One");
+		expect(view.container.querySelector("h3")?.textContent).toBe("Part Two");
+		expect(view.container.textContent).not.toContain("#");
+	});
+});
+
 describe("a tokenizer v2 book in the legacy reader", () => {
 	it("shows the stored word where the book's v2 word index puts it", async () => {
 		const v2 = WordIndex.build(CONTENT, 2);

@@ -57,17 +57,28 @@ export function sliceContext(
 	focalIdx: number,
 ): { prev: ContextWord[]; next: ContextWord[] } {
 	const prevStart = Math.max(0, focalIdx - CONTEXT_PEEK_WORDS);
-	const prev = words.slice(prevStart, focalIdx).map((w, i) => ({
-		word: w.word,
-		idx: prevStart + i,
-		breakBefore: w.breakBefore,
-	}));
-	const next = words.slice(focalIdx + 1, focalIdx + 1 + CONTEXT_PEEK_WORDS).map((w, i) => ({
-		word: w.word,
-		idx: focalIdx + 1 + i,
-		breakBefore: w.breakBefore,
-	}));
-	return { prev, next };
+	return {
+		prev: contextWords(words, prevStart, focalIdx),
+		next: contextWords(words, focalIdx + 1, focalIdx + 1 + CONTEXT_PEEK_WORDS),
+	};
+}
+
+const HEADING_MARKER = /^#{1,6}$/;
+
+/** An old importer's `# ` heading marker is a word of its own; the readers hide it, and so does the context. */
+function contextWords(words: readonly WordEntry[], from: number, to: number): ContextWord[] {
+	const out: ContextWord[] = [];
+	let carryBreak = false;
+	for (let idx = from; idx < Math.min(to, words.length); idx++) {
+		const w = words[idx];
+		if (HEADING_MARKER.test(w.word) && (idx === 0 || w.breakBefore)) {
+			carryBreak = idx > 0;
+			continue;
+		}
+		out.push({ word: w.word, idx, breakBefore: w.breakBefore || carryBreak || undefined });
+		carryBreak = false;
+	}
+	return out;
 }
 
 /**

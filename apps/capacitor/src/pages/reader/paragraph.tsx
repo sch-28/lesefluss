@@ -145,7 +145,7 @@ const Paragraph: React.FC<ParagraphProps> = memo(
 		const headingLevel = markupHeadingLevel ?? getHeadingLevel(text);
 
 		if (headingLevel > 0) {
-			const headingText = markupHeadingLevel === undefined ? stripHeadingPrefix(text) : text;
+			const headingText = stripHeadingPrefix(text);
 			const Tag: React.ElementType = headingLevel === 1 ? "h2" : "h3";
 			return withLeading(
 				figures,

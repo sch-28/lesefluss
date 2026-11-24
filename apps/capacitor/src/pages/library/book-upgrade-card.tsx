@@ -137,12 +137,13 @@ function reimportFix(book: Book): Fix<ReimportStage, ReimportRefusal> {
 		run: async (onStage) => {
 			const result = await reimportBook(book.id, { onStage });
 			if (!result.ok) return result;
+			// Not the offer's skipped count: a fresh import also splits and joins words differently.
 			const gained = result.wordsAfter - result.wordsBefore;
 			return {
 				ok: true,
 				text:
 					gained > 0
-						? `Upgraded: ${wordsText(gained)} came back.`
+						? `Upgraded: the book now has ${wordsText(gained)} more than before.`
 						: "Upgraded to the current import.",
 			};
 		},

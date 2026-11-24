@@ -1,12 +1,16 @@
 import { type BookMarkup, parseBookMarkup } from "@lesefluss/core";
 
+const HEADING_MARKER = /^#{1,6} \s*/;
+
 /**
  * Paragraph index → heading level for a book in the book format, whose
  * headings live out of band in its markup instead of as `# ` lines in the text.
  * A paragraph is a heading when a markup heading covers all of its text; a
- * heading over part of a paragraph leaves it a plain paragraph. Null for a
- * book without readable markup, which keeps its in-band headings; with markup,
- * a paragraph starting with a literal `# ` (a code comment) stays text.
+ * heading over part of a paragraph leaves it a plain paragraph. An old
+ * importer's `# ` marker before a heading the styling upgrade placed on its
+ * text counts as part of the heading. Null for a book without readable markup,
+ * which keeps its in-band headings; with markup, a paragraph starting with a
+ * literal `# ` (a code comment) and no heading over it stays text.
  */
 export function markupHeadingLevels(
 	markupJson: string | null | undefined,
@@ -34,7 +38,8 @@ export function markupHeadingLevels(
 			const text = paragraphs[i];
 			const textEnd = text.trimEnd().length;
 			if (textEnd === 0) continue;
-			const textStart = text.length - text.trimStart().length;
+			const lead = text.length - text.trimStart().length;
+			const textStart = lead + (HEADING_MARKER.exec(text.slice(lead))?.[0].length ?? 0);
 			if (starts[i] + textStart >= heading.start && starts[i] + textEnd <= heading.end) {
 				levels.set(i, heading.level);
 			}

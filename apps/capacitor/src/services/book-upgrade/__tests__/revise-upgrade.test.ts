@@ -374,6 +374,18 @@ describe("styling on open: the original's markup on the stored text", () => {
 		}
 	});
 
+	it("keeps a stored `# ` line a heading when the original's markup has none for it", async () => {
+		await seed("st9");
+		reparsed.payload = payload(ORIGINAL, { markup: { ...markupOver(ORIGINAL), headings: [] } });
+
+		const result = await upgradeOnOpen({ id: "st9", filePath: "books/st9.epub" });
+
+		expect(result).toMatchObject({ outcome: "upgraded" });
+		const markup = parseBookMarkup((await getBookContent("st9"))?.markup ?? "", LEGACY);
+		expect(markup?.headings).toEqual([{ level: 1, start: 2, end: 5 }]);
+		expect((await getBookContent("st9"))?.content).toBe(LEGACY);
+	});
+
 	it("takes the fast path for an original with the stored text", async () => {
 		await seed("st2", ORIGINAL);
 		reparsed.payload = payload(ORIGINAL);

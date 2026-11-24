@@ -8,6 +8,9 @@ import {
 	type WordIndex,
 } from "@lesefluss/core";
 import { type LegacyColumns, legacyMarkup } from "./legacy-markup";
+import { blockAlignedCut, byStart, RangeSplitter, wordAtOrAfterChar } from "./section-cuts";
+
+export { wordAtOrAfterChar };
 
 /**
  * A piece of the book rendered as one unit: a chapter, or part of one. Covers
@@ -21,7 +24,7 @@ export interface Section {
 	startWord: number;
 	/** Exclusive. */
 	endWord: number;
-	/** The top-level blocks inside the section, in text order. */
+	/** The top-level blocks overlapping the section, in text order; one cut across sections sits in each, clamped at render. */
 	blocks: Block[];
 }
 
@@ -69,7 +72,7 @@ function headingMarkers(text: string, headings: readonly TextRange[]): TextRange
 	const hidden: TextRange[] = [];
 	for (const h of headings) {
 		const lineStart = text.lastIndexOf("\n", h.start - 1) + 1;
-		if (/^#{1,6} $/.test(text.slice(lineStart, h.start))) {
+		if (/^#{1,6} \s*$/.test(text.slice(lineStart, h.start))) {
 			hidden.push({ start: textOffset(lineStart), end: h.start });
 		}
 	}
@@ -78,23 +81,13 @@ function headingMarkers(text: string, headings: readonly TextRange[]): TextRange
 
 const NO_LEGACY_COLUMNS: LegacyColumns = { chapters: [], links: [], images: [] };
 
-/** First word whose first character is at or after `char`; the word count past the last word. */
-export function wordAtOrAfterChar(wordChars: Int32Array, char: number): number {
-	let lo = 0;
-	let hi = wordChars.length;
-	while (lo < hi) {
-		const mid = (lo + hi) >> 1;
-		if (wordChars[mid] < char) lo = mid + 1;
-		else hi = mid;
-	}
-	return lo;
-}
-
 /**
- * One section per chapter, and a chapter over `maxWords` into pieces at
- * top-level block boundaries. A chapter start inside a top-level block moves
- * back to that block's start, so no block is ever cut. A single block over
- * `maxWords` stays whole.
+ * One section per chapter, and a chapter over `maxWords` into pieces of about
+ * `maxWords` words. Pieces end at top-level block starts; only a block over
+ * `maxWords` is cut inside, at a child block start or, in a leaf, at a word
+ * start (a line break or a sentence end when one is near). A chapter start
+ * inside a block moves back to the start of the innermost block holding it
+ * that has no children.
  */
 export function buildSections(
 	text: string,
@@ -102,75 +95,45 @@ export function buildSections(
 	wordChars: Int32Array,
 	maxWords = MAX_SECTION_WORDS,
 ): Section[] {
-	const blocks = [...markup.blocks].sort((a, b) => a.start - b.start);
+	const blocks = byStart(markup.blocks);
 	const cuts = new Set<number>([0]);
 	for (const chapter of markup.chapters) cuts.add(blockAlignedCut(blocks, chapter.start));
 
 	const sortedCuts = [...cuts].sort((a, b) => a - b);
 	const bounds: number[] = [];
+	const splitter = new RangeSplitter(text, wordChars, maxWords);
 	for (let i = 0; i < sortedCuts.length; i++) {
 		const from = sortedCuts[i];
 		const to = sortedCuts[i + 1] ?? text.length;
 		bounds.push(from);
-		for (const piece of splitLongRange(blocks, wordChars, from, to, maxWords)) bounds.push(piece);
+		for (const piece of splitter.split(blocks, from, to)) bounds.push(piece);
 	}
 
 	const sections: Section[] = [];
-	let nextBlock = 0;
+	let firstBlock = 0;
 	for (let i = 0; i < bounds.length; i++) {
 		const start = bounds[i];
 		const end = bounds[i + 1] ?? text.length;
 		if (end <= start && !(sections.length === 0 && i === bounds.length - 1)) continue;
-		const first = nextBlock;
-		while (nextBlock < blocks.length && blocks[nextBlock].start < end) nextBlock++;
+		while (
+			firstBlock < blocks.length &&
+			blocks[firstBlock].start < start &&
+			blocks[firstBlock].end <= start
+		)
+			firstBlock++;
+		let lastBlock = firstBlock;
+		const last = end === text.length ? end + 1 : end;
+		while (lastBlock < blocks.length && blocks[lastBlock].start < last) lastBlock++;
 		sections.push({
 			index: sections.length,
 			start: textOffset(start),
 			end: textOffset(end),
 			startWord: wordAtOrAfterChar(wordChars, start),
 			endWord: wordAtOrAfterChar(wordChars, end),
-			blocks: blocks.slice(first, nextBlock),
+			blocks: blocks.slice(firstBlock, lastBlock).filter((b) => b.end > start || b.start >= start),
 		});
 	}
 	return sections;
-}
-
-function blockAlignedCut(blocks: readonly Block[], at: number): number {
-	const before = blocks[firstBlockAfter(blocks, at - 1) - 1];
-	return before && before.start < at && at < before.end ? before.start : at;
-}
-
-/** Index of the first block starting after `offset`. */
-function firstBlockAfter(blocks: readonly Block[], offset: number): number {
-	let lo = 0;
-	let hi = blocks.length;
-	while (lo < hi) {
-		const mid = (lo + hi) >> 1;
-		if (blocks[mid].start <= offset) lo = mid + 1;
-		else hi = mid;
-	}
-	return lo;
-}
-
-/** Cut points inside `[from, to)`, each at a top-level block start. */
-function splitLongRange(
-	blocks: readonly Block[],
-	wordChars: Int32Array,
-	from: number,
-	to: number,
-	maxWords: number,
-): number[] {
-	const cuts: number[] = [];
-	let pieceWord = wordAtOrAfterChar(wordChars, from);
-	for (let i = firstBlockAfter(blocks, from); i < blocks.length && blocks[i].start < to; i++) {
-		const block = blocks[i];
-		const blockWord = wordAtOrAfterChar(wordChars, block.start);
-		if (blockWord - pieceWord >= maxWords) {
-			cuts.push(block.start);
-			pieceWord = blockWord;
-		}
-	}
-	return cuts;
 }
 
 /** The section holding `word`; the last section past the end. */

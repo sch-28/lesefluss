@@ -73,7 +73,15 @@ vi.mock("../input/attach-input", async (importOriginal) => {
 	};
 });
 
+const upgrade = vi.hoisted(() => ({ wants: vi.fn(() => false), run: vi.fn(async () => {}) }));
+vi.mock("@/services/book-upgrade", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	wantsUpgradeOnOpen: upgrade.wants,
+	upgradeOnOpen: upgrade.run,
+}));
+
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { UPGRADE_DELAY_MS } = await import("@/pages/reader/use-upgrade-on-open");
 const { allCommands } = await import("@/commands/registry");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 const { isBookTextHeld } = await import("@/services/book-text-holds");
@@ -164,6 +172,25 @@ describe("the labs reader shell", () => {
 		expect(isBookTextHeld(bookId)).toBe(true);
 		opened.unmount();
 		expect(isBookTextHeld(bookId)).toBe(false);
+	});
+
+	it("runs the upgrade steps a while after an old-format book opens, as the classic reader does", async () => {
+		upgrade.wants.mockReturnValue(true);
+		const timers = vi.spyOn(globalThis, "setTimeout");
+		view = await openReady();
+		expect(upgrade.wants).toHaveBeenCalledWith(
+			expect.objectContaining({ id: bookId }),
+			expect.objectContaining({ content: text }),
+		);
+		const call = timers.mock.calls.find(([, delay]) => delay === UPGRADE_DELAY_MS);
+		expect(upgrade.run).not.toHaveBeenCalled();
+		(call?.[0] as () => void)();
+		expect(upgrade.run).toHaveBeenCalledWith(
+			{ id: bookId, filePath: null },
+			expect.any(AbortSignal),
+		);
+		timers.mockRestore();
+		upgrade.wants.mockReturnValue(false);
 	});
 
 	it("keeps the renderer and its DOM across an unmount and remount", async () => {

@@ -11,6 +11,7 @@ import { storeBookImages } from "../book-import/store-images";
 import { queries } from "../db/queries";
 import { isNewReaderOn } from "../reader-labs";
 import { reportEvent } from "../telemetry";
+import { withLegacyHeadings } from "./legacy-headings";
 import { type ReviseResult, reviseBook } from "./revise";
 import type { StepResult, UpgradeContext, UpgradeStep } from "./steps";
 
@@ -56,8 +57,9 @@ export const stylingStep: UpgradeStep = {
 			report(context, "unprojectable");
 			return NOTHING;
 		}
-		const blobImages = await toBlobImages({ ...payload, markup: projected });
-		const markup = blobImages?.payload.markup ?? projected;
+		const styled = withLegacyHeadings(projected, content.content);
+		const blobImages = await toBlobImages({ ...payload, markup: styled });
+		const markup = blobImages?.payload.markup ?? styled;
 		const serialized = serializeBookMarkup(markup);
 
 		const result = await reviseBook({

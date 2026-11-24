@@ -1,5 +1,6 @@
+import { type BookMarkup, serializeBookMarkup, textOffset, WordIndex } from "@lesefluss/core";
 import { afterEach, describe, expect, it } from "vitest";
-import { type BookModel, wordAtOrAfterChar } from "../../model/book-model";
+import { type BookModel, buildBookModel, wordAtOrAfterChar } from "../../model/book-model";
 import { assertRenderInvariant, renderedCanonicalText } from "../render-invariant";
 import { renderSection } from "../render-section";
 import { SectionTextMap } from "../word-ranges";
@@ -242,5 +243,163 @@ describe("renderSection", () => {
 		expect(loose).toEqual(["300", "200"]);
 		expect(unknown).toEqual([null, null]);
 		expect(sized).toEqual(["640", "480"]);
+	});
+});
+
+describe("many marks in one paragraph", () => {
+	it("keeps all of 100 links and 100 footnote refs in one leaf (an index, a contents page)", () => {
+		const t = new TextBuilder();
+		const links = [];
+		const notes = [];
+		for (let i = 0; i < 100; i++) {
+			if (i > 0) t.add(", ");
+			links.push({ type: "link", href: `https://example.org/${i}`, ...t.add(`entry${i}`) });
+			notes.push({ type: "footnoteRef", id: `n${i}`, ...t.add(`${i}`) });
+		}
+		const model = modelOf(
+			t.text,
+			markupOf({
+				blocks: [block("paragraph", { start: 0, end: t.text.length })],
+				marks: [...links, ...notes],
+			}),
+		);
+		const el = render(model);
+		expect(el.querySelectorAll("a.lf-link[href]")).toHaveLength(100);
+		expect(el.querySelectorAll("a[data-footnote-ref]")).toHaveLength(100);
+		expect(el.querySelector('a[href="https://example.org/99"]')?.textContent).toBe("entry99");
+		expect(renderedCanonicalText(el)).toBe(t.text);
+	});
+});
+
+describe("zero-length blocks", () => {
+	const cell = (at: number) => block("tableCell", { start: at, end: at });
+
+	it("renders blank table cells in place and a scene break with no text", () => {
+		const text = "a b\nc\n\nAfter.";
+		const c = text.indexOf("c");
+		const table = block(
+			"table",
+			{ start: 0, end: c + 1 },
+			{
+				children: [
+					block(
+						"tableRow",
+						{ start: 0, end: 3 },
+						{
+							children: [
+								block("tableCell", { start: 0, end: 1 }),
+								cell(2),
+								block("tableCell", { start: 2, end: 3 }),
+							],
+						},
+					),
+					block(
+						"tableRow",
+						{ start: c, end: c + 1 },
+						{ children: [cell(c), block("tableCell", { start: c, end: c + 1 }), cell(c + 1)] },
+					),
+				],
+			},
+		);
+		const after = text.indexOf("After.");
+		const model = modelOf(
+			text,
+			markupOf({
+				blocks: [
+					table,
+					block("sceneBreak", { start: after, end: after }),
+					block("paragraph", { start: after, end: text.length }),
+				],
+			}),
+		);
+		const el = render(model);
+		const rows = [...el.querySelectorAll("tr")].map((tr) =>
+			[...tr.children].map((td) => td.textContent),
+		);
+		expect(rows).toEqual([
+			["a", "", "b"],
+			["", "c", ""],
+		]);
+		const scene = el.querySelector(".lf-scene-break");
+		expect(scene?.textContent).toBe("");
+		expect(scene?.nextElementSibling?.textContent).toBe("After.");
+		expect(renderedCanonicalText(el)).toBe(text);
+	});
+
+	it("renders a scene break at a section cut in the section after it only", () => {
+		const text = "one two\n\nthree four";
+		const at = text.indexOf("three");
+		const blocks = [
+			block("paragraph", { start: 0, end: 7 }),
+			block("sceneBreak", { start: at, end: at }),
+			block("paragraph", { start: at, end: text.length }),
+		];
+		const model = modelOf(text, markupOf({ blocks, chapters: [{ title: "Two", start: at }] }));
+		expect(model.sections).toHaveLength(2);
+		const [first, second] = model.sections.map((s) => renderSection(model, s));
+		expect(first.querySelector(".lf-scene-break")).toBeNull();
+		expect(second.querySelectorAll(".lf-scene-break")).toHaveLength(1);
+	});
+
+	it("renders a scene break at the very end of the book", () => {
+		const text = "One.\n\nTwo.";
+		const blocks = [
+			block("paragraph", { start: 0, end: 4 }),
+			block("paragraph", { start: 6, end: text.length }),
+			block("sceneBreak", { start: text.length, end: text.length }),
+		];
+		const model = modelOf(text, markupOf({ blocks }));
+		const el = render(model);
+		expect(el.querySelectorAll(".lf-scene-break")).toHaveLength(1);
+		expect(renderedCanonicalText(el)).toBe(text);
+	});
+
+	it("renders a scene break inside a wrapper cut into sections exactly once", () => {
+		const text = "one two\n\nthree four\n\nfive six";
+		const at = (part: string) => text.indexOf(part);
+		const wrapper = block(
+			"section",
+			{ start: 0, end: text.length },
+			{
+				children: [
+					block("paragraph", { start: 0, end: 7 }),
+					block("paragraph", { start: at("three"), end: at("four") + 4 }),
+					block("sceneBreak", { start: at("five"), end: at("five") }),
+					block("paragraph", { start: at("five"), end: text.length }),
+				],
+			},
+		);
+		const model = modelOf(text, markupOf({ blocks: [wrapper] }), 2);
+		expect(model.sections.length).toBeGreaterThan(1);
+		const rendered = model.sections.map((s) => renderSection(model, s));
+		const breaks = rendered.map((el) => el.querySelectorAll(".lf-scene-break").length);
+		expect(breaks.reduce((a, b) => a + b, 0)).toBe(1);
+		expect(rendered.map((el) => renderedCanonicalText(el)).join("")).toBe(text);
+	});
+});
+
+describe("an old importer's `# ` marker in text between blocks", () => {
+	it("hides the marker and styles the heading when uncovered text precedes it", () => {
+		const text = "Some text.\n\n# Heading\n\nBody.";
+		const at = (part: string) => ({
+			start: textOffset(text.indexOf(part)),
+			end: textOffset(text.indexOf(part) + part.length),
+		});
+		const markup = {
+			formatVersion: 1,
+			blocks: [{ kind: "paragraph", ...at("Body.") }],
+			marks: [],
+			headings: [{ ...at("Heading"), level: 1 }],
+			chapters: [],
+			imageAnchors: [],
+			pageBreaks: [],
+		} as unknown as BookMarkup;
+		const model = buildBookModel(text, serializeBookMarkup(markup), WordIndex.build(text));
+		const el = render(model);
+		assertRenderInvariant(el, text, model.sections[0]);
+		expect(el.querySelector("h1")?.textContent).toBe("Heading");
+		const visible = el.cloneNode(true) as Element;
+		for (const hidden of visible.querySelectorAll(".lf-alt-hidden")) hidden.remove();
+		expect(visible.textContent).not.toContain("#");
 	});
 });

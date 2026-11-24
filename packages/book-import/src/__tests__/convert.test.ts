@@ -107,9 +107,50 @@ describe("convertSection with the declared cascade", () => {
 		);
 		const note = out.blocks.find((b) => b.kind === "footnote");
 		expect(note).toMatchObject({ id: "/OEBPS/ch.xhtml#n1" });
-		expect(out.marks).toContainEqual(
-			expect.objectContaining({ type: "footnoteRef", id: "/OEBPS/ch.xhtml#n1" }),
+		expect(out.internalLinks).toContainEqual(
+			expect.objectContaining({ noteId: "/OEBPS/ch.xhtml#n1", fragment: "n1" }),
 		);
+	});
+
+	it("keeps blank table cells and rows as zero-length blocks, so columns stay in place", async () => {
+		const out = await convert(
+			"<p>Before.</p><table><tr><td>a</td><td></td><td>b</td></tr><tr><td></td><td></td></tr>" +
+				"<tr><td></td><td>c</td><td></td></tr></table><p>After.</p>",
+		);
+		expect(out.text).toBe("Before.\n\na b\nc\n\nAfter.");
+		const table = out.blocks.find((b) => b.kind === "table");
+		const rows = table?.children ?? [];
+		const cells = rows.map((r) => (r.children ?? []).map((c) => out.text.slice(c.start, c.end)));
+		expect(cells).toEqual([
+			["a", "", "b"],
+			["", ""],
+			["", "c", ""],
+		]);
+		const at = (r: number, c: number) => rows[r].children?.[c].start;
+		expect(at(0, 1)).toBe(out.text.indexOf("b"));
+		expect(at(2, 0)).toBe(out.text.indexOf("c"));
+		expect(at(2, 2)).toBe(out.text.indexOf("c") + 1);
+		for (const row of rows) {
+			expect(row.start).toBeGreaterThanOrEqual(table?.start ?? -1);
+			expect(row.end).toBeLessThanOrEqual(table?.end ?? -1);
+		}
+	});
+
+	it("turns <hr> into a scene break at the next paragraph, without changing the text", async () => {
+		const out = await convert("<p>One.</p><hr/><p>Two.</p><hr/>");
+		expect(out.text).toBe("One.\n\nTwo.");
+		const breaks = out.blocks.filter((b) => b.kind === "sceneBreak");
+		expect(breaks.map((b) => [b.start, b.end])).toEqual([
+			[6, 6],
+			[10, 10],
+		]);
+	});
+
+	it("keeps a scene break whose wrapper holds nothing else", async () => {
+		const out = await convert('<p>One.</p><section class="sep"><hr/></section><p>Two.</p>');
+		expect(out.text).toBe("One.\n\nTwo.");
+		const breaks = out.blocks.filter((b) => b.kind === "sceneBreak");
+		expect(breaks.map((b) => [b.start, b.end])).toEqual([[6, 6]]);
 	});
 
 	it("keeps ruby annotations and lang/dir", async () => {

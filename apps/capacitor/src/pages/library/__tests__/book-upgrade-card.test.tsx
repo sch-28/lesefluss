@@ -135,7 +135,7 @@ describe("BookUpgradeCard", () => {
 
 		expect(dialog()).toBeNull();
 		expect(view.text()).toContain("Book upgraded");
-		expect(view.text()).toContain("12 words came back");
+		expect(view.text()).toContain("the book now has 12 words more than before");
 	});
 
 	it("shows a refusal with its reason and offers only Close", async () => {

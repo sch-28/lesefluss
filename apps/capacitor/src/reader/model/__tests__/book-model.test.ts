@@ -53,11 +53,54 @@ describe("buildSections", () => {
 		for (const s of model.sections) expect(s.endWord - s.startWord).toBeLessThanOrEqual(30);
 	});
 
-	it("keeps a single block over the limit whole", () => {
+	it("cuts a single block over the limit at word starts", () => {
 		const { text, blocks } = paragraphs(1, 100);
 		const model = modelOf(text, markupOf({ blocks }), 10);
-		expect(model.sections).toHaveLength(1);
-		expect(model.sections[0].endWord).toBe(100);
+		expect(model.sections.length).toBeGreaterThanOrEqual(10);
+		expectTiling(model.sections, text.length);
+		for (const s of model.sections.slice(1)) expect(model.wordChars[s.startWord]).toBe(s.start);
+		for (const s of model.sections) expect(s.blocks).toEqual(blocks);
+	});
+
+	it("cuts a block over the limit at a line break near the limit", () => {
+		const lines = Array.from({ length: 6 }, (_, l) =>
+			Array.from({ length: 11 }, (_, w) => `l${l}w${w}`).join(" "),
+		);
+		const text = lines.join("\n");
+		const model = modelOf(
+			text,
+			markupOf({ blocks: [block("paragraph", { start: 0, end: text.length })] }),
+			10,
+		);
+		// The last piece is over the limit with no line break near it, so only that cut falls mid-line.
+		const cuts = model.sections.slice(1).map((s) => text[s.start - 1]);
+		expect(cuts.slice(0, -1).every((c) => c === "\n")).toBe(true);
+		expect(cuts.length).toBeGreaterThan(3);
+		expectTiling(model.sections, text.length);
+	});
+
+	it("aligns a chapter inside a wrapper to the child block and splits a long wrapper at its children", () => {
+		const { text, blocks, starts } = paragraphs(10);
+		const wrapper = block(
+			"generic",
+			{ start: 0, end: text.length },
+			{ tag: "section", children: blocks },
+		);
+		const chapters = [
+			{ title: "One", start: textOffset(0) },
+			{ title: "Two", start: textOffset(starts[4] + 3) },
+		];
+		const model = modelOf(text, markupOf({ blocks: [wrapper], chapters }), 25);
+		expect(model.sections.map((s) => s.start)).toEqual([0, starts[3], starts[4], starts[7]]);
+		for (const s of model.sections) expect(s.blocks).toEqual([wrapper]);
+		expectTiling(model.sections, text.length);
+	});
+
+	it("keeps sections of a book without long blocks as before", () => {
+		const { text, blocks, starts } = paragraphs(10);
+		const model = modelOf(text, markupOf({ blocks }), 25);
+		expect(model.sections.map((s) => s.blocks.length)).toEqual([3, 3, 3, 1]);
+		expect(model.sections.map((s) => s.start)).toEqual([0, starts[3], starts[6], starts[9]]);
 	});
 
 	it("gives an empty book one empty section", () => {

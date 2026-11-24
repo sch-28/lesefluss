@@ -175,6 +175,44 @@ export const SYNTHETIC_FIXTURES: FidelityFixture[] = [
 		],
 	),
 	synthetic(
+		"blank-cells-and-plain-notes",
+		"<table><tr><th>Year</th><th>Event</th><th>Note</th></tr>" +
+			"<tr><td>1801</td><td></td><td>quiet</td></tr><tr><td></td><td></td><td></td></tr>" +
+			"<tr><td>1803</td><td>war</td><td></td></tr></table>" +
+			'<p>As noted<a epub:type="noteref" href="#n2">2</a> before.</p>' +
+			'<ol><li id="n2"><p>A note that is a plain list item.</p></li></ol>',
+		[
+			{ text: "2", mark: "internalLink" },
+			{ text: "2", mark: "footnoteRef", absent: true },
+			{ text: "quiet", block: "tableCell" },
+		],
+	),
+	synthetic(
+		"endnotes-in-own-file",
+		'<p>A claim<a epub:type="noteref" href="endnotes.xhtml#note-1">1</a> made early.</p>',
+		[
+			{ text: "1", mark: "footnoteRef" },
+			{ text: "1", mark: "internalLink", absent: true },
+			{ text: "The endnote itself.", block: "footnote" },
+		],
+		{
+			chapters: [
+				{
+					id: "c1",
+					href: "text/c1.xhtml",
+					title: "One",
+					body: '<p>A claim<a epub:type="noteref" href="endnotes.xhtml#note-1">1</a> made early.</p>',
+				},
+				{
+					id: "endnotes",
+					href: "text/endnotes.xhtml",
+					title: "Endnotes",
+					body: '<section epub:type="endnotes"><ol><li epub:type="endnote" id="note-1"><p>The endnote itself.</p></li></ol></section>',
+				},
+			],
+		},
+	),
+	synthetic(
 		"line-breaks-and-blocks",
 		"<p>first<br/>second<br/>third</p><div>alpha</div><div>beta</div><p>one</p><p>two</p>" +
 			'<ul><li>apple</li><li>pear</li></ul><ol start="3"><li>third</li></ol>' +
@@ -331,10 +369,7 @@ export const BLOCK_COVERAGE: Record<BlockKind, string | { fixture: string; notPr
 		caption: "table-spans",
 		math: "mathml",
 		figure: "structures",
-		sceneBreak: {
-			fixture: "structures",
-			notProduced: "the converter turns no <hr> or asterism into a scene break yet",
-		},
+		sceneBreak: "structures",
 		footnote: "footnotes-and-links",
 		generic: "structures",
 	};

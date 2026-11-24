@@ -3,8 +3,6 @@ import {
 	type Block,
 	type Heading,
 	type ImageAnchor,
-	MATH_ATTRIBUTES,
-	MATH_TAGS,
 	MAX_MARKUP_DEPTH,
 	type Mark,
 	type MathNode,
@@ -13,6 +11,8 @@ import {
 	WRITING_MODES,
 } from "@lesefluss/core";
 import { type BookModel, type Section, wordAtOrAfterChar } from "../model/book-model";
+import { buildMath } from "./build-math";
+import { Sweep } from "./mark-sweep";
 import { assertRenderInvariant } from "./render-invariant";
 
 /**
@@ -22,16 +22,11 @@ import { assertRenderInvariant } from "./render-invariant";
  */
 export const NON_CANONICAL_ATTR = "data-nc";
 
-const MATHML_NS = "http://www.w3.org/1998/Math/MathML";
-const MAX_MATH_DEPTH = 32;
-const mathTags = new Set<string>(MATH_TAGS);
-const mathAttributes = new Set<string>(MATH_ATTRIBUTES);
 const aligns = new Set<string>(BLOCK_ALIGNS);
 const directions = new Set<string>(TEXT_DIRECTIONS);
 const writingModes = new Set<string>(WRITING_MODES);
 const LANG_PATTERN = /^[A-Za-z0-9-]{1,35}$/;
-/** Bounds the inline work per leaf, so overlapping or deeply nested marks cannot blow up the DOM. */
-const MAX_LEAF_MARKS = 64;
+/** Bounds how deep a leaf's marks nest in the DOM. */
 const MAX_SPAN_DEPTH = 16;
 
 /** Resolves an image key to a URL from the app's own stores; anything else is dropped. */
@@ -59,27 +54,6 @@ interface Ctx {
 	shownMath: Set<InlineSpan>;
 	hidden: readonly TextRange[];
 	titles: ReadonlyMap<number, string> | undefined;
-}
-
-/**
- * Ranges sorted by start, queried with a `from` that never decreases, which
- * holds because leaves render in text order. At most MAX_LEAF_MARKS ranges are
- * open at once; a range starting while that many are open is dropped.
- */
-class Sweep<T extends { start: number; end: number }> {
-	private next = 0;
-	private open: T[] = [];
-
-	constructor(private readonly items: readonly T[]) {}
-
-	overlapping(from: number, to: number): T[] {
-		this.open = this.open.filter((r) => r.end > from);
-		while (this.next < this.items.length && this.items[this.next].start < to) {
-			const item = this.items[this.next++];
-			if (item.end > from && this.open.length < MAX_LEAF_MARKS) this.open.push(item);
-		}
-		return this.open.filter((r) => r.start < to);
-	}
 }
 
 interface Figure {
@@ -128,7 +102,17 @@ export function renderSection(
 	root.className = "lf-section";
 	root.dataset.section = String(section.index);
 	stampPosition(ctx, root, start);
-	renderBlocks(ctx, root, section.blocks, start, end, true, undefined, 0);
+	renderBlocks(
+		ctx,
+		root,
+		section.blocks,
+		start,
+		end,
+		end === model.text.length,
+		true,
+		undefined,
+		0,
+	);
 	if (end === model.text.length) {
 		for (const anchor of ctx.anchors) if (anchor.at === end) root.append(imageFor(ctx, anchor));
 	}
@@ -142,6 +126,7 @@ function renderBlocks(
 	blocks: readonly Block[],
 	start: number,
 	end: number,
+	endsHere: boolean,
 	topLevel: boolean,
 	figure: Figure | undefined,
 	depth: number,
@@ -150,7 +135,7 @@ function renderBlocks(
 	for (const block of [...blocks].sort((a, b) => a.start - b.start)) {
 		const from = Math.max(block.start, cursor);
 		const to = Math.min(block.end, end);
-		if (to <= from) continue;
+		if (to <= from && !isPointIn(block, cursor, end, endsHere)) continue;
 		renderGap(ctx, parent, cursor, from, topLevel);
 		const title = topLevel ? ctx.titles?.get(from) : undefined;
 		if (title !== undefined) parent.append(chapterTitle(ctx, title));
@@ -158,6 +143,18 @@ function renderBlocks(
 		cursor = to;
 	}
 	renderGap(ctx, parent, cursor, end, topLevel);
+}
+
+/**
+ * A zero-length block (a blank table cell, a scene break) renders once: at an
+ * `end` that is a section cut it belongs to the next section.
+ */
+function isPointIn(block: Block, from: number, to: number, endsHere: boolean): boolean {
+	return (
+		block.start === block.end &&
+		block.start >= from &&
+		(block.start < to || (endsHere && block.start === to))
+	);
 }
 
 function chapterTitle(ctx: Ctx, title: string): HTMLElement {
@@ -186,25 +183,28 @@ function renderGap(ctx: Ctx, parent: Element, from: number, to: number, topLevel
 	if (to > coreTo) parent.append(ctx.doc.createTextNode(ctx.text.slice(coreTo, to)));
 }
 
-function renderGapCore(
-	ctx: Ctx,
-	parent: Element,
-	from: number,
-	to: number,
-	topLevel: boolean,
-): void {
-	if (ctx.hidden.some((h) => h.start <= from && to <= h.end)) {
+function renderGapCore(ctx: Ctx, parent: Element, from: number, to: number, top: boolean): void {
+	const hidden = ctx.hidden.find((h) => h.start <= from && from < h.end);
+	if (hidden) {
+		const markerEnd = Math.min(hidden.end, to);
 		const marker = ctx.doc.createElement("span");
 		marker.className = "lf-alt-hidden";
 		marker.setAttribute("aria-hidden", "true");
-		marker.append(ctx.doc.createTextNode(ctx.text.slice(from, to)));
+		marker.append(ctx.doc.createTextNode(ctx.text.slice(from, markerEnd)));
 		parent.append(marker);
+		if (markerEnd < to) renderGapCore(ctx, parent, markerEnd, to, top);
 		return;
 	}
-	const heading = topLevel ? headingCovering(ctx, from, to) : undefined;
+	const later = ctx.hidden.find((h) => h.start > from && h.start < to);
+	if (later) {
+		renderGap(ctx, parent, from, later.start, top);
+		renderGapCore(ctx, parent, later.start, to, top);
+		return;
+	}
+	const heading = top ? headingCovering(ctx, from, to) : undefined;
 	const el = heading
 		? ctx.doc.createElement(`h${heading.level}`)
-		: ctx.doc.createElement(topLevel ? "p" : "span");
+		: ctx.doc.createElement(top ? "p" : "span");
 	el.classList.add("lf-gap");
 	stampPosition(ctx, el, from);
 	renderInline(ctx, el, from, to, undefined, heading);
@@ -223,12 +223,20 @@ function renderBlock(
 	const el = elementFor(ctx, block, from, to, parent);
 	stampPosition(ctx, el, from);
 	applyBlockBase(el, block);
+	// A block cut by a section boundary renders its pieces seamless.
+	if (from > block.start) el.setAttribute("data-cont", "");
+	if (to < block.end) el.setAttribute("data-cut", "");
 
 	if (block.kind === "math") {
 		renderMathBlock(ctx, el, block.math, from, to);
 		return el;
 	}
-	if (block.kind === "footnote" && typeof block.label === "string" && block.label) {
+	if (
+		block.kind === "footnote" &&
+		from === block.start &&
+		typeof block.label === "string" &&
+		block.label
+	) {
 		const label = ctx.doc.createElement("span");
 		label.className = "lf-footnote-label";
 		label.setAttribute(NON_CANONICAL_ATTR, "");
@@ -238,7 +246,17 @@ function renderBlock(
 	const innerFigure =
 		block.kind === "figure" ? { width: block.width, height: block.height } : figure;
 	if (block.children?.length && depth < MAX_MARKUP_DEPTH) {
-		renderBlocks(ctx, el, block.children, from, to, false, innerFigure, depth + 1);
+		renderBlocks(
+			ctx,
+			el,
+			block.children,
+			from,
+			to,
+			to === block.end,
+			false,
+			innerFigure,
+			depth + 1,
+		);
 	} else {
 		const ownHeading = /^h[1-6]$/.test(el.localName) ? headingCovering(ctx, from, to) : undefined;
 		renderInline(ctx, el, from, to, innerFigure, ownHeading);
@@ -253,8 +271,10 @@ function elementFor(ctx: Ctx, block: Block, from: number, to: number, parent: El
 			return doc.createElement("blockquote");
 		case "list": {
 			const list = doc.createElement(block.ordered ? "ol" : "ul");
-			if (block.ordered && Number.isInteger(block.startNumber))
-				list.setAttribute("start", String(block.startNumber));
+			if (!block.ordered) return list;
+			const first = Number.isInteger(block.startNumber) ? (block.startNumber as number) : 1;
+			const before = block.children?.filter((item) => item.end <= from).length ?? 0;
+			if (first !== 1 || before > 0) list.setAttribute("start", String(first + before));
 			return list;
 		}
 		case "listItem": {
@@ -356,8 +376,8 @@ function hasAnchorIn(ctx: Ctx, from: number, to: number): boolean {
 /**
  * Leaf text with its inline marks. The range is cut at every mark and image
  * boundary; each piece opens the marks covering it, outermost first, and
- * keeps the elements it shares with the piece before. Marks past the leaf
- * and depth caps are dropped; their text still renders.
+ * keeps the elements it shares with the piece before. Marks past the
+ * overlap and depth caps are dropped; their text still renders.
  */
 function renderInline(
 	ctx: Ctx,
@@ -371,8 +391,7 @@ function renderInline(
 	for (const h of ctx.headings.overlapping(from, to))
 		if (h !== ownHeading)
 			spans.push({ type: "heading", start: h.start, end: h.end, level: h.level });
-	spans.sort((a, b) => a.start - b.start || b.end - a.end);
-	const marks = spans.slice(0, MAX_LEAF_MARKS);
+	const marks = spans.sort((a, b) => a.start - b.start || b.end - a.end);
 	const anchors = anchorsIn(ctx, from, to);
 
 	const cuts = new Set<number>([from, to]);
@@ -385,10 +404,14 @@ function renderInline(
 
 	const stack: { span: InlineSpan; el: Element; inner: Element }[] = [];
 	let anchorIndex = 0;
+	let nextMark = 0;
+	let open: InlineSpan[] = [];
 	for (let i = 0; i < points.length - 1; i++) {
 		const a = points[i];
 		const b = points[i + 1];
-		const active = marks.filter((m) => m.start <= a && m.end >= b).slice(0, MAX_SPAN_DEPTH);
+		while (nextMark < marks.length && marks[nextMark].start <= a) open.push(marks[nextMark++]);
+		open = open.filter((m) => m.end > a);
+		const active = open.slice(0, MAX_SPAN_DEPTH);
 		let keep = 0;
 		while (keep < stack.length && keep < active.length && stack[keep].span === active[keep]) keep++;
 		stack.length = keep;
@@ -541,29 +564,6 @@ function renderMathBlock(ctx: Ctx, el: Element, node: MathNode, from: number, to
 		el.append(math);
 	}
 	el.append(alt);
-}
-
-/** Only allowlisted MathML tags and attributes; everything else in the node is dropped. */
-function buildMath(doc: Document, node: unknown, depth: number): Element | null {
-	if (depth > MAX_MATH_DEPTH || !node || typeof node !== "object") return null;
-	const { tag, attrs, children } = node as Partial<MathNode>;
-	if (typeof tag !== "string" || !mathTags.has(tag)) return null;
-	const el = doc.createElementNS(MATHML_NS, tag);
-	if (attrs && typeof attrs === "object") {
-		for (const [name, value] of Object.entries(attrs)) {
-			if (mathAttributes.has(name) && typeof value === "string") el.setAttribute(name, value);
-		}
-	}
-	if (Array.isArray(children)) {
-		for (const child of children) {
-			if (typeof child === "string") el.append(doc.createTextNode(child));
-			else {
-				const built = buildMath(doc, child, depth + 1);
-				if (built) el.append(built);
-			}
-		}
-	}
-	return el;
 }
 
 function imageFor(ctx: Ctx, anchor: ImageAnchor, figure?: Figure): HTMLImageElement {

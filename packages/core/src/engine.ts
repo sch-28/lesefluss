@@ -24,6 +24,7 @@ export {
 	SUPPORTED_TOKENIZER_VERSIONS,
 	type TokenizerVersion,
 	tokenizerVersionOf,
+	v1Spelling,
 } from "./tokenizer";
 
 export interface RsvpSettings {

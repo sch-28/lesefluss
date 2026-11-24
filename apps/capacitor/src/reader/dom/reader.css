@@ -14,6 +14,16 @@
 	margin: 0 0 var(--reader-paragraph-spacing, 0.9em);
 }
 
+.lf-section [data-cut] {
+	margin-bottom: 0;
+	padding-bottom: 0;
+}
+
+.lf-section [data-cont] {
+	margin-top: 0;
+	padding-top: 0;
+}
+
 .lf-section h1,
 .lf-section h2,
 .lf-section h3,
@@ -105,6 +115,10 @@
 .lf-scene-break {
 	text-align: center;
 	margin: 1.2em 0;
+}
+
+.lf-scene-break:empty::before {
+	content: "\2042";
 }
 
 .lf-section table {

@@ -36,6 +36,18 @@ export const MAX_RESULTS = 100;
 const SNIPPET_BEFORE = 40;
 const SNIPPET_AFTER = 60;
 
+const HEADING_MARKER = /(^|\n)#{1,6} /g;
+
+/** The text without `# ` line markers: in an old book the readers hide them; elsewhere such a line is rare enough to drop from a snippet. */
+function snippetText(content: string, from: number, to: number): string {
+	const atLineStart = from === 0 || content[from - 1] === "\n";
+	return content
+		.slice(from, to)
+		.replace(HEADING_MARKER, (marker, lead: string, at: number) =>
+			at === 0 && !atLineStart ? marker : lead,
+		);
+}
+
 export function buildResults(content: string, query: string): SearchResult[] {
 	if (!query) return [];
 	const lower = content.toLowerCase();
@@ -51,9 +63,10 @@ export function buildResults(content: string, query: string): SearchResult[] {
 
 		const snippetStart = Math.max(0, idx - SNIPPET_BEFORE);
 		const snippetEnd = Math.min(contentLen, idx + qLen + SNIPPET_AFTER);
-		const before = (snippetStart > 0 ? "…" : "") + content.slice(snippetStart, idx);
+		const before = (snippetStart > 0 ? "…" : "") + snippetText(content, snippetStart, idx);
 		const match = content.slice(idx, idx + qLen);
-		const after = content.slice(idx + qLen, snippetEnd) + (snippetEnd < contentLen ? "…" : "");
+		const after =
+			snippetText(content, idx + qLen, snippetEnd) + (snippetEnd < contentLen ? "…" : "");
 
 		results.push({
 			offset: idx,

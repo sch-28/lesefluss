@@ -1,5 +1,5 @@
 import { type EqualRun, MAX_EQUAL_RUNS } from "../book-revisions";
-import { approximate, type TokenizerVersion, tokenizerVersionOf } from "../tokenizer";
+import { approximate, type TokenizerVersion, tokenizerVersionOf, v1Spelling } from "../tokenizer";
 import { WordIndex } from "../word-index";
 
 /**
@@ -51,6 +51,7 @@ const WORD_DP_MAX_CELLS = 250_000;
 const CHAR_DP_MAX_CELLS = 1_000_000;
 const NGRAM = 3;
 const LETTER_OR_DIGIT = /^[\p{L}\p{N}]$/u;
+const NON_LATIN_LETTER = /(?=\p{L})\P{Script=Latin}/u;
 
 export function alignTexts(a: AlignText, b: AlignText, options: AlignOptions = {}): AlignResult {
 	return alignWordLists(wordsOf(a), wordsOf(b), options);
@@ -112,16 +113,21 @@ export function alignWordLists(
 	return { ok: true, runs, stats };
 }
 
-/** Both tokenizers' words compare on the v1 fold, so a v1 text aligns with its v2 re-import. */
+/**
+ * Both tokenizers' words compare on the v1 fold, so a v1 text aligns with its
+ * v2 re-import: v1 stores `approximate`'s spelling, which drops letters it has
+ * no form for ("Việt" is "Vit"). A word with a letter of another script keeps
+ * the letters `approximate` drops, or every Cyrillic, Greek or CJK word would
+ * be equal.
+ */
 function fold(word: string): string {
-	let out = "";
+	if (!NON_LATIN_LETTER.test(word)) return v1Spelling(word);
+	let kept = "";
 	for (const ch of word) {
 		const folded = approximate(ch.codePointAt(0) ?? 0);
-		// approximate() has no ASCII form for Cyrillic, Greek or CJK; dropping
-		// those letters would make every such word equal. Marks still drop.
-		out += folded === "" && LETTER_OR_DIGIT.test(ch) ? ch : folded;
+		kept += folded === "" && LETTER_OR_DIGIT.test(ch) ? ch : folded;
 	}
-	return out;
+	return kept;
 }
 
 function intern(a: readonly string[], b: readonly string[]) {

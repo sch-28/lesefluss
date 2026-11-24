@@ -101,6 +101,31 @@ describe("alignTexts", () => {
 		expect(mapped(result.runs, v1.lastIndexOf("end."))).toBe(v2.lastIndexOf("end."));
 	});
 
+	it("aligns a Vietnamese text tokenized with v1, whose letters it drops, to its v2 tokens", () => {
+		const sentences = [
+			"Người Việt sống ở đất nước này từ rất lâu đời.",
+			"Họ trồng lúa nước và đánh cá trên những dòng sông lớn.",
+			"Mỗi buổi sáng, bà tôi dậy sớm nấu cơm cho cả nhà.",
+			"Trời mưa suốt ba ngày liền, đường làng ngập nước.",
+			"Cậu bé đứng bên cửa sổ nhìn những giọt mưa rơi.",
+			"Ông lão kể chuyện cổ tích về một con rồng vàng.",
+			"Chợ phiên đông người, tiếng rao vang khắp nơi.",
+			"Chúng tôi đi bộ qua cánh đồng đến trường học.",
+			"Mẹ dặn tôi phải về nhà trước khi trời tối.",
+			"Năm ấy lũ lớn, nhiều gia đình phải dời đi xa.",
+		];
+		const text = sentences
+			.map((_, i) => [...sentences.slice(i), ...sentences.slice(0, i)].join(" "))
+			.join("\n\n");
+		const v1 = words(text, 1);
+		const v2 = words(text, 2);
+		expect(v1).toContain("Vit");
+		const result = alignTexts({ text, tokenizerVersion: 1 }, { text, tokenizerVersion: 2 });
+		if (!result.ok) throw new Error(result.message);
+		expect(result.stats.sharedFraction).toBeGreaterThan(0.95);
+		expect(mapped(result.runs, v1.indexOf("Vit"))).toBe(v2.indexOf("Việt"));
+	});
+
 	it("refuses a different text", () => {
 		const other = Array.from({ length: 40 }, (_, k) =>
 			k % 3 === 0 ? "The ship left the harbour at dawn." : "Gulls followed it out of the bay.",

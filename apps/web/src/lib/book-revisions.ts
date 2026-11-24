@@ -11,6 +11,7 @@ import {
 	revisionHashInput,
 	type SyncBook,
 	tokenizerVersionOf,
+	v1Spelling,
 } from "@lesefluss/core";
 import { and, eq, gt, inArray, isNotNull, lte, ne, notExists, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
@@ -516,23 +517,40 @@ type StoredText = { content: string; tokenizerVersion: number };
  * The map's runs are the client's claim, so the kept words are counted only
  * where both texts hold the same word.
  */
-function keepsEnoughOfSharedText(
+export function keepsEnoughOfSharedText(
 	runs: readonly EqualRun[],
 	book: SyncBook,
 	stored: StoredText | undefined,
 ): boolean {
 	if (!stored || book.content == null) return false;
-	const before = buildWordIndex(stored.content, tokenizerVersionOf(stored.tokenizerVersion));
-	const after = buildWordIndex(book.content, tokenizerVersionOf(book.tokenizerVersion));
+	const beforeVersion = tokenizerVersionOf(stored.tokenizerVersion);
+	const afterVersion = tokenizerVersionOf(book.tokenizerVersion);
+	const before = buildWordIndex(stored.content, beforeVersion);
+	const after = buildWordIndex(book.content, afterVersion);
+	const spell = spellingFor(beforeVersion, afterVersion);
 	let kept = 0;
 	for (const run of runs) {
 		for (let i = 0; i < run.length; i++) {
 			const word = before[run.from + i]?.word;
-			if (word !== undefined && word === after[run.to + i]?.word) kept++;
+			const next = after[run.to + i]?.word;
+			if (word !== undefined && next !== undefined && word === spell(next)) kept++;
 		}
 	}
 	return kept >= MIN_SHARED_COVERAGE * before.length;
 }
+
+/**
+ * How a word of the newer text is spelled for comparing with the older one.
+ * A v1 word holds `v1Spelling`, so a v2 word is compared in that spelling.
+ * Only that direction folds: the older text's words and their count stay as
+ * they are, so the fold can only find a word kept, never shrink what must be
+ * kept.
+ */
+function spellingFor(beforeVersion: number, afterVersion: number): Spelling {
+	return beforeVersion === 1 && afterVersion === 2 ? v1Spelling : asSpelled;
+}
+
+const asSpelled = (word: string) => word;
 
 // Copies hold the first revision's text as it was when each was shared; more distinct texts than this is not one book.
 const MAX_COPY_FIRST_TEXTS = 3;
@@ -541,10 +559,16 @@ const MAX_COPY_FIRST_TEXTS = 3;
  * Words of `text` as a bag, case and punctuation folded so that texts counted
  * by different tokenizers still compare.
  */
-function wordBag(text: string, tokenizerVersion: number | null | undefined): Map<string, number> {
+function wordBag(
+	text: string,
+	tokenizerVersion: number | null | undefined,
+	spell: Spelling = asSpelled,
+): Map<string, number> {
 	const bag = new Map<string, number>();
 	for (const { word } of buildWordIndex(text, tokenizerVersionOf(tokenizerVersion))) {
-		const folded = word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+		const folded = spell(word)
+			.toLowerCase()
+			.replace(/[^\p{L}\p{N}]/gu, "");
 		if (folded) bag.set(folded, (bag.get(folded) ?? 0) + 1);
 	}
 	return bag;
@@ -577,7 +601,7 @@ async function keepsCopiesFirstText(
 		.where(copyText)
 		.limit(MAX_COPY_FIRST_TEXTS + 1);
 	if (digests.length > MAX_COPY_FIRST_TEXTS) return false;
-	const after = wordBag(book.content, book.tokenizerVersion);
+	const afterBag = wordBagsOf(book);
 	for (const { digest } of digests) {
 		const [copy] = await exec
 			.select({ content: syncBooks.content, tokenizerVersion: syncBooks.tokenizerVersion })
@@ -585,15 +609,49 @@ async function keepsCopiesFirstText(
 			.where(and(copyText, sql`md5(${syncBooks.content}) = ${digest}`))
 			.limit(1);
 		if (!copy?.content) continue;
-		let total = 0;
-		let kept = 0;
-		for (const [word, count] of wordBag(copy.content, copy.tokenizerVersion)) {
-			total += count;
-			kept += Math.min(count, after.get(word) ?? 0);
-		}
-		if (kept < MIN_SHARED_COVERAGE * total) return false;
+		if (
+			!keepsEnoughOfCopy(
+				{ content: copy.content, tokenizerVersion: copy.tokenizerVersion },
+				book,
+				afterBag,
+			)
+		)
+			return false;
 	}
 	return true;
+}
+
+type Spelling = (word: string) => string;
+
+/** The pushed text's word bag in each spelling a copy asks for, built once per spelling. */
+function wordBagsOf(book: SyncBook): (spell: Spelling) => Map<string, number> {
+	const bags = new Map<Spelling, Map<string, number>>();
+	return (spell) => {
+		const cached = bags.get(spell);
+		if (cached) return cached;
+		const bag = wordBag(book.content ?? "", book.tokenizerVersion, spell);
+		bags.set(spell, bag);
+		return bag;
+	};
+}
+
+export function keepsEnoughOfCopy(
+	copy: StoredText,
+	book: SyncBook,
+	afterBag = wordBagsOf(book),
+): boolean {
+	const spell = spellingFor(
+		tokenizerVersionOf(copy.tokenizerVersion),
+		tokenizerVersionOf(book.tokenizerVersion),
+	);
+	const after = afterBag(spell);
+	let total = 0;
+	let kept = 0;
+	for (const [word, count] of wordBag(copy.content, copy.tokenizerVersion)) {
+		total += count;
+		kept += Math.min(count, after.get(word) ?? 0);
+	}
+	return kept >= MIN_SHARED_COVERAGE * total;
 }
 
 /** Which of the user's own books have a live copy in another account. */

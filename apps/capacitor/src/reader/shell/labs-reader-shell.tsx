@@ -6,6 +6,7 @@ import { useTheme } from "@/contexts/theme-context";
 import { readerFontFamilyFor, readerFontStack } from "@/hooks/use-appearance-settings";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import { useLoadedReaderFont } from "@/pages/reader/use-loaded-reader-font";
+import { useUpgradeOnOpen } from "@/pages/reader/use-upgrade-on-open";
 import { holdBookText } from "@/services/book-text-holds";
 import { queryHooks } from "@/services/db/hooks";
 import { LoadStatus, useChapterGate } from "./chapter-gate";
@@ -28,6 +29,7 @@ export default function LabsReaderShell({
 	const { isSyncing } = useSyncContext();
 	const { data: content, isError } = queryHooks.useBookContent(id);
 	const { data: wordIndex } = queryHooks.useBookWordIndex(id);
+	useUpgradeOnOpen(book, content, !!wordIndex);
 	const { data: images, isError: imagesFailed } = queryHooks.useBookImages(id);
 	const { data: settings, isError: settingsFailed } = queryHooks.useSettings();
 	const family = readerFontFamilyFor(settings?.readerFontFamily);
