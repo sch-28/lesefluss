@@ -8,15 +8,32 @@ import { describe, expect, it } from "vitest";
 import {
 	collectMetrics,
 	FRAMED_SPECS,
+	filesWithTests,
 	flakyCounter,
 	judgeMetrics,
+	listTests,
+	NEW_READER_SPECS,
 	RENDERER_SPECS,
 	readThresholds,
 	releaseParts,
 	runGate,
+	specMisses,
+	specsWithoutTests,
 } from "./release-gate.mjs";
 
 const importsFramedTest = /import \{[^}]*\btest\b[^}]*\} from "[./]+\/helpers\/framed-page"/;
+
+const APP_DIR = fileURLToPath(new URL("..", import.meta.url));
+
+/** The spec files (as e2e/…) a Playwright part selects, from its own env and spec arguments. */
+async function selectedSpecs(part) {
+	const { report } = await listTests(
+		part,
+		part.args.filter((arg) => arg.endsWith(".spec.ts")),
+	);
+	if (!report) throw new Error(`could not list ${part.name}`);
+	return [...filesWithTests(report)].map((file) => `e2e/${file}`);
+}
 
 const node = (name, script, extra = {}) => ({
 	name,
@@ -234,6 +251,53 @@ describe("renderer metrics against thresholds", () => {
 		expect(e2e?.env?.E2E_RENDERER_PERF).toBeUndefined();
 	});
 
+	it("fails a part whose filter selects no test in one of its specs, naming the spec (LESE-251 ac-1)", async () => {
+		const { code, out } = await gate([
+			node("filtered part", "process.exit(0)", { specs: ["e2e/position-fling.spec.ts"] }),
+		]);
+		expect(code).toBe(1);
+		expect(out).toMatch(/FAIL {2}filtered part/);
+		expect(out).toContain("e2e/position-fling.spec.ts");
+	}, 60_000);
+
+	it("selects a test in every spec of each part that names its specs, the 1 fps framed ones included (LESE-251 ac-1)", async () => {
+		const named = releaseParts("/tmp/r").filter((p) => p.specs);
+		expect(named.map((p) => p.name)).toEqual(
+			expect.arrayContaining([
+				"renderer performance",
+				"format fidelity (Chromium)",
+				"framed specs",
+				"e2e",
+			]),
+		);
+		for (const part of named) expect(await specMisses(part), part.name).toEqual([]);
+	}, 120_000);
+
+	it("names the specs a list report holds no test for", () => {
+		const listed = {
+			suites: [
+				{ file: "a.spec.ts", specs: [{ tests: [{}] }] },
+				{ file: "b.spec.ts", specs: [{ tests: [] }] },
+				{ file: "c.spec.ts", suites: [{ file: "c.spec.ts", specs: [{ tests: [{}] }] }] },
+			],
+		};
+		expect(
+			specsWithoutTests(listed, [
+				"e2e/a.spec.ts",
+				"e2e/b.spec.ts",
+				"e2e/c.spec.ts",
+				"e2e/d.spec.ts",
+			]),
+		).toEqual(["e2e/b.spec.ts", "e2e/d.spec.ts"]);
+	});
+
+	it("forbids focused tests in every part", () => {
+		for (const part of releaseParts("/tmp/r")) {
+			expect(part.env?.E2E_FORBID_ONLY, part.name).toBe("1");
+			if (part.args.includes("vitest")) expect(part.args, part.name).toContain("--allowOnly=false");
+		}
+	});
+
 	it("runs the framed specs one at a time with a retry; the parallel e2e leaves them out", () => {
 		const framed = releaseParts("/tmp/r").find((p) => p.name === "framed specs");
 		expect(framed?.env?.E2E_FRAMED).toBe("1");
@@ -259,6 +323,40 @@ describe("renderer metrics against thresholds", () => {
 			.map((f) => `e2e/${f}`);
 		expect([...FRAMED_SPECS].sort()).toEqual(framed.sort());
 	});
+
+	it("runs every new-reader spec in the parallel e2e, each with the new reader switched on", () => {
+		const e2e = releaseParts("/tmp/r").find((p) => p.name === "e2e");
+		expect(e2e?.specs).toEqual(NEW_READER_SPECS);
+		for (const spec of NEW_READER_SPECS)
+			expect(readFileSync(join(APP_DIR, spec), "utf8"), spec).toContain(
+				'"lesefluss:labs-new-reader", ',
+			);
+	});
+
+	it("runs every e2e spec in exactly one Playwright part, format fidelity also in its own", async () => {
+		const parts = releaseParts("/tmp/r").filter((p) =>
+			["renderer performance", "format fidelity (Chromium)", "framed specs", "e2e"].includes(
+				p.name,
+			),
+		);
+		const runs = new Map();
+		for (const part of parts)
+			for (const spec of await selectedSpecs(part))
+				runs.set(spec, [...(runs.get(spec) ?? []), part.name]);
+		const specs = readdirSync(join(APP_DIR, "e2e"))
+			.filter((f) => f.endsWith(".spec.ts"))
+			.map((f) => `e2e/${f}`);
+		const exceptions = {
+			"e2e/format-fidelity.spec.ts": ["e2e", "format fidelity (Chromium)"],
+			// A measurement that asserts nothing: run by hand with `pnpm e2e:dbscale`.
+			"e2e/db-scale.spec.ts": [],
+		};
+		for (const spec of specs) {
+			const ran = (runs.get(spec) ?? []).sort();
+			if (spec in exceptions) expect(ran, spec).toEqual(exceptions[spec]);
+			else expect(ran, spec).toHaveLength(1);
+		}
+	}, 120_000);
 
 	it("passes values on the threshold", () => {
 		const thresholds = { metrics: { flingFps: fps } };

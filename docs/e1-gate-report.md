@@ -2,7 +2,7 @@
 
 Date: 2026-11-19
 Tickets: LESE-80 (gate), LESE-80.1 renderer prototype, LESE-80.2 format fidelity, LESE-80.3 revision drill, LESE-80.4 this report
-Plan: `docs/release-3.0.0-plan.md` §3 D1–D5, §5 E1
+Plan: the 3.0.0 release plan (kept outside git), §3 D1–D5, §5 E1; its decisions are in ADR-0005 and `docs/exit-checklist-3.0.md`
 
 **Verdict: GO with named fixes.** The renderer prototype met every pre-registered threshold it could
 measure, with zero drift. The fidelity test lost no text, and its two misses are fixable: one missing
@@ -16,8 +16,9 @@ subtask briefs settle the open judgement calls (below). ADR-0005 to ADR-0008 rec
 Each test wrote its thresholds down as a decision on its ticket before it ran anything (80.1
 decision `b1588523`, 80.2 decision `d07b1970`; 80.3 had its pass rule in its AC and the reject
 decision `d0aa988b`). Each subtask then went through a gate and independent correctness and tests
-reviewers, and their findings were fixed or recorded on the ticket. The spike code is in
-`apps/capacitor/src/spikes/e1/` and `apps/capacitor/scripts/spike-e1/` (commit 9f62704) and
+reviewers, and their findings were fixed or recorded on the ticket. The spike code was in
+`apps/capacitor/src/spikes/e1/` and `apps/capacitor/scripts/spike-e1/` (commit 9f62704, removed
+in LESE-257; read it with `git show 9f62704`) and
 `apps/web/src/lib/revision-drill.integration.test.ts` (commit 0a87756). None of it ships.
 
 ## 1. Renderer prototype (LESE-80.1)

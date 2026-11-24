@@ -190,6 +190,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	N10: [
 		session("N10, N10c, N10j:"),
 		{ spec: "e2e/position-external.spec.ts", title: "N10:" },
+		{ spec: "e2e/labs-reader-flows.spec.ts", title: "N10:" },
 		diagnosed(
 			"the EA half: the dev lane's __lesefluss_e2e_remotePosition hook stands in for the pull; no e2e-app spec has a second signed-in device push a position through the real server's sync and the open reader's pull adopt it, so the server's revision order on that path is untested",
 		),
@@ -341,7 +342,10 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		"no swap reaches an open reader: sync intake defers a held book and takes the new revision with its remapped row once the last hold goes (revision-intake.ts), and the book upgrade refuses a held book; the unit proves the new reader holds, the classic reader held before",
 	),
 	N13d: { test: "src/reader/__tests__/labs-reader-playback.test.tsx", title: "N13d:" },
-	N14: { spec: "e2e/rsvp-band-layout.spec.ts", title: "N14:" },
+	N14: [
+		{ spec: "e2e/rsvp-band-layout.spec.ts", title: "N14:" },
+		{ spec: "e2e/labs-reader-flows.spec.ts", title: "N14:" },
+	],
 	C3r: { test: SAMPLE_ANCHOR, title: "C3r:" },
 	L19d: ruled(RECONCILE, "L19d:", STARTUP),
 

@@ -6,19 +6,58 @@ Tick a line only after you ran it on the device.
 
 ## Before you start
 
-- After `pnpm e2e:app`, run `pnpm run sync` before `cap run`: e2e:app leaves a `/app/` web build in `dist` and a bare `cap run` installs a blank app.
-- Build: `pnpm --dir apps/capacitor run sync`, then `pnpm --dir apps/capacitor exec cap run android`. A debug build lets chrome://inspect attach to the WebView.
-- New reader: tap the version line in Settings 7 times (or open Settings > Reader with `?labs=1`), then Settings > Reader > Labs > New reader on. Only the vite dev server is unlocked by itself; an APK from `pnpm run sync` needs the taps.
-- Diagnostics: Settings > Diagnostics > Anonymous diagnostics on, so the reader events reach the server (needs a build with a sync URL).
-- Test book: `Morning Star - Pierce Brown.epub` in the repo root, plus one illustrated EPUB, one with footnotes, tables and lists.
+### Which build
+
+- Most lines: the dev build. `pnpm --dir apps/capacitor build:dev-app --server <origin> --install`. It installs as `app.lesefluss.dev` beside the release app, is a debug build (chrome://inspect attaches to its WebView), has Labs unlocked and the new reader on by default. In the adb commands below, use `app.lesefluss.dev` for it.
+- `--install` runs a bare `adb install -r`, which fails with two devices attached. Then build without `--install` and run `adb -s <serial> install -r apps/capacitor/android/app/build/outputs/apk/debug/app-debug.apk` per device (`adb devices` lists the serials).
+- Release build only for: the update from 2.x (it must replace the installed `app.lesefluss` with the same signature), the R8 and Capacitor 8.5.3 line, and the seven taps on the version. Take it from the internal Play track: the AAB from `pnpm --dir apps/capacitor build:aab` does not install over adb. In the release build the new reader is still behind Settings > Labs: seven taps on the version line, then Settings > Reader > Labs > New reader on.
+- After `pnpm e2e:app`, run `pnpm --dir apps/capacitor run sync` before any `cap run`: e2e:app leaves a `/app/` web build in `dist` and a bare `cap run` installs a blank app.
+
+### Which server
+
+- Without a server: build the dev build with `--server https://lesefluss.app` and stay signed out. The reader flag fetch falls back to the new reader, so every line that needs no account runs. With Diagnostics on, its telemetry lands in the production `telemetry_events` table.
+- With the 3.0 staging server: lines marked **(staging)** need an account on a 3.0 server: sign-in and sync, the remote reader flag, ESP32 sync, figures over R2, buddy markers. Build with `--server <staging origin>`; the server needs `LESEFLUSS_ALLOW_DEV_APP=true` or the dev build cannot sign in. Production (2.2) cannot take these: the dev app cannot sign in there and a 2.2 server has no R2 or reader flags.
+
+### Other
+
+- Diagnostics: Settings > Diagnostics > Anonymous diagnostics on, so the reader events reach the server the build names.
+- Test book: `Morning Star - Pierce Brown.epub` (not in the repo; any long EPUB of 150k+ words does), plus one illustrated EPUB, one with footnotes, tables and lists.
+
+### Known gaps, do not report
+
+The new reader does not have these yet; they are tickets, not findings (LESE-252, LESE-253, LESE-254):
+
+- swipe to turn the page in page layout;
+- RSVP keyboard controls and RSVP as the default mode;
+- read-aloud controls beyond pause and stop;
+- buddy-read discussion;
+- fullscreen parity with the legacy reader;
+- the dictionary on a second tap;
+- previous and next chapter buttons for serials.
+
+### New since the last device pass
+
+Check these first, in the new reader, on the Pixel and the Boox.
+
+- [ ] At rest the progress bar is a thin 3 px line over the text, no empty band under it; a tap on the text shows the full bar. Full strength in e-ink and high contrast. (LESE-245, LESE-247)
+- [ ] A tap on the resting line shows the bar only: no word under it is tapped, nothing is saved. (LESE-250)
+- [ ] A word tap saves that word without scrolling the text. (LESE-244)
+- [ ] While browsing (after a contents jump or a link), a tap on a word or beside the text saves nothing; Back still returns, Read from here saves. (LESE-250)
+- [ ] Hold a finger on the text, let the app lose the touch end (notification shade pulled down mid-press), come back: the next scroll moves and saves normally, nothing sticks. (LESE-250)
+- [ ] A tap on a highlight opens its colours, note and delete; a glossary word opens its entry; the time left shows in the bar. (LESE-237)
+- [ ] The More menu holds what the header has no room for; RSVP has one play control. (LESE-236)
+- [ ] At large text the title hides in the header; the browse pill sits over the progress label, not over a line. (LESE-242)
+- [ ] Close a footnote popup and the image viewer: focus is back on the text (TalkBack reads from there). (LESE-242, LESE-246)
+- [ ] **(staging)** Switch sync off in Settings and on again: highlights and glossary entries are all still there, on this device and on the other one. (LESE-248)
+- [ ] `/link` on the website: a warning sentence, no tick box. (LESE-246)
 
 ## Pixel (Android, current WebView)
 
 ### Build and install
 
-- [ ] Release build on Capacitor 8.5.3 (`pnpm run sync` first): import a book, read, sign in. All work. (LESE-228.3)
-- [ ] Update from a 2.x install with illustrated EPUBs: the library opens, images moved, an open reader survives the update. (LESE-85.11)
-- [ ] After the update: `adb shell run-as app.lesefluss ls files/originals` shows `<sha>.epub` files and `files/books/` is gone. (LESE-109.5)
+- [ ] Release build on Capacitor 8.5.3, R8 on: import a book, read, sign in (staging). All work. (LESE-228.3)
+- [ ] Release build over a 2.x install with illustrated EPUBs: the library opens, images moved, an open reader survives the update. (LESE-85.11)
+- [ ] After the update: `adb shell run-as app.lesefluss ls files/originals` (release build; `app.lesefluss.dev` on a dev build) shows `<sha>.epub` files and `files/books/` is gone. (LESE-109.5)
 - [ ] Open a book in the first 8 s after the update: it opens. (LESE-109.5)
 - [ ] Import an EPUB: its row has `original_sha256` and `importer_version = 1` (pull the DB over adb run-as). (LESE-109.5)
 - [ ] Import the same EPUB twice, delete one: the original file stays; delete the other: it is gone. (LESE-109.5)
@@ -73,21 +112,23 @@ Tick a line only after you ran it on the device.
 ### Position across app life
 
 - [ ] Swipe the app away during read aloud, reopen: at the spoken word. (LESE-103.4, LESE-103.10)
-- [ ] `adb shell am force-stop app.lesefluss` mid-read, reopen: at the last word. (LESE-103.4, LESE-103.8)
+- [ ] `adb shell am force-stop app.lesefluss.dev` mid-read, reopen: at the last word. (LESE-103.4, LESE-103.8)
 - [ ] App update while read aloud runs: reopens at the spoken word. (LESE-103.4)
 - [ ] Rotate during read aloud: the position holds. (LESE-103.4)
 - [ ] An old book with wordCount 0 and a pending position: opens at that position. (LESE-103.4)
 - [ ] Kill mid-write: the torn write is restored to the last good word. (LESE-103.8)
+- [ ] Read on, then end the app at about 0.3 s, 1 s, 3 s and 6 s after the scroll stops: `adb shell am force-stop app.lesefluss.dev`, `adb shell am kill app.lesefluss.dev` with the app in the background, and once under memory pressure (open a heavy app or game until Android kills it). Each relaunch opens at the last word read. Once more with a long write queued (a big book, right after a page of highlights). (§17 L16, LESE-134.3)
+- [ ] Read aloud for 10 minutes with the screen off, force-stop, reopen: at most the last 5 s of speech are lost. (§17 I14d, LESE-134.3)
 - [ ] Clock an hour ahead, read, set it back: no position lost. (LESE-103.9)
 - [ ] First launch offline: no push before the first pull. (LESE-103.10)
-- [ ] Sign out and in with the reader open: the position stays. (LESE-103.10)
-- [ ] Book detail: set a position; it reaches the other device. (LESE-103.10)
-- [ ] RSVP pause: the word reaches the other device. (LESE-103.10)
-- [ ] Two devices, push an older position: the Undo hint shows. (LESE-103.5)
+- [ ] **(staging)** Sign out and in with the reader open: the position stays. (LESE-103.10)
+- [ ] **(staging)** Book detail: set a position; it reaches the other device. (LESE-103.10)
+- [ ] **(staging)** RSVP pause: the word reaches the other device. (LESE-103.10)
+- [ ] **(staging)** Two devices, push an older position: the Undo hint shows. (LESE-103.5)
 - [ ] A book imported before 3.0 keeps its position; Upgrade book keeps the word. (LESE-85.7, LESE-109)
 - [ ] "Your place is saved." shows, and the last-read book leads Home after leaving the reader. (LESE-134.7)
 - [ ] Settings at 200% system text: fits. (LESE-134.7)
-- [ ] Signed in, read book A in the new reader, open book B, swipe the app away mid-save; cold start and wait for the first sync without opening A: A's last word is on the server. The start writes A's entry before the first push (L19, LESE-231). (LESE-134.3)
+- [ ] **(staging)** Signed in, read book A in the new reader, open book B, swipe the app away mid-save; cold start and wait for the first sync without opening A: A's last word is on the server. The start writes A's entry before the first push (L19, LESE-231). (LESE-134.3)
 
 ### Import, backup, upgrade
 
@@ -101,20 +142,20 @@ Tick a line only after you ran it on the device.
 - [ ] Re-download a Gutenberg or Standard Ebooks book you have: not imported twice, the original is kept, images attached, the position holds. (LESE-109.2)
 - [ ] With Diagnostics on, each trigger above sends a `book_upgrade` event. (LESE-109.2)
 - [ ] An old EPUB with its original gets styling. (LESE-109.3)
-- [ ] Upgrade book signed out, then sign in: the upgrade syncs. (LESE-109.4)
-- [ ] Second phone signed in to the same account: the upgraded book arrives with styling. (LESE-109.3)
+- [ ] **(staging)** Upgrade book signed out, then sign in: the upgrade syncs. (LESE-109.4)
+- [ ] **(staging)** Second phone signed in to the same account: the upgraded book arrives with styling. (LESE-109.3)
 - [ ] Time the aligner on a 1.2M-word book: at most 15 s. (LESE-109.1)
 - [ ] Web serials on a 2.2 and a 3.0 device: both read them; a 2.2 device gets v1. (LESE-85.9, LESE-85.7)
-- [ ] A pulled article with `ARTICLE_BOOK_FORMAT=on` (test server only): opens with styling. (LESE-85.8)
+- [ ] **(staging)** A pulled article with `ARTICLE_BOOK_FORMAT=on`: opens with styling. (LESE-85.8)
 - [ ] Upgrade cards in sepia, high-contrast and e-ink themes: readable. (LESE-109)
 - [ ] Web app (Chrome): an import keeps its original in OPFS `/lesefluss/originals` (DevTools > Application). (LESE-109.5)
 
 ### Flags and social
 
-- [ ] Seven taps on the version in a release build: the Labs row shows. (LESE-92.12)
-- [ ] Remote flag sends a book back: it opens in the legacy reader at the same word. (LESE-92.11)
+- [ ] Release build, seven taps on the version: the Labs row shows. (LESE-92.12)
+- [ ] **(staging)** Remote flag (`READER_FLAGS`) sends a book back: it opens in the legacy reader at the same word. (LESE-92.11)
 - [ ] Legacy reader on a book-format book: opens and reads. (LESE-92.24)
-- [ ] Signed in: buddy markers and the live board show in the new reader. (LESE-92.20)
+- [ ] **(staging)** Signed in: buddy markers and the live board show in the new reader. (LESE-92.20)
 
 ## Boox e-ink / old WebView
 
@@ -122,7 +163,7 @@ Note the WebView version (Settings > Diagnostics) on the line before you start.
 
 - [ ] Labs reader opens and reads at all on the device. (LESE-92.1)
 - [ ] Page mode: no page-turn animation on e-ink. (LESE-92.3)
-- [ ] E-ink theme: the "Scroll layout" button reads right. (LESE-92.3)
+- [ ] E-ink theme: the Layout choice (Scroll, Page) in Appearance reads right. (LESE-92.3)
 - [ ] Highlights and text-decoration in the oldest supported WebView (Chrome 111). (LESE-92.4, LESE-134.3)
 - [ ] Highlight colours in the e-ink theme. (LESE-92.4)
 - [ ] Ruler: outline only in e-ink and high-contrast. (LESE-92.26)
@@ -140,8 +181,11 @@ Run with TalkBack on, on the Pixel. Check the tree with uiautomator where speech
 - [ ] Double-tap a link: it opens, no position is saved. (LESE-92.10)
 - [ ] Turn a page, change chapter: the announcer reads it. (LESE-92.10)
 - [ ] Image zoom and book links reachable and announced. (LESE-92.10)
+- [ ] TalkBack scroll actions (two-finger swipe, the scroll forward and back actions from the TalkBack menu) move the text and save the word at rest, like a finger scroll. (§17 I18c, LESE-134.3)
 
 ## ESP32 / rsvpnano
+
+Device sync goes through the account: every line here is **(staging)**.
 
 - [ ] Send a v2 book uploaded before LESE-134.1: re-sent once, the position stays, no re-send on reconnect. (LESE-134.1)
 - [ ] Re-send after Upgrade book: maps to the same word. (LESE-109.4)
@@ -163,6 +207,7 @@ Known audit items with no device here. Listed so they are not lost; nothing to t
 - iOS 18 scroll clamp (page-move.ts).
 - WebKit rubber-band.
 - VoiceOver on the PWA (LESE-92.10).
+- Safari back swipe mid-scroll: leaves at the word at rest (§17 L17).
 
 ## Budgets
 
@@ -254,7 +299,7 @@ The release gate's renderer-scroll-fling spec measures rAF frame gaps and long t
 
 - PSS, not the JS heap. The table gets the WebView renderer of the app, the process the release gate measures; write the app process next to it.
 - Find the renderer: `adb shell ps -A -o PID,PPID,NAME | grep -i sandboxed`; with no other app open, it is the one that appears when you open the app.
-- Read each: `adb shell dumpsys meminfo app.lesefluss` and `adb shell dumpsys meminfo <renderer pid>`, line `TOTAL PSS`.
+- Read each: `adb shell dumpsys meminfo app.lesefluss.dev` and `adb shell dumpsys meminfo <renderer pid>`, line `TOTAL PSS`.
 - Before each reading, collect garbage: DevTools Memory > the bin icon.
 - Reading 1: after the book opened.
 - Then scroll or page through 30 sections (chapters), and take reading 2. Growth = reading 2 minus reading 1.
@@ -263,6 +308,23 @@ The release gate's renderer-scroll-fling spec measures rAF frame gaps and long t
 
 - After the 30 sections above, change the font size once.
 - DevTools Performance, record across the change, read the time until the next painted frame.
+
+### Hand measurements beyond the budgets
+
+The release gate measures none of these (desktop Chromium, no React shell, no real book shapes). Take each once, write the number next to it; a number with no threshold is a finding to compare, not a go or no-go on its own. Renderer memory is the PSS of the WebView renderer, as above.
+
+- [ ] Open a 1M-word EPUB in the new reader, scroll and page layout, tap to text: the time, the longest task and the PSS after open (against the 150 MB budget).
+- [ ] A TXT of about 100k words with one paragraph per line and no blank lines: open time, whether it renders, then a font change; in page layout, the chunk's page count and whether the line breaks show.
+- [ ] A fling across 3 or more section boundaries in a styled book with justify and hyphenation on: the frame times at each boundary.
+- [ ] Page layout into a chapter with 20 or more figures: the relayouts (Performance panel) and the jank right after the turn.
+- [ ] 50 page turns with the full app: the turn-to-paint p95 (snippet above) and the React commit time from the Profiler.
+- [ ] Read aloud for 10 minutes on the Pixel and the Boox: CPU, battery drain, and e-ink ghosting of the active underline.
+- [ ] The reader idle for 10 minutes on the Boox: CPU wake-ups (the 300 ms visible-words poll).
+- [ ] Legacy reader, first open of a 2.2-imported text-only EPUB after the update: the long tasks starting about 3 s after open.
+- [ ] Import an illustrated EPUB near the 64 MB image cap on a 2 to 3 GB phone: peak PSS, and whether the WebView is killed. Again for Upgrade book on a large EPUB.
+- [ ] An hour of paging through an illustrated book: renderer PSS every 10 minutes.
+- [ ] **(staging)** First sync on a fresh device of an account with 100 or more books: request size, time, client heap peak; on the server, `EXPLAIN ANALYZE` of `contentUsage` for that account.
+- [ ] Backup and restore of a large library on the weakest phone: peak PSS.
 
 ### Result table
 

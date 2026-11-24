@@ -38,6 +38,7 @@ export default defineConfig({
 	fullyParallel: false,
 	// One server holds in-memory state (live board, rate limits) shared by every spec.
 	workers: 1,
+	forbidOnly: !!(process.env.CI || process.env.E2E_FORBID_ONLY),
 	reporter: process.env.CI ? "line" : "list",
 	use: {
 		baseURL: `http://localhost:${PORT}`,

@@ -88,6 +88,36 @@ test("a highlight tap opens its colours, note and delete, and saves no position"
 	expect(await positionMark(page)).toEqual(before);
 });
 
+const paintedHighlightRanges = (page: Page) =>
+	page.evaluate(() => {
+		let ranges = 0;
+		CSS.highlights.forEach((set, name) => {
+			if (name.includes("highlight")) ranges += set.size;
+		});
+		return ranges;
+	});
+
+test("a highlight deleted from its actions is painted no more and opens no actions", async ({
+	page,
+}) => {
+	await openOnNewReader(page);
+	const at = await highlight(page, "lighthouse");
+	await expect.poll(() => paintedHighlightRanges(page)).toBeGreaterThan(0);
+
+	await page.mouse.click(at.x, at.y);
+	const actions = page.getByRole("toolbar", { name: "Highlight" });
+	await actions.getByRole("button", { name: "Delete", exact: true }).click();
+	await expect(actions).toHaveCount(0);
+	await expect.poll(() => paintedHighlightRanges(page)).toBe(0);
+
+	const saves = await reader.saveRequestCount(page);
+	await page.mouse.click(at.x, at.y);
+	await expect
+		.poll(() => reader.saveRequestCount(page), { message: "the tap is a plain word tap again" })
+		.toBeGreaterThan(saves);
+	await expect(actions).toHaveCount(0);
+});
+
 test("N9: the selection toolbar, the dictionary and a note sheet open and close and save no position", async ({
 	page,
 }) => {

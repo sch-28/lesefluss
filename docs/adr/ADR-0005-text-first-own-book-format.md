@@ -10,7 +10,7 @@ Cyrillic, Greek, CJK and most symbols), styling (the importer reads no CSS) and 
 asides, figures, verse lines). Its scroll view guesses paragraph heights and samples the position
 from the screen, which, with sync and read aloud, produced about 20 bug tasks in one week after months in production.
 
-Two directions were weighed on 2026-10-31 (`docs/release-3.0.0-plan.md` §3 D1, §4):
+Two directions were weighed on 2026-10-31 (in the 3.0.0 release plan, kept outside git, §3 D1, §4):
 
 - **A third-party rendering engine** (Readest's foliate-js fork) rendering the original EPUB. This
   gives exact publisher CSS and fixed layout. It needs the original file on every device, an

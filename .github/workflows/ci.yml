@@ -28,6 +28,30 @@ jobs:
         working-directory: apps/capacitor
         run: pnpm check-types
 
+  # The tokenizer golden lives in core: a drift there moves every saved position.
+  package-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test core
+        working-directory: packages/core
+        run: pnpm test
+
+      - name: Test book import
+        working-directory: packages/book-import
+        run: pnpm test
+
   # The sync merge rules are SQL, and SQL that guards reading positions. Without
   # a database here they are `describe.skipIf(!hasDb)` and run nowhere.
   sync-merge:

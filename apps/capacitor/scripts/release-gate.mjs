@@ -10,21 +10,21 @@ import { join } from "node:path";
 import { finished } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
-import { FRAMED_SPECS, RENDERER_SPECS } from "./gate-specs.mjs";
+import { FRAMED_SPECS, NEW_READER_SPECS, RENDERER_SPECS } from "./gate-specs.mjs";
 
 const APP_DIR = fileURLToPath(new URL("..", import.meta.url));
 const REPO_DIR = join(APP_DIR, "../..");
 const MIN = 60_000;
 
-export { FRAMED_SPECS, RENDERER_SPECS };
+export { FRAMED_SPECS, NEW_READER_SPECS, RENDERER_SPECS };
 
 export function releaseParts(reportDir) {
 	const rendererReport = join(reportDir, "renderer.json");
-	return [
+	const parts = [
 		{
 			name: "controller case matrix",
 			command: "pnpm",
-			args: ["exec", "vitest", "run", "src/reader/position"],
+			args: ["exec", "vitest", "run", "src/reader/position", "--allowOnly=false"],
 			timeoutMs: 10 * MIN,
 		},
 		{ name: "position harness", command: "pnpm", args: ["e2e:position"], timeoutMs: 45 * MIN },
@@ -44,13 +44,14 @@ export function releaseParts(reportDir) {
 				"list,json",
 			],
 			env: { PLAYWRIGHT_JSON_OUTPUT_FILE: rendererReport, E2E_RENDERER_PERF: "1" },
+			specs: RENDERER_SPECS,
 			metricsReport: rendererReport,
 			timeoutMs: 30 * MIN,
 		},
 		{
 			name: "format fidelity (unit)",
 			command: "pnpm",
-			args: ["exec", "vitest", "run", "src/__tests__/fidelity.test.ts"],
+			args: ["exec", "vitest", "run", "src/__tests__/fidelity.test.ts", "--allowOnly=false"],
 			cwd: join(REPO_DIR, "packages/book-import"),
 			timeoutMs: 10 * MIN,
 		},
@@ -67,6 +68,7 @@ export function releaseParts(reportDir) {
 				"--workers",
 				"1",
 			],
+			specs: ["e2e/format-fidelity.spec.ts"],
 			timeoutMs: 15 * MIN,
 		},
 		{
@@ -85,11 +87,75 @@ export function releaseParts(reportDir) {
 				"1",
 			],
 			env: { E2E_FRAMED: "1" },
-			timeoutMs: 20 * MIN,
+			specs: FRAMED_SPECS,
+			timeoutMs: 60 * MIN,
 		},
-		{ name: "e2e", command: "pnpm", args: ["e2e"], timeoutMs: 90 * MIN },
+		{ name: "e2e", command: "pnpm", args: ["e2e"], specs: NEW_READER_SPECS, timeoutMs: 90 * MIN },
 		{ name: "e2e:app", command: "pnpm", args: ["e2e:app"], timeoutMs: 60 * MIN },
 	];
+	return parts.map((part) => ({ ...part, env: { E2E_FORBID_ONLY: "1", ...part.env } }));
+}
+
+/** The files, relative to the test dir, in which a Playwright `--list` JSON report holds a test. */
+export function filesWithTests(listReport) {
+	const listed = new Set();
+	const walk = (suite) => {
+		if (suite.specs?.some((spec) => spec.tests?.length)) listed.add(suite.file);
+		for (const child of suite.suites ?? []) walk(child);
+	};
+	for (const suite of listReport.suites ?? []) walk(suite);
+	return listed;
+}
+
+/** The files of `specs` in which a Playwright `--list` JSON report holds no test. */
+export function specsWithoutTests(listReport, specs) {
+	const listed = [...filesWithTests(listReport)];
+	return specs.filter((spec) => !listed.some((file) => spec.endsWith(`/${file}`)));
+}
+
+/**
+ * The part's tests as a Playwright `--list` JSON report, listed with its own env;
+ * null when Playwright gives none. The report goes to stdout, not to the part's
+ * PLAYWRIGHT_JSON_OUTPUT_FILE.
+ */
+export async function listTests(part, specs = part.specs ?? []) {
+	const env = { ...process.env, ...part.env };
+	delete env.PLAYWRIGHT_JSON_OUTPUT_FILE;
+	const child = spawn(
+		"pnpm",
+		["exec", "playwright", "test", "--list", "--reporter", "json", ...specs],
+		{
+			cwd: part.cwd ?? APP_DIR,
+			env,
+			stdio: ["ignore", "pipe", "ignore"],
+		},
+	);
+	let out = "";
+	child.stdout.setEncoding("utf8").on("data", (chunk) => {
+		out += chunk;
+	});
+	const code = await new Promise((resolve) => {
+		child.on("error", () => resolve(null));
+		child.on("exit", resolve);
+	});
+	try {
+		return { code, report: JSON.parse(out) };
+	} catch {
+		return { code, report: null };
+	}
+}
+
+/**
+ * Playwright passes a run as long as one test matched, so a tag filter that
+ * drops a whole spec goes unseen (LESE-251). One line per spec of the part
+ * that selects nothing, empty when each does.
+ */
+export async function specMisses(part) {
+	const { code, report } = await listTests(part);
+	if (!report) return [`could not list the part's tests (playwright --list exit ${code})`];
+	const listErrors = (report.errors ?? []).map((e) => `playwright --list: ${e.message ?? e}`);
+	const empty = specsWithoutTests(report, part.specs).map((spec) => `${spec}: selects no test`);
+	return [...listErrors, ...empty];
 }
 
 export function readThresholds() {
@@ -258,6 +324,20 @@ let running = null;
 
 export async function runPart(part, { stdio = "inherit", graceMs = 20_000, pollMs, thresholds }) {
 	const started = Date.now();
+	const unselected = part.specs ? await specMisses(part) : [];
+	if (unselected.length) {
+		return {
+			name: part.name,
+			ok: false,
+			timedOut: false,
+			code: null,
+			error: "it selects no test in some of its specs",
+			leftovers: 0,
+			misses: unselected,
+			retried: 0,
+			seconds: Math.round((Date.now() - started) / 1000),
+		};
+	}
 	const child = spawn(part.command, part.args, {
 		cwd: part.cwd ?? APP_DIR,
 		env: { ...process.env, ...part.env },
