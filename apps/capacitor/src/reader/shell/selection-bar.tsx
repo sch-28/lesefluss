@@ -10,9 +10,10 @@ import { randomHexId } from "@/utils/random-id";
 import type { WordSelection } from "../input/selection";
 import type { WordSpan } from "../layouts/layout";
 import type { BookModel } from "../model/book-model";
+import type { SelectionDiscussion } from "./reader-discussion-sheets";
 import { useToolbarPlacement } from "./use-toolbar-placement";
 
-interface SelectionBarProps {
+interface SelectionBarProps extends SelectionDiscussion {
 	book: Book;
 	model: BookModel;
 	words: WordSelection;
@@ -29,7 +30,7 @@ function textOf({ text, wordChars }: BookModel, words: WordSelection): string {
 
 /** The selection toolbar over the reader's real DOM selection; the words are already snapped. */
 export function SelectionBar({ book, model, words, rectsFor, ...on }: SelectionBarProps) {
-	const { onHold, onDone } = on;
+	const { onHold, onDone, onComment, onShare } = on;
 	const { data: highlights } = queryHooks.useHighlights(book.id);
 	const add = queryHooks.useAddHighlight();
 	const update = queryHooks.useUpdateHighlight();
@@ -37,8 +38,14 @@ export function SelectionBar({ book, model, words, rectsFor, ...on }: SelectionB
 	const existing = highlights?.find((h) => h.startWord === words.start && h.endWord === words.end);
 	const [createdId, setCreatedId] = useState<string | null>(null);
 	const savedId = existing?.id ?? createdId;
+	const savedRow = highlights?.find((h) => h.id === savedId);
 	const [lookup, setLookup] = useState<string | null>(null);
 	const [note, setNote] = useState<string | null>(null);
+	const thenDone = (action: () => void) => () => {
+		action();
+		onDone();
+	};
+	const passage = { startWord: words.start, endWord: words.end, snippet: textOf(model, words) };
 	const addToGlossary = (snippet: string) => {
 		setLookup(null);
 		on.onAddToGlossary(snippet);
@@ -106,6 +113,12 @@ export function SelectionBar({ book, model, words, rectsFor, ...on }: SelectionB
 						if (savedId) remove.mutate({ id: savedId, bookId: book.id });
 						onDone();
 					}}
+					onComment={onComment && thenDone(() => onComment(passage))}
+					onShare={
+						onShare &&
+						savedRow &&
+						thenDone(() => onShare({ highlight: savedRow, text: passage.snippet }))
+					}
 				/>
 			</div>
 			<DictionaryModal

@@ -1,7 +1,5 @@
 import { type RefObject, useEffect, useMemo, useState } from "react";
-import { DiscussionThreadSheet } from "@/components/social/discussion-sheets";
 import { useSyncContext } from "@/contexts/sync-context-value";
-import { useTheme } from "@/contexts/theme-context";
 import { useIsForeground } from "@/hooks/use-is-foreground";
 import { DiscussionTicks, useRunningBuddyRead } from "@/pages/reader/buddy-read-markers";
 import type { Book } from "@/services/db/schema";
@@ -12,8 +10,8 @@ import {
 import { useIsOnline } from "@/services/social/cache";
 import { pushSync } from "@/services/sync";
 import { useDiscussionPlaces } from "./discussion-places";
-import { focusBack } from "./focus-back";
 import { type ProgressExtras, useProgressExtras } from "./progress-label";
+import { useDiscussionSheets } from "./reader-discussion-sheets";
 import type { ReaderSession } from "./reader-session";
 import type { LayoutView } from "./use-layout-view";
 
@@ -53,20 +51,23 @@ export function useReaderDiscussion({ session, view, hostRef, ...input }: Input)
 		...extras,
 		ticks: <DiscussionTicks ticks={places.ticks} />,
 	};
-	const { theme } = useTheme();
+	const sheets = useDiscussionSheets(
+		input.book,
+		running?.id ?? null,
+		{ items: discussion.threadItems, close: () => discussion.openThread(null) },
+		hostRef,
+	);
 	const ui = running && (
 		<>
 			{places.buttons}
-			<DiscussionThreadSheet
-				buddyReadId={running.id}
-				items={discussion.threadItems}
-				onClose={() => discussion.openThread(null)}
-				theme={theme}
-				onCloseAutoFocus={(event) => focusBack(event, hostRef.current, null)}
-			/>
+			{sheets.sheets}
 		</>
 	);
-	return { progress, discussion: { openThread: discussion.openThread, ui, tap: places.tap } };
+	const { openThread } = discussion;
+	return {
+		progress,
+		discussion: { openThread, ui, tap: places.tap, selection: sheets.selection },
+	};
 }
 
 function useDiscussionThreads(

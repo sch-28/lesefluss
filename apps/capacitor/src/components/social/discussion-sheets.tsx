@@ -85,6 +85,7 @@ export function CommentComposerSheet({
 	selection,
 	onClose,
 	theme,
+	onCloseAutoFocus,
 }: {
 	buddyReadId: string;
 	/** The revision of the open book's text the selection counts words in. */
@@ -92,6 +93,7 @@ export function CommentComposerSheet({
 	selection: CommentSelection | null;
 	onClose: () => void;
 	theme?: string;
+	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const isOnline = useIsOnline();
 	const post = usePostComment(buddyReadId);
@@ -101,7 +103,10 @@ export function CommentComposerSheet({
 			dismissible={!post.isPending}
 			onOpenChange={(open) => !open && onClose()}
 		>
-			<DrawerContent className={theme ? `reader-theme-${theme}` : undefined}>
+			<DrawerContent
+				className={theme ? `reader-theme-${theme}` : undefined}
+				onCloseAutoFocus={onCloseAutoFocus}
+			>
 				<DrawerHeader>
 					<DrawerTitle>Comment on this passage</DrawerTitle>
 				</DrawerHeader>
@@ -159,6 +164,7 @@ export function ShareHighlightSheet({
 	syncNow,
 	onClose,
 	theme,
+	onCloseAutoFocus,
 }: {
 	buddyReadId: string;
 	highlight: Highlight | null;
@@ -166,6 +172,7 @@ export function ShareHighlightSheet({
 	syncNow: () => Promise<void>;
 	onClose: () => void;
 	theme?: string;
+	onCloseAutoFocus?: (event: Event) => void;
 }) {
 	const isOnline = useIsOnline();
 	const share = useShareHighlight(buddyReadId, syncNow);
@@ -176,7 +183,10 @@ export function ShareHighlightSheet({
 			dismissible={!share.isPending}
 			onOpenChange={(open) => !open && onClose()}
 		>
-			<DrawerContent className={theme ? `reader-theme-${theme}` : undefined}>
+			<DrawerContent
+				className={theme ? `reader-theme-${theme}` : undefined}
+				onCloseAutoFocus={onCloseAutoFocus}
+			>
 				<DrawerHeader>
 					<DrawerTitle>Share to the buddy read</DrawerTitle>
 				</DrawerHeader>

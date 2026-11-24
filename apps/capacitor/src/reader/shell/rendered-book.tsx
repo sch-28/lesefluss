@@ -187,6 +187,7 @@ export function RenderedBook({
 						onHold={view.input.hold}
 						onDone={view.input.clearSelection}
 						onAddToGlossary={taps.glossary.editor.findOrCreate}
+						{...discussion.selection}
 					/>
 				)}
 			</ReaderChrome>

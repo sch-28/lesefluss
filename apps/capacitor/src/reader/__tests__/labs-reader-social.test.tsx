@@ -14,6 +14,8 @@ const db = vi.hoisted(() => ({
 	getBookImageData: vi.fn(),
 	getHighlights: vi.fn(async () => []),
 	getHighlightsByBook: vi.fn(async () => []),
+	updateHighlight: vi.fn(),
+	deleteHighlight: vi.fn(),
 	getEntriesForBook: vi.fn(async () => []),
 	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
 	getBookmarksByBook: vi.fn(async () => []),
@@ -56,6 +58,8 @@ const discussion = vi.hoisted(() => ({
 	use: vi.fn(),
 	refetchAsYouRead: vi.fn(),
 	pushPosition: vi.fn(async () => {}),
+	post: vi.fn(),
+	share: vi.fn(),
 }));
 const sitting = vi.hoisted(() => ({
 	getLiveRate: () => 312,
@@ -183,6 +187,8 @@ vi.mock("@/services/social/buddy-read-discussion", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useDiscussion: discussion.use,
 	useRefetchDiscussionAsYouRead: () => discussion.refetchAsYouRead,
+	usePostComment: () => ({ mutate: discussion.post, isPending: false }),
+	useShareHighlight: () => ({ mutate: discussion.share, isPending: false }),
 }));
 vi.mock("@/pages/reader/use-reading-session", async (importOriginal) => {
 	const original = await importOriginal<typeof import("@/pages/reader/use-reading-session")>();
@@ -727,5 +733,130 @@ describe("the buddy read's discussion on the new reader", () => {
 		expect(savedWords()).toContain(42);
 		expect(discussion.refetchAsYouRead).toHaveBeenCalledWith(42);
 		expect(discussion.pushPosition).toHaveBeenCalledWith(bookId, 42);
+	});
+});
+
+describe("Comment and Share from the new reader's selection in a buddy read (LESE-254.3)", () => {
+	const savedHighlight = {
+		id: "hl-1",
+		startWord: 0,
+		endWord: 1,
+		startCharInWord: 0,
+		endCharInWord: 0,
+		color: "yellow",
+		note: "my note",
+		text: "p0w0 p0w1",
+		createdAt: 1,
+		updatedAt: 1,
+	};
+	/** Selects "p0w0 p0w1", words 0 and 1, as a long-press does. */
+	const selectFirstWords = async (r: Rendered) => {
+		const node = r.container.querySelector("[data-testid=labs-reader-text] p")?.firstChild;
+		if (!node) throw new Error("no text");
+		const range = document.createRange();
+		range.setStart(node, 0);
+		range.setEnd(node, 9);
+		document.getSelection()?.removeAllRanges();
+		document.getSelection()?.addRange(range);
+		await act(async () => {
+			document.dispatchEvent(new Event("selectionchange"));
+			await new Promise((done) => setTimeout(done, 300));
+		});
+		for (let i = 0; i < 10; i++) await flush();
+	};
+	const toolbar = (r: Rendered) => r.container.querySelector<HTMLElement>("[role=toolbar]");
+	const button = (root: ParentNode | null, label: string) =>
+		[...(root?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
+			(b) => b.textContent?.trim() === label || b.getAttribute("aria-label") === label,
+		);
+	const dialog = () => document.querySelector<HTMLElement>("[role=dialog]");
+	const typeInto = async (field: HTMLTextAreaElement, value: string) => {
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+				field,
+				value,
+			);
+			field.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+	};
+	afterEach(() => document.getSelection()?.removeAllRanges());
+
+	it("ac-1: outside a running buddy read the toolbar offers neither Comment nor Share", async () => {
+		buddy.running.mockReturnValue(null);
+		db.getHighlightsByBook.mockResolvedValue([{ ...savedHighlight, bookId }] as never);
+		view = await openReady();
+		await selectFirstWords(view);
+		expect(toolbar(view)?.getAttribute("aria-label")).toBe("Highlight");
+		expect(button(toolbar(view), "Share")).toBeUndefined();
+		db.getHighlightsByBook.mockResolvedValue([]);
+		await click(view.getButton("Delete"));
+		await selectFirstWords(view);
+		expect(toolbar(view)?.getAttribute("aria-label")).toBe("Selection");
+		expect(button(toolbar(view), "Comment")).toBeUndefined();
+	});
+
+	it("ac-2, ac-4: Comment ends the selection and posts the passage at its words for this copy's revision, without a save or a move", async () => {
+		db.getBook.mockResolvedValue({ ...bookRow(3), contentRev: 2 });
+		view = await openReady();
+		db.writeReaderPosition.mockClear();
+		await selectFirstWords(view);
+		const comment = button(toolbar(view), "Comment");
+		if (!comment) throw new Error("no Comment");
+		await click(comment);
+		for (let i = 0; i < 5; i++) await flush();
+		expect(toolbar(view), "the selection ended").toBeNull();
+		expect(dialog()?.textContent).toContain("Comment on this passage");
+		expect(dialog()?.textContent).toContain('"p0w0 p0w1"');
+		const field = dialog()?.querySelector("textarea");
+		if (!field) throw new Error("no composer");
+		await typeInto(field, "What a start");
+		await click(button(dialog(), "Post") as HTMLElement);
+		expect(discussion.post).toHaveBeenCalledWith(
+			{
+				buddyReadId: "read-1",
+				anchor: { kind: "range", startWord: 0, startCharInWord: 0, endWord: 1, endCharInWord: 0 },
+				body: "What a start",
+				contentRev: 2,
+			},
+			expect.anything(),
+		);
+		await act(async () => discussion.post.mock.lastCall?.[1].onSuccess());
+		for (let i = 0; i < 5; i++) await flush();
+		expect(dialog()?.getAttribute("data-state")).not.toBe("open");
+		await run(() => window.dispatchEvent(new Event("pagehide")));
+		const revised = peekReaderSession(sessionKey(bookId, 2, text.length, markup.length));
+		expect(revised?.controller.word()).toBe(3);
+		expect(savedWords().filter((w) => w !== 3)).toEqual([]);
+	});
+
+	it("ac-3, ac-4: Share on a saved highlight shows its text and note; Share sends it, Cancel leaves it, no move", async () => {
+		db.getHighlightsByBook.mockResolvedValue([{ ...savedHighlight, bookId }] as never);
+		view = await openReady();
+		db.writeReaderPosition.mockClear();
+		await selectFirstWords(view);
+		await click(button(toolbar(view), "Share") as HTMLElement);
+		for (let i = 0; i < 5; i++) await flush();
+		expect(toolbar(view), "the selection ended").toBeNull();
+		expect(dialog()?.textContent).toContain("Share to the buddy read");
+		expect(dialog()?.textContent).toContain('"p0w0 p0w1"');
+		expect(dialog()?.textContent).toContain("Your note: my note");
+		await click(button(dialog(), "Cancel") as HTMLElement);
+		for (let i = 0; i < 5; i++) await flush();
+		expect(discussion.share).not.toHaveBeenCalled();
+		expect(db.updateHighlight).not.toHaveBeenCalled();
+		expect(db.deleteHighlight).not.toHaveBeenCalled();
+
+		await selectFirstWords(view);
+		await click(button(toolbar(view), "Share") as HTMLElement);
+		for (let i = 0; i < 5; i++) await flush();
+		const sheet = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1) ?? null;
+		await click(button(sheet, "Share") as HTMLElement);
+		expect(discussion.share).toHaveBeenCalledWith(
+			{ highlight: expect.objectContaining({ id: "hl-1", note: "my note" }), text: "p0w0 p0w1" },
+			expect.anything(),
+		);
+		await run(() => window.dispatchEvent(new Event("pagehide")));
+		expect(controller()?.word()).toBe(3);
+		expect(savedWords().filter((w) => w !== 3)).toEqual([]);
 	});
 });

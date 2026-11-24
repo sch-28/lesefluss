@@ -177,6 +177,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/reader-back.ts": 40,
 	"shell/reader-chrome.tsx": 210,
 	"shell/reader-discussion.tsx": 100,
+	"shell/reader-discussion-sheets.tsx": 75,
 	"shell/reader-diagnostics.ts": 70,
 	"shell/reader-header.tsx": 70,
 	"shell/reader-header-actions.tsx": 90,
