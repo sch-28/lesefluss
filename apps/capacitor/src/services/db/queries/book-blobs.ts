@@ -1,4 +1,4 @@
-import { and, count, eq, isNull } from "drizzle-orm";
+import { and, count, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../index";
 import {
 	type BookBlob,
@@ -55,15 +55,25 @@ export async function getReferencedBlobShas(): Promise<Set<string>> {
 	return new Set(rows.map((r) => r.sha256));
 }
 
-/** Each blob a live book records, with the book: what image sync may upload. */
+/**
+ * Each blob a live book records, with the book: what image sync may upload.
+ * `styled`: the book carries markup, which is what lets the server take its images.
+ */
 export async function getLiveBookBlobs(): Promise<
-	{ bookId: string; sha256: string; mime: string }[]
+	{ bookId: string; sha256: string; mime: string; styled: boolean }[]
 > {
-	return db
-		.select({ bookId: bookBlobs.bookId, sha256: bookBlobs.sha256, mime: bookBlobs.mime })
+	const rows = await db
+		.select({
+			bookId: bookBlobs.bookId,
+			sha256: bookBlobs.sha256,
+			mime: bookBlobs.mime,
+			styled: sql<number>`${bookContent.markup} IS NOT NULL`.as("styled"),
+		})
 		.from(bookBlobs)
 		.innerJoin(books, eq(books.id, bookBlobs.bookId))
+		.leftJoin(bookContent, eq(bookContent.bookId, bookBlobs.bookId))
 		.where(eq(books.deleted, false));
+	return rows.map((row) => ({ ...row, styled: Boolean(row.styled) }));
 }
 
 /** Live books whose images still sit in `book_images`. A book with markup keeps them: its synced markup names the old keys. */

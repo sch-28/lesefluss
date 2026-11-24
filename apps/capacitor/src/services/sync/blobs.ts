@@ -30,9 +30,8 @@ const UPLOADED_RECHECK_MS = 24 * 60 * 60 * 1000;
 
 let uploadedCache: Map<string, number> | null = null;
 
-async function uploadedShas(): Promise<Map<string, number>> {
-	if (uploadedCache) return uploadedCache;
-	const { value } = await Preferences.get({ key: UPLOADED_KEY });
+async function readTimestamps(key: string): Promise<Map<string, number>> {
+	const { value } = await Preferences.get({ key });
 	const shas = new Map<string, number>();
 	try {
 		const parsed: unknown = value ? JSON.parse(value) : {};
@@ -40,9 +39,14 @@ async function uploadedShas(): Promise<Map<string, number>> {
 			for (const [sha, at] of Object.entries(parsed)) if (typeof at === "number") shas.set(sha, at);
 		}
 	} catch {
-		// Unreadable: each image is offered again, and the server answers `have`.
+		// Unreadable: each image is offered again, and the server answers.
 	}
-	uploadedCache = shas;
+	return shas;
+}
+
+async function uploadedShas(): Promise<Map<string, number>> {
+	if (uploadedCache) return uploadedCache;
+	uploadedCache = await readTimestamps(UPLOADED_KEY);
 	return uploadedCache;
 }
 
@@ -59,7 +63,9 @@ async function markUploaded(sha256: string): Promise<void> {
 
 export async function clearUploadedBlobs(): Promise<void> {
 	uploadedCache = null;
+	legacyRefusedCache = null;
 	await Preferences.remove({ key: UPLOADED_KEY });
+	await Preferences.remove({ key: LEGACY_REFUSED_KEY });
 	refused.clear();
 	missing.clear();
 	storeMissing = false;
@@ -67,6 +73,30 @@ export async function clearUploadedBlobs(): Promise<void> {
 
 /** Refused this session (not placed by a synced book, unreadable, too large): not offered again until restart. */
 const refused = new Set<string>();
+
+/**
+ * The server takes only images a synced book's markup places, so an image of
+ * a book without markup is refused on every launch. Remembered across launches;
+ * offered again once its book carries markup, or after a week.
+ */
+const LEGACY_REFUSED_KEY = "sync_refused_legacy_blobs";
+const LEGACY_REFUSED_RECHECK_MS = 7 * 24 * 60 * 60 * 1000;
+
+let legacyRefusedCache: Map<string, number> | null = null;
+
+async function legacyRefusedShas(): Promise<Map<string, number>> {
+	if (legacyRefusedCache) return legacyRefusedCache;
+	legacyRefusedCache = await readTimestamps(LEGACY_REFUSED_KEY);
+	return legacyRefusedCache;
+}
+
+async function saveLegacyRefused(shas: Map<string, number>): Promise<void> {
+	legacyRefusedCache = shas;
+	await Preferences.set({
+		key: LEGACY_REFUSED_KEY,
+		value: JSON.stringify(Object.fromEntries(shas)),
+	});
+}
 /**
  * Not on the server, or not this account's to read, when last asked. Asked
  * again after a while: the device that imported the book may upload it later.
@@ -152,17 +182,31 @@ async function uploadBookBlobs(store: BlobBackend): Promise<void> {
 	if (kept.size !== uploaded.size) await saveUploaded(kept);
 
 	const synced = await getServerContentIds();
+	const offered = rows.filter((row) => synced.has(row.bookId) && isSyncableBlob(row));
+	const styled = new Set(offered.filter((row) => row.styled).map((row) => row.sha256));
+	const legacyRefused = await legacyRefusedShas();
+	const stillRefused = new Map(
+		[...legacyRefused].filter(
+			([sha, at]) => recorded.has(sha) && !styled.has(sha) && now - at < LEGACY_REFUSED_RECHECK_MS,
+		),
+	);
+	if (stillRefused.size !== legacyRefused.size) await saveLegacyRefused(stillRefused);
+
 	const todo = new Set(
-		rows
-			.filter((row) => synced.has(row.bookId) && isSyncableBlob(row))
+		offered
 			.map((row) => row.sha256)
-			.filter((sha) => !kept.has(sha) && !refused.has(sha)),
+			.filter((sha) => !kept.has(sha) && !refused.has(sha) && !stillRefused.has(sha)),
 	);
 	for (const sha256 of todo) {
 		const outcome = await uploadOne(store, sha256);
 		if (outcome === "stop") break;
-		if (outcome === "skip") refused.add(sha256);
-		else await markUploaded(sha256);
+		if (outcome === "skip") {
+			refused.add(sha256);
+			if (!styled.has(sha256)) {
+				stillRefused.set(sha256, Date.now());
+				await saveLegacyRefused(stillRefused);
+			}
+		} else await markUploaded(sha256);
 	}
 }
 

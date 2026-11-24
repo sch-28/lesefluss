@@ -327,6 +327,14 @@ describe("re-import trigger", () => {
 		expect((await getBook("a4"))?.filePath).toBeNull();
 	});
 
+	it("gives a book checked as image-free the images of a re-imported edition", async () => {
+		await seed("a10");
+		raw.exec("UPDATE book_content SET image_anchors = '[]' WHERE book_id = 'a10'");
+		await reimport(payload());
+		expect(await anchorsOf("a10")).toHaveLength(1);
+		expect(storeBookImages).toHaveBeenCalledWith("a10", [IMAGE], "book_images_attach_error");
+	});
+
 	it("marks a book without images as checked and stores nothing", async () => {
 		await seed("a5");
 		await reimport(payload({ images: [], imageAnchors: [] }));
@@ -413,7 +421,7 @@ describe("open trigger", () => {
 		await seedLegacy("o1");
 		expect((await openBook("o1")).wants).toBe(true);
 		raw.exec("UPDATE book_content SET image_anchors = '[]' WHERE book_id = 'o1'");
-		expect((await openBook("o1")).wants).toBe(true);
+		expect((await openBook("o1")).wants).toBe(false);
 		raw.exec(
 			`UPDATE book_content SET image_anchors = '[{"word":0,"key":"/k","alt":""}]' WHERE book_id = 'o1'`,
 		);

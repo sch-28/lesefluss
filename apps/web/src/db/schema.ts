@@ -57,6 +57,9 @@ export const syncBooks = pgTable(
 		// BookMarkup of the content's revision, as checkBookMarkup left it; null
 		// with no content, or for content pushed without markup.
 		markup: jsonb("markup").$type<BookMarkup>(),
+		// octet_length(markup::text), set by the sync_books_markup_bytes trigger so
+		// the quota sum does not detoast every markup; null on rows from before it.
+		markupBytes: integer("markup_bytes"),
 		source: text("source"), // 'gutenberg' | 'standard_ebooks' | 'url' | 'serial' | null
 		catalogId: text("catalog_id"), // e.g. 'gutenberg:1342'
 		sourceUrl: text("source_url"), // original URL for source='url' imports

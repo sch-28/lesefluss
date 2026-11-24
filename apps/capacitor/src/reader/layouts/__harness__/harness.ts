@@ -44,6 +44,12 @@ const paragraphWords = num("para", 0);
 const coverPx = num("cover", 0);
 /** A figure this tall before every chapter heading; 0 for none. */
 const figurePx = num("figure", 0);
+/** This many images inside every section, each decoded from a data URL as a stored image loads. */
+const imagesPerSection = num("images", 0);
+/** `declared`: each image's stored size is its real one; `wrong`: a 3:2 box for a square image. */
+const imageFit = params.get("imagefit") ?? "declared";
+/** An inline mark (emphasis, bold, a link, in turn) on about every this many words; 0 for none. */
+const marksEvery = num("marks", 0);
 /** Paragraphs carry hyphenated words (`w5-x`, one word) and em dashes (`w8—w10`, the dash is word 9). */
 const splits = params.has("splits");
 
@@ -67,17 +73,37 @@ function syntheticBook() {
 	const headings: BookMarkup["headings"] = [];
 	const chapters: BookMarkup["chapters"] = [];
 	const figures: BookMarkup["imageAnchors"] = [];
+	const marks: BookMarkup["marks"] = [];
 	let at = 0;
 	let word = 0;
 	const add = (count: number, isParagraph = false) => {
 		const piece = wordsFrom(word, count, splits && isParagraph);
 		word += count;
 		const range = { start: textOffset(at), end: textOffset(at + piece.length) };
+		if (marksEvery > 0 && isParagraph) markWords(piece, at);
 		pieces.push(piece);
 		at += piece.length + 2;
 		const align = hints && blocks.length % 3 === 1 ? ("right" as const) : undefined;
 		blocks.push({ kind: "paragraph", ...range, align });
 		return range;
+	};
+	const markWords = (piece: string, from: number) => {
+		let k = 0;
+		for (const word of piece.matchAll(/\S+/g)) {
+			if (k++ % marksEvery !== 0) continue;
+			const range = {
+				start: textOffset(from + word.index),
+				end: textOffset(from + word.index + word[0].length),
+			};
+			const kind = marks.length % 3;
+			marks.push(
+				kind === 0
+					? { ...range, type: "em" }
+					: kind === 1
+						? { ...range, type: "strong" }
+						: { ...range, type: "link", href: "https://example.org/" },
+			);
+		}
 	};
 	for (let s = 0; s < sections; s++) {
 		// In the gap before the heading, as an EPUB's chapter-opening figure sits.
@@ -87,7 +113,13 @@ function syntheticBook() {
 		headings.push({ ...heading, level: 2 });
 		const end = word + wordsPerSection;
 		let nextSubhead = word + subheads;
+		const imageEvery = imagesPerSection > 0 ? Math.floor(wordsPerSection / imagesPerSection) : 0;
+		let nextImage = word + imageEvery;
 		for (let p = 0; word < end; p++) {
+			if (imageEvery > 0 && word >= nextImage) {
+				figures.push({ at: textOffset(at - 1), image: `inline-${figures.length}`, alt: "" });
+				nextImage += imageEvery;
+			}
 			if (subheads > 0 && word >= nextSubhead && end - word > 200) {
 				headings.push({ ...add(3), level: 3 });
 				nextSubhead = word + subheads + ((p * 53) % subheads);
@@ -99,7 +131,7 @@ function syntheticBook() {
 	const markup = {
 		formatVersion: BOOK_FORMAT_VERSION,
 		blocks,
-		marks: [],
+		marks,
 		headings,
 		chapters,
 		imageAnchors: [
@@ -114,8 +146,19 @@ function syntheticBook() {
 const { text, markup } = syntheticBook();
 const openStart = performance.now();
 const model = buildBookModel(text, markup, WordIndex.build(text));
+/** A 200×200 PNG, so a decode has real pixels to lay out. */
+function squarePng(): string {
+	const canvas = document.createElement("canvas");
+	canvas.width = canvas.height = 200;
+	return canvas.toDataURL("image/png");
+}
+const inlineImage = imagesPerSection > 0 ? squarePng() : "";
 const renderer = new BookRenderer(model, {
-	imageSize: (image) => ({ width: 300, height: image === "figure" ? figurePx : coverPx }),
+	imageSize: (image) =>
+		image.startsWith("inline-")
+			? { width: 200, height: imageFit === "wrong" ? 133 : 200 }
+			: { width: 300, height: image === "figure" ? figurePx : coverPx },
+	loadImage: imagesPerSection > 0 ? async () => inlineImage : undefined,
 });
 const saves: { word: number; source: SaveSource }[] = [];
 const writer: SaveWriter = {
@@ -164,7 +207,15 @@ const layout: ScrollLayout | PageLayout =
 			})
 		: createScrollLayout(renderer, { maxMounted: num("cap", 8) });
 layout.render(host);
-layout.onUserNavigate(controller);
+/** How often the layout asked the controller to re-show the kept word. */
+const relayouts = { count: 0 };
+layout.onUserNavigate({
+	...controller,
+	relayout() {
+		relayouts.count++;
+		controller.relayout();
+	},
+});
 const detach = controller.attach(positionViewOf(layout));
 /** Ms from the stored text to the second frame of the first render, the renderer's open time. */
 const opened = new Promise<number>((resolve) =>
@@ -246,6 +297,7 @@ Object.assign(window, {
 		search: (query: string) => searchHits(model.text, model.wordChars, query, -1),
 		clock,
 		saves,
+		relayouts,
 		model,
 		sections: model.sections.length,
 		decorations,

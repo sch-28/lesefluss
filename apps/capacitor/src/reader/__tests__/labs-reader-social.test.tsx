@@ -31,7 +31,21 @@ const appearance = vi.hoisted(() => ({
 	volumeKeys: { enabled: false, invert: false },
 	isEinkMode: false,
 }));
-const goal = vi.hoisted(() => ({ words: [] as number[], metFrom: 20 }));
+/** A words goal met at word `metFrom`, read from word 0 today. */
+const goal = vi.hoisted(() => ({
+	words: [] as number[],
+	metFrom: 20,
+	plan: {
+		id: "plan",
+		dayStartWord: 0,
+		furthestTodayWord: 0,
+		dailyTarget: { words: 20, percent: 40 },
+		dailyMinutes: null,
+		progressToday: { minutes: 0 },
+		pace: { wpm: 250 },
+		isComplete: false,
+	},
+}));
 const reminders = vi.hoisted(() => ({ sync: vi.fn() }));
 const buddy = vi.hoisted(() => ({
 	running: vi.fn(),
@@ -103,7 +117,7 @@ vi.mock("@/pages/reader/use-reader-goal", () => ({
 		goal.words.push(word);
 		return {
 			goalDivider: undefined,
-			goalPlan: { id: "plan" },
+			goalPlan: goal.plan,
 			goalToday: { isMet: word >= goal.metFrom, done: word },
 			reportFurthestRead: () => {},
 		};

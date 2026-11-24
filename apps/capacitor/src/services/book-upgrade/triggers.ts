@@ -131,7 +131,7 @@ export function wantsUpgradeOnOpen(
 		!!book.filePath &&
 		(book.upgradeImporterVersion ?? 0) < openImporterVersion() &&
 		!isSavingOriginal(book.id) &&
-		UPGRADE_STEPS.some((step) => step.wanted(content))
+		UPGRADE_STEPS.some((step) => step.wanted(content, "open"))
 	);
 }
 

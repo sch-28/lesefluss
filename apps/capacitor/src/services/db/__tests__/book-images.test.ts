@@ -211,3 +211,24 @@ describe("addBookWithContent import report", () => {
 		expect((await getBookContent("r3"))?.importReport).toBeNull();
 	});
 });
+
+describe("getLiveBookBlobs", () => {
+	it("says which books carry markup, the ones whose images the server takes", async () => {
+		const { addBookBlob, getLiveBookBlobs } = await import("../queries/book-blobs");
+		raw.exec("DELETE FROM book_blobs");
+		await addBookWithContent(book("legacy"), CONTENT);
+		await addBookWithContent(book("styled"), CONTENT);
+		raw.exec("UPDATE book_content SET markup = '<p>x</p>' WHERE book_id = 'styled'");
+		for (const bookId of ["legacy", "styled"])
+			await addBookBlob({ bookId, sha256: "a".repeat(64), mime: "image/png" });
+		const rows = await getLiveBookBlobs();
+		expect(
+			rows
+				.map(({ bookId, styled }) => ({ bookId, styled }))
+				.sort((a, b) => a.bookId.localeCompare(b.bookId)),
+		).toEqual([
+			{ bookId: "legacy", styled: false },
+			{ bookId: "styled", styled: true },
+		]);
+	});
+});

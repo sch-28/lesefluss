@@ -19,6 +19,7 @@ const BUDGETS: Record<string, number> = {
 	"page-move.ts": 60,
 	"layout.ts": 140,
 	"idle.ts": 30,
+	"image-relayout.ts": 35,
 };
 
 describe("reader layout modules", () => {

@@ -17,6 +17,7 @@ import { queryHooks } from "@/services/db/hooks";
 import type { Book } from "@/services/db/schema";
 import { useIsOnline } from "@/services/social/cache";
 import type { PositionController } from "../position/controller";
+import { MarkersAtMyWord } from "./markers-at-my-word";
 
 export type ProgressExtras = {
 	label: ReactNode;
@@ -30,7 +31,7 @@ type Input = {
 	book: Book;
 	controller: PositionController | undefined;
 	wordCount: number;
-	goal: Pick<ReturnType<typeof useReaderGoal>, "goalPlan" | "goalToday"> & { word: number };
+	goal: Pick<ReturnType<typeof useReaderGoal>, "goalPlan" | "goalToday">;
 	mode: ReadingSessionMode;
 	isListening: boolean;
 	dialWpm: number | null;
@@ -81,12 +82,16 @@ export function useProgressExtras({ book, controller, goal, mode, isListening, .
 		</>
 	);
 	const markers = (isCollapsed: boolean) => (
-		<BuddyReadMarkers
-			markers={buddy.markers}
-			myWord={goal.word}
-			approximate={buddy.approximate}
-			isCollapsed={isCollapsed}
-		/>
+		<MarkersAtMyWord controller={controller} fallbackWord={book.wordPosition}>
+			{(myWord) => (
+				<BuddyReadMarkers
+					markers={buddy.markers}
+					myWord={myWord}
+					approximate={buddy.approximate}
+					isCollapsed={isCollapsed}
+				/>
+			)}
+		</MarkersAtMyWord>
 	);
 	const timeLeftWpm = readingTimeWpm(settings, speedModel.data, book.id, mode);
 	return { label, markers, timeLeftWpm } satisfies ProgressExtras;

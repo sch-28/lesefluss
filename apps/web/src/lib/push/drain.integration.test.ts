@@ -319,7 +319,14 @@ describe.skipIf(!hasDb)("push outbox (integration)", () => {
 
 	test("a push not sent within 24 hours is dropped", async () => {
 		await notify(bob, "friend_request_accepted");
-		await drain(new Date(Date.now() + PUSH_MAX_AGE_MS + 60_000));
+		// Ages the row instead of draining in the future: a future drain also deletes the push
+		// tokens of every session in the database that expires before it, other files' included.
+		const queuedLongAgo = new Date(Date.now() - PUSH_MAX_AGE_MS - 60_000);
+		await db
+			.update(socialPushOutbox)
+			.set({ createdAt: queuedLongAgo, sendAfter: queuedLongAgo })
+			.where(inArray(socialPushOutbox.recipientId, all));
+		await drain();
 		expect(sent).toHaveLength(0);
 		expect(await outboxRows()).toHaveLength(0);
 	});

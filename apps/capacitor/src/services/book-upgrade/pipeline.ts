@@ -110,7 +110,7 @@ async function upgradeBook(bookId: string, input: UpgradeInput): Promise<Upgrade
 	let incomplete = false;
 	const background: Promise<unknown>[] = [];
 	for (const step of UPGRADE_STEPS) {
-		if (!step.wanted(content)) continue;
+		if (!step.wanted(content, trigger)) continue;
 		const result = await step.run({ bookId, trigger, content, payload, match });
 		anchors += result.anchors;
 		images += result.images;

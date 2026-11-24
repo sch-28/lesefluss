@@ -40,6 +40,9 @@ export type StepResult = {
 export type UpgradeStep = {
 	name: string;
 	/** Whether the book lacks this step's output; the open trigger parses nothing when no step does. */
-	wanted: (content: Pick<StoredBookContent, "markup" | "imageAnchors">) => boolean;
+	wanted: (
+		content: Pick<StoredBookContent, "markup" | "imageAnchors">,
+		trigger: UpgradeTrigger,
+	) => boolean;
 	run: (context: UpgradeContext) => Promise<StepResult>;
 };

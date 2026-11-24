@@ -463,6 +463,13 @@
       "when": 1785542400000,
       "tag": "0065_sync_blobs",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1785628800000,
+      "tag": "0066_markup_bytes",
+      "breakpoints": true
     }
   ]
 }

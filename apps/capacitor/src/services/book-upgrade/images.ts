@@ -33,11 +33,15 @@ function hasAnchors(imageAnchors: string | null): boolean {
 /**
  * Only a book without image anchors gains them: anchors a book already
  * has came from its own import and stay. A book-format book carries its
- * images in its markup, which is step 2's.
+ * images in its markup, which is step 2's. On open, a checked `[]` came from
+ * the parser a re-parse would run, so only an unchecked column is re-parsed;
+ * a re-import or a download may be another edition, where `[]` still gains them.
  */
 export const imagesStep: UpgradeStep = {
 	name: "images",
-	wanted: (content) => !content.markup && !hasAnchors(content.imageAnchors),
+	wanted: (content, trigger) =>
+		!content.markup &&
+		(trigger === "open" ? content.imageAnchors === null : !hasAnchors(content.imageAnchors)),
 	async run({ bookId, trigger, content, payload, match }) {
 		const anchors = projectImageAnchors(
 			payload.imageAnchors ?? [],

@@ -96,6 +96,7 @@ export type HarnessWindow = Window & {
 		layout: any;
 		controller: { word(): number; kept(): { word: number; offsetPx: number } };
 		saves: { word: number; source: string }[];
+		relayouts: { count: number };
 		clock: { advance(ms: number): void };
 		sections: number;
 		decorations: {

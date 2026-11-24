@@ -6,6 +6,7 @@ import type { Book } from "@/services/db/schema";
 import { requestReminderSync } from "@/services/goal-reminders";
 import type { Overlays } from "../overlays/overlays";
 import type { PositionController } from "../position/controller";
+import { useGoalFollow } from "./goal-follow";
 
 const wordItself = (word: number) => word;
 
@@ -21,13 +22,10 @@ export function useOverlayData(
 	glossaryRanges: Map<number, GlossaryRange[]>,
 ) {
 	const [word, setWord] = useState<number>(book.wordPosition);
-	useEffect(() => {
-		if (!controller) return;
-		setWord(controller.word());
-		return controller.subscribe(setWord);
-	}, [controller]);
 	// The paragraph lookup is the word itself: the line is placed by its word's block.
 	const goal = useReaderGoal(book, word, wordItself);
+	useGoalFollow(controller, goal, book.wordCount ?? 0, setWord);
+
 	const goalWord = goal.goalDivider?.paragraphIndex ?? null;
 	const label = goal.goalDivider?.divider.label ?? "";
 	const isMet = goal.goalDivider?.divider.passed ?? false;
@@ -44,10 +42,11 @@ export function useOverlayData(
 	}, [loaded, isMet]);
 	const isTodayMet = goal.goalToday?.isMet ?? false;
 	// Each move while today is met, as the classic reader's saves do; the sync is debounced.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: runs on each move
 	useEffect(() => {
-		if (isTodayMet) requestReminderSync();
-	}, [isTodayMet, word]);
+		if (!isTodayMet || !controller) return;
+		requestReminderSync();
+		return controller.subscribe(() => requestReminderSync());
+	}, [isTodayMet, controller]);
 
 	const badges = useMemo(
 		() =>
@@ -65,5 +64,5 @@ export function useOverlayData(
 		overlays?.setBadges(badges);
 	}, [overlays, badges]);
 
-	return { ...goal, word };
+	return goal;
 }

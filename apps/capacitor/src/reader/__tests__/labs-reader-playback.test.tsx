@@ -60,7 +60,8 @@ const readAloud = vi.hoisted(() => ({
 	skips: [] as number[],
 	sleepTimer: null as unknown,
 }));
-const sittingIsReading = vi.hoisted(() => ({ last: null as boolean | null }));
+/** `renders`: each render of the reader's frame, which calls the sitting's hook once. */
+const sittingIsReading = vi.hoisted(() => ({ last: null as boolean | null, renders: 0 }));
 
 vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
@@ -171,6 +172,7 @@ vi.mock("@/pages/reader/use-reading-session", async (importOriginal) => {
 		...real,
 		useReadingSession(options: Parameters<typeof real.useReadingSession>[0]) {
 			sittingIsReading.last = options.isReading;
+			sittingIsReading.renders++;
 			return real.useReadingSession(options);
 		},
 	};
@@ -484,6 +486,17 @@ describe("RSVP on the labs reader", () => {
 });
 
 describe("read aloud on the labs reader", () => {
+	it("a spoken word re-renders only what shows the position, not the reader's frame (LESE-258)", async () => {
+		view = await openReady();
+		await click(view.getButton("Listen"));
+		const before = sittingIsReading.renders;
+		for (const word of [6, 7, 8, 9, 6, 7, 8, 9, 6, 7])
+			await during(view, () => readAloud.options?.onWord(word));
+		expect(controller()?.word()).toBe(7);
+		console.log(`[perf] frame renders over 10 spoken words: ${sittingIsReading.renders - before}`);
+		expect(sittingIsReading.renders - before).toBe(0);
+	});
+
 	it("the voice owns the position while it speaks and leaving mid-speech saves the latest word (trap 4)", async () => {
 		view = await openReady();
 		await click(view.getButton("Listen"));

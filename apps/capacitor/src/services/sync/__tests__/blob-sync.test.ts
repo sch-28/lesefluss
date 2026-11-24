@@ -18,7 +18,7 @@ vi.mock("@capacitor/preferences", () => ({
 }));
 
 const state = vi.hoisted(() => ({
-	rows: [] as { bookId: string; sha256: string; mime: string }[],
+	rows: [] as { bookId: string; sha256: string; mime: string; styled?: boolean }[],
 	added: [] as unknown[],
 	synced: new Set<string>(),
 	server: [] as { path: string; body: unknown }[],
@@ -213,6 +213,65 @@ describe("image upload after a push", () => {
 		expect(state.server).toHaveLength(1);
 		expect(await downloadBookBlob("b1", sha(a), store)).toBeNull();
 		expect(state.server).toHaveLength(1);
+	});
+});
+
+describe("legacy images the server refuses", () => {
+	/** A fresh app start: the module's session state is gone, Preferences stay. */
+	async function launch() {
+		vi.resetModules();
+		const fresh = await import("../blobs");
+		fresh.scheduleBlobUpload(store);
+		for (let i = 0; i < 50; i++) await new Promise((r) => setTimeout(r, 0));
+	}
+	const prepares = () => state.server.filter((c) => c.path.endsWith("/prepare")).length;
+
+	function seedLegacyBook(count: number, styled: boolean) {
+		state.rows = Array.from({ length: count }, (_, i) => {
+			const bytes = png(`legacy-${i}`);
+			files.set(sha(bytes), bytes);
+			return { bookId: "legacy", sha256: sha(bytes), mime: "image/png", styled };
+		});
+		state.synced = new Set(["legacy"]);
+		state.respond = () => new AuthedFetchError(404, "", { error: "Not found" });
+	}
+
+	it("offers them once, not again on every launch", async () => {
+		seedLegacyBook(30, false);
+		await launch();
+		expect(prepares()).toBe(30);
+		state.server = [];
+		await launch();
+		expect(prepares()).toBe(0);
+	});
+
+	it("offers them again a week later, or once their book carries markup", async () => {
+		seedLegacyBook(3, false);
+		await launch();
+		state.server = [];
+
+		const start = Date.now();
+		const now = vi.spyOn(Date, "now").mockReturnValue(start + 6 * 24 * 60 * 60 * 1000);
+		await launch();
+		expect(prepares()).toBe(0);
+		now.mockReturnValue(start + 7 * 24 * 60 * 60 * 1000);
+		await launch();
+		expect(prepares()).toBe(3);
+		now.mockRestore();
+
+		state.server = [];
+		state.rows = state.rows.map((row) => ({ ...row, styled: true }));
+		state.respond = () => ({ status: "have" });
+		await launch();
+		expect(prepares()).toBe(3);
+	});
+
+	it("keeps offering the images of a book with markup on every launch", async () => {
+		seedLegacyBook(2, true);
+		await launch();
+		state.server = [];
+		await launch();
+		expect(prepares()).toBe(2);
 	});
 });
 

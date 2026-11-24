@@ -2,6 +2,7 @@ import type { BookRenderer } from "../book-renderer";
 import { sectionOfWord } from "../model/book-model";
 import type { KeptWord } from "../position/controller";
 import { type YieldToBrowser, yieldToBrowser } from "./idle";
+import { relayoutOnImageDecode } from "./image-relayout";
 import {
 	claimRoot,
 	firstWordWhere,
@@ -64,6 +65,7 @@ export function createPageLayout(
 	const releaseRoot = claimRoot(renderer, () => {
 		destroyed = true;
 		sink = null;
+		stopImageRelayout();
 		resize.disconnect();
 		unplace();
 		mover.reset();
@@ -250,7 +252,7 @@ export function createPageLayout(
 	view.addEventListener("keydown", onKey);
 	view.addEventListener("click", onClick);
 	view.addEventListener("wheel", onWheel, { passive: false });
-	view.addEventListener("load", relayout, true);
+	const stopImageRelayout = relayoutOnImageDecode(view, relayout);
 	doc.fonts?.addEventListener("loadingdone", onFontsLoaded);
 
 	return {

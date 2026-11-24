@@ -56,8 +56,11 @@ const bytesOf = (column: unknown) => sql<number>`COALESCE(octet_length(${column}
 /** jsonb as its text, the form it is served in. */
 export const markupBytesOf = (column: unknown) => bytesOf(sql`${column}::text`);
 
+/** `markupBytesOf(syncBooks.markup)`, from the column the trigger keeps. */
+const storedMarkupBytes = sql<number>`COALESCE(${syncBooks.markupBytes}, octet_length(${syncBooks.markup}::text), 0)`;
+
 /** What one `sync_books` row counts against the quota. */
-export const rowBlobBytes = sql<number>`(${bytesOf(syncBooks.content)} + ${bytesOf(syncBooks.coverImage)} + ${bytesOf(syncBooks.chapters)} + ${bytesOf(syncBooks.linkRanges)} + ${markupBytesOf(syncBooks.markup)})`;
+export const rowBlobBytes = sql<number>`(${bytesOf(syncBooks.content)} + ${bytesOf(syncBooks.coverImage)} + ${bytesOf(syncBooks.chapters)} + ${bytesOf(syncBooks.linkRanges)} + ${storedMarkupBytes})`;
 
 /**
  * Serialises every write that can grow one account's usage, so two concurrent
@@ -266,7 +269,7 @@ export async function fitPushToContentQuota(
 			coverImage: bytesOf(syncBooks.coverImage),
 			chapters: bytesOf(syncBooks.chapters),
 			linkRanges: bytesOf(syncBooks.linkRanges),
-			markup: markupBytesOf(syncBooks.markup),
+			markup: storedMarkupBytes,
 		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), inArray(syncBooks.bookId, relevantIds)));
