@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { ScrubBubble } from "@/pages/reader/scrub-bubble";
 import { chapterIndexAt, useScrubProgress } from "@/pages/reader/use-scrub-progress";
@@ -7,6 +7,7 @@ import { formatPercent } from "@/utils/format-percent";
 import type { BookModel } from "../model/book-model";
 import { blockStartWords, lastIndexAtOrBefore } from "./book-outline";
 import type { ProgressExtras } from "./progress-label";
+import { markTabFocus } from "./tab-focus";
 import { timeLeftLabel } from "./time-left-label";
 import type { RsvpSlot } from "./use-playback";
 
@@ -49,6 +50,8 @@ export function ScrubBar({
 	const total = model.wordChars.length;
 	const starts = useMemo(() => blockStartWords(model), [model]);
 	const lastWordRef = useRef<number | null>(null);
+	const trackRef = useRef<HTMLDivElement>(null);
+	useEffect(() => (trackRef.current ? markTabFocus(trackRef.current) : undefined), []);
 	const scrub = useScrubProgress({
 		book,
 		readerMode: rsvp ? "rsvp" : "standard",
@@ -77,7 +80,7 @@ export function ScrubBar({
 			className={
 				isResting ? "reader-progress-bar reader-progress-bar--resting" : "reader-progress-bar"
 			}
-			style={{ position: "relative", width: "100%", paddingBottom: 10 }}
+			style={{ position: "relative", width: "100%" }}
 			data-testid="labs-scrub-bar"
 			onPointerDown={scrub.handleProgressPointerDown}
 			onPointerMove={scrub.handleProgressPointerMove}
@@ -90,7 +93,7 @@ export function ScrubBar({
 					pct={pctOf(bubbleWord)}
 				/>
 			)}
-			{extras.markers}
+			{extras.markers(isResting)}
 			<div className="reader-browse-anchor-row reader-browse-anchor-row--flush" aria-hidden>
 				{browseAnchor !== null && (
 					<div className="reader-browse-anchor" style={{ left: `${pctOf(browseAnchor)}%` }} />
@@ -100,6 +103,7 @@ export function ScrubBar({
 				))}
 			</div>
 			<div
+				ref={trackRef}
 				className="reader-progress-fill-track"
 				aria-label="Reading progress"
 				role="slider"

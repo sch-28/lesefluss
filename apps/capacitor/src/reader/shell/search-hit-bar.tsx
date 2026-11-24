@@ -9,7 +9,7 @@ export function SearchHitBar({ nav }: { nav: SearchHitNav }) {
 	const count = `${hits.spans.length}${hits.isCapped ? "+" : ""}`;
 	return (
 		<div
-			className="mx-auto flex w-full max-w-[var(--reader-column,700px)] items-center gap-2 px-4 pt-2"
+			className="mx-auto flex w-full max-w-[var(--reader-column,700px)] items-center gap-2 bg-[var(--reader-bg)] px-4 pt-2"
 			role="toolbar"
 			aria-label="Search hits"
 		>

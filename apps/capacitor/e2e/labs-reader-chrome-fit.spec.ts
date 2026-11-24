@@ -134,36 +134,70 @@ test.describe("the progress bar at rest on a phone (LESE-245)", () => {
 			return [box.height, word.getBoundingClientRect().top, (el as HTMLElement).scrollTop];
 		});
 
+	const labelShown = (page: Page) =>
+		bar(page)
+			.locator(".reader-progress-label")
+			.evaluate((el) => el.getBoundingClientRect().height > 1);
+	/** The text view's bottom and the bar's top: at rest the text runs down to the line (LESE-247). */
+	const textToBar = async (page: Page) => {
+		const [text, line] = [await textView(page).boundingBox(), await bar(page).boundingBox()];
+		if (!text || !line) throw new Error("no reader view or bar");
+		return { gap: line.y - (text.y + text.height), barHeight: line.height };
+	};
+
 	test("scroll: a tap on blank space shows the bar and a scroll hides it, and the text never moves", async ({
 		page,
 	}) => {
 		await openOnNewReader(page);
 		await expect(bar(page)).toHaveClass(resting);
-		await expect(bar(page).locator(".reader-progress-label")).toHaveCSS("opacity", "0");
-		const barBox = await bar(page).boundingBox();
+		expect(await labelShown(page)).toBe(false);
+		expect(await textToBar(page), "the text runs down to the thin line").toEqual({
+			gap: 0,
+			barHeight: 3,
+		});
 		const flow = await textFlow(page);
 		await reader.showLabsBar(page);
-		await expect(bar(page).locator(".reader-progress-label")).toHaveCSS("opacity", "1");
-		expect(await bar(page).boundingBox(), "the bar keeps its height").toEqual(barBox);
+		expect(await labelShown(page)).toBe(true);
+		expect((await textToBar(page)).gap, "the shown bar lies over the last lines").toBeLessThan(-40);
 		expect(await textFlow(page), "the text stays where it was").toEqual(flow);
 		const box = await textView(page).boundingBox();
 		if (!box) throw new Error("no reader view");
 		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 		await page.mouse.wheel(0, 300);
 		await expect(bar(page)).toHaveClass(resting);
-		await bar(page).getByRole("slider", { name: "Reading progress" }).focus();
-		await expect(
-			bar(page).locator(".reader-progress-label"),
-			"a keyboard user reaches the percent and time left",
-		).toHaveCSS("opacity", "1");
+		const slider = bar(page).getByRole("slider", { name: "Reading progress" });
 		await textView(page).focus();
-		await expect(bar(page).locator(".reader-progress-label")).toHaveCSS("opacity", "0");
+		for (let i = 0; i < 30 && !(await slider.evaluate((el) => el === document.activeElement)); i++)
+			await page.keyboard.press("Tab");
+		await expect
+			.poll(() => labelShown(page), {
+				message: "a keyboard user reaches the percent and time left",
+			})
+			.toBe(true);
+		await textView(page).focus();
+		await expect.poll(() => labelShown(page)).toBe(false);
 		await expect(page.getByTestId("toast-card")).toHaveCount(0, { timeout: 15_000 });
-		await bar(page).click({ position: { x: 20, y: 30 } });
+		await bar(page).click({ position: { x: 20, y: 1 } });
 		await expect(
 			bar(page),
 			"a tap on the resting strip shows it, never a dead band",
 		).not.toHaveClass(resting);
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.wheel(0, 300);
+		await expect(bar(page)).toHaveClass(resting);
+		expect(
+			await textToBar(page),
+			"the tap focused the slider, yet a scroll lays it back to the line",
+		).toEqual({ gap: 0, barHeight: 3 });
+		await bar(page).click({ position: { x: 20, y: 1 } });
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.mouse.wheel(0, 300);
+		await expect(bar(page)).toHaveClass(resting);
+		await page.keyboard.press("ArrowDown");
+		expect(
+			await textToBar(page),
+			"a key after a tap on the line (a page turner) never opens it over the text",
+		).toEqual({ gap: 0, barHeight: 3 });
 	});
 
 	test("page: the middle third toggles the bar, a side tap turns and hides it, the browse pill stays usable at rest", async ({
@@ -187,6 +221,7 @@ test.describe("the progress bar at rest on a phone (LESE-245)", () => {
 		if (!box) throw new Error("no reader view");
 		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 		await expect(bar(page)).toHaveClass(resting);
+		expect(await textFlow(page), "hiding it moves nothing either").toEqual(flow);
 		await reader.showLabsBar(page);
 		await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2);
 		await expect(bar(page)).toHaveClass(resting);
@@ -210,3 +245,54 @@ test.describe("the progress bar at rest on a phone (LESE-245)", () => {
 		await expect(pill).toBeHidden();
 	});
 });
+
+for (const [width, zoom, layout] of [
+	[390, 2, "scroll"],
+	[390, 2, "page"],
+	[1280, 1, "scroll"],
+] as const)
+	test.describe(`the resting bar at ${width} px, ${zoom * 100} % text, ${layout} (LESE-247)`, () => {
+		test.use({ viewport: { width, height: 800 } });
+		test.beforeEach(async ({ page }) => emulateTextZoom(page, zoom));
+
+		test("the text runs down to the line and the shown bar covers it without moving it", async ({
+			page,
+		}) => {
+			await openOnNewReader(page);
+			if (layout === "page") {
+				await page.getByRole("button", { name: "Appearance", exact: true }).click();
+				await page
+					.locator(".appearance-popover-content")
+					.getByRole("group", { name: "Layout", exact: true })
+					.getByRole("radio", { name: "Page", exact: true })
+					.click();
+				await page.keyboard.press("Escape");
+				await expect(
+					page.locator("[data-testid=labs-reader-text][data-layout=page]"),
+				).toBeVisible();
+			}
+			await reader.waitPositionQuiet(page, 1000);
+			const bar = page.getByTestId("labs-scrub-bar");
+			const view = page.locator("[data-testid=labs-reader-text][data-layout] [tabindex]").first();
+			const measure = async () => {
+				const [text, line] = [await view.boundingBox(), await bar.boundingBox()];
+				if (!text || !line) throw new Error("no reader view or bar");
+				const flow = await view.evaluate((el) => {
+					const para = el.querySelector("p")?.getBoundingClientRect();
+					return [para?.top, para?.left, el.scrollTop];
+				});
+				return { text: [text.y, text.height], lineTop: line.y, lineHeight: line.height, flow };
+			};
+			await expect(bar).toHaveClass(/reader-progress-bar--resting/);
+			const rest = await measure();
+			expect(rest.lineHeight).toBe(3);
+			expect(rest.lineTop, "no empty band under the text").toBe(rest.text[0] + rest.text[1]);
+			await reader.showLabsBar(page);
+			const shown = await measure();
+			expect(shown.lineTop).toBeLessThan(rest.lineTop - 40);
+			expect([shown.text, shown.flow], "the bar covers the last lines and moves nothing").toEqual([
+				rest.text,
+				rest.flow,
+			]);
+		});
+	});

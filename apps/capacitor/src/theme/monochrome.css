@@ -322,18 +322,58 @@
 	opacity: 0.4;
 }
 
-/* The new reader's resting bar keeps its full height, since its strip sits in the
- * flow and a change would move the text: only the track shows, dimmed. */
-.reader-progress-bar--resting:not(:focus-within) {
-	border-top-color: transparent;
+/* The new reader's bar lies over the text, which ends at this room: showing the bar
+ * covers the last lines and moves nothing, as the classic reader's does. */
+.reader-nav-room {
+	padding-bottom: calc(3px + var(--safe-bottom));
 }
 
-.reader-progress-bar--resting:not(:focus-within) .reader-progress-fill-track {
+/* Unlike the classic line it takes taps and drags; Tab focus opens it (markTabFocus). */
+.reader-progress-bar--resting:not(:has([data-tab-focus])) {
+	padding: 0;
+	padding-bottom: var(--safe-bottom);
+	gap: 0;
+	border-top: 0;
+}
+
+.reader-progress-bar--resting:not(:has([data-tab-focus])) .reader-progress-fill-track,
+.reader-progress-bar--resting:not(:has([data-tab-focus])) .reader-progress-fill {
+	height: 3px;
+	border-radius: 0;
+}
+
+.reader-progress-bar--resting:not(:has([data-tab-focus])) .reader-progress-fill-track {
 	opacity: 0.4;
 }
 
-.reader-progress-bar--resting:not(:focus-within) .reader-progress-label {
-	opacity: 0;
+.reader-progress-bar--resting:not(:has([data-tab-focus])) .reader-browse-anchor-row--flush {
+	top: 0;
+	margin-bottom: 0;
+}
+
+.reader-progress-bar--resting:not(:has([data-tab-focus]))
+	:is(.reader-browse-anchor, .reader-bookmark-tick) {
+	top: -4px;
+	height: 7px;
+}
+
+/* Out of sight but still read by a screen reader. */
+.reader-progress-bar--resting:not(:has([data-tab-focus])) .reader-progress-label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* A 40% grey line all but vanishes on e-ink and in high contrast. */
+html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
+	.reader-progress-fill-track,
+.reader-theme-high-contrast
+	:is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
+	.reader-progress-fill-track {
+	opacity: 1;
 }
 
 .reader-progress-fill-track {

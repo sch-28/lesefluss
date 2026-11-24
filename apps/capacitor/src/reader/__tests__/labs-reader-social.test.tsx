@@ -72,6 +72,17 @@ vi.mock("@/components/app-shell/page-header", () => ({
 	),
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
+const input = vi.hoisted(() => ({ handlers: [] as { tap?: (x: number) => void }[] }));
+vi.mock("../input/attach-input", async (importOriginal) => {
+	const real = await importOriginal<typeof import("../input/attach-input")>();
+	return {
+		...real,
+		attachInput: (...args: Parameters<typeof real.attachInput>) => {
+			input.handlers.push(args[2]);
+			return real.attachInput(...args);
+		},
+	};
+});
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useRouter: () => ({ navigate: vi.fn() }),
@@ -272,6 +283,15 @@ describe("buddy reads on the new reader", () => {
 		expect(options.mode).toBe(mode);
 		expect(options.getPosition()).toBe(3);
 
+		expect(
+			view.container.querySelectorAll(".reader-buddy-dot"),
+			"at rest the line on the text carries dots, not buttons over the last line (LESE-247)",
+		).toHaveLength(2);
+		expect(view.container.querySelector(".reader-buddy-marker")).toBeNull();
+		const pages = view.container.querySelector<HTMLElement>(".lf-pages");
+		if (pages)
+			vi.spyOn(pages, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 600));
+		await act(async () => input.handlers.at(-1)?.tap?.(150));
 		const labels = [...view.container.querySelectorAll(".reader-buddy-marker")].map((m) =>
 			m.getAttribute("aria-label"),
 		);

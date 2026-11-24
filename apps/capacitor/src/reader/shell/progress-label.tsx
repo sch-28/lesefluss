@@ -20,7 +20,8 @@ import type { PositionController } from "../position/controller";
 
 export type ProgressExtras = {
 	label: ReactNode;
-	markers: ReactNode;
+	/** Collapsed to the classic reader's dots while the bar rests on the text. */
+	markers: (isCollapsed: boolean) => ReactNode;
 	/** The pace the time left is estimated at; null when the reader shows none. */
 	timeLeftWpm: number | null;
 };
@@ -79,12 +80,12 @@ export function useProgressExtras({ book, controller, goal, mode, isListening, .
 			)}
 		</>
 	);
-	const markers = (
+	const markers = (isCollapsed: boolean) => (
 		<BuddyReadMarkers
 			markers={buddy.markers}
 			myWord={goal.word}
 			approximate={buddy.approximate}
-			isCollapsed={false}
+			isCollapsed={isCollapsed}
 		/>
 	);
 	const timeLeftWpm = readingTimeWpm(settings, speedModel.data, book.id, mode);

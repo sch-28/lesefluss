@@ -19,7 +19,6 @@ import { useBookAnchors } from "./book-anchors";
 import { useBookTaps } from "./book-taps";
 import { LoadStatus, useChapterGate } from "./chapter-gate";
 import { ClassicReaderButton } from "./classic-reader-button";
-import { PlaybackControls } from "./playback-controls";
 import { useProgressExtras } from "./progress-label";
 import { MiniBanner, useQuickRsvp } from "./quick-rsvp";
 import { ReaderChrome } from "./reader-chrome";
@@ -214,7 +213,6 @@ function RenderedBook(props: RenderedBookProps) {
 							onFinished={chapter.onRsvpFinished}
 						/>
 					)}
-					<PlaybackControls playback={playback} />
 				</div>
 				{zoom}
 				{anchors.popup}

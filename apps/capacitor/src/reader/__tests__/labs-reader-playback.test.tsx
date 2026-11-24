@@ -393,6 +393,17 @@ describe("read aloud on the labs reader", () => {
 		expect(controller()?.playback()).toBeNull();
 	});
 
+	it("puts its controls above the progress bar, which would cover them over the text (LESE-247)", async () => {
+		view = await openReady();
+		await click(view.getButton("Listen"));
+		const stop = view.getButton("Stop");
+		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]");
+		expect(stop.closest(".bottom-full")?.parentElement).toBe(bar?.parentElement?.parentElement);
+		expect(view.container.querySelector("[data-testid=labs-reader-text]")?.contains(stop)).toBe(
+			false,
+		);
+	});
+
 	it("Listen while browsing reads from the word in view, not from where the browse began", async () => {
 		view = await openReady();
 		await during(view, () => controller()?.jump(1));

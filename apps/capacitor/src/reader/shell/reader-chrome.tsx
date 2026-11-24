@@ -8,6 +8,7 @@ import { isSpreadAt, pageGeometry } from "@/reader/layouts/page-geometry";
 import type { Book } from "@/services/db/schema";
 import { bookmarkRows, chaptersOf } from "./book-outline";
 import type { GlossaryInput } from "./glossary-entry-sheet";
+import { PlaybackControls } from "./playback-controls";
 import type { ProgressExtras } from "./progress-label";
 import { useLabsReaderBack } from "./reader-back";
 import { ReaderHeader } from "./reader-header";
@@ -102,6 +103,10 @@ export function ReaderChrome({
 		: null;
 	const isReady = !!api && !!model;
 	const column = columnWidth(appearance, readerWidth, !!rsvp);
+	const isSpread = appearance.paginationStyle === "page" && isSpreadAt(Math.round(readerWidth));
+	// Where the bar can rest it lies over the text; RSVP and a spread keep it open in the flow, and
+	// so do search hits, since a hit on a page's last line must not hide under their toolbar.
+	const canRest = !rsvp && !isSpread && !search.hits;
 	const open = (sheet: "search" | "appearance" | "annotations") =>
 		sheet === "appearance"
 			? setAppearanceOpen(true)
@@ -154,26 +159,34 @@ export function ReaderChrome({
 				bookmark={bookmarks}
 				fullscreen={fullscreen}
 			/>
-			{props.children}
-			<div className="contents" style={{ "--reader-column": `${column}px` } as CSSProperties}>
-				<SearchHitBar nav={search} />
-				{model && (
-					<ReaderNav
-						book={book}
-						model={model}
-						chapters={chapters}
-						viewWord={tracked.word}
-						browseAnchor={browsing ? (controller?.browseAnchor()?.word ?? null) : null}
-						bookmarks={rows}
-						api={api}
-						rsvp={rsvp}
-						extras={props.progress}
-						browsing={browsing && !rsvp}
-						controller={controller}
-						view={view}
-						isSpread={appearance.paginationStyle === "page" && isSpreadAt(Math.round(readerWidth))}
-					/>
-				)}
+			<div
+				className={canRest ? "reader-nav-room relative flex min-h-0 flex-1 flex-col" : "contents"}
+			>
+				{props.children}
+				<div
+					className={canRest ? "absolute inset-x-0 bottom-0" : "relative"}
+					style={{ "--reader-column": `${column}px` } as CSSProperties}
+				>
+					<PlaybackControls playback={playback} />
+					<SearchHitBar nav={search} />
+					{model && (
+						<ReaderNav
+							book={book}
+							model={model}
+							chapters={chapters}
+							viewWord={tracked.word}
+							browseAnchor={browsing ? (controller?.browseAnchor()?.word ?? null) : null}
+							bookmarks={rows}
+							api={api}
+							rsvp={rsvp}
+							extras={props.progress}
+							browsing={browsing && !rsvp}
+							controller={controller}
+							view={view}
+							canRest={canRest}
+						/>
+					)}
+				</div>
 			</div>
 			{props.footer}
 			{isReady && (

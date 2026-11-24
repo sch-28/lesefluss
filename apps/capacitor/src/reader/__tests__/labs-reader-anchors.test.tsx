@@ -190,7 +190,10 @@ describe("footnotes and in-book links on the new reader", () => {
 		expect(textArea?.contains(back), "not over the page's lines").toBe(false);
 		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]") as HTMLElement;
 		const pill = back.closest(".reader-browse-bar");
-		expect(pill?.classList.contains("reader-browse-bar--over-label")).toBe(true);
+		expect(
+			pill?.classList.contains("reader-browse-bar--over-label"),
+			"over the shown bar's label, above the resting line as on the classic reader (LESE-247)",
+		).toBe(!bar.classList.contains("reader-progress-bar--resting"));
 		expect(pill?.parentElement, "positioned on the progress bar's box").toBe(bar.parentElement);
 		expect(bar.contains(back), "outside the bar, so its taps do not scrub").toBe(false);
 		const below = [...view.container.querySelectorAll("button")].filter(

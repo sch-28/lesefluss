@@ -256,9 +256,11 @@ describe("the new reader's features", () => {
 		view = await openReady();
 		const columnPx = `${readerColumnWidthPx(appearance.fontSize, appearance.margin)}px`;
 		const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
-		expect(bar?.closest<HTMLElement>(".contents")?.style.getPropertyValue("--reader-column")).toBe(
-			columnPx,
-		);
+		expect(
+			bar
+				?.closest<HTMLElement>("[style*='--reader-column']")
+				?.style.getPropertyValue("--reader-column"),
+		).toBe(columnPx);
 		expect(bar?.style.width).toBe("100%");
 		expect(view.container.querySelector("header")?.dataset.column).toBe(columnPx);
 	});
@@ -271,9 +273,15 @@ describe("the new reader's features", () => {
 			const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
 			const spreadPx = `${pageGeometry(1280, appearance.margin).pageWidth + 2 * appearance.margin}px`;
 			expect(
-				bar?.closest<HTMLElement>(".contents")?.style.getPropertyValue("--reader-column"),
+				bar
+					?.closest<HTMLElement>("[style*='--reader-column']")
+					?.style.getPropertyValue("--reader-column"),
 			).toBe(spreadPx);
 			expect(view.container.querySelector("header")?.dataset.column).toBe(spreadPx);
+			expect(bar?.classList.contains("reader-progress-bar--resting"), "a spread never rests").toBe(
+				false,
+			);
+			expect(bar?.closest(".reader-nav-room"), "a spread keeps the bar in the flow").toBeNull();
 		} finally {
 			appearance.paginationStyle = "scroll";
 			readerWidth.px = 0;
@@ -298,6 +306,26 @@ describe("the new reader's features", () => {
 		await click(view.getButton("Close search"));
 		expect(hitStatus(view)).toBeNull();
 		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("keeps the search toolbar and the bar in the flow while hits show, so no hit hides under them (LESE-247)", async () => {
+		view = await openReady();
+		const room = () =>
+			view?.container.querySelector("[data-testid=labs-scrub-bar]")?.closest(".reader-nav-room");
+		expect(room()).not.toBeNull();
+		await act(async () => command("reader.search")?.run());
+		await flush();
+		await search("needle");
+		await click((document.querySelectorAll("li button") as NodeListOf<HTMLButtonElement>)[1]);
+		expect(hitStatus(view)).toContain("Hit 2 of 4");
+		expect(room(), "the text ends above the toolbar").toBeNull();
+		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]");
+		expect(
+			bar?.classList.contains("reader-progress-bar--resting"),
+			"in the flow it stays open, so showing it reflows nothing",
+		).toBe(false);
+		await click(view.getButton("Close search"));
+		expect(room()).not.toBeNull();
 	});
 
 	it("registers the reader's palette actions while the new reader is open", async () => {

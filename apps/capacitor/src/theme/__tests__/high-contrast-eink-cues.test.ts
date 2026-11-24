@@ -81,3 +81,25 @@ describe("high contrast switch (LESE-242)", () => {
 		expect(contrast(token("--border"), token("--background"))).toBeGreaterThanOrEqual(3);
 	});
 });
+
+describe("the resting progress line (LESE-247)", () => {
+	const css = read("../monochrome.css").replace(/\s+/g, " ");
+	const fullStrength = css.indexOf(
+		"html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting) .reader-progress-fill-track, .reader-theme-high-contrast :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting) .reader-progress-fill-track { opacity: 1; }",
+	);
+
+	it("is drawn at full strength in e-ink and high contrast, in both readers", () => {
+		expect(fullStrength).toBeGreaterThan(-1);
+	});
+
+	it("comes after the dimmed rules, which high contrast's selector only ties", () => {
+		for (const dimmed of [
+			".reader-progress-bar--collapsed .reader-progress-fill-track { opacity: 0.4; }",
+			".reader-progress-bar--resting:not(:has([data-tab-focus])) .reader-progress-fill-track { opacity: 0.4; }",
+		]) {
+			const at = css.indexOf(dimmed);
+			expect(at, dimmed).toBeGreaterThan(-1);
+			expect(at, dimmed).toBeLessThan(fullStrength);
+		}
+	});
+});

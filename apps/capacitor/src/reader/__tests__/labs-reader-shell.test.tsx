@@ -6,6 +6,7 @@ import { block, markupOf } from "../dom/__tests__/fixture";
 
 const db = vi.hoisted(() => ({
 	updateBook: vi.fn(),
+	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
 	getBook: vi.fn(),
 	getBookContent: vi.fn(),
 	loadBookWordIndex: vi.fn(),
@@ -339,6 +340,36 @@ describe("the progress bar", () => {
 		);
 	});
 
+	it("LESE-247: lies over the text, which keeps the room down to the line whether the bar shows or not", async () => {
+		view = await openReady();
+		const layout = () => {
+			const bar = view?.container.querySelector("[data-testid=labs-scrub-bar]");
+			const room = bar?.closest(".reader-nav-room");
+			return {
+				textInRoom: !!room?.querySelector("[data-testid=labs-reader-text]"),
+				overlay: bar?.closest(".absolute.bottom-0")?.parentElement === room,
+				roomClass: room?.className,
+			};
+		};
+		await settle(view);
+		db.writeReaderPosition.mockClear();
+		const rest = layout();
+		expect(rest).toMatchObject({ textInRoom: true, overlay: true });
+		tap(5);
+		expect(isResting(view)).toBe(false);
+		expect(layout(), "showing the bar changes no layout").toEqual(rest);
+		await settle(view);
+		expect(db.writeReaderPosition, "showing the bar saves nothing").not.toHaveBeenCalled();
+		await act(async () =>
+			allCommands()
+				.find((c) => c.id === "reader.rsvp-toggle")
+				?.run(),
+		);
+		await flush();
+		expect(isResting(view), "RSVP keeps the bar open in the flow").toBe(false);
+		expect(layout().roomClass, "no room over the text in RSVP").toBeUndefined();
+	});
+
 	it("LESE-245: in page mode the middle third toggles it and saves nothing; the side thirds leave it", async () => {
 		appearance.paginationStyle = "page";
 		view = await openReady();
@@ -346,6 +377,7 @@ describe("the progress bar", () => {
 		if (!pages) throw new Error("no page view");
 		vi.spyOn(pages, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 600));
 		db.updateBook.mockClear();
+		db.writeReaderPosition.mockClear();
 		tap(10);
 		tap(290);
 		expect(isResting(view)).toBe(true);
@@ -363,6 +395,7 @@ describe("the progress bar", () => {
 		expect(isResting(view), "a tap on the resting strip shows it, never a dead band").toBe(false);
 		await settle(view);
 		expect(db.updateBook).not.toHaveBeenCalled();
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 	});
 });
 

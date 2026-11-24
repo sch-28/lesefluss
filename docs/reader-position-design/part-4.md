@@ -329,7 +329,7 @@ Every subtask:
 ### 206.16 Web single DB-writer tab ◆ (L)
 - **Scope:** §13.2: the lock gating bootstrap, the fence before every write and save, explicit `saveToStore`, the TOCTOU-safe pending clear, takeover and steal, the "Lesefluss is open in another tab" / "Use here" screen.
 - **ACs:**
-  - [ ] Rows N19, N19b, N19c are green.
+  - [ ] Rows N19 and N19c are green; N19b is a known 3.0 limit (part 3, exit checklist).
 - **Depends on:** 206.10
 
 ### 206.17 Guard removal + mutation runner + full matrix
