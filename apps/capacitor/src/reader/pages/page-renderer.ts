@@ -1,0 +1,26 @@
+/** A page's size in CSS px at scale 1. */
+export type PageSize = { width: number; height: number };
+
+/** A page drawn at `scale`; `release` frees its pixels at once instead of waiting for the GC. */
+export type DrawnPage = {
+	element: HTMLCanvasElement | HTMLImageElement;
+	scale: number;
+	release(): void;
+};
+
+/**
+ * What a page view draws from: pages counted from 0, each measured before it is
+ * drawn. PDF draws to a canvas; comic images (LESE-263.1) fit the same shape.
+ */
+export type PageRenderer = {
+	readonly pageCount: number;
+	/** The size of `index` once measured, else null. */
+	size(index: number): PageSize | null;
+	measure(index: number): Promise<PageSize>;
+	/** Rejects with an AbortError once `signal` aborts. */
+	draw(index: number, scale: number, signal: AbortSignal): Promise<DrawnPage>;
+	close(): Promise<void>;
+};
+
+/** Why a book's pages could not be opened; each names its own message. */
+export type PagesOpenError = "too-large" | "encrypted" | "damaged" | "unreadable";

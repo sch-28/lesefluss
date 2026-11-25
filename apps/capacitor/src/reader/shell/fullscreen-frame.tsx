@@ -11,7 +11,7 @@ import type { Playback } from "./use-playback";
 export type ReaderFullscreen = { isOn: boolean; toggle: () => void; exit: () => void };
 
 /** The classic reader's fullscreen: leaving it, by any way, pauses RSVP. */
-export function useReaderFullscreen(playback: Playback): ReaderFullscreen | null {
+export function useReaderFullscreen(playback: Pick<Playback, "rsvp">): ReaderFullscreen | null {
 	const screen = useFullscreen({ onExit: () => playback.rsvp?.handle.current?.pause() });
 	if (!isFullscreenSupported()) return null;
 	return { isOn: screen.isFullscreen, toggle: screen.toggle, exit: screen.exit };

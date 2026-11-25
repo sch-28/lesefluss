@@ -26,6 +26,8 @@ export function openViewKind(kind: ViewKind) {
 		const pages = kind.pages();
 		return {
 			wordCount: pages.pageCount * POSITIONS_PER_PAGE,
+			// A page turn moves a whole page of positions at once, which the skim pace would read as skimming.
+			detectSkims: false,
 			parts: { pages } as KindParts<ViewKind>,
 			release() {},
 			dispose() {},
@@ -35,6 +37,7 @@ export function openViewKind(kind: ViewKind) {
 	const renderer = new BookRenderer(model(), { loadImage, imageSize });
 	return {
 		wordCount: renderer.model.wordChars.length,
+		detectSkims: true,
 		parts: { renderer } as KindParts<ViewKind>,
 		release: () => releaseImages?.(),
 		dispose: () => renderer.dispose(),

@@ -48,12 +48,12 @@ export type Owner =
 	| { kind: "voice"; token: number; playing: boolean; detached: boolean; moveVoice: MoveVoice };
 
 /** Telling skimming from reading by pace: the legacy reader's browse detectors, unchanged. */
-export function createBrowseDetectors(now: () => number) {
+export function createBrowseDetectors(now: () => number, skims = true) {
 	const longMove = createLongMoveDetector();
 	const resume = createReadingResumeDetector();
 	return {
 		/** The anchor when this settle completes a move too fast to be reading. */
-		skimAnchor: (from: number, to: number) => longMove.record(from, to, now()),
+		skimAnchor: (from: number, to: number) => (skims ? longMove.record(from, to, now()) : null),
 		/** The streak read at the browsed spot once reading has resumed there, else null. */
 		readingResumed: (from: number, to: number) => resume.record(from, to, now()),
 		reset() {

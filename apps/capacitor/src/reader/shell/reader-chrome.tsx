@@ -1,10 +1,11 @@
-import { type CSSProperties, type ReactNode, type RefObject, useCallback, useMemo } from "react";
+import { type ReactNode, type RefObject, useCallback, useMemo } from "react";
 import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { useReaderBookmarks } from "@/pages/reader/use-reader-bookmarks";
 import type { Book } from "@/services/db/schema";
 import { chromeColumn } from "./chrome-column";
-import { FullscreenFrame, useReaderFullscreen } from "./fullscreen-frame";
+import { ChromeFrame } from "./chrome-frame";
+import { useReaderFullscreen } from "./fullscreen-frame";
 import type { GlossaryInput } from "./glossary-entry-sheet";
 import type { BookOutline } from "./outline";
 import { PlaybackControls } from "./playback-controls";
@@ -132,57 +133,60 @@ export function ReaderChrome({
 
 	return (
 		<>
-			<FullscreenFrame fullscreen={fullscreen}>
-				<ReaderHeader
-					book={book}
-					columnPx={column}
-					isReady={isReady}
-					playback={playback}
-					quickRsvp={props.quickRsvp}
-					onSearch={() => sheets.open("search")}
-					onContents={() => sheets.open("annotations")}
-					appearance={sheets.appearance}
-					bookmark={bookmarks}
-					fullscreen={fullscreen}
-					seriesNav={props.seriesNav}
-				/>
-			</FullscreenFrame>
-			<div
-				className={canRest ? "reader-nav-room relative flex min-h-0 flex-1 flex-col" : "contents"}
+			<ChromeFrame
+				fullscreen={fullscreen}
+				canRest={canRest}
+				columnPx={column}
+				header={
+					<ReaderHeader
+						book={book}
+						columnPx={column}
+						isReady={isReady}
+						words={{
+							playback,
+							bookmark: bookmarks,
+							quickRsvp: props.quickRsvp,
+							onSearch: () => sheets.open("search"),
+						}}
+						onContents={() => sheets.open("annotations")}
+						appearance={sheets.appearance}
+						fullscreen={fullscreen}
+						seriesNav={props.seriesNav}
+					/>
+				}
+				bars={
+					<>
+						{!rsvp && (
+							<PlaybackControls
+								voice={voice}
+								language={book.language ?? null}
+								hasChapters={chapters.length > 0}
+								controller={controller}
+								browsing={browsing}
+							/>
+						)}
+						<SearchHitBar nav={search} />
+						{outline && (
+							<ReaderNav
+								book={book}
+								outline={outline}
+								viewWord={tracked.word}
+								browseAnchor={browsing ? (controller?.browseAnchor()?.word ?? null) : null}
+								bookmarks={rows}
+								api={api}
+								rsvp={rsvp}
+								extras={props.progress}
+								browsing={browsing && !rsvp && voice.status === "off"}
+								controller={controller}
+								view={view}
+								canRest={canRest}
+							/>
+						)}
+					</>
+				}
 			>
 				{props.children}
-				<div
-					className={canRest ? "absolute inset-x-0 bottom-0" : "relative"}
-					style={{ "--reader-column": `${column}px` } as CSSProperties}
-				>
-					{!rsvp && (
-						<PlaybackControls
-							voice={voice}
-							language={book.language ?? null}
-							hasChapters={chapters.length > 0}
-							controller={controller}
-							browsing={browsing}
-						/>
-					)}
-					<SearchHitBar nav={search} />
-					{outline && (
-						<ReaderNav
-							book={book}
-							outline={outline}
-							viewWord={tracked.word}
-							browseAnchor={browsing ? (controller?.browseAnchor()?.word ?? null) : null}
-							bookmarks={rows}
-							api={api}
-							rsvp={rsvp}
-							extras={props.progress}
-							browsing={browsing && !rsvp && voice.status === "off"}
-							controller={controller}
-							view={view}
-							canRest={canRest}
-						/>
-					)}
-				</div>
-			</div>
+			</ChromeFrame>
 			{props.footer}
 			{isReady && outline && (
 				<ReaderSheets

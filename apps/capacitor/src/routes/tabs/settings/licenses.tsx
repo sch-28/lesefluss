@@ -24,7 +24,7 @@ export const Route = createFileRoute("/tabs/settings/licenses")({
 	component: Licenses,
 });
 
-// Bundled with the app (not fetched), so the notices read offline.
+// Bundled with the app (not fetched), so the notices read offline. Keep in step with THIRD-PARTY.md.
 const NOTICES = [
 	{ title: "Atkinson Hyperlegible", license: atkinsonLicense },
 	{ title: "OpenDyslexic", license: openDyslexicLicense },
@@ -62,7 +62,7 @@ function Licenses() {
 						<LicenseNotice key={title} title={title} license={license} />
 					))}
 				</SettingsSection>
-				<SettingsSection title="PDF import">
+				<SettingsSection title="PDF">
 					{PDF_NOTICES.map(({ title, license }) => (
 						<LicenseNotice key={title} title={title} license={license} />
 					))}

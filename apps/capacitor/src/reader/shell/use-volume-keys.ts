@@ -13,7 +13,7 @@ import type { Playback } from "./use-playback";
 export function useVolumeKeys(
 	volumeKeys: VolumeKeys,
 	view: Pick<LayoutView, "step"> | null,
-	playback: Pick<Playback, "rsvp" | "voice">,
+	playback: { rsvp: Playback["rsvp"]; voice: Pick<Playback["voice"], "status"> },
 ) {
 	const isRsvp = !!playback.rsvp;
 	const shouldIntercept = volumeKeys.enabled && playback.voice.status === "off";

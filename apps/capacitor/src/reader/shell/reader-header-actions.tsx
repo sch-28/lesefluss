@@ -1,36 +1,18 @@
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { useRouter } from "@tanstack/react-router";
-import { BookOpenText, Headphones, Pause, Zap } from "lucide-react";
-import { withKey } from "@/commands/keys";
-import { useCommandKey } from "@/commands/registry";
 import AppearancePopover from "@/pages/reader/appearance-popover";
-import BookmarkRibbon from "@/pages/reader/bookmark-ribbon";
-import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
 import type { HeaderProps } from "./reader-header";
-import type { Playback } from "./use-playback";
+import { WordActions } from "./word-actions";
 
-export const listenLabel = (playback: Playback) =>
-	playback.voice.status === "playing" ? "Pause listening" : "Listen";
-export const rsvpLabel = (playback: Playback) =>
-	playback.rsvp ? "Switch to standard reader" : "Switch to RSVP reader";
-
-/** The classic reader's header icons. */
-export function ReaderHeaderActions({
-	isReady,
-	playback,
-	appearance,
-	bookmark,
-	fold,
-}: HeaderProps) {
+/** The classic reader's header icons; a view without words keeps only Aa. */
+export function ReaderHeaderActions({ isReady, words, appearance, fold }: HeaderProps) {
 	const router = useRouter();
-	const listenKey = useCommandKey("listen.toggle");
-	const rsvpKey = useCommandKey("reader.rsvp-toggle");
-	const { voice, rsvp } = playback;
 	return (
 		<>
 			<AppearancePopover
 				open={appearance.isOpen}
 				onOpenChange={appearance.setOpen}
+				hasTextRows={!!words}
 				onOpenAllSettings={() => {
 					appearance.setOpen(false);
 					router.navigate({ href: "/tabs/settings/reader" });
@@ -48,35 +30,7 @@ export function ReaderHeaderActions({
 					</IconButton>
 				}
 			/>
-			{IS_READ_ALOUD_SUPPORTED && !fold.isNarrow && !rsvp && (
-				<IconButton
-					aria-label={listenLabel(playback)}
-					title={withKey(listenLabel(playback), listenKey)}
-					disabled={!isReady}
-					className={voice.status !== "off" ? "text-primary" : undefined}
-					onClick={() => void voice.toggle()}
-				>
-					{voice.status === "playing" ? <Pause /> : <Headphones />}
-				</IconButton>
-			)}
-			{!fold.isTight && (
-				<IconButton
-					aria-label={rsvpLabel(playback)}
-					title={withKey(rsvpLabel(playback), rsvpKey)}
-					disabled={!isReady}
-					className={rsvp ? "text-primary" : undefined}
-					onClick={rsvp ? playback.exitRsvp : playback.enterRsvp}
-				>
-					{rsvp ? <BookOpenText /> : <Zap />}
-				</IconButton>
-			)}
-			{!fold.isNarrow && (
-				<BookmarkRibbon
-					isOnScreen={bookmark.isOnScreen}
-					disabled={!isReady}
-					onToggle={bookmark.toggle}
-				/>
-			)}
+			{words && <WordActions words={words} isReady={isReady} fold={fold} />}
 		</>
 	);
 }

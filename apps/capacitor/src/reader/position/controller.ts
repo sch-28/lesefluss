@@ -56,11 +56,12 @@ export function createPositionController(options: {
 	writer: SaveWriter;
 	now?: () => number;
 	afterInputFrames?: AfterInputFrames;
+	detectSkims?: boolean;
 }): PositionController {
 	const { wordCount, writer } = options;
 	const now = options.now ?? Date.now;
 	const intent = createIntent(now, options.afterInputFrames ?? afterThreeFrames);
-	const detectors = createBrowseDetectors(now);
+	const detectors = createBrowseDetectors(now, options.detectSkims ?? true);
 	const listeners = new Set<PositionListener>();
 	const browseListeners = new Set<(event: BrowseEvent) => void>();
 	const gestureListeners = new Set<(flushed: boolean) => void>();

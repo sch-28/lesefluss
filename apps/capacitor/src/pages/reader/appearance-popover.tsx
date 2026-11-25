@@ -32,6 +32,8 @@ interface Props {
 	/** The header's Aa button, which the popover points at. */
 	anchor: React.ReactNode;
 	onOpenAllSettings: () => void;
+	/** False in page view: font, spacing and layout do not change a page. */
+	hasTextRows?: boolean;
 }
 
 const GROUP_LABEL = "text-muted-foreground text-xs";
@@ -41,7 +43,13 @@ const GROUP_LABEL = "text-muted-foreground text-xs";
  * preset, scroll or page, and More settings. Everything finer lives in
  * Settings › Reader.
  */
-const AppearancePopover: React.FC<Props> = ({ open, onOpenChange, anchor, onOpenAllSettings }) => {
+const AppearancePopover: React.FC<Props> = ({
+	open,
+	onOpenChange,
+	anchor,
+	onOpenAllSettings,
+	hasTextRows = true,
+}) => {
 	const [isPickingFont, setPickingFont] = useState(false);
 	const handleOpenChange = (next: boolean) => {
 		if (!next) setPickingFont(false);
@@ -117,55 +125,59 @@ const AppearancePopover: React.FC<Props> = ({ open, onOpenChange, anchor, onOpen
 							</span>
 							<ThemeCards value={storedTheme} onChange={setTheme} disabled={isEinkMode} compact />
 						</div>
-						<div className="flex flex-col gap-2" data-appearance-row="text">
-							<span className={GROUP_LABEL}>Font and text size</span>
-							<div className="flex items-center gap-2">
-								<button
-									type="button"
-									onClick={() => setPickingFont(true)}
-									aria-label={`Font: ${font.name}`}
-									className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded-lg border border-border pr-1 pl-3 text-left hover:bg-muted"
-								>
-									<span className="truncate text-base" style={{ fontFamily: font.stack }}>
-										{font.label}
+						{hasTextRows && (
+							<>
+								<div className="flex flex-col gap-2" data-appearance-row="text">
+									<span className={GROUP_LABEL}>Font and text size</span>
+									<div className="flex items-center gap-2">
+										<button
+											type="button"
+											onClick={() => setPickingFont(true)}
+											aria-label={`Font: ${font.name}`}
+											className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-1 rounded-lg border border-border pr-1 pl-3 text-left hover:bg-muted"
+										>
+											<span className="truncate text-base" style={{ fontFamily: font.stack }}>
+												{font.label}
+											</span>
+											<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+										</button>
+										<Stepper
+											label="Text size"
+											value={fontSize}
+											valueClassName="min-w-10"
+											canDecrement={fontSize > READER_FONT_SIZE.min}
+											canIncrement={fontSize < READER_FONT_SIZE.max}
+											onDecrement={() => adjustFontSize(-READER_FONT_SIZE.step)}
+											onIncrement={() => adjustFontSize(READER_FONT_SIZE.step)}
+										/>
+									</div>
+								</div>
+								<div className="flex flex-col gap-2" data-appearance-row="spacing">
+									<span className={GROUP_LABEL}>
+										Spacing{spacingPreset ? "" : " · custom, set in Settings"}
 									</span>
-									<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-								</button>
-								<Stepper
-									label="Text size"
-									value={fontSize}
-									valueClassName="min-w-10"
-									canDecrement={fontSize > READER_FONT_SIZE.min}
-									canIncrement={fontSize < READER_FONT_SIZE.max}
-									onDecrement={() => adjustFontSize(-READER_FONT_SIZE.step)}
-									onIncrement={() => adjustFontSize(READER_FONT_SIZE.step)}
-								/>
-							</div>
-						</div>
-						<div className="flex flex-col gap-2" data-appearance-row="spacing">
-							<span className={GROUP_LABEL}>
-								Spacing{spacingPreset ? "" : " · custom, set in Settings"}
-							</span>
-							<SegmentedControl<SpacingPreset>
-								aria-label="Spacing"
-								// No preset matches fine-tuned values, so none shows selected.
-								value={spacingPreset ?? ("" as SpacingPreset)}
-								onValueChange={applySpacingPreset}
-								options={SPACING_OPTIONS}
-							/>
-						</div>
-						<div className="flex flex-col gap-2" data-appearance-row="layout">
-							<span className={GROUP_LABEL}>
-								Layout{isEinkMode ? " · set by E-ink display" : ""}
-							</span>
-							<SegmentedControl
-								aria-label="Layout"
-								value={paginationStyle}
-								onValueChange={setPaginationStyle}
-								options={LAYOUT_OPTIONS}
-								disabled={isEinkMode}
-							/>
-						</div>
+									<SegmentedControl<SpacingPreset>
+										aria-label="Spacing"
+										// No preset matches fine-tuned values, so none shows selected.
+										value={spacingPreset ?? ("" as SpacingPreset)}
+										onValueChange={applySpacingPreset}
+										options={SPACING_OPTIONS}
+									/>
+								</div>
+								<div className="flex flex-col gap-2" data-appearance-row="layout">
+									<span className={GROUP_LABEL}>
+										Layout{isEinkMode ? " · set by E-ink display" : ""}
+									</span>
+									<SegmentedControl
+										aria-label="Layout"
+										value={paginationStyle}
+										onValueChange={setPaginationStyle}
+										options={LAYOUT_OPTIONS}
+										disabled={isEinkMode}
+									/>
+								</div>
+							</>
+						)}
 						<button
 							type="button"
 							onClick={onOpenAllSettings}

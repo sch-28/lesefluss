@@ -1,0 +1,96 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from "vitest";
+import { fakeClock } from "../position/__tests__/fakes";
+import { createPositionController } from "../position/controller";
+import type { SaveWriter } from "../position/save-writer";
+import { attachPagesView } from "../shell/layout-views/pages";
+
+function spyWriter() {
+	const saves: { word: number; source: string }[] = [];
+	const writer: SaveWriter = {
+		save: (word, source) => void saves.push({ word, source }),
+		flush: () => Promise.resolve(true),
+		adopt() {},
+		lowered: () => false,
+		dispose: () => Promise.resolve(),
+	};
+	return { writer, saves };
+}
+
+function open({ word = 2500, pageCount = 10, detectSkims = false } = {}) {
+	const clock = fakeClock();
+	const { writer, saves } = spyWriter();
+	const controller = createPositionController({
+		word,
+		wordCount: pageCount * 1000,
+		writer,
+		now: clock.now,
+		detectSkims,
+	});
+	const shown = vi.fn();
+	const view = attachPagesView(controller, pageCount, shown);
+	return { controller, view, saves, shown, clock };
+}
+
+describe("the page view on the position controller", () => {
+	it("opens on the kept page and writes nothing", () => {
+		const { saves, shown } = open({ word: 2500 });
+		expect(shown).toHaveBeenLastCalledWith(2500);
+		expect(saves).toEqual([]);
+	});
+
+	it("a relayout, a re-attach and a Back outside browse write nothing", () => {
+		const { controller, saves, shown } = open();
+		controller.relayout();
+		controller.back();
+		const again = attachPagesView(controller, 10, shown);
+		again.detach();
+		expect(saves).toEqual([]);
+	});
+
+	it("a user turn saves the new page's start as a settle", () => {
+		const { view, saves, shown } = open({ word: 2500 });
+		view.step(1);
+		expect(shown).toHaveBeenLastCalledWith(3000);
+		expect(saves).toEqual([{ word: 3000, source: "settle" }]);
+		view.turnTo(0);
+		expect(saves.at(-1)).toEqual({ word: 0, source: "settle" });
+	});
+
+	it("a turn past either end does nothing", () => {
+		const { view, saves } = open({ word: 0, pageCount: 2 });
+		view.step(-1);
+		view.turnTo(1);
+		view.step(1);
+		expect(saves).toEqual([{ word: 1000, source: "settle" }]);
+	});
+
+	it("a jump browses there without saving, and Back returns to the kept page", () => {
+		const { controller, view, saves, shown } = open({ word: 2500 });
+		view.api.goToWord(7000);
+		expect(shown).toHaveBeenLastCalledWith(7000);
+		expect(controller.browseAnchor()?.word).toBe(2500);
+		expect(saves).toEqual([]);
+		controller.back();
+		expect(shown).toHaveBeenLastCalledWith(2500);
+		expect(saves).toEqual([]);
+	});
+
+	it("fast page turns never read as a skim, so they never start browse", () => {
+		const { controller, view, clock } = open({ word: 0, pageCount: 200 });
+		for (let i = 0; i < 40; i++) {
+			clock.advance(150);
+			view.step(1);
+		}
+		expect(controller.browseAnchor()).toBeNull();
+		expect(controller.word()).toBe(40_000);
+	});
+
+	it("turns cue the progress bar away", () => {
+		const { view } = open();
+		const cue = vi.fn();
+		view.onBarCue(cue);
+		view.step(1);
+		expect(cue).toHaveBeenCalledWith("hide");
+	});
+});

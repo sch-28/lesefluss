@@ -16,6 +16,17 @@ const db = vi.hoisted(() => ({
 	getBookmarksByBook: vi.fn(async () => []),
 }));
 
+vi.mock("@/hooks/use-media-query", async (importOriginal) => {
+	const original = await importOriginal<typeof import("@/hooks/use-media-query")>();
+	// Touch, so ⋯ opens its sheet: happy-dom matches (pointer: fine).
+	return {
+		...original,
+		useMediaQuery: (q: string) => {
+			const matches = original.useMediaQuery(q);
+			return q !== original.FINE_POINTER_QUERY && matches;
+		},
+	};
+});
 vi.mock("@/contexts/sync-context-value", () => ({
 	useSyncContext: () => ({ isLoggedIn: false, isSyncing: false }),
 }));
@@ -96,7 +107,12 @@ describe("a book of pages in the labs reader", () => {
 
 	it("jumps to a contents entry's page without saving", async () => {
 		view = await openPageBook("scan-jump");
-		await click(view.getButton("Contents"));
+		await click(view.getButton("More actions"));
+		const contents = [...document.querySelectorAll("button")].find((b) =>
+			b.textContent?.includes("Contents"),
+		);
+		if (!contents) throw new Error("no Contents in the menu");
+		await click(contents);
 		const entry = [...document.querySelectorAll("button")].find((b) =>
 			b.textContent?.includes("Plates"),
 		);

@@ -51,7 +51,7 @@ export type SessionInput<K extends ViewKind = TextKind> = K & {
  */
 function openSession(input: SessionInput<ViewKind>) {
 	const { book, queryClient, now = Date.now } = input;
-	const { wordCount, parts, ...view } = openViewKind(input);
+	const { wordCount, parts, detectSkims, ...view } = openViewKind(input);
 	const pending = readPendingPosition(book.id);
 	const recovered = recoverPendingWord(
 		book.wordPosition,
@@ -91,6 +91,7 @@ function openSession(input: SessionInput<ViewKind>) {
 		wordCount,
 		writer,
 		now,
+		detectSkims,
 	});
 	const followNow = createExternalFollow({
 		wordCount,

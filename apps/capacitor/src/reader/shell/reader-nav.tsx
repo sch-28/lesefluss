@@ -8,7 +8,7 @@ import type { LayoutView } from "./use-layout-view";
 type Props = Omit<ComponentProps<typeof ScrubBar>, "isResting" | "onShow"> & {
 	browsing: boolean;
 	controller: PositionController | undefined;
-	view: LayoutView | null;
+	view: Pick<LayoutView, "onBarCue"> | null;
 	/** False where the bar lies in the flow (RSVP, a spread, search hits): a resting bar there would reflow the text. */
 	canRest: boolean;
 };

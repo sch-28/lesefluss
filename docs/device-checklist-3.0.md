@@ -179,6 +179,7 @@ Note the WebView version (Settings > Diagnostics) on the line before you start.
 
 - [ ] Labs reader opens and reads at all on the device. (LESE-92.1)
 - [ ] Page mode: no page-turn animation on e-ink. (LESE-92.3)
+- [ ] A PDF's pages (`?view=pages`, only on the Vite dev server, for example a live-reload run; the dev APK drops it): turns without animation or flash, the page stays black on white, never inverted. (LESE-262.1)
 - [ ] E-ink theme: the Layout choice (Scroll, Page) in Appearance reads right. (LESE-92.3)
 - [ ] Highlights and text-decoration in the oldest supported WebView (Chrome 111). (LESE-92.4, LESE-134.3)
 - [ ] Highlight colours in the e-ink theme. (LESE-92.4)

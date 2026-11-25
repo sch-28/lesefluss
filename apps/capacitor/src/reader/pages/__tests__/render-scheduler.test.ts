@@ -1,0 +1,249 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DrawnPage, PageSize } from "../page-renderer";
+import { createRenderScheduler, NEIGHBOUR_DELAY_MS } from "../render-scheduler";
+
+type Draw = {
+	index: number;
+	scale: number;
+	signal: AbortSignal;
+	resolve: () => void;
+	reject: () => void;
+	page: DrawnPage & { released: boolean };
+};
+
+/**
+ * `lateAbort`: a draw that finishes before it notices its abort, as a render can.
+ * `sizeOf`: each page's size, measured only on request; without it every size is known up front.
+ */
+function fakeRenderer(
+	pageCount = 50,
+	{ lateAbort = false, sizeOf }: { lateAbort?: boolean; sizeOf?: (index: number) => PageSize } = {},
+) {
+	const draws: Draw[] = [];
+	const alive = new Set<Draw["page"]>();
+	const measured = new Map<number, PageSize>();
+	const renderer = {
+		pageCount,
+		size: (index: number) => (sizeOf ? (measured.get(index) ?? null) : { width: 100, height: 100 }),
+		measure: async (index: number) => {
+			const size = sizeOf?.(index) ?? { width: 100, height: 100 };
+			if (!(size.width > 0 && Number.isFinite(size.width))) throw new Error("PDF_PAGE_SIZE");
+			measured.set(index, size);
+			return size;
+		},
+		draw: (index: number, scale: number, signal: AbortSignal) =>
+			new Promise<DrawnPage>((resolve, reject) => {
+				const page = {
+					element: {} as HTMLCanvasElement,
+					scale,
+					released: false,
+					release() {
+						page.released = true;
+						alive.delete(page);
+					},
+				};
+				let isDone = false;
+				if (!lateAbort)
+					signal.addEventListener("abort", () => {
+						isDone = true;
+						reject(new DOMException("Aborted", "AbortError"));
+					});
+				draws.push({
+					index,
+					scale,
+					signal,
+					page,
+					resolve: () => {
+						if (isDone) return;
+						isDone = true;
+						alive.add(page);
+						resolve(page);
+					},
+					reject: () => {
+						isDone = true;
+						reject(new Error("broken"));
+					},
+				});
+			}),
+	};
+	return { renderer, draws, alive };
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+const at1 = () => 1;
+
+beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
+afterEach(() => vi.useRealTimers());
+
+describe("the render scheduler", () => {
+	it("draws the current page first and its neighbours only after a pause", async () => {
+		const { renderer, draws } = fakeRenderer();
+		const scheduler = createRenderScheduler(renderer, () => {});
+		scheduler.show(10, at1);
+		expect(draws.map((d) => d.index)).toEqual([10]);
+		draws[0].resolve();
+		await flush();
+		expect(draws).toHaveLength(1);
+		vi.advanceTimersByTime(NEIGHBOUR_DELAY_MS);
+		expect(draws.map((d) => d.index)).toEqual([10, 11]);
+		draws[1].resolve();
+		await flush();
+		expect(draws.map((d) => d.index)).toEqual([10, 11, 9]);
+		expect(scheduler.state(10).status).toBe("drawn");
+	});
+
+	it("draws one page at a time", async () => {
+		const { renderer, draws } = fakeRenderer();
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
+		scheduler.show(10, at1);
+		await flush();
+		expect(draws.filter((d) => !d.signal.aborted)).toHaveLength(1);
+	});
+
+	it.each([
+		20, 19,
+	])("fast turns abort the superseded draw and go straight to page %i", async (to) => {
+		const { renderer, draws } = fakeRenderer();
+		const scheduler = createRenderScheduler(renderer, () => {});
+		for (let page = 10; page <= to; page++) scheduler.show(page, at1);
+		const open = draws.filter((d) => !d.signal.aborted);
+		expect(open.map((d) => d.index)).toEqual([to]);
+		await flush();
+	});
+
+	it("a neighbour still drawing yields to the page turned to", async () => {
+		const { renderer, draws } = fakeRenderer();
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
+		scheduler.show(10, at1);
+		draws[0].resolve();
+		await flush();
+		expect(draws.at(-1)?.index).toBe(11);
+		scheduler.show(12, at1);
+		expect(draws.filter((d) => !d.signal.aborted).at(-1)?.index).toBe(12);
+		expect(draws.find((d) => d.index === 11)?.signal.aborted).toBe(true);
+	});
+
+	it("measures a page before choosing its scale, so a neighbour is drawn at its own size", async () => {
+		const sizeOf = (index: number) =>
+			index === 11 ? { width: 400, height: 400 } : { width: 100, height: 100 };
+		const { renderer, draws } = fakeRenderer(50, { sizeOf });
+		const scaleFor = (size: PageSize) => 100 / size.width;
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
+		scheduler.show(10, scaleFor);
+		expect(draws).toHaveLength(0);
+		await flush();
+		expect(draws.map((d) => [d.index, d.scale])).toEqual([[10, 1]]);
+		draws[0].resolve();
+		await flush();
+		expect(draws.map((d) => [d.index, d.scale])).toEqual([
+			[10, 1],
+			[11, 0.25],
+		]);
+	});
+
+	it("a page whose size is no number fails instead of staying blank", async () => {
+		const sizeOf = () => ({ width: Number.POSITIVE_INFINITY, height: 100 });
+		const { renderer, draws } = fakeRenderer(50, { sizeOf });
+		const onFail = vi.fn();
+		const scheduler = createRenderScheduler(renderer, () => {}, { onFail, delayMs: 1e9 });
+		scheduler.show(0, at1);
+		await flush();
+		expect(draws).toHaveLength(0);
+		expect(scheduler.state(0).status).toBe("failed");
+		expect(onFail).toHaveBeenCalledTimes(1);
+	});
+
+	it("closing mid-draw aborts it and releases a draw that still finishes", async () => {
+		const { renderer, draws, alive } = fakeRenderer(50, { lateAbort: true });
+		const scheduler = createRenderScheduler(renderer, () => {});
+		scheduler.show(4, at1);
+		scheduler.close();
+		expect(draws[0].signal.aborted).toBe(true);
+		draws[0].resolve();
+		await flush();
+		expect(draws[0].page.released).toBe(true);
+		expect(alive.size).toBe(0);
+	});
+
+	it("keeps at most the current page and its two neighbours alive, releasing the rest", async () => {
+		const { renderer, draws, alive } = fakeRenderer();
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
+		const settle = async () => {
+			for (let i = 0; i < 10; i++) {
+				for (const d of draws) if (!d.signal.aborted) d.resolve();
+				await flush();
+			}
+		};
+		for (let page = 0; page < 30; page++) {
+			scheduler.show(page, at1);
+			await settle();
+			expect(alive.size).toBeLessThanOrEqual(3);
+		}
+		expect([...alive].length).toBe(3);
+		scheduler.close();
+		expect(alive.size).toBe(0);
+	});
+
+	it("releases a page whose draw finished after it was turned past", async () => {
+		const { renderer, draws } = fakeRenderer(50, { lateAbort: true });
+		const scheduler = createRenderScheduler(renderer, () => {});
+		scheduler.show(5, at1);
+		const first = draws[0];
+		scheduler.show(40, at1);
+		first.resolve();
+		await flush();
+		expect(first.page.released).toBe(true);
+		expect(scheduler.state(5).status).toBe("pending");
+	});
+
+	it("redraws a page at its new scale after a resize, keeping the old one until then", async () => {
+		const { renderer, draws } = fakeRenderer();
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 1e9 });
+		scheduler.show(3, at1);
+		draws[0].resolve();
+		await flush();
+		scheduler.show(3, () => 2);
+		expect(scheduler.state(3).status).toBe("drawn");
+		expect(draws.at(-1)?.scale).toBe(2);
+		draws.at(-1)?.resolve();
+		await flush();
+		expect(draws[0].page.released).toBe(true);
+	});
+
+	it("marks a failed page, reports it, and draws it again on Retry", async () => {
+		const { renderer, draws } = fakeRenderer();
+		const onFail = vi.fn();
+		const scheduler = createRenderScheduler(renderer, () => {}, { onFail, delayMs: 1e9 });
+		scheduler.show(0, at1);
+		draws[0].reject();
+		await flush();
+		expect(scheduler.state(0).status).toBe("failed");
+		expect(onFail).toHaveBeenCalledTimes(1);
+		scheduler.retry(0);
+		expect(draws).toHaveLength(2);
+		draws[1].resolve();
+		await flush();
+		expect(scheduler.state(0).status).toBe("drawn");
+	});
+
+	it("never draws at a scale that is no number, and says the page can't be shown", async () => {
+		const { renderer, draws } = fakeRenderer();
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 1e9 });
+		scheduler.show(0, () => Number.NaN);
+		await flush();
+		expect(draws).toHaveLength(0);
+		expect(scheduler.state(0).status).toBe("failed");
+	});
+
+	it("an aborted draw is not a failure", async () => {
+		const { renderer } = fakeRenderer();
+		const onFail = vi.fn();
+		const scheduler = createRenderScheduler(renderer, () => {}, { onFail });
+		scheduler.show(0, at1);
+		scheduler.show(30, at1);
+		await flush();
+		expect(onFail).not.toHaveBeenCalled();
+		expect(scheduler.state(0).status).toBe("pending");
+	});
+});

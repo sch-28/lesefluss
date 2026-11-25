@@ -1,0 +1,166 @@
+import { nearestFirst } from "./layout/plan";
+import type { DrawnPage, PageRenderer, PageSize } from "./page-renderer";
+
+/** Pages either side of the current one kept drawn; three bitmaps alive at most. */
+export const KEEP_RADIUS = 1;
+/** Neighbours wait this long, so fast turns spend no work on pages flown past. */
+export const NEIGHBOUR_DELAY_MS = 150;
+
+export type PageState =
+	| { status: "drawn"; page: DrawnPage }
+	| { status: "failed" }
+	| { status: "pending" };
+
+type Job = { index: number; scale: number | null; abort: AbortController };
+
+const isUsable = (scale: number) => scale > 0 && Number.isFinite(scale);
+
+/**
+ * Draws one page at a time, the current one first, each measured before its
+ * scale is chosen. A new `show` aborts any draw but the current page's while
+ * that one waits, and frees every bitmap outside its window, so a burst of
+ * turns leaves only the target and its neighbours alive.
+ */
+export function createRenderScheduler(
+	renderer: Pick<PageRenderer, "draw" | "measure" | "size" | "pageCount">,
+	onChange: () => void,
+	{ delayMs = NEIGHBOUR_DELAY_MS, keepRadius = KEEP_RADIUS, onFail = () => {} } = {},
+) {
+	const drawn = new Map<number, DrawnPage>();
+	const failed = new Set<number>();
+	let running: Job | null = null;
+	let wanted: { order: number[]; scaleFor: (size: PageSize) => number } | null = null;
+	let neighboursAt = 0;
+	let timer: ReturnType<typeof setTimeout> | null = null;
+	let closed = false;
+
+	const scaleOf = (index: number) => {
+		const size = renderer.size(index);
+		return size && wanted ? wanted.scaleFor(size) : null;
+	};
+	const needsWork = (index: number) => {
+		if (failed.has(index)) return false;
+		const scale = scaleOf(index);
+		return scale === null || drawn.get(index)?.scale !== scale;
+	};
+
+	const nextJob = (): number | null => {
+		if (!wanted) return null;
+		const ready = Date.now() >= neighboursAt;
+		for (const [i, index] of wanted.order.entries()) {
+			if (i > 0 && !ready) return null;
+			if (needsWork(index)) return index;
+		}
+		return null;
+	};
+
+	const fail = (job: Job) => {
+		if (running === job) running = null;
+		if (!job.abort.signal.aborted && !closed) {
+			failed.add(job.index);
+			onFail();
+			onChange();
+		}
+		pump();
+	};
+
+	const run = (job: Job, scale: number) => {
+		job.scale = scale;
+		renderer.draw(job.index, scale, job.abort.signal).then(
+			(page) => {
+				if (running === job) running = null;
+				if (job.abort.signal.aborted || closed) page.release();
+				else {
+					drawn.get(job.index)?.release();
+					drawn.set(job.index, page);
+					onChange();
+				}
+				pump();
+			},
+			() => fail(job),
+		);
+	};
+
+	const pump = () => {
+		if (closed || running || !wanted) return;
+		const index = nextJob();
+		if (index === null) {
+			const waiting = Date.now() < neighboursAt;
+			if (waiting && !timer)
+				timer = setTimeout(() => {
+					timer = null;
+					pump();
+				}, neighboursAt - Date.now());
+			return;
+		}
+		const job: Job = { index, scale: null, abort: new AbortController() };
+		running = job;
+		const known = scaleOf(index);
+		if (known !== null) {
+			if (isUsable(known)) run(job, known);
+			else queueMicrotask(() => fail(job));
+			return;
+		}
+		renderer.measure(index).then(
+			() => {
+				if (job.abort.signal.aborted || closed) return;
+				onChange();
+				const scale = scaleOf(index);
+				if (scale !== null && isUsable(scale)) run(job, scale);
+				else fail(job);
+			},
+			() => fail(job),
+		);
+	};
+
+	return {
+		/** Keeps `current` and its neighbours, each drawn at `scaleFor(its size)`. */
+		show(current: number, scaleFor: (size: PageSize) => number) {
+			const order = nearestFirst(current, renderer.pageCount, keepRadius);
+			const keep = new Set(order);
+			const neighboursDue = !wanted || wanted.order[0] !== current;
+			wanted = { order, scaleFor };
+			if (neighboursDue) neighboursAt = Date.now() + delayMs;
+			if (running) {
+				const isStale =
+					!keep.has(running.index) ||
+					(running.index !== current && needsWork(current)) ||
+					(running.scale !== null && running.scale !== scaleOf(running.index));
+				if (isStale) {
+					running.abort.abort();
+					running = null;
+				}
+			}
+			let freed = false;
+			for (const [index, page] of drawn) {
+				if (keep.has(index)) continue;
+				page.release();
+				drawn.delete(index);
+				freed = true;
+			}
+			for (const index of failed) if (!keep.has(index)) failed.delete(index);
+			if (freed) onChange();
+			pump();
+		},
+		state(index: number): PageState {
+			const page = drawn.get(index);
+			if (page) return { status: "drawn", page };
+			return failed.has(index) ? { status: "failed" } : { status: "pending" };
+		},
+		retry(index: number) {
+			failed.delete(index);
+			onChange();
+			pump();
+		},
+		close() {
+			closed = true;
+			if (timer) clearTimeout(timer);
+			running?.abort.abort();
+			running = null;
+			for (const page of drawn.values()) page.release();
+			drawn.clear();
+		},
+	};
+}
+
+export type RenderScheduler = ReturnType<typeof createRenderScheduler>;

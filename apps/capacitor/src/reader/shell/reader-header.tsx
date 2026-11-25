@@ -10,18 +10,16 @@ import { LeaveFullscreenButton } from "@/pages/reader/leave-fullscreen-button";
 import type { Book } from "@/services/db/schema";
 import { ReaderHeaderActions } from "./reader-header-actions";
 import { ReaderMenu } from "./reader-menu";
-import type { Playback } from "./use-playback";
+import type { WordControls } from "./word-actions";
 
 export type HeaderProps = {
 	book: Book;
 	isReady: boolean;
-	playback: Playback;
-	bookmark: { isOnScreen: boolean; toggle: () => void };
+	words: WordControls | null;
 	fullscreen: { isOn: boolean; toggle: () => void } | null;
-	quickRsvp: { isAttached: boolean; open: () => void };
 	appearance: { isOpen: boolean; setOpen: (open: boolean) => void };
-	onSearch: () => void;
-	onContents: () => void;
+	/** Null for a book with nothing to list. */
+	onContents: (() => void) | null;
 	/** Listen and Bookmark move into ⋯ on a narrow row, the RSVP switch too when the title would have no room. */
 	fold: { isNarrow: boolean; isTight: boolean };
 };

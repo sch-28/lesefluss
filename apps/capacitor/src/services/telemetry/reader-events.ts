@@ -7,6 +7,7 @@ export const READER_EVENTS = {
 	longTaskDuringScroll: "reader_long_task_scroll",
 	sectionOpen: "reader_section_open",
 	foreignScroll: "reader_foreign_scroll",
+	pageViewFailed: "page_view_failed",
 } as const;
 
 /**
@@ -26,6 +27,13 @@ function reportInfo(type: string, extra: Record<string, unknown>): void {
 /** The view settled after opening the book with the kept word `off` words outside the screen. */
 export function reportRestoreOff(off: number, mode: "scroll" | "page"): void {
 	reportEvent(READER_EVENTS.restoreOff, { extra: { off, mode } });
+}
+
+/** A page view could not open its book or draw a page; only the reason goes out, nothing of the book. */
+export function reportPageViewFailed(
+	reason: "too-large" | "encrypted" | "damaged" | "unreadable" | "page",
+): void {
+	reportInfo(READER_EVENTS.pageViewFailed, { reason });
 }
 
 /** The reader closed with its newest save not in the database; it went to the pending entry instead. */
