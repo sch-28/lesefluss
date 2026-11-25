@@ -30,7 +30,7 @@ export function useGlossaryEditor(bookId: string, entries: readonly GlossaryEntr
 	const [entry, setEntry] = useState<GlossaryEntry | null>(null);
 	// An entry added from the sheet starts with no label and lives only here: sync
 	// rejects an empty label, so the first non-empty label commit adds the row.
-	const draftIds = useRef<Set<string>>(new Set());
+	const drafts = useRef<Map<string, GlossaryEntry>>(new Map());
 
 	/** Opens the entry whose label matches case-insensitively, or adds one; punctuation around the snippet is dropped. */
 	const findOrCreate = useCallback(
@@ -50,45 +50,43 @@ export function useGlossaryEditor(bookId: string, entries: readonly GlossaryEntr
 
 	const addDraft = useCallback(() => {
 		const draft = newEntry(bookId, "");
-		draftIds.current.add(draft.id);
+		drafts.current.set(draft.id, draft);
 		setEntry(draft);
 	}, [bookId]);
 
+	// The sheet commits its fields when it closes, after `entry` is already null, so a save never depends on it.
 	const save = useCallback(
 		(entryId: string, patch: GlossaryPatch) => {
 			const now = Date.now();
-			setEntry((prev) => {
-				if (!prev || prev.id !== entryId) return prev;
-				const next: GlossaryEntry = { ...prev, ...patch, updatedAt: now };
-				if (draftIds.current.has(entryId)) {
-					if (next.label.trim().length > 0) {
-						addEntry.mutate(next);
-						draftIds.current.delete(entryId);
-					}
+			const draft = drafts.current.get(entryId);
+			if (draft) {
+				const next: GlossaryEntry = { ...draft, ...patch, updatedAt: now };
+				if (next.label.trim().length > 0) {
+					drafts.current.delete(entryId);
+					addEntry.mutate(next);
 				} else {
-					updateEntry.mutate({ id: entryId, data: { ...patch, updatedAt: now } });
+					drafts.current.set(entryId, next);
 				}
-				return next;
-			});
+			} else {
+				updateEntry.mutate({ id: entryId, data: { ...patch, updatedAt: now } });
+			}
+			setEntry((prev) =>
+				prev && prev.id === entryId ? { ...prev, ...patch, updatedAt: now } : prev,
+			);
 		},
 		[addEntry, updateEntry],
 	);
 
 	const remove = useCallback(
 		(entryId: string) => {
-			if (draftIds.current.delete(entryId)) return;
+			if (drafts.current.delete(entryId)) return;
 			deleteEntry.mutate({ id: entryId });
 		},
 		[deleteEntry],
 	);
 
-	/** A draft closed without a label is dropped. */
-	const close = useCallback(() => {
-		setEntry((prev) => {
-			if (prev) draftIds.current.delete(prev.id);
-			return null;
-		});
-	}, []);
+	/** A draft closed without a label is never written. */
+	const close = useCallback(() => setEntry(null), []);
 
 	return { entry, open: setEntry, findOrCreate, addDraft, save, remove, close };
 }

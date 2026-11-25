@@ -23,25 +23,29 @@ Tick a line only after you ran it on the device.
 - Diagnostics: Settings > Diagnostics > Anonymous diagnostics on, so the reader events reach the server the build names.
 - Test book: `Morning Star - Pierce Brown.epub` (not in the repo; any long EPUB of 150k+ words does), plus one illustrated EPUB, one with footnotes, tables and lists.
 
+### Emulator pass (LESE-134.14)
+
+An Android emulator (Pixel profile, WebView 124, dev build against a local 3.0 server) ran this list first. **Emulator: ok.** marks a line it passed, **Emulator: fail** one it failed. Those lines still need the phone only where WebView 157, real touch or e-ink matters. An unmarked line was not run on the emulator: some it cannot show (e-ink, audio heard, TalkBack by ear, BLE, the release build), many it could but this pass did not reach; the device pass walks all of them. The report is `~/.cache/fluss/lese-evidence/emulator/00-emulator-pass.md`.
+
 ### New since the last device pass
 
 Check these first, in the new reader, on the Pixel and the Boox.
 
 - [ ] At rest the progress bar is a thin 3 px line over the text, no empty band under it; a tap on the text shows the full bar. Full strength in e-ink and high contrast. (LESE-245, LESE-247)
 - [ ] A tap on the resting line shows the bar only: no word under it is tapped, nothing is saved. (LESE-250)
-- [ ] A word tap saves that word without scrolling the text. (LESE-244)
+- [ ] A word tap saves that word without scrolling the text. (LESE-244) **Emulator: ok.**
 - [ ] While browsing (after a contents jump or a link), a tap on a word or beside the text saves nothing; Back still returns, Read from here saves. (LESE-250)
 - [ ] Hold a finger on the text, let the app lose the touch end (notification shade pulled down mid-press), come back: the next scroll moves and saves normally, nothing sticks. (LESE-250)
-- [ ] A tap on a highlight opens its colours, note and delete; a glossary word opens its entry; the time left shows in the bar. (LESE-237)
+- [ ] A tap on a highlight opens its colours, note and delete; a glossary word opens its entry; the time left shows in the bar. (LESE-237) **Emulator: ok for the highlight tap and the time left** (glossary-word tap not run).
 - [ ] The More menu holds what the header has no room for; RSVP has one play control. (LESE-236)
 - [ ] At large text the title hides in the header; the browse pill sits over the progress label, not over a line. (LESE-242)
 - [ ] Close a footnote popup and the image viewer: focus is back on the text (TalkBack reads from there). (LESE-242, LESE-246)
-- [ ] **(staging)** Switch sync off in Settings and on again: highlights and glossary entries are all still there, on this device and on the other one. (LESE-248)
+- [ ] **(staging)** Switch sync off in Settings and on again: highlights and glossary entries are all still there, on this device and on the other one. (LESE-248) **Emulator: ok.** Local server, web /app as the other device.
 - [ ] `/link` on the website: a warning sentence, no tick box. (LESE-246)
 - [ ] Page layout: a swipe left or right turns the page; a swipe selects no text, and a slow drag or a long press after a short drag does not turn the page by accident. (LESE-252)
 - [ ] Settings > General, reader mode RSVP: a book opens in RSVP. With a keyboard (web, or a Bluetooth keyboard), the RSVP keys work as in the classic reader. (LESE-252)
 - [ ] Fullscreen on, then leave it with its own button and with Android back: the bars come back, the word stays. (LESE-252)
-- [ ] Tap a word, tap it again: the second tap opens the dictionary. (LESE-252)
+- [ ] Tap a word, tap it again: the second tap opens the dictionary. (LESE-252) **Emulator: ok.**
 - [ ] A web serial chapter: the previous and next chapter buttons open the neighbouring chapters. (LESE-252)
 - [ ] Read aloud in the new reader: skip back and forward, speed, sleep timer (minutes and end of chapter) and the voice choice each change what you hear on the device. (LESE-253)
 - [ ] RSVP with Listen on: play speaks the book and the RSVP word follows the voice; pause, then leave RSVP: the reader shows the last spoken word, and reopening the book keeps it. Listen off stops the voice. (LESE-261)
@@ -49,7 +53,7 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] A toast (e.g. "Your place is saved.") never covers the read-aloud controls or the progress bar. (LESE-255)
 - [ ] Rotate to landscape and back with a selection open and with the image viewer open: the selection bar and the viewer's close button stay inside the safe area (notch, gesture bar). (LESE-255)
 - [ ] The header buttons of the new reader are easy to hit (44 px targets), also at large system text. (LESE-255)
-- [ ] A TXT of a few thousand lines with no blank lines between paragraphs: it opens, scrolls smoothly and pages without a stall. (LESE-256)
+- [ ] A TXT of a few thousand lines with no blank lines between paragraphs: it opens, scrolls smoothly and pages without a stall. (LESE-256) **Emulator: ok.**
 - [ ] An old book whose chapter headings have no literal "# " in the text: the headings still show as headings, in both readers. (LESE-256)
 
 ## Pixel (Android, current WebView)
@@ -60,7 +64,7 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] Release build over a 2.x install with illustrated EPUBs: the library opens, images moved, an open reader survives the update. (LESE-85.11)
 - [ ] After the update: `adb shell run-as app.lesefluss ls files/originals` (release build; `app.lesefluss.dev` on a dev build) shows `<sha>.epub` files and `files/books/` is gone. (LESE-109.5)
 - [ ] Open a book in the first 8 s after the update: it opens. (LESE-109.5)
-- [ ] Import an EPUB: its row has `original_sha256` and `importer_version = 1` (pull the DB over adb run-as). (LESE-109.5)
+- [ ] Import an EPUB: its row has `original_sha256` and `importer_version = 2` (pull the DB over adb run-as). (LESE-109.5) **Emulator: ok.**
 - [ ] Import the same EPUB twice, delete one: the original file stays; delete the other: it is gone. (LESE-109.5)
 - [ ] Every local migration a 2.x install runs on update, 0062 to 0072, applies on native SQLite: the app starts, no db_write_error. (LESE-85.1, LESE-103.9, LESE-109.5)
 - [ ] Android boot scripts run, no flash of the unstyled app on start. (LESE-134.6)
@@ -68,7 +72,7 @@ Check these first, in the new reader, on the Pixel and the Boox.
 ### Page layout and decorations
 
 - [ ] Page mode on a long book: pages fill, a heading never ends a page. (LESE-92.3)
-- [ ] Font size change, rotate, resize in page mode: the same word stays on screen. (LESE-92.3, LESE-92.19)
+- [ ] Font size change, rotate, resize in page mode: the same word stays on screen. (LESE-92.3, LESE-92.19) **Emulator: ok for rotate** (font size and resize not run).
 - [ ] Quick page turns with animation on, then off: no blank page, no skipped page. (LESE-92.19)
 - [ ] A long chapter in page mode whose pages are wider than 20,000 px together: falls back to scroll-moved pages, turns still work. (LESE-92.19, LESE-92.18)
 - [ ] Page mode on the Android compositor: no texture glitch on turn (the will-change layer on `.lf-pages .lf-reader`). (LESE-92.18)
@@ -84,10 +88,10 @@ Check these first, in the new reader, on the Pixel and the Boox.
 
 ### Input
 
-- [ ] Long-press a word: selection starts. (LESE-92.6)
+- [ ] Long-press a word: selection starts. (LESE-92.6) **Emulator: ok.**
 - [ ] Two-finger tap: toggles pause. (LESE-92.6)
 - [ ] Select in page mode: no jump to another column (readium #325). (LESE-92.6, LESE-134.3)
-- [ ] Selection: the native menu and the app's selection bar do not overlap; both are reachable. (LESE-92.6)
+- [ ] Selection: the native menu and the app's selection bar do not overlap; both are reachable. (LESE-92.6) **Emulator: fail** in the new reader (the native menu covers the selection bar), ok in the classic reader.
 - [ ] Drag a selection handle past the page edge: the page turns and the selection extends. (LESE-92.6, LESE-92.18)
 - [ ] Long-press an image: no WebView freeze (WebView 148). (LESE-92.21)
 - [ ] Tap a footnote: the popup opens. (LESE-92.9)
@@ -99,26 +103,26 @@ Check these first, in the new reader, on the Pixel and the Boox.
 
 ### Modes and back
 
-- [ ] Android back closes a selection, RSVP, read aloud, search and browse first, then leaves the reader. (LESE-92.7, LESE-92.14, LESE-92.15)
+- [ ] Android back closes a selection, RSVP, read aloud, search and browse first, then leaves the reader. (LESE-92.7, LESE-92.14, LESE-92.15) **Emulator: ok.**
 - [ ] Manual fullscreen on and off. (LESE-92.15)
 - [ ] Native read aloud: the view follows the spoken word. (LESE-92.7)
 - [ ] During read aloud, scroll by hand: it detaches, the position does not move. (LESE-92.7)
 - [ ] Leave the reader mid read aloud: the position mirrors the spoken word. (LESE-92.7)
 - [ ] Read aloud, background the app, let it speak a few sentences, tap Stop in the media notification, reopen the app: the reader shows the last spoken word, and scrolling then moves and saves the view's word. (§17 I23, LESE-240, LESE-134.3)
-- [ ] Resume after RSVP: the reader opens at the RSVP word. (LESE-92.13)
-- [ ] Search, jump to a hit, Back: nothing saved. (LESE-92.13)
+- [ ] Resume after RSVP: the reader opens at the RSVP word. (LESE-92.13) **Emulator: ok.**
+- [ ] Search, jump to a hit, Back: nothing saved. (LESE-92.13) **Emulator: ok.**
 - [ ] Wake lock holds the screen on in RSVP and is released on leaving RSVP or the book. (LESE-92.22)
 - [ ] Browser read aloud with real voices (web build in Chrome on the phone). (LESE-92.23)
 
 ### Position across app life
 
 - [ ] Swipe the app away during read aloud, reopen: at the spoken word. (LESE-103.4, LESE-103.10)
-- [ ] `adb shell am force-stop app.lesefluss.dev` mid-read, reopen: at the last word. (LESE-103.4, LESE-103.8)
+- [ ] `adb shell am force-stop app.lesefluss.dev` mid-read, reopen: at the last word. (LESE-103.4, LESE-103.8) **Emulator: ok.**
 - [ ] App update while read aloud runs: reopens at the spoken word. (LESE-103.4)
 - [ ] Rotate during read aloud: the position holds. (LESE-103.4)
 - [ ] An old book with wordCount 0 and a pending position: opens at that position. (LESE-103.4)
 - [ ] Kill mid-write: the torn write is restored to the last good word. (LESE-103.8)
-- [ ] Read on, then end the app at about 0.3 s, 1 s, 3 s and 6 s after the scroll stops: `adb shell am force-stop app.lesefluss.dev`, `adb shell am kill app.lesefluss.dev` with the app in the background, and once under memory pressure (open a heavy app or game until Android kills it). Each relaunch opens at the last word read. Once more with a long write queued (a big book, right after a page of highlights). (§17 L16, LESE-134.3)
+- [ ] Read on, then end the app at about 0.3 s, 1 s, 3 s and 6 s after the scroll stops: `adb shell am force-stop app.lesefluss.dev`, `adb shell am kill app.lesefluss.dev` with the app in the background, and once under memory pressure (open a heavy app or game until Android kills it). Each relaunch opens at the last word read. Once more with a long write queued (a big book, right after a page of highlights). (§17 L16, LESE-134.3) **Emulator: soak, see the report** (no memory-pressure kill, no long write queue).
 - [ ] Read aloud for 10 minutes with the screen off, force-stop, reopen: at most the last 5 s of speech are lost. (§17 I14d, LESE-134.3)
 - [ ] Clock an hour ahead, read, set it back: no position lost. (LESE-103.9)
 - [ ] First launch offline: no push before the first pull. (LESE-103.10)
@@ -135,7 +139,7 @@ Check these first, in the new reader, on the Pixel and the Boox.
 
 - [ ] Unknown, oversized and zip-bomb EPUBs: rejected with a report; the report row fits at 390 px. (LESE-85.3)
 - [ ] TXT, MD, HTML and an outlined PDF: chapters show. (LESE-85.4)
-- [ ] Backup export: the share sheet opens. Restore on a fresh install: books, highlights, positions back; a styled book with figures looks as before. (LESE-85.12, LESE-134.3)
+- [ ] Backup export: the share sheet opens. Restore on a fresh install: books, highlights, positions back; a styled book with figures looks as before. (LESE-85.12, LESE-134.3) **Emulator: ok.** Restore over the same install, not a fresh one.
 - [ ] Restore an old v1 backup: works. (LESE-85.12)
 - [ ] Restore a backup from a newer app version: refused with a message. (LESE-85.12)
 - [ ] Open a legacy EPUB that has an original and no images, wait about 3 s: the images appear, the position holds. (LESE-109.2)
@@ -155,12 +159,12 @@ Check these first, in the new reader, on the Pixel and the Boox.
 
 - [ ] Release build, seven taps on the version: the Labs row shows. (LESE-92.12)
 - [ ] **(staging)** Remote flag (`READER_FLAGS`) sends a book back: it opens in the legacy reader at the same word. (LESE-92.11)
-- [ ] Legacy reader on a book-format book: opens and reads. (LESE-92.24)
-- [ ] **(staging)** Signed in: buddy markers and the live board show in the new reader. (LESE-92.20)
-- [ ] **(staging)** Buddy-read discussion in the new reader, in scroll and page mode: ticks on the open progress bar open the thread; Tab and Shift+Tab reach the ticks. (LESE-254.1)
-- [ ] **(staging)** Comment markers on a narrow phone (360px), on a paragraph whose last line is full: the marker sits at the column's right edge below it, never over words; a tap on it opens the block's thread and does not turn the page or move the position. (LESE-254.2)
+- [ ] Legacy reader on a book-format book: opens and reads. (LESE-92.24) **Emulator: ok.**
+- [ ] **(staging)** Signed in: buddy markers and the live board show in the new reader. (LESE-92.20) **Emulator: ok.**
+- [ ] **(staging)** Buddy-read discussion in the new reader, in scroll and page mode: ticks on the open progress bar open the thread; Tab and Shift+Tab reach the ticks. (LESE-254.1) **Emulator: ok.** Scroll mode, touch only.
+- [ ] **(staging)** Comment markers on a narrow phone (360px), on a paragraph whose last line is full: the marker sits at the column's right edge below it, never over words; a tap on it opens the block's thread and does not turn the page or move the position. (LESE-254.2) **Emulator: ok.** At 411 px, scroll mode.
 - [ ] **(staging)** TalkBack reaches the comment markers of the blocks on screen as "N comment(s), at …" buttons and opens the thread. (LESE-254.2)
-- [ ] **(staging)** Select a passage: Comment posts it to the thread; Highlight then Share shows Share at once and sends it. The position does not move. (LESE-254.3)
+- [ ] **(staging)** Select a passage: Comment posts it to the thread; Highlight then Share shows Share at once and sends it. The position does not move. (LESE-254.3) **Emulator: ok.**
 
 ## Boox e-ink / old WebView
 

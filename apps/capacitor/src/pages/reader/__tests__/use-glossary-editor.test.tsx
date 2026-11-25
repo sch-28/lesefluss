@@ -63,6 +63,27 @@ describe("glossary editor", () => {
 		expect(remove).toHaveBeenCalledWith({ id: "kel" });
 	});
 
+	it("saves an edit the sheet commits after it closed (Android back)", async () => {
+		const editor = await mount();
+		await act(async () => editor().open(kel));
+		await act(async () => editor().close());
+		await act(async () => editor().save("kel", { notes: "Survivor" }));
+		expect(update).toHaveBeenCalledWith({
+			id: "kel",
+			data: expect.objectContaining({ notes: "Survivor" }),
+		});
+		expect(editor().entry).toBeNull();
+	});
+
+	it("adds a draft whose label is committed as the sheet closes", async () => {
+		const editor = await mount();
+		await act(async () => editor().addDraft());
+		const draft = editor().entry as GlossaryEntry;
+		await act(async () => editor().close());
+		await act(async () => editor().save(draft.id, { label: "Elend" }));
+		expect(add).toHaveBeenCalledWith(expect.objectContaining({ id: draft.id, label: "Elend" }));
+	});
+
 	it("adds a sheet's draft only once it has a label, and drops it when closed without one", async () => {
 		const editor = await mount();
 		await act(async () => editor().addDraft());
