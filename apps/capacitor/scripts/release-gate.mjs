@@ -92,6 +92,15 @@ export function releaseParts(reportDir) {
 		},
 		{ name: "e2e", command: "pnpm", args: ["e2e"], specs: NEW_READER_SPECS, timeoutMs: 90 * MIN },
 		{ name: "e2e:app", command: "pnpm", args: ["e2e:app"], timeoutMs: 60 * MIN },
+		// e2e:app serves .output from inside the workspace, where a package the
+		// build failed to copy into .output still resolves (LESE-265).
+		{
+			name: "built server",
+			command: "bash",
+			args: ["scripts/integration-pg.sh", "pnpm", "--dir", "apps/web", "smoke:output", "--build"],
+			cwd: REPO_DIR,
+			timeoutMs: 15 * MIN,
+		},
 	];
 	return parts.map((part) => ({ ...part, env: { E2E_FORBID_ONLY: "1", ...part.env } }));
 }

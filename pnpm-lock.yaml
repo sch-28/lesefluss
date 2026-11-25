@@ -8,6 +8,9 @@ patchedDependencies:
   jeep-sqlite@2.8.0:
     hash: f57600007f8da86ed7181240496c91d6f250f6bec18416b645c416532e076d3e
     path: patches/jeep-sqlite@2.8.0.patch
+  nitro@3.0.260311-beta:
+    hash: c58ea374a42b7a16bff2ed0a05eb5382b8b6031d2d1d8a888c7d2a3615a811b5
+    path: patches/nitro@3.0.260311-beta.patch
 
 importers:
 
@@ -472,7 +475,7 @@ importers:
         version: 20.9.0
       nitro:
         specifier: ^3.0.260311-beta
-        version: 3.0.260311-beta(@capacitor/preferences@8.0.1(@capacitor/core@8.5.3))(chokidar@5.0.0)(dotenv@17.4.2)(drizzle-orm@0.45.2(@opentelemetry/api@1.9.1)(@types/pg@8.20.0)(gel@2.2.0)(kysely@0.29.9)(pg@8.20.0)(sql.js@1.11.0))(giget@3.2.0)(jiti@2.7.0)(lru-cache@11.5.0)(rollup@4.60.0)(vite@8.0.8(@types/node@22.19.15)(esbuild@0.25.12)(jiti@2.7.0)(tsx@4.21.0))(xml2js@0.6.2)
+        version: 3.0.260311-beta(patch_hash=c58ea374a42b7a16bff2ed0a05eb5382b8b6031d2d1d8a888c7d2a3615a811b5)(@capacitor/preferences@8.0.1(@capacitor/core@8.5.3))(chokidar@5.0.0)(dotenv@17.4.2)(drizzle-orm@0.45.2(@opentelemetry/api@1.9.1)(@types/pg@8.20.0)(gel@2.2.0)(kysely@0.29.9)(pg@8.20.0)(sql.js@1.11.0))(giget@3.2.0)(jiti@2.7.0)(lru-cache@11.5.0)(rollup@4.60.0)(vite@8.0.8(@types/node@22.19.15)(esbuild@0.25.12)(jiti@2.7.0)(tsx@4.21.0))(xml2js@0.6.2)
       tailwindcss:
         specifier: ^4.2.2
         version: 4.2.2
@@ -13289,7 +13292,7 @@ snapshots:
 
   nf3@0.3.16: {}
 
-  nitro@3.0.260311-beta(@capacitor/preferences@8.0.1(@capacitor/core@8.5.3))(chokidar@5.0.0)(dotenv@17.4.2)(drizzle-orm@0.45.2(@opentelemetry/api@1.9.1)(@types/pg@8.20.0)(gel@2.2.0)(kysely@0.29.9)(pg@8.20.0)(sql.js@1.11.0))(giget@3.2.0)(jiti@2.7.0)(lru-cache@11.5.0)(rollup@4.60.0)(vite@8.0.8(@types/node@22.19.15)(esbuild@0.25.12)(jiti@2.7.0)(tsx@4.21.0))(xml2js@0.6.2):
+  nitro@3.0.260311-beta(patch_hash=c58ea374a42b7a16bff2ed0a05eb5382b8b6031d2d1d8a888c7d2a3615a811b5)(@capacitor/preferences@8.0.1(@capacitor/core@8.5.3))(chokidar@5.0.0)(dotenv@17.4.2)(drizzle-orm@0.45.2(@opentelemetry/api@1.9.1)(@types/pg@8.20.0)(gel@2.2.0)(kysely@0.29.9)(pg@8.20.0)(sql.js@1.11.0))(giget@3.2.0)(jiti@2.7.0)(lru-cache@11.5.0)(rollup@4.60.0)(vite@8.0.8(@types/node@22.19.15)(esbuild@0.25.12)(jiti@2.7.0)(tsx@4.21.0))(xml2js@0.6.2):
     dependencies:
       consola: 3.4.2
       crossws: 0.4.5(srvx@0.11.15)

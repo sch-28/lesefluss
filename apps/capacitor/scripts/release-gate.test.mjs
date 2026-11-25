@@ -251,6 +251,15 @@ describe("renderer metrics against thresholds", () => {
 		expect(e2e?.env?.E2E_RENDERER_PERF).toBeUndefined();
 	});
 
+	it("builds the web server and smokes it on a throwaway Postgres, from the repo root (LESE-265)", () => {
+		const built = releaseParts("/tmp/r").find((p) => p.name === "built server");
+		const root = built?.cwd ?? "";
+		expect(existsSync(join(root, "pnpm-workspace.yaml"))).toBe(true);
+		expect(built?.args[0]).toBe("scripts/integration-pg.sh");
+		expect(existsSync(join(root, built?.args[0] ?? ""))).toBe(true);
+		expect(built?.args.slice(-2)).toEqual(["smoke:output", "--build"]);
+	});
+
 	it("fails a part whose filter selects no test in one of its specs, naming the spec (LESE-251 ac-1)", async () => {
 		const { code, out } = await gate([
 			node("filtered part", "process.exit(0)", { specs: ["e2e/position-fling.spec.ts"] }),

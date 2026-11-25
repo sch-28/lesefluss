@@ -2,7 +2,8 @@
 # Runs every *.integration.test.ts (web, capacitor against the web server,
 # catalog) on a Postgres that exists only for this run. DATABASE_URL is built
 # here and never taken from the environment or an env file, so a run cannot
-# reach a real database.
+# reach a real database. With arguments, it runs that command instead, on the
+# migrated web database: `bash scripts/integration-pg.sh <command> [args...]`.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -57,6 +58,10 @@ fi
 url="postgres://postgres@127.0.0.1:$port"
 export DATABASE_URL="$url/lesefluss"
 pnpm --dir "$root/apps/web" exec drizzle-kit migrate >/dev/null
+if [[ $# -gt 0 ]]; then
+	"$@"
+	exit
+fi
 pnpm --dir "$root/apps/web" exec vitest run integration
 pnpm --dir "$root/apps/capacitor" test:integration
 

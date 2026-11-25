@@ -101,6 +101,12 @@ jobs:
         working-directory: apps/web
         run: pnpm test
 
+      # Production runs .output on its own: a package the build fails to copy
+      # into it breaks every route there, and nowhere else (LESE-265).
+      - name: Smoke the built website
+        working-directory: apps/web
+        run: pnpm build && pnpm smoke:output
+
       # The catalog shares this Postgres. Its dictionary lookup tests are
       # `describe.skipIf(!DATABASE_URL)`, so without a database here the whole
       # language-chain and lemma-resolution suite would silently skip.
