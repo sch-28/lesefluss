@@ -1,6 +1,19 @@
 import { paragraphIndexForWord } from "@lesefluss/core";
 import { getHeadingLevel } from "./paragraph";
 
+/** The paragraphs a chapter starts exactly at the start of. */
+export function chapterStartParagraphs(
+	chapters: readonly { startWord: number }[],
+	paragraphStartWords: readonly number[],
+): Set<number> {
+	const starts = new Set<number>();
+	for (const ch of chapters) {
+		const idx = paragraphIndexForWord(paragraphStartWords, ch.startWord);
+		if (paragraphStartWords[idx] === ch.startWord) starts.add(idx);
+	}
+	return starts;
+}
+
 /**
  * Map paragraph index → chapter title to render as an inline header above that
  * paragraph.

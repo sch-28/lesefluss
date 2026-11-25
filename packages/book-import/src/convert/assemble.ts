@@ -126,11 +126,13 @@ export function assemble(
 	}
 
 	const chapters: MarkupChapter[] = [];
-	const chapterStarts = new Set<number>();
+	// A part page that holds only an image starts where its first chapter does; both stay listed.
+	const seen = new Set<string>();
 	for (const entry of toc) {
 		const at = target(entry.path, entry.fragment);
-		if (at === null || chapterStarts.has(at)) continue;
-		chapterStarts.add(at);
+		const key = `${at}\u0000${entry.title}`;
+		if (at === null || seen.has(key)) continue;
+		seen.add(key);
 		chapters.push({
 			title: entry.title,
 			start: textOffset(at),

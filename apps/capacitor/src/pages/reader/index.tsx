@@ -139,7 +139,7 @@ import {
 import { useChapterAutoAdvance } from "./chapter-auto-advance";
 import { ChapterButtons } from "./chapter-buttons";
 import { useChapterFetch } from "./chapter-fetch";
-import { buildChapterHeadingMap } from "./chapter-headings";
+import { buildChapterHeadingMap, chapterStartParagraphs } from "./chapter-headings";
 import { ChapterStateOverlay } from "./chapter-state-overlay";
 import { RSVP_COLUMN_PX, readerColumnWidthPx } from "./column-width";
 import { readerActionCommands } from "./commands";
@@ -681,6 +681,11 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 		() =>
 			buildChapterHeadingMap(chapters, paragraphs, paragraphStartWords, headingLevelByParagraph),
 		[chapters, paragraphs, paragraphStartWords, headingLevelByParagraph],
+	);
+
+	const chapterStarts = useMemo(
+		() => chapterStartParagraphs(chapters, paragraphStartWords),
+		[chapters, paragraphStartWords],
 	);
 
 	// ── Reading time estimation ───────────────────────────────────────────
@@ -1691,6 +1696,8 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	 *  view, browsing like any other jump. */
 	const navigateToWord = useCallback(
 		(word: number) => {
+			// A selection or an open highlight stays behind at the old place.
+			cancelSelection();
 			if (readerModeRef.current !== "rsvp") {
 				jumpToWord(word);
 				return;
@@ -1711,15 +1718,16 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 			setActiveWord(word);
 			exitRsvpToStandard(word);
 		},
-		[jumpToWord, browse, exitRsvpToStandard, savePosition, markLocalMove],
+		[jumpToWord, browse, exitRsvpToStandard, savePosition, markLocalMove, cancelSelection],
 	);
 	/** A chapter picked from Contents becomes the position, so it leaves browse mode instead of entering it. */
 	const jumpToChapter = useCallback(
 		(word: number) => {
+			cancelSelection();
 			browse.leave();
 			goToWordAsReader(word);
 		},
-		[browse, goToWordAsReader],
+		[browse, goToWordAsReader, cancelSelection],
 	);
 	const navigateToWordRef = useRef(navigateToWord);
 	navigateToWordRef.current = navigateToWord;
@@ -2952,6 +2960,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 							paragraphStartWords={paragraphStartWords}
 							entriesByParagraph={entriesByParagraph}
 							chapterHeadingByParagraph={chapterHeadingByParagraph}
+							chapterStartParagraphs={chapterStarts}
 							headingLevelByParagraph={headingLevelByParagraph}
 							figuresByParagraph={figureMap.byParagraph}
 							trailingFigures={figureMap.trailing}

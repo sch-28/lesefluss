@@ -1,10 +1,13 @@
+import type React from "react";
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { click, type Rendered, render } from "../../../test/render";
 
 vi.mock("@tanstack/react-router", () => ({
 	useRouter: () => ({ history: { canGoBack: () => true, back: vi.fn() } }),
 }));
-vi.mock("../../../hooks/use-media-query", () => ({ useMediaQuery: () => true }));
+const media = vi.hoisted(() => ({ isWide: true }));
+vi.mock("../../../hooks/use-media-query", () => ({ useMediaQuery: () => media.isWide }));
 const mac = vi.hoisted(() => ({ isMac: false }));
 vi.mock("../../../commands/keys", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("../../../commands/keys")>();
@@ -21,10 +24,12 @@ let view: Rendered | undefined;
 afterEach(() => {
 	view?.unmount();
 	view = undefined;
+	media.isWide = true;
+	vi.restoreAllMocks();
 });
 
 const onCancel = vi.fn();
-const show = () =>
+const show = (form: React.ReactNode = <p>form</p>) =>
 	render(
 		<BookEditLayout
 			title="Edit"
@@ -37,7 +42,7 @@ const show = () =>
 			isSaving={false}
 			isBusy={false}
 		>
-			<p>form</p>
+			{form}
 		</BookEditLayout>,
 	);
 
@@ -67,5 +72,39 @@ describe("BookEditLayout header", () => {
 		expect(names.filter((n) => n === "Back")).toHaveLength(1);
 		await click(view.getButton("Back"));
 		expect(onCancel).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("BookEditLayout on a phone, with the keyboard up", () => {
+	const top = (y: number, height = 40) =>
+		({ top: y, bottom: y + height, left: 0, right: 300, width: 300, height }) as DOMRect;
+
+	async function focusDescriptionAt(fieldTop: number) {
+		media.isWide = false;
+		view = await show(<textarea aria-label="Description" />);
+		const field = view.container.querySelector("textarea") as HTMLTextAreaElement;
+		const bar = view.container.querySelector("[data-toast-clear]") as HTMLElement;
+		const scrolled = vi.fn();
+		field.scrollIntoView = scrolled;
+		vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+			this: Element,
+		) {
+			if (this === bar) return top(500, 64);
+			return this === field ? top(fieldTop, 96) : top(0);
+		});
+		await act(async () => {
+			field.focus();
+			window.dispatchEvent(new Event("resize"));
+			await new Promise((r) => requestAnimationFrame(() => r(null)));
+		});
+		return scrolled;
+	}
+
+	it("scrolls a field the bottom bar covers to the middle of what is left", async () => {
+		expect(await focusDescriptionAt(450)).toHaveBeenCalledWith({ block: "center" });
+	});
+
+	it("leaves a field above the bar where it is", async () => {
+		expect(await focusDescriptionAt(200)).not.toHaveBeenCalled();
 	});
 });

@@ -170,6 +170,43 @@ describe("epubFormatParser", () => {
 		expect(r.linkRanges).toEqual([expect.objectContaining({ href: "https://example.com/x" })]);
 	});
 
+	it("lists a chapter nested under a part page that holds only an image, at the same start", async () => {
+		const r = await parse({
+			title: "Parts",
+			images: [{ href: "images/part.png", base64: LANDSCAPE_PNG_BASE64, mediaType: "image/png" }],
+			chapters: [
+				{
+					id: "p1",
+					href: "text/p1.xhtml",
+					title: "Part I",
+					body: '<div><img src="../images/part.png" alt=""/></div>',
+				},
+				{ id: "c1", href: "text/c1.xhtml", title: "Chapter 1", body: "<p>First words.</p>" },
+				{ id: "c2", href: "text/c2.xhtml", title: "Chapter 2", body: "<p>Second words.</p>" },
+			],
+			navPoints: [
+				{
+					label: "Part I",
+					href: "text/p1.xhtml",
+					children: [
+						{ label: "Chapter 1", href: "text/c1.xhtml" },
+						{ label: "Chapter 2", href: "text/c2.xhtml" },
+					],
+				},
+				{ label: "Chapter 2", href: "text/c2.xhtml" },
+			],
+		});
+		const chapters = r.markup?.chapters ?? [];
+		expect(
+			chapters.map((c) => [c.title, r.content.slice(c.start).trimStart().slice(0, 6)]),
+		).toEqual([
+			["Part I", "First "],
+			["Chapter 1", "First "],
+			["Chapter 2", "Second"],
+		]);
+		expect(chapters[0].start).toBe(chapters[1].start);
+	});
+
 	it("resolves internal links, page breaks and images across sections", async () => {
 		const r = await parse(STYLED);
 		const markup = r.markup;

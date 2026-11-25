@@ -2,7 +2,7 @@ import { Button } from "@lesefluss/ui/button";
 import { Loader2 } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { hasOpenOverlay } from "../../commands/guard";
+import { hasOpenOverlay, isTypingTarget } from "../../commands/guard";
 import { formatKey, matchesKey } from "../../commands/keys";
 import { PageHeader } from "../../components/app-shell/page-header";
 import { tabBarHidden } from "../../components/app-shell/tab-bar-visibility";
@@ -56,6 +56,37 @@ function useSaveCancelKeys(onSave: () => void, onCancel: () => void) {
 	}, []);
 }
 
+/**
+ * On a phone the keyboard shrinks the window and the WebView scrolls a focused
+ * field just into it, where the fixed bottom bar still covers it.
+ */
+function useFieldsClearOfBar(bar: React.RefObject<HTMLElement | null>, isOn: boolean) {
+	useEffect(() => {
+		if (!isOn) return;
+		let frame = 0;
+		const reveal = () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(() => {
+				const field = document.activeElement;
+				const barTop = bar.current?.getBoundingClientRect().top;
+				if (!(field instanceof HTMLElement) || !isTypingTarget(field) || barTop === undefined)
+					return;
+				if (field.getBoundingClientRect().bottom > barTop)
+					field.scrollIntoView({ block: "center" });
+			});
+		};
+		document.addEventListener("focusin", reveal);
+		window.addEventListener("resize", reveal);
+		window.visualViewport?.addEventListener("resize", reveal);
+		return () => {
+			cancelAnimationFrame(frame);
+			document.removeEventListener("focusin", reveal);
+			window.removeEventListener("resize", reveal);
+			window.visualViewport?.removeEventListener("resize", reveal);
+		};
+	}, [bar, isOn]);
+}
+
 type Props = {
 	title: string;
 	/** Beside the title: "● Unsaved", "1 of 3". */
@@ -95,6 +126,8 @@ export const BookEditLayout: React.FC<Props> = ({
 			if (!isBusy) onCancel();
 		},
 	);
+	const barRef = useRef<HTMLDivElement>(null);
+	useFieldsClearOfBar(barRef, !isWide);
 	useEffect(() => {
 		if (isWide) return;
 		tabBarHidden.set(true);
@@ -146,6 +179,7 @@ export const BookEditLayout: React.FC<Props> = ({
 			</PageBody>
 			{!isWide && (
 				<div
+					ref={barRef}
 					data-toast-clear
 					className="fixed inset-x-0 bottom-0 z-40 border-border border-t bg-card pb-[var(--safe-bottom)]"
 				>

@@ -171,7 +171,8 @@ export async function moveLegacyOriginals(): Promise<{ moved: number; failed: nu
 	if (!Capacitor.isNativePlatform()) return { moved: 0, failed: 0 };
 	let moved = 0;
 	let failed = 0;
-	for (const row of await queries.getLegacyOriginalRows()) {
+	const rows = await queries.getLegacyOriginalRows();
+	for (const row of rows) {
 		try {
 			if (row.deleted) {
 				// Before 3.0 a delete unlinked the file but kept the path on the tombstone.
@@ -188,7 +189,8 @@ export async function moveLegacyOriginals(): Promise<{ moved: number; failed: nu
 			log.warn("originals", `legacy move kept ${row.filePath}:`, err);
 		}
 	}
-	if (failed === 0) {
+	// Only on the start that empties it: an rmdir of the missing folder logs a native error every start.
+	if (rows.length > 0 && failed === 0) {
 		await Filesystem.rmdir({ path: LEGACY_DIR, directory: Directory.Data, recursive: true }).catch(
 			() => {},
 		);

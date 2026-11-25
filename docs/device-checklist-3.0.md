@@ -34,9 +34,9 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] At rest the progress bar is a thin 3 px line over the text, no empty band under it; a tap on the text shows the full bar. Full strength in e-ink and high contrast. (LESE-245, LESE-247)
 - [ ] A tap on the resting line shows the bar only: no word under it is tapped, nothing is saved. (LESE-250)
 - [ ] A word tap saves that word without scrolling the text. (LESE-244) **Emulator: ok.**
-- [ ] While browsing (after a contents jump or a link), a tap on a word or beside the text saves nothing; Back still returns, Read from here saves. (LESE-250)
+- [ ] While browsing (after a contents jump or a link), a tap on a word or beside the text saves nothing; Back still returns, Read from here saves. (LESE-250) **Emulator: ok for a contents jump saving nothing and Read from here saving, in both readers** (a word tap while browsing not run).
 - [ ] Hold a finger on the text, let the app lose the touch end (notification shade pulled down mid-press), come back: the next scroll moves and saves normally, nothing sticks. (LESE-250)
-- [ ] A tap on a highlight opens its colours, note and delete; a glossary word opens its entry; the time left shows in the bar. (LESE-237) **Emulator: ok for the highlight tap and the time left** (glossary-word tap not run).
+- [ ] A tap on a highlight opens its colours, note and delete; a glossary word opens its entry; the time left shows in the bar. (LESE-237) **Emulator: ok for the highlight tap, in both readers, and the time left** (glossary-word tap not run).
 - [ ] The More menu holds what the header has no room for; RSVP has one play control. (LESE-236)
 - [ ] At large text the title hides in the header; the browse pill sits over the progress label, not over a line. (LESE-242)
 - [ ] Close a footnote popup and the image viewer: focus is back on the text (TalkBack reads from there). (LESE-242, LESE-246)
@@ -55,6 +55,13 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] The header buttons of the new reader are easy to hit (44 px targets), also at large system text. (LESE-255)
 - [ ] A TXT of a few thousand lines with no blank lines between paragraphs: it opens, scrolls smoothly and pages without a stall. (LESE-256) **Emulator: ok.**
 - [ ] An old book whose chapter headings have no literal "# " in the text: the headings still show as headings, in both readers. (LESE-256)
+- [ ] Add book: tap Description with the keyboard up: the field sits above the keyboard and the bottom bar. Same on Edit book. (LESE-266) **Emulator: ok.**
+- [ ] Contents jump to a chapter that opens on a title image: the image is at the top, in both readers; the jump saves nothing, Read from here saves the chapter's first word. (LESE-266) **Emulator: ok in the new reader; in the classic reader ok for opening at the chapter's first word** (a classic Contents jump not run on the emulator; e2e `contents-jump-title-image.spec.ts` covers it in Chrome).
+- [ ] Classic reader, highlight popover open, search and jump to a hit: the popover is closed after the jump. (LESE-266) **Emulator: ok.**
+- [ ] Classic reader, an EPUB made for Kindle (Morning Star): each image shows once, not twice in a row. (LESE-266) **Emulator: not run** (the emulator crashed on app launch); unit-tested only.
+- [ ] Import an EPUB whose part pages hold only an image (Morning Star), in both importers (labs reader on and off): Contents lists every part and every chapter the book's navigation names. Books imported before keep their old Contents. (LESE-266) **Emulator: not run** (the emulator crashed on app launch); unit-tested with fixtures in both importers.
+- [ ] Read aloud, Stop: the media notification goes away and `adb shell dumpsys media_session` shows no PAUSED session. (LESE-266) **Emulator: ok** (STOPPED, inactive, no notification).
+- [ ] Start the app twice after the originals move: logcat shows no error about `files/books`. (LESE-266) **Emulator: ok.**
 
 ## Pixel (Android, current WebView)
 

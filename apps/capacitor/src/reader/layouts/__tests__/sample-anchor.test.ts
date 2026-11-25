@@ -146,6 +146,65 @@ describe("the word a layout samples below content that has no words", () => {
 		).not.toBeNull();
 	});
 
+	it("C2: a Contents jump to a chapter that opens on a title image shows the image at the view top, not its first line", () => {
+		const t = new TextBuilder();
+		const before = t.add("one two three");
+		t.add("\n\n");
+		const figureAt = t.add("").start;
+		t.add("\n\n");
+		const after = t.add("four five six");
+		t.add("\n\n");
+		const more = t.add("seven eight");
+		const { layout, index } = scrollLayoutOver(
+			t.text,
+			{
+				blocks: [
+					block("paragraph", before),
+					block("figure", { start: figureAt, end: figureAt }, { width: 300, height: 400 }),
+					block("paragraph", after),
+					block("paragraph", more),
+				],
+				chapters: [
+					{ title: "One", start: textOffset(0) },
+					{ title: "Two", start: textOffset(figureAt) },
+				],
+				imageAnchors: [{ at: textOffset(figureAt), image: "title", alt: "" }],
+			},
+			{ "one two three": -900, "four five six": 0, "seven eight": 40 },
+		);
+		destroy = () => layout.destroy();
+		const chapterWord = wordAt(index, after.start);
+		layout.goToWord({ word: chapterWord, offsetPx: 0 });
+		const figure = document.querySelector('[data-section="1"] figure') as HTMLElement;
+		expect(figure, "the title image opens the chapter's section").not.toBeNull();
+		const rect = Element.prototype.getBoundingClientRect as unknown as {
+			getMockImplementation(): (this: Element) => DOMRect;
+		};
+		const lay = rect.getMockImplementation();
+		const marker = document.createElement("span");
+		marker.className = "lf-alt-hidden";
+		figure.before(marker);
+		vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+			this: Element,
+		) {
+			if (this === marker) return box(-2000, 1);
+			return this === figure ? box(-420, 420) : lay.call(this);
+		});
+		const viewport = document.querySelector(".lf-scroll") as HTMLElement;
+		Object.defineProperty(viewport, "scrollHeight", { value: 5000 });
+		viewport.scrollTop = 1000;
+
+		expect(
+			layout.goToWord({ word: chapterWord, offsetPx: 0 }),
+			"a hidden marker before the image is not the opening",
+		).toBe(580);
+		viewport.scrollTop = 1000;
+		expect(
+			layout.goToWord({ word: wordAt(index, more.start), offsetPx: 0 }),
+			"a word inside the chapter aims at its own line",
+		).toBe(1040);
+	});
+
 	it("C2: a chapter title the renderer injects on the page: the page's anchor is the chapter's first word below it", () => {
 		const text = "one two three\n\nfour five six";
 		const legacy: LegacyColumns = {

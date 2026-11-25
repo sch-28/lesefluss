@@ -285,11 +285,18 @@ async function parseEpub(
 	// sections (chapter ornaments) is loaded and stored once. A section with
 	// images but no text (a map page) contributes no section; its images wait in
 	// `pendingImages` and anchor at the start of the next section with text, or
-	// at the very end of the book.
-	const sections: { text: string; href: string; links: ContentLink[]; images: SectionImage[] }[] =
-		[];
+	// at the very end of the book. The Contents entry of any section without text
+	// (a part page) moves to that next section too.
+	const sections: {
+		text: string;
+		href: string;
+		carriedHrefs: string[];
+		links: ContentLink[];
+		images: SectionImage[];
+	}[] = [];
 	const imageStore = new ImageStore(book, prepare);
 	let pendingImages: SectionImage[] = [];
+	let pendingHrefs: string[] = [];
 	for (let i = 0; i < spineLength; i++) {
 		const section = book.spine.get(i);
 		try {
@@ -304,12 +311,15 @@ async function parseEpub(
 					sections.push({
 						text: headed.text,
 						href: section.href,
+						carriedHrefs: pendingHrefs,
 						links: headed.links,
 						images: [...pendingImages.map((img) => ({ ...img, charOffset: 0 })), ...headed.images],
 					});
 					pendingImages = [];
+					pendingHrefs = [];
 				} else {
 					pendingImages.push(...sectionImages);
+					if (tocMap.has(section.href)) pendingHrefs.push(section.href);
 				}
 			}
 			section.unload();
@@ -332,9 +342,10 @@ async function parseEpub(
 		if (i > 0) byteOffset += 2; // \n\n separator (always 2 UTF-8 bytes)
 		const sectionStart = byteOffset;
 
-		const chapterTitle = tocMap.get(sections[i].href);
-		if (chapterTitle) {
-			const level = tocLevel.get(sections[i].href) ?? 0;
+		for (const href of [...sections[i].carriedHrefs, sections[i].href]) {
+			const chapterTitle = tocMap.get(href);
+			if (!chapterTitle) continue;
+			const level = tocLevel.get(href) ?? 0;
 			chapters.push({ title: chapterTitle, startByte: byteOffset, ...(level > 0 && { level }) });
 		}
 

@@ -30,3 +30,38 @@ test("search result click jumps the reader to the matching word", async ({ page 
 		}),
 	).toBeInViewport({ timeout: 5000 });
 });
+
+test.describe("on a phone", () => {
+	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+	test("a search jump closes the highlight popover a tap opened at the old spot", async ({
+		page,
+	}) => {
+		const title = await seedStrayAnchorBook(page);
+		await openBookFromLibrary(page, title);
+		await reader.selectWords(page, "opening", "paragraph");
+		const highlighted = await reader.applyHighlight(page, "yellow");
+		await reader.dismissSelection(page);
+		const span = page.locator(`span[data-word="${highlighted}"]`);
+		await span.tap();
+		await span.tap();
+		await expect(reader.selectionToolbar(page)).toBeVisible();
+
+		await page.getByRole("button", { name: "More actions" }).click();
+		await page.getByRole("button", { name: "Search in book" }).click();
+		const phrase = "Chapter 2 sixth";
+		await page.getByPlaceholder("Search in book…").fill(phrase);
+		await page.locator("ul li button", { hasText: phrase }).first().click();
+
+		await expect(
+			page.locator("p.reader-paragraph", {
+				hasText: "Chapter 2 sixth paragraph closes the chapter completely.",
+			}),
+		).toBeInViewport({ timeout: 5000 });
+		await expect(page.getByPlaceholder("Search in book…")).toBeHidden();
+		// The toolbar hides while the search sheet is open and comes back on close
+		// unless the jump ended the selection, so its absence needs a settled frame.
+		await page.waitForTimeout(500);
+		await expect(reader.selectionToolbar(page)).toHaveCount(0);
+	});
+});

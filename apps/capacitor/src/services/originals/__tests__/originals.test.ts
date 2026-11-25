@@ -345,6 +345,15 @@ describe("after an Android update", () => {
 		expect(fs.rmdir).toHaveBeenCalledWith(expect.objectContaining({ path: "books" }));
 	});
 
+	it("leaves the books dir alone on a later start, once no book names it", async () => {
+		await seed("u8", { filePath: "books/u8.epub" });
+		await deleteBook("u8");
+		await moveLegacyOriginals();
+		fs.rmdir.mockClear();
+		expect(await moveLegacyOriginals()).toEqual({ moved: 0, failed: 0 });
+		expect(fs.rmdir).not.toHaveBeenCalled();
+	});
+
 	it("keeps the old path of a file it cannot read, and the books dir with it", async () => {
 		await seed("u4", { filePath: "books/u4.epub" });
 		expect(await moveLegacyOriginals()).toEqual({ moved: 0, failed: 1 });

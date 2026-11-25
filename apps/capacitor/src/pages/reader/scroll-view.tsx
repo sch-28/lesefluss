@@ -23,6 +23,7 @@ import {
 import { useElementWidth } from "../../hooks/use-element-width";
 import { readerColumnWidthPx } from "./column-width";
 import type { ReaderGoalDivider } from "./goal-divider";
+import { landsOnParagraphTop } from "./jump-landing";
 import { markupHeadingLevelOf } from "./markup-headings";
 import Paragraph, {
 	type GlossaryRangeProp,
@@ -320,6 +321,7 @@ export interface ScrollViewProps {
 	goalDivider?: ReaderGoalDivider;
 	/** Paragraph index → chapter title rendered as an inline header above it. */
 	chapterHeadingByParagraph?: Map<number, string>;
+	chapterStartParagraphs?: ReadonlySet<number>;
 	/** Paragraph index → the book format's out-of-band heading level. */
 	headingLevelByParagraph?: Map<number, number> | null;
 	/** Paragraph index → body images rendered above it. */
@@ -385,6 +387,7 @@ const ScrollView = forwardRef<ReaderViewHandle, ScrollViewProps>(function Scroll
 		discussionByParagraph,
 		goalDivider,
 		chapterHeadingByParagraph,
+		chapterStartParagraphs,
 		headingLevelByParagraph,
 		figuresByParagraph,
 		trailingFigures,
@@ -644,18 +647,21 @@ const ScrollView = forwardRef<ReaderViewHandle, ScrollViewProps>(function Scroll
 			// frames after it lands, and none of that is the reader moving. Not at the
 			// start of the book or before a paragraph's leading figures, which a late
 			// image is meant to push down.
+			const hasLeadingFigures = isParagraphStart && !!figuresByParagraph?.get(idx)?.length;
 			const holdLanding = () => {
-				const hasLeadingFigures = isParagraphStart && !!figuresByParagraph?.get(idx)?.length;
 				if (wordIdx !== 0 && !hasLeadingFigures) anchorHold.holdAnchor(wordIdx);
 			};
 			if (!fine) {
 				if (!smooth) hideUntilLanded();
 				listRef.current.scrollToIndex(idx, { align: "start" });
-				// When the target is the start of a chapter whose title is rendered
-				// inline above its first paragraph, the paragraph-top alignment above
-				// already puts the header at the container top. A fine word-scroll
-				// would pin the first word to the top and push the header out of view.
-				if (chapterHeadingByParagraph?.has(idx) && isParagraphStart) {
+				if (
+					landsOnParagraphTop({
+						isParagraphStart,
+						hasChapterHeading: !!chapterHeadingByParagraph?.has(idx),
+						opensChapter: !!chapterStartParagraphs?.has(idx),
+						hasLeadingFigures,
+					})
+				) {
 					let frame = requestAnimationFrame(() => {
 						frame = requestAnimationFrame(() => {
 							revealLanded();
@@ -730,6 +736,7 @@ const ScrollView = forwardRef<ReaderViewHandle, ScrollViewProps>(function Scroll
 		findParagraphIndexForWord,
 		fineScrollTo,
 		chapterHeadingByParagraph,
+		chapterStartParagraphs,
 		figuresByParagraph,
 		paragraphStartWords,
 		hideUntilLanded,

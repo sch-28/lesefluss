@@ -34,11 +34,16 @@ export type ScrollLayout = ReaderLayout & {
 type Side = "above" | "below";
 
 /**
- * The chapter title the renderer adds above `word`, when `word` is the first of
- * the block under it. The title holds no word, so a jump to its chapter shows
- * it as the heading item (§17 C2).
+ * What a jump to `word` shows above it: the section's leading content (a title
+ * image, a figure) when `word` is its first, else the chapter title the
+ * renderer adds above the block `word` starts. Neither holds a word, so a jump
+ * to the chapter shows it as the heading item (§17 C2).
  */
-function titleAbove(section: MountedSection, word: number): Element | null {
+function openingAbove(section: MountedSection, word: number): Element | null {
+	if (word === section.textMap.section.startWord) {
+		for (const child of section.el.children)
+			if (!child.classList.contains("lf-alt-hidden")) return child;
+	}
 	let block = section.textMap.wordRange(word)?.startContainer ?? null;
 	while (block && block.parentNode !== section.el) block = block.parentNode;
 	const title = block instanceof Element ? block.previousElementSibling : null;
@@ -288,8 +293,8 @@ export function createScrollLayout(
 			section = mounted[0];
 		}
 		ensureRoom(section, kept);
-		const title = kept.offsetPx ? null : titleAbove(section, kept.word);
-		const top = title ? title.getBoundingClientRect().top : lineRectOf(section, kept.word)?.top;
+		const opening = kept.offsetPx ? null : openingAbove(section, kept.word);
+		const top = opening ? opening.getBoundingClientRect().top : lineRectOf(section, kept.word)?.top;
 		// The book starts at its very top: a cover or title image sits above word 0's line.
 		const max = !kept.word && !kept.offsetPx ? 0 : viewport.scrollHeight - viewport.clientHeight;
 		const target =

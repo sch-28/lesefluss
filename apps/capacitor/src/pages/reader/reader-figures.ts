@@ -25,6 +25,13 @@ export type FigureMap = {
 const EMPTY: FigureMap = { byParagraph: new Map(), trailing: [] };
 
 /**
+ * Kindle EPUBs carry every image twice, one per render target; the import and
+ * the new reader drop the repeat at the same place too.
+ */
+const isRepeat = (anchor: ImageAnchor, prev: ImageAnchor | undefined): boolean =>
+	prev !== undefined && prev.word === anchor.word && prev.key === anchor.key;
+
+/**
  * Place each stored image above the paragraph that contains its anchor byte.
  * Anchors are the first word at or after the image, while a paragraph's start
  * word is floored (a `# ` heading with no word at its first byte starts at the
@@ -49,6 +56,7 @@ export function buildFigureMap(
 		const anchor = anchors[i];
 		const meta = metaByKey.get(anchor.key);
 		if (!meta) continue;
+		if (isRepeat(anchor, anchors[i - 1])) continue;
 		const figure: ReaderFigureData = { id: i, bookId, alt: anchor.alt, ...meta };
 		if (anchor.word >= totalWords) {
 			trailing.push(figure);

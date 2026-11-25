@@ -890,6 +890,12 @@ public class TtsPlayer {
         mediaSession.setMetadata(metadata.build());
     }
 
+    /** A stop drops the text, so the session says stopped rather than paused once nothing is left to resume. */
+    static int sessionState(boolean isPlaying, boolean hasText) {
+        if (isPlaying) return PlaybackState.STATE_PLAYING;
+        return hasText ? PlaybackState.STATE_PAUSED : PlaybackState.STATE_STOPPED;
+    }
+
     private void publishState(String reason) {
         if (isShutDown) return;
         long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
@@ -897,7 +903,7 @@ public class TtsPlayer {
                 | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SKIP_TO_NEXT;
         mediaSession.setPlaybackState(new PlaybackState.Builder()
                 .setActions(actions)
-                .setState(isPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                .setState(sessionState(isPlaying, !segments.isEmpty()),
                         PlaybackState.PLAYBACK_POSITION_UNKNOWN, rate)
                 .build());
         TtsService.refresh(context);

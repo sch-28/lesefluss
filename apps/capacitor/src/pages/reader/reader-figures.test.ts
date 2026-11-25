@@ -44,6 +44,25 @@ describe("buildFigureMap", () => {
 		expect(byParagraph.get(1)?.map((f) => f.key)).toEqual(["/i/map.png", "/i/orn.png"]);
 	});
 
+	it("shows a Kindle EPUB's twin copy of a titled image once", () => {
+		const { byParagraph } = build([
+			{ word: 1, key: "/i/map.png", alt: "14 The Vampire Moon" },
+			{ word: 1, key: "/i/map.png", alt: "14 The Vampire Moon" },
+			{ word: 4, key: "/i/map.png", alt: "14 The Vampire Moon" },
+		]);
+		expect(byParagraph.get(1)?.map((f) => f.id)).toEqual([0]);
+		expect(byParagraph.get(2)?.map((f) => f.id)).toEqual([2]);
+	});
+
+	it("shows an untitled image repeated at the same word once, as the new reader does", () => {
+		const { byParagraph } = build([
+			{ word: 1, key: "/i/orn.png", alt: "" },
+			{ word: 1, key: "/i/orn.png", alt: "" },
+			{ word: 1, key: "/i/map.png", alt: "" },
+		]);
+		expect(byParagraph.get(1)?.map((f) => f.key)).toEqual(["/i/orn.png", "/i/map.png"]);
+	});
+
 	it("puts an anchor inside a paragraph above that paragraph", () => {
 		const { byParagraph } = build([{ word: 2, key: "/i/orn.png", alt: "" }]);
 		expect([...byParagraph.keys()]).toEqual([1]);

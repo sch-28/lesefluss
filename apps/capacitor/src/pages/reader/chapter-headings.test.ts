@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChapterHeadingMap } from "./chapter-headings";
+import { buildChapterHeadingMap, chapterStartParagraphs } from "./chapter-headings";
 
 describe("buildChapterHeadingMap", () => {
 	it("injects the TOC title when the chapter's paragraph has no heading", () => {
@@ -40,5 +40,13 @@ describe("buildChapterHeadingMap", () => {
 		const paragraphs = ["Body text.", "Fin.", "# Chapter 2", "Next body."];
 		const starts = [0, 2, 3, 5];
 		expect(buildChapterHeadingMap(chapters, paragraphs, starts).size).toBe(0);
+	});
+});
+
+describe("chapterStartParagraphs", () => {
+	it("names the paragraphs a chapter starts at, not one it starts inside", () => {
+		const starts = [0, 4, 9, 15];
+		const chapters = [{ startWord: 4 }, { startWord: 11 }];
+		expect([...chapterStartParagraphs(chapters, starts)]).toEqual([1]);
 	});
 });
