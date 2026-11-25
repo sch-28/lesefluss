@@ -363,3 +363,25 @@ Device, build, WebView, date:
 - Boox:
 
 Verdict (go / no-go per LESE-80.1):
+
+## Spike LESE-262.22: large page books (Pixel, Boox)
+
+Emulator numbers (WebView 124, 4 GB AVD) are in the spike report; the phone run did not happen. Each line names the emulator figure and what passes on a device. Memory is the renderer's PSS (`adb shell dumpsys meminfo <renderer pid>`). Steps 1-7 need the spike harness, which lives outside the repo (path in the LESE-262.22 tech notes), on a dev build; step 4 also needs its native probe plugin added back to the debug source set. A session with install rights runs them with `SERIAL=<device>`. Steps 8-12 are by hand.
+
+1. Range read, 200 x 64 KB with cancel in a 500 MB file in app storage: median under 20 ms (emulator 1.2-1.9 ms), all 206, renderer growth under 30 MB (emulator +12 MB).
+2. `Filesystem.readFile` with offset, 64 KB: about 10x slower than step 1 (emulator 15.7 ms; 1 MB 321 ms).
+3. HEAD on the same file once: renderer grows by about the file size (emulator +530 MB). Confirms "never HEAD"; skip on the Boox.
+4. Native copy + SHA-256 of a 500 MB picked file: at least 100 MB/s, app memory flat (emulator 386 MB/s).
+5. pdf.js on a 300 MB scanned PDF, 64 KB chunks, 200 random turns, reopen after 150 MB loaded: renderer peak under 300 MB (emulator, reopen every 20 pages: 248 MB; 446 MB without reopen). Page turn median under 300 ms (emulator 115 ms). Then open a 1 GB scan once: does it open, and what is the peak? (sets the PDF cap above 500 MB)
+6. Decode 50 pages of 2400x3400 with `resizeWidth` 1080 and 10 live: renderer peak under 200 MB (not run on the emulator; expected from 6.6 MB a page: 50 live 414 MB, 5 live full-size 303 MB). Note WebGL MAX_TEXTURE_SIZE (emulator 4096) and whether `<img>.decode()` of the 800x20000 strip throws EncodingError (flaky on the emulator).
+7. 500 MB stored CBZ, 50 random pages: open under 50 ms, renderer peak under 200 MB (emulator 6 ms, 135 MB). Repeat with a 1.5 GB zip64 CBZ: same peak expected (sets the CBZ cap; files of 2 GiB or more cannot be range-read through the local server).
+8. New reader (Settings > Labs), long-press a word: does Android's floating menu (Copy / Share / Select all) cover the app's selection bar? Emulator WV124: yes.
+9. Select a word, tap elsewhere: does a native toolbar stay until the next touch? Emulator WV124: no (gone after 0.4 s).
+10. Open a book, then kill the renderer: on a retail phone use a memory-heavy page from the harness (`kill -9` needs root; the renderer runs under an isolated uid). The app is back on its shell in about 3 s; a second death within 30 s closes it. Emulator 2.4 s. Note whether the book's position is unchanged after reopening it.
+11. Boox: repeat steps 1, 5 and 7 (the e-reader has less RAM); note where the renderer dies, if it does.
+12. Boox: step 6 with 5 live pages; note the peak and any visible decode delay on the e-ink panel.
+
+Device, build, WebView, date:
+
+- Pixel:
+- Boox:
