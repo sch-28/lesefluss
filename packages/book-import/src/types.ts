@@ -65,10 +65,33 @@ export type ProgressCallback = (pct: number) => void;
 
 export type PdfDocumentLoadingTaskLike = {
 	promise: Promise<unknown>;
+	destroy?(): Promise<void>;
+};
+
+export type PdfDataRangeTransportLike = {
+	onDataRange(begin: number, chunk: Uint8Array): void;
+	requestDataRange(begin: number, end: number): void;
+	abort(): void;
 };
 
 export type PdfjsModuleLike = {
-	getDocument(params: { data: ArrayBuffer }): PdfDocumentLoadingTaskLike;
+	getDocument(params: Record<string, unknown>): PdfDocumentLoadingTaskLike;
+	PDFDataRangeTransport?: new (
+		length: number,
+		initialData: Uint8Array | null,
+	) => PdfDataRangeTransportLike;
+};
+
+/**
+ * Where pdf.js reads its data files from: absolute URLs in a browser, folder
+ * paths in Node, each ending in "/". Without them a PDF that needs a CMap or a
+ * standard font loses that text.
+ */
+export type PdfAssets = {
+	cMapUrl?: string;
+	standardFontDataUrl?: string;
+	wasmUrl?: string;
+	iccUrl?: string;
 };
 
 export type LoadPdfjs = () => Promise<PdfjsModuleLike>;
@@ -104,12 +127,13 @@ export type BookFormatOptions = {
 
 export type ImportPipelineOptions = {
 	loadPdfjs?: LoadPdfjs;
+	pdfAssets?: PdfAssets;
 	domParser?: DomParserFactory;
 	prepareImage?: PrepareImage;
 	bookFormat?: BookFormatOptions;
 };
 
-export type BookProbeOptions = Pick<ImportPipelineOptions, "loadPdfjs" | "domParser">;
+export type BookProbeOptions = Pick<ImportPipelineOptions, "loadPdfjs" | "pdfAssets" | "domParser">;
 
 /**
  * Canonical in-memory shape produced by any parser before DB commit.

@@ -1,17 +1,16 @@
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import type { TextItem } from "pdfjs-dist/types/src/display/api";
-import type { BookPayload, Chapter, Parser, PdfjsModuleLike } from "../types";
+import { openPdf } from "../pdf/open";
+import type { BookPayload, BookProbeOptions, Chapter, Parser } from "../types";
 import { COVER_MAX_SIDE, coverDataUrl, encodeCover } from "../utils/cover-image";
 import { utf8ByteLength } from "../utils/encoding";
 import { titleFromFileName } from "../utils/file-format";
 import { assertBytes } from "../utils/raw-input";
-import { ensureReadableStreamAsyncIterator } from "../utils/stream-async-iterator";
 import { canParsePdf } from "./matchers";
 
 /**
- * Error codes surfaced to the UI (handled by `use-library-imports`):
- *   PDF_ENCRYPTED — password-protected, not supported in V1.
- *   PDF_NO_TEXT   — scanned PDFs with no text layer; OCR not supported.
+ * Error codes surfaced to the UI (mapped in the app's `import-errors.ts`): those of
+ * `openPdf`, and PDF_NO_TEXT for a scanned PDF with no text layer.
  */
 
 export const pdfParser: Parser = {
@@ -21,7 +20,7 @@ export const pdfParser: Parser = {
 
 	async parse(input, onProgress, options): Promise<BookPayload> {
 		assertBytes(input);
-		const doc = await openPdfDocument(input.bytes, options?.loadPdfjs);
+		const { doc, close } = await openPdfDocument(input.bytes, options);
 
 		try {
 			const { title, author } = await readPdfInfo(doc, input.fileName);
@@ -59,31 +58,14 @@ export const pdfParser: Parser = {
 				original: { bytes: input.bytes, extension: "pdf" },
 			};
 		} finally {
-			await doc.destroy().catch(() => undefined);
+			await close();
 		}
 	},
 };
 
-/**
- * Load a PDF document. Shared by the full parse and the metadata probe so a
- * password-protected file reports `PDF_ENCRYPTED` from either path.
- */
-export async function openPdfDocument(
-	bytes: ArrayBuffer,
-	loader?: () => Promise<PdfjsModuleLike>,
-): Promise<PDFDocumentProxy> {
-	const pdfjs = await loadPdfjs(loader);
-	try {
-		// Defensive clone: pdfjs may detach or retain the ArrayBuffer
-		// internally. We pass `input.bytes` unchanged to `payload.original`
-		// so the original file can be persisted to disk — sharing it with
-		// pdfjs risks a detached buffer by the time commit reads it.
-		const copy = bytes.slice(0, bytes.byteLength);
-		return (await pdfjs.getDocument({ data: copy }).promise) as PDFDocumentProxy;
-	} catch (err) {
-		if (isPasswordError(err)) throw new Error("PDF_ENCRYPTED");
-		throw err;
-	}
+/** Opens a PDF held in memory with the options the import was given. */
+export function openPdfDocument(bytes: ArrayBuffer, options?: BookProbeOptions) {
+	return openPdf({ data: bytes }, { loadPdfjs: options?.loadPdfjs, assets: options?.pdfAssets });
 }
 
 export async function readPdfInfo(
@@ -105,61 +87,14 @@ export async function readPdfInfo(
 export async function probePdf(
 	bytes: ArrayBuffer,
 	fileName: string,
-	loader?: () => Promise<PdfjsModuleLike>,
+	options?: BookProbeOptions,
 ): Promise<{ title: string; author: string | null }> {
-	const doc = await openPdfDocument(bytes, loader);
+	const { doc, close } = await openPdfDocument(bytes, options);
 	try {
 		return await readPdfInfo(doc, fileName);
 	} finally {
-		await doc.destroy().catch(() => undefined);
+		await close();
 	}
-}
-
-// ─── Lazy pdfjs loader ─────────────────────────────────────────────────────
-
-let defaultPdfjsPromise: Promise<PdfjsModuleLike> | null = null;
-const injectedPdfjsPromises = new WeakMap<
-	() => Promise<PdfjsModuleLike>,
-	Promise<PdfjsModuleLike>
->();
-
-/**
- * Dynamically import pdfjs so the PDF parser is excluded from the main chunk.
- * Browser consumers can inject a loader that also configures their bundler's
- * worker strategy before returning the module.
- *
- * On rejection, the cache is cleared so the next call retries — otherwise
- * a transient failure (worker file missing from the cache, network hiccup
- * on the first import) would stick for the entire session.
- */
-function loadPdfjs(loader?: () => Promise<PdfjsModuleLike>): Promise<PdfjsModuleLike> {
-	ensureReadableStreamAsyncIterator();
-	if (loader) {
-		const cached = injectedPdfjsPromises.get(loader);
-		if (cached) return cached;
-		const promise = loader().catch((err) => {
-			injectedPdfjsPromises.delete(loader);
-			throw err;
-		});
-		injectedPdfjsPromises.set(loader, promise);
-		return promise;
-	}
-
-	if (!defaultPdfjsPromise) {
-		defaultPdfjsPromise = import("pdfjs-dist/legacy/build/pdf.mjs").catch((err) => {
-			defaultPdfjsPromise = null;
-			throw err;
-		});
-	}
-	return defaultPdfjsPromise;
-}
-
-function isPasswordError(err: unknown): boolean {
-	// PasswordException is thrown when a PDF requires a password. The class
-	// name is the most reliable detector across pdfjs minor versions.
-	if (!err || typeof err !== "object") return false;
-	const name = (err as { name?: unknown }).name;
-	return name === "PasswordException";
 }
 
 // ─── Page text extraction ──────────────────────────────────────────────────

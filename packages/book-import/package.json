@@ -10,6 +10,7 @@
 		"./pipeline": "./src/pipeline.ts",
 		"./test-fixtures/article": "./src/test-fixtures/article.ts",
 		"./test-fixtures/build-epub": "./src/test-fixtures/build-epub.ts",
+		"./test-fixtures/build-pdf": "./src/test-fixtures/build-pdf.ts",
 		"./types": "./src/types.ts",
 		"./import-report": "./src/import-report.ts",
 		"./convert/chapter": "./src/convert/chapter.ts",
@@ -26,6 +27,9 @@
 		"./parsers/md": "./src/parsers/md.ts",
 		"./parsers/opf-series": "./src/parsers/opf-series.ts",
 		"./parsers/pdf": "./src/parsers/pdf.ts",
+		"./pdf/open": "./src/pdf/open.ts",
+		"./pdf/session": "./src/pdf/session.ts",
+		"./pdf/settings": "./src/pdf/settings.ts",
 		"./parsers/registry": "./src/parsers/registry.ts",
 		"./parsers/text": "./src/parsers/text.ts",
 		"./parsers/txt": "./src/parsers/txt.ts",
@@ -51,7 +55,7 @@
 		"@mozilla/readability": "^0.6.0",
 		"epubjs": "^0.3.93",
 		"jszip": "^3.10.1",
-		"pdfjs-dist": "^5.6.205"
+		"pdfjs-dist": "^6.5.438"
 	},
 	"peerDependenciesMeta": {
 		"@mozilla/readability": {
@@ -75,7 +79,7 @@
 		"jsdom": "^29.1.1",
 		"jszip": "^3.10.1",
 		"linkedom": "^0.18.12",
-		"pdfjs-dist": "^5.6.205",
+		"pdfjs-dist": "^6.5.438",
 		"typescript": "^6.0.2",
 		"vitest": "^4.1.5"
 	}

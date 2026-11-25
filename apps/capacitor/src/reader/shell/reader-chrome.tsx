@@ -3,10 +3,10 @@ import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { useReaderBookmarks } from "@/pages/reader/use-reader-bookmarks";
 import type { Book } from "@/services/db/schema";
-import { bookmarkRows, chaptersOf } from "./book-outline";
 import { chromeColumn } from "./chrome-column";
 import { FullscreenFrame, useReaderFullscreen } from "./fullscreen-frame";
 import type { GlossaryInput } from "./glossary-entry-sheet";
+import type { BookOutline } from "./outline";
 import { PlaybackControls } from "./playback-controls";
 import type { ProgressExtras } from "./progress-label";
 import { useLabsReaderBack } from "./reader-back";
@@ -24,7 +24,8 @@ import { useTrackedView } from "./use-tracked-view";
 
 type Props = {
 	book: Book;
-	text: string;
+	/** Null until the session opened. */
+	outline: BookOutline | null;
 	session: ReaderSession | null;
 	view: LayoutView | null;
 	playback: Playback;
@@ -58,6 +59,7 @@ const NO_API: ReaderApi = {
 /** The classic reader's header, search, contents, bookmarks, progress bar and palette actions on the new reader. */
 export function ReaderChrome({
 	book,
+	outline,
 	session,
 	view,
 	playback,
@@ -67,7 +69,6 @@ export function ReaderChrome({
 	readerWidth,
 	...props
 }: Props) {
-	const model = session?.renderer.model;
 	const controller = session?.controller;
 	const api = view?.api ?? null;
 	const { rsvp, voice, exitRsvp } = playback;
@@ -80,17 +81,17 @@ export function ReaderChrome({
 		[api, rsvp, exitRsvp],
 	);
 	const tracked = useTrackedView(api, controller, !!rsvp, goToWord);
-	const chapters = useMemo(() => (model ? chaptersOf(model) : []), [model]);
-	const search = useSearchHits(goToWord, view?.decorations ?? null, model);
+	const chapters = useMemo(() => outline?.chapters ?? [], [outline]);
+	const search = useSearchHits(goToWord, view?.decorations ?? null, outline?.searchable);
 	const bookmarks = useReaderBookmarks(book.id, tracked.api ?? NO_API, !!tracked.api);
 	const rows = useMemo(
-		() => (model ? bookmarkRows(bookmarks.bookmarks, chapters, model) : []),
-		[bookmarks.bookmarks, chapters, model],
+		() => outline?.rowsOf(bookmarks.bookmarks) ?? [],
+		[bookmarks.bookmarks, outline],
 	);
 	const sheets = useSheets(chapters.length > 0);
 	props.searchRef.current = sheets.searchFor;
 	const fullscreen = useReaderFullscreen(playback);
-	const isReady = !!api && !!model;
+	const isReady = !!api && !!outline;
 	const { column, isSpread } = chromeColumn(appearance, readerWidth, !!rsvp);
 	// Where the bar can rest it lies over the text; RSVP and a spread keep it open in the flow, and
 	// so do search hits, since a hit on a page's last line must not hide under their toolbar.
@@ -164,11 +165,10 @@ export function ReaderChrome({
 						/>
 					)}
 					<SearchHitBar nav={search} />
-					{model && (
+					{outline && (
 						<ReaderNav
 							book={book}
-							model={model}
-							chapters={chapters}
+							outline={outline}
 							viewWord={tracked.word}
 							browseAnchor={browsing ? (controller?.browseAnchor()?.word ?? null) : null}
 							bookmarks={rows}
@@ -184,10 +184,10 @@ export function ReaderChrome({
 				</div>
 			</div>
 			{props.footer}
-			{isReady && (
+			{isReady && outline && (
 				<ReaderSheets
 					book={book}
-					text={props.text}
+					text={outline.searchable?.text ?? ""}
 					sheets={sheets.sheets}
 					setSheets={sheets.setSheets}
 					chapters={chapters}

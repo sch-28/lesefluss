@@ -49,7 +49,7 @@ export async function probeBookMetadata(
 
 		if (format === "pdf") {
 			const { probePdf } = await import("./parsers/pdf");
-			const { title, author } = await probePdf(input.bytes, input.fileName, options.loadPdfjs);
+			const { title, author } = await probePdf(input.bytes, input.fileName, options);
 			return { title, author, coverImage: null, format };
 		}
 

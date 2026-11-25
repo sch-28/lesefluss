@@ -20,7 +20,7 @@ type Props = Omit<ComponentProps<typeof ScrubBar>, "isResting" | "onShow"> & {
 export function ReaderNav({ browsing, controller, view, canRest, ...bar }: Props) {
 	const [isShown, setShown] = useBarShown(view);
 	const isResting = canRest && !isShown;
-	const words = bar.model.wordChars.length;
+	const words = bar.outline.wordCount;
 	const anchor = controller?.browseAnchor()?.word ?? 0;
 	return (
 		<div className="relative">

@@ -10,7 +10,7 @@ import { type SearchHits, searchHits, stepHit } from "./search-hits";
 export function useSearchHits(
 	goToWord: (word: number) => void,
 	decorations: Decorations | null,
-	model: BookModel | undefined,
+	searchable: Pick<BookModel, "text" | "wordChars"> | null | undefined,
 ) {
 	const [hits, setHits] = useState<SearchHits | null>(null);
 	const show = useCallback(
@@ -22,8 +22,8 @@ export function useSearchHits(
 	);
 	const start = useCallback(
 		(charOffset: number, query: string) =>
-			model && show(searchHits(model.text, model.wordChars, query, charOffset)),
-		[model, show],
+			searchable && show(searchHits(searchable.text, searchable.wordChars, query, charOffset)),
+		[searchable, show],
 	);
 	const step = useCallback((by: 1 | -1) => hits && show(stepHit(hits, by)), [hits, show]);
 	const close = useCallback(() => setHits(null), []);

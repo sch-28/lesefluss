@@ -159,11 +159,59 @@ function webAppManifest(): Plugin {
 	};
 }
 
+const PDFJS_ROOT = path.resolve(__dirname, "node_modules/pdfjs-dist");
+const PDFJS_VERSION: string = JSON.parse(
+	fs.readFileSync(path.join(PDFJS_ROOT, "package.json"), "utf8"),
+).version;
+/** Mirrored in pdf-assets.ts. Versioned, so a pdf.js upgrade never reads an old file from a cache. */
+const PDFJS_ASSET_DIR = `pdfjs/${PDFJS_VERSION}/`;
+
+/**
+ * pdf.js's CMaps, standard fonts, ICC profile and image decoders, as files under
+ * PDFJS_ASSET_DIR, fetched only when a PDF needs one. Left out: the QuickJS
+ * scripting engine and the JS fallbacks of the wasm decoders.
+ */
+function pdfjsAssets(): Plugin {
+	const wanted = (dir: string, name: string) =>
+		dir !== "wasm" ||
+		(!name.toLowerCase().includes("quickjs") &&
+			(name.startsWith("LICENSE") || name.endsWith(".wasm")));
+	const files = new Map<string, string>();
+	for (const dir of ["cmaps", "standard_fonts", "iccs", "wasm"]) {
+		for (const name of fs.readdirSync(path.join(PDFJS_ROOT, dir))) {
+			if (wanted(dir, name)) {
+				files.set(`${PDFJS_ASSET_DIR}${dir}/${name}`, path.join(PDFJS_ROOT, dir, name));
+			}
+		}
+	}
+	return {
+		name: "pdfjs-assets",
+		configureServer(server) {
+			server.middlewares.use((req, res, next) => {
+				const file =
+					req.url?.startsWith(BASE) && files.get(req.url.slice(BASE.length).split("?")[0]);
+				if (!file) return next();
+				res.setHeader(
+					"Content-Type",
+					file.endsWith(".wasm") ? "application/wasm" : "application/octet-stream",
+				);
+				fs.createReadStream(file).pipe(res);
+			});
+		},
+		generateBundle() {
+			for (const [fileName, file] of files) {
+				this.emitFile({ type: "asset", fileName, source: fs.readFileSync(file) });
+			}
+		},
+	};
+}
+
 /**
  * Writes the web build's service worker (LESE-20.7): the template in
  * src/service-worker/sw.js, preceded by every file of the build with a content
  * revision, so a deploy re-downloads only what changed. Runs after the public
- * dir is copied, which the bundle hooks don't see.
+ * dir is copied, which the bundle hooks don't see. The pdf.js files are not
+ * precached but kept once used (`lazy`): most readers never open a PDF.
  */
 function serviceWorker(): Plugin {
 	let outDir = "";
@@ -179,6 +227,7 @@ function serviceWorker(): Plugin {
 				.filter((entry) => entry.isFile())
 				.map((entry) => path.join(entry.parentPath, entry.name))
 				.filter((file) => file !== path.join(outDir, "sw.js"))
+				.filter((file) => !file.startsWith(path.join(outDir, PDFJS_ASSET_DIR)))
 				.sort()
 				.map((file) => {
 					const rev = createHash("sha256").update(fs.readFileSync(file)).digest("hex").slice(0, 16);
@@ -186,7 +235,8 @@ function serviceWorker(): Plugin {
 					return [url, rev] as const;
 				});
 			const version = createHash("sha256").update(JSON.stringify(files)).digest("hex").slice(0, 16);
-			const precache = JSON.stringify({ version, base: BASE, files });
+			const lazy = `${BASE}${PDFJS_ASSET_DIR}`;
+			const precache = JSON.stringify({ version, base: BASE, files, lazy });
 			const template = fs.readFileSync(path.resolve(__dirname, "src/service-worker/sw.js"), "utf8");
 			fs.writeFileSync(
 				path.join(outDir, "sw.js"),
@@ -215,6 +265,7 @@ export default defineConfig({
 		bootScripts(),
 		webAppManifest(),
 		serviceWorker(),
+		pdfjsAssets(),
 		// Serve sql-wasm.wasm at any path ending in /sql-wasm.wasm during dev.
 		// jeep-sqlite resolves the path relative to its own script URL, which
 		// can vary, so we intercept all requests for this filename.

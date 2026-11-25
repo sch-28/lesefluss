@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import { useBookSync } from "@/contexts/book-sync-context";
 import type { ReaderSession } from "./reader-session";
+import type { ViewKind } from "./view-kind";
 
 /** The BLE device paired to this book: each landed save goes to it, and its own moves come back. */
-export function usePairedDevice(session: ReaderSession | null, bookId: string) {
+export function usePairedDevice(session: ReaderSession<ViewKind> | null, bookId: string) {
 	const { pushPosition, onDevicePositionUpdate } = useBookSync();
 
 	useEffect(() => {

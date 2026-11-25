@@ -74,8 +74,10 @@ const ALLOWED: Record<string, readonly string[]> = {
 		"layouts",
 		"model",
 		"overlays",
+		"pages",
 		"position",
 	],
+	pages: [],
 };
 const ENTRY = join(reader, "shell/labs-reader-shell.tsx");
 
@@ -136,6 +138,8 @@ const BUDGETS: Record<string, number> = {
 	"overlays/discussion-markers.ts": 120,
 	"overlays/overlays.ts": 122,
 	"overlays/reading-ruler.ts": 120,
+	"pages/page-placeholder.tsx": 20,
+	"pages/page-source.ts": 25,
 	"position/controller.ts": 420,
 	"position/input-frames.ts": 15,
 	"position/intent.ts": 160,
@@ -162,9 +166,12 @@ const BUDGETS: Record<string, number> = {
 	"shell/discussion-places.tsx": 95,
 	"shell/gesture-deferral.ts": 30,
 	"shell/labs-reader-shell.tsx": 240,
+	"shell/layout-views/text.ts": 80,
 	"shell/listener-set.ts": 20,
 	"shell/markers-at-my-word.tsx": 25,
 	"shell/on-suspend.ts": 30,
+	"shell/outline.ts": 45,
+	"shell/page-book-shell.tsx": 110,
 	"shell/playback-bridges.ts": 100,
 	"shell/rsvp-bridge.ts": 40,
 	"shell/playback-controls.tsx": 50,
@@ -188,6 +195,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/rendered-book.tsx": 200,
 	"shell/rsvp-mode.tsx": 95,
 	"shell/tab-focus.ts": 35,
+	"shell/text-book-shell.tsx": 70,
 	"shell/rsvp-settings.ts": 30,
 	"shell/scrub-bar.tsx": 128,
 	"shell/search-hit-bar.tsx": 40,
@@ -199,6 +207,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/use-annotation-taps.ts": 50,
 	"shell/use-bar-shown.ts": 20,
 	"shell/use-chapter-nav.tsx": 95,
+	"shell/use-held-session.ts": 45,
 	"shell/use-decoration-data.ts": 60,
 	"shell/use-layout-view.ts": 115,
 	"shell/use-overlay-data.ts": 70,
@@ -222,6 +231,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/use-word-tap.tsx": 85,
 	"shell/time-left-label.tsx": 35,
 	"shell/view-moves.ts": 60,
+	"shell/view-kind.ts": 50,
 	"shell/viewer-close.tsx": 20,
 };
 

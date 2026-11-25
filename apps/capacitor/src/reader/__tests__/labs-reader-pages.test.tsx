@@ -1,0 +1,111 @@
+import type React from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { click, flush, type Rendered, render } from "../../test/render";
+
+const db = vi.hoisted(() => ({
+	updateBook: vi.fn(),
+	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
+	getBook: vi.fn(),
+	getBookContent: vi.fn(),
+	loadBookWordIndex: vi.fn(),
+	getSettings: vi.fn(),
+	getBookImageData: vi.fn(),
+	getHighlights: vi.fn(async () => []),
+	getHighlightsByBook: vi.fn(async () => []),
+	getEntriesForBook: vi.fn(async () => []),
+	getBookmarksByBook: vi.fn(async () => []),
+}));
+
+vi.mock("@/contexts/sync-context-value", () => ({
+	useSyncContext: () => ({ isLoggedIn: false, isSyncing: false }),
+}));
+vi.mock("@/contexts/theme-context", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useTheme: () => ({ theme: "light" }),
+}));
+vi.mock("@/components/app-shell/page-header", () => ({
+	PageHeader: ({ title, right }: { title: string; right?: React.ReactNode }) => (
+		<header>
+			<h1>{title}</h1>
+			{right}
+		</header>
+	),
+}));
+vi.mock("@/services/db/queries", () => ({ queries: db }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useRouter: () => ({ navigate: vi.fn() }),
+}));
+vi.mock("@/contexts/book-sync-context", () => ({
+	useBookSync: () => ({
+		pushPosition: vi.fn(async () => {}),
+		onDevicePositionUpdate: () => () => {},
+	}),
+}));
+vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	...(await import("../../test/overlay-mocks")).drawerModule,
+}));
+vi.mock("../pages/page-source", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	pageSourceFor: () => ({ pageCount: 3, outline: [{ title: "Plates", page: 2 }] }),
+}));
+
+const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { PAGE_BOOK_FORMAT } = await import("@/services/page-books");
+
+let view: Rendered | undefined;
+afterEach(() => {
+	view?.unmount();
+	view = undefined;
+	vi.clearAllMocks();
+});
+
+// Each test opens its own book: a session outlives its shell for the release grace.
+async function openPageBook(id: string): Promise<Rendered> {
+	db.getBook.mockResolvedValue({
+		id,
+		title: "A Scanned Atlas",
+		fileFormat: PAGE_BOOK_FORMAT,
+		wordCount: 3000,
+		wordPosition: 1500,
+		updatedAt: 1,
+		lastRead: 1,
+		contentRev: 1,
+		seriesId: null,
+	});
+	const r = await render(<LabsReaderShell id={id} />);
+	for (let i = 0; i < 20; i++) await flush();
+	return r;
+}
+
+const placeholder = (r: Rendered) =>
+	r.container.querySelector("[data-testid=labs-reader-pages]")?.textContent;
+
+describe("a book of pages in the labs reader", () => {
+	it("opens with its header, progress bar and page view, and loads no book text", async () => {
+		view = await openPageBook("scan-open");
+		expect(view.container.querySelector("h1")?.textContent).toBe("A Scanned Atlas");
+		expect(placeholder(view)).toBe("Page 2 of 3");
+		const slider = view.container.querySelector("[role=slider][aria-label='Reading progress']");
+		expect(slider?.getAttribute("aria-valuenow")).toBe("50");
+		expect(view.container.querySelector("[data-testid=labs-reader-text]")).toBeNull();
+		expect(db.getBookContent).not.toHaveBeenCalled();
+		expect(db.loadBookWordIndex).not.toHaveBeenCalled();
+	});
+
+	it("jumps to a contents entry's page without saving", async () => {
+		view = await openPageBook("scan-jump");
+		await click(view.getButton("Contents"));
+		const entry = [...document.querySelectorAll("button")].find((b) =>
+			b.textContent?.includes("Plates"),
+		);
+		if (!entry) throw new Error("no contents entry");
+		await click(entry);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(placeholder(view)).toBe("Page 3 of 3");
+		expect(db.updateBook).not.toHaveBeenCalled();
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+		expect(db.getBookContent).not.toHaveBeenCalled();
+	});
+});

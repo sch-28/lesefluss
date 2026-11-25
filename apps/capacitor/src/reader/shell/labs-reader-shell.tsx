@@ -3,17 +3,18 @@ import { NotFound } from "@/components/app-shell/not-found";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { useSyncContext } from "@/contexts/sync-context-value";
 import { useTheme } from "@/contexts/theme-context";
-import { readerFontFamilyFor, readerFontStack } from "@/hooks/use-appearance-settings";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
-import { useLoadedReaderFont } from "@/pages/reader/use-loaded-reader-font";
-import { useUpgradeOnOpen } from "@/pages/reader/use-upgrade-on-open";
 import { holdBookText } from "@/services/book-text-holds";
 import { queryHooks } from "@/services/db/hooks";
-import { LoadStatus, useChapterGate } from "./chapter-gate";
+import { isPageBook } from "@/services/page-books";
+import { LoadStatus } from "./chapter-gate";
 import { ClassicReaderButton } from "./classic-reader-button";
-import { RenderedBook } from "./rendered-book";
+import { PageBookShell } from "./page-book-shell";
+import { TextBookShell } from "./text-book-shell";
 import { useRsvpRequest } from "./use-rsvp-start";
 import "../dom/reader.css";
+
+const NOT_YET = { isReady: false, overlay: null };
 
 /** The labs reader's entry point; it saves the position the legacy reader opens at. */
 export default function LabsReaderShell({
@@ -27,22 +28,9 @@ export default function LabsReaderShell({
 	useEffect(() => holdBookText(id), [id]);
 	const { data: book, isPending: isBookPending } = queryHooks.useBook(id);
 	const { isSyncing } = useSyncContext();
-	const { data: content, isError } = queryHooks.useBookContent(id);
-	const { data: wordIndex } = queryHooks.useBookWordIndex(id);
-	useUpgradeOnOpen(book, content, !!wordIndex);
-	const { data: images, isError: imagesFailed } = queryHooks.useBookImages(id);
-	const { data: settings, isError: settingsFailed } = queryHooks.useSettings();
-	const family = readerFontFamilyFor(settings?.readerFontFamily);
-	const font = useLoadedReaderFont(
-		settings || settingsFailed ? family : null,
-		settings?.readerBold ?? false,
-	);
 	const { theme } = useTheme();
-	const chapter = useChapterGate(book);
 	const rsvpRequest = useRsvpRequest(isRsvpStart);
 
-	const text = content?.content;
-	const ready = book && text && wordIndex && font && (images || imagesFailed) && chapter.isReady;
 	if (!book && !isBookPending && !isSyncing)
 		return (
 			<NotFound
@@ -52,31 +40,24 @@ export default function LabsReaderShell({
 				backTo="/tabs/library"
 			/>
 		);
+	// Which kind of view the book takes is known only from its row, so nothing of its content loads before it.
 	return (
 		<div
 			className={`reader-theme-${theme} flex h-dvh flex-col bg-background`}
 			data-testid="labs-reader"
 			data-book-id={id}
 		>
-			{!ready && <PageHeader width="text" title={book?.title ?? ""} backTo="/tabs/library" />}
-			<ReaderAnnouncer />
-			{ready ? (
-				<RenderedBook
-					book={book}
-					text={text}
-					markup={content.markup ?? null}
-					content={content}
-					wordIndex={wordIndex}
-					images={images ?? []}
-					fontFamily={readerFontStack(font.family)}
-					isBold={font.isBold}
-					rsvpRequest={rsvpRequest}
-				/>
-			) : (
+			{!book ? (
 				<>
-					<LoadStatus chapter={chapter} isError={isError} isEmpty={!!content && !text} />
+					<PageHeader width="text" title="" backTo="/tabs/library" />
+					<ReaderAnnouncer />
+					<LoadStatus chapter={NOT_YET} isError={false} isEmpty={false} />
 					<ClassicReaderButton />
 				</>
+			) : isPageBook(book) ? (
+				<PageBookShell book={book} />
+			) : (
+				<TextBookShell id={id} book={book} rsvpRequest={rsvpRequest} />
 			)}
 		</div>
 	);

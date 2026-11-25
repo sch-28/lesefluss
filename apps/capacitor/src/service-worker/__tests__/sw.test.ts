@@ -15,6 +15,12 @@ class FakeCache {
 	async put(key: string, response: Response) {
 		this.entries.set(key, response);
 	}
+	async keys() {
+		return [...this.entries.keys()].map((url) => ({ url }));
+	}
+	async delete(key: string | { url: string }) {
+		return this.entries.delete(typeof key === "string" ? key : key.url);
+	}
 }
 
 class FakeCaches {
@@ -25,6 +31,9 @@ class FakeCaches {
 	}
 	async keys() {
 		return [...this.stores.keys()];
+	}
+	async has(name: string) {
+		return this.stores.has(name);
 	}
 	async delete(name: string) {
 		return this.stores.delete(name);
@@ -52,7 +61,12 @@ const defaultServer = (url: string) =>
 	url.endsWith(".html") ? response("<html>", "text/html") : response("code", "text/javascript");
 
 function loadWorker(
-	options: { files?: [string, string][]; version?: string; caches?: FakeCaches } = {},
+	options: {
+		files?: [string, string][];
+		version?: string;
+		caches?: FakeCaches;
+		lazy?: string;
+	} = {},
 ) {
 	const handlers = new Map<string, Handler>();
 	const caches = options.caches ?? new FakeCaches();
@@ -67,6 +81,7 @@ function loadWorker(
 			version: options.version ?? "v1",
 			base: "/app/",
 			files: options.files ?? FILES,
+			lazy: options.lazy ?? "/app/pdfjs/6.5.438/",
 		},
 	};
 	new Function("self", "caches", "fetch", template)(self, caches, server);
@@ -208,5 +223,48 @@ describe("service worker fetch", () => {
 		const sw = await installed();
 		const answer = await sw.dispatch("fetch", { request: sw.request(url, init) });
 		expect(answer).toBeUndefined();
+	});
+});
+
+describe("service worker lazy files", () => {
+	const CMAP = "/app/pdfjs/6.5.438/cmaps/90ms-RKSJ-H.bcmap";
+
+	it("fetches a pdf.js file on first use and answers it from the cache after", async () => {
+		const sw = loadWorker();
+		await sw.dispatch("install", {});
+		sw.server.mockClear();
+		const first = await sw.dispatch("fetch", { request: sw.request(CMAP) });
+		expect(await first?.text()).toBe("code");
+		const again = await sw.dispatch("fetch", { request: sw.request(CMAP) });
+		expect(await again?.text()).toBe("code");
+		expect(sw.server).toHaveBeenCalledOnce();
+	});
+
+	it("keeps neither a failed fetch nor the app page", async () => {
+		const sw = loadWorker();
+		sw.server.mockImplementationOnce(async () => new Response("Not found", { status: 404 }));
+		await sw.dispatch("fetch", { request: sw.request(CMAP) });
+		sw.server.mockImplementationOnce(async () => response("<html>", "text/html"));
+		await sw.dispatch("fetch", { request: sw.request(CMAP) });
+		expect(sw.caches.stores.get("lesefluss-lazy")?.entries.size ?? 0).toBe(0);
+	});
+
+	it("is not precached", async () => {
+		const sw = loadWorker();
+		await sw.dispatch("install", {});
+		expect(sw.server.mock.calls.map(([url]) => String(url))).not.toContainEqual(
+			expect.stringContaining("/pdfjs/"),
+		);
+	});
+
+	it("drops files of an older pdf.js on activate", async () => {
+		const first = loadWorker({ lazy: "/app/pdfjs/5.6.205/" });
+		await first.dispatch("fetch", { request: first.request("/app/pdfjs/5.6.205/cmaps/a.bcmap") });
+		const next = loadWorker({ caches: first.caches });
+		await next.dispatch("fetch", { request: next.request(CMAP) });
+		await next.dispatch("activate", {});
+		expect([...(first.caches.stores.get("lesefluss-lazy")?.entries.keys() ?? [])]).toEqual([
+			`${ORIGIN}${CMAP}`,
+		]);
 	});
 });

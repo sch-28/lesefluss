@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTheme } from "@/contexts/theme-context";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { useElementWidth } from "@/hooks/use-element-width";
@@ -8,6 +8,7 @@ import { useReadingSession } from "@/pages/reader/use-reading-session";
 import type { WordSelection } from "../input/selection";
 import { useBookAnchors } from "./book-anchors";
 import { useBookTaps } from "./book-taps";
+import { outlineOfModel } from "./outline";
 import { MiniBanner, useQuickRsvp } from "./quick-rsvp";
 import { ReaderChrome } from "./reader-chrome";
 import { useReaderDiscussion } from "./reader-discussion";
@@ -38,6 +39,7 @@ export function RenderedBook({
 	const { theme } = useTheme();
 	const { paginationStyle, pageTurnAnimation, fontSize, margin, readingRuler } = appearance;
 	const session = useReaderSession(props);
+	const outline = useMemo(() => session && outlineOfModel(session.renderer.model), [session]);
 	const [browsing, setBrowsing] = useState(false);
 	const [paused, setPaused] = useState(false);
 	const [selected, setSelected] = useState<WordSelection | null>(null);
@@ -129,7 +131,7 @@ export function RenderedBook({
 		<ReaderApiContext.Provider value={api}>
 			<ReaderChrome
 				book={props.book}
-				text={props.text}
+				outline={outline}
 				session={session}
 				hostRef={hostRef}
 				view={view}

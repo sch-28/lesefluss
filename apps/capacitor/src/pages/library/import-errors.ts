@@ -17,6 +17,9 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	FILE_EMPTY: { msg: "This file has no text to read", color: "warning" },
 	PDF_ENCRYPTED: { msg: "Password-protected PDFs aren't supported", color: "warning" },
 	PDF_NO_TEXT: { msg: "This PDF has no selectable text", color: "warning" },
+	PDF_DAMAGED: { msg: "This PDF is damaged and can't be opened", color: "warning" },
+	PDF_DAMAGED_TOO_LARGE: { msg: "This PDF is damaged and too large to open", color: "warning" },
+	PDF_TOO_LARGE: { msg: "This PDF is too large to open", color: "warning" },
 	EPUB_INVALID: { msg: "This EPUB file is corrupted or unsupported", color: "warning" },
 	EPUB_FIXED_LAYOUT: {
 		msg: "Fixed-layout EPUBs (comics, picture books) can't be imported yet",

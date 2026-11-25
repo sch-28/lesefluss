@@ -12,10 +12,12 @@ import type { Book } from "../db/schema";
 import { isNewReaderOn } from "../reader-labs";
 import { commitBook } from "./commit";
 import { prepareImageOffThread } from "./image-prepare";
+import { pdfAssetUrls } from "./pdf-assets";
 import type { ImportExtras, StagedImport } from "./types";
 
 export const pipelineOptions: ImportPipelineOptions = {
 	loadPdfjs,
+	pdfAssets: pdfAssetUrls(),
 	prepareImage: prepareImageOffThread,
 };
 

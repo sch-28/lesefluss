@@ -2,6 +2,7 @@ import {
 	buildEpubBuffer,
 	strayAnchorFixture,
 } from "@lesefluss/book-import/test-fixtures/build-epub";
+import { buildPdf } from "@lesefluss/book-import/test-fixtures/build-pdf";
 import { expect, type Page, test } from "@playwright/test";
 import { resetAppStorage } from "./support/app";
 
@@ -100,5 +101,42 @@ test("the app runs under its CSP: import, both readers, settings, explore, socia
 		await drain();
 	}
 
+	expect(await drain()).toEqual([]);
+});
+
+test("a PDF imports under the /app CSP with pdf.js's worker, CMaps and wasm decoders", async ({
+	page,
+}) => {
+	test.setTimeout(60_000);
+	const drain = await watchViolations(page);
+	await resetAppStorage(page);
+	const assets: string[] = [];
+	page.on("response", (res) => {
+		if (res.url().includes("/app/pdfjs/") && res.ok()) assets.push(res.url());
+	});
+	await page.goto("/app/tabs/library");
+	await expect(page.getByText("No books yet")).toBeVisible();
+
+	await page.getByRole("button", { name: "Add book" }).click();
+	const chooser = page.waitForEvent("filechooser");
+	await page.getByRole("menuitem", { name: /^Import file/ }).click();
+	await (await chooser).setFiles({
+		name: "neko.pdf",
+		mimeType: "application/pdf",
+		buffer: Buffer.from(buildPdf({ title: "Neko", font: "cjk", pages: [[["吾輩は猫である。"]]] })),
+	});
+	await page.getByRole("button", { name: "Add to library" }).click({ timeout: 20_000 });
+	await expect(page.locator('[data-book-title="Neko"]')).toHaveCount(1, { timeout: 20_000 });
+
+	const cmap = assets.find((url) => url.includes("/cmaps/"));
+	expect(cmap, "the CMap came from the app's own copy").toBeDefined();
+	const wasm = new URL("../wasm/openjpeg.wasm", cmap).href;
+	expect(
+		await page.evaluate(async (url) => {
+			const res = await fetch(url);
+			await WebAssembly.compile(await res.arrayBuffer());
+			return res.headers.get("content-type");
+		}, wasm),
+	).toContain("wasm");
 	expect(await drain()).toEqual([]);
 });

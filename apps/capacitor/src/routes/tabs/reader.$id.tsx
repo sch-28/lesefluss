@@ -5,6 +5,8 @@ import { useBookActions } from "@/pages/library/book-actions/use-book-actions";
 import BookReader from "@/pages/reader";
 import { bookKeys } from "@/services/db/hooks/query-keys";
 import { queries } from "@/services/db/queries";
+import type { Book } from "@/services/db/schema";
+import { isPageBook } from "@/services/page-books";
 import { queryClient } from "@/services/query-client";
 import { useBookReader } from "@/services/use-book-reader";
 
@@ -20,21 +22,33 @@ export const Route = createFileRoute("/tabs/reader/$id")({
 	// Warm book + content + word-index queries before BookReader mounts so the
 	// component renders against a populated React Query cache. Router preloads
 	// on hover/touchstart (defaultPreload: "intent"), so the prefetches run
-	// ahead of route activation.
+	// ahead of route activation. A page book has no text, so its content is
+	// never fetched; an uncached row is read first to tell.
 	loader: ({ params }) => {
 		const { id } = params;
-		void queryClient.prefetchQuery({
+		const detail = queryClient.prefetchQuery({
 			queryKey: bookKeys.detail(id),
 			queryFn: () => queries.getBook(id),
 		});
-		void queryClient.prefetchQuery({
-			queryKey: bookKeys.content(id),
-			queryFn: () => queries.getBookContent(id),
-		});
-		void queryClient.prefetchQuery({
-			queryKey: bookKeys.wordIndex(id),
-			queryFn: () => queries.loadBookWordIndex(id),
-		});
+		const prefetchText = () => {
+			void queryClient.prefetchQuery({
+				queryKey: bookKeys.content(id),
+				queryFn: () => queries.getBookContent(id),
+			});
+			void queryClient.prefetchQuery({
+				queryKey: bookKeys.wordIndex(id),
+				queryFn: () => queries.loadBookWordIndex(id),
+			});
+		};
+		const rowOf = () => queryClient.getQueryData<Book | null>(bookKeys.detail(id));
+		const cached = rowOf();
+		if (cached) {
+			if (!isPageBook(cached)) prefetchText();
+		} else
+			void detail.then(() => {
+				const row = rowOf();
+				if (row && !isPageBook(row)) prefetchText();
+			});
 	},
 	component: ReaderRoute,
 });

@@ -1,0 +1,101 @@
+/**
+ * Small, real PDF files for tests that run the actual pdf.js, built by hand so
+ * no binary fixture is checked in. Each page is a list of paragraphs, each
+ * paragraph a list of lines.
+ */
+
+export type PdfFixturePage = string[][];
+
+export type PdfFixture = {
+	title?: string;
+	author?: string;
+	pages: PdfFixturePage[];
+	/** Japanese text in a non-embedded Adobe-Japan1 font: pdf.js needs its CMaps to read it. */
+	font?: "helvetica" | "cjk";
+};
+
+const LINE_STEP = 14;
+const PARAGRAPH_STEP = 30;
+
+export function buildPdf(fixture: PdfFixture): ArrayBuffer {
+	const objects: string[] = [];
+	const add = (body: string): number => {
+		objects.push(body);
+		return objects.length;
+	};
+
+	const catalog = add("");
+	const pages = add("");
+	const font = fixture.font === "cjk" ? addCjkFont(add) : addHelvetica(add);
+	const info = add(
+		`<< ${fixture.title ? `/Title ${literal(fixture.title)} ` : ""}${fixture.author ? `/Author ${literal(fixture.author)} ` : ""}>>`,
+	);
+
+	const kids: number[] = [];
+	for (const page of fixture.pages) {
+		const ops = contentOps(page, fixture.font === "cjk" ? utf16Hex : literal);
+		const contents = add(`<< /Length ${ops.length} >>\nstream\n${ops}\nendstream`);
+		kids.push(
+			add(
+				`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${contents} 0 R >>`,
+			),
+		);
+	}
+	objects[catalog - 1] = `<< /Type /Catalog /Pages ${pages} 0 R >>`;
+	objects[pages - 1] =
+		`<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${kids.length} >>`;
+
+	let out = "%PDF-1.7\n%\xe2\xe3\xcf\xd3\n";
+	const offsets: number[] = [];
+	objects.forEach((body, i) => {
+		offsets.push(out.length);
+		out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+	});
+	const xref = out.length;
+	out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+	for (const offset of offsets) out += `${String(offset).padStart(10, "0")} 00000 n \n`;
+	out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+
+	const bytes = new Uint8Array(out.length);
+	for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 0xff;
+	return bytes.buffer;
+}
+
+function addHelvetica(add: (body: string) => number): number {
+	return add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+}
+
+function addCjkFont(add: (body: string) => number): number {
+	const descriptor = add(
+		"<< /Type /FontDescriptor /FontName /KozMinPr6N-Regular /Flags 4 /FontBBox [0 -120 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >>",
+	);
+	const cidFont = add(
+		`<< /Type /Font /Subtype /CIDFontType0 /BaseFont /KozMinPr6N-Regular /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 6 >> /FontDescriptor ${descriptor} 0 R /DW 1000 >>`,
+	);
+	return add(
+		`<< /Type /Font /Subtype /Type0 /BaseFont /KozMinPr6N-Regular /Encoding /UniJIS-UCS2-H /DescendantFonts [${cidFont} 0 R] >>`,
+	);
+}
+
+function contentOps(page: PdfFixturePage, encode: (text: string) => string): string {
+	const ops = ["BT", "/F1 12 Tf", "72 720 Td"];
+	page.forEach((paragraph, p) => {
+		paragraph.forEach((line, l) => {
+			if (p > 0 || l > 0) ops.push(`0 ${-(l === 0 ? PARAGRAPH_STEP : LINE_STEP)} Td`);
+			ops.push(`${encode(line)} Tj`);
+		});
+	});
+	ops.push("ET");
+	return ops.join("\n");
+}
+
+/** A WinAnsi string literal; the fixtures only use Latin-1 text. */
+function literal(text: string): string {
+	return `(${text.replace(/[\\()]/g, (c) => `\\${c}`)})`;
+}
+
+function utf16Hex(text: string): string {
+	let hex = "";
+	for (let i = 0; i < text.length; i++) hex += text.charCodeAt(i).toString(16).padStart(4, "0");
+	return `<${hex}>`;
+}

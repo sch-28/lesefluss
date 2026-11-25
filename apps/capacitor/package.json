@@ -89,7 +89,7 @@
 		"framer-motion": "^12.38.0",
 		"jeep-sqlite": "^2.8.0",
 		"lucide-react": "1.8.0",
-		"pdfjs-dist": "^5.6.205",
+		"pdfjs-dist": "^6.5.438",
 		"radix-ui": "1.4.3",
 		"react": "^19.2.4",
 		"react-dom": "^19.2.4",

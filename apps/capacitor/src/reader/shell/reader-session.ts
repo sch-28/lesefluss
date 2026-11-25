@@ -8,10 +8,7 @@ import {
 	recoverPendingWord,
 } from "../../services/pending-position";
 import { tapReaderSeed } from "../../test-hooks/reader";
-import { BookRenderer } from "../book-renderer";
-import type { ImageLoader, ImageSize } from "../dom/render-section";
 import { createGraceRegistry } from "../grace-registry";
-import type { BookModel } from "../model/book-model";
 import { createPositionController, type PositionController } from "../position/controller";
 import { createSaveWriter } from "../position/save-writer";
 import { deferredWhileBusy } from "./device-deferral";
@@ -19,6 +16,7 @@ import { createExternalFollow } from "./external-follow";
 import { listenerSet } from "./listener-set";
 import { listenForPositionSignals } from "./position-signals";
 import { trackStamps } from "./session-stamps";
+import { type KindParts, openViewKind, type TextKind, type ViewKind } from "./view-kind";
 
 /** The book row as the reader opens it. */
 export type SessionBook = {
@@ -30,8 +28,7 @@ export type SessionBook = {
 	contentRev: number;
 };
 
-export type ReaderSession = {
-	renderer: BookRenderer;
+export type ReaderSession<K extends ViewKind = TextKind> = KindParts<K> & {
 	controller: PositionController;
 	/** A row the book query brought; the reader decides whose position wins. */
 	considerRow(row: PositionRow): void;
@@ -41,24 +38,20 @@ export type ReaderSession = {
 	setIsPlayingElsewhere(isPlaying: () => boolean): () => void;
 };
 
-export type SessionInput = {
+export type SessionInput<K extends ViewKind = TextKind> = K & {
 	book: SessionBook;
-	model: () => BookModel;
-	loadImage: ImageLoader;
-	imageSize?: ImageSize;
-	releaseImages?: () => void;
 	queryClient: QueryClient;
 	now?: () => number;
 };
 
 /**
- * Everything one open book needs, outside React: the renderer, the controller
- * and its writer. A double mount within the grace period gets the same session,
+ * Everything one open book needs, outside React: what its views read, the
+ * controller and its writer. A double mount within the grace period gets the same session,
  * so a stale seed of the second mount is never applied.
  */
-function openSession({ book, model, queryClient, now = Date.now, ...images }: SessionInput) {
-	const renderer = new BookRenderer(model(), images);
-	const wordCount = renderer.model.wordChars.length;
+function openSession(input: SessionInput<ViewKind>) {
+	const { book, queryClient, now = Date.now } = input;
+	const { wordCount, parts, ...view } = openViewKind(input);
 	const pending = readPendingPosition(book.id);
 	const recovered = recoverPendingWord(
 		book.wordPosition,
@@ -116,8 +109,8 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 
 	const stopSignals = listenForPositionSignals(book.id, follow, controller);
 
-	const session: ReaderSession & { hold(): () => void; dispose(): void } = {
-		renderer,
+	const session: ReaderSession<ViewKind> & { hold(): () => void; dispose(): void } = {
+		...parts,
 		controller,
 		considerRow(row) {
 			if (import.meta.env.DEV && tapReaderSeed(book.id, row, controller)) return;
@@ -142,8 +135,8 @@ function openSession({ book, model, queryClient, now = Date.now, ...images }: Se
 		},
 		dispose() {
 			stopSignals();
-			void controller.dispose().finally(() => renderer.dispose());
-			images.releaseImages?.();
+			void controller.dispose().finally(view.dispose);
+			view.release();
 		},
 	};
 	return session;
@@ -165,15 +158,15 @@ export const sessionKey = (
  * what the controller holds back, pushes it to sync and refreshes the library
  * once it landed; the session itself lives on through the grace period.
  */
-export function acquireReaderSession(
+export function acquireReaderSession<K extends ViewKind = TextKind>(
 	key: string,
-	input: SessionInput,
-): { session: ReaderSession; leave: () => void } {
+	input: SessionInput<K>,
+): { session: ReaderSession<K>; leave: () => void } {
 	const { value, release } = sessions.acquire(key, () => openSession(input));
 	const unhold = value.hold();
 	const openedAt = value.controller.word();
 	return {
-		session: value,
+		session: value as unknown as ReaderSession<K>,
 		leave() {
 			unhold();
 			const moved = value.controller.word() !== openedAt;
@@ -185,4 +178,5 @@ export function acquireReaderSession(
 	};
 }
 
-export const peekReaderSession = (key: string): ReaderSession | undefined => sessions.peek(key);
+export const peekReaderSession = <K extends ViewKind = TextKind>(key: string) =>
+	sessions.peek(key) as ReaderSession<K> | undefined;

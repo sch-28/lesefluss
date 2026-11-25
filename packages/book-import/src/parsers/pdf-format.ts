@@ -12,7 +12,7 @@ import { extractPageText, openPdfDocument, readOutline, readPdfInfo, renderCover
 /**
  * The book-format PDF importer: each page's paragraphs as text, and the
  * outline as chapters at the pages it points at, never as lines of text.
- * Throws `PDF_ENCRYPTED` and `PDF_NO_TEXT` as the legacy one does.
+ * Throws the codes the legacy one does.
  */
 export const pdfFormatParser: Parser = {
 	id: "pdf-format",
@@ -20,7 +20,7 @@ export const pdfFormatParser: Parser = {
 	async parse(input, onProgress, options): Promise<BookPayload> {
 		assertBytes(input);
 		const deadline = new ImportDeadline(options?.bookFormat?.now);
-		const pdf = await openPdfDocument(input.bytes, options?.loadPdfjs);
+		const { doc: pdf, close } = await openPdfDocument(input.bytes, options);
 		try {
 			const { title, author } = await readPdfInfo(pdf, input.fileName);
 			const parsed = blankDocument(options?.domParser?.() ?? new DOMParser());
@@ -61,7 +61,7 @@ export const pdfFormatParser: Parser = {
 				original: { bytes: input.bytes, extension: "pdf" },
 			});
 		} finally {
-			await pdf.destroy().catch(() => undefined);
+			await close();
 		}
 	},
 };

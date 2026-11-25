@@ -2,10 +2,10 @@ import { useMemo, useRef } from "react";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { ScrubBubble } from "@/pages/reader/scrub-bubble";
 import { chapterIndexAt, useScrubProgress } from "@/pages/reader/use-scrub-progress";
-import type { Book, Chapter } from "@/services/db/schema";
+import type { Book } from "@/services/db/schema";
 import { formatPercent } from "@/utils/format-percent";
-import type { BookModel } from "../model/book-model";
-import { blockStartWords, lastIndexAtOrBefore } from "./book-outline";
+import { lastIndexAtOrBefore } from "./book-outline";
+import type { BookOutline } from "./outline";
 import type { ProgressExtras } from "./progress-label";
 import { ProgressSlider } from "./progress-slider";
 import { timeLeftLabel } from "./time-left-label";
@@ -13,8 +13,7 @@ import type { RsvpSlot } from "./use-rsvp";
 
 type Props = {
 	book: Book;
-	model: BookModel;
-	chapters: readonly Chapter[];
+	outline: BookOutline;
 	/** Where the view is; the bar follows it. */
 	viewWord: number | null;
 	browseAnchor: number | null;
@@ -36,8 +35,7 @@ const noop = () => {};
  */
 export function ScrubBar({
 	book,
-	model,
-	chapters,
+	outline,
 	viewWord,
 	browseAnchor,
 	bookmarks,
@@ -47,8 +45,7 @@ export function ScrubBar({
 	isResting,
 	onShow,
 }: Props) {
-	const total = model.wordChars.length;
-	const starts = useMemo(() => blockStartWords(model), [model]);
+	const { wordCount: total, blockStarts: starts, chapters } = outline;
 	const lastWordRef = useRef<number | null>(null);
 	const showInRsvp = (word: number) => {
 		rsvp?.handle.current?.pause();

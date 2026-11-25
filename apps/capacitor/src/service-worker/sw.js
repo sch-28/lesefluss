@@ -1,11 +1,15 @@
 // The web build's service worker. The build prepends `self.__LESEFLUSS_PRECACHE`
 // (see vite.config.ts) with the shell's files and a revision per file.
-// Only precached files and app navigations are answered here; every other
-// request, the server API above all, goes to the network untouched.
+// Only precached files, files under the `lazy` prefix and app navigations are
+// answered here; every other request, the server API above all, goes to the
+// network untouched.
 
-const { version, base, files } = self.__LESEFLUSS_PRECACHE;
+const { version, base, files, lazy } = self.__LESEFLUSS_PRECACHE;
 const CACHE_PREFIX = "lesefluss-shell-";
 const CACHE = `${CACHE_PREFIX}${version}`;
+// Files fetched on first use and kept across deploys while their prefix stays.
+const LAZY_CACHE = "lesefluss-lazy";
+const LAZY = lazy ? new URL(lazy, self.location.origin).href : null;
 const SHELL = new URL(`${base}index.html`, self.location.origin).href;
 const revisions = new Map(
 	files.map(([path, rev]) => [new URL(path, self.location.origin).href, rev]),
@@ -44,17 +48,27 @@ self.addEventListener("install", (event) => {
 	);
 });
 
+async function dropStaleLazyFiles() {
+	if (!(await caches.has(LAZY_CACHE))) return;
+	const cache = await caches.open(LAZY_CACHE);
+	const stale = (await cache.keys()).filter((request) => !LAZY || !request.url.startsWith(LAZY));
+	await Promise.all(stale.map((request) => cache.delete(request)));
+}
+
 self.addEventListener("activate", (event) => {
 	event.waitUntil(
-		caches
-			.keys()
-			.then((names) =>
-				Promise.all(
-					names
-						.filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE)
-						.map((name) => caches.delete(name)),
+		Promise.all([
+			caches
+				.keys()
+				.then((names) =>
+					Promise.all(
+						names
+							.filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE)
+							.map((name) => caches.delete(name)),
+					),
 				),
-			),
+			dropStaleLazyFiles(),
+		]),
 	);
 });
 
@@ -67,6 +81,16 @@ async function fromCache(href, request) {
 	return (await cache.match(cacheKey(href))) ?? fetch(request);
 }
 
+async function fromLazyCache(href, request) {
+	const cache = await caches.open(LAZY_CACHE);
+	const kept = await cache.match(href);
+	if (kept) return kept;
+	const response = await fetch(request);
+	const type = response.headers.get("content-type") ?? "";
+	if (response.ok && !type.includes("text/html")) await cache.put(href, response.clone());
+	return response;
+}
+
 self.addEventListener("fetch", (event) => {
 	const request = event.request;
 	if (request.method !== "GET") return;
@@ -75,6 +99,10 @@ self.addEventListener("fetch", (event) => {
 	const href = `${url.origin}${url.pathname}`;
 	if (!url.search && revisions.has(href)) {
 		event.respondWith(fromCache(href, request));
+		return;
+	}
+	if (LAZY && !url.search && href.startsWith(LAZY)) {
+		event.respondWith(fromLazyCache(href, request));
 		return;
 	}
 	if (
