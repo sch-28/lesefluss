@@ -2,17 +2,20 @@ import { IconButton } from "@lesefluss/ui/icon-button";
 import { useRouter } from "@tanstack/react-router";
 import AppearancePopover from "@/pages/reader/appearance-popover";
 import type { HeaderProps } from "./reader-header";
+import { useViewRow } from "./view-row";
 import { WordActions } from "./word-actions";
 
 /** The classic reader's header icons; a view without words keeps only Aa. */
-export function ReaderHeaderActions({ isReady, words, appearance, fold }: HeaderProps) {
+export function ReaderHeaderActions({ book, isReady, words, appearance, fold }: HeaderProps) {
 	const router = useRouter();
+	const viewRow = useViewRow(book);
 	return (
 		<>
 			<AppearancePopover
 				open={appearance.isOpen}
 				onOpenChange={appearance.setOpen}
 				hasTextRows={!!words}
+				viewRow={viewRow}
 				onOpenAllSettings={() => {
 					appearance.setOpen(false);
 					router.navigate({ href: "/tabs/settings/reader" });

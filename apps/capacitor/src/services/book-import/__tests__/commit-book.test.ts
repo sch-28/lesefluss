@@ -13,6 +13,7 @@ vi.mock("../../db/queries", () => ({
 	queries: {
 		addBookWithContent: vi.fn(async () => {}),
 		getBook: vi.fn(async (id: string) => ({ id })),
+		updateBook: vi.fn(async () => {}),
 	},
 }));
 vi.mock("../../series-collections", () => ({
@@ -23,7 +24,8 @@ vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }
 vi.mock("../store-images", () => ({ storeBookImages: vi.fn(async () => 0) }));
 vi.mock("../../page-maps", () => ({ buildPageMapFor: vi.fn(async () => null) }));
 
-const { commitBook } = await import("../commit");
+const { commitBook, recordOriginal } = await import("../commit");
+const { queryClient } = await import("../../query-client");
 const { queries } = await import("../../db/queries");
 const { applyImportSeriesChoice, scheduleSeriesReconcile } = await import(
 	"../../series-collections"
@@ -177,5 +179,17 @@ describe("commitBook page links", () => {
 	it("links nothing for a book without pages", async () => {
 		await commitBook(payload, {}, undefined, { awaitBackgroundWork: true });
 		expect(buildPageMapFor).not.toHaveBeenCalled();
+	});
+});
+
+describe("recordOriginal", () => {
+	it("refreshes only where the file is kept, never the row a reader holds", async () => {
+		queryClient.setQueryData(["books"], [{ id: "b1", filePath: null }]);
+		queryClient.setQueryData(["books", "b1"], { id: "b1", filePath: null });
+		queryClient.setQueryData(["books", "b1", "file-path"], null);
+		await recordOriginal("b1", { filePath: "originals/x.pdf", sha256: "x", format: "pdf" }, "pdf");
+		expect(queryClient.getQueryState(["books", "b1", "file-path"])?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(["books"])?.isInvalidated).toBe(false);
+		expect(queryClient.getQueryState(["books", "b1"])?.isInvalidated).toBe(false);
 	});
 });

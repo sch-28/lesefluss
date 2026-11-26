@@ -85,7 +85,11 @@ async function timeFirstPage(page: Page, bookId: string, pageCount: number): Pro
 		});
 		observer.observe(document, { subtree: true, childList: true, attributes: true });
 	}, `Page 1 of ${pageCount}`);
-	await page.goto(`/tabs/reader/${bookId}?view=pages`);
+	await page.evaluate(
+		(id) => localStorage.setItem(`lesefluss:reader-view:${id}`, JSON.stringify({ view: "pages" })),
+		bookId,
+	);
+	await page.goto(`/tabs/reader/${bookId}`);
 	await expect(shownPage(page)).toHaveAttribute("data-status", "drawn", { timeout: 60_000 });
 	return page.evaluate((mark) => {
 		const opened = performance.getEntriesByName(mark).at(-1);

@@ -34,6 +34,8 @@ interface Props {
 	onOpenAllSettings: () => void;
 	/** False in page view: font, spacing and layout do not change a page. */
 	hasTextRows?: boolean;
+	/** A book with both text and pages: its Show row, second; Spacing then moves to Settings to keep five rows. */
+	viewRow?: React.ReactNode;
 }
 
 const GROUP_LABEL = "text-muted-foreground text-xs";
@@ -49,6 +51,7 @@ const AppearancePopover: React.FC<Props> = ({
 	anchor,
 	onOpenAllSettings,
 	hasTextRows = true,
+	viewRow = null,
 }) => {
 	const [isPickingFont, setPickingFont] = useState(false);
 	const handleOpenChange = (next: boolean) => {
@@ -125,6 +128,7 @@ const AppearancePopover: React.FC<Props> = ({
 							</span>
 							<ThemeCards value={storedTheme} onChange={setTheme} disabled={isEinkMode} compact />
 						</div>
+						{viewRow}
 						{hasTextRows && (
 							<>
 								<div className="flex flex-col gap-2" data-appearance-row="text">
@@ -152,18 +156,20 @@ const AppearancePopover: React.FC<Props> = ({
 										/>
 									</div>
 								</div>
-								<div className="flex flex-col gap-2" data-appearance-row="spacing">
-									<span className={GROUP_LABEL}>
-										Spacing{spacingPreset ? "" : " · custom, set in Settings"}
-									</span>
-									<SegmentedControl<SpacingPreset>
-										aria-label="Spacing"
-										// No preset matches fine-tuned values, so none shows selected.
-										value={spacingPreset ?? ("" as SpacingPreset)}
-										onValueChange={applySpacingPreset}
-										options={SPACING_OPTIONS}
-									/>
-								</div>
+								{!viewRow && (
+									<div className="flex flex-col gap-2" data-appearance-row="spacing">
+										<span className={GROUP_LABEL}>
+											Spacing{spacingPreset ? "" : " · custom, set in Settings"}
+										</span>
+										<SegmentedControl<SpacingPreset>
+											aria-label="Spacing"
+											// No preset matches fine-tuned values, so none shows selected.
+											value={spacingPreset ?? ("" as SpacingPreset)}
+											onValueChange={applySpacingPreset}
+											options={SPACING_OPTIONS}
+										/>
+									</div>
+								)}
 								<div className="flex flex-col gap-2" data-appearance-row="layout">
 									<span className={GROUP_LABEL}>
 										Layout{isEinkMode ? " · set by E-ink display" : ""}

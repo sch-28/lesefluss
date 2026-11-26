@@ -4,6 +4,7 @@ import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import type { Book } from "@/services/db/schema";
 import { PagePlaceholder } from "../pages/page-placeholder";
 import { pageSourceFor } from "../pages/page-source";
+import { wholePages } from "./layout-views/page-positions";
 import { attachPagesView, type PagesView } from "./layout-views/pages";
 import { outlineOfPages } from "./outline";
 import { PageChrome } from "./page-chrome";
@@ -20,7 +21,9 @@ export function PageBookShell({ book }: { book: Book }) {
 	const controller = session?.controller;
 	useEffect(() => {
 		if (!controller) return;
-		const attached = attachPagesView(controller, pageCount, setPosition);
+		const attached = attachPagesView(controller, wholePages(pageCount), {
+			onShow: (shown) => setPosition(shown.position),
+		});
 		setView(attached);
 		return () => {
 			attached.detach();

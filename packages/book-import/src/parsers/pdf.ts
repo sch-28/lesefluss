@@ -152,23 +152,17 @@ const LINE_Y_TOLERANCE = 0.5;
 /** Multiplier on median line height above which we emit a paragraph break. */
 const PARAGRAPH_GAP_FACTOR = 1.5;
 
+export type PageTextLine = { y: number; height: number; text: string };
+
 /**
- * Turn a single PDF page's positioned glyph runs into plain text with soft
- * line-wrapping reflowed and paragraph boundaries preserved.
- *
- * V1 assumes single-column body text — multi-column layouts will interleave.
- * Follow-up PR can cluster items by x-coordinate bands before line grouping.
+ * A page's text as lines, top first: glyph runs on one baseline (within half an
+ * item's height, as font sizes vary) joined left to right. `y` is the PDF's own,
+ * growing upward.
  */
-export async function extractPageText(page: PDFPageProxy): Promise<string> {
-	const { items } = await page.getTextContent();
+export function pageTextLines(items: readonly object[]): PageTextLine[] {
 	// `items` also contains marked-content objects (no `str`/`transform`); filter them.
 	const textItems = items.filter((it): it is TextItem => "str" in it && "transform" in it);
-	if (textItems.length === 0) return "";
-
-	// Group into lines. PDF y-coordinates grow upward, so -y sorts top → bottom.
-	// Tolerance uses per-item height because font sizes vary within a page.
-	type Line = { y: number; height: number; items: TextItem[] };
-	const lines: Line[] = [];
+	const lines: { y: number; height: number; items: TextItem[] }[] = [];
 	for (const item of textItems) {
 		const y = item.transform[5];
 		const height = item.height || 1;
@@ -177,23 +171,35 @@ export async function extractPageText(page: PDFPageProxy): Promise<string> {
 		);
 		if (existing) {
 			existing.items.push(item);
-			// Track max height seen on the line for subsequent tolerance checks.
 			if (height > existing.height) existing.height = height;
 		} else {
 			lines.push({ y, height, items: [item] });
 		}
 	}
-	lines.sort((a, b) => b.y - a.y); // top first
-
-	// Flatten each line into a string, sorting glyph runs left-to-right.
-	const lineStrings = lines.map((line) => {
-		line.items.sort((a, b) => a.transform[4] - b.transform[4]);
-		return line.items
+	lines.sort((a, b) => b.y - a.y);
+	return lines.map((line) => ({
+		y: line.y,
+		height: line.height,
+		text: line.items
+			.sort((a, b) => a.transform[4] - b.transform[4])
 			.map((it) => it.str)
 			.join("")
 			.replace(/\s+/g, " ")
-			.trim();
-	});
+			.trim(),
+	}));
+}
+
+/**
+ * Turn a single PDF page's positioned glyph runs into plain text with soft
+ * line-wrapping reflowed and paragraph boundaries preserved.
+ *
+ * V1 assumes single-column body text — multi-column layouts will interleave.
+ * Follow-up PR can cluster items by x-coordinate bands before line grouping.
+ */
+export async function extractPageText(page: PDFPageProxy): Promise<string> {
+	const lines = pageTextLines((await page.getTextContent()).items);
+	if (lines.length === 0) return "";
+	const lineStrings = lines.map((line) => line.text);
 
 	// Compute inter-line gaps for paragraph detection.
 	const lineHeights = lines.map((l) => l.height).filter((h) => h > 0);

@@ -21,10 +21,12 @@ import {
 	releaseBlobs,
 	storeBookBlobs,
 } from "../blobs";
+import { bookKeys } from "../db/hooks/query-keys";
 import { queries } from "../db/queries";
 import type { Book, NewBook } from "../db/schema";
 import { keepOriginal, platformBackend, releaseOriginal } from "../originals";
 import { buildPageMapFor } from "../page-maps";
+import { queryClient } from "../query-client";
 import { applyImportSeriesChoice, scheduleSeriesReconcile } from "../series-collections";
 import { errorMessage, reportEvent } from "../telemetry";
 import { storeBookImages } from "./store-images";
@@ -309,6 +311,8 @@ export async function recordOriginal(
 		Date.now(),
 		{ isDeviceLocal: true },
 	);
+	// Not the book's own query: a reader holding the row must not get a new book mid-read.
+	void queryClient.invalidateQueries({ queryKey: bookKeys.filePath(id), exact: true });
 	return true;
 }
 

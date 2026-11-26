@@ -2,6 +2,7 @@ import type React from "react";
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { click, flush, type Rendered, render } from "../../test/render";
+import { RELEASE_GRACE_MS } from "../grace-registry";
 import type { PageRenderer, PageSize } from "../pages/page-renderer";
 
 const db = vi.hoisted(() => ({
@@ -18,6 +19,13 @@ const db = vi.hoisted(() => ({
 	getBookmarksByBook: vi.fn(async () => []),
 }));
 const pdf = vi.hoisted(() => ({ open: vi.fn(), drawn: [] as number[] }));
+/** Each page starts 2000 words on from the last, unless a test unlinks some. */
+const maps = vi.hoisted(() => ({
+	unlinked: new Set<number>(),
+	isOnDevice: true,
+	isStored: true,
+	built: null as Promise<unknown> | null,
+}));
 const telemetry = vi.hoisted(() => ({ failed: vi.fn() }));
 const router = vi.hoisted(() => ({ navigate: vi.fn() }));
 
@@ -51,14 +59,34 @@ vi.mock("@/services/telemetry/reader-events", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	reportPageViewFailed: telemetry.failed,
 }));
+vi.mock("@/services/page-maps", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	buildPageMapFor: () => maps.built,
+	currentPageMap: async () => (maps.isStored ? pageMap() : null),
+}));
+function pageMap() {
+	const starts = Array.from({ length: 40 }, (_, page) =>
+		maps.unlinked.has(page) ? null : page * WORDS_PER_PAGE,
+	);
+	return { starts, status: starts.map((start) => (start === null ? "unlinked" : "lead")) };
+}
+vi.mock("@/services/originals", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	openOriginal: async () => {
+		if (!maps.isOnDevice) throw new Error("FILE_READ_FAILED");
+		return { size: 1000, read: async () => new Uint8Array() };
+	},
+}));
 vi.mock("../pages/pdf-pages", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	openPdfPages: pdf.open,
+	readPdfPageLeads: async () => ["lead"],
 }));
 
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 const { PagesOpenFailure } = await import("../pages/page-errors");
 
+const WORDS_PER_PAGE = 2000;
 const LETTER = { width: 612, height: 792 };
 
 /** Sizes are known only once measured, as with a real file. */
@@ -104,7 +132,9 @@ beforeAll(() => {
 		get: () => viewport.height,
 	});
 });
-afterAll(() => {
+afterAll(async () => {
+	// The last closed session is disposed after its grace; it must run before the DOM is torn down.
+	await new Promise((resolve) => setTimeout(resolve, RELEASE_GRACE_MS + 50));
 	vi.unstubAllGlobals();
 	delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
 	delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
@@ -117,24 +147,34 @@ afterEach(() => {
 	vi.clearAllMocks();
 	pdf.drawn.length = 0;
 	resizeCallbacks.length = 0;
+	maps.unlinked.clear();
+	maps.isOnDevice = true;
+	maps.isStored = true;
+	maps.built = null;
+	localStorage.clear();
 	viewport.width = 400;
 	viewport.height = 600;
 });
 
-async function openPdf(id: string, wordCount = 5000): Promise<Rendered> {
+async function openPdf(
+	id: string,
+	{ wordCount = 100_000, wordPosition = 1234, view = "pages" } = {},
+): Promise<Rendered> {
+	if (!localStorage.getItem(`lesefluss:reader-view:${id}`))
+		localStorage.setItem(`lesefluss:reader-view:${id}`, JSON.stringify({ view }));
 	db.getBook.mockResolvedValue({
 		id,
 		title: "A Printed Report",
 		fileFormat: "pdf",
 		filePath: `books/${id}.pdf`,
 		wordCount,
-		wordPosition: 1234,
+		wordPosition,
 		updatedAt: 1,
 		lastRead: 1,
 		contentRev: 1,
 		seriesId: null,
 	});
-	const r = await render(<LabsReaderShell id={id} isPageView />);
+	const r = await render(<LabsReaderShell id={id} />);
 	for (let i = 0; i < 20; i++) await flush();
 	return r;
 }
@@ -163,6 +203,10 @@ const keyUp = (key: string) =>
 	act(async () => {
 		window.dispatchEvent(new KeyboardEvent("keyup", { key }));
 	});
+const savedWords = () =>
+	(db.writeReaderPosition.mock.calls as unknown as [string, { wordPosition: number }][]).map(
+		([, row]) => row.wordPosition,
+	);
 const nothingSaved = () => {
 	expect(db.writeReaderPosition).not.toHaveBeenCalled();
 	expect(db.updateBook).not.toHaveBeenCalled();
@@ -182,7 +226,7 @@ describe("a PDF's pages in the new reader", () => {
 		nothingSaved();
 	});
 
-	it("turns with the buttons, keys and tap thirds, and saves nothing", async () => {
+	it("turns with the buttons, keys and tap thirds, saving each page's first word", async () => {
 		pdf.open.mockResolvedValue(fakePdf(5));
 		view = await openPdf("pdf-turn");
 		const area = pageArea(view);
@@ -197,14 +241,14 @@ describe("a PDF's pages in the new reader", () => {
 		expect(area.dataset.page).toBe("4");
 		await click(view.getButton("Previous page"));
 		expect(area.dataset.page).toBe("3");
-		await flush();
-		nothingSaved();
+		for (let i = 0; i < 20; i++) await flush();
+		expect(savedWords().at(-1)).toBe(2 * WORDS_PER_PAGE);
+		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
-	it("writes nothing on a resize, and comes back to its page in this run", async () => {
+	it("writes nothing on a resize, and comes back to its page", async () => {
 		pdf.open.mockResolvedValue(fakePdf(4));
-		view = await openPdf("pdf-resize");
-		await click(view.getButton("Next page"));
+		view = await openPdf("pdf-resize", { wordPosition: 2500 });
 		const drawsBefore = pdf.drawn.length;
 		viewport.width = 800;
 		viewport.height = 500;
@@ -216,7 +260,7 @@ describe("a PDF's pages in the new reader", () => {
 		expect(pageArea(view)?.dataset.page).toBe("2");
 		nothingSaved();
 		view.unmount();
-		view = await openPdf("pdf-resize");
+		view = await openPdf("pdf-resize", { wordPosition: 2500 });
 		expect(pageArea(view)?.dataset.page).toBe("2");
 		nothingSaved();
 	});
@@ -230,15 +274,14 @@ describe("a PDF's pages in the new reader", () => {
 		expect(telemetry.failed).toHaveBeenCalledWith("encrypted");
 		nothingSaved();
 		await click(view.getButton("Read as text"));
-		expect(router.navigate).toHaveBeenCalledWith({
-			to: "/tabs/reader/$id",
-			params: { id: "pdf-locked" },
+		expect(JSON.parse(localStorage.getItem("lesefluss:reader-view:pdf-locked") ?? "")).toEqual({
+			view: "text",
 		});
 	});
 
 	it("a scan without text offers no text to read", async () => {
 		pdf.open.mockRejectedValue(new PagesOpenFailure("damaged"));
-		view = await openPdf("pdf-scan", 0);
+		view = await openPdf("pdf-scan", { wordCount: 0 });
 		expect(view.queryButton("Read as text")).toBeNull();
 	});
 
@@ -319,9 +362,92 @@ describe("a PDF's pages in the new reader", () => {
 		view = await openPdf("pdf-fast");
 		for (let i = 0; i < 30; i++) await keyUp("ArrowRight");
 		expect(pageArea(view)?.dataset.page).toBe("31");
+		for (let i = 0; i < 20; i++) await flush();
+		expect(savedWords().at(-1)).toBe(30 * WORDS_PER_PAGE);
+	});
+
+	it("C9e: an unlinked page says the place stays, saves nothing, and turning back onto linked pages saves again", async () => {
+		maps.unlinked.add(1);
+		pdf.open.mockResolvedValue(fakePdf(4));
+		view = await openPdf("pdf-unlinked");
+		const note = () => view?.container.querySelector("[data-testid=unlinked-note]");
+		expect(note()).toBeNull();
+		await click(view.getButton("Next page"));
+		for (let i = 0; i < 20; i++) await flush();
+		expect(note()?.textContent).toContain("Reading here won't move your place in the book.");
+		expect(note()?.getAttribute("role")).toBe("status");
+		nothingSaved();
+		await click(view.getButton("Dismiss"));
+		expect(note()).toBeNull();
 		view.unmount();
-		view = await openPdf("pdf-fast");
-		expect(pageArea(view)?.dataset.page).toBe("31");
+		view = await openPdf("pdf-unlinked");
+		expect(pageArea(view)?.dataset.page).toBe("2");
+		expect(note()).toBeNull();
+		nothingSaved();
+		await click(view.getButton("Next page"));
+		for (let i = 0; i < 20; i++) await flush();
+		expect(savedWords()).toEqual([2 * WORDS_PER_PAGE]);
+	});
+
+	it("C9: while the pages are being linked they show and save nothing; the map then places them without a write", async () => {
+		maps.isStored = false;
+		let link = (_: unknown) => {};
+		maps.built = new Promise((resolve) => {
+			link = resolve;
+		});
+		pdf.open.mockResolvedValue(fakePdf(6));
+		view = await openPdf("pdf-linking", { wordPosition: 6500 });
+		expect(page(view)?.dataset.status).toBe("drawn");
+		expect(pageArea(view)?.dataset.page).toBe("1");
+		await click(view.getButton("Next page"));
+		for (let i = 0; i < 10; i++) await flush();
+		nothingSaved();
+		expect(view.container.querySelector("[data-testid=unlinked-note]")).toBeNull();
+		await act(async () => link(pageMap()));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe("2");
+		nothingSaved();
+		await click(view.getButton("Next page"));
+		for (let i = 0; i < 20; i++) await flush();
+		expect(savedWords()).toEqual([2 * WORDS_PER_PAGE]);
+	});
+
+	it("C9b: switching Pages, Text and back several times writes nothing", async () => {
+		pdf.open.mockResolvedValue(fakePdf(4));
+		view = await openPdf("pdf-switch", { wordPosition: 2500 });
+		const { setReaderView } = await import("@/services/reader-view");
+		for (const next of ["text", "pages", "text", "pages"] as const) {
+			await act(async () => setReaderView("pdf-switch", next));
+			for (let i = 0; i < 10; i++) await flush();
+		}
+		expect(pageArea(view)?.dataset.page).toBe("2");
+		nothingSaved();
+	});
+
+	it("marks the saved word's line when the page opens for it", async () => {
+		const renderer = fakePdf(3);
+		renderer.textLines = async () => [
+			{ top: 0.1, bottom: 0.15, text: "one two three" },
+			{ top: 0.2, bottom: 0.25, text: "four five six" },
+		];
+		pdf.open.mockResolvedValue(renderer);
+		view = await openPdf("pdf-mark", { wordPosition: WORDS_PER_PAGE + 4 });
+		const mark = view.container.querySelector<HTMLElement>("[data-testid=page-here-mark]");
+		expect(pageArea(view)?.dataset.page).toBe("2");
+		expect(mark?.style.top).toBe("20%");
+		expect(mark?.dataset.shown).toBe("true");
+		expect(mark?.getAttribute("aria-hidden")).toBe("true");
+		await click(view.getButton("Next page"));
+		expect(view.container.querySelector("[data-testid=page-here-mark]")).toBeNull();
+	});
+
+	it("opens as text when the file is not on this device, keeping the choice", async () => {
+		maps.isOnDevice = false;
+		pdf.open.mockResolvedValue(fakePdf(3));
+		view = await openPdf("pdf-missing");
+		expect(pageArea(view)).toBeNull();
+		expect(pdf.open).not.toHaveBeenCalled();
+		expect(localStorage.getItem("lesefluss:reader-view:pdf-missing")).toContain("pages");
 		nothingSaved();
 	});
 });

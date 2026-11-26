@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fakeClock } from "../position/__tests__/fakes";
 import { createPositionController } from "../position/controller";
 import type { SaveWriter } from "../position/save-writer";
+import { wholePages } from "../shell/layout-views/page-positions";
 import { attachPagesView } from "../shell/layout-views/pages";
 
 function spyWriter() {
@@ -28,7 +29,9 @@ function open({ word = 2500, pageCount = 10, detectSkims = false } = {}) {
 		detectSkims,
 	});
 	const shown = vi.fn();
-	const view = attachPagesView(controller, pageCount, shown);
+	const view = attachPagesView(controller, wholePages(pageCount), {
+		onShow: (page) => shown(page.position),
+	});
 	return { controller, view, saves, shown, clock };
 }
 
@@ -40,10 +43,10 @@ describe("the page view on the position controller", () => {
 	});
 
 	it("a relayout, a re-attach and a Back outside browse write nothing", () => {
-		const { controller, saves, shown } = open();
+		const { controller, saves } = open();
 		controller.relayout();
 		controller.back();
-		const again = attachPagesView(controller, 10, shown);
+		const again = attachPagesView(controller, wholePages(10), { onShow: () => {} });
 		again.detach();
 		expect(saves).toEqual([]);
 	});

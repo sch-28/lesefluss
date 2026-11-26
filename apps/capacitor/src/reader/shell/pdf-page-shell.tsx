@@ -2,37 +2,21 @@ import { useEffect, useMemo, useState } from "react";
 import { useTheme } from "@/contexts/theme-context";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import type { Book } from "@/services/db/schema";
+import { pageAnchorOf, setPageAnchor } from "@/services/reader-view";
 import { reportPageViewFailed } from "@/services/telemetry/reader-events";
 import { type PagesOpenError, PagesOpenFailure } from "../pages/page-errors";
 import type { PageRenderer } from "../pages/page-renderer";
-import { POSITIONS_PER_PAGE, pageOfPosition } from "../pages/page-source";
 import { PageView } from "../pages/page-view";
 import { PAGE_VIEW_OPEN_MARK } from "../pages/page-view-mark";
 import { openPdfPages } from "../pages/pdf-pages";
-import { createPositionController } from "../position/controller";
-import type { SaveWriter } from "../position/save-writer";
+import { linkedPages, outlineOfLinkedPdf, type ShownPage } from "./layout-views/page-positions";
 import { attachPagesView, type PagesView } from "./layout-views/pages";
-import { outlineOfPages } from "./outline";
 import { PageChrome } from "./page-chrome";
+import { PageLinkingStatus } from "./page-linking-status";
 import { PagesStatus, useReadAsText } from "./pages-status";
-import { PageLinkingStatus, usePageLinking } from "./use-page-linking";
-
-/**
- * Where each PDF's page view was, for this run of the app only. A PDF with text
- * keeps its saved position in words, which a page does not map to until the two
- * are linked, so its page view must not save one.
- */
-const keptPages = new Map<string, number>();
-
-function inMemoryWriter(bookId: string): SaveWriter {
-	return {
-		save: (word) => void keptPages.set(bookId, word),
-		flush: () => Promise.resolve(true),
-		adopt() {},
-		lowered: () => false,
-		dispose: () => Promise.resolve(),
-	};
-}
+import { UnlinkedNote } from "./unlinked-note";
+import { useHeldSession } from "./use-held-session";
+import { usePageLinking } from "./use-page-linking";
 
 type PdfBook = Book & { filePath: string };
 
@@ -68,7 +52,7 @@ function usePdfPages(filePath: string): Opened {
 	return opened;
 }
 
-/** A PDF's original pages in the new reader: the dev entry `?view=pages` until the Text/Pages switch (LESE-262.4). */
+/** A PDF's original pages in the new reader, on the same saved position as its text. */
 export function PdfPageShell({ book }: { book: PdfBook }) {
 	const opened = usePdfPages(book.filePath);
 	return (
@@ -87,50 +71,67 @@ export function PdfPageShell({ book }: { book: PdfBook }) {
 
 function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) {
 	const { isEinkMode } = useTheme();
-	const linking = usePageLinking(book);
+	const { linking, map } = usePageLinking(book);
 	const readAsText = useReadAsText(book);
+	const session = useHeldSession(`${book.id}:${book.contentRev}:pdf-pages`, book, () => ({
+		pdfWords: book.wordCount,
+	}));
 	const { pageCount } = renderer;
-	const outline = useMemo(() => outlineOfPages({ pageCount, outline: [] }), [pageCount]);
-	const controller = useMemo(
-		() =>
-			createPositionController({
-				word: keptPages.get(book.id) ?? 0,
-				wordCount: pageCount * POSITIONS_PER_PAGE,
-				writer: inMemoryWriter(book.id),
-				detectSkims: false,
-			}),
-		[book.id, pageCount],
+	// While linking, the pages show unlinked, so nothing saves until the map places them.
+	const isLinking = linking !== null;
+	const positions = useMemo(
+		() => (map === undefined && !isLinking ? null : linkedPages(pageCount, map ?? null)),
+		[pageCount, map, isLinking],
 	);
-	useEffect(() => () => void controller.dispose(), [controller]);
-	const [position, setPosition] = useState<number | null>(null);
+	const outline = useMemo(
+		() => outlineOfLinkedPdf(book.wordCount, map ?? null),
+		[book.wordCount, map],
+	);
+	const controller = session?.controller;
+	const [shown, setShown] = useState<ShownPage | null>(null);
 	const [view, setView] = useState<PagesView | null>(null);
 	useEffect(() => {
-		const attached = attachPagesView(controller, pageCount, setPosition);
+		if (!controller || !positions) return;
+		const attached = attachPagesView(controller, positions, {
+			onShow: setShown,
+			onLocal: (anchor) => setPageAnchor(book.id, anchor),
+			resumeAt: pageAnchorOf(book.id),
+		});
 		setView(attached);
 		return () => {
 			attached.detach();
 			setView(null);
 		};
-	}, [controller, pageCount]);
-	const shown = position ?? 0;
+	}, [controller, positions, book.id]);
+	const start = shown && positions?.startOf(shown.page);
+	const here = useMemo(
+		() =>
+			shown?.kept != null && start != null
+				? { nth: shown.kept - start, tokenizerVersion: book.tokenizerVersion }
+				: null,
+		[shown, start, book.tokenizerVersion],
+	);
+	if (!controller) return <PagesStatus book={book} reason={null} />;
 	return (
 		<PageChrome
 			book={book}
 			controller={controller}
 			outline={outline}
 			view={view}
-			position={shown}
+			position={shown?.position ?? 0}
 			pageCount={pageCount}
 		>
 			<PageLinkingStatus linking={linking} />
-			{view && position !== null && (
+			{view && shown && !shown.isLinked && !isLinking && <UnlinkedNote bookId={book.id} />}
+			{view && shown && (
 				<PageView
 					renderer={renderer}
-					index={pageOfPosition(shown)}
+					index={shown.page}
 					onTurn={view.turnTo}
 					onMiddleTap={() => view.cue("toggle")}
 					onReadAsText={readAsText}
 					isEink={isEinkMode}
+					here={here}
 				/>
 			)}
 		</PageChrome>

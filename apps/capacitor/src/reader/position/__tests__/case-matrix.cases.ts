@@ -28,6 +28,9 @@ const PLAYBACK = "e2e/position/playback.spec.ts";
 const JUMPS = "e2e/position/jumps.spec.ts";
 const HERE = "src/reader/position/__tests__/case-matrix.test.ts";
 const SESSION = "src/reader/__tests__/reader-session.test.ts";
+const PDF_PAGES = "src/reader/__tests__/pdf-page-view-position.test.ts";
+const PDF_SHELL = "src/reader/__tests__/labs-reader-pdf-pages.test.tsx";
+const PDF_PAGES_SPEC = "e2e/labs-reader-pdf-pages.spec.ts";
 const INIT = "src/services/db/__tests__/init-reset.test.ts";
 const RECONCILE = "src/services/db/__tests__/start-reconcile.test.ts";
 const PROPERTIES = "src/reader/position/__tests__/properties.test.ts";
@@ -443,5 +446,31 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	C8b: [
 		{ test: PAGE_MAPS, title: "C8b: is stale once" },
 		{ test: PAGE_MAPS, title: "C8b: is rebuilt from the new text" },
+	],
+	C9: [
+		{ test: PDF_PAGES, title: "C9: opens on the page" },
+		{ spec: PDF_PAGES_SPEC, title: "C9: a PDF opens on its pages" },
+	],
+	C9b: [
+		{ test: PDF_SHELL, title: "C9b: switching Pages, Text and back" },
+		{ spec: PDF_PAGES_SPEC, title: "C9b: Text, Pages and back to Text" },
+	],
+	C9c: { test: PDF_PAGES, title: "C9c: a relayout" },
+	C9d: [
+		{ test: PDF_PAGES, title: "C9d: a turn onto a linked page" },
+		{ spec: PDF_PAGES_SPEC, title: "C9: a PDF opens on its pages" },
+	],
+	C9e: [
+		{ test: PDF_PAGES, title: "C9e: a turn onto an unlinked page" },
+		{ test: PDF_PAGES, title: "C9e: reopening with that page kept" },
+		{ test: PDF_SHELL, title: "C9e: an unlinked page says the place stays" },
+	],
+	C9f: [
+		{ test: PDF_PAGES, title: "C9f: turning back onto a linked page" },
+		{ test: PDF_PAGES, title: "C9f: without a page map" },
+	],
+	C9g: [
+		{ test: PDF_PAGES, title: "C9g: quick turns" },
+		{ test: PDF_PAGES, title: "C9g: a jump browses" },
 	],
 };

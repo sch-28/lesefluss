@@ -1,5 +1,5 @@
 import { LoaderCircle } from "lucide-react";
-import { useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { PageFailed } from "./page-failed";
 import type { PageState } from "./render-scheduler";
 import { useLate } from "./use-late";
@@ -15,6 +15,7 @@ export function PageFrame({
 	isEink,
 	onRetry,
 	onReadAsText,
+	overlay = null,
 }: {
 	size: { width: number; height: number };
 	state: PageState;
@@ -22,6 +23,8 @@ export function PageFrame({
 	isEink: boolean;
 	onRetry: () => void;
 	onReadAsText: (() => void) | null;
+	/** Drawn over the page once its pixels are. */
+	overlay?: ReactNode;
 }) {
 	const holder = useRef<HTMLDivElement>(null);
 	const drawn = state.status === "drawn" ? state.page.element : null;
@@ -49,6 +52,7 @@ export function PageFrame({
 			data-status={state.status}
 		>
 			<div ref={holder} className="absolute inset-0" />
+			{state.status === "drawn" && overlay}
 			{state.status === "pending" && isSlow && (
 				// ui-rules-allow: raw-colour -- sits on the white page, which keeps its colours in every theme
 				<div className="absolute inset-0 flex items-center justify-center text-neutral-500">

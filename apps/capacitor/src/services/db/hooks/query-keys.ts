@@ -53,6 +53,9 @@ export const bookKeys = {
 	/** Single book metadata. */
 	detail: (id: string) => ["books", id] as const,
 
+	/** Where the book's original file is kept; it lands after the import has committed the row. */
+	filePath: (id: string) => ["books", id, "file-path"] as const,
+
 	/** Single book content (large text + cover + chapters). */
 	content: (id: string) => ["books", id, "content"] as const,
 

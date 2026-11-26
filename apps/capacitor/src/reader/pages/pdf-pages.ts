@@ -8,6 +8,7 @@ import type { ByteSource } from "@/services/originals/paths";
 import { PagesOpenFailure, pageFailReasonOf, pagesOpenErrorOf } from "./page-errors";
 import type { PageRenderer, PageSize } from "./page-renderer";
 import { drawPage } from "./pdf-draw";
+import { linesOfPage } from "./pdf-lines";
 
 /**
  * The pages of a PDF book's original file, read range by range: only what the
@@ -69,8 +70,8 @@ async function openHeld(filePath: string, release: () => void): Promise<PageRend
 		const page = await pageOf(index + 1);
 		const { width, height } = page.getViewport({ scale: 1 });
 		// A crafted /UserUnit can stretch a page to Infinity or shrink it to 0.
-		const isDrawable = (side: number) => side > 0 && Number.isFinite(side);
-		if (!isDrawable(width) || !isDrawable(height)) throw new Error("PDF_PAGE_SIZE");
+		if (![width, height].every((side) => side > 0 && Number.isFinite(side)))
+			throw new Error("PDF_PAGE_SIZE");
 		const size = { width, height };
 		sizes[index] = size;
 		return size;
@@ -82,9 +83,9 @@ async function openHeld(filePath: string, release: () => void): Promise<PageRend
 		measure,
 		async draw(index, scale, signal) {
 			session.setCurrentPage(index + 1);
-			const page = await pageOf(index + 1);
-			return drawPage(page, scale, signal);
+			return drawPage(await pageOf(index + 1), scale, signal);
 		},
+		textLines: async (index) => linesOfPage(await pageOf(index + 1)),
 		close: async () => {
 			release();
 			await reopening?.catch(() => undefined);
@@ -94,9 +95,8 @@ async function openHeld(filePath: string, release: () => void): Promise<PageRend
 }
 
 /**
- * Each page's opening text, for linking the pages of a PDF imported before the
- * import kept them. A session of its own, so the page view's stays on the pages
- * shown. `onPage` gets the pages read so far; an abort stops at the next page.
+ * Each page's opening text, for linking the pages of a PDF imported before the import kept them,
+ * in a session of its own. `onPage` gets the pages read so far; an abort stops at the next page.
  */
 export async function readPdfPageLeads(
 	filePath: string,

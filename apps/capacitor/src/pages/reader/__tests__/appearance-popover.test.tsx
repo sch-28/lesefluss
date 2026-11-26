@@ -1,3 +1,4 @@
+import type React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { click, type Rendered, render } from "../../../test/render";
 
@@ -49,13 +50,14 @@ afterEach(() => {
 
 const onOpenAllSettings = vi.fn();
 
-async function mount() {
+async function mount(props: { viewRow?: React.ReactNode; hasTextRows?: boolean } = {}) {
 	view = await render(
 		<AppearancePopover
 			open
 			onOpenChange={vi.fn()}
 			anchor={<span />}
 			onOpenAllSettings={onOpenAllSettings}
+			{...props}
 		/>,
 	);
 	return document.body;
@@ -82,6 +84,22 @@ describe("AppearancePopover", () => {
 		}
 		await click(buttonByText(body, "More settings"));
 		expect(onOpenAllSettings).toHaveBeenCalledTimes(1);
+	});
+
+	it("puts a book's Show row second and keeps five rows by moving Spacing to Settings", async () => {
+		const body = await mount({ viewRow: <div data-appearance-row="view" /> });
+		const rows = [...body.querySelectorAll("[data-appearance-row]")].map((r) =>
+			r.getAttribute("data-appearance-row"),
+		);
+		expect(rows).toEqual(["theme", "view", "text", "layout", "more"]);
+	});
+
+	it("in page view keeps theme, Show and more settings", async () => {
+		const body = await mount({ viewRow: <div data-appearance-row="view" />, hasTextRows: false });
+		const rows = [...body.querySelectorAll("[data-appearance-row]")].map((r) =>
+			r.getAttribute("data-appearance-row"),
+		);
+		expect(rows).toEqual(["theme", "view", "more"]);
 	});
 
 	it("steps the text size by the setting's step", async () => {

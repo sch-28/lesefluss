@@ -23,7 +23,8 @@ vi.mock("../../pages/pdf-pages", () => ({
 	},
 }));
 
-const { PageLinkingStatus, usePageLinking } = await import("../use-page-linking");
+const { usePageLinking } = await import("../use-page-linking");
+const { PageLinkingStatus } = await import("../page-linking-status");
 
 const book = {
 	id: "b1",
@@ -35,7 +36,7 @@ const book = {
 } as Book & { filePath: string };
 
 function Probe({ of }: { of: Book & { filePath: string } }) {
-	return <PageLinkingStatus linking={usePageLinking(of)} />;
+	return <PageLinkingStatus linking={usePageLinking(of).linking} />;
 }
 
 const settle = () =>

@@ -326,6 +326,13 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | C7 | Heterogeneous paragraphs at depth (novel fixture), at 1 fps | stable ×5 | E-1fps | ? | 206.2, 206.8 |
 | C8 | A PDF's pages are linked to its words: at import, or on the first page view of an older PDF while "Preparing pages N / M" shows | only the page map is written; position, stats and `updated_at` unchanged | U | green | 262.3 |
 | C8b | The book's text changes by a sync revision (or its tokenizer or stored file), then a page view | the stale map is never read; it is rebuilt from the new revision before use; no position write | U | green | 262.3 |
+| C9 | A PDF opens in page view (the per-book choice in Aa) | opens on the page that holds the saved word and marks its line for a moment; no write; position, stats and `updated_at` unchanged | U, E | green | 262.27 |
+| C9b | Text → Pages → Text, and again, with no turn | the stored row and its reading sessions byte-identical; no save request | H, E | green | 262.27 |
+| C9c | Page view: resize, rotate, relayout, re-attach, Back outside browse | no write; the page stays | U | green | 262.27 |
+| C9d | Page view: a turn onto a linked page | one settle save of the page's first word, through the session's save writer; Text then opens there | U, E | green | 262.27 |
+| C9e | Page view: a turn onto a page not linked to the text (or no map at all) | no write; a dismissible note says the place stays; the page is kept on this device beside the saved word and reopens while that word is unchanged | U, H | green | 262.27 |
+| C9f | Page view: from an unlinked page back onto a linked one | saves that page's first word again; the kept page is dropped | U | green | 262.27 |
+| C9g | Page view: quick turns, and a jump with Back | turns never enter browse by pace; only a jump browses, without a write, and Back returns to the saved word's page | U | green | 262.27 |
 
 ### Properties (fast-check)
 | ID | Property | Owner |

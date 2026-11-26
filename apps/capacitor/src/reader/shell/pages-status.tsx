@@ -1,18 +1,17 @@
 import { Button } from "@lesefluss/ui/button";
-import { useRouter } from "@tanstack/react-router";
 import { LoaderCircle } from "lucide-react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { readerColumnWidthPx } from "@/pages/reader/column-width";
 import type { Book } from "@/services/db/schema";
+import { setReaderView } from "@/services/reader-view";
 import { OPEN_FAILED_WHY, type PagesOpenError } from "../pages/page-errors";
 import { useLate } from "../pages/use-late";
 
-/** Opens the book's text in the reader; null for a book without text. */
+/** Shows the book's text instead of its pages, remembered for the book; null for a book without text. */
 export function useReadAsText(book: Book): (() => void) | null {
-	const router = useRouter();
 	if (book.wordCount <= 0) return null;
-	return () => void router.navigate({ to: "/tabs/reader/$id", params: { id: book.id } });
+	return () => setReaderView(book.id, "text");
 }
 
 /** A page book that is opening (`reason` null) or could not open; the reader's back stays. */
