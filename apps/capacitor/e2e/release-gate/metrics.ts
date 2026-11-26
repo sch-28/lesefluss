@@ -15,7 +15,15 @@ export type Metric =
 	| "openMs"
 	| "fontChangeMs"
 	| "memoryMb"
-	| "memoryGrowthMb";
+	| "memoryGrowthMb"
+	| "pdfImportMs"
+	| "pdfFirstPageMs"
+	| "pdfRangeReadMs"
+	| "pdfRangeLatencyRatio"
+	| "pdfTurnLongTaskMs"
+	| "pdfLiveCanvases"
+	| "pdfHeapGrowthPct"
+	| "pdfRendererLost";
 export type Throttle = 1 | 4;
 
 /**

@@ -263,6 +263,7 @@ describe("book-format PDF", () => {
 		]);
 		expect(r.title).toBe("Paper");
 		expect(r.fileFormat).toBe("pdf");
+		expect(r.pageLeads).toEqual(["Opening words.", "Middle words.", "Closing words."]);
 	});
 
 	it("refuses a PDF without text", async () => {

@@ -49,6 +49,7 @@ import {
 	bookContent,
 	bookImages,
 	bookmarks,
+	bookPageMaps,
 	books,
 	type Chapter,
 	deviceBookRevisions,
@@ -1190,6 +1191,7 @@ export async function deleteBook(id: string): Promise<void> {
 	await db.delete(bookBlobs).where(eq(bookBlobs.bookId, id));
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
 	await db.delete(ownPositionRevisions).where(eq(ownPositionRevisions.bookId, id));
+	await db.delete(bookPageMaps).where(eq(bookPageMaps.bookId, id));
 	// Tombstoned rather than deleted so the removal reaches the server.
 	await db
 		.update(readingGoals)
@@ -1246,6 +1248,7 @@ export async function hardDeleteBook(id: string): Promise<void> {
 	await db.delete(bookmarks).where(eq(bookmarks.bookId, id));
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
 	await db.delete(ownPositionRevisions).where(eq(ownPositionRevisions.bookId, id));
+	await db.delete(bookPageMaps).where(eq(bookPageMaps.bookId, id));
 	await db.delete(books).where(eq(books.id, id));
 	clearPendingPosition(id);
 }

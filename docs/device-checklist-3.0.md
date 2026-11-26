@@ -168,6 +168,15 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] Web app (Chrome) with the same PDF: imports with progress, the file lands in OPFS `/lesefluss/originals` under its hash; a 150 MB EPUB is refused with "File too large to import"; in a browser that refuses persistent storage the import warns "This browser may clear stored files". (LESE-262.2)
 - [ ] Back up the library with that 400-500 MB PDF in it on the Pixel: the backup finishes without a crash, holds the book's text but not its original; a restore opens the book as text. (LESE-262.2)
 - [ ] Open that large PDF in page view (`?view=pages`, Vite dev server) and jump to the last page: it shows as fast as the first; turn fast for 20 pages, `dumpsys meminfo` stays flat. Delete the stored file under `files/originals` while the book is open and turn on: "This file can't be shown on this device" with the way back to text, no crash. (LESE-262.25)
+- [ ] Page view budgets on the Pixel, with a 300-page scanned (image) PDF and a text PDF of 450-500 MB, each imported fresh (`?view=pages`, Vite dev server). Write each number next to its budget:
+  - import time from Add to library to the book in the library: at most 60 s for the text PDF at the cap (twice the desktop suite's 30 s: the spike measured the phone about 2x slower);
+  - first page after opening: at most 1.5 s;
+  - after 50 fast turns, `adb shell dumpsys meminfo app.lesefluss`: TOTAL PSS and the Graphics line each within 20% of their value after the first page (the spike saw Graphics near 211 MB while paging);
+  - no renderer loss: `adb logcat -d | grep "renderer gone"` is empty.
+
+  (LESE-262.26)
+- [ ] Forced renderer loss with a book open (Android 8 or later): open a book, turn to a page, wait 3 s, then kill the renderer (`adb shell am crash` does not reach it; with root, `kill -9` the `sandboxed_process` pid, or use the spike harness's memory-heavy page). The app comes back on its own within about 3 s with the same book open where you left it, at most the last 2 s of turns lost (a PDF in page view saves no page before LESE-262.27, so check the place in the text reader). With Diagnostics on, the server's `telemetry_events` gets one `renderer_restart` whose `extra` holds only `reason`. A second loss within 30 s closes the app, and the next start opens the library or your auto-open choice, not the book. Android 7 (API 24-25) has no callback for this; nothing to check there. (LESE-262.26)
+- [ ] Open an older PDF with text (imported before this build) in page view for the first time: "Preparing pages N / M" counts up at the top of the page without moving it, then goes away; the book's position and reading stats are unchanged (Stats, and the Text view opens at the same word). Open it again: no preparing line. (LESE-262.3)
 
 ### Flags and social
 

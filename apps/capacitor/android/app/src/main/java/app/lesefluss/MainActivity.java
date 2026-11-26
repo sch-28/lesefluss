@@ -33,6 +33,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PositionMirrorPlugin.class);
         registerPlugin(SelectionMenuPlugin.class);
         registerPlugin(OriginalImportPlugin.class);
+        registerPlugin(RendererRecoveryPlugin.class);
         super.onCreate(savedInstanceState);
         // Edge-to-edge on Android 14 and below too (15+ enforces it). Not
         // EdgeToEdge.enable or the status-bar plugin: both call the bar colour
@@ -52,6 +53,7 @@ public class MainActivity extends BridgeActivity {
             @Override
             public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
                 Log.w(TAG, "WebView renderer gone (crashed: " + detail.didCrash() + ")");
+                RendererRecovery.mark(MainActivity.this, detail.didCrash(), webView.getUrl());
                 // Not in front (a picker, camera or sign-in tab of ours is on top, or the
                 // app is in the background): relaunching would tear that down or pop the
                 // app forward. Dying quietly lets Android start us fresh on return.
@@ -93,6 +95,8 @@ public class MainActivity extends BridgeActivity {
         prefs.edit().putLong("last_restart", now).commit();
         if (isRepeat) {
             Log.w(TAG, "WebView renderer died again within " + RESTART_LOOP_WINDOW_MS + " ms, closing");
+            // Reopening the same book on the next launch could bring the same death back.
+            RendererRecovery.clear(this);
         } else {
             Intent launch = getPackageManager().getLaunchIntentForPackage(getPackageName());
             if (launch != null) {

@@ -8,6 +8,8 @@ function deps(overrides: Partial<LaunchRouteDeps> = {}): LaunchRouteDeps {
 		getLastReadBookId: vi.fn(async () => "b1"),
 		launchHasIntent: vi.fn(async () => false),
 		offerInstallGuide: vi.fn(() => false),
+		rendererRestartBookId: vi.fn(async () => null),
+		bookExists: vi.fn(async () => true),
 		...overrides,
 	};
 }
@@ -60,6 +62,62 @@ describe("resolveLaunchRoute", () => {
 		expect(d.getLastReadBookId).not.toHaveBeenCalled();
 		expect(await resolveLaunchRoute({ ...AUTO_OPEN, onboardingCompleted: false }, d)).toEqual({
 			to: "/onboarding",
+		});
+	});
+
+	describe("after a renderer death restarted the app", () => {
+		const restarted = (id: string | null) => ({ rendererRestartBookId: async () => id });
+
+		it("reopens the book the reader showed, even with auto-open off", async () => {
+			for (const autoOpenLastBook of [true, false]) {
+				expect(
+					await resolveLaunchRoute({ ...AUTO_OPEN, autoOpenLastBook }, deps(restarted("b2"))),
+				).toEqual({ to: "/tabs/reader/$id", bookId: "b2" });
+			}
+		});
+
+		it("keeps the normal launch when no book was open", async () => {
+			expect(await resolveLaunchRoute(AUTO_OPEN, deps(restarted(null)))).toEqual({
+				to: "/tabs/reader/$id",
+				bookId: "b1",
+			});
+			expect(
+				await resolveLaunchRoute({ ...AUTO_OPEN, autoOpenLastBook: false }, deps(restarted(null))),
+			).toEqual({ to: "/tabs/library" });
+		});
+
+		it("does not open a book deleted since, nor one whose lookup fails", async () => {
+			const off = { ...AUTO_OPEN, autoOpenLastBook: false };
+			for (const bookExists of [async () => false, () => Promise.reject(new Error("db"))]) {
+				expect(await resolveLaunchRoute(off, deps({ ...restarted("b2"), bookExists }))).toEqual({
+					to: "/tabs/library",
+				});
+			}
+			expect(
+				await resolveLaunchRoute(
+					AUTO_OPEN,
+					deps({ ...restarted("b2"), bookExists: async () => false }),
+				),
+			).toEqual({ to: "/tabs/reader/$id", bookId: "b1" });
+		});
+
+		it("leaves a launch intent and unfinished onboarding in charge", async () => {
+			const d = deps({ ...restarted("b2"), launchHasIntent: async () => true });
+			expect(await resolveLaunchRoute(AUTO_OPEN, d)).toEqual({ to: "/tabs/library" });
+			expect(
+				await resolveLaunchRoute(
+					{ ...AUTO_OPEN, onboardingCompleted: false },
+					deps(restarted("b2")),
+				),
+			).toEqual({ to: "/onboarding" });
+		});
+
+		it("falls back to the normal launch when the native flag cannot be read", async () => {
+			const d = deps({ rendererRestartBookId: () => Promise.reject(new Error("no plugin")) });
+			expect(await resolveLaunchRoute(AUTO_OPEN, d)).toEqual({
+				to: "/tabs/reader/$id",
+				bookId: "b1",
+			});
 		});
 	});
 });

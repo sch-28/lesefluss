@@ -8,6 +8,7 @@ import {
 	bookBlobs,
 	bookContent,
 	bookmarks,
+	bookPageMaps,
 	books,
 	glossaryEntries,
 	highlights,
@@ -97,6 +98,7 @@ async function cascadeDeleteBooks(ids: string[]): Promise<void> {
 	await db.delete(highlights).where(inArray(highlights.bookId, ids));
 	await db.delete(bookContent).where(inArray(bookContent.bookId, ids));
 	await db.delete(bookBlobs).where(inArray(bookBlobs.bookId, ids));
+	await db.delete(bookPageMaps).where(inArray(bookPageMaps.bookId, ids));
 	await db.delete(bookmarks).where(inArray(bookmarks.bookId, ids));
 	await db.delete(books).where(inArray(books.id, ids));
 	for (const id of ids) clearPendingPosition(id);

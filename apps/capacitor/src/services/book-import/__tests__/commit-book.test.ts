@@ -21,6 +21,7 @@ vi.mock("../../series-collections", () => ({
 }));
 vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }));
 vi.mock("../store-images", () => ({ storeBookImages: vi.fn(async () => 0) }));
+vi.mock("../../page-maps", () => ({ buildPageMapFor: vi.fn(async () => null) }));
 
 const { commitBook } = await import("../commit");
 const { queries } = await import("../../db/queries");
@@ -143,5 +144,38 @@ describe("commitBook import report", () => {
 		expect(reportEvent).not.toHaveBeenCalled();
 		await commitBook(payload, {});
 		expect(vi.mocked(queries.addBookWithContent).mock.calls[1][7]).toBeNull();
+	});
+});
+
+const { buildPageMapFor } = await import("../../page-maps");
+
+describe("commitBook page links", () => {
+	beforeEach(() => vi.mocked(buildPageMapFor).mockClear());
+
+	it("C8: links a PDF's pages from their leads once the import is kept", async () => {
+		const leads = ["Page one begins", "Page two begins"];
+		const book = await commitBook(
+			{ ...payload, fileFormat: "pdf", pageLeads: leads },
+			{},
+			undefined,
+			{ awaitBackgroundWork: true },
+		);
+		expect(buildPageMapFor).toHaveBeenCalledWith(book.id, leads);
+	});
+
+	it("keeps the book when linking its pages fails", async () => {
+		vi.mocked(buildPageMapFor).mockRejectedValueOnce(new Error("worker gone"));
+		const book = await commitBook(
+			{ ...payload, fileFormat: "pdf", pageLeads: ["Page one begins"] },
+			{},
+			undefined,
+			{ awaitBackgroundWork: true },
+		);
+		expect(book.id).toBeTruthy();
+	});
+
+	it("links nothing for a book without pages", async () => {
+		await commitBook(payload, {}, undefined, { awaitBackgroundWork: true });
+		expect(buildPageMapFor).not.toHaveBeenCalled();
 	});
 });

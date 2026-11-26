@@ -7,6 +7,7 @@ import { type PagesOpenError, PagesOpenFailure } from "../pages/page-errors";
 import type { PageRenderer } from "../pages/page-renderer";
 import { POSITIONS_PER_PAGE, pageOfPosition } from "../pages/page-source";
 import { PageView } from "../pages/page-view";
+import { PAGE_VIEW_OPEN_MARK } from "../pages/page-view-mark";
 import { openPdfPages } from "../pages/pdf-pages";
 import { createPositionController } from "../position/controller";
 import type { SaveWriter } from "../position/save-writer";
@@ -14,6 +15,7 @@ import { attachPagesView, type PagesView } from "./layout-views/pages";
 import { outlineOfPages } from "./outline";
 import { PageChrome } from "./page-chrome";
 import { PagesStatus, useReadAsText } from "./pages-status";
+import { PageLinkingStatus, usePageLinking } from "./use-page-linking";
 
 /**
  * Where each PDF's page view was, for this run of the app only. A PDF with text
@@ -32,6 +34,8 @@ function inMemoryWriter(bookId: string): SaveWriter {
 	};
 }
 
+type PdfBook = Book & { filePath: string };
+
 type Opened =
 	| { status: "opening" }
 	| { status: "open"; renderer: PageRenderer }
@@ -43,6 +47,7 @@ function usePdfPages(filePath: string): Opened {
 		let isLive = true;
 		let renderer: PageRenderer | null = null;
 		setOpened({ status: "opening" });
+		if (import.meta.env.DEV) performance.mark(PAGE_VIEW_OPEN_MARK);
 		openPdfPages(filePath).then(
 			(pages) => {
 				if (!isLive) return void pages.close();
@@ -64,7 +69,7 @@ function usePdfPages(filePath: string): Opened {
 }
 
 /** A PDF's original pages in the new reader: the dev entry `?view=pages` until the Text/Pages switch (LESE-262.4). */
-export function PdfPageShell({ book }: { book: Book & { filePath: string } }) {
+export function PdfPageShell({ book }: { book: PdfBook }) {
 	const opened = usePdfPages(book.filePath);
 	return (
 		<>
@@ -80,8 +85,9 @@ export function PdfPageShell({ book }: { book: Book & { filePath: string } }) {
 	);
 }
 
-function OpenPdf({ book, renderer }: { book: Book; renderer: PageRenderer }) {
+function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) {
 	const { isEinkMode } = useTheme();
+	const linking = usePageLinking(book);
 	const readAsText = useReadAsText(book);
 	const { pageCount } = renderer;
 	const outline = useMemo(() => outlineOfPages({ pageCount, outline: [] }), [pageCount]);
@@ -116,6 +122,7 @@ function OpenPdf({ book, renderer }: { book: Book; renderer: PageRenderer }) {
 			position={shown}
 			pageCount={pageCount}
 		>
+			<PageLinkingStatus linking={linking} />
 			{view && position !== null && (
 				<PageView
 					renderer={renderer}

@@ -24,6 +24,7 @@ import {
 import { queries } from "../db/queries";
 import type { Book, NewBook } from "../db/schema";
 import { keepOriginal, platformBackend, releaseOriginal } from "../originals";
+import { buildPageMapFor } from "../page-maps";
 import { applyImportSeriesChoice, scheduleSeriesReconcile } from "../series-collections";
 import { errorMessage, reportEvent } from "../telemetry";
 import { storeBookImages } from "./store-images";
@@ -153,7 +154,9 @@ export async function commitBook(
 	// has closed rather than keeping the reader waiting on them. A caller with
 	// no sheet (folder scan, catalog) waits instead, which also keeps one
 	// payload's bytes alive at a time.
-	const backgroundWork = finishImportInBackground(id, payload, blobs);
+	const backgroundWork = finishImportInBackground(id, payload, blobs).then(() =>
+		linkImportedPages(id, payload.pageLeads),
+	);
 	if (options.awaitBackgroundWork) await backgroundWork;
 
 	if (options.series) {
@@ -174,6 +177,16 @@ export async function commitBook(
 	const stored = await queries.getBook(id);
 	if (!stored) throw new Error(`commitBook: ${id} disappeared after insert`);
 	return stored;
+}
+
+/** After the original is kept, so the map is keyed by its hash. A failure leaves the pages for their first view to link. */
+async function linkImportedPages(id: string, leads: string[] | null | undefined): Promise<void> {
+	if (!leads?.length) return;
+	try {
+		await buildPageMapFor(id, leads);
+	} catch (err) {
+		log.warn("book-import", `page map for ${id} failed:`, err);
+	}
 }
 
 /** Counts only: tag names and text never leave the device. */

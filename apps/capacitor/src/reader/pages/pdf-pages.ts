@@ -1,3 +1,4 @@
+import { extractPageText, pageLead } from "@lesefluss/book-import/parsers/pdf";
 import { openPdfSession } from "@lesefluss/book-import/pdf/session";
 import { pdfAssetUrls } from "@/services/book-import/pdf-assets";
 import { loadPdfjs } from "@/services/book-import/pdfjs";
@@ -90,4 +91,34 @@ async function openHeld(filePath: string, release: () => void): Promise<PageRend
 			await session.close();
 		},
 	};
+}
+
+/**
+ * Each page's opening text, for linking the pages of a PDF imported before the
+ * import kept them. A session of its own, so the page view's stays on the pages
+ * shown. `onPage` gets the pages read so far; an abort stops at the next page.
+ */
+export async function readPdfPageLeads(
+	filePath: string,
+	onPage: (done: number, total: number) => void,
+	signal: AbortSignal,
+): Promise<string[] | null> {
+	const release = holdOriginal(filePath);
+	try {
+		const session = await openSession(await openOriginal(filePath));
+		try {
+			const leads: string[] = [];
+			for (let pageNumber = 1; pageNumber <= session.numPages; pageNumber++) {
+				if (signal.aborted) return null;
+				const page = await session.page(pageNumber);
+				leads.push(pageLead(await extractPageText(page)));
+				onPage(pageNumber, session.numPages);
+			}
+			return leads;
+		} finally {
+			await session.close();
+		}
+	} finally {
+		release();
+	}
 }

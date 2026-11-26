@@ -1,5 +1,5 @@
 {
-	"source": "LESE-80.1, pre-registered 2026-11-19. Keys under atLeast/atMost are the CPU throttle rates; 4x stands in for a phone. Memory has one budget for both rates and is measured unthrottled.",
+	"source": "LESE-80.1, pre-registered 2026-11-19; the pdf* budgets LESE-262.26. Keys under atLeast/atMost are the CPU throttle rates; 4x stands in for a phone. Memory has one budget for both rates and is measured unthrottled.",
 	"metrics": {
 		"flingFps": { "label": "fling median fps", "atLeast": { "1": 55, "4": 50 } },
 		"flingFrameP95": { "label": "fling frame p95 (ms)", "atMost": { "1": 25, "4": 33 } },
@@ -11,6 +11,29 @@
 		"memoryGrowthMb": {
 			"label": "renderer memory growth over 30 sections (MB)",
 			"atMost": { "1": 50 }
-		}
+		},
+		"pdfImportMs": { "label": "large PDF import (ms)", "atMost": { "1": 30000 } },
+		"pdfFirstPageMs": { "label": "large PDF first page (ms)", "atMost": { "1": 1500 } },
+		"pdfRangeReadMs": {
+			"label": "large PDF range read of 64 KB at either end (ms)",
+			"atMost": { "1": 10 }
+		},
+		"pdfRangeLatencyRatio": {
+			"label": "large PDF range-read latency after 50 turns / before",
+			"atMost": { "1": 1.2 }
+		},
+		"pdfTurnLongTaskMs": {
+			"label": "large PDF longest task over 50 fast turns (ms)",
+			"atMost": { "1": 200 }
+		},
+		"pdfLiveCanvases": {
+			"label": "large PDF live canvases after 50 fast turns",
+			"atMost": { "1": 8 }
+		},
+		"pdfHeapGrowthPct": {
+			"label": "large PDF heap growth after 50 fast turns (%)",
+			"atMost": { "1": 20 }
+		},
+		"pdfRendererLost": { "label": "large PDF renderer losses", "atMost": { "1": 0 } }
 	}
 }

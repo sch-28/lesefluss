@@ -173,6 +173,8 @@ export type BookPayload = {
 	 * TXT leaves it null since `content` is already the source of truth.
 	 */
 	original?: { bytes: ArrayBuffer; extension: string } | null;
+	/** A PDF's pages, each by the text it opens with, in page order. The app links its pages to `content` from these. */
+	pageLeads?: string[] | null;
 };
 
 export interface Parser {

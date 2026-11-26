@@ -216,6 +216,17 @@ describe("flaky counter", () => {
 	});
 });
 
+const LARGE_PDF_METRICS = [
+	"pdfImportMs",
+	"pdfFirstPageMs",
+	"pdfRangeReadMs",
+	"pdfRangeLatencyRatio",
+	"pdfTurnLongTaskMs",
+	"pdfLiveCanvases",
+	"pdfHeapGrowthPct",
+	"pdfRendererLost",
+];
+
 describe("renderer metrics against thresholds", () => {
 	it("reads the measured values from a Playwright JSON report", () => {
 		expect(
@@ -388,6 +399,7 @@ describe("renderer metrics against thresholds", () => {
 				"memoryMb",
 				"openMs",
 				"turnP95",
+				...LARGE_PDF_METRICS,
 			].sort(),
 		);
 		for (const name of [
@@ -400,5 +412,38 @@ describe("renderer metrics against thresholds", () => {
 		]) {
 			expect(Object.keys(metrics[name].atLeast ?? metrics[name].atMost)).toEqual(["1", "4"]);
 		}
+	});
+
+	it("budgets each large-PDF page-view metric unthrottled, as a ceiling (LESE-262.26)", () => {
+		const { metrics } = readThresholds();
+		for (const name of LARGE_PDF_METRICS) {
+			expect(metrics[name].atLeast).toBeUndefined();
+			expect(Object.keys(metrics[name].atMost)).toEqual(["1"]);
+		}
+		expect(metrics.pdfFirstPageMs.atMost["1"]).toBe(1500);
+		expect(metrics.pdfRangeReadMs.atMost["1"]).toBe(10);
+		expect(metrics.pdfRangeLatencyRatio.atMost["1"]).toBe(1.2);
+		expect(metrics.pdfLiveCanvases.atMost["1"]).toBe(8);
+		expect(metrics.pdfHeapGrowthPct.atMost["1"]).toBe(20);
+		expect(metrics.pdfTurnLongTaskMs.atMost["1"]).toBe(200);
+		expect(metrics.pdfRendererLost.atMost["1"]).toBe(0);
+	});
+
+	it("names a renderer loss and a missed large-PDF budget", () => {
+		const thresholds = readThresholds();
+		const test = "renderer-pdf-pages.spec.ts › text PDF at the cap";
+		const misses = judgeMetrics(
+			[
+				{ metric: "pdfRendererLost", throttle: 1, value: 1, test },
+				{ metric: "pdfFirstPageMs", throttle: 1, value: 2400, test },
+			],
+			thresholds,
+		);
+		expect(misses).toContain(
+			`large PDF renderer losses at 1x CPU: measured 1, threshold <= 0 (${test})`,
+		);
+		expect(misses).toContain(
+			`large PDF first page (ms) at 1x CPU: measured 2400, threshold <= 1500 (${test})`,
+		);
 	});
 });

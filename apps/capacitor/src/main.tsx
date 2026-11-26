@@ -24,6 +24,7 @@ import {
 	exposeDbProbe,
 	exposeRemotePosition,
 } from "./test-hooks/db";
+import { exposeRangeReadTiming } from "./test-hooks/originals";
 import { registerReaderFonts } from "./theme/reader-fonts";
 import { IS_WEB } from "./utils/platform";
 // Legacy CSS (Ionic core + monochrome) must load BEFORE Tailwind so its
@@ -38,6 +39,7 @@ async function bootstrap() {
 	registerReaderFonts();
 	await bootstrapCapacitor();
 	if (import.meta.env.DEV) {
+		exposeRangeReadTiming(async (id) => (await queries.getBook(id))?.filePath ?? null);
 		exposeBookRowRead(async (id) => {
 			const book = await queries.getBook(id);
 			if (!book) return null;

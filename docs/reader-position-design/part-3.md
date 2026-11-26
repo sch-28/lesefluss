@@ -324,6 +324,8 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | C5 | 3k-word paragraph reopen | stable | Ex | ? | 206.9 |
 | C6 | Empty / short book; empty chapter page | no write, no throw | E | partial | 206.6a, 206.11 |
 | C7 | Heterogeneous paragraphs at depth (novel fixture), at 1 fps | stable ×5 | E-1fps | ? | 206.2, 206.8 |
+| C8 | A PDF's pages are linked to its words: at import, or on the first page view of an older PDF while "Preparing pages N / M" shows | only the page map is written; position, stats and `updated_at` unchanged | U | green | 262.3 |
+| C8b | The book's text changes by a sync revision (or its tokenizer or stored file), then a page view | the stale map is never read; it is rebuilt from the new revision before use; no position write | U | green | 262.3 |
 
 ### Properties (fast-check)
 | ID | Property | Owner |

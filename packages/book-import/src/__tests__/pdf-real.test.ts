@@ -70,6 +70,16 @@ describe("pdf.js 6 under the untrusted settings", () => {
 			"The quick brown fox jumped over the lazy dog.\n\nSecond paragraph, café naïve (paren).\n\nPage two words here.",
 		);
 		expect(wordPrint(payload.content)).toEqual({ words: 18, sha: "f1ba4ee2dd5fa882" });
+		expect(payload.pageLeads).toEqual([
+			"The quick brown fox jumped over the lazy dog.\n\nSecond paragraph, café naïve (paren).",
+			"Page two words here.",
+		]);
+	});
+
+	it("keeps only the opening of a long page as its lead", async () => {
+		const line = "Word ".repeat(40).trim();
+		const payload = await parse(buildPdf({ pages: [[Array.from({ length: 20 }, () => line)]] }));
+		expect(payload.pageLeads?.[0]).toBe(payload.content.slice(0, 600));
 	});
 
 	it("imports the board manual in the repo as on pdf.js 5.6", async () => {

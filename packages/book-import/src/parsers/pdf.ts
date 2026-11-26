@@ -58,6 +58,7 @@ export const pdfParser: Parser = {
 				chapters,
 				fileFormat: "pdf",
 				original: originalOf(input),
+				pageLeads: pageTexts.map(pageLead),
 			};
 		} finally {
 			await pdf.close();
@@ -101,6 +102,13 @@ export async function openImportPdf(
 	}
 	const { doc, close } = await openPdf({ data: input.bytes }, pdfOptions);
 	return { doc, page: (pageNumber) => doc.getPage(pageNumber), close };
+}
+
+const PAGE_LEAD_CHARS = 600;
+
+/** What of a page's text the app links that page by: enough to hold its first dozen words. */
+export function pageLead(pageText: string): string {
+	return pageText.slice(0, PAGE_LEAD_CHARS);
 }
 
 /** The stored file is the original already; bytes in memory are kept as it. */

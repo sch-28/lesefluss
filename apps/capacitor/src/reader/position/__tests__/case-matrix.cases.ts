@@ -43,6 +43,7 @@ const MOUSE_LANE = "e2e/position/mouse-lane.spec.ts";
 const SCROLL_INPUT = "src/reader/layouts/__tests__/scroll-input.test.ts";
 const SAMPLE_ANCHOR = "src/reader/layouts/__tests__/sample-anchor.test.ts";
 const WORD_AT_POINT = "src/reader/input/__tests__/word-at-point.test.ts";
+const PAGE_MAPS = "src/services/page-maps/__tests__/page-maps.test.ts";
 const WORD_GESTURES = "src/pages/reader/__tests__/word-gestures.test.ts";
 const SAVE_WRITER = "src/reader/position/__tests__/save-writer.test.ts";
 
@@ -428,4 +429,19 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		["W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "W9"].map((id) => [id, property(id)]),
 	),
 	W10: { none: "the new intent model has no tail reopen: a content change re-seeks the kept word" },
+	C8: [
+		{ test: PAGE_MAPS, title: "C8: is stored under the book" },
+		{
+			test: "src/services/book-import/__tests__/commit-book.test.ts",
+			title: "C8: links a PDF's pages",
+		},
+		{
+			test: "src/reader/shell/__tests__/use-page-linking.test.tsx",
+			title: "C8: says how far it is",
+		},
+	],
+	C8b: [
+		{ test: PAGE_MAPS, title: "C8b: is stale once" },
+		{ test: PAGE_MAPS, title: "C8b: is rebuilt from the new text" },
+	],
 };

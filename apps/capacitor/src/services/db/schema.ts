@@ -338,6 +338,23 @@ export const ownPositionRevisions = sqliteTable(
 );
 
 /**
+ * Where each page of a PDF begins in the book's words, for page view. Device-local,
+ * never synced: a stale row (any key differs from the book's) is rebuilt, never read.
+ */
+export const bookPageMaps = sqliteTable("book_page_maps", {
+	bookId: text("book_id").primaryKey(),
+	/** The book's `originalSha256` when built; "" for a file stored before it had one. */
+	sourceSha256: text("source_sha256").notNull(),
+	contentRev: integer("content_rev").notNull(),
+	tokenizerVersion: integer("tokenizer_version").notNull(),
+	/** JSON `(number | null)[]`: each page's first word, null for a page left unlinked. */
+	starts: text("starts").notNull(),
+	/** JSON `PageLinkStatus[]`, one per page. */
+	pageStatus: text("page_status").notNull(),
+	builtAt: integer("built_at").notNull(),
+});
+
+/**
  * Body image bytes, one row per distinct image file in a book. Separate from
  * `book_content` so opening a book never drags megabytes of base64 along with
  * the text. Device-local, never synced.
@@ -651,3 +668,4 @@ export const smartShelves = sqliteTable("smart_shelves", {
 export type SmartShelf = typeof smartShelves.$inferSelect;
 export type Collection = typeof collections.$inferSelect;
 export type CollectionBook = typeof collectionBooks.$inferSelect;
+export type BookPageMap = typeof bookPageMaps.$inferSelect;

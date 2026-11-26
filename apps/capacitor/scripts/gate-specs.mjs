@@ -6,6 +6,7 @@ export const RENDERER_SPECS = [
 	"e2e/renderer-page-turn.spec.ts",
 	"e2e/renderer-scroll-font.spec.ts",
 	"e2e/renderer-realistic.spec.ts",
+	"e2e/renderer-pdf-pages.spec.ts",
 ];
 
 /**

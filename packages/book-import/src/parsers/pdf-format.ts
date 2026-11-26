@@ -11,6 +11,7 @@ import {
 	extractPageText,
 	openImportPdf,
 	originalOf,
+	pageLead,
 	readOutline,
 	readPdfInfo,
 	renderCover,
@@ -33,12 +34,14 @@ export const pdfFormatParser: Parser = {
 			const parsed = blankDocument(options?.domParser?.() ?? new DOMParser());
 			const { doc } = parsed;
 			let extracted = 0;
+			const pageLeads: string[] = [];
 			const { numPages } = pdf.doc;
 			for (let i = 1; i <= numPages; i++) {
 				deadline.check();
 				const page = await pdf.page(i);
 				const text = await extractPageText(page);
 				page.cleanup();
+				pageLeads.push(pageLead(text));
 				extracted += text.length;
 				assertDocumentWithinLimit(extracted);
 				const section = doc.body.appendChild(doc.createElement("div"));
@@ -61,13 +64,16 @@ export const pdfFormatParser: Parser = {
 				.map((entry) => ({ title: entry.title, level: entry.level, id: pageId(entry.pageIndex) }));
 			const converted = await convertDocument(parsed, { toc, deadline });
 			onProgress?.(100);
-			return documentPayload(converted, {
-				title,
-				author,
-				coverImage,
-				fileFormat: "pdf",
-				original: originalOf(input),
-			});
+			return {
+				...documentPayload(converted, {
+					title,
+					author,
+					coverImage,
+					fileFormat: "pdf",
+					original: originalOf(input),
+				}),
+				pageLeads,
+			};
 		} finally {
 			await pdf.close();
 		}

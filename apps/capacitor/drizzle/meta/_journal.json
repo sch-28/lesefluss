@@ -512,6 +512,13 @@
       "when": 1784937600000,
       "tag": "0072_book_is_copy",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "6",
+      "when": 1785024000000,
+      "tag": "0073_book_page_maps",
+      "breakpoints": true
     }
   ]
 }

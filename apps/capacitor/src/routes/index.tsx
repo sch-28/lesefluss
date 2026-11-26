@@ -5,6 +5,7 @@ import { queryHooks } from "@/services/db/hooks";
 import { queries } from "@/services/db/queries";
 import { launchHasIntent } from "@/services/launch-intent";
 import { resolveLaunchRoute } from "@/services/launch-route";
+import { takeRendererRestart } from "@/services/renderer-recovery";
 
 export const Route = createFileRoute("/")({
 	component: RootRedirect,
@@ -27,6 +28,12 @@ function RootRedirect() {
 			getLastReadBookId: queries.getLastReadBookId,
 			launchHasIntent,
 			offerInstallGuide: shouldOfferInstallGuide,
+			rendererRestartBookId: async () =>
+				hasAutoOpened ? null : ((await takeRendererRestart())?.bookId ?? null),
+			bookExists: async (id) => {
+				const book = await queries.getBook(id);
+				return !!book && !book.deleted;
+			},
 		}).then(async (route) => {
 			// A deep link or share intent that navigated away during the lookup wins.
 			if (cancelled || router.latestLocation.pathname !== "/") return;

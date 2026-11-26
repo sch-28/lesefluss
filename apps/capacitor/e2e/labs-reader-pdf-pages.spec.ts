@@ -100,3 +100,60 @@ test("without the dev entry the same book opens as text", async ({ page }) => {
 	await expect(page.getByTestId("labs-reader-text")).toBeVisible({ timeout: 20_000 });
 	await expect(pageView(page)).toHaveCount(0);
 });
+
+type MapRow = { starts: string; page_status: string; content_rev: number };
+
+const mapRow = async (page: Page, bookId: string): Promise<MapRow | null> =>
+	(
+		(await page.evaluate(
+			(sql) => window.__lesefluss_e2e_db?.query(sql),
+			`SELECT starts, page_status, content_rev FROM book_page_maps WHERE book_id = '${bookId}'`,
+		)) as MapRow[] | undefined
+	)?.[0] ?? null;
+
+// Each fixture page is "Page N begins here. A second line.": seven words.
+const FIRST_WORDS = Array.from({ length: PAGES }, (_, p) => p * 7);
+
+test("an imported PDF links every page to its first word", async ({ page }) => {
+	const bookId = await importPdf(page);
+	await expect.poll(() => mapRow(page, bookId), { timeout: 20_000 }).not.toBeNull();
+	const row = (await mapRow(page, bookId)) as MapRow;
+	expect(JSON.parse(row.starts)).toEqual(FIRST_WORDS);
+	expect(JSON.parse(row.page_status)).toEqual(Array(PAGES).fill("lead"));
+});
+
+test("an older PDF links its pages on its first page view, writing no position", async ({
+	page,
+}) => {
+	const bookId = await importPdf(page);
+	await expect.poll(() => mapRow(page, bookId), { timeout: 20_000 }).not.toBeNull();
+	await page.evaluate(
+		(sql) => window.__lesefluss_e2e_db?.execute(sql),
+		`DELETE FROM book_page_maps WHERE book_id = '${bookId}'`,
+	);
+	const before = await dbWord(page, bookId);
+	await page.addInitScript(() => {
+		new MutationObserver(() => {
+			const text = document.querySelector('[data-testid="page-linking"]')?.textContent ?? "";
+			if (text.startsWith("Preparing pages"))
+				(window as { __sawPreparing?: boolean }).__sawPreparing = true;
+		}).observe(document, { subtree: true, childList: true, characterData: true });
+	});
+	const sawPreparing = () =>
+		page.evaluate(() => (window as { __sawPreparing?: boolean }).__sawPreparing === true);
+
+	await page.goto(`/tabs/reader/${bookId}?view=pages`);
+	const requests = await saveRequests(page);
+	await expect(shownPage(page)).toHaveAttribute("data-status", "drawn", { timeout: 20_000 });
+	await expect.poll(() => mapRow(page, bookId), { timeout: 20_000 }).not.toBeNull();
+	expect(JSON.parse(((await mapRow(page, bookId)) as MapRow).starts)).toEqual(FIRST_WORDS);
+	await expect(page.getByTestId("page-linking")).toHaveText("");
+	expect(await sawPreparing()).toBe(true);
+	expect(await saveRequests(page)).toBe(requests);
+	expect(await dbWord(page, bookId)).toBe(before);
+
+	await page.reload();
+	await expect(shownPage(page)).toHaveAttribute("data-status", "drawn", { timeout: 20_000 });
+	await page.waitForTimeout(500);
+	expect(await sawPreparing()).toBe(false);
+});
