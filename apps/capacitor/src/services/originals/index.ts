@@ -1,13 +1,15 @@
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
+import { and, eq, isNull } from "drizzle-orm";
 import { log } from "../../utils/log";
-import { readOriginalFile } from "../book-import/sources/read-file";
 import { hasOpfsApi } from "../db/driver/web/opfs-layout";
 import { queries } from "../db/queries";
-import type { Book } from "../db/schema";
+import { type Book, books } from "../db/schema";
 import { hold, isHeld, serialized } from "./locks";
-import { nativeBackend } from "./native";
+import { dataFileSize, nativeBackend, readDataRange } from "./native";
 import {
+	createSha256,
+	isPartName,
 	nameOfPath,
 	ORIGINALS_DIR,
 	type OriginalsBackend,
@@ -36,6 +38,60 @@ export function canKeepOriginals(): boolean {
  */
 const SWEEP_MIN_AGE_MS = 10 * 60 * 1000;
 
+/** A write that stopped (crash, kill, full disk) leaves its `.part`; a running one keeps touching it. */
+const PART_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+const BLOCK_BYTES = 256 * 1024;
+
+function* blocksOf(bytes: ArrayBuffer): Generator<Uint8Array> {
+	for (let offset = 0; offset < bytes.byteLength; offset += BLOCK_BYTES) {
+		yield new Uint8Array(bytes, offset, Math.min(BLOCK_BYTES, bytes.byteLength - offset));
+	}
+}
+
+const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/**
+ * SHA-256 of a `size`-byte file read in blocks, yielding to the event loop
+ * between them, so a large file never sits in memory or blocks the UI.
+ */
+export async function sha256OfRanges(
+	size: number,
+	readRange: (offset: number, length: number) => Promise<Uint8Array>,
+): Promise<string> {
+	const hasher = createSha256();
+	for (let offset = 0; offset < size; offset += BLOCK_BYTES) {
+		hasher.update(await readRange(offset, Math.min(BLOCK_BYTES, size - offset)));
+		await nextTask();
+	}
+	return hasher.hex();
+}
+
+/**
+ * Write `chunks` to `name` through a `.part` file that is renamed into place
+ * only once complete and equal to `sha256`. Call under `serialized(name)`.
+ */
+export async function writeOriginal(
+	backend: OriginalsBackend,
+	name: string,
+	chunks: Iterable<Uint8Array> | AsyncIterable<Uint8Array>,
+	sha256: string,
+): Promise<void> {
+	const writer = await backend.begin();
+	try {
+		const hasher = createSha256();
+		for await (const chunk of chunks) {
+			hasher.update(chunk);
+			await writer.append(chunk);
+		}
+		if (hasher.hex() !== sha256) throw new Error("ORIGINAL_HASH_MISMATCH");
+		await writer.commit(name);
+	} catch (err) {
+		await writer.abort();
+		throw err;
+	}
+}
+
 export type KeptOriginal = { filePath: string; sha256: string; name: string };
 
 /**
@@ -52,7 +108,10 @@ export async function keepOriginal(
 	const done = hold(name);
 	try {
 		await serialized(name, async () => {
-			if (!(await backend.has(name))) await backend.write(name, bytes);
+			if (await backend.has(name, bytes.byteLength)) return;
+			// A file of the wrong size under the hash name is damaged: replace it.
+			if (await backend.has(name)) await backend.remove(name);
+			await writeOriginal(backend, name, blocksOf(bytes), sha256);
 		});
 	} catch (err) {
 		done();
@@ -99,11 +158,21 @@ export async function sweepOriginals(
 	);
 	let removed = 0;
 	for (const file of await backend.list()) {
+		const isPart = isPartName(file.name);
+		if (now - file.modifiedAt < (isPart ? PART_MAX_AGE_MS : SWEEP_MIN_AGE_MS)) continue;
 		if (referenced.has(file.name) || isHeld(file.name)) continue;
-		if (now - file.modifiedAt < SWEEP_MIN_AGE_MS) continue;
 		try {
-			await serialized(file.name, () => backend.remove(file.name));
-			removed++;
+			const gone = isPart
+				? await backend.remove(file.name).then(() => true)
+				: await serialized(file.name, async () => {
+						// An import or a book open may have taken the name since the list.
+						if (isHeld(file.name)) return false;
+						if ((await queries.countLiveBooksUsingFile(pathOfName(file.name), null)) > 0)
+							return false;
+						await backend.remove(file.name);
+						return true;
+					});
+			if (gone) removed++;
 		} catch (err) {
 			log.warn("originals", `sweep could not remove ${file.name}:`, err);
 		}
@@ -114,8 +183,10 @@ export async function sweepOriginals(
 const LEGACY_DIR = "books";
 
 async function moveLegacyFile(bookId: string, legacyPath: string): Promise<void> {
-	const bytes = await readOriginalFile(legacyPath);
-	const sha256 = await sha256OfBytes(bytes);
+	const size = await dataFileSize(legacyPath);
+	const sha256 = await sha256OfRanges(size, (offset, length) =>
+		readDataRange(legacyPath, offset, length),
+	);
 	const extension = legacyPath.slice(legacyPath.lastIndexOf(".") + 1);
 	const name = originalName(sha256, extension);
 	const record = () =>
@@ -128,7 +199,7 @@ async function moveLegacyFile(bookId: string, legacyPath: string): Promise<void>
 	const done = hold(name);
 	try {
 		await serialized(name, async () => {
-			if (await nativeBackend.has(name)) {
+			if (await nativeBackend.has(name, size)) {
 				// The row points at the shared entry before the legacy copy goes.
 				await record();
 				await Filesystem.deleteFile({ path: legacyPath, directory: Directory.Data }).catch(
@@ -136,6 +207,8 @@ async function moveLegacyFile(bookId: string, legacyPath: string): Promise<void>
 				);
 				return;
 			}
+			// A damaged entry under the hash name gives way to the complete legacy copy.
+			if (await nativeBackend.has(name)) await nativeBackend.remove(name);
 			await Filesystem.mkdir({
 				path: ORIGINALS_DIR,
 				directory: Directory.Data,
@@ -198,11 +271,48 @@ export async function moveLegacyOriginals(): Promise<{ moved: number; failed: nu
 	return { moved, failed };
 }
 
+/**
+ * Record the fingerprint of stored originals whose row has none, one file at a
+ * time. A row is written only after its whole file is hashed, so a stop
+ * leaves it empty and the next start hashes it again.
+ */
+export async function fillMissingFingerprints(
+	backend: OriginalsBackend | null = platformBackend(),
+): Promise<number> {
+	if (!backend) return 0;
+	let filled = 0;
+	for (const row of await queries.getUnhashedOriginalRows()) {
+		const name = nameOfPath(row.filePath);
+		if (!name) continue;
+		try {
+			const size = await backend.size(name);
+			const sha256 = await sha256OfRanges(size, (offset, length) =>
+				backend.readRange(name, offset, length),
+			);
+			// The name carries the hash it was stored under; a different one means the file is damaged.
+			if (!name.startsWith(`${sha256}.`)) {
+				log.warn("originals", `fingerprint of ${name} does not match its name`);
+				continue;
+			}
+			await queries.updateBook(row.id, { originalSha256: sha256 }, Date.now(), {
+				isDeviceLocal: true,
+				onlyIf: and(eq(books.filePath, row.filePath), isNull(books.originalSha256)),
+			});
+			filled++;
+		} catch (err) {
+			log.warn("originals", `fingerprint of ${name} not filled:`, err);
+		}
+	}
+	return filled;
+}
+
 /** Moves legacy files first, so the sweep sees their new names. */
 export async function maintainOriginals(): Promise<void> {
 	try {
 		const { moved, failed } = await moveLegacyOriginals();
 		if (moved || failed) log("originals", `legacy move: ${moved} moved, ${failed} kept`);
+		const filled = await fillMissingFingerprints();
+		if (filled) log("originals", `fingerprints filled for ${filled} originals`);
 		// A failed move may have left a moved file its row does not name yet.
 		if (failed > 0) return;
 		const removed = await sweepOriginals();

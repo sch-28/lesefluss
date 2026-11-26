@@ -1089,6 +1089,22 @@ export async function getLegacyOriginalRows(): Promise<
 	return rows.flatMap((r) => (r.filePath ? [{ ...r, filePath: r.filePath }] : []));
 }
 
+/** Live rows naming a stored original but no fingerprint, in id order. */
+export async function getUnhashedOriginalRows(): Promise<{ id: string; filePath: string }[]> {
+	const rows = await db
+		.select({ id: books.id, filePath: books.filePath })
+		.from(books)
+		.where(
+			and(
+				like(books.filePath, "originals/%"),
+				isNull(books.originalSha256),
+				eq(books.deleted, false),
+			),
+		)
+		.orderBy(asc(books.id));
+	return rows.flatMap((r) => (r.filePath ? [{ id: r.id, filePath: r.filePath }] : []));
+}
+
 /** Stored EPUB originals whose series was never set or cleared, in id order after `afterId`. */
 export async function getSeriesBackfillCandidates(
 	afterId: string | null,

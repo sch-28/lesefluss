@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { NoticeAction, NoticeBar } from "@/components/notice-bar";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { batchPickerKind } from "@/services/book-import/sources/folder-scan";
+import { hasOpfsApi } from "@/services/db/driver/web/opfs-layout";
+import { isStoragePersisted } from "@/services/storage-persistence";
 import { PLAY_STORE_URL } from "@/services/store-links";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
 import { openLink } from "@/utils/open-link";
@@ -94,8 +96,25 @@ export function keepInView(el: HTMLElement, ms: number): () => void {
 	return stop;
 }
 
+/** True when book files are kept in this browser and it has not agreed to keep them. */
+function useStorageMayBeCleared(): boolean {
+	const [mayBeCleared, setMayBeCleared] = useState(false);
+	useEffect(() => {
+		if (!hasOpfsApi()) return;
+		let live = true;
+		void isStoragePersisted().then((persisted) => {
+			if (live && persisted === false) setMayBeCleared(true);
+		});
+		return () => {
+			live = false;
+		};
+	}, []);
+	return mayBeCleared;
+}
+
 export function OnTheWebCard() {
 	const ref = useRef<HTMLDivElement>(null);
+	const storageMayBeCleared = useStorageMayBeCleared();
 
 	useEffect(() => {
 		if (window.location.hash !== `#${ON_THE_WEB_HASH}`) return;
@@ -131,6 +150,12 @@ export function OnTheWebCard() {
 						<Smartphone />
 						Get the Android app
 					</Button>
+					{storageMayBeCleared && (
+						<p className="m-0 mt-3 text-muted-foreground text-xs">
+							This browser may delete stored book files, such as the pages of a PDF, when it runs
+							low on space.
+						</p>
+					)}
 				</div>
 			</SettingsSection>
 		</div>

@@ -4,7 +4,7 @@ import { isStoringImages, patchCachedAnchors } from "../book-import/store-images
 import { bookKeys } from "../db/hooks/query-keys";
 import { queries } from "../db/queries";
 import { hold, serialized } from "../originals/locks";
-import { type OriginalsBackend as BlobBackend, sha256OfBytes } from "../originals/paths";
+import { type FileStore as BlobBackend, sha256OfBytes } from "../originals/paths";
 import { queryClient } from "../query-client";
 import { errorMessage, reportEvent } from "../telemetry";
 

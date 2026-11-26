@@ -26,6 +26,14 @@ pdf.js ships these with it, copied into the app build by `pdfjsAssets` in
 | Liberation fonts | `standard_fonts/LICENSE_LIBERATION` |
 | Colour profile CGATS001 | `iccs/LICENSE` |
 
+## noble-hashes
+
+- Package: `@noble/hashes` 2.2.0, https://github.com/paulmillr/noble-hashes
+- License: MIT (copy in `apps/capacitor/src/assets/licenses/noble-hashes-LICENSE.txt`)
+- Used by: the originals store (`apps/capacitor/src/services/originals/`), for the
+  SHA-256 fingerprint of a file computed block by block.
+- Shipped as a dependency, unmodified. Nothing from it is copied into this repo.
+
 ## Not taken
 
 foliate-js (MIT) was looked at for the page view's layout and gesture helpers.

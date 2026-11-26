@@ -7,7 +7,7 @@ import { queries } from "../db/queries";
 import type { BookBlob } from "../db/schema";
 import { hold, isHeld, serialized } from "../originals/locks";
 import { dataDirFileStore } from "../originals/native";
-import { type OriginalsBackend as BlobBackend, sha256OfBytes } from "../originals/paths";
+import { type FileStore as BlobBackend, sha256OfBytes } from "../originals/paths";
 import { opfsFileStore } from "../originals/web";
 import { queryClient } from "../query-client";
 import { downloadBookBlob } from "../sync/blobs";

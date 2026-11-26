@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { requestPersistentStorage } from "../storage-persistence";
+import { isStoragePersisted, requestPersistentStorage } from "../storage-persistence";
 
 function storage(granted: boolean, alreadyPersisted = false) {
 	return {
@@ -61,5 +61,15 @@ describe("requestPersistentStorage", () => {
 		expect(console.warn).toHaveBeenCalled();
 		await requestPersistentStorage(s as unknown as StorageManager);
 		expect(s.persist).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe("isStoragePersisted", () => {
+	it("passes on the browser's answer, and null where it cannot say", async () => {
+		expect(await isStoragePersisted(storage(false) as unknown as StorageManager)).toBe(false);
+		expect(await isStoragePersisted(storage(false, true) as unknown as StorageManager)).toBe(true);
+		expect(await isStoragePersisted({} as StorageManager)).toBeNull();
+		const failing = { persisted: vi.fn(async () => Promise.reject(new Error("no"))) };
+		expect(await isStoragePersisted(failing as unknown as StorageManager)).toBeNull();
 	});
 });

@@ -3,6 +3,7 @@ import type { PDFPageProxy } from "pdfjs-dist";
 import { pdfAssetUrls } from "@/services/book-import/pdf-assets";
 import { loadPdfjs } from "@/services/book-import/pdfjs";
 import { MAX_IMPORT_BYTES, readOriginalFile } from "@/services/book-import/sources/read-file";
+import { holdOriginal } from "@/services/originals/locks";
 import type { DrawnPage, PageRenderer, PageSize, PagesOpenError } from "./page-renderer";
 
 export class PagesOpenFailure extends Error {
@@ -58,6 +59,16 @@ async function drawPage(
  * LESE-262.25. Rejects with a `PagesOpenFailure`.
  */
 export async function openPdfPages(filePath: string): Promise<PageRenderer> {
+	const release = holdOriginal(filePath);
+	try {
+		return await openHeld(filePath, release);
+	} catch (err) {
+		release();
+		throw err;
+	}
+}
+
+async function openHeld(filePath: string, release: () => void): Promise<PageRenderer> {
 	let data: ArrayBuffer;
 	try {
 		data = await readOriginalFile(filePath);
@@ -99,6 +110,9 @@ export async function openPdfPages(filePath: string): Promise<PageRenderer> {
 			const page = await session.page(index + 1);
 			return drawPage(page, scale, signal);
 		},
-		close: () => session.close(),
+		close: () => {
+			release();
+			return session.close();
+		},
 	};
 }

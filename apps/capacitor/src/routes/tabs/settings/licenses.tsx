@@ -15,6 +15,7 @@ import { useState } from "react";
 import atkinsonLicense from "@/assets/licenses/fonts/atkinson-hyperlegible-OFL.txt?raw";
 import literataLicense from "@/assets/licenses/fonts/literata-OFL.txt?raw";
 import openDyslexicLicense from "@/assets/licenses/fonts/opendyslexic-OFL.txt?raw";
+import nobleHashesLicense from "@/assets/licenses/noble-hashes-LICENSE.txt?raw";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { PageBody } from "@/components/page-body";
 import { ExpanderRow } from "@/components/settings/settings-row";
@@ -52,6 +53,8 @@ const PDF_NOTICES = [
 	{ title: "Colour profile CGATS001", license: iccLicense },
 ];
 
+const CODE_NOTICES = [{ title: "noble-hashes (file fingerprints)", license: nobleHashesLicense }];
+
 function Licenses() {
 	return (
 		<div className="bg-background">
@@ -64,6 +67,11 @@ function Licenses() {
 				</SettingsSection>
 				<SettingsSection title="PDF">
 					{PDF_NOTICES.map(({ title, license }) => (
+						<LicenseNotice key={title} title={title} license={license} />
+					))}
+				</SettingsSection>
+				<SettingsSection title="Code">
+					{CODE_NOTICES.map(({ title, license }) => (
 						<LicenseNotice key={title} title={title} license={license} />
 					))}
 				</SettingsSection>

@@ -49,8 +49,9 @@ const fs = vi.hoisted(() => {
 			if (!disk.delete(path)) throw missing();
 		}),
 		stat: vi.fn(async ({ path }: { path: string }) => {
-			if (!disk.has(path)) throw missing();
-			return {};
+			const file = disk.get(path);
+			if (!file) throw missing();
+			return { size: file.bytes.length };
 		}),
 		readdir: vi.fn(async ({ path }: { path: string }) => ({
 			files: [...disk.entries()]
@@ -64,11 +65,25 @@ const fs = vi.hoisted(() => {
 	};
 });
 vi.mock("@capacitor/filesystem", () => ({ Directory: { Data: "DATA" }, Filesystem: fs }));
-vi.stubGlobal("fetch", async (uri: string) => {
+/** Range reads the local server answered, and a way to make one of them fail. */
+const served = { ranges: 0, whole: 0, failRangeAt: Number.POSITIVE_INFINITY };
+vi.stubGlobal("fetch", async (uri: string, init?: RequestInit) => {
 	const file = disk.get(uri.replace("mem://", ""));
-	return file
-		? new Response(file.bytes.slice().buffer)
-		: new Response(null, { status: 404, statusText: "missing" });
+	if (!file) return new Response(null, { status: 404, statusText: "missing" });
+	const range = /^bytes=(\d+)-(\d+)$/.exec(
+		(init?.headers as Record<string, string> | undefined)?.Range ?? "",
+	);
+	if (!range) {
+		served.whole++;
+		return new Response(file.bytes.slice().buffer);
+	}
+	if (++served.ranges >= served.failRangeAt) throw new TypeError("app killed");
+	const start = Number(range[1]);
+	const end = Math.min(Number(range[2]), file.bytes.length - 1);
+	return new Response(file.bytes.slice(start, end + 1).buffer, {
+		status: 206,
+		headers: { "Content-Range": `bytes ${start}-${end}/${file.bytes.length}` },
+	});
 });
 
 /** A minimal OPFS: directories of in-memory files, enough for the web backend. */
@@ -121,17 +136,27 @@ class FakeFileHandle {
 	static failNextWrite = false;
 	async getFile() {
 		const { bytes, lastModified } = this.file;
-		return { lastModified, arrayBuffer: async () => bytes.slice().buffer };
+		return {
+			lastModified,
+			size: bytes.length,
+			arrayBuffer: async () => bytes.slice().buffer,
+			slice: (start: number, end: number) => ({
+				arrayBuffer: async () => bytes.slice(start, end).buffer,
+			}),
+		};
 	}
 	async createWritable() {
 		let pending = new Uint8Array();
 		return {
-			write: async (data: ArrayBuffer) => {
+			write: async (data: Uint8Array) => {
 				if (FakeFileHandle.failNextWrite) {
 					FakeFileHandle.failNextWrite = false;
 					throw new DOMException("full", "QuotaExceededError");
 				}
-				pending = new Uint8Array(data);
+				const joined = new Uint8Array(pending.length + data.byteLength);
+				joined.set(pending);
+				joined.set(data, pending.length);
+				pending = joined;
 			},
 			close: async () => {
 				this.file = new FakeFile(pending, Date.now());
@@ -149,7 +174,18 @@ const { removeBook, saveOriginalFile, buildImportedBookRow } = await import(
 	"../../book-import/commit"
 );
 const { readOriginalFile } = await import("../../book-import/sources/read-file");
-const { compareEdition, moveLegacyOriginals, sweepOriginals, webBackend } = await import("..");
+const {
+	compareEdition,
+	fillMissingFingerprints,
+	moveLegacyOriginals,
+	sha256OfRanges,
+	sweepOriginals,
+	webBackend,
+	writeOriginal,
+} = await import("..");
+const { nativeBackend } = await import("../native");
+const { createSha256 } = await import("../paths");
+const { holdOriginal, serialized } = await import("../locks");
 const { addBookWithContent, getBook, deleteBook } = await import("../../db/queries/books");
 const { IMPORTER_VERSION } = await import("@lesefluss/book-import");
 
@@ -157,6 +193,7 @@ const EPUB = new Uint8Array([80, 75, 3, 4, 1, 2, 3]).buffer;
 const sha = (bytes: ArrayBuffer) =>
 	createHash("sha256").update(new Uint8Array(bytes)).digest("hex");
 const STORED = `originals/${sha(EPUB)}.epub`;
+const nameOf = (path: string) => path.slice("originals/".length);
 
 const seed = (id: string, overrides: Record<string, unknown> = {}) =>
 	addBookWithContent(
@@ -184,6 +221,7 @@ beforeEach(() => {
 	disk.clear();
 	for (const mock of Object.values(fs)) mock.mockClear();
 	opfs = new FakeDir();
+	Object.assign(served, { ranges: 0, whole: 0, failRangeAt: Number.POSITIVE_INFINITY });
 	raw.exec("DELETE FROM book_content; DELETE FROM books;");
 });
 
@@ -370,6 +408,152 @@ describe("after an Android update", () => {
 		expect(await moveLegacyOriginals()).toEqual({ moved: 1, failed: 0 });
 		expect((await getBook("u6"))?.filePath).toBe(STORED);
 		expect([...disk.keys()]).toEqual([STORED]);
+	});
+});
+
+/** Bytes that differ at every offset, so a misplaced block changes the hash. */
+const patterned = (size: number) => new Uint8Array(size).map((_, k) => (k * 31 + 7) % 251);
+const BLOCK = 256 * 1024;
+
+describe("fingerprints", () => {
+	it("hash chunk by chunk to the whole-buffer hash, across block boundaries", async () => {
+		const bytes = patterned(2 * BLOCK + 3);
+		for (const cut of [1, BLOCK - 1, BLOCK, BLOCK + 1, 2 * BLOCK + 3]) {
+			const hasher = createSha256();
+			for (let at = 0; at < bytes.length; at += cut) hasher.update(bytes.subarray(at, at + cut));
+			expect(hasher.hex(), `chunks of ${cut}`).toBe(sha(bytes.buffer));
+		}
+		const ranged = await sha256OfRanges(bytes.length, async (offset, length) =>
+			bytes.slice(offset, offset + length),
+		);
+		expect(ranged).toBe(sha(bytes.buffer));
+		expect(await sha256OfRanges(0, async () => new Uint8Array())).toBe(sha(new ArrayBuffer(0)));
+	});
+
+	it("hash a legacy file in range reads, never by reading it whole", async () => {
+		const bytes = patterned(2 * BLOCK + 3);
+		await seed("f1", { filePath: "books/f1.pdf" });
+		disk.set("books/f1.pdf", { bytes, mtime: 1 });
+		expect(await moveLegacyOriginals()).toEqual({ moved: 1, failed: 0 });
+		expect((await getBook("f1"))?.originalSha256).toBe(sha(bytes.buffer));
+		expect(served).toMatchObject({ ranges: 3, whole: 0 });
+	});
+
+	it("keep the complete legacy copy over a damaged entry under the same hash", async () => {
+		await seed("f6", { filePath: "books/f6.epub" });
+		disk.set("books/f6.epub", { bytes: new Uint8Array(EPUB), mtime: 1 });
+		disk.set(STORED, { bytes: new Uint8Array(EPUB).slice(0, 2), mtime: 1 });
+		expect(await moveLegacyOriginals()).toEqual({ moved: 1, failed: 0 });
+		expect((await getBook("f6"))?.filePath).toBe(STORED);
+		expect(new Uint8Array(await readOriginalFile(STORED))).toEqual(new Uint8Array(EPUB));
+	});
+
+	it("resume on the next start after the app stops in the middle of a file", async () => {
+		const bytes = patterned(2 * BLOCK + 3);
+		await seed("f2", { filePath: "books/f2.pdf" });
+		disk.set("books/f2.pdf", { bytes, mtime: 1 });
+		served.failRangeAt = 2;
+		expect(await moveLegacyOriginals()).toEqual({ moved: 0, failed: 1 });
+		expect(await getBook("f2")).toMatchObject({ filePath: "books/f2.pdf", originalSha256: null });
+		expect([...disk.keys()]).toEqual(["books/f2.pdf"]);
+
+		served.failRangeAt = Number.POSITIVE_INFINITY;
+		expect(await moveLegacyOriginals()).toEqual({ moved: 1, failed: 0 });
+		expect(await getBook("f2")).toMatchObject({
+			filePath: `originals/${sha(bytes.buffer)}.pdf`,
+			originalSha256: sha(bytes.buffer),
+		});
+	});
+
+	it("fill a stored original's empty fingerprint once, and not a damaged file's", async () => {
+		const bytes = patterned(BLOCK + 9);
+		const name = `${sha(bytes.buffer)}.pdf`;
+		await seed("f3", { filePath: `originals/${name}` });
+		await seed("f4", { filePath: `originals/${"0".repeat(64)}.pdf` });
+		disk.set(`originals/${name}`, { bytes, mtime: 1 });
+		disk.set(`originals/${"0".repeat(64)}.pdf`, { bytes: new Uint8Array(4), mtime: 1 });
+		expect(await fillMissingFingerprints()).toBe(1);
+		expect((await getBook("f3"))?.originalSha256).toBe(sha(bytes.buffer));
+		expect((await getBook("f3"))?.updatedAt, "a device-local fill, not an edit").toBe(1);
+		expect((await getBook("f4"))?.originalSha256).toBeNull();
+		expect(await fillMissingFingerprints()).toBe(0);
+	});
+
+	it("fill on the web from OPFS slices", async () => {
+		isNative = false;
+		const bytes = patterned(BLOCK + 1);
+		const name = `${sha(bytes.buffer)}.pdf`;
+		await webBackend.write(name, bytes.slice().buffer);
+		await seed("f5", { filePath: `originals/${name}` });
+		expect(await fillMissingFingerprints()).toBe(1);
+		expect((await getBook("f5"))?.originalSha256).toBe(sha(bytes.buffer));
+	});
+});
+
+describe("a write that does not finish", () => {
+	it("never names a file whose bytes do not match the expected hash", async () => {
+		const name = `${sha(EPUB)}.epub`;
+		await expect(
+			writeOriginal(nativeBackend, name, [new Uint8Array([1, 2, 3])], sha(EPUB)),
+		).rejects.toThrow("ORIGINAL_HASH_MISMATCH");
+		expect([...disk.keys()]).toEqual([]);
+	});
+
+	it("after a kill leaves only its part file, which the sweep keeps for a day", async () => {
+		const writer = await nativeBackend.begin();
+		await writer.append(patterned(3 * 1024 * 1024 + 1));
+		const [part] = [...disk.keys()];
+		expect(part).toMatch(/^originals\/.*\.part$/);
+		const now = (disk.get(part)?.mtime ?? 0) + 60 * 60 * 1000;
+		expect(await sweepOriginals(undefined, now)).toBe(0);
+		expect(await sweepOriginals(undefined, now + 24 * 60 * 60 * 1000)).toBe(1);
+		expect([...disk.keys()]).toEqual([]);
+	});
+
+	it("replaces a file of the wrong size under the hash name on the next save", async () => {
+		await seed("s1");
+		disk.set(STORED, { bytes: new Uint8Array(EPUB).slice(0, 3), mtime: 1 });
+		expect(await saveOriginalFile("s1", { bytes: EPUB, extension: "epub" })).toBe(STORED);
+		expect(new Uint8Array(await readOriginalFile(STORED))).toEqual(new Uint8Array(EPUB));
+	});
+
+	it("on the web replaces a file of the wrong size too", async () => {
+		isNative = false;
+		await seed("s2");
+		await webBackend.write(nameOf(STORED), new Uint8Array(EPUB).slice(0, 2).buffer);
+		expect(await saveOriginalFile("s2", { bytes: EPUB, extension: "epub" })).toBe(STORED);
+		expect(new Uint8Array(await readOriginalFile(STORED))).toEqual(new Uint8Array(EPUB));
+	});
+});
+
+describe("the sweep and files in use", () => {
+	const old = Date.now() - 60 * 60 * 1000;
+
+	it("spares the original of an open book until it is closed", async () => {
+		disk.set("originals/ddd.pdf", { bytes: new Uint8Array(1), mtime: old });
+		const close = holdOriginal("originals/ddd.pdf");
+		expect(await sweepOriginals()).toBe(0);
+		close();
+		expect(await sweepOriginals()).toBe(1);
+	});
+
+	it("spares a file an import takes while the sweep waits for it", async () => {
+		disk.set("originals/eee.pdf", { bytes: new Uint8Array(1), mtime: old });
+		let letGo!: () => void;
+		const importing = serialized("eee.pdf", async () => {
+			await new Promise<void>((resolve) => {
+				letGo = resolve;
+			});
+			holdOriginal("originals/eee.pdf");
+			await seed("i1", { filePath: "originals/eee.pdf" });
+		});
+		const sweeping = sweepOriginals();
+		await vi.waitFor(() => expect(fs.readdir).toHaveBeenCalled());
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		letGo();
+		await importing;
+		expect(await sweeping).toBe(0);
+		expect(disk.has("originals/eee.pdf")).toBe(true);
 	});
 });
 

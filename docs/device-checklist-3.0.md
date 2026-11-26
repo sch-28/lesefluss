@@ -161,6 +161,9 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] **(staging)** A pulled article with `ARTICLE_BOOK_FORMAT=on`: opens with styling. (LESE-85.8)
 - [ ] Upgrade cards in sepia, high-contrast and e-ink themes: readable. (LESE-109)
 - [ ] Web app (Chrome): an import keeps its original in OPFS `/lesefluss/originals` (DevTools > Application). (LESE-109.5)
+- [ ] Kill the app (swipe it away) during the import of a large PDF or EPUB (300 MB on the Pixel, the largest you have on the emulator): on the next start the book is either there and opens, or not in the library; `run-as` shows no file in `files/originals` other than `<sha>.<ext>` and at most one `incoming-*.part`, which is gone a day later. (LESE-264.1)
+- [ ] Update an install that has pre-3.0 imports: about 10 s after start the logcat shows the legacy move, the start and the first page are not slower, and each moved row has `original_sha256` (pull the DB). (LESE-264.1)
+- [ ] Web app in a browser that refuses persistent storage (Firefox private window, or Chrome with the site not installed and little use): Settings > On the web ends with "This browser may delete stored book files". (LESE-264.1)
 
 ### Flags and social
 

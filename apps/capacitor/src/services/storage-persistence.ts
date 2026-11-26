@@ -39,3 +39,15 @@ export async function requestPersistentStorage(
 		log.warn("storage", "persistent storage request failed:", err);
 	}
 }
+
+/** False once the browser has refused to keep this site's storage; null when it cannot say. */
+export async function isStoragePersisted(
+	storage: StorageManager | undefined = navigator.storage,
+): Promise<boolean | null> {
+	if (!storage?.persisted) return null;
+	try {
+		return await storage.persisted();
+	} catch {
+		return null;
+	}
+}

@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { BLOB_STORE_NOT_CONFIGURED } from "@lesefluss/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { OriginalsBackend } from "../../originals/paths";
+import type { FileStore } from "../../originals/paths";
 
 const prefs = vi.hoisted(() => new Map<string, string>());
 vi.mock("@capacitor/preferences", () => ({
@@ -77,7 +77,7 @@ function png(salt: string): ArrayBuffer {
 const sha = (bytes: ArrayBuffer) => createHash("sha256").update(Buffer.from(bytes)).digest("hex");
 
 const files = new Map<string, ArrayBuffer>();
-const store: OriginalsBackend = {
+const store: FileStore = {
 	has: async (name) => files.has(name),
 	write: async (name, bytes) => {
 		files.set(name, bytes);

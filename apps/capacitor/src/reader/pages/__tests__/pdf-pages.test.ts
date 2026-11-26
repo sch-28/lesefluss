@@ -9,6 +9,7 @@ vi.mock("@lesefluss/book-import/pdf/session", () => ({ openPdfSession: io.open }
 vi.mock("@/services/book-import/pdf-assets", () => ({ pdfAssetUrls: () => ({}) }));
 
 const { openPdfPages, PagesOpenFailure } = await import("../pdf-pages");
+const { isHeld } = await import("@/services/originals/locks");
 
 afterEach(() => vi.clearAllMocks());
 
@@ -50,6 +51,24 @@ describe("opening a PDF's pages", () => {
 		io.read.mockResolvedValue(new ArrayBuffer(1001));
 		expect(await reasonOf(openPdfPages("books/big.pdf"))).toBe("too-large");
 		expect(io.open).not.toHaveBeenCalled();
+	});
+
+	it("keeps the original from the sweep while the book is open, and only then", async () => {
+		io.read.mockResolvedValue(new ArrayBuffer(10));
+		io.open.mockResolvedValueOnce({
+			numPages: 1,
+			setCurrentPage() {},
+			page: async () => fakePage(),
+			close: async () => {},
+		});
+		const pages = await openPdfPages("originals/abc.pdf");
+		expect(isHeld("abc.pdf")).toBe(true);
+		await pages.close();
+		expect(isHeld("abc.pdf")).toBe(false);
+
+		io.open.mockRejectedValueOnce(new Error("PDF_DAMAGED"));
+		await reasonOf(openPdfPages("originals/abc.pdf"));
+		expect(isHeld("abc.pdf"), "a failed open lets go at once").toBe(false);
 	});
 
 	it("lets go of the file's bytes once pdf.js holds them", async () => {

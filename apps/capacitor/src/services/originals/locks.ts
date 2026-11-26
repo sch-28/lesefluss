@@ -1,3 +1,5 @@
+import { nameOfPath } from "./paths";
+
 /**
  * Saves writing or about to record each name, counted, so a sweep and a
  * release never take a file between its write and the row that references it.
@@ -15,6 +17,12 @@ export function hold(name: string): () => void {
 		if (left > 0) holds.set(name, left);
 		else holds.delete(name);
 	};
+}
+
+/** Keeps an open book's original from the sweep until the returned release. */
+export function holdOriginal(filePath: string): () => void {
+	const name = nameOfPath(filePath);
+	return name ? hold(name) : () => {};
 }
 
 export function isHeld(name: string): boolean {
