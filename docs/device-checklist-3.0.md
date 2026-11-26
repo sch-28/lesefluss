@@ -100,6 +100,7 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] Select in page mode: no jump to another column (readium #325). (LESE-92.6, LESE-134.3)
 - [ ] Selection in the new reader: Android's own menu (Copy / Share / Select all) does not show, as in the classic reader; only the app's selection bar shows, above the selection, or below it when the selection is at the top of the screen. Selecting saves or moves no position. A text field (search, note) keeps its own menu. (LESE-92.6, LESE-271)
 - [ ] Drag a selection handle past the page edge: the page turns and the selection extends. (LESE-92.6, LESE-92.18)
+- [ ] By hand on the Pixel, next to the classic reader: in the new reader a long press selects a word in its own tint with two handles; holding and moving extends word by word and never drags or scrolls the text; each handle grows or shrinks its end; a long press on a highlight selects it whole with the handles; the bar follows the selection and closes when it leaves the screen or the reader jumps; a note keeps the selection and opens the keyboard at once. Scroll and page layout. (LESE-274)
 - [ ] Long-press an image: no WebView freeze (WebView 148). (LESE-92.21)
 - [ ] Tap a footnote: the popup opens. (LESE-92.9)
 - [ ] Tap an internal link: browse jump, Back and Read from here work; a link tap never turns the page. (LESE-92.9)

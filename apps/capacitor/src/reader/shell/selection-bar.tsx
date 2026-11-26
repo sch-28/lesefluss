@@ -1,46 +1,32 @@
-import { wordPos } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
-import { useEffect, useRef, useState } from "react";
+import { cn } from "@lesefluss/ui/utils";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import DictionaryModal from "@/pages/reader/dictionary-modal";
 import SelectionToolbar, { type HighlightColor } from "@/pages/reader/selection-toolbar";
-import { queryHooks } from "@/services/db/hooks";
-import type { Book, Highlight } from "@/services/db/schema";
-import { randomHexId } from "@/utils/random-id";
-import type { WordSelection } from "../input/selection";
-import type { WordSpan } from "../layouts/layout";
+import type { Book } from "@/services/db/schema";
+import type { ShownSelection } from "../input/selection";
 import type { BookModel } from "../model/book-model";
 import type { SelectionDiscussion } from "./reader-discussion-sheets";
-import { useToolbarPlacement } from "./use-toolbar-placement";
+import { type MarksView, useSelectionMarks } from "./selection-marks";
+import { textOf, useSelectedHighlight } from "./use-selected-highlight";
 
 interface SelectionBarProps extends SelectionDiscussion {
 	book: Book;
 	model: BookModel;
-	words: WordSelection;
-	rectsFor(span: WordSpan): DOMRect[];
-	onHold(held: boolean): void;
-	onDone(): void;
+	selection: ShownSelection;
+	view: MarksView;
+	hostRef: RefObject<HTMLElement | null>;
 	onAddToGlossary(snippet: string): void;
 }
 
-function textOf({ text, wordChars }: BookModel, words: WordSelection): string {
-	const end = words.end + 1 < wordChars.length ? wordChars[words.end + 1] : text.length;
-	return text.slice(wordChars[words.start], end).trim();
-}
-
-/** The selection toolbar over the reader's real DOM selection; the words are already snapped. */
-export function SelectionBar({ book, model, words, rectsFor, ...on }: SelectionBarProps) {
-	const { onHold, onDone, onComment, onShare } = on;
-	const { data: highlights } = queryHooks.useHighlights(book.id);
-	const add = queryHooks.useAddHighlight();
-	const update = queryHooks.useUpdateHighlight();
-	const remove = queryHooks.useDeleteHighlight();
-	const existing = highlights?.find((h) => h.startWord === words.start && h.endWord === words.end);
-	const [created, setCreated] = useState<Highlight | null>(null);
-	const savedId = existing?.id ?? created?.id ?? null;
-	// A refetch that misses the row still leaves Share: a share syncs the row by its id first.
-	const stored = (add.isSuccess && created) || undefined;
-	const savedRow = highlights?.find((h) => h.id === savedId) ?? stored;
+/** The toolbar and the handles of the reader's own selection; a handle resizes a saved highlight on let-go. */
+export function SelectionBar({ book, model, selection, view, hostRef, ...on }: SelectionBarProps) {
+	const { onComment, onShare } = on;
+	const onDone = view.input.clearSelection;
+	const { words } = selection;
+	const saved = useSelectedHighlight(book, model, selection);
+	const { savedId, savedRow, highlights } = saved;
 	const [lookup, setLookup] = useState<string | null>(null);
 	const [note, setNote] = useState<string | null>(null);
 	const thenDone = (action: () => void) => () => {
@@ -55,67 +41,42 @@ export function SelectionBar({ book, model, words, rectsFor, ...on }: SelectionB
 	};
 	const ref = useRef<HTMLDivElement>(null);
 	const drawerOpen = lookup !== null || note !== null;
+	const marks = useSelectionMarks(view, hostRef, words, highlights, ref);
+	const keepRef = useRef(false);
+	keepRef.current = drawerOpen || selection.moving;
 
-	useEffect(() => {
-		if (!drawerOpen) return;
-		onHold(true);
-		return () => onHold(false);
-	}, [drawerOpen, onHold]);
+	// A selection scrolled, turned or jumped off the screen takes its bar with it.
+	useEffect(
+		() =>
+			view.onMoved(() => {
+				if (!keepRef.current && !marks.isOnScreen()) onDone();
+			}),
+		[view, marks.isOnScreen, onDone],
+	);
 
-	useToolbarPlacement(ref, words, rectsFor);
-
-	const create = (color: HighlightColor) => {
-		const now = Date.now();
-		const row: Highlight = {
-			id: randomHexId(),
-			bookId: book.id,
-			startWord: wordPos(words.start),
-			startCharInWord: 0,
-			endWord: wordPos(words.end),
-			endCharInWord: 0,
-			color,
-			note: null,
-			text: textOf(model, words) || null,
-			createdAt: now,
-			updatedAt: now,
-		};
-		setCreated(row);
-		add.mutate(row);
-		return row.id;
-	};
-	const recolor = (color: HighlightColor) => {
-		if (!savedId) return void create(color);
-		update.mutate({ id: savedId, bookId: book.id, data: { color, updatedAt: Date.now() } });
-	};
 	const saveNote = () => {
-		const id = savedId ?? create("yellow");
-		update.mutate({ id, bookId: book.id, data: { note: note || null, updatedAt: Date.now() } });
+		saved.saveNote(note);
 		setNote(null);
 	};
 
 	return (
 		<>
-			{/* Pressing a button would otherwise move the focus and drop the DOM selection. */}
+			{/* While an end moves, the word under the finger is hit-tested through the handles and the toolbar. */}
 			<div
 				data-selection-bar
-				className={drawerOpen ? "invisible" : undefined}
-				onPointerDown={(e) => e.preventDefault()}
-				onMouseDown={(e) => e.preventDefault()}
+				className={cn(drawerOpen && "invisible", selection.moving && "pointer-events-none")}
 			>
 				<SelectionToolbar
 					ref={ref}
 					step={savedId ? "styled" : "actions"}
-					selectedColor={(existing?.color as HighlightColor | undefined) ?? null}
+					selectedColor={(savedRow?.color as HighlightColor | undefined) ?? null}
 					isSingleWord={words.start === words.end}
-					onHighlight={() => void (savedId ?? create("yellow"))}
-					onColorChange={recolor}
-					onNote={() => setNote(existing?.note ?? "")}
+					onHighlight={() => void (savedId ?? saved.create("yellow"))}
+					onColorChange={saved.recolor}
+					onNote={() => setNote(savedRow?.note ?? "")}
 					onLookup={() => setLookup(textOf(model, words).replace(/[^\p{L}\p{N}'’-]/gu, ""))}
 					onAddToGlossary={() => addToGlossary(textOf(model, words))}
-					onDelete={() => {
-						if (savedId) remove.mutate({ id: savedId, bookId: book.id });
-						onDone();
-					}}
+					onDelete={thenDone(saved.remove)}
 					onComment={onComment && thenDone(() => onComment(passage))}
 					onShare={
 						onShare &&
@@ -123,6 +84,7 @@ export function SelectionBar({ book, model, words, rectsFor, ...on }: SelectionB
 						thenDone(() => onShare({ highlight: savedRow, text: passage.snippet }))
 					}
 				/>
+				{marks.handles}
 			</div>
 			<DictionaryModal
 				word={lookup}
@@ -140,6 +102,8 @@ export function SelectionBar({ book, model, words, rectsFor, ...on }: SelectionB
 					</DrawerHeader>
 					<div className="px-5 pb-6">
 						<textarea
+							// biome-ignore lint/a11y/noAutofocus: the note sheet opens to type the note
+							autoFocus
 							value={note ?? ""}
 							onChange={(e) => setNote(e.target.value)}
 							placeholder="Add a note to this highlight…"

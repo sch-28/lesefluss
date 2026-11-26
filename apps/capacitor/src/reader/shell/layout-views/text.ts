@@ -12,6 +12,7 @@ import { markTabFocus } from "../tab-focus";
 import type { LayoutOptions, LayoutView } from "../use-layout-view";
 import { withSpokenRuler } from "../use-reading-ruler";
 import { scrollScreen, viewMoves } from "../view-moves";
+import { quietMoves } from "./quiet-moves";
 
 /** The text kind's view: the session's book laid out in `host`, and its teardown. */
 export function buildTextView(
@@ -33,7 +34,8 @@ export function buildTextView(
 	const cues = barCues();
 	const moves = viewMoves(controller, () => cues.cue("hide"));
 	const stopNavigate = layout.onUserNavigate(moves.sink);
-	const detach = controller.attach(positionViewOf(layout));
+	const quiet = quietMoves(moves);
+	const detach = controller.attach(quiet.ofView(positionViewOf(layout)));
 	const stopWatching = watchReaderView(host, layout, session, paginationStyle);
 	const readerApi = createReaderApi(layout, controller, paginationStyle);
 	const overlays = createOverlays(renderer.root, layout);
@@ -46,7 +48,8 @@ export function buildTextView(
 			on.onAnnotationTap({ word, badge: badgeAt(x, y), discussion: discussion.markerAt(x, y) }),
 		twoFingerTap: on.onTwoFingerTap,
 		selection: on.onSelection,
-		edgeTurn: page ? (direction) => page.turn(direction) : undefined,
+		highlightAt: on.highlightAt,
+		edgeTurn: page ? quiet.edgeTurn(page) : undefined,
 		swipe: page ? (direction) => void page.turn(direction) : undefined,
 		tap: barTap(cues, viewport, !!page),
 	});

@@ -12,7 +12,7 @@ import type { Playback } from "./use-playback";
  */
 export function useVolumeKeys(
 	volumeKeys: VolumeKeys,
-	view: Pick<LayoutView, "step"> | null,
+	view: (Pick<LayoutView, "step"> & { input?: Pick<LayoutView["input"], "selection"> }) | null,
 	playback: { rsvp: Playback["rsvp"]; voice: Pick<Playback["voice"], "status"> },
 ) {
 	const isRsvp = !!playback.rsvp;
@@ -20,7 +20,7 @@ export function useVolumeKeys(
 	const handlerRef = useRef<(key: VolumeKey) => void>(() => {});
 	handlerRef.current = (key) => {
 		// Native turns the keys off asynchronously, so a press can still land after a sheet opens.
-		if (!shouldIntercept || hasOpenOverlay() || !document.getSelection()?.isCollapsed) return;
+		if (!shouldIntercept || hasOpenOverlay() || view?.input?.selection()) return;
 		// Scroll mode moves the way page mode turns, so it takes page mode's direction.
 		const action = volumeKeyAction({
 			key,

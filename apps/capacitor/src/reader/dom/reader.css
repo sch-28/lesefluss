@@ -8,6 +8,8 @@
 	hyphens: var(--reader-hyphens, manual);
 	overflow-wrap: break-word;
 	color: var(--reader-text, var(--foreground));
+	/* The reader draws its own selection; the system's callout would follow a long press. */
+	-webkit-touch-callout: none;
 }
 
 .lf-section p {
@@ -386,6 +388,11 @@ html.eink ::highlight(lf-highlight-orange) {
 
 html.eink ::highlight(lf-highlight-pink) {
 	text-decoration: underline wavy 1px #000000;
+}
+
+/* The classic reader's selection tint: the text keeps its own colour, so it reads in every theme. */
+::highlight(lf-selection) {
+	background-color: color-mix(in srgb, var(--reader-text, var(--foreground)) 16%, transparent);
 }
 
 ::highlight(lf-search) {

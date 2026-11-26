@@ -33,8 +33,8 @@ export type PageLayoutOptions = {
 };
 
 export type PageLayout = ReaderLayout & {
-	/** Forward or back one page; false at either end of the book. */
-	turn(direction: 1 | -1): boolean;
+	/** Forward or back one page; false at either end of the book. A `quiet` turn (a selection drag's) tells the sink nothing, so it saves and browses nothing. */
+	turn(direction: 1 | -1, quiet?: boolean): boolean;
 	setAnimate(animate: boolean): void;
 	/** Section, chunk and page on screen, for tests. */
 	where(): { section: number; chunk: number; page: number; pages: number };
@@ -185,12 +185,13 @@ export function createPageLayout(
 		return null;
 	}
 
-	function turn(direction: 1 | -1): boolean {
+	function turn(direction: 1 | -1, quiet = false): boolean {
 		if (!placed) return false;
 		const target = page + direction;
 		if (target >= 0 && target < pages) {
 			page = target;
-			moveStrip(true);
+			// The selection extends at once onto the new page, so it must not be mid-slide.
+			moveStrip(!quiet);
 		} else {
 			const nextChunk = chunk + direction;
 			if (nextChunk >= 0 && nextChunk < placed.chunks.length) {
@@ -204,7 +205,7 @@ export function createPageLayout(
 			if (direction < 0) page = pages - 1;
 			moveStrip(false);
 		}
-		sink?.turn();
+		if (!quiet) sink?.turn();
 		return true;
 	}
 
@@ -224,8 +225,6 @@ export function createPageLayout(
 
 	const onClick = (event: MouseEvent) => {
 		if ((event.target as Element | null)?.closest("a, img")) return;
-		// A mouse drag that selected text ends in a click too.
-		if (doc.getSelection()?.isCollapsed === false) return;
 		const zone = tapZone(view.getBoundingClientRect(), event.clientX);
 		if (zone) turn(zone);
 	};

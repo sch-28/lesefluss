@@ -60,9 +60,9 @@ async function openAppearance(page: Page): Promise<void> {
 	await visible(page, ".appearance-popover-content");
 }
 
-/** A DOM selection over the word, as a long press leaves it; returns the word's centre. */
+/** The reader's own selection over the word, made by a mouse drag across it (LESE-274); returns the word's centre. */
 async function selectWord(page: Page, word = WORD): Promise<{ x: number; y: number }> {
-	const at = await page.evaluate(
+	const box = await page.evaluate(
 		({ host, word }) => {
 			const walker = document.createTreeWalker(
 				document.querySelector(host) as Node,
@@ -74,22 +74,24 @@ async function selectWord(page: Page, word = WORD): Promise<{ x: number; y: numb
 				const range = document.createRange();
 				range.setStart(node, start);
 				range.setEnd(node, start + word.length);
-				document.getSelection()?.removeAllRanges();
-				document.getSelection()?.addRange(range);
-				const box = range.getBoundingClientRect();
-				return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+				const { left, right, top, bottom } = range.getBoundingClientRect();
+				return { left, right, y: (top + bottom) / 2 };
 			}
 			return null;
 		},
 		{ host: TEXT_HOST, word },
 	);
-	if (!at) throw new Error(`no "${word}" in the reader`);
+	if (!box) throw new Error(`no "${word}" in the reader`);
+	await page.mouse.move(box.left + 1, box.y);
+	await page.mouse.down();
+	await page.mouse.move(box.right - 1, box.y, { steps: 4 });
+	await page.mouse.up();
 	await page.getByRole("toolbar", { name: "Selection" }).waitFor({ timeout: TIMEOUT });
-	return at;
+	return { x: (box.left + box.right) / 2, y: box.y };
 }
 
 const clearSelection = (page: Page) =>
-	page.evaluate(() => document.getSelection()?.removeAllRanges());
+	page.locator(TEXT_HOST).dispatchEvent("keydown", { key: "Escape", bubbles: true });
 
 /** A tap on blank space in scroll, the middle in page: neither moves the position. */
 async function showBar(page: Page): Promise<void> {
@@ -201,6 +203,14 @@ const SPECS: ReaderSpec[] = [
 			await page.getByRole("toolbar", { name: "Highlight" }).waitFor({ timeout: TIMEOUT });
 			await clearSelection(page);
 			await page.getByRole("toolbar").waitFor({ state: "detached", timeout: TIMEOUT });
+			// The toolbar shows the optimistic row; a tap before the saved row paints is a plain word tap.
+			await page.waitForFunction(
+				() => (CSS.highlights.get("lf-highlight-yellow")?.size ?? 0) > 0,
+				null,
+				{
+					timeout: TIMEOUT,
+				},
+			);
 			await page.mouse.click(at.x, at.y);
 			await page
 				.getByRole("toolbar", { name: "Highlight" })

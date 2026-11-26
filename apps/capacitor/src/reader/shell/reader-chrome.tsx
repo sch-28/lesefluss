@@ -89,7 +89,7 @@ export function ReaderChrome({
 		() => outline?.rowsOf(bookmarks.bookmarks) ?? [],
 		[bookmarks.bookmarks, outline],
 	);
-	const sheets = useSheets(chapters.length > 0);
+	const sheets = useSheets(chapters.length > 0, selection.clear);
 	props.searchRef.current = sheets.searchFor;
 	const fullscreen = useReaderFullscreen(playback);
 	const isReady = !!api && !!outline;

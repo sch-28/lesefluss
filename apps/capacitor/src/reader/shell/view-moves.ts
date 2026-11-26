@@ -5,6 +5,8 @@ export type ViewMoves = {
 	sink: NavigationSink;
 	/** Calls `listener` after each scroll end and page turn, the layout's own scroll ends too; returns the stop. */
 	subscribe(listener: () => void): () => void;
+	/** The view moved where the sink was not told: a selection drag's page turn, or a seek. */
+	notify(): void;
 };
 
 /**
@@ -45,6 +47,7 @@ export function viewMoves(controller: NavigationSink, onUserMove = () => {}): Vi
 			listeners.add(listener);
 			return () => listeners.delete(listener);
 		},
+		notify: moved,
 	};
 }
 

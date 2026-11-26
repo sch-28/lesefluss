@@ -24,23 +24,29 @@ async function openOnNewReader(browser: Browser, user: UserKey, width = 390) {
 	return { context, page };
 }
 
-/** Selects `phrase` in the new reader as a long press and drag would. */
+/** Selects `phrase` with a mouse drag from its first to its last letter, the reader's own selection (LESE-274). */
 async function selectPhrase(page: Page, phrase: string) {
-	await page.evaluate((phrase) => {
+	const ends = await page.evaluate((phrase) => {
 		const host = document.querySelector("[data-testid=labs-reader-text]");
 		const walker = document.createTreeWalker(host as Node, NodeFilter.SHOW_TEXT);
+		const letter = (node: Node, at: number) => {
+			const range = document.createRange();
+			range.setStart(node, at);
+			range.setEnd(node, at + 1);
+			const r = range.getBoundingClientRect();
+			return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+		};
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 			const at = node.textContent?.indexOf(phrase) ?? -1;
 			if (at < 0) continue;
-			const range = document.createRange();
-			range.setStart(node, at);
-			range.setEnd(node, at + phrase.length);
-			document.getSelection()?.removeAllRanges();
-			document.getSelection()?.addRange(range);
-			return;
+			return { from: letter(node, at), to: letter(node, at + phrase.length - 1) };
 		}
 		throw new Error(`no "${phrase}" in the reader`);
 	}, phrase);
+	await page.mouse.move(ends.from.x, ends.from.y);
+	await page.mouse.down();
+	await page.mouse.move(ends.to.x, ends.to.y, { steps: 6 });
+	await page.mouse.up();
 }
 
 /** Kept in the test's output folder, to look at the feature as users see it. */

@@ -273,6 +273,8 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | N7 | virtua first measurement (nudge ±1, resize above, resize the cut item), at normal rate and at 1 fps | zero writes; anchor ±2 px | Ex, E-1fps | exp | 206.2 (save), 206.9 (view) |
 | N8 | Fractional CSS geometry + one DPR 2.625 smoke; reopen ×5 | zero writes | Ex | exp | 206.2 |
 | N9 | Selection toolbar / dictionary / note sheet | zero writes | E | partial | 206.8 |
+| N9b | New reader's own selection (LESE-274): long press + hold-move extends, a handle drags either end, word by word, scroll + page | zero writes; the view does not scroll under the finger; no native selection | U, E | exp | LESE-274 |
+| N9c | Page layout: a selection handle held past the page edge (LESE-274) | the page turns quietly (no animation, no `sink.turn()`), the selection extends; zero writes, no browse, the controller's word unchanged; stops at the book's ends | U, E | exp | LESE-274 |
 | N10 | Newer sync pull while idle | adopt + smooth jump + toast; later flush clean. Idle only: a pull mid-gesture or during playback waits and is decided at its end (N10e, I16) | E, EA | exp | 206.7 |
 | N10b | Pull while local is newer | kept, re-persisted above; Go-there toast | U, E | ? | 206.7 |
 | N10c | Auto-open racing the startup sync | as N10 / N10b | E | exp | 206.7 |

@@ -37,6 +37,20 @@ const appearance = vi.hoisted(() => ({
 }));
 const navigate = vi.hoisted(() => vi.fn());
 const openLink = vi.hoisted(() => vi.fn());
+const input = vi.hoisted(() => ({
+	books: [] as import("../input/attach-input").BookInput[],
+}));
+vi.mock("../input/attach-input", async (importOriginal) => {
+	const real = await importOriginal<typeof import("../input/attach-input")>();
+	return {
+		...real,
+		attachInput: (...args: Parameters<typeof real.attachInput>) => {
+			const book = real.attachInput(...args);
+			input.books.push(book);
+			return book;
+		},
+	};
+});
 
 vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
@@ -164,23 +178,13 @@ const saved = () => db.updateBook.mock.calls.length + db.writeReaderPosition.moc
 describe("links and figures on the new reader", () => {
 	it("looks a selected word up and closing the dictionary leaves the position as it was", async () => {
 		view = await openReady();
-		const paragraphs = view.container.querySelectorAll("[data-testid=labs-reader-text] p");
-		const node = paragraphs[paragraphs.length - 1]?.firstChild as Text;
-		const range = document.createRange();
-		range.setStart(node, 0);
-		range.setEnd(node, 4);
-		document.getSelection()?.removeAllRanges();
-		document.getSelection()?.addRange(range);
-		await act(async () => {
-			document.dispatchEvent(new Event("selectionchange"));
-			await new Promise((r) => setTimeout(r, 300));
-		});
+		const outroWord = 21 + caption.split(" ").length;
+		await act(async () => void input.books.at(-1)?.select({ start: outroWord, end: outroWord }));
 		for (let i = 0; i < 5; i++) await flush();
 		await click(view.getButton("Look up"));
 		expect(view.container.querySelector("[data-testid=dictionary]")?.textContent).toContain("p2w0");
 		await click(view.getButton("Close dictionary"));
 		expect(view.container.querySelector("[data-testid=dictionary]")).toBeNull();
-		document.getSelection()?.removeAllRanges();
 		expect(controller()?.word()).toBe(startWord);
 		expect(saved()).toBe(0);
 	});
@@ -198,12 +202,13 @@ describe("links and figures on the new reader", () => {
 	it("a tap that ends a selection on a link only ends it", async () => {
 		view = await openReady();
 		const link = view.container.querySelector<HTMLAnchorElement>("a.lf-link[href]");
-		const range = document.createRange();
-		range.selectNodeContents(link as HTMLAnchorElement);
-		document.getSelection()?.addRange(range);
+		await act(async () => void input.books.at(-1)?.select({ start: 1, end: 2 }));
+		await act(async () => {
+			link?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+		});
 		await click(link as HTMLAnchorElement);
-		document.getSelection()?.removeAllRanges();
 		expect(openLink).not.toHaveBeenCalled();
+		expect(input.books.at(-1)?.selection()).toBeNull();
 	});
 
 	it("shows a figure at its own size, not draggable, so a late decode moves no text", async () => {

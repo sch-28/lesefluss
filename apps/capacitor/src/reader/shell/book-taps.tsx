@@ -23,18 +23,7 @@ export function useBookTaps(hostRef: RefObject<HTMLElement | null>, onAnchor: On
 	useEffect(() => {
 		const host = hostRef.current;
 		if (!host) return;
-		// A tap that ends a selection only ends it, as on the classic reader; by the click the selection is gone.
-		let hadSelection = false;
-		const onPointerDown = () => {
-			hadSelection = !document.getSelection()?.isCollapsed;
-		};
 		const onClick = (event: MouseEvent) => {
-			const endsSelection = hadSelection || !document.getSelection()?.isCollapsed;
-			hadSelection = false;
-			if (endsSelection) {
-				event.preventDefault();
-				return;
-			}
 			const target = event.target as Element | null;
 			const link = target?.closest<HTMLAnchorElement>("a.lf-link, a.lf-footnote-ref");
 			if (link) {
@@ -50,11 +39,9 @@ export function useBookTaps(hostRef: RefObject<HTMLElement | null>, onAnchor: On
 			const link = (event.target as Element).closest?.("a.lf-link:not([href]), a.lf-footnote-ref");
 			if (event.key === "Enter" && link instanceof HTMLElement) link.click();
 		};
-		host.addEventListener("pointerdown", onPointerDown, true);
 		host.addEventListener("click", onClick);
 		host.addEventListener("keydown", onKey);
 		return () => {
-			host.removeEventListener("pointerdown", onPointerDown, true);
 			host.removeEventListener("click", onClick);
 			host.removeEventListener("keydown", onKey);
 		};

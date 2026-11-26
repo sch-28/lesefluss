@@ -12,10 +12,10 @@ import com.getcapacitor.CapacitorWebView;
 
 /**
  * Capacitor's WebView (swapped in by res/layout/capacitor_bridge_layout_main.xml) that can hide
- * Android's floating Copy/Share menu over a text selection. The new reader keeps a native
- * selection for its handles, and its own selection bar takes the menu's place, as in the classic
- * reader. The menu is emptied rather than the mode finished: Chromium clears the selection when
- * its action mode ends. A focused text field keeps the menu for cut and paste.
+ * Android's floating Copy/Share menu over a text selection. The new reader draws its own
+ * selection and blocks the native one, so this is a guard should a native selection still start
+ * on the book. The menu is emptied rather than the mode finished: Chromium clears the selection
+ * when its action mode ends. A focused text field keeps the menu for cut and paste.
  */
 public class ReaderWebView extends CapacitorWebView {
 

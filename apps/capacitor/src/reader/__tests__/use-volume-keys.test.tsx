@@ -22,13 +22,19 @@ const { useVolumeKeys } = await import("../shell/use-volume-keys");
 const { scrollScreen } = await import("../shell/view-moves");
 
 type Setup = { enabled?: boolean; invert?: boolean; rsvp?: boolean; voice?: "off" | "playing" };
+const selected = { words: null as { start: number; end: number } | null };
+const input = { selection: () => selected.words };
 
 function Probe({ setup, step, stepWpm }: { setup: Setup; step: () => void; stepWpm: () => void }) {
 	const rsvp = setup.rsvp ? { handle: { current: { stepWpm } } } : null;
-	useVolumeKeys({ enabled: setup.enabled ?? true, invert: setup.invert ?? false }, { step }, {
-		rsvp,
-		voice: { status: setup.voice ?? "off" },
-	} as never);
+	useVolumeKeys(
+		{ enabled: setup.enabled ?? true, invert: setup.invert ?? false },
+		{ step, input },
+		{
+			rsvp,
+			voice: { status: setup.voice ?? "off" },
+		} as never,
+	);
 	return null;
 }
 
@@ -95,15 +101,12 @@ describe("the volume keys on the new reader", () => {
 		native.overlay = true;
 		press("down");
 		native.overlay = false;
-		const text = document.body.appendChild(document.createElement("p"));
-		text.textContent = "selected words";
-		const range = document.createRange();
-		range.selectNodeContents(text);
-		document.getSelection()?.addRange(range);
+		selected.words = { start: 1, end: 2 };
 		press("down");
-		document.getSelection()?.removeAllRanges();
-		text.remove();
+		selected.words = null;
 		expect(step).not.toHaveBeenCalled();
+		press("down");
+		expect(step).toHaveBeenCalledOnce();
 	});
 });
 

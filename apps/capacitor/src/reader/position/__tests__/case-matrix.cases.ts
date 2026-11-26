@@ -45,6 +45,7 @@ const INPUT_LANE = "e2e/position/input-lane.spec.ts";
 const MOUSE_LANE = "e2e/position/mouse-lane.spec.ts";
 const SCROLL_INPUT = "src/reader/layouts/__tests__/scroll-input.test.ts";
 const SAMPLE_ANCHOR = "src/reader/layouts/__tests__/sample-anchor.test.ts";
+const ATTACH_INPUT = "src/reader/input/__tests__/attach-input.test.ts";
 const WORD_AT_POINT = "src/reader/input/__tests__/word-at-point.test.ts";
 const PAGE_MAPS = "src/services/page-maps/__tests__/page-maps.test.ts";
 const WORD_GESTURES = "src/pages/reader/__tests__/word-gestures.test.ts";
@@ -420,6 +421,19 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	I4c: [{ test: SCROLL_INPUT, title: "I4c:" }, mouse("I4c:"), device],
 	I4d: [{ test: SCROLL_INPUT, title: "I4d:" }, mouse("I4d:")],
 	N9: [input("N9:"), { spec: "e2e/labs-reader-annotations.spec.ts", title: "N9:" }],
+	N9b: [
+		{ test: ATTACH_INPUT, title: "LESE-274: hold and move extends word by word" },
+		{ test: ATTACH_INPUT, title: "LESE-274: once long-pressed, the finger's move cannot scroll" },
+		{ test: ATTACH_INPUT, title: "LESE-274: a handle's drag moves that end only" },
+		{ spec: "e2e/labs-reader-annotations.spec.ts", title: "N9:" },
+	],
+	N9c: [
+		{ test: ATTACH_INPUT, title: "LESE-274: a handle held at the edge turns too" },
+		{
+			spec: "e2e/renderer-decorations.spec.ts",
+			title: "a selection held at the page edge turns the page",
+		},
+	],
 	L22: { none: "runUnit was never built; the save writer has one write in flight instead" },
 
 	...Object.fromEntries(

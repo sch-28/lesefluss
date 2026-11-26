@@ -277,8 +277,9 @@ if (params.has("input")) {
 	attachInput(host, layout, {
 		wordTap: mode === "page" ? undefined : controller.tapWord,
 		twoFingerTap: () => {},
-		selection: (words) => selections.push(words),
-		edgeTurn: mode === "page" ? (direction) => (layout as PageLayout).turn(direction) : undefined,
+		selection: (shown) => selections.push(shown?.words ?? null),
+		edgeTurn:
+			mode === "page" ? (direction) => (layout as PageLayout).turn(direction, true) : undefined,
 		swipe: mode === "page" ? (direction) => void (layout as PageLayout).turn(direction) : undefined,
 	});
 }

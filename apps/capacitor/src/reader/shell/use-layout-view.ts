@@ -3,7 +3,7 @@ import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { useHiddenSystemSelectionMenu } from "@/services/selection-menu";
 import type { Decorations } from "../decorations/decorations";
 import type { BookInput } from "../input/attach-input";
-import type { WordSelection } from "../input/selection";
+import type { ShownSelection, WordSelection } from "../input/selection";
 import type { ReaderLayout } from "../layouts/layout";
 import type { Overlays } from "../overlays/overlays";
 import type { BarCues } from "./bar-cues";
@@ -32,7 +32,9 @@ export type LayoutOptions = {
 	onTwoFingerTap: () => void;
 	/** Scroll layout: a tap on a word. */
 	onWordTap: (word: number) => void;
-	onSelection: (words: WordSelection | null) => void;
+	onSelection: (selection: ShownSelection | null) => void;
+	/** The saved highlight's words on `word`, which a long press there selects. */
+	highlightAt: (word: number) => WordSelection | null;
 	/** True when the tap on this word, glossary badge or comment marker opened something. */
 	onAnnotationTap: (tap: AnnotationTap) => boolean;
 };

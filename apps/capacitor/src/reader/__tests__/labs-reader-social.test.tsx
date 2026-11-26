@@ -99,6 +99,7 @@ vi.mock("@/services/db/queries", () => ({ queries: db }));
 const input = vi.hoisted(() => ({
 	handlers: [] as { tap?: (x: number) => void }[],
 	targets: [] as HTMLElement[],
+	books: [] as import("../input/attach-input").BookInput[],
 }));
 vi.mock("../input/attach-input", async (importOriginal) => {
 	const real = await importOriginal<typeof import("../input/attach-input")>();
@@ -107,7 +108,9 @@ vi.mock("../input/attach-input", async (importOriginal) => {
 		attachInput: (...args: Parameters<typeof real.attachInput>) => {
 			input.handlers.push(args[2]);
 			input.targets.push(args[0]);
-			return real.attachInput(...args);
+			const book = real.attachInput(...args);
+			input.books.push(book);
+			return book;
 		},
 	};
 });
@@ -774,17 +777,9 @@ describe("Comment and Share from the new reader's selection in a buddy read (LES
 		updatedAt: 1,
 	};
 	/** Selects "p0w0 p0w1", words 0 and 1, as a long-press does. */
-	const selectFirstWords = async (r: Rendered) => {
-		const node = r.container.querySelector("[data-testid=labs-reader-text] p")?.firstChild;
-		if (!node) throw new Error("no text");
-		const range = document.createRange();
-		range.setStart(node, 0);
-		range.setEnd(node, 9);
-		document.getSelection()?.removeAllRanges();
-		document.getSelection()?.addRange(range);
+	const selectFirstWords = async () => {
 		await act(async () => {
-			document.dispatchEvent(new Event("selectionchange"));
-			await new Promise((done) => setTimeout(done, 300));
+			if (!input.books.at(-1)?.select({ start: 0, end: 1 })) throw new Error("not mounted");
 		});
 		for (let i = 0; i < 10; i++) await flush();
 	};
@@ -803,18 +798,17 @@ describe("Comment and Share from the new reader's selection in a buddy read (LES
 			field.dispatchEvent(new Event("input", { bubbles: true }));
 		});
 	};
-	afterEach(() => document.getSelection()?.removeAllRanges());
 
 	it("ac-1: outside a running buddy read the toolbar offers neither Comment nor Share", async () => {
 		buddy.running.mockReturnValue(null);
 		db.getHighlightsByBook.mockResolvedValue([{ ...savedHighlight, bookId }] as never);
 		view = await openReady();
-		await selectFirstWords(view);
+		await selectFirstWords();
 		expect(toolbar(view)?.getAttribute("aria-label")).toBe("Highlight");
 		expect(button(toolbar(view), "Share")).toBeUndefined();
 		db.getHighlightsByBook.mockResolvedValue([]);
 		await click(view.getButton("Delete"));
-		await selectFirstWords(view);
+		await selectFirstWords();
 		expect(toolbar(view)?.getAttribute("aria-label")).toBe("Selection");
 		expect(button(toolbar(view), "Comment")).toBeUndefined();
 	});
@@ -823,7 +817,7 @@ describe("Comment and Share from the new reader's selection in a buddy read (LES
 		db.getBook.mockResolvedValue({ ...bookRow(3), contentRev: 2 });
 		view = await openReady();
 		db.writeReaderPosition.mockClear();
-		await selectFirstWords(view);
+		await selectFirstWords();
 		const comment = button(toolbar(view), "Comment");
 		if (!comment) throw new Error("no Comment");
 		await click(comment);
@@ -857,7 +851,7 @@ describe("Comment and Share from the new reader's selection in a buddy read (LES
 		db.getHighlightsByBook.mockResolvedValue([{ ...savedHighlight, bookId }] as never);
 		view = await openReady();
 		db.writeReaderPosition.mockClear();
-		await selectFirstWords(view);
+		await selectFirstWords();
 		await click(button(toolbar(view), "Share") as HTMLElement);
 		for (let i = 0; i < 5; i++) await flush();
 		expect(toolbar(view), "the selection ended").toBeNull();
@@ -870,7 +864,7 @@ describe("Comment and Share from the new reader's selection in a buddy read (LES
 		expect(db.updateHighlight).not.toHaveBeenCalled();
 		expect(db.deleteHighlight).not.toHaveBeenCalled();
 
-		await selectFirstWords(view);
+		await selectFirstWords();
 		await click(button(toolbar(view), "Share") as HTMLElement);
 		for (let i = 0; i < 5; i++) await flush();
 		const sheet = [...document.querySelectorAll<HTMLElement>("[role=dialog]")].at(-1) ?? null;
@@ -887,7 +881,7 @@ describe("Comment and Share from the new reader's selection in a buddy read (LES
 	it("ac-3: Share shows once a new highlight is stored, though the read back misses the row", async () => {
 		db.getHighlightsByBook.mockResolvedValue([]);
 		view = await openReady();
-		await selectFirstWords(view);
+		await selectFirstWords();
 		await click(button(toolbar(view), "Highlight") as HTMLElement);
 		for (let i = 0; i < 5; i++) await flush();
 		expect(db.addHighlight).toHaveBeenCalledWith(

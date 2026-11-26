@@ -3,6 +3,7 @@ import type { MountedSection, WordSpan } from "../layouts/layout";
 export const HIGHLIGHT_GROUPS = ["yellow", "blue", "orange", "pink"] as const;
 export type DecorationGroup =
 	| `highlight-${(typeof HIGHLIGHT_GROUPS)[number]}`
+	| "selection"
 	| "search"
 	| "glossary"
 	| "active";
@@ -33,12 +34,13 @@ export function cssHighlightRegistry(): HighlightRegistry | null {
 /** Later groups paint over earlier ones where they overlap. */
 const PRIORITY: Record<DecorationGroup, number> = {
 	glossary: 0,
-	"highlight-yellow": 1,
-	"highlight-blue": 1,
-	"highlight-orange": 1,
-	"highlight-pink": 1,
-	search: 2,
-	active: 3,
+	selection: 1,
+	"highlight-yellow": 2,
+	"highlight-blue": 2,
+	"highlight-orange": 2,
+	"highlight-pink": 2,
+	search: 3,
+	active: 4,
 };
 
 export type Decorations = {

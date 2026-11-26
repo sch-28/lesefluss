@@ -5,7 +5,7 @@ import { useElementWidth } from "@/hooks/use-element-width";
 import { ReaderApiContext } from "@/pages/reader/reader-api/context";
 import { SessionPauseOverlay } from "@/pages/reader/session-pause-overlay";
 import { useReadingSession } from "@/pages/reader/use-reading-session";
-import type { WordSelection } from "../input/selection";
+import type { ShownSelection, WordSelection } from "../input/selection";
 import { useBookAnchors } from "./book-anchors";
 import { useBookTaps } from "./book-taps";
 import { outlineOfModel } from "./outline";
@@ -42,8 +42,9 @@ export function RenderedBook({
 	const outline = useMemo(() => session && outlineOfModel(session.renderer.model), [session]);
 	const [browsing, setBrowsing] = useState(false);
 	const [paused, setPaused] = useState(false);
-	const [selected, setSelected] = useState<WordSelection | null>(null);
+	const [selected, setSelected] = useState<ShownSelection | null>(null);
 	const tapRef = useRef<(tap: AnnotationTap) => boolean>(() => false);
+	const highlightRef = useRef<(word: number) => WordSelection | null>(() => null);
 	const wordTapRef = useRef<(word: number) => void>(() => {});
 	const searchRef = useRef<(query: string) => void>(() => {});
 	const view = useLayoutView(hostRef, session, {
@@ -52,6 +53,7 @@ export function RenderedBook({
 		margin,
 		onTwoFingerTap: () => setPaused((was) => !was),
 		onSelection: setSelected,
+		highlightAt: (word) => highlightRef.current(word),
 		onAnnotationTap: (tap) => tapRef.current(tap),
 		onWordTap: (word) => wordTapRef.current(word),
 	});
@@ -73,10 +75,8 @@ export function RenderedBook({
 	});
 	const { glossaryRanges } = annotations;
 	const goal = useOverlayData(view?.overlays ?? null, props.book, controller, glossaryRanges);
-	const taps = useAnnotationTaps(view, annotations, {
-		id: props.book.id,
-		wordIndex: props.wordIndex,
-	});
+	const tapBook = { id: props.book.id, wordIndex: props.wordIndex };
+	const taps = useAnnotationTaps(view, annotations, tapBook, highlightRef);
 	useSessionFeed(session, sittingRef, setBrowsing);
 
 	const playback = usePlayback(
@@ -181,13 +181,12 @@ export function RenderedBook({
 				{paused && <SessionPauseOverlay onResume={() => setPaused(false)} />}
 				{selected && view && session && (
 					<SelectionBar
-						key={`${selected.start}-${selected.end}`}
+						key={selected.id}
 						book={props.book}
 						model={session.renderer.model}
-						words={selected}
-						rectsFor={view.rectsFor}
-						onHold={view.input.hold}
-						onDone={view.input.clearSelection}
+						selection={selected}
+						view={view}
+						hostRef={hostRef}
 						onAddToGlossary={taps.glossary.editor.findOrCreate}
 						{...discussion.selection}
 					/>

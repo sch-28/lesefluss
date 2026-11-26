@@ -61,6 +61,7 @@ vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 
 const input = vi.hoisted(() => ({
 	handlers: [] as { wordTap?: (word: number) => void; tap?: (x: number) => void }[],
+	books: [] as import("../input/attach-input").BookInput[],
 }));
 vi.mock("../input/attach-input", async (importOriginal) => {
 	const real = await importOriginal<typeof import("../input/attach-input")>();
@@ -68,7 +69,9 @@ vi.mock("../input/attach-input", async (importOriginal) => {
 		...real,
 		attachInput: (...args: Parameters<typeof real.attachInput>) => {
 			input.handlers.push(args[2]);
-			return real.attachInput(...args);
+			const book = real.attachInput(...args);
+			input.books.push(book);
+			return book;
 		},
 	};
 });
@@ -141,6 +144,11 @@ async function settle(r: Rendered) {
 	return r;
 }
 
+/** Selects words as a long press and a handle drag would. */
+const selectWords = async (r: Rendered, start: number, end: number) => {
+	await act(async () => void input.books.at(-1)?.select({ start, end }));
+	await settle(r);
+};
 const sectionEl = (r: Rendered) => r.container.querySelector<HTMLElement>(".lf-section");
 
 async function openReady(): Promise<Rendered> {
@@ -257,43 +265,31 @@ describe("the labs reader shell", () => {
 
 	it("starts the toolbar afresh when the selection moves to other words", async () => {
 		view = await openReady();
-		const node = sectionEl(view)?.querySelector("p")?.firstChild as Text;
-		const select = async (from: number, to: number) => {
-			const range = document.createRange();
-			range.setStart(node, from);
-			range.setEnd(node, to);
-			document.getSelection()?.removeAllRanges();
-			document.getSelection()?.addRange(range);
-			await act(async () => {
-				document.dispatchEvent(new Event("selectionchange"));
-				await new Promise((r) => setTimeout(r, 300));
-			});
-			await settle(view as Rendered);
-		};
 		const toolbar = () => (view as Rendered).container.querySelector("[role=toolbar]");
-		await select(0, 11);
+		await selectWords(view, 4, 5);
 		expect(toolbar()?.getAttribute("aria-label")).toBe("Selection");
 		await click(view.getButton("Highlight"));
 		expect(toolbar()?.getAttribute("aria-label")).toBe("Highlight");
-		await select(12, 16);
+		await selectWords(view, 6, 6);
 		expect(toolbar()?.getAttribute("aria-label")).toBe("Selection");
+	});
+
+	it("LESE-274: draws its own selection with two handles, and never the browser's", async () => {
+		view = await openReady();
+		await selectWords(view, 4, 5);
+		expect(document.getSelection()?.isCollapsed ?? true).toBe(true);
+		expect(view.container.querySelector("[data-testid=selection-handle-start]")).not.toBeNull();
+		expect(view.container.querySelector("[data-testid=selection-handle-end]")).not.toBeNull();
 	});
 
 	it("re-places the selection toolbar when a resize moves the text, also after the relayout (LESE-255)", async () => {
 		const line = new DOMRect(20, 300, 120, 24);
 		const rects = vi.spyOn(Range.prototype, "getClientRects").mockReturnValue([line] as never);
+		const host = vi
+			.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+			.mockReturnValue(new DOMRect(0, 0, 1000, 1000));
 		view = await openReady();
-		const node = sectionEl(view)?.querySelector("p")?.firstChild as Text;
-		const range = document.createRange();
-		range.setStart(node, 0);
-		range.setEnd(node, 11);
-		document.getSelection()?.removeAllRanges();
-		document.getSelection()?.addRange(range);
-		await act(async () => {
-			document.dispatchEvent(new Event("selectionchange"));
-			await new Promise((r) => setTimeout(r, 300));
-		});
-		await settle(view);
+		await selectWords(view, 4, 5);
 		const toolbar = view.container.querySelector<HTMLElement>(".selection-toolbar");
 		if (!toolbar) throw new Error("no toolbar");
 		const before = toolbar.style.top;
@@ -312,8 +308,8 @@ describe("the labs reader shell", () => {
 			});
 			expect(toolbar.style.top, "placed again once the relayout ran").not.toBe(atResize);
 		} finally {
-			document.getSelection()?.removeAllRanges();
 			rects.mockRestore();
+			host.mockRestore();
 		}
 	});
 
@@ -321,44 +317,41 @@ describe("the labs reader shell", () => {
 		view = await openReady();
 		const toggle = () => allCommands().find((c) => c.id === "reader.rsvp-toggle");
 		expect(toggle()?.when?.()).toBe(true);
-		const node = sectionEl(view)?.querySelector("p")?.firstChild as Text;
-		const range = document.createRange();
-		range.setStart(node, 0);
-		range.setEnd(node, 11);
-		document.getSelection()?.removeAllRanges();
-		document.getSelection()?.addRange(range);
-		await act(async () => {
-			document.dispatchEvent(new Event("selectionchange"));
-			await new Promise((r) => setTimeout(r, 300));
-		});
-		await settle(view);
+		await selectWords(view, 4, 5);
 		expect(view.container.querySelector("[role=toolbar]")).not.toBeNull();
 		expect(toggle()?.when?.()).toBe(false);
-		document.getSelection()?.removeAllRanges();
 	});
 
-	it("keeps the note drawer open when typing in it collapses the book selection", async () => {
+	it("LESE-274: a sheet that opens over the book ends the selection and its toolbar", async () => {
 		view = await openReady();
-		const node = sectionEl(view)?.querySelector("p")?.firstChild as Text;
-		const range = document.createRange();
-		range.setStart(node, 0);
-		range.setEnd(node, 11);
-		document.getSelection()?.removeAllRanges();
-		document.getSelection()?.addRange(range);
-		const selectionRests = async () => {
-			await act(async () => {
-				document.dispatchEvent(new Event("selectionchange"));
-				await new Promise((r) => setTimeout(r, 300));
-			});
-			await settle(view as Rendered);
-		};
-		await selectionRests();
+		await selectWords(view, 4, 5);
+		expect(view.container.querySelector("[data-selection-bar]")).not.toBeNull();
+		await act(async () =>
+			allCommands()
+				.find((c) => c.id === "reader.search")
+				?.run(),
+		);
+		await settle(view);
+		expect(input.books.at(-1)?.selection()).toBeNull();
+		expect(view.container.querySelector("[data-selection-bar]")).toBeNull();
+	});
+
+	it("LESE-274: the note opens focused over the kept selection, and the toolbar is back once it closes", async () => {
+		view = await openReady();
+		await selectWords(view, 4, 5);
 		await click(view.getButton("Note"));
 		const textarea = () => document.querySelector<HTMLTextAreaElement>("textarea[aria-label=Note]");
 		expect(textarea()).not.toBeNull();
-		document.getSelection()?.removeAllRanges();
-		await selectionRests();
-		expect(textarea()).not.toBeNull();
+		expect(document.activeElement).toBe(textarea());
+		const bar = () => view?.container.querySelector("[data-selection-bar]");
+		expect(bar()?.classList.contains("invisible")).toBe(true);
+		const done = [...document.querySelectorAll("button")].find((b) => b.textContent === "Done");
+		await click(done as HTMLButtonElement);
+		await settle(view);
+		expect(bar()?.classList.contains("invisible")).toBe(false);
+		expect(view.container.querySelector("[role=toolbar]")?.getAttribute("aria-label")).toBe(
+			"Highlight",
+		);
 	});
 
 	it("says so when the book has no text", async () => {

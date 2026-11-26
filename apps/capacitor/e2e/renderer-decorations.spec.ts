@@ -139,8 +139,16 @@ test.describe("page input", () => {
 		await expect.poll(() => firstVisibleWord(page)).toBe(first);
 	});
 
-	test("a selection held at the page edge turns the page and extends onto it", async ({ page }) => {
+	test("a selection held at the page edge turns the page and extends onto it, saving nothing (LESE-274)", async ({
+		page,
+	}) => {
 		const startWord = (await firstVisibleWord(page)) as number;
+		const harness = () =>
+			page.evaluate(() => {
+				const h = (window as unknown as HarnessWindow).harness;
+				return { saves: h.saves.length, kept: h.controller.word() };
+			});
+		const before = await harness();
 		const clip = await page.evaluate(() => {
 			const r = document.querySelector(".lf-pages-clip")?.getBoundingClientRect() as DOMRect;
 			return { right: r.right, bottom: r.bottom };
@@ -163,5 +171,8 @@ test.describe("page input", () => {
 			() => (window as unknown as HarnessWindow).harness.selections.at(-1) as { end: number },
 		);
 		expect(selection.end).toBeGreaterThan(turned as number);
+		expect(await harness(), "N9c: the quiet turn saves no position and moves no kept word").toEqual(
+			before,
+		);
 	});
 });

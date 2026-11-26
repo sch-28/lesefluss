@@ -40,9 +40,9 @@ async function positionMark(page: Page) {
 	return { word: row?.wordPosition ?? null, saves: await reader.saveRequestCount(page) };
 }
 
-/** Selects `word` as a long press would, or clears the selection; returns the word's centre. */
+/** Selects `word` with a mouse drag across it, the reader's own selection (LESE-274); returns its box's centre and edges. */
 async function selectWord(page: Page, word: string) {
-	return page.evaluate((word) => {
+	const box = await page.evaluate((word) => {
 		const host = document.querySelector("[data-testid=labs-reader-text]");
 		const walker = document.createTreeWalker(host as Node, NodeFilter.SHOW_TEXT);
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -51,17 +51,24 @@ async function selectWord(page: Page, word: string) {
 			const range = document.createRange();
 			range.setStart(node, at);
 			range.setEnd(node, at + word.length);
-			document.getSelection()?.removeAllRanges();
-			document.getSelection()?.addRange(range);
 			const r = range.getBoundingClientRect();
-			return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+			return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
 		}
 		throw new Error(`no "${word}" in the reader`);
 	}, word);
+	const y = (box.top + box.bottom) / 2;
+	await page.mouse.move(box.left + 1, y);
+	await page.mouse.down();
+	await page.mouse.move(box.right - 1, y, { steps: 4 });
+	await page.mouse.up();
+	return { x: (box.left + box.right) / 2, y, top: box.top, bottom: box.bottom };
 }
 
+/** Ends the selection as Escape on the book does. */
 const clearSelection = (page: Page) =>
-	page.evaluate(() => document.getSelection()?.removeAllRanges());
+	page
+		.locator("[data-testid=labs-reader-text]")
+		.dispatchEvent("keydown", { key: "Escape", bubbles: true });
 
 async function highlight(page: Page, word: string) {
 	const at = await selectWord(page, word);
@@ -184,6 +191,8 @@ test("in the page layout a highlight in the right tap zone opens its actions ins
 		.getByRole("radio", { name: "Page", exact: true })
 		.click();
 	await page.keyboard.press("Escape");
+	// The selecting drag below is a real mouse drag, which the closing popover would catch.
+	await expect(page.locator(".appearance-popover-content")).toBeHidden();
 	const text = page.locator("[data-testid=labs-reader-text][data-layout=page]");
 	await expect(text).toBeVisible();
 	const word = await rightZoneWord(page);
@@ -264,14 +273,14 @@ async function selectMiddleWord(page: Page) {
 		}
 		throw new Error("no middle word in the viewport");
 	});
-	await selectWord(page, word);
+	const sel = await selectWord(page, word);
 	await expect(page.getByRole("toolbar", { name: "Selection" })).toBeVisible();
-	return page.evaluate(() => {
-		const sel = document.getSelection()?.getRangeAt(0).getBoundingClientRect();
-		const box = document.querySelector(".selection-toolbar")?.getBoundingClientRect();
-		if (!sel || !box) throw new Error("no selection or toolbar");
-		return { sel: { top: sel.top, bottom: sel.bottom }, bar: { top: box.top, bottom: box.bottom } };
-	});
+	const bar = await page.locator(".selection-toolbar").boundingBox();
+	if (!bar) throw new Error("no toolbar");
+	return {
+		sel: { top: sel.top, bottom: sel.bottom },
+		bar: { top: bar.y, bottom: bar.y + bar.height },
+	};
 }
 
 test("on desktop the selection toolbar sits above the selected line", async ({ page }) => {

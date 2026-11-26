@@ -8,6 +8,7 @@ import { mountedLine } from "../input/__tests__/input-fixture";
 import { sectionsEmitter } from "../layouts/layout";
 import { createOverlays } from "../overlays/overlays";
 import { SelectionBar } from "../shell/selection-bar";
+import type { MarksView } from "../shell/selection-marks";
 import { type AnnotationTap, useAnnotationTaps } from "../shell/use-annotation-taps";
 import type { LayoutView } from "../shell/use-layout-view";
 
@@ -50,7 +51,12 @@ async function mountTaps(selectable = true) {
 	const view = { input: { select } } as unknown as LayoutView;
 	const out: { current: ReturnType<typeof useAnnotationTaps> | null } = { current: null };
 	function Probe() {
-		out.current = useAnnotationTaps(view, data, { id: "b", wordIndex: null as never });
+		out.current = useAnnotationTaps(
+			view,
+			data,
+			{ id: "b", wordIndex: null as never },
+			{ current: () => null },
+		);
 		return null;
 	}
 	await render(<Probe />);
@@ -116,6 +122,14 @@ describe("glossary badges", () => {
 	});
 });
 
+const barView = (onDone: () => void) =>
+	({
+		input: { clearSelection: onDone, grab: () => {} },
+		rectsFor: () => [],
+		decorations: { set: () => {} },
+		onMoved: () => () => {},
+	}) as unknown as MarksView;
+
 describe("the selection bar's glossary action", () => {
 	it("hands the selected text to the glossary and ends the selection", async () => {
 		const text = "alpha beta gamma delta";
@@ -129,10 +143,9 @@ describe("the selection bar's glossary action", () => {
 			<SelectionBar
 				book={{ id: "b", language: "en" } as Book}
 				model={model}
-				words={{ start: 1, end: 2 }}
-				rectsFor={() => []}
-				onHold={() => {}}
-				onDone={onDone}
+				selection={{ id: 1, words: { start: 1, end: 2 }, moving: false }}
+				view={barView(onDone)}
+				hostRef={{ current: null }}
 				onAddToGlossary={onAddToGlossary}
 			/>,
 		);
@@ -154,10 +167,9 @@ describe("the selection bar's glossary action", () => {
 			<SelectionBar
 				book={{ id: "b", language: "en" } as Book}
 				model={model}
-				words={{ start: 1, end: 1 }}
-				rectsFor={() => []}
-				onHold={() => {}}
-				onDone={onDone}
+				selection={{ id: 1, words: { start: 1, end: 1 }, moving: false }}
+				view={barView(onDone)}
+				hostRef={{ current: null }}
 				onAddToGlossary={onAddToGlossary}
 			/>,
 		);

@@ -434,6 +434,7 @@ test.describe("new reader flows", () => {
 			.poll(() => isOnScreen(page, labelOfWord(text, turned)), "the saved word is on the page")
 			.toBe(true);
 		expect(await page.evaluate(() => document.getSelection()?.isCollapsed ?? true)).toBe(true);
+		await expect(page.locator("[data-selection-bar]")).toHaveCount(0);
 
 		const requests = await saveRequests(page);
 		await swipe(box.x + box.width * 0.5, -20, 200);
@@ -447,6 +448,7 @@ test.describe("new reader flows", () => {
 			.toBeLessThan(turned);
 		await rest(page);
 		expect(await page.evaluate(() => document.getSelection()?.isCollapsed ?? true)).toBe(true);
+		await expect(page.locator("[data-selection-bar]")).toHaveCount(0);
 		await cdp.detach();
 	});
 

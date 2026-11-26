@@ -5,6 +5,12 @@ import type { GlossaryRange } from "./use-glossary-decorations";
 export const highlightAt = (rows: readonly Highlight[], word: number) =>
 	rows.find((h) => word >= h.startWord && word <= h.endWord);
 
+/** The words of the saved highlight covering `word`, as a selection takes them. */
+export function highlightWordsAt(rows: readonly Highlight[], word: number) {
+	const highlight = highlightAt(rows, word);
+	return highlight ? { start: highlight.startWord, end: highlight.endWord } : null;
+}
+
 /** The glossary entry whose marked range covers `word`. */
 export function glossaryEntryAt(
 	ranges: ReadonlyMap<number, readonly GlossaryRange[]>,

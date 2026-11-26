@@ -1,9 +1,12 @@
 import { LONG_PRESS_MS } from "@/pages/reader/long-press";
 import { createTwoFingerTapDetector } from "@/pages/reader/two-finger-tap";
 import type { MountedSection, ReaderLayout } from "../layouts/layout";
-import { selectedWords, selectWords, type WordSelection } from "./selection";
+import type { SelectionEdge, ShownSelection, WordSelection } from "./selection";
 import { watchSwipeTurns } from "./swipe-turns";
-import { caretAt, wordAtPoint } from "./word-at-point";
+import { wordAtPoint } from "./word-at-point";
+import { createWordSelector } from "./word-selection";
+
+export { EDGE_HOLD_MS } from "./word-selection";
 
 export type InputHandlers = {
 	/** A tap on a word, reported only where the layout gives taps no other meaning (scroll). */
@@ -13,9 +16,11 @@ export type InputHandlers = {
 	twoFingerTap(): void;
 	/** Any layout: a tap on the book that opened nothing, after `wordTap`. */
 	tap?(x: number): void;
-	/** The selection settled on these words, or went away. */
-	selection(words: WordSelection | null): void;
-	/** Page layout: turns a page as a selection drag holds at the edge; false at the book's ends. */
+	/** The selection changed, or went away. */
+	selection(selection: ShownSelection | null): void;
+	/** The saved highlight on this word: a long press there selects it, as on the classic reader. */
+	highlightAt?(word: number): WordSelection | null;
+	/** Page layout: a turn while a selection drag holds at the edge, saving no position; false at the book's ends. */
 	edgeTurn?(direction: 1 | -1): boolean;
 	/** Page layout: a horizontal swipe, a user turn like a tap in a side zone. */
 	swipe?(direction: 1 | -1): void;
@@ -25,24 +30,21 @@ export type BookInput = {
 	clearSelection(): void;
 	/** Selects these words as if the user had; false while they are not mounted. */
 	select(words: WordSelection): boolean;
-	/** While held, selection changes are not reported: a drawer over the selection may collapse it. */
-	hold(held: boolean): void;
+	selection(): WordSelection | null;
+	/** A selection handle's pointerdown: that end follows the pointer. */
+	grab(edge: SelectionEdge, event: PointerEvent): void;
 	stop(): void;
 };
 
 const MOVE_PX = 8;
-/** Native handle drags fire no touch events, so a snap waits for the selection to rest this long. */
-export const SETTLE_MS = 250;
-export const EDGE_PX = 24;
-export const EDGE_HOLD_MS = 500;
 
-const same = (a: WordSelection | null, b: WordSelection | null) =>
-	a === b || (!!a && !!b && a.start === b.start && a.end === b.end);
+type Press = { x: number; y: number; word: number | null; hadSelection: boolean };
 
 /**
  * Touch, mouse and key input on the book text. It reports what the user did
  * and never moves the reading position itself: a word tap goes to the
- * handler, which hands it to the controller.
+ * handler, which hands it to the controller. The selection is the reader's
+ * own; the browser's is never started.
  */
 export function attachInput(
 	target: HTMLElement,
@@ -54,71 +56,43 @@ export function attachInput(
 	const stopSections = layout.onSectionsChange((next) => {
 		sections = next;
 	});
-	let shown: WordSelection | null = null;
-	let pointers = 0;
-	let held = false;
-	let settleTimer: ReturnType<typeof setTimeout> | undefined;
+	const selector = createWordSelector({
+		target,
+		sections: () => sections,
+		report: (selection) => handlers.selection(selection),
+		edgeTurn: handlers.edgeTurn,
+	});
 	let pressTimer: ReturnType<typeof setTimeout> | undefined;
-	let edgeTimer: ReturnType<typeof setTimeout> | undefined;
-	let edgeSide: 1 | -1 | 0 = 0;
-	let press: { x: number; y: number; word: number | null; hadSelection: boolean } | null = null;
+	let press: Press | null = null;
 	let pressAt: { x: number; y: number } | null = null;
 	let hasLongPressed = false;
+	/** A long press on a highlight selects it whole; only the handles resize it. */
+	let longPressDrags = false;
+	/** This press made or moved a selection: its click is no tap. */
+	let pressSelected = false;
+	let mouseSelecting = false;
 	const twoFinger = createTwoFingerTapDetector(() => handlers.twoFingerTap());
-
-	const report = (words: WordSelection | null) => {
-		if (same(words, shown)) return;
-		shown = words;
-		handlers.selection(words);
-	};
-
-	const settle = () => {
-		clearTimeout(settleTimer);
-		const selection = doc.getSelection();
-		const words = selection ? selectedWords(selection, sections) : null;
-		if (selection && words) selectWords(selection, sections, words);
-		report(words);
-	};
-
-	const scheduleSettle = () => {
-		clearTimeout(settleTimer);
-		if (pointers === 0 && !held) settleTimer = setTimeout(settle, SETTLE_MS);
-	};
-
-	const stopEdge = () => {
-		clearTimeout(edgeTimer);
-		edgeSide = 0;
-	};
-
-	/** While a selection is dragged against a page edge, turn and carry the selection onto the new page. */
-	const holdAtEdge = (x: number, y: number) => {
-		if (!handlers.edgeTurn || !doc.getSelection()?.toString()) return stopEdge();
-		const box = target.getBoundingClientRect();
-		const side = x <= box.left + EDGE_PX ? -1 : x >= box.right - EDGE_PX ? 1 : 0;
-		if (side === edgeSide) return;
-		stopEdge();
-		if (side === 0) return;
-		edgeSide = side;
-		const turnOnce = () => {
-			if (!handlers.edgeTurn?.(side)) return stopEdge();
-			const caret = caretAt(doc, x - side * EDGE_PX, y);
-			if (caret) doc.getSelection()?.extend(caret.node, caret.offset);
-			edgeTimer = setTimeout(turnOnce, EDGE_HOLD_MS);
-		};
-		edgeTimer = setTimeout(turnOnce, EDGE_HOLD_MS);
-	};
 
 	const longPress = (x: number, y: number) => {
 		const word = wordAtPoint(sections, x, y);
-		const selection = doc.getSelection();
-		if (word === null || !selection) return;
-		hasLongPressed = true;
-		selectWords(selection, sections, { start: word, end: word });
-		settle();
+		if (word === null) return;
+		const highlight = handlers.highlightAt?.(word) ?? null;
+		hasLongPressed = selector.begin(highlight ?? { start: word, end: word }, !highlight);
+		longPressDrags = !highlight;
+		pressSelected ||= hasLongPressed;
+	};
+
+	// Registered from the press on: a listener added once the scroll started could not cancel it.
+	const holdScroll = (event: TouchEvent) => {
+		if (hasLongPressed && event.cancelable) event.preventDefault();
+	};
+	const endTouch = () => {
+		clearTimeout(pressTimer);
+		doc.removeEventListener("touchmove", holdScroll);
+		if (hasLongPressed) selector.settle();
 	};
 
 	const onTouchStart = (event: TouchEvent) => {
-		pointers = event.touches.length;
 		twoFinger.touchstart(event);
 		clearTimeout(pressTimer);
 		if (event.touches.length !== 1) return;
@@ -126,80 +100,86 @@ export function attachInput(
 		const { clientX: x, clientY: y } = event.touches[0];
 		pressAt = { x, y };
 		pressTimer = setTimeout(() => longPress(x, y), LONG_PRESS_MS);
+		doc.addEventListener("touchmove", holdScroll, { passive: false });
 	};
 	const onTouchMove = (event: TouchEvent) => {
 		twoFinger.touchmove(event);
 		const touch = event.touches[0];
 		if (!touch) return;
+		if (hasLongPressed) {
+			if (longPressDrags) selector.dragTo(touch.clientX, touch.clientY);
+			return;
+		}
 		if (pressAt && Math.hypot(touch.clientX - pressAt.x, touch.clientY - pressAt.y) > MOVE_PX)
 			clearTimeout(pressTimer);
-		holdAtEdge(touch.clientX, touch.clientY);
 	};
 	const onTouchEnd = (event: TouchEvent) => {
-		pointers = event.touches.length;
 		twoFinger.touchend(event);
-		clearTimeout(pressTimer);
-		stopEdge();
-		scheduleSettle();
+		if (event.touches.length === 0) endTouch();
 	};
-	// The WebView's own long-press may take the gesture before ours fires.
 	const onTouchCancel = () => {
-		pointers = 0;
 		twoFinger.touchcancel();
-		clearTimeout(pressTimer);
-		stopEdge();
-		scheduleSettle();
+		endTouch();
 	};
 
 	const onPointerDown = (event: PointerEvent) => {
-		const hadSelection = !doc.getSelection()?.isCollapsed;
-		press = {
-			x: event.clientX,
-			y: event.clientY,
-			word: hadSelection ? null : wordAtPoint(sections, event.clientX, event.clientY),
-			hadSelection,
-		};
-		if (event.pointerType !== "touch") pointers = 1;
+		const hadSelection = selector.shown() !== null;
+		const word = wordAtPoint(sections, event.clientX, event.clientY);
+		press = { x: event.clientX, y: event.clientY, word, hadSelection };
+		pressSelected = false;
 	};
 	const onMouseMove = (event: PointerEvent) => {
-		if (event.pointerType !== "touch" && event.buttons === 1)
-			holdAtEdge(event.clientX, event.clientY);
+		if (event.pointerType === "touch" || event.buttons !== 1 || !press) return;
+		if (mouseSelecting) return selector.dragTo(event.clientX, event.clientY);
+		if (press.word === null) return;
+		if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= MOVE_PX) return;
+		mouseSelecting = selector.begin({ start: press.word, end: press.word }, true);
+		pressSelected ||= mouseSelecting;
+		selector.dragTo(event.clientX, event.clientY);
 	};
 	const onPointerUp = (event: PointerEvent) => {
-		if (event.pointerType === "touch") return;
-		pointers = 0;
-		stopEdge();
-		scheduleSettle();
+		if (event.pointerType === "touch" || !mouseSelecting) return;
+		mouseSelecting = false;
+		selector.settle();
+	};
+	// Android's context menu would follow our long press.
+	const onContextMenu = (event: Event) => {
+		if (hasLongPressed) event.preventDefault();
+	};
+	const noNativeSelection = (event: Event) => event.preventDefault();
+
+	const swallow = (event: Event) => {
+		event.stopPropagation();
+		event.preventDefault();
 	};
 
 	// A TalkBack activation clicks with no pointerdown first, and must not move the position.
-	// Capture phase: an annotation tap must stop the page layout's turn on the text below.
+	// Capture phase: a tap this input takes must stop the page layout's turn and the link taps below.
 	const onClick = (event: MouseEvent) => {
 		const down = press;
 		press = null;
-		if (!down || down.hadSelection) return;
+		if (!down) return;
+		if (pressSelected) return swallow(event);
+		if (down.hadSelection) {
+			clearSelection();
+			return swallow(event);
+		}
 		if ((event.target as Element | null)?.closest("a, img")) return;
 		if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > MOVE_PX) return;
-		if (!doc.getSelection()?.isCollapsed) return;
 		const word = wordAtPoint(sections, event.clientX, event.clientY);
 		const onWord = word !== null && word === down.word ? word : null;
-		if (handlers.annotationTap?.(onWord, event.clientX, event.clientY)) {
-			event.stopPropagation();
-			event.preventDefault();
-			return;
-		}
+		if (handlers.annotationTap?.(onWord, event.clientX, event.clientY)) return swallow(event);
 		if (onWord !== null) handlers.wordTap?.(onWord);
 		handlers.tap?.(event.clientX);
 	};
 
 	const onKey = (event: KeyboardEvent) => {
-		if (event.key !== "Escape" || !shown) return;
-		clearSelection();
+		if (event.key === "Escape" && selector.shown()) clearSelection();
 	};
 
 	function clearSelection() {
-		doc.getSelection()?.removeAllRanges();
-		report(null);
+		mouseSelecting = false;
+		selector.clear();
 	}
 
 	const { swipe } = handlers;
@@ -208,7 +188,7 @@ export function attachInput(
 				hasLongPressed: () => hasLongPressed,
 				locked() {
 					clearTimeout(pressTimer);
-					if (shown || !doc.getSelection()?.isCollapsed) clearSelection();
+					clearSelection();
 				},
 				turn: swipe,
 			})
@@ -223,28 +203,21 @@ export function attachInput(
 	target.addEventListener("pointermove", onMouseMove);
 	target.addEventListener("click", onClick, true);
 	target.addEventListener("keydown", onKey);
+	target.addEventListener("contextmenu", onContextMenu);
+	target.addEventListener("selectstart", noNativeSelection);
+	target.addEventListener("dragstart", noNativeSelection);
 	doc.addEventListener("pointerup", onPointerUp);
-	doc.addEventListener("selectionchange", scheduleSettle);
 
 	return {
 		clearSelection,
-		select(words) {
-			const selection = doc.getSelection();
-			if (!selection || !selectWords(selection, sections, words)) return false;
-			settle();
-			return true;
-		},
-		hold(next) {
-			held = next;
-			if (next) clearTimeout(settleTimer);
-			else scheduleSettle();
-		},
+		select: (words) => selector.begin(words, false),
+		selection: selector.shown,
+		grab: selector.grab,
 		stop() {
 			stopSections();
 			stopSwipes();
-			clearTimeout(settleTimer);
 			clearTimeout(pressTimer);
-			stopEdge();
+			selector.clear();
 			target.removeEventListener("touchstart", onTouchStart);
 			target.removeEventListener("touchmove", onTouchMove);
 			target.removeEventListener("touchend", onTouchEnd);
@@ -253,8 +226,11 @@ export function attachInput(
 			target.removeEventListener("pointermove", onMouseMove);
 			target.removeEventListener("click", onClick, true);
 			target.removeEventListener("keydown", onKey);
+			target.removeEventListener("contextmenu", onContextMenu);
+			target.removeEventListener("selectstart", noNativeSelection);
+			target.removeEventListener("dragstart", noNativeSelection);
 			doc.removeEventListener("pointerup", onPointerUp);
-			doc.removeEventListener("selectionchange", scheduleSettle);
+			doc.removeEventListener("touchmove", holdScroll);
 		},
 	};
 }

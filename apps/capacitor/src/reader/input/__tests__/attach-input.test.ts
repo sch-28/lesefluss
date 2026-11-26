@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LONG_PRESS_MS } from "@/pages/reader/long-press";
 import { sectionsEmitter } from "../../layouts/layout";
-import { attachInput, EDGE_HOLD_MS, type InputHandlers, SETTLE_MS } from "../attach-input";
-import { selectedWords, selectWords } from "../selection";
+import { attachInput, EDGE_HOLD_MS, type InputHandlers } from "../attach-input";
+import type { ShownSelection } from "../selection";
 import { CHAR_PX, mountedLine } from "./input-fixture";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
 	vi.useRealTimers();
 	vi.restoreAllMocks();
-	document.getSelection()?.removeAllRanges();
 });
 
 const touchEvent = (
@@ -33,44 +32,139 @@ function setup(extra: Partial<InputHandlers> = {}) {
 	const { section, node } = mountedLine();
 	const target = section.el.parentElement as HTMLElement;
 	vi.spyOn(target, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 220, 400));
-	const handlers = { twoFingerTap: vi.fn(), selection: vi.fn(), wordTap: vi.fn(), ...extra };
+	const selection = vi.fn<(shown: ShownSelection | null) => void>();
+	const handlers = { twoFingerTap: vi.fn(), selection, wordTap: vi.fn(), ...extra };
 	const input = attachInput(
 		target,
 		{ onSectionsChange: sectionsEmitter(() => [section]).subscribe },
 		handlers,
 	);
-	const select = (from: number, to: number) => {
-		const range = document.createRange();
-		range.setStart(node, from);
-		range.setEnd(node, to);
-		document.getSelection()?.removeAllRanges();
-		document.getSelection()?.addRange(range);
-	};
-	return { section, node, target, handlers, input, select };
+	const shown = () => selection.mock.lastCall?.[0];
+	const words = () => shown()?.words ?? null;
+	return { section, node, target, handlers, input, shown, words };
 }
 
 const at = (char: number) => char * CHAR_PX + 3;
-
-describe("selection words", () => {
-	it("snaps a selection to whole canonical words, and one ending at a word's start leaves that word out", () => {
-		const { section, select } = setup();
-		const selection = document.getSelection() as Selection;
-		select(2, 8);
-		expect(selectedWords(selection, [section])).toEqual({ start: 0, end: 1 });
-		selectWords(selection, [section], { start: 0, end: 1 });
-		expect(selection.toString()).toBe("alpha beta");
-		select(7, 11);
-		expect(selectedWords(selection, [section])).toEqual({ start: 1, end: 1 });
-	});
-});
+const press = (target: HTMLElement, char: number) => {
+	target.dispatchEvent(touchEvent("touchstart", [{ x: at(char), y: 10, id: 0 }]));
+	vi.advanceTimersByTime(LONG_PRESS_MS);
+};
+const moveTo = (target: HTMLElement, x: number) =>
+	target.dispatchEvent(touchEvent("touchmove", [{ x, y: 10, id: 0 }]));
+const lift = (target: HTMLElement, x: number) =>
+	target.dispatchEvent(touchEvent("touchend", [], [{ x, y: 10, id: 0 }]));
 
 describe("book input", () => {
-	it("long-press selects the word under the finger and reports it", () => {
-		const { target, handlers } = setup();
+	it("long-press selects the word under the finger and reports it, moving until the finger lifts", () => {
+		const { target, shown } = setup();
+		press(target, 7);
+		expect(shown()).toMatchObject({ words: { start: 1, end: 1 }, moving: true });
+		lift(target, at(7));
+		expect(shown()).toMatchObject({ words: { start: 1, end: 1 }, moving: false });
+	});
+
+	it("LESE-274: hold and move extends word by word, both ways, and never starts the browser's selection", () => {
+		const { target, shown, words } = setup();
+		const selectstart = new Event("selectstart", { cancelable: true });
+		target.dispatchEvent(selectstart);
+		expect(selectstart.defaultPrevented).toBe(true);
+		const dragstart = new Event("dragstart", { cancelable: true });
+		target.dispatchEvent(dragstart);
+		expect(dragstart.defaultPrevented, "the WebView would drag the word away").toBe(true);
+		press(target, 7);
+		const menu = new Event("contextmenu", { cancelable: true, bubbles: true });
+		target.dispatchEvent(menu);
+		expect(menu.defaultPrevented).toBe(true);
+		const { id } = shown() as ShownSelection;
+		moveTo(target, at(18));
+		expect(words()).toEqual({ start: 1, end: 3 });
+		moveTo(target, at(1));
+		expect(words()).toEqual({ start: 0, end: 1 });
+		lift(target, at(1));
+		expect(shown()).toMatchObject({ id, moving: false });
+		expect(document.getSelection()?.isCollapsed ?? true).toBe(true);
+	});
+
+	it("LESE-274: once long-pressed, the finger's move cannot scroll the book", () => {
+		const { target } = setup();
+		const scroll = (x = at(7) + 2) => {
+			const move = Object.assign(new Event("touchmove", { cancelable: true, bubbles: true }), {
+				touches: [toTouch({ x, y: 10, id: 0 })],
+			});
+			target.dispatchEvent(move);
+			return move.defaultPrevented;
+		};
+		target.dispatchEvent(touchEvent("touchstart", [{ x: at(7), y: 10, id: 0 }]));
+		expect(scroll()).toBe(false);
+		vi.advanceTimersByTime(LONG_PRESS_MS);
+		expect(scroll(at(14))).toBe(true);
+		lift(target, at(14));
+		expect(scroll()).toBe(false);
+	});
+
+	it("LESE-274: a long press on a saved highlight selects it whole, and moving the finger leaves it whole", () => {
+		const highlightAt = vi.fn((word: number) => (word === 2 ? { start: 1, end: 2 } : null));
+		const { target, shown, words } = setup({ highlightAt });
+		press(target, 12);
+		expect(shown()).toMatchObject({ words: { start: 1, end: 2 }, moving: false });
+		moveTo(target, at(19));
+		lift(target, at(19));
+		expect(words()).toEqual({ start: 1, end: 2 });
+	});
+
+	it("LESE-274: a handle's drag moves that end only, and lets go on pointerup", () => {
+		const { input, shown, words } = setup();
+		input.select({ start: 1, end: 2 });
+		const { id } = shown() as ShownSelection;
+		input.grab("end", pointer("pointerdown", at(15), { cancelable: true }));
+		expect(shown()?.moving).toBe(true);
+		window.dispatchEvent(pointer("pointermove", at(19)));
+		expect(words()).toEqual({ start: 1, end: 3 });
+		window.dispatchEvent(pointer("pointermove", at(2)));
+		expect(words()).toEqual({ start: 0, end: 1 });
+		window.dispatchEvent(pointer("pointerup", at(2)));
+		expect(shown()).toMatchObject({ id, words: { start: 0, end: 1 }, moving: false });
+		window.dispatchEvent(pointer("pointermove", at(19)));
+		expect(words()).toEqual({ start: 0, end: 1 });
+		input.grab("start", pointer("pointerdown", at(1), { cancelable: true }));
+		window.dispatchEvent(pointer("pointermove", at(12)));
+		window.dispatchEvent(pointer("pointerup", at(12)));
+		expect(words()).toEqual({ start: 1, end: 2 });
+	});
+
+	it("LESE-274: the tap that ends a selection only ends it, and the press that made one is no tap", () => {
+		const annotationTap = vi.fn(() => false);
+		const { target, handlers, input, words } = setup({ annotationTap });
+		const tap = (char: number) => {
+			target.dispatchEvent(pointer("pointerdown", at(char)));
+			const click = new MouseEvent("click", {
+				clientX: at(char),
+				clientY: 10,
+				bubbles: true,
+				cancelable: true,
+			});
+			target.dispatchEvent(click);
+			return click;
+		};
+		input.select({ start: 1, end: 1 });
+		expect(tap(12).defaultPrevented).toBe(true);
+		expect(words()).toBeNull();
+		target.dispatchEvent(pointer("pointerdown", at(7)));
+		vi.advanceTimersByTime(LONG_PRESS_MS);
 		target.dispatchEvent(touchEvent("touchstart", [{ x: at(7), y: 10, id: 0 }]));
 		vi.advanceTimersByTime(LONG_PRESS_MS);
-		expect(document.getSelection()?.toString()).toBe("beta");
-		expect(handlers.selection).toHaveBeenLastCalledWith({ start: 1, end: 1 });
+		lift(target, at(7));
+		const click = new MouseEvent("click", {
+			clientX: at(7),
+			clientY: 10,
+			bubbles: true,
+			cancelable: true,
+		});
+		target.dispatchEvent(click);
+		expect(click.defaultPrevented).toBe(true);
+		expect(words()).toEqual({ start: 1, end: 1 });
+		expect(annotationTap).not.toHaveBeenCalled();
+		expect(handlers.wordTap).not.toHaveBeenCalled();
 	});
 
 	it("a press that moves is a scroll, not a long-press", () => {
@@ -81,20 +175,15 @@ describe("book input", () => {
 		expect(handlers.selection).not.toHaveBeenCalled();
 	});
 
-	it("snaps a drag selection once it rests and clears it on Escape", () => {
-		const { target, handlers, select } = setup();
+	it("a mouse drag selects whole words, settles on release and clears on Escape", () => {
+		const { target, handlers, shown } = setup();
 		target.dispatchEvent(pointer("pointerdown", at(2)));
-		select(2, 13);
-		document.dispatchEvent(new Event("selectionchange"));
-		vi.advanceTimersByTime(SETTLE_MS * 2);
-		expect(handlers.selection).not.toHaveBeenCalled();
+		target.dispatchEvent(pointer("pointermove", at(13), { buttons: 1 }));
+		expect(shown()).toMatchObject({ words: { start: 0, end: 2 }, moving: true });
 		document.dispatchEvent(pointer("pointerup", at(13)));
-		vi.advanceTimersByTime(SETTLE_MS);
-		expect(handlers.selection).toHaveBeenLastCalledWith({ start: 0, end: 2 });
-		expect(document.getSelection()?.toString()).toBe("alpha beta gamma");
+		expect(shown()).toMatchObject({ words: { start: 0, end: 2 }, moving: false });
 		target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 		expect(handlers.selection).toHaveBeenLastCalledWith(null);
-		expect(document.getSelection()?.isCollapsed).toBe(true);
 	});
 
 	it("reports a word tap only after its own press on the same word", () => {
@@ -104,31 +193,6 @@ describe("book input", () => {
 		target.dispatchEvent(pointer("pointerdown", at(12)));
 		target.dispatchEvent(new MouseEvent("click", { clientX: at(12), clientY: 10 }));
 		expect(handlers.wordTap).toHaveBeenCalledWith(2);
-	});
-
-	it("snaps the selection when the WebView takes the long-press and cancels the touch", () => {
-		const { target, handlers, select } = setup();
-		target.dispatchEvent(touchEvent("touchstart", [{ x: at(7), y: 10, id: 0 }]));
-		select(6, 9);
-		document.dispatchEvent(new Event("selectionchange"));
-		target.dispatchEvent(touchEvent("touchcancel", []));
-		vi.advanceTimersByTime(SETTLE_MS);
-		expect(handlers.selection).toHaveBeenLastCalledWith({ start: 1, end: 1 });
-	});
-
-	it("reports no selection change while held, and the current one once released", () => {
-		const { input, handlers, select } = setup();
-		select(6, 9);
-		document.dispatchEvent(new Event("selectionchange"));
-		vi.advanceTimersByTime(SETTLE_MS);
-		input.hold(true);
-		document.getSelection()?.removeAllRanges();
-		document.dispatchEvent(new Event("selectionchange"));
-		vi.advanceTimersByTime(SETTLE_MS * 2);
-		expect(handlers.selection).toHaveBeenLastCalledWith({ start: 1, end: 1 });
-		input.hold(false);
-		vi.advanceTimersByTime(SETTLE_MS);
-		expect(handlers.selection).toHaveBeenLastCalledWith(null);
 	});
 
 	it("reports a two-finger tap", () => {
@@ -144,19 +208,28 @@ describe("book input", () => {
 
 	it("turns the page while a selection drag holds at the edge, and the selection extends onto it", () => {
 		const edgeTurn = vi.fn(() => true);
-		const { target, handlers, select } = setup({ edgeTurn });
-		target.dispatchEvent(pointer("pointerdown", at(1)));
-		select(1, 3);
-		target.dispatchEvent(pointer("pointermove", 215, { buttons: 1 }));
+		const { target, words } = setup({ edgeTurn });
+		press(target, 1);
+		moveTo(target, 215);
 		vi.advanceTimersByTime(EDGE_HOLD_MS - 1);
 		expect(edgeTurn).not.toHaveBeenCalled();
 		vi.advanceTimersByTime(1);
 		expect(edgeTurn).toHaveBeenCalledWith(1);
-		document.dispatchEvent(pointer("pointerup", 215));
-		vi.advanceTimersByTime(SETTLE_MS);
-		expect(handlers.selection).toHaveBeenLastCalledWith({ start: 0, end: 3 });
+		lift(target, 215);
+		expect(words()).toEqual({ start: 0, end: 3 });
 		vi.advanceTimersByTime(EDGE_HOLD_MS * 2);
 		expect(edgeTurn).toHaveBeenCalledOnce();
+	});
+
+	it("LESE-274: a handle held at the edge turns too, and at the book's end it stops trying", () => {
+		const edgeTurn = vi.fn(() => false);
+		const { input } = setup({ edgeTurn });
+		input.select({ start: 0, end: 0 });
+		input.grab("end", pointer("pointerdown", at(2), { cancelable: true }));
+		window.dispatchEvent(pointer("pointermove", 3));
+		vi.advanceTimersByTime(EDGE_HOLD_MS * 3);
+		expect(edgeTurn.mock.calls).toEqual([[-1]]);
+		window.dispatchEvent(pointer("pointerup", 3));
 	});
 
 	describe("annotation taps", () => {
@@ -211,32 +284,27 @@ describe("book input", () => {
 
 		it("a drag, or the click that ends a selection, is no annotation tap", () => {
 			const annotationTap = vi.fn(() => true);
-			const { section, select } = setup({ annotationTap });
+			const { section, input } = setup({ annotationTap });
 			tapOn(section.el, 2, 12);
-			select(0, 5);
-			// A browser collapses the selection on mousedown, before the click that ends it.
-			section.el.dispatchEvent(pointer("pointerdown", at(2)));
-			document.getSelection()?.removeAllRanges();
-			section.el.dispatchEvent(
-				new MouseEvent("click", { clientX: at(2), clientY: 10, bubbles: true }),
-			);
+			input.select({ start: 0, end: 0 });
+			tapOn(section.el, 2);
 			expect(annotationTap).not.toHaveBeenCalled();
 		});
 
 		it("long-press still selects the word when annotation taps are on", () => {
 			const annotationTap = vi.fn(() => true);
-			const { target, handlers } = setup({ annotationTap });
-			target.dispatchEvent(touchEvent("touchstart", [{ x: at(7), y: 10, id: 0 }]));
-			vi.advanceTimersByTime(LONG_PRESS_MS);
-			expect(handlers.selection).toHaveBeenLastCalledWith({ start: 1, end: 1 });
+			const { target, words } = setup({ annotationTap });
+			press(target, 7);
+			expect(words()).toEqual({ start: 1, end: 1 });
 			expect(annotationTap).not.toHaveBeenCalled();
 		});
 
 		it("select() selects the words and reports them as the selection", () => {
-			const { input, handlers } = setup();
+			const { input, shown } = setup();
 			expect(input.select({ start: 1, end: 2 })).toBe(true);
-			expect(document.getSelection()?.toString()).toBe("beta gamma");
-			expect(handlers.selection).toHaveBeenLastCalledWith({ start: 1, end: 2 });
+			expect(input.selection()).toEqual({ start: 1, end: 2 });
+			expect(shown()).toMatchObject({ words: { start: 1, end: 2 }, moving: false });
+			expect(input.select({ start: 1, end: 9 })).toBe(false);
 		});
 	});
 });
@@ -275,23 +343,21 @@ describe("swipe turns (page layout)", () => {
 
 	it("a drag after the long press selected a word extends the selection, never turns", () => {
 		const swipe = vi.fn();
-		const { target, handlers } = setup({ swipe });
-		target.dispatchEvent(touchEvent("touchstart", [{ x: at(7), y: 10, id: 0 }]));
-		vi.advanceTimersByTime(LONG_PRESS_MS);
-		target.dispatchEvent(touchEvent("touchmove", [{ x: at(7) + 80, y: 10, id: 0 }]));
-		target.dispatchEvent(touchEvent("touchend", [], [{ x: at(7) + 80, y: 10, id: 0 }]));
+		const { target, words } = setup({ swipe });
+		press(target, 7);
+		moveTo(target, at(7) + 80);
+		lift(target, at(7) + 80);
 		expect(swipe).not.toHaveBeenCalled();
-		expect(handlers.selection).toHaveBeenLastCalledWith({ start: 1, end: 1 });
+		expect(words()).toEqual({ start: 1, end: 2 });
 	});
 
 	it("a swipe clears a selection it starts on, as on the classic page view", () => {
 		const swipe = vi.fn();
-		const { target, handlers, select } = setup({ swipe });
-		select(6, 10);
-		vi.advanceTimersByTime(SETTLE_MS);
+		const { target, handlers, input } = setup({ swipe });
+		input.select({ start: 1, end: 1 });
 		drag(target, 150, 90);
 		expect(swipe).toHaveBeenCalledWith(1);
-		expect(document.getSelection()?.isCollapsed).toBe(true);
+		expect(input.selection()).toBeNull();
 		expect(handlers.selection).toHaveBeenLastCalledWith(null);
 	});
 

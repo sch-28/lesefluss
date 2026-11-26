@@ -45,7 +45,7 @@ Each item is checked by the release gate, a device-checklist line or a step belo
 | Browse mode, session tracker, read spans | controller events → spans | must |
 | Tap zones, two-finger tap, long-press word, word at point | one document; `caretPositionFromPoint` | must |
 | Keyboard shortcuts | one document, no forwarding | must |
-| Selection toolbar | native selection on one document | must |
+| Selection toolbar | own word selection (CSS highlight tint, two handles), the native one blocked | must |
 | RSVP | own RSVP engine over the canonical stream | must |
 | Web serials, TXT, MD, articles, PDF text | all in the format | must |
 | Goal chip, buddy-read markers, live board, dictionary, scrub, wake lock, volume keys | outside the text | must |
