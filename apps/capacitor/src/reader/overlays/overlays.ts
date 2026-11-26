@@ -1,4 +1,5 @@
 import { type MountedSection, type ReaderLayout, sectionHolding } from "../layouts/layout";
+import { keepBadgeInClip } from "./badge-edges";
 import { blockOf } from "./block-of";
 import { createDiscussionMarkers, type DiscussionMarkers } from "./discussion-markers";
 import { createReadingRuler, type ReadingRuler } from "./reading-ruler";
@@ -51,10 +52,7 @@ export function createOverlays(
 		el.dataset.initial = badge.initial;
 		el.dataset.word = String(badge.word);
 		el.style.background = badge.color;
-		// On a column's first line the page clip would cut the disc above it.
-		const chunk = range.startContainer.parentElement?.closest(".lf-chunk");
-		const columnTop = chunk?.getBoundingClientRect().top ?? Number.NEGATIVE_INFINITY;
-		el.classList.toggle("lf-badge-low", rect.top - columnTop < rect.height / 2);
+		keepBadgeInClip(el, rect, range.startContainer.parentElement?.closest(".lf-chunk"));
 		return at(el, rect, origin);
 	};
 

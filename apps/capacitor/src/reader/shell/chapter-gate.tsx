@@ -20,23 +20,3 @@ export function useChapterGate(book: Book | undefined) {
 		) : null;
 	return { isReady: state.kind === "ready", overlay };
 }
-
-type StatusProps = {
-	chapter: ReturnType<typeof useChapterGate>;
-	isError: boolean;
-	isEmpty: boolean;
-};
-
-/** What the reader shows until the book can be laid out. */
-export function LoadStatus({ chapter, isError, isEmpty }: StatusProps) {
-	if (chapter.overlay) return chapter.overlay;
-	return (
-		<p className="flex-1 px-4 py-6 text-muted-foreground text-sm" role="status">
-			{isError
-				? "This book's text could not be loaded."
-				: isEmpty && chapter.isReady
-					? "This book has no text to show."
-					: "Loading…"}
-		</p>
-	);
-}

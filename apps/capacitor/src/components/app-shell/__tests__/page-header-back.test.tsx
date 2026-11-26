@@ -38,6 +38,7 @@ function makeRouter(entry: string, basepath?: string) {
 			),
 			page("/tabs/stats"),
 			page("/speed-test", <PageHeader title="Speed test" width="flow" />),
+			page("/packed", <PageHeader title="Packed" width="text" isPacked />),
 			page("/tabs/library"),
 			page(
 				"/tabs/library/book/$id/edit",
@@ -126,6 +127,14 @@ describe("PageHeader layout", () => {
 		expect(row?.className).toContain("max-w-[768px]");
 		expect(row?.className).toContain("mx-auto");
 		expect(row?.querySelector("h1")?.textContent).toBe("Licenses");
+	});
+
+	it("keeps the title's own classes in the reader's packed row (LESE-275)", async () => {
+		rendered = await render(<RouterProvider router={makeRouter("/packed")} />);
+		await flush();
+		const title = rendered.container.querySelector("h1");
+		expect(title?.classList.contains("leading-5")).toBe(true);
+		expect(title?.classList.contains("px-1")).toBe(true);
 	});
 
 	it("runs the page's own Back instead of history", async () => {

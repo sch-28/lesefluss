@@ -30,7 +30,8 @@ interface Props {
 	onWpmChange: (wpm: number) => void;
 	onOpenSleepTimer: () => void;
 	onOpenVoice: () => void;
-	onStop: () => void;
+	/** The close button; without it the reader's own Listen button closes read-aloud. */
+	onStop?: () => void;
 	onBackToVoice: () => void;
 	onReadFromView: () => void;
 	className?: string;
@@ -130,9 +131,11 @@ export function ReadAloudControls({
 				<Button variant="ghost" size="icon" onClick={onOpenVoice} aria-label="Voice">
 					<AudioLines />
 				</Button>
-				<Button variant="ghost" size="icon" onClick={onStop} aria-label="Stop listening">
-					<X />
-				</Button>
+				{onStop && (
+					<Button variant="ghost" size="icon" onClick={onStop} aria-label="Stop listening">
+						<X />
+					</Button>
+				)}
 			</div>
 		</div>
 	);

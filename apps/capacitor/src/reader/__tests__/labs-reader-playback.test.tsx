@@ -516,10 +516,10 @@ describe("read aloud on the labs reader", () => {
 	it("puts its controls above the progress bar, which would cover them over the text (LESE-247)", async () => {
 		view = await openReady();
 		await click(view.getButton("Listen"));
-		const stop = view.getButton("Stop listening");
+		const pause = view.getButton("Pause listening");
 		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]");
-		expect(stop.closest(".bottom-full")?.parentElement).toBe(bar?.parentElement?.parentElement);
-		expect(view.container.querySelector("[data-testid=labs-reader-text]")?.contains(stop)).toBe(
+		expect(pause.closest(".bottom-full")?.parentElement).toBe(bar?.parentElement?.parentElement);
+		expect(view.container.querySelector("[data-testid=labs-reader-text]")?.contains(pause)).toBe(
 			false,
 		);
 	});
@@ -554,6 +554,16 @@ describe("read aloud on the labs reader", () => {
 		await click(view.getButton("Switch to RSVP reader"));
 		expect(readAloud.stopped).toBe(2);
 		expect(controller()?.playback()).toBe("rsvp");
+	});
+
+	it("the header's Listen only opens and closes read-aloud; pausing is the controls' (LESE-275)", async () => {
+		view = await openReady();
+		await click(view.getButton("Listen"));
+		expect(view.container.querySelectorAll("[aria-label='Stop listening']")).toHaveLength(1);
+		await click(view.getButton("Pause listening"));
+		await click(view.getButton("Stop listening"));
+		expect(controller()?.playback()).toBeNull();
+		expect(view.getButton("Listen")).toBeTruthy();
 	});
 
 	it("leaves RSVP's play control to the RSVP view, with no second one and no voice pill (LESE-236)", async () => {

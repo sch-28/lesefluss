@@ -1,4 +1,5 @@
 import { IconButton } from "@lesefluss/ui/icon-button";
+import { cn } from "@lesefluss/ui/utils";
 import { type AnyRouter, type NavigateOptions, useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import type { ComponentType, ReactNode, Ref } from "react";
@@ -18,12 +19,15 @@ export function PageHeader({
 	onBack,
 	ref,
 	isTitleHidden = false,
+	isPacked = false,
 }: {
 	title?: string;
 	/** Too narrow a row for a readable title: screen readers still get it, as in the classic reader. */
 	isTitleHidden?: boolean;
 	/** The page's content width, so back, title and actions line up with the content column. */
 	width: PageWidth;
+	/** The reader's icon row: the classic reader's tight spacing, so six 44px icons leave the title room. */
+	isPacked?: boolean;
 	/** A narrower content column than `width`, e.g. a reader's text column at its font size. */
 	columnWidth?: string;
 	ref?: Ref<HTMLElement>;
@@ -41,25 +45,36 @@ export function PageHeader({
 		<header ref={ref} className={HEADER_SHELL}>
 			<PageContainer
 				width={width}
-				className="flex h-12 items-center gap-2 px-4"
+				className={isPacked ? PACKED_ROW : "flex h-12 items-center gap-2 px-4"}
 				style={columnWidth ? { maxWidth: columnWidth } : undefined}
 			>
 				<IconButton
 					onClick={onBack ?? (() => goBack(router, backTo))}
 					aria-label="Back"
-					className="-my-1 -ml-3 text-muted-foreground hover:text-foreground"
+					className={
+						isPacked
+							? "-my-1 text-muted-foreground hover:text-foreground"
+							: "-my-1 -ml-3 text-muted-foreground hover:text-foreground"
+					}
 				>
 					<ChevronLeft />
 				</IconButton>
 				{left}
 				{Icon && <Icon className="size-5 shrink-0 text-muted-foreground" />}
-				{title && <h1 className={isTitleHidden ? "sr-only" : HEADER_TITLE}>{title}</h1>}
+				{title && (
+					<h1 className={isTitleHidden ? "sr-only" : cn(HEADER_TITLE, isPacked && "px-1")}>
+						{title}
+					</h1>
+				)}
 				{(!title || isTitleHidden) && <div className="flex-1" />}
 				{right}
 			</PageContainer>
 		</header>
 	);
 }
+
+// ui-rules-allow: off-grid-spacing -- the classic reader's packed icon row (LESE-275)
+const PACKED_ROW = "flex h-12 items-center gap-0.5 px-1";
 
 export const HEADER_SHELL =
 	"sticky top-0 z-20 flex flex-col border-border border-b bg-background/95 pt-[var(--safe-top)] backdrop-blur";

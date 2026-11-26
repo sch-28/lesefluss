@@ -72,7 +72,7 @@ const mount = (v: Voice, { browsing = false, hasChapters = true } = {}) => {
 };
 
 describe("the new reader's listen controls (LESE-253)", () => {
-	it("are the classic ones: sentence skips, pause and stop reach the voice", async () => {
+	it("are the classic ones without the close: sentence skips and pause reach the voice (LESE-275)", async () => {
 		const v = voice();
 		({ r: view } = await mount(v));
 		await click(view.getButton("Previous sentence"));
@@ -81,8 +81,7 @@ describe("the new reader's listen controls (LESE-253)", () => {
 		expect(v.skip).toHaveBeenNthCalledWith(2, 1);
 		await click(view.getButton("Pause listening"));
 		expect(v.toggle).toHaveBeenCalledOnce();
-		await click(view.getButton("Stop listening"));
-		expect(v.stop).toHaveBeenCalledOnce();
+		expect(view.queryButton("Stop listening"), "the header's Listen closes read-aloud").toBeNull();
 		expect(
 			view.container.querySelector(".read-aloud-controls")?.hasAttribute("data-toast-clear"),
 		).toBe(true);

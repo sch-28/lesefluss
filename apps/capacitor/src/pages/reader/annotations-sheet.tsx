@@ -155,7 +155,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 					theme ? `reader-theme-${theme}` : undefined,
 				)}
 			>
-				<DrawerHeader className="flex-row items-center gap-1 pb-1">
+				<DrawerHeader className="flex-row items-center gap-2 pr-1 pb-2">
 					<DrawerTitle className="min-w-0 flex-1">Contents and annotations</DrawerTitle>
 					{browse && (
 						<Button
@@ -177,7 +177,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 						<X />
 					</Button>
 				</DrawerHeader>
-				<div className="px-3 pb-3">
+				<div className="px-4 pb-3">
 					<SegmentedControl
 						aria-label="Annotations"
 						value={tab}

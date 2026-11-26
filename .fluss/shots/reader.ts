@@ -306,7 +306,11 @@ const SPECS: ReaderSpec[] = [
 		prepare: holdChapterFetch,
 		opened: async (page) => {
 			await heldFetches.get(page);
-			await page.getByRole("status").getByText("Loading…").first().waitFor({ timeout: TIMEOUT });
+			await page
+				.getByRole("status")
+				.getByText("Opening the book")
+				.first()
+				.waitFor({ timeout: TIMEOUT });
 		},
 	},
 	{

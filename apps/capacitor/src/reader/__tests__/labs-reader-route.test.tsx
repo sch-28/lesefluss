@@ -1,6 +1,7 @@
 import type React from "react";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { click, flush, type Rendered, render } from "../../test/render";
+import { flush, type Rendered, render } from "../../test/render";
 
 const shellModule = vi.hoisted(() => ({ loaded: false, rendererLoaded: false }));
 const updateBook = vi.hoisted(() => vi.fn());
@@ -108,7 +109,7 @@ describe("the reader route's labs setting", () => {
 			expect(labsReader(r)?.getAttribute("data-book-id")).toBe("book-1");
 			expect(legacyReader(r)).toBeNull();
 
-			await click(r.getButton("Use the classic reader"));
+			await act(async () => setNewReaderOn(false));
 			await settled(r);
 			expect(legacyReader(r)?.getAttribute("data-book-id")).toBe("book-1");
 			expect(labsReader(r)).toBeNull();

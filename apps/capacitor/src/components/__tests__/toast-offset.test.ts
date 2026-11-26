@@ -9,9 +9,10 @@ import {
 const VW = 390;
 const VH = 844;
 
-function bar(rect: { top: number; left: number; width: number; height: number }) {
+function bar(rect: { top: number; left: number; width: number; height: number }, isSheet = false) {
 	const el = document.createElement("div");
-	el.setAttribute(TOAST_CLEAR_ATTR, "");
+	if (isSheet) el.dataset.slot = "drawer-content";
+	else el.setAttribute(TOAST_CLEAR_ATTR, "");
 	el.getBoundingClientRect = () =>
 		({
 			...rect,
@@ -59,6 +60,14 @@ describe("toast offset", () => {
 		bar({ top: VH - 56, left: 0, width: 0, height: 0 });
 		bar({ top: VH - 60, left: 1000, width: 56, height: 56 });
 		expect(measureToastLift()).toBe(0);
+	});
+
+	it("LESE-275: sits above an open sheet, however tall, and never leaves the screen", () => {
+		bar({ top: VH - 400, left: 0, width: VW, height: 400 }, true);
+		expect(measureToastLift()).toBe(400);
+		document.body.innerHTML = "";
+		bar({ top: 20, left: 0, width: VW, height: VH - 20 }, true);
+		expect(measureToastLift()).toBe(VH - 80);
 	});
 
 	it("follows a bar that goes away", () => {

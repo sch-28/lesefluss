@@ -12,6 +12,7 @@ import { useState } from "react";
 import { ActionSheet, type ActionSheetItem } from "../../components/action-sheet";
 import { MenuKey } from "../../components/command-palette";
 import { FINE_POINTER_QUERY, useMediaQuery } from "../../hooks/use-media-query";
+import { HEADER_MENU_OFFSET } from "./header-menu-offset";
 
 export type ReaderMenuItem = ActionSheetItem & {
 	/** The command whose shortcut the desktop menu shows beside the label. */
@@ -62,6 +63,7 @@ export const ReaderMoreMenu: React.FC<{ title: string; items: ReaderMenuItem[] }
 			</DropdownMenuTrigger>
 			<DropdownMenuContent
 				align="end"
+				sideOffset={HEADER_MENU_OFFSET}
 				className="w-80 max-w-(--radix-dropdown-menu-content-available-width) p-1.5"
 			>
 				{items.map((item) => {

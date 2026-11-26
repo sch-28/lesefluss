@@ -236,7 +236,7 @@ describe("browser read aloud on the new reader", () => {
 		});
 		await settle(view);
 		speech.spoken.length = 0;
-		await click(view.getButton("Listen"));
+		await click(view.getButton("Resume listening"));
 		await settle(view);
 		expect(controller()?.word()).toBe(5);
 		expect(savedWords()).toContain(5);

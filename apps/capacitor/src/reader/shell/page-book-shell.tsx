@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { PageHeader } from "@/components/app-shell/page-header";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import type { Book } from "@/services/db/schema";
 import { PagePlaceholder } from "../pages/page-placeholder";
 import { pageSourceFor } from "../pages/page-source";
 import { wholePages } from "./layout-views/page-positions";
 import { attachPagesView, type PagesView } from "./layout-views/pages";
+import { LoadingHeader } from "./load-status";
 import { outlineOfPages } from "./outline";
 import { PageChrome } from "./page-chrome";
 import { useHeldSession } from "./use-held-session";
@@ -34,7 +34,7 @@ export function PageBookShell({ book }: { book: Book }) {
 	if (!session || !outline)
 		return (
 			<>
-				<PageHeader width="text" title={book.title} backTo="/tabs/library" />
+				<LoadingHeader title={book.title} />
 				<ReaderAnnouncer />
 			</>
 		);

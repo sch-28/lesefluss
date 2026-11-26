@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { NotFound } from "@/components/app-shell/not-found";
-import { PageHeader } from "@/components/app-shell/page-header";
 import { useSyncContext } from "@/contexts/sync-context-value";
 import { useTheme } from "@/contexts/theme-context";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
@@ -8,8 +7,7 @@ import { holdBookText } from "@/services/book-text-holds";
 import { queryHooks } from "@/services/db/hooks";
 import { isPageBook } from "@/services/page-books";
 import { useReaderView } from "@/services/reader-view";
-import { LoadStatus } from "./chapter-gate";
-import { ClassicReaderButton } from "./classic-reader-button";
+import { LoadingHeader, LoadStatus } from "./load-status";
 import { PageBookShell } from "./page-book-shell";
 import { PdfPageShell } from "./pdf-page-shell";
 import { TextBookShell } from "./text-book-shell";
@@ -57,10 +55,9 @@ export default function LabsReaderShell({
 		>
 			{!book || (pdf && isOnDevice === undefined) ? (
 				<>
-					<PageHeader width="text" title="" backTo="/tabs/library" />
+					<LoadingHeader title={book?.title ?? ""} />
 					<ReaderAnnouncer />
 					<LoadStatus chapter={NOT_YET} isError={false} isEmpty={false} />
-					<ClassicReaderButton />
 				</>
 			) : isPageBook(book) ? (
 				<PageBookShell book={book} />

@@ -15,6 +15,7 @@ import {
 	spacingPresetOf,
 	useAppearanceSettings,
 } from "../../hooks/use-appearance-settings";
+import { HEADER_MENU_OFFSET } from "./header-menu-offset";
 
 const { READER_FONT_SIZE } = SETTING_CONSTRAINTS;
 
@@ -92,6 +93,7 @@ const AppearancePopover: React.FC<Props> = ({
 				key={`${isEinkMode}|${isMotionReduced}`}
 				aria-label="Appearance"
 				align="end"
+				sideOffset={HEADER_MENU_OFFSET}
 				// A small phone, landscape or a large app font can still outgrow it.
 				className="appearance-popover-content max-h-[calc(var(--radix-popover-content-available-height)-var(--safe-bottom))] w-80 max-w-(--radix-popover-content-available-width) overflow-y-auto overscroll-contain p-0"
 			>

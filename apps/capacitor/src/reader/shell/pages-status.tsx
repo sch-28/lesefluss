@@ -1,12 +1,10 @@
 import { Button } from "@lesefluss/ui/button";
 import { LoaderCircle } from "lucide-react";
-import { PageHeader } from "@/components/app-shell/page-header";
-import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
-import { readerColumnWidthPx } from "@/pages/reader/column-width";
 import type { Book } from "@/services/db/schema";
 import { setReaderView } from "@/services/reader-view";
 import { OPEN_FAILED_WHY, type PagesOpenError } from "../pages/page-errors";
 import { useLate } from "../pages/use-late";
+import { LoadingHeader } from "./load-status";
 
 /** Shows the book's text instead of its pages, remembered for the book; null for a book without text. */
 export function useReadAsText(book: Book): (() => void) | null {
@@ -18,15 +16,9 @@ export function useReadAsText(book: Book): (() => void) | null {
 export function PagesStatus({ book, reason }: { book: Book; reason: PagesOpenError | null }) {
 	const readAsText = useReadAsText(book);
 	const isSlow = useLate(reason === null);
-	const { fontSize, margin } = useAppearanceSettings();
 	return (
 		<>
-			<PageHeader
-				width="text"
-				columnWidth={`${readerColumnWidthPx(fontSize, margin)}px`}
-				title={book.title}
-				backTo="/tabs/library"
-			/>
+			<LoadingHeader title={book.title} />
 			<div
 				className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center"
 				data-testid="pages-status"

@@ -1,12 +1,11 @@
-import { PageHeader } from "@/components/app-shell/page-header";
 import { readerFontFamilyFor, readerFontStack } from "@/hooks/use-appearance-settings";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import { useLoadedReaderFont } from "@/pages/reader/use-loaded-reader-font";
 import { useUpgradeOnOpen } from "@/pages/reader/use-upgrade-on-open";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book } from "@/services/db/schema";
-import { LoadStatus, useChapterGate } from "./chapter-gate";
-import { ClassicReaderButton } from "./classic-reader-button";
+import { useChapterGate } from "./chapter-gate";
+import { LoadingHeader, LoadStatus } from "./load-status";
 import { RenderedBook } from "./rendered-book";
 import type { RsvpRequest } from "./use-rsvp-start";
 
@@ -36,7 +35,7 @@ export function TextBookShell({
 	const ready = text && wordIndex && font && (images || imagesFailed) && chapter.isReady;
 	return (
 		<>
-			{!ready && <PageHeader width="text" title={book.title} backTo="/tabs/library" />}
+			{!ready && <LoadingHeader title={book.title} />}
 			<ReaderAnnouncer />
 			{ready ? (
 				<RenderedBook
@@ -51,10 +50,7 @@ export function TextBookShell({
 					rsvpRequest={rsvpRequest}
 				/>
 			) : (
-				<>
-					<LoadStatus chapter={chapter} isError={isError} isEmpty={!!content && !text} />
-					<ClassicReaderButton />
-				</>
+				<LoadStatus chapter={chapter} isError={isError} isEmpty={!!content && !text} />
 			)}
 		</>
 	);

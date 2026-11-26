@@ -1,5 +1,8 @@
 .lf-reader {
 	position: relative;
+	/* Android Chrome reads only the unprefixed property; without it a landscape page's wide column gets boosted text. */
+	text-size-adjust: 100%;
+	-webkit-text-size-adjust: 100%;
 	line-height: var(--reader-line-height, 1.6);
 	font-weight: var(--reader-font-weight, normal);
 	letter-spacing: var(--reader-letter-spacing, normal);
@@ -206,6 +209,23 @@
 	overflow-anchor: none;
 	overscroll-behavior: contain;
 	outline: none;
+	scrollbar-width: none;
+}
+
+.lf-scroll::-webkit-scrollbar,
+.lf-rsvp .rsvp-display::-webkit-scrollbar {
+	display: none;
+	width: 0;
+	height: 0;
+}
+
+.lf-rsvp .rsvp-display {
+	scrollbar-width: none;
+}
+
+/* The classic overlay subtracts the progress bar it sits over; here the bar is below the area. */
+.lf-rsvp .rsvp-overlay-root {
+	height: 100%;
 }
 
 .lf-scroll > .lf-reader {
@@ -266,6 +286,14 @@
 
 .lf-overlays .lf-badge.lf-badge-low {
 	transform: translate(-40%, 0);
+}
+
+.lf-overlays .lf-badge.lf-badge-start {
+	transform: translate(0, -55%);
+}
+
+.lf-overlays .lf-badge.lf-badge-low.lf-badge-start {
+	transform: none;
 }
 
 .lf-overlays .lf-badge::before {

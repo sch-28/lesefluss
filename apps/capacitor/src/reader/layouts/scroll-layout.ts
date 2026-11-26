@@ -14,10 +14,9 @@ import {
 	sectionsEmitter,
 } from "./layout";
 import { watchScrollPresses } from "./scroll-presses";
+import { FILL_VIEWPORTS, trackScrollSpeed } from "./scroll-speed";
 
 export const MAX_MOUNTED_SECTIONS = 8;
-/** Below this many viewports of text left in a direction, the next section is mounted there. */
-const FILL_VIEWPORTS = 2;
 
 export type ScrollLayoutOptions = {
 	/** At least 3: the section on screen and one each side. */
@@ -34,10 +33,9 @@ export type ScrollLayout = ReaderLayout & {
 type Side = "above" | "below";
 
 /**
- * What a jump to `word` shows above it: the section's leading content (a title
- * image, a figure) when `word` is its first, else the chapter title the
- * renderer adds above the block `word` starts. Neither holds a word, so a jump
- * to the chapter shows it as the heading item (§17 C2).
+ * What a jump to `word` shows above it: the section's leading content (a title image, a figure)
+ * when `word` is its first, else the chapter title the renderer adds above the block `word`
+ * starts. Neither holds a word, so a jump to the chapter shows it as the heading item (§17 C2).
  */
 function openingAbove(section: MountedSection, word: number): Element | null {
 	if (word === section.textMap.section.startWord) {
@@ -53,9 +51,9 @@ function openingAbove(section: MountedSection, word: number): Element | null {
 }
 
 /**
- * Real DOM per section, no virtualization. Below the screen sections come and
- * go at any time; above it only at idle (no finger down, no scroll running),
- * with scrollTop compensated in the same task, so text on screen never moves.
+ * Real DOM per section, no virtualization. Below the screen sections come and go at any time;
+ * above it only at idle (no finger down, no scroll running), with scrollTop compensated in the
+ * same task, so text on screen never moves.
  */
 export function createScrollLayout(
 	renderer: BookRenderer,
@@ -74,6 +72,7 @@ export function createScrollLayout(
 	let pumping: Promise<void> | null = null;
 	let destroyed = false;
 	const sizes = new Map<Element, string>();
+	const speed = trackScrollSpeed();
 	const releaseRoot = claimRoot(renderer, () => {
 		destroyed = true;
 		sink = null;
@@ -152,20 +151,20 @@ export function createScrollLayout(
 	};
 
 	const wanted = (): { side: Side; index: number } | null => {
+		const ahead = speed.fillViewports(isIdle()) * height();
 		const sides: Side[] = isIdle() ? ["below", "above"] : ["below"];
 		for (const side of sides) {
 			const index = neighbour(side);
-			if (index !== null && textLeft(side) < FILL_VIEWPORTS * height()) return { side, index };
+			if (index !== null && textLeft(side) < ahead) return { side, index };
 		}
 		return null;
 	};
 
 	/**
-	 * At the cap, drops the section farthest on the other side, but only if that
-	 * side keeps the fill threshold of text: otherwise `wanted()` refills it at
-	 * once and fill and trim chase each other forever. When it cannot, the
-	 * sections are short (the rest fit in a few viewports), so the cap gives
-	 * way at idle rather than leave the reader stuck at the mounted edge.
+	 * At the cap, drops the section farthest on the other side, but only if that side keeps the
+	 * fill threshold of text: otherwise `wanted()` refills it at once and fill and trim chase each
+	 * other forever. When it cannot, the sections are short (the rest fit in a few viewports), so
+	 * the cap gives way at idle rather than leave the reader stuck at the mounted edge.
 	 */
 	const makeRoom = (side: Side) => {
 		if (mounted.length < maxMounted) return true;
@@ -211,9 +210,10 @@ export function createScrollLayout(
 	const isOwnScroll = () => ownTop !== null && Math.abs(viewport.scrollTop - ownTop) < 1;
 
 	const onScroll = () => {
-		if (isOwnScroll()) return;
+		if (isOwnScroll()) return void speed.rebase(viewport.scrollTop);
 		ownTop = null;
 		moving = true;
+		speed.scrolled(viewport.scrollTop);
 		sink?.scroll();
 		pump();
 		presses.scrolled();

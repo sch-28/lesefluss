@@ -33,7 +33,12 @@ export function useBookTaps(hostRef: RefObject<HTMLElement | null>, onAnchor: On
 				return;
 			}
 			const image = target?.closest<HTMLImageElement>("img.lf-image");
-			if (image?.src) setZoomed({ src: image.src, alt: image.alt });
+			if (image?.src)
+				setZoomed({
+					src: image.src,
+					alt: image.alt,
+					isInverted: getComputedStyle(image).filter.includes("invert"),
+				});
 		};
 		const onKey = (event: KeyboardEvent) => {
 			const link = (event.target as Element).closest?.("a.lf-link:not([href]), a.lf-footnote-ref");

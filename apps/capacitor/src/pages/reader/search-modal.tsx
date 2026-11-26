@@ -142,7 +142,7 @@ const SearchModal: React.FC<SearchModalProps> = ({
 				className={theme ? `reader-theme-${theme}` : undefined}
 				onCloseAutoFocus={onCloseAutoFocus}
 			>
-				<DrawerHeader className="flex flex-row items-center justify-between gap-2">
+				<DrawerHeader className="flex flex-row items-center justify-between gap-2 pb-2">
 					<DrawerTitle className="flex-1">Search</DrawerTitle>
 					<Button variant="ghost" size="sm" onClick={onClose}>
 						Close
@@ -150,7 +150,8 @@ const SearchModal: React.FC<SearchModalProps> = ({
 				</DrawerHeader>
 
 				<div className="flex flex-col overflow-hidden">
-					<div className="px-5 pb-3">
+					{/* pt-1: the column clips, and the focus ring reaches 3px above the field. */}
+					<div className="px-5 pt-1 pb-3">
 						<SearchField
 							ref={inputRef}
 							aria-label="Search in book"

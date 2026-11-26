@@ -50,6 +50,7 @@ export function ReaderHeader({ columnPx, seriesNav, ...props }: Props) {
 			columnWidth={`${columnPx}px`}
 			title={props.book.title}
 			isTitleHidden={fold.isTight}
+			isPacked
 			backTo="/tabs/library"
 			left={seriesNav}
 			right={

@@ -14,7 +14,7 @@ type Props = {
 	browsing: boolean;
 };
 
-/** The classic reader's listen controls, docked above the progress bar and search toolbar so they cover neither. */
+/** The classic reader's listen controls without its close (the header's Listen closes), docked above the progress bar and search toolbar so they cover neither. */
 export function PlaybackControls({ voice, language, hasChapters, controller, browsing }: Props) {
 	const { updateSetting } = useAutoSaveSettings();
 	const { setSleepTimer, speech } = voice;
@@ -35,7 +35,6 @@ export function PlaybackControls({ voice, language, hasChapters, controller, bro
 					onWpmChange={(wpm) => updateSetting("ttsWpm", wpm)}
 					onOpenSleepTimer={sheets.openSleepTimer}
 					onOpenVoice={sheets.openVoice}
-					onStop={voice.stop}
 					onBackToVoice={() => controller?.back()}
 					onReadFromView={() => readFromHere(controller, voice)}
 				/>

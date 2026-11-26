@@ -1,13 +1,5 @@
 import { IconButton } from "@lesefluss/ui/icon-button";
-import {
-	Bookmark,
-	BookOpenText,
-	Headphones,
-	Pause,
-	PictureInPicture,
-	Search,
-	Zap,
-} from "lucide-react";
+import { Bookmark, BookOpenText, Headphones, PictureInPicture, Search, Zap } from "lucide-react";
 import { withKey } from "@/commands/keys";
 import { useCommandKey } from "@/commands/registry";
 import { closeMini, isMiniAvailable } from "@/pages/mini/open-mini";
@@ -25,8 +17,11 @@ export type WordControls = {
 	onSearch: () => void;
 };
 
+/** The header's Listen opens and closes read-aloud as a whole; play and pause live in its controls. */
 export const listenLabel = (playback: Playback) =>
-	playback.voice.status === "playing" ? "Pause listening" : "Listen";
+	playback.voice.status === "off" ? "Listen" : "Stop listening";
+const openOrCloseListening = ({ voice }: Playback) =>
+	voice.status === "off" ? void voice.toggle() : voice.stop();
 export const rsvpLabel = (playback: Playback) =>
 	playback.rsvp ? "Switch to standard reader" : "Switch to RSVP reader";
 
@@ -40,7 +35,6 @@ export function WordActions({
 	isReady: boolean;
 	fold: HeaderProps["fold"];
 }) {
-	const listenKey = useCommandKey("listen.toggle");
 	const rsvpKey = useCommandKey("reader.rsvp-toggle");
 	const { voice, rsvp } = playback;
 	return (
@@ -48,12 +42,12 @@ export function WordActions({
 			{IS_READ_ALOUD_SUPPORTED && !fold.isNarrow && !rsvp && (
 				<IconButton
 					aria-label={listenLabel(playback)}
-					title={withKey(listenLabel(playback), listenKey)}
+					title={listenLabel(playback)}
 					disabled={!isReady}
 					className={voice.status !== "off" ? "text-primary" : undefined}
-					onClick={() => void voice.toggle()}
+					onClick={() => openOrCloseListening(playback)}
 				>
-					{voice.status === "playing" ? <Pause /> : <Headphones />}
+					<Headphones />
 				</IconButton>
 			)}
 			{!fold.isTight && (
@@ -111,8 +105,7 @@ export function wordMenuItems(
 		...when(fold.isNarrow && IS_READ_ALOUD_SUPPORTED && !playback.rsvp, {
 			label: listenLabel(playback),
 			icon: Headphones,
-			commandId: "listen.toggle",
-			onSelect: () => void playback.voice.toggle(),
+			onSelect: () => openOrCloseListening(playback),
 			disabled,
 		}),
 		...when(isMiniAvailable(), {

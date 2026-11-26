@@ -33,6 +33,7 @@ import Paragraph, {
 } from "./paragraph";
 import { renderFigures } from "./reader-figure";
 import type { ReaderFigureData } from "./reader-figures";
+import { ReaderSkeleton } from "./reader-skeleton";
 import {
 	isOnTopEdge,
 	listItemOf,
@@ -259,30 +260,6 @@ function findFollowSpan(container: HTMLElement, wordIdx: number): HTMLElement | 
 	}
 	return null;
 }
-
-// ─── Skeleton loading lines ──────────────────────────────────────────────────
-const skeletonLines = Array.from({ length: 40 }, (_, i) => ({
-	width: `${60 + ((i * 17) % 35)}%`,
-	marginBottom: i % 4 === 3 ? "20px" : "10px",
-}));
-
-const ReaderSkeleton: React.FC<{ style?: React.CSSProperties }> = ({ style }) => (
-	<div
-		style={{
-			padding: "16px 20px",
-			height: "100%",
-			overflow: "hidden",
-			maxWidth: "var(--reader-column, none)",
-			marginInline: "auto",
-			...style,
-		}}
-	>
-		{skeletonLines.map((lineStyle, i) => (
-			// biome-ignore lint/suspicious/noArrayIndexKey: static style array, index is stable
-			<div key={i} className="reader-skeleton-line" style={lineStyle} />
-		))}
-	</div>
-);
 
 // ─── Component ───────────────────────────────────────────────────────────────
 

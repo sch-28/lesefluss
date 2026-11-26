@@ -293,11 +293,18 @@ test.describe("glossary badge on a column's first line", () => {
 			const box = badge?.getBoundingClientRect();
 			return {
 				low: badge?.classList.contains("lf-badge-low"),
-				inside: !!box && !!clip && box.top >= clip.top - 0.5 && box.height > 0,
+				start: badge?.classList.contains("lf-badge-start"),
+				inside:
+					!!box &&
+					!!clip &&
+					box.top >= clip.top - 0.5 &&
+					box.left >= clip.left - 0.5 &&
+					box.height > 0,
 			};
 		});
-		expect(placed, "the page's first word is a column's first line").toEqual({
+		expect(placed, "the page's first word starts a column's first line (LESE-275)").toEqual({
 			low: true,
+			start: true,
 			inside: true,
 		});
 	});

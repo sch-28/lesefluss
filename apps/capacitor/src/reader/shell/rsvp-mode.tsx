@@ -57,7 +57,7 @@ export const RsvpMode = memo(function RsvpMode({ rsvp, onFinished, ...props }: P
 	}, [handle]);
 
 	return (
-		<div className="absolute inset-0" data-testid="labs-rsvp">
+		<div className="lf-rsvp absolute inset-0" data-testid="labs-rsvp">
 			<RsvpView
 				ref={handle}
 				content={props.text}

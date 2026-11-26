@@ -257,6 +257,40 @@ describe("the image viewer's close (LESE-255)", () => {
 	});
 });
 
+describe("the image viewer and the page's inverted line art (LESE-275)", () => {
+	const zoomedImg = () =>
+		document.querySelector<HTMLImageElement>("[data-testid=labs-image-zoom] img");
+	const zoomButton = (name: string) =>
+		[...document.querySelectorAll<HTMLButtonElement>("[data-testid=labs-image-zoom] button")].find(
+			(b) => b.getAttribute("aria-label") === name,
+		);
+
+	it("opens an image the page inverts as it looks there, and switches to the original per viewing", async () => {
+		view = await openReady();
+		const img = view.container.querySelector<HTMLImageElement>("img.lf-image") as HTMLImageElement;
+		img.style.filter = "invert(1)";
+		await click(img);
+		expect(zoomedImg()?.style.filter).toBe("invert(1)");
+		await click(zoomButton("Show original") as HTMLButtonElement);
+		expect(zoomedImg()?.style.filter).toBe("");
+		expect(zoomButton("Show as on the page")).toBeDefined();
+		await act(async () => {
+			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		});
+		await flush();
+		await click(img);
+		expect(zoomedImg()?.style.filter, "the next viewing starts as on the page").toBe("invert(1)");
+		expect(img.style.filter, "the page is untouched").toBe("invert(1)");
+	});
+
+	it("shows an image the page does not invert as it is, with no switch", async () => {
+		view = await openReady();
+		await click(view.container.querySelector<HTMLImageElement>("img.lf-image") as HTMLImageElement);
+		expect(zoomedImg()?.style.filter).toBe("");
+		expect(zoomButton("Show original")).toBeUndefined();
+	});
+});
+
 describe("a web serial's chapters on the new reader", () => {
 	const chapter = { seriesId: "series-1", chapterIndex: 0, chapterStatus: "fetched" };
 

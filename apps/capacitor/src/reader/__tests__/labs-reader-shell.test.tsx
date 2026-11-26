@@ -88,6 +88,7 @@ const { UPGRADE_DELAY_MS } = await import("@/pages/reader/use-upgrade-on-open");
 const { allCommands } = await import("@/commands/registry");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 const { isBookTextHeld } = await import("@/services/book-text-holds");
+const { SLOW_OPEN_MS } = await import("../shell/slow-open-escape");
 
 const one = "Chapter one opens here.";
 const two = "Chapter two goes on.";
@@ -379,6 +380,25 @@ describe("the labs reader shell", () => {
 		db.getBook.mockReturnValue(new Promise(() => {}));
 		view = await openReady();
 		expect(view.text()).not.toContain("Book not found");
+	});
+
+	it("opens on the reader's skeleton, not a Loading line, with the classic way out only when slow (LESE-275)", async () => {
+		const timers = vi.spyOn(globalThis, "setTimeout");
+		db.getBookContent.mockReturnValue(new Promise(() => {}));
+		view = await openReady();
+		const status = [...view.container.querySelectorAll<HTMLElement>("[role=status]")].find(
+			(el) => el.textContent === "Opening the book",
+		);
+		expect(
+			status?.style.getPropertyValue("--reader-column"),
+			"the skeleton sits on the text's column",
+		).toMatch(/^\d+px$/);
+		expect(view.text()).not.toContain("Loading");
+		expect(view.queryButton("Use the classic reader")).toBeNull();
+		const call = timers.mock.calls.filter(([, delay]) => delay === SLOW_OPEN_MS).at(-1);
+		await act(async () => (call?.[0] as () => void)());
+		expect(view.getButton("Use the classic reader")).toBeTruthy();
+		timers.mockRestore();
 	});
 
 	it("says the text failed to load, not that there is none, when the load fails", async () => {
