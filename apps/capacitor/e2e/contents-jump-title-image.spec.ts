@@ -61,9 +61,17 @@ test("a search jump to the paragraph after a mid-chapter plate lands on the hit"
 	await page.getByPlaceholder("Search in book…").fill(phrase);
 	await page.locator("ul li button", { hasText: phrase }).first().click();
 	const hit = page.locator("p.reader-paragraph", { hasText: "Chapter 2 resumes after the plate." });
-	await expect(hit).toBeInViewport({ ratio: 1, timeout: 5000 });
-	await expect(
-		page.locator('.reader-figure img[alt="Plate 2"]'),
-		"the plate above the hit is not what the jump shows",
-	).not.toBeInViewport({ ratio: 1 });
+	const plate = page.locator('.reader-figure img[alt="Plate 2"]');
+	// The jump first puts the plate's list item at the top and only then aligns the
+	// hit's word, so the plate leaving the view is what marks the settled landing.
+	await expect(plate).toBeAttached();
+	await expect(plate, "the plate above the hit is not what the jump shows").not.toBeInViewport({
+		ratio: 1,
+		timeout: 5000,
+	});
+	// The top word, not the paragraph's box: the align lands the first line's text,
+	// not its leading, on the top edge, so the box is always cut by a pixel or two.
+	const hitStart = await reader.firstWordPositionIn(hit);
+	expect(await reader.scrollModeTopWord(page)).toBe(hitStart);
+	await expect(hit.locator("span[data-word]").last()).toBeInViewport({ ratio: 1 });
 });
