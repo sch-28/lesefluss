@@ -133,6 +133,7 @@ export async function takeInRevision(revise: BookRevise, toRev: number): Promise
 				fromRev: revise.fromRev,
 				toRev,
 				markup: revise.markup,
+				chapters: revise.chapters,
 				importerVersion: revise.importerVersion,
 			})
 		: await queries.takeInBookRevision({

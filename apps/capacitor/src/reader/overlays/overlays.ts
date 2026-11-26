@@ -23,7 +23,7 @@ export type Overlays = {
  */
 export function createOverlays(
 	root: HTMLElement,
-	layout: Pick<ReaderLayout, "onSectionsChange">,
+	layout: Pick<ReaderLayout, "onSectionsChange" | "relayout">,
 ): Overlays {
 	const doc = root.ownerDocument;
 	const layer = doc.createElement("div");

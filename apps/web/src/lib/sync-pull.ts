@@ -181,16 +181,16 @@ function getUserSyncData(
 	);
 }
 
-/** The stored markup of each given book, by book id. */
+/** The stored markup of each given book, with its Contents, by book id. */
 async function markupsFor(
 	tx: Tx,
 	userId: string,
 	books: readonly { bookId: string }[],
-): Promise<Map<string, string>> {
-	const markups = new Map<string, string>();
+): Promise<Map<string, { markup: string; chapters: string | null }>> {
+	const markups = new Map<string, { markup: string; chapters: string | null }>();
 	if (books.length === 0) return markups;
 	const rows = await tx
-		.select({ bookId: syncBooks.bookId, markup: syncBooks.markup })
+		.select({ bookId: syncBooks.bookId, markup: syncBooks.markup, chapters: syncBooks.chapters })
 		.from(syncBooks)
 		.where(
 			and(
@@ -203,9 +203,26 @@ async function markupsFor(
 			),
 		);
 	for (const row of rows) {
-		if (row.markup) markups.set(row.bookId, serializeBookMarkup(row.markup));
+		if (row.markup)
+			markups.set(row.bookId, {
+				markup: serializeBookMarkup(row.markup),
+				chapters: row.chapters,
+			});
 	}
 	return markups;
+}
+
+/**
+ * A book's markup for the pull. Sent without the text, to a holder at an older revision, it
+ * carries the Contents too: an identity revision can rebuild them, and they otherwise ride
+ * only on the text.
+ */
+function markupFields(
+	stored: { markup: string; chapters: string | null } | undefined,
+	withContent: boolean,
+): { markup?: string; chapters?: string | null } {
+	if (!stored) return {};
+	return withContent ? { markup: stored.markup } : stored;
 }
 
 async function readUserSyncData(
@@ -397,7 +414,7 @@ async function readUserSyncData(
 							(haveRevs.get(b.bookId)?.rev ?? FIRST_CONTENT_REV) < b.contentRev),
 				),
 			)
-		: new Map<string, string>();
+		: new Map<string, { markup: string; chapters: string | null }>();
 
 	return {
 		// Withheld books included: a released client re-uploads the text of every
@@ -459,7 +476,7 @@ async function readUserSyncData(
 							...(revisionMaps?.length ? { revisionMaps } : {}),
 						}
 					: {}),
-				...(markups.has(b.bookId) ? { markup: markups.get(b.bookId) } : {}),
+				...markupFields(markups.get(b.bookId), content !== undefined),
 				updatedAt: toMs(b.updatedAt),
 				metadataUpdatedAt: b.metadataUpdatedAt ? toMs(b.metadataUpdatedAt) : null,
 			};

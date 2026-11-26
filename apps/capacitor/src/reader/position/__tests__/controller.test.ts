@@ -256,3 +256,17 @@ describe("position controller: foreign scrolls (part 2 §7.3)", () => {
 		expect(c.writes.calls).toHaveLength(0);
 	});
 });
+
+describe("position controller: a chapter's opening (LESE-271)", () => {
+	it("a jump asks the view to show the chapter's opening; read-aloud following the spoken word does not", () => {
+		const c = setup();
+		const seek = vi.spyOn(c.view, "seek");
+		c.controller.jump(500);
+		expect(seek).toHaveBeenLastCalledWith({ word: 500, offsetPx: 0, opening: true });
+		c.controller.readFromHere();
+		const voice = c.controller.voice(() => {});
+		voice.spoken(600);
+		expect(seek).toHaveBeenLastCalledWith({ word: 600, offsetPx: 0 });
+		voice.stop();
+	});
+});

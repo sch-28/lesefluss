@@ -227,7 +227,7 @@ Run on the tree the release commit section leaves, before you commit it.
 
 - [ ] The full gate green: `pnpm check-types && pnpm -r --filter '!lesefluss' --if-present test && bash scripts/integration-pg.sh`. The release gate runs no type check, unit or integration test.
 - [ ] `pnpm --dir apps/capacitor gate:release` green on Linux. (LESE-134.2)
-- [ ] The production image answers: `docker build -f apps/web/Dockerfile .`, run it against a throwaway, migrated Postgres, then `DATABASE_URL=<that database> pnpm --dir apps/web smoke:output --url <the container's base URL>` is green (Alpine's musl sharp, which no other check runs). (LESE-265)
+- [ ] CI's `docker-image` job green on the release commit: it builds `apps/web/Dockerfile`, starts it against a throwaway, migrated Postgres and runs `smoke:output --url` against it (a page, the API, an image route through Alpine's musl sharp). (LESE-265, LESE-271)
 - [ ] `pnpm --dir apps/capacitor e2e:dbscale` run by hand: a measurement, no part of either gate; compare with the last run.
 
 Its parts, in order: controller case matrix (`vitest run src/reader/position`), position harness, renderer performance (open, fling, decorations, page turn, font change at 1x and 4x, thresholds in `apps/capacitor/e2e/release-gate/thresholds.json`), format fidelity unit, format fidelity Chromium, framed specs (1 fps, one worker, `@lowfps` included), `pnpm e2e` (the new-reader specs included), `pnpm e2e:app`, built server (`apps/web` built, its `.output` copied out of the workspace and started alone on a throwaway Postgres: a page, an API route and an avatar resized by sharp answer 200; LESE-265). A part whose spec filter selects no test fails before it starts.

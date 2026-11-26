@@ -31,6 +31,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(TtsPlugin.class);
         registerPlugin(VolumeKeysPlugin.class);
         registerPlugin(PositionMirrorPlugin.class);
+        registerPlugin(SelectionMenuPlugin.class);
         super.onCreate(savedInstanceState);
         // Edge-to-edge on Android 14 and below too (15+ enforces it). Not
         // EdgeToEdge.enable or the status-bar plugin: both call the bar colour
@@ -41,6 +42,12 @@ public class MainActivity extends BridgeActivity {
         // unhandled that crashes the app. Recreating the activity leaked the dead
         // WebView, so the process restarts instead.
         getBridge().addWebViewListener(new WebViewListener() {
+            // A reload drops the page's count of mounted readers without a call to show the menu again.
+            @Override
+            public void onPageStarted(WebView webView) {
+                ReaderWebView.setSelectionMenuHidden(false);
+            }
+
             @Override
             public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
                 Log.w(TAG, "WebView renderer gone (crashed: " + detail.didCrash() + ")");

@@ -56,7 +56,7 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] A TXT of a few thousand lines with no blank lines between paragraphs: it opens, scrolls smoothly and pages without a stall. (LESE-256) **Emulator: ok.**
 - [ ] An old book whose chapter headings have no literal "# " in the text: the headings still show as headings, in both readers. (LESE-256)
 - [ ] Add book: tap Description with the keyboard up: the field sits above the keyboard and the bottom bar. Same on Edit book. (LESE-266) **Emulator: ok.**
-- [ ] Contents jump to a chapter that opens on a title image: the image is at the top, in both readers; the jump saves nothing, Read from here saves the chapter's first word. (LESE-266) **Emulator: ok in the new reader; in the classic reader ok for opening at the chapter's first word** (a classic Contents jump not run on the emulator; e2e `contents-jump-title-image.spec.ts` covers it in Chrome).
+- [ ] Contents jump to a chapter that opens on a title image: the image is at the top, in both readers; the jump saves nothing, Read from here saves the chapter's first word. Read-aloud reaching that chapter keeps its word in view and does not scroll up to the image. (LESE-266, LESE-271) **Emulator: ok in the new reader; in the classic reader ok for opening at the chapter's first word** (a classic Contents jump not run on the emulator; e2e `contents-jump-title-image.spec.ts` covers it in Chrome).
 - [ ] Classic reader, highlight popover open, search and jump to a hit: the popover is closed after the jump. (LESE-266) **Emulator: ok.**
 - [ ] Classic reader, an EPUB made for Kindle (Morning Star): each image shows once, not twice in a row. (LESE-266) **Emulator: not run** (the emulator crashed on app launch); unit-tested only.
 - [ ] Import an EPUB whose part pages hold only an image (Morning Star), in both importers (labs reader on and off): Contents lists every part and every chapter the book's navigation names. Books imported before keep their old Contents. (LESE-266) **Emulator: not run** (the emulator crashed on app launch); unit-tested with fixtures in both importers.
@@ -98,7 +98,7 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] Long-press a word: selection starts. (LESE-92.6) **Emulator: ok.**
 - [ ] Two-finger tap: toggles pause. (LESE-92.6)
 - [ ] Select in page mode: no jump to another column (readium #325). (LESE-92.6, LESE-134.3)
-- [ ] Selection: the native menu and the app's selection bar do not overlap; both are reachable. (LESE-92.6) **Emulator: fail** in the new reader (the native menu covers the selection bar), ok in the classic reader.
+- [ ] Selection in the new reader: Android's own menu (Copy / Share / Select all) does not show, as in the classic reader; only the app's selection bar shows, above the selection, or below it when the selection is at the top of the screen. Selecting saves or moves no position. A text field (search, note) keeps its own menu. (LESE-92.6, LESE-271)
 - [ ] Drag a selection handle past the page edge: the page turns and the selection extends. (LESE-92.6, LESE-92.18)
 - [ ] Long-press an image: no WebView freeze (WebView 148). (LESE-92.21)
 - [ ] Tap a footnote: the popup opens. (LESE-92.9)
@@ -169,7 +169,7 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] Legacy reader on a book-format book: opens and reads. (LESE-92.24) **Emulator: ok.**
 - [ ] **(staging)** Signed in: buddy markers and the live board show in the new reader. (LESE-92.20) **Emulator: ok.**
 - [ ] **(staging)** Buddy-read discussion in the new reader, in scroll and page mode: ticks on the open progress bar open the thread; Tab and Shift+Tab reach the ticks. (LESE-254.1) **Emulator: ok.** Scroll mode, touch only.
-- [ ] **(staging)** Comment markers on a narrow phone (360px), on a paragraph whose last line is full: the marker sits at the column's right edge below it, never over words; a tap on it opens the block's thread and does not turn the page or move the position. (LESE-254.2) **Emulator: ok.** At 411 px, scroll mode.
+- [ ] **(staging)** Comment markers on a narrow phone (360px), on a paragraph whose last line is full: the marker sits at the column's right edge below it, never over words, and the next paragraph moves down to make room, also with Compact spacing; a tap on it opens the block's thread and does not turn the page or move the position. (LESE-254.2, LESE-271)
 - [ ] **(staging)** TalkBack reaches the comment markers of the blocks on screen as "N comment(s), at …" buttons and opens the thread. (LESE-254.2)
 - [ ] **(staging)** Select a passage: Comment posts it to the thread; Highlight then Share shows Share at once and sends it. The position does not move. (LESE-254.3) **Emulator: ok.**
 

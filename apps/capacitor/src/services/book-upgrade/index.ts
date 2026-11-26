@@ -1,3 +1,10 @@
+export {
+	type ContentsRefusal,
+	type ContentsResult,
+	cachedMissingContentsOf,
+	missingContentsOf,
+	rebuildContents,
+} from "./contents";
 export { projectImageAnchors } from "./images";
 export { matchOriginal, type OriginalMatch } from "./match";
 export {

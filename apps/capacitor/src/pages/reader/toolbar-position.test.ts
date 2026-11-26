@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-	ANDROID_SELECTION_MENU,
 	computeToolbarPosition,
 	placeToolbar,
 	type ToolbarPositionInput,
@@ -90,114 +89,6 @@ describe("computeToolbarPosition", () => {
 			}),
 		);
 		expect(landscape.top).toBe(80 + 30 + 4);
-	});
-});
-
-describe("computeToolbarPosition with a system selection menu", () => {
-	const menu = ANDROID_SELECTION_MENU;
-
-	it("leaves the slot above to the menu and sits below the end handle", () => {
-		const { top } = computeToolbarPosition(
-			base({ startRect: rect(300, 100), endRect: rect(340, 200), systemMenu: menu }),
-		);
-		expect(top).toBe(360 + 30 + 4);
-	});
-
-	it("goes over the menu above the selection when there is no room below", () => {
-		const { top } = computeToolbarPosition(
-			base({ startRect: rect(700, 100), endRect: rect(740, 200), systemMenu: menu }),
-		);
-		expect(top).toBe(700 - menu - 4 - 56);
-		expect(top + 56).toBeLessThanOrEqual(700 - menu);
-	});
-
-	it("takes the slot above when the menu drops below a selection near the top", () => {
-		const { top } = computeToolbarPosition(
-			base({ startRect: rect(90, 100), endRect: rect(90, 200), safeTop: 40, systemMenu: menu }),
-		);
-		expect(90 - 40).toBeLessThan(menu);
-		// The toolbar needs 70px above the line plus the 12px edge; 50px is not enough.
-		expect(top).toBe(110 + 30 + 4 + menu);
-	});
-
-	it("stays above a near-top selection when a short toolbar fits there", () => {
-		const { top } = computeToolbarPosition(
-			base({
-				startRect: rect(100, 100),
-				endRect: rect(100, 200),
-				toolbar: { width: 200, height: 30 },
-				safeTop: 40,
-				systemMenu: menu,
-			}),
-		);
-		expect(top).toBe(100 - 10 - 4 - 30);
-	});
-
-	it("trusts the menu above only 16px past its height, where the line box can't tip it below", () => {
-		const at = computeToolbarPosition(
-			base({ startRect: rect(120, 100), endRect: rect(120, 200), safeTop: 40, systemMenu: menu }),
-		);
-		expect(at.top).toBe(140 + 30 + 4);
-		const under = computeToolbarPosition(
-			base({ startRect: rect(119, 100), endRect: rect(119, 200), safeTop: 40, systemMenu: menu }),
-		);
-		expect(under.top).toBe(139 + 30 + 4 + menu);
-	});
-
-	it("in that band clears the menu on both sides and never takes the slot above", () => {
-		const { top } = computeToolbarPosition(
-			base({
-				startRect: rect(110, 100),
-				endRect: rect(110, 200),
-				toolbar: { width: 200, height: 30 },
-				safeTop: 40,
-				systemMenu: menu,
-			}),
-		);
-		expect(top).toBe(130 + 30 + 4 + menu);
-		expect(top).toBeGreaterThanOrEqual(130 + 30 + menu);
-	});
-
-	it("covers a multi-line selection from its first to its last line", () => {
-		const { top } = computeToolbarPosition(
-			base({ startRect: rect(200, 100), endRect: rect(420, 20), systemMenu: menu }),
-		);
-		expect(top).toBe(440 + 30 + 4);
-	});
-
-	it("pins to the bottom when the selection fills the screen", () => {
-		const { top } = computeToolbarPosition(
-			base({
-				startRect: rect(50, 100),
-				endRect: rect(760, 200),
-				safeBottom: 24,
-				systemMenu: menu,
-			}),
-		);
-		expect(top).toBe(800 - 24 - 12 - 56);
-	});
-
-	it("is Android's 48dp menu row with an 8dp margin on both sides", () => {
-		expect(ANDROID_SELECTION_MENU).toBe(64);
-	});
-
-	it("decides the menu's side from the first selected line, not the last", () => {
-		const { top } = computeToolbarPosition(
-			base({ startRect: rect(60, 100), endRect: rect(300, 200), safeTop: 0, systemMenu: menu }),
-		);
-		expect(top).toBe(320 + 30 + 4 + menu);
-	});
-
-	it("pins to the bottom when the menu is above and neither below nor over it fits", () => {
-		const { top } = computeToolbarPosition(
-			base({ startRect: rect(100, 100), endRect: rect(760, 200), systemMenu: menu }),
-		);
-		expect(top).toBe(800 - 12 - 56);
-	});
-
-	it("keeps the slot above with a system menu of 0", () => {
-		const { top } = computeToolbarPosition(base({ systemMenu: 0 }));
-		expect(top).toBe(300 - 10 - 4 - 56);
 	});
 });
 

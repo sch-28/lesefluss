@@ -310,6 +310,10 @@ html.eink .lf-ruler {
 	right: auto;
 }
 
+.lf-section .lf-discussion-room {
+	padding-bottom: var(--lf-discussion-room);
+}
+
 /* Placed by its own box: the classic marker's inline margin would push it off its column. */
 .lf-discussion-layer .lf-discussion {
 	position: absolute;

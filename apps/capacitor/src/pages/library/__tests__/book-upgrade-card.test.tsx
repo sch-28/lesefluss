@@ -25,6 +25,8 @@ const upgrade = vi.hoisted(() => ({
 	result: null as null | Promise<unknown>,
 	stages: [] as string[],
 	missing: Promise.resolve(0) as Promise<number>,
+	missingContents: Promise.resolve(0) as Promise<number>,
+	contents: Promise.resolve({ ok: true, added: 0 }) as Promise<unknown>,
 }));
 vi.mock("../../../services/book-upgrade", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../../services/book-upgrade")>()),
@@ -37,6 +39,8 @@ vi.mock("../../../services/book-upgrade", async (importOriginal) => ({
 		return upgrade.result;
 	}),
 	missingWordsOf: vi.fn(() => upgrade.missing),
+	missingContentsOf: vi.fn(() => upgrade.missingContents),
+	rebuildContents: vi.fn(() => upgrade.contents),
 }));
 const stored = vi.hoisted(() => ({
 	content: { content: "Sum a + b" } as { content: string } | null,
@@ -53,9 +57,8 @@ vi.stubGlobal("localStorage", {
 });
 
 const { BookUpgradeCard, offersReimport } = await import("../book-upgrade-card");
-const { missingWordsOf, reimportBook, retokenizeBook } = await import(
-	"../../../services/book-upgrade"
-);
+const { missingContentsOf, missingWordsOf, rebuildContents, reimportBook, retokenizeBook } =
+	await import("../../../services/book-upgrade");
 
 const legacy = makeBook({
 	id: "b1",
@@ -81,7 +84,10 @@ beforeEach(() => {
 	labs.set("lesefluss:labs-new-reader", "1");
 	upgrade.stages = [];
 	upgrade.missing = Promise.resolve(0);
+	upgrade.missingContents = Promise.resolve(0);
 	vi.mocked(reimportBook).mockClear();
+	vi.mocked(rebuildContents).mockClear();
+	vi.mocked(missingContentsOf).mockClear();
 	vi.mocked(retokenizeBook).mockClear();
 	vi.mocked(missingWordsOf).mockClear();
 });
@@ -293,5 +299,58 @@ describe("BookUpgradeCard without an original", () => {
 		await settle();
 		expect(view.text()).toBe("");
 		expect(missingWordsOf).not.toHaveBeenCalled();
+	});
+});
+
+describe("BookUpgradeCard on a current import whose Contents misses entries (LESE-271)", () => {
+	const current = makeBook({
+		id: "b3",
+		fileFormat: "epub",
+		filePath: "books/b3.epub",
+		importerVersion: 2,
+		tokenizerVersion: 2,
+		isCopy: false,
+	});
+	const dialog = () => document.querySelector('[role="dialog"]');
+
+	it("offers Upgrade book, keeps the text without the 2.x warning, and rebuilds only on the owner's tap", async () => {
+		upgrade.missingContents = Promise.resolve(2);
+		upgrade.contents = Promise.resolve({ ok: true, added: 2 });
+		view = await render(<BookUpgradeCard book={current} />);
+		await settle();
+		expect(view.text()).toContain("Contents misses 2 entries the original names");
+
+		await click(view.getButton("Upgrade book"));
+		const text = dialog()?.textContent ?? "";
+		expect(text).toContain(
+			"The text, your position, highlights and notes stay exactly as they are",
+		);
+		expect(text).not.toContain("Older Lesefluss apps (2.x)");
+		expect(rebuildContents).not.toHaveBeenCalled();
+		await click(view.getButton("Upgrade"));
+		await flush();
+
+		expect(rebuildContents).toHaveBeenCalledWith("b3");
+		expect(reimportBook).not.toHaveBeenCalled();
+		expect(view.text()).toContain("Upgraded: Contents now lists 2 more entries.");
+	});
+
+	it("shows nothing when the Contents is complete, and checks no copy or older import", async () => {
+		view = await render(<BookUpgradeCard book={current} />);
+		await settle();
+		expect(missingContentsOf).toHaveBeenCalledWith("b3");
+		expect(view.text()).toBe("");
+		view.unmount();
+		vi.mocked(missingContentsOf).mockClear();
+		for (const book of [
+			{ ...current, isCopy: true },
+			{ ...current, importerVersion: 1 },
+		]) {
+			view = await render(<BookUpgradeCard book={book} />);
+			await settle();
+			view.unmount();
+		}
+		view = undefined;
+		expect(missingContentsOf).not.toHaveBeenCalled();
 	});
 });

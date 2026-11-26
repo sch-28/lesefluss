@@ -293,7 +293,7 @@ export function createScrollLayout(
 			section = mounted[0];
 		}
 		ensureRoom(section, kept);
-		const opening = kept.offsetPx ? null : openingAbove(section, kept.word);
+		const opening = kept.opening && !kept.offsetPx ? openingAbove(section, kept.word) : null;
 		const top = opening ? opening.getBoundingClientRect().top : lineRectOf(section, kept.word)?.top;
 		// The book starts at its very top: a cover or title image sits above word 0's line.
 		const max = !kept.word && !kept.offsetPx ? 0 : viewport.scrollHeight - viewport.clientHeight;

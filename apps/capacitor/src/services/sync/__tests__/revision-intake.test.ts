@@ -176,6 +176,18 @@ describe("taking in revisions from a pull", () => {
 		expect(translate(7)).toBe(7);
 	});
 
+	it("takes a kept text's rebuilt Contents in, and keeps its own when the server sends none", async () => {
+		const chapters = JSON.stringify([{ title: "Two", startWord: 5 }]);
+		const kept = { contentRev: 3, textRev: 2, content: undefined, revisionMaps: undefined };
+		const rebuilt = serverBook({ ...kept, markup: "{}", chapters });
+		await takeInRevisions({ books: [rebuilt] }, local({ contentRev: 2 }), true);
+		expect(takeInIdentityRevision).toHaveBeenLastCalledWith(expect.objectContaining({ chapters }));
+
+		const oversized = serverBook({ ...kept, markup: "{}", chapters: null });
+		await takeInRevisions({ books: [oversized] }, local({ contentRev: 2 }), true);
+		expect(takeInIdentityRevision.mock.lastCall?.[0]).not.toHaveProperty("chapters");
+	});
+
 	it("leaves a kept text as it is when it may not take revisions in, or the take-in fails", async () => {
 		const identity = serverBook({
 			contentRev: 3,

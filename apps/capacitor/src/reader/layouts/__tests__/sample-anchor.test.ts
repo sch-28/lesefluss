@@ -135,7 +135,10 @@ describe("the word a layout samples below content that has no words", () => {
 		const viewport = document.querySelector(".lf-scroll") as HTMLElement;
 		Object.defineProperty(viewport, "scrollHeight", { value: 5000 });
 
-		expect(layout.goToWord({ word: 3, offsetPx: 0 }), "the title is at the top already").toBeNull();
+		expect(
+			layout.goToWord({ word: 3, offsetPx: 0, opening: true }),
+			"the title is at the top already",
+		).toBeNull();
 		expect(
 			layout.goToWord({ word: 3, offsetPx: 40 }),
 			"a sampled offset keeps the word's line",
@@ -174,7 +177,7 @@ describe("the word a layout samples below content that has no words", () => {
 		);
 		destroy = () => layout.destroy();
 		const chapterWord = wordAt(index, after.start);
-		layout.goToWord({ word: chapterWord, offsetPx: 0 });
+		layout.goToWord({ word: chapterWord, offsetPx: 0, opening: true });
 		const figure = document.querySelector('[data-section="1"] figure') as HTMLElement;
 		expect(figure, "the title image opens the chapter's section").not.toBeNull();
 		const rect = Element.prototype.getBoundingClientRect as unknown as {
@@ -195,9 +198,14 @@ describe("the word a layout samples below content that has no words", () => {
 		viewport.scrollTop = 1000;
 
 		expect(
-			layout.goToWord({ word: chapterWord, offsetPx: 0 }),
+			layout.goToWord({ word: chapterWord, offsetPx: 0, opening: true }),
 			"a hidden marker before the image is not the opening",
 		).toBe(580);
+		viewport.scrollTop = 1000;
+		expect(
+			layout.goToWord({ word: chapterWord, offsetPx: 0 }),
+			"read-aloud reaching the chapter keeps the spoken word's line at the top, no scroll up to the image",
+		).toBeNull();
 		viewport.scrollTop = 1000;
 		expect(
 			layout.goToWord({ word: wordAt(index, more.start), offsetPx: 0 }),

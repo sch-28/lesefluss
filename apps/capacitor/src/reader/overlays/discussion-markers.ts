@@ -1,4 +1,5 @@
 import type { MountedSection, ReaderLayout } from "../layouts/layout";
+import { clearRooms, placeAtBlockEnd } from "./block-end";
 import { blockOf } from "./block-of";
 
 export type DiscussionMarker = { word: number; count: number };
@@ -15,42 +16,14 @@ export type DiscussionMarkers = {
 
 const TARGET_PX = 44;
 
-/** The box of the block's last line of text, where its words end. */
-function lastLineOf(block: HTMLElement): DOMRect | null {
-	const walker = block.ownerDocument.createTreeWalker(block, NodeFilter.SHOW_TEXT);
-	let last: Text | null = null;
-	for (let node = walker.nextNode(); node; node = walker.nextNode())
-		if ((node as Text).data.trim()) last = node as Text;
-	if (!last) return null;
-	const range = block.ownerDocument.createRange();
-	range.setStart(last, 0);
-	range.setEnd(last, last.data.trimEnd().length);
-	return [...range.getClientRects()].filter((r) => r.width > 0).at(-1) ?? null;
-}
-
-/** After the block's last word, or, when that line leaves no room in its column, at the
- * column's right edge one line lower: never over the block's words. */
-function placeAtBlockEnd(el: HTMLElement, block: HTMLElement, origin: DOMRect): boolean {
-	const line = lastLineOf(block);
-	const column = [...block.getClientRects()].at(-1);
-	if (!line || !column) return false;
-	const { width, height } = el.getBoundingClientRect();
-	const gap = line.height / 4;
-	const fits = line.right + gap + width <= column.right;
-	const left = fits ? line.right + gap : column.right - width;
-	const top = fits ? line.top + (line.height - height) / 2 : line.bottom;
-	el.style.left = `${left - origin.left}px`;
-	el.style.top = `${top - origin.top}px`;
-	return true;
-}
-
 /**
  * The buddy read's comment markers, "💬 N" at the end of each block that holds
- * items, in a layer of their own beside the sections: the text never moves.
+ * items, in a layer of their own beside the sections. Only a block whose last
+ * line is full grows, by the marker's height below its words.
  */
 export function createDiscussionMarkers(
 	root: HTMLElement,
-	layout: Pick<ReaderLayout, "onSectionsChange">,
+	layout: Pick<ReaderLayout, "onSectionsChange" | "relayout">,
 ): DiscussionMarkers {
 	const doc = root.ownerDocument;
 	const layer = doc.createElement("div");
@@ -61,6 +34,18 @@ export function createDiscussionMarkers(
 	let markers: readonly DiscussionMarker[] = [];
 	let disposed = false;
 	let shownTo: ((words: readonly number[]) => void) | null = null;
+	let roomed = new Set<HTMLElement>();
+	let relayoutQueued = false;
+
+	/** A grown block moves the text after it: the layout lays out again and keeps the reader's word. */
+	const relayoutOnce = () => {
+		if (relayoutQueued) return;
+		relayoutQueued = true;
+		queueMicrotask(() => {
+			relayoutQueued = false;
+			if (!disposed) layout.relayout();
+		});
+	};
 
 	const place = () => {
 		if (disposed) return;
@@ -77,7 +62,17 @@ export function createDiscussionMarkers(
 		});
 		// In the layer first: a marker is measured to find whether it fits after the last word.
 		layer.replaceChildren(...placed.map(({ el }) => el));
-		for (const { el, block } of placed) if (!placeAtBlockEnd(el, block, origin)) el.remove();
+		clearRooms(root);
+		const nextRoomed = new Set<HTMLElement>();
+		for (const { el, block } of placed) {
+			const at = placeAtBlockEnd(el, block, origin);
+			if (at === null) el.remove();
+			else if (at === "below") nextRoomed.add(block);
+		}
+		const changed =
+			nextRoomed.size !== roomed.size || [...nextRoomed].some((block) => !roomed.has(block));
+		roomed = nextRoomed;
+		if (changed) relayoutOnce();
 		shownTo?.([...layer.children].map((el) => Number(el.getAttribute("data-word"))));
 	};
 
@@ -112,6 +107,7 @@ export function createDiscussionMarkers(
 			disposed = true;
 			stop();
 			layer.remove();
+			clearRooms(root);
 		},
 	};
 }

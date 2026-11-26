@@ -1,8 +1,9 @@
 import type { SaveSource } from "../../test-hooks/reader";
 import type { MoveVoice, ReadingStreak, RsvpOwner, VoiceOwner } from "./owners";
 
-/** The reader's word and where its line sits, in px from the viewport top. Only the word is saved. */
-export type KeptWord = { word: number; offsetPx: number };
+/** The reader's word and where its line sits, in px from the viewport top. Only the word is saved;
+ * `opening`: a jump shows its chapter's opening (§17 C2). */
+export type KeptWord = { word: number; offsetPx: number; opening?: true };
 
 /** What a layout gives the controller; it reports input, never a position of its own accord. */
 export type PositionView = {

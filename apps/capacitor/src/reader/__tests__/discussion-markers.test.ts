@@ -26,13 +26,15 @@ function setup(columnWidth: number, startMounted = true) {
 		return new DOMRect(left, top, MARKER.width, MARKER.height);
 	});
 	const sections = sectionsEmitter(() => (mounted ? [section] : []));
-	const markers = createDiscussionMarkers(root, { onSectionsChange: sections.subscribe });
+	const relayout = vi.fn(() => sections.emit());
+	const markers = createDiscussionMarkers(root, { onSectionsChange: sections.subscribe, relayout });
 	const shown = () => [...root.querySelectorAll<HTMLElement>(".lf-discussion")];
 	const mount = (next: boolean) => {
 		mounted = next;
 		sections.emit();
 	};
-	return { markers, shown, mount };
+	const block = () => blockOf([section], 0) as HTMLElement;
+	return { markers, shown, mount, relayout, block };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -60,6 +62,42 @@ describe("comment markers in the text", () => {
 		expect(Number.parseFloat(el.style.left) + MARKER.width).toBe(LINE_END + 10);
 		expect(Number.parseFloat(el.style.top), "below the line's box").toBeGreaterThanOrEqual(LINE_PX);
 		markers.dispose();
+	});
+
+	it("after a full last line, the block makes room the marker's height below its words, and only then (LESE-271)", async () => {
+		const full = setup(LINE_END + 10);
+		full.markers.set([{ word: 2, count: 1 }]);
+		const block = full.block();
+		expect(block.classList.contains("lf-discussion-room"), "the next block moves down").toBe(true);
+		expect(block.style.getPropertyValue("--lf-discussion-room")).toBe(`${MARKER.height}px`);
+		await Promise.resolve();
+		expect(
+			full.relayout,
+			"the layout keeps the reader's word through the change",
+		).toHaveBeenCalledTimes(1);
+		await Promise.resolve();
+		expect(
+			full.relayout,
+			"placing again after the relayout keeps the room, no loop",
+		).toHaveBeenCalledTimes(1);
+
+		full.markers.set([]);
+		expect(block.classList.contains("lf-discussion-room")).toBe(false);
+		expect(block.style.getPropertyValue("--lf-discussion-room")).toBe("");
+		await Promise.resolve();
+		expect(full.relayout).toHaveBeenCalledTimes(2);
+		full.markers.dispose();
+		vi.restoreAllMocks();
+
+		const roomy = setup(400);
+		roomy.markers.set([{ word: 0, count: 1 }]);
+		await Promise.resolve();
+		expect(
+			roomy.block().classList.contains("lf-discussion-room"),
+			"the column is never narrowed, nor the text moved",
+		).toBe(false);
+		expect(roomy.relayout).not.toHaveBeenCalled();
+		roomy.markers.dispose();
 	});
 
 	it("follow the mounted sections: none and none reported while unmounted, placed again on mount", () => {

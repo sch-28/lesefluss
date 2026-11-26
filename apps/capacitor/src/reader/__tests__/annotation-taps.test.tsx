@@ -101,6 +101,7 @@ describe("glossary badges", () => {
 		const root = section.el.parentElement as HTMLElement;
 		const overlays = createOverlays(root, {
 			onSectionsChange: sectionsEmitter(() => [section]).subscribe,
+			relayout: () => {},
 		});
 		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
 			this: HTMLElement,

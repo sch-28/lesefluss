@@ -97,7 +97,14 @@ vi.mock("../../sync", async () => {
 });
 
 const { BOOK_FORMAT_IMPORTER_VERSION, IMPORTER_VERSION } = await import("@lesefluss/book-import");
-const { reimportBook, upgradeOnOpen, wantsUpgradeOnOpen } = await import("../index");
+const {
+	cachedMissingContentsOf,
+	missingContentsOf,
+	rebuildContents,
+	reimportBook,
+	upgradeOnOpen,
+	wantsUpgradeOnOpen,
+} = await import("../index");
 const { addBookWithContent, getBook, getBookContent, writeReaderPosition } = await import(
 	"../../db/queries/books"
 );
@@ -151,7 +158,12 @@ function payload(content: string, overrides: Partial<BookPayload> = {}): BookPay
 	};
 }
 
-async function seed(id: string, content = LEGACY, overrides: Record<string, unknown> = {}) {
+async function seed(
+	id: string,
+	content = LEGACY,
+	overrides: Record<string, unknown> = {},
+	columns: { chapters?: BookPayload["chapters"]; markup?: string } = {},
+) {
 	await addBookWithContent(
 		{
 			id,
@@ -168,9 +180,10 @@ async function seed(id: string, content = LEGACY, overrides: Record<string, unkn
 		},
 		content,
 		null,
+		columns.chapters ?? null,
 		null,
 		null,
-		null,
+		columns.markup ?? null,
 	);
 	raw.exec(
 		`UPDATE books SET word_position = 30, content_hash = 'h1', content_rev = 1 WHERE id = '${id}'`,
@@ -587,5 +600,106 @@ describe("Upgrade book: the original imported again as the next revision", () =>
 		expect(await reimportBook("re7")).toEqual({ ok: false, reason: "not-owner" });
 		await seed("re8", LEGACY, { filePath: null });
 		expect(await reimportBook("re8")).toEqual({ ok: false, reason: "no-original" });
+	});
+});
+
+describe("Upgrade book on a current import: Contents rebuilt from the original (LESE-271)", () => {
+	const byteOf = (text: string, at: number) => Buffer.byteLength(text.slice(0, at));
+	const second = ORIGINAL.indexOf("Winston");
+	/** What the importer before the Contents fix stored: the first chapter only. */
+	const oldChapters = [{ title: "One", startByte: 0 }];
+	const newChapters = [...oldChapters, { title: "Two", startByte: byteOf(ORIGINAL, second) }];
+	const withTwo = (): BookMarkup => {
+		const markup = markupOver(ORIGINAL);
+		return {
+			...markup,
+			chapters: [...markup.chapters, { title: "Two", start: textOffset(second) }],
+		};
+	};
+
+	async function seedCurrent(id: string) {
+		await seed(
+			id,
+			ORIGINAL,
+			{ importerVersion: BOOK_FORMAT_IMPORTER_VERSION, tokenizerVersion: 2 },
+			{ chapters: oldChapters, markup: JSON.stringify(markupOver(ORIGINAL)) },
+		);
+		reparsed.payload = payload(ORIGINAL, { markup: withTwo(), chapters: newChapters });
+	}
+
+	it("adds the missing entry and leaves the text, position, highlights and every anchor byte for byte", async () => {
+		server.syncs = true;
+		await seedCurrent("co1");
+		await recordDeviceBookRevision(DEVICE, "co1", 1);
+		const before = rowsOf("co1");
+		expect(await missingContentsOf("co1")).toBe(1);
+		expect(cachedMissingContentsOf({ id: "co1", contentRev: 1 })).toBe(1);
+
+		expect(await rebuildContents("co1")).toEqual({ ok: true, added: 1 });
+
+		const after = rowsOf("co1");
+		expect(after.book).toEqual({ ...(before.book as object), content_rev: 2 });
+		expect(after.highlights).toEqual(before.highlights);
+		expect(after.bookmarks).toEqual(before.bookmarks);
+		expect(after.sessions).toEqual(before.sessions);
+		expect(after.goals).toEqual(before.goals);
+		const content = await getBookContent("co1");
+		expect(content?.content).toBe(ORIGINAL);
+		const twoAt = WordIndex.build(ORIGINAL, 2).wordAtOrAfter(byteOf(ORIGINAL, second));
+		expect(JSON.parse(content?.chapters ?? "[]")).toEqual([
+			{ title: "One", startWord: 0 },
+			{ title: "Two", startWord: twoAt },
+		]);
+		expect(parseBookMarkup(content?.markup ?? "", ORIGINAL)?.chapters).toEqual(withTwo().chapters);
+		expect(vi.mocked(pushRevision).mock.calls[0]?.[0]).toMatchObject({
+			fromRev: 1,
+			keepsText: true,
+			content: ORIGINAL,
+		});
+		expect(await getDeviceBookRevision(DEVICE, "co1")).toMatchObject({ contentRev: 2, maps: [] });
+		expect(cachedMissingContentsOf({ id: "co1", contentRev: 2 })).toBe(0);
+		expect(await missingContentsOf("co1")).toBe(0);
+	});
+
+	it("without sync, keeps the words and anchors and counts nothing missing on the next visit", async () => {
+		await seedCurrent("co5");
+		const before = rowsOf("co5");
+		expect(await missingContentsOf("co5")).toBe(1);
+
+		expect(await rebuildContents("co5")).toEqual({ ok: true, added: 1 });
+
+		const after = rowsOf("co5");
+		expect(after.highlights).toEqual(before.highlights);
+		expect(after.bookmarks).toEqual(before.bookmarks);
+		const book = after.book as { content_rev: number; word_position: number };
+		expect(book.word_position).toBe((before.book as { word_position: number }).word_position);
+		expect(cachedMissingContentsOf({ id: "co5", contentRev: book.content_rev })).toBe(0);
+		expect(pushRevision).not.toHaveBeenCalled();
+	});
+
+	it("writes nothing when the Contents already lists every entry of the original", async () => {
+		await seedCurrent("co2");
+		reparsed.payload = payload(ORIGINAL, { chapters: oldChapters });
+		const before = rowsOf("co2");
+
+		expect(await rebuildContents("co2")).toEqual({ ok: true, added: 0 });
+
+		expect(rowsOf("co2")).toEqual(before);
+		expect(pushRevision).not.toHaveBeenCalled();
+		expect(cachedMissingContentsOf({ id: "co2", contentRev: 1 })).toBe(0);
+	});
+
+	it("is the owner's only, and needs the original", async () => {
+		await seed("co3", ORIGINAL, { isCopy: true });
+		expect(await rebuildContents("co3")).toEqual({ ok: false, reason: "not-owner" });
+		await seed("co4", ORIGINAL, { filePath: null });
+		expect(await rebuildContents("co4")).toEqual({ ok: false, reason: "no-original" });
+	});
+
+	it("remembers a lasting refusal, so the next visit re-reads no original", async () => {
+		await seedCurrent("co6");
+		reparsed.payload = payload("An entirely different book about other things.", {});
+		expect(await missingContentsOf("co6")).toBe(0);
+		expect(cachedMissingContentsOf({ id: "co6", contentRev: 1 })).toBe(0);
 	});
 });

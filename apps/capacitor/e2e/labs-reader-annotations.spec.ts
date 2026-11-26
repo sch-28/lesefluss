@@ -249,76 +249,53 @@ test("the footer shows the book's and the chapter's time left by the classic rea
 	);
 });
 
-/**
- * Selects the first `alphaN` word on a line starting at or below half the viewport, or with
- * "last" the last word the reader shows uncovered; returns the selection's and the toolbar's box.
- */
-async function selectWordAt(page: Page, where: "middle" | "last") {
-	const word = await page.locator("[data-testid=labs-reader-text]").evaluate((host, where) => {
+/** Selects the first `alphaN` word on a line starting at or below half the viewport; returns the selection's and the toolbar's box. */
+async function selectMiddleWord(page: Page) {
+	const word = await page.locator("[data-testid=labs-reader-text]").evaluate((host) => {
 		const floor = window.innerHeight / 2;
-		let last: string | null = null;
 		const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 			for (const m of node.textContent?.matchAll(/alpha\d+/g) ?? []) {
 				const range = document.createRange();
 				range.setStart(node, m.index);
 				range.setEnd(node, m.index + m[0].length);
-				const r = range.getBoundingClientRect();
-				if (where === "middle" && r.top >= floor) return m[0];
-				if (r.top > window.innerHeight) return last ?? m[0];
-				const shown = document.elementFromPoint(r.left + r.width / 2, r.bottom - 2);
-				if (shown && host.contains(shown)) last = m[0];
+				if (range.getBoundingClientRect().top >= floor) return m[0];
 			}
 		}
-		if (last) return last;
-		throw new Error(`no ${where} word in the viewport`);
-	}, where);
+		throw new Error("no middle word in the viewport");
+	});
 	await selectWord(page, word);
-	const bar = page.getByRole("toolbar", { name: "Selection" });
-	await expect(bar).toBeVisible();
+	await expect(page.getByRole("toolbar", { name: "Selection" })).toBeVisible();
 	return page.evaluate(() => {
 		const sel = document.getSelection()?.getRangeAt(0).getBoundingClientRect();
 		const box = document.querySelector(".selection-toolbar")?.getBoundingClientRect();
 		if (!sel || !box) throw new Error("no selection or toolbar");
-		return {
-			sel: { top: sel.top, bottom: sel.bottom },
-			bar: { top: box.top, bottom: box.bottom },
-			viewportHeight: window.innerHeight,
-		};
+		return { sel: { top: sel.top, bottom: sel.bottom }, bar: { top: box.top, bottom: box.bottom } };
 	});
 }
 
 test("on desktop the selection toolbar sits above the selected line", async ({ page }) => {
 	await openOnNewReader(page);
-	const { sel, bar } = await selectWordAt(page, "middle");
+	const { sel, bar } = await selectMiddleWord(page);
 	expect(bar.bottom).toBeLessThanOrEqual(sel.top);
 });
 
-test.describe("on Android, where the system selection menu takes the slot above", () => {
+test.describe("at a phone width with an Android user agent", () => {
 	test.use({
 		userAgent:
 			"Mozilla/5.0 (Linux; Android 14; Pixel 8 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
 		viewport: { width: 412, height: 867 },
 	});
 
-	test("the selection toolbar goes below the selection, or over the menu near the bottom, and saves no position", async ({
+	test("the selection toolbar sits above the selection as in the classic reader, and saves no position", async ({
 		page,
 	}) => {
 		await openOnNewReader(page);
 		await reader.waitPositionQuiet(page, 1000);
 		const before = await positionMark(page);
 
-		const middle = await selectWordAt(page, "middle");
-		expect(middle.bar.top).toBeGreaterThanOrEqual(middle.sel.bottom + 30);
-
-		await clearSelection(page);
-		const bottom = await selectWordAt(page, "last");
-		const barHeight = bottom.bar.bottom - bottom.bar.top;
-		expect(
-			bottom.sel.bottom + 34 + barHeight,
-			"the last line leaves no room for the toolbar below it",
-		).toBeGreaterThan(bottom.viewportHeight - 12);
-		expect(bottom.bar.bottom).toBeLessThanOrEqual(bottom.sel.top - 64);
+		const { sel, bar } = await selectMiddleWord(page);
+		expect(bar.bottom).toBeLessThanOrEqual(sel.top);
 
 		await clearSelection(page);
 		await expect(page.getByRole("toolbar")).toHaveCount(0);

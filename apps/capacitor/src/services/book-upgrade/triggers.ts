@@ -106,14 +106,14 @@ function importerVersionOf(payload: Pick<BookPayload, "markup">): number {
 	return payload.markup && isNewReaderOn() ? BOOK_FORMAT_IMPORTER_VERSION : IMPORTER_VERSION;
 }
 
-function openImporterVersion(): number {
+export function openImporterVersion(): number {
 	return isNewReaderOn() ? BOOK_FORMAT_IMPORTER_VERSION : IMPORTER_VERSION;
 }
 
 const attemptedOnOpen = new Set<string>();
 
 /** The re-parse runs on the main thread, so it waits for a gap in reading. */
-function idle(): Promise<void> {
+export function idle(): Promise<void> {
 	if (typeof requestIdleCallback !== "function") return Promise.resolve();
 	return new Promise((resolve) => requestIdleCallback(() => resolve(), { timeout: 2000 }));
 }

@@ -134,6 +134,7 @@ const BUDGETS: Record<string, number> = {
 	"model/section-cuts.ts": 130,
 	"model/legacy-links.ts": 60,
 	"model/legacy-markup.ts": 160,
+	"overlays/block-end.ts": 50,
 	"overlays/block-of.ts": 15,
 	"overlays/discussion-markers.ts": 120,
 	"overlays/overlays.ts": 122,

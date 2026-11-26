@@ -285,6 +285,8 @@ export type IdentityRevisionIntake = {
 	toRev: number;
 	/** Serialized book format markup of `toRev`; null clears it, left out the row keeps its own. */
 	markup?: string | null;
+	/** Contents of `toRev` as JSON; null clears it, left out the row keeps its own. */
+	chapters?: string | null;
 	/** The local importer made the markup; left out, the row keeps its version. */
 	importerVersion?: number;
 };
@@ -297,7 +299,7 @@ export type IdentityRevisionIntake = {
  */
 export async function takeInIdentityRevision(intake: IdentityRevisionIntake): Promise<boolean> {
 	if (intake.toRev < intake.fromRev) return false;
-	const { markup } = intake;
+	const { markup, chapters } = intake;
 	return writeTransaction(async (tx) => {
 		const [book] = await tx
 			.select({ contentRev: books.contentRev, deleted: books.deleted, wordCount: books.wordCount })
@@ -313,6 +315,9 @@ export async function takeInIdentityRevision(intake: IdentityRevisionIntake): Pr
 				...(intake.importerVersion !== undefined && { importerVersion: intake.importerVersion }),
 			})
 			.where(eq(books.id, intake.bookId));
+		if (chapters !== undefined) {
+			await tx.update(bookContent).set({ chapters }).where(eq(bookContent.bookId, intake.bookId));
+		}
 		if (markup !== undefined) {
 			const fits = (markup?.length ?? 0) <= LONG_TEXT_CHUNK;
 			await tx

@@ -230,16 +230,16 @@ export function createPositionController(options: {
 	};
 
 	/** `offsetPx`: where the view already shows the word, so nothing scrolls. */
-	function show(word: number, offsetPx?: number) {
+	function show(word: number, offsetPx?: number, opening?: true) {
 		relayoutDeferred = false;
-		keep({ word: clampWord(word, wordCount), offsetPx: offsetPx ?? 0 });
+		keep({ word: clampWord(word, wordCount), offsetPx: offsetPx ?? 0, opening });
 		if (offsetPx === undefined) seek();
 		else intent.aim(null);
 	}
 
-	function navigate(word: number, source: SaveSource, offsetPx?: number) {
+	function navigate(word: number, source: SaveSource, offsetPx?: number, opening?: true) {
 		if (owner.kind === "rsvp") return;
-		show(word, offsetPx);
+		show(word, offsetPx, opening);
 		moveVoiceTo(kept.word);
 		endBrowse("navigate");
 		commit(source);
@@ -306,9 +306,9 @@ export function createPositionController(options: {
 			if (owner.kind === "rsvp") return;
 			const target = at(word);
 			// Playing, the voice goes there; paused, the jump is the reader's spot (the legacy reader's rule).
-			if (owner.kind === "voice") return navigate(target.word, "jump");
+			if (owner.kind === "voice") return navigate(target.word, "jump", undefined, true);
 			if (!browse && target.word !== kept.word) startBrowse(kept);
-			show(target.word);
+			show(target.word, undefined, true);
 		},
 		back() {
 			if (!browse || owner.kind === "rsvp") return;

@@ -442,6 +442,8 @@ async function adoptIdentityRevision(serverBook: SyncResponseBook, local: Book):
 			fromRev: local.contentRev,
 			toRev,
 			markup: serverBook.markup ?? null,
+			// A Contents too large to sync arrives as null: the device keeps its own then.
+			...(serverBook.chapters != null && { chapters: serverBook.chapters }),
 		});
 		if (adopted) {
 			carryPendingPosition(local.id, local.contentRev, toRev, (word) => word);

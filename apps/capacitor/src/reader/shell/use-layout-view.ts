@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useState } from "react";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
+import { useHiddenSystemSelectionMenu } from "@/services/selection-menu";
 import type { Decorations } from "../decorations/decorations";
 import type { BookInput } from "../input/attach-input";
 import type { WordSelection } from "../input/selection";
@@ -45,6 +46,7 @@ export function useLayoutView(
 	session: ReaderSession | null,
 	options: LayoutOptions,
 ) {
+	useHiddenSystemSelectionMenu(hostRef);
 	const [view, setView] = useState<LayoutView | null>(null);
 	const { paginationStyle, pageTurnAnimation, margin } = options;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the callbacks are state setters or ref forwarders, stable for the mount

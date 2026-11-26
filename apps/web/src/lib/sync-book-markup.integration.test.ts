@@ -58,6 +58,10 @@ function markup(overrides: Partial<BookMarkup> = {}): BookMarkup {
 }
 
 const STYLED = markup({ marks: [{ type: "strong", start: o(0), end: o(11) }] });
+const REBUILT_CONTENTS = JSON.stringify([
+	{ title: "One", startByte: 0 },
+	{ title: "Two", startByte: 6 },
+]);
 
 describe.skipIf(!hasDb)("book markup sync (integration)", () => {
 	const run = randomUUID().slice(0, 8);
@@ -300,6 +304,7 @@ describe.skipIf(!hasDb)("book markup sync (integration)", () => {
 						contentRev: 2,
 						revisionMap: IDENTITY_MAP,
 						markup: serializeBookMarkup(STYLED),
+						chapters: REBUILT_CONTENTS,
 						updatedAt: 2_000,
 					}),
 				],
@@ -311,6 +316,7 @@ describe.skipIf(!hasDb)("book markup sync (integration)", () => {
 			expect(atRev1.books[0]).toMatchObject({ contentRev: 2, textRev: 1 });
 			expect(atRev1.books[0]?.content).toBeUndefined();
 			expect(parseBookMarkup(markupOf(atRev1) ?? "", TEXT)).toEqual(STYLED);
+			expect(atRev1.books[0]?.chapters).toBe(REBUILT_CONTENTS);
 
 			const atRev2 = await pull({
 				...REVS_FORMAT,
@@ -318,6 +324,7 @@ describe.skipIf(!hasDb)("book markup sync (integration)", () => {
 				"X-Sync-Have-Revs": `${BOOK}@2`,
 			});
 			expect(markupOf(atRev2)).toBeUndefined();
+			expect(atRev2.books[0]?.chapters).toBeUndefined();
 
 			// A 2.2 client keeps the book and gets nothing of the markup.
 			const legacy = await pullRaw();

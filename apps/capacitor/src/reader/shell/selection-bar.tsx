@@ -97,6 +97,7 @@ export function SelectionBar({ book, model, words, rectsFor, ...on }: SelectionB
 		<>
 			{/* Pressing a button would otherwise move the focus and drop the DOM selection. */}
 			<div
+				data-selection-bar
 				className={drawerOpen ? "invisible" : undefined}
 				onPointerDown={(e) => e.preventDefault()}
 				onMouseDown={(e) => e.preventDefault()}

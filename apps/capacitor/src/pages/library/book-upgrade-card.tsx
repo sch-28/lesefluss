@@ -9,14 +9,18 @@ import { ReservedCard } from "@/components/reserved-card";
 import { SheetOrDialog } from "@/components/sheet-or-dialog";
 import { formatCount } from "@/utils/format-number";
 import {
+	type ContentsRefusal,
+	cachedMissingContentsOf,
 	cachedMissingWordsOf,
 	canReimport,
 	canRetokenize,
+	missingContentsOf,
 	missingWordsOf,
 	type ReimportRefusal,
 	type ReimportStage,
 	type RetokenizeRefusal,
 	type RetokenizeStage,
+	rebuildContents,
 	reimportBook,
 	retokenizeBook,
 } from "../../services/book-upgrade";
@@ -31,6 +35,15 @@ export function offersReimport(book: Book): boolean {
 		isNewReaderOn() &&
 		canReimport(book) &&
 		(book.importerVersion ?? IMPORTER_VERSION) < BOOK_FORMAT_IMPORTER_VERSION
+	);
+}
+
+/** A current import whose Contents an older importer built may lack entries its original names. */
+function checksContents(book: Book): boolean {
+	return (
+		isNewReaderOn() &&
+		canReimport(book) &&
+		(book.importerVersion ?? IMPORTER_VERSION) >= BOOK_FORMAT_IMPORTER_VERSION
 	);
 }
 
@@ -49,7 +62,9 @@ const STAGE_TEXT: Record<ReimportStage | RetokenizeStage, string> = {
 	saving: "Saving the new text…",
 };
 
-function refusalText(reason: ReimportRefusal | RetokenizeRefusal): string {
+type Refusal = ReimportRefusal | RetokenizeRefusal | ContentsRefusal;
+
+function refusalText(reason: Refusal): string {
 	switch (reason) {
 		case "too-different":
 			return "This edition differs too much from the one you are reading. Import it as a new book instead.";
@@ -94,6 +109,8 @@ type Fix<S extends string, R extends string> = {
 	doneTitle: string;
 	firstStage: S;
 	explanation: React.ReactNode;
+	/** The words or their numbering change, which apps before 3.0 cannot follow. */
+	isNewText: boolean;
 	run: (onStage: (stage: S) => void) => Promise<Outcome<R>>;
 };
 
@@ -134,6 +151,7 @@ function reimportFix(book: Book): Fix<ReimportStage, ReimportRefusal> {
 		firstStage: "reading",
 		explanation:
 			"Missing text comes back. Your position, highlights and notes stay on their words, and your reading device gets the new text on its next connect.",
+		isNewText: true,
 		run: async (onStage) => {
 			const result = await reimportBook(book.id, { onStage });
 			if (!result.ok) return result;
@@ -158,12 +176,47 @@ function retokenizeFix(book: Book): Fix<RetokenizeStage, RetokenizeRefusal> {
 		firstStage: "counting",
 		explanation:
 			"The text stays as it is: its words are counted again, with the symbols and letters in. Your position, highlights and notes stay on their words, and your reading device gets the new text on its next connect.",
+		isNewText: true,
 		run: async (onStage) => {
 			const result = await retokenizeBook(book.id, { onStage });
 			if (!result.ok) return result;
 			return { ok: true, text: `Added ${wordsText(result.missingBefore)} back.` };
 		},
 	};
+}
+
+function contentsFix(book: Book): Fix<ReimportStage, ContentsRefusal> {
+	return {
+		title: "Upgrade book",
+		action: "Upgrade",
+		doneTitle: "Book upgraded",
+		firstStage: "reading",
+		explanation:
+			"Contents is built again from the original. The text, your position, highlights and notes stay exactly as they are.",
+		isNewText: false,
+		run: async () => {
+			const result = await rebuildContents(book.id);
+			if (!result.ok) return result;
+			return {
+				ok: true,
+				text: `Upgraded: Contents now lists ${formatCount(result.added)} more ${
+					result.added === 1 ? "entry" : "entries"
+				}.`,
+			};
+		},
+	};
+}
+
+function useMissingContents(book: Book, enabled: boolean) {
+	const query = useQuery({
+		queryKey: [...bookKeys.content(book.id), "missing-contents", book.contentRev],
+		queryFn: () => missingContentsOf(book.id),
+		initialData: () => cachedMissingContentsOf(book) ?? undefined,
+		enabled,
+		staleTime: Number.POSITIVE_INFINITY,
+		retry: false,
+	});
+	return { missing: query.data ?? 0, isPending: enabled && query.isPending };
 }
 
 function FixOffer<S extends string, R extends string>({
@@ -210,15 +263,17 @@ function FixOffer<S extends string, R extends string>({
 				<div className="flex flex-col gap-3 px-4 pb-6 text-sm leading-relaxed">
 					{phase?.kind === "refused" ? (
 						<p className="m-0" role="alert">
-							{refusalText(phase.reason as ReimportRefusal | RetokenizeRefusal)}
+							{refusalText(phase.reason as Refusal)}
 						</p>
 					) : (
 						<>
 							<p className="m-0">{fix.explanation}</p>
-							<p className="m-0 text-warning">
-								Older Lesefluss apps (2.x) stop showing this book until they are updated. Readers of
-								your shared copies get the new text too.
-							</p>
+							{fix.isNewText && (
+								<p className="m-0 text-warning">
+									Older Lesefluss apps (2.x) stop showing this book until they are updated. Readers
+									of your shared copies get the new text too.
+								</p>
+							)}
 						</>
 					)}
 					{isRunning && (
@@ -255,6 +310,7 @@ export function BookUpgradeCard({ book }: { book: Book }) {
 	const upgrades = offersReimport(book);
 	const checks = checksMissingWords(book);
 	const { missing, isPending } = useMissingWords(book, checks && !done);
+	const contents = useMissingContents(book, checksContents(book) && !done);
 
 	if (done) {
 		return (
@@ -265,10 +321,10 @@ export function BookUpgradeCard({ book }: { book: Book }) {
 			</Card>
 		);
 	}
-	if (!upgrades && !checks) return null;
+	if (!upgrades && !checks && !checksContents(book)) return null;
 
 	return (
-		<ReservedCard isPending={isPending} height={CARD_HEIGHT} className="mt-4">
+		<ReservedCard isPending={isPending || contents.isPending} height={CARD_HEIGHT} className="mt-4">
 			{upgrades ? (
 				<FixOffer
 					fix={reimportFix(book)}
@@ -284,6 +340,18 @@ export function BookUpgradeCard({ book }: { book: Book }) {
 							{wordsWere(missing)} skipped when it was added: symbols or non-Latin letters.
 						</p>
 					)}
+				</FixOffer>
+			) : contents.missing > 0 ? (
+				<FixOffer
+					fix={contentsFix(book)}
+					cardTitle="A better version of this book is available"
+					onDone={setDone}
+				>
+					<p className={BODY}>
+						Contents misses {formatCount(contents.missing)}{" "}
+						{contents.missing === 1 ? "entry" : "entries"} the original names. Upgrade adds them
+						without changing the text.
+					</p>
 				</FixOffer>
 			) : missing > 0 ? (
 				<FixOffer fix={retokenizeFix(book)} cardTitle="Symbols missing" onDone={setDone}>
