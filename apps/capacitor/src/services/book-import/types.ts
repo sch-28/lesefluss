@@ -35,6 +35,9 @@ export type ImportSeriesChoice =
 	| { kind: "new"; name: string; index: number | null }
 	| { kind: "none" };
 
+/** A page file already copied into the originals store before its parse; the row records it on insert. */
+export type StoredOriginal = { filePath: string; sha256: string; format: string };
+
 /**
  * A parsed book that has not been written yet.
  *
@@ -54,4 +57,8 @@ export type StagedImport = {
 	cleanup?: () => void;
 	/** The collection the import was started from; the book joins it on commit or attach. */
 	targetCollectionId?: string;
+	/** Held until `cleanup`, which drops it again unless a book row names it by then. */
+	stored?: StoredOriginal;
+	/** The browser did not grant persistent storage, so it may delete stored files. */
+	mayBeCleared?: boolean;
 };

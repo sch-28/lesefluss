@@ -92,12 +92,12 @@ export async function pickParser(
 			: PARSER_LOADERS;
 	const loader = loaders.find((p) => p.canParse(input));
 	if (!loader) {
-		const desc = input.kind === "bytes" ? input.fileName : "text input";
+		const desc = input.kind === "text" ? "text input" : input.fileName;
 		throw new Error(`No parser available for ${desc}`);
 	}
 	const parser = await loader.load();
 	if (!parser.canParse(input)) {
-		const desc = input.kind === "bytes" ? input.fileName : "text input";
+		const desc = input.kind === "text" ? "text input" : input.fileName;
 		throw new Error(`No parser available for ${desc}`);
 	}
 	return parser;

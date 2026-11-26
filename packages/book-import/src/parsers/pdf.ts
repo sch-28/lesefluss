@@ -1,11 +1,12 @@
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import type { TextItem } from "pdfjs-dist/types/src/display/api";
 import { openPdf } from "../pdf/open";
+import { openPdfSession } from "../pdf/session";
 import type { BookPayload, BookProbeOptions, Chapter, Parser } from "../types";
 import { COVER_MAX_SIDE, coverDataUrl, encodeCover } from "../utils/cover-image";
 import { utf8ByteLength } from "../utils/encoding";
 import { titleFromFileName } from "../utils/file-format";
-import { assertBytes } from "../utils/raw-input";
+import { assertFile, type FileInput } from "../utils/raw-input";
 import { canParsePdf } from "./matchers";
 
 /**
@@ -19,21 +20,22 @@ export const pdfParser: Parser = {
 	canParse: canParsePdf,
 
 	async parse(input, onProgress, options): Promise<BookPayload> {
-		assertBytes(input);
-		const { doc, close } = await openPdfDocument(input.bytes, options);
+		assertFile(input);
+		const pdf = await openImportPdf(input, options);
 
 		try {
-			const { title, author } = await readPdfInfo(doc, input.fileName);
+			const { title, author } = await readPdfInfo(pdf.doc, input.fileName);
 
 			// Text extraction, per page. Reserve 5% of the progress bar for the
 			// cover render + chapter resolution that happen after the loop.
 			const pageTexts: string[] = [];
-			for (let i = 1; i <= doc.numPages; i++) {
-				const page = await doc.getPage(i);
+			const { numPages } = pdf.doc;
+			for (let i = 1; i <= numPages; i++) {
+				const page = await pdf.page(i);
 				const text = await extractPageText(page);
 				pageTexts.push(text);
 				page.cleanup();
-				onProgress?.(Math.round((i / doc.numPages) * 95));
+				onProgress?.(Math.round((i / numPages) * 95));
 			}
 
 			const content = pageTexts.join("\n\n").trim();
@@ -43,8 +45,8 @@ export const pdfParser: Parser = {
 			// independently without aborting the import; chapters surface null,
 			// the cover returns null via its own catch.
 			const [chapters, coverImage] = await Promise.all([
-				extractChapters(doc, pageTexts).catch(() => null),
-				renderCover(doc),
+				extractChapters(pdf.doc, pageTexts).catch(() => null),
+				renderCover(pdf.doc),
 			]);
 			onProgress?.(100);
 
@@ -55,10 +57,10 @@ export const pdfParser: Parser = {
 				coverImage,
 				chapters,
 				fileFormat: "pdf",
-				original: { bytes: input.bytes, extension: "pdf" },
+				original: originalOf(input),
 			};
 		} finally {
-			await close();
+			await pdf.close();
 		}
 	},
 };
@@ -66,6 +68,44 @@ export const pdfParser: Parser = {
 /** Opens a PDF held in memory with the options the import was given. */
 export function openPdfDocument(bytes: ArrayBuffer, options?: BookProbeOptions) {
 	return openPdf({ data: bytes }, { loadPdfjs: options?.loadPdfjs, assets: options?.pdfAssets });
+}
+
+export type ImportPdf = {
+	/** The document open now; a ranged one is reopened between pages, so read it again after `page`. */
+	readonly doc: PDFDocumentProxy;
+	page(pageNumber: number): Promise<PDFPageProxy>;
+	close(): Promise<void>;
+};
+
+/**
+ * The PDF an import reads: in memory, or a stored file read by ranges, which is
+ * reopened as the page view's is, so pdf.js never holds the whole file.
+ */
+export async function openImportPdf(
+	input: FileInput,
+	options?: BookProbeOptions,
+): Promise<ImportPdf> {
+	const pdfOptions = { loadPdfjs: options?.loadPdfjs, assets: options?.pdfAssets };
+	if (input.kind === "range") {
+		const session = await openPdfSession({ bytes: input.source }, pdfOptions);
+		return {
+			get doc() {
+				return session.doc;
+			},
+			page: (pageNumber) => {
+				session.setCurrentPage(pageNumber);
+				return session.page(pageNumber);
+			},
+			close: () => session.close(),
+		};
+	}
+	const { doc, close } = await openPdf({ data: input.bytes }, pdfOptions);
+	return { doc, page: (pageNumber) => doc.getPage(pageNumber), close };
+}
+
+/** The stored file is the original already; bytes in memory are kept as it. */
+export function originalOf(input: FileInput): BookPayload["original"] {
+	return input.kind === "bytes" ? { bytes: input.bytes, extension: "pdf" } : null;
 }
 
 export async function readPdfInfo(

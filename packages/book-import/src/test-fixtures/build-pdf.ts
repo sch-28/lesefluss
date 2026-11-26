@@ -12,9 +12,15 @@ export type PdfFixture = {
 	pages: PdfFixturePage[];
 	/** Japanese text in a non-embedded Adobe-Japan1 font: pdf.js needs its CMaps to read it. */
 	font?: "helvetica" | "cjk";
+	/**
+	 * Kids per node of a balanced page tree, as large files are written; without
+	 * it every page hangs off the root, and pdf.js then fetches every page at the first.
+	 */
+	fanout?: number;
 };
 
 const LINE_STEP = 14;
+const PARENT = "__PARENT__";
 const PARAGRAPH_STEP = 30;
 
 export function buildPdf(fixture: PdfFixture): ArrayBuffer {
@@ -37,13 +43,32 @@ export function buildPdf(fixture: PdfFixture): ArrayBuffer {
 		const contents = add(`<< /Length ${ops.length} >>\nstream\n${ops}\nendstream`);
 		kids.push(
 			add(
-				`<< /Type /Page /Parent ${pages} 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${contents} 0 R >>`,
+				`<< /Type /Page /Parent ${PARENT} /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${contents} 0 R >>`,
 			),
 		);
 	}
 	objects[catalog - 1] = `<< /Type /Catalog /Pages ${pages} 0 R >>`;
+	let level = kids.map((ref) => ({ ref, count: 1 }));
+	const setParent = (ref: number, parent: number) => {
+		objects[ref - 1] = objects[ref - 1].replace(PARENT, `${parent} 0 R`);
+	};
+	const fanout = fixture.fanout ?? Number.POSITIVE_INFINITY;
+	while (level.length > fanout) {
+		const next: typeof level = [];
+		for (let i = 0; i < level.length; i += fanout) {
+			const group = level.slice(i, i + fanout);
+			const count = group.reduce((sum, node) => sum + node.count, 0);
+			const ref = add(
+				`<< /Type /Pages /Parent ${PARENT} /Kids [${group.map((n) => `${n.ref} 0 R`).join(" ")}] /Count ${count} >>`,
+			);
+			for (const node of group) setParent(node.ref, ref);
+			next.push({ ref, count });
+		}
+		level = next;
+	}
+	for (const node of level) setParent(node.ref, pages);
 	objects[pages - 1] =
-		`<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(" ")}] /Count ${kids.length} >>`;
+		`<< /Type /Pages /Kids [${level.map((n) => `${n.ref} 0 R`).join(" ")}] /Count ${kids.length} >>`;
 
 	let out = "%PDF-1.7\n%\xe2\xe3\xcf\xd3\n";
 	const offsets: number[] = [];

@@ -1,18 +1,22 @@
 import type { BookMarkup } from "@lesefluss/core";
 import type { SectionHost } from "./convert/section-host";
 import type { ImportReport } from "./import-report";
+import type { PdfByteSource } from "./pdf/range";
 import type { ImageDimensions, ImageLimits, PreparedImage } from "./utils/image-analysis";
 
 /**
  * Normalised input to the parser pipeline. Produced by `sources/*`.
  *
  * - `bytes` variant covers file-picker, catalog downloads, share-intent file URIs.
+ * - `range` variant is a file already in app storage, read range by range; the
+ *   payload then carries no `original`, since the file is kept already.
  * - `text` variant covers clipboard paste and future plain-text sources. `hint`
  *   lets the source pass along a suggested title / originating URL so parsers or
  *   the commit step can populate metadata.
  */
 export type RawInput =
 	| { kind: "bytes"; bytes: ArrayBuffer; fileName: string; mimeType?: string }
+	| { kind: "range"; source: PdfByteSource; fileName: string; mimeType?: string }
 	| { kind: "text"; text: string; hint?: { title?: string; url?: string } };
 
 export type Chapter = {

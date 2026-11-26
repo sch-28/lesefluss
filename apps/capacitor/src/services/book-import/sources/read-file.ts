@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
+import { TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 import { nameOfPath } from "../../originals/paths";
 import { webBackend } from "../../originals/web";
 
@@ -9,7 +10,7 @@ import { webBackend } from "../../originals/web";
  * straight into the WebView raises the ceiling, but a truly huge file can still
  * exhaust the renderer heap, so reject it up front with a toast instead.
  */
-export const MAX_IMPORT_BYTES = 100 * 1024 * 1024;
+export const MAX_IMPORT_BYTES = TEXT_IMPORT_MAX_BYTES;
 
 const READ_TIMEOUT_MS = 60_000;
 

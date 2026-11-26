@@ -1,16 +1,23 @@
 import { Capacitor } from "@capacitor/core";
 import { FilePicker } from "@capawesome/capacitor-file-picker";
-import { BOOK_FILE_EXTENSIONS, type RawInput } from "@lesefluss/book-import";
+import { BOOK_FILE_EXTENSIONS } from "@lesefluss/book-import";
+import type { OriginalsBackend } from "../../originals/paths";
+import { type CopyOptions, copyNative, copyWeb, type StreamedPart } from "../../originals/stream";
 import { openWebFilePicker, pickOrCancel } from "./pick-dialog";
-import { MAX_IMPORT_BYTES, readNativeFile, readWebFile } from "./read-file";
+import type { PickedFileInfo } from "./plan-import";
+import { readNativeFile, readWebFile } from "./read-file";
+
+/** A picked file not read yet: small files are read whole, page files copied into the store. */
+export type PickedFile = PickedFileInfo & {
+	readWhole(): Promise<ArrayBuffer>;
+	copyInto(backend: OriginalsBackend, options: CopyOptions): Promise<StreamedPart>;
+};
 
 /**
- * Open a file picker (native or web) and return the selected file as a
- * `RawInput`. Throws `Error("CANCELLED")` if the user dismisses the picker,
- * `Error("FILE_TOO_LARGE")` past the size cap, or `Error("FILE_READ_FAILED")`
- * if the bytes can't be read.
+ * Open a file picker (native or web). Throws `Error("CANCELLED")` if the user
+ * dismisses it, `Error("FILE_READ_FAILED")` if the file has no readable path.
  */
-export async function pickFileFromPicker(): Promise<RawInput> {
+export async function pickFileFromPicker(): Promise<PickedFile> {
 	if (Capacitor.isNativePlatform()) {
 		const result = await pickOrCancel(() =>
 			FilePicker.pickFiles({
@@ -28,24 +35,24 @@ export async function pickFileFromPicker(): Promise<RawInput> {
 		);
 		if (!result.files || result.files.length === 0) throw new Error("CANCELLED");
 		const file = result.files[0];
-		if (file.size > MAX_IMPORT_BYTES) throw new Error("FILE_TOO_LARGE");
-		if (!file.path) throw new Error("FILE_READ_FAILED");
-
+		const path = file.path;
+		if (!path) throw new Error("FILE_READ_FAILED");
 		return {
-			kind: "bytes",
-			bytes: await readNativeFile(file.path),
-			fileName: file.name,
+			name: file.name,
 			mimeType: file.mimeType,
+			size: file.size,
+			readWhole: () => readNativeFile(path),
+			copyInto: (backend, options) => copyNative(path, backend, options),
 		};
 	}
 
 	const [file] = await openWebFilePicker((input) => {
 		input.accept = BOOK_FILE_EXTENSIONS.map((ext) => `.${ext}`).join(",");
 	});
-	if (file.size > MAX_IMPORT_BYTES) throw new Error("FILE_TOO_LARGE");
 	return {
-		kind: "bytes",
-		bytes: await readWebFile(file),
-		fileName: file.name,
+		name: file.name,
+		size: file.size,
+		readWhole: () => readWebFile(file),
+		copyInto: (backend, options) => copyWeb(file, backend, options),
 	};
 }

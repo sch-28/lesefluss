@@ -27,7 +27,7 @@ import { keepOriginal, platformBackend, releaseOriginal } from "../originals";
 import { applyImportSeriesChoice, scheduleSeriesReconcile } from "../series-collections";
 import { errorMessage, reportEvent } from "../telemetry";
 import { storeBookImages } from "./store-images";
-import type { ImportExtras, ImportOverrides, ImportSeriesChoice } from "./types";
+import type { ImportExtras, ImportOverrides, ImportSeriesChoice, StoredOriginal } from "./types";
 
 const savingOriginal = new Set<string>();
 
@@ -47,9 +47,9 @@ export function buildImportedBookRow(
 	payload: BookPayload,
 	extras: ImportExtras,
 	overrides: ImportOverrides | undefined,
-	stamps: { id: string; addedAt: number; size: number },
+	stamps: { id: string; addedAt: number; size: number; stored?: StoredOriginal },
 ): NewBook {
-	const { id, addedAt, size } = stamps;
+	const { id, addedAt, size, stored } = stamps;
 	// A read-only hint: a wrong series is fixed by moving the book between collections.
 	const series = { name: payload.seriesName ?? null, index: payload.seriesIndex ?? null };
 	return {
@@ -72,7 +72,8 @@ export function buildImportedBookRow(
 		review: overrides?.review ?? null,
 		tags: overrides?.tags ?? null,
 		fileFormat: payload.fileFormat,
-		filePath: null,
+		filePath: stored?.filePath ?? null,
+		...(stored && { originalSha256: stored.sha256, originalFormat: stored.format }),
 		...importerVersions(payload),
 		tokenizerVersion: importTokenizerVersion(payload),
 		size,
@@ -112,7 +113,11 @@ export async function commitBook(
 	/** Reader's corrections from the Add book page, applied over what the parser
 	 *  guessed. Absent when an import commits without being shown. */
 	overrides?: ImportOverrides,
-	options: { awaitBackgroundWork?: boolean; series?: ImportSeriesChoice } = {},
+	options: {
+		awaitBackgroundWork?: boolean;
+		series?: ImportSeriesChoice;
+		stored?: StoredOriginal;
+	} = {},
 ): Promise<Book> {
 	const id = generateBookId();
 	const addedAt = Date.now();
@@ -123,7 +128,12 @@ export async function commitBook(
 	const payload = blobs?.payload ?? parsed;
 	const startedAt = performance.now();
 	await queries.addBookWithContent(
-		buildImportedBookRow(payload, extras, overrides, { id, addedAt, size }),
+		buildImportedBookRow(payload, extras, overrides, {
+			id,
+			addedAt,
+			size,
+			stored: options.stored,
+		}),
 		payload.content,
 		coverImage,
 		payload.chapters ?? null,
@@ -243,28 +253,12 @@ export async function saveOriginalFile(
 	try {
 		const kept = await keepOriginal(original.bytes, original.extension, backend);
 		try {
-			// The copy runs after the commit returned, so the reader may have deleted
-			// the book meanwhile; a file recorded on a tombstone would never be unlinked.
-			const book = await queries.getBook(id);
-			if (!book || book.deleted) {
-				kept.done();
-				await releaseOriginal(kept.filePath, id, backend).catch(() => {});
-				return null;
-			}
-			// The original lives on this device only, so recording it must not
-			// make the row look freshly edited to sync.
-			await queries.updateBook(
-				id,
-				{
-					fileFormat,
-					filePath: kept.filePath,
-					originalSha256: kept.sha256,
-					originalFormat: original.extension,
-				},
-				Date.now(),
-				{ isDeviceLocal: true },
-			);
-			return kept.filePath;
+			const stored = { filePath: kept.filePath, sha256: kept.sha256, format: original.extension };
+			// The copy runs after the commit returned, so the reader may have deleted the book meanwhile.
+			if (await recordOriginal(id, stored, fileFormat)) return kept.filePath;
+			kept.done();
+			await releaseOriginal(kept.filePath, id, backend).catch(() => {});
+			return null;
 		} finally {
 			kept.done();
 		}
@@ -276,6 +270,33 @@ export async function saveOriginalFile(
 	} finally {
 		savingOriginal.delete(id);
 	}
+}
+
+/**
+ * Name a kept original on the book's row. False when the book is gone: a file
+ * recorded on a tombstone would never be unlinked, so the caller releases it.
+ */
+export async function recordOriginal(
+	id: string,
+	stored: StoredOriginal,
+	fileFormat?: NewBook["fileFormat"],
+): Promise<boolean> {
+	const book = await queries.getBook(id);
+	if (!book || book.deleted) return false;
+	// The original lives on this device only, so recording it must not
+	// make the row look freshly edited to sync.
+	await queries.updateBook(
+		id,
+		{
+			fileFormat,
+			filePath: stored.filePath,
+			originalSha256: stored.sha256,
+			originalFormat: stored.format,
+		},
+		Date.now(),
+		{ isDeviceLocal: true },
+	);
+	return true;
 }
 
 /** Remove a book, and its stored original once no other book uses it. */

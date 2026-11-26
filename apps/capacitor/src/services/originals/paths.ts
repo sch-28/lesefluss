@@ -32,10 +32,19 @@ export interface PartWriter {
 	abort(): Promise<void>;
 }
 
+/** Random access to one stored file; a read that cannot return exactly `length` bytes rejects. */
+export type ByteSource = {
+	readonly size: number;
+	read(offset: number, length: number, signal?: AbortSignal): Promise<Uint8Array>;
+};
+
 export interface OriginalsBackend extends FileStore {
 	begin(): Promise<PartWriter>;
 	size(name: string): Promise<number>;
 	readRange(name: string, offset: number, length: number): Promise<Uint8Array>;
+	open(name: string): Promise<ByteSource>;
+	/** `to` must not exist yet. */
+	rename(from: string, to: string): Promise<void>;
 }
 
 export function partName(): string {

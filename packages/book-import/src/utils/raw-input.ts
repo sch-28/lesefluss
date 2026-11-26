@@ -2,6 +2,7 @@ import type { RawInput } from "../types";
 
 export type BytesInput = Extract<RawInput, { kind: "bytes" }>;
 export type TextInput = Extract<RawInput, { kind: "text" }>;
+export type FileInput = Exclude<RawInput, { kind: "text" }>;
 
 /**
  * Narrow a `RawInput` to its bytes variant. Parsers call this at the top of
@@ -18,5 +19,11 @@ export function assertBytes(input: RawInput): asserts input is BytesInput {
 export function assertText(input: RawInput): asserts input is TextInput {
 	if (input.kind !== "text") {
 		throw new Error("Expected text input");
+	}
+}
+
+export function assertFile(input: RawInput): asserts input is FileInput {
+	if (input.kind === "text") {
+		throw new Error("Expected file input");
 	}
 }

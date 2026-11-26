@@ -21,6 +21,3 @@ export type PageRenderer = {
 	draw(index: number, scale: number, signal: AbortSignal): Promise<DrawnPage>;
 	close(): Promise<void>;
 };
-
-/** Why a book's pages could not be opened; each names its own message. */
-export type PagesOpenError = "too-large" | "encrypted" | "damaged" | "unreadable";

@@ -20,6 +20,8 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	PDF_DAMAGED: { msg: "This PDF is damaged and can't be opened", color: "warning" },
 	PDF_DAMAGED_TOO_LARGE: { msg: "This PDF is damaged and too large to open", color: "warning" },
 	PDF_TOO_LARGE: { msg: "This PDF is too large to open", color: "warning" },
+	PAGE_FILES_UNSUPPORTED: { msg: "This browser can't store page files", color: "warning" },
+	STORAGE_FULL: { msg: "Not enough free space for this file", color: "warning" },
 	EPUB_INVALID: { msg: "This EPUB file is corrupted or unsupported", color: "warning" },
 	EPUB_FIXED_LAYOUT: {
 		msg: "Fixed-layout EPUBs (comics, picture books) can't be imported yet",

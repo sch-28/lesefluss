@@ -19,7 +19,7 @@ export function canParseHtml(input: RawInput): boolean {
 }
 
 export function canParsePdf(input: RawInput): boolean {
-	if (input.kind !== "bytes") return false;
+	if (input.kind === "text") return false;
 	return input.fileName.toLowerCase().endsWith(".pdf") || input.mimeType === "application/pdf";
 }
 

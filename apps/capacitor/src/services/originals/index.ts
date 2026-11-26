@@ -5,9 +5,11 @@ import { log } from "../../utils/log";
 import { hasOpfsApi } from "../db/driver/web/opfs-layout";
 import { queries } from "../db/queries";
 import { type Book, books } from "../db/schema";
+import { cachedSource } from "./block-cache";
 import { hold, isHeld, serialized } from "./locks";
-import { dataFileSize, nativeBackend, readDataRange } from "./native";
+import { nativeBackend, openDataFile } from "./native";
 import {
+	type ByteSource,
 	createSha256,
 	isPartName,
 	nameOfPath,
@@ -17,6 +19,7 @@ import {
 	pathOfName,
 	sha256OfBytes,
 } from "./paths";
+import type { StreamedPart } from "./stream";
 import { webBackend } from "./web";
 
 export { nameOfPath, sha256OfBytes } from "./paths";
@@ -26,6 +29,19 @@ export { webBackend } from "./web";
 export function platformBackend(): OriginalsBackend | null {
 	if (Capacitor.isNativePlatform()) return nativeBackend;
 	return hasOpfsApi() ? webBackend : null;
+}
+
+/**
+ * A book's original read by ranges through the block cache. A pre-3.0
+ * `books/` path on Android is read in place until the move takes it.
+ */
+export async function openOriginal(filePath: string): Promise<ByteSource> {
+	const name = nameOfPath(filePath);
+	if (name === null && Capacitor.isNativePlatform())
+		return cachedSource(await openDataFile(filePath));
+	const backend = platformBackend();
+	if (name === null || !backend) throw new Error("FILE_READ_FAILED");
+	return cachedSource(await backend.open(name));
 }
 
 export function canKeepOriginals(): boolean {
@@ -121,6 +137,34 @@ export async function keepOriginal(
 }
 
 /**
+ * Give a streamed part its hash name, or drop it when that entry already
+ * holds the same content. Same contract as `keepOriginal`.
+ */
+export async function adoptPart(
+	part: StreamedPart,
+	extension: string,
+	backend: OriginalsBackend,
+): Promise<KeptOriginal & { done: () => void }> {
+	const name = originalName(part.sha256, extension);
+	const done = hold(name);
+	try {
+		await serialized(name, async () => {
+			if (await backend.has(name, part.size)) {
+				await part.discard();
+				return;
+			}
+			if (await backend.has(name)) await backend.remove(name);
+			await part.commit(name);
+		});
+	} catch (err) {
+		done();
+		await part.discard().catch(() => {});
+		throw err;
+	}
+	return { filePath: pathOfName(name), sha256: part.sha256, name, done };
+}
+
+/**
  * Delete the stored file at `filePath` unless a live book other than
  * `exceptBookId` still uses it.
  */
@@ -183,10 +227,9 @@ export async function sweepOriginals(
 const LEGACY_DIR = "books";
 
 async function moveLegacyFile(bookId: string, legacyPath: string): Promise<void> {
-	const size = await dataFileSize(legacyPath);
-	const sha256 = await sha256OfRanges(size, (offset, length) =>
-		readDataRange(legacyPath, offset, length),
-	);
+	const file = await openDataFile(legacyPath);
+	const size = file.size;
+	const sha256 = await sha256OfRanges(size, (offset, length) => file.read(offset, length));
 	const extension = legacyPath.slice(legacyPath.lastIndexOf(".") + 1);
 	const name = originalName(sha256, extension);
 	const record = () =>
@@ -285,10 +328,8 @@ export async function fillMissingFingerprints(
 		const name = nameOfPath(row.filePath);
 		if (!name) continue;
 		try {
-			const size = await backend.size(name);
-			const sha256 = await sha256OfRanges(size, (offset, length) =>
-				backend.readRange(name, offset, length),
-			);
+			const file = await backend.open(name);
+			const sha256 = await sha256OfRanges(file.size, (offset, length) => file.read(offset, length));
 			// The name carries the hash it was stored under; a different one means the file is damaged.
 			if (!name.startsWith(`${sha256}.`)) {
 				log.warn("originals", `fingerprint of ${name} does not match its name`);

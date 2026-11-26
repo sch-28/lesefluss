@@ -13,6 +13,7 @@ export * from "./engine";
 export * from "./highlight-refind";
 export * from "./live-board";
 export * from "./milestones";
+export * from "./page-files";
 export * from "./push";
 export * from "./reader-flags";
 export * from "./reading-credit";

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "../../../components/toast";
 import { bookImageDataUrl } from "../../blobs";
-import type { StagedImport } from "../../book-import";
+import type { PickedFileOptions, StagedImport } from "../../book-import";
 import {
 	parseBookFromBlob,
 	parseBookFromClipboard,
@@ -142,13 +142,11 @@ function useBookImportMutation<TVars = void, TResult = StagedImport>(
  * Parse a file from the picker. Nothing is written: the caller stages the
  * result for confirmation. `onProgress` is plumbed through so the caller can
  * drive a progress bar during EPUB spine processing.
- * `parseBookFromFile` throws `Error("CANCELLED")` on picker dismissal, which
- * callers treat as a silent no-op.
+ * `parseBookFromFile` throws `Error("CANCELLED")` on picker dismissal or an
+ * aborted `signal`, which callers treat as a silent no-op.
  */
 function useImportBook() {
-	return useBookImportMutation(({ onProgress }: { onProgress?: (pct: number) => void }) =>
-		parseBookFromFile(onProgress),
-	);
+	return useBookImportMutation((options: PickedFileOptions) => parseBookFromFile(options));
 }
 
 /**

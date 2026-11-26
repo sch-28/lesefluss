@@ -18,6 +18,7 @@ vi.mock("@capacitor/core", () => ({
 		getPlatform: () => "web",
 		convertFileSrc: (uri: string) => uri,
 	},
+	registerPlugin: () => originalImport,
 }));
 
 /** Directory.Data as a map from path to bytes, with each file's mtime. */
@@ -65,8 +66,41 @@ const fs = vi.hoisted(() => {
 	};
 });
 vi.mock("@capacitor/filesystem", () => ({ Directory: { Data: "DATA" }, Filesystem: fs }));
+/** The native OriginalImport plugin over the same disk: a picked URI is a disk key. */
+const originalImport = vi.hoisted(() => {
+	const plugin = {
+		free: Number.POSITIVE_INFINITY,
+		copies: 0,
+		copy: vi.fn(async ({ from, to }: { from: string; to: string; id: string }) => {
+			plugin.copies++;
+			const file = disk.get(from);
+			if (!file) throw new Error("COPY_FAILED");
+			disk.set(to, { bytes: file.bytes.slice(), mtime: Date.now() });
+			const { createHash } = await import("node:crypto");
+			return {
+				sha256: createHash("sha256").update(file.bytes).digest("hex"),
+				size: file.bytes.length,
+			};
+		}),
+		cancel: vi.fn(async () => {}),
+		freeBytes: vi.fn(async () => ({ bytes: plugin.free })),
+		addListener: vi.fn(async () => ({ remove: async () => {} })),
+	};
+	return plugin;
+});
+const parseMock = vi.hoisted(() => vi.fn());
+vi.mock("../../book-import/pipeline", () => ({ parse: parseMock }));
 /** Range reads the local server answered, and a way to make one of them fail. */
-const served = { ranges: 0, whole: 0, failRangeAt: Number.POSITIVE_INFINITY };
+const served = {
+	ranges: 0,
+	whole: 0,
+	failRangeAt: Number.POSITIVE_INFINITY,
+	/** Answer with a Content-Range shifted this far, or naming a total this far off. */
+	shiftStart: 0,
+	shiftTotal: 0,
+	/** Send the rest of the file after the range, as a server ignoring the end would. */
+	overrun: false,
+};
 vi.stubGlobal("fetch", async (uri: string, init?: RequestInit) => {
 	const file = disk.get(uri.replace("mem://", ""));
 	if (!file) return new Response(null, { status: 404, statusText: "missing" });
@@ -80,10 +114,9 @@ vi.stubGlobal("fetch", async (uri: string, init?: RequestInit) => {
 	if (++served.ranges >= served.failRangeAt) throw new TypeError("app killed");
 	const start = Number(range[1]);
 	const end = Math.min(Number(range[2]), file.bytes.length - 1);
-	return new Response(file.bytes.slice(start, end + 1).buffer, {
-		status: 206,
-		headers: { "Content-Range": `bytes ${start}-${end}/${file.bytes.length}` },
-	});
+	const body = file.bytes.slice(start, served.overrun ? undefined : end + 1);
+	const named = `bytes ${start + served.shiftStart}-${end}/${file.bytes.length + served.shiftTotal}`;
+	return new Response(body.buffer, { status: 206, headers: { "Content-Range": named } });
 });
 
 /** A minimal OPFS: directories of in-memory files, enough for the web backend. */
@@ -170,14 +203,18 @@ vi.stubGlobal("navigator", { storage: { getDirectory: async () => opfs } });
 
 vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }));
 
-const { removeBook, saveOriginalFile, buildImportedBookRow } = await import(
+const { commitBook, removeBook, saveOriginalFile, buildImportedBookRow } = await import(
 	"../../book-import/commit"
 );
+const { parsePickedFile } = await import("../../book-import/stored");
+const { copyNative, copyWeb } = await import("../stream");
+const { adoptPart } = await import("..");
 const { readOriginalFile } = await import("../../book-import/sources/read-file");
 const {
 	compareEdition,
 	fillMissingFingerprints,
 	moveLegacyOriginals,
+	openOriginal,
 	sha256OfRanges,
 	sweepOriginals,
 	webBackend,
@@ -221,8 +258,22 @@ beforeEach(() => {
 	disk.clear();
 	for (const mock of Object.values(fs)) mock.mockClear();
 	opfs = new FakeDir();
-	Object.assign(served, { ranges: 0, whole: 0, failRangeAt: Number.POSITIVE_INFINITY });
+	Object.assign(served, {
+		ranges: 0,
+		whole: 0,
+		failRangeAt: Number.POSITIVE_INFINITY,
+		shiftStart: 0,
+		shiftTotal: 0,
+		overrun: false,
+	});
 	raw.exec("DELETE FROM book_content; DELETE FROM books;");
+	Object.assign(originalImport, { free: Number.POSITIVE_INFINITY, copies: 0 });
+	parseMock.mockReset();
+	parseMock.mockImplementation(async (input: { kind: string }) => ({
+		payload: { title: "Big", content: "one two three", fileFormat: "pdf" },
+		extras: {},
+		input,
+	}));
 });
 
 describe("keeping an import's original", () => {
@@ -557,6 +608,54 @@ describe("the sweep and files in use", () => {
 	});
 });
 
+describe("reading a stored original by ranges", () => {
+	const BOOK = Uint8Array.from({ length: 1000 }, (_, i) => i % 256);
+	const store = () => disk.set("originals/abc.pdf", { bytes: BOOK, mtime: 1 });
+
+	it("on Android reads exactly the range asked for, its size looked up once", async () => {
+		store();
+		const file = await nativeBackend.open("abc.pdf");
+		expect(file.size).toBe(1000);
+		expect(await file.read(990, 10)).toEqual(BOOK.slice(990));
+		expect(await file.read(10, 5)).toEqual(BOOK.slice(10, 15));
+		expect(fs.getUri).toHaveBeenCalledTimes(1);
+		expect(served.whole).toBe(0);
+	});
+
+	it("on Android stops at the length even when the server sends on", async () => {
+		store();
+		served.overrun = true;
+		const file = await nativeBackend.open("abc.pdf");
+		expect(await file.read(0, 4)).toEqual(BOOK.slice(0, 4));
+	});
+
+	it.each([
+		["another place", { shiftStart: 1 }],
+		["another file size", { shiftTotal: 1 }],
+	])("on Android refuses an answer naming %s", async (_, wrong) => {
+		store();
+		const file = await nativeBackend.open("abc.pdf");
+		Object.assign(served, wrong);
+		await expect(file.read(100, 10)).rejects.toThrow("FILE_READ_FAILED");
+	});
+
+	it("on the web reads slices of the stored file and refuses a short one", async () => {
+		isNative = false;
+		await writeOriginal(webBackend, "abc.pdf", [BOOK], sha(BOOK.buffer));
+		const file = await webBackend.open("abc.pdf");
+		expect(await file.read(500, 3)).toEqual(BOOK.slice(500, 503));
+		await expect(file.read(999, 2)).rejects.toThrow("FILE_READ_FAILED");
+	});
+
+	it("reads a pre-3.0 Android path in place, and refuses a web path outside the store", async () => {
+		disk.set("books/b1.pdf", { bytes: BOOK, mtime: 1 });
+		const legacy = await openOriginal("books/b1.pdf");
+		expect(await legacy.read(1, 2)).toEqual(BOOK.slice(1, 3));
+		isNative = false;
+		await expect(openOriginal("books/b1.pdf")).rejects.toThrow("FILE_READ_FAILED");
+	});
+});
+
 describe("compareEdition", () => {
 	it("tells a re-downloaded catalog EPUB of a changed edition from the same one", async () => {
 		await seed("c1", { catalogId: "pg-1", source: "gutenberg" });
@@ -570,5 +669,204 @@ describe("compareEdition", () => {
 
 	it("does not call a book without a recorded hash a new edition", async () => {
 		expect(await compareEdition({ originalSha256: null }, EPUB)).toBe("unknown");
+	});
+});
+
+describe("a page file copied in before its parse", () => {
+	const MB = 1024 * 1024;
+	const PDF = Uint8Array.from({ length: 300_000 }, (_, i) => (i * 7) % 256);
+	const PDF_PATH = `originals/${sha(PDF.buffer)}.pdf`;
+	const blobOf = (bytes: Uint8Array) => new Blob([bytes.slice()]);
+
+	/** A picked file as the picker hands it over, past the text limit unless told otherwise. */
+	const picked = (overrides: Partial<Parameters<typeof parsePickedFile>[0]> = {}) => ({
+		name: "big.pdf",
+		size: 200 * MB,
+		readWhole: vi.fn(async () => PDF.slice().buffer),
+		copyInto: vi.fn((backend, options) =>
+			isNative
+				? copyNative("picked/big.pdf", backend, options)
+				: copyWeb(blobOf(PDF), backend, options),
+		),
+		...overrides,
+	});
+
+	it("on the web streams the file in with the hash of the whole file, under its hash name", async () => {
+		isNative = false;
+		const part = await copyWeb(blobOf(PDF), webBackend);
+		expect(part.sha256).toBe(sha(PDF.buffer));
+		const kept = await adoptPart(part, "pdf", webBackend);
+		kept.done();
+		expect(kept.filePath).toBe(PDF_PATH);
+		expect(new Uint8Array(await webBackend.read(nameOf(PDF_PATH)))).toEqual(PDF);
+		expect((await webBackend.list()).map((f) => f.name)).toEqual([nameOf(PDF_PATH)]);
+	});
+
+	it("on Android copies natively and keeps one file when the same PDF comes twice", async () => {
+		disk.set("picked/big.pdf", { bytes: PDF, mtime: 1 });
+		for (let i = 0; i < 2; i++) {
+			const kept = await adoptPart(
+				await copyNative("picked/big.pdf", nativeBackend),
+				"pdf",
+				nativeBackend,
+			);
+			kept.done();
+		}
+		expect([...disk.keys()].sort()).toEqual([PDF_PATH, "picked/big.pdf"].sort());
+		expect(disk.get(PDF_PATH)?.bytes).toEqual(PDF);
+	});
+
+	it("says the disk is full when the copy runs out of space, not that the file can't be read", async () => {
+		originalImport.copy.mockRejectedValueOnce(new Error("STORAGE_FULL"));
+		await expect(copyNative("picked/big.pdf", nativeBackend)).rejects.toThrow("STORAGE_FULL");
+		isNative = false;
+		const writer = await webBackend.begin();
+		const full = vi.spyOn(webBackend, "begin").mockResolvedValueOnce({
+			...writer,
+			append: async () => {
+				throw new DOMException("full", "QuotaExceededError");
+			},
+		});
+		await expect(copyWeb(blobOf(PDF), webBackend)).rejects.toThrow("STORAGE_FULL");
+		full.mockRestore();
+		await writer.abort();
+	});
+
+	it("starts no copy when the import is cancelled while the copy is set up", async () => {
+		const controller = new AbortController();
+		const before = originalImport.copies;
+		originalImport.addListener.mockImplementationOnce(async () => {
+			controller.abort();
+			return { remove: async () => {} };
+		});
+		await expect(
+			copyNative("picked/big.pdf", nativeBackend, { signal: controller.signal }),
+		).rejects.toThrow("CANCELLED");
+		expect(originalImport.copies).toBe(before);
+	});
+
+	it("on the web keeps nothing of a copy cancelled halfway", async () => {
+		isNative = false;
+		const controller = new AbortController();
+		let pulls = 0;
+		const slow = {
+			stream: () =>
+				new ReadableStream<Uint8Array>({
+					pull(c) {
+						if (++pulls === 2) controller.abort();
+						c.enqueue(PDF.slice(0, 1000));
+					},
+				}),
+		} as unknown as Blob;
+		await expect(copyWeb(slow, webBackend, { signal: controller.signal })).rejects.toThrow(
+			"CANCELLED",
+		);
+		expect(await webBackend.list()).toEqual([]);
+	});
+
+	it("parses from the stored file by ranges and records it on the inserted row", async () => {
+		const file = picked();
+		disk.set("picked/big.pdf", { bytes: PDF, mtime: 1 });
+		const staged = await parsePickedFile(file);
+		expect(file.readWhole).not.toHaveBeenCalled();
+		expect(parseMock.mock.calls[0][0]).toMatchObject({ kind: "range", fileName: "big.pdf" });
+		expect(parseMock.mock.calls[0][0].source.size).toBe(PDF.length);
+		expect(staged.stored).toEqual({ filePath: PDF_PATH, sha256: sha(PDF.buffer), format: "pdf" });
+
+		const book = await commitBook(staged.payload, staged.extras, undefined, {
+			stored: staged.stored,
+		});
+		staged.cleanup?.();
+		expect(await getBook(book.id)).toMatchObject({
+			filePath: PDF_PATH,
+			originalSha256: sha(PDF.buffer),
+			originalFormat: "pdf",
+		});
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(disk.has(PDF_PATH)).toBe(true);
+	});
+
+	it("drops the stored file when the import is discarded before it is written", async () => {
+		disk.set("picked/big.pdf", { bytes: PDF, mtime: 1 });
+		const staged = await parsePickedFile(picked());
+		staged.cleanup?.();
+		await vi.waitFor(() => expect(disk.has(PDF_PATH)).toBe(false));
+	});
+
+	it("answers a cancel during the parse at once and keeps nothing once the parse ends", async () => {
+		disk.set("picked/big.pdf", { bytes: PDF, mtime: 1 });
+		let finishParse!: () => void;
+		parseMock.mockImplementationOnce(async () => {
+			await new Promise<void>((resolve) => {
+				finishParse = resolve;
+			});
+			return { payload: { title: "Big", content: "x", fileFormat: "pdf" }, extras: {} };
+		});
+		const controller = new AbortController();
+		const importing = parsePickedFile(picked(), { signal: controller.signal });
+		await vi.waitFor(() => expect(parseMock).toHaveBeenCalled());
+		controller.abort();
+		await expect(importing).rejects.toThrow("CANCELLED");
+		finishParse();
+		await vi.waitFor(() => expect(disk.has(PDF_PATH)).toBe(false));
+	});
+
+	it.each([
+		["a PDF over the page-file cap", { size: 501 * MB }, "PDF_TOO_LARGE"],
+		["another format over the text limit", { name: "big.epub", size: 101 * MB }, "FILE_TOO_LARGE"],
+	])("refuses %s before reading it", (_, overrides, code) => {
+		const file = picked(overrides);
+		expect(() => parsePickedFile(file)).toThrow(code);
+		expect(file.copyInto).not.toHaveBeenCalled();
+		expect(file.readWhole).not.toHaveBeenCalled();
+	});
+
+	it("refuses a PDF the device has no room for before copying a byte", async () => {
+		originalImport.free = 100 * MB;
+		const file = picked();
+		await expect(parsePickedFile(file)).rejects.toThrow("STORAGE_FULL");
+		expect(file.copyInto).not.toHaveBeenCalled();
+	});
+
+	it("refuses a page file where the browser has no storage for it", async () => {
+		isNative = false;
+		const storage = navigator.storage as { getDirectory?: unknown };
+		const getDirectory = storage.getDirectory;
+		storage.getDirectory = undefined;
+		try {
+			const file = picked();
+			await expect(parsePickedFile(file)).rejects.toThrow("PAGE_FILES_UNSUPPORTED");
+			expect(file.copyInto).not.toHaveBeenCalled();
+		} finally {
+			storage.getDirectory = getDirectory;
+		}
+	});
+
+	it("still imports when the browser refuses persistent storage, flagged for a warning", async () => {
+		isNative = false;
+		const storage = navigator.storage as { persist?: unknown; persisted?: unknown };
+		storage.persisted = async () => false;
+		storage.persist = async () => false;
+		try {
+			const staged = await parsePickedFile(picked());
+			expect(staged.mayBeCleared).toBe(true);
+			expect(staged.stored?.filePath).toBe(PDF_PATH);
+			staged.cleanup?.();
+		} finally {
+			storage.persisted = undefined;
+			storage.persist = undefined;
+		}
+	});
+
+	it("reads a file under the text limit whole, as before", async () => {
+		const file = picked({ name: "small.pdf", size: 100 * MB, mimeType: "application/pdf" });
+		const staged = await parsePickedFile(file);
+		expect(file.copyInto).not.toHaveBeenCalled();
+		expect(parseMock.mock.calls[0][0]).toMatchObject({
+			kind: "bytes",
+			fileName: "small.pdf",
+			mimeType: "application/pdf",
+		});
+		expect(staged.stored).toBeUndefined();
 	});
 });

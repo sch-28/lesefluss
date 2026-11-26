@@ -55,7 +55,9 @@ export function PageFrame({
 					<LoaderCircle aria-hidden className="size-8 animate-spin" />
 				</div>
 			)}
-			{state.status === "failed" && <PageFailed onRetry={onRetry} onReadAsText={onReadAsText} />}
+			{state.status === "failed" && (
+				<PageFailed reason={state.reason} onRetry={onRetry} onReadAsText={onReadAsText} />
+			)}
 		</div>
 	);
 }

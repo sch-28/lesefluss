@@ -18,6 +18,7 @@ import { commitBook } from "./commit";
 import { parse, parseAndCommit } from "./pipeline";
 import { readClipboardToRawInput } from "./sources/clipboard";
 import { pickFileFromPicker } from "./sources/file-picker";
+import { type PickedFileOptions, parsePickedFile } from "./stored";
 import type { ImportExtras, ImportOverrides, ImportSeriesChoice, StagedImport } from "./types";
 
 export { importScannedFile, probeScannedFile } from "./batch";
@@ -29,6 +30,7 @@ export type {
 	ScannedFileHandle,
 } from "./sources/folder-scan";
 export { batchPickerKind, pickBookFolder, readScannedFile } from "./sources/folder-scan";
+export type { PickedFileOptions } from "./stored";
 export type { ImportExtras, ImportOverrides, ImportSeriesChoice, StagedImport } from "./types";
 
 /**
@@ -42,7 +44,7 @@ export async function commitStagedImport(
 	/** Absent when the reader left the series row as the file has it. */
 	series?: ImportSeriesChoice,
 ): Promise<Book> {
-	return commitBook(staged.payload, staged.extras, overrides, { series });
+	return commitBook(staged.payload, staged.extras, overrides, { series, stored: staged.stored });
 }
 
 /**
@@ -51,9 +53,8 @@ export async function commitStagedImport(
  *
  * Throws `Error("CANCELLED")` if the user dismissed the picker.
  */
-export async function parseBookFromFile(onProgress?: (pct: number) => void): Promise<StagedImport> {
-	const input = await pickFileFromPicker();
-	return parse(input, {}, onProgress);
+export async function parseBookFromFile(options?: PickedFileOptions): Promise<StagedImport> {
+	return parsePickedFile(await pickFileFromPicker(), options);
 }
 
 export async function parseBookFromClipboard(): Promise<StagedImport> {

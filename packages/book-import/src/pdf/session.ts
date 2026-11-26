@@ -1,4 +1,4 @@
-import type { PDFPageProxy } from "pdfjs-dist";
+import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import { type OpenedPdf, type OpenPdfOptions, openPdf, type PdfSource } from "./open";
 import { PDF_PAGE_CACHE_SIZE, PDF_REOPEN_AFTER_BYTES } from "./settings";
 
@@ -47,6 +47,8 @@ export type PdfSessionOptions = OpenPdfOptions & {
 
 export type PdfSession = {
 	readonly numPages: number;
+	/** The document open now; a reopen replaces it, so read it again after each `page`. */
+	readonly doc: PDFDocumentProxy;
 	/** The page the reader shows: the one a reopen loads first. */
 	setCurrentPage(pageNumber: number): void;
 	page(pageNumber: number): Promise<PDFPageProxy>;
@@ -112,6 +114,9 @@ export async function openPdfSession(
 	return {
 		get numPages() {
 			return opened.doc.numPages;
+		},
+		get doc() {
+			return opened.doc;
 		},
 		setCurrentPage(pageNumber) {
 			current = pageNumber;

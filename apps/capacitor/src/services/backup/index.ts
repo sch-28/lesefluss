@@ -1,7 +1,9 @@
 import { App } from "@capacitor/app";
+import { TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 import { useSyncExternalStore } from "react";
 import { IS_WEB } from "../../utils/platform";
 import { readOriginalFile } from "../book-import/sources/read-file";
+import { openOriginal } from "../originals";
 import { withSyncLock } from "../sync/index";
 import { type ArchiveChannel, BackupArchive, openArchiveChannel } from "./archive-client";
 import { type BackupSink, createNativeSink, createWebSink } from "./sinks";
@@ -23,6 +25,17 @@ export type BackupDeps = {
 	now: () => Date;
 };
 
+/**
+ * A stored original read whole for the archive; one over the text import limit
+ * (a large page file) is left out, as reading it whole could exhaust the WebView.
+ * The backup still holds its text.
+ */
+export async function readOriginalForBackup(filePath: string): Promise<ArrayBuffer> {
+	const { size } = await openOriginal(filePath);
+	if (size > TEXT_IMPORT_MAX_BYTES) throw new Error("ORIGINAL_TOO_LARGE");
+	return readOriginalFile(filePath);
+}
+
 const defaultDeps = (): BackupDeps => ({
 	createSink: IS_WEB ? createWebSink : createNativeSink,
 	openChannel: openArchiveChannel,
@@ -31,7 +44,7 @@ const defaultDeps = (): BackupDeps => ({
 		App.getInfo()
 			.then((info) => info.version)
 			.catch(() => "web"),
-	readOriginal: readOriginalFile,
+	readOriginal: readOriginalForBackup,
 	now: () => new Date(),
 });
 

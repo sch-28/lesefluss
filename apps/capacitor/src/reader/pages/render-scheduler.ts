@@ -1,4 +1,5 @@
 import { nearestFirst } from "./layout/plan";
+import { type PageFailReason, pageFailReasonOf } from "./page-errors";
 import type { DrawnPage, PageRenderer, PageSize } from "./page-renderer";
 
 /** Pages either side of the current one kept drawn; three bitmaps alive at most. */
@@ -8,12 +9,13 @@ export const NEIGHBOUR_DELAY_MS = 150;
 
 export type PageState =
 	| { status: "drawn"; page: DrawnPage }
-	| { status: "failed" }
+	| { status: "failed"; reason: PageFailReason }
 	| { status: "pending" };
 
 type Job = { index: number; scale: number | null; abort: AbortController };
 
 const isUsable = (scale: number) => scale > 0 && Number.isFinite(scale);
+const ignoreFail = (_reason: PageFailReason) => {};
 
 /**
  * Draws one page at a time, the current one first, each measured before its
@@ -24,10 +26,10 @@ const isUsable = (scale: number) => scale > 0 && Number.isFinite(scale);
 export function createRenderScheduler(
 	renderer: Pick<PageRenderer, "draw" | "measure" | "size" | "pageCount">,
 	onChange: () => void,
-	{ delayMs = NEIGHBOUR_DELAY_MS, keepRadius = KEEP_RADIUS, onFail = () => {} } = {},
+	{ delayMs = NEIGHBOUR_DELAY_MS, keepRadius = KEEP_RADIUS, onFail = ignoreFail } = {},
 ) {
 	const drawn = new Map<number, DrawnPage>();
-	const failed = new Set<number>();
+	const failed = new Map<number, PageFailReason>();
 	let running: Job | null = null;
 	let wanted: { order: number[]; scaleFor: (size: PageSize) => number } | null = null;
 	let neighboursAt = 0;
@@ -54,11 +56,11 @@ export function createRenderScheduler(
 		return null;
 	};
 
-	const fail = (job: Job) => {
+	const fail = (job: Job, reason: PageFailReason = "page") => {
 		if (running === job) running = null;
 		if (!job.abort.signal.aborted && !closed) {
-			failed.add(job.index);
-			onFail();
+			failed.set(job.index, reason);
+			onFail(reason);
 			onChange();
 		}
 		pump();
@@ -77,7 +79,7 @@ export function createRenderScheduler(
 				}
 				pump();
 			},
-			() => fail(job),
+			(err) => fail(job, pageFailReasonOf(err)),
 		);
 	};
 
@@ -109,7 +111,7 @@ export function createRenderScheduler(
 				if (scale !== null && isUsable(scale)) run(job, scale);
 				else fail(job);
 			},
-			() => fail(job),
+			(err) => fail(job, pageFailReasonOf(err)),
 		);
 	};
 
@@ -138,14 +140,15 @@ export function createRenderScheduler(
 				drawn.delete(index);
 				freed = true;
 			}
-			for (const index of failed) if (!keep.has(index)) failed.delete(index);
+			for (const index of failed.keys()) if (!keep.has(index)) failed.delete(index);
 			if (freed) onChange();
 			pump();
 		},
 		state(index: number): PageState {
 			const page = drawn.get(index);
 			if (page) return { status: "drawn", page };
-			return failed.has(index) ? { status: "failed" } : { status: "pending" };
+			const reason = failed.get(index);
+			return reason ? { status: "failed", reason } : { status: "pending" };
 		},
 		retry(index: number) {
 			failed.delete(index);

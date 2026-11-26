@@ -1079,6 +1079,22 @@ const Library: React.FC = () => {
 						<div className="h-full w-1/3 animate-[indeterminate-progress_1.2s_ease-in-out_infinite] bg-primary" />
 					</div>
 				))}
+			{imports.isCancellable && (
+				<div role="status" className="border-border border-b bg-muted/60 text-sm">
+					<PageContainer width="grid" className="flex items-center gap-3 px-4 py-3">
+						<span className="flex-1 text-muted-foreground">
+							Importing a large file{imports.progress > 0 ? `, ${imports.progress}%` : ""}
+						</span>
+						<button
+							type="button"
+							onClick={imports.cancelFileImport}
+							className={NOTICE_ACTION_CLASS}
+						>
+							Cancel
+						</button>
+					</PageContainer>
+				</div>
+			)}
 
 			{/* Bulk progress reuses the import strip's slot. ConfirmDialog has no
 			    pending state, so there is nowhere else for it to live. */}

@@ -150,8 +150,23 @@ describe("the render scheduler", () => {
 		scheduler.show(0, at1);
 		await flush();
 		expect(draws).toHaveLength(0);
-		expect(scheduler.state(0).status).toBe("failed");
+		expect(scheduler.state(0)).toEqual({ status: "failed", reason: "page" });
 		expect(onFail).toHaveBeenCalledTimes(1);
+	});
+
+	it("tells a page whose file could not be read from a broken page", async () => {
+		const { renderer } = fakeRenderer(50);
+		const failing = {
+			...renderer,
+			measure: async () => Promise.reject(new Error("FILE_READ_FAILED")),
+		};
+		const sizes = { ...failing, size: () => null };
+		const onFail = vi.fn();
+		const scheduler = createRenderScheduler(sizes, () => {}, { onFail, delayMs: 1e9 });
+		scheduler.show(0, at1);
+		await flush();
+		expect(scheduler.state(0)).toEqual({ status: "failed", reason: "device" });
+		expect(onFail).toHaveBeenCalledWith("device");
 	});
 
 	it("closing mid-draw aborts it and releases a draw that still finishes", async () => {

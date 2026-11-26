@@ -57,7 +57,7 @@ vi.mock("../pages/pdf-pages", async (importOriginal) => ({
 }));
 
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
-const { PagesOpenFailure } = await import("../pages/pdf-pages");
+const { PagesOpenFailure } = await import("../pages/page-errors");
 
 const LETTER = { width: 612, height: 792 };
 
@@ -258,6 +258,27 @@ describe("a PDF's pages in the new reader", () => {
 		fail = false;
 		await click(view.getButton("Retry"));
 		expect(page(view)?.dataset.status).toBe("drawn");
+	});
+
+	it("a page whose file ranges can't be read says the file can't be shown here, with the text", async () => {
+		const renderer = fakePdf(2);
+		renderer.draw = async () => {
+			throw new Error("FILE_READ_FAILED");
+		};
+		pdf.open.mockResolvedValue(renderer);
+		view = await openPdf("pdf-unreadable-range");
+		expect(view.text()).toContain("This file can't be shown on this device.");
+		expect(view.queryButton("Read as text")).not.toBeNull();
+		expect(telemetry.failed).toHaveBeenCalledWith("device");
+		nothingSaved();
+	});
+
+	it("a file whose ranges can't be read at open says so, with the text", async () => {
+		pdf.open.mockRejectedValue(new PagesOpenFailure("device"));
+		view = await openPdf("pdf-unreadable-open");
+		expect(view.text()).toContain("This file can't be shown on this device.");
+		expect(view.queryButton("Read as text")).not.toBeNull();
+		expect(telemetry.failed).toHaveBeenCalledWith("device");
 	});
 
 	it("sizes the first page's frame from its measured size, never a guess", async () => {

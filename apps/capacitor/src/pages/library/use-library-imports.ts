@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useToast } from "../../components/toast";
 import { useImportStaging } from "../../contexts/import-staging-context";
 import type { StagedImport } from "../../services/book-import";
@@ -23,6 +23,10 @@ type UseLibraryImports = {
 	resetError: () => void;
 	/** Run the OS file picker → parse flow, then queue the result. */
 	importFromFile: () => void;
+	/** A file import long enough to stop: a page file being copied in. */
+	isCancellable: boolean;
+	/** Stop a running file import; nothing it copied is kept. */
+	cancelFileImport: () => void;
 	/** Read the clipboard → import. On the web an empty or blocked clipboard opens `pasteTextOpen` instead. */
 	importFromClipboard: () => void;
 	/** The text box the web falls back to when it can't read the clipboard. */
@@ -57,6 +61,8 @@ export function useLibraryImports(targetCollectionId?: string): UseLibraryImport
 	const [progress, setProgress] = useState(0);
 	const [urlError, setUrlError] = useState<string | null>(null);
 	const [pasteTextOpen, setPasteTextOpen] = useState(false);
+	const fileImport = useRef<AbortController | null>(null);
+	const [isCancellable, setIsCancellable] = useState(false);
 
 	/**
 	 * Surface a failed import and decide whether its error may linger.
@@ -102,6 +108,7 @@ export function useLibraryImports(targetCollectionId?: string): UseLibraryImport
 			const staged = await mutation.mutateAsync(vars);
 			stage(targetCollectionId ? { ...staged, targetCollectionId } : staged);
 			mutation.reset();
+			if (staged.mayBeCleared) showToast("This browser may clear stored files", "warning");
 			return true;
 		} catch (err) {
 			handleImportError(mutation, err);
@@ -127,10 +134,21 @@ export function useLibraryImports(targetCollectionId?: string): UseLibraryImport
 			importText.reset();
 		},
 		importFromFile: async () => {
+			fileImport.current?.abort();
+			const controller = new AbortController();
+			fileImport.current = controller;
 			setProgress(0);
-			await stageFrom(importFile, { onProgress: setProgress });
+			await stageFrom(importFile, {
+				onProgress: setProgress,
+				signal: controller.signal,
+				onStored: () => setIsCancellable(true),
+			});
+			if (fileImport.current === controller) fileImport.current = null;
+			setIsCancellable(false);
 			setProgress(0);
 		},
+		isCancellable,
+		cancelFileImport: () => fileImport.current?.abort(),
 		importFromClipboard: async () => {
 			try {
 				const staged = await importClipboard.mutateAsync();

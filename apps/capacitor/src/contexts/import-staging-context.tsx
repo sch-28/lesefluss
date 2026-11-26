@@ -155,7 +155,7 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 
 	const attach = useMutation({
 		mutationFn: async ({ staged, target }: { staged: StagedImport; target: UpgradeTarget }) => {
-			const result = await upgradeFromReimport(target, staged.payload);
+			const result = await upgradeFromReimport(target, staged.payload, { stored: staged.stored });
 			if (result.outcome !== "upgraded") throw new Error(`attach ${result.outcome}`);
 			if ((await joinTarget(staged, target.book)) === false) {
 				toast.error(`"${target.book.title}" couldn't be added to the collection`);

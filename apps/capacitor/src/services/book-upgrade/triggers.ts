@@ -11,6 +11,7 @@ import { log } from "../../utils/log";
 import { isSavingOriginal } from "../book-import/commit";
 import { importOptions } from "../book-import/pipeline";
 import { readOriginalFile } from "../book-import/sources/read-file";
+import type { StoredOriginal } from "../book-import/types";
 import { queries } from "../db/queries";
 import type { Book } from "../db/schema";
 import { canKeepOriginals, compareEdition } from "../originals";
@@ -89,9 +90,10 @@ export async function findUpgradeTarget(payload: BookPayload): Promise<UpgradeTa
 export function upgradeFromReimport(
 	target: UpgradeTarget,
 	payload: BookPayload,
-	options: { awaitBackgroundWork?: boolean } = {},
+	options: { awaitBackgroundWork?: boolean; stored?: StoredOriginal } = {},
 ): Promise<UpgradeResult> {
 	return runUpgradePipeline(target.book.id, {
+		stored: options.stored,
 		payload,
 		trigger: "reimport",
 		importerVersion: importerVersionOf(payload),

@@ -1,14 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const io = vi.hoisted(() => ({ read: vi.fn(), open: vi.fn() }));
-vi.mock("@/services/book-import/sources/read-file", () => ({
-	MAX_IMPORT_BYTES: 1000,
-	readOriginalFile: io.read,
-}));
+vi.mock("@/services/originals", () => ({ openOriginal: io.read }));
 vi.mock("@lesefluss/book-import/pdf/session", () => ({ openPdfSession: io.open }));
 vi.mock("@/services/book-import/pdf-assets", () => ({ pdfAssetUrls: () => ({}) }));
 
-const { openPdfPages, PagesOpenFailure } = await import("../pdf-pages");
+const { openPdfPages } = await import("../pdf-pages");
+const { PagesOpenFailure } = await import("../page-errors");
 const { isHeld } = await import("@/services/originals/locks");
 
 afterEach(() => vi.clearAllMocks());
@@ -18,6 +16,17 @@ const reasonOf = (promise: Promise<unknown>) =>
 		() => "opened",
 		(err) => (err instanceof PagesOpenFailure ? err.reason : `not a PagesOpenFailure: ${err}`),
 	);
+
+const SOURCE = { size: 10, read: async () => new Uint8Array() };
+
+function session(numPages: number) {
+	return {
+		numPages,
+		setCurrentPage: vi.fn(),
+		page: vi.fn(async () => fakePage()),
+		close: vi.fn(async () => {}),
+	};
+}
 
 function fakePage() {
 	const render = { promise: Promise.resolve(), cancel: vi.fn() };
@@ -34,8 +43,9 @@ describe("opening a PDF's pages", () => {
 		io.read.mockRejectedValueOnce(new Error("FILE_READ_FAILED"));
 		expect(await reasonOf(openPdfPages("books/a.pdf"))).toBe("unreadable");
 
-		io.read.mockResolvedValue(new ArrayBuffer(10));
+		io.read.mockResolvedValue(SOURCE);
 		for (const [code, reason] of [
+			["FILE_READ_FAILED", "device"],
 			["PDF_ENCRYPTED", "encrypted"],
 			["PDF_DAMAGED", "damaged"],
 			["PDF_TOO_LARGE", "too-large"],
@@ -47,14 +57,48 @@ describe("opening a PDF's pages", () => {
 		}
 	});
 
-	it("refuses a file over the import cap before pdf.js sees it", async () => {
-		io.read.mockResolvedValue(new ArrayBuffer(1001));
-		expect(await reasonOf(openPdfPages("books/big.pdf"))).toBe("too-large");
-		expect(io.open).not.toHaveBeenCalled();
+	it("hands pdf.js the stored file to read by ranges, never the whole file", async () => {
+		io.read.mockResolvedValue(SOURCE);
+		io.open.mockResolvedValueOnce(session(1));
+		const pages = await openPdfPages("originals/abc.pdf");
+		expect(io.read).toHaveBeenCalledWith("originals/abc.pdf");
+		expect(io.open.mock.calls[0][0]).toEqual({ bytes: SOURCE });
+		await pages.close();
+	});
+
+	it("after a failed range read opens the file again for the next page, so Retry works", async () => {
+		io.read.mockResolvedValue(SOURCE);
+		const broken = session(3);
+		broken.page = vi.fn(async () => {
+			throw new Error("FILE_READ_FAILED");
+		});
+		const fresh = session(3);
+		io.open.mockResolvedValueOnce(broken).mockResolvedValueOnce(fresh);
+		const pages = await openPdfPages("originals/abc.pdf");
+		await expect(pages.measure(0)).rejects.toThrow("FILE_READ_FAILED");
+		expect(await pages.measure(0)).toEqual({ width: 612, height: 792 });
+		expect(broken.close).toHaveBeenCalled();
+		expect(io.open).toHaveBeenCalledTimes(2);
+		await pages.close();
+		expect(fresh.close).toHaveBeenCalled();
+	});
+
+	it("keeps its document after a page that is merely broken", async () => {
+		io.read.mockResolvedValue(SOURCE);
+		const doc = session(2);
+		doc.page = vi.fn(async () => {
+			throw new Error("PDF_DAMAGED");
+		});
+		io.open.mockResolvedValueOnce(doc);
+		const pages = await openPdfPages("originals/abc.pdf");
+		await expect(pages.measure(0)).rejects.toThrow("PDF_DAMAGED");
+		await expect(pages.measure(1)).rejects.toThrow("PDF_DAMAGED");
+		expect(io.open).toHaveBeenCalledTimes(1);
+		await pages.close();
 	});
 
 	it("keeps the original from the sweep while the book is open, and only then", async () => {
-		io.read.mockResolvedValue(new ArrayBuffer(10));
+		io.read.mockResolvedValue(SOURCE);
 		io.open.mockResolvedValueOnce({
 			numPages: 1,
 			setCurrentPage() {},
@@ -71,24 +115,8 @@ describe("opening a PDF's pages", () => {
 		expect(isHeld("abc.pdf"), "a failed open lets go at once").toBe(false);
 	});
 
-	it("lets go of the file's bytes once pdf.js holds them", async () => {
-		io.read.mockResolvedValue(new ArrayBuffer(10));
-		const opened: { data: ArrayBuffer }[] = [];
-		io.open.mockImplementation(async (s) => {
-			opened.push(s);
-			return {
-				numPages: 2,
-				setCurrentPage() {},
-				page: async () => fakePage(),
-				close: async () => {},
-			};
-		});
-		await openPdfPages("books/a.pdf");
-		expect(opened[0].data.byteLength).toBe(0);
-	});
-
 	it.each([Number.POSITIVE_INFINITY, 0])("refuses a page whose side measures %s", async (side) => {
-		io.read.mockResolvedValue(new ArrayBuffer(10));
+		io.read.mockResolvedValue(SOURCE);
 		const page = { ...fakePage(), getViewport: () => ({ width: side, height: 792 }) };
 		io.open.mockResolvedValue({
 			numPages: 1,
@@ -102,7 +130,7 @@ describe("opening a PDF's pages", () => {
 	});
 
 	it("measures a page, draws it on white, and frees the canvas and the page on release", async () => {
-		io.read.mockResolvedValue(new ArrayBuffer(10));
+		io.read.mockResolvedValue(SOURCE);
 		const page = fakePage();
 		io.open.mockResolvedValue({
 			numPages: 3,
@@ -124,7 +152,7 @@ describe("opening a PDF's pages", () => {
 	});
 
 	it("cancels the render when the draw is aborted", async () => {
-		io.read.mockResolvedValue(new ArrayBuffer(10));
+		io.read.mockResolvedValue(SOURCE);
 		const page = fakePage();
 		let fail: (err: Error) => void = () => {};
 		page.task.promise = new Promise((_, reject) => {

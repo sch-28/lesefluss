@@ -1,7 +1,8 @@
 import { type BookPayload, IMPORTER_VERSION } from "@lesefluss/book-import";
 import { tokenizerVersionOf } from "@lesefluss/core";
 import { log } from "../../utils/log";
-import { saveOriginalFile } from "../book-import/commit";
+import { recordOriginal, saveOriginalFile } from "../book-import/commit";
+import type { StoredOriginal } from "../book-import/types";
 import { queries } from "../db/queries";
 import { canKeepOriginals } from "../originals";
 import { reportEvent } from "../telemetry";
@@ -21,6 +22,8 @@ export type UpgradeInput = {
 	importerVersion: number;
 	/** Keep `payload.original` when the book has none yet: a re-import or a download, not the open trigger. */
 	keepOriginal: boolean;
+	/** A page file already in the originals store, recorded instead of `payload.original`. */
+	stored?: StoredOriginal;
 	/** A match the caller already made against this book's stored text. */
 	match?: OriginalMatch;
 	/** Aborted before anything is written: nothing is, and the next trigger tries again. */
@@ -121,7 +124,9 @@ async function upgradeBook(bookId: string, input: UpgradeInput): Promise<Upgrade
 
 	// After the anchors: an open reader must not see an original without them.
 	let fileCopyFailed = false;
-	if (input.keepOriginal && original && !book.filePath && canKeepOriginals()) {
+	if (input.keepOriginal && input.stored && !book.filePath) {
+		await recordOriginal(bookId, input.stored, payload.fileFormat);
+	} else if (input.keepOriginal && original && !book.filePath && canKeepOriginals()) {
 		fileCopyFailed = (await saveOriginalFile(bookId, original, payload.fileFormat)) === null;
 		if (fileCopyFailed) reportEvent("book_original_attach_error");
 	}

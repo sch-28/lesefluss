@@ -176,3 +176,42 @@ describe("a page session over a byte source", () => {
 		await session.close();
 	});
 });
+
+describe("the last page of a long PDF", () => {
+	const filler = "Filler words to give each page some weight in the file. ".repeat(20);
+	const pages = Array.from({ length: 1500 }, (_, i) => [[`Page ${i + 1} text.`, filler]]);
+	const book = buildPdf({ pages, fanout: 16 });
+
+	const open = async (pageNumber: number) => {
+		const source = memorySource(book);
+		const session = await openPdfSession({ bytes: source });
+		const { extractPageText } = await import("../parsers/pdf");
+		const text = await extractPageText(await session.page(pageNumber));
+		await session.close();
+		return { text, bytes: source.reads.reduce((sum, n) => sum + n, 0) };
+	};
+
+	it("opens reading about as little as the first, a small part of the file", async () => {
+		const first = await open(1);
+		const last = await open(pages.length);
+		expect(last.text).toMatch(/^Page 1500 text\./);
+		expect(book.byteLength).toBeGreaterThan(1_500_000);
+		expect(last.bytes).toBeLessThan(book.byteLength / 4);
+		expect(last.bytes).toBeLessThan(first.bytes * 2 + 64 * 1024);
+	});
+});
+
+describe("an import from a stored file read by ranges", () => {
+	it("extracts the same text as from memory, and keeps no original: the stored file is it", async () => {
+		const pages = Array.from({ length: 6 }, (_, i) => [[`Page ${i + 1} text.`]]);
+		const book = buildPdf({ title: "Ranged", pages });
+		const source = memorySource(book);
+		const ranged = await pdfParser.parse({ kind: "range", source, fileName: "a.pdf" });
+		const inMemory = await parse(book);
+		expect(ranged.content).toBe(inMemory.content);
+		expect(ranged.title).toBe("Ranged");
+		expect(ranged.original).toBeNull();
+		expect(inMemory.original?.bytes).toBe(book);
+		expect(source.reads.length).toBeGreaterThan(0);
+	});
+});

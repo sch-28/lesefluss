@@ -31,7 +31,7 @@ export function reportRestoreOff(off: number, mode: "scroll" | "page"): void {
 
 /** A page view could not open its book or draw a page; only the reason goes out, nothing of the book. */
 export function reportPageViewFailed(
-	reason: "too-large" | "encrypted" | "damaged" | "unreadable" | "page",
+	reason: "too-large" | "encrypted" | "damaged" | "unreadable" | "device" | "page",
 ): void {
 	reportInfo(READER_EVENTS.pageViewFailed, { reason });
 }

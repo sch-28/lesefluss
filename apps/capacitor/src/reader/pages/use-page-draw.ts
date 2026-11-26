@@ -15,7 +15,7 @@ export function usePageDraw(renderer: PageRenderer, current: number, box: PageSi
 	const [scheduler, setScheduler] = useState<RenderScheduler | null>(null);
 	useEffect(() => {
 		const created = createRenderScheduler(renderer, changed, {
-			onFail: () => reportPageViewFailed("page"),
+			onFail: (reason) => reportPageViewFailed(reason),
 		});
 		setScheduler(created);
 		return () => {

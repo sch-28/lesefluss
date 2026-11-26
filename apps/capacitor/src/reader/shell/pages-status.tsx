@@ -5,15 +5,8 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { readerColumnWidthPx } from "@/pages/reader/column-width";
 import type { Book } from "@/services/db/schema";
-import type { PagesOpenError } from "../pages/page-renderer";
+import { OPEN_FAILED_WHY, type PagesOpenError } from "../pages/page-errors";
 import { useLate } from "../pages/use-late";
-
-const WHY: Record<PagesOpenError, string> = {
-	"too-large": "The file is too large to show as pages.",
-	encrypted: "The file is protected with a password.",
-	damaged: "The file is damaged.",
-	unreadable: "The file could not be read.",
-};
 
 /** Opens the book's text in the reader; null for a book without text. */
 export function useReadAsText(book: Book): (() => void) | null {
@@ -51,7 +44,7 @@ export function PagesStatus({ book, reason }: { book: Book; reason: PagesOpenErr
 						<p role="alert" className="font-medium">
 							These pages can't be shown.
 						</p>
-						<p className="text-muted-foreground text-sm">{WHY[reason]}</p>
+						<p className="text-muted-foreground text-sm">{OPEN_FAILED_WHY[reason]}</p>
 						{readAsText && (
 							<Button variant="outline" onClick={readAsText}>
 								Read as text

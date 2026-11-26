@@ -2,7 +2,13 @@ import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { arrayBufferToBase64 } from "@lesefluss/book-import";
 import { readNativeFile } from "../book-import/sources/read-file";
-import { ORIGINALS_DIR, type OriginalsBackend, type PartWriter, partName } from "./paths";
+import {
+	type ByteSource,
+	ORIGINALS_DIR,
+	type OriginalsBackend,
+	type PartWriter,
+	partName,
+} from "./paths";
 
 /**
  * A multiple of 3 so each slice base64-encodes without interior padding and
@@ -16,18 +22,28 @@ const READ_TIMEOUT_MS = 60_000;
  * One range of a file over the WebView's local server: an explicit
  * `bytes=a-b` range, read up to `length`, then cancel. Never HEAD and never a
  * suffix range: the local server buffers the whole file for either (spike 262 E1).
+ * The answer must name the range asked for and, when `size` is given, that
+ * file size, so a read never hands back bytes of the wrong place or file.
  */
-async function fetchRange(uri: string, offset: number, length: number): Promise<Uint8Array> {
+async function fetchRange(
+	uri: string,
+	offset: number,
+	length: number,
+	{ size, signal }: { size?: number; signal?: AbortSignal } = {},
+): Promise<Uint8Array> {
 	const out = new Uint8Array(length);
 	if (length === 0) return out;
 	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
+	const stop = () => controller.abort();
+	const timer = setTimeout(stop, READ_TIMEOUT_MS);
+	if (signal?.aborted) stop();
+	signal?.addEventListener("abort", stop, { once: true });
 	try {
 		const res = await fetch(Capacitor.convertFileSrc(uri), {
 			headers: { Range: `bytes=${offset}-${offset + length - 1}` },
 			signal: controller.signal,
 		});
-		if (res.status !== 206 || !res.body) {
+		if (res.status !== 206 || !res.body || !isRangeOf(res, offset, size)) {
 			await res.body?.cancel().catch(() => {});
 			throw new Error("FILE_READ_FAILED");
 		}
@@ -48,7 +64,14 @@ async function fetchRange(uri: string, offset: number, length: number): Promise<
 		return out;
 	} finally {
 		clearTimeout(timer);
+		signal?.removeEventListener("abort", stop);
 	}
+}
+
+function isRangeOf(res: Response, offset: number, size: number | undefined): boolean {
+	const match = /^bytes (\d+)-\d+\/(\d+)$/.exec(res.headers.get("Content-Range")?.trim() ?? "");
+	if (!match) return false;
+	return Number(match[1]) === offset && (size === undefined || Number(match[2]) === size);
 }
 
 /** `length` bytes at `offset` of a file under `Directory.Data`. */
@@ -59,6 +82,18 @@ export async function readDataRange(
 ): Promise<Uint8Array> {
 	const { uri } = await Filesystem.getUri({ path, directory: Directory.Data });
 	return fetchRange(uri, offset, length);
+}
+
+/** A file under `Directory.Data` read by ranges, its URI and size looked up once. */
+export async function openDataFile(path: string): Promise<ByteSource> {
+	const [{ uri }, size] = await Promise.all([
+		Filesystem.getUri({ path, directory: Directory.Data }),
+		dataFileSize(path),
+	]);
+	return {
+		size,
+		read: (offset, length, signal) => fetchRange(uri, offset, length, { size, signal }),
+	};
 }
 
 export async function dataFileSize(path: string): Promise<number> {
@@ -148,6 +183,9 @@ export const dataDirFileStore = (dir: string): OriginalsBackend => {
 		},
 		size: sizeOf,
 		readRange: (name, offset, length) => readDataRange(pathOfName(name), offset, length),
+		open: (name) => openDataFile(pathOfName(name)),
+		rename: (from, to) =>
+			Filesystem.rename({ from: pathOfName(from), to: pathOfName(to), directory: Directory.Data }),
 		async remove(name) {
 			await Filesystem.deleteFile({ path: pathOfName(name), directory: Directory.Data });
 		},

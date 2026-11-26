@@ -1,3 +1,5 @@
+import { PAGE_FILE_CAPS } from "@lesefluss/core";
+
 /**
  * The one set of pdf.js options every untrusted PDF opens with, for the importer
  * and the page view alike. `openPdf` spreads it last, so no caller can turn any
@@ -22,7 +24,7 @@ export const UNTRUSTED_PDF_SETTINGS = Object.freeze({
 });
 
 /** Larger files are refused before pdf.js sees a byte (spike E7). */
-export const PDF_MAX_BYTES = 500 * 1024 * 1024;
+export const PDF_MAX_BYTES = PAGE_FILE_CAPS.pdf;
 
 /**
  * pdf.js asks for a whole file in one range when its cross-reference table is

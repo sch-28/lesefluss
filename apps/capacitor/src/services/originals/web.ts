@@ -24,6 +24,12 @@ async function fileOf(directory: DirectoryOf, name: string): Promise<File> {
 	return (await dir.getFileHandle(name)).getFile();
 }
 
+async function sliceOf(file: Blob, offset: number, length: number): Promise<Uint8Array> {
+	const bytes = new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
+	if (bytes.byteLength !== length) throw new Error("FILE_READ_FAILED");
+	return bytes;
+}
+
 /** A content-addressed file store in one OPFS directory. */
 export const opfsFileStore = (directory: DirectoryOf): OriginalsBackend => {
 	async function begin(): Promise<PartWriter> {
@@ -88,10 +94,21 @@ export const opfsFileStore = (directory: DirectoryOf): OriginalsBackend => {
 			return (await fileOf(directory, name)).size;
 		},
 		async readRange(name, offset, length) {
+			return sliceOf(await fileOf(directory, name), offset, length);
+		},
+		async open(name) {
 			const file = await fileOf(directory, name);
-			const bytes = new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
-			if (bytes.byteLength !== length) throw new Error("FILE_READ_FAILED");
-			return bytes;
+			return {
+				size: file.size,
+				read: (offset, length) => sliceOf(file, offset, length),
+			};
+		},
+		async rename(from, to) {
+			const dir = await directory(false);
+			if (!dir) throw new Error(`${from} not found`);
+			const handle = (await dir.getFileHandle(from)) as WritableHandle;
+			if (typeof handle.move !== "function") throw new Error("OPFS move unsupported");
+			await handle.move(dir, to);
 		},
 		async read(name) {
 			return (await fileOf(directory, name)).arrayBuffer();

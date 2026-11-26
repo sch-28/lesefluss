@@ -5,9 +5,16 @@ import {
 	ImportDeadline,
 	ImportLimitError,
 } from "../utils/import-limits";
-import { assertBytes } from "../utils/raw-input";
+import { assertFile } from "../utils/raw-input";
 import { canParsePdf } from "./matchers";
-import { extractPageText, openPdfDocument, readOutline, readPdfInfo, renderCover } from "./pdf";
+import {
+	extractPageText,
+	openImportPdf,
+	originalOf,
+	readOutline,
+	readPdfInfo,
+	renderCover,
+} from "./pdf";
 
 /**
  * The book-format PDF importer: each page's paragraphs as text, and the
@@ -18,17 +25,18 @@ export const pdfFormatParser: Parser = {
 	id: "pdf-format",
 	canParse: canParsePdf,
 	async parse(input, onProgress, options): Promise<BookPayload> {
-		assertBytes(input);
+		assertFile(input);
 		const deadline = new ImportDeadline(options?.bookFormat?.now);
-		const { doc: pdf, close } = await openPdfDocument(input.bytes, options);
+		const pdf = await openImportPdf(input, options);
 		try {
-			const { title, author } = await readPdfInfo(pdf, input.fileName);
+			const { title, author } = await readPdfInfo(pdf.doc, input.fileName);
 			const parsed = blankDocument(options?.domParser?.() ?? new DOMParser());
 			const { doc } = parsed;
 			let extracted = 0;
-			for (let i = 1; i <= pdf.numPages; i++) {
+			const { numPages } = pdf.doc;
+			for (let i = 1; i <= numPages; i++) {
 				deadline.check();
-				const page = await pdf.getPage(i);
+				const page = await pdf.page(i);
 				const text = await extractPageText(page);
 				page.cleanup();
 				extracted += text.length;
@@ -38,18 +46,18 @@ export const pdfFormatParser: Parser = {
 				for (const paragraph of text.split("\n\n")) {
 					if (paragraph) section.appendChild(doc.createElement("p")).textContent = paragraph;
 				}
-				onProgress?.(Math.round((i / pdf.numPages) * 95));
+				onProgress?.(Math.round((i / numPages) * 95));
 			}
 			if (!doc.body.textContent?.trim()) throw new Error("PDF_NO_TEXT");
 			const [outline, coverImage] = await Promise.all([
-				readOutline(pdf, () => deadline.check()).catch((err) => {
+				readOutline(pdf.doc, () => deadline.check()).catch((err) => {
 					if (err instanceof ImportLimitError) throw err;
 					return [];
 				}),
-				renderCover(pdf),
+				renderCover(pdf.doc),
 			]);
 			const toc = outline
-				.filter((entry) => entry.pageIndex < pdf.numPages)
+				.filter((entry) => entry.pageIndex < numPages)
 				.map((entry) => ({ title: entry.title, level: entry.level, id: pageId(entry.pageIndex) }));
 			const converted = await convertDocument(parsed, { toc, deadline });
 			onProgress?.(100);
@@ -58,10 +66,10 @@ export const pdfFormatParser: Parser = {
 				author,
 				coverImage,
 				fileFormat: "pdf",
-				original: { bytes: input.bytes, extension: "pdf" },
+				original: originalOf(input),
 			});
 		} finally {
-			await close();
+			await pdf.close();
 		}
 	},
 };
