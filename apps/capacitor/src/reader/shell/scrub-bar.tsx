@@ -5,6 +5,7 @@ import { chapterIndexAt, useScrubProgress } from "@/pages/reader/use-scrub-progr
 import type { Book } from "@/services/db/schema";
 import { formatPercent } from "@/utils/format-percent";
 import { lastIndexAtOrBefore } from "./book-outline";
+import { wordPercent } from "./browse-strip";
 import type { BookOutline } from "./outline";
 import type { ProgressExtras } from "./progress-label";
 import { ProgressSlider } from "./progress-slider";
@@ -67,7 +68,7 @@ export function ScrubBar({
 		setProgressBarVisible: onShow,
 		isReadingAloud: () => false,
 	});
-	const pctOf = (word: number) => (total > 0 ? Math.min(100, (word / total) * 100) : 0);
+	const pctOf = (word: number) => wordPercent(word, total);
 	const pct = pctOf(viewWord ?? 0);
 	const bubbleWord = scrub.previewWord ?? viewWord ?? 0;
 	const chapterTitle = chapters[chapterIndexAt(chapters, viewWord ?? 0)]?.title;

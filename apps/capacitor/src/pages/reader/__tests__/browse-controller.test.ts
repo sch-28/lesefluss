@@ -162,6 +162,18 @@ describe("BrowseController", () => {
 		expect(env.session.discard).toHaveBeenCalledOnce();
 	});
 
+	it("I12d: the classic reader adopts the browsed spot after one minute of reading, not before", () => {
+		const env = setup();
+		env.controller.enterForJump(5_000);
+		env.state.lastWord = 5_000;
+		for (let i = 0; i < 4; i++) env.settle(5_010 + i * 10, i * 15_000);
+		env.settle(5_050, 59_000);
+		expect(env.notified).toEqual([]);
+		env.settle(5_060, 60_000);
+		expect(env.notified).toHaveLength(1);
+		expect(env.controller.isBrowsing).toBe(false);
+	});
+
 	it("undo is ignored once the reader is in RSVP", () => {
 		const env = setup();
 		env.controller.enterForJump(5_000);

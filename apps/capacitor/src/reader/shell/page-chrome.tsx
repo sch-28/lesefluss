@@ -12,6 +12,7 @@ import { PageContents } from "./page-contents";
 import { useLabsReaderBack } from "./reader-back";
 import { ReaderHeader } from "./reader-header";
 import { ReaderNav } from "./reader-nav";
+import { useBrowseChrome } from "./use-browse-chrome";
 import { useSheets } from "./use-sheets";
 import { useVolumeKeys } from "./use-volume-keys";
 
@@ -48,6 +49,7 @@ export function PageChrome({
 	const fullscreen = useReaderFullscreen(NO_PLAYBACK);
 	const browsing = useBrowsing(controller);
 	const column = readerColumnWidthPx(appearance.fontSize, appearance.margin);
+	const browse = useBrowseChrome(controller, outline, browsing, true);
 	useVolumeKeys(appearance.volumeKeys, view, NO_PLAYBACK);
 	usePageKeys(!!view, (move) => {
 		if (!view) return;
@@ -67,7 +69,7 @@ export function PageChrome({
 			search: () => {},
 			rsvp: () => {},
 			voice: () => {},
-			browse: () => controller.back(),
+			browse: browse.ask,
 		},
 	);
 	const hasContents = outline.chapters.length > 0;
@@ -87,8 +89,10 @@ export function PageChrome({
 						appearance={sheets.appearance}
 						fullscreen={fullscreen}
 						seriesNav={null}
+						onBack={browse.ask}
 					/>
 				}
+				strip={browse.chrome}
 				bars={
 					view && (
 						<ReaderNav
@@ -100,8 +104,6 @@ export function PageChrome({
 							api={view.api}
 							rsvp={null}
 							extras={NO_EXTRAS}
-							browsing={browsing}
-							controller={controller}
 							view={view}
 							canRest
 						/>

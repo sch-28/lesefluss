@@ -1,9 +1,11 @@
 import { serializeBookMarkup, textOffset, WordIndex } from "@lesefluss/core";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatPercent } from "@/utils/format-percent";
 import { click, flush, type Rendered, render } from "../../test/render";
 import { block, markupOf } from "../dom/__tests__/fixture";
 import { footnoteOf } from "../shell/book-anchors";
+import { wordPercent } from "../shell/browse-strip";
 
 const db = vi.hoisted(() => ({
 	updateBook: vi.fn(),
@@ -32,6 +34,7 @@ const appearance = vi.hoisted(() => ({
 	isEinkMode: false,
 }));
 const openLink = vi.hoisted(() => vi.fn());
+const goBack = vi.hoisted(() => vi.fn());
 
 vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
@@ -39,8 +42,16 @@ vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	useTheme: () => ({ theme: "light" }),
 }));
 vi.mock("@/components/app-shell/page-header", () => ({
-	PageHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
+	PageHeader: ({ title, onBack }: { title: string; onBack?: () => void }) => (
+		<>
+			<h1>{title}</h1>
+			<button type="button" onClick={onBack}>
+				Back
+			</button>
+		</>
+	),
 }));
+vi.mock("@/components/app-shell/go-back", () => ({ goBack }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	...(await importOriginal<object>()),
@@ -61,6 +72,7 @@ vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 vi.mock("@/utils/open-link", () => ({ openLink }));
 
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { consumeBackPress } = await import("@lesefluss/ui/overlay-back");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 
 const words = (p: number, n: number) => Array.from({ length: n }, (_, w) => `p${p}w${w}`).join(" ");
@@ -181,26 +193,28 @@ describe("footnotes and in-book links on the new reader", () => {
 		expect(saved()).toBe(0);
 	});
 
-	it("browses with the bar laid over the progress label, off the text, and adds no row below the progress bar (LESE-236, LESE-242)", async () => {
+	it("browses with a strip under the header that lies over the text in a box of no height, and adds no row below the progress bar (LESE-277)", async () => {
 		view = await openReady();
 		await click(anchor(view, "a.lf-link[data-target]"));
 		for (let i = 0; i < 5; i++) await flush();
-		const back = view.getButton(/^Back to/);
-		const textArea = view.container.querySelector("[data-testid=labs-reader-text]")?.parentElement;
-		expect(textArea?.contains(back), "not over the page's lines").toBe(false);
-		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]") as HTMLElement;
-		const pill = back.closest(".reader-browse-bar");
+		const back = view.getButton(/^Back to \d+%, the saved place$/);
+		const strip = back.closest("[data-browse-strip]") as HTMLElement;
+		expect(strip.getAttribute("aria-label")).toBe("Browsing, position not saved");
+		expect(strip.textContent).toContain("Browsing · not saved");
+		expect(view.getButton("Read here, save this place").textContent).toBe("Read here");
+		const text = view.container.querySelector("[data-testid=labs-reader-text]") as HTMLElement;
+		expect(text.contains(strip), "not in the text's flow").toBe(false);
 		expect(
-			pill?.classList.contains("reader-browse-bar--over-label"),
-			"over the shown bar's label, above the resting line as on the classic reader (LESE-247)",
-		).toBe(!bar.classList.contains("reader-progress-bar--resting"));
-		expect(pill?.parentElement, "positioned on the progress bar's box").toBe(bar.parentElement);
-		expect(bar.contains(back), "outside the bar, so its taps do not scrub").toBe(false);
+			strip.parentElement?.classList.contains("h-0"),
+			"a box of no height: no line moves",
+		).toBe(true);
+		const header = view.container.querySelector("h1") as HTMLElement;
+		expect(header.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(strip.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(view.container.querySelector(".reader-browse-bar"), "no bottom pill").toBeNull();
+		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]") as HTMLElement;
 		const below = [...view.container.querySelectorAll("button")].filter(
-			(b) =>
-				bar.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING &&
-				!bar.contains(b) &&
-				!pill?.contains(b),
+			(b) => bar.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING && !bar.contains(b),
 		);
 		expect(below).toEqual([]);
 	});
@@ -209,7 +223,7 @@ describe("footnotes and in-book links on the new reader", () => {
 		view = await openReady();
 		await click(anchor(view, "a.lf-link[data-target]"));
 		for (let i = 0; i < 5; i++) await flush();
-		await click(view.getButton("Read from here"));
+		await click(view.getButton("Read here, save this place"));
 		for (let i = 0; i < 5; i++) await flush();
 		expect(controller()?.browseAnchor()).toBeNull();
 		expect(controller()?.word()).toBe(targetWord);
@@ -285,6 +299,85 @@ describe("book-text links by keyboard and by an assistive click (LESE-92.10)", (
 		expect(controller()?.word()).toBe(startWord);
 		expect(controller()?.browseAnchor()).toBeNull();
 		expect(saved()).toBe(0);
+	});
+});
+
+describe("I12e: leaving the book while browsing (LESE-277)", () => {
+	const dialog = () => document.querySelector<HTMLElement>("[data-testid=leave-browse-dialog]");
+	const dialogButton = (name: string) => {
+		const button = [...(dialog()?.querySelectorAll("button") ?? [])].find(
+			(b) => b.textContent === name,
+		);
+		if (!button) throw new Error(`no dialog button ${name}`);
+		return button;
+	};
+	async function browsing() {
+		view = await openReady();
+		await click(anchor(view, "a.lf-link[data-target]"));
+		for (let i = 0; i < 5; i++) await flush();
+		expect(controller()?.browseAnchor()?.word).toBe(startWord);
+		return view;
+	}
+
+	it("outside browsing, header back leaves at once", async () => {
+		view = await openReady();
+		await click(view.getButton("Back"));
+		expect(dialog()).toBeNull();
+		expect(goBack).toHaveBeenCalledTimes(1);
+	});
+
+	it("header back names both places; Stay in the book closes and keeps browsing, saving nothing", async () => {
+		await browsing();
+		await click(view?.getButton("Back") as HTMLElement);
+		expect(dialog()?.textContent).toContain("Save your place here?");
+		const browsed = formatPercent(wordPercent(targetWord, index.wordCount));
+		expect(dialog()?.textContent).toContain(
+			`You are browsing at ${browsed}. Your saved place is 1%.`,
+		);
+		await click(dialogButton("Stay in the book"));
+		expect(dialog()).toBeNull();
+		expect(goBack).not.toHaveBeenCalled();
+		expect(controller()?.browseAnchor()?.word).toBe(startWord);
+		expect(saved()).toBe(0);
+	});
+
+	it("Keep leaves with the saved place as it was", async () => {
+		await browsing();
+		await click(view?.getButton("Back") as HTMLElement);
+		await click(dialogButton("Keep 1%"));
+		expect(goBack).toHaveBeenCalledWith(expect.anything(), "/tabs/library");
+		expect(controller()?.word()).toBe(startWord);
+		expect(saved()).toBe(0);
+	});
+
+	it("Save this place saves the browsed spot, then leaves", async () => {
+		await browsing();
+		await click(view?.getButton("Back") as HTMLElement);
+		await click(dialogButton("Save this place"));
+		for (let i = 0; i < 5; i++) await flush();
+		expect(controller()?.browseAnchor()).toBeNull();
+		expect(controller()?.word()).toBe(targetWord);
+		const writes = [
+			...db.writeReaderPosition.mock.calls,
+			...db.updateBook.mock.calls,
+		] as unknown as [string, { wordPosition?: number }][];
+		expect(writes.map(([, row]) => row.wordPosition).at(-1)).toBe(targetWord);
+		expect(goBack).toHaveBeenCalledTimes(1);
+	});
+
+	it("Android back asks too; a second back closes the dialog and stays", async () => {
+		await browsing();
+		await act(async () => {
+			expect(consumeBackPress()).toBe(true);
+		});
+		expect(dialog()).not.toBeNull();
+		await act(async () => {
+			expect(consumeBackPress()).toBe(true);
+		});
+		await flush();
+		expect(dialog()).toBeNull();
+		expect(goBack).not.toHaveBeenCalled();
+		expect(controller()?.browseAnchor()?.word).toBe(startWord);
 	});
 });
 

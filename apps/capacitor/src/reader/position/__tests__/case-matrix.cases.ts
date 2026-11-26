@@ -132,6 +132,14 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	L5c: session("L5c:"),
 	I6c: [here("I6c", CONTROLLER), input("I6c:")],
 	I12c: here("I12c", CONTROLLER),
+	I12d: [
+		here("I12d", CONTROLLER),
+		{ test: "src/pages/reader/__tests__/browse-controller.test.ts", title: "I12d:" },
+	],
+	I12e: [
+		{ test: "src/reader/__tests__/labs-reader-anchors.test.tsx", title: "I12e:" },
+		{ lane: "device", ticket: "LESE-277" },
+	],
 	N20: [here("N20", CONTROLLER), { spec: FOREIGN, title: "N20:" }],
 	N1b: ["here", scroll("N5: a font reflow during a fling")],
 	I5: [

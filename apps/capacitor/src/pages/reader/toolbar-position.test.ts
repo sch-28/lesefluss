@@ -109,4 +109,22 @@ describe("placeToolbar", () => {
 		expect(Number.parseFloat(toolbar.style.top) - pinned).toBe(48);
 		toolbar.remove();
 	});
+
+	it("goes below a selection that would put it over the browse strip (LESE-277)", () => {
+		const toolbar = document.createElement("div");
+		Object.defineProperty(toolbar, "offsetWidth", { value: 200 });
+		Object.defineProperty(toolbar, "offsetHeight", { value: 40 });
+		const strip = document.createElement("div");
+		strip.setAttribute("data-browse-strip", "");
+		strip.getBoundingClientRect = () => new DOMRect(0, 48, 400, 30);
+		document.body.append(toolbar);
+		const line = rect(140, 100);
+		placeToolbar(toolbar, line, line);
+		expect(Number.parseFloat(toolbar.style.top), "above the line").toBe(140 - 10 - 4 - 40);
+		document.body.append(strip);
+		placeToolbar(toolbar, line, line);
+		expect(Number.parseFloat(toolbar.style.top), "below the end handle").toBe(160 + 30 + 4);
+		strip.remove();
+		toolbar.remove();
+	});
 });

@@ -235,6 +235,8 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | I12 | Browse enter / back / read-from-here, scroll + page | held word-precise | E | green / ? | 206.6c (scroll), 206.11 (page) |
 | I12b | Long-move detector during a scroll | held = the pre-move word | U, E | exp | 206.6c |
 | I12c | Auto-commit, then Undo | DB = anchor; view on the anchor | U, E | exp | 206.6c |
+| I12d | Reading on at a browsed spot, either reader | after `BROWSE_RESUME_MS` (one minute, one number for both readers) and three forward reading-paced settles the browsed spot is saved and browse ends; before that nothing is saved; a fast move or a jump starts the minute again | U | exp | LESE-277 |
+| I12e | Leaving the book while browsing (new reader) | header back and Android back ask first: Save this place saves the view's word, then leaves; Keep leaves with the anchor saved as it was; Stay in the book keeps browsing; outside browsing back leaves at once; a background, swipe-away or kill asks nothing and keeps the saved anchor | U, D | exp | LESE-277 |
 | I13 | Rapid input (10 bursts in 2 s + taps) | DB = last intent; ordered | E, U | partial | 206.8 |
 | I14 | Read-aloud follow / detach / listen-from-here (fake read-aloud) | per §10.3 | E | ? | 206.15 |
 | I14b | Stop while detached (Q2) | Off + browse; DB = spoken word | U, E | exp | 206.15 |

@@ -56,8 +56,8 @@ export function createLongMoveDetector({
 }
 
 /** How long reading must hold at a browsed spot before it counts as the
- *  reader's new place. */
-export const BROWSE_RESUME_MS = 120_000;
+ *  reader's new place, in both readers (LESE-277). */
+export const BROWSE_RESUME_MS = 60_000;
 const BROWSE_RESUME_SETTLES = 3;
 /** A gap between settles longer than this is idling, not reading. */
 export const BROWSE_STREAK_IDLE_CAP_MS = SOFT_IDLE_MS;

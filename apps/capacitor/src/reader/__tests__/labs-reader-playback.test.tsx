@@ -518,7 +518,7 @@ describe("read aloud on the labs reader", () => {
 		await click(view.getButton("Listen"));
 		const pause = view.getButton("Pause listening");
 		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]");
-		expect(pause.closest(".bottom-full")?.parentElement).toBe(bar?.parentElement?.parentElement);
+		expect(pause.closest(".bottom-full")?.parentElement).toBe(bar?.parentElement);
 		expect(view.container.querySelector("[data-testid=labs-reader-text]")?.contains(pause)).toBe(
 			false,
 		);

@@ -38,7 +38,7 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] Hold a finger on the text, let the app lose the touch end (notification shade pulled down mid-press), come back: the next scroll moves and saves normally, nothing sticks. (LESE-250)
 - [ ] A tap on a highlight opens its colours, note and delete; a glossary word opens its entry; the time left shows in the bar. (LESE-237) **Emulator: ok for the highlight tap, in both readers, and the time left** (glossary-word tap not run).
 - [ ] The More menu holds what the header has no room for; RSVP has one play control. (LESE-236)
-- [ ] At large text the title hides in the header; the browse pill sits over the progress label, not over a line. (LESE-242)
+- [ ] At large text the title hides in the header; the browse strip lies under the header, over no line of the first line's letters. (LESE-242, LESE-277)
 - [ ] Close a footnote popup and the image viewer: focus is back on the text (TalkBack reads from there). (LESE-242, LESE-246)
 - [ ] **(staging)** Switch sync off in Settings and on again: highlights and glossary entries are all still there, on this device and on the other one. (LESE-248) **Emulator: ok.** Local server, web /app as the other device.
 - [ ] `/link` on the website: a warning sentence, no tick box. (LESE-246)
@@ -102,6 +102,7 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] Drag a selection handle past the page edge: the page turns and the selection extends. (LESE-92.6, LESE-92.18)
 - [ ] By hand on the Pixel, next to the classic reader: in the new reader a long press selects a word in its own tint with two handles; holding and moving extends word by word and never drags or scrolls the text; each handle grows or shrinks its end; a long press on a highlight selects it whole with the handles; the bar follows the selection and closes when it leaves the screen or the reader jumps; a note keeps the selection and opens the keyboard at once. Scroll and page layout. (LESE-274)
 - [ ] By hand on the Pixel, new reader next to the classic one (LESE-275): a slow open shows the reader's skeleton under the header, no "Loading" text and no jump when the text arrives; the header's icons sit as tight as the classic header's, each still 44px; the header's Listen only opens and closes read-aloud (closing ends it), play and pause are in the controls, which have no X (the classic controls keep theirs); the Aa menu has a gap under the header in both readers; RSVP controls sit where the classic reader puts them; no scrollbar in the scroll layout or in RSVP; two or three quick flings in a row keep their speed and never stop at the end of the mounted text; a toast while a sheet is open sits above the sheet; the Contents sheet's title, close and tabs have even gaps; the search field's border is whole in both readers; a glossary marker on a page's first word is whole at the left edge; a line-art image that the dark theme inverts opens inverted in the viewer, "Show original" shows it as in the book until the viewer closes, a photo has no such button; in landscape the text is the same size as in portrait at the same setting, as in the classic reader, and rotating keeps the word on screen.
+- [ ] By hand on the Pixel, new reader (LESE-277): browsing shows a strip under the header (Browsing · not saved, the saved percent, Read here) and no pill at the bottom; showing and hiding it moves no line, in scroll and page layout; in page layout at the smallest and largest text size, Compact and Airy, it touches no letter of the first line; both buttons are easy to hit over the strip's full height; the selection bar, a toast, the search bar and read-aloud never cover it or sit under it. Header back or Android back while browsing asks Save this place / Keep N% / Stay in the book, each does what it says; back outside browsing leaves at once; going to the home screen, swiping the app away or killing it while browsing asks nothing and reopens at the saved place. A minute of reading on at the browsed spot saves it, in both readers. The classic reader keeps its pill and asks nothing.
 - [ ] Long-press an image: no WebView freeze (WebView 148). (LESE-92.21)
 - [ ] Tap a footnote: the popup opens. (LESE-92.9)
 - [ ] Tap an internal link: browse jump, Back and Read from here work; a link tap never turns the page. (LESE-92.9)
@@ -112,7 +113,7 @@ Check these first, in the new reader, on the Pixel and the Boox.
 
 ### Modes and back
 
-- [ ] Android back closes a selection, RSVP, read aloud, search and browse first, then leaves the reader. (LESE-92.7, LESE-92.14, LESE-92.15) **Emulator: ok.**
+- [ ] Android back closes a selection, RSVP, read aloud, search and browse first, then leaves the reader. (LESE-92.7, LESE-92.14, LESE-92.15) **Emulator: ok.** In the new reader browse no longer ends on back: it asks Save this place / Keep N% / Stay in the book (LESE-277).
 - [ ] Manual fullscreen on and off. (LESE-92.15)
 - [ ] Native read aloud: the view follows the spoken word. (LESE-92.7)
 - [ ] During read aloud, scroll by hand: it detaches, the position does not move. (LESE-92.7)

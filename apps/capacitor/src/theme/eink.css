@@ -118,6 +118,16 @@ html.eink
 	border-color: #000000 !important;
 }
 
+/* No tint on e-ink: the strip is told apart from the text by its rule. */
+html.eink .reader-browse-strip {
+	border-bottom: 2px solid #000000;
+	background: #ffffff;
+}
+
+html.eink .reader-browse-strip button > span {
+	border-color: #000000;
+}
+
 /* The frozen indeterminate bar spans the track (motion.css); stripes mark it as no amount. */
 html.eink [class*="indeterminate-progress"] {
 	background: repeating-linear-gradient(90deg, #000000 0 6px, #ffffff 6px 12px) !important;

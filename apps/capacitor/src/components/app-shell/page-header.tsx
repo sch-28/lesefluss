@@ -1,10 +1,10 @@
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { cn } from "@lesefluss/ui/utils";
-import { type AnyRouter, type NavigateOptions, useRouter } from "@tanstack/react-router";
+import { type NavigateOptions, useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import type { ComponentType, ReactNode, Ref } from "react";
 import { PageContainer, type PageWidth } from "../page-container";
-import { resolveBack } from "./resolve-back";
+import { goBack } from "./go-back";
 
 /** The sticky bar every drill-in page shares: Back, the page's title and its actions.
  *  Without a title the page's own heading names it (a book page's hero). */
@@ -79,21 +79,3 @@ const PACKED_ROW = "flex h-12 items-center gap-0.5 px-1";
 export const HEADER_SHELL =
 	"sticky top-0 z-20 flex flex-col border-border border-b bg-background/95 pt-[var(--safe-top)] backdrop-blur";
 export const HEADER_TITLE = "m-0 min-w-0 flex-1 truncate font-semibold text-base leading-5";
-
-/**
- * Without history (a deep link, a reload) Back goes where Android back goes. Through
- * router.navigate, which keeps the web build's /app basepath (LESE-20).
- */
-function goBack(router: AnyRouter, backTo: NavigateOptions["to"] | undefined) {
-	if (router.history.canGoBack()) {
-		router.history.back();
-		return;
-	}
-	if (backTo) {
-		void router.navigate({ to: backTo, replace: true });
-		return;
-	}
-	const { pathname, searchStr } = router.state.location;
-	const action = resolveBack(pathname, searchStr, false);
-	if (action.kind === "replace") void router.navigate({ href: action.to, replace: true });
-}

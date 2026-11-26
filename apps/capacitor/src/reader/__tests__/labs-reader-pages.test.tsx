@@ -35,8 +35,19 @@ vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	useTheme: () => ({ theme: "light" }),
 }));
 vi.mock("@/components/app-shell/page-header", () => ({
-	PageHeader: ({ title, right }: { title: string; right?: React.ReactNode }) => (
+	PageHeader: ({
+		title,
+		right,
+		onBack,
+	}: {
+		title: string;
+		right?: React.ReactNode;
+		onBack?: () => void;
+	}) => (
 		<header>
+			<button type="button" onClick={onBack}>
+				Back
+			</button>
 			<h1>{title}</h1>
 			{right}
 		</header>
@@ -105,7 +116,7 @@ describe("a book of pages in the labs reader", () => {
 		expect(db.loadBookWordIndex).not.toHaveBeenCalled();
 	});
 
-	it("jumps to a contents entry's page without saving", async () => {
+	it("jumps to a contents entry's page without saving; browsing, the strip shows and header back asks first", async () => {
 		view = await openPageBook("scan-jump");
 		await click(view.getButton("More actions"));
 		const contents = [...document.querySelectorAll("button")].find((b) =>
@@ -123,5 +134,10 @@ describe("a book of pages in the labs reader", () => {
 		expect(db.updateBook).not.toHaveBeenCalled();
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 		expect(db.getBookContent).not.toHaveBeenCalled();
+		expect(view.container.querySelector("[data-browse-strip]")).not.toBeNull();
+		await click(view.getButton("Back"));
+		const dialog = document.querySelector("[data-testid=leave-browse-dialog]");
+		expect(dialog?.textContent).toContain("Your saved place is 50%.");
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 	});
 });

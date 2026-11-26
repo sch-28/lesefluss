@@ -16,6 +16,7 @@ import { ReaderNav } from "./reader-nav";
 import type { ReaderSession } from "./reader-session";
 import { ReaderSheets } from "./reader-sheets";
 import { SearchHitBar } from "./search-hit-bar";
+import { useBrowseChrome } from "./use-browse-chrome";
 import type { LayoutView } from "./use-layout-view";
 import type { Playback } from "./use-playback";
 import { useReaderCommands } from "./use-reader-commands";
@@ -97,6 +98,7 @@ export function ReaderChrome({
 	// Where the bar can rest it lies over the text; RSVP and a spread keep it open in the flow, and
 	// so do search hits, since a hit on a page's last line must not hide under their toolbar.
 	const canRest = !rsvp && !isSpread && !search.hits;
+	const browse = useBrowseChrome(controller, outline, browsing, !rsvp && voice.status === "off");
 	useReaderCommands({
 		book,
 		isReady,
@@ -127,7 +129,7 @@ export function ReaderChrome({
 			search: search.close,
 			rsvp: playback.exitRsvp,
 			voice: voice.stop,
-			browse: () => controller?.back(),
+			browse: browse.ask,
 		},
 	);
 
@@ -152,8 +154,10 @@ export function ReaderChrome({
 						appearance={sheets.appearance}
 						fullscreen={fullscreen}
 						seriesNav={props.seriesNav}
+						onBack={browse.ask}
 					/>
 				}
+				strip={browse.chrome}
 				bars={
 					<>
 						{!rsvp && (
@@ -176,8 +180,6 @@ export function ReaderChrome({
 								api={api}
 								rsvp={rsvp}
 								extras={props.progress}
-								browsing={browsing && !rsvp && voice.status === "off"}
-								controller={controller}
 								view={view}
 								canRest={canRest}
 							/>

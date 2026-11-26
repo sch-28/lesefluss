@@ -514,6 +514,28 @@ describe("§17 intent inputs", () => {
 		expect(c.controller.browseAnchor()).toBeNull();
 	});
 
+	it("I12d: a minute of reading-paced settles at a browsed spot saves it, not sooner; a jump starts the minute again", async () => {
+		const c = setup();
+		const readFor59s = (start: number) => {
+			for (const [i, gap] of [15_000, 15_000, 15_000, 14_000].entries()) {
+				c.scrollToWord(start + i * 10);
+				c.clock.advance(gap);
+			}
+			c.scrollToWord(start + 40);
+		};
+		c.controller.jump(500);
+		readFor59s(510);
+		expect(c.controller.browseAnchor()?.word, "59 s of reading holds the anchor").toBe(100);
+		c.controller.jump(5000);
+		c.clock.advance(1_000);
+		readFor59s(5010);
+		expect(c.controller.browseAnchor()?.word, "the jump started the minute again").toBe(100);
+		c.clock.advance(1_000);
+		c.scrollToWord(5060);
+		expect(c.controller.browseAnchor()).toBeNull();
+		expect((await c.landed()).at(-1)).toBe(5060);
+	});
+
 	it("I13: ten scroll bursts in 2 s with taps between save the last intent, in order", async () => {
 		const c = setup();
 		for (let i = 1; i <= 10; i++) {

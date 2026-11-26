@@ -44,21 +44,21 @@ for (const width of [360, 390]) {
 	});
 }
 
-for (const timeLeft of [true, false])
-	test(`the browse pill in the page layout covers no line and moves none, time remaining ${timeLeft ? "on" : "off"} (LESE-242)`, async ({
+for (const { spacing, step } of [
+	{ spacing: "Compact", step: "Decrease text size" },
+	{ spacing: "Airy", step: "Increase text size" },
+])
+	test(`the browse strip in the page layout covers no letter of the first line and moves none, ${spacing} at the ${step.startsWith("Dec") ? "smallest" : "largest"} size (LESE-277)`, async ({
 		page,
 	}) => {
 		await openOnNewReader(page);
-		if (!timeLeft) {
-			await page.goto("/tabs/settings/reader");
-			await page.getByRole("switch", { name: "Show time remaining" }).click();
-			await expect(page.getByRole("switch", { name: "Show time remaining" })).not.toBeChecked();
-			await page.goto("/tabs/library");
-			await openBookFromLibrary(page, TITLE);
-		}
 		await page.getByRole("button", { name: "Appearance", exact: true }).click();
-		await page
-			.locator(".appearance-popover-content")
+		const popover = page.locator(".appearance-popover-content");
+		await popover.getByRole("radio", { name: spacing, exact: true }).click();
+		const stepper = popover.getByRole("button", { name: step, exact: true });
+		while ((await stepper.getAttribute("aria-disabled")) !== "true")
+			await stepper.click({ force: true });
+		await popover
 			.getByRole("group", { name: "Layout", exact: true })
 			.getByRole("radio", { name: "Page", exact: true })
 			.click();
@@ -73,21 +73,20 @@ for (const timeLeft of [true, false])
 			view.evaluate((el) => {
 				const box = el.getBoundingClientRect();
 				const range = document.createRange();
-				let lowestLine = 0;
+				let firstLine = Number.POSITIVE_INFINITY;
 				const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
 				for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 					range.selectNodeContents(node);
 					for (const r of range.getClientRects())
-						if (r.right > box.left && r.left < box.right && r.width > 0 && r.top < box.bottom)
-							lowestLine = Math.max(lowestLine, r.bottom);
+						if (r.right > box.left && r.left < box.right && r.width > 0 && r.bottom > box.top)
+							firstLine = Math.min(firstLine, r.top);
 				}
 				return {
 					box: [box.left, box.top, box.width, box.height],
 					columns: getComputedStyle(el.firstElementChild ?? el).columnWidth,
-					lowestLine,
+					firstLine,
 				};
 			});
-		const before = await layout();
 
 		// A scrub jump is the new reader's way into browse.
 		await reader.showLabsBar(page);
@@ -99,26 +98,26 @@ for (const timeLeft of [true, false])
 		await page.mouse.down();
 		await page.mouse.move(barBox.x + barBox.width * 0.5, y, { steps: 8 });
 		await page.mouse.up();
-		const pill = reader.browseBar(page);
-		await expect(pill).toBeVisible();
+		const strip = reader.browseBar(page);
+		await expect(strip).toBeVisible();
+		await reader.waitPositionQuiet(page, 400);
+		const browsing = await layout();
+
+		const stripBox = await strip.boundingBox();
+		if (!stripBox) throw new Error("no strip box");
+		expect(
+			stripBox.y + stripBox.height,
+			"the strip ends above the first line's glyph box",
+		).toBeLessThanOrEqual(browsing.firstLine);
+
+		await reader.readFromHere(page);
+		await expect(strip).toBeHidden();
 		await reader.waitPositionQuiet(page, 400);
 		const after = await layout();
 		expect(
-			[after.box, after.columns],
-			"the page box keeps its size, so the text flow stays as it was",
-		).toEqual([before.box, before.columns]);
-
-		const pillBox = await pill.boundingBox();
-		if (!pillBox) throw new Error("no pill box");
-		expect(pillBox.y, "the pill starts below the page's last line").toBeGreaterThanOrEqual(
-			after.lowestLine,
-		);
-		const shownBar = await bar.boundingBox();
-		if (!shownBar) throw new Error("no scrub bar");
-		expect(
-			pillBox.y + pillBox.height,
-			"the pill stays inside the progress bar",
-		).toBeLessThanOrEqual(shownBar.y + shownBar.height);
+			[after.box, after.columns, after.firstLine],
+			"hiding the strip moves no line and keeps the page box",
+		).toEqual([browsing.box, browsing.columns, browsing.firstLine]);
 	});
 
 test.describe("the progress bar at rest on a phone (LESE-245)", () => {
@@ -200,7 +199,7 @@ test.describe("the progress bar at rest on a phone (LESE-245)", () => {
 		).toEqual({ gap: 0, barHeight: 3 });
 	});
 
-	test("page: the middle third toggles the bar, a side tap turns and hides it, the browse pill stays usable at rest", async ({
+	test("page: the middle third toggles the bar, a side tap turns and hides it, the browse strip stays usable at rest", async ({
 		page,
 	}) => {
 		await openOnNewReader(page);
@@ -236,13 +235,13 @@ test.describe("the progress bar at rest on a phone (LESE-245)", () => {
 		await page.mouse.down();
 		await page.mouse.move(barBox.x + barBox.width * 0.5, y, { steps: 8 });
 		await page.mouse.up();
-		const pill = reader.browseBar(page);
-		await expect(pill).toBeVisible();
+		const strip = reader.browseBar(page);
+		await expect(strip).toBeVisible();
 		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 		await expect(bar(page)).toHaveClass(resting);
-		await expect(pill).toBeVisible();
+		await expect(strip).toBeVisible();
 		await page.getByTestId("browse-back").click();
-		await expect(pill).toBeHidden();
+		await expect(strip).toBeHidden();
 	});
 });
 

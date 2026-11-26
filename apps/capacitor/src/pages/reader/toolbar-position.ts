@@ -64,9 +64,14 @@ export function placeToolbar(toolbar: HTMLElement, startRect: WordRect, endRect:
 		endRect,
 		toolbar: { width: toolbar.offsetWidth, height: toolbar.offsetHeight },
 		viewport: { width: window.innerWidth, height: window.innerHeight },
-		safeTop: Number.parseFloat(style.scrollMarginTop) || 0,
+		safeTop: Math.max(Number.parseFloat(style.scrollMarginTop) || 0, browseStripBottom()),
 		safeBottom: Number.parseFloat(style.scrollMarginBottom) || 0,
 	});
 	toolbar.style.top = `${top}px`;
 	toolbar.style.left = `${left}px`;
+}
+
+/** The new reader's browse strip stays uncovered: the toolbar goes below the selection instead. */
+function browseStripBottom() {
+	return document.querySelector("[data-browse-strip]")?.getBoundingClientRect().bottom ?? 0;
 }

@@ -1547,14 +1547,88 @@ body.theme-sepia .cover-image-shimmer {
 	min-width: 0;
 }
 
-/* The new reader's pill sits on the progress label, under the track, so no line of the page hides behind it. */
-.reader-browse-bar.reader-browse-bar--over-label {
-	top: 18px;
-	bottom: auto;
-	z-index: 1;
+/* Lies in the room pages leave above the first line: at 12px with Compact spacing an accent on a capital starts about
+ * 24.5px down, so the strip, border included, must not grow past 24px. */
+.reader-browse-strip {
+	position: absolute;
+	inset-inline: 0;
+	top: 0;
+	display: flex;
+	align-items: stretch;
+	height: 24px;
+	min-width: 0;
+	margin: 0;
+	/* The tint spans the screen; the row keeps to the text column, as the header does. */
+	padding: 0 max(4px, (100% - var(--reader-column, 100%)) / 2) 0
+		max(12px, (100% - var(--reader-column, 100%)) / 2);
+	border: 0;
+	border-bottom: 1px solid var(--primary);
+	background: color-mix(in srgb, var(--primary) 16%, var(--reader-bg));
+	color: var(--reader-text);
+	font-size: 12px; /* ui-rules-allow: font-size -- fits the 24px strip that must clear the first line */
+	white-space: nowrap;
 }
 
-/* An empty chapter line holds the pill's room: growing the label on browse would reflow the page. */
+.reader-browse-strip-label {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* The whole strip height and at least 44px wide is the hit area; the pill inside is only its look. */
+.reader-browse-strip button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 44px;
+	padding: 0 4px;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.reader-browse-strip button > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 0 8px;
+	line-height: 18px;
+	border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent);
+	border-radius: 9999px;
+	font-size: 11px; /* ui-rules-allow: font-size -- fits the 24px strip that must clear the first line */
+	font-weight: 500;
+}
+
+.reader-browse-strip button.reader-browse-strip-primary > span {
+	border-color: var(--primary);
+	background: var(--primary);
+	color: var(--primary-foreground);
+	font-weight: 600;
+}
+
+.reader-browse-strip svg {
+	width: 16px;
+	height: 16px;
+	flex-shrink: 0;
+}
+
+.reader-browse-strip button > span svg {
+	width: 14px;
+	height: 14px;
+}
+
+.reader-browse-strip button:focus-visible {
+	outline: 2px solid var(--ring, currentColor);
+	outline-offset: -2px;
+}
+
+/* An empty chapter line holds the label's two-line height, so the page never re-breaks as the label changes. */
 .reader-progress-label--two-lines:not(:has(.reader-progress-chapter-time))::after {
 	content: "\00a0";
 	font-size: 0.72rem; /* ui-rules-allow: font-size -- the chapter line's, whose height it holds */

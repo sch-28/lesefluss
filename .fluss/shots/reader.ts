@@ -27,6 +27,8 @@ type ReaderSpec = {
 	opened?: (page: Page) => Promise<unknown>;
 	/** Reaches the screen's state through the reader's own controls. */
 	act?: (page: Page) => Promise<unknown>;
+	/** False when the ref has no such screen. */
+	probe?: (page: Page) => Promise<boolean>;
 };
 
 const NEW_READER = "58b5e2c8";
@@ -58,6 +60,31 @@ async function openMore(page: Page, item?: string): Promise<void> {
 async function openAppearance(page: Page): Promise<void> {
 	await button(page, "Appearance").click();
 	await visible(page, ".appearance-popover-content");
+}
+
+/** Page layout at the smallest text size with Compact spacing: the least room above the first line. */
+async function tightestPages(page: Page): Promise<void> {
+	await openAppearance(page);
+	const popover = page.locator(".appearance-popover-content");
+	await popover.getByRole("radio", { name: "Compact", exact: true }).click();
+	const smaller = popover.getByRole("button", { name: "Decrease text size", exact: true });
+	// The stepper is aria-disabled at its end, which an ordinary click would wait on for good.
+	while ((await smaller.getAttribute("aria-disabled")) !== "true")
+		await smaller.click({ force: true });
+	await popover
+		.getByRole("group", { name: "Layout", exact: true })
+		.getByRole("radio", { name: "Page", exact: true })
+		.click();
+	await page.keyboard.press("Escape");
+	await popover.waitFor({ state: "detached", timeout: TIMEOUT });
+	await visible(page, "[data-testid=labs-reader-text][data-layout=page]");
+}
+
+async function browseToChapter(page: Page): Promise<void> {
+	await openMore(page, "Contents and annotations");
+	await page.getByRole("dialog").getByRole("button", { name: "Chapter III" }).click();
+	await page.getByTestId("browse-bar").waitFor({ timeout: TIMEOUT });
+	await page.getByRole("dialog").waitFor({ state: "detached", timeout: TIMEOUT });
 }
 
 /** The reader's own selection over the word, made by a mouse drag across it (LESE-274); returns the word's centre. */
@@ -292,12 +319,29 @@ const SPECS: ReaderSpec[] = [
 	},
 	{
 		id: "reader-new-browse",
+		act: browseToChapter,
+	},
+	{
+		id: "reader-new-page-browse-tight",
 		act: async (page) => {
-			await openMore(page, "Contents and annotations");
-			await page.getByRole("dialog").getByRole("button", { name: "Chapter III" }).click();
-			await page.getByTestId("browse-bar").waitFor({ timeout: TIMEOUT });
-			await page.getByRole("dialog").waitFor({ state: "detached", timeout: TIMEOUT });
+			await tightestPages(page);
+			await browseToChapter(page);
 		},
+	},
+	{
+		id: "reader-new-leave-browse",
+		act: async (page) => {
+			await browseToChapter(page);
+			await button(page, "Back").click();
+		},
+		probe: (page) =>
+			page
+				.getByTestId("leave-browse-dialog")
+				.waitFor({ timeout: 3_000 })
+				.then(
+					() => true,
+					() => false,
+				),
 	},
 	{
 		id: "reader-new-loading",
@@ -360,6 +404,7 @@ export function newReaderScreens(opts: {
 		area: "reader",
 		since: spec.since ?? NEW_READER,
 		...(spec.dataState ? { dataState: spec.dataState } : {}),
+		...(spec.probe ? { probe: spec.probe } : {}),
 		route: "/tabs/reader/$id",
 		paths: opts.paths,
 		go: async (page, ctx) => {
