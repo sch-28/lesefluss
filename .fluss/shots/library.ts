@@ -2,6 +2,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { buildEpubBuffer } from "../../packages/book-import/src/test-fixtures/build-epub";
+import { buildPdf } from "../../packages/book-import/src/test-fixtures/build-pdf";
 import type { ShotContext } from "./define";
 
 const ROOT = join(dirname(__filename), "../..");
@@ -12,13 +13,16 @@ let baseUrl = "";
 const at = (path: string) => new URL(path, baseUrl).href;
 
 // tsx compiles with keepNames, so functions sent to the browser call a __name helper the page lacks.
-const NAME_SHIM = "globalThis.__name ??= (fn) => fn";
+export const NAME_SHIM = "globalThis.__name ??= (fn) => fn";
 async function visitBlank(page: Page): Promise<void> {
 	await page.goto(at("/favicon.png"));
 	await page.evaluate(NAME_SHIM);
 }
 
 export type DataState = "empty" | "few" | "full";
+/** The full library plus what only the reader screens use: a PDF, and a chapter still to fetch. */
+export const READER_STATE = "reader";
+type SeedState = DataState | typeof READER_STATE;
 
 type Book = {
 	title: string;
@@ -104,6 +108,44 @@ async function waitForLibrary(page: Page): Promise<void> {
 
 /** The real file picker and confirm sheet, as the e2e import does; both refs take the same path. */
 async function importBook(page: Page, book: Book): Promise<void> {
+	await importFile(page, book.title, {
+		name: `${book.title}.epub`,
+		mimeType: "application/epub+zip",
+		buffer: await epub(book),
+	});
+}
+
+export const PDF_TITLE = "Printed Pages";
+
+// The fixture writes each line as given, so a long one runs off the page.
+function lines(text: string, width = 64): string[] {
+	const out: string[] = [];
+	for (const word of text.split(" ")) {
+		const last = out.at(-1);
+		if (last !== undefined && last.length + word.length < width)
+			out[out.length - 1] = `${last} ${word}`;
+		else out.push(word);
+	}
+	return out;
+}
+
+function pdf(): Buffer {
+	return Buffer.from(
+		buildPdf({
+			title: PDF_TITLE,
+			pages: Array.from({ length: 4 }, (_, p) => [
+				[`Page ${p + 1} begins here.`],
+				lines(PROSE[p % PROSE.length] as string),
+			]),
+		}),
+	);
+}
+
+async function importFile(
+	page: Page,
+	title: string,
+	file: { name: string; mimeType: string; buffer: Buffer },
+): Promise<void> {
 	await page.goto(at("/tabs/library"));
 	await waitForLibrary(page);
 	await page.getByRole("button", { name: "Add book" }).first().click();
@@ -113,13 +155,9 @@ async function importBook(page: Page, book: Book): Promise<void> {
 		.or(page.getByRole("button", { name: /^Import file/ }))
 		.first()
 		.click();
-	await (await chooser).setFiles({
-		name: `${book.title}.epub`,
-		mimeType: "application/epub+zip",
-		buffer: await epub(book),
-	});
+	await (await chooser).setFiles(file);
 	await page.getByRole("button", { name: "Add to library" }).click({ timeout: 20_000 });
-	await page.locator(`[data-book-title="${book.title}"]`).first().waitFor({ timeout: 20_000 });
+	await page.locator(`[data-book-title="${title}"]`).first().waitFor({ timeout: 20_000 });
 }
 
 type Storage = { bytes: string; local: Record<string, string> };
@@ -322,7 +360,7 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
  * relative to the capture's fixed clock: an import stamps every book with that
  * same instant, which leaves the library order to chance.
  */
-function normalize(db: SqlDb, now: number, state: DataState): void {
+function normalize(db: SqlDb, now: number, state: SeedState): void {
 	update(
 		db,
 		"settings",
@@ -400,7 +438,7 @@ function normalize(db: SqlDb, now: number, state: DataState): void {
 			created_at: now - 7 * DAY,
 			updated_at: now - 7 * DAY,
 		});
-	if (state !== "full") return;
+	if (state === "few") return;
 	const members = ["Frankenstein", "Dracula", "The Time Machine"].flatMap(
 		(t) => ids.get(t)?.id ?? [],
 	);
@@ -437,7 +475,7 @@ function normalize(db: SqlDb, now: number, state: DataState): void {
 	});
 	["Departure", "The Toll Bridge", "Ash and Oil", "Night Market"].forEach((title, i) => {
 		upsert(db, "books", {
-			id: `5e7ac00${i}`,
+			id: chapterId(i),
 			title,
 			author: "M. Ashdown",
 			file_format: "html",
@@ -451,15 +489,22 @@ function normalize(db: SqlDb, now: number, state: DataState): void {
 			series_id: SERIAL_ID,
 			chapter_index: i,
 			chapter_source_url: `https://www.royalroad.com/fiction/0/chapter/${i}`,
-			chapter_status: "fetched",
+			// A pending chapter fetches when opened, which the reader's loading screen holds.
+			chapter_status: state === READER_STATE && i === PENDING_CHAPTER ? "pending" : "fetched",
 			source: "serial",
 			updated_at: now - 8 * DAY,
 		});
 	});
+	// As insertChapters leaves a chapter before its fetch: an empty content row.
+	if (state === READER_STATE)
+		upsert(db, "book_content", { book_id: PENDING_CHAPTER_ID, content: "", chapters: null });
 }
 
 export const COLLECTION_ID = "5h075c01";
 export const SERIAL_ID = "5e7a1000";
+const chapterId = (index: number) => `5e7ac00${index}`;
+const PENDING_CHAPTER = 1;
+export const PENDING_CHAPTER_ID = chapterId(PENDING_CHAPTER);
 
 function themed(base: Uint8Array, theme: string): Uint8Array {
 	return withDb(base, (db) => update(db, "settings", { reader_theme: theme }, "1 = 1", []));
@@ -477,9 +522,10 @@ function withDb(bytes: Uint8Array, change: (db: SqlDb) => void): Uint8Array {
 }
 
 type Library = {
-	states: Map<DataState, Storage>;
+	states: Map<SeedState, Storage>;
 	current: string | null;
 	ids: Map<string, string>;
+	pdfError: string | null;
 };
 
 /** Per ref and context: the capture runs one ref per process, phone before desktop. */
@@ -493,6 +539,26 @@ function decode(storage: Storage): Uint8Array {
 	return new Uint8Array(Buffer.from(storage.bytes, "base64"));
 }
 
+/**
+ * A ref that cannot import a PDF keeps the full library and the other screens; the PDF screens,
+ * gated by `since`, then fail with the import's error.
+ */
+async function withPdf(
+	page: Page,
+	full: Storage,
+): Promise<{ storage: Storage; error: string | null }> {
+	try {
+		await importFile(page, PDF_TITLE, {
+			name: "printed.pdf",
+			mimeType: "application/pdf",
+			buffer: pdf(),
+		});
+		return { storage: await readStore(page), error: null };
+	} catch (err) {
+		return { storage: full, error: err instanceof Error ? err.message : String(err) };
+	}
+}
+
 /** Imports the books through the app's own UI and keeps the database empty, with a few and with all books. */
 export async function seedLibrary(page: Page, ctx: ShotContext): Promise<void> {
 	baseUrl = ctx.baseUrl;
@@ -500,25 +566,27 @@ export async function seedLibrary(page: Page, ctx: ShotContext): Promise<void> {
 	await wipe(page);
 	await page.goto(at("/tabs/library"));
 	await waitForLibrary(page);
-	const raw = new Map<DataState, Storage>();
+	const raw = new Map<SeedState, Storage>();
 	raw.set("empty", await readStore(page));
 	for (const book of BOOKS.slice(0, FEW)) await importBook(page, book);
 	raw.set("few", await readStore(page));
 	for (const book of BOOKS.slice(FEW)) await importBook(page, book);
 	raw.set("full", await readStore(page));
+	const withPdfImport = await withPdf(page, raw.get("full") as Storage);
+	raw.set(READER_STATE, withPdfImport.storage);
 	const now = ctx.now.getTime();
-	const states = new Map<DataState, Storage>();
+	const states = new Map<SeedState, Storage>();
 	const ids = new Map<string, string>();
 	for (const [state, storage] of raw) {
 		const bytes = withDb(decode(storage), (db) => {
 			normalize(db, now, state);
-			if (state === "full")
+			if (state === READER_STATE)
 				for (const [id, title] of db.exec("SELECT id, title FROM books")[0]?.values ?? [])
 					ids.set(String(title), String(id));
 		});
 		states.set(state, { bytes: Buffer.from(bytes).toString("base64"), local: storage.local });
 	}
-	libraries.set(libraryKey(ctx), { states, current: null, ids });
+	libraries.set(libraryKey(ctx), { states, current: null, ids, pdfError: withPdfImport.error });
 }
 
 /**
@@ -528,7 +596,7 @@ export async function seedLibrary(page: Page, ctx: ShotContext): Promise<void> {
 export async function ensureLibrary(
 	page: Page,
 	ctx: ShotContext,
-	state: DataState,
+	state: SeedState,
 	opts: { dirty?: boolean } = {},
 ): Promise<void> {
 	baseUrl = ctx.baseUrl;
@@ -545,7 +613,9 @@ export async function ensureLibrary(
 }
 
 export function bookId(ctx: ShotContext, title: string): string {
-	const id = libraries.get(libraryKey(ctx))?.ids.get(title);
-	if (!id) throw new Error(`no seeded book "${title}"`);
-	return id;
+	const library = libraries.get(libraryKey(ctx));
+	const id = library?.ids.get(title);
+	if (id) return id;
+	const why = title === PDF_TITLE && library?.pdfError ? `: ${library.pdfError}` : "";
+	throw new Error(`no seeded book "${title}"${why}`);
 }

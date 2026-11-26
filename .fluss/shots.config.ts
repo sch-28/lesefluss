@@ -8,9 +8,11 @@ import {
 	COLLECTION_ID,
 	type DataState,
 	ensureLibrary,
+	NAME_SHIM,
 	SERIAL_ID,
 	seedLibrary,
 } from "./shots/library";
+import { newReaderScreens } from "./shots/reader";
 
 const APP = "apps/capacitor";
 const SRC = `${APP}/src`;
@@ -40,6 +42,7 @@ const IPHONE_SAFARI_UA =
 
 // Init scripts outlive the screen in the shared context, so the override only fires on a URL that asks for it.
 async function emulateIphoneSafari(page: Page): Promise<void> {
+	await page.addInitScript({ content: NAME_SHIM });
 	await page.addInitScript((ua) => {
 		if (!new URLSearchParams(location.search).has("shot-iphone")) return;
 		Object.defineProperty(navigator, "userAgent", { get: () => ua });
@@ -135,6 +138,24 @@ const settings = (
 		since,
 		wait: heading(title),
 	});
+
+const READER_PATHS = [
+	routeFile("tabs/reader.$id.tsx"),
+	...pages("reader"),
+	`${SRC}/reader/**`,
+	...[
+		"reader-labs",
+		"reader-view",
+		"reader-flags",
+		"page-books",
+		"book-text-holds",
+		"use-book-reader",
+	].map((name) => `${SRC}/services/${name}.ts`),
+	...["dictionary", "tts", "page-maps", "originals", "serial-scrapers"].map(
+		(dir) => `${SRC}/services/${dir}/**`,
+	),
+	`${SRC}/services/position-*.ts`,
+];
 
 const library = (state: DataState): ShotScreen<Page> =>
 	screen({
@@ -374,10 +395,15 @@ export default defineShots<Page>({
 			area: "reader",
 			route: "/tabs/reader/$id",
 			url: (ctx) => `/tabs/reader/${bookId(ctx, "Moby Dick")}`,
-			paths: [routeFile("tabs/reader.$id.tsx"), ...pages("reader")],
-			wait: text("Time Traveller"),
+			paths: READER_PATHS,
+			wait: async (page) => {
+				await text("Time Traveller")(page);
+				if (await page.getByTestId("labs-reader").count())
+					throw new Error("the new reader opened, not the classic one");
+			},
 			dirty: true,
 		}),
+		...newReaderScreens({ paths: [...READER_PATHS, ...SHELL], settled }),
 	],
 	routes: {
 		list: (root) => {
