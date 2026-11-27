@@ -28,6 +28,21 @@ ui:
   # Counts both refs: screens in a ref x 2 round sizes x 2 themes x 2 refs.
   shots:
     cap: 448
+    # The defaults plus the new reader's .ts: its layout, input and overlays draw the screen.
+    files:
+      - "**/*.tsx"
+      - "**/*.jsx"
+      - "**/*.css"
+      - "**/*.scss"
+      - "**/*.vue"
+      - "**/*.svelte"
+      - "**/*.html"
+      - "apps/capacitor/src/reader/**/*.ts"
+      - "!**/*.test.*"
+      - "!**/*.spec.*"
+      - "!**/__tests__/**"
+      - "!**/__harness__/**"
+      - "!**/e2e/**"
 loop:
   afk:
     maxTickets: 100
