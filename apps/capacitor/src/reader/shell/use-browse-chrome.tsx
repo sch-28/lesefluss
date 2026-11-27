@@ -29,19 +29,21 @@ export function useBrowseChrome(
 	browsing: boolean,
 	/** False while RSVP shows, which never browses, or the voice's own bar says where it is. */
 	isStripShown: boolean,
+	/** Names places in pages where the view shows pages; text names them in percent. */
+	placeOf?: (word: number) => string,
 ) {
 	const wordCount = outline?.wordCount ?? 0;
 	const router = useRouter();
 	const [spots, setSpots] = useState<{ browsed: string; saved: string } | null>(null);
 	const leave = () => goBack(router, "/tabs/library");
-	const percent = (word: number) => formatPercent(wordPercent(word, wordCount));
+	const percent = placeOf ?? ((word: number) => formatPercent(wordPercent(word, wordCount)));
 	const ask = () => {
 		const anchor = controller?.browseAnchor();
 		if (!controller || !anchor || !browsing) return leave();
 		setSpots({ browsed: percent(controller.kept().word), saved: percent(anchor.word) });
 	};
 	const strip = browsing && isStripShown && controller && (
-		<BrowseStrip controller={controller} wordCount={wordCount} />
+		<BrowseStrip controller={controller} placeOf={percent} />
 	);
 	const dialog = (
 		<AlertDialog open={spots !== null} onOpenChange={(open) => !open && setSpots(null)}>

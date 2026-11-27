@@ -28,7 +28,7 @@ export type BackupDeps = {
 /**
  * A stored original read whole for the archive; one over the text import limit
  * (a large page file) is left out, as reading it whole could exhaust the WebView.
- * The backup still holds its text.
+ * A book with text keeps its text; a page book keeps only its row and place.
  */
 export async function readOriginalForBackup(filePath: string): Promise<ArrayBuffer> {
 	const { size } = await openOriginal(filePath);

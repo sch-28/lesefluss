@@ -596,7 +596,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	C9u: [
 		{
 			test: "src/services/db/driver/__tests__/upgrade-from-2.2.test.ts",
-			title: "applies 0062 to 0072 once and changes no row a 2.2 install holds",
+			title: "applies every migration since 2.2 once and changes no row a 2.2 install holds",
 		},
 	],
 };

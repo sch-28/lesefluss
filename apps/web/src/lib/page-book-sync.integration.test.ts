@@ -223,6 +223,32 @@ describe.skipIf(!hasDb)("page books through sync (integration)", () => {
 		expect(await stored()).toMatchObject({ positionUnit: "word", wordPosition: 1, wordCount: 2 });
 	});
 
+	test("a page entry turns a stored word row without text into a page book, never a serial chapter", async () => {
+		const textless = {
+			bookId: ID,
+			title: "Comic",
+			author: null,
+			fileSize: 0,
+			wordCount: 0,
+			wordPosition: 0,
+			chapterStatus: "fetched",
+			deleted: false,
+			updatedAt: 500,
+		};
+		await push([textless], APP_WITHOUT_PAGES);
+		await push([pageBook({ updatedAt: 5_000 })]);
+		expect(await stored()).toMatchObject({
+			positionUnit: "page",
+			wordPosition: 12_400,
+			wordCount: 200_000,
+		});
+
+		await wipe();
+		await push([{ ...textless, seriesId: "5e262000", chapterIndex: 0 }], APP_WITHOUT_PAGES);
+		expect((await push([pageBook({ updatedAt: 5_000 })])).ok).toBe(true);
+		expect(await stored()).toMatchObject({ positionUnit: "word", wordPosition: 0 });
+	});
+
 	test.each([
 		["an unknown unit", { positionUnit: "chapter" }],
 		[

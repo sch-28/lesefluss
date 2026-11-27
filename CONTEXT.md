@@ -10,7 +10,7 @@ If a term you need is missing, add it here before introducing it in code.
 
 ### Book
 
-A self-contained text the user reads. Has metadata (title, author), a body, and optionally chapter boundaries. A `book` in the database is the lesefluss-side record. The same logical book on a device is identified by a device-specific hash.
+A self-contained text the user reads, or a [page book](#page-book) read as its original pages. Has metadata (title, author), a body, and optionally chapter boundaries. A `book` in the database is the lesefluss-side record. The same logical book on a device is identified by a device-specific hash.
 
 ### Library
 
@@ -31,15 +31,19 @@ Titles saved from Explore without importing them (`wishlist`): a catalog book by
 
 ### Position
 
-The reader's location in a book. The canonical app-side unit is **word position** — a zero-based index into the book's tokenized word stream. The lesefluss esp32 firmware still speaks byte offsets; conversion happens at that BLE seam, not in the middle. The rsvpnano speaks word index natively. See ADR-0002.
+The reader's location in a book. The canonical app-side unit is **word position** — a zero-based index into the book's tokenized word stream; a [page book](#page-book) counts pages instead. The lesefluss esp32 firmware still speaks byte offsets; conversion happens at that BLE seam, not in the middle. The rsvpnano speaks word index natively. See ADR-0002.
 
 ### Word position
 
-A zero-based index into the book's tokenized word stream. The canonical position unit across the app: `books.wordPosition`, highlights, bookmarks, reading sessions, chapter starts, and all cross-device sync ship this unit. Convertible to a UTF-8 byte offset only via the book's `WordIndex`.
+A zero-based index into the book's tokenized word stream. The canonical position unit across the app: `books.wordPosition`, highlights, bookmarks, reading sessions, chapter starts, and cross-device sync ship this unit for every book with text; a [page book](#page-book) ships page positions in the same fields. Convertible to a UTF-8 byte offset only via the book's `WordIndex`.
 
 ### Position unit
 
-The unit a given surface speaks at the BLE seam. Two values exist: `"byte"` (lesefluss esp32) and `"word"` (rsvpnano, cloud sync, all app-side storage). Derived from the device descriptor (`services/devices/capabilities.ts`). Not a runtime mode for the app — the app is always `"word"`. The unit only varies at the device boundary.
+The unit a given surface speaks at the BLE seam. Two values exist: `"byte"` (lesefluss esp32) and `"word"` (rsvpnano, cloud sync, all app-side storage). Derived from the device descriptor (`services/devices/capabilities.ts`). Not a runtime mode for the app: the app speaks `"word"` at the seam. Separate from it, a book's own `positionUnit` (`books.position_unit`, `sync_books.position_unit`) is `"word"` or `"page"`; see [page book](#page-book).
+
+### Page book
+
+A book with no text, read as its original pages (a scanned PDF). Its `positionUnit` is `"page"`: `wordPosition` is `page * 1000 + permille` into that page and `wordCount` is `pageCount * 1000`, so a page book is finished at its last page (`position >= wordCount - 1000`), not at 95 %. It has no word features (classic reader, RSVP, read aloud, search, highlights, word stats), and its bookmarks name pages. It syncs only to clients with the `page-books:v1` capability; the server merges its fields only in the row's own unit. A PDF with text stays a word book whose pages can be shown (Show: Text or Pages).
 
 ### Word index
 
@@ -102,7 +106,7 @@ A one-minute measurement in two rounds, offered in onboarding and from the Speed
 
 ### Bookmark
 
-A named [word position](#word-position) in one book (`bookmarks`, label optional). It syncs with sync on, not behind the highlights or stats toggles. A delete is sticky: the server keeps the tombstone (until an admin purges tombstones, once every device has pulled) and no later push revives it, a server tombstone removes the local row whatever its stamp, and a local delete beats a live server row until it is pushed. Deleting a book or a serial takes its bookmarks along, on the server too for clients that send none. Delete reading stats keeps them.
+A named [word position](#word-position) in one book (a page position, read as Page N of M, in a [page book](#page-book)) (`bookmarks`, label optional). It syncs with sync on, not behind the highlights or stats toggles. A delete is sticky: the server keeps the tombstone (until an admin purges tombstones, once every device has pulled) and no later push revives it, a server tombstone removes the local row whatever its stamp, and a local delete beats a live server row until it is pushed. Deleting a book or a serial takes its bookmarks along, on the server too for clients that send none. Delete reading stats keeps them.
 
 ### Reading goal
 

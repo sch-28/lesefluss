@@ -705,7 +705,7 @@ export async function answerPull(
 	} satisfies SyncResponse);
 }
 
-/** Casts: PG `text` widens the columns; the unions are enforced by the Zod enums on push and a CHECK constraint. */
+/** Narrows PG `text` back to the unions (Zod on push and a CHECK enforce them); a stray value reads as the safe default. */
 function pageBookFields(b: {
 	positionUnit: string;
 	sourceSha256: string | null;

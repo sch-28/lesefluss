@@ -139,6 +139,8 @@ export interface TopBook {
 	wordCount: number;
 	/** Overall position in the work, independent of the selected period. */
 	wordPosition: number;
+	/** "page" for a page book, whose count and position are in pages, never words. */
+	positionUnit: "word" | "page";
 	coverImage: string | null;
 }
 
@@ -155,6 +157,7 @@ export async function getTopBooks(opts: { since: number; limit?: number }): Prom
 			author: books.author,
 			wordCount: books.wordCount,
 			wordPosition: books.wordPosition,
+			positionUnit: books.positionUnit,
 			durationMs: sql<number>`SUM(${readingSessions.durationMs})`.as("duration_ms"),
 		})
 		.from(readingSessions)
@@ -169,8 +172,10 @@ export async function getTopBooks(opts: { since: number; limit?: number }): Prom
 			books.author,
 			books.wordCount,
 			books.wordPosition,
+			books.positionUnit,
 		);
 
+	const pageBookIds = new Set(rows.filter((r) => r.positionUnit === "page").map((r) => r.bookId));
 	const works = rollUpWorks(rows).slice(0, limit);
 	if (works.length === 0) return [];
 
@@ -231,6 +236,7 @@ export async function getTopBooks(opts: { since: number; limit?: number }): Prom
 			durationMs: w.durationMs,
 			wordCount: w.isSeries ? (chapterWords.get(w.workId) ?? 0) : w.wordCount,
 			wordPosition: w.isSeries ? (chapterRead.get(w.workId) ?? 0) : w.wordPosition,
+			positionUnit: pageBookIds.has(w.workId) ? "page" : "word",
 			coverImage: w.isSeries ? (entry?.coverImage ?? null) : (coverMap.get(w.workId) ?? null),
 		};
 	});

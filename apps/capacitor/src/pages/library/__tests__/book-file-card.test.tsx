@@ -37,4 +37,13 @@ describe("BookFileCard", () => {
 		expect(labels()).toContain("Added");
 		expect(labels()).not.toContain("Finished");
 	});
+
+	it("gives a page book's length in pages, never its positions as words", async () => {
+		stats = { firstReadAt: null, lastReadAt: null };
+		view = await render(
+			<BookFileCard book={{ ...book, positionUnit: "page", wordCount: 12_000 }} />,
+		);
+		expect(view.text()).toContain("12 pages");
+		expect(view.text()).not.toContain("words");
+	});
 });

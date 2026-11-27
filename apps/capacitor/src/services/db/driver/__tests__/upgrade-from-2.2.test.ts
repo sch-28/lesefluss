@@ -257,7 +257,7 @@ function tablesOf(raw: DatabaseSync): Map<string, string[]> {
 }
 
 describe("a 2.2 database opened by 3.0", () => {
-	it("applies 0062 to 0072 once and changes no row a 2.2 install holds", {
+	it("applies every migration since 2.2 once and changes no row a 2.2 install holds", {
 		timeout: 60_000,
 	}, async () => {
 		const raw = database22();
@@ -280,7 +280,7 @@ describe("a 2.2 database opened by 3.0", () => {
 			raw
 				.prepare(
 					`SELECT tokenizer_version, content_rev, content_hash, is_copy, importer_version,
-						upgrade_importer_version, original_sha256, count(*) AS n FROM books GROUP BY 1, 2, 3, 4, 5, 6, 7`,
+						upgrade_importer_version, original_sha256, position_unit, source_sha256, count(*) AS n FROM books GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9`,
 				)
 				.all(),
 		).toEqual([
@@ -292,6 +292,8 @@ describe("a 2.2 database opened by 3.0", () => {
 				importer_version: null,
 				upgrade_importer_version: null,
 				original_sha256: null,
+				position_unit: "word",
+				source_sha256: null,
 				n: BOOKS + SERIES * CHAPTERS_PER_SERIES,
 			},
 		]);

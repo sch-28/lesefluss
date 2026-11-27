@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { readerColumnWidthPx } from "@/pages/reader/column-width";
 import type { Book } from "@/services/db/schema";
-import { isPageBook } from "@/services/page-books";
+import { isPageBook, pageLabel } from "@/services/page-books";
 import { type PageZoomStore, useZoomKeys } from "../pages/page-zoom-store";
 import { usePageKeys } from "../pages/use-page-keys";
 import type { PositionController } from "../position/types";
@@ -59,7 +59,9 @@ export function PageChrome({
 	const fullscreen = useReaderFullscreen(NO_PLAYBACK);
 	const browsing = useBrowsing(controller);
 	const column = readerColumnWidthPx(appearance.fontSize, appearance.margin);
-	const browse = useBrowseChrome(controller, outline, browsing, true);
+	const browse = useBrowseChrome(controller, outline, browsing, true, (word) =>
+		pageLabel(pageOf(word), pageCount),
+	);
 	useVolumeKeys(appearance.volumeKeys, view, NO_PLAYBACK);
 	useZoomKeys(zoom);
 	usePageKeys(!!view, (move) => {

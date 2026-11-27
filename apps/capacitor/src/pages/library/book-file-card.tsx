@@ -1,6 +1,7 @@
 import { Card } from "@/components/card";
 import { formatCount } from "@/utils/format-number";
 import type { Book } from "../../services/db/schema";
+import { isPageBook, pageCountOf } from "../../services/page-books";
 import { formatDate } from "../../utils/date-utils";
 import { useBookJourney } from "./book-journey";
 import { formatBytes } from "./transfer-modal/utils";
@@ -18,7 +19,12 @@ export function BookFileCard({ book }: { book: Book }) {
 	const { journey } = useBookJourney(book);
 	const rows: Array<[string, string]> = [
 		["Format", book.fileFormat.toUpperCase()],
-		["Length", `${formatCount(book.wordCount)} words`],
+		[
+			"Length",
+			isPageBook(book)
+				? `${formatCount(pageCountOf(book))} pages`
+				: `${formatCount(book.wordCount)} words`,
+		],
 	];
 	if (book.size > 0) rows.push(["Size", formatBytes(book.size)]);
 	if (!journey) {

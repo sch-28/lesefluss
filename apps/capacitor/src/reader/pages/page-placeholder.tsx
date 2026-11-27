@@ -1,13 +1,18 @@
-import { pageOfPosition } from "./page-source";
+import { pageIndexAt, pageLabel } from "@/services/page-books";
 
-/** Holds the place of the page view (LESE-262.1); it reads no book content. */
-export function PagePlaceholder({ position, pageCount }: { position: number; pageCount: number }) {
+type Props = { position: number; pageCount: number; fileMissing: boolean };
+
+/** A page book's place while no page is drawn; `fileMissing` says why none will be. */
+export function PagePlaceholder({ position, pageCount, fileMissing }: Props) {
 	return (
 		<div
-			className="flex min-h-0 flex-1 items-center justify-center text-muted-foreground"
+			className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center text-muted-foreground"
 			data-testid="labs-reader-pages"
 		>
-			Page {Math.min(pageOfPosition(position), pageCount - 1) + 1} of {pageCount}
+			<p data-testid="page-placeholder-label">
+				{pageLabel(pageIndexAt(position, pageCount), pageCount)}
+			</p>
+			{fileMissing && <p className="text-sm">The pages need this book's file on this device.</p>}
 		</div>
 	);
 }

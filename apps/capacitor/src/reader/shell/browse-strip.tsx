@@ -1,5 +1,4 @@
 import { BookOpen, Compass, Undo2 } from "lucide-react";
-import { formatPercent } from "@/utils/format-percent";
 import type { PositionController } from "../position/types";
 
 export function wordPercent(word: number, wordCount: number) {
@@ -12,12 +11,13 @@ export function wordPercent(word: number, wordCount: number) {
  */
 export function BrowseStrip({
 	controller,
-	wordCount,
+	placeOf,
 }: {
 	controller: Pick<PositionController, "browseAnchor" | "back" | "readFromHere">;
-	wordCount: number;
+	/** The name of a place in the unit the view shows: a percent for text, "Page N of M" for pages. */
+	placeOf: (word: number) => string;
 }) {
-	const saved = formatPercent(wordPercent(controller.browseAnchor()?.word ?? 0, wordCount));
+	const saved = placeOf(controller.browseAnchor()?.word ?? 0);
 	return (
 		<fieldset
 			className="reader-browse-strip"

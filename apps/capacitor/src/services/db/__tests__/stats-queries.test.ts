@@ -323,6 +323,19 @@ describe("getTopBooks", () => {
 		expect(top?.wordCount).toBe(100_000);
 	});
 
+	it("marks a page book, whose count is in pages", async () => {
+		insertBook({ id: "scan", position_unit: "page", word_count: 200_000, word_position: 5_000 });
+		insertBook({ id: "novel" });
+		insertSession({ startedAt: 1000, bookId: "scan", ...HONEST });
+		insertSession({ startedAt: 2000, bookId: "novel", ...HONEST });
+
+		const works = await getTopBooks({ since: 0 });
+		expect(Object.fromEntries(works.map((w) => [w.workId, w.positionUnit]))).toEqual({
+			scan: "page",
+			novel: "word",
+		});
+	});
+
 	it("folds a serial's chapters into one entry summing their length", async () => {
 		insertBook({ id: "c1", series_id: "s1", word_count: 30_000, word_position: 30_000 });
 		insertBook({ id: "c2", series_id: "s1", word_count: 20_000, word_position: 5_000 });

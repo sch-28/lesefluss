@@ -276,6 +276,28 @@ describe("restoring a backup", () => {
 		});
 	});
 
+	it("brings a finished page book back finished, on its last page", async () => {
+		useLibrary();
+		await addBookWithContent(
+			book("a0a0a0a1", {
+				fileFormat: "pdf",
+				positionUnit: "page",
+				wordCount: 300_000,
+				wordPosition: 299_500,
+				finishedAt: 1_234,
+			}),
+			"",
+		);
+		const file = await exportBackup();
+		useLibrary();
+		await restore(file);
+		expect(await queries.getBook("a0a0a0a1")).toMatchObject({
+			positionUnit: "page",
+			wordPosition: 299_500,
+			finishedAt: 1_234,
+		});
+	});
+
 	it("restores a page book that sync would refuse, keeping its fingerprint and options", async () => {
 		useLibrary();
 		await addBookWithContent(

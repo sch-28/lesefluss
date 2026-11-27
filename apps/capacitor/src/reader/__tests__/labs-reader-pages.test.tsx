@@ -103,13 +103,16 @@ async function openPageBook(id: string): Promise<Rendered> {
 }
 
 const placeholder = (r: Rendered) =>
-	r.container.querySelector("[data-testid=labs-reader-pages]")?.textContent;
+	r.container.querySelector("[data-testid=page-placeholder-label]")?.textContent;
 
 describe("a book of pages in the labs reader", () => {
 	it("opens with its header, progress bar and page view, and loads no book text", async () => {
 		view = await openPageBook("scan-open");
 		expect(view.container.querySelector("h1")?.textContent).toBe("A Scanned Atlas");
 		expect(placeholder(view)).toBe("Page 2 of 3");
+		expect(view.container.querySelector("[data-testid=labs-reader-pages]")?.textContent).toContain(
+			"The pages need this book's file on this device.",
+		);
 		const slider = view.container.querySelector("[role=slider][aria-label='Page']");
 		expect(slider?.getAttribute("aria-valuenow")).toBe("2");
 		expect(slider?.getAttribute("aria-valuetext")).toBe("Page 2 of 3");
@@ -145,9 +148,12 @@ describe("a book of pages in the labs reader", () => {
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 		expect(db.getBookContent).not.toHaveBeenCalled();
 		expect(view.container.querySelector("[data-browse-strip]")).not.toBeNull();
+		expect(view.getButton("Back to Page 2 of 3, the saved place")).toBeTruthy();
 		await click(view.getButton("Back"));
 		const dialog = document.querySelector("[data-testid=leave-browse-dialog]");
-		expect(dialog?.textContent).toContain("Your saved place is 50%.");
+		expect(dialog?.textContent).toContain(
+			"You are browsing at Page 3 of 3. Your saved place is Page 2 of 3.",
+		);
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 	});
 });

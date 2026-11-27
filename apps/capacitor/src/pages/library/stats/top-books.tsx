@@ -1,6 +1,7 @@
 import { readingProgress } from "@lesefluss/core";
 import { queryHooks } from "../../../services/db/hooks";
 import type { ShelfBook, TopBook } from "../../../services/db/queries/stats";
+import { isPageBook, pageCountOf } from "../../../services/page-books";
 import { formatDuration } from "../../../utils/date-utils";
 import { estimatePages } from "../../../utils/reading-time";
 import { BookShelf } from "./book-shelf";
@@ -16,9 +17,10 @@ interface Props {
  * and a figure that changed meaning with a tab elsewhere on the page read as if
  * it described the book.
  */
-function describeWork(book: TopBook): string {
+export function describeWork(book: TopBook): string {
 	if (book.wordCount <= 0) return "";
-	return `${estimatePages(book.wordCount)} pages · ${readingProgress(book)}% read`;
+	const pages = isPageBook(book) ? pageCountOf(book) : estimatePages(book.wordCount);
+	return `${pages} pages · ${readingProgress(book)}% read`;
 }
 
 export function TopBooks({ since, periodLabel }: Props) {
