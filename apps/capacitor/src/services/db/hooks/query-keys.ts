@@ -258,6 +258,8 @@ export const syncKeys = {
 	serverContentIds: ["sync", "server-content-ids"] as const,
 	/** Cloud storage use and the books refused for lack of it. */
 	cloudStorage: ["sync", "cloud-storage"] as const,
+	/** The account's stored original files, from the server; under `cloudStorage`, so whatever refreshes that refreshes this. */
+	syncedFiles: ["sync", "cloud-storage", "synced-files"] as const,
 	/** Books the server left out of the last pull because this build cannot read them. */
 	withheldBooks: ["sync", "withheld-books"] as const,
 	serverOlder: ["sync", "server-older"] as const,

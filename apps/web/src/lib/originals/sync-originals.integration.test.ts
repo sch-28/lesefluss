@@ -9,21 +9,27 @@ import {
 	CONTENT_QUOTA_EXCEEDED,
 	ORIGINAL_PART_BYTES,
 	type OriginalDownloadResponse,
+	type OriginalListResponse,
 	type OriginalPartsResponse,
 	type OriginalQuotaExceeded,
 	type OriginalReserveResponse,
+	type SyncPayload,
 } from "@lesefluss/core";
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { db } from "~/db";
 import { user } from "~/db/auth-schema";
 import { syncBooks, syncOriginalFiles } from "~/db/schema";
-import { contentUsage } from "~/lib/content-quota";
+import { clearUserCloudData, deleteUserAccount } from "~/lib/account-deletion";
+import { contentQuotaBytes, contentUsage } from "~/lib/content-quota";
 import { cors } from "~/lib/cors-middleware";
 import { requireAuth } from "~/lib/session-middleware";
+import { Route as SyncRoute } from "~/routes/api/sync";
 import { Route as CompleteRoute } from "~/routes/api/sync/originals/complete";
 import { Route as DownloadRoute } from "~/routes/api/sync/originals/download";
+import { Route as ListRoute } from "~/routes/api/sync/originals/list";
 import { Route as PartsRoute } from "~/routes/api/sync/originals/parts";
+import { Route as RemoveRoute } from "~/routes/api/sync/originals/remove";
 import { Route as ReserveRoute } from "~/routes/api/sync/originals/reserve";
 import {
 	_setOriginalStoreForTests,
@@ -32,7 +38,12 @@ import {
 	originalKey,
 	type StoredPart,
 } from "./original-store";
-import { COMPLETE_CLAIM_MS, MAX_PENDING_ORIGINALS, sweepOriginals } from "./service";
+import {
+	_settleOriginalReleasesForTests,
+	COMPLETE_CLAIM_MS,
+	MAX_PENDING_ORIGINALS,
+	sweepOriginals,
+} from "./service";
 import { RESERVATION_TTL_MS } from "./usage";
 
 vi.mock("~/lib/mailer", () => ({ sendMail: vi.fn(async () => {}) }));
@@ -50,7 +61,14 @@ const server = (route: { options: { server?: unknown } }) =>
 const handlers = (route: { options: { server?: unknown } }) => server(route).handlers;
 
 test("every original route runs behind CORS and the session check", () => {
-	for (const route of [ReserveRoute, PartsRoute, CompleteRoute, DownloadRoute]) {
+	for (const route of [
+		ReserveRoute,
+		PartsRoute,
+		CompleteRoute,
+		DownloadRoute,
+		ListRoute,
+		RemoveRoute,
+	]) {
 		expect(server(route).middleware).toEqual([cors, requireAuth]);
 	}
 });
@@ -660,5 +678,243 @@ describe.skipIf(!hasDb)("synced original files (integration)", () => {
 		await expect(reserveFor(owner, "fail1", f)).rejects.toThrow("store down");
 		expect(await rows(owner)).toEqual([]);
 		expect(await contentUsage(db, owner)).toBe(used);
+	});
+
+	const list = async (as: string) => {
+		const res = await call(ListRoute, "GET", as, { query: "/list" });
+		expect(res.status).toBe(200);
+		return { res, body: (await res.json()) as OriginalListResponse };
+	};
+	const remove = (as: string, body: unknown) => call(RemoveRoute, "POST", as, { body });
+
+	function pushTombstone(as: string, bookId: string) {
+		const payload: SyncPayload = {
+			books: [
+				{
+					bookId,
+					title: `Book ${bookId}`,
+					author: null,
+					fileSize: 0,
+					wordCount: null,
+					wordPosition: 0,
+					chapterStatus: "fetched",
+					deleted: true,
+					updatedAt: Date.now() + 60_000,
+				},
+			],
+			settings: null,
+			highlights: [],
+			glossaryEntries: [],
+			series: [],
+			readingSessions: [],
+		};
+		return handlers(SyncRoute).POST({
+			request: new Request("http://localhost/api/sync", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(payload),
+			}),
+			params: {},
+			context: { user: { id: as } },
+		});
+	}
+
+	test("Cloud storage lists the account's stored files, largest first, with the quota contentUsage has", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const small = file(`ls-${run}`, 100);
+		const big = file(`lb-${run}`, 300);
+		const open = file(`lo-${run}`, 50);
+		await insertBook(owner, "ls1", small.sha256);
+		await insertBook(owner, "lb1", big.sha256);
+		await insertBook(owner, "lo1", open.sha256);
+		await upload(owner, "ls1", small);
+		await upload(owner, "lb1", big);
+		await reserveFor(owner, "lo1", open);
+
+		const { res, body } = await list(owner);
+		expect(res.headers.get("cache-control")).toContain("no-store");
+		expect(body.files).toEqual([
+			{ sha256: big.sha256, bytes: 300, title: "Book lb1" },
+			{ sha256: small.sha256, bytes: 100, title: "Book ls1" },
+		]);
+		expect(body.usedBytes).toBe(await contentUsage(db, owner));
+		expect(body.quotaBytes).toBe(contentQuotaBytes());
+		expect(body.originalBytes).toBe(450);
+		const text = JSON.stringify(body);
+		expect(text).not.toContain("originals/");
+		expect(text).not.toContain("mem://");
+		expect(text).not.toMatch(/uploadId|objectKey/);
+
+		expect((await list(stranger)).body.files).toEqual([]);
+	});
+
+	test("Stop syncing removes the account's own server copy only, never its book", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`stop-${run}`, 120);
+		await insertBook(owner, "stop1", f.sha256);
+		await insertBook(friend, "stop1", f.sha256);
+		await upload(owner, "stop1", f);
+		await upload(friend, "stop1", f);
+		const used = await contentUsage(db, owner);
+
+		expect((await remove(stranger, { sha256: f.sha256 })).status).toBe(404);
+		expect((await remove(owner, { sha256: "nope" })).status).toBe(400);
+		expect((await rows(owner)).length).toBe(1);
+
+		expect((await remove(owner, { sha256: f.sha256 })).status).toBe(204);
+		expect(await rows(owner)).toEqual([]);
+		expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(false);
+		expect(mem.objects.has(originalKey(friend, f.sha256))).toBe(true);
+		expect(await contentUsage(db, owner)).toBe(used - 120);
+		const [book] = await db
+			.select()
+			.from(syncBooks)
+			.where(and(eq(syncBooks.userId, owner), eq(syncBooks.bookId, "stop1")));
+		expect(book).toMatchObject({ deleted: false, sourceSha256: f.sha256 });
+		expect((await remove(owner, { sha256: f.sha256 })).status).toBe(404);
+	});
+
+	test("Stop syncing on an open upload aborts it", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`stopo-${run}`, 100);
+		await insertBook(owner, "stopo1", f.sha256);
+		await reserveFor(owner, "stopo1", f);
+		expect((await remove(owner, { sha256: f.sha256 })).status).toBe(204);
+		expect(mem.uploads.size).toBe(0);
+		expect(await rows(owner)).toEqual([]);
+	});
+
+	test("a store that refuses Stop syncing keeps the file listed", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`stopf-${run}`, 100);
+		await insertBook(owner, "stopf1", f.sha256);
+		await upload(owner, "stopf1", f);
+		mem.store.remove = async () => {
+			throw new Error("store down");
+		};
+		expect((await remove(owner, { sha256: f.sha256 })).status).toBe(502);
+		expect((await list(owner)).body.files.map((x) => x.sha256)).toEqual([f.sha256]);
+	});
+
+	test("a tombstoned book's file leaves the store and the quota at once", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`tomb-${run}`, 100);
+		await insertBook(owner, "70000001", f.sha256);
+		await upload(owner, "70000001", f);
+		const used = await contentUsage(db, owner);
+
+		expect((await pushTombstone(owner, "70000001")).ok).toBe(true);
+		await _settleOriginalReleasesForTests();
+		expect(await rows(owner)).toEqual([]);
+		expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(false);
+		expect(await contentUsage(db, owner)).toBe(used - 100);
+	});
+
+	test("a file a kept book still has stays when a merged-away copy goes", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`merge-${run}`, 100);
+		await insertBook(owner, "70000002", f.sha256);
+		await insertBook(owner, "70000003", f.sha256);
+		await upload(owner, "70000002", f);
+		await db
+			.update(syncBooks)
+			.set({ mergedInto: "70000002" })
+			.where(and(eq(syncBooks.userId, owner), eq(syncBooks.bookId, "70000003")));
+
+		expect((await pushTombstone(owner, "70000003")).ok).toBe(true);
+		await _settleOriginalReleasesForTests();
+		expect((await rows(owner)).map((r) => r.state)).toEqual(["ready"]);
+		expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(true);
+		await sweepOriginals(mem.store);
+		expect((await rows(owner)).length).toBe(1);
+
+		expect((await pushTombstone(owner, "70000002")).ok).toBe(true);
+		await _settleOriginalReleasesForTests();
+		expect(await rows(owner)).toEqual([]);
+	});
+
+	test("an unreferenced file the store refused to remove is counted no more and swept later", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`retry-${run}`, 100);
+		await insertBook(owner, "70000004", f.sha256);
+		await upload(owner, "70000004", f);
+		const used = await contentUsage(db, owner);
+		const removeObject = mem.store.remove;
+		mem.store.remove = async () => {
+			throw new Error("store down");
+		};
+
+		expect((await pushTombstone(owner, "70000004")).ok).toBe(true);
+		await _settleOriginalReleasesForTests();
+		expect((await rows(owner)).length).toBe(1);
+		expect(await contentUsage(db, owner)).toBe(used - 100);
+		expect((await list(owner)).body.files).toEqual([]);
+
+		mem.store.remove = removeObject;
+		await sweepOriginals(mem.store);
+		expect(await rows(owner)).toEqual([]);
+		expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(false);
+	});
+
+	test("Clear cloud data removes the account's files and no one else's", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`wipe-${run}`, 100);
+		await insertBook(owner, "wipe1", f.sha256);
+		await insertBook(friend, "wipe1", f.sha256);
+		await upload(owner, "wipe1", f);
+		await upload(friend, "wipe1", f);
+
+		await clearUserCloudData(owner);
+		await _settleOriginalReleasesForTests();
+		expect(await rows(owner)).toEqual([]);
+		expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(false);
+		expect((await rows(friend)).length).toBe(1);
+		expect(mem.objects.has(originalKey(friend, f.sha256))).toBe(true);
+	});
+
+	test("an account delete removes its files", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const leaving = `test-orig-d-${run}`;
+		await db
+			.insert(user)
+			.values({ id: leaving, name: "Leaving", email: `${leaving}@example.test` });
+		const f = file(`del-${run}`, 100);
+		await insertBook(leaving, "del1", f.sha256);
+		await upload(leaving, "del1", f);
+		expect((await rows(leaving)).length).toBe(1);
+
+		try {
+			await deleteUserAccount(leaving);
+			await _settleOriginalReleasesForTests();
+			expect(await rows(leaving)).toEqual([]);
+			expect(mem.objects.has(originalKey(leaving, f.sha256))).toBe(false);
+		} finally {
+			await db.delete(syncOriginalFiles).where(eq(syncOriginalFiles.userId, leaving));
+			await db.delete(syncBooks).where(eq(syncBooks.userId, leaving));
+			await db.delete(user).where(eq(user.id, leaving));
+		}
+	});
+
+	test("a push never waits on the store, and no upload starts on a key while it is removed", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`slow-${run}`, 100);
+		await insertBook(owner, "70000005", f.sha256);
+		await upload(owner, "70000005", f);
+		const removeObject = mem.store.remove;
+		let storeAnswers = () => {};
+		mem.store.remove = (key) =>
+			new Promise<void>((resolve) => {
+				storeAnswers = resolve;
+			}).then(() => removeObject(key));
+
+		expect((await pushTombstone(owner, "70000005")).ok).toBe(true);
+		await vi.waitFor(async () => expect((await rows(owner))[0]?.removingSince).not.toBeNull());
+		await insertBook(owner, "70000006", f.sha256);
+		expect((await reserveFor(owner, "70000006", f)).status).toBe(409);
+
+		storeAnswers();
+		await _settleOriginalReleasesForTests();
+		expect(await rows(owner)).toEqual([]);
+		expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(false);
 	});
 });

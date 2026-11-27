@@ -9,7 +9,7 @@ import { getRequest } from "@tanstack/react-start/server";
 import { and, count, desc, eq, isNotNull, max, or } from "drizzle-orm";
 import { db } from "~/db";
 import { syncBooks, syncGlossaryEntries, syncHighlights, syncSettings } from "~/db/schema";
-import { deleteUserAccount, purgeCloudData } from "./account-deletion";
+import { clearUserCloudData, deleteUserAccount } from "./account-deletion";
 import {
 	ACCOUNT_DELETE_LIMIT,
 	accountDeleteLimitKey,
@@ -167,7 +167,7 @@ export const clearCloudData = createServerFn({ method: "POST" }).handler(async (
 	const session = await requireSession();
 	const userId = session.user.id;
 
-	await db.transaction((tx) => purgeCloudData(tx, userId));
+	await clearUserCloudData(userId);
 
 	return { success: true };
 });

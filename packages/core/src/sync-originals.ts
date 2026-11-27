@@ -70,3 +70,19 @@ export type OriginalQuotaExceeded = {
 	free: number;
 	quota: number;
 };
+
+/**
+ * Cloud storage: the account's stored files, largest first, each with the
+ * title of a live book that has it. `usedBytes` and `quotaBytes` are the
+ * content quota's; `originalBytes` is the share of `usedBytes` original files
+ * (and their open reservations) take.
+ */
+export type OriginalListResponse = {
+	usedBytes: number;
+	quotaBytes: number;
+	originalBytes: number;
+	files: { sha256: string; bytes: number; title: string }[];
+};
+
+/** Stop syncing: the server copy goes, the books and every device's local file stay. */
+export type OriginalRemoveRequest = { sha256: string };

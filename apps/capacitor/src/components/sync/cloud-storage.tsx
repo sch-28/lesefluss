@@ -1,8 +1,16 @@
+import type { OriginalListResponse } from "@lesefluss/core";
+import { Button } from "@lesefluss/ui/button";
 import { Progress } from "@lesefluss/ui/progress";
 import { Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
+import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_VALUE } from "@/components/list-row";
 import { SettingsSection } from "@/components/settings/settings-section";
-import { useCloudStorage } from "@/services/db/hooks/use-cloud-storage";
+import { useToast } from "@/components/toast";
+import {
+	useCloudStorage,
+	useStopSyncingFile,
+	useSyncedFiles,
+} from "@/services/db/hooks/use-cloud-storage";
 import { formatBytes } from "@/utils/format-bytes";
 import { formatPercent } from "@/utils/format-percent";
 
@@ -10,9 +18,14 @@ const NEARLY_FULL = 0.9;
 
 export function CloudStorageSection() {
 	const { data } = useCloudStorage();
-	const quota = data?.quota;
+	const cachedQuota = data?.quota;
+	const { data: synced } = useSyncedFiles(Boolean(cachedQuota));
 	// Unknown until a pull or a refused push from a server that reports it.
-	if (!quota) return null;
+	if (!cachedQuota) return null;
+	// The list's numbers are the server's own, fresher than the last pull's.
+	const quota = synced ?? cachedQuota;
+	// Until the server answers, the last list keeps the section at its final height.
+	const files = synced ?? data.syncedFiles;
 	const notBackedUp = data.notBackedUp;
 	const share = Math.min(1, quota.usedBytes / quota.quotaBytes);
 	const usage = `${formatBytes(quota.usedBytes)} of ${formatBytes(quota.quotaBytes)} used`;
@@ -33,7 +46,14 @@ export function CloudStorageSection() {
 					aria-label="Cloud storage used"
 					aria-valuetext={usage}
 				/>
+				{files && files.originalBytes > 0 && (
+					<p className="text-muted-foreground text-xs">
+						Books and covers {formatBytes(Math.max(0, files.usedBytes - files.originalBytes))} ·
+						Synced files {formatBytes(files.originalBytes)}
+					</p>
+				)}
 			</div>
+			{files && files.files.length > 0 && <SyncedFiles files={files.files} />}
 			{notBackedUp.length > 0 && (
 				<div className="border-border border-t py-3">
 					<div className="px-4 font-medium text-destructive text-sm">
@@ -60,5 +80,43 @@ export function CloudStorageSection() {
 				</div>
 			)}
 		</SettingsSection>
+	);
+}
+
+function SyncedFiles({ files }: { files: OriginalListResponse["files"] }) {
+	const stop = useStopSyncingFile();
+	const { showToast } = useToast();
+	return (
+		<div className="border-border border-t py-3">
+			<div className="px-4 font-medium text-foreground text-sm">Synced files</div>
+			<ul className="mt-1">
+				{files.map((file) => (
+					<li key={file.sha256} className={LIST_ROW}>
+						<span className={`${LIST_ROW_LABEL} line-clamp-2 min-w-0 flex-1 break-words`}>
+							{file.title}
+						</span>
+						<span className={`${LIST_ROW_VALUE} shrink-0 text-muted-foreground`}>
+							{formatBytes(file.bytes)}
+						</span>
+						<Button
+							variant="outline"
+							size="sm"
+							disabled={stop.isPending}
+							aria-label={`Stop syncing ${file.title}`}
+							onClick={() =>
+								stop.mutate(file.sha256, {
+									onError: () => showToast("Could not stop syncing. Try again.", "danger"),
+								})
+							}
+						>
+							Stop syncing
+						</Button>
+					</li>
+				))}
+			</ul>
+			<p className="mt-1 px-4 text-muted-foreground text-xs">
+				Stopping keeps the file on the devices that have it.
+			</p>
+		</div>
 	);
 }

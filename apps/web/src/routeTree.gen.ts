@@ -111,7 +111,9 @@ import { Route as ApiSyncBlobsFinalizeRouteImport } from './routes/api/sync/blob
 import { Route as ApiSyncBlobsPrepareRouteImport } from './routes/api/sync/blobs/prepare'
 import { Route as ApiSyncOriginalsCompleteRouteImport } from './routes/api/sync/originals/complete'
 import { Route as ApiSyncOriginalsDownloadRouteImport } from './routes/api/sync/originals/download'
+import { Route as ApiSyncOriginalsListRouteImport } from './routes/api/sync/originals/list'
 import { Route as ApiSyncOriginalsPartsRouteImport } from './routes/api/sync/originals/parts'
+import { Route as ApiSyncOriginalsRemoveRouteImport } from './routes/api/sync/originals/remove'
 import { Route as ApiSyncOriginalsReserveRouteImport } from './routes/api/sync/originals/reserve'
 
 const IndexRoute = IndexRouteImport.update({
@@ -639,19 +641,31 @@ const ApiSyncBlobsPrepareRoute = ApiSyncBlobsPrepareRouteImport.update({
   path: '/blobs/prepare',
   getParentRoute: () => ApiSyncRoute,
 } as any)
-const ApiSyncOriginalsCompleteRoute = ApiSyncOriginalsCompleteRouteImport.update({
-  id: '/originals/complete',
-  path: '/originals/complete',
-  getParentRoute: () => ApiSyncRoute,
-} as any)
-const ApiSyncOriginalsDownloadRoute = ApiSyncOriginalsDownloadRouteImport.update({
-  id: '/originals/download',
-  path: '/originals/download',
+const ApiSyncOriginalsCompleteRoute =
+  ApiSyncOriginalsCompleteRouteImport.update({
+    id: '/originals/complete',
+    path: '/originals/complete',
+    getParentRoute: () => ApiSyncRoute,
+  } as any)
+const ApiSyncOriginalsDownloadRoute =
+  ApiSyncOriginalsDownloadRouteImport.update({
+    id: '/originals/download',
+    path: '/originals/download',
+    getParentRoute: () => ApiSyncRoute,
+  } as any)
+const ApiSyncOriginalsListRoute = ApiSyncOriginalsListRouteImport.update({
+  id: '/originals/list',
+  path: '/originals/list',
   getParentRoute: () => ApiSyncRoute,
 } as any)
 const ApiSyncOriginalsPartsRoute = ApiSyncOriginalsPartsRouteImport.update({
   id: '/originals/parts',
   path: '/originals/parts',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncOriginalsRemoveRoute = ApiSyncOriginalsRemoveRouteImport.update({
+  id: '/originals/remove',
+  path: '/originals/remove',
   getParentRoute: () => ApiSyncRoute,
 } as any)
 const ApiSyncOriginalsReserveRoute = ApiSyncOriginalsReserveRouteImport.update({
@@ -762,7 +776,9 @@ export interface FileRoutesByFullPath {
   '/api/sync/blobs/prepare': typeof ApiSyncBlobsPrepareRoute
   '/api/sync/originals/complete': typeof ApiSyncOriginalsCompleteRoute
   '/api/sync/originals/download': typeof ApiSyncOriginalsDownloadRoute
+  '/api/sync/originals/list': typeof ApiSyncOriginalsListRoute
   '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
+  '/api/sync/originals/remove': typeof ApiSyncOriginalsRemoveRoute
   '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
 }
 export interface FileRoutesByTo {
@@ -867,7 +883,9 @@ export interface FileRoutesByTo {
   '/api/sync/blobs/prepare': typeof ApiSyncBlobsPrepareRoute
   '/api/sync/originals/complete': typeof ApiSyncOriginalsCompleteRoute
   '/api/sync/originals/download': typeof ApiSyncOriginalsDownloadRoute
+  '/api/sync/originals/list': typeof ApiSyncOriginalsListRoute
   '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
+  '/api/sync/originals/remove': typeof ApiSyncOriginalsRemoveRoute
   '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
 }
 export interface FileRoutesById {
@@ -974,7 +992,9 @@ export interface FileRoutesById {
   '/api/sync/blobs/prepare': typeof ApiSyncBlobsPrepareRoute
   '/api/sync/originals/complete': typeof ApiSyncOriginalsCompleteRoute
   '/api/sync/originals/download': typeof ApiSyncOriginalsDownloadRoute
+  '/api/sync/originals/list': typeof ApiSyncOriginalsListRoute
   '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
+  '/api/sync/originals/remove': typeof ApiSyncOriginalsRemoveRoute
   '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
 }
 export interface FileRouteTypes {
@@ -1081,7 +1101,9 @@ export interface FileRouteTypes {
     | '/api/sync/blobs/prepare'
     | '/api/sync/originals/complete'
     | '/api/sync/originals/download'
+    | '/api/sync/originals/list'
     | '/api/sync/originals/parts'
+    | '/api/sync/originals/remove'
     | '/api/sync/originals/reserve'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -1186,7 +1208,9 @@ export interface FileRouteTypes {
     | '/api/sync/blobs/prepare'
     | '/api/sync/originals/complete'
     | '/api/sync/originals/download'
+    | '/api/sync/originals/list'
     | '/api/sync/originals/parts'
+    | '/api/sync/originals/remove'
     | '/api/sync/originals/reserve'
   id:
     | '__root__'
@@ -1292,7 +1316,9 @@ export interface FileRouteTypes {
     | '/api/sync/blobs/prepare'
     | '/api/sync/originals/complete'
     | '/api/sync/originals/download'
+    | '/api/sync/originals/list'
     | '/api/sync/originals/parts'
+    | '/api/sync/originals/remove'
     | '/api/sync/originals/reserve'
   fileRoutesById: FileRoutesById
 }
@@ -2104,11 +2130,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSyncOriginalsDownloadRouteImport
       parentRoute: typeof ApiSyncRoute
     }
+    '/api/sync/originals/list': {
+      id: '/api/sync/originals/list'
+      path: '/originals/list'
+      fullPath: '/api/sync/originals/list'
+      preLoaderRoute: typeof ApiSyncOriginalsListRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
     '/api/sync/originals/parts': {
       id: '/api/sync/originals/parts'
       path: '/originals/parts'
       fullPath: '/api/sync/originals/parts'
       preLoaderRoute: typeof ApiSyncOriginalsPartsRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/originals/remove': {
+      id: '/api/sync/originals/remove'
+      path: '/originals/remove'
+      fullPath: '/api/sync/originals/remove'
+      preLoaderRoute: typeof ApiSyncOriginalsRemoveRouteImport
       parentRoute: typeof ApiSyncRoute
     }
     '/api/sync/originals/reserve': {
@@ -2148,7 +2188,9 @@ interface ApiSyncRouteChildren {
   ApiSyncBlobsPrepareRoute: typeof ApiSyncBlobsPrepareRoute
   ApiSyncOriginalsCompleteRoute: typeof ApiSyncOriginalsCompleteRoute
   ApiSyncOriginalsDownloadRoute: typeof ApiSyncOriginalsDownloadRoute
+  ApiSyncOriginalsListRoute: typeof ApiSyncOriginalsListRoute
   ApiSyncOriginalsPartsRoute: typeof ApiSyncOriginalsPartsRoute
+  ApiSyncOriginalsRemoveRoute: typeof ApiSyncOriginalsRemoveRoute
   ApiSyncOriginalsReserveRoute: typeof ApiSyncOriginalsReserveRoute
 }
 
@@ -2162,7 +2204,9 @@ const ApiSyncRouteChildren: ApiSyncRouteChildren = {
   ApiSyncBlobsPrepareRoute: ApiSyncBlobsPrepareRoute,
   ApiSyncOriginalsCompleteRoute: ApiSyncOriginalsCompleteRoute,
   ApiSyncOriginalsDownloadRoute: ApiSyncOriginalsDownloadRoute,
+  ApiSyncOriginalsListRoute: ApiSyncOriginalsListRoute,
   ApiSyncOriginalsPartsRoute: ApiSyncOriginalsPartsRoute,
+  ApiSyncOriginalsRemoveRoute: ApiSyncOriginalsRemoveRoute,
   ApiSyncOriginalsReserveRoute: ApiSyncOriginalsReserveRoute,
 }
 

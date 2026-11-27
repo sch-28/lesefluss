@@ -29,6 +29,7 @@ import {
 import { cors } from "~/lib/cors-middleware";
 import { takenDownBookIds } from "~/lib/moderation/takedown";
 import type { BookOrigin } from "~/lib/origin";
+import { releaseUnreferencedOriginalsOf } from "~/lib/originals/service";
 import { anchorsAtRowRevisions } from "~/lib/revision-remap";
 import { requireAuth } from "~/lib/session-middleware";
 import { settleBuddyReads } from "~/lib/social/buddy-reads";
@@ -574,6 +575,9 @@ export const Route = createFileRoute("/api/sync")({
 					);
 				} catch (err) {
 					console.error("sync: buddy-read settle failed", err);
+				}
+				if (payload.books.some((b) => b.deleted) || payload.series.some((s) => s.deleted)) {
+					releaseUnreferencedOriginalsOf(userId);
 				}
 
 				// Everything else in the push is committed; the 413 only reports the

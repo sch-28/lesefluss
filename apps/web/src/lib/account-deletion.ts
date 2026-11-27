@@ -19,9 +19,15 @@ import {
 	syncWishlist,
 } from "~/db/schema";
 import { purgeOrphanRevisions } from "./book-revisions";
+import { releaseUnreferencedOriginalsOf } from "./originals/service";
 import { purgeDiscussionOf } from "./social/buddy-read-discussion";
 import { endBuddyReadsOf } from "./social/buddy-reads";
 import { releaseHandlesForDeletedUser } from "./social/handle";
+
+export async function clearUserCloudData(userId: string): Promise<void> {
+	await db.transaction((tx) => purgeCloudData(tx, userId));
+	releaseUnreferencedOriginalsOf(userId);
+}
 
 // The sync tables key on a plain userId with no FK to the user table, so they
 // are not cascade-deleted and must be purged explicitly. Deletes run
@@ -75,4 +81,5 @@ export async function deleteUserAccount(userId: string): Promise<void> {
 		await purgeUserSyncData(tx, userId);
 		await tx.delete(authUser).where(eq(authUser.id, userId));
 	});
+	releaseUnreferencedOriginalsOf(userId);
 }

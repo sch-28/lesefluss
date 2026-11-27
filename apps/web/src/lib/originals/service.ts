@@ -7,6 +7,7 @@ import {
 	type OriginalCompleteResponse,
 	type OriginalDownloadResponse,
 	type OriginalIncomplete,
+	type OriginalListResponse,
 	type OriginalPartsResponse,
 	type OriginalQuotaExceeded,
 	type OriginalReserveResponse,
@@ -14,7 +15,7 @@ import {
 	originalPartCount,
 	SHA256_HEX,
 } from "@lesefluss/core";
-import { and, count, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull, isNull, lt, not, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type DbExecutor, db, type Tx } from "~/db";
 import { syncBooks, syncOriginalFiles } from "~/db/schema";
@@ -28,7 +29,13 @@ import {
 	type StoredPart,
 	sha256Base64,
 } from "./original-store";
-import { isLiveReservation, RESERVATION_TTL_MS } from "./usage";
+import {
+	isLiveReservation,
+	isReferenced,
+	liveTitle,
+	originalUsage,
+	RESERVATION_TTL_MS,
+} from "./usage";
 
 /** Shorter than the reservation, so a live reservation always outlives every URL signed for it. */
 export const PART_URL_SECONDS = 30 * 60;
@@ -37,6 +44,8 @@ const GET_URL_SECONDS = 15 * 60;
 export const MAX_PENDING_ORIGINALS = 4;
 /** A complete call that died mid-way stops blocking the next one after this. */
 export const COMPLETE_CLAIM_MS = 5 * 60 * 1000;
+/** A removal that died mid-way stops holding its file after this. */
+export const REMOVE_CLAIM_MS = 5 * 60 * 1000;
 
 type OriginalRow = typeof syncOriginalFiles.$inferSelect;
 
@@ -47,7 +56,14 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
 
 const notFound = () => json({ error: "Not found" }, 404);
 
-const LIMITS = { reserve: 30, parts: 240, complete: 30, download: 120 } as const;
+const LIMITS = {
+	reserve: 30,
+	parts: 240,
+	complete: 30,
+	download: 120,
+	list: 60,
+	remove: 60,
+} as const;
 
 /** Rate limit and store presence, the same for every original route. */
 export function originalRouteGuard(
@@ -196,6 +212,7 @@ export async function reserveOriginal(
 			.select()
 			.from(syncOriginalFiles)
 			.where(and(eq(syncOriginalFiles.userId, userId), eq(syncOriginalFiles.sha256, sha256)));
+		if (existing && isBeingRemoved(existing, now)) return busy();
 		if (existing?.state === "ready") {
 			return json({ status: "have" } satisfies OriginalReserveResponse);
 		}
@@ -500,9 +517,163 @@ export async function downloadOriginal(
 	return json(body);
 }
 
+/** Throws when the store does: the caller keeps the row, so the sweep tries again. */
+async function removeFromStore(store: OriginalStore, row: OriginalRow): Promise<void> {
+	if (row.storeUploadId) await store.abortUpload(row.objectKey, row.storeUploadId);
+	await store.remove(row.objectKey);
+}
+
+const isBeingRemoved = (row: OriginalRow, now: Date) =>
+	row.removingSince !== null && row.removingSince.getTime() > now.getTime() - REMOVE_CLAIM_MS;
+
+/**
+ * Claims the row under the file's lock while `stillRemovable` holds, asks the
+ * store with no transaction open, then deletes the row. A store failure frees
+ * the claim and keeps the row for the next try.
+ */
+async function removeWithObject(
+	store: OriginalStore,
+	row: Pick<OriginalRow, "id" | "userId" | "sha256">,
+	stillRemovable = eq(syncOriginalFiles.id, row.id),
+): Promise<boolean> {
+	const now = new Date();
+	const claimed = await db.transaction(async (tx) => {
+		await lockOriginal(tx, row.userId, row.sha256);
+		const [current] = await tx
+			.update(syncOriginalFiles)
+			.set({ removingSince: now })
+			.where(
+				and(
+					stillRemovable,
+					or(
+						isNull(syncOriginalFiles.removingSince),
+						lt(syncOriginalFiles.removingSince, new Date(now.getTime() - REMOVE_CLAIM_MS)),
+					),
+				),
+			)
+			.returning();
+		return current;
+	});
+	if (!claimed) return false;
+	const stillClaimed = and(
+		eq(syncOriginalFiles.id, claimed.id),
+		eq(syncOriginalFiles.removingSince, now),
+	);
+	try {
+		await removeFromStore(store, claimed);
+	} catch (error) {
+		await db
+			.update(syncOriginalFiles)
+			.set({ removingSince: null })
+			.where(stillClaimed)
+			.catch(() => {});
+		throw error;
+	}
+	await db.delete(syncOriginalFiles).where(stillClaimed);
+	return true;
+}
+
+/** What Cloud storage lists: the account's own stored files, largest first, and the quota as `contentUsage` has it. */
+export async function listOriginals(userId: string): Promise<Response> {
+	const files = await db
+		.select({ sha256: syncOriginalFiles.sha256, bytes: syncOriginalFiles.bytes, title: liveTitle })
+		.from(syncOriginalFiles)
+		.where(
+			and(eq(syncOriginalFiles.userId, userId), eq(syncOriginalFiles.state, "ready"), isReferenced),
+		)
+		.orderBy(desc(syncOriginalFiles.bytes), liveTitle, syncOriginalFiles.sha256);
+	const body: OriginalListResponse = {
+		usedBytes: await contentUsage(db, userId),
+		quotaBytes: contentQuotaBytes(),
+		originalBytes: await originalUsage(db, userId),
+		files,
+	};
+	return json(body);
+}
+
+const removeBody = z.object({ sha256: sha256Hex });
+
+/** Stop syncing one of the account's files, stored or still uploading. Books, positions and local files are untouched. */
+export async function removeOriginal(
+	store: OriginalStore,
+	userId: string,
+	raw: unknown,
+): Promise<Response> {
+	const parsed = removeBody.safeParse(raw);
+	if (!parsed.success) return json({ error: "Invalid request" }, 400);
+	const [row] = await db
+		.select({
+			id: syncOriginalFiles.id,
+			userId: syncOriginalFiles.userId,
+			sha256: syncOriginalFiles.sha256,
+		})
+		.from(syncOriginalFiles)
+		.where(
+			and(eq(syncOriginalFiles.userId, userId), eq(syncOriginalFiles.sha256, parsed.data.sha256)),
+		);
+	if (!row) return notFound();
+	try {
+		await removeWithObject(store, row);
+	} catch (error) {
+		console.error(`originals: removing ${row.id} failed`, error);
+		return json({ error: "The file could not be removed. Try again." }, 502);
+	}
+	return new Response(null, { status: 204, headers: NO_STORE });
+}
+
 const SWEEP_BATCH = 500;
 
-/** Drops expired reservations with their uploads and any object a lost complete left; no URL signed for one is still valid. */
+/** Removes the files no live book of their account has any more; a merged-away copy shares the kept book's fingerprint, so its file stays. */
+export async function releaseUnreferencedOriginals(
+	store: OriginalStore,
+	userId?: string,
+): Promise<void> {
+	const unreferenced = not(isReferenced);
+	const rows = await db
+		.select({
+			id: syncOriginalFiles.id,
+			userId: syncOriginalFiles.userId,
+			sha256: syncOriginalFiles.sha256,
+		})
+		.from(syncOriginalFiles)
+		.where(
+			and(userId === undefined ? undefined : eq(syncOriginalFiles.userId, userId), unreferenced),
+		)
+		.limit(SWEEP_BATCH);
+	for (const row of rows) {
+		try {
+			await removeWithObject(store, row, and(eq(syncOriginalFiles.id, row.id), unreferenced));
+		} catch (error) {
+			console.error(`originals: releasing ${row.id} failed`, error);
+		}
+	}
+}
+
+const releasing = new Set<Promise<void>>();
+
+/**
+ * Starts removing the account's unreferenced files after a delete path commits,
+ * without making the request wait on the store. Their space is free already
+ * (`isReferenced`); what fails here, the sweep removes later.
+ */
+export function releaseUnreferencedOriginalsOf(userId: string): void {
+	const release: Promise<void> = (async () => {
+		const store = getOriginalStore();
+		if (store) await releaseUnreferencedOriginals(store, userId);
+	})()
+		.catch((error) => console.error("originals: release failed", error))
+		.finally(() => releasing.delete(release));
+	releasing.add(release);
+}
+
+export async function _settleOriginalReleasesForTests(): Promise<void> {
+	await Promise.all(releasing);
+}
+
+/**
+ * Drops expired reservations with their uploads and any object a lost complete
+ * left (no URL signed for one is still valid), then every file no live book has.
+ */
 export async function sweepOriginals(store: OriginalStore, now = new Date()): Promise<void> {
 	const expired = await db
 		.select({
@@ -528,4 +699,5 @@ export async function sweepOriginals(store: OriginalStore, now = new Date()): Pr
 			console.error(`originals: sweeping ${row.id} failed`, error);
 		}
 	}
+	await releaseUnreferencedOriginals(store);
 }

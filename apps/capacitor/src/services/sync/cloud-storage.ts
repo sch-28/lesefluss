@@ -1,17 +1,26 @@
-import type { ContentQuota } from "@lesefluss/core";
+import type { ContentQuota, OriginalListResponse } from "@lesefluss/core";
 import { queries } from "../db/queries";
-import { getContentQuota, getQuotaBlock } from "./content-quota";
+import { getCachedSyncedFiles, getContentQuota, getQuotaBlock } from "./content-quota";
 
 export type NotBackedUpBook = { id: string; title: string };
 
-export type CloudStorage = { quota: ContentQuota | null; notBackedUp: NotBackedUpBook[] };
+export type CloudStorage = {
+	quota: ContentQuota | null;
+	notBackedUp: NotBackedUpBook[];
+	syncedFiles: OriginalListResponse | null;
+};
 
 /** What settings and book detail show about the account's cloud storage. */
 export async function getCloudStorage(): Promise<CloudStorage> {
-	const [quota, block] = await Promise.all([getContentQuota(), getQuotaBlock()]);
+	const [quota, block, syncedFiles] = await Promise.all([
+		getContentQuota(),
+		getQuotaBlock(),
+		getCachedSyncedFiles(),
+	]);
 	const books = await Promise.all(Object.keys(block?.books ?? {}).map((id) => queries.getBook(id)));
 	return {
 		quota,
+		syncedFiles,
 		notBackedUp: books.flatMap((book) =>
 			book && !book.deleted ? [{ id: book.id, title: book.title }] : [],
 		),

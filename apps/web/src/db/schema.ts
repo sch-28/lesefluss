@@ -1013,6 +1013,8 @@ export const syncOriginalFiles = pgTable(
 		expiresAt: timestamp("expires_at"),
 		/** Set while one complete call talks to the store, so a second one waits instead of racing it. */
 		completingSince: timestamp("completing_since"),
+		/** Set while a removal talks to the store, so no new upload starts on its key meanwhile. */
+		removingSince: timestamp("removing_since"),
 		createdAt: timestamp("created_at").notNull().defaultNow(),
 		finishedAt: timestamp("finished_at"),
 	},
