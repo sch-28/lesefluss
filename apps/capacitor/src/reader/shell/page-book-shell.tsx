@@ -64,6 +64,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 					<FilePages book={book} filePath={filePath} view={view} page={shown.page} zoom={zoom} />
 				) : (
 					<PagePlaceholder
+						book={book}
 						position={shown?.position ?? 0}
 						pageCount={pageCount}
 						fileMissing={!filePath}

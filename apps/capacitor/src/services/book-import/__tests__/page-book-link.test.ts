@@ -1,0 +1,180 @@
+// @vitest-environment node
+import { createHash } from "node:crypto";
+import { wordPos } from "@lesefluss/core";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeBook } from "../../../test/book-fixture";
+import { createTestDb } from "../../db/__tests__/test-db";
+import { type Book, books } from "../../db/schema";
+
+const { db, raw, close } = createTestDb();
+vi.mock("../../db/index", () => ({
+	get db() {
+		return db;
+	},
+}));
+afterAll(close);
+
+vi.mock("@capacitor/core", () => ({
+	Capacitor: { isNativePlatform: () => false, getPlatform: () => "web" },
+	registerPlugin: () => ({}),
+}));
+vi.mock("@capacitor/filesystem", () => ({ Directory: { Data: "DATA" }, Filesystem: {} }));
+vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }));
+
+const originals = vi.hoisted(() => ({
+	kept: [] as string[],
+	released: [] as string[],
+}));
+vi.mock("../../originals", async () => {
+	const sha = async (bytes: ArrayBuffer) =>
+		createHash("sha256").update(new Uint8Array(bytes)).digest("hex");
+	const kept = (sha256: string, ext: string) => {
+		const filePath = `originals/${sha256}.${ext}`;
+		originals.kept.push(filePath);
+		return { filePath, sha256, name: `${sha256}.${ext}`, done: () => {} };
+	};
+	return {
+		platformBackend: () => ({}),
+		canKeepOriginals: () => true,
+		sha256OfBytes: sha,
+		keepOriginal: async (bytes: ArrayBuffer, ext: string) => kept(await sha(bytes), ext),
+		adoptPart: async (part: { sha256: string }, ext: string) => kept(part.sha256, ext),
+		releaseOriginal: async (filePath: string) => {
+			originals.released.push(filePath);
+		},
+	};
+});
+vi.mock("../../originals/stream", () => ({ freeBytes: async () => null }));
+
+const { addFileToPageBook, attachImportToPageBook, findPageBookForImport, mergePageBooks } =
+	await import("../page-book-link");
+const { getBook } = await import("../../db/queries/books");
+const { addBookmark, getBookmarksByBook } = await import("../../db/queries/bookmarks");
+
+const bytesOf = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
+const SCAN = bytesOf("%PDF scanned atlas");
+const SHA = createHash("sha256").update(new Uint8Array(SCAN)).digest("hex");
+
+const pageBook = (overrides: Partial<Book> = {}) =>
+	makeBook({
+		id: "atlas",
+		fileFormat: "pdf",
+		positionUnit: "page",
+		sourceSha256: SHA,
+		wordCount: 120_000,
+		wordPosition: wordPos(64_000),
+		updatedAt: 500,
+		...overrides,
+	});
+
+const small = (bytes: ArrayBuffer) => ({
+	name: "atlas.pdf",
+	size: bytes.byteLength,
+	readWhole: async () => bytes,
+	copyInto: vi.fn(),
+});
+
+const large = (sha256: string) => {
+	const part = { sha256, size: 300_000_000, commit: vi.fn(), discard: vi.fn(async () => {}) };
+	return {
+		part,
+		picked: {
+			name: "atlas.pdf",
+			size: part.size,
+			readWhole: vi.fn(),
+			copyInto: vi.fn(async () => part),
+		},
+	};
+};
+
+beforeEach(() => {
+	raw.exec("DELETE FROM books");
+	raw.exec("DELETE FROM bookmarks");
+	originals.kept = [];
+	originals.released = [];
+});
+
+describe("Add the file on a page book without one", () => {
+	it("attaches the same file and keeps the place", async () => {
+		await db.insert(books).values(pageBook());
+		expect(await addFileToPageBook(pageBook(), small(SCAN))).toBe("attached");
+		expect(await getBook("atlas")).toMatchObject({
+			filePath: `originals/${SHA}.pdf`,
+			wordPosition: 64_000,
+			updatedAt: 500,
+		});
+	});
+
+	it("refuses a different file and keeps nothing of it", async () => {
+		await db.insert(books).values(pageBook());
+		expect(await addFileToPageBook(pageBook(), small(bytesOf("another scan")))).toBe("different");
+		expect(originals.kept).toEqual([]);
+		expect((await getBook("atlas"))?.filePath).toBeNull();
+	});
+
+	it("drops a copied large file that is not this book", async () => {
+		await db.insert(books).values(pageBook());
+		const { part, picked } = large("f".repeat(64));
+		expect(await addFileToPageBook(pageBook(), picked)).toBe("different");
+		expect(part.discard).toHaveBeenCalled();
+		expect(originals.kept).toEqual([]);
+	});
+
+	it("attaches a copied large file with the book's fingerprint", async () => {
+		await db.insert(books).values(pageBook());
+		const { picked } = large(SHA);
+		expect(await addFileToPageBook(pageBook(), picked)).toBe("attached");
+		expect((await getBook("atlas"))?.filePath).toBe(`originals/${SHA}.pdf`);
+	});
+
+	it("says the book is gone when it was deleted meanwhile, and releases the file", async () => {
+		await db.insert(books).values(pageBook({ deleted: true }));
+		expect(await addFileToPageBook(pageBook(), small(SCAN))).toBe("gone");
+		expect(originals.released).toEqual([`originals/${SHA}.pdf`]);
+	});
+});
+
+describe("a normal import of a synced page book's file", () => {
+	const staged = (bytes: ArrayBuffer) => ({
+		payload: {
+			title: "Atlas",
+			content: "",
+			fileFormat: "pdf" as const,
+			pageCount: 120,
+			original: { bytes, extension: "pdf" },
+		},
+		extras: {},
+	});
+
+	it("finds the book and attaches the file to it instead of adding a copy", async () => {
+		await db.insert(books).values(pageBook());
+		const match = await findPageBookForImport(staged(SCAN));
+		expect(match?.id).toBe("atlas");
+		if (!match) return;
+		expect(await attachImportToPageBook(match, staged(SCAN))).toBe("attached");
+		expect(raw.prepare("SELECT count(*) AS n FROM books").get()).toEqual({ n: 1 });
+		expect((await getBook("atlas"))?.wordPosition).toBe(64_000);
+	});
+
+	it("finds nothing for a deleted book or another file", async () => {
+		await db.insert(books).values(pageBook({ deleted: true }));
+		expect(await findPageBookForImport(staged(SCAN))).toBeNull();
+		await db.insert(books).values(pageBook({ id: "other" }));
+		expect(await findPageBookForImport(staged(bytesOf("another scan")))).toBeNull();
+	});
+});
+
+describe("Keep one", () => {
+	it("keeps the further place and both bookmark lists, and deletes the other entry", async () => {
+		const keep = pageBook({ id: "keep", addedAt: 1, wordPosition: wordPos(2_000) });
+		const drop = pageBook({ id: "drop", addedAt: 2, wordPosition: wordPos(64_000) });
+		await db.insert(books).values([keep, drop]);
+		await addBookmark({ bookId: "keep", word: wordPos(1_000) });
+		await addBookmark({ bookId: "drop", word: wordPos(50_000) });
+		expect(await mergePageBooks({ keep, drop })).toBe(true);
+		expect((await getBook("keep"))?.wordPosition).toBe(64_000);
+		expect((await getBook("drop"))?.deleted).toBe(true);
+		expect((await getBookmarksByBook("keep")).map((b) => b.word)).toEqual([1_000, 50_000]);
+		expect(await getBookmarksByBook("drop")).toEqual([]);
+	});
+});

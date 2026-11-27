@@ -95,6 +95,7 @@ import ImportSheet from "./import-sheet";
 import { isWithheldOnlyLibrary, libraryNotice } from "./library-notice";
 import LibraryTable from "./library-table";
 import OrderedCollectionView, { type OrderedCardOptions } from "./ordered-collection-view";
+import { PageBookMergeDialog } from "./page-book-merge-dialog";
 import PasteTextModal from "./paste-text-modal";
 import PasteUrlModal from "./paste-url-modal";
 import { searchTextOf } from "./query-syntax";
@@ -998,6 +999,7 @@ const Library: React.FC = () => {
 				<AppUpdateNotice count={withheld.withheldBookCount} onDismiss={withheld.dismiss} />
 			)}
 			{notice === "web-limits" && <WebLimitsLine />}
+			{!isPending && <PageBookMergeDialog books={books} />}
 
 			{selection.isSelecting && <BulkActionBar selection={selection} />}
 

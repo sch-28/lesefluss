@@ -1,0 +1,158 @@
+import { bookKeys } from "../db/hooks/query-keys";
+import { getBook } from "../db/queries/books";
+import {
+	type AttachedFile,
+	attachPageBookFile,
+	carryPageBookInto,
+	findPageBookBySource,
+	type PageBookPair,
+} from "../db/queries/page-books";
+import type { Book } from "../db/schema";
+import {
+	adoptPart,
+	type KeptOriginal,
+	keepOriginal,
+	platformBackend,
+	releaseOriginal,
+	sha256OfBytes,
+} from "../originals";
+import { freeBytes } from "../originals/stream";
+import { queryClient } from "../query-client";
+import { isSavingOriginal, removeBook } from "./commit";
+import type { PickedFile } from "./sources/file-picker";
+import { assertCanStore, routeOf } from "./sources/plan-import";
+import type { StagedImport } from "./types";
+
+/** Runs after a file landed on a page book, before its pages show; a format that must be prepared adds itself here. */
+export const originalAttachedPreparers: Array<(book: Book) => Promise<void>> = [];
+
+async function afterOriginalAttached(id: string): Promise<void> {
+	const book = await getBook(id);
+	if (book) for (const prepare of originalAttachedPreparers) await prepare(book);
+	// Not the book's own query: the open reader keeps its row and only gains the file.
+	void queryClient.invalidateQueries({ queryKey: bookKeys.filePath(id), exact: true });
+	void queryClient.invalidateQueries({ queryKey: bookKeys.all, exact: true });
+}
+
+/** The fingerprint of the file the user picked, as the import holds it. */
+async function sourceShaOf(staged: StagedImport): Promise<string | null> {
+	if (staged.stored) return staged.stored.sha256;
+	const bytes = staged.payload.original?.bytes;
+	return bytes ? sha256OfBytes(bytes) : null;
+}
+
+/** The synced page book this import is the file of, or null when it is a book of its own. */
+export async function findPageBookForImport(staged: StagedImport): Promise<Book | null> {
+	if (!staged.payload.pageCount || !platformBackend()) return null;
+	const sha = await sourceShaOf(staged);
+	if (!sha) return null;
+	const book = await findPageBookBySource(sha);
+	return book && !isSavingOriginal(book.id) ? book : null;
+}
+
+export type AttachOutcome = "attached" | "different" | "gone";
+
+async function attachKept(
+	book: Book,
+	kept: KeptOriginal & { done: () => void },
+	format: string,
+): Promise<AttachOutcome> {
+	const source = book.sourceSha256;
+	try {
+		const file: AttachedFile = { filePath: kept.filePath, sha256: kept.sha256, format };
+		if (source && (await attachPageBookFile(book.id, file, source))) return "attached";
+	} finally {
+		kept.done();
+	}
+	// Kept for any live book that names this path, this one included.
+	await releaseOriginal(kept.filePath, null).catch(() => {});
+	return "gone";
+}
+
+/** Attach an import's file to the page book it matched instead of adding a copy. */
+export async function attachImportToPageBook(
+	book: Book,
+	staged: StagedImport,
+): Promise<AttachOutcome> {
+	const sha = await sourceShaOf(staged);
+	if (!sha || sha !== book.sourceSha256) return "different";
+	if (staged.stored) {
+		// The import's cleanup releases the stored file only while no live book names it.
+		const ok = await attachPageBookFile(book.id, staged.stored, sha);
+		if (ok) await afterOriginalAttached(book.id);
+		return ok ? "attached" : "gone";
+	}
+	const original = staged.payload.original;
+	const backend = platformBackend();
+	if (!original || !backend) return "gone";
+	const kept = await keepOriginal(original.bytes, original.extension, backend);
+	const outcome = await attachKept(book, kept, original.extension);
+	if (outcome === "attached") await afterOriginalAttached(book.id);
+	return outcome;
+}
+
+export type AddFileOptions = { signal?: AbortSignal; onProgress?: (pct: number) => void };
+
+/**
+ * "Add the file" on a page book without one: the picked file is attached only
+ * when its fingerprint is the book's. A different file changes nothing and
+ * leaves nothing behind. Throws `CANCELLED`, `PAGE_FILES_UNSUPPORTED`,
+ * `STORAGE_FULL` or a copy failure.
+ */
+export async function addFileToPageBook(
+	book: Book,
+	picked: PickedFile,
+	{ signal, onProgress }: AddFileOptions = {},
+): Promise<AttachOutcome> {
+	const source = book.sourceSha256;
+	if (!source) return "different";
+	const backend = platformBackend();
+	if (!backend) throw new Error("PAGE_FILES_UNSUPPORTED");
+	const format = book.originalFormat ?? book.fileFormat;
+	let route: ReturnType<typeof routeOf>;
+	try {
+		route = routeOf(picked);
+	} catch {
+		// Too large for any import, so it cannot be the file this book was made from.
+		return "different";
+	}
+	let kept: KeptOriginal & { done: () => void };
+	if (route.kind === "whole") {
+		const bytes = await picked.readWhole();
+		if (signal?.aborted) throw new Error("CANCELLED");
+		if ((await sha256OfBytes(bytes)) !== source) return "different";
+		kept = await keepOriginal(bytes, format, backend);
+	} else {
+		assertCanStore(picked.size, { hasStore: true, freeBytes: await freeBytes() });
+		const part = await picked.copyInto(backend, {
+			signal,
+			onBytes: (copied) => onProgress?.(Math.round((copied / picked.size) * 100)),
+		});
+		if (signal?.aborted || part.sha256 !== source) {
+			await part.discard().catch(() => {});
+			if (signal?.aborted) throw new Error("CANCELLED");
+			return "different";
+		}
+		kept = await adoptPart(part, format, backend);
+	}
+	const outcome = await attachKept(book, kept, format);
+	if (outcome === "attached") await afterOriginalAttached(book.id);
+	return outcome;
+}
+
+/**
+ * "Keep one": `drop`'s place, bookmarks and file move to `keep`, then `drop` is
+ * removed. False, with both books kept (`keep` may have gained the place), when the
+ * pair no longer qualifies (a newer place landed, a book was deleted).
+ */
+export async function mergePageBooks({ keep, drop }: PageBookPair): Promise<boolean> {
+	const before = await getBook(drop.id);
+	if (!before || !(await carryPageBookInto(keep.id, drop.id))) return false;
+	// A place that reached `drop` after the carry read it would go down with it.
+	const after = await getBook(drop.id);
+	const merged = after?.updatedAt === before.updatedAt;
+	if (merged) await removeBook(after);
+	for (const queryKey of [bookKeys.all, bookKeys.detail(keep.id), bookKeys.bookmarks(keep.id)])
+		void queryClient.invalidateQueries({ queryKey, exact: true });
+	return merged;
+}

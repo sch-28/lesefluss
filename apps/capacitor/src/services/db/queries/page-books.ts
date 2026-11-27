@@ -1,0 +1,142 @@
+import { and, asc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { serverNow } from "../../sync/server-clock";
+import { db } from "../index";
+import { type Book, bookmarks, books } from "../schema";
+import { getBookmarksByBook } from "./bookmarks";
+import { getBook, markFirstSitting, nextPositionRevision, updateBook } from "./books";
+
+/**
+ * The live page book a picked file belongs to: the same fingerprint, and no file
+ * here yet. A tombstone never matches, and neither does a book that has a file.
+ */
+export async function findPageBookBySource(sourceSha256: string): Promise<Book | null> {
+	const [row] = await db
+		.select()
+		.from(books)
+		.where(
+			and(
+				eq(books.deleted, false),
+				eq(books.positionUnit, "page"),
+				eq(books.sourceSha256, sourceSha256),
+				isNull(books.filePath),
+			),
+		)
+		.orderBy(asc(books.addedAt), asc(books.id))
+		.limit(1);
+	return row ?? null;
+}
+
+export type AttachedFile = { filePath: string; sha256: string; format: string };
+
+/**
+ * Names a kept file on the page book it was picked for. Lands only on a live row
+ * with no file and this fingerprint, so an attached file is never replaced, and
+ * touches neither the position nor its revision.
+ */
+export async function attachPageBookFile(
+	id: string,
+	file: AttachedFile,
+	sourceSha256: string,
+): Promise<boolean> {
+	await db
+		.update(books)
+		.set({
+			filePath: file.filePath,
+			originalSha256: file.sha256,
+			originalFormat: sql`coalesce(${books.originalFormat}, ${file.format})`,
+		})
+		.where(
+			and(
+				eq(books.id, id),
+				eq(books.deleted, false),
+				isNull(books.filePath),
+				eq(books.sourceSha256, sourceSha256),
+			),
+		);
+	const row = await getBook(id);
+	return !!row && !row.deleted && row.filePath === file.filePath;
+}
+
+/** Two library entries of one file; `keep` is the same on every device, so two merges never drop both. */
+export type PageBookPair = { keep: Book; drop: Book };
+
+const isMergeable = (a: Book, b: Book) =>
+	!a.deleted &&
+	!b.deleted &&
+	a.id !== b.id &&
+	a.positionUnit === "page" &&
+	b.positionUnit === "page" &&
+	!!a.sourceSha256 &&
+	a.sourceSha256 === b.sourceSha256 &&
+	a.wordCount === b.wordCount;
+
+const keepsFirst = (a: Book, b: Book) => a.addedAt - b.addedAt || (a.id < b.id ? -1 : 1);
+
+export function duplicatePageBooks(list: readonly Book[]): PageBookPair[] {
+	const bySource = new Map<string, Book[]>();
+	for (const book of list) {
+		if (book.deleted || book.positionUnit !== "page" || !book.sourceSha256) continue;
+		const key = `${book.sourceSha256}:${book.wordCount}`;
+		bySource.set(key, [...(bySource.get(key) ?? []), book]);
+	}
+	return [...bySource.values()].flatMap((group) => {
+		const [keep, ...rest] = [...group].sort(keepsFirst);
+		return rest.map((drop) => ({ keep, drop }));
+	});
+}
+
+/**
+ * Carries `drop`'s reading over to `keep`: the further place, the earliest
+ * finish and first sitting, its bookmarks and its file when `keep` has none.
+ * Deletes nothing: the caller removes `drop` only after this returned true, so a
+ * crash on the way leaves the duplicate, never a lost place.
+ */
+export async function carryPageBookInto(keepId: string, dropId: string): Promise<boolean> {
+	const [keep, drop] = await Promise.all([getBook(keepId), getBook(dropId)]);
+	if (!keep || !drop || !isMergeable(keep, drop) || keepsFirst(keep, drop) > 0) return false;
+
+	if (drop.wordPosition > keep.wordPosition) {
+		const lastRead = Math.max(keep.lastRead ?? 0, drop.lastRead ?? 0);
+		const updatedAt = nextPositionRevision(Date.now(), Math.max(keep.updatedAt, drop.updatedAt));
+		await updateBook(
+			keepId,
+			{ wordPosition: drop.wordPosition, updatedAt, ...(lastRead > 0 && { lastRead }) },
+			serverNow(),
+			{ onlyIf: and(eq(books.updatedAt, keep.updatedAt), eq(books.deleted, false)) },
+		);
+		const after = await getBook(keepId);
+		if (after?.wordPosition !== drop.wordPosition) return false;
+	}
+	if (drop.finishedAt != null) {
+		await db
+			.update(books)
+			.set({ finishedAt: drop.finishedAt })
+			.where(
+				and(
+					eq(books.id, keepId),
+					or(isNull(books.finishedAt), gt(books.finishedAt, drop.finishedAt)),
+				),
+			);
+	}
+	if (drop.firstSittingAt != null) await markFirstSitting(keepId, drop.firstSittingAt);
+
+	const kept = new Set((await getBookmarksByBook(keepId)).map((b) => b.word));
+	const now = serverNow();
+	const carried = (await getBookmarksByBook(dropId))
+		.filter((b) => !kept.has(b.word))
+		// Derived from the dropped bookmark, so the other device's merge writes the same row.
+		.map((b) => ({ ...b, id: `m-${b.id}`.slice(0, 64), bookId: keepId, updatedAt: now }));
+	if (carried.length > 0) await db.insert(bookmarks).values(carried).onConflictDoNothing();
+
+	if (!keep.filePath && drop.filePath) {
+		await db
+			.update(books)
+			.set({
+				filePath: drop.filePath,
+				originalSha256: drop.originalSha256,
+				originalFormat: sql`coalesce(${books.originalFormat}, ${drop.originalFormat})`,
+			})
+			.where(and(eq(books.id, keepId), isNull(books.filePath)));
+	}
+	return true;
+}

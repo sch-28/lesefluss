@@ -1,0 +1,176 @@
+// @vitest-environment node
+import { wordPos } from "@lesefluss/core";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeBook } from "../../../test/book-fixture";
+import { type Book, books } from "../schema";
+import { createTestDb } from "./test-db";
+
+const { db, raw, close } = createTestDb();
+vi.mock("../index", () => ({
+	get db() {
+		return db;
+	},
+}));
+afterAll(close);
+
+const { getBook } = await import("../queries/books");
+const { addBookmark, getBookmarksByBook } = await import("../queries/bookmarks");
+const { attachPageBookFile, carryPageBookInto, duplicatePageBooks, findPageBookBySource } =
+	await import("../queries/page-books");
+
+const SHA = "a".repeat(64);
+const file = { filePath: `originals/${SHA}.pdf`, sha256: SHA, format: "pdf" };
+
+const pageBook = (overrides: Partial<Book>) =>
+	makeBook({
+		fileFormat: "pdf",
+		positionUnit: "page",
+		sourceSha256: SHA,
+		wordCount: 120_000,
+		...overrides,
+	});
+
+const insert = (...rows: Book[]) => db.insert(books).values(rows);
+
+beforeEach(() => {
+	raw.exec("DELETE FROM books");
+	raw.exec("DELETE FROM bookmarks");
+});
+
+describe("finding the page book a picked file belongs to", () => {
+	it("matches a live page book with that fingerprint and no file here", async () => {
+		await insert(pageBook({ id: "synced" }));
+		expect((await findPageBookBySource(SHA))?.id).toBe("synced");
+	});
+
+	it("never matches a deleted book, a book with its file, a word book or another file", async () => {
+		await insert(
+			pageBook({ id: "gone", deleted: true }),
+			pageBook({ id: "has-file", filePath: "originals/x.pdf" }),
+			pageBook({ id: "words", positionUnit: "word" }),
+			pageBook({ id: "other", sourceSha256: "b".repeat(64) }),
+		);
+		expect(await findPageBookBySource(SHA)).toBeNull();
+	});
+});
+
+describe("attaching a file to a page book", () => {
+	it("records the file and leaves the place and its revision alone", async () => {
+		await insert(pageBook({ id: "b1", wordPosition: wordPos(64_250), updatedAt: 777 }));
+		expect(await attachPageBookFile("b1", file, SHA)).toBe(true);
+		const row = await getBook("b1");
+		expect(row).toMatchObject({
+			filePath: file.filePath,
+			originalSha256: SHA,
+			originalFormat: "pdf",
+			wordPosition: 64_250,
+			updatedAt: 777,
+		});
+	});
+
+	it("never replaces an attached file", async () => {
+		await insert(pageBook({ id: "b1", filePath: "originals/mine.pdf" }));
+		expect(await attachPageBookFile("b1", file, SHA)).toBe(false);
+		expect((await getBook("b1"))?.filePath).toBe("originals/mine.pdf");
+	});
+
+	it("refuses a deleted book and a different fingerprint", async () => {
+		await insert(pageBook({ id: "gone", deleted: true }), pageBook({ id: "other" }));
+		expect(await attachPageBookFile("gone", file, SHA)).toBe(false);
+		expect(await attachPageBookFile("other", file, "c".repeat(64))).toBe(false);
+		expect((await getBook("gone"))?.filePath).toBeNull();
+		expect((await getBook("other"))?.filePath).toBeNull();
+	});
+});
+
+describe("two library entries of one file", () => {
+	it("keeps the earlier added book, the same choice on every device", () => {
+		const a = pageBook({ id: "zz", addedAt: 100 });
+		const b = pageBook({ id: "aa", addedAt: 200 });
+		const tie = pageBook({ id: "ab", addedAt: 200 });
+		expect(duplicatePageBooks([b, a]).map((p) => [p.keep.id, p.drop.id])).toEqual([["zz", "aa"]]);
+		expect(duplicatePageBooks([tie, b]).map((p) => [p.keep.id, p.drop.id])).toEqual([["aa", "ab"]]);
+	});
+
+	it("pairs no books of another unit, another page count, no fingerprint or a tombstone", () => {
+		const list = [
+			pageBook({ id: "p1" }),
+			pageBook({ id: "words", positionUnit: "word" }),
+			pageBook({ id: "longer", wordCount: 121_000 }),
+			pageBook({ id: "gone", deleted: true }),
+			pageBook({ id: "n1", sourceSha256: null }),
+			pageBook({ id: "n2", sourceSha256: null }),
+		];
+		expect(duplicatePageBooks(list)).toEqual([]);
+	});
+});
+
+describe("merging two page books of one file", () => {
+	it("moves the further place to the kept book with a revision above both", async () => {
+		await insert(
+			pageBook({ id: "keep", addedAt: 1, wordPosition: wordPos(10_000), updatedAt: 5_000 }),
+			pageBook({
+				id: "drop",
+				addedAt: 2,
+				wordPosition: wordPos(64_500),
+				updatedAt: 9_000,
+				lastRead: 8_000,
+			}),
+		);
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		const kept = await getBook("keep");
+		expect(kept?.wordPosition).toBe(64_500);
+		expect(kept?.updatedAt).toBeGreaterThan(9_000);
+		expect(kept?.lastRead).toBe(8_000);
+	});
+
+	it("keeps the kept book's place when it is the further one", async () => {
+		await insert(
+			pageBook({ id: "keep", addedAt: 1, wordPosition: wordPos(90_000), updatedAt: 5_000 }),
+			pageBook({ id: "drop", addedAt: 2, wordPosition: wordPos(64_500), updatedAt: 9_000 }),
+		);
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		expect(await getBook("keep")).toMatchObject({ wordPosition: 90_000, updatedAt: 5_000 });
+	});
+
+	it("unions the bookmarks, the same rows when both devices merge", async () => {
+		await insert(pageBook({ id: "keep", addedAt: 1 }), pageBook({ id: "drop", addedAt: 2 }));
+		await addBookmark({ bookId: "keep", word: wordPos(3_000) }, 10);
+		await addBookmark({ bookId: "drop", word: wordPos(3_000) }, 10);
+		const own = await addBookmark({ bookId: "drop", word: wordPos(7_000), label: "Map" }, 10);
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		const marks = await getBookmarksByBook("keep");
+		expect(marks.map((m) => [m.word, m.label])).toEqual([
+			[3_000, null],
+			[7_000, "Map"],
+		]);
+		expect(marks[1].id).toBe(`m-${own.id}`);
+		expect(await getBookmarksByBook("drop")).toHaveLength(2);
+	});
+
+	it("moves the dropped book's file to a kept book without one, and finishes it earliest", async () => {
+		await insert(
+			pageBook({ id: "keep", addedAt: 1, finishedAt: 9_000 }),
+			pageBook({ id: "drop", addedAt: 2, filePath: file.filePath, finishedAt: 4_000 }),
+		);
+		expect(await carryPageBookInto("keep", "drop")).toBe(true);
+		expect(await getBook("keep")).toMatchObject({ filePath: file.filePath, finishedAt: 4_000 });
+	});
+
+	it("refuses across units, page counts, a deleted book or the wrong direction", async () => {
+		await insert(
+			pageBook({ id: "keep", addedAt: 1 }),
+			pageBook({ id: "words", addedAt: 2, positionUnit: "word", wordPosition: wordPos(99_000) }),
+			pageBook({ id: "longer", addedAt: 2, wordCount: 200_000, wordPosition: wordPos(99_000) }),
+			pageBook({ id: "gone", addedAt: 2, deleted: true, wordPosition: wordPos(99_000) }),
+			pageBook({ id: "later", addedAt: 2, wordPosition: wordPos(99_000) }),
+		);
+		for (const drop of ["words", "longer", "gone"]) {
+			expect(await carryPageBookInto("keep", drop)).toBe(false);
+		}
+		expect(await carryPageBookInto("later", "keep")).toBe(false);
+		expect((await getBook("keep"))?.wordPosition).toBe(0);
+		expect(raw.prepare("SELECT count(*) AS n FROM bookmarks").get()).toEqual({ n: 0 });
+	});
+});

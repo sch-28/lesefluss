@@ -27,6 +27,10 @@ vi.mock("../../services/book-upgrade", () => ({
 	findUpgradeTarget: async () => null,
 	upgradeFromReimport: vi.fn(),
 }));
+vi.mock("../../services/book-import/page-book-link", () => ({
+	findPageBookForImport: async () => null,
+	attachImportToPageBook: vi.fn(),
+}));
 vi.mock("../../services/db/queries/collections", () => ({
 	appendBooksToCollection: (id: string, bookIds: string[]) => appendBooksToCollection(id, bookIds),
 }));

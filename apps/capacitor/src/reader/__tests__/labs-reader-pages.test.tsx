@@ -109,9 +109,9 @@ describe("a book of pages in the labs reader", () => {
 	it("opens with its header, progress bar and page view, and loads no book text", async () => {
 		view = await openPageBook("scan-open");
 		expect(view.container.querySelector("h1")?.textContent).toBe("A Scanned Atlas");
-		expect(placeholder(view)).toBe("Page 2 of 3");
+		expect(placeholder(view)).toBe("Your place, page 2 of 3, is kept.");
 		expect(view.container.querySelector("[data-testid=labs-reader-pages]")?.textContent).toContain(
-			"The pages need this book's file on this device.",
+			"This file isn't on this device",
 		);
 		const slider = view.container.querySelector("[role=slider][aria-label='Page']");
 		expect(slider?.getAttribute("aria-valuenow")).toBe("2");
@@ -143,7 +143,7 @@ describe("a book of pages in the labs reader", () => {
 		if (!entry) throw new Error("no contents entry");
 		await click(entry);
 		for (let i = 0; i < 10; i++) await flush();
-		expect(placeholder(view)).toBe("Page 3 of 3");
+		expect(placeholder(view)).toBe("Your place, page 3 of 3, is kept.");
 		expect(db.updateBook).not.toHaveBeenCalled();
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 		expect(db.getBookContent).not.toHaveBeenCalled();

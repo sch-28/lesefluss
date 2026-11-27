@@ -14,6 +14,10 @@ import {
 	type StagedImport,
 } from "../services/book-import";
 import {
+	attachImportToPageBook,
+	findPageBookForImport,
+} from "../services/book-import/page-book-link";
+import {
 	findUpgradeTarget,
 	type UpgradeTarget,
 	upgradeFromReimport,
@@ -131,12 +135,12 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 	// off, since a save meanwhile would create the duplicate the offer prevents.
 	const [lookup, setLookup] = useState<{
 		staged: StagedImport;
-		target: UpgradeTarget | null;
+		target: AttachTarget | null;
 	} | null>(null);
 	useEffect(() => {
 		if (!current) return;
 		let stale = false;
-		findUpgradeTarget(current.payload).then(
+		findAttachTarget(current).then(
 			(target) => {
 				if (!stale) setLookup({ staged: current, target });
 			},
@@ -154,8 +158,11 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 	const attachCandidate = attachTarget?.book ?? null;
 
 	const attach = useMutation({
-		mutationFn: async ({ staged, target }: { staged: StagedImport; target: UpgradeTarget }) => {
-			const result = await upgradeFromReimport(target, staged.payload, { stored: staged.stored });
+		mutationFn: async ({ staged, target }: { staged: StagedImport; target: AttachTarget }) => {
+			const result =
+				target.kind === "page-book"
+					? await attachPageBookImport(target.book, staged)
+					: await upgradeFromReimport(target, staged.payload, { stored: staged.stored });
 			if (result.outcome !== "upgraded") throw new Error(`attach ${result.outcome}`);
 			if ((await joinTarget(staged, target.book)) === false) {
 				toast.error(`"${target.book.title}" couldn't be added to the collection`);
@@ -279,7 +286,24 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 	);
 };
 
+type AttachTarget = (UpgradeTarget & { kind?: undefined }) | { kind: "page-book"; book: Book };
+
+/** A page book matches by the picked file's fingerprint, an EPUB by its text. */
+async function findAttachTarget(staged: StagedImport): Promise<AttachTarget | null> {
+	const pageBook = await findPageBookForImport(staged);
+	if (pageBook) return { kind: "page-book", book: pageBook };
+	return findUpgradeTarget(staged.payload);
+}
+
+async function attachPageBookImport(book: Book, staged: StagedImport) {
+	const outcome = await attachImportToPageBook(book, staged);
+	return { outcome: outcome === "attached" ? "upgraded" : outcome, fileCopyFailed: false };
+}
+
 function attachHint(title: string, payload: StagedImport["payload"]): string {
+	if (payload.pageCount) {
+		return `Already in your library as "${title}"; attach this file to open its pages at your place.`;
+	}
 	const gain = payload.images?.length
 		? "add its images and keep your progress"
 		: "keep your progress instead of adding a copy";
