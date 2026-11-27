@@ -362,8 +362,14 @@ export async function recordOriginal(
 	return true;
 }
 
-/** Remove a book, and its stored original once no other book uses it. */
-export async function removeBook(book: Pick<Book, "id" | "filePath">): Promise<void> {
+/**
+ * Remove a book, and its stored original once no other book uses it.
+ * `mergedInto` names the page book a merge carried this one into.
+ */
+export async function removeBook(
+	book: Pick<Book, "id" | "filePath">,
+	mergedInto: string | null = null,
+): Promise<void> {
 	// The caller's row may predate a file that landed later (deferred copy,
 	// attach), and a file recorded on a tombstone would never be unlinked.
 	const filePath = (await queries.getBook(book.id))?.filePath ?? book.filePath;
@@ -372,7 +378,7 @@ export async function removeBook(book: Pick<Book, "id" | "filePath">): Promise<v
 	// book that still exists with its only local copy gone, so it could neither
 	// be opened nor re-parsed. A file left behind by a failed delete is wasted
 	// space until the start-up sweep takes it.
-	await queries.deleteBook(book.id);
+	await queries.deleteBook(book.id, mergedInto);
 
 	if (filePath) {
 		try {

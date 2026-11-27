@@ -278,6 +278,7 @@ async function readUserSyncData(
 		originalFormat: syncBooks.originalFormat,
 		pageOptions: syncBooks.pageOptions,
 		pageOptionsUpdatedAt: syncBooks.pageOptionsUpdatedAt,
+		mergedInto: syncBooks.mergedInto,
 		// Presence flag only. The content itself is fetched separately below, and
 		// only for books the client says it doesn't have.
 		hasContent: sql<boolean>`${syncBooks.content} IS NOT NULL`,
@@ -457,6 +458,7 @@ async function readUserSyncData(
 				contentRev: tombstoneOfWithheld ? undefined : b.contentRev,
 				textRev: tombstoneOfWithheld ? undefined : b.textRev,
 				...(!tombstoneOfWithheld && pageBookFields(b)),
+				...(!tombstoneOfWithheld && b.mergedInto && { mergedInto: b.mergedInto }),
 				seriesId: b.seriesId,
 				chapterIndex: b.chapterIndex,
 				chapterSourceUrl: b.chapterSourceUrl,

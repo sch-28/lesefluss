@@ -177,4 +177,13 @@ describe("Keep one", () => {
 		expect((await getBookmarksByBook("keep")).map((b) => b.word)).toEqual([1_000, 50_000]);
 		expect(await getBookmarksByBook("drop")).toEqual([]);
 	});
+
+	it("C9v: marks the deleted entry with the book it went into", async () => {
+		const keep = pageBook({ id: "keep", addedAt: 1 });
+		const drop = pageBook({ id: "drop", addedAt: 2 });
+		await db.insert(books).values([keep, drop]);
+		expect(await mergePageBooks({ keep, drop })).toBe(true);
+		expect(await getBook("drop")).toMatchObject({ deleted: true, mergedInto: "keep" });
+		expect((await getBook("keep"))?.mergedInto).toBeNull();
+	});
 });

@@ -4,7 +4,7 @@
 // Skipped when DATABASE_URL is unset; `bash scripts/integration-pg.sh` provides one.
 import { randomUUID } from "node:crypto";
 import type { SyncBook, SyncPayload, SyncResponse } from "@lesefluss/core";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { db } from "~/db";
 import { user } from "~/db/auth-schema";
@@ -42,7 +42,11 @@ describe.skipIf(!hasDb)("page books through sync (integration)", () => {
 		await db.delete(user).where(eq(user.id, userId));
 	});
 
-	async function push(books: unknown[], headers: Record<string, string> = APP) {
+	async function push(
+		books: unknown[],
+		headers: Record<string, string> = APP,
+		asUser: string = userId,
+	) {
 		const payload = {
 			books,
 			settings: null,
@@ -57,7 +61,7 @@ describe.skipIf(!hasDb)("page books through sync (integration)", () => {
 				headers: { "Content-Type": "application/json", ...headers },
 				body: JSON.stringify(payload),
 			}),
-			context: { user: { id: userId } },
+			context: { user: { id: asUser } },
 		});
 	}
 
@@ -247,6 +251,127 @@ describe.skipIf(!hasDb)("page books through sync (integration)", () => {
 		await push([{ ...textless, seriesId: "5e262000", chapterIndex: 0 }], APP_WITHOUT_PAGES);
 		expect((await push([pageBook({ updatedAt: 5_000 })])).ok).toBe(true);
 		expect(await stored()).toMatchObject({ positionUnit: "word", wordPosition: 0 });
+	});
+
+	describe("a merged-away copy's tombstone (LESE-282)", () => {
+		const KEEP = "ab282001";
+		const DROP = "ab282002";
+		const otherUser = `test-pagebook-other-${randomUUID().slice(0, 8)}`;
+		const keep = (overrides: Partial<SyncBook> = {}) =>
+			pageBook({ bookId: KEEP, wordPosition: 3_000, ...overrides });
+		const drop = (overrides: Partial<SyncBook> = {}) =>
+			pageBook({ bookId: DROP, wordPosition: 64_500, ...overrides });
+		const tombstone = (overrides: Partial<SyncBook> = {}) =>
+			drop({ deleted: true, mergedInto: KEEP, updatedAt: 2_000, ...overrides });
+		const mergedInto = async (bookId = DROP) =>
+			(
+				await db
+					.select({ mergedInto: syncBooks.mergedInto })
+					.from(syncBooks)
+					.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)))
+			)[0]?.mergedInto;
+		const pulled = async (headers?: Record<string, string>, bookId = DROP) =>
+			(await pull(headers)).books.find((b) => b.bookId === bookId);
+
+		beforeAll(async () => {
+			await db
+				.insert(user)
+				.values({ id: otherUser, name: "Other", email: `${otherUser}@example.test` });
+		});
+		afterAll(async () => {
+			await db.delete(syncBooks).where(eq(syncBooks.userId, otherUser));
+			await db.delete(user).where(eq(user.id, otherUser));
+		});
+
+		test("C9v: names the kept book, and a device that takes page books is told", async () => {
+			await push([keep(), drop()]);
+			expect((await push([tombstone()])).ok).toBe(true);
+			expect(await mergedInto()).toBe(KEEP);
+			expect(await pulled()).toMatchObject({ deleted: true, mergedInto: KEEP });
+			expect(Object.keys((await pulled(APP, KEEP)) ?? {})).not.toContain("mergedInto");
+		});
+
+		test("C9w: an older client is never told, a word book's entry is as before", async () => {
+			await push([keep(), drop()]);
+			await push([tombstone()]);
+			for (const headers of [APP_WITHOUT_PAGES, {}]) {
+				const entry = await pulled(headers);
+				expect(entry).toBeDefined();
+				expect(Object.keys(entry ?? {})).not.toContain("mergedInto");
+			}
+
+			const word = {
+				bookId: ID,
+				title: "Novel",
+				author: null,
+				fileSize: 11,
+				wordCount: 2,
+				wordPosition: 1,
+				content: "Hello world",
+				chapterStatus: "fetched",
+				deleted: false,
+				updatedAt: 1_000,
+			};
+			const deletedWord = async (extra: object) => {
+				await push([word]);
+				await push([{ ...word, ...extra, deleted: true, updatedAt: 2_000 }]);
+				const entry = await pulled(APP, ID);
+				await db
+					.delete(syncBooks)
+					.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, ID)));
+				return entry;
+			};
+			const plain = await deletedWord({});
+			expect(plain).toBeDefined();
+			expect(await deletedWord({ mergedInto: KEEP })).toEqual(plain);
+			expect(Object.keys(plain ?? {})).not.toContain("mergedInto");
+		});
+
+		test.each([
+			["a plain delete", keep(), [tombstone({ mergedInto: undefined })]],
+			["a book of another file", keep({ sourceSha256: "b".repeat(64) }), [tombstone()]],
+			["a book of another page count", keep({ wordCount: 300_000 }), [tombstone()]],
+			["a word book of the same file", keep({ positionUnit: "word" }), [tombstone()]],
+			["a deleted book", keep(), [keep({ deleted: true, updatedAt: 1_500 }), tombstone()]],
+			["itself", keep(), [tombstone({ mergedInto: DROP })]],
+			["a book the account lacks", keep(), [tombstone({ mergedInto: "ab282fff" })]],
+		])("C9w: names no book for %s", async (_name, kept, pushed) => {
+			await push([kept, drop()]);
+			expect((await push(pushed)).ok).toBe(true);
+			expect((await pulled())?.deleted).toBe(true);
+			expect(await mergedInto()).toBeNull();
+			expect(Object.keys((await pulled()) ?? {})).not.toContain("mergedInto");
+		});
+
+		test("C9w: names no book of another account, even one of the same file", async () => {
+			await push([pageBook({ bookId: "ab282abc" })], APP, otherUser);
+			await push([drop()]);
+			await push([tombstone({ mergedInto: "ab282abc" })]);
+			expect(await mergedInto()).toBeNull();
+		});
+
+		test("C9w: a book deleted before is never marked by a later push", async () => {
+			await push([keep(), drop()]);
+			await push([drop({ deleted: true, updatedAt: 1_500 })]);
+			await push([tombstone()]);
+			expect(await mergedInto()).toBeNull();
+		});
+
+		test("C9w: a later push never moves the mark", async () => {
+			const other = "ab282003";
+			await push([keep(), drop(), pageBook({ bookId: other })]);
+			await push([tombstone()]);
+			await push([tombstone({ mergedInto: other, updatedAt: 3_000 })]);
+			expect(await mergedInto()).toBe(KEEP);
+		});
+
+		test("C9w: late reading pushed for the copy never moves the kept book", async () => {
+			await push([keep(), drop()]);
+			await push([tombstone()]);
+			await push([drop({ wordPosition: 90_000, updatedAt: 5_000 })]);
+			expect((await pulled(APP, KEEP))?.wordPosition).toBe(3_000);
+			expect(await pulled()).toMatchObject({ deleted: true, mergedInto: KEEP });
+		});
 	});
 
 	test.each([

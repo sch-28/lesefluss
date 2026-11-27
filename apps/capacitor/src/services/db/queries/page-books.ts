@@ -60,7 +60,7 @@ export async function attachPageBookFile(
 /** Two library entries of one file; `keep` is the same on every device, so two merges never drop both. */
 export type PageBookPair = { keep: Book; drop: Book };
 
-const isMergeable = (a: Book, b: Book) =>
+export const isMergeable = (a: Book, b: Book) =>
 	!a.deleted &&
 	!b.deleted &&
 	a.id !== b.id &&
@@ -90,14 +90,26 @@ export function duplicatePageBooks(list: readonly Book[]): PageBookPair[] {
  * finish and first sitting, its bookmarks and its file when `keep` has none.
  * Deletes nothing: the caller removes `drop` only after this returned true, so a
  * crash on the way leaves the duplicate, never a lost place.
+ *
+ * `mergedElsewhere`: another device already merged the pair and the server
+ * checked its target, so the order is not re-decided, and the place keeps the
+ * revision of the reading it carries: stamped with this pull's time it would
+ * outrank reading the merging device did on `keep` since.
  */
-export async function carryPageBookInto(keepId: string, dropId: string): Promise<boolean> {
+export async function carryPageBookInto(
+	keepId: string,
+	dropId: string,
+	{ mergedElsewhere = false } = {},
+): Promise<boolean> {
 	const [keep, drop] = await Promise.all([getBook(keepId), getBook(dropId)]);
-	if (!keep || !drop || !isMergeable(keep, drop) || keepsFirst(keep, drop) > 0) return false;
+	if (!keep || !drop || !isMergeable(keep, drop)) return false;
+	if (!mergedElsewhere && keepsFirst(keep, drop) > 0) return false;
 
 	if (drop.wordPosition > keep.wordPosition) {
 		const lastRead = Math.max(keep.lastRead ?? 0, drop.lastRead ?? 0);
-		const updatedAt = nextPositionRevision(Date.now(), Math.max(keep.updatedAt, drop.updatedAt));
+		const updatedAt = mergedElsewhere
+			? Math.max(drop.updatedAt, keep.updatedAt + 1)
+			: nextPositionRevision(Date.now(), Math.max(keep.updatedAt, drop.updatedAt));
 		await updateBook(
 			keepId,
 			{ wordPosition: drop.wordPosition, updatedAt, ...(lastRead > 0 && { lastRead }) },

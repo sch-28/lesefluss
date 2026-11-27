@@ -151,7 +151,7 @@ export async function mergePageBooks({ keep, drop }: PageBookPair): Promise<bool
 	// A place that reached `drop` after the carry read it would go down with it.
 	const after = await getBook(drop.id);
 	const merged = after?.updatedAt === before.updatedAt;
-	if (merged) await removeBook(after);
+	if (merged) await removeBook(after, keep.id);
 	for (const queryKey of [bookKeys.all, bookKeys.detail(keep.id), bookKeys.bookmarks(keep.id)])
 		void queryClient.invalidateQueries({ queryKey, exact: true });
 	return merged;

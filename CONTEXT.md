@@ -43,7 +43,7 @@ The unit a given surface speaks at the BLE seam. Two values exist: `"byte"` (les
 
 ### Page book
 
-A book with no text, read as its original pages (a scanned PDF). Its `positionUnit` is `"page"`: `wordPosition` is `page * 1000 + permille` into that page and `wordCount` is `pageCount * 1000`, so a page book is finished at its last page (`position >= wordCount - 1000`), not at 95 %. It has no word features (classic reader, RSVP, read aloud, search, highlights, word stats), and its bookmarks name pages. It syncs only to clients with the `page-books:v1` capability; the server merges its fields only in the row's own unit. A PDF with text stays a word book whose pages can be shown (Show: Text or Pages).
+A book with no text, read as its original pages (a scanned PDF). Its `positionUnit` is `"page"`: `wordPosition` is `page * 1000 + permille` into that page and `wordCount` is `pageCount * 1000`, so a page book is finished at its last page (`position >= wordCount - 1000`), not at 95 %. It has no word features (classic reader, RSVP, read aloud, search, highlights, word stats), and its bookmarks name pages. It syncs only to clients with the `page-books:v1` capability; the server merges its fields only in the row's own unit. A PDF with text stays a word book whose pages can be shown (Show: Text or Pages). Keep one merges two page books of one file: the removed book's tombstone names the kept one (`merged_into`), and a device that still holds the merged-away book carries its place and bookmarks into the kept book when it pulls.
 
 ### Word index
 

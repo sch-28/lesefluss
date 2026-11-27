@@ -533,6 +533,13 @@
       "when": 1785801600000,
       "tag": "0075_source_sha256_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "6",
+      "when": 1785888000000,
+      "tag": "0076_book_merged_into",
+      "breakpoints": true
     }
   ]
 }

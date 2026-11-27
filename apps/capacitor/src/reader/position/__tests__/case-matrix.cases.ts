@@ -51,6 +51,7 @@ const PAGE_MAPS = "src/services/page-maps/__tests__/page-maps.test.ts";
 const WORD_GESTURES = "src/pages/reader/__tests__/word-gestures.test.ts";
 const SAVE_WRITER = "src/reader/position/__tests__/save-writer.test.ts";
 const PAGE_BOOK_SYNC = "src/services/sync/__tests__/page-book-sync.test.ts";
+const PAGE_BOOK_PULL = "src/services/sync/__tests__/page-book-pull.test.ts";
 
 const scroll = (title: string): CaseCoverage => ({ spec: SCROLL_LANE, title });
 const input = (title: string): CaseCoverage => ({ spec: INPUT_LANE, title });
@@ -598,5 +599,41 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			test: "src/services/db/driver/__tests__/upgrade-from-2.2.test.ts",
 			title: "applies every migration since 2.2 once and changes no row a 2.2 install holds",
 		},
+	],
+	C9v: [
+		{
+			test: "src/services/book-import/__tests__/page-book-link.test.ts",
+			title: "C9v: marks the deleted entry with the book it went into",
+		},
+		{
+			test: PAGE_BOOK_SYNC,
+			title: "C9v: a merged-away tombstone names the book it went into, the schema takes it",
+		},
+		{
+			test: PAGE_BOOK_PULL,
+			title: "C9v: carries the place and bookmarks read here into the kept book before it goes",
+		},
+		{ test: PAGE_BOOK_PULL, title: "C9v: carries into a kept book that arrives in the same pull" },
+		{ test: PAGE_BOOK_PULL, title: "C9v: never moves the kept book back" },
+	],
+	C9w: [
+		{
+			test: PAGE_BOOK_SYNC,
+			title: "C9w: no other entry names one, a word book's entry stays as it was",
+		},
+		{
+			test: PAGE_BOOK_PULL,
+			title: "C9w: carries nothing for a plain delete, another file or page count, or a word book",
+		},
+		{
+			test: PAGE_BOOK_PULL,
+			title: "C9w: a kept book deleted here stays deleted and gains nothing",
+		},
+		{
+			test: PAGE_BOOK_PULL,
+			title: "C9w: a kept book deleted on the server is removed here and gains nothing",
+		},
+		{ test: PAGE_BOOK_PULL, title: "C9w: a carry that fails keeps the copy for the next pull" },
+		{ test: PAGE_BOOK_PULL, title: "C9w: a copy deleted here stays deleted and carries nothing" },
 	],
 };

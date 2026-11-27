@@ -280,7 +280,7 @@ describe("a 2.2 database opened by 3.0", () => {
 			raw
 				.prepare(
 					`SELECT tokenizer_version, content_rev, content_hash, is_copy, importer_version,
-						upgrade_importer_version, original_sha256, position_unit, source_sha256, count(*) AS n FROM books GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9`,
+						upgrade_importer_version, original_sha256, position_unit, source_sha256, merged_into, count(*) AS n FROM books GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10`,
 				)
 				.all(),
 		).toEqual([
@@ -294,6 +294,7 @@ describe("a 2.2 database opened by 3.0", () => {
 				original_sha256: null,
 				position_unit: "word",
 				source_sha256: null,
+				merged_into: null,
 				n: BOOKS + SERIES * CHAPTERS_PER_SERIES,
 			},
 		]);

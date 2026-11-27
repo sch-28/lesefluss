@@ -147,6 +147,8 @@ export const books = sqliteTable("books", {
 	positionUnit: text("position_unit").$type<PositionUnit>().notNull().default("word"),
 	/** SHA-256 of the file the user imported, set once; the link-up fingerprint for page books. */
 	sourceSha256: text("source_sha256"),
+	/** On a tombstone: the page book of the same file this one was merged into. */
+	mergedInto: text("merged_into"),
 	/** Per-book page options (JSON), stamped by `pageOptionsUpdatedAt`, never by the position revision. */
 	pageOptions: text("page_options"),
 	pageOptionsUpdatedAt: integer("page_options_updated_at").notNull().default(0),

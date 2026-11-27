@@ -24,6 +24,7 @@ import {
 	statsKeys,
 } from "../db/hooks/query-keys";
 import { queries } from "../db/queries";
+import { carryPageBookInto, isMergeable } from "../db/queries/page-books";
 import type { Book, ReadingGoal, ReadingSession, Settings } from "../db/schema";
 import { requestReminderSync } from "../goal-reminders";
 import { reportMissedPosition } from "../position-revisions";
@@ -140,6 +141,30 @@ function contentHashOf(serverBook: SyncResponseBook): string | null {
 		: null;
 }
 
+/**
+ * A page book another device merged away may hold reading done here since: it
+ * moves to the kept book under the merge's own rule before the row goes. A pair
+ * the rule refuses is deleted as any tombstone; a carry that throws or loses a
+ * race keeps the merged-away book for the next pull.
+ */
+async function deleteMergedAway(merged: readonly { id: string; into: string }[]): Promise<void> {
+	for (const { id, into } of merged) {
+		const before = await queries.getBook(id);
+		let carried: boolean;
+		try {
+			carried = await carryPageBookInto(into, id, { mergedElsewhere: true });
+		} catch (err) {
+			log.error("sync", `pull: carrying merged ${id} into ${into} failed: ${errorMessage(err)}`);
+			reportEvent("pull_merge_carry_failed");
+			continue;
+		}
+		const [keep, after] = await Promise.all([queries.getBook(into), queries.getBook(id)]);
+		if (!after || after.updatedAt !== before?.updatedAt) continue;
+		if (!carried && keep && isMergeable(keep, after)) continue;
+		await queries.hardDeleteBook(id);
+	}
+}
+
 export function buildBookRowFromServer(
 	serverBook: SyncResponseBook,
 	chapterStatus: NonNullable<Book["chapterStatus"]>,
@@ -154,6 +179,7 @@ export function buildBookRowFromServer(
 		originalFormat: serverBook.originalFormat ?? null,
 		positionUnit: serverBook.positionUnit ?? "word",
 		sourceSha256: serverBook.sourceSha256 ?? null,
+		mergedInto: null,
 		pageOptions: serverBook.pageOptions ? JSON.stringify(serverBook.pageOptions) : null,
 		pageOptionsUpdatedAt: serverBook.pageOptionsUpdatedAt ?? 0,
 		importerVersion: null,
@@ -384,6 +410,8 @@ export async function applySnapshot(
 	// Buffer them here and bulk-insert below after the loop — same chunk strategy as
 	// addSeriesWithChapters. Standalone books with real content still use addBookWithContent.
 	const newChapterRows: Book[] = [];
+	// Deleted after the loop, once the book they were merged into is in place.
+	const mergedAway: { id: string; into: string }[] = [];
 
 	for (const [i, serverBook] of data.books.entries()) {
 		backup?.onBook?.(i, data.books.length);
@@ -391,7 +419,10 @@ export async function applySnapshot(
 
 		// Server tombstone: hard-delete locally if present, then move on (no content needed).
 		if (serverBook.deleted) {
-			if (local && !backup) {
+			if (local && !backup && serverBook.mergedInto && !local.deleted) {
+				mergedAway.push({ id: serverBook.bookId, into: serverBook.mergedInto });
+				localBookMap.delete(serverBook.bookId);
+			} else if (local && !backup) {
 				await queries.hardDeleteBook(serverBook.bookId);
 				localBookMap.delete(serverBook.bookId);
 				changed = true;
@@ -572,6 +603,10 @@ export async function applySnapshot(
 		log("sync", `pull: batch-inserting ${newChapterRows.length} new chapter rows`);
 		await queries.insertChapters(newChapterRows);
 		for (const row of newChapterRows) localBookMap.set(row.id, row);
+	}
+	if (mergedAway.length > 0) {
+		await deleteMergedAway(mergedAway);
+		changed = true;
 	}
 
 	// --- Merge settings ---

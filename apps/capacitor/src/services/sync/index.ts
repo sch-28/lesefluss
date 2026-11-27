@@ -632,6 +632,9 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 		metadataUpdatedAt: book.metadataUpdatedAt,
 		seriesUpdatedAt: book.seriesUpdatedAt,
 		...pageBookToSync(book),
+		...(book.deleted && book.mergedInto && unitOf(book) === "page"
+			? { mergedInto: book.mergedInto }
+			: {}),
 		updatedAt: book.updatedAt,
 	};
 }

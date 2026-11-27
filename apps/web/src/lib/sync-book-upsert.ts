@@ -442,7 +442,8 @@ export async function upsertSyncBooks(
 ): Promise<SyncBooksUpsert> {
 	const ids = pushed.map((b) => b.bookId);
 	const before = await loadFeedBookStates(tx, userId, ids);
-	const { books, rejected } = withPositionsInText(pushed, await storedPositions(tx, userId, ids));
+	const stored = await storedPositions(tx, userId, ids);
+	const { books, rejected } = withPositionsInText(pushed, stored);
 	const after: FeedBookState[] = [];
 	const clamped: SyncPushStamps["books"] = [];
 	const stale: string[] = [];
@@ -477,8 +478,37 @@ export async function upsertSyncBooks(
 			}
 		}
 	}
+	await recordMergedInto(tx, userId, pushed, stored);
 	await recordFeedEvents(tx, userId, before, after, now);
 	return { clamped, stalePositions: stale, rejectedPositions: rejected };
+}
+
+/**
+ * Marks the page books this push merged away with the book they went into, so
+ * a device still holding one carries its reading there. Only a row this push
+ * tombstoned, and only into a live page book of the same account and file:
+ * a plain delete, a client's claim about another book or a later push never
+ * sets or moves it.
+ */
+async function recordMergedInto(
+	tx: Tx,
+	userId: string,
+	pushed: readonly SyncBook[],
+	stored: ReadonlyMap<string, StoredPosition>,
+): Promise<void> {
+	const merged = pushed.filter(
+		(b) => b.deleted && b.mergedInto && stored.get(b.bookId)?.deleted === false,
+	);
+	for (const book of merged) {
+		await tx.execute(sql`
+			UPDATE sync_books AS d SET merged_into = k.book_id
+			FROM sync_books AS k
+			WHERE d.user_id = ${userId} AND d.book_id = ${book.bookId}
+				AND d.deleted AND d.merged_into IS NULL AND d.position_unit = 'page'
+				AND k.user_id = d.user_id AND k.book_id = ${book.mergedInto}
+				AND k.book_id <> d.book_id AND NOT k.deleted AND k.position_unit = 'page'
+				AND k.source_sha256 = d.source_sha256 AND k.word_count IS NOT DISTINCT FROM d.word_count`);
+	}
 }
 
 /** The position merge takes the pushed word on `>=`, so a word other than the

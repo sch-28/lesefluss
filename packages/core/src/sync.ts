@@ -175,6 +175,16 @@ export const SyncBookFieldsSchema = z.object({
 	/** Merged on `pageOptionsUpdatedAt`, never on the position revision. */
 	pageOptions: PageOptionsSchema.nullable().optional(),
 	pageOptionsUpdatedAt: z.number().int().nonnegative().max(8.64e15).nullable().optional(),
+	/**
+	 * On a page book's tombstone only: the live page book of the same file it was
+	 * merged into. A device that still holds this book carries its progress there
+	 * before deleting it. The server keeps it only for a target it verified.
+	 */
+	mergedInto: z
+		.string()
+		.regex(/^[0-9a-f]{8}$/)
+		.nullable()
+		.optional(),
 	deleted: z.boolean().optional().default(false), // tombstone — sticky once true on server
 	updatedAt: z.number().int().nonnegative(), // Unix ms
 });

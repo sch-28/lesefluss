@@ -477,6 +477,13 @@
       "when": 1785715200000,
       "tag": "0067_page_book_entries",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1785801600000,
+      "tag": "0068_book_merged_into",
+      "breakpoints": true
     }
   ]
 }

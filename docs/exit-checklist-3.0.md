@@ -70,7 +70,8 @@ Swipe page turn, RSVP keys and default mode, fullscreen, dictionary on second ta
 | Sync between two 3.0 devices | the later turn wins | C9l | the staging lines (262.29) |
 | Older clients and servers | none sends or takes a page book; a word entry never moves one | C9m, C9n | the 2.x staging line |
 | Backup, restore, pull to a new device | pages, count, page and finished state kept | C9t | the page-book line |
-| App migrations 0074, 0075; server 0067 | no position changes; every existing book stays a word book | C9u; server: `page-book-sync.integration.test.ts` "an older client's word entry never moves, recounts or clears a page book" | the 2.2 update line ("position and settings as before") |
+| Keep one, then reading on the merged-away copy on a device that had not pulled the merge | the further place and the bookmarks reach the kept book; a bad target, a deleted book or an older client carries nothing | C9v, C9w; server: `page-book-sync.integration.test.ts` "a merged-away copy's tombstone" | the Keep one line after the duplicate line (LESE-282) |
+| App migrations 0074, 0075, 0076; server 0067, 0068 | no position changes; every existing book stays a word book | C9u; server: `page-book-sync.integration.test.ts` "an older client's word entry never moves, recounts or clears a page book" | the 2.2 update line ("position and settings as before") |
 
 - [ ] Every row above green in the case matrix (release gate) and every device line run, or its gap written next to it. (LESE-262.21)
 

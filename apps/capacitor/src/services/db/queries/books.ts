@@ -1237,7 +1237,7 @@ export async function setActiveBook(id: string): Promise<void> {
  * NOTE: This only handles DB cleanup. To also delete the file from disk,
  * use the `removeBook()` function from the bookImport service instead.
  */
-export async function deleteBook(id: string): Promise<void> {
+export async function deleteBook(id: string, mergedInto: string | null = null): Promise<void> {
 	// The tombstone goes first, and the order matters because these four
 	// statements are not one transaction. Cascading first and dying before the
 	// tombstone would leave a book that still looks alive locally while its
@@ -1248,7 +1248,7 @@ export async function deleteBook(id: string): Promise<void> {
 	// content, and a later retry cleans them up.
 	await db
 		.update(books)
-		.set({ deleted: true, isActive: false, updatedAt: serverNow() })
+		.set({ deleted: true, isActive: false, mergedInto, updatedAt: serverNow() })
 		.where(eq(books.id, id));
 	clearPendingPosition(id);
 	await deleteSeriesEmptiedByBook(id);

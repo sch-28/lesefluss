@@ -100,6 +100,7 @@ function makeBook(id: string): Book {
 		originalFormat: null,
 		positionUnit: "word",
 		sourceSha256: null,
+		mergedInto: null,
 		pageOptions: null,
 		pageOptionsUpdatedAt: 0,
 		importerVersion: null,

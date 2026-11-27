@@ -128,6 +128,9 @@ export const syncBooks = pgTable(
 		pageOptions: jsonb("page_options").$type<PageOptions>(),
 		// Revision of page_options alone, never of the position.
 		pageOptionsUpdatedAt: timestamp("page_options_updated_at"),
+		// On a page book's tombstone: the same-file page book it was merged into.
+		// Set only by upsertSyncBooks after checking that target.
+		mergedInto: text("merged_into"),
 	},
 	(t) => [
 		primaryKey({ columns: [t.userId, t.bookId] }),

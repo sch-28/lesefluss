@@ -95,6 +95,19 @@ describe("a page book's sync entry", () => {
 	it("a word book says word", () => {
 		expect(bookToSync(makeBook({ wordCount: 100 })).positionUnit).toBe("word");
 	});
+
+	it("C9v: a merged-away tombstone names the book it went into, the schema takes it", () => {
+		const out = bookToSync(pageBook({ deleted: true, mergedInto: "cafe0001" }));
+		expect(out.mergedInto).toBe("cafe0001");
+		expect(SyncBookSchema.parse(out).mergedInto).toBe("cafe0001");
+	});
+
+	it("C9w: no other entry names one, a word book's entry stays as it was", () => {
+		expect(bookToSync(pageBook({ deleted: true })).mergedInto).toBeUndefined();
+		expect(bookToSync(pageBook({ mergedInto: "cafe0001" })).mergedInto).toBeUndefined();
+		const words = bookToSync(makeBook({ deleted: true, mergedInto: "cafe0001" }));
+		expect(Object.keys(words)).not.toContain("mergedInto");
+	});
 });
 
 describe("which page books a push carries", () => {
