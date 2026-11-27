@@ -548,4 +548,55 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ test: PDF_SHELL, title: "C9o: Contents lists the text's chapters" },
 		{ test: PDF_SHELL, title: "C9o: without a page map" },
 	],
+	C9p: [
+		{
+			test: "src/services/__tests__/reader-flags.test.tsx",
+			title: "opens in the new reader with labs off, a legacy choice and a legacy default alike",
+		},
+		{
+			test: "src/reader/__tests__/labs-reader-pages.test.tsx",
+			title: "offers no way to the classic reader in its menu",
+		},
+	],
+	C9q: [
+		{ test: "src/reader/__tests__/page-view-position.test.ts", title: "C9k: a page book's turns" },
+		device,
+	],
+	C9r: [
+		{
+			test: "src/services/launch-route.test.ts",
+			title: "reopens the book the reader showed, even with auto-open off",
+		},
+		device,
+	],
+	C9s: [
+		{
+			test: "src/services/__tests__/page-book-features.test.ts",
+			title: "are each named by their page and open at it",
+		},
+		{
+			test: "src/reader/__tests__/page-view-position.test.ts",
+			title: "a jump browses there without saving, and Back returns to the kept page",
+		},
+	],
+	C9t: [
+		{
+			test: "src/services/backup/__tests__/restore.test.ts",
+			title: "brings a page book back as pages, its count and place intact",
+		},
+		{
+			test: "src/services/sync/__tests__/page-book-pull.test.ts",
+			title: "is added with its cover, page progress and finished state",
+		},
+		{
+			test: "src/services/db/__tests__/word-count-backfill.test.ts",
+			title: "never gives a page book a word count",
+		},
+	],
+	C9u: [
+		{
+			test: "src/services/db/driver/__tests__/upgrade-from-2.2.test.ts",
+			title: "applies 0062 to 0072 once and changes no row a 2.2 install holds",
+		},
+	],
 };

@@ -53,6 +53,27 @@ Each item is checked by the release gate, a device-checklist line or a step belo
 
 Swipe page turn, RSVP keys and default mode, fullscreen, dictionary on second tap and serial chapter buttons (LESE-252), the read-aloud controls (LESE-253), RSVP audio (LESE-261) and the buddy-read discussion (LESE-254) are built in the new reader; their device lines are in the device checklist.
 
+### Page books and PDF pages
+
+3.0 shows pages for two kinds of book: a PDF with text in page view (its place stays a word), and a page book, a PDF with no text, whose place is one integer, `page × 1000`, out of `pages × 1000`. Comics (CBZ) and vertical scroll are 3.1, with LESE-263. Each path below has its case-matrix row (`docs/reader-position-design/part-3.md` §17), tested in the release gate's case matrix, and a device-checklist line.
+
+| Path | Holds | Rows | Device line |
+|---|---|---|---|
+| Import a scanned PDF | a page book on page 1, its cover, the report says pages | — (device only) | the scanned-PDF line (262.7) |
+| Text PDF: open in page view, switch Text and Pages, relayout | no write | C9, C9b, C9c | 262.27 |
+| Turns | text PDF: a turn saves the page's first word, an unlinked page saves nothing; page book: every turn saves its page, at any pace, never browse | C9d to C9g, C9k | 262.27, 262.7 |
+| Jumps: slider, typed page, Contents, a page bookmark | browse with the way back; no write until Read here or reading on | C9h, C9j, C9o, C9s | 262.6, 262.8 |
+| Zoom, fit, rotate | no write | C9i | 262.5 |
+| Last page of a page book | finished; 95 % does not finish it | C9k | 262.7 |
+| Background, kill, renderer loss | the same page reopens; the restart writes nothing | C9q, C9r | the page-book line after the scanned-PDF line, 262.26 |
+| Classic reader routes (Labs off, per-book classic, remote legacy default) | a page book opens in page view | C9p | 262.28 |
+| Sync between two 3.0 devices | the later turn wins | C9l | the staging lines (262.29) |
+| Older clients and servers | none sends or takes a page book; a word entry never moves one | C9m, C9n | the 2.x staging line |
+| Backup, restore, pull to a new device | pages, count, page and finished state kept | C9t | the page-book line |
+| App migrations 0074, 0075; server 0067 | no position changes; every existing book stays a word book | C9u; server: `page-book-sync.integration.test.ts` "an older client's word entry never moves, recounts or clears a page book" | the 2.2 update line ("position and settings as before") |
+
+- [ ] Every row above green in the case matrix (release gate) and every device line run, or its gap written next to it. (LESE-262.21)
+
 ## Dogfooding, one week
 
 The rule (LESE-134.4):
@@ -106,7 +127,7 @@ Info events are capped at 3 per type per launch, every type at one per 30 s, and
 LESE-134.10. Staging is a copy of production that the dev build reads against for the week; production stays on 2.2 until the release. None of this has been run by an agent; these steps are yours. Every command runs from a shell that already has access to both databases; no URL or secret goes here.
 
 1. Dump production and restore it into a new, empty staging database (`pg_dump --format=custom`, then `pg_restore --no-owner` into the staging database).
-2. Deploy the 3.0 server against the staging database with its own env. Apply every server migration up to `0066_markup_bytes` to the copy, never to production. A staging or dev database that already ran the old `0064_book_markup` (before LESE-248 changed it in place) keeps a stray generated column `format_version` that drizzle never removes, because it does not re-run a changed file. Check with `SELECT 1 FROM information_schema.columns WHERE table_name = 'sync_books' AND column_name = 'format_version';` and, if a row comes back, drop it by hand: `ALTER TABLE sync_books DROP COLUMN format_version;` (no table rewrite).
+2. Deploy the 3.0 server against the staging database with its own env. Apply every server migration up to `0067_page_book_entries` to the copy, never to production. A staging or dev database that already ran the old `0064_book_markup` (before LESE-248 changed it in place) keeps a stray generated column `format_version` that drizzle never removes, because it does not re-run a changed file. Check with `SELECT 1 FROM information_schema.columns WHERE table_name = 'sync_books' AND column_name = 'format_version';` and, if a row comes back, drop it by hand: `ALTER TABLE sync_books DROP COLUMN format_version;` (no table rewrite).
 3. Staging env, each one different from production:
    - `BETTER_AUTH_URL` is the staging https origin; it is also the origin server functions accept.
    - `BETTER_AUTH_SECRET` is new, so no production session cookie works on staging.
@@ -120,7 +141,7 @@ LESE-134.10. Staging is a copy of production that the dev build reads against fo
    - Catalog `COVER_CACHE_DIR` on its own volume, not production's.
 4. The staging origin shows it is staging (another host name, `SENTRY_ENVIRONMENT=staging`), so no one mistakes it for production. `SENTRY_ENVIRONMENT` tags server errors only: the web client reads the build-time `VITE_SENTRY_ENVIRONMENT`, so set that in the staging build too, or staging browser errors report as production.
 5. Staging's Coolify app tracks the `3.0.0` branch; production's does not.
-6. Build the dev app against it (next section). Time migrations `0064`, `0065` and `0066` on the copy (`0064` rewrites no table; `0066` adds a nullable `markup_bytes` column and a trigger that fills it on insert or markup update, with no rewrite and no backfill, so older rows use the slower size fallback): that is how long the production deploy takes to migrate.
+6. Build the dev app against it (next section). Time migrations `0064` to `0067` on the copy (`0064` rewrites no table; `0066` adds a nullable `markup_bytes` column and a trigger that fills it on insert or markup update, with no rewrite and no backfill, so older rows use the slower size fallback; `0067` adds the page-book columns with a constant default or none, so no rewrite, but its `position_unit` CHECK constraint reads all of `sync_books` once while it holds the table's lock): that is how long the production deploy takes to migrate.
 
 Check:
 
@@ -178,6 +199,7 @@ LESE-134.12. Old clients and old servers meet 3.0 during the rollout.
 - [ ] `pnpm --dir apps/capacitor exec vitest run src/services/sync/__tests__/older-server.test.ts src/services/db/driver/__tests__/upgrade-from-2.2.test.ts` green: the 3.0 app pauses sync against a 2.2 server, and a 2.2 database upgrades through every migration with its rows unchanged.
 - [ ] Before production is deployed, the 3.0 app signed in to it shows "Your sync server runs an older version of Lesefluss" in the library and pushes nothing. Web app only: on Android the 2.2 server's CORS refuses the 3.0 sync headers, so sync fails before the notice can show; the older-server unit test covers that path.
 - [ ] Device: before the update, pull the 2.2 app's database over adb (`run-as app.lesefluss`, copy the SQLite file out) and keep it. Update to 3.0 from the Play internal track (Android release below), not a sideload. The library, every position, highlight and the streak are as before; a sync goes through.
+- [ ] Page books against older clients: `pnpm --dir apps/capacitor exec vitest run src/services/sync/__tests__/page-book-sync.test.ts` and the `page-book-sync` integration suite in `bash scripts/integration-pg.sh` green. A 2.x client (no `page-books:v1`) never receives a page book and its pushes leave the page fields alone; the 3.0 app pushes no page book to a server without the capability. Device check: the device checklist's 2.x line (LESE-262.29).
 
 ### Held copies whose first text was replaced
 
@@ -208,7 +230,7 @@ LESE-92.25. Your decision, one of two variants; tick the one that ships:
 - [ ] Preconditions done: LESE-92.1 to 92.24, 103.3, 103.7, 103.8, 134.2; LESE-134.3 and 134.4 run; LESE-227. (LESE-92.25)
 - [ ] The new reader is the default; the labs setting is gone. (LESE-92.25)
 - [ ] With no remote flag, a book opens at its legacy word. (LESE-92.25)
-- [ ] Rollback works: set `READER_FLAGS={"v":1,"readerDefault":"legacy","legacy":{"contentHashes":[],"originKeyPrefixes":[]}}`, restart the server (read once at start), check `GET /api/reader-flags` echoes it; every book with words then opens in the legacy reader, while a page book (a PDF with no text) stays in the new reader's page view (the app caches the flag, max-age 300 s). (LESE-92.25, LESE-92.11)
+- [ ] Rollback works: set `READER_FLAGS={"v":1,"readerDefault":"legacy","legacy":{"contentHashes":[],"originKeyPrefixes":[]}}`, restart the server (read once at start), check `GET /api/reader-flags` echoes it; every book with words then opens in the legacy reader unless the user chose the new reader for it, while a page book (a PDF with no text) stays in the new reader's page view, on its saved page, because the legacy reader cannot show pages (the app caches the flag, max-age 300 s). Installing a build before 3.0 over a phone that ran 3.0 is not a rollback: that build refuses the newer local database (`SchemaTooNewError`) and offers "Update the app or reset local data". After a reset and a new sign-in it pulls the word books at their server positions and never receives a page book (no `page-books:v1`); a fresh install of it behaves the same, as the 2.x cross-check above. (LESE-92.25, LESE-92.11, LESE-262.28)
 - [ ] The legacy reader stays selectable for at least one minor release; its removal is LESE-224. (LESE-92.25)
 - [ ] Play text (`docs/play-store-notes-3.0.0.md`) and the What's new entry in `packages/core/src/changelog.ts` rewritten for the flip: neither says "in Labs" any more.
 
@@ -258,7 +280,7 @@ Server before app: a 2.2 app is safe on a 3.0 server, a 3.0 app pauses on a 2.2 
 - [ ] After deploy: on two networks (home wifi and phone data), sign in with a wrong password four times quickly on the first; the fourth answers "too many requests", and a wrong password on the second still answers "invalid". The server log shows neither `[rate-limit] request without a trusted client address` nor better-auth's "could not determine a client IP" warning. Signed in on https://lesefluss.app, navigating between pages sends `_serverFn` requests that answer 200, none 403 (DevTools, Network). Browsers send `Sec-Fetch-Site`, which passes before the origin is compared, so this shows server functions work, not that `BETTER_AUTH_URL` is right. That is checked from a terminal: `curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://evil.example' https://lesefluss.app/_serverFn/x` answers 403, and the same call with `Origin: https://lesefluss.app` answers anything but 403. (LESE-230)
 - [ ] Catalog `COVER_CACHE_DIR` points at a mounted volume; unset, covers are lost on every redeploy. (LESE-109)
 - [ ] `ARTICLE_BOOK_FORMAT` unset or off for 3.0: clients before 3.0 never receive book-format articles. Turn it on in a later release. (LESE-85.8)
-- [ ] Every server migration up to `0066_markup_bytes` applied: the web container runs them on start, so the deploy is the migration. There is no down migration: if the deploy goes wrong, roll forward with a fix, never back to the 2.2 image. (LESE-85, LESE-85.5)
+- [ ] Every server migration up to `0067_page_book_entries` applied: the web container runs them on start, so the deploy is the migration. There is no down migration: if the deploy goes wrong, roll forward with a fix, never back to the 2.2 image. (LESE-85, LESE-85.5)
 - [ ] `READER_FLAGS` unset or a value that matches the schema in `packages/core/src/reader-flags.ts`; an invalid value falls back to the default with only a warning. `GET /api/reader-flags` answers with the value you set. Unset serves `readerDefault: "new"`, but the app fetches and obeys the flag only while the labs reader is on, so a release-build user who never unlocked labs keeps the classic reader whatever the server says; the flag can only send labs users back to classic (`readerFor` in `apps/capacitor/src/services/reader-flags.ts`). (LESE-92.11, LESE-260)
 - [ ] `LESEFLUSS_LEGACY_MOBILE_TOKEN` unset. Unset keeps the released 2.2 app's browser sign-in (email in the browser, Google, Discord) working: 2.2 sends no PKCE challenge and gets a session token from a fresh session, behind the same confirm gate as 3.0; the server logs `mobile-callback: legacy token hand-over` for each one. Set it to `off` only once 2.2 is no longer in use; 2.2's in-app password and device-code sign-in do not use this path. (LESE-249)
 - [ ] Sign-in hand-over facts for the rollout (LESE-249): the server goes out before the app, because the 3.0 app refuses a callback that carries a token instead of a single-use code; a sign-in that did not start in the app's own browser tab (another web page sent the browser there) shows one confirm tap, "Sign in to the Lesefluss app?", and the app's own flows should not (a device check in the device checklist); an app installed on the phone that claims `lesefluss://` can still start its own sign-in, which only verified App Links close (a follow-up after 3.0, LESE-249 d-2).

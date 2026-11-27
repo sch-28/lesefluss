@@ -106,8 +106,8 @@ test("a lookup opens the dictionary for the word, and closing it leaves the posi
 		},
 	);
 	const before = await positionMark(page);
-	// A real long press selects through the platform; the selection it leaves is what the reader acts on.
-	await page.evaluate(() => {
+	// The reader keeps its own selection (LESE-274): a platform range alone opens no toolbar.
+	const box = await page.evaluate(() => {
 		const host = document.querySelector("[data-testid=labs-reader-text]");
 		const walker = document.createTreeWalker(host as Node, NodeFilter.SHOW_TEXT);
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -116,12 +116,16 @@ test("a lookup opens the dictionary for the word, and closing it leaves the posi
 			const range = document.createRange();
 			range.setStart(node, at);
 			range.setEnd(node, at + "lighthouse".length);
-			document.getSelection()?.removeAllRanges();
-			document.getSelection()?.addRange(range);
-			return;
+			const r = range.getBoundingClientRect();
+			return { left: r.left, right: r.right, y: (r.top + r.bottom) / 2 };
 		}
+		throw new Error('no "lighthouse" in the reader');
 	});
-	await page.getByRole("button", { name: "Look up" }).click();
+	await page.mouse.move(box.left + 1, box.y);
+	await page.mouse.down();
+	await page.mouse.move(box.right - 1, box.y, { steps: 4 });
+	await page.mouse.up();
+	await page.getByRole("button", { name: "Look up", exact: true }).click();
 	const dialog = page.getByRole("dialog");
 	await expect(dialog).toContainText("lighthouse");
 	expect(asked).toContain("lighthouse");
