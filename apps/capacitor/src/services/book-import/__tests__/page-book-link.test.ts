@@ -182,12 +182,12 @@ describe("Add the file on a comic converted from a CBR", () => {
 		expect(originals.kept).toEqual([]);
 	});
 
-	it("converts nothing for a book that is not a comic, and says CBR is Android-only on the web", async () => {
+	it("converts nothing for a book that is not a comic, and sends the web to the Android app, not to a CBZ", async () => {
 		const { picked } = cbr(CBR_SHA);
 		expect(await addFileToPageBook(pageBook(), picked)).toBe("different");
 		expect(picked.convertCbr).not.toHaveBeenCalled();
 		await expect(addFileToPageBook(comic(), { ...picked, convertCbr: undefined })).rejects.toThrow(
-			"CBR_UNSUPPORTED",
+			"CBR_FILE_ANDROID_ONLY",
 		);
 	});
 });
@@ -219,6 +219,47 @@ describe("a normal import of a synced page book's file", () => {
 		expect(await findPageBookForImport(staged(SCAN))).toBeNull();
 		await db.insert(books).values(pageBook({ id: "other" }));
 		expect(await findPageBookForImport(staged(bytesOf("another scan")))).toBeNull();
+	});
+});
+
+describe("the same .cbr imported on a second device", () => {
+	const CBR_SHA = "c".repeat(64);
+	const FIRST_CBZ = "d".repeat(64);
+	const SECOND_CBZ = "e".repeat(64);
+	// What a pull makes of the first device's book: the .cbr's fingerprint, no file here.
+	const synced = (overrides: Partial<Book> = {}) =>
+		pageBook({ fileFormat: "txt", originalFormat: "cbz", sourceSha256: CBR_SHA, ...overrides });
+	const converted = (cbzSha: string, sourceSha256?: string) => ({
+		payload: { title: "Saga", content: "", fileFormat: "cbz" as const, pageCount: 120 },
+		extras: {},
+		stored: {
+			filePath: `originals/${cbzSha}.cbz`,
+			sha256: cbzSha,
+			format: "cbz",
+			...(sourceSha256 && { sourceSha256 }),
+		},
+	});
+
+	it("links up by the .cbr's fingerprint although its own CBZ differs, and keeps the synced page", async () => {
+		await db.insert(books).values(synced());
+		const staged = converted(SECOND_CBZ, CBR_SHA);
+		const match = await findPageBookForImport(staged);
+		expect(match?.id).toBe("atlas");
+		if (!match) return;
+		expect(await attachImportToPageBook(match, staged)).toBe("attached");
+		expect(raw.prepare("SELECT count(*) AS n FROM books").get()).toEqual({ n: 1 });
+		expect(await getBook("atlas")).toMatchObject({
+			filePath: `originals/${SECOND_CBZ}.cbz`,
+			originalSha256: SECOND_CBZ,
+			sourceSha256: CBR_SHA,
+			wordPosition: 64_000,
+			updatedAt: 500,
+		});
+	});
+
+	it("does not link a CBZ to the book of a CBR, even one with the first device's CBZ bytes", async () => {
+		await db.insert(books).values(synced({ originalSha256: FIRST_CBZ }));
+		expect(await findPageBookForImport(converted(FIRST_CBZ))).toBeNull();
 	});
 });
 

@@ -41,7 +41,11 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 		color: "warning",
 	},
 	CBR_UNSUPPORTED: {
-		msg: "CBR comics can only be imported in the Android app for now",
+		msg: "This CBR comic can only be imported in the Android app for now. Convert it to CBZ to import it here",
+		color: "warning",
+	},
+	CBR_FILE_ANDROID_ONLY: {
+		msg: "This comic was made from a CBR, which only the Android app can read for now. Open it there",
 		color: "warning",
 	},
 	PAGE_FILES_UNSUPPORTED: { msg: "This browser can't store page files", color: "warning" },

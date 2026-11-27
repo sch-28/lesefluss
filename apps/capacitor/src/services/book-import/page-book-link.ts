@@ -100,7 +100,7 @@ export type AddFileOptions = { signal?: AbortSignal; onProgress?: (pct: number) 
  * "Add the file" on a page book without one: the picked file is attached only
  * when its fingerprint is the book's. A different file changes nothing and
  * leaves nothing behind. Throws `CANCELLED`, `PAGE_FILES_UNSUPPORTED`,
- * `STORAGE_FULL`, `CBR_UNSUPPORTED` or a copy or conversion failure.
+ * `STORAGE_FULL`, `CBR_FILE_ANDROID_ONLY` or a copy or conversion failure.
  */
 export async function addFileToPageBook(
 	book: Book,
@@ -125,7 +125,9 @@ export async function addFileToPageBook(
 					: null;
 		}
 	} catch (err) {
-		if (err instanceof Error && err.message === "CBR_UNSUPPORTED") throw err;
+		// Not the import's convert-to-CBZ hint: a CBZ of its own never has this book's fingerprint.
+		if (err instanceof Error && err.message === "CBR_UNSUPPORTED")
+			throw new Error("CBR_FILE_ANDROID_ONLY");
 		// Too large for any import, so it cannot be the file this book was made from.
 		return "different";
 	}
