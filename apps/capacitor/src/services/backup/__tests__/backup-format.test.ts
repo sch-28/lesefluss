@@ -41,7 +41,26 @@ vi.mock("../../sync/index", async (importOriginal) => ({
 const saveOriginalFile = vi.hoisted(() =>
 	vi.fn(async (id: string, _original: { bytes: ArrayBuffer; extension: string }) => `books/${id}`),
 );
-vi.mock("../../book-import/commit", () => ({ saveOriginalFile }));
+const saveClaimedOriginal = vi.hoisted(() =>
+	vi.fn(
+		async (
+			id: string,
+			original: {
+				sha256: string;
+				extension: string;
+				chunks: () => AsyncIterable<Uint8Array>;
+			},
+			_fileFormat?: string,
+		): Promise<string | null> => {
+			const bytes: number[] = [];
+			for await (const chunk of original.chunks()) bytes.push(...chunk);
+			claimedBytes.push(bytes);
+			return `books/${id}`;
+		},
+	),
+);
+const claimedBytes = vi.hoisted((): number[][] => []);
+vi.mock("../../book-import/commit", () => ({ saveOriginalFile, saveClaimedOriginal }));
 vi.mock("@capawesome/capacitor-file-picker", () => ({ FilePicker: { pickFiles: vi.fn() } }));
 
 const stored = vi.hoisted(() => new Map<string, ArrayBuffer>());
@@ -159,8 +178,11 @@ async function exportBackup(): Promise<File> {
 	await writeBackup(archive, {
 		appVersion: "9.9.9",
 		now: new Date(Date.UTC(2026, 10, 21)),
-		readOriginal: async () =>
-			ORIGINAL.buffer.slice(ORIGINAL.byteOffset, ORIGINAL.byteOffset + ORIGINAL.length),
+		openOriginal: async () => ({
+			size: ORIGINAL.length,
+			read: async (offset: number, length: number) =>
+				new Uint8Array(ORIGINAL.subarray(offset, offset + length)),
+		}),
 	});
 	await archive.finish();
 	if (!out.file) throw new Error("archive wrote no file");
@@ -236,7 +258,11 @@ beforeAll(async () => {
 	await seedSource();
 	backup = await exportBackup();
 });
-beforeEach(() => saveOriginalFile.mockClear());
+beforeEach(() => {
+	saveOriginalFile.mockClear();
+	saveClaimedOriginal.mockClear();
+	claimedBytes.length = 0;
+});
 
 describe("backup format 2", () => {
 	it("holds a picture and an original many books share once", async () => {
@@ -273,8 +299,12 @@ describe("backup format 2", () => {
 			expect(await bookImageDataUrl(id, sha(PNG), memory)).toBe(dataUrl);
 		}
 		expect(current.raw.prepare("SELECT count(*) AS n FROM book_images").get()).toEqual({ n: 0 });
-		const [, original] = saveOriginalFile.mock.calls[0] ?? [];
-		expect(Buffer.from(original?.bytes ?? new ArrayBuffer(0))).toEqual(ORIGINAL);
+		expect(saveOriginalFile).not.toHaveBeenCalled();
+		expect(saveClaimedOriginal.mock.calls[0]?.[1]).toMatchObject({
+			sha256: sha(ORIGINAL),
+			extension: "epub",
+		});
+		expect(Buffer.from(claimedBytes[0] ?? [])).toEqual(ORIGINAL);
 	});
 
 	it("keeps the pictures as rows by the backup's key where there is no blob store", async () => {
@@ -332,6 +362,8 @@ describe("a format 1 backup", () => {
 		expect(await getBookImageData("a1a1a1a1", sha(PNG))).toBe(dataUrl);
 		expect(await storedMarkup("a1a1a1a1")).toBeNull();
 		expect((await queries.getBook("a1a1a1a1"))?.wordPosition).toBe(4);
+		expect(saveOriginalFile).toHaveBeenCalledTimes(2);
+		expect(saveClaimedOriginal).not.toHaveBeenCalled();
 	});
 
 	it("puts its pictures into the blob store, anchors rekeyed", async () => {

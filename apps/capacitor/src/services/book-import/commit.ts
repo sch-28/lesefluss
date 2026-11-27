@@ -24,7 +24,15 @@ import {
 import { bookKeys } from "../db/hooks/query-keys";
 import { queries } from "../db/queries";
 import type { Book, NewBook } from "../db/schema";
-import { keepOriginal, platformBackend, releaseOriginal } from "../originals";
+import {
+	type ClaimedOriginal,
+	type KeptOriginal,
+	keepClaimedOriginal,
+	keepOriginal,
+	platformBackend,
+	releaseOriginal,
+} from "../originals";
+import type { OriginalsBackend } from "../originals/paths";
 import { buildPageMapFor } from "../page-maps";
 import { queryClient } from "../query-client";
 import { applyImportSeriesChoice, scheduleSeriesReconcile } from "../series-collections";
@@ -265,18 +273,46 @@ async function finishImportInBackground(
  * the stored path, or null when the book is gone, this build keeps no
  * originals (web without OPFS) or the write failed.
  */
-export async function saveOriginalFile(
+export function saveOriginalFile(
 	id: string,
 	original: NonNullable<BookPayload["original"]>,
 	fileFormat?: NewBook["fileFormat"],
+): Promise<string | null> {
+	return saveKept(
+		id,
+		(backend) => keepOriginal(original.bytes, original.extension, backend),
+		original.extension,
+		fileFormat,
+	);
+}
+
+/** `saveOriginalFile` for a file read in pieces; null too when its bytes are not the hash it claims. */
+export function saveClaimedOriginal(
+	id: string,
+	original: ClaimedOriginal,
+	fileFormat?: NewBook["fileFormat"],
+): Promise<string | null> {
+	return saveKept(
+		id,
+		(backend) => keepClaimedOriginal(original, backend),
+		original.extension,
+		fileFormat,
+	);
+}
+
+async function saveKept(
+	id: string,
+	keep: (backend: OriginalsBackend) => Promise<KeptOriginal & { done: () => void }>,
+	extension: string,
+	fileFormat: NewBook["fileFormat"] | undefined,
 ): Promise<string | null> {
 	const backend = platformBackend();
 	if (!backend) return null;
 	savingOriginal.add(id);
 	try {
-		const kept = await keepOriginal(original.bytes, original.extension, backend);
+		const kept = await keep(backend);
 		try {
-			const stored = { filePath: kept.filePath, sha256: kept.sha256, format: original.extension };
+			const stored = { filePath: kept.filePath, sha256: kept.sha256, format: extension };
 			// The copy runs after the commit returned, so the reader may have deleted the book meanwhile.
 			if (await recordOriginal(id, stored, fileFormat)) return kept.filePath;
 			kept.done();

@@ -33,7 +33,7 @@ const DEFLATE = 8;
 // EOCD is 22 bytes plus a comment of at most 64 KB.
 const EOCD_SEARCH = 22 + MAX_16;
 // Far above any book or data file a backup holds; an entry claiming more is not one of ours.
-const MAX_ENTRY_BYTES = 512 * 1024 * 1024;
+export const MAX_ENTRY_BYTES = 512 * 1024 * 1024;
 
 const decoder = new TextDecoder();
 
@@ -156,7 +156,8 @@ async function inflateRaw(data: Blob, limit: number, name: string): Promise<Uint
 	return out;
 }
 
-export async function readZipEntry(blob: Blob, entry: ZipEntry): Promise<Uint8Array> {
+/** Where the entry's data starts, once its local header names it and the data fits the archive. */
+async function entryDataStart(blob: Blob, entry: ZipEntry): Promise<number> {
 	const local = await bytesAt(blob, entry.offset, 30);
 	if (local.getUint32(0, true) !== LOCAL)
 		throw new ZipReadError(`Damaged zip entry: ${entry.name}`);
@@ -169,6 +170,11 @@ export async function readZipEntry(blob: Blob, entry: ZipEntry): Promise<Uint8Ar
 		throw new ZipReadError(`Damaged zip entry: ${entry.name}`);
 	}
 	if (entry.size > MAX_ENTRY_BYTES) throw new ZipReadError(`Entry too large: ${entry.name}`);
+	return dataStart;
+}
+
+export async function readZipEntry(blob: Blob, entry: ZipEntry): Promise<Uint8Array> {
+	const dataStart = await entryDataStart(blob, entry);
 	const body = blob.slice(dataStart, dataStart + entry.compressedSize);
 	let bytes: Uint8Array;
 	if (entry.method === STORE) bytes = new Uint8Array(await body.arrayBuffer());
@@ -178,4 +184,60 @@ export async function readZipEntry(blob: Blob, entry: ZipEntry): Promise<Uint8Ar
 		throw new ZipReadError(`Damaged zip entry: ${entry.name}`);
 	}
 	return bytes;
+}
+
+/**
+ * The entry's bytes in pieces, checked as `readZipEntry` checks them; length
+ * and CRC fail on the last piece, so a consumer keeps nothing until the end.
+ */
+export async function* streamZipEntry(
+	blob: Blob,
+	entry: ZipEntry,
+	chunkBytes: number,
+): AsyncGenerator<Uint8Array> {
+	const dataStart = await entryDataStart(blob, entry);
+	const body = blob.slice(dataStart, dataStart + entry.compressedSize);
+	let crc = 0;
+	let length = 0;
+	const take = (chunk: Uint8Array) => {
+		length += chunk.length;
+		if (length > entry.size) throw new ZipReadError(`Entry larger than it claims: ${entry.name}`);
+		crc = crc32(chunk, crc);
+		return chunk;
+	};
+	if (entry.method === STORE) {
+		for (let at = 0; at < body.size; at += chunkBytes) {
+			yield take(new Uint8Array(await body.slice(at, at + chunkBytes).arrayBuffer()));
+		}
+	} else if (entry.method === DEFLATE) {
+		let stream: DecompressionStream;
+		try {
+			stream = new DecompressionStream("deflate-raw");
+		} catch {
+			throw new ZipUnsupportedError(
+				"This device cannot read compressed backups. Update the app's WebView.",
+			);
+		}
+		const reader = body.stream().pipeThrough(stream).getReader();
+		let done = false;
+		try {
+			for (;;) {
+				let value: Uint8Array | undefined;
+				try {
+					({ done, value } = await reader.read());
+				} catch {
+					throw new ZipReadError(`Damaged zip entry: ${entry.name}`);
+				}
+				if (done || !value) break;
+				yield take(value);
+			}
+		} finally {
+			if (!done) await reader.cancel().catch(() => undefined);
+		}
+	} else {
+		throw new ZipReadError(`Unsupported compression in ${entry.name}`);
+	}
+	if (length !== entry.size || crc !== entry.crc) {
+		throw new ZipReadError(`Damaged zip entry: ${entry.name}`);
+	}
 }

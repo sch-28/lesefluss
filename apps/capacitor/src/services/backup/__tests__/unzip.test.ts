@@ -1,7 +1,13 @@
 // @vitest-environment node
 import JSZip from "jszip";
 import { describe, expect, it } from "vitest";
-import { readZipEntries, readZipEntry, type ZipEntry, ZipReadError } from "../unzip";
+import {
+	readZipEntries,
+	readZipEntry,
+	streamZipEntry,
+	type ZipEntry,
+	ZipReadError,
+} from "../unzip";
 import { ZipWriter } from "../zip";
 
 async function build(add: (zip: ZipWriter) => Promise<void>): Promise<Blob> {
@@ -95,5 +101,49 @@ describe("readZipEntries", () => {
 		const entries = await readZipEntries(blob);
 		const huge = { ...entry(entries, "huge.txt"), size: 2 ** 40 };
 		await expect(readZipEntry(blob, huge)).rejects.toThrow(/too large/);
+	});
+});
+
+async function collect(stream: AsyncIterable<Uint8Array>): Promise<Uint8Array[]> {
+	const out: Uint8Array[] = [];
+	for await (const chunk of stream) out.push(chunk);
+	return out;
+}
+
+describe("streamZipEntry", () => {
+	const binary = new Uint8Array(10_000).map((_, i) => i % 251);
+
+	it("reads a streamed stored entry and a deflated one back in pieces", async () => {
+		const blob = await build(async (zip) => {
+			await zip.begin("originals/a.pdf");
+			await zip.append(binary.subarray(0, 6_000));
+			await zip.append(binary.subarray(6_000));
+			await zip.end();
+			await zip.add("data/books.json", "Kafka am Strand. ".repeat(500), true);
+		});
+		const entries = await readZipEntries(blob);
+		const stored = await collect(streamZipEntry(blob, entry(entries, "originals/a.pdf"), 4_096));
+		expect(stored.map((c) => c.length)).toEqual([4_096, 4_096, 1_808]);
+		expect(new Uint8Array(stored.flatMap((c) => [...c]))).toEqual(binary);
+		const deflated = await collect(streamZipEntry(blob, entry(entries, "data/books.json"), 4_096));
+		expect(text(new Uint8Array(deflated.flatMap((c) => [...c])))).toBe(
+			"Kafka am Strand. ".repeat(500),
+		);
+	});
+
+	it("fails at the end on a checksum or size that does not match, and on a bomb at once", async () => {
+		const blob = await build(async (zip) => {
+			await zip.add("a.pdf", binary);
+			await zip.add("bomb.txt", "a".repeat(100_000), true);
+		});
+		const entries = await readZipEntries(blob);
+		const badCrc = { ...entry(entries, "a.pdf"), crc: 1 };
+		await expect(collect(streamZipEntry(blob, badCrc, 4_096))).rejects.toThrow(ZipReadError);
+		const bomb = { ...entry(entries, "bomb.txt"), size: 1_000 };
+		await expect(collect(streamZipEntry(blob, bomb, 4_096))).rejects.toThrow(
+			/larger than it claims/,
+		);
+		const huge = { ...entry(entries, "a.pdf"), size: 2 ** 40 };
+		await expect(collect(streamZipEntry(blob, huge, 4_096))).rejects.toThrow(/too large/);
 	});
 });

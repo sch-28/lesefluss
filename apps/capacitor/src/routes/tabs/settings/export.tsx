@@ -169,6 +169,12 @@ function BackupState({
 					{IS_WEB ? "Backup downloaded" : "Backup ready"} · {formatBytes(job.bytes)}
 				</p>
 				<p className={`${BACKUP_MUTED} break-all`}>{job.fileName}</p>
+				{job.leftOut.length > 0 ? (
+					<p className={`${BACKUP_LINE} break-words`} data-testid="backup-left-out">
+						{formatCount(job.leftOut.length)} {job.leftOut.length === 1 ? "file" : "files"} not
+						included: {job.leftOut.join(", ")}
+					</p>
+				) : null}
 				<div className={BACKUP_ACTIONS}>
 					<Button onClick={onDeliver}>{IS_WEB ? "Download again" : "Save or share"}</Button>
 					<Button variant="ghost" onClick={() => void resetBackup()}>

@@ -86,12 +86,33 @@ describe("backup job", () => {
 		await startBackup(deps());
 		unsubscribe();
 		const job = getBackupJob();
-		expect(job).toMatchObject({ status: "done", fileName: "lesefluss-backup-2026-11-05.zip" });
+		expect(job).toMatchObject({
+			status: "done",
+			fileName: "lesefluss-backup-2026-11-05.zip",
+			leftOut: [],
+		});
 		expect(job.status === "done" && job.bytes).toBe(sinks[0].file?.size);
 		expect(seen[0]).toBe("running");
 		expect(sinks[0]).toMatchObject({ delivered: 1, discarded: 0 });
 		expect(await deliverBackup()).toBe(true);
 		expect(sinks[0].delivered).toBe(2);
+	});
+
+	it("ends with the titles of the books whose file the backup left out", async () => {
+		write.impl = async (zip) => {
+			await zip.add("manifest.json", { kind: "text", value: "{}" });
+			return {
+				leftOut: [
+					{ bookId: "a", title: "One Piece 01" },
+					{ bookId: "b", title: "Scan 2019" },
+				],
+			};
+		};
+		await startBackup(deps());
+		expect(getBackupJob()).toMatchObject({
+			status: "done",
+			leftOut: ["One Piece 01", "Scan 2019"],
+		});
 	});
 
 	it("reports book progress while running", async () => {

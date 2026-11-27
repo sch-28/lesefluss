@@ -1,8 +1,9 @@
 /**
  * A streaming zip writer: each entry goes to `write` as soon as it is added, so
- * a library of any size never has to sit in memory as one archive. Entries
- * larger than 4 GB are not supported (every entry is held in memory once);
- * archives past 4 GB or 65535 entries get ZIP64 records.
+ * a library of any size never has to sit in memory as one archive. `add` holds
+ * its entry in memory once; `begin`/`append`/`end` stream one stored entry in
+ * pieces, its CRC and sizes in a data descriptor after the data. Entries of
+ * 4 GB or more are refused; archives past 4 GB or 65535 entries get ZIP64 records.
  */
 
 export type ZipChunkWriter = (chunk: Uint8Array) => Promise<void>;
@@ -14,11 +15,14 @@ export type CentralEntry = {
 	compressedSize: number;
 	size: number;
 	offset: number;
+	/** General purpose flags; bit 3 when sizes and CRC follow the data. */
+	flags?: number;
 };
 
 const MAX_32 = 0xffffffff;
 const MAX_16 = 0xffff;
 const UTF8_NAMES = 0x0800;
+const DATA_DESCRIPTOR = 0x0008;
 const STORE = 0;
 const DEFLATE = 8;
 
@@ -32,8 +36,9 @@ const CRC_TABLE = (() => {
 	return table;
 })();
 
-export function crc32(data: Uint8Array): number {
-	let crc = MAX_32;
+/** `previous` continues a CRC: `crc32(b, crc32(a))` is the CRC of `a` then `b`. */
+export function crc32(data: Uint8Array, previous = 0): number {
+	let crc = (previous ^ MAX_32) >>> 0;
 	for (let i = 0; i < data.length; i++) crc = CRC_TABLE[(crc ^ data[i]) & 0xff] ^ (crc >>> 8);
 	return (crc ^ MAX_32) >>> 0;
 }
@@ -64,6 +69,7 @@ const encoder = new TextEncoder();
 export class ZipWriter {
 	private readonly entries: CentralEntry[] = [];
 	private offset = 0;
+	private streaming: CentralEntry | null = null;
 	private readonly stamp: { time: number; date: number };
 
 	constructor(
@@ -79,6 +85,7 @@ export class ZipWriter {
 
 	/** `compress` is worth it for text; images and EPUBs are compressed already. */
 	async add(path: string, data: Uint8Array | string, compress = false): Promise<void> {
+		this.assertNoOpenEntry();
 		const bytes = typeof data === "string" ? encoder.encode(data) : data;
 		if (bytes.length >= MAX_32) throw new Error(`Zip entry too large: ${path}`);
 		const deflated = compress && bytes.length > 0 ? await deflateRaw(bytes) : null;
@@ -92,12 +99,67 @@ export class ZipWriter {
 			size: bytes.length,
 			offset: this.offset,
 		};
+		await this.emit(this.localHeader(entry));
+		await this.emit(body);
+		this.entries.push(entry);
+	}
 
+	/** Starts a stored entry whose bytes follow in `append` calls; nothing else may be added until `end`. */
+	async begin(path: string): Promise<void> {
+		this.assertNoOpenEntry();
+		const entry: CentralEntry = {
+			name: encoder.encode(path),
+			crc: 0,
+			method: STORE,
+			compressedSize: 0,
+			size: 0,
+			offset: this.offset,
+			flags: DATA_DESCRIPTOR,
+		};
+		await this.emit(this.localHeader(entry));
+		this.streaming = entry;
+	}
+
+	async append(chunk: Uint8Array): Promise<void> {
+		const entry = this.streaming;
+		if (!entry) throw new Error("No zip entry is open");
+		if (entry.size + chunk.length >= MAX_32) throw new Error("Zip entry too large");
+		entry.crc = crc32(chunk, entry.crc);
+		entry.size += chunk.length;
+		entry.compressedSize = entry.size;
+		await this.emit(chunk);
+	}
+
+	async end(): Promise<void> {
+		const entry = this.streaming;
+		if (!entry) throw new Error("No zip entry is open");
+		const descriptor = new Uint8Array(16);
+		const view = new DataView(descriptor.buffer);
+		view.setUint32(0, 0x08074b50, true);
+		view.setUint32(4, entry.crc, true);
+		view.setUint32(8, entry.compressedSize, true);
+		view.setUint32(12, entry.size, true);
+		await this.emit(descriptor);
+		this.entries.push(entry);
+		this.streaming = null;
+	}
+
+	/** Writes the central directory. The archive is complete once this resolves. */
+	async finish(): Promise<number> {
+		this.assertNoOpenEntry();
+		const centralStart = this.offset;
+		for (const entry of this.entries) await this.emit(centralRecord(entry, this.stamp));
+		await this.emit(endRecords(this.entries.length, centralStart, this.offset - centralStart));
+		return this.offset;
+	}
+
+	/** A streamed entry's sizes and CRC are zero here; its data descriptor carries them. */
+	private localHeader(entry: CentralEntry): Uint8Array {
 		const header = new Uint8Array(30 + entry.name.length);
 		const view = new DataView(header.buffer);
 		view.setUint32(0, 0x04034b50, true);
 		view.setUint16(4, 20, true);
-		view.setUint16(6, UTF8_NAMES, true);
+		view.setUint16(6, UTF8_NAMES | (entry.flags ?? 0), true);
 		view.setUint16(8, entry.method, true);
 		view.setUint16(10, this.stamp.time, true);
 		view.setUint16(12, this.stamp.date, true);
@@ -107,18 +169,11 @@ export class ZipWriter {
 		view.setUint16(26, entry.name.length, true);
 		view.setUint16(28, 0, true);
 		header.set(entry.name, 30);
-
-		await this.emit(header);
-		await this.emit(body);
-		this.entries.push(entry);
+		return header;
 	}
 
-	/** Writes the central directory. The archive is complete once this resolves. */
-	async finish(): Promise<number> {
-		const centralStart = this.offset;
-		for (const entry of this.entries) await this.emit(centralRecord(entry, this.stamp));
-		await this.emit(endRecords(this.entries.length, centralStart, this.offset - centralStart));
-		return this.offset;
+	private assertNoOpenEntry(): void {
+		if (this.streaming) throw new Error("A zip entry is still open");
 	}
 
 	private async emit(chunk: Uint8Array): Promise<void> {
@@ -138,7 +193,7 @@ export function centralRecord(
 	v.setUint32(0, 0x02014b50, true);
 	v.setUint16(4, zip64Offset ? 45 : 20, true);
 	v.setUint16(6, zip64Offset ? 45 : 20, true);
-	v.setUint16(8, UTF8_NAMES, true);
+	v.setUint16(8, UTF8_NAMES | (entry.flags ?? 0), true);
 	v.setUint16(10, entry.method, true);
 	v.setUint16(12, stamp.time, true);
 	v.setUint16(14, stamp.date, true);

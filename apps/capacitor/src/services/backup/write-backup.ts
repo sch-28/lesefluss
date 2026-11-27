@@ -1,9 +1,12 @@
+import { TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 import journal from "../../../drizzle/meta/_journal.json";
+import { log } from "../../utils/log";
 import { type BlobBackend, blobBackend, bookImageBytes } from "../blobs";
 import { queries } from "../db/queries";
 import { getBookContent, getBookImages, getBookWordIndexJson } from "../db/queries/books";
 import type { Book, Settings } from "../db/schema";
-import { sha256OfBytes } from "../originals/paths";
+import { sha256OfRanges } from "../originals";
+import { type ByteSource, createSha256, sha256OfBytes } from "../originals/paths";
 import { bookmarkToSync } from "../sync/bookmark-sync";
 import { collectionBookToSync, collectionToSync } from "../sync/collection-sync";
 import {
@@ -19,11 +22,15 @@ import { smartShelfToSync } from "../sync/smart-shelf-sync";
 import { speedTestToSync } from "../sync/speed-test-sync";
 import { wishlistItemToSync } from "../sync/wishlist-sync";
 import type { BackupArchive } from "./archive-client";
+import { MAX_BACKUP_BYTES, originalCap, ownBuffer } from "./limits";
 import { pageLabeller } from "./page-labels";
 
 export const BACKUP_FORMAT = "lesefluss-backup";
 /** 2 added markup and the content-addressed `blobs/` and `originals/` (LESE-85.12). */
 export const BACKUP_VERSION = 2;
+
+/** Kept free under MAX_BACKUP_BYTES for the rows and the manifest written after the originals. */
+const BACKUP_TAIL_BYTES = 64 * 1024 * 1024;
 
 export type BackupProgress = { book: number; books: number; bytes: number };
 
@@ -37,6 +44,8 @@ export type BackupManifest = {
 	counts: Record<string, number>;
 	/** The sha256 of every file under `blobs/`, each written once however many books hold it. */
 	blobs?: string[];
+	/** Books whose file is not in the backup though they have or need one: on this device it was unreadable, or a page book's file is elsewhere. */
+	leftOut?: { bookId: string; title: string }[];
 };
 
 export type WriteBackupOptions = {
@@ -44,8 +53,8 @@ export type WriteBackupOptions = {
 	now: Date;
 	signal?: AbortSignal;
 	onProgress?: (progress: BackupProgress) => void;
-	/** Reads a book's original file; left out where originals are not kept (the web). */
-	readOriginal?: (filePath: string) => Promise<ArrayBuffer>;
+	/** Opens a book's original file for range reads; left out where originals are not kept. */
+	openOriginal?: (filePath: string) => Promise<ByteSource>;
 };
 
 export const IMAGE_EXT: Record<string, string> = {
@@ -89,7 +98,7 @@ export async function writeBackup(
 	archive: BackupArchive,
 	options: WriteBackupOptions,
 ): Promise<BackupManifest> {
-	const { signal, onProgress, readOriginal } = options;
+	const { signal, onProgress, openOriginal } = options;
 	const [
 		books,
 		settings,
@@ -148,35 +157,59 @@ export async function writeBackup(
 	counts.bookContents = 0;
 	counts.images = 0;
 	counts.originals = 0;
-	const written: Written = { blobs: new Set(), originals: new Set(), store: blobBackend() };
+	const written: Written = {
+		blobs: new Set(),
+		originals: new Set(),
+		brokenOriginals: new Set(),
+		store: blobBackend(),
+	};
 	const report = (book: number) =>
 		onProgress?.({ book, books: books.length, bytes: archive.bytesWritten });
 	report(0);
-	const bookRows: unknown[] = [];
-	for (const [i, book] of books.entries()) {
+	const kept = new Map<string, { content: boolean; images: number }>();
+	for (const book of books) {
 		await yieldToUi();
 		signal?.throwIfAborted();
-		const wrote = await writeBook(archive, book, readOriginal, written);
+		const wrote = await writeBook(archive, book, written);
 		counts.bookContents += wrote.content ? 1 : 0;
 		counts.images += wrote.images;
-		counts.originals += wrote.original ? 1 : 0;
 		// A standalone book without its text was deleted while the backup ran.
-		if (wrote.content || book.seriesId) {
-			bookRows.push(
-				pages.book(
-					{
-						...bookToSync(book),
-						lastRead: book.lastRead,
-						fileFormat: book.fileFormat,
-						originKey: book.originKey,
-						positionUnit: book.positionUnit,
-						chapterError: book.chapterError,
-						imageCount: wrote.images,
-						original: wrote.original,
-					},
-					book,
-				),
-			);
+		if (wrote.content || book.seriesId) kept.set(book.id, wrote);
+	}
+	// Originals go last, so the size budget they check already holds every book's text and images.
+	const bookRows: unknown[] = [];
+	const leftOut: { bookId: string; title: string }[] = [];
+	for (const [i, book] of books.entries()) {
+		const wrote = kept.get(book.id);
+		if (!wrote) {
+			report(i + 1);
+			continue;
+		}
+		await yieldToUi();
+		signal?.throwIfAborted();
+		// The text above already holds a text book whole; a lost original only costs a re-parse.
+		const original =
+			wrote.content && openOriginal && book.filePath
+				? await writeBookOriginal(archive, book, book.filePath, openOriginal, written, signal)
+				: null;
+		counts.originals += original ? 1 : 0;
+		bookRows.push(
+			pages.book(
+				{
+					...bookToSync(book),
+					lastRead: book.lastRead,
+					fileFormat: book.fileFormat,
+					originKey: book.originKey,
+					positionUnit: book.positionUnit,
+					chapterError: book.chapterError,
+					imageCount: wrote.images,
+					original,
+				},
+				book,
+			),
+		);
+		if (!original && (book.filePath || book.positionUnit === "page")) {
+			leftOut.push({ bookId: book.id, title: book.title });
 		}
 		report(i + 1);
 	}
@@ -192,6 +225,7 @@ export async function writeBackup(
 		exportedAt: options.now.getTime(),
 		counts,
 		blobs: [...written.blobs],
+		leftOut,
 	};
 	await archive.add(
 		"manifest.json",
@@ -204,6 +238,8 @@ export async function writeBackup(
 type Written = {
 	blobs: Set<string>;
 	originals: Set<string>;
+	/** Entries that ended early: a second entry by the same name would make the archive ambiguous. */
+	brokenOriginals: Set<string>;
 	store: BlobBackend | null;
 };
 
@@ -212,9 +248,8 @@ const blobPath = (sha256: string, mime: string) => `blobs/${sha256}.${IMAGE_EXT[
 async function writeBook(
 	archive: BackupArchive,
 	book: Book,
-	readOriginal: WriteBackupOptions["readOriginal"],
 	written: Written,
-): Promise<{ content: boolean; images: number; original: { sha256: string } | null }> {
+): Promise<{ content: boolean; images: number }> {
 	const dir = `books/${book.id}`;
 	const content = await getBookContent(book.id);
 	const images = content ? await getBookImages(book.id) : [];
@@ -257,22 +292,74 @@ async function writeBook(
 		}
 	}
 
-	let original: { sha256: string } | null = null;
-	if (content && readOriginal && book.filePath) {
-		// The content above already holds the whole book; a lost original only costs a re-parse.
-		const bytes = await readOriginal(book.filePath).catch(() => null);
-		if (bytes) {
-			const sha256 = await sha256OfBytes(bytes);
-			if (!written.originals.has(sha256)) {
-				await archive.add(
-					`originals/${sha256}.${book.fileFormat}`,
-					{ kind: "bytes", value: new Uint8Array(bytes) },
-					TEXT_FORMATS.has(book.fileFormat),
-				);
-				written.originals.add(sha256);
-			}
-			original = { sha256 };
+	return { content: !!content, images: imageFiles.length };
+}
+
+/** The book's original under `originals/<sha256>`, or null when it could not be read whole. */
+async function writeBookOriginal(
+	archive: BackupArchive,
+	book: Book,
+	filePath: string,
+	openOriginal: NonNullable<WriteBackupOptions["openOriginal"]>,
+	written: Written,
+	signal: AbortSignal | undefined,
+): Promise<{ sha256: string } | null> {
+	const failed = (err: unknown) => {
+		signal?.throwIfAborted();
+		log.warn("backup", "an original was left out of the backup:", err);
+		return null;
+	};
+	let source: ByteSource;
+	try {
+		source = await openOriginal(filePath);
+	} catch (err) {
+		return failed(err);
+	}
+	const format = book.fileFormat;
+	// Past either a restore refuses the file, or the whole backup.
+	if (
+		source.size > originalCap(format) ||
+		archive.bytesWritten + source.size > MAX_BACKUP_BYTES - BACKUP_TAIL_BYTES
+	) {
+		return failed(new Error("ORIGINAL_TOO_LARGE"));
+	}
+	if (TEXT_FORMATS.has(format) && source.size <= TEXT_IMPORT_MAX_BYTES) {
+		let bytes: Uint8Array;
+		try {
+			bytes = await source.read(0, source.size, signal);
+		} catch (err) {
+			return failed(err);
+		}
+		const sha256 = await sha256OfBytes(ownBuffer(bytes));
+		if (!written.originals.has(sha256)) {
+			await archive.add(`originals/${sha256}.${format}`, { kind: "bytes", value: bytes }, true);
+			written.originals.add(sha256);
+		}
+		return { sha256 };
+	}
+	// The entry is named before its bytes go out: by the row's hash, or for a file
+	// stored before it had one, by a first pass over it.
+	let sha256 = book.originalSha256;
+	if (!sha256) {
+		try {
+			sha256 = await sha256OfRanges(source.size, (offset, length) =>
+				source.read(offset, length, signal),
+			);
+		} catch (err) {
+			return failed(err);
 		}
 	}
-	return { content: !!content, images: imageFiles.length, original };
+	if (written.originals.has(sha256)) return { sha256 };
+	if (written.brokenOriginals.has(sha256)) return null;
+	const hasher = createSha256();
+	const complete = await archive.addFile(`originals/${sha256}.${format}`, source, (chunk) =>
+		hasher.update(chunk),
+	);
+	// An entry that ended early or differs from its name stays unnamed by any book; a restore never reads it.
+	if (!complete || hasher.hex() !== sha256) {
+		written.brokenOriginals.add(sha256);
+		return failed(new Error("ORIGINAL_CHANGED"));
+	}
+	written.originals.add(sha256);
+	return { sha256 };
 }

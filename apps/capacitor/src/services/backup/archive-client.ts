@@ -1,4 +1,5 @@
 import { log } from "../../utils/log";
+import type { ByteSource } from "../originals/paths";
 import {
 	type ArchiveFormat,
 	type ArchiveReply,
@@ -7,6 +8,7 @@ import {
 	type EntryPayload,
 } from "./archive";
 import type { ArchiveWorkerRequest, ArchiveWorkerResponse } from "./archive.worker";
+import { FILE_CHUNK_BYTES, ownBuffer } from "./limits";
 
 export interface ArchiveChannel {
 	request(request: ArchiveRequest, transfer?: Transferable[]): Promise<ArchiveReply>;
@@ -70,6 +72,8 @@ export async function openArchiveChannel(): Promise<ArchiveChannel> {
 	}
 }
 
+export { FILE_CHUNK_BYTES };
+
 /** Where the finished archive goes, and how it reaches the user. */
 export interface ArchiveSink {
 	readonly format: ArchiveFormat;
@@ -106,6 +110,43 @@ export class BackupArchive {
 		// A transferred buffer moves to the worker instead of being copied; the caller no longer reads it.
 		const transfer = payload.kind === "bytes" ? [payload.value.buffer as ArrayBuffer] : [];
 		return this.send({ type: "add", path, payload, compress }, transfer);
+	}
+
+	/**
+	 * `source` as one stored entry, read and sent in pieces so it never sits in
+	 * memory whole; `onChunk` sees each piece before it leaves. False when a read
+	 * failed or came up short: the entry then ends early and holds only what was read.
+	 */
+	async addFile(
+		path: string,
+		source: ByteSource,
+		onChunk?: (chunk: Uint8Array) => void,
+	): Promise<boolean> {
+		this.signal?.throwIfAborted();
+		await this.send({ type: "begin", path });
+		let complete = true;
+		for (let offset = 0; offset < source.size; offset += FILE_CHUNK_BYTES) {
+			this.signal?.throwIfAborted();
+			const length = Math.min(FILE_CHUNK_BYTES, source.size - offset);
+			let chunk: Uint8Array;
+			try {
+				chunk = await source.read(offset, length, this.signal);
+			} catch (err) {
+				this.signal?.throwIfAborted();
+				log.warn("backup", "reading an original for the backup failed:", err);
+				complete = false;
+				break;
+			}
+			if (chunk.byteLength !== length) {
+				complete = false;
+				break;
+			}
+			onChunk?.(chunk);
+			const owned = ownBuffer(chunk);
+			await this.send({ type: "append", bytes: new Uint8Array(owned) }, [owned]);
+		}
+		await this.send({ type: "end" });
+		return complete;
 	}
 
 	/** Resolves with the archive's size once the sink holds all of it. */

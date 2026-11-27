@@ -13,6 +13,7 @@ const state: {
 	books: unknown[];
 	plans: unknown[];
 	highlightCounts: Map<string, number> | undefined;
+	backupJob: unknown;
 } = {
 	settings: {},
 	saving: { isPending: false },
@@ -20,6 +21,7 @@ const state: {
 	books: [],
 	plans: [],
 	highlightCounts: undefined,
+	backupJob: { status: "idle" },
 };
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -97,6 +99,10 @@ vi.mock("@/utils/platform", () => ({
 	},
 	installGuideKind: () => platform.installGuide,
 }));
+vi.mock("@/services/backup", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useBackupJob: () => state.backupJob,
+}));
 vi.mock("@/services/db/hooks", () => ({
 	queryHooks: {
 		useSettings: () => ({ data: state.settings, isPending: false }),
@@ -166,6 +172,7 @@ beforeEach(() => {
 	state.books = [];
 	state.plans = [];
 	state.highlightCounts = undefined;
+	state.backupJob = { status: "idle" };
 	platform.web = false;
 	platform.installGuide = null;
 });
@@ -395,6 +402,25 @@ describe("Export page", () => {
 		expect(empty?.getAttribute("data-empty-state")).toBe("inline");
 		expect(view.container.querySelector("#export-scope")).toBeNull();
 		expect(exportButton()).toBeUndefined();
+	});
+
+	it("names the books whose file the finished backup left out (LESE-264.7 ac-3)", async () => {
+		state.highlightCounts = new Map();
+		state.backupJob = {
+			status: "done",
+			fileName: "lesefluss-backup-2026-11-27.zip",
+			bytes: 2048,
+			leftOut: ["One Piece 01", "Scan 2019"],
+		};
+		view = await renderPage(exportPage);
+		const line = view.container.querySelector("[data-testid=backup-left-out]");
+		expect(line?.textContent).toBe("2 files not included: One Piece 01, Scan 2019");
+
+		view.unmount();
+		state.backupJob = { ...(state.backupJob as object), leftOut: [] };
+		view = await renderPage(exportPage);
+		expect(view.container.querySelector("[data-testid=backup-done]")).not.toBeNull();
+		expect(view.container.querySelector("[data-testid=backup-left-out]")).toBeNull();
 	});
 
 	it("holds Export until the counts load", async () => {

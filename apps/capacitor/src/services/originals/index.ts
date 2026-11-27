@@ -92,6 +92,7 @@ export async function writeOriginal(
 	name: string,
 	chunks: Iterable<Uint8Array> | AsyncIterable<Uint8Array>,
 	sha256: string,
+	{ replace = false }: { replace?: boolean } = {},
 ): Promise<void> {
 	const writer = await backend.begin();
 	try {
@@ -101,6 +102,7 @@ export async function writeOriginal(
 			await writer.append(chunk);
 		}
 		if (hasher.hex() !== sha256) throw new Error("ORIGINAL_HASH_MISMATCH");
+		if (replace && (await backend.has(name))) await backend.remove(name);
 		await writer.commit(name);
 	} catch (err) {
 		await writer.abort();
@@ -128,6 +130,38 @@ export async function keepOriginal(
 			// A file of the wrong size under the hash name is damaged: replace it.
 			if (await backend.has(name)) await backend.remove(name);
 			await writeOriginal(backend, name, blocksOf(bytes), sha256);
+		});
+	} catch (err) {
+		done();
+		throw err;
+	}
+	return { filePath: pathOfName(name), sha256, name, done };
+}
+
+/** A file that arrives in pieces under a hash it claims, as a backup holds one. */
+export type ClaimedOriginal = {
+	sha256: string;
+	size: number;
+	extension: string;
+	chunks: () => AsyncIterable<Uint8Array>;
+};
+
+/**
+ * Same contract as `keepOriginal`, for bytes that never sit in memory whole:
+ * they land under the claimed hash only when they hash to it.
+ */
+export async function keepClaimedOriginal(
+	original: ClaimedOriginal,
+	backend: OriginalsBackend,
+): Promise<KeptOriginal & { done: () => void }> {
+	const { sha256, size } = original;
+	const name = originalName(sha256, original.extension);
+	const done = hold(name);
+	try {
+		await serialized(name, async () => {
+			if (await backend.has(name, size)) return;
+			// Hash and size are the backup's claim: a file under this name goes only once the new bytes proved it.
+			await writeOriginal(backend, name, original.chunks(), sha256, { replace: true });
 		});
 	} catch (err) {
 		done();

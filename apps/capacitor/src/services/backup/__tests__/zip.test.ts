@@ -120,3 +120,28 @@ describe("ZipWriter", () => {
 		expect(endRecords(3, 100, 200)).toHaveLength(22);
 	});
 });
+
+describe("a streamed ZipWriter entry", () => {
+	it("is written in pieces another zip reader opens, its sizes after the data", async () => {
+		const pieces = [new Uint8Array(300).fill(7), new Uint8Array(0), new Uint8Array(41).fill(9)];
+		const bytes = await build(async (zip) => {
+			await zip.add("first.txt", "before", true);
+			await zip.begin("originals/a.pdf");
+			for (const piece of pieces) await zip.append(piece);
+			await zip.end();
+			await zip.add("last.txt", "after", true);
+		});
+		const read = await JSZip.loadAsync(bytes, { checkCRC32: true });
+		const file = await read.file("originals/a.pdf")?.async("uint8array");
+		expect(file).toEqual(new Uint8Array([...pieces[0], ...pieces[2]]));
+		expect(await read.file("last.txt")?.async("string")).toBe("after");
+	});
+
+	it("keeps any other entry out while one is open", async () => {
+		const zip = new ZipWriter(async () => {});
+		await zip.begin("a.pdf");
+		await expect(zip.add("b.txt", "b")).rejects.toThrow(/still open/);
+		await expect(zip.begin("c.pdf")).rejects.toThrow(/still open/);
+		await expect(zip.finish()).rejects.toThrow(/still open/);
+	});
+});

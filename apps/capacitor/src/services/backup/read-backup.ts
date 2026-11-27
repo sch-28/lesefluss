@@ -26,10 +26,13 @@ import {
 } from "@lesefluss/core";
 import { z } from "zod";
 import { MAX_IMPORT_BYTES } from "../book-import/sources/read-file";
+import type { ClaimedOriginal } from "../originals";
 import { sha256OfBytes } from "../originals/paths";
+import { FILE_CHUNK_BYTES, originalCap, ownBuffer } from "./limits";
 import {
 	readZipEntries,
 	readZipEntry,
+	streamZipEntry,
 	type ZipEntry,
 	ZipReadError,
 	ZipUnsupportedError,
@@ -72,8 +75,14 @@ export type OpenedBackup = {
 	) => Promise<BackupImages>;
 	hasImages: (bookId: string) => boolean;
 	hasOriginal: (bookId: string) => boolean;
-	/** The original file's bytes, or null when the backup holds none or one over the import size. */
+	/** Format 1: the original file's bytes, or null when the backup holds none or one over the import size. */
 	readOriginal: (bookId: string) => Promise<ArrayBuffer | null>;
+	/**
+	 * Format 2: the original file to read in pieces, or null when the backup holds
+	 * none or one over its format's import size. Its pieces fail when damaged; the
+	 * hash it claims is the backup's, for the writer to check.
+	 */
+	openOriginal: (bookId: string) => ClaimedOriginal | null;
 };
 
 /** `failed` counts the pictures the backup lists but that were damaged, missing or over a limit. */
@@ -193,12 +202,6 @@ const BackupSettingsSchema = z.object({ synced: SyncSettingsSchema });
 
 const decoder = new TextDecoder();
 
-function ownBuffer(bytes: Uint8Array): ArrayBuffer {
-	return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
-		? (bytes.buffer as ArrayBuffer)
-		: (bytes.slice().buffer as ArrayBuffer);
-}
-
 function bytesToBase64(bytes: Uint8Array): string {
 	let binary = "";
 	const step = 0x8000;
@@ -298,16 +301,18 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 	// A blob many books share is read once per book but counted once, or a small
 	// backup of a large library would run out of budget it never spends.
 	const charged = new Set<ZipEntry>();
-	const readEntry = async (entry: ZipEntry): Promise<Uint8Array> => {
-		if (!charged.has(entry)) {
-			// A stored entry is read at its compressed size, which it may overstate.
-			const cost = Math.max(entry.size, entry.compressedSize);
-			if (cost > budget) {
-				throw new BackupReadError("This backup unpacks to more than it could hold.");
-			}
-			budget -= cost;
-			charged.add(entry);
+	const charge = (entry: ZipEntry) => {
+		if (charged.has(entry)) return;
+		// A stored entry is read at its compressed size, which it may overstate.
+		const cost = Math.max(entry.size, entry.compressedSize);
+		if (cost > budget) {
+			throw new BackupReadError("This backup unpacks to more than it could hold.");
 		}
+		budget -= cost;
+		charged.add(entry);
+	};
+	const readEntry = async (entry: ZipEntry): Promise<Uint8Array> => {
+		charge(entry);
 		return readZipEntry(blob, entry);
 	};
 
@@ -471,16 +476,27 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 
 	const readOriginal = async (bookId: string): Promise<ArrayBuffer | null> => {
 		const entry = originalEntry(bookId);
-		if (!entry || entry.size > MAX_IMPORT_BYTES) return null;
+		if (addressed || !entry || entry.size > MAX_IMPORT_BYTES) return null;
 		const bytes = await readEntry(entry).catch((err) => {
 			if (err instanceof BackupReadError) throw err;
 			return null;
 		});
-		if (!bytes) return null;
-		const buffer = ownBuffer(bytes);
-		const sha256 = extras.get(bookId)?.original?.sha256;
-		if (addressed && (await sha256OfBytes(buffer)) !== sha256) return null;
-		return buffer;
+		return bytes ? ownBuffer(bytes) : null;
+	};
+
+	const openOriginal = (bookId: string): ClaimedOriginal | null => {
+		const extra = extras.get(bookId);
+		const entry = originalEntry(bookId);
+		if (!addressed || !extra?.original || !entry || entry.size > originalCap(extra.fileFormat)) {
+			return null;
+		}
+		charge(entry);
+		return {
+			sha256: extra.original.sha256,
+			size: entry.size,
+			extension: extra.fileFormat,
+			chunks: () => streamZipEntry(blob, entry, FILE_CHUNK_BYTES),
+		};
 	};
 
 	return {
@@ -494,5 +510,6 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 			addressed ? (extras.get(bookId)?.imageCount ?? 0) > 0 : booksWithImages.has(bookId),
 		hasOriginal: (bookId) => originalEntry(bookId) !== undefined,
 		readOriginal,
+		openOriginal,
 	};
 }

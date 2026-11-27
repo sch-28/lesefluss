@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { Capacitor } from "@capacitor/core";
+import { buildPdf } from "@lesefluss/book-import/test-fixtures/build-pdf";
 import { revisionContentHash, type SyncResponse, WordIndex } from "@lesefluss/core";
 import JSZip from "jszip";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -40,7 +41,26 @@ vi.mock("../../sync/index", async (importOriginal) => ({
 const saveOriginalFile = vi.hoisted(() =>
 	vi.fn(async (id: string, _original: { bytes: ArrayBuffer; extension: string }) => `books/${id}`),
 );
-vi.mock("../../book-import/commit", () => ({ saveOriginalFile }));
+const saveClaimedOriginal = vi.hoisted(() =>
+	vi.fn(
+		async (
+			id: string,
+			original: {
+				sha256: string;
+				extension: string;
+				chunks: () => AsyncIterable<Uint8Array>;
+			},
+			_fileFormat?: string,
+		): Promise<string | null> => {
+			const bytes: number[] = [];
+			for await (const chunk of original.chunks()) bytes.push(...chunk);
+			claimedBytes.push(bytes);
+			return `books/${id}`;
+		},
+	),
+);
+const claimedBytes = vi.hoisted((): number[][] => []);
+vi.mock("../../book-import/commit", () => ({ saveOriginalFile, saveClaimedOriginal }));
 const pickFiles = vi.hoisted(() => vi.fn());
 vi.mock("@capawesome/capacitor-file-picker", () => ({ FilePicker: { pickFiles } }));
 const { Preferences } = await import("@capacitor/preferences");
@@ -124,7 +144,12 @@ async function seedSource() {
 	source.raw.exec("UPDATE settings SET wpm = 520, updated_at = 1000");
 }
 
-async function exportBackup(manifest?: object): Promise<File> {
+async function exportBackup(
+	manifest?: object,
+	openOriginal?: (
+		path: string,
+	) => Promise<{ size: number; read: (o: number, l: number) => Promise<Uint8Array> }>,
+): Promise<File> {
 	const out: { file?: Blob } = {};
 	const archive = new BackupArchive(inThreadChannel(), {
 		format: "file",
@@ -137,7 +162,11 @@ async function exportBackup(manifest?: object): Promise<File> {
 	if (manifest) {
 		await archive.add("manifest.json", { kind: "text", value: JSON.stringify(manifest) });
 	} else {
-		await writeBackup(archive, { appVersion: "9.9.9", now: new Date(Date.UTC(2026, 10, 19)) });
+		await writeBackup(archive, {
+			appVersion: "9.9.9",
+			now: new Date(Date.UTC(2026, 10, 19)),
+			openOriginal,
+		});
 	}
 	await archive.finish();
 	if (!out.file) throw new Error("archive wrote no file");
@@ -321,6 +350,69 @@ describe("restoring a backup", () => {
 			sourceSha256: "c".repeat(64),
 			pageOptions: '{"direction":"rtl","coverAlone":false}',
 			pageOptionsUpdatedAt: 700,
+		});
+	});
+
+	it("backs up a scanned PDF with its file and restores it at its page with its options, a lost file named and left missing (LESE-264.7 ac-1, ac-3)", async () => {
+		const pdf = new Uint8Array(buildPdf({ title: "One Piece 01", pages: [[], [], [], []] }));
+		const pdfSha = sha(pdf);
+		const pageBook = {
+			fileFormat: "pdf",
+			positionUnit: "page",
+			wordCount: 4_000,
+			wordPosition: 2_250,
+			sourceSha256: pdfSha,
+			originalSha256: pdfSha,
+			originalFormat: "pdf",
+			pageOptions: '{"direction":"rtl","coverAlone":true}',
+			pageOptionsUpdatedAt: 700,
+		};
+		useLibrary();
+		await addBookWithContent(
+			book("c0c0c0c1", {
+				...pageBook,
+				title: "One Piece 01",
+				filePath: `originals/${pdfSha}.pdf`,
+			}),
+			"",
+		);
+		await addBookWithContent(
+			book("c0c0c0c2", {
+				...pageBook,
+				title: "Scan 2019",
+				sourceSha256: "d".repeat(64),
+				originalSha256: "d".repeat(64),
+				filePath: "originals/gone.pdf",
+			}),
+			"",
+		);
+		const file = await exportBackup(undefined, async (path) => {
+			if (path !== `originals/${pdfSha}.pdf`) throw new Error("ORIGINAL_MISSING");
+			return { size: pdf.length, read: async (o, l) => pdf.slice(o, o + l) };
+		});
+		const zip = await JSZip.loadAsync(await file.arrayBuffer());
+		expect(JSON.parse((await zip.file("manifest.json")?.async("string")) ?? "{}").leftOut).toEqual([
+			{ bookId: "c0c0c0c2", title: "Scan 2019" },
+		]);
+
+		const native = vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+		onTestFinished(() => native.mockRestore());
+		useLibrary();
+		saveClaimedOriginal.mockClear();
+		claimedBytes.length = 0;
+		const { summary } = await restore(file);
+		expect(summary).toMatchObject({ originalsRestored: 1, originalsFailed: 0 });
+		expect(saveClaimedOriginal).toHaveBeenCalledTimes(1);
+		expect(saveClaimedOriginal.mock.calls[0]?.[0]).toBe("c0c0c0c1");
+		expect(new Uint8Array(claimedBytes[0] ?? [])).toEqual(pdf);
+		// The file and its hash land on the row with the stored original, in saveClaimedOriginal.
+		const { originalSha256: _sha, ...kept } = pageBook;
+		expect(await queries.getBook("c0c0c0c1")).toMatchObject(kept);
+		// Without its file the book shows the missing-file screen, its place kept.
+		expect(await queries.getBook("c0c0c0c2")).toMatchObject({
+			...kept,
+			sourceSha256: "d".repeat(64),
+			filePath: null,
 		});
 	});
 
@@ -773,32 +865,50 @@ describe("restoring a backup", () => {
 			onTestFinished(() => native.mockRestore());
 			const file = await withOriginal();
 			useLibrary();
-			saveOriginalFile.mockClear();
+			saveClaimedOriginal.mockClear();
+			claimedBytes.length = 0;
 			const { summary } = await restore(file);
 			expect(summary).toMatchObject({ originalsRestored: 1, originalsNotKept: 0 });
-			expect(saveOriginalFile).toHaveBeenCalledWith(
+			expect(saveClaimedOriginal).toHaveBeenCalledWith(
 				"b1b1b1b1",
-				{ bytes: expect.any(ArrayBuffer), extension: "epub" },
+				expect.objectContaining({ sha256: sha(ORIGINAL), size: 4, extension: "epub" }),
 				"epub",
 			);
-			const [, original] = saveOriginalFile.mock.calls[0] ?? [];
-			expect([...new Uint8Array(original?.bytes ?? new ArrayBuffer(0))]).toEqual([80, 75, 3, 4]);
+			expect(claimedBytes).toEqual([[80, 75, 3, 4]]);
 
 			useLibrary();
 			await addBookWithContent(book("b1b1b1b1"), CONTENT, null, null, null, null);
-			saveOriginalFile.mockClear();
+			saveClaimedOriginal.mockClear();
 			const retry = await restore(file);
 			expect(retry.summary.originalsRestored).toBe(1);
-			expect(saveOriginalFile).toHaveBeenCalledTimes(1);
+			expect(saveClaimedOriginal).toHaveBeenCalledTimes(1);
+		});
+
+		it("tries a shared original that failed once only, the other book counted failed too", async () => {
+			const native = vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+			onTestFinished(() => native.mockRestore());
+			const file = await tamper(await withOriginal(), async (zip, json) => {
+				const books = await json("data/books.json");
+				const b2 = books.find((b: { bookId: string }) => b.bookId === "b2b2b2b2");
+				b2.fileFormat = "epub";
+				b2.original = { sha256: sha(ORIGINAL) };
+				zip.file("data/books.json", JSON.stringify(books));
+			});
+			useLibrary();
+			saveClaimedOriginal.mockClear();
+			saveClaimedOriginal.mockImplementationOnce(async () => null);
+			const { summary } = await restore(file);
+			expect(saveClaimedOriginal).toHaveBeenCalledTimes(1);
+			expect(summary).toMatchObject({ originalsRestored: 0, originalsFailed: 2 });
 		});
 
 		it("leaves them in the backup on the web and says so", async () => {
 			const file = await withOriginal();
 			useLibrary();
-			saveOriginalFile.mockClear();
+			saveClaimedOriginal.mockClear();
 			const { summary } = await restore(file);
 			expect(summary).toMatchObject({ originalsRestored: 0, originalsNotKept: 1 });
-			expect(saveOriginalFile).not.toHaveBeenCalled();
+			expect(saveClaimedOriginal).not.toHaveBeenCalled();
 		});
 	});
 });

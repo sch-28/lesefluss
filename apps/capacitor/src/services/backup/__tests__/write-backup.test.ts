@@ -48,7 +48,14 @@ function memoryArchive(signal?: AbortSignal) {
 const CONTENT = "# One\n\nFirst paragraph here.\n\nSecond paragraph here.";
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
 const ORIGINAL = Buffer.from("PK epub bytes");
-const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+
+function sourceOf(bytes: Uint8Array) {
+	return {
+		size: bytes.length,
+		read: async (offset: number, length: number) => bytes.slice(offset, offset + length),
+	};
+}
 
 function book(id: string, over: Record<string, unknown> = {}) {
 	return {
@@ -133,9 +140,9 @@ beforeAll(async () => {
 		appVersion: "9.9.9",
 		now: new Date(Date.UTC(2026, 10, 19)),
 		onProgress: ({ book, books }) => progress.push({ book, books }),
-		readOriginal: async (path) => {
+		openOriginal: async (path) => {
 			originalsRead.push(path);
-			return ORIGINAL.buffer.slice(ORIGINAL.byteOffset, ORIGINAL.byteOffset + ORIGINAL.length);
+			return sourceOf(ORIGINAL);
 		},
 	});
 	await archive.finish();
@@ -290,14 +297,92 @@ describe("writeBackup", () => {
 		}
 	});
 
+	it("leaves out a file whose bytes differ from its hash, and every book sharing that hash, in one entry", async () => {
+		const claimed = "a".repeat(64);
+		raw.exec(
+			`UPDATE books SET file_path = 'books/' || id || '.epub', file_format = 'epub', original_sha256 = '${claimed}' WHERE id IN ('b1b1b1b1', 'b2b2b2b2')`,
+		);
+		try {
+			const { archive, out } = memoryArchive();
+			await archive.open("b.zip", new Date());
+			const changed = await writeBackup(archive, {
+				appVersion: "x",
+				now: new Date(),
+				openOriginal: async () => sourceOf(ORIGINAL),
+			});
+			await archive.finish();
+			const zip = await JSZip.loadAsync(await (out.file as Blob).arrayBuffer());
+			expect(changed.counts.originals).toBe(0);
+			expect(changed.leftOut?.map((b) => b.bookId)).toEqual(["b1b1b1b1", "b2b2b2b2"]);
+			expect(Object.keys(zip.files).filter((name) => name.startsWith("originals/"))).toEqual([
+				`originals/${claimed}.epub`,
+			]);
+			const books = JSON.parse((await zip.file("data/books.json")?.async("string")) ?? "[]");
+			expect(books.map((b: { original: unknown }) => b.original)).toEqual([null, null]);
+		} finally {
+			raw.exec(
+				`UPDATE books SET file_path = NULL, file_format = 'txt', original_sha256 = NULL WHERE id = 'b2b2b2b2'`,
+			);
+			raw.exec(
+				`UPDATE books SET file_path = 'books/b1b1b1b1.epub', original_sha256 = NULL WHERE id = 'b1b1b1b1'`,
+			);
+		}
+	});
+
+	it("leaves out a file that comes up short partway", async () => {
+		const { archive } = memoryArchive();
+		await archive.open("b.zip", new Date());
+		const short = await writeBackup(archive, {
+			appVersion: "x",
+			now: new Date(),
+			openOriginal: async () => ({ ...sourceOf(ORIGINAL), size: ORIGINAL.length + 10 }),
+		});
+		await archive.finish();
+		expect(short.counts.originals).toBe(0);
+		expect(short.leftOut).toEqual([{ bookId: "b1b1b1b1", title: "Book b1b1b1b1" }]);
+	});
+
+	it("leaves out and names a file larger than a restore takes, without reading it", async () => {
+		const { archive } = memoryArchive();
+		await archive.open("b.zip", new Date());
+		const tooBig = await writeBackup(archive, {
+			appVersion: "x",
+			now: new Date(),
+			openOriginal: async () => ({
+				size: 100 * 1024 * 1024 + 1,
+				read: async () => {
+					throw new Error("read a file over its cap");
+				},
+			}),
+		});
+		await archive.finish();
+		expect(tooBig.counts.originals).toBe(0);
+		expect(tooBig.leftOut).toEqual([{ bookId: "b1b1b1b1", title: "Book b1b1b1b1" }]);
+	});
+
+	it("leaves out and names a file that would make the backup too large to restore", async () => {
+		const { archive } = memoryArchive();
+		await archive.open("b.zip", new Date());
+		Object.defineProperty(archive, "bytesWritten", { get: () => 1000 * 1024 * 1024 });
+		const full = await writeBackup(archive, {
+			appVersion: "x",
+			now: new Date(),
+			openOriginal: async () => sourceOf(ORIGINAL),
+		});
+		await archive.finish();
+		expect(full.counts.originals).toBe(0);
+		expect(full.leftOut).toEqual([{ bookId: "b1b1b1b1", title: "Book b1b1b1b1" }]);
+	});
+
 	it("leaves out a book deleted while the backup ran, text and row alike", async () => {
 		const { archive, out } = memoryArchive();
 		await archive.open("b.zip", new Date());
 		const midway = await writeBackup(archive, {
 			appVersion: "x",
 			now: new Date(),
+			// The books are listed before the first report; the text is read after it.
 			onProgress: ({ book }) => {
-				if (book === 1) raw.exec("DELETE FROM book_content WHERE book_id = 'b2b2b2b2'");
+				if (book === 0) raw.exec("DELETE FROM book_content WHERE book_id = 'b2b2b2b2'");
 			},
 		});
 		await archive.finish();
@@ -318,9 +403,9 @@ describe("writeBackup", () => {
 			now: new Date(),
 			signal: controller.signal,
 			onProgress: ({ book }) => seen.push(book),
-			readOriginal: async () => {
+			openOriginal: async () => {
 				controller.abort();
-				return new ArrayBuffer(4);
+				return sourceOf(new Uint8Array(4));
 			},
 		});
 		await expect(run).rejects.toThrow();

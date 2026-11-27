@@ -203,9 +203,8 @@ vi.stubGlobal("navigator", { storage: { getDirectory: async () => opfs } });
 
 vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }));
 
-const { commitBook, removeBook, saveOriginalFile, buildImportedBookRow } = await import(
-	"../../book-import/commit"
-);
+const { commitBook, removeBook, saveClaimedOriginal, saveOriginalFile, buildImportedBookRow } =
+	await import("../../book-import/commit");
 const { parsePickedFile } = await import("../../book-import/stored");
 const { copyNative, copyWeb } = await import("../stream");
 const { adoptPart } = await import("..");
@@ -332,6 +331,68 @@ describe("keeping an import's original", () => {
 		await deleteBook("n3");
 		expect(await saveOriginalFile("n3", { bytes: EPUB, extension: "epub" })).toBeNull();
 		expect(disk.size).toBe(0);
+	});
+});
+
+describe("a restore's original, read in pieces", () => {
+	const claimed = (bytes: Uint8Array, sha256 = sha(EPUB)) => ({
+		sha256,
+		size: bytes.length,
+		extension: "epub",
+		chunks: async function* () {
+			yield bytes.subarray(0, 3);
+			yield bytes.subarray(3);
+		},
+	});
+
+	it("on Android is stored under its hash and recorded on the row (LESE-264.7)", async () => {
+		await seed("k1", { positionUnit: "page", wordPosition: 2_250 });
+		expect(await saveClaimedOriginal("k1", claimed(new Uint8Array(EPUB)), "epub")).toBe(STORED);
+		expect(await getBook("k1")).toMatchObject({
+			filePath: STORED,
+			originalSha256: sha(EPUB),
+			wordPosition: 2_250,
+		});
+		expect(new Uint8Array(await readOriginalFile(STORED))).toEqual(new Uint8Array(EPUB));
+	});
+
+	it("leaves no file and the book without one when the bytes are not the named file", async () => {
+		await seed("k2", { positionUnit: "page", wordPosition: 2_250 });
+		const other = new Uint8Array([9, 9, 9, 9, 9, 9, 9]);
+		expect(await saveClaimedOriginal("k2", claimed(other), "epub")).toBeNull();
+		expect(await getBook("k2")).toMatchObject({ filePath: null, wordPosition: 2_250 });
+		expect([...disk.keys()]).toEqual([]);
+	});
+
+	it("keeps a file already stored under the name when a claim with another size fails", async () => {
+		await seed("k4");
+		expect(await saveOriginalFile("k4", { bytes: EPUB, extension: "epub" })).toBe(STORED);
+		await seed("k5");
+		const lying = { ...claimed(new Uint8Array([1, 2, 3, 4, 5])), sha256: sha(EPUB) };
+		expect(await saveClaimedOriginal("k5", lying, "epub")).toBeNull();
+		expect(new Uint8Array(await readOriginalFile(STORED))).toEqual(new Uint8Array(EPUB));
+		expect((await getBook("k4"))?.filePath).toBe(STORED);
+	});
+
+	it("replaces a damaged file under the name once the claimed bytes prove it", async () => {
+		await seed("k6");
+		disk.set(STORED, { bytes: new Uint8Array([1, 2]), mtime: 1 });
+		expect(await saveClaimedOriginal("k6", claimed(new Uint8Array(EPUB)), "epub")).toBe(STORED);
+		expect(new Uint8Array(await readOriginalFile(STORED))).toEqual(new Uint8Array(EPUB));
+	});
+
+	it("leaves no file when the pieces stop partway", async () => {
+		await seed("k3");
+		const broken = {
+			...claimed(new Uint8Array(EPUB)),
+			chunks: async function* () {
+				yield new Uint8Array(EPUB).subarray(0, 3);
+				throw new Error("Damaged zip entry");
+			},
+		};
+		expect(await saveClaimedOriginal("k3", broken, "epub")).toBeNull();
+		expect((await getBook("k3"))?.filePath).toBeNull();
+		expect([...disk.keys()]).toEqual([]);
 	});
 });
 

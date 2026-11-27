@@ -10,7 +10,7 @@ import {
 import { useSyncExternalStore } from "react";
 import { log } from "../../utils/log";
 import { blobBackend, hashImages, type PendingBlob, storeBookBlobs } from "../blobs";
-import { saveOriginalFile } from "../book-import/commit";
+import { saveClaimedOriginal, saveOriginalFile } from "../book-import/commit";
 import { openWebFilePicker, pickOrCancel } from "../book-import/sources/pick-dialog";
 import { queries } from "../db/queries";
 import type { Book } from "../db/schema";
@@ -25,6 +25,7 @@ import {
 	withSyncLock,
 } from "../sync/index";
 import { ontoHeldRevisions } from "./held-revisions";
+import { MAX_BACKUP_BYTES } from "./limits";
 import { BackupReadError, type OpenedBackup, openBackup } from "./read-backup";
 
 export type RestorePreview = {
@@ -99,10 +100,8 @@ const ZIP_TYPES = [
 	"multipart/x-zip",
 	"application/octet-stream",
 ];
-/** The picked file is copied into the WebView whole; past this it may not fit. */
-const MAX_BACKUP_BYTES = 1024 * 1024 * 1024;
 const READ_TIMEOUT_MS = 120_000;
-const TOO_LARGE = "This backup is larger than 1 GB, too large to restore on this device.";
+const TOO_LARGE = `This backup is larger than ${MAX_BACKUP_BYTES / 1024 ** 3} GB, too large to restore on this device.`;
 
 async function readPickedFile(path: string, size: number): Promise<Blob> {
 	if (size > MAX_BACKUP_BYTES) throw new BackupReadError(TOO_LARGE);
@@ -208,13 +207,24 @@ function rekeyMarkup(markup: BookMarkup, keyOf: (key: string) => string): BookMa
 	};
 }
 
+/** Originals of an open backup that already failed: books sharing one must not stream it again. */
+const failedOriginals = new WeakMap<OpenedBackup, Set<string>>();
+
 async function restoreOriginal(backup: OpenedBackup, bookId: string, tally: FileTally) {
 	const fileFormat = backup.extras.get(bookId)?.fileFormat;
 	if (!fileFormat || !backup.hasOriginal(bookId)) return;
-	const bytes = await backup.readOriginal(bookId);
-	const path = bytes
-		? await saveOriginalFile(bookId, { bytes, extension: fileFormat }, fileFormat)
-		: null;
+	const failed = failedOriginals.get(backup) ?? new Set<string>();
+	failedOriginals.set(backup, failed);
+	const claimed = backup.openOriginal(bookId);
+	const bytes = claimed ? null : await backup.readOriginal(bookId);
+	let path: string | null = null;
+	const originalKey = claimed && `${claimed.sha256}.${claimed.extension}`;
+	if (claimed && originalKey && !failed.has(originalKey)) {
+		path = await saveClaimedOriginal(bookId, claimed, fileFormat);
+		if (!path) failed.add(originalKey);
+	} else if (bytes) {
+		path = await saveOriginalFile(bookId, { bytes, extension: fileFormat }, fileFormat);
+	}
 	if (path) tally.originalsRestored++;
 	else tally.originalsFailed++;
 }

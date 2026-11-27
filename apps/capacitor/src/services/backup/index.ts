@@ -1,9 +1,8 @@
 import { App } from "@capacitor/app";
-import { TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 import { useSyncExternalStore } from "react";
 import { IS_WEB } from "../../utils/platform";
-import { readOriginalFile } from "../book-import/sources/read-file";
 import { openOriginal } from "../originals";
+import type { ByteSource } from "../originals/paths";
 import { withSyncLock } from "../sync/index";
 import { type ArchiveChannel, BackupArchive, openArchiveChannel } from "./archive-client";
 import { type BackupSink, createNativeSink, createWebSink } from "./sinks";
@@ -12,7 +11,8 @@ import { type BackupProgress, writeBackup } from "./write-backup";
 export type BackupJob =
 	| { status: "idle" }
 	| { status: "running"; progress: BackupProgress }
-	| { status: "done"; fileName: string; bytes: number }
+	/** `leftOut`: the titles of books whose file is not in the backup. */
+	| { status: "done"; fileName: string; bytes: number; leftOut: string[] }
 	| { status: "failed"; message: string };
 
 export type BackupDeps = {
@@ -21,20 +21,9 @@ export type BackupDeps = {
 	/** Holds sync off for the whole read, so the archive is one snapshot. */
 	exclusive: <T>(fn: () => Promise<T>) => Promise<T>;
 	appVersion: () => Promise<string>;
-	readOriginal?: (filePath: string) => Promise<ArrayBuffer>;
+	openOriginal?: (filePath: string) => Promise<ByteSource>;
 	now: () => Date;
 };
-
-/**
- * A stored original read whole for the archive; one over the text import limit
- * (a large page file) is left out, as reading it whole could exhaust the WebView.
- * A book with text keeps its text; a page book keeps only its row and place.
- */
-export async function readOriginalForBackup(filePath: string): Promise<ArrayBuffer> {
-	const { size } = await openOriginal(filePath);
-	if (size > TEXT_IMPORT_MAX_BYTES) throw new Error("ORIGINAL_TOO_LARGE");
-	return readOriginalFile(filePath);
-}
 
 const defaultDeps = (): BackupDeps => ({
 	createSink: IS_WEB ? createWebSink : createNativeSink,
@@ -44,7 +33,7 @@ const defaultDeps = (): BackupDeps => ({
 		App.getInfo()
 			.then((info) => info.version)
 			.catch(() => "web"),
-	readOriginal: readOriginalForBackup,
+	openOriginal,
 	now: () => new Date(),
 });
 
@@ -111,12 +100,12 @@ async function runBackup(deps: BackupDeps): Promise<void> {
 		archive = ownArchive;
 		await ownArchive.open(fileName, now);
 		const appVersion = await deps.appVersion();
-		await deps.exclusive(() =>
+		const manifest = await deps.exclusive(() =>
 			writeBackup(ownArchive, {
 				appVersion,
 				now,
 				signal: ownController.signal,
-				readOriginal: deps.readOriginal,
+				openOriginal: deps.openOriginal,
 				onProgress: (progress) => {
 					if (!ownController.signal.aborted) setJob({ status: "running", progress });
 				},
@@ -124,7 +113,8 @@ async function runBackup(deps: BackupDeps): Promise<void> {
 		);
 		const bytes = await ownArchive.finish();
 		ownController.signal.throwIfAborted();
-		setJob({ status: "done", fileName, bytes });
+		const leftOut = (manifest.leftOut ?? []).map((book) => book.title);
+		setJob({ status: "done", fileName, bytes, leftOut });
 	} catch (err) {
 		await archive?.abort();
 		await ownSink.discard();

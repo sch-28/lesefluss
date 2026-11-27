@@ -20,6 +20,9 @@ export type EntryPayload =
 export type ArchiveRequest =
 	| { type: "open"; fileName: string; format: ArchiveFormat; modified: number }
 	| { type: "add"; path: string; payload: EntryPayload; compress: boolean }
+	| { type: "begin"; path: string }
+	| { type: "append"; bytes: Uint8Array }
+	| { type: "end" }
 	| { type: "finish" }
 	| { type: "abort" };
 
@@ -220,6 +223,21 @@ export function createArchiveSession(): (request: ArchiveRequest) => Promise<Arc
 			case "add": {
 				if (!zip) throw new Error("Archive is not open");
 				await zip.add(request.path, entryBytes(request.payload), request.compress);
+				return reply();
+			}
+			case "begin": {
+				if (!zip) throw new Error("Archive is not open");
+				await zip.begin(request.path);
+				return reply();
+			}
+			case "append": {
+				if (!zip) throw new Error("Archive is not open");
+				await zip.append(request.bytes);
+				return reply();
+			}
+			case "end": {
+				if (!zip) throw new Error("Archive is not open");
+				await zip.end();
 				return reply();
 			}
 			case "finish": {
