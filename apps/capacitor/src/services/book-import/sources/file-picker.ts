@@ -29,6 +29,10 @@ export async function pickFileFromPicker(): Promise<PickedFile> {
 					"application/epub+zip",
 					"text/html",
 					"application/pdf",
+					"application/vnd.comicbook+zip",
+					"application/x-cbz",
+					// Many file managers call a .cbz a plain zip; one not named .cbz is refused by name.
+					"application/zip",
 				],
 				limit: 1,
 			}),

@@ -10,6 +10,8 @@ const MB = 1024 * 1024;
  */
 export const PAGE_FILE_CAPS = Object.freeze({
 	pdf: 500 * MB,
+	/** Extrapolated from a 500 MB stored and a 200 MB Zip64 archive until a phone opens a larger one. */
+	cbz: 1536 * MB,
 });
 
 export type PageFileFormat = keyof typeof PAGE_FILE_CAPS;

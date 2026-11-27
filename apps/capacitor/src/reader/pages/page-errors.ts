@@ -20,11 +20,14 @@ export class PagesOpenFailure extends Error {
 	}
 }
 
+const COMIC_DAMAGE = new Set(["COMIC_DAMAGED", "COMIC_UNSUPPORTED", "COMIC_NO_PAGES"]);
+
 export function pagesOpenErrorOf(err: unknown): PagesOpenError {
 	const code = err instanceof Error ? err.message : "";
-	if (code === "PDF_TOO_LARGE" || code === "PDF_DAMAGED_TOO_LARGE") return "too-large";
-	if (code === "PDF_ENCRYPTED") return "encrypted";
-	if (code === "PDF_DAMAGED") return "damaged";
+	if (code === "PDF_TOO_LARGE" || code === "PDF_DAMAGED_TOO_LARGE" || code === "IMPORT_TOO_LARGE")
+		return "too-large";
+	if (code === "PDF_ENCRYPTED" || code === "COMIC_ENCRYPTED") return "encrypted";
+	if (code === "PDF_DAMAGED" || COMIC_DAMAGE.has(code)) return "damaged";
 	if (code === "FILE_READ_FAILED") return "device";
 	return "unreadable";
 }

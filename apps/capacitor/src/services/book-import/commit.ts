@@ -10,7 +10,7 @@ import {
 	serializeImportReport,
 	utf8ByteLength,
 } from "@lesefluss/book-import";
-import { POSITIONS_PER_PAGE, serializeBookMarkup } from "@lesefluss/core";
+import { type PageOptions, POSITIONS_PER_PAGE, serializeBookMarkup } from "@lesefluss/core";
 import { FIELD_LIMITS } from "../../pages/library/book-fields";
 import { log } from "../../utils/log";
 import {
@@ -93,6 +93,7 @@ export function buildImportedBookRow(
 			positionUnit: "page" as const,
 			wordCount: payload.pageCount * POSITIONS_PER_PAGE,
 		}),
+		...(payload.pageCount && payload.pageDirection && { pageOptions: pageOptionsHint(payload) }),
 		...importerVersions(payload),
 		tokenizerVersion: importTokenizerVersion(payload),
 		size,
@@ -110,6 +111,15 @@ export function buildImportedBookRow(
 		// would otherwise fail the whole push payload, not just this book.
 		sourceUrl: extras.sourceUrl?.slice(0, 2000) ?? null,
 	};
+}
+
+/**
+ * The file's own reading direction, kept unstamped: it never syncs, and any
+ * options the reader set, here or on another device, win over it.
+ */
+function pageOptionsHint(payload: BookPayload): string {
+	const options: PageOptions = { direction: payload.pageDirection ?? "ltr", coverAlone: false };
+	return JSON.stringify(options);
 }
 
 function importerVersionOf(payload: Pick<BookPayload, "markup">): number {

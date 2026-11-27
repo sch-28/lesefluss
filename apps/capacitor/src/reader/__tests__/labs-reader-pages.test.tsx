@@ -76,6 +76,9 @@ vi.mock("../pages/page-source", async (importOriginal) => ({
 	pageSourceFor: () => ({ pageCount: 3, outline: [{ title: "Plates", page: 2 }] }),
 }));
 
+const pages = vi.hoisted(() => ({ open: vi.fn(), count: 3 }));
+vi.mock("../pages/open-pages", () => ({ openBookPages: pages.open }));
+
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 
 let view: Rendered | undefined;
@@ -86,13 +89,22 @@ afterEach(() => {
 });
 
 // Each test opens its own book: a session outlives its shell for the release grace.
-async function openPageBook(id: string): Promise<Rendered> {
+async function openPageBook(
+	id: string,
+	file: { fileFormat: string; filePath: string | null } = { fileFormat: "pdf", filePath: null },
+): Promise<Rendered> {
+	pages.open.mockImplementation(async () => ({
+		pageCount: pages.count,
+		size: () => null,
+		measure: () => new Promise(() => {}),
+		draw: () => new Promise(() => {}),
+		close: async () => {},
+	}));
 	db.getBook.mockResolvedValue({
 		id,
 		title: "A Scanned Atlas",
-		fileFormat: "pdf",
 		positionUnit: "page",
-		filePath: null,
+		...file,
 		wordCount: 3000,
 		wordPosition: 1500,
 		updatedAt: 1,
@@ -169,6 +181,28 @@ describe("a book of pages in the labs reader", () => {
 		await click(view.getButton("Bookmark"));
 		for (let i = 0; i < 20; i++) await flush();
 		expect(db.toggleBookmarkOnScreen).toHaveBeenCalledTimes(2);
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+	});
+
+	it("opens a comic's kept file, and a synced page book's whatever its row's format", async () => {
+		for (const fileFormat of ["cbz", "txt"]) {
+			const filePath = `originals/${fileFormat}-book.cbz`;
+			view = await openPageBook(`comic-${fileFormat}`, { fileFormat, filePath });
+			expect(pages.open).toHaveBeenLastCalledWith(filePath);
+			expect(view.container.textContent).not.toContain("This file isn't on this device");
+			expect(view.container.textContent).not.toContain("These pages can't be shown");
+			view.unmount();
+			view = undefined;
+		}
+	});
+
+	it("refuses a file whose page count is not the book's, so no position lands on another page", async () => {
+		pages.count = 2;
+		view = await openPageBook("comic-short", { fileFormat: "cbz", filePath: "originals/s.cbz" });
+		pages.count = 3;
+		expect(view.container.querySelector("[role=alert]")?.textContent).toBe(
+			"These pages can't be shown. The file is damaged.",
+		);
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 	});
 });

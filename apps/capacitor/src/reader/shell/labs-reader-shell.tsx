@@ -12,7 +12,7 @@ import { PageBookShell } from "./page-book-shell";
 import { PdfPageShell } from "./pdf-page-shell";
 import { TextBookShell } from "./text-book-shell";
 import { useRsvpRequest } from "./use-rsvp-start";
-import { useOriginalOnDevice, usePdfWithFile } from "./view-row";
+import { useBookWithFile, useOriginalOnDevice } from "./view-row";
 import "../dom/reader.css";
 
 const NOT_YET = { isReady: false, overlay: null };
@@ -32,7 +32,7 @@ export default function LabsReaderShell({
 	const { theme } = useTheme();
 	const rsvpRequest = useRsvpRequest(isRsvpStart);
 	const view = useReaderView(id);
-	const withFile = usePdfWithFile(book);
+	const withFile = useBookWithFile(book);
 	const pdf = view === "pages" ? withFile : null;
 	// A missing file keeps the choice; the book opens as text and Aa says why.
 	const isOnDevice = useOriginalOnDevice(pdf?.filePath ?? null);

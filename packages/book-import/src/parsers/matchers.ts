@@ -23,6 +23,13 @@ export function canParsePdf(input: RawInput): boolean {
 	return input.fileName.toLowerCase().endsWith(".pdf") || input.mimeType === "application/pdf";
 }
 
+const CBZ_MIME_TYPES = new Set(["application/vnd.comicbook+zip", "application/x-cbz"]);
+
+export function canParseCbz(input: RawInput): boolean {
+	if (input.kind === "text") return false;
+	return input.fileName.toLowerCase().endsWith(".cbz") || CBZ_MIME_TYPES.has(input.mimeType ?? "");
+}
+
 export function canParseMarkdown(input: RawInput): boolean {
 	if (input.kind !== "bytes") return false;
 	return input.fileName.toLowerCase().endsWith(".md") || input.mimeType === "text/markdown";

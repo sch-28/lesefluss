@@ -4,7 +4,7 @@ import { freeBytes } from "../originals/stream";
 import { ensurePersisted } from "../storage-persistence";
 import { parse } from "./pipeline";
 import type { PickedFile } from "./sources/file-picker";
-import { assertCanStore, routeOf } from "./sources/plan-import";
+import { assertCanStore, assertNotPlainZip, routeOf } from "./sources/plan-import";
 import type { StagedImport } from "./types";
 
 /** The copy's share of the progress bar; the parse fills the rest. */
@@ -31,6 +31,7 @@ export function parsePickedFile(
 	picked: PickedFile,
 	{ onProgress, signal, onStored }: PickedFileOptions = {},
 ): Promise<StagedImport> {
+	assertNotPlainZip(picked);
 	const route = routeOf(picked);
 	if (route.kind === "stored") onStored?.();
 	const work =

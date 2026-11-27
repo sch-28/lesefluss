@@ -53,6 +53,12 @@ export async function probeBookMetadata(
 			return { title, author, coverImage: null, format };
 		}
 
+		if (format === "cbz") {
+			const { probeCbz } = await import("./parsers/cbz");
+			const { title, author } = await probeCbz(input.bytes, input.fileName, options);
+			return { title, author, coverImage: null, format };
+		}
+
 		if (format === "html") {
 			const { probeHtml } = await import("./parsers/html");
 			const { title } = probeHtml(input.bytes, options.domParser);

@@ -1,0 +1,193 @@
+import { bytesSource } from "@lesefluss/book-import/comic/archive";
+import { buildCbz, pngHeader } from "@lesefluss/book-import/test-fixtures/build-cbz";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const io = vi.hoisted(() => ({ read: vi.fn(), pdf: vi.fn() }));
+vi.mock("@/services/originals", () => ({ openOriginal: io.read }));
+vi.mock("../pdf-pages", () => ({ openPdfPages: io.pdf }));
+
+const { openComicPages } = await import("../comic-pages");
+const { drawImage } = await import("../comic-draw");
+const { openBookPages } = await import("../open-pages");
+const { PagesOpenFailure } = await import("../page-errors");
+const { isHeld } = await import("@/services/originals/locks");
+
+const decode = vi.fn();
+const ctx = { fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn() };
+
+beforeEach(() => {
+	decode.mockImplementation(async (_blob: Blob, options?: ImageBitmapOptions) => ({
+		width: options?.resizeWidth ?? 800,
+		height: options?.resizeHeight ?? 1200,
+		close: vi.fn(),
+	}));
+	vi.stubGlobal("createImageBitmap", decode);
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+		ctx as unknown as CanvasRenderingContext2D,
+	);
+});
+
+afterEach(() => {
+	vi.clearAllMocks();
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
+
+const reasonOf = (promise: Promise<unknown>) =>
+	promise.then(
+		() => "opened",
+		(err) => (err instanceof PagesOpenFailure ? err.reason : `not a PagesOpenFailure: ${err}`),
+	);
+
+const page = (name: string, data = pngHeader(800, 1200)) => ({ name, data, deflate: true });
+
+async function comicSource(entries: Parameters<typeof buildCbz>[0]["entries"]) {
+	return bytesSource(await buildCbz({ entries }));
+}
+
+describe("opening a comic's pages", () => {
+	it("names each way it can fail", async () => {
+		io.read.mockRejectedValueOnce(new Error("FILE_READ_FAILED"));
+		expect(await reasonOf(openComicPages("originals/a.cbz"))).toBe("unreadable");
+
+		io.read.mockResolvedValueOnce(await comicSource([{ ...page("1.png"), flags: 1 }]));
+		expect(await reasonOf(openComicPages("originals/a.cbz"))).toBe("encrypted");
+		io.read.mockResolvedValueOnce(await comicSource([page("notes.txt")]));
+		expect(await reasonOf(openComicPages("originals/a.cbz"))).toBe("damaged");
+		io.read.mockResolvedValueOnce(bytesSource(new TextEncoder().encode("not a zip").buffer));
+		expect(await reasonOf(openComicPages("originals/a.cbz"))).toBe("damaged");
+		io.read.mockResolvedValueOnce(
+			await comicSource([{ ...page("1.png"), declaredSize: 512 * 1024 * 1024 }]),
+		);
+		expect(await reasonOf(openComicPages("originals/a.cbz"))).toBe("too-large");
+	});
+
+	it("opens a .cbz as a comic and anything else as a PDF", async () => {
+		io.read.mockResolvedValue(await comicSource([page("2.png"), page("1.png")]));
+		const pages = await openBookPages("originals/abc.CBZ");
+		expect(pages.pageCount).toBe(2);
+		expect(pages.textLines).toBeUndefined();
+		await pages.close();
+		expect(io.pdf).not.toHaveBeenCalled();
+		await openBookPages("originals/abc.pdf");
+		expect(io.pdf).toHaveBeenCalledWith("originals/abc.pdf");
+	});
+
+	it("keeps the original from the sweep while the book is open, and only then", async () => {
+		io.read.mockResolvedValue(await comicSource([page("1.png")]));
+		const pages = await openComicPages("originals/abc.cbz");
+		expect(isHeld("abc.cbz")).toBe(true);
+		await pages.close();
+		expect(isHeld("abc.cbz")).toBe(false);
+
+		io.read.mockResolvedValue(await comicSource([page("notes.txt")]));
+		await reasonOf(openComicPages("originals/abc.cbz"));
+		expect(isHeld("abc.cbz"), "a failed open lets go at once").toBe(false);
+	});
+
+	it("measures a page from its header alone, by range", async () => {
+		const big = new Uint8Array(2 * 1024 * 1024);
+		big.set(pngHeader(1000, 1500));
+		const source = await comicSource([{ name: "1.png", data: big }]);
+		const reads: number[] = [];
+		io.read.mockResolvedValue({
+			size: source.size,
+			read: (offset: number, length: number) => {
+				reads.push(length);
+				return source.read(offset, length);
+			},
+		});
+		const pages = await openComicPages("originals/a.cbz");
+		reads.length = 0;
+		expect(pages.size(0)).toBeNull();
+		expect(await pages.measure(0)).toEqual({ width: 1000, height: 1500 });
+		expect(pages.size(0)).toEqual({ width: 1000, height: 1500 });
+		expect(Math.max(...reads)).toBeLessThan(big.byteLength / 4);
+		await pages.close();
+	});
+
+	it("refuses a page that is not an image by its bytes, whatever its name", async () => {
+		io.read.mockResolvedValue(
+			await comicSource([page("1.png", new TextEncoder().encode("<svg></svg>"))]),
+		);
+		const pages = await openComicPages("originals/a.cbz");
+		await expect(pages.measure(0)).rejects.toThrow("COMIC_PAGE_NOT_IMAGE");
+		await expect(pages.draw(0, 1, new AbortController().signal)).rejects.toThrow(
+			"COMIC_PAGE_NOT_IMAGE",
+		);
+		expect(decode).not.toHaveBeenCalled();
+		await pages.close();
+	});
+});
+
+describe("turning quickly", () => {
+	it("decodes one page at a time and skips a page aborted while it waited", async () => {
+		io.read.mockResolvedValue(await comicSource([page("1.png"), page("2.png"), page("3.png")]));
+		const pages = await openComicPages("originals/a.cbz");
+		let finishFirst = () => {};
+		decode.mockImplementationOnce(
+			() =>
+				new Promise((resolve) => {
+					finishFirst = () => resolve({ width: 800, height: 1200, close: vi.fn() });
+				}),
+		);
+		const first = new AbortController();
+		const skipped = new AbortController();
+		const drawing = pages.draw(0, 1, first.signal);
+		const waiting = pages.draw(1, 1, skipped.signal);
+		const last = pages.draw(2, 1, new AbortController().signal);
+		await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(1));
+		first.abort();
+		skipped.abort();
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		expect(decode, "nothing starts while the first decode runs").toHaveBeenCalledTimes(1);
+		finishFirst();
+		await expect(drawing).rejects.toMatchObject({ name: "AbortError" });
+		await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
+		expect((await last).scale).toBe(1);
+		expect(decode).toHaveBeenCalledTimes(2);
+		await pages.close();
+	});
+});
+
+describe("drawing a comic page", () => {
+	const signal = () => new AbortController().signal;
+
+	it("decodes no larger than it is drawn, on white, and frees the canvas on release", async () => {
+		const drawn = await drawImage(pngHeader(800, 1200), 0.5, signal());
+		expect(decode.mock.calls[0][1]).toMatchObject({ resizeWidth: 400, resizeHeight: 600 });
+		const canvas = drawn.element as HTMLCanvasElement;
+		expect([canvas.width, canvas.height]).toEqual([400, 600]);
+		expect(drawn.scale).toBe(0.5);
+		expect(ctx.fillStyle).toBe("#ffffff");
+		const bitmap = await decode.mock.results[0].value;
+		expect(bitmap.close).toHaveBeenCalled();
+		drawn.release();
+		expect([canvas.width, canvas.height]).toEqual([0, 0]);
+	});
+
+	it("never decodes larger than the image itself", async () => {
+		await drawImage(pngHeader(800, 1200), 2, signal());
+		expect(decode.mock.calls[0][1]).toBeUndefined();
+	});
+
+	it("refuses an image too large to decode before decoding it", async () => {
+		await expect(drawImage(pngHeader(20_000, 20_000), 0.1, signal())).rejects.toThrow(
+			"COMIC_PAGE_TOO_LARGE",
+		);
+		expect(decode).not.toHaveBeenCalled();
+	});
+
+	it("stops an aborted draw and closes its bitmap", async () => {
+		const abort = new AbortController();
+		decode.mockImplementationOnce(async () => {
+			abort.abort();
+			return { width: 10, height: 10, close: vi.fn() };
+		});
+		await expect(drawImage(pngHeader(10, 10), 1, abort.signal)).rejects.toMatchObject({
+			name: "AbortError",
+		});
+		const bitmap = await decode.mock.results[0].value;
+		expect(bitmap.close).toHaveBeenCalled();
+	});
+});

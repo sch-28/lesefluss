@@ -1,4 +1,4 @@
-import type { BookMarkup } from "@lesefluss/core";
+import type { BookMarkup, PageDirection } from "@lesefluss/core";
 import type { SectionHost } from "./convert/section-host";
 import type { ImportReport } from "./import-report";
 import type { PdfByteSource } from "./pdf/range";
@@ -162,7 +162,7 @@ export type BookPayload = {
 	/** Positions of body images, in reading order. Null when none found. */
 	imageAnchors?: ImportImageAnchor[] | null;
 	/** `md` only from the book-format importer; the legacy one stores Markdown as `txt`. */
-	fileFormat: "txt" | "md" | "epub" | "html" | "pdf";
+	fileFormat: "txt" | "md" | "epub" | "html" | "pdf" | "cbz";
 	/** Blocks and marks over `content` (book format v1). Only the book-format importer sets it. */
 	markup?: BookMarkup | null;
 	/** What the book-format importer could not carry over as it was. Only that importer sets it. */
@@ -175,8 +175,10 @@ export type BookPayload = {
 	original?: { bytes: ArrayBuffer; extension: string } | null;
 	/** A PDF's pages, each by the text it opens with, in page order. The app links its pages to `content` from these. */
 	pageLeads?: string[] | null;
-	/** Set only for a page book: a file with pages and no text (a scanned PDF). `content` is then empty. */
+	/** Set only for a page book: a file with pages and no text (a scanned PDF, a comic). `content` is then empty. */
 	pageCount?: number | null;
+	/** The reading direction the file itself declares, a hint for a page book (a comic's ComicInfo). */
+	pageDirection?: PageDirection | null;
 };
 
 export interface Parser {

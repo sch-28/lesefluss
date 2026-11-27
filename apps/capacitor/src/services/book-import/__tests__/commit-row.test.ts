@@ -40,6 +40,18 @@ describe("buildImportedBookRow", () => {
 		});
 	});
 
+	it("keeps a comic's own reading direction as unstamped page options, so it never syncs out", () => {
+		const comic = { ...payload, content: "", fileFormat: "cbz" as const, pageCount: 20 };
+		const rtl = buildImportedBookRow({ ...comic, pageDirection: "rtl" }, {}, undefined, stamps);
+		expect(JSON.parse(rtl.pageOptions ?? "")).toEqual({ direction: "rtl", coverAlone: false });
+		expect(rtl.pageOptionsUpdatedAt).toBeUndefined();
+		expect(buildImportedBookRow(comic, {}, undefined, stamps).pageOptions).toBeUndefined();
+		expect(
+			buildImportedBookRow({ ...payload, pageDirection: "rtl" }, {}, undefined, stamps).pageOptions,
+			"a book of words has no page options",
+		).toBeUndefined();
+	});
+
 	it("leaves a book of words on the word unit", () => {
 		const row = buildImportedBookRow(payload, {}, undefined, stamps);
 		expect(row.positionUnit).toBeUndefined();

@@ -5,7 +5,7 @@ import { bookKeys } from "@/services/db/hooks/query-keys";
 import { queries } from "@/services/db/queries";
 import type { Book } from "@/services/db/schema";
 import { openOriginal } from "@/services/originals";
-import { hasWords } from "@/services/page-books";
+import { hasWords, isPageBook } from "@/services/page-books";
 import { type ReaderView, setReaderView, useReaderView } from "@/services/reader-view";
 
 const VIEW_OPTIONS = [
@@ -13,24 +13,25 @@ const VIEW_OPTIONS = [
 	{ value: "pages", label: "Pages" },
 ] as const satisfies readonly { value: ReaderView; label: string }[];
 
-type PdfBook = Book & { filePath: string };
+type BookWithFile = Book & { filePath: string };
 
 /**
- * The PDF with its kept file, or null. A just-imported PDF's file lands after the reader may
- * already hold its row, so the path is read on its own and the row is never refetched mid-read.
+ * A PDF or page book with its kept file, or null. A just-imported book's file lands after the
+ * reader may already hold its row, so the path is read on its own and the row is never refetched
+ * mid-read. A synced page book's fileFormat is not its original's, so it counts by its unit.
  */
-export function usePdfWithFile(book: Book | undefined): PdfBook | null {
+export function useBookWithFile(book: Book | undefined): BookWithFile | null {
 	const id = book?.id ?? "";
-	const isPdf = book?.fileFormat === "pdf";
+	const hasFile = !!book && (book.fileFormat === "pdf" || isPageBook(book));
 	const { data: keptPath } = useQuery({
 		queryKey: bookKeys.filePath(id),
 		queryFn: async () => (await queries.getBook(id))?.filePath ?? null,
-		enabled: isPdf && !book?.filePath,
+		enabled: hasFile && !book?.filePath,
 	});
 	const filePath = book?.filePath ?? keptPath ?? null;
 	return useMemo(
-		() => (book && isPdf && filePath ? { ...book, filePath } : null),
-		[book, isPdf, filePath],
+		() => (book && hasFile && filePath ? { ...book, filePath } : null),
+		[book, hasFile, filePath],
 	);
 }
 
@@ -54,7 +55,7 @@ export function useOriginalOnDevice(filePath: string | null): boolean | undefine
 
 /** The Aa popover's "Show: Text | Pages" row; null for a book that has only one of them. */
 export function useViewRow(book: Book): ReactNode {
-	const withFile = usePdfWithFile(book);
+	const withFile = useBookWithFile(book);
 	const pdf = hasWords(book) && book.wordCount > 0 ? withFile : null;
 	const view = useReaderView(book.id);
 	const isOnDevice = useOriginalOnDevice(pdf?.filePath ?? null);

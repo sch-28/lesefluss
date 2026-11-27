@@ -1,4 +1,4 @@
-import { PAGE_FILE_CAPS, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
+import { PAGE_FILE_CAPS, type PageFileFormat, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 
 export type PickedFileInfo = { name: string; mimeType?: string; size: number };
 
@@ -7,17 +7,33 @@ export type PickedFileInfo = { name: string; mimeType?: string; size: number };
  * page file past the text limit, copied into the originals store first and
  * parsed from there by ranges.
  */
-export type ImportRoute = { kind: "whole" } | { kind: "stored"; extension: "pdf" };
+export type ImportRoute = { kind: "whole" } | { kind: "stored"; extension: PageFileFormat };
 
-const isPdf = ({ name, mimeType }: PickedFileInfo) =>
-	mimeType === "application/pdf" || /\.pdf$/i.test(name);
+const CBZ_MIME_TYPES = new Set(["application/vnd.comicbook+zip", "application/x-cbz"]);
 
-/** Throws `PDF_TOO_LARGE` past the page-file cap, `FILE_TOO_LARGE` for any other large file. */
+function pageFormatOf({ name, mimeType }: PickedFileInfo): PageFileFormat | null {
+	if (mimeType === "application/pdf" || /\.pdf$/i.test(name)) return "pdf";
+	if (CBZ_MIME_TYPES.has(mimeType ?? "") || /\.cbz$/i.test(name)) return "cbz";
+	return null;
+}
+
+const TOO_LARGE: Record<PageFileFormat, string> = { pdf: "PDF_TOO_LARGE", cbz: "COMIC_TOO_LARGE" };
+
+/**
+ * The picker offers plain zips because many file managers call a .cbz one;
+ * only a .cbz name makes it a comic, so any other zip is refused by name.
+ */
+export function assertNotPlainZip({ name }: PickedFileInfo): void {
+	if (/\.zip$/i.test(name)) throw new Error("ZIP_NOT_COMIC");
+}
+
+/** Throws `PDF_TOO_LARGE` or `COMIC_TOO_LARGE` past the page-file cap, `FILE_TOO_LARGE` for any other large file. */
 export function routeOf(file: PickedFileInfo): ImportRoute {
 	if (file.size <= TEXT_IMPORT_MAX_BYTES) return { kind: "whole" };
-	if (!isPdf(file)) throw new Error("FILE_TOO_LARGE");
-	if (file.size > PAGE_FILE_CAPS.pdf) throw new Error("PDF_TOO_LARGE");
-	return { kind: "stored", extension: "pdf" };
+	const format = pageFormatOf(file);
+	if (!format) throw new Error("FILE_TOO_LARGE");
+	if (file.size > PAGE_FILE_CAPS[format]) throw new Error(TOO_LARGE[format]);
+	return { kind: "stored", extension: format };
 }
 
 /**

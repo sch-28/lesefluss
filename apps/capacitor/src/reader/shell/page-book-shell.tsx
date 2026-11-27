@@ -13,9 +13,9 @@ import { attachPagesView, type PagesView } from "./layout-views/pages";
 import { LoadingHeader } from "./load-status";
 import { outlineOfPages } from "./outline";
 import { PageChrome } from "./page-chrome";
+import { useBookPages } from "./use-book-pages";
 import { useHeldSession } from "./use-held-session";
 import { usePageSitting } from "./use-page-sitting";
-import { usePdfPages } from "./use-pdf-pages";
 
 /** A book of pages only: its position counts pages, and its file draws them once it is on the device. */
 export function PageBookShell({ book, filePath }: { book: Book; filePath: string | null }) {
@@ -85,7 +85,7 @@ type FilePagesProps = {
 
 function FilePages({ book, filePath, view, page, zoom }: FilePagesProps) {
 	const { isEinkMode } = useTheme();
-	const opened = usePdfPages(filePath);
+	const opened = useBookPages(filePath, book);
 	const fit = usePageFit(book.id);
 	if (opened.status === "failed")
 		return (

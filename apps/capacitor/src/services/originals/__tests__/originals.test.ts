@@ -4,6 +4,15 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../../db/__tests__/test-db";
 
 const { db, raw, close } = createTestDb();
+const hashing = vi.hoisted(() => ({ skip: false }));
+// The copy-limit test streams up to the largest page-file cap; hashing all of it would only cost time.
+vi.mock("../paths", async (actual) => {
+	const paths = await actual<typeof import("../paths")>();
+	return {
+		...paths,
+		createSha256: () => (hashing.skip ? { update: () => {}, hex: () => "" } : paths.createSha256()),
+	};
+});
 vi.mock("../../db/index", () => ({
 	get db() {
 		return db;
@@ -806,6 +815,7 @@ describe("a page file copied in before its parse", () => {
 			.spyOn(webBackend, "begin")
 			.mockResolvedValueOnce({ ...writer, append: async () => {}, abort: aborted });
 		const chunk = new Uint8Array(64 * MB);
+		hashing.skip = true;
 		let pulls = 0;
 		const endless = {
 			stream: () =>
@@ -817,9 +827,11 @@ describe("a page file copied in before its parse", () => {
 				}),
 		} as unknown as Blob;
 		await expect(copyWeb(endless, webBackend)).rejects.toThrow("FILE_TOO_LARGE");
-		expect(pulls * chunk.byteLength).toBeLessThan(COPY_MAX_BYTES + 2 * chunk.byteLength);
+		// The chunk that crosses the cap, and one the stream pulled ahead.
+		expect(pulls * chunk.byteLength).toBeLessThanOrEqual(COPY_MAX_BYTES + 2 * chunk.byteLength);
 		expect(aborted).toHaveBeenCalled();
 		sink.mockRestore();
+		hashing.skip = false;
 		await writer.abort();
 	});
 

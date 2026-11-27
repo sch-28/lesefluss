@@ -20,6 +20,18 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	PDF_DAMAGED: { msg: "This PDF is damaged and can't be opened", color: "warning" },
 	PDF_DAMAGED_TOO_LARGE: { msg: "This PDF is damaged and too large to open", color: "warning" },
 	PDF_TOO_LARGE: { msg: "This PDF is too large to open", color: "warning" },
+	COMIC_TOO_LARGE: { msg: "This comic is too large to open", color: "warning" },
+	COMIC_ENCRYPTED: { msg: "Password-protected comics aren't supported", color: "warning" },
+	COMIC_DAMAGED: { msg: "This comic is damaged and can't be opened", color: "warning" },
+	COMIC_UNSUPPORTED: {
+		msg: "This comic is packed in a way that isn't supported",
+		color: "warning",
+	},
+	COMIC_NO_PAGES: { msg: "This comic has no pages to show", color: "warning" },
+	ZIP_NOT_COMIC: {
+		msg: "Zip files can't be imported. A comic needs the .cbz name",
+		color: "warning",
+	},
 	PAGE_FILES_UNSUPPORTED: { msg: "This browser can't store page files", color: "warning" },
 	STORAGE_FULL: { msg: "Not enough free space for this file", color: "warning" },
 	EPUB_INVALID: { msg: "This EPUB file is corrupted or unsupported", color: "warning" },

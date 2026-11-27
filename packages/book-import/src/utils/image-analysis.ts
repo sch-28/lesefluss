@@ -25,6 +25,18 @@ export function sniffImageDimensions(bytes: Uint8Array): ImageDimensions | null 
 	);
 }
 
+const SNIFF_BY_TYPE: Record<string, (b: Uint8Array) => ImageDimensions | null> = {
+	"image/png": (b) => sniffPng(b),
+	"image/gif": (b) => sniffGif(b),
+	"image/jpeg": (b) => sniffJpeg(b),
+	"image/webp": (b) => sniffWebp(b),
+};
+
+/** The size read only by the header of the given raster type, never another format's. */
+export function sniffRasterDimensions(type: string, bytes: Uint8Array): ImageDimensions | null {
+	return SNIFF_BY_TYPE[type]?.(bytes) ?? null;
+}
+
 /**
  * The image type the file's own bytes declare, whatever its name or manifest
  * entry says. Null for anything that is not PNG, JPEG, GIF, WebP or SVG.

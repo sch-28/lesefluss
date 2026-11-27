@@ -6,7 +6,7 @@
  * all you have is a name; use the `matchers.ts` predicates once you have bytes
  * and a mime type.
  */
-export type BookFileFormat = "txt" | "md" | "epub" | "html" | "pdf";
+export type BookFileFormat = "txt" | "md" | "epub" | "html" | "pdf" | "cbz";
 
 // Null-prototype: a file named `x.constructor` or `x.__proto__` would otherwise
 // resolve through Object.prototype and return a function where a format belongs,
@@ -18,6 +18,7 @@ const EXTENSION_FORMATS: Record<string, BookFileFormat> = Object.assign(Object.c
 	html: "html",
 	htm: "html",
 	pdf: "pdf",
+	cbz: "cbz",
 });
 
 export const BOOK_FILE_EXTENSIONS: readonly string[] = Object.keys(EXTENSION_FORMATS);

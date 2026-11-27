@@ -15,9 +15,9 @@ import { PageLinkingStatus } from "./page-linking-status";
 import { PagesStatus, useReadAsText } from "./pages-status";
 import { linkedPageSpan, linkedPdfRowsOf } from "./pdf-page-bookmarks";
 import { UnlinkedNote } from "./unlinked-note";
+import { useBookPages } from "./use-book-pages";
 import { useHeldSession } from "./use-held-session";
 import { usePageLinking } from "./use-page-linking";
-import { usePdfPages } from "./use-pdf-pages";
 
 type PdfBook = Book & { filePath: string };
 
@@ -26,7 +26,7 @@ const NO_CHAPTERS: Chapter[] = [];
 
 /** A PDF's original pages in the new reader, on the same saved position as its text. */
 export function PdfPageShell({ book }: { book: PdfBook }) {
-	const opened = usePdfPages(book.filePath);
+	const opened = useBookPages(book.filePath);
 	return (
 		<>
 			<ReaderAnnouncer />

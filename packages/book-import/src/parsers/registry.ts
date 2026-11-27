@@ -1,5 +1,6 @@
 import type { ImportPipelineOptions, Parser, RawInput } from "../types";
 import {
+	canParseCbz,
 	canParseEpub,
 	canParseHtml,
 	canParseMarkdown,
@@ -7,6 +8,11 @@ import {
 	canParseText,
 	canParseTxt,
 } from "./matchers";
+
+const CBZ_LOADER = {
+	canParse: canParseCbz,
+	load: async () => (await import("./cbz")).cbzParser,
+};
 
 /**
  * Parsers tried in order; first `canParse` match wins. Specific matchers
@@ -28,6 +34,7 @@ const PARSER_LOADERS: readonly {
 		canParse: canParsePdf,
 		load: async () => (await import("./pdf")).pdfParser,
 	},
+	CBZ_LOADER,
 	{
 		canParse: canParseMarkdown,
 		load: async () => (await import("./md")).mdParser,
@@ -59,6 +66,7 @@ const BOOK_FORMAT_LOADERS: typeof PARSER_LOADERS = [
 		canParse: canParsePdf,
 		load: async () => (await import("./pdf-format")).pdfFormatParser,
 	},
+	CBZ_LOADER,
 	{
 		canParse: canParseMarkdown,
 		load: async () => (await import("./md-format")).mdFormatParser,
