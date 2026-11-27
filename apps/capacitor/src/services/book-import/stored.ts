@@ -99,7 +99,7 @@ export type Store = (
 
 /**
  * How a picked CBR becomes a CBZ, or why it cannot here: only the Android app
- * converts one (LESE-263.9 brings the web), and only up to the CBZ cap.
+ * converts one, and only up to the CBZ cap.
  */
 export function cbrConverter(picked: PickedFile): Store {
 	const { convertCbr } = picked;
