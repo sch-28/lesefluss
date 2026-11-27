@@ -10,14 +10,16 @@ import type { DbExecutor, Tx } from "~/db";
 import { syncBookRevisions, syncBooks } from "~/db/schema";
 import { blobUsage } from "~/lib/blobs/access";
 import { withoutContent } from "~/lib/book-revisions";
+import { originalUsage } from "~/lib/originals/usage";
 
 /**
  * Per-account cap on the bytes live `sync_books` rows hold in their blob
  * columns (content, cover, chapters, link ranges), measured server-side with
  * `octet_length`. `file_size` is not used: the client sends it and could claim
  * 0 for anything. Tombstoned rows hold no content and do not count. Shared
- * copies (ADR-0004) count against the recipient. Synced book images count
- * too (`blobUsage`).
+ * copies (ADR-0004) count against the recipient. Synced book images
+ * (`blobUsage`) and original files with their open reservations
+ * (`originalUsage`) count too.
  *
  * 500 MB is a few hundred novels with covers; override with
  * `SYNC_CONTENT_QUOTA_BYTES`.
@@ -84,7 +86,8 @@ export async function contentUsage(exec: DbExecutor, userId: string): Promise<nu
 	return (
 		Number(row?.used ?? 0) +
 		(await revisionMapBytes(exec, userId)) +
-		(await blobUsage(exec, userId))
+		(await blobUsage(exec, userId)) +
+		(await originalUsage(exec, userId))
 	);
 }
 

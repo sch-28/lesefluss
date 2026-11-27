@@ -1,0 +1,12 @@
+{
+	"rules": [
+		{
+			"allowed": {
+				"origins": ["https://lesefluss.app", "https://localhost", "capacitor://localhost"],
+				"methods": ["GET", "PUT"],
+				"headers": ["Content-Type", "x-amz-checksum-sha256"]
+			},
+			"maxAgeSeconds": 3600
+		}
+	]
+}

@@ -109,6 +109,10 @@ import { Route as ApiSocialCoverImageTokenRouteImport } from './routes/api/socia
 import { Route as ApiSyncBlobsSha256RouteImport } from './routes/api/sync/blobs/$sha256'
 import { Route as ApiSyncBlobsFinalizeRouteImport } from './routes/api/sync/blobs/finalize'
 import { Route as ApiSyncBlobsPrepareRouteImport } from './routes/api/sync/blobs/prepare'
+import { Route as ApiSyncOriginalsCompleteRouteImport } from './routes/api/sync/originals/complete'
+import { Route as ApiSyncOriginalsDownloadRouteImport } from './routes/api/sync/originals/download'
+import { Route as ApiSyncOriginalsPartsRouteImport } from './routes/api/sync/originals/parts'
+import { Route as ApiSyncOriginalsReserveRouteImport } from './routes/api/sync/originals/reserve'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -635,6 +639,26 @@ const ApiSyncBlobsPrepareRoute = ApiSyncBlobsPrepareRouteImport.update({
   path: '/blobs/prepare',
   getParentRoute: () => ApiSyncRoute,
 } as any)
+const ApiSyncOriginalsCompleteRoute = ApiSyncOriginalsCompleteRouteImport.update({
+  id: '/originals/complete',
+  path: '/originals/complete',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncOriginalsDownloadRoute = ApiSyncOriginalsDownloadRouteImport.update({
+  id: '/originals/download',
+  path: '/originals/download',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncOriginalsPartsRoute = ApiSyncOriginalsPartsRouteImport.update({
+  id: '/originals/parts',
+  path: '/originals/parts',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
+const ApiSyncOriginalsReserveRoute = ApiSyncOriginalsReserveRouteImport.update({
+  id: '/originals/reserve',
+  path: '/originals/reserve',
+  getParentRoute: () => ApiSyncRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -736,6 +760,10 @@ export interface FileRoutesByFullPath {
   '/api/sync/blobs/$sha256': typeof ApiSyncBlobsSha256Route
   '/api/sync/blobs/finalize': typeof ApiSyncBlobsFinalizeRoute
   '/api/sync/blobs/prepare': typeof ApiSyncBlobsPrepareRoute
+  '/api/sync/originals/complete': typeof ApiSyncOriginalsCompleteRoute
+  '/api/sync/originals/download': typeof ApiSyncOriginalsDownloadRoute
+  '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
+  '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -837,6 +865,10 @@ export interface FileRoutesByTo {
   '/api/sync/blobs/$sha256': typeof ApiSyncBlobsSha256Route
   '/api/sync/blobs/finalize': typeof ApiSyncBlobsFinalizeRoute
   '/api/sync/blobs/prepare': typeof ApiSyncBlobsPrepareRoute
+  '/api/sync/originals/complete': typeof ApiSyncOriginalsCompleteRoute
+  '/api/sync/originals/download': typeof ApiSyncOriginalsDownloadRoute
+  '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
+  '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -940,6 +972,10 @@ export interface FileRoutesById {
   '/api/sync/blobs/$sha256': typeof ApiSyncBlobsSha256Route
   '/api/sync/blobs/finalize': typeof ApiSyncBlobsFinalizeRoute
   '/api/sync/blobs/prepare': typeof ApiSyncBlobsPrepareRoute
+  '/api/sync/originals/complete': typeof ApiSyncOriginalsCompleteRoute
+  '/api/sync/originals/download': typeof ApiSyncOriginalsDownloadRoute
+  '/api/sync/originals/parts': typeof ApiSyncOriginalsPartsRoute
+  '/api/sync/originals/reserve': typeof ApiSyncOriginalsReserveRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -1043,6 +1079,10 @@ export interface FileRouteTypes {
     | '/api/sync/blobs/$sha256'
     | '/api/sync/blobs/finalize'
     | '/api/sync/blobs/prepare'
+    | '/api/sync/originals/complete'
+    | '/api/sync/originals/download'
+    | '/api/sync/originals/parts'
+    | '/api/sync/originals/reserve'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -1144,6 +1184,10 @@ export interface FileRouteTypes {
     | '/api/sync/blobs/$sha256'
     | '/api/sync/blobs/finalize'
     | '/api/sync/blobs/prepare'
+    | '/api/sync/originals/complete'
+    | '/api/sync/originals/download'
+    | '/api/sync/originals/parts'
+    | '/api/sync/originals/reserve'
   id:
     | '__root__'
     | '/'
@@ -1246,6 +1290,10 @@ export interface FileRouteTypes {
     | '/api/sync/blobs/$sha256'
     | '/api/sync/blobs/finalize'
     | '/api/sync/blobs/prepare'
+    | '/api/sync/originals/complete'
+    | '/api/sync/originals/download'
+    | '/api/sync/originals/parts'
+    | '/api/sync/originals/reserve'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -2042,6 +2090,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSyncBlobsPrepareRouteImport
       parentRoute: typeof ApiSyncRoute
     }
+    '/api/sync/originals/complete': {
+      id: '/api/sync/originals/complete'
+      path: '/originals/complete'
+      fullPath: '/api/sync/originals/complete'
+      preLoaderRoute: typeof ApiSyncOriginalsCompleteRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/originals/download': {
+      id: '/api/sync/originals/download'
+      path: '/originals/download'
+      fullPath: '/api/sync/originals/download'
+      preLoaderRoute: typeof ApiSyncOriginalsDownloadRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/originals/parts': {
+      id: '/api/sync/originals/parts'
+      path: '/originals/parts'
+      fullPath: '/api/sync/originals/parts'
+      preLoaderRoute: typeof ApiSyncOriginalsPartsRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
+    '/api/sync/originals/reserve': {
+      id: '/api/sync/originals/reserve'
+      path: '/originals/reserve'
+      fullPath: '/api/sync/originals/reserve'
+      preLoaderRoute: typeof ApiSyncOriginalsReserveRouteImport
+      parentRoute: typeof ApiSyncRoute
+    }
   }
 }
 
@@ -2070,6 +2146,10 @@ interface ApiSyncRouteChildren {
   ApiSyncBlobsSha256Route: typeof ApiSyncBlobsSha256Route
   ApiSyncBlobsFinalizeRoute: typeof ApiSyncBlobsFinalizeRoute
   ApiSyncBlobsPrepareRoute: typeof ApiSyncBlobsPrepareRoute
+  ApiSyncOriginalsCompleteRoute: typeof ApiSyncOriginalsCompleteRoute
+  ApiSyncOriginalsDownloadRoute: typeof ApiSyncOriginalsDownloadRoute
+  ApiSyncOriginalsPartsRoute: typeof ApiSyncOriginalsPartsRoute
+  ApiSyncOriginalsReserveRoute: typeof ApiSyncOriginalsReserveRoute
 }
 
 const ApiSyncRouteChildren: ApiSyncRouteChildren = {
@@ -2080,6 +2160,10 @@ const ApiSyncRouteChildren: ApiSyncRouteChildren = {
   ApiSyncBlobsSha256Route: ApiSyncBlobsSha256Route,
   ApiSyncBlobsFinalizeRoute: ApiSyncBlobsFinalizeRoute,
   ApiSyncBlobsPrepareRoute: ApiSyncBlobsPrepareRoute,
+  ApiSyncOriginalsCompleteRoute: ApiSyncOriginalsCompleteRoute,
+  ApiSyncOriginalsDownloadRoute: ApiSyncOriginalsDownloadRoute,
+  ApiSyncOriginalsPartsRoute: ApiSyncOriginalsPartsRoute,
+  ApiSyncOriginalsReserveRoute: ApiSyncOriginalsReserveRoute,
 }
 
 const ApiSyncRouteWithChildren =

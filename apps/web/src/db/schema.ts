@@ -16,6 +16,7 @@ import {
 import { sql } from "drizzle-orm";
 import {
 	type AnyPgColumn,
+	bigint,
 	boolean,
 	check,
 	customType,
@@ -987,6 +988,40 @@ export const syncBlobUploads = pgTable(
 	(t) => [
 		index("sync_blob_uploads_user_idx").on(t.userId),
 		index("sync_blob_uploads_created_idx").on(t.createdAt),
+	],
+);
+
+/**
+ * sync_original_files - an account's copy of a book's original file at
+ * `originals/<user_id>/<sha256>`. A pending row is a reservation: it counts
+ * against the content quota until `expires_at`, and a ready row for as long as
+ * it exists. Never shared between accounts.
+ */
+export const syncOriginalFiles = pgTable(
+	"sync_original_files",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		userId: text("user_id").notNull(),
+		sha256: text("sha256").notNull(),
+		bytes: bigint("bytes", { mode: "number" }).notNull(),
+		state: text("state", { enum: ["pending", "ready"] }).notNull(),
+		objectKey: text("object_key").notNull(),
+		/** The store's multipart upload id; null once ready. */
+		storeUploadId: text("store_upload_id"),
+		/** SHA-256 hex of each part, in order: what the signed part URLs and the finish check hold the store to. */
+		partSha256: jsonb("part_sha256").$type<string[]>(),
+		expiresAt: timestamp("expires_at"),
+		/** Set while one complete call talks to the store, so a second one waits instead of racing it. */
+		completingSince: timestamp("completing_since"),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		finishedAt: timestamp("finished_at"),
+	},
+	(t) => [
+		uniqueIndex("sync_original_files_user_sha256_idx").on(t.userId, t.sha256),
+		index("sync_original_files_expires_idx").on(t.expiresAt),
+		check("sync_original_files_sha256_check", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+		check("sync_original_files_state_check", sql`${t.state} IN ('pending', 'ready')`),
+		check("sync_original_files_bytes_check", sql`${t.bytes} > 0`),
 	],
 );
 

@@ -21,9 +21,9 @@ export const blobKey = (sha256: string) => `blobs/${sha256}`;
 
 const SERVER_URL_SECONDS = 60;
 
-type R2Config = { accountId: string; bucket: string; credentials: SigV4Credentials };
+export type R2Config = { accountId: string; bucket: string; credentials: SigV4Credentials };
 
-function r2ConfigFromEnv(): R2Config | null {
+export function r2ConfigFromEnv(): R2Config | null {
 	const accountId = process.env.R2_ACCOUNT_ID;
 	const accessKeyId = process.env.R2_ACCESS_KEY_ID;
 	const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;

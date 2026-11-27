@@ -1,0 +1,72 @@
+import type { CONTENT_QUOTA_EXCEEDED } from "./sync";
+
+/**
+ * Every part but the last is exactly this long (R2 wants equal parts). The
+ * client hashes the file in parts of this size before it reserves.
+ */
+export const ORIGINAL_PART_BYTES = 8 * 1024 * 1024;
+
+/** How many signed part URLs one `parts` call hands out. */
+export const ORIGINAL_PART_WINDOW = 8;
+
+export const ORIGINAL_MAX_PARTS = 10_000;
+
+export function originalPartCount(bytes: number): number {
+	return Math.ceil(bytes / ORIGINAL_PART_BYTES);
+}
+
+/** The byte length of part `partNumber` (1-based) of a file of `bytes`. */
+export function originalPartBytes(bytes: number, partNumber: number): number {
+	return Math.min(ORIGINAL_PART_BYTES, bytes - (partNumber - 1) * ORIGINAL_PART_BYTES);
+}
+
+/**
+ * `sha256` is the book's fingerprint (`sourceSha256`); `parts` the SHA-256 of
+ * each `ORIGINAL_PART_BYTES` slice of the file, in order, all lowercase hex.
+ */
+export type OriginalReserveRequest = {
+	bookId: string;
+	sha256: string;
+	bytes: number;
+	/** Must be `ORIGINAL_PART_BYTES`; sent so a client built for another part size is refused, not misread. */
+	partBytes: number;
+	/** SHA-256 hex of each part in order; with one part, the file's own `sha256`. */
+	parts: string[];
+};
+
+/** `have`: the account already stores this file. `upload`: fetch part URLs for `uploadId`, then complete it. */
+export type OriginalReserveResponse =
+	| { status: "have" }
+	| { status: "upload"; uploadId: string; partBytes: number; partCount: number; expiresAt: number };
+
+/** `from` is the first 1-based part number of the window. */
+export type OriginalPartsRequest = { uploadId: string; from: number };
+
+/** PUT each part's bytes to `url` with exactly `headers`. */
+export type OriginalPartsResponse = {
+	parts: { partNumber: number; url: string; headers: Record<string, string> }[];
+	expiresAt: number;
+};
+
+export type OriginalCompleteRequest = { uploadId: string };
+
+export type OriginalCompleteResponse = { status: "stored" };
+
+/** 409 from complete: these parts have not arrived yet; the upload stays open. */
+export type OriginalIncomplete = { error: string; missingParts: number[] };
+
+/**
+ * A short-lived URL for the account's own copy of a book's file. The server
+ * checked every part's hash, not the file's: hash the download against
+ * `sha256` before keeping it.
+ */
+export type OriginalDownloadResponse = { url: string; bytes: number; sha256: string };
+
+/** The 413 of a reserve whose file does not fit, refused before any byte moves. */
+export type OriginalQuotaExceeded = {
+	error: string;
+	code: typeof CONTENT_QUOTA_EXCEEDED;
+	needed: number;
+	free: number;
+	quota: number;
+};

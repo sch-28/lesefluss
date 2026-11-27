@@ -28,5 +28,6 @@ export * from "./streak";
 export * from "./sync";
 export * from "./sync-blobs";
 export * from "./sync-capabilities";
+export * from "./sync-originals";
 export * from "./utf8";
 export * from "./word-index";

@@ -1,0 +1,664 @@
+// @vitest-environment node
+//
+// Original files synced as multipart uploads (LESE-264.3), against an
+// in-memory store that enforces the signed part checksums like S3 does.
+// Skipped when DATABASE_URL is unset; point it at a throwaway database.
+import { createHash, randomUUID } from "node:crypto";
+import {
+	BLOB_STORE_NOT_CONFIGURED,
+	CONTENT_QUOTA_EXCEEDED,
+	ORIGINAL_PART_BYTES,
+	type OriginalDownloadResponse,
+	type OriginalPartsResponse,
+	type OriginalQuotaExceeded,
+	type OriginalReserveResponse,
+} from "@lesefluss/core";
+import { and, eq, inArray } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import { db } from "~/db";
+import { user } from "~/db/auth-schema";
+import { syncBooks, syncOriginalFiles } from "~/db/schema";
+import { contentUsage } from "~/lib/content-quota";
+import { cors } from "~/lib/cors-middleware";
+import { requireAuth } from "~/lib/session-middleware";
+import { Route as CompleteRoute } from "~/routes/api/sync/originals/complete";
+import { Route as DownloadRoute } from "~/routes/api/sync/originals/download";
+import { Route as PartsRoute } from "~/routes/api/sync/originals/parts";
+import { Route as ReserveRoute } from "~/routes/api/sync/originals/reserve";
+import {
+	_setOriginalStoreForTests,
+	compositeSha256,
+	type OriginalStore,
+	originalKey,
+	type StoredPart,
+} from "./original-store";
+import { COMPLETE_CLAIM_MS, MAX_PENDING_ORIGINALS, sweepOriginals } from "./service";
+import { RESERVATION_TTL_MS } from "./usage";
+
+vi.mock("~/lib/mailer", () => ({ sendMail: vi.fn(async () => {}) }));
+vi.mock("~/lib/session-middleware", () => ({ requireAuth: { name: "requireAuth" } }));
+vi.mock("~/lib/rate-limit", () => ({ checkLimit: () => ({ ok: true }) }));
+
+const hasDb = Boolean(process.env.DATABASE_URL);
+// Reservation expiry must hold whatever zone the database connection runs in.
+process.env.PGOPTIONS = "-c TimeZone=Pacific/Kiritimati";
+
+type Ctx = { request: Request; params: Record<string, string>; context: { user: { id: string } } };
+type Handler = (ctx: Ctx) => Promise<Response>;
+const server = (route: { options: { server?: unknown } }) =>
+	route.options.server as { middleware: unknown[]; handlers: Record<string, Handler> };
+const handlers = (route: { options: { server?: unknown } }) => server(route).handlers;
+
+test("every original route runs behind CORS and the session check", () => {
+	for (const route of [ReserveRoute, PartsRoute, CompleteRoute, DownloadRoute]) {
+		expect(server(route).middleware).toEqual([cors, requireAuth]);
+	}
+});
+
+const hex = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+const b64 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("base64");
+
+/** Multipart uploads in maps. A part PUT is refused unless its length and SHA-256 are the signed ones. */
+function memoryStore() {
+	const uploads = new Map<string, { key: string; parts: Map<number, StoredPart> }>();
+	const objects = new Map<string, { bytes: number; sha256: string | null }>();
+	const calls: string[] = [];
+	const store: OriginalStore = {
+		async createUpload(key) {
+			calls.push(`create ${key}`);
+			const id = randomUUID();
+			uploads.set(id, { key, parts: new Map() });
+			return id;
+		},
+		presignPart(key, uploadId, partNumber, bytes, sha256) {
+			const url = new URL(`mem://part/${key}`);
+			url.search = new URLSearchParams({
+				uploadId,
+				partNumber: String(partNumber),
+				bytes: String(bytes),
+				sha256,
+			}).toString();
+			return { url: url.toString(), headers: { "x-amz-checksum-sha256": sha256 } };
+		},
+		async listParts(_key, uploadId) {
+			const upload = uploads.get(uploadId);
+			return upload ? [...upload.parts.values()].sort((a, b) => a.partNumber - b.partNumber) : null;
+		},
+		async completeUpload(key, uploadId, parts) {
+			calls.push(`complete ${key}`);
+			const upload = uploads.get(uploadId);
+			if (!upload) throw new Error("no such upload");
+			uploads.delete(uploadId);
+			const digests = parts.map((p) => Buffer.from(p.sha256 ?? "", "base64").toString("hex"));
+			objects.set(key, {
+				bytes: parts.reduce((sum, p) => sum + p.bytes, 0),
+				sha256: compositeSha256(digests),
+			});
+		},
+		async abortUpload(key, uploadId) {
+			calls.push(`abort ${key}`);
+			uploads.delete(uploadId);
+		},
+		async head(key) {
+			return objects.get(key) ?? null;
+		},
+		async remove(key) {
+			calls.push(`remove ${key}`);
+			objects.delete(key);
+		},
+		presignGet: (key) =>
+			`mem://get/${key}?response-content-type=application/octet-stream&response-content-disposition=attachment`,
+	};
+	/** What a client does with a signed part URL; false where the store would refuse the bytes. */
+	const put = (signed: string, bytes: Buffer): boolean => {
+		const url = new URL(signed);
+		const upload = uploads.get(url.searchParams.get("uploadId") ?? "");
+		if (!upload) return false;
+		if (Number(url.searchParams.get("bytes")) !== bytes.byteLength) return false;
+		if (url.searchParams.get("sha256") !== b64(bytes)) return false;
+		const partNumber = Number(url.searchParams.get("partNumber"));
+		upload.parts.set(partNumber, {
+			partNumber,
+			etag: `"${hex(bytes).slice(0, 32)}"`,
+			bytes: bytes.byteLength,
+			sha256: b64(bytes),
+		});
+		return true;
+	};
+	return { store, uploads, objects, calls, put };
+}
+
+/** A file and its part manifest, as the client computes them. */
+function file(salt: string, bytes = 64): { bytes: Buffer; sha256: string; parts: string[] } {
+	const body = Buffer.alloc(bytes, salt);
+	const parts: string[] = [];
+	for (let at = 0; at < bytes; at += ORIGINAL_PART_BYTES) {
+		parts.push(hex(body.subarray(at, at + ORIGINAL_PART_BYTES)));
+	}
+	return { bytes: body, sha256: hex(body), parts };
+}
+
+describe.skipIf(!hasDb)("synced original files (integration)", () => {
+	const run = randomUUID().slice(0, 8);
+	const owner = `test-orig-o-${run}`;
+	const friend = `test-orig-f-${run}`;
+	const stranger = `test-orig-s-${run}`;
+	const all = [owner, friend, stranger];
+	let mem = memoryStore();
+
+	async function insertBook(userId: string, bookId: string, sourceSha256: string, deleted = false) {
+		await db.insert(syncBooks).values({
+			userId,
+			bookId,
+			title: `Book ${bookId}`,
+			content: deleted ? null : "",
+			originUserId: userId,
+			originBookId: bookId,
+			updatedAt: new Date(),
+			sourceSha256,
+			deleted,
+		});
+	}
+
+	function call(
+		route: { options: { server?: unknown } },
+		method: "GET" | "POST",
+		as: string,
+		opts: { body?: unknown; query?: string } = {},
+	) {
+		return handlers(route)[method]({
+			request: new Request(`http://localhost/api/sync/originals${opts.query ?? ""}`, {
+				method,
+				...(opts.body !== undefined && {
+					body: JSON.stringify(opts.body),
+					headers: { "Content-Type": "application/json" },
+				}),
+			}),
+			params: {},
+			context: { user: { id: as } },
+		});
+	}
+
+	const reserve = (as: string, body: object) =>
+		call(ReserveRoute, "POST", as, { body: { partBytes: ORIGINAL_PART_BYTES, ...body } });
+	const parts = (as: string, uploadId: string, from: number) =>
+		call(PartsRoute, "POST", as, { body: { uploadId, from } });
+	const complete = (as: string, uploadId: string) =>
+		call(CompleteRoute, "POST", as, { body: { uploadId } });
+	const download = (as: string, bookId: string) =>
+		call(DownloadRoute, "GET", as, { query: `/download?bookId=${encodeURIComponent(bookId)}` });
+
+	async function reserveFor(as: string, bookId: string, f: ReturnType<typeof file>) {
+		return reserve(as, { bookId, sha256: f.sha256, bytes: f.bytes.byteLength, parts: f.parts });
+	}
+
+	/** reserve, PUT every part, complete, as a device does it. */
+	async function upload(as: string, bookId: string, f: ReturnType<typeof file>) {
+		const res = await reserveFor(as, bookId, f);
+		const offer = (await res.json()) as OriginalReserveResponse;
+		if (offer.status !== "upload") return { offer, status: res.status };
+		const window = (await (await parts(as, offer.uploadId, 1)).json()) as OriginalPartsResponse;
+		for (const part of window.parts) {
+			const at = (part.partNumber - 1) * ORIGINAL_PART_BYTES;
+			expect(mem.put(part.url, f.bytes.subarray(at, at + ORIGINAL_PART_BYTES))).toBe(true);
+		}
+		const done = await complete(as, offer.uploadId);
+		return { offer, status: done.status };
+	}
+
+	const rows = (userId: string) =>
+		db.select().from(syncOriginalFiles).where(eq(syncOriginalFiles.userId, userId));
+
+	beforeAll(async () => {
+		await db
+			.insert(user)
+			.values(all.map((id) => ({ id, name: `Name ${id}`, email: `${id}@example.test` })));
+	});
+
+	afterEach(async () => {
+		vi.unstubAllEnvs();
+		mem = memoryStore();
+		_setOriginalStoreForTests(mem.store);
+		await db.delete(syncOriginalFiles).where(inArray(syncOriginalFiles.userId, all));
+		await db.delete(syncBooks).where(inArray(syncBooks.userId, all));
+	});
+
+	afterAll(async () => {
+		_setOriginalStoreForTests(undefined);
+		await db.delete(syncOriginalFiles).where(inArray(syncOriginalFiles.userId, all));
+		await db.delete(syncBooks).where(inArray(syncBooks.userId, all));
+		await db.delete(user).where(inArray(user.id, all));
+	});
+
+	test("refuses with a clear answer while the store is not configured", async () => {
+		_setOriginalStoreForTests(null);
+		const res = await reserve(owner, {});
+		expect(res.status).toBe(503);
+		expect(await res.json()).toMatchObject({ code: BLOB_STORE_NOT_CONFIGURED });
+	});
+
+	test("a file goes up in parts, counts against the quota and comes back as an attachment", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`a-${run}`, 2 * ORIGINAL_PART_BYTES + 100);
+		await insertBook(owner, "b1", f.sha256);
+		const before = await contentUsage(db, owner);
+
+		const res = await upload(owner, "b1", f);
+		expect(res.status).toBe(200);
+		expect(res.offer).toMatchObject({
+			status: "upload",
+			partCount: 3,
+			partBytes: ORIGINAL_PART_BYTES,
+		});
+		expect(mem.objects.get(originalKey(owner, f.sha256))?.bytes).toBe(f.bytes.byteLength);
+		const [row] = await rows(owner);
+		expect(row).toMatchObject({
+			state: "ready",
+			expiresAt: null,
+			partSha256: null,
+			storeUploadId: null,
+		});
+		expect(await contentUsage(db, owner)).toBe(before + f.bytes.byteLength);
+
+		expect(await (await reserveFor(owner, "b1", f)).json()).toEqual({ status: "have" });
+
+		const got = await download(owner, "b1");
+		expect(got.status).toBe(200);
+		expect(got.headers.get("cache-control")).toBe("no-store");
+		const body = (await got.json()) as OriginalDownloadResponse;
+		expect(body).toMatchObject({ bytes: f.bytes.byteLength, sha256: f.sha256 });
+		expect(body.url).toContain(`originals/${owner}/${f.sha256}`);
+		expect(body.url).toContain("response-content-type=application/octet-stream");
+		expect(body.url).toContain("response-content-disposition=attachment");
+	});
+
+	test("a reservation names the account's own live book, its fingerprint and a matching manifest", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`v-${run}`);
+		await insertBook(owner, "v1", f.sha256);
+		await insertBook(owner, "gone", f.sha256, true);
+		const base = { bookId: "v1", sha256: f.sha256, bytes: f.bytes.byteLength, parts: f.parts };
+
+		for (const bad of [
+			{ ...base, sha256: f.sha256.toUpperCase() },
+			{ ...base, sha256: `${f.sha256}0` },
+			{ ...base, parts: [...f.parts, f.parts[0]] },
+			{ ...base, parts: ["../etc"] },
+			{ ...base, bytes: 0 },
+			{ ...base, bytes: 1.5 },
+			{ ...base, bookId: "" },
+			{ ...base, partBytes: 1024 * 1024 },
+			// One part is the whole file: its hash must be the fingerprint.
+			{ ...base, parts: [file(`v3-${run}`).sha256] },
+		]) {
+			expect((await reserve(owner, bad)).status, JSON.stringify(bad)).toBe(400);
+		}
+		expect((await reserve(stranger, base)).status).toBe(404);
+		expect((await reserve(stranger, { ...base, userId: owner })).status).toBe(404);
+		expect((await reserve(owner, { ...base, bookId: "gone" })).status).toBe(404);
+		const other = file(`v2-${run}`);
+		expect(
+			(await reserve(owner, { ...base, sha256: other.sha256, parts: other.parts })).status,
+		).toBe(404);
+		expect(mem.calls).toEqual([]);
+	});
+
+	test("a file that does not fit is refused with the numbers before the store is asked", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`q-${run}`, 1000);
+		await insertBook(owner, "q1", f.sha256);
+		const used = await contentUsage(db, owner);
+		vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", String(used + 999));
+
+		const res = await reserveFor(owner, "q1", f);
+		expect(res.status).toBe(413);
+		expect(await res.json()).toEqual({
+			error: expect.any(String),
+			code: CONTENT_QUOTA_EXCEEDED,
+			needed: 1000,
+			free: 999,
+			quota: used + 999,
+		} satisfies OriginalQuotaExceeded);
+		expect(mem.calls).toEqual([]);
+		expect(await rows(owner)).toEqual([]);
+	});
+
+	test("two devices reserving at once never both get the same free space", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const a = file(`c1-${run}`, 600);
+		const b = file(`c2-${run}`, 600);
+		await insertBook(owner, "c1", a.sha256);
+		await insertBook(owner, "c2", b.sha256);
+		const used = await contentUsage(db, owner);
+		vi.stubEnv("SYNC_CONTENT_QUOTA_BYTES", String(used + 1000));
+
+		const statuses = (
+			await Promise.all([reserveFor(owner, "c1", a), reserveFor(owner, "c2", b)])
+		).map((r) => r.status);
+		expect(statuses.sort()).toEqual([200, 413]);
+		expect(await contentUsage(db, owner)).toBe(used + 600);
+	});
+
+	test("an open reservation holds its space until it expires, then frees it and its upload", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`e-${run}`, 500);
+		await insertBook(owner, "e1", f.sha256);
+		const used = await contentUsage(db, owner);
+
+		const offer = (await (await reserveFor(owner, "e1", f)).json()) as OriginalReserveResponse;
+		if (offer.status !== "upload") throw new Error("expected an upload");
+		expect(Math.abs(offer.expiresAt - (Date.now() + RESERVATION_TTL_MS))).toBeLessThan(60_000);
+		expect(await contentUsage(db, owner)).toBe(used + 500);
+		// The same reservation again resumes it; a different manifest for the same file is refused.
+		expect(await (await reserveFor(owner, "e1", f)).json()).toEqual(offer);
+		const changed = { bookId: "e1", sha256: f.sha256, bytes: 501, parts: f.parts };
+		expect((await reserve(owner, changed)).status).toBe(409);
+
+		await db
+			.update(syncOriginalFiles)
+			.set({ expiresAt: new Date(Date.now() - 1000) })
+			.where(eq(syncOriginalFiles.userId, owner));
+		expect(await contentUsage(db, owner)).toBe(used);
+		expect((await parts(owner, offer.uploadId, 1)).status).toBe(404);
+		expect((await complete(owner, offer.uploadId)).status).toBe(404);
+
+		const again = (await (await reserveFor(owner, "e1", f)).json()) as OriginalReserveResponse;
+		expect(again.status === "upload" && again.uploadId).not.toBe(offer.uploadId);
+		expect(mem.calls.filter((c) => c.startsWith("abort"))).toHaveLength(1);
+	});
+
+	test(`at most ${MAX_PENDING_ORIGINALS} uploads are open per account`, async () => {
+		_setOriginalStoreForTests(mem.store);
+		const files = Array.from({ length: MAX_PENDING_ORIGINALS + 1 }, (_, i) => file(`p${i}-${run}`));
+		for (const [i, f] of files.entries()) await insertBook(owner, `p${i}`, f.sha256);
+		for (const [i, f] of files.slice(0, -1).entries()) {
+			expect((await reserveFor(owner, `p${i}`, f)).status).toBe(200);
+		}
+		const res = await reserveFor(owner, `p${MAX_PENDING_ORIGINALS}`, files[MAX_PENDING_ORIGINALS]);
+		expect(res.status).toBe(429);
+		await insertBook(friend, "p0", files[0].sha256);
+		expect((await reserveFor(friend, "p0", files[0])).status).toBe(200);
+
+		await db
+			.update(syncOriginalFiles)
+			.set({ expiresAt: new Date(Date.now() - 1000) })
+			.where(
+				and(eq(syncOriginalFiles.userId, owner), eq(syncOriginalFiles.sha256, files[0].sha256)),
+			);
+		expect(
+			(await reserveFor(owner, `p${MAX_PENDING_ORIGINALS}`, files[MAX_PENDING_ORIGINALS])).status,
+		).toBe(200);
+	});
+
+	test("part URLs come in windows of 8, bound to each part's length and checksum, for the owner only", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const bytes = 8 * ORIGINAL_PART_BYTES + 1;
+		const sha256 = "a".repeat(64);
+		const manifest = Array.from({ length: 9 }, (_, i) => i.toString(16).repeat(64));
+		await insertBook(owner, "w1", sha256);
+		const offer = (await (
+			await reserve(owner, { bookId: "w1", sha256, bytes, parts: manifest })
+		).json()) as OriginalReserveResponse;
+		if (offer.status !== "upload") throw new Error("expected an upload");
+		expect(offer.partCount).toBe(9);
+
+		await db
+			.update(syncOriginalFiles)
+			.set({ expiresAt: new Date(Date.now() + 60_000) })
+			.where(eq(syncOriginalFiles.userId, owner));
+		const first = (await (await parts(owner, offer.uploadId, 1)).json()) as OriginalPartsResponse;
+		// Asking for part URLs renews the reservation.
+		expect(first.expiresAt).toBeGreaterThan(Date.now() + RESERVATION_TTL_MS - 60_000);
+		expect(first.parts.map((p) => p.partNumber)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+		expect(first.parts[0].headers["x-amz-checksum-sha256"]).toBe(
+			Buffer.from(manifest[0], "hex").toString("base64"),
+		);
+		const last = (await (await parts(owner, offer.uploadId, 9)).json()) as OriginalPartsResponse;
+		expect(last.parts).toHaveLength(1);
+		expect(new URL(last.parts[0].url).searchParams.get("bytes")).toBe("1");
+		expect((await parts(owner, offer.uploadId, 10)).status).toBe(400);
+		expect((await parts(owner, offer.uploadId, 0)).status).toBe(400);
+		expect((await parts(owner, "not-a-uuid", 1)).status).toBe(400);
+		expect((await parts(stranger, offer.uploadId, 1)).status).toBe(404);
+		expect((await complete(stranger, offer.uploadId)).status).toBe(404);
+		expect((await complete(owner, "not-a-uuid")).status).toBe(400);
+	});
+
+	test("bytes that do not match a part's signed checksum are refused by the store", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`r-${run}`, 100);
+		await insertBook(owner, "r1", f.sha256);
+		const offer = (await (await reserveFor(owner, "r1", f)).json()) as OriginalReserveResponse;
+		if (offer.status !== "upload") throw new Error("expected an upload");
+		const [part] = ((await (await parts(owner, offer.uploadId, 1)).json()) as OriginalPartsResponse)
+			.parts;
+		expect(mem.put(part.url, Buffer.alloc(100, "x"))).toBe(false);
+		expect(mem.put(part.url, f.bytes.subarray(0, 99))).toBe(false);
+
+		const res = await complete(owner, offer.uploadId);
+		expect(res.status).toBe(409);
+		expect(await res.json()).toMatchObject({ missingParts: [1] });
+		expect(await rows(owner)).toHaveLength(1);
+	});
+
+	test("a stored part or object that is not the reserved one deletes the upload and frees the space", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const used = await contentUsage(db, owner);
+		for (const [i, tamper] of [
+			(p: StoredPart) => ({ ...p, sha256: b64(Buffer.from("other")) }),
+			(p: StoredPart) => ({ ...p, bytes: p.bytes + 1 }),
+			(p: StoredPart) => ({ ...p, sha256: null }),
+		].entries()) {
+			const f = file(`t${i}-${run}`, 100);
+			await insertBook(owner, `t${i}`, f.sha256);
+			const offer = (await (await reserveFor(owner, `t${i}`, f)).json()) as OriginalReserveResponse;
+			if (offer.status !== "upload") throw new Error("expected an upload");
+			const [part] = (
+				(await (await parts(owner, offer.uploadId, 1)).json()) as OriginalPartsResponse
+			).parts;
+			mem.put(part.url, f.bytes);
+			const upload = mem.uploads.get([...mem.uploads.keys()].at(-1) ?? "");
+			const stored = upload?.parts.get(1);
+			if (!upload || !stored) throw new Error("expected a stored part");
+			upload.parts.set(1, tamper(stored));
+
+			expect((await complete(owner, offer.uploadId)).status).toBe(422);
+			expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(false);
+		}
+		expect(await rows(owner)).toEqual([]);
+		expect(await contentUsage(db, owner)).toBe(used);
+		expect(mem.calls.filter((c) => c.startsWith("abort"))).toHaveLength(3);
+
+		// A whole object that does not measure up is removed too.
+		const f = file(`h-${run}`, 100);
+		await insertBook(owner, "h1", f.sha256);
+		const head = mem.store.head;
+		mem.store.head = async () => ({ bytes: 100, sha256: "AAAA-1" });
+		expect((await upload(owner, "h1", f)).status).toBe(422);
+		mem.store.head = head;
+		expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(false);
+		expect(await rows(owner)).toEqual([]);
+	});
+
+	test("two accounts with the same file each keep their own copy", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`s-${run}`, 300);
+		await insertBook(owner, "s1", f.sha256);
+		await insertBook(friend, "s1", f.sha256);
+		expect((await upload(owner, "s1", f)).status).toBe(200);
+		const second = await upload(friend, "s1", f);
+		expect(second.offer.status).toBe("upload");
+		expect(second.status).toBe(200);
+		expect(originalKey(owner, f.sha256)).not.toBe(originalKey(friend, f.sha256));
+		expect(mem.objects.size).toBe(2);
+
+		await mem.store.remove(originalKey(owner, f.sha256));
+		await db.delete(syncOriginalFiles).where(eq(syncOriginalFiles.userId, owner));
+		const got = (await (await download(friend, "s1")).json()) as OriginalDownloadResponse;
+		expect(got.url).toContain(`originals/${friend}/`);
+		expect(mem.objects.has(originalKey(friend, f.sha256))).toBe(true);
+	});
+
+	test("a download is the owner's, for a live book with a stored file only", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`d-${run}`, 100);
+		await insertBook(owner, "d1", f.sha256);
+		expect((await download(owner, "d1")).status).toBe(404);
+		expect((await upload(owner, "d1", f)).status).toBe(200);
+		expect((await download(owner, "d1")).status).toBe(200);
+		expect((await download(stranger, "d1")).status).toBe(404);
+		expect((await download(owner, "")).status).toBe(404);
+
+		await db
+			.update(syncBooks)
+			.set({ deleted: true, content: null })
+			.where(and(eq(syncBooks.userId, owner), eq(syncBooks.bookId, "d1")));
+		expect((await download(owner, "d1")).status).toBe(404);
+	});
+
+	test("an upload finished after its reservation expired is not kept", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`x-${run}`, 100);
+		await insertBook(owner, "x1", f.sha256);
+		const offer = (await (await reserveFor(owner, "x1", f)).json()) as OriginalReserveResponse;
+		if (offer.status !== "upload") throw new Error("expected an upload");
+		const [part] = ((await (await parts(owner, offer.uploadId, 1)).json()) as OriginalPartsResponse)
+			.parts;
+		mem.put(part.url, f.bytes);
+		await db
+			.update(syncOriginalFiles)
+			.set({ expiresAt: new Date(Date.now() - 1) })
+			.where(eq(syncOriginalFiles.userId, owner));
+		expect((await complete(owner, offer.uploadId)).status).toBe(404);
+		expect(mem.objects.size).toBe(0);
+	});
+
+	test("the sweep drops expired reservations and aborts their uploads, and keeps the rest", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const live = file(`l-${run}`);
+		const stale = file(`o-${run}`);
+		const done = file(`k-${run}`);
+		await insertBook(owner, "l1", live.sha256);
+		await insertBook(owner, "o1", stale.sha256);
+		await insertBook(owner, "k1", done.sha256);
+		await reserveFor(owner, "l1", live);
+		await reserveFor(owner, "o1", stale);
+		expect((await upload(owner, "k1", done)).status).toBe(200);
+		await db
+			.update(syncOriginalFiles)
+			.set({ expiresAt: new Date(Date.now() - 1000) })
+			.where(and(eq(syncOriginalFiles.userId, owner), eq(syncOriginalFiles.sha256, stale.sha256)));
+
+		await sweepOriginals(mem.store);
+		const left = await rows(owner);
+		expect(left.map((r) => r.sha256).sort()).toEqual([live.sha256, done.sha256].sort());
+		expect(mem.calls).toContain(`abort ${originalKey(owner, stale.sha256)}`);
+		expect(mem.calls).toContain(`remove ${originalKey(owner, stale.sha256)}`);
+		expect(mem.uploads.size).toBe(1);
+	});
+
+	/** A reservation with every part stored, ready to complete. */
+	async function staged(bookId: string, f: ReturnType<typeof file>) {
+		await insertBook(owner, bookId, f.sha256);
+		const offer = (await (await reserveFor(owner, bookId, f)).json()) as OriginalReserveResponse;
+		if (offer.status !== "upload") throw new Error("expected an upload");
+		const [part] = ((await (await parts(owner, offer.uploadId, 1)).json()) as OriginalPartsResponse)
+			.parts;
+		expect(mem.put(part.url, f.bytes)).toBe(true);
+		return offer.uploadId;
+	}
+
+	test("a complete whose answer was lost is kept on retry from what the store holds", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`lost-${run}`, 100);
+		const uploadId = await staged("lost1", f);
+		const completeUpload = mem.store.completeUpload;
+		mem.store.completeUpload = async (...args) => {
+			await completeUpload(...args);
+			throw new Error("connection reset");
+		};
+		await expect(complete(owner, uploadId)).rejects.toThrow("connection reset");
+		mem.store.completeUpload = completeUpload;
+		expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(true);
+
+		expect((await complete(owner, uploadId)).status).toBe(200);
+		const [row] = await rows(owner);
+		expect(row.state).toBe("ready");
+		expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(true);
+	});
+
+	test("a complete that finds neither the upload nor the object frees the reservation", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`gone-${run}`, 100);
+		const uploadId = await staged("gone1", f);
+		mem.uploads.clear();
+		expect((await complete(owner, uploadId)).status).toBe(410);
+		expect(await rows(owner)).toEqual([]);
+	});
+
+	test("a second complete waits for the first, unless the first has died", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`twice-${run}`, 100);
+		const uploadId = await staged("twice1", f);
+		await db
+			.update(syncOriginalFiles)
+			.set({ completingSince: new Date() })
+			.where(eq(syncOriginalFiles.userId, owner));
+		expect((await complete(owner, uploadId)).status).toBe(409);
+		expect(mem.calls.filter((c) => c.startsWith("complete"))).toEqual([]);
+
+		await db
+			.update(syncOriginalFiles)
+			.set({ completingSince: new Date(Date.now() - COMPLETE_CLAIM_MS - 1000) })
+			.where(eq(syncOriginalFiles.userId, owner));
+		expect((await complete(owner, uploadId)).status).toBe(200);
+	});
+
+	test("a complete that lost its claim never drops a file another one stored", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`late-${run}`, 100);
+		const uploadId = await staged("late1", f);
+		const head = mem.store.head;
+		mem.store.head = async () => {
+			// A call that took over the stale claim finishes first.
+			await db
+				.update(syncOriginalFiles)
+				.set({ state: "ready", expiresAt: null, completingSince: null })
+				.where(eq(syncOriginalFiles.userId, owner));
+			return { bytes: 1, sha256: "AAAA-1" };
+		};
+		expect((await complete(owner, uploadId)).status).toBe(422);
+		mem.store.head = head;
+		const [row] = await rows(owner);
+		expect(row.state).toBe("ready");
+		expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(true);
+	});
+
+	test("a reservation whose store upload is still opening is not offered twice", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`open-${run}`, 100);
+		await insertBook(owner, "open1", f.sha256);
+		const offer = (await (await reserveFor(owner, "open1", f)).json()) as OriginalReserveResponse;
+		if (offer.status !== "upload") throw new Error("expected an upload");
+		await db
+			.update(syncOriginalFiles)
+			.set({ storeUploadId: null })
+			.where(eq(syncOriginalFiles.userId, owner));
+		expect((await reserveFor(owner, "open1", f)).status).toBe(409);
+		expect((await parts(owner, offer.uploadId, 1)).status).toBe(404);
+		expect((await complete(owner, offer.uploadId)).status).toBe(404);
+	});
+
+	test("a store that cannot open the upload leaves no reservation behind", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`fail-${run}`, 100);
+		await insertBook(owner, "fail1", f.sha256);
+		const used = await contentUsage(db, owner);
+		mem.store.createUpload = async () => {
+			throw new Error("store down");
+		};
+		await expect(reserveFor(owner, "fail1", f)).rejects.toThrow("store down");
+		expect(await rows(owner)).toEqual([]);
+		expect(await contentUsage(db, owner)).toBe(used);
+	});
+});

@@ -3,7 +3,7 @@ import { createHash, createHmac } from "node:crypto";
 export type SigV4Credentials = { accessKeyId: string; secretAccessKey: string };
 
 export type PresignInput = {
-	method: "GET" | "PUT" | "DELETE";
+	method: "GET" | "HEAD" | "PUT" | "POST" | "DELETE";
 	/** Path-style: `https://<host>/<bucket>/<key>`. */
 	url: URL;
 	credentials: SigV4Credentials;

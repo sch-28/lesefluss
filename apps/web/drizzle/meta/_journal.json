@@ -484,6 +484,13 @@
       "when": 1785801600000,
       "tag": "0068_book_merged_into",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1785888000000,
+      "tag": "0069_original_files",
+      "breakpoints": true
     }
   ]
 }
