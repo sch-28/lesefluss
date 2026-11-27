@@ -225,6 +225,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | I5c | Desktop click in the margin beside the column, level with a line | no word (the caret APIs snap to the line's text): no save; the bar shows. A press within a word space beside a word, or half the line gap above or below it, still hits it | U, E | seen | LESE-250 |
 | I5d | Classic reader: tap or long press on the resting progress line, or just above it, over a word | no word tap, no selection: no save; the bar shows | U | seen | LESE-250 |
 | I6 | TOC jump to a chapter heading (Morning Star "Chapter 22") | heading item at the top ±2 px after 3 s; the jump browses and saves nothing; Read from here = chapter's first rendered word | E, real Chrome | seen | 206.9 (landing), 206.6c (read-from-here word) |
+| I6d | A search, contents or link jump in scroll layout while the browse strip shows (new reader) | the heading item or the word's line lands just below the strip, not under it; the kept and saved word is the jump's, so a relayout, a rest and Read from here never take the line under the strip; Back shows the saved word at the very top; a seek that is no jump (a sampled offset, Back, a voice move) ignores the strip | U, E | exp | LESE-278 |
 | I6b | Jump during momentum | jump target kept; window cancelled | E | exp | 206.8 |
 | I6c | Jump cancels a window while pressed; drag continues | re-armed; after Go there (a committing navigate) the drag commits; after a contents jump it browses on | ET, U | exp | 206.8 |
 | I7 | Search jump | target | E | green | 206.6a |
@@ -345,6 +346,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | C9l | Two devices turn a page book offline, then sync (one changed its reading direction while behind on position) | the later turn wins on both sides; the direction change keeps its own stamp and survives the other device's newer position | U, H | green | 262.29 |
 | C9m | A client or server that does not read page books (no `page-books:v1`), or a word entry for a page book | the server never sends a page book to such a client and the app never pushes one to such a server; a word position, count or finished stamp is never taken for a page book, nor a page one for a book with text; nothing clears the page fields | U, H | green | 262.29 |
 | C9n | Sync refuses a malformed page entry (unknown unit, page options, fingerprint or format, a count not in whole pages, page text) | the whole push is refused and nothing is stored; the app leaves such a book out of its push instead, and a backup still restores it | U, H | green | 262.29 |
+| C9o | Page view of a PDF: a chapter chosen in Contents (the text's chapters, placed on pages by the page map) | shows the page holding the chapter's word and browses to that word, with the way back; no write until Read here or reading on, and Read here saves the chapter's word; a chapter on no linked page is the unlinked jump (C9h): no browse, no write; without a map Contents lists no chapters | U | green | LESE-278 |
 
 ### Properties (fast-check)
 | ID | Property | Owner |

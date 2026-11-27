@@ -57,7 +57,7 @@ export function attachPagesView(
 		turnTo(to);
 	};
 	return {
-		api: pagesApi(controller, () => startHere() ?? controller.word()),
+		api: pagesApi(controller, positions, jumpTo, () => startHere() ?? controller.word()),
 		turnTo,
 		jumpTo,
 		step: (by: 1 | -1) => turnTo(current + by),

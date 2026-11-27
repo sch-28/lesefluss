@@ -22,6 +22,8 @@ export type ScrollLayoutOptions = {
 	/** At least 3: the section on screen and one each side. */
 	maxMounted?: number;
 	yieldToBrowser?: YieldToBrowser;
+	/** Px a jump lands below the view's top, for chrome lying over it; the kept word stays the jump's. */
+	jumpInsetPx?: () => number;
 };
 
 export type ScrollLayout = ReaderLayout & {
@@ -261,15 +263,11 @@ export function createScrollLayout(
 	};
 
 	/** A seek may rebuild around its word at once: the screen is about to show new text anyway. */
-	const ensureRoom = (section: MountedSection, kept: KeptWord) => {
-		const rect = () => lineRectOf(section, kept.word);
+	const ensureRoom = (section: MountedSection, word: number, room: number) => {
+		const rect = () => lineRectOf(section, word);
 		const above = neighbour("above");
 		const top = rect()?.top;
-		if (
-			above !== null &&
-			top !== undefined &&
-			top - flow.getBoundingClientRect().top < kept.offsetPx
-		)
+		if (above !== null && top !== undefined && top - flow.getBoundingClientRect().top < room)
 			place(build(above), "above");
 		const below = neighbour("below");
 		const at = rect()?.top;
@@ -292,7 +290,8 @@ export function createScrollLayout(
 			mountAround(kept.word);
 			section = mounted[0];
 		}
-		ensureRoom(section, kept);
+		const inset = kept.opening ? (options.jumpInsetPx?.() ?? 0) : 0;
+		ensureRoom(section, kept.word, kept.offsetPx + inset);
 		const opening = kept.opening && !kept.offsetPx ? openingAbove(section, kept.word) : null;
 		const top = opening ? opening.getBoundingClientRect().top : lineRectOf(section, kept.word)?.top;
 		// The book starts at its very top: a cover or title image sits above word 0's line.
@@ -300,7 +299,7 @@ export function createScrollLayout(
 		const target =
 			top === undefined
 				? null
-				: Math.min(Math.max(viewport.scrollTop + top - viewTop() - kept.offsetPx, 0), max);
+				: Math.min(Math.max(viewport.scrollTop + top - viewTop() - kept.offsetPx - inset, 0), max);
 		if (target === null || Math.abs(target - viewport.scrollTop) < 0.5) {
 			pump();
 			return null;

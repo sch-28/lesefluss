@@ -11,6 +11,7 @@ const db = vi.hoisted(() => ({
 	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
 	getBook: vi.fn(),
 	getBookContent: vi.fn(),
+	getBookChapters: vi.fn(async () => [] as { title: string; startWord: number }[]),
 	loadBookWordIndex: vi.fn(),
 	getSettings: vi.fn(async () => ({})),
 	getBookImageData: vi.fn(),
@@ -30,6 +31,21 @@ const maps = vi.hoisted(() => ({
 const telemetry = vi.hoisted(() => ({ failed: vi.fn() }));
 const router = vi.hoisted(() => ({ navigate: vi.fn() }));
 
+vi.mock("@/hooks/use-media-query", async (importOriginal) => {
+	const original = await importOriginal<typeof import("@/hooks/use-media-query")>();
+	// Touch, so ⋯ opens its sheet: happy-dom matches (pointer: fine).
+	return {
+		...original,
+		useMediaQuery: (q: string) => {
+			const matches = original.useMediaQuery(q);
+			return q !== original.FINE_POINTER_QUERY && matches;
+		},
+	};
+});
+vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	...(await import("../../test/overlay-mocks")).drawerModule,
+}));
 vi.mock("@/contexts/sync-context-value", () => ({
 	useSyncContext: () => ({ isLoggedIn: false, isSyncing: false }),
 }));
@@ -146,6 +162,7 @@ afterEach(() => {
 	view?.unmount();
 	view = undefined;
 	vi.clearAllMocks();
+	db.getBookChapters.mockResolvedValue([]);
 	pdf.drawn.length = 0;
 	resizeCallbacks.length = 0;
 	maps.unlinked.clear();
@@ -469,6 +486,8 @@ const goToField = (r: Rendered) =>
 	r.container.querySelector<HTMLInputElement>("input[aria-label='Go to page']");
 const pageSlider = (r: Rendered) =>
 	r.container.querySelector<HTMLElement>("[role=slider][aria-label='Page']");
+const buttonWith = (text: string) =>
+	[...document.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
 const isBrowsing = (r: Rendered) => r.container.querySelector("[data-browse-strip]") !== null;
 
 describe("going to a page, the page slider and zoom", () => {
@@ -489,6 +508,50 @@ describe("going to a page, the page slider and zoom", () => {
 		await click(view.getButton("Read here, save this place"));
 		for (let i = 0; i < 20; i++) await flush();
 		expect(savedWords().at(-1)).toBe(3 * WORDS_PER_PAGE);
+	});
+
+	it("C9o: Contents lists the text's chapters; one browses to its page and saves only on Read here, one on an unlinked page moves without browse or write", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		maps.unlinked.add(0);
+		db.getBookChapters.mockResolvedValue([
+			{ title: "Foreword", startWord: 300 },
+			{ title: "Findings", startWord: 3 * WORDS_PER_PAGE + 40 },
+		]);
+		view = await openPdf("pdf-contents", { wordPosition: WORDS_PER_PAGE });
+		const menuItem = async (label: string) => {
+			await click(view?.getButton("More actions") as HTMLElement);
+			return buttonWith(label);
+		};
+		const chapter = async (title: string) => {
+			await click((await menuItem("Contents and annotations")) as HTMLElement);
+			await click(buttonWith(title) as HTMLElement);
+			for (let i = 0; i < 10; i++) await flush();
+		};
+		await chapter("Findings");
+		expect(pageArea(view)?.dataset.page).toBe("4");
+		expect(isBrowsing(view)).toBe(true);
+		nothingSaved();
+		await chapter("Foreword");
+		expect(pageArea(view)?.dataset.page).toBe("1");
+		expect(isBrowsing(view)).toBe(false);
+		nothingSaved();
+		await chapter("Findings");
+		await click(view.getButton("Read here, save this place"));
+		for (let i = 0; i < 20; i++) await flush();
+		expect(savedWords().at(-1)).toBe(3 * WORDS_PER_PAGE + 40);
+		expect(db.getBookContent).not.toHaveBeenCalled();
+	});
+
+	it("C9o: without a page map Contents lists no chapters", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		maps.isStored = false;
+		maps.built = new Promise(() => {});
+		db.getBookChapters.mockResolvedValue([{ title: "Foreword", startWord: 300 }]);
+		view = await openPdf("pdf-contents-unmapped");
+		await click(view.getButton("More actions"));
+		expect(buttonWith("Book details")).toBeDefined();
+		expect(buttonWith("Contents")).toBeUndefined();
+		expect(db.getBookChapters).not.toHaveBeenCalled();
 	});
 
 	it("C9j: a page number outside the book says which pages exist and moves nothing", async () => {

@@ -63,6 +63,8 @@ export const queryHooks = {
 
 	/** Single book content (large text, cover base64, chapters). */
 	useBookContent: bookHooks.useBookContent,
+	/** The stored chapters alone, for a view that never loads the text. */
+	useStoredChapters: bookHooks.useStoredChapters,
 
 	/** Deserialized WordIndex for the book (ADR-0002). */
 	useBookWordIndex: bookHooks.useBookWordIndex,

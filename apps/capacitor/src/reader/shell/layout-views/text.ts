@@ -5,6 +5,7 @@ import { createPageLayout } from "../../layouts/page-layout";
 import { createScrollLayout } from "../../layouts/scroll-layout";
 import { createOverlays } from "../../overlays/overlays";
 import { barCues, barTap } from "../bar-cues";
+import { stripInset } from "../browse-strip-inset";
 import { createReaderApi } from "../reader-api";
 import { watchReaderView } from "../reader-diagnostics";
 import type { ReaderSession } from "../reader-session";
@@ -25,7 +26,7 @@ export function buildTextView(
 		paginationStyle === "page"
 			? createPageLayout(renderer, { margin, animate: pageTurnAnimation })
 			: null;
-	const layout = page ?? createScrollLayout(renderer);
+	const layout = page ?? createScrollLayout(renderer, { jumpInsetPx: stripInset(controller) });
 	layout.render(host);
 	// Keys page the book only while its view has the focus.
 	const viewport = host.querySelector<HTMLElement>("[tabindex]");

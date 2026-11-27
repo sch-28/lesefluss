@@ -1,10 +1,18 @@
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import type { PositionController } from "../../position/types";
+import type { PagePositions } from "./page-positions";
 
-export function pagesApi(controller: PositionController, currentWord: () => number): ReaderApi {
+/** A word jump (a chapter, a bookmark) browses to its word; on no linked page it goes to the page as `jumpTo` does. */
+export function pagesApi(
+	controller: PositionController,
+	{ pageOf, startOf }: PagePositions,
+	jumpTo: (page: number) => void,
+	currentWord: () => number,
+): ReaderApi {
 	return {
 		mode: "page",
-		goToWord: (word) => controller.jump(word),
+		goToWord: (word) =>
+			startOf(pageOf(word)) === null ? jumpTo(pageOf(word)) : controller.jump(word),
 		currentWord,
 		visibleWords: () => null,
 		rectsFor: () => [],

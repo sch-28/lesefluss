@@ -261,6 +261,69 @@ test.describe("jumps on the new reader", () => {
 		expect(await saves(page)).toEqual([{ word: chapter.startWord, source: "browse" }]);
 	});
 
+	test("I6d: under the 24 px browse strip a jump lands its heading or line just below it; Read from here saves the jump's word, Back shows the saved word at the very top", async ({
+		page,
+	}) => {
+		await openPositionHarness(page, { sections: 60, words: WORDS, start: START, inset: 24 });
+		const headingTop = (first: number) =>
+			page.evaluate((w) => {
+				const top = (document.querySelector(".lf-scroll") as HTMLElement).getBoundingClientRect()
+					.top;
+				const heading = [...document.querySelectorAll(".lf-section h2")].find((h) =>
+					(h.textContent ?? "").startsWith(`w${w} `),
+				);
+				return heading ? heading.getBoundingClientRect().top - top : null;
+			}, first);
+		const chapter = await page.evaluate(
+			() => (window as unknown as JumpWindow).harness.chapters[40],
+		);
+		await goTo(page, chapter.startWord);
+		await rest(page);
+		for (const at of [0, 1000, 2000]) {
+			if (at > 0) await page.waitForTimeout(1000);
+			const top = await headingTop(chapter.startWord);
+			expect(top, `${at} ms: the heading is drawn`).not.toBeNull();
+			expect(
+				Math.abs((top as number) - 24),
+				`${at} ms: the heading just below the strip`,
+			).toBeLessThanOrEqual(2);
+		}
+		expect(await saves(page), "the jump saves nothing").toEqual([]);
+		await harness(page, (h) => h.controller.readFromHere());
+		expect(await saves(page), "never a word under the strip").toEqual([
+			{ word: chapter.startWord, source: "browse" },
+		]);
+
+		const target = Math.round(60 * WORDS * 0.61) + 9;
+		await goTo(page, target);
+		await rest(page);
+		const wordTop = await page.evaluate((w) => {
+			const token = new RegExp(`(^|\\s)w${w}(?=\\s|$)`);
+			const walker = document.createTreeWalker(
+				document.querySelector(".lf-reader") as Node,
+				NodeFilter.SHOW_TEXT,
+			);
+			for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+				const match = token.exec(node.textContent ?? "");
+				if (!match) continue;
+				const range = document.createRange();
+				range.setStart(node, match.index + match[1].length);
+				range.setEnd(node, match.index + match[1].length + `w${w}`.length);
+				const view = (document.querySelector(".lf-scroll") as HTMLElement).getBoundingClientRect();
+				return range.getClientRects()[0].top - view.top;
+			}
+			return null;
+		}, target);
+		expect(
+			Math.abs((wordTop as number) - 24),
+			"the jump's line just below the strip",
+		).toBeLessThanOrEqual(2);
+		await harness(page, (h) => h.controller.back());
+		await rest(page);
+		expect(await oracleTopWord(page), "Back shows the saved word").toBe(chapter.startWord);
+		expect(await saves(page)).toHaveLength(1);
+	});
+
 	test("J4: a scrub release mid-paragraph shows the word and saves nothing", async ({ page }) => {
 		await open(page);
 		const target = Math.round(60 * WORDS * 0.73) + 7;

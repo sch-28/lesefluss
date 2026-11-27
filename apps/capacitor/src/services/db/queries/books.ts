@@ -187,6 +187,15 @@ export async function getBookContent(id: string): Promise<BookContent | undefine
 	return { ...row, content, markup: await read(bookContent.markup), wordIndex: null };
 }
 
+/** A book's stored chapters without its text, for a view that never reads the text. */
+export async function getBookChapters(id: string): Promise<Chapter[]> {
+	const [row] = await db
+		.select({ chapters: bookContent.chapters })
+		.from(bookContent)
+		.where(eq(bookContent.bookId, id));
+	return parseChapters(row?.chapters ?? null);
+}
+
 /**
  * Load and deserialize the persisted WordIndex blob for a book.
  *

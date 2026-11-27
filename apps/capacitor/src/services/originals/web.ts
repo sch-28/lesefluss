@@ -139,3 +139,6 @@ export const opfsFileStore = (directory: DirectoryOf): OriginalsBackend => {
 };
 
 export const webBackend = opfsFileStore(originalsDirectory);
+
+/** A stored original as the OPFS file itself, handed on without reading it into memory. */
+export const webOriginalFile = (name: string) => fileOf(originalsDirectory, name);

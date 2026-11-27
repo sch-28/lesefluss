@@ -205,7 +205,11 @@ const layout: ScrollLayout | PageLayout =
 				animate: params.get("anim") !== "0",
 				chunkWords: params.has("chunk") ? num("chunk", 2000) : undefined,
 			})
-		: createScrollLayout(renderer, { maxMounted: num("cap", 8) });
+		: createScrollLayout(renderer, {
+				maxMounted: num("cap", 8),
+				// `inset`: the px the reader's browse strip covers, so a jump while browsing lands below it.
+				jumpInsetPx: () => (controller.browseAnchor() ? num("inset", 0) : 0),
+			});
 layout.render(host);
 /** How often the layout asked the controller to re-show the kept word. */
 const relayouts = { count: 0 };

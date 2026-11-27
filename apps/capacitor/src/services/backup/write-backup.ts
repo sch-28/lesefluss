@@ -19,6 +19,7 @@ import { smartShelfToSync } from "../sync/smart-shelf-sync";
 import { speedTestToSync } from "../sync/speed-test-sync";
 import { wishlistItemToSync } from "../sync/wishlist-sync";
 import type { BackupArchive } from "./archive-client";
+import { pageLabeller } from "./page-labels";
 
 export const BACKUP_FORMAT = "lesefluss-backup";
 /** 2 added markup and the content-addressed `blobs/` and `originals/` (LESE-85.12). */
@@ -119,14 +120,18 @@ export async function writeBackup(
 		queries.getSpeedTests(),
 	]);
 	signal?.throwIfAborted();
+	const pages = pageLabeller(books);
 
 	const data: Record<string, unknown[] | object> = {
 		series: series.map(seriesToSync).filter(isLive),
 		highlights: highlights.map(highlightToSync),
 		glossary: glossary.map(entryToSync),
-		readingSessions: sessions.map(sessionToSync),
+		readingSessions: sessions.map((s) => pages.session(sessionToSync(s))),
 		readingGoals: goals.map(goalToSync).filter(isLive),
-		bookmarks: bookmarks.map(bookmarkToSync).filter(isLive),
+		bookmarks: bookmarks
+			.map(bookmarkToSync)
+			.filter(isLive)
+			.map((b) => pages.bookmark(b)),
 		collections: collections.map(collectionToSync).filter(isLive),
 		collectionBooks: collectionBooks.map(collectionBookToSync).filter(isLive),
 		smartShelves: smartShelves.map(smartShelfToSync).filter(isLive),
@@ -157,16 +162,21 @@ export async function writeBackup(
 		counts.originals += wrote.original ? 1 : 0;
 		// A standalone book without its text was deleted while the backup ran.
 		if (wrote.content || book.seriesId) {
-			bookRows.push({
-				...bookToSync(book),
-				lastRead: book.lastRead,
-				fileFormat: book.fileFormat,
-				originKey: book.originKey,
-				positionUnit: book.positionUnit,
-				chapterError: book.chapterError,
-				imageCount: wrote.images,
-				original: wrote.original,
-			});
+			bookRows.push(
+				pages.book(
+					{
+						...bookToSync(book),
+						lastRead: book.lastRead,
+						fileFormat: book.fileFormat,
+						originKey: book.originKey,
+						positionUnit: book.positionUnit,
+						chapterError: book.chapterError,
+						imageCount: wrote.images,
+						original: wrote.original,
+					},
+					book,
+				),
+			);
 		}
 		report(i + 1);
 	}

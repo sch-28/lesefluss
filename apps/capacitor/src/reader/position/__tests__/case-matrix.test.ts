@@ -397,6 +397,36 @@ describe("§17 intent inputs", () => {
 		expect(await c.landed()).toEqual([530]);
 	});
 
+	it("I6d: a jump that lands below the browse strip keeps the jump's word: a relayout, a rest and Read from here never take the word under the strip", async () => {
+		const c = setup();
+		c.detach();
+		const STRIP = 24;
+		const under = fakeView();
+		c.controller.attach({
+			...under.view,
+			seek: (kept) =>
+				under.view.seek(
+					kept.opening && c.controller.browseAnchor()
+						? { ...kept, offsetPx: kept.offsetPx + STRIP }
+						: kept,
+				),
+		});
+		c.controller.jump(500);
+		expect(under.state.scrollTop).toBe(500 * 20 - STRIP);
+		expect(under.view.sample()?.word, "the word at rest lies under the strip").toBe(499);
+		const seeks = under.state.seeks;
+		c.controller.relayout();
+		c.controller.rested();
+		expect(under.state.seeks, "the re-aim lands where the jump did").toBe(seeks);
+		expect(c.controller.kept()).toEqual({ word: 500, offsetPx: 0, opening: true });
+		expect(await c.landed(), "a jump saves nothing").toEqual([]);
+		c.controller.readFromHere();
+		expect(await c.landed()).toEqual([500]);
+		c.controller.jump(800);
+		c.controller.back();
+		expect(under.state.scrollTop, "Back shows the saved word at the very top").toBe(500 * 20);
+	});
+
 	it("I2o: a view swap with a finger down drops the press: the new view's next scroll at rest saves", async () => {
 		const c = setup();
 		c.controller.press();

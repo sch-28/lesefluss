@@ -59,6 +59,9 @@ export const bookKeys = {
 	/** Single book content (large text + cover + chapters). */
 	content: (id: string) => ["books", id, "content"] as const,
 
+	/** A book's stored chapters alone, without its text. */
+	chapters: (id: string) => ["books", id, "content", "chapters"] as const,
+
 	/** Cover images map (bookId → base64 data URL). */
 	covers: ["book-covers"] as const,
 

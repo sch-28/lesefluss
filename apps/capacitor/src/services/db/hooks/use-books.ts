@@ -69,6 +69,14 @@ function useBookContent(id: string) {
 	});
 }
 
+function useStoredChapters(id: string, { enabled = true }: { enabled?: boolean } = {}) {
+	return useQuery({
+		queryKey: bookKeys.chapters(id),
+		queryFn: () => queries.getBookChapters(id),
+		enabled: !!id && enabled,
+	});
+}
+
 /** catalogId → local book id for the whole library, in one query. */
 function useLibraryCatalogIds() {
 	return useQuery({
@@ -290,6 +298,7 @@ export const bookHooks = {
 	useBooks,
 	useBook,
 	useBookContent,
+	useStoredChapters,
 	useBookImages,
 	useBookImageData,
 	useBookWordIndex,

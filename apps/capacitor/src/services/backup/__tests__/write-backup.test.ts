@@ -4,7 +4,12 @@
  * read back with an independent zip reader.
  */
 import { createHash } from "node:crypto";
-import { SYNCED_SETTING_KEYS, SyncBookSchema } from "@lesefluss/core";
+import {
+	SYNCED_SETTING_KEYS,
+	SyncBookmarkSchema,
+	SyncBookSchema,
+	SyncReadingSessionSchema,
+} from "@lesefluss/core";
 import JSZip from "jszip";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../../db/__tests__/test-db";
@@ -228,6 +233,61 @@ describe("writeBackup", () => {
 			counts: { books: 2, highlights: 1, bookContents: 2, images: 1, originals: 1, bookmarks: 1 },
 		});
 		expect(manifest.schemaTag).toMatch(/^\d{4}_/);
+	});
+
+	it("names a page book's position, bookmarks and sessions Page N of M beside the positions a restore reads (LESE-262.8 ac-4)", async () => {
+		await addBookWithContent(
+			book("facefeed", {
+				fileFormat: "cbz",
+				positionUnit: "page",
+				wordCount: 20_000,
+				wordPosition: 11_500,
+			}),
+			"",
+			null,
+			null,
+			null,
+			null,
+		);
+		raw.exec(`
+			INSERT INTO bookmarks (id, book_id, word, created_at, updated_at) VALUES ('bmp', 'facefeed', 19999, 1, 1);
+			INSERT INTO reading_sessions (id, book_id, mode, started_at, ended_at, duration_ms, words_read, start_word, end_word, furthest_word, updated_at)
+				VALUES ('rp', 'facefeed', 'page', 1, 2, 60000, 0, 0, 3000, 3200, 2);
+		`);
+		try {
+			const { archive, out } = memoryArchive();
+			await archive.open("p.zip", new Date());
+			await writeBackup(archive, { appVersion: "x", now: new Date() });
+			await archive.finish();
+			const zip = await JSZip.loadAsync(await (out.file as Blob).arrayBuffer());
+			const rows = async (name: string): Promise<Record<string, unknown>[]> =>
+				JSON.parse((await zip.file(`data/${name}.json`)?.async("string")) ?? "[]");
+			const books = await rows("books");
+			expect(books.find((b) => b.bookId === "facefeed")).toMatchObject({
+				wordPosition: 11_500,
+				page: "Page 12 of 20",
+			});
+			expect(books.find((b) => b.bookId === "b1b1b1b1")).not.toHaveProperty("page");
+			const bookmark = (await rows("bookmarks")).find((b) => b.bookmarkId === "bmp");
+			expect(bookmark).toMatchObject({ word: 19_999, page: "Page 20 of 20" });
+			expect(SyncBookmarkSchema.safeParse(bookmark).success).toBe(true);
+			const sessions = await rows("readingSessions");
+			const session = sessions.find((r) => r.sessionId === "rp");
+			expect(session).toMatchObject({
+				startPage: "Page 1 of 20",
+				endPage: "Page 4 of 20",
+				furthestPage: "Page 4 of 20",
+			});
+			expect(SyncReadingSessionSchema.safeParse(session).success).toBe(true);
+			expect(sessions.find((r) => r.sessionId === "r1")).not.toHaveProperty("startPage");
+		} finally {
+			raw.exec(`
+				DELETE FROM bookmarks WHERE id = 'bmp';
+				DELETE FROM reading_sessions WHERE id = 'rp';
+				DELETE FROM book_content WHERE book_id = 'facefeed';
+				DELETE FROM books WHERE id = 'facefeed';
+			`);
+		}
 	});
 
 	it("leaves out a book deleted while the backup ran, text and row alike", async () => {

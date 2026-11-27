@@ -40,6 +40,9 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] The More menu holds what the header has no room for; RSVP has one play control. (LESE-236)
 - [ ] At large text the title hides in the header; the browse strip lies under the header, over no line of the first line's letters. (LESE-242, LESE-277)
 - [ ] Close a footnote popup and the image viewer: focus is back on the text (TalkBack reads from there). (LESE-242, LESE-246)
+- [ ] A Contents, search or link jump in scroll layout shows its heading or line just below the browse strip, not under it; Read here right away saves that word, Back shows the saved word at the very top. (LESE-278)
+- [ ] A PDF with its page map in page view: Contents lists its chapters; one shows its page as a jump (strip, Back, saves only on Read here or reading on); a chapter on a page with no text moves there without browse or save. (LESE-278)
+- [ ] A page book's menu has Export file: the share sheet (Pixel) or download (web) gives the original file under the book's title; a book whose file is not on this device says so. A backup's books, bookmarks and sessions JSON names a page book's places Page N of M. (LESE-278, LESE-262.8)
 - [ ] **(staging)** Switch sync off in Settings and on again: highlights and glossary entries are all still there, on this device and on the other one. (LESE-248) **Emulator: ok.** Local server, web /app as the other device.
 - [ ] `/link` on the website: a warning sentence, no tick box. (LESE-246)
 - [ ] Page layout: a swipe left or right turns the page; a swipe selects no text, and a slow drag or a long press after a short drag does not turn the page by accident. (LESE-252)

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { serializeBookMarkup, textOffset, WordIndex } from "@lesefluss/core";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +8,7 @@ import { click, flush, type Rendered, render } from "../../test/render";
 import { block, markupOf } from "../dom/__tests__/fixture";
 import { footnoteOf } from "../shell/book-anchors";
 import { wordPercent } from "../shell/browse-strip";
+import { BROWSE_STRIP_PX } from "../shell/browse-strip-inset";
 
 const db = vi.hoisted(() => ({
 	updateBook: vi.fn(),
@@ -70,6 +73,17 @@ vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 	useAppearanceSettings: () => appearance,
 }));
 vi.mock("@/utils/open-link", () => ({ openLink }));
+const scrollLayouts = vi.hoisted(() => ({ insets: [] as ((() => number) | undefined)[] }));
+vi.mock("../layouts/scroll-layout", async (importOriginal) => {
+	const original = await importOriginal<typeof import("../layouts/scroll-layout")>();
+	return {
+		...original,
+		createScrollLayout: (...args: Parameters<typeof original.createScrollLayout>) => {
+			scrollLayouts.insets.push(args[1]?.jumpInsetPx);
+			return original.createScrollLayout(...args);
+		},
+	};
+});
 
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 const { consumeBackPress } = await import("@lesefluss/ui/overlay-back");
@@ -217,6 +231,23 @@ describe("footnotes and in-book links on the new reader", () => {
 			(b) => bar.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING && !bar.contains(b),
 		);
 		expect(below).toEqual([]);
+	});
+
+	it("I6d: a jump while browsing lands below the strip by the strip's own height, and only while browsing", async () => {
+		const css = readFileSync(join(import.meta.dirname, "../../theme/monochrome.css"), "utf8");
+		const rule = css.slice(css.indexOf(".reader-browse-strip {"));
+		expect(rule.slice(0, rule.indexOf("}"))).toContain(`height: ${BROWSE_STRIP_PX}px;`);
+		view = await openReady();
+		const wired = scrollLayouts.insets.at(-1);
+		if (!wired) throw new Error("the reader's scroll layout got no jump inset");
+		const inset = wired;
+		expect(inset(), "reading: no strip").toBe(0);
+		await click(anchor(view, "a.lf-link[data-target]"));
+		for (let i = 0; i < 5; i++) await flush();
+		expect(inset()).toBe(BROWSE_STRIP_PX);
+		await click(view.getButton("Read here, save this place"));
+		for (let i = 0; i < 5; i++) await flush();
+		expect(inset()).toBe(0);
 	});
 
 	it("Read from here after a link jump saves the jumped-to spot", async () => {

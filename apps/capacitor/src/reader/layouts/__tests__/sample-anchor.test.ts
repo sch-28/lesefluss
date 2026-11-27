@@ -5,7 +5,7 @@ import { block, markupOf, TextBuilder } from "../../dom/__tests__/fixture";
 import { buildBookModel } from "../../model/book-model";
 import type { LegacyColumns } from "../../model/legacy-markup";
 import { createPageLayout } from "../page-layout";
-import { createScrollLayout } from "../scroll-layout";
+import { createScrollLayout, type ScrollLayoutOptions } from "../scroll-layout";
 
 const box = (top: number, height: number) =>
 	({ left: 0, top, width: 300, height, right: 300, bottom: top + height }) as DOMRect;
@@ -36,10 +36,11 @@ function scrollLayoutOver(
 	markup: object | null,
 	tops: Record<string, number>,
 	legacy?: LegacyColumns,
+	options?: ScrollLayoutOptions,
 ) {
 	const json = markup && serializeBookMarkup(markupOf(markup));
 	const model = buildBookModel(text, json, WordIndex.build(text), legacy);
-	const layout = createScrollLayout(new BookRenderer(model, {}));
+	const layout = createScrollLayout(new BookRenderer(model, {}), options);
 	const host = document.createElement("div");
 	document.body.append(host);
 	layout.render(host);
@@ -147,6 +148,40 @@ describe("the word a layout samples below content that has no words", () => {
 			layout.goToWord({ word: 4, offsetPx: 0 }),
 			"a later word aims at its own line",
 		).not.toBeNull();
+	});
+
+	it("I6d: under chrome over the view's top a jump lands its heading or line the inset below it; a seek that is no jump ignores the inset", () => {
+		const text = "one two three\n\nfour five six";
+		let inset = 24;
+		const { layout } = scrollLayoutOver(
+			text,
+			null,
+			{ "one two three": -320, "title Two": 0, "four five six": 40 },
+			{
+				chapters: [{ title: "Two", startWord: 3 }] as LegacyColumns["chapters"],
+				links: [],
+				images: [],
+			},
+			{ jumpInsetPx: () => inset },
+		);
+		destroy = () => layout.destroy();
+		const viewport = document.querySelector(".lf-scroll") as HTMLElement;
+		Object.defineProperty(viewport, "scrollHeight", { value: 5000 });
+		const from1000 = (kept: Parameters<typeof layout.goToWord>[0]) => {
+			viewport.scrollTop = 1000;
+			return layout.goToWord(kept);
+		};
+
+		expect(from1000({ word: 3, offsetPx: 0, opening: true }), "the title").toBe(976);
+		expect(from1000({ word: 4, offsetPx: 0, opening: true }), "a word's own line").toBe(1016);
+		expect(from1000({ word: 4, offsetPx: 0 }), "a sampled or Back seek").toBe(1040);
+		expect(from1000({ word: 4, offsetPx: 40 }), "a kept offset").toBeNull();
+		inset = 0;
+		expect(from1000({ word: 3, offsetPx: 0, opening: true }), "no chrome: at the top").toBeNull();
+		expect(layout.sample(), "the word at rest is found as before").toEqual({
+			word: 3,
+			offsetPx: 40,
+		});
 	});
 
 	it("C2: a Contents jump to a chapter that opens on a title image shows the image at the view top, not its first line", () => {

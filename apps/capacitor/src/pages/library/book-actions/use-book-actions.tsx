@@ -6,6 +6,7 @@ import {
 	BookOpen,
 	BookText,
 	CheckSquare,
+	FileDown,
 	FolderPlus,
 	Glasses,
 	Layers,
@@ -24,11 +25,13 @@ import {
 } from "../../../components/collections/collection-picker-sheet";
 import { ConfirmDialog } from "../../../components/confirm-dialog";
 import { ShareSheet } from "../../../components/social/share-sheet";
+import { toast } from "../../../components/toast";
 import { useSyncContext } from "../../../contexts/sync-context";
 import { queryHooks } from "../../../services/db/hooks";
 import { syncKeys } from "../../../services/db/hooks/query-keys";
 import { useCloudStorage } from "../../../services/db/hooks/use-cloud-storage";
 import type { Book } from "../../../services/db/schema";
+import { exportOriginal } from "../../../services/export/original";
 import { isPageBook } from "../../../services/page-books";
 import { otherReaderFor, setReaderChoice } from "../../../services/reader-flags";
 import { useNewReaderOn } from "../../../services/reader-labs";
@@ -204,6 +207,9 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 				case "share":
 					if (isPageBook(book)) return [];
 					return [item(id, "Share", Share2, () => setShareBook(book))];
+				case "export":
+					if (!isPageBook(book)) return [];
+					return [item(id, "Export file", FileDown, () => void exportFileOf(book))];
 				case "reset":
 					return [item(id, "Reset progress", RotateCcw, () => setResetBook(book))];
 				case "extras":
@@ -295,6 +301,14 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 		requestReset: setResetBook,
 		requestDelete: setDeleteBook,
 	};
+}
+
+async function exportFileOf(book: Book): Promise<void> {
+	try {
+		if ((await exportOriginal(book)) === "missing") toast.info("The file is not on this device");
+	} catch {
+		toast.error("Couldn't export the file");
+	}
 }
 
 function item(id: string, label: string, icon: LucideIcon, onSelect: () => void): BookActionItem {

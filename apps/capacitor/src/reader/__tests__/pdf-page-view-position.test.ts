@@ -198,4 +198,33 @@ describe("a PDF's pages on the book's words", () => {
 		expect(controller.kept().word).toBe(250);
 		expect(saves).toEqual([]);
 	});
+
+	it("C9o: a contents jump to a chapter browses to the chapter's own word without saving; Read here saves it, Back returns", () => {
+		const { controller, view, saves, last } = open({ word: 250 });
+		view.api.goToWord(420);
+		expect(last()).toMatchObject({ page: 5, position: 420, isLinked: true, kept: 420 });
+		expect(controller.browseAnchor()?.word).toBe(250);
+		expect(saves).toEqual([]);
+		controller.back();
+		expect(last()).toEqual({ page: 2, position: 250, isLinked: true, kept: 250 });
+		view.api.goToWord(120);
+		controller.readFromHere();
+		expect(saves.map((save) => save.word)).toEqual([120]);
+	});
+
+	it("C9o: a chapter on no linked page shows that page as the unlinked jump does: no browse, nothing saved", () => {
+		const map: PageMap = {
+			starts: [null, 100, 200, null, 300, 400],
+			status: ["unlinked", "lead", "lead", "unlinked", "lead", "lead"],
+		};
+		const { controller, view, saves, last, local } = open({ word: 250, map });
+		view.api.goToWord(420);
+		view.api.goToWord(40);
+		expect(last()).toMatchObject({ page: 0, isLinked: false });
+		expect(controller.browseAnchor()).toBeNull();
+		expect(local).toHaveBeenLastCalledWith({ page: 0, word: 250 });
+		controller.readFromHere();
+		expect(saves).toEqual([]);
+		expect(controller.kept().word).toBe(250);
+	});
 });

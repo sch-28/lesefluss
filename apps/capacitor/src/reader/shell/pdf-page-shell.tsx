@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTheme } from "@/contexts/theme-context";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
-import type { Book } from "@/services/db/schema";
+import { queryHooks } from "@/services/db/hooks";
+import type { Book, Chapter } from "@/services/db/schema";
 import { usePageFit } from "@/services/page-fit";
 import { pageAnchorOf, setPageAnchor } from "@/services/reader-view";
 import type { PageRenderer } from "../pages/page-renderer";
@@ -20,6 +21,7 @@ import { usePdfPages } from "./use-pdf-pages";
 type PdfBook = Book & { filePath: string };
 
 const firstPage = () => 0;
+const NO_CHAPTERS: Chapter[] = [];
 
 /** A PDF's original pages in the new reader, on the same saved position as its text. */
 export function PdfPageShell({ book }: { book: PdfBook }) {
@@ -54,9 +56,12 @@ function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) 
 		() => (map === undefined && !isLinking ? null : linkedPages(pageCount, map ?? null)),
 		[pageCount, map, isLinking],
 	);
+	const { data: chapters = NO_CHAPTERS } = queryHooks.useStoredChapters(book.id, {
+		enabled: !!map,
+	});
 	const outline = useMemo(
-		() => outlineOfLinkedPdf(book.wordCount, map ?? null),
-		[book.wordCount, map],
+		() => outlineOfLinkedPdf(book.wordCount, map ?? null, chapters),
+		[book.wordCount, map, chapters],
 	);
 	const controller = session?.controller;
 	const [shown, setShown] = useState<ShownPage | null>(null);

@@ -1,3 +1,4 @@
+import type { Chapter } from "@/services/db/schema";
 import { type PageMap, pageLocator } from "@/services/page-maps/build";
 import type { PageAnchor } from "@/services/reader-view";
 import { POSITIONS_PER_PAGE, pageOfPosition } from "../../pages/page-source";
@@ -60,11 +61,18 @@ export type PagesViewOptions = {
 	resumeAt?: PageAnchor | null;
 };
 
-/** A PDF's pages over its words, for the chrome: its progress counts words, its steps are the linked pages. */
-export function outlineOfLinkedPdf(wordCount: number, map: PageMap | null): BookOutline {
+/**
+ * A PDF's pages over its words, for the chrome: its progress counts words, its steps are the linked
+ * pages, its contents the text's chapters. Without a map no chapter has a page to show.
+ */
+export function outlineOfLinkedPdf(
+	wordCount: number,
+	map: PageMap | null,
+	chapters: Chapter[],
+): BookOutline {
 	return {
 		wordCount,
-		chapters: [],
+		chapters: map ? chapters : [],
 		blockStarts: (map?.starts ?? []).filter((start) => start !== null),
 		rowsOf: () => [],
 		searchable: null,

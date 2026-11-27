@@ -152,6 +152,11 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ spec: JUMPS, title: "J3:" },
 		{ spec: JUMPS, title: "I6:" },
 	],
+	I6d: [
+		here("I6d", CONTROLLER),
+		{ test: SAMPLE_ANCHOR, title: "I6d:" },
+		{ spec: JUMPS, title: "I6d:" },
+	],
 	I7: { spec: JUMPS, title: "J1:" },
 
 	L5: lifecycle("L5, L5b, L14: a remount within the grace period"),
@@ -536,5 +541,11 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			test: "src/services/backup/__tests__/restore.test.ts",
 			title: "restores a page book that sync would refuse",
 		},
+	],
+	C9o: [
+		{ test: PDF_PAGES, title: "C9o: a contents jump to a chapter" },
+		{ test: PDF_PAGES, title: "C9o: a chapter on no linked page" },
+		{ test: PDF_SHELL, title: "C9o: Contents lists the text's chapters" },
+		{ test: PDF_SHELL, title: "C9o: without a page map" },
 	],
 };
