@@ -199,6 +199,7 @@ export function ReaderChrome({
 					chapters={chapters}
 					bookmarks={rows}
 					viewWord={tracked.word ?? 0}
+					wordCount={outline.wordCount}
 					goToWord={goToWord}
 					onSearchJump={search.start}
 					glossary={props.glossary}

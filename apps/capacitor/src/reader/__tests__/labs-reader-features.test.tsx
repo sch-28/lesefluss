@@ -512,6 +512,25 @@ describe("the new reader's features", () => {
 		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
+	it("goes to a typed percent from the contents sheet as a preview, the saved place kept until Read here", async () => {
+		view = await openReady();
+		expect(view.text()).not.toContain("p3w0");
+		await click(await menuItem(view, "Contents and annotations"));
+		const field = document.querySelector<HTMLInputElement>('input[aria-label="Go to percent"]');
+		if (!field) throw new Error("no percent field");
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "75");
+			field.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await act(async () => {
+			field.form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+		});
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.text(), "75% of 48 words is p3w0").toContain("p3w0");
+		expect(view.getButton("Read here, save this place")).toBeTruthy();
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
 	it("gives the focus back to the book after a jump from search or contents, so the keys page it (LESE-255)", async () => {
 		db.getBookmarksByBook.mockResolvedValue([
 			{ id: "b1", bookId: "x", word: 30, label: "Marked", createdAt: 1, updatedAt: 1 },

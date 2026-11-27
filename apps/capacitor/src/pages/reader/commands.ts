@@ -185,7 +185,7 @@ export type ReaderActionInput = {
 		list: readonly { id: string; word: number; name: string }[];
 	};
 	openBookDetails: () => void;
-	/** Null where the platform has no fullscreen (the Android app). */
+	/** Null where the platform has no fullscreen. */
 	fullscreen: { isOn: boolean; toggle: () => void; exit: () => void } | null;
 	/** Null in the Android app and where no window can open. */
 	openMini: (() => void) | null;

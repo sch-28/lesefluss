@@ -3,10 +3,12 @@ import {
 	type HexColor,
 	type PaginationStyle,
 	type PositionUnit,
+	type ReaderOrientation,
 	type ReadingGoalMode,
 	type ReadingGoalStatus,
 	type ReadingMode,
 	type SpeedWindow,
+	type ThemeMode,
 	type WishlistKind,
 	type WordPosition,
 	wordPos,
@@ -102,6 +104,19 @@ export const settings = sqliteTable("settings", {
 	// Null = never set; see volumeKeysFor.
 	volumeKeyPageTurn: integer("volume_key_page_turn", { mode: "boolean" }),
 	volumeKeyInvert: integer("volume_key_invert", { mode: "boolean" }).notNull().default(false),
+	themeMode: text("theme_mode").$type<ThemeMode>().notNull().default("manual"),
+	readerKeepScreenOn: integer("reader_keep_screen_on", { mode: "boolean" })
+		.notNull()
+		.default(false),
+	readerOrientation: text("reader_orientation")
+		.$type<ReaderOrientation>()
+		.notNull()
+		.default("auto"),
+	readerFullscreen: integer("reader_fullscreen", { mode: "boolean" }).notNull().default(false),
+	readerSystemBrightness: integer("reader_system_brightness", { mode: "boolean" })
+		.notNull()
+		.default(true),
+	readerBrightness: integer("reader_brightness").notNull().default(50),
 	ttsWpm: integer("tts_wpm").notNull().default(180),
 	ttsPitch: real("tts_pitch").notNull().default(1.0),
 	ttsRewindWords: integer("tts_rewind_words").notNull().default(8),

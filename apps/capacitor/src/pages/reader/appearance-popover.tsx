@@ -15,6 +15,8 @@ import {
 	spacingPresetOf,
 	useAppearanceSettings,
 } from "../../hooks/use-appearance-settings";
+import { IS_READER_WINDOW_SUPPORTED } from "../../services/reader-window";
+import { BrightnessControl, BrightnessSummary } from "./brightness-control";
 import { HEADER_MENU_OFFSET } from "./header-menu-offset";
 
 const { READER_FONT_SIZE } = SETTING_CONSTRAINTS;
@@ -57,13 +59,13 @@ const AppearancePopover: React.FC<Props> = ({
 	viewRow = null,
 	pageOptions = null,
 }) => {
-	const [subView, setSubView] = useState<"font" | "page" | null>(null);
+	const [subView, setSubView] = useState<"font" | "page" | "brightness" | null>(null);
 	const setPickingFont = (isPicking: boolean) => setSubView(isPicking ? "font" : null);
 	const handleOpenChange = (next: boolean) => {
 		if (!next) setSubView(null);
 		onOpenChange(next);
 	};
-	const { storedTheme, setTheme } = useTheme();
+	const { storedTheme, themeMode, setTheme } = useTheme();
 	const {
 		fontSize,
 		fontFamily,
@@ -101,7 +103,14 @@ const AppearancePopover: React.FC<Props> = ({
 				// A small phone, landscape or a large app font can still outgrow it.
 				className="appearance-popover-content max-h-[calc(var(--radix-popover-content-available-height)-var(--safe-bottom))] w-80 max-w-(--radix-popover-content-available-width) overflow-y-auto overscroll-contain p-0"
 			>
-				{subView === "page" ? (
+				{subView === "brightness" ? (
+					<div className="flex flex-col gap-2 px-4 pt-2 pb-4" data-testid="appearance-brightness">
+						<div className="-ml-2">
+							<SubViewTitle title="Brightness while reading" onBack={() => setSubView(null)} />
+						</div>
+						<BrightnessControl labelClassName="text-sm" />
+					</div>
+				) : subView === "page" ? (
 					<div className="flex flex-col gap-4 px-4 pt-2" data-testid="appearance-page-options">
 						<div className="-ml-2">
 							<SubViewTitle title="More page options" onBack={() => setSubView(null)} />
@@ -135,8 +144,25 @@ const AppearancePopover: React.FC<Props> = ({
 							<span className={GROUP_LABEL}>
 								Theme · {isEinkMode ? "set by E-ink display" : "applies to the whole app"}
 							</span>
-							<ThemeCards value={storedTheme} onChange={setTheme} disabled={isEinkMode} compact />
+							<ThemeCards
+								value={themeMode === "system" ? null : storedTheme}
+								onChange={setTheme}
+								disabled={isEinkMode}
+								compact
+							/>
 						</div>
+						{IS_READER_WINDOW_SUPPORTED && !isEinkMode && (
+							<button
+								type="button"
+								onClick={() => setSubView("brightness")}
+								data-appearance-row="brightness"
+								className="-mx-2 flex min-h-11 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"
+							>
+								<span className="flex-1">Brightness</span>
+								<BrightnessSummary />
+								<ChevronRight className="size-4 text-muted-foreground" />
+							</button>
+						)}
 						{viewRow}
 						{hasTextRows && (
 							<>

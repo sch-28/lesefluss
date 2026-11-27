@@ -65,7 +65,7 @@ function SettingsLanding() {
 	const navigate = useNavigate();
 	const { data: settings, isPending } = queryHooks.useSettings();
 	const { connectionState, connectedDevice } = useBLE();
-	const { theme } = useTheme();
+	const { theme, themeMode } = useTheme();
 	const { isLoggedIn, userEmail } = useSyncContext();
 	const [diagnostics, setDiagnostics] = useState<DeviceDiagnostics | null>(null);
 
@@ -85,7 +85,8 @@ function SettingsLanding() {
 	const rsvpSubtitle = settings
 		? `${settings.wpm} wpm · Comma ${settings.delayComma.toFixed(1)}× · Period ${settings.delayPeriod.toFixed(1)}×`
 		: "Loading...";
-	const themeLabel = THEMES.find((t) => t.value === theme)?.label ?? theme;
+	const themeLabel =
+		themeMode === "system" ? "System" : (THEMES.find((t) => t.value === theme)?.label ?? theme);
 	const readerSubtitle = settings
 		? `${FONT_FAMILIES.find((f) => f.value === settings.readerFontFamily)?.label ?? "Sans"} · ${settings.readerFontSize}px · ${paginationStyle === "page" ? "Page" : "Scroll"}`
 		: "Loading...";

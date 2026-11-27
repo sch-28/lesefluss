@@ -268,3 +268,62 @@ describe("service worker lazy files", () => {
 		]);
 	});
 });
+
+describe("service worker share target", () => {
+	function share(sw: ReturnType<typeof loadWorker>, form: FormData) {
+		return sw.dispatch("fetch", {
+			request: {
+				...sw.request("/app/share-target", { method: "POST" }),
+				formData: async () => form,
+			},
+		});
+	}
+
+	it("keeps the shared files for the app and opens the library", async () => {
+		const sw = loadWorker();
+		const form = new FormData();
+		form.append("files", new File(["ok"], "Bände 1.epub", { type: "application/epub+zip" }));
+		form.append("files", "not a file");
+		const answer = await share(sw, form);
+		expect(answer?.status).toBe(303);
+		expect(answer?.headers.get("location")).toBe(`${ORIGIN}/app/tabs/library`);
+		const kept = [...(sw.caches.stores.get("lesefluss-share")?.entries.values() ?? [])];
+		expect(kept).toHaveLength(1);
+		expect(decodeURIComponent(kept[0]?.headers.get("x-file-name") ?? "")).toBe("Bände 1.epub");
+		expect(kept[0]?.headers.get("content-type")).toBe("application/octet-stream");
+		expect(await kept[0]?.text()).toBe("ok");
+	});
+
+	it("keeps at most 20 files and drops an earlier share", async () => {
+		const sw = loadWorker();
+		const first = new FormData();
+		for (let i = 0; i < 25; i++) first.append("files", new File(["x"], `${i}.txt`));
+		await share(sw, first);
+		expect(sw.caches.stores.get("lesefluss-share")?.entries.size).toBe(20);
+		const next = new FormData();
+		next.append("files", new File(["y"], "only.txt"));
+		await share(sw, next);
+		expect(sw.caches.stores.get("lesefluss-share")?.entries.size).toBe(1);
+	});
+
+	it("still opens the app when the share cannot be read", async () => {
+		const sw = loadWorker();
+		const answer = await sw.dispatch("fetch", {
+			request: {
+				...sw.request("/app/share-target", { method: "POST" }),
+				formData: async () => {
+					throw new TypeError("bad body");
+				},
+			},
+		});
+		expect(answer?.status).toBe(303);
+	});
+
+	it("leaves other POST requests to the network", async () => {
+		const sw = loadWorker();
+		const answer = await sw.dispatch("fetch", {
+			request: sw.request("/api/sync", { method: "POST" }),
+		});
+		expect(answer).toBeUndefined();
+	});
+});

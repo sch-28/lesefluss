@@ -24,7 +24,8 @@ export function ThemeCards({
 	disabled = false,
 	compact = false,
 }: {
-	value: AppTheme;
+	/** Null while the theme follows the system: no card is the pick. */
+	value: AppTheme | null;
 	onChange: (theme: AppTheme) => void;
 	disabled?: boolean;
 	/** The reader's Appearance popover: smaller cards, four across in its width. */

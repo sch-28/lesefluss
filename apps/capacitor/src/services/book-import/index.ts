@@ -31,6 +31,7 @@ export type {
 } from "./sources/folder-scan";
 export { batchPickerKind, pickBookFolder, readScannedFile } from "./sources/folder-scan";
 export type { PickedFileOptions } from "./stored";
+export { parsePickedFile } from "./stored";
 export type { ImportExtras, ImportOverrides, ImportSeriesChoice, StagedImport } from "./types";
 
 /**
@@ -76,10 +77,6 @@ export async function parseBookFromText(
 	hint?: { title?: string },
 ): Promise<StagedImport> {
 	return parse({ kind: "text", text, hint });
-}
-
-export async function parseBookFromBlob(blob: Blob, fileName: string): Promise<StagedImport> {
-	return parse(await blobToRawInput(blob, fileName));
 }
 
 /**

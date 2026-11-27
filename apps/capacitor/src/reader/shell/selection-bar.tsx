@@ -2,6 +2,7 @@ import { Button } from "@lesefluss/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
 import { cn } from "@lesefluss/ui/utils";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { copySelection } from "@/pages/reader/copy-selection";
 import DictionaryModal from "@/pages/reader/dictionary-modal";
 import SelectionToolbar, { type HighlightColor } from "@/pages/reader/selection-toolbar";
 import type { Book } from "@/services/db/schema";
@@ -72,6 +73,7 @@ export function SelectionBar({ book, model, selection, view, hostRef, ...on }: S
 					selectedColor={(savedRow?.color as HighlightColor | undefined) ?? null}
 					isSingleWord={words.start === words.end}
 					onHighlight={() => void (savedId ?? saved.create("yellow"))}
+					onCopy={thenDone(() => void copySelection(textOf(model, words)))}
 					onColorChange={saved.recolor}
 					onNote={() => setNote(savedRow?.note ?? "")}
 					onLookup={() => setLookup(textOf(model, words).replace(/[^\p{L}\p{N}'’-]/gu, ""))}

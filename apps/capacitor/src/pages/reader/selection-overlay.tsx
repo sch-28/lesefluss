@@ -28,6 +28,7 @@ interface Props {
 	startHandleRef: React.RefObject<HTMLDivElement | null>;
 	endHandleRef: React.RefObject<HTMLDivElement | null>;
 	onHighlight: () => void;
+	onCopy: () => void;
 	onColorChange: (color: HighlightColor) => void;
 	onNote: () => void;
 	onLookup: () => void;
@@ -49,6 +50,7 @@ const SelectionOverlay: React.FC<Props> = ({
 	startHandleRef,
 	endHandleRef,
 	onHighlight,
+	onCopy,
 	onColorChange,
 	onNote,
 	onLookup,
@@ -69,6 +71,7 @@ const SelectionOverlay: React.FC<Props> = ({
 					selectedColor={selectionColor}
 					isSingleWord={isSingleWord}
 					onHighlight={onHighlight}
+					onCopy={onCopy}
 					onColorChange={onColorChange}
 					onNote={onNote}
 					onLookup={onLookup}

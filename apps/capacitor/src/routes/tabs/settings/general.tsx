@@ -21,7 +21,7 @@ export const Route = createFileRoute("/tabs/settings/general")({
 const { APP_FONT_SIZE } = SETTING_CONSTRAINTS;
 
 function GeneralSettings() {
-	const { storedTheme, isEinkMode, setTheme } = useTheme();
+	const { storedTheme, themeMode, isEinkMode, setTheme, setThemeMode } = useTheme();
 	const { appFontSize, adjustAppFontSize, setEinkMode } = useAppearanceSettings();
 	const { data: settings } = queryHooks.useSettings();
 	const { mutate: saveSettings } = queryHooks.useSaveSettings();
@@ -32,7 +32,11 @@ function GeneralSettings() {
 			<PageBody width="text">
 				<SettingsSection title="Theme">
 					<SettingsRow stacked>
-						<ThemeCards value={storedTheme} onChange={setTheme} disabled={isEinkMode} />
+						<ThemeCards
+							value={themeMode === "system" ? null : storedTheme}
+							onChange={setTheme}
+							disabled={isEinkMode}
+						/>
 						{isEinkMode && (
 							<p className="m-0 mt-3 text-muted-foreground text-xs">
 								E-ink display is on and uses its own black-on-white look. Your theme comes back when
@@ -40,6 +44,14 @@ function GeneralSettings() {
 							</p>
 						)}
 					</SettingsRow>
+					<ToggleRow
+						id="theme-follows-system"
+						title="System"
+						subtitle="Dark or light, as the device is set. Picking a theme above turns this off. On this device only."
+						checked={themeMode === "system"}
+						disabled={isEinkMode}
+						onCheckedChange={(on) => setThemeMode(on ? "system" : "manual")}
+					/>
 				</SettingsSection>
 
 				<SettingsSection title="Display">

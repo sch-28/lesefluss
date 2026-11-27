@@ -27,6 +27,7 @@ import { SeriesChapterList } from "../library/series-chapter-list";
 import BookmarkList, { type BookmarkRow } from "./bookmark-list";
 import ContentsList from "./contents-list";
 import GlossaryAvatar, { colorFromLabel } from "./glossary-avatar";
+import { PercentGoTo } from "./percent-go-to";
 import { HIGHLIGHT_COLOR_STYLE } from "./selection-toolbar";
 
 type Tab = "contents" | "chapters" | "bookmarks" | "highlights" | "glossary";
@@ -60,6 +61,8 @@ interface AnnotationsSheetProps {
 	onAddEntry: () => void;
 	/** False for a page book: it has no highlights and no glossary. */
 	hasWords?: boolean;
+	/** A text book's percent field over the tabs; a jump like a chapter's. */
+	goToPercent?: { wordCount: number; onGoTo: (word: number) => void };
 	/** Absent in RSVP, which never browses. */
 	browse?: { isBrowsing: boolean; onToggle: () => void };
 	/** Where focus goes when it closes; the default is the element focused before it opened. */
@@ -89,6 +92,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	onOpenEntry,
 	onAddEntry,
 	hasWords = true,
+	goToPercent,
 	browse,
 	onCloseAutoFocus,
 }) => {
@@ -223,6 +227,17 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 						itemClassName="flex-[1_0_auto] gap-1 whitespace-nowrap px-1 text-sm"
 					/>
 				</div>
+				{goToPercent && tab === "contents" && (
+					<div className="px-4 pb-3">
+						<PercentGoTo
+							wordCount={goToPercent.wordCount}
+							onGoTo={(word) => {
+								goToPercent.onGoTo(word);
+								onClose();
+							}}
+						/>
+					</div>
+				)}
 
 				{/* Keyed so each tab starts at its own scroll position, not the last tab's. */}
 				<div key={tab} className="relative flex-1 overflow-y-auto">

@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect } from "react";
 import { ManageBookContext } from "@/contexts/manage-book-context";
 import { useBookActions } from "@/pages/library/book-actions/use-book-actions";
 import BookReader from "@/pages/reader";
+import { useReaderWindow } from "@/pages/reader/use-reader-window";
 import { bookKeys } from "@/services/db/hooks/query-keys";
 import { queries } from "@/services/db/queries";
 import type { Book } from "@/services/db/schema";
@@ -59,6 +60,7 @@ function ReaderRoute() {
 	const { mode } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const reader = useBookReader(id);
+	useReaderWindow();
 	// One-shot: a later back or reload onto this entry must not force RSVP again.
 	useEffect(() => {
 		if (mode) void navigate({ search: {}, replace: true });

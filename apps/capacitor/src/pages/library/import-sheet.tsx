@@ -33,7 +33,7 @@ const SOURCES: Source[] = [
 		key: "file",
 		icon: FileText,
 		title: "Import file",
-		subtitle: "TXT, EPUB, HTML, PDF, Markdown",
+		subtitle: "TXT, EPUB, HTML, PDF, CBZ, Markdown",
 	},
 	{
 		key: "folder",

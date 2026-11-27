@@ -4,13 +4,14 @@ import { toast } from "../../../components/toast";
 import { bookImageDataUrl } from "../../blobs";
 import type { PickedFileOptions, StagedImport } from "../../book-import";
 import {
-	parseBookFromBlob,
 	parseBookFromClipboard,
 	parseBookFromFile,
 	parseBookFromText,
 	parseBookFromUrl,
+	parsePickedFile,
 	removeBook,
 } from "../../book-import";
+import type { PickedFile } from "../../book-import/sources/file-picker";
 import { importSerialFromUrl, normalizeSeriesUrl } from "../../serial-scrapers";
 import { scheduleSyncPush } from "../../sync";
 import { queries } from "../queries";
@@ -210,14 +211,9 @@ function useImportBookFromText() {
 	);
 }
 
-/**
- * Import from an in-memory Blob (e.g. a file received via "Open with" /
- * share-sheet that the native plugin copied to app cache).
- */
-function useImportBookFromBlob() {
-	return useBookImportMutation(({ blob, fileName }: { blob: Blob; fileName: string }) =>
-		parseBookFromBlob(blob, fileName),
-	);
+/** Import a file another app shared or opened with the app, with the picker's limits. */
+function useImportSharedFile() {
+	return useBookImportMutation((file: PickedFile) => parsePickedFile(file));
 }
 
 /**
@@ -324,7 +320,7 @@ export const bookHooks = {
 	useImportBookFromUrl,
 	useImportSerialFromUrl,
 	useImportBookFromText,
-	useImportBookFromBlob,
+	useImportSharedFile,
 	useUpdateBook,
 	useSetPageOptions,
 	useDeleteBook,

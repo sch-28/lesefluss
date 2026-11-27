@@ -2,13 +2,40 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
 	applyAppearance,
 	applyThemeColor,
+	effectiveThemeFor,
 	focalLetterColorFor,
 	isDarkTheme,
 	storedThemeFor,
 	systemBarsStyleFor,
 	themeClasses,
 	themeColorFor,
+	themeModeFor,
 } from "../theme-context";
+
+describe("system theme mode", () => {
+	it("follows the device's dark or light setting over the stored theme", () => {
+		expect(effectiveThemeFor("sepia", "system", true)).toBe("dark");
+		expect(effectiveThemeFor("high-contrast", "system", false)).toBe("light");
+	});
+
+	it("leaves the stored theme in effect when the mode is manual", () => {
+		expect(effectiveThemeFor("sepia", "manual", true)).toBe("sepia");
+		expect(effectiveThemeFor("dark", "manual", false)).toBe("dark");
+	});
+
+	it("reads anything but system as manual, today's behaviour", () => {
+		expect(themeModeFor(undefined)).toBe("manual");
+		expect(themeModeFor("auto")).toBe("manual");
+		expect(themeModeFor("system")).toBe("system");
+	});
+
+	it("caches the mode for the first paint", () => {
+		applyAppearance("dark", 16, false, "system");
+		expect(localStorage.getItem("app-theme-mode")).toBe("system");
+		applyAppearance("dark", 16, false);
+		expect(localStorage.getItem("app-theme-mode")).toBe("manual");
+	});
+});
 
 describe("storedThemeFor", () => {
 	it("reads a theme from a newer app version as dark", () => {

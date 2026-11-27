@@ -23,6 +23,39 @@ const EXTENSION_FORMATS: Record<string, BookFileFormat> = Object.assign(Object.c
 
 export const BOOK_FILE_EXTENSIONS: readonly string[] = Object.keys(EXTENSION_FORMATS);
 
+/**
+ * The MIME types other apps and pickers name each format by. Android's share
+ * and "Open with" filters and the web app's file handlers list these; a test
+ * fails when they drift apart.
+ */
+export const BOOK_FILE_MIME_TYPES: Readonly<Record<BookFileFormat, readonly string[]>> = {
+	txt: ["text/plain"],
+	md: ["text/markdown", "text/x-markdown"],
+	epub: ["application/epub+zip"],
+	html: ["text/html", "application/xhtml+xml"],
+	pdf: ["application/pdf"],
+	cbz: ["application/vnd.comicbook+zip", "application/x-cbz"],
+};
+
+/** Generic types a .cbz often arrives as; the import takes them by the .cbz name only. */
+export const GENERIC_COMIC_MIME_TYPES: readonly string[] = [
+	"application/zip",
+	"application/octet-stream",
+];
+
+/** Each importable MIME type with its extensions, as a web manifest's file handler accepts them. */
+export function bookFileAccept(): Record<string, string[]> {
+	const accept: Record<string, string[]> = {};
+	for (const ext of BOOK_FILE_EXTENSIONS) {
+		const format = EXTENSION_FORMATS[ext];
+		if (!format) continue;
+		for (const mime of BOOK_FILE_MIME_TYPES[format]) {
+			accept[mime] = [...(accept[mime] ?? []), `.${ext}`];
+		}
+	}
+	return accept;
+}
+
 /** The format `fileName` implies, or null when the extension isn't importable. */
 export function bookFormatForFileName(fileName: string): BookFileFormat | null {
 	const dot = fileName.lastIndexOf(".");

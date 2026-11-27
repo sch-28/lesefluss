@@ -89,8 +89,8 @@ export const queryHooks = {
 	/** Mutation: import a book from a plain-text string (share intent). */
 	useImportBookFromText: bookHooks.useImportBookFromText,
 
-	/** Mutation: import a book from an in-memory Blob ("Open with" / share-sheet). */
-	useImportBookFromBlob: bookHooks.useImportBookFromBlob,
+	/** Mutation: import a file handed to the app ("Open with" / share-sheet), with the picker's limits. */
+	useImportSharedFile: bookHooks.useImportSharedFile,
 
 	/** Mutation: save reader-edited book metadata. */
 	useUpdateBook: bookHooks.useUpdateBook,

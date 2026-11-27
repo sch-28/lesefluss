@@ -8,13 +8,23 @@ import {
 } from "@/pages/reader/use-fullscreen";
 import type { Playback } from "./use-playback";
 
-export type ReaderFullscreen = { isOn: boolean; toggle: () => void; exit: () => void };
+export type ReaderFullscreen = {
+	isOn: boolean;
+	hidesHeader: boolean;
+	toggle: () => void;
+	exit: () => void;
+};
 
 /** The classic reader's fullscreen: leaving it, by any way, pauses RSVP. */
 export function useReaderFullscreen(playback: Pick<Playback, "rsvp">): ReaderFullscreen | null {
 	const screen = useFullscreen({ onExit: () => playback.rsvp?.handle.current?.pause() });
 	if (!isFullscreenSupported()) return null;
-	return { isOn: screen.isFullscreen, toggle: screen.toggle, exit: screen.exit };
+	return {
+		isOn: screen.isFullscreen,
+		hidesHeader: screen.hidesHeader,
+		toggle: screen.toggle,
+		exit: screen.exit,
+	};
 }
 
 /**
@@ -28,7 +38,7 @@ export function FullscreenFrame({
 	fullscreen: ReaderFullscreen | null;
 	children: ReactNode;
 }) {
-	const isOn = !!fullscreen?.isOn;
+	const isOn = !!fullscreen?.hidesHeader;
 	const reveal = useRevealOnHover(isOn, hasOpenOverlay);
 	return (
 		<>

@@ -8,11 +8,13 @@ import type { ShownSelection } from "../input/selection";
 import { SelectionBar } from "../shell/selection-bar";
 import { type MarksView, selectionSpans } from "../shell/selection-marks";
 
-const db = vi.hoisted(() => ({ highlights: [] as Highlight[], update: vi.fn() }));
+const db = vi.hoisted(() => ({ highlights: [] as Highlight[], update: vi.fn(), add: vi.fn() }));
+const copySelection = vi.hoisted(() => vi.fn(async (_text: string) => {}));
+vi.mock("@/pages/reader/copy-selection", () => ({ copySelection }));
 vi.mock("@/services/db/hooks", () => ({
 	queryHooks: {
 		useHighlights: () => ({ data: db.highlights }),
-		useAddHighlight: () => ({ mutate: vi.fn() }),
+		useAddHighlight: () => ({ mutate: db.add }),
 		useUpdateHighlight: () => ({ mutate: db.update }),
 		useDeleteHighlight: () => ({ mutate: vi.fn() }),
 	},
@@ -25,6 +27,8 @@ vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({
 afterEach(() => {
 	db.highlights = [];
 	db.update.mockReset();
+	db.add.mockReset();
+	copySelection.mockClear();
 	vi.restoreAllMocks();
 });
 
@@ -151,6 +155,22 @@ describe("a handle drag over a saved highlight (LESE-274)", () => {
 			id: "h1",
 			data: { startWord: 1, endWord: 3, text: "beta gamma delta" },
 		});
+		r.unmount();
+	});
+});
+
+describe("Copy in the selection bar (LESE-286)", () => {
+	it("copies the selected words, saves nothing and closes the selection", async () => {
+		const { view, asMarks } = stubView(() => [new DOMRect(10, 100, 60, 20)]);
+		const r = await render(bar(asMarks, { id: 1, words: { start: 1, end: 2 }, moving: false }));
+		const copy = [...document.querySelectorAll("button")].find(
+			(b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim() === "Copy",
+		);
+		act(() => copy?.click());
+		expect(copySelection).toHaveBeenCalledWith("beta gamma");
+		expect(db.add).not.toHaveBeenCalled();
+		expect(db.update).not.toHaveBeenCalled();
+		expect(view.input.clearSelection).toHaveBeenCalledOnce();
 		r.unmount();
 	});
 });

@@ -1,28 +1,33 @@
 import type { PluginListenerHandle } from "@capacitor/core";
 import { Filesystem } from "@capacitor/filesystem";
-import {
-	base64ToArrayBuffer,
-	extractEmbeddedUrl,
-	isLikelyUrl,
-	normalizeUrl,
-} from "@lesefluss/book-import";
+import { extractEmbeddedUrl, isLikelyUrl, normalizeUrl } from "@lesefluss/book-import";
 import { useRouter } from "@tanstack/react-router";
 import type React from "react";
 import { useEffect, useRef } from "react";
 import { useImportStaging } from "../contexts/import-staging-context";
-import type { StagedImport } from "../services/book-import";
-import { subscribeShareIntent } from "../services/book-import/sources/share-intent";
+import {
+	pickedFromShared,
+	type SharedFile,
+	subscribeShareIntent,
+} from "../services/book-import/sources/share-intent";
+import {
+	pickedFromWebFile,
+	subscribeLaunchedWebFiles,
+	takeSharedWebFiles,
+} from "../services/book-import/sources/web-share";
 import { queryHooks } from "../services/db/hooks";
 import { markShareReceived } from "../services/launch-intent";
 import { isSerialUrl } from "../services/serial-scrapers";
 import { log } from "../utils/log";
 import { IS_WEB } from "../utils/platform";
+import { importIncomingFiles } from "./import-incoming-files";
 import { useToast } from "./toast";
 
 /**
  * Listens for Android intents (ACTION_SEND share-sheet, ACTION_VIEW "Open
- * with") and routes the payload to the appropriate import:
- *   - file payload     → read cache copy via Filesystem → Blob → blob importer
+ * with"), or on the installed web app for opened and shared files, and routes
+ * the payload to the appropriate import:
+ *   - file payloads    → each cache copy through the picker's import, with its limits
  *   - URL-shaped text  → URL importer (fetch + Readability via catalog proxy)
  *   - anything else    → plain-text importer
  *
@@ -37,7 +42,7 @@ const ShareIntentHandler: React.FC = () => {
 	const importUrl = queryHooks.useImportBookFromUrl();
 	const importSerial = queryHooks.useImportSerialFromUrl();
 	const importText = queryHooks.useImportBookFromText();
-	const importBlob = queryHooks.useImportBookFromBlob();
+	const importShared = queryHooks.useImportSharedFile();
 	const { showToast } = useToast();
 	const { stage } = useImportStaging();
 	const history = useRouter().history;
@@ -46,7 +51,7 @@ const ShareIntentHandler: React.FC = () => {
 		importUrl,
 		importSerial,
 		importText,
-		importBlob,
+		importShared,
 		showToast,
 		stage,
 		history,
@@ -55,11 +60,28 @@ const ShareIntentHandler: React.FC = () => {
 		importUrl,
 		importSerial,
 		importText,
-		importBlob,
+		importShared,
 		showToast,
 		stage,
 		history,
 	};
+
+	useEffect(() => {
+		if (!IS_WEB) return;
+		const importFiles = (files: File[]) =>
+			importIncomingFiles(
+				files.map((file) => ({
+					name: file.name,
+					toPicked: () => pickedFromWebFile(file),
+					release: noop,
+				})),
+				() => handlersRef.current,
+			);
+		takeSharedWebFiles()
+			.then(importFiles)
+			.catch((err) => log.warn("share-intent", "shared files unreadable:", err));
+		subscribeLaunchedWebFiles(importFiles);
+	}, []);
 
 	useEffect(() => {
 		if (IS_WEB) return;
@@ -71,7 +93,7 @@ const ShareIntentHandler: React.FC = () => {
 			try {
 				handle = await subscribeShareIntent((event) => {
 					markShareReceived();
-					const { importUrl, importSerial, importText, importBlob, showToast, stage, history } =
+					const { importUrl, importSerial, importText, showToast, stage, history } =
 						handlersRef.current;
 
 					// Any incoming intent jumps to the library tab so the user sees
@@ -84,15 +106,23 @@ const ShareIntentHandler: React.FC = () => {
 						history.push("/tabs/library");
 					}
 
-					if (event.kind === "file") {
-						handleSharedFile(
-							event.path,
-							event.fileName,
-							event.mimeType,
-							importBlob,
-							showToast,
-							stage,
+					if (event.kind === "files") {
+						importIncomingFiles(
+							event.files.map((file) => ({
+								name: file.fileName,
+								toPicked: () => pickedFromShared(file),
+								release: () => deleteCacheCopy(file),
+							})),
+							() => handlersRef.current,
 						);
+						if (event.skipped > 0) {
+							showToast(
+								event.skipped === 1
+									? "One shared file wasn't imported: unreadable or past 20 files"
+									: `${event.skipped} shared files weren't imported: unreadable or past 20 files`,
+								"warning",
+							);
+						}
 						return;
 					}
 
@@ -182,55 +212,13 @@ const ShareIntentHandler: React.FC = () => {
 	return null;
 };
 
-type ImportBlobMutation = ReturnType<typeof queryHooks.useImportBookFromBlob>;
-type ShowToast = ReturnType<typeof useToast>["showToast"];
+const noop = () => {};
 
-function handleSharedFile(
-	path: string,
-	fileName: string,
-	mimeType: string | undefined,
-	importBlob: ImportBlobMutation,
-	showToast: ShowToast,
-	stage: (staged: StagedImport) => void,
-): void {
-	void (async () => {
-		let blob: Blob;
-		try {
-			const { data } = await Filesystem.readFile({ path });
-			if (typeof data !== "string") {
-				showToast("Couldn't read shared file", "danger");
-				return;
-			}
-			blob = new Blob([base64ToArrayBuffer(data)], mimeType ? { type: mimeType } : undefined);
-		} catch (err) {
-			log.warn("share-intent", "readFile failed:", err);
-			showToast("Couldn't read shared file", "danger");
-			return;
-		}
-
-		const deleteCacheCopy = () => {
-			Filesystem.deleteFile({ path }).catch((err) =>
-				log.warn("share-intent", "deleteFile failed:", err),
-			);
-		};
-
-		// Awaited rather than using per-call callbacks: a second share detaches
-		// this mutation's observer, and this book would then be silently dropped.
-		//
-		// The cache copy outlives the parse deliberately, and is released when the
-		// staged entry leaves the confirm queue: the app can be killed with the
-		// sheet open, and deleting it here would leave neither book nor file.
-		importBlob
-			.mutateAsync({ blob, fileName })
-			.then((staged) => {
-				stage({ ...staged, cleanup: deleteCacheCopy });
-				importBlob.reset();
-			})
-			.catch(() => {
-				showToast("Couldn't import shared file", "danger");
-				deleteCacheCopy();
-			});
-	})();
+function deleteCacheCopy(file: SharedFile): void {
+	if (file.tooLarge) return;
+	Filesystem.deleteFile({ path: file.path }).catch((err) =>
+		log.warn("share-intent", "deleteFile failed:", err),
+	);
 }
 
 export default ShareIntentHandler;

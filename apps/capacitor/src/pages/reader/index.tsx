@@ -153,6 +153,7 @@ import { buildChapterHeadingMap, chapterStartParagraphs } from "./chapter-headin
 import { ChapterStateOverlay } from "./chapter-state-overlay";
 import { RSVP_COLUMN_PX, readerColumnWidthPx } from "./column-width";
 import { readerActionCommands } from "./commands";
+import { copySelection } from "./copy-selection";
 import DictionaryModal from "./dictionary-modal";
 import { clampWord, decideExternalPosition, followLoweredRevision } from "./external-position";
 import GlossaryEntryModal from "./glossary-entry-modal";
@@ -1545,6 +1546,12 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 
 	const findOrCreateGlossary = glossaryEditor.findOrCreate;
 
+	const handleSelectionCopy = useCallback(() => {
+		const range = sel.selectionRange;
+		if (range) void copySelection(sel.extractRangeText(range.startWord, range.endWord));
+		sel.cancelSelection();
+	}, [sel]);
+
 	// Long-press → selection toolbar → "Add to glossary" extracts the selected
 	// text snippet and routes it through findOrCreateGlossary.
 	const handleAddToGlossary = useCallback(() => {
@@ -2167,7 +2174,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 			else rsvpViewRef.current?.pause();
 		},
 	});
-	const headerReveal = useRevealOnHover(fullscreen.isFullscreen, hasOpenOverlay);
+	const headerReveal = useRevealOnHover(fullscreen.hidesHeader, hasOpenOverlay);
 	const headerRef = useRef<HTMLElement>(null);
 	const headerWidth = useElementWidth(headerRef);
 	const [pageLayout, setPageLayout] = useState<{ width: number; isSpread: boolean } | null>(null);
@@ -2638,7 +2645,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 				className={`reader-theme-${theme} flex h-screen flex-col bg-background text-foreground`}
 				style={readerColumnStyle}
 			>
-				{fullscreen.isFullscreen && (
+				{fullscreen.hidesHeader && (
 					<div
 						className="fixed inset-x-0 top-0 z-40 h-2"
 						onPointerEnter={headerReveal.reveal}
@@ -2651,12 +2658,12 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 					className={cn(
 						"flex shrink-0 flex-col bg-background/95 pt-[var(--safe-top)] backdrop-blur",
 						// An overlay in fullscreen, so revealing it never moves the text (mockup B).
-						fullscreen.isFullscreen &&
+						fullscreen.hidesHeader &&
 							"fixed inset-x-0 top-0 z-40 shadow-lg transition-transform duration-200 focus-within:translate-y-0 motion-reduce:transition-none",
-						fullscreen.isFullscreen && !headerReveal.isRevealed && "-translate-y-full",
+						fullscreen.hidesHeader && !headerReveal.isRevealed && "-translate-y-full",
 					)}
-					onPointerEnter={fullscreen.isFullscreen ? headerReveal.reveal : undefined}
-					onPointerLeave={fullscreen.isFullscreen ? headerReveal.hideSoon : undefined}
+					onPointerEnter={fullscreen.hidesHeader ? headerReveal.reveal : undefined}
+					onPointerLeave={fullscreen.hidesHeader ? headerReveal.hideSoon : undefined}
 					data-testid="reader-bar"
 					ref={headerRef}
 				>
@@ -3152,6 +3159,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 					startHandleRef={sel.startHandleRef}
 					endHandleRef={sel.endHandleRef}
 					onHighlight={sel.handleSelectionHighlight}
+					onCopy={handleSelectionCopy}
 					onColorChange={sel.handleSelectionColorChange}
 					onNote={sel.handleSelectionNote}
 					onLookup={handleSelectionLookup}
@@ -3172,6 +3180,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 					chapters={chapters}
 					currentChapterIndex={currentChapterIndex}
 					onJumpChapter={jumpToChapter}
+					goToPercent={{ wordCount: totalWordCount, onGoTo: navigateToWord }}
 					seriesId={book.seriesId ?? null}
 					bookmarks={bookmarkRows}
 					currentBookmarkId={currentBookmarkId}

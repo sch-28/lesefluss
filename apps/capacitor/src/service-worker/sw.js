@@ -91,10 +91,49 @@ async function fromLazyCache(href, request) {
 	return response;
 }
 
+// The manifest's share_target posts here; the app takes the files from SHARE_CACHE
+// on start (services/book-import/sources/web-share.ts names the same cache).
+const SHARE_TARGET = new URL(`${base}share-target`, self.location.origin).href;
+const SHARE_CACHE = "lesefluss-share";
+const MAX_SHARED_FILES = 20;
+
+async function receiveShare(request) {
+	try {
+		const form = await request.formData();
+		const files = form
+			.getAll("files")
+			.filter((file) => file instanceof File)
+			.slice(0, MAX_SHARED_FILES);
+		await caches.delete(SHARE_CACHE);
+		const cache = await caches.open(SHARE_CACHE);
+		await Promise.all(
+			files.map((file, i) =>
+				cache.put(
+					`${SHARE_TARGET}/${i}`,
+					new Response(file, {
+						headers: {
+							"content-type": "application/octet-stream",
+							"x-file-name": encodeURIComponent(file.name),
+							"x-file-type": encodeURIComponent(file.type),
+						},
+					}),
+				),
+			),
+		);
+	} catch {
+		// A share that cannot be read still opens the app; there is nothing to import.
+	}
+	return Response.redirect(new URL(`${base}tabs/library`, self.location.origin).href, 303);
+}
+
 self.addEventListener("fetch", (event) => {
 	const request = event.request;
-	if (request.method !== "GET") return;
 	const url = new URL(request.url);
+	if (request.method === "POST" && `${url.origin}${url.pathname}` === SHARE_TARGET) {
+		event.respondWith(receiveShare(request));
+		return;
+	}
+	if (request.method !== "GET") return;
 	if (url.origin !== self.location.origin) return;
 	const href = `${url.origin}${url.pathname}`;
 	if (!url.search && revisions.has(href)) {

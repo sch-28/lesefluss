@@ -1,4 +1,4 @@
-import { SETTING_CONSTRAINTS } from "@lesefluss/core";
+import { DEFAULT_SETTINGS, type ReaderOrientation, SETTING_CONSTRAINTS } from "@lesefluss/core";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { createFileRoute } from "@tanstack/react-router";
 import { BookOpen } from "lucide-react";
@@ -16,18 +16,22 @@ import {
 	PAGE_TURN_REDUCE_MOTION_HINT,
 	useAppearanceSettings,
 } from "@/hooks/use-appearance-settings";
+import { BrightnessControl } from "@/pages/reader/brightness-control";
+import { readerOrientationFor } from "@/pages/reader/use-reader-window";
 import ReaderPreview from "@/pages/settings/reader-preview";
 import {
 	type BookFormatting,
 	setBookFormatting,
 	useBookFormatting,
 } from "@/services/book-formatting";
+import { queryHooks } from "@/services/db/hooks";
 import {
 	setNewReaderOn,
 	unlockLabs,
 	useLabsUnlocked,
 	useNewReaderOn,
 } from "@/services/reader-labs";
+import { IS_READER_WINDOW_SUPPORTED } from "@/services/reader-window";
 import { IS_VOLUME_KEYS_SUPPORTED } from "@/services/volume-keys";
 
 /** `labs: "1"` is the unlock link: it shows the Labs section on this device from then on. */
@@ -210,6 +214,8 @@ function ReaderSettings() {
 					/>
 				</SettingsSection>
 
+				<ScreenSection />
+
 				{IS_VOLUME_KEYS_SUPPORTED && (
 					<SettingsSection title="Hardware buttons">
 						<ToggleRow
@@ -243,6 +249,60 @@ function ReaderSettings() {
 				)}
 			</PageBody>
 		</div>
+	);
+}
+
+const ORIENTATION_OPTIONS: { value: ReaderOrientation; label: string }[] = [
+	{ value: "auto", label: "Auto" },
+	{ value: "portrait", label: "Portrait" },
+	{ value: "landscape", label: "Landscape" },
+];
+
+/** On this device only: they are about this screen, not the book. */
+function ScreenSection() {
+	const { data: settings } = queryHooks.useSettings();
+	const { mutate: save } = queryHooks.useSaveSettings();
+	return (
+		<SettingsSection title="Screen">
+			<ToggleRow
+				id="reader-keep-screen-on"
+				title="Keep screen on"
+				subtitle="The screen stays awake while a book is open. On this device only."
+				checked={settings?.readerKeepScreenOn ?? DEFAULT_SETTINGS.READER_KEEP_SCREEN_ON}
+				onCheckedChange={(on) => save({ readerKeepScreenOn: on })}
+			/>
+			{IS_READER_WINDOW_SUPPORTED && (
+				<>
+					<ToggleRow
+						id="reader-fullscreen"
+						title="Fullscreen"
+						subtitle="Hides the status and navigation bars while reading. Swipe from an edge to see them."
+						checked={settings?.readerFullscreen ?? DEFAULT_SETTINGS.READER_FULLSCREEN}
+						onCheckedChange={(on) => save({ readerFullscreen: on })}
+					/>
+					<SettingsRow stacked className="gap-2">
+						<div className="flex flex-col">
+							<span className="text-foreground text-sm">Orientation</span>
+							<span className="text-muted-foreground text-xs">
+								While a book is open. Auto follows the phone.
+							</span>
+						</div>
+						<SegmentedControl
+							aria-label="Orientation"
+							value={readerOrientationFor(settings?.readerOrientation)}
+							onValueChange={(orientation) => save({ readerOrientation: orientation })}
+							options={ORIENTATION_OPTIONS}
+						/>
+					</SettingsRow>
+					{!settings?.einkMode && (
+						<SettingsRow stacked className="gap-1">
+							<span className="text-foreground text-sm">Brightness while reading</span>
+							<BrightnessControl labelClassName="text-foreground text-sm" livePreview={false} />
+						</SettingsRow>
+					)}
+				</>
+			)}
+		</SettingsSection>
 	);
 }
 

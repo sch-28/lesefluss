@@ -13,13 +13,14 @@ afterEach(() => {
 });
 
 const noop = () => {};
-const mount = (isSingleWord: boolean, onLookup = noop) =>
+const mount = (isSingleWord: boolean, onLookup = noop, onCopy = noop) =>
 	render(
 		<SelectionToolbar
 			step="actions"
 			selectedColor={null}
 			isSingleWord={isSingleWord}
 			onHighlight={noop}
+			onCopy={onCopy}
 			onColorChange={noop}
 			onNote={noop}
 			onLookup={onLookup}
@@ -28,10 +29,9 @@ const mount = (isSingleWord: boolean, onLookup = noop) =>
 		/>,
 	);
 
-const lookUp = (v: Rendered) =>
-	[...v.container.querySelectorAll("button")].find(
-		(b) => b.textContent === "Look up",
-	) as HTMLElement;
+const action = (v: Rendered, label: string) =>
+	[...v.container.querySelectorAll("button")].find((b) => b.textContent === label) as HTMLElement;
+const lookUp = (v: Rendered) => action(v, "Look up");
 
 describe("SelectionToolbar Look up", () => {
 	it("says on tap why it can't look up a phrase, since touch shows no tooltip", async () => {
@@ -49,5 +49,14 @@ describe("SelectionToolbar Look up", () => {
 		await click(lookUp(view));
 		expect(onLookup).toHaveBeenCalledOnce();
 		expect(toastInfo).not.toHaveBeenCalled();
+	});
+});
+
+describe("SelectionToolbar Copy", () => {
+	it("offers Copy for an unsaved selection", async () => {
+		const onCopy = vi.fn();
+		view = await mount(false, noop, onCopy);
+		await click(action(view, "Copy"));
+		expect(onCopy).toHaveBeenCalledOnce();
 	});
 });

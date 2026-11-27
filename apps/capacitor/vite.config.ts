@@ -8,6 +8,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 // Relative, not the package name: the config is bundled for Node, which cannot
 // load the workspace package's TypeScript entry.
+import { bookFileAccept } from "../../packages/book-import/src/utils/file-format";
 import { engineCheckScript, MIN_CHROMIUM } from "../../packages/core/src/engine-support";
 
 // IMPORTANT: must be sql.js@1.11.0 - jeep-sqlite@2.8.0 was compiled against that
@@ -92,6 +93,8 @@ function bootScripts(): Plugin {
 
 const IS_WEB_BUILD = Boolean(process.env.WEB_BUILD);
 const BASE = IS_WEB_BUILD ? "/app/" : "/";
+// The service worker takes the share POST here (sw.js).
+const SHARE_TARGET_PATH = "share-target";
 // The light theme's background (tokens.css), so the launch screen matches first paint.
 const MANIFEST_BACKGROUND = "#fdfcfb";
 
@@ -101,6 +104,7 @@ const MANIFEST_BACKGROUND = "#fdfcfb";
  * the app window (LESE-20.1). The Android build gets neither.
  */
 function webAppManifest(): Plugin {
+	const accept = bookFileAccept();
 	const manifest = {
 		id: BASE,
 		name: "Lesefluss",
@@ -112,6 +116,21 @@ function webAppManifest(): Plugin {
 		display: "standalone",
 		background_color: MANIFEST_BACKGROUND,
 		theme_color: MANIFEST_BACKGROUND,
+		// Opened files and shared ones land in the library, which imports them (share-intent-handler).
+		file_handlers: [{ action: `${BASE}tabs/library`, accept }],
+		share_target: {
+			action: `${BASE}${SHARE_TARGET_PATH}`,
+			method: "POST",
+			enctype: "multipart/form-data",
+			params: {
+				files: [
+					{
+						name: "files",
+						accept: [...Object.keys(accept), ...Object.values(accept).flat()],
+					},
+				],
+			},
+		},
 		icons: [
 			{ src: `${BASE}icons/icon-192.png`, sizes: "192x192", type: "image/png", purpose: "any" },
 			{ src: `${BASE}icons/icon-512.png`, sizes: "512x512", type: "image/png", purpose: "any" },

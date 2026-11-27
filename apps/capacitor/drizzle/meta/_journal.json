@@ -547,6 +547,13 @@
       "when": 1785974400000,
       "tag": "0077_original_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "6",
+      "when": 1786060800000,
+      "tag": "0078_reader_basics",
+      "breakpoints": true
     }
   ]
 }

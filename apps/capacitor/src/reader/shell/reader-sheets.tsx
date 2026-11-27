@@ -1,4 +1,3 @@
-import type { RefObject } from "react";
 import { useTheme } from "@/contexts/theme-context";
 import AnnotationsSheet from "@/pages/reader/annotations-sheet";
 import type { BookmarkRow } from "@/pages/reader/bookmark-list";
@@ -19,11 +18,12 @@ type Props = {
 	chapters: Chapter[];
 	bookmarks: BookmarkRow[];
 	viewWord: number;
+	wordCount: number;
 	/** A jump preview: the saved position stays until the user reads there. */
 	goToWord: (word: number) => void;
 	onSearchJump: (charOffset: number, query: string) => void;
 	glossary: GlossaryInput;
-	hostRef: RefObject<HTMLElement | null>;
+	hostRef: { readonly current: HTMLElement | null };
 };
 
 /** The classic reader's search and its contents and annotations sheet, over the new reader. */
@@ -36,6 +36,7 @@ export function ReaderSheets(props: Props) {
 	const { mutate: remove } = queryHooks.useDeleteBookmark();
 	const close = () => setSheets(CLOSED);
 	const refocus = (event: Event) => focusBack(event, props.hostRef.current, null);
+	const bookmarkHere = lastAtOrBefore(props.bookmarks, props.viewWord, (r) => r.word);
 	return (
 		<>
 			<SearchModal
@@ -55,11 +56,10 @@ export function ReaderSheets(props: Props) {
 				chapters={props.chapters}
 				currentChapterIndex={chapterIndexAt(props.chapters, props.viewWord)}
 				onJumpChapter={goToWord}
+				goToPercent={{ wordCount: props.wordCount, onGoTo: goToWord }}
 				seriesId={book.seriesId ?? null}
 				bookmarks={props.bookmarks}
-				currentBookmarkId={
-					lastAtOrBefore(props.bookmarks, props.viewWord, (r) => r.word)?.id ?? null
-				}
+				currentBookmarkId={bookmarkHere?.id ?? null}
 				onJumpBookmark={goToWord}
 				onRenameBookmark={(id, label) => rename({ id, bookId: book.id, label })}
 				onDeleteBookmark={(id) => remove({ id, bookId: book.id })}

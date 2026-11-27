@@ -39,6 +39,18 @@ vi.mock("../../../contexts/theme-context", () => ({
 	useTheme: () => ({ storedTheme: "light", setTheme: vi.fn() }),
 }));
 
+const platform = vi.hoisted(() => ({ hasReaderWindow: false }));
+vi.mock("../../../services/reader-window", async (importActual) => ({
+	...(await importActual<typeof import("../../../services/reader-window")>()),
+	get IS_READER_WINDOW_SUPPORTED() {
+		return platform.hasReaderWindow;
+	},
+}));
+vi.mock("../brightness-control", () => ({
+	BrightnessControl: () => <div data-testid="brightness-control" />,
+	BrightnessSummary: () => <span>System</span>,
+}));
+
 const AppearancePopover = (await import("../appearance-popover")).default;
 
 let view: Rendered | undefined;
@@ -46,6 +58,8 @@ afterEach(() => {
 	view?.unmount();
 	view = undefined;
 	vi.clearAllMocks();
+	platform.hasReaderWindow = false;
+	appearance.isEinkMode = false;
 });
 
 const onOpenAllSettings = vi.fn();
@@ -94,6 +108,22 @@ describe("AppearancePopover", () => {
 			r.getAttribute("data-appearance-row"),
 		);
 		expect(rows).toEqual(["theme", "view", "text", "layout", "more"]);
+	});
+
+	it("in the Android app adds one Brightness row after the theme that opens the brightness controls, none on e-ink", async () => {
+		platform.hasReaderWindow = true;
+		const body = await mount();
+		const rows = [...body.querySelectorAll("[data-appearance-row]")].map((r) =>
+			r.getAttribute("data-appearance-row"),
+		);
+		expect(rows.slice(0, 2)).toEqual(["theme", "brightness"]);
+		expect(body.querySelector("[data-testid=brightness-control]")).toBeNull();
+		await click(body.querySelector<HTMLElement>("[data-appearance-row=brightness]") as HTMLElement);
+		expect(body.querySelector("[data-testid=brightness-control]")).not.toBeNull();
+		view?.unmount();
+		appearance.isEinkMode = true;
+		const eink = await mount();
+		expect(eink.querySelector("[data-appearance-row=brightness]")).toBeNull();
 	});
 
 	it("in page view keeps theme, Show and more settings", async () => {
