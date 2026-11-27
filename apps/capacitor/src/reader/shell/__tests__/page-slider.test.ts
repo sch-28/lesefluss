@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { pageLabel, pageShortLabel } from "../../pages/page-label";
+import { pageLabel, pageShortLabel, spreadLabel, spreadShortLabel } from "../../pages/page-label";
 import { pageZoomKey } from "../../pages/page-zoom-store";
 import { pageAtFraction, pagePercent, pageSliderTarget, parsePageNumber } from "../page-slider";
 
 describe("the page slider", () => {
+	it("names a spread's two pages, one-based", () => {
+		expect(spreadShortLabel(1, 2, 40)).toBe("2–3 / 40");
+		expect(spreadLabel(1, 2, 40)).toBe("Pages 2 and 3 of 40");
+	});
+
 	it("steps one page per arrow, a tenth on Page Up and Down, and stops at the ends", () => {
 		expect(pageSliderTarget("ArrowRight", 4, 200)).toBe(5);
 		expect(pageSliderTarget("ArrowUp", 4, 200)).toBe(5);

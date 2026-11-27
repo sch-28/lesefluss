@@ -1,4 +1,4 @@
-import { type PageOptions, parsePageOptions } from "@lesefluss/core";
+import { DEFAULT_PAGE_OPTIONS, type PageOptions, parsePageOptions } from "@lesefluss/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { queryHooks } from "@/services/db/hooks";
@@ -7,8 +7,6 @@ import { keepPageDirectionHint } from "@/services/db/queries/page-books";
 import type { Book } from "@/services/db/schema";
 import { log } from "@/utils/log";
 import type { Direction } from "../pages/page-zoom";
-
-const DEFAULT_PAGE_OPTIONS: PageOptions = { direction: "ltr", coverAlone: false };
 
 export const pageOptionsOf = (book: Pick<Book, "pageOptions">): PageOptions =>
 	parsePageOptions(book.pageOptions) ?? DEFAULT_PAGE_OPTIONS;

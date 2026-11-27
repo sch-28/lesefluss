@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import type { Book } from "@/services/db/schema";
 import { usePageLayout } from "@/services/page-layout";
+import type { SpreadPlan } from "../pages/layout/spread-plan";
 import { PagePlaceholder } from "../pages/page-placeholder";
 import { pageSourceFor } from "../pages/page-source";
 import type { Direction } from "../pages/page-zoom";
@@ -14,7 +15,7 @@ import { LoadingHeader } from "./load-status";
 import { outlineOfPages } from "./outline";
 import { PageChrome } from "./page-chrome";
 import { useHeldSession } from "./use-held-session";
-import { useDirectionHint } from "./use-page-options";
+import { pageOptionsOf, useDirectionHint } from "./use-page-options";
 import { usePageSitting } from "./use-page-sitting";
 
 /** A book of pages only: its position counts pages, and its file draws them once it is on the device. */
@@ -25,7 +26,18 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 	const [shown, setShown] = useState<ShownPage | null>(null);
 	const zoom = useMemo(createPageZoom, []);
 	const [view, setView] = useState<PagesView | StripView | null>(null);
-	const isScroll = usePageLayout(book.id) === "scroll";
+	const layout = usePageLayout(book.id);
+	const isScroll = layout === "scroll";
+	const [shownPlan, setShownPlan] = useState<{ plan: SpreadPlan | null; widthPx: number | null }>();
+	const plan = shownPlan?.plan ?? null;
+	const options = pageOptionsOf(book);
+	const spreads = useMemo(
+		() =>
+			layout === "double"
+				? { coverAlone: options.coverAlone, offset: options.offset ?? false }
+				: null,
+		[layout, options.coverAlone, options.offset],
+	);
 	const [hint, setHint] = useState<Direction | undefined>();
 	const direction = useDirectionHint(book, hint);
 	const pageCount = session?.pages.pageCount ?? 0;
@@ -44,6 +56,13 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 			setView(null);
 		};
 	}, [controller, positions, isScroll]);
+	useEffect(() => {
+		if (view && "setSpreads" in view) view.setSpreads(spreads ? plan : null);
+	}, [view, plan, spreads]);
+	const onPlan = useCallback(
+		(next: SpreadPlan | null, widthPx: number | null) => setShownPlan({ plan: next, widthPx }),
+		[],
+	);
 	const outline = useMemo(() => session && outlineOfPages(session.pages), [session]);
 	if (!session || !outline)
 		return (
@@ -66,6 +85,8 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 				pageCount={pageCount}
 				zoom={isScroll ? null : zoom}
 				direction={isScroll ? "ltr" : direction}
+				spread={spreads && plan && shown ? plan.spreadOf(shown.page) : null}
+				spreadWidthPx={spreads && plan && !isScroll ? shownPlan?.widthPx : null}
 			>
 				{filePath && view && shown ? (
 					<FilePages
@@ -76,6 +97,8 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 						zoom={zoom}
 						direction={direction}
 						onHint={setHint}
+						spreads={spreads}
+						onPlan={onPlan}
 					/>
 				) : (
 					<PagePlaceholder

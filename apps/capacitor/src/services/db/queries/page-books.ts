@@ -1,4 +1,9 @@
-import type { PageDirection, PageOptions } from "@lesefluss/core";
+import {
+	DEFAULT_PAGE_OPTIONS,
+	type PageDirection,
+	type PageOptions,
+	storedPageOptions,
+} from "@lesefluss/core";
 import { and, asc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
@@ -167,7 +172,7 @@ export async function setPageOptions(
 	await db
 		.update(books)
 		.set({
-			pageOptions: JSON.stringify(options),
+			pageOptions: JSON.stringify(storedPageOptions(options)),
 			pageOptionsUpdatedAt: sql`max(${books.pageOptionsUpdatedAt} + 1, ${occurredAt})`,
 		})
 		.where(eq(books.id, id));
@@ -179,7 +184,7 @@ export async function setPageOptions(
  * ever replaced.
  */
 export async function keepPageDirectionHint(id: string, direction: PageDirection): Promise<void> {
-	const options: PageOptions = { direction, coverAlone: false };
+	const options: PageOptions = { ...DEFAULT_PAGE_OPTIONS, direction };
 	await db
 		.update(books)
 		.set({ pageOptions: JSON.stringify(options) })

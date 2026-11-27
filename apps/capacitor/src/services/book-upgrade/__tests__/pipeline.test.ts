@@ -223,6 +223,13 @@ describe("findUpgradeTarget", () => {
 		expect(read.mock.calls.map(([id]) => id)).toEqual(["s3"]);
 	});
 
+	it("never offers a page EPUB to a book, nor a text EPUB to a page book", async () => {
+		await seed("pb", "", { size: 0, wordCount: 0, positionUnit: "page", fileFormat: "cbz" });
+		const pages = payload({ content: "", images: [], imageAnchors: [], pageCount: 4 });
+		expect(await findUpgradeTarget(pages)).toBeNull();
+		expect(await findUpgradeTarget(payload())).toBeNull();
+	});
+
 	it("falls back to the word count for a legacy row without a size", async () => {
 		await seed("s5", CONTENT, { size: 0, title: "Renamed" });
 		await seed("s6", "one two three", { size: 0, title: "Three" });

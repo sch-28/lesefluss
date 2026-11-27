@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dispatchCommandKey } from "@/commands/dispatcher";
 import { click, flush, type Rendered, render } from "../../test/render";
+import type { PageRenderer } from "../pages/page-renderer";
 
 const db = vi.hoisted(() => ({
 	updateBook: vi.fn(),
@@ -99,7 +100,11 @@ afterEach(() => {
 async function openPageBook(
 	id: string,
 	file: { fileFormat: string; filePath: string | null } = { fileFormat: "pdf", filePath: null },
-	{ direction, row = {} }: { direction?: "rtl"; row?: object } = {},
+	{
+		direction,
+		row = {},
+		renderer = {},
+	}: { direction?: "rtl"; row?: object; renderer?: Partial<PageRenderer> } = {},
 ): Promise<Rendered> {
 	pages.open.mockImplementation(async () => ({
 		pageCount: pages.count,
@@ -108,6 +113,7 @@ async function openPageBook(
 		measure: () => new Promise(() => {}),
 		draw: () => new Promise(() => {}),
 		close: async () => {},
+		...renderer,
 	}));
 	db.getBook.mockResolvedValue({
 		id,
@@ -244,6 +250,63 @@ describe("a book of pages in the labs reader", () => {
 		expect(slider()?.getAttribute("aria-valuenow")).toBe("2");
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("C10e: Double pairs the page, a too small window shows it alone, Single keeps it; no write", async () => {
+		const room = { width: 1200, height: 800 };
+		const resized: (() => void)[] = [];
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				constructor(callback: () => void) {
+					resized.push(callback);
+				}
+				observe() {}
+				disconnect() {}
+			},
+		);
+		const sizes = ["clientWidth", "clientHeight"] as const;
+		for (const key of sizes)
+			Object.defineProperty(HTMLElement.prototype, key, {
+				configurable: true,
+				get: () => (key === "clientWidth" ? room.width : room.height),
+			});
+		const innerWidth = window.innerWidth;
+		const resizeTo = async (width: number, height: number) => {
+			room.width = width;
+			room.height = height;
+			Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+			await act(async () => {
+				for (const callback of resized) callback();
+			});
+			for (let i = 0; i < 5; i++) await flush();
+		};
+		try {
+			Object.defineProperty(window, "innerWidth", { configurable: true, value: 1200 });
+			const portrait = { width: 600, height: 900 };
+			view = await openPageBook("double-switch", comic, {
+				renderer: { size: () => portrait, measure: async () => portrait },
+			});
+			const host = () => view?.container.querySelector("[data-testid=labs-reader-pages]");
+			const shown = () => [host()?.getAttribute("data-page"), host()?.getAttribute("data-spread")];
+			expect(shown()).toEqual(["2", null]);
+			await act(async () => setPageLayout("double-switch", "double"));
+			for (let i = 0; i < 5; i++) await flush();
+			expect(shown()).toEqual(["2", "2-3"]);
+			await resizeTo(400, 800);
+			expect(shown()).toEqual(["2", null]);
+			await resizeTo(1200, 800);
+			expect(shown()).toEqual(["2", "2-3"]);
+			await act(async () => setPageLayout("double-switch", "single"));
+			for (let i = 0; i < 5; i++) await flush();
+			expect(shown()).toEqual(["2", null]);
+			expect(db.writeReaderPosition).not.toHaveBeenCalled();
+			expect(db.updateBook).not.toHaveBeenCalled();
+		} finally {
+			vi.unstubAllGlobals();
+			for (const key of sizes) delete (HTMLElement.prototype as Partial<HTMLElement>)[key];
+			Object.defineProperty(window, "innerWidth", { configurable: true, value: innerWidth });
+		}
 	});
 
 	it("refuses a file whose page count is not the book's, so no position lands on another page", async () => {

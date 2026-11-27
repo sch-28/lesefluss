@@ -1,8 +1,9 @@
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
+import type { Spread } from "../pages/layout/spread-plan";
 import { pageLabel, pageShortLabel } from "../pages/page-label";
 import type { PageZoomStore } from "../pages/page-zoom-store";
-import type { PagesView } from "./layout-views/pages";
+import type { PageNav } from "./layout-views/pages";
 import { PageGoTo } from "./page-go-to";
 import { pageAtFraction, pagePercent, pageSliderTarget } from "./page-slider";
 import { PageZoomControls } from "./page-zoom-controls";
@@ -10,7 +11,7 @@ import { markTabFocus } from "./tab-focus";
 import { useBarShown } from "./use-bar-shown";
 
 type Props = {
-	view: PagesView;
+	view: PageNav;
 	page: number;
 	pageCount: number;
 	/** The page the user browsed away from, marked on the track. */
@@ -19,13 +20,15 @@ type Props = {
 	zoom: PageZoomStore | null;
 	/** Right to left, the track fills and steps from the right. */
 	isRtl?: boolean;
+	spread?: Spread | null;
 };
 
 /**
  * The page view's bottom bar: a slider one page per step (a drag shows the page and goes there
  * on release, as a jump), the page as "12 / 200" that opens Go to page, and zoom for a mouse.
  */
-export function PageBar({ view, page, pageCount, anchorPage, zoom, isRtl = false }: Props) {
+export function PageBar(props: Props) {
+	const { view, page, pageCount, anchorPage, zoom, isRtl = false, spread = null } = props;
 	const [isShown, setShown] = useBarShown(view);
 	const [preview, setPreview] = useState<number | null>(null);
 	const trackRef = useRef<HTMLDivElement>(null);
@@ -110,7 +113,7 @@ export function PageBar({ view, page, pageCount, anchorPage, zoom, isRtl = false
 			<div className="reader-progress-label w-full">
 				<div className="grid w-full grid-cols-[1fr_auto_1fr] items-center">
 					<span />
-					<PageGoTo page={page} pageCount={pageCount} onGoTo={view.jumpTo} />
+					<PageGoTo page={page} pageCount={pageCount} onGoTo={view.jumpTo} spread={spread} />
 					<span className="justify-self-end">{zoom && <PageZoomControls zoom={zoom} />}</span>
 				</div>
 			</div>

@@ -93,6 +93,39 @@ describe("the render scheduler", () => {
 		expect(scheduler.state(10).status).toBe("drawn");
 	});
 
+	it("draws both pages of a spread before any neighbour, and frees what left the window", async () => {
+		const { renderer, draws } = fakeRenderer();
+		const scheduler = createRenderScheduler(renderer, () => {});
+		scheduler.showPages([10, 11], [12, 9], at1);
+		expect(draws.map((d) => d.index)).toEqual([10]);
+		draws[0].resolve();
+		await flush();
+		expect(draws.map((d) => d.index)).toEqual([10, 11]);
+		draws[1].resolve();
+		await flush();
+		expect(draws).toHaveLength(2);
+		vi.advanceTimersByTime(NEIGHBOUR_DELAY_MS);
+		expect(draws.map((d) => d.index)).toEqual([10, 11, 12]);
+		draws[2].resolve();
+		await flush();
+		scheduler.showPages([12, 13], [], at1);
+		expect(draws[0].page.released).toBe(true);
+		expect(draws[1].page.released).toBe(true);
+		expect(scheduler.state(12).status).toBe("drawn");
+	});
+
+	it("a visible page waiting yields a running neighbour's draw", async () => {
+		const { renderer, draws } = fakeRenderer();
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
+		scheduler.show(10, at1);
+		draws[0].resolve();
+		await flush();
+		expect(draws.at(-1)?.index).toBe(11);
+		scheduler.showPages([10, 12], [11], at1);
+		expect(draws.find((d) => d.index === 11)?.signal.aborted).toBe(true);
+		expect(draws.at(-1)?.index).toBe(12);
+	});
+
 	it("draws one page at a time", async () => {
 		const { renderer, draws } = fakeRenderer();
 		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });

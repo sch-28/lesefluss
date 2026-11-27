@@ -31,14 +31,18 @@ export function createRenderScheduler(
 	const drawn = new Map<number, DrawnPage>();
 	const failed = new Map<number, PageFailReason>();
 	let running: Job | null = null;
-	let wanted: { order: number[]; scaleFor: (size: PageSize) => number } | null = null;
+	let wanted: {
+		order: number[];
+		visible: number;
+		scaleFor: (size: PageSize, index: number) => number;
+	} | null = null;
 	let neighboursAt = 0;
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let closed = false;
 
 	const scaleOf = (index: number) => {
 		const size = renderer.size(index);
-		return size && wanted ? wanted.scaleFor(size) : null;
+		return size && wanted ? wanted.scaleFor(size, index) : null;
 	};
 	const needsWork = (index: number) => {
 		if (failed.has(index)) return false;
@@ -50,7 +54,7 @@ export function createRenderScheduler(
 		if (!wanted) return null;
 		const ready = Date.now() >= neighboursAt;
 		for (const [i, index] of wanted.order.entries()) {
-			if (i > 0 && !ready) return null;
+			if (i >= wanted.visible && !ready) return null;
 			if (needsWork(index)) return index;
 		}
 		return null;
@@ -115,34 +119,51 @@ export function createRenderScheduler(
 		);
 	};
 
+	/**
+	 * Keeps the `visible` pages, drawn first and at once, and the pages `around`
+	 * them, drawn after the delay; everything else is freed.
+	 */
+	const showPages = (
+		visible: readonly number[],
+		around: readonly number[],
+		scaleFor: (size: PageSize, index: number) => number,
+	): void => {
+		const order = [...visible, ...around.filter((index) => !visible.includes(index))];
+		const keep = new Set(order);
+		const neighboursDue =
+			!wanted ||
+			wanted.visible !== visible.length ||
+			visible.some((index, i) => wanted?.order[i] !== index);
+		wanted = { order, visible: visible.length, scaleFor };
+		if (neighboursDue) neighboursAt = Date.now() + delayMs;
+		if (running) {
+			const isStale =
+				!keep.has(running.index) ||
+				(!visible.includes(running.index) && visible.some(needsWork)) ||
+				(running.scale !== null && running.scale !== scaleOf(running.index));
+			if (isStale) {
+				running.abort.abort();
+				running = null;
+			}
+		}
+		let freed = false;
+		for (const [index, page] of drawn) {
+			if (keep.has(index)) continue;
+			page.release();
+			drawn.delete(index);
+			freed = true;
+		}
+		for (const index of failed.keys()) if (!keep.has(index)) failed.delete(index);
+		if (freed) onChange();
+		pump();
+	};
+
 	return {
+		showPages,
 		/** Keeps `current` and its neighbours, each drawn at `scaleFor(its size)`. */
 		show(current: number, scaleFor: (size: PageSize) => number) {
-			const order = nearestFirst(current, renderer.pageCount, keepRadius);
-			const keep = new Set(order);
-			const neighboursDue = !wanted || wanted.order[0] !== current;
-			wanted = { order, scaleFor };
-			if (neighboursDue) neighboursAt = Date.now() + delayMs;
-			if (running) {
-				const isStale =
-					!keep.has(running.index) ||
-					(running.index !== current && needsWork(current)) ||
-					(running.scale !== null && running.scale !== scaleOf(running.index));
-				if (isStale) {
-					running.abort.abort();
-					running = null;
-				}
-			}
-			let freed = false;
-			for (const [index, page] of drawn) {
-				if (keep.has(index)) continue;
-				page.release();
-				drawn.delete(index);
-				freed = true;
-			}
-			for (const index of failed.keys()) if (!keep.has(index)) failed.delete(index);
-			if (freed) onChange();
-			pump();
+			const [, ...around] = nearestFirst(current, renderer.pageCount, keepRadius);
+			showPages([current], around, scaleFor);
 		},
 		state(index: number): PageState {
 			const page = drawn.get(index);

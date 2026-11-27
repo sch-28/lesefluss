@@ -43,7 +43,7 @@ describe("buildImportedBookRow", () => {
 	it("keeps a comic's own reading direction as unstamped page options, so it never syncs out", () => {
 		const comic = { ...payload, content: "", fileFormat: "cbz" as const, pageCount: 20 };
 		const rtl = buildImportedBookRow({ ...comic, pageDirection: "rtl" }, {}, undefined, stamps);
-		expect(JSON.parse(rtl.pageOptions ?? "")).toEqual({ direction: "rtl", coverAlone: false });
+		expect(JSON.parse(rtl.pageOptions ?? "")).toEqual({ direction: "rtl", coverAlone: true });
 		expect(rtl.pageOptionsUpdatedAt).toBeUndefined();
 		expect(buildImportedBookRow(comic, {}, undefined, stamps).pageOptions).toBeUndefined();
 		expect(

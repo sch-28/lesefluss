@@ -182,7 +182,7 @@ describe("merging two page books of one file", () => {
 });
 
 describe("a page book's page options", () => {
-	const RTL = { direction: "rtl", coverAlone: false } as const;
+	const RTL = { direction: "rtl", coverAlone: true } as const;
 	const placeOf = async (id: string) => {
 		const book = await getBook(id);
 		return {
@@ -225,6 +225,17 @@ describe("a page book's page options", () => {
 		expect(await placeOf("unset")).toEqual(before);
 		expect((await getBook("chosen"))?.pageOptions).toContain('"ltr"');
 		expect((await getBook("stamped"))?.pageOptions).toBeNull();
+	});
+
+	it("stores Offset only while it is on, so a server that pre-dates it keeps taking the options", async () => {
+		await insert(pageBook({ id: "spread" }));
+		await setPageOptions("spread", { ...RTL, offset: false }, 1_000);
+		expect((await getBook("spread"))?.pageOptions).toBe(JSON.stringify(RTL));
+		await setPageOptions("spread", { ...RTL, offset: true }, 2_000);
+		expect(JSON.parse((await getBook("spread"))?.pageOptions ?? "")).toEqual({
+			...RTL,
+			offset: true,
+		});
 	});
 
 	it("C10c: the reader's own pick outranks the kept hint, so it is the one that syncs", async () => {

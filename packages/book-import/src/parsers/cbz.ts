@@ -73,7 +73,7 @@ export async function probeCbz(
  * The page ComicInfo marks as the front cover, else the first, decoded smaller
  * than the cover is stored. A cover is cosmetic: any failure leaves none.
  */
-async function renderComicCover(comic: ComicArchive): Promise<string | null> {
+export async function renderComicCover(comic: ComicArchive): Promise<string | null> {
 	if (typeof createImageBitmap !== "function") return null;
 	const index = comic.coverIndex ?? 0;
 	let bitmap: ImageBitmap | null = null;

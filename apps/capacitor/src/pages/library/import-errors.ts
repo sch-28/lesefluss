@@ -36,7 +36,7 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	STORAGE_FULL: { msg: "Not enough free space for this file", color: "warning" },
 	EPUB_INVALID: { msg: "This EPUB file is corrupted or unsupported", color: "warning" },
 	EPUB_FIXED_LAYOUT: {
-		msg: "Fixed-layout EPUBs (comics, picture books) can't be imported yet",
+		msg: "Fixed-layout EPUBs with text pages can't be imported yet",
 		color: "warning",
 	},
 	EPUB_STYLE_FAILED: {

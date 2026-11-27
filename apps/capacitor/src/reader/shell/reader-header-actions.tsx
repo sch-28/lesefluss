@@ -7,6 +7,7 @@ import { usePageLayout } from "@/services/page-layout";
 import { FitRow } from "./fit-row";
 import { DirectionRow, LayoutRow } from "./page-option-rows";
 import type { HeaderProps } from "./reader-header";
+import { SpreadRows } from "./spread-option-rows";
 import { useViewRow } from "./view-row";
 import { WordActions } from "./word-actions";
 
@@ -22,7 +23,8 @@ export function ReaderHeaderActions({
 	const router = useRouter();
 	const viewRow = useViewRow(book);
 	const isPages = isPageBook(book);
-	const isScroll = usePageLayout(book.id) === "scroll";
+	const layout = usePageLayout(book.id);
+	const isScroll = layout === "scroll";
 	return (
 		<>
 			<AppearancePopover
@@ -40,7 +42,14 @@ export function ReaderHeaderActions({
 						</>
 					)
 				}
-				pageOptions={isPages && !words ? <DirectionRow book={book} /> : null}
+				pageOptions={
+					isPages && !words ? (
+						<>
+							<DirectionRow book={book} />
+							{layout === "double" && <SpreadRows book={book} />}
+						</>
+					) : null
+				}
 				onOpenAllSettings={() => {
 					appearance.setOpen(false);
 					router.navigate({ href: "/tabs/settings/reader" });

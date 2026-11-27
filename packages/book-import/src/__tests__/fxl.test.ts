@@ -1,0 +1,243 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { bytesSource } from "../comic/archive";
+import { openFixedLayoutArchive, parseUntrusted, resolvePath } from "../comic/fxl";
+import { ZIP_LIMITS } from "../comic/zip";
+import { epubFormatParser } from "../parsers/epub-format";
+import { runImportPipeline } from "../pipeline";
+import {
+	buildEpub,
+	type EpubFixture,
+	type FixtureChapter,
+	LANDSCAPE_PNG_BASE64,
+} from "../test-fixtures/build-epub";
+
+const PRE_PAGINATED = '<meta property="rendition:layout">pre-paginated</meta>';
+const pageDoc = (n: number, body = `<img src="../images/p${n}.png" alt=""/>`): FixtureChapter => ({
+	id: `p${n}`,
+	href: `xhtml/p${n}.xhtml`,
+	body,
+});
+const images = (count: number) =>
+	Array.from({ length: count }, (_, i) => ({
+		href: `images/p${i + 1}.png`,
+		base64: LANDSCAPE_PNG_BASE64,
+		mediaType: "image/png",
+	}));
+
+const manga = (overrides: Partial<EpubFixture> = {}): EpubFixture => ({
+	title: "Manga Volume 1",
+	creator: "Mangaka",
+	opfDir: "OEBPS",
+	extraMetadata: PRE_PAGINATED,
+	chapters: [pageDoc(1), pageDoc(2), pageDoc(3)],
+	images: images(3),
+	...overrides,
+});
+
+const open = async (fixture: EpubFixture) =>
+	openFixedLayoutArchive(bytesSource(await buildEpub(fixture)), new DOMParser());
+
+const codeOf = async (work: Promise<unknown>) => {
+	try {
+		await work;
+		return "resolved";
+	} catch (err) {
+		return (err as Error).message;
+	}
+};
+
+/** A decoder that draws nothing, so the first page can be made the cover where there is no canvas. */
+function stubCoverDecoder() {
+	vi.stubGlobal("createImageBitmap", async () => ({ width: 10, height: 15, close() {} }));
+	vi.stubGlobal(
+		"OffscreenCanvas",
+		class {
+			getContext() {
+				return {
+					drawImage() {},
+					getImageData: (_x: number, _y: number, w: number, h: number) => ({
+						data: new Uint8ClampedArray(w * h * 4).fill(255),
+					}),
+				};
+			}
+			async convertToBlob({ type }: { type: string }) {
+				return new Blob([new Uint8Array(100)], { type });
+			}
+		},
+	);
+}
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
+
+describe("a fixed-layout EPUB of page pictures", () => {
+	it("imports as a page book with its title and cover, its pages in spine order", async () => {
+		stubCoverDecoder();
+		const bytes = await buildEpub(manga({ spineIds: ["p2", "p1", "p3"] }));
+		const payload = await epubFormatParser.parse({ kind: "bytes", bytes, fileName: "m.epub" });
+		expect(payload).toMatchObject({
+			title: "Manga Volume 1",
+			author: "Mangaka",
+			content: "",
+			pageCount: 3,
+			pageDirection: null,
+			fileFormat: "epub",
+			original: { extension: "epub" },
+		});
+		expect(payload.coverImage).toMatch(/^data:image\//);
+		const archive = await open(manga({ spineIds: ["p2", "p1", "p3"] }));
+		expect(archive.pages.map((page) => page.name)).toEqual([
+			"OEBPS/images/p2.png",
+			"OEBPS/images/p1.png",
+			"OEBPS/images/p3.png",
+		]);
+	});
+
+	it("goes through the import pipeline as pages, not text", async () => {
+		const bytes = await buildEpub(manga());
+		const payload = await runImportPipeline(
+			{ kind: "bytes", bytes, fileName: "m.epub" },
+			{ bookFormat: {} },
+		);
+		expect(payload.pageCount).toBe(3);
+		expect(payload.markup).toBeUndefined();
+	});
+
+	it("reads right to left page progression and the spread hints", async () => {
+		const chapters = [pageDoc(1), pageDoc(2), pageDoc(3)].map((chapter, i) => ({
+			...chapter,
+			spineProperties: ["page-spread-left", "rendition:page-spread-right", undefined][i],
+		}));
+		const fixture = manga({ chapters, spineAttributes: 'page-progression-direction="rtl"' });
+		const archive = await open(fixture);
+		expect(archive.direction).toBe("rtl");
+		expect(archive.spreadHints).toEqual(["left", "right", null]);
+		const payload = await epubFormatParser.parse({
+			kind: "bytes",
+			bytes: await buildEpub(fixture),
+			fileName: "m.epub",
+		});
+		expect(payload.pageDirection).toBe("rtl");
+	});
+
+	it("takes a picture wrapped in SVG", async () => {
+		const svg = pageDoc(
+			1,
+			'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10"><image xlink:href="../images/p1.png" width="10" height="10"/></svg>',
+		);
+		const archive = await open(manga({ chapters: [svg], images: images(1) }));
+		expect(archive.pages.map((page) => page.name)).toEqual(["OEBPS/images/p1.png"]);
+	});
+
+	it("refuses a book with a text page, so it is never half read as pictures", async () => {
+		const withText = manga({ chapters: [pageDoc(1), pageDoc(2, "<p>Chapter one</p>")] });
+		expect(await codeOf(open(withText))).toBe("EPUB_FIXED_LAYOUT");
+		const bytes = await buildEpub(withText);
+		await expect(
+			epubFormatParser.parse({ kind: "bytes", bytes, fileName: "t.epub" }),
+		).rejects.toThrow("EPUB_FIXED_LAYOUT");
+	});
+
+	it("refuses a page with two pictures, a picture beside text, or live content", async () => {
+		const pages = [
+			'<img src="../images/p1.png"/><img src="../images/p2.png"/>',
+			'<img src="../images/p1.png"/>Caption',
+			'<img src="../images/p1.png"/><video src="v.mp4"></video>',
+		];
+		for (const body of pages)
+			expect(await codeOf(open(manga({ chapters: [pageDoc(1, body)] })))).toBe("EPUB_FIXED_LAYOUT");
+	});
+
+	it("refuses a page whose picture is missing, outside the book or not an image", async () => {
+		const pages = [
+			'<img src="../images/missing.png"/>',
+			'<img src="../../../etc/passwd.png"/>',
+			'<img src="https://example.invalid/p.png"/>',
+			'<img src="/OEBPS/images/p1.png"/>',
+			'<img src="../xhtml/p1.xhtml"/>',
+		];
+		for (const body of pages)
+			expect(await codeOf(open(manga({ chapters: [pageDoc(1, body)] })))).toBe("EPUB_FIXED_LAYOUT");
+	});
+
+	it("refuses a page document that declares entities, unparsed", async () => {
+		const raw = `<?xml version="1.0"?><!DOCTYPE html [<!ENTITY x "boom">]><html xmlns="http://www.w3.org/1999/xhtml"><body><img src="../images/p1.png"/></body></html>`;
+		const chapter = { ...pageDoc(1), raw };
+		expect(await codeOf(open(manga({ chapters: [chapter], images: images(1) })))).toBe(
+			"EPUB_FIXED_LAYOUT",
+		);
+	});
+
+	it("reads a page document once however often the spine names it, and caps the spine", async () => {
+		const parse = vi.fn((text: string, type: DOMParserSupportedType) =>
+			new DOMParser().parseFromString(text, type),
+		);
+		const repeated = manga({ spineIds: ["p1", "p1", "p1", "p2"] });
+		const archive = await openFixedLayoutArchive(bytesSource(await buildEpub(repeated)), {
+			parseFromString: parse,
+		});
+		expect(archive.pages).toHaveLength(4);
+		expect(parse).toHaveBeenCalledTimes(4);
+		const tooMany = manga({ spineIds: Array.from({ length: ZIP_LIMITS.entries + 1 }, () => "p1") });
+		expect(await codeOf(open(tooMany))).toBe("IMPORT_TOO_LARGE");
+	});
+
+	it("stops at the import deadline", async () => {
+		const deadline = {
+			check: () => {
+				throw new Error("IMPORT_TIMEOUT");
+			},
+		};
+		const source = bytesSource(await buildEpub(manga()));
+		expect(await codeOf(openFixedLayoutArchive(source, new DOMParser(), deadline))).toBe(
+			"IMPORT_TIMEOUT",
+		);
+	});
+
+	it("refuses a package whose container points outside the archive", async () => {
+		const fixture = manga({
+			rootFiles: [
+				{
+					path: "META-INF/container.xml",
+					text: '<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="../content.opf"/></rootfiles></container>',
+				},
+			],
+		});
+		expect(await codeOf(open(fixture))).toBe("EPUB_FIXED_LAYOUT");
+	});
+});
+
+describe("untrusted XML", () => {
+	const parser = new DOMParser();
+
+	it("parses a plain document and one with an html DOCTYPE", () => {
+		expect(parseUntrusted("<a><b/></a>", "application/xml", parser)).not.toBeNull();
+		expect(
+			parseUntrusted('<?xml version="1.0"?>\n<!DOCTYPE html>\n<a/>', "application/xml", parser),
+		).not.toBeNull();
+	});
+
+	it("refuses entity declarations, an internal subset, an external DTD and malformed XML", () => {
+		for (const text of [
+			'<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>',
+			'<!DOCTYPE html [<!ENTITY x "y">]><a/>',
+			'<!DOCTYPE a SYSTEM "file:///etc/passwd"><a/>',
+			'<a><!ENTITY x "y"></a>',
+			"<a><b></a>",
+		])
+			expect(parseUntrusted(text, "application/xml", parser)).toBeNull();
+	});
+});
+
+describe("resolvePath", () => {
+	it("resolves against the document's folder and stays inside the archive", () => {
+		expect(resolvePath("OEBPS/xhtml/p1.xhtml", "../images/a%20b.png#x")).toBe(
+			"OEBPS/images/a b.png",
+		);
+		expect(resolvePath("OEBPS/p.xhtml", "../../x.png")).toBeNull();
+		expect(resolvePath("OEBPS/p.xhtml", "/x.png")).toBeNull();
+		expect(resolvePath("OEBPS/p.xhtml", "data:image/png;base64,AAAA")).toBeNull();
+		expect(resolvePath("OEBPS/p.xhtml", "%E0%A4%A")).toBeNull();
+	});
+});

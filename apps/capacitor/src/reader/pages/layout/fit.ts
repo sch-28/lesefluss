@@ -10,9 +10,12 @@ export const MAX_BITMAP_SIDE = 4096;
 /** Fit width on a desktop stops here: a page wider than this reads worse, not better. */
 export const MAX_FIT_WIDTH = 1000;
 
-/** The CSS size and scale of `page` at 100 %: whole in `box`, or as wide as it allows. */
-export function fitPage(page: PageSize, box: PageSize, fit: PageFit = "page") {
-	const across = Math.min(box.width, MAX_FIT_WIDTH) / page.width;
+/**
+ * The CSS size and scale of `page` at 100 %: whole in `box`, or as wide as it
+ * allows. `pages` side by side share it, each up to the width cap.
+ */
+export function fitPage(page: PageSize, box: PageSize, fit: PageFit = "page", pages = 1) {
+	const across = Math.min(box.width, MAX_FIT_WIDTH * pages) / page.width;
 	const scale = Math.max(0, fit === "width" ? across : Math.min(across, box.height / page.height));
 	return { width: page.width * scale, height: page.height * scale, scale };
 }

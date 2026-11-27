@@ -6,6 +6,7 @@ import {
 	utf8ByteLength,
 } from "@lesefluss/book-import";
 import {
+	hasWords,
 	revisionContentHash,
 	serializeBookMarkup,
 	type TokenizerVersion,
@@ -44,9 +45,12 @@ export type ReimportOptions = {
 
 /** Whether this device may offer Upgrade book: the owner's book with its original kept here. */
 export function canReimport(
-	book: Pick<Book, "isCopy" | "filePath" | "fileFormat" | "deleted">,
+	book: Pick<Book, "isCopy" | "filePath" | "fileFormat" | "deleted" | "positionUnit">,
 ): boolean {
-	return !book.isCopy && !book.deleted && !!book.filePath && book.fileFormat === "epub";
+	// A fixed-layout EPUB of pictures is a page book: it has no words to align.
+	return (
+		!book.isCopy && !book.deleted && !!book.filePath && book.fileFormat === "epub" && hasWords(book)
+	);
 }
 
 /**

@@ -10,7 +10,12 @@ import {
 	serializeImportReport,
 	utf8ByteLength,
 } from "@lesefluss/book-import";
-import { type PageOptions, POSITIONS_PER_PAGE, serializeBookMarkup } from "@lesefluss/core";
+import {
+	DEFAULT_PAGE_OPTIONS,
+	type PageOptions,
+	POSITIONS_PER_PAGE,
+	serializeBookMarkup,
+} from "@lesefluss/core";
 import { FIELD_LIMITS } from "../../pages/library/book-fields";
 import { log } from "../../utils/log";
 import {
@@ -118,7 +123,10 @@ export function buildImportedBookRow(
  * options the reader set, here or on another device, win over it.
  */
 function pageOptionsHint(payload: BookPayload): string {
-	const options: PageOptions = { direction: payload.pageDirection ?? "ltr", coverAlone: false };
+	const options: PageOptions = {
+		...DEFAULT_PAGE_OPTIONS,
+		direction: payload.pageDirection ?? DEFAULT_PAGE_OPTIONS.direction,
+	};
 	return JSON.stringify(options);
 }
 

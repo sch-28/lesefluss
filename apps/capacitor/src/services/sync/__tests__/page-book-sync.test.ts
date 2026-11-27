@@ -191,6 +191,22 @@ describe("merging a page book", () => {
 		});
 	});
 
+	it("Offset goes out with the options, and a remote Offset change never moves the position", () => {
+		const offset = { ...OPTIONS, offset: true };
+		const out = bookToSync(
+			pageBook({ pageOptions: JSON.stringify(offset), pageOptionsUpdatedAt: 900 }),
+			pageContent,
+		);
+		expect(out.pageOptions).toEqual(offset);
+		expect(SyncBookSchema.safeParse(out).error?.issues).toBeUndefined();
+		const update = buildBookMergeUpdate(
+			pageBook({ pageOptions: JSON.stringify(OPTIONS), pageOptionsUpdatedAt: 900 }),
+			serverEntry({ pageOptions: offset, pageOptionsUpdatedAt: 2500 }),
+		);
+		expect(update).not.toHaveProperty("wordPosition");
+		expect(update).toMatchObject({ pageOptions: JSON.stringify(offset) });
+	});
+
 	it("never takes a word position for a page book", () => {
 		const update = buildBookMergeUpdate(
 			pageBook(),

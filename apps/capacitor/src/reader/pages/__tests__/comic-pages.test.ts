@@ -1,5 +1,6 @@
 import { bytesSource } from "@lesefluss/book-import/comic/archive";
-import { buildCbz, pngHeader } from "@lesefluss/book-import/test-fixtures/build-cbz";
+import { buildCbz, comicInfoXml, pngHeader } from "@lesefluss/book-import/test-fixtures/build-cbz";
+import { buildEpub, LANDSCAPE_PNG_BASE64 } from "@lesefluss/book-import/test-fixtures/build-epub";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const io = vi.hoisted(() => ({ read: vi.fn(), pdf: vi.fn() }));
@@ -86,6 +87,53 @@ describe("opening a comic's pages", () => {
 		const comic = await openComicPages("originals/c.cbz");
 		expect(comic.direction).toBeUndefined();
 		await comic.close();
+	});
+
+	it("gives double page the comic's cover and its double pages", async () => {
+		const info = {
+			name: "ComicInfo.xml",
+			data: comicInfoXml(
+				'<Pages><Page Image="1" Type="FrontCover"/><Page Image="2" DoublePage="true"/></Pages>',
+			),
+		};
+		io.read.mockResolvedValueOnce(
+			await comicSource([page("1.png"), page("2.png"), page("3.png"), info]),
+		);
+		const comic = await openComicPages("originals/c.cbz");
+		expect(comic.coverIndex).toBe(1);
+		expect([...(comic.doublePages ?? [])]).toEqual([2]);
+		await comic.close();
+	});
+
+	it("opens a fixed-layout .epub as its page pictures, right to left with its spread hints", async () => {
+		const bytes = await buildEpub({
+			extraMetadata: '<meta property="rendition:layout">pre-paginated</meta>',
+			spineAttributes: 'page-progression-direction="rtl"',
+			chapters: [1, 2].map((n) => ({
+				id: `p${n}`,
+				href: `p${n}.xhtml`,
+				body: `<img src="p${n}.png"/>`,
+				spineProperties: n === 1 ? "rendition:page-spread-center" : undefined,
+			})),
+			images: [1, 2].map((n) => ({
+				href: `p${n}.png`,
+				base64: LANDSCAPE_PNG_BASE64,
+				mediaType: "image/png",
+			})),
+		});
+		io.read.mockResolvedValueOnce(bytesSource(bytes));
+		const pages = await openBookPages("originals/abc.epub");
+		expect(pages.pageCount).toBe(2);
+		expect(pages.direction).toBe("rtl");
+		expect(pages.spreadHints).toEqual(["center", null]);
+		await pages.close();
+		const text = await buildEpub({
+			extraMetadata: '<meta property="rendition:layout">pre-paginated</meta>',
+			chapters: [{ id: "c1", href: "c1.xhtml", body: "<p>Text</p>" }],
+		});
+		io.read.mockResolvedValueOnce(bytesSource(text));
+		expect(await reasonOf(openBookPages("originals/t.epub"))).toBe("damaged");
+		expect(io.pdf).not.toHaveBeenCalled();
 	});
 
 	it("keeps the original from the sweep while the book is open, and only then", async () => {

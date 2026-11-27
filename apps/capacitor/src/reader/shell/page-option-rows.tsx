@@ -6,6 +6,7 @@ import { usePageOptions } from "./use-page-options";
 
 const LAYOUT_OPTIONS = [
 	{ value: "single", label: "Single" },
+	{ value: "double", label: "Double" },
 	{ value: "scroll", label: "Scroll" },
 ] as const satisfies readonly { value: PageLayout; label: string }[];
 
@@ -14,7 +15,7 @@ const DIRECTION_OPTIONS = [
 	{ value: "rtl", label: "Right to left" },
 ] as const satisfies readonly { value: PageDirection; label: string }[];
 
-/** The Aa popover's "Layout: Single | Scroll" row, kept per book on this device. */
+/** The Aa popover's "Layout: Single | Double | Scroll" row, kept per book on this device. */
 export function LayoutRow({ bookId }: { bookId: string }) {
 	const layout = usePageLayout(bookId);
 	return (
@@ -26,6 +27,11 @@ export function LayoutRow({ bookId }: { bookId: string }) {
 				onValueChange={(next) => setPageLayout(bookId, next)}
 				options={LAYOUT_OPTIONS}
 			/>
+			{layout === "double" && (
+				<span className="text-muted-foreground text-xs">
+					Two pages when the screen is wide enough
+				</span>
+			)}
 		</div>
 	);
 }

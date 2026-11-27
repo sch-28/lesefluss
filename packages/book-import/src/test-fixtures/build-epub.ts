@@ -65,6 +65,8 @@ export type EpubFixture = {
 	navExtra?: string;
 	/** Raw NCX children after the navMap, e.g. a `pageList`. */
 	ncxExtra?: string;
+	/** Raw `<spine>` attributes, e.g. `page-progression-direction="rtl"`. */
+	spineAttributes?: string;
 };
 
 /** Solid 1200x100 PNG: a wide, short figure. Short on purpose: the reader specs
@@ -197,7 +199,7 @@ function buildZip(fixture: EpubFixture): JSZip {
 			return `<itemref idref="${xmlEscape(id)}"${props ? ` properties="${xmlEscape(props)}"` : ""}/>`;
 		})
 		.join("\n");
-	const spineAttr = useNav ? "" : ' toc="ncx"';
+	const spineAttr = `${useNav ? "" : ' toc="ncx"'}${fixture.spineAttributes ? ` ${fixture.spineAttributes}` : ""}`;
 
 	zip.file(
 		`${root}content.opf`,

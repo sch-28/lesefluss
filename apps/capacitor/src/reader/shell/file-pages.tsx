@@ -2,11 +2,13 @@ import { useEffect } from "react";
 import { useTheme } from "@/contexts/theme-context";
 import type { Book } from "@/services/db/schema";
 import { usePageFit } from "@/services/page-fit";
+import type { SpreadPlan } from "../pages/layout/spread-plan";
 import { OPEN_FAILED_WHY } from "../pages/page-errors";
 import { PageStrip } from "../pages/page-strip";
 import { PageView } from "../pages/page-view";
 import type { Direction } from "../pages/page-zoom";
 import type { PageZoomStore } from "../pages/page-zoom-store";
+import type { SpreadOptions } from "../pages/use-spreads";
 import type { PagesView } from "./layout-views/pages";
 import type { StripView } from "./layout-views/strip";
 import { useBookPages } from "./use-book-pages";
@@ -20,10 +22,14 @@ type Props = {
 	direction: Direction;
 	/** The file's own reading direction, once it is open. */
 	onHint: (direction: Direction | undefined) => void;
+	/** Double page's options; null for one page at a time. */
+	spreads: SpreadOptions | null;
+	onPlan: (plan: SpreadPlan | null, widthPx: number | null) => void;
 };
 
 /** A page book's file on the device: one page at a time, or a strip of all of them to scroll. */
-export function FilePages({ book, filePath, view, page, zoom, direction, onHint }: Props) {
+export function FilePages(props: Props) {
+	const { book, filePath, view, page, zoom, direction, onHint, spreads, onPlan } = props;
 	const { isEinkMode } = useTheme();
 	const opened = useBookPages(filePath, book);
 	const fit = usePageFit(book.id);
@@ -58,6 +64,8 @@ export function FilePages({ book, filePath, view, page, zoom, direction, onHint 
 			zoom={zoom}
 			fit={fit}
 			direction={direction}
+			spreads={spreads}
+			onPlan={onPlan}
 		/>
 	);
 }

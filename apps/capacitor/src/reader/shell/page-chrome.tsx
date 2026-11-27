@@ -4,13 +4,14 @@ import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { readerColumnWidthPx } from "@/pages/reader/column-width";
 import type { Book } from "@/services/db/schema";
 import { pageLabel } from "@/services/page-books";
+import type { Spread } from "../pages/layout/spread-plan";
 import type { Direction } from "../pages/page-zoom";
 import { type PageZoomStore, useZoomKeys } from "../pages/page-zoom-store";
 import { usePageKeys } from "../pages/use-page-keys";
 import type { PositionController } from "../position/types";
 import { ChromeFrame } from "./chrome-frame";
 import { useReaderFullscreen } from "./fullscreen-frame";
-import type { PagesView } from "./layout-views/pages";
+import type { PageNav } from "./layout-views/pages";
 import type { BookOutline } from "./outline";
 import { PageBar } from "./page-bar";
 import { pageBookmarkCommand } from "./page-bookmark-command";
@@ -32,7 +33,7 @@ type Props = {
 	controller: PositionController;
 	outline: BookOutline;
 	/** Null until the pages opened. */
-	view: PagesView | null;
+	view: PageNav | null;
 	/** The position the view shows. */
 	position: number;
 	page: number;
@@ -43,6 +44,10 @@ type Props = {
 	/** Null where the view has no zoom: the scroll strip. */
 	zoom: PageZoomStore | null;
 	direction?: Direction;
+	/** The spread shown, when double page shows two. */
+	spread?: Spread | null;
+	/** The spread's width at fit: the header and bar widen to it. */
+	spreadWidthPx?: number | null;
 	children: ReactNode;
 };
 
@@ -63,13 +68,16 @@ export function PageChrome({
 	bookmarkSpan = pageSpan(page),
 	zoom,
 	direction = "ltr",
+	spread = null,
+	spreadWidthPx = null,
 	children,
 }: Props) {
 	const appearance = useAppearanceSettings();
 	const sheets = useSheets(outline.chapters.length > 0);
 	const fullscreen = useReaderFullscreen(NO_PLAYBACK);
 	const browsing = useBrowsing(controller);
-	const column = readerColumnWidthPx(appearance.fontSize, appearance.margin);
+	const textColumn = readerColumnWidthPx(appearance.fontSize, appearance.margin);
+	const column = Math.max(textColumn, spreadWidthPx ?? 0);
 	const browse = useBrowseChrome(controller, outline, browsing, true, (word) =>
 		pageLabel(pageOf(word), pageCount),
 	);
@@ -123,6 +131,7 @@ export function PageChrome({
 							anchorPage={anchor === undefined ? null : pageOf(anchor)}
 							zoom={zoom}
 							isRtl={direction === "rtl"}
+							spread={spread}
 						/>
 					)
 				}

@@ -1,15 +1,19 @@
 import { useId, useState } from "react";
-import { pageLabel, pageShortLabel } from "../pages/page-label";
+import type { Spread } from "../pages/layout/spread-plan";
+import { pageLabel, pageShortLabel, spreadLabel, spreadShortLabel } from "../pages/page-label";
 import { parsePageNumber } from "./page-slider";
 
 type Props = {
 	page: number;
 	pageCount: number;
 	onGoTo: (page: number) => void;
+	/** The spread shown, when double page shows two. */
+	spread?: Spread | null;
 };
 
 /** The bar's "12 / 200"; a tap opens a field to type a page number, Enter goes there. */
-export function PageGoTo({ page, pageCount, onGoTo }: Props) {
+export function PageGoTo({ page, pageCount, onGoTo, spread = null }: Props) {
+	const pair = spread?.length === 2 ? spread : null;
 	const [typed, setTyped] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const errorId = useId();
@@ -22,10 +26,10 @@ export function PageGoTo({ page, pageCount, onGoTo }: Props) {
 			<button
 				type="button"
 				className="min-h-11 rounded-full px-3 tabular-nums hover:bg-muted"
-				aria-label={`${pageLabel(page, pageCount)}, go to page`}
+				aria-label={`${pair ? spreadLabel(pair[0], pair[1], pageCount) : pageLabel(page, pageCount)}, go to page`}
 				onClick={() => setTyped("")}
 			>
-				{pageShortLabel(page, pageCount)}
+				{pair ? spreadShortLabel(pair[0], pair[1], pageCount) : pageShortLabel(page, pageCount)}
 			</button>
 		);
 	const submit = () => {

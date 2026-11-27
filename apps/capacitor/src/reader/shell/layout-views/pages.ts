@@ -1,9 +1,12 @@
+import type { SpreadPlan } from "../../pages/layout/spread-plan";
 import type { PositionController, PositionView } from "../../position/types";
 import { barCues } from "../bar-cues";
 import { type PagePositions, type PagesViewOptions, shownPage } from "./page-positions";
 import { pagesApi } from "./pages-api";
 
 export type PagesView = ReturnType<typeof attachPagesView>;
+/** What the chrome drives: a page view's or a strip's. */
+export type PageNav = Omit<PagesView, "setSpreads">;
 
 /** The page view's side of the controller: only `turnTo` onto a linked page, the user's turn, reports. */
 export function attachPagesView(
@@ -15,6 +18,7 @@ export function attachPagesView(
 	let current = 0;
 	let isLocal = false;
 	let resume = resumeAt;
+	let spreads: SpreadPlan | null = null;
 	const startHere = () => (isLocal ? null : positions.startOf(current));
 	const show = (page: number, sought: number | null) => {
 		current = page;
@@ -60,7 +64,11 @@ export function attachPagesView(
 		api: pagesApi(controller, positions, jumpTo, () => startHere() ?? controller.word()),
 		turnTo,
 		jumpTo,
-		step: (by: 1 | -1): void => turnTo(current + by),
+		step: (by: 1 | -1): void => turnTo(spreads ? spreads.step(current, by) : current + by),
+		/** Double page's spreads, which a step turns by; null for one page at a time. Saves nothing. */
+		setSpreads: (plan: SpreadPlan | null): void => {
+			spreads = plan;
+		},
 		cue: cues.cue,
 		onBarCue: cues.onBarCue,
 		detach: controller.attach(view),

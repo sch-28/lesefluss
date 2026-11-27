@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { isFinished } from "@lesefluss/core";
 import { describe, expect, it, vi } from "vitest";
+import { planSpreads, spreadPlan } from "../pages/layout/spread-plan";
 import { fakeClock } from "../position/__tests__/fakes";
 import { createPositionController } from "../position/controller";
 import type { SaveWriter } from "../position/save-writer";
@@ -110,5 +111,53 @@ describe("the page view on the position controller", () => {
 		view.onBarCue(cue);
 		view.step(1);
 		expect(cue).toHaveBeenCalledWith("hide");
+	});
+});
+
+describe("double page on the position controller", () => {
+	const spreads = (pageCount: number, offset = false) =>
+		spreadPlan(
+			planSpreads({
+				pageCount,
+				coverAlone: true,
+				offset,
+				direction: "ltr",
+				isWide: () => false,
+			}),
+		);
+
+	it("C10d: a turn saves the next spread's first page, the last spread its last page, which finishes the book", () => {
+		const { view, saves } = open({ word: 0, pageCount: 6 });
+		view.setSpreads(spreads(6));
+		view.step(1);
+		view.step(1);
+		expect(saves.map((save) => save.word)).toEqual([1000, 3000]);
+		view.step(1);
+		expect(saves.at(-1)).toEqual({ word: 5000, source: "settle" });
+		expect(isFinished({ wordPosition: 5000, wordCount: 6000, positionUnit: "page" })).toBe(true);
+		view.step(-1);
+		expect(saves.at(-1)?.word).toBe(3000);
+	});
+
+	it("C10d: forward from a jump onto the last spread's first page reaches its last page", () => {
+		const { view, saves } = open({ word: 0, pageCount: 7 });
+		view.setSpreads(spreads(7));
+		view.turnTo(5);
+		view.step(1);
+		expect(saves.map((save) => save.word)).toEqual([5000, 6000]);
+		view.step(1);
+		expect(saves).toHaveLength(2);
+	});
+
+	it("C10e: turning double page on or off or changing Offset keeps the page and saves nothing", () => {
+		const { view, saves, shown } = open({ word: 2500, pageCount: 8 });
+		view.setSpreads(spreads(8));
+		view.setSpreads(spreads(8, true));
+		view.setSpreads(null);
+		view.setSpreads(spreads(8));
+		expect(saves).toEqual([]);
+		expect(shown).toHaveBeenLastCalledWith(2500);
+		view.step(1);
+		expect(saves).toEqual([{ word: 3000, source: "settle" }]);
 	});
 });

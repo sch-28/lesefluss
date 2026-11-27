@@ -20,7 +20,12 @@ export class PagesOpenFailure extends Error {
 	}
 }
 
-const COMIC_DAMAGE = new Set(["COMIC_DAMAGED", "COMIC_UNSUPPORTED", "COMIC_NO_PAGES"]);
+const COMIC_DAMAGE = new Set([
+	"COMIC_DAMAGED",
+	"COMIC_UNSUPPORTED",
+	"COMIC_NO_PAGES",
+	"EPUB_FIXED_LAYOUT",
+]);
 
 export function pagesOpenErrorOf(err: unknown): PagesOpenError {
 	const code = err instanceof Error ? err.message : "";

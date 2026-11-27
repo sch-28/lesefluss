@@ -6,7 +6,7 @@ import {
 	runImportPipeline,
 	utf8ByteLength,
 } from "@lesefluss/book-import";
-import { type TokenizerVersion, tokenizerVersionOf, WordIndex } from "@lesefluss/core";
+import { hasWords, type TokenizerVersion, tokenizerVersionOf, WordIndex } from "@lesefluss/core";
 import { log } from "../../utils/log";
 import { isSavingOriginal } from "../book-import/commit";
 import { importOptions } from "../book-import/pipeline";
@@ -47,7 +47,7 @@ async function storedText(book: Book): Promise<StoredBookContent | null> {
  * images is not offered again.
  */
 export async function findUpgradeTarget(payload: BookPayload): Promise<UpgradeTarget | null> {
-	if (payload.fileFormat !== "epub") return null;
+	if (payload.fileFormat !== "epub" || payload.pageCount) return null;
 	const keepsOriginals = canKeepOriginals();
 	const size = utf8ByteLength(payload.content);
 	const title = normalizeTitle(payload.title);
@@ -67,7 +67,7 @@ export async function findUpgradeTarget(payload: BookPayload): Promise<UpgradeTa
 			book.wordCount === wordCountOf(tokenizerVersionOf(book.tokenizerVersion)));
 
 	const books = (await queries.getBooks()).filter(
-		(book) => !book.filePath && !isSavingOriginal(book.id),
+		(book) => hasWords(book) && !book.filePath && !isSavingOriginal(book.id),
 	);
 	// Same-size books first: they are the byte-identical re-imports, which take the fast path.
 	const candidates = [
@@ -125,11 +125,12 @@ export function idle(): Promise<void> {
  * upgrade ran with an older importer, or never, and that lacks what a step adds.
  */
 export function wantsUpgradeOnOpen(
-	book: Pick<Book, "id" | "fileFormat" | "filePath" | "upgradeImporterVersion">,
+	book: Pick<Book, "id" | "fileFormat" | "filePath" | "upgradeImporterVersion" | "positionUnit">,
 	content: Pick<StoredBookContent, "markup" | "imageAnchors">,
 ): boolean {
 	return (
 		book.fileFormat === "epub" &&
+		hasWords(book) &&
 		!!book.filePath &&
 		(book.upgradeImporterVersion ?? 0) < openImporterVersion() &&
 		!isSavingOriginal(book.id) &&

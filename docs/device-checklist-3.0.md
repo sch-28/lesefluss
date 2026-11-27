@@ -106,7 +106,9 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] Ruler and highlight at a hyphenated line end (justify on): on the right line. (LESE-92.18)
 - [ ] Open a book and wait for the webfont swap: the word does not move. (LESE-92.8)
 - [ ] Illustrated EPUB: images show, no layout shift when they load. (LESE-85.10)
-- [ ] Book styling on the Android WebView: alignment, indents, styles; a fixed-layout EPUB shows the toast. (LESE-85.2)
+- [ ] Book styling on the Android WebView: alignment, indents, styles; a fixed-layout EPUB with text pages shows the toast. (LESE-85.2, LESE-263.5)
+- [ ] A fixed-layout manga EPUB of page pictures (labs on): imports with its title and cover, opens as pages in spine order, right to left when the package says so; long-press or drag on a page opens no image menu. (LESE-263.5)
+- [ ] Double page on a tablet in landscape and on a 1280 px window: two pages side by side without a gap, the cover alone, a wide page alone; rotate to portrait: one page, the same page, nothing saved; Offset and Cover on its own re-pair without moving. (LESE-263.4)
 - [ ] Phone glyph fonts: symbols render, no tofu. (LESE-85.13)
 - [ ] "Add missing symbols" at 390 px width: fits. (LESE-109.6)
 

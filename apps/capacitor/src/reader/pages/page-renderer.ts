@@ -1,3 +1,4 @@
+import type { SpreadHint } from "./layout/spread-plan";
 import type { Direction } from "./page-zoom";
 
 /** A page's size in CSS px at scale 1. */
@@ -21,6 +22,12 @@ export type PageRenderer = {
 	readonly pageCount: number;
 	/** The file's own reading direction, when it names one: only the default until the reader picks. */
 	readonly direction?: Direction;
+	/** The page the file names as its cover, when it is not the first. */
+	readonly coverIndex?: number;
+	/** Pages the file marks as a two-page spread already. */
+	readonly doublePages?: ReadonlySet<number>;
+	/** Where the file asks each page to sit in a spread, by index. */
+	readonly spreadHints?: readonly (SpreadHint | null)[];
 	/** The size of `index` once measured, else null. */
 	size(index: number): PageSize | null;
 	measure(index: number): Promise<PageSize>;

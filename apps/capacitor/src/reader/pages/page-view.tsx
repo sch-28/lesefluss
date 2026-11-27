@@ -1,19 +1,21 @@
-import { IconButton } from "@lesefluss/ui/icon-button";
-import { ChevronLeft, ChevronRight, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { announce } from "@/pages/reader/reader-announcer";
 import type { PageFit } from "@/services/page-fit";
 import { HereMark, type HereWord } from "./here-mark";
+import type { SpreadPlan } from "./layout/spread-plan";
 import { PageFrame } from "./page-frame";
 import type { PageAction } from "./page-gestures";
 import { pageLabel } from "./page-label";
 import type { PageRenderer } from "./page-renderer";
 import { atStart, type Direction, FIT_ZOOM, offsetOf } from "./page-zoom";
 import { type PageZoomStore, usePageZoom } from "./page-zoom-store";
+import { TurnButton } from "./turn-button";
 import { useBox } from "./use-box";
 import { useLate } from "./use-late";
 import { usePageDraw } from "./use-page-draw";
 import { usePagePointers } from "./use-page-pointers";
+import { type SpreadOptions, useShownSpread } from "./use-spreads";
 
 /** A zoom is drawn sharp once it has rested this long; meanwhile the last bitmap stretches. */
 const SHARPEN_MS = 150;
@@ -32,27 +34,38 @@ type Props = {
 	zoom: PageZoomStore;
 	fit: PageFit;
 	direction?: Direction;
+	/** Double page's options; null or absent for one page at a time. */
+	spreads?: SpreadOptions | null;
+	/** The spreads in use, null while single pages show, and the shown spread's width at fit. */
+	onPlan?: (plan: SpreadPlan | null, widthPx: number | null) => void;
 };
 
 /**
- * One page at its fit, zoomable and pannable; taps on the outer thirds and swipes turn it, on a
- * zoomed page once it has nothing more to show that way.
+ * One page, or a spread of two, at its fit, zoomable and pannable; taps on the outer thirds and
+ * swipes turn it, on a zoomed page once it has nothing more to show that way. A spread shows the
+ * spread `index` is on; a turn goes to the page the next spread stores.
  */
 export function PageView(props: Props) {
 	const { renderer, index, onTurn, onMiddleTap, onReadAsText, isEink, here = null } = props;
-	const { zoom, fit, direction = "ltr" } = props;
+	const { zoom, fit, direction = "ltr", spreads = null, onPlan } = props;
 	const host = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
 	const box = useBox(host);
 	const zoomed = usePageZoom(zoom);
 	const sharpAt = useSettled(zoomed.zoom, SHARPEN_MS);
-	const { fitted, state, retry } = usePageDraw(renderer, index, box, { fit, zoom: sharpAt });
+	const shown = useShownSpread(renderer, index, spreads, direction, box);
+	const { plan, spread, around, onScreen, stepTo, label } = shown;
+	const { fitted, parts, stateOf, retry } = usePageDraw(renderer, onScreen, around, box, {
+		fit,
+		zoom: sharpAt,
+	});
+	const spreadWidth = plan && fitted ? Math.round(fitted.width) : null;
+	useEffect(() => onPlan?.(plan, spreadWidth), [plan, spreadWidth, onPlan]);
 	const isMeasuring = useLate(box !== null && fitted === null);
 	const frame = useMemo(() => (fitted && box ? { base: fitted, box } : null), [fitted, box]);
 	zoom.setFrame(frame);
-	const last = renderer.pageCount - 1;
 	const turn = (by: 1 | -1) => {
-		const to = Math.min(last, Math.max(0, index + by));
+		const to = stepTo(by);
 		if (to !== index) onTurn(to);
 	};
 	const onAction = (action: PageAction) => {
@@ -62,7 +75,6 @@ export function PageView(props: Props) {
 	};
 	const pointers = usePagePointers({ host, stage, zoom, direction, isEink, onAction });
 	useEffect(() => zoom.set(FIT_ZOOM), [zoom, fit]);
-	const label = pageLabel(index, renderer.pageCount);
 	const shownRef = useRef(index);
 	useEffect(() => {
 		if (shownRef.current === index) return;
@@ -78,6 +90,7 @@ export function PageView(props: Props) {
 			className="relative flex min-h-0 flex-1 touch-none select-none overflow-hidden px-4 py-3"
 			data-testid="labs-reader-pages"
 			data-page={index + 1}
+			data-spread={spread.length > 1 ? spread.map((page) => page + 1).join("-") : undefined}
 			data-zoom={Math.round(zoomed.zoom * 100)}
 			{...pointers}
 			onDragStart={(event) => event.preventDefault()}
@@ -92,49 +105,38 @@ export function PageView(props: Props) {
 					</div>
 				)}
 				{fitted && (
-					<div className="absolute" style={{ left: offset.x, top: offset.y }}>
-						<PageFrame
-							key={index}
-							size={{ width: fitted.width * zoomed.zoom, height: fitted.height * zoomed.zoom }}
-							state={state}
-							label={label}
-							isEink={isEink}
-							onRetry={retry}
-							onReadAsText={onReadAsText}
-							overlay={here && <HereMark renderer={renderer} index={index} here={here} />}
-						/>
+					<div className="absolute flex" style={{ left: offset.x, top: offset.y }}>
+						{parts.map((part) => (
+							<PageFrame
+								key={part.index}
+								size={{ width: part.width * zoomed.zoom, height: part.height * zoomed.zoom }}
+								state={stateOf(part.index)}
+								label={parts.length > 1 ? pageLabel(part.index, renderer.pageCount) : label}
+								isEink={isEink}
+								onRetry={() => retry(part.index)}
+								onReadAsText={onReadAsText}
+								overlay={
+									here &&
+									part.index === index && <HereMark renderer={renderer} index={index} here={here} />
+								}
+							/>
+						))}
 					</div>
 				)}
 			</div>
-			<TurnButton side="previous" isLeft={ltr} disabled={index <= 0} onClick={() => turn(-1)} />
-			<TurnButton side="next" isLeft={!ltr} disabled={index >= last} onClick={() => turn(1)} />
+			<TurnButton
+				side="previous"
+				isLeft={ltr}
+				disabled={stepTo(-1) === index}
+				onClick={() => turn(-1)}
+			/>
+			<TurnButton
+				side="next"
+				isLeft={!ltr}
+				disabled={stepTo(1) === index}
+				onClick={() => turn(1)}
+			/>
 		</div>
-	);
-}
-
-/** Visible with a mouse; on touch the outer thirds turn, so the buttons stay for TalkBack only. */
-function TurnButton({
-	side,
-	isLeft,
-	disabled,
-	onClick,
-}: {
-	side: "previous" | "next";
-	isLeft: boolean;
-	disabled: boolean;
-	onClick: () => void;
-}) {
-	const Icon = isLeft ? ChevronLeft : ChevronRight;
-	return (
-		<IconButton
-			aria-label={side === "previous" ? "Previous page" : "Next page"}
-			title={side === "previous" ? "Previous page" : "Next page"}
-			disabled={disabled}
-			onClick={onClick}
-			className={`absolute top-1/2 -translate-y-1/2 ${isLeft ? "left-1" : "right-1"} pointer-coarse:sr-only`}
-		>
-			<Icon />
-		</IconButton>
 	);
 }
 

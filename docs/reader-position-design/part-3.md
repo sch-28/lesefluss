@@ -361,6 +361,8 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | C10a | Scroll on e-ink: a tap on an outer third, a swipe or a page key | moves one screen at once with a tenth of the last one kept, without animation, and saves at rest as a scroll does; the pages are drawn as they are | U | green | 263.2 |
 | C10b | A page book's direction changed (Aa, More page options), its fit or layout changed, or another device's direction arriving by sync | the page and place stay; no position write; only the page options and their stamp change; right to left changes which side turns forward, never the page number | U | green | 263.3 |
 | C10c | A manga's file says right to left (ComicInfo), opened for the first time on a device with no options set (an import, or a pull) | it opens right to left; the hint is kept once without a stamp, so the reader's own choice, stamped, wins and syncs; a book with options set keeps them | U | green | 263.3 |
+| C10d | Double page: a turn, a turn onto the last spread, or forward from a jump onto the last spread's first page | the position is one real page: the next spread's first page in reading order (the lower page, either direction), the last spread's last page, so reaching it finishes the book under the last-page rule; a jump or Go to keeps the page jumped to | U | green | 263.4 |
+| C10e | Double page turned on or off, Offset or Cover on its own changed, the device rotated or the window resized below or above the room for two, or a page's size learned that re-pairs the spreads | the same page; the view shows the spread holding it; no position write | U | green | 263.4 |
 
 ### Properties (fast-check)
 | ID | Property | Owner |

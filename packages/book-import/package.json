@@ -22,6 +22,7 @@
 		"./fidelity/check": "./src/fidelity/check.ts",
 		"./fidelity/fixtures": "./src/fidelity/fixtures.ts",
 		"./comic/archive": "./src/comic/archive.ts",
+		"./comic/fxl": "./src/comic/fxl.ts",
 		"./comic/page-image": "./src/comic/page-image.ts",
 		"./parsers/epub": "./src/parsers/epub.ts",
 		"./parsers/epub-format": "./src/parsers/epub-format.ts",

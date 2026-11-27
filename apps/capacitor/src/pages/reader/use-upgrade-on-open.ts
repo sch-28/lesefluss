@@ -11,7 +11,10 @@ export const UPGRADE_DELAY_MS = 3000;
  * importer version, a while after it opens in either reader.
  */
 export function useUpgradeOnOpen(
-	book: Pick<Book, "id" | "fileFormat" | "filePath" | "upgradeImporterVersion"> | null | undefined,
+	book:
+		| Pick<Book, "id" | "fileFormat" | "filePath" | "upgradeImporterVersion" | "positionUnit">
+		| null
+		| undefined,
 	content: Pick<StoredBookContent, "markup" | "imageAnchors"> | null | undefined,
 	hasWordIndex: boolean,
 ): void {

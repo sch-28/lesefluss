@@ -43,6 +43,8 @@ export type ComicArchive = {
 	readonly info: ComicInfo | null;
 	/** ComicInfo's front cover among `pages`, if it marks one that is kept. */
 	readonly coverIndex: number | null;
+	/** ComicInfo's double pages among `pages`. */
+	readonly doublePages: ReadonlySet<number>;
 	readPage(index: number): Promise<Uint8Array>;
 	readPageHead(index: number, length: number): Promise<Uint8Array>;
 };
@@ -79,10 +81,16 @@ export async function openComicArchive(
 		inflated += page.size;
 	}
 	if (inflated > COMIC_MAX_INFLATED_BYTES) throw new ImportLimitError("IMPORT_TOO_LARGE");
+	const doublePages = new Set<number>();
+	for (const index of info?.doublePageIndexes ?? []) {
+		const page = images[index] ? pages.indexOf(images[index]) : -1;
+		if (page >= 0) doublePages.add(page);
+	}
 	return {
 		pages,
 		info,
 		coverIndex: coverIndex >= 0 ? coverIndex : null,
+		doublePages,
 		readPage: (index) => readZipEntry(source, pageAt(pages, index)),
 		readPageHead: (index, length) => readZipEntryHead(source, pageAt(pages, index), length),
 	};

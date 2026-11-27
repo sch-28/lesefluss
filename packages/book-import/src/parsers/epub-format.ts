@@ -7,6 +7,8 @@ import {
 } from "@lesefluss/core";
 import type { Book as EpubBook } from "epubjs";
 import type { NavItem } from "epubjs/types/navigation";
+import { bytesSource } from "../comic/archive";
+import { openFixedLayoutArchive } from "../comic/fxl";
 import {
 	assemble,
 	legacyColumns,
@@ -32,6 +34,7 @@ import {
 	MAX_TEXT_ENTRY_BYTES,
 } from "../utils/import-limits";
 import { assertBytes } from "../utils/raw-input";
+import { renderComicCover } from "./cbz";
 import {
 	extractCover,
 	ImageStore,
@@ -50,8 +53,9 @@ const EXTERNAL_SRC_RE = /^([a-z][a-z0-9+.-]*:|\/\/)/i;
 /**
  * The book-format EPUB importer: canonical text plus blocks and marks (book
  * format v1), with headings out of band. Client only; opted into through
- * `ImportPipelineOptions.bookFormat` (see `pickParser`). Refuses fixed-layout
- * books with `EPUB_FIXED_LAYOUT`, throws `EPUB_STYLE_FAILED` when the section
+ * `ImportPipelineOptions.bookFormat` (see `pickParser`). A fixed-layout book
+ * of page pictures imports as a page book; any other fixed-layout book is
+ * refused with `EPUB_FIXED_LAYOUT`. Throws `EPUB_STYLE_FAILED` when the section
  * host fails a section twice, and `IMPORT_TOO_LARGE` / `IMPORT_TIMEOUT` past
  * the limits in `import-limits`.
  */
@@ -353,6 +357,37 @@ function plainSection(source: string, domParser: DomParserLike): ConvertedSectio
 	};
 }
 
+/**
+ * A fixed-layout EPUB of page pictures imports as a page book read from its kept
+ * file, like a comic. One with any other page is refused with `EPUB_FIXED_LAYOUT`.
+ */
+async function fixedLayoutPages(
+	book: EpubBook,
+	fileName: string,
+	bytes: ArrayBuffer,
+	ctx: ParseContext,
+): Promise<BookPayload> {
+	const pages = await openFixedLayoutArchive(bytesSource(bytes), ctx.domParser, ctx.deadline);
+	const fallback = readEpubMetadata(book, fileName);
+	const { seriesName, seriesIndex } = await readEpubSeries(book);
+	const coverImage = (await extractCover(book)) ?? (await renderComicCover(pages));
+	return {
+		content: "",
+		title: pages.metadata.title ?? fallback.title,
+		author: pages.metadata.creator ?? fallback.author,
+		coverImage,
+		chapters: null,
+		language: pages.metadata.language ?? fallback.language,
+		seriesName,
+		seriesIndex,
+		fileFormat: "epub",
+		importReport: emptyImportReport(),
+		original: { bytes, extension: "epub" },
+		pageCount: pages.pages.length,
+		pageDirection: pages.direction === "rtl" ? "rtl" : null,
+	};
+}
+
 async function parseBook(
 	book: EpubBook,
 	fileName: string,
@@ -362,7 +397,8 @@ async function parseBook(
 ): Promise<BookPayload> {
 	const read = archiveReader(book);
 	const [opf, apple] = await readFixedLayoutInputs(book, read);
-	if (opf !== null && isFixedLayoutPackage(opf, apple)) throw new Error("EPUB_FIXED_LAYOUT");
+	if (opf !== null && isFixedLayoutPackage(opf, apple))
+		return fixedLayoutPages(book, fileName, bytes, ctx);
 
 	const { title, author, language } = readEpubMetadata(book, fileName);
 	const { seriesName, seriesIndex } = await readEpubSeries(book);

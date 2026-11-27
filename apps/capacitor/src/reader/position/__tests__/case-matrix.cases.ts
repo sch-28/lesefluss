@@ -690,4 +690,19 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			title: "C10c: a direction chosen for the book",
 		},
 	],
+	C10d: [
+		{ test: "src/reader/__tests__/page-view-position.test.ts", title: "C10d: a turn saves" },
+		{ test: "src/reader/__tests__/page-view-position.test.ts", title: "C10d: forward from a jump" },
+		{
+			test: "src/reader/pages/__tests__/spread-plan.test.ts",
+			title: "turning onto the last spread",
+		},
+	],
+	C10e: [
+		{ test: "src/reader/__tests__/page-view-position.test.ts", title: "C10e: turning double page" },
+		{
+			test: "src/reader/__tests__/labs-reader-pages.test.tsx",
+			title: "C10e: Double pairs the page",
+		},
+	],
 };

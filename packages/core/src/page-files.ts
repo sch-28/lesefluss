@@ -25,15 +25,30 @@ export type PageDirection = (typeof PAGE_DIRECTIONS)[number];
 /**
  * The page options that belong to the book and sync with it. Fit and layout
  * depend on the screen and stay on each device. Closed: an unknown key is refused.
+ * `offset` shifts double-page pairing by one page; optional so options written
+ * before it still parse, and left out while off so a server that pre-dates it
+ * keeps taking the push.
  */
 export const PageOptionsSchema = z
 	.object({
 		direction: z.enum(PAGE_DIRECTIONS),
 		coverAlone: z.boolean(),
+		offset: z.boolean().optional(),
 	})
 	.strict();
 
 export type PageOptions = z.infer<typeof PageOptionsSchema>;
+
+/** What a book without options of its own shows. */
+export const DEFAULT_PAGE_OPTIONS: PageOptions = Object.freeze({
+	direction: "ltr",
+	coverAlone: true,
+});
+
+/** Options as stored and synced: `offset` only while on, so they read the same everywhere. */
+export function storedPageOptions({ offset, ...rest }: PageOptions): PageOptions {
+	return offset ? { ...rest, offset } : rest;
+}
 
 /** The stored JSON of a book's page options, or null when there is none or it is malformed. */
 export function parsePageOptions(json: string | null | undefined): PageOptions | null {

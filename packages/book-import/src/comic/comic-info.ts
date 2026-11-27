@@ -14,6 +14,8 @@ export type ComicInfo = {
 	coverIndex: number | null;
 	/** Pages marked `Deleted`, counted the same way. */
 	deletedIndexes: ReadonlySet<number>;
+	/** Pages marked `DoublePage`: a two-page spread in one image. */
+	doublePageIndexes: ReadonlySet<number>;
 };
 
 export const COMIC_INFO_MAX_BYTES = 1024 * 1024;
@@ -54,11 +56,14 @@ export function parseComicInfo(bytes: Uint8Array, domParser: DomParserLike): Com
 	const parsedNumber = number && /^\d{1,6}(?:\.\d{1,3})?$/.test(number) ? Number(number) : null;
 	let coverIndex: number | null = null;
 	const deletedIndexes = new Set<number>();
+	const doublePageIndexes = new Set<number>();
 	for (const page of Array.from(root.getElementsByTagName("Page"))) {
 		// ComicRack writes its page-type flags as a space-separated list.
 		const types = (page.getAttribute("Type") ?? "").split(/\s+/);
 		const image = count(page.getAttribute("Image"));
 		if (image === null) continue;
+		if (page.getAttribute("DoublePage")?.trim().toLowerCase() === "true")
+			doublePageIndexes.add(image);
 		if (types.includes("Deleted")) deletedIndexes.add(image);
 		else if (types.includes("FrontCover")) coverIndex ??= image;
 	}
@@ -71,5 +76,6 @@ export function parseComicInfo(bytes: Uint8Array, domParser: DomParserLike): Com
 		isRightToLeft: text(root, "Manga") === "YesAndRightToLeft",
 		coverIndex,
 		deletedIndexes,
+		doublePageIndexes,
 	};
 }

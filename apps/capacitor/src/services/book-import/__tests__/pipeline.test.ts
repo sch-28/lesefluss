@@ -116,7 +116,7 @@ describe("parse with the labs reader", () => {
 				(e: unknown) => e,
 			);
 			expect(err).toEqual(new Error("EPUB_FIXED_LAYOUT"));
-			expect(importErrorMessage(err)).toMatch(/Fixed-layout EPUBs/);
+			expect(importErrorMessage(err)).toMatch(/Fixed-layout EPUBs with text pages/);
 		} finally {
 			setNewReaderOn(false);
 		}

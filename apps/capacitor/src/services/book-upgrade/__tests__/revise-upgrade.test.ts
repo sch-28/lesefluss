@@ -99,6 +99,7 @@ vi.mock("../../sync", async () => {
 const { BOOK_FORMAT_IMPORTER_VERSION, IMPORTER_VERSION } = await import("@lesefluss/book-import");
 const {
 	cachedMissingContentsOf,
+	canReimport,
 	missingContentsOf,
 	rebuildContents,
 	reimportBook,
@@ -454,6 +455,11 @@ describe("styling on open: the original's markup on the stored text", () => {
 		expect(wantsUpgradeOnOpen(book, { ...content, imageAnchors: SHOWN_IMAGE })).toBe(false);
 		stored.set("lesefluss:labs-new-reader", "1");
 		expect(wantsUpgradeOnOpen(book, { ...content, imageAnchors: SHOWN_IMAGE })).toBe(true);
+		// A fixed-layout EPUB of pictures is a page book: no words to upgrade.
+		const pageBook = { ...book, positionUnit: "page" as const };
+		expect(wantsUpgradeOnOpen(pageBook, { ...content, imageAnchors: SHOWN_IMAGE })).toBe(false);
+		expect(canReimport(pageBook)).toBe(false);
+		expect(canReimport(book)).toBe(true);
 
 		server.syncs = true;
 		server.answer = { ok: false, reason: "quota" };

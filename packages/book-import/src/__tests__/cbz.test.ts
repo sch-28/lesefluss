@@ -396,6 +396,17 @@ describe("ComicInfo.xml", () => {
 		expect((await parseBytes(bytes)).pageCount).toBe(3);
 	});
 
+	it("maps the pages it marks DoublePage past the deleted ones", async () => {
+		const info = comicInfoXml(
+			'<Pages><Page Image="0" Type="Deleted"/><Page Image="2" DoublePage="True"/><Page Image="3" DoublePage="false"/><Page Image="1" Type="Deleted" DoublePage="true"/></Pages>',
+		);
+		const pages = ["1.png", "2.png", "3.png", "4.png"].map((name) => page(name));
+		const bytes = await buildCbz({ entries: [...pages, { name: "ComicInfo.xml", data: info }] });
+		const comic = await openComicArchive(bytesSource(bytes));
+		expect(comic.pages.map((p) => p.name)).toEqual(["3.png", "4.png"]);
+		expect([...comic.doublePages]).toEqual([0]);
+	});
+
 	it("fails the open when ComicInfo cannot be read, so no device counts other pages", async () => {
 		const info = comicInfoXml('<Pages><Page Image="0" Type="Deleted"/></Pages>');
 		const bytes = await buildCbz({
