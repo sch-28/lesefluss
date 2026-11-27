@@ -13,9 +13,14 @@ export const openComicPages = (filePath: string) =>
 		return { comic, direction: comic.info?.isRightToLeft ? ("rtl" as const) : undefined };
 	});
 
-/** A fixed-layout EPUB of page pictures, read like a comic. */
+/** A fixed-layout EPUB, read like a comic: its picture pages as images, its text pages laid out. */
 export const openFixedLayoutPages = (filePath: string) =>
 	openImagePages(filePath, async (source) => {
 		const comic = await openFixedLayoutArchive(source);
-		return { comic, direction: comic.direction ?? undefined, spreadHints: comic.spreadHints };
+		return {
+			comic,
+			direction: comic.direction ?? undefined,
+			spreadHints: comic.spreadHints,
+			textPages: { sizes: comic.textPages, html: comic.pageHtml },
+		};
 	});

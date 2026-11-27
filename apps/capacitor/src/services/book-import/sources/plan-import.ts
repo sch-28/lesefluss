@@ -1,3 +1,4 @@
+import { CBR_MIME_TYPES } from "@lesefluss/book-import";
 import { PAGE_FILE_CAPS, type PageFileFormat, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 
 export type PickedFileInfo = { name: string; mimeType?: string; size: number };
@@ -19,12 +20,18 @@ function pageFormatOf({ name, mimeType }: PickedFileInfo): PageFileFormat | null
 
 const TOO_LARGE: Record<PageFileFormat, string> = { pdf: "PDF_TOO_LARGE", cbz: "COMIC_TOO_LARGE" };
 
+/** A RAR comic: by its comic MIME type or a .cbr name. It is converted at import, never read whole. */
+export function isCbr({ name, mimeType }: Pick<PickedFileInfo, "name" | "mimeType">): boolean {
+	return CBR_MIME_TYPES.includes(mimeType ?? "") || /\.cbr$/i.test(name);
+}
+
 /**
- * The picker offers plain zips because many file managers call a .cbz one;
- * only a .cbz name makes it a comic, so any other zip is refused by name.
+ * The picker offers plain zips and rars because many file managers call a
+ * .cbz or .cbr one; only a comic name makes it a comic, so any other is refused by name.
  */
 export function assertNotPlainZip({ name }: PickedFileInfo): void {
 	if (/\.zip$/i.test(name)) throw new Error("ZIP_NOT_COMIC");
+	if (/\.rar$/i.test(name)) throw new Error("RAR_NOT_COMIC");
 }
 
 /** Throws `PDF_TOO_LARGE` or `COMIC_TOO_LARGE` past the page-file cap, `FILE_TOO_LARGE` for any other large file. */

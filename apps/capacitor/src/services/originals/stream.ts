@@ -1,4 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { COMIC_MAX_INFLATED_BYTES } from "@lesefluss/book-import/comic/archive";
+import { ZIP_LIMITS } from "@lesefluss/book-import/comic/zip";
 import { PAGE_FILE_CAPS } from "@lesefluss/core";
 import { originalsDirectory } from "../db/driver/web/opfs-layout";
 import type { CopyRequest, CopyResponse } from "./copy.worker";
@@ -26,6 +28,13 @@ type OriginalImportPlugin = {
 		id: string;
 		maxBytes: number;
 	}): Promise<{ sha256: string; size: number }>;
+	convertCbr(options: {
+		from: string;
+		to: string;
+		id: string;
+		maxBytes: number;
+		limits: { entries: number; entryBytes: number; totalBytes: number; ratio: number };
+	}): Promise<{ sha256: string; sourceSha256: string; size: number }>;
 	cancel(options: { id: string }): Promise<void>;
 	freeBytes(): Promise<{ bytes: number }>;
 	addListener(
@@ -37,11 +46,71 @@ type OriginalImportPlugin = {
 const OriginalImport = registerPlugin<OriginalImportPlugin>("OriginalImport");
 
 /** Android: a picked `content://` URI copied natively; its bytes never cross the bridge. */
-export async function copyNative(
+export function copyNative(
 	from: string,
 	backend: OriginalsBackend,
-	{ signal, onBytes }: CopyOptions = {},
+	options: CopyOptions = {},
 ): Promise<StreamedPart> {
+	return runNative(
+		(to, id) => OriginalImport.copy({ from, to, id, maxBytes: COPY_MAX_BYTES }),
+		backend,
+		options,
+		["CANCELLED", "STORAGE_FULL", "FILE_TOO_LARGE"],
+	);
+}
+
+/** A converted CBR: the stored part is a CBZ, `sourceSha256` the picked .cbr's hash. */
+export type ConvertedPart = StreamedPart & { sourceSha256: string };
+
+/** What a CBR's conversion may refuse with; anything else reads as a failed read. */
+const CBR_CODES = [
+	"CANCELLED",
+	"STORAGE_FULL",
+	"IMPORT_TOO_LARGE",
+	"COMIC_TOO_LARGE",
+	"COMIC_ENCRYPTED",
+	"COMIC_DAMAGED",
+	"COMIC_UNSUPPORTED",
+	"COMIC_NO_PAGES",
+	"CBR_MULTIVOLUME",
+];
+
+/**
+ * Android: a picked RAR comic converted natively (libarchive) into a stored
+ * CBZ under the same limits the CBZ reader applies, so the CBZ import reads it
+ * as any other. The .cbr itself is not kept.
+ */
+export function convertCbrNative(
+	from: string,
+	backend: OriginalsBackend,
+	options: CopyOptions = {},
+): Promise<ConvertedPart> {
+	return runNative(
+		(to, id) =>
+			OriginalImport.convertCbr({
+				from,
+				to,
+				id,
+				maxBytes: PAGE_FILE_CAPS.cbz,
+				limits: {
+					entries: ZIP_LIMITS.entries,
+					entryBytes: ZIP_LIMITS.entryBytes,
+					totalBytes: Math.min(COMIC_MAX_INFLATED_BYTES, PAGE_FILE_CAPS.cbz),
+					ratio: ZIP_LIMITS.ratio,
+				},
+			}),
+		backend,
+		options,
+		CBR_CODES,
+	);
+}
+
+async function runNative<T extends { sha256: string; size: number }>(
+	call: (to: string, id: string) => Promise<T>,
+	backend: OriginalsBackend,
+	{ signal, onBytes }: CopyOptions,
+	codes: string[],
+): Promise<StreamedPart & Omit<T, "sha256" | "size">> {
 	if (signal?.aborted) throw cancelled();
 	const part = partName();
 	const id = part;
@@ -52,27 +121,21 @@ export async function copyNative(
 	signal?.addEventListener("abort", cancel, { once: true });
 	try {
 		if (signal?.aborted) throw cancelled();
-		const { sha256, size } = await OriginalImport.copy({
-			from,
-			to: `${ORIGINALS_DIR}/${part}`,
-			id,
-			maxBytes: COPY_MAX_BYTES,
-		});
+		const result = await call(`${ORIGINALS_DIR}/${part}`, id);
 		if (signal?.aborted) {
 			await backend.remove(part).catch(() => {});
 			throw cancelled();
 		}
 		return {
-			sha256,
-			size,
+			...result,
 			commit: (name) => backend.rename(part, name),
 			discard: () => backend.remove(part),
 		};
 	} catch (err) {
+		// The plugin removes its part on failure; this covers one it left behind anyway.
+		await backend.remove(part).catch(() => {});
 		if (signal?.aborted) throw cancelled();
-		throw new Error(
-			passedOn(err, "CANCELLED", "STORAGE_FULL", "FILE_TOO_LARGE") ?? "FILE_READ_FAILED",
-		);
+		throw new Error(passedOn(err, ...codes) ?? "FILE_READ_FAILED");
 	} finally {
 		signal?.removeEventListener("abort", cancel);
 		void listener.remove().catch(() => {});

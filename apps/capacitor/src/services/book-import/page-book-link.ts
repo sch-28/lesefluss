@@ -21,7 +21,8 @@ import { freeBytes } from "../originals/stream";
 import { queryClient } from "../query-client";
 import { isSavingOriginal, removeBook } from "./commit";
 import type { PickedFile } from "./sources/file-picker";
-import { assertCanStore, routeOf } from "./sources/plan-import";
+import { assertCanStore, isCbr, routeOf } from "./sources/plan-import";
+import { cbrConverter, type Store } from "./stored";
 import type { StagedImport } from "./types";
 
 /** Runs after a file landed on a page book, before its pages show; a format that must be prepared adds itself here. */
@@ -37,7 +38,7 @@ async function afterOriginalAttached(id: string): Promise<void> {
 
 /** The fingerprint of the file the user picked, as the import holds it. */
 async function sourceShaOf(staged: StagedImport): Promise<string | null> {
-	if (staged.stored) return staged.stored.sha256;
+	if (staged.stored) return staged.stored.sourceSha256 ?? staged.stored.sha256;
 	const bytes = staged.payload.original?.bytes;
 	return bytes ? sha256OfBytes(bytes) : null;
 }
@@ -99,7 +100,7 @@ export type AddFileOptions = { signal?: AbortSignal; onProgress?: (pct: number) 
  * "Add the file" on a page book without one: the picked file is attached only
  * when its fingerprint is the book's. A different file changes nothing and
  * leaves nothing behind. Throws `CANCELLED`, `PAGE_FILES_UNSUPPORTED`,
- * `STORAGE_FULL` or a copy failure.
+ * `STORAGE_FULL`, `CBR_UNSUPPORTED` or a copy or conversion failure.
  */
 export async function addFileToPageBook(
 	book: Book,
@@ -111,32 +112,41 @@ export async function addFileToPageBook(
 	const backend = platformBackend();
 	if (!backend) throw new Error("PAGE_FILES_UNSUPPORTED");
 	const format = book.originalFormat ?? book.fileFormat;
-	let route: ReturnType<typeof routeOf>;
+	let store: Store | null;
 	try {
-		route = routeOf(picked);
-	} catch {
+		if (isCbr(picked)) {
+			// A CBR only ever became a CBZ book; converting one for any other is wasted work.
+			if (format !== "cbz") return "different";
+			store = cbrConverter(picked);
+		} else {
+			store =
+				routeOf(picked).kind === "stored"
+					? (into, options) => picked.copyInto(into, options)
+					: null;
+		}
+	} catch (err) {
+		if (err instanceof Error && err.message === "CBR_UNSUPPORTED") throw err;
 		// Too large for any import, so it cannot be the file this book was made from.
 		return "different";
 	}
 	let kept: KeptOriginal & { done: () => void };
-	if (route.kind === "whole") {
+	if (!store) {
 		const bytes = await picked.readWhole();
 		if (signal?.aborted) throw new Error("CANCELLED");
 		if ((await sha256OfBytes(bytes)) !== source) return "different";
 		kept = await keepOriginal(bytes, format, backend);
 	} else {
 		assertCanStore(picked.size, { hasStore: true, freeBytes: await freeBytes() });
-		const part = await picked
-			.copyInto(backend, {
-				signal,
-				onBytes: (copied) => onProgress?.(Math.round((copied / picked.size) * 100)),
-			})
-			.catch((err: unknown) => {
-				if (err instanceof Error && err.message === "FILE_TOO_LARGE") return null;
-				throw err;
-			});
+		const part = await store(backend, {
+			signal,
+			onBytes: (copied) => onProgress?.(Math.round((copied / picked.size) * 100)),
+		}).catch((err: unknown) => {
+			if (err instanceof Error && err.message === "FILE_TOO_LARGE") return null;
+			throw err;
+		});
 		if (!part) return "different";
-		if (signal?.aborted || part.sha256 !== source) {
+		const partSource = "sourceSha256" in part ? part.sourceSha256 : part.sha256;
+		if (signal?.aborted || partSource !== source) {
 			await part.discard().catch(() => {});
 			if (signal?.aborted) throw new Error("CANCELLED");
 			return "different";

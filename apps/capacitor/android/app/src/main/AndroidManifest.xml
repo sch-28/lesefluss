@@ -44,10 +44,10 @@
                 <data android:scheme="https" android:host="lesefluss.app" android:pathPrefix="/invite/" />
             </intent-filter>
 
-            <!-- Each import format of BOOK_FILE_MIME_TYPES and BOOK_FILE_EXTENSIONS;
-                 manifest-formats.test.ts fails when one is missing here. A .cbz is
-                 often sent as a plain zip or octet-stream: the import takes those by
-                 name only. -->
+            <!-- Each import format of BOOK_FILE_MIME_TYPES and BOOK_FILE_EXTENSIONS, and the
+                 Android-only CBR; manifest-formats.test.ts fails when one is missing here.
+                 A .cbz or .cbr is often sent as a plain zip, rar or octet-stream: the
+                 import takes those by name only. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
@@ -61,7 +61,11 @@
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="application/vnd.comicbook+zip" />
                 <data android:mimeType="application/x-cbz" />
+                <data android:mimeType="application/vnd.comicbook-rar" />
+                <data android:mimeType="application/x-cbr" />
                 <data android:mimeType="application/zip" />
+                <data android:mimeType="application/vnd.rar" />
+                <data android:mimeType="application/x-rar-compressed" />
                 <data android:mimeType="application/octet-stream" />
             </intent-filter>
 
@@ -81,6 +85,8 @@
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="application/vnd.comicbook+zip" />
                 <data android:mimeType="application/x-cbz" />
+                <data android:mimeType="application/vnd.comicbook-rar" />
+                <data android:mimeType="application/x-cbr" />
             </intent-filter>
 
             <!-- By name, for file managers that set no MIME or a generic one. pathPattern's
@@ -122,6 +128,10 @@
                 <data android:pathPattern=".*\\..*\\.cbz" />
                 <data android:pathPattern=".*\\..*\\..*\\.cbz" />
                 <data android:pathPattern=".*\\..*\\..*\\..*\\.cbz" />
+                <data android:pathPattern=".*\\.cbr" />
+                <data android:pathPattern=".*\\..*\\.cbr" />
+                <data android:pathPattern=".*\\..*\\..*\\.cbr" />
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.cbr" />
             </intent-filter>
 
         </activity>
@@ -140,6 +150,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <service
+            android:name=".CbrService"
+            android:exported="false"
+            android:process=":cbr" />
     </application>
 
     <!-- Android 11+ package visibility: lets TextToSpeech bind engines other than the default. -->

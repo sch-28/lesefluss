@@ -1,0 +1,5 @@
+Mbed TLS 2.28.10
+Copyright The Mbed TLS Contributors
+
+Licensed under the Apache License, Version 2.0 (chosen of its Apache-2.0 OR
+GPL-2.0-or-later dual licence); the text follows.

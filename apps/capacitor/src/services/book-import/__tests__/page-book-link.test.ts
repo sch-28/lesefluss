@@ -142,6 +142,56 @@ describe("Add the file on a page book without one", () => {
 	});
 });
 
+describe("Add the file on a comic converted from a CBR", () => {
+	const CBR_SHA = "c".repeat(64);
+	const CBZ_SHA = "d".repeat(64);
+	const comic = () => pageBook({ fileFormat: "cbz", originalFormat: "cbz", sourceSha256: CBR_SHA });
+	const cbr = (sourceSha256: string) => {
+		const part = {
+			sha256: CBZ_SHA,
+			sourceSha256,
+			size: 5000,
+			commit: vi.fn(),
+			discard: vi.fn(async () => {}),
+		};
+		return {
+			part,
+			picked: {
+				name: "Saga.cbr",
+				size: 4000,
+				readWhole: vi.fn(),
+				copyInto: vi.fn(),
+				convertCbr: vi.fn(async () => part),
+			},
+		};
+	};
+
+	it("converts the picked .cbr and attaches the CBZ when the .cbr is the book's source", async () => {
+		await db.insert(books).values(comic());
+		const { picked } = cbr(CBR_SHA);
+		expect(await addFileToPageBook(comic(), picked)).toBe("attached");
+		expect(picked.readWhole).not.toHaveBeenCalled();
+		expect((await getBook("atlas"))?.filePath).toBe(`originals/${CBZ_SHA}.cbz`);
+	});
+
+	it("drops the converted CBZ of another .cbr", async () => {
+		await db.insert(books).values(comic());
+		const { part, picked } = cbr("e".repeat(64));
+		expect(await addFileToPageBook(comic(), picked)).toBe("different");
+		expect(part.discard).toHaveBeenCalled();
+		expect(originals.kept).toEqual([]);
+	});
+
+	it("converts nothing for a book that is not a comic, and says CBR is Android-only on the web", async () => {
+		const { picked } = cbr(CBR_SHA);
+		expect(await addFileToPageBook(pageBook(), picked)).toBe("different");
+		expect(picked.convertCbr).not.toHaveBeenCalled();
+		await expect(addFileToPageBook(comic(), { ...picked, convertCbr: undefined })).rejects.toThrow(
+			"CBR_UNSUPPORTED",
+		);
+	});
+});
+
 describe("a normal import of a synced page book's file", () => {
 	const staged = (bytes: ArrayBuffer) => ({
 		payload: {

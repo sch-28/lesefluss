@@ -95,11 +95,11 @@ describe("importOptions", () => {
 });
 
 describe("parse with the labs reader", () => {
-	const fixedLayout = () =>
+	const fixedLayout = (body = "<p>Panel.</p>") =>
 		buildEpub({
 			title: "Comic",
 			extraMetadata: '<meta property="rendition:layout">pre-paginated</meta>',
-			chapters: [{ id: "c1", href: "c1.xhtml", title: "One", body: "<p>Panel.</p>" }],
+			chapters: [{ id: "c1", href: "c1.xhtml", title: "One", body }],
 		});
 
 	it("imports a fixed-layout EPUB with the legacy importer while labs is off", async () => {
@@ -107,16 +107,16 @@ describe("parse with the labs reader", () => {
 		expect(staged.payload.markup).toBeUndefined();
 	});
 
-	it("runs the book-format importer with labs on, which refuses it with a reason", async () => {
+	it("runs the book-format importer with labs on, which refuses a missing picture with a reason", async () => {
 		unlockLabs();
 		setNewReaderOn(true);
 		try {
-			const bytes = await fixedLayout();
+			const bytes = await fixedLayout('<img src="none.png" alt=""/>');
 			const err = await parse({ kind: "bytes", bytes, fileName: "c.epub" }).catch(
 				(e: unknown) => e,
 			);
 			expect(err).toEqual(new Error("EPUB_FIXED_LAYOUT"));
-			expect(importErrorMessage(err)).toMatch(/Fixed-layout EPUBs with text pages/);
+			expect(importErrorMessage(err)).toMatch(/fixed-layout EPUB has a page that can't be shown/);
 		} finally {
 			setNewReaderOn(false);
 		}

@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { createHash } from "node:crypto";
+import { ZIP_LIMITS } from "@lesefluss/book-import/comic/zip";
+import { PAGE_FILE_CAPS } from "@lesefluss/core";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../../db/__tests__/test-db";
 
@@ -91,9 +93,23 @@ const originalImport = vi.hoisted(() => {
 				size: file.bytes.length,
 			};
 		}),
+		/** Stands in for libarchive: the "CBZ" is the .cbr's bytes behind a zip signature. */
+		convertCbr: vi.fn(async ({ from, to }: { from: string; to: string; id: string }) => {
+			const file = disk.get(from);
+			if (!file) throw new Error("FILE_READ_FAILED");
+			const cbz = new Uint8Array([80, 75, 3, 4, ...file.bytes]);
+			disk.set(to, { bytes: cbz, mtime: Date.now() });
+			const { createHash } = await import("node:crypto");
+			const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+			return { sha256: hash(cbz), sourceSha256: hash(file.bytes), size: cbz.length };
+		}),
 		cancel: vi.fn(async () => {}),
 		freeBytes: vi.fn(async () => ({ bytes: plugin.free })),
-		addListener: vi.fn(async () => ({ remove: async () => {} })),
+		addListener: vi.fn(
+			async (_event: string, _cb: (data: { id: string; bytes: number }) => void) => ({
+				remove: async () => {},
+			}),
+		),
 	};
 	return plugin;
 });
@@ -215,7 +231,7 @@ vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }
 const { commitBook, removeBook, saveClaimedOriginal, saveOriginalFile, buildImportedBookRow } =
 	await import("../../book-import/commit");
 const { parsePickedFile } = await import("../../book-import/stored");
-const { copyNative, copyWeb, COPY_MAX_BYTES } = await import("../stream");
+const { convertCbrNative, copyNative, copyWeb, COPY_MAX_BYTES } = await import("../stream");
 const { adoptPart } = await import("..");
 const { readOriginalFile } = await import("../../book-import/sources/read-file");
 const {
@@ -971,5 +987,168 @@ describe("a page file copied in before its parse", () => {
 			mimeType: "application/pdf",
 		});
 		expect(staged.stored).toBeUndefined();
+	});
+});
+
+describe("a CBR converted to a CBZ at import", () => {
+	const CBR = new Uint8Array([82, 97, 114, 33, 26, 7, 1, 0, 9, 8, 7]);
+	const CBZ = new Uint8Array([80, 75, 3, 4, ...CBR]);
+	const CBZ_PATH = `originals/${sha(CBZ.buffer)}.cbz`;
+
+	const pickedCbr = (overrides: Partial<Parameters<typeof parsePickedFile>[0]> = {}) => ({
+		name: "Saga 01.cbr",
+		size: CBR.length,
+		readWhole: vi.fn(async () => CBR.slice().buffer),
+		copyInto: vi.fn(async () => {
+			throw new Error("a CBR is never copied as it is");
+		}),
+		convertCbr: vi.fn((backend, options) => convertCbrNative("picked/saga.cbr", backend, options)),
+		...overrides,
+	});
+
+	beforeEach(() => {
+		disk.set("picked/saga.cbr", { bytes: CBR, mtime: 1 });
+		originalImport.convertCbr.mockClear();
+		originalImport.cancel.mockClear();
+		parseMock.mockImplementation(async (input: { kind: string }) => ({
+			payload: { title: "Saga", content: "", fileFormat: "cbz" },
+			extras: {},
+			input,
+		}));
+	});
+
+	const originals = () => [...disk.keys()].filter((path) => path.startsWith("originals/"));
+
+	it("on Android parses the CBZ it became, even a small one, and records the .cbr's hash as the source", async () => {
+		const file = pickedCbr();
+		const staged = await parsePickedFile(file);
+		expect(file.readWhole).not.toHaveBeenCalled();
+		expect(parseMock.mock.calls[0][0]).toMatchObject({
+			kind: "range",
+			fileName: "Saga 01.cbz",
+			mimeType: "application/vnd.comicbook+zip",
+		});
+		expect(staged.stored).toEqual({
+			filePath: CBZ_PATH,
+			sha256: sha(CBZ.buffer),
+			format: "cbz",
+			sourceSha256: sha(CBR.buffer),
+		});
+		expect(originalImport.convertCbr).toHaveBeenCalledWith(
+			expect.objectContaining({
+				from: "picked/saga.cbr",
+				maxBytes: PAGE_FILE_CAPS.cbz,
+				limits: {
+					entries: ZIP_LIMITS.entries,
+					entryBytes: ZIP_LIMITS.entryBytes,
+					totalBytes: PAGE_FILE_CAPS.cbz,
+					ratio: ZIP_LIMITS.ratio,
+				},
+			}),
+		);
+
+		const book = await commitBook(staged.payload, staged.extras, undefined, {
+			stored: staged.stored,
+		});
+		staged.cleanup?.();
+		expect(await getBook(book.id)).toMatchObject({
+			filePath: CBZ_PATH,
+			originalFormat: "cbz",
+			originalSha256: sha(CBZ.buffer),
+			sourceSha256: sha(CBR.buffer),
+		});
+		expect(originals()).toEqual([CBZ_PATH]);
+	});
+
+	it("reports the conversion's progress", async () => {
+		let emit!: (event: { id: string; bytes: number }) => void;
+		originalImport.addListener.mockImplementationOnce(async (_event, cb) => {
+			emit = cb;
+			return { remove: async () => {} };
+		});
+		originalImport.convertCbr.mockImplementationOnce(async ({ to, id }) => {
+			emit({ id, bytes: 4 });
+			emit({ id: "another import", bytes: 9 });
+			disk.set(to, { bytes: CBZ, mtime: 1 });
+			return { sha256: sha(CBZ.buffer), sourceSha256: sha(CBR.buffer), size: CBZ.length };
+		});
+		const onBytes = vi.fn();
+		const part = await convertCbrNative("picked/saga.cbr", nativeBackend, { onBytes });
+		expect(onBytes.mock.calls).toEqual([[4]]);
+		await part.discard();
+	});
+
+	it.each([
+		"COMIC_ENCRYPTED",
+		"CBR_MULTIVOLUME",
+		"COMIC_DAMAGED",
+		"COMIC_UNSUPPORTED",
+		"COMIC_NO_PAGES",
+		"COMIC_TOO_LARGE",
+		"IMPORT_TOO_LARGE",
+		"STORAGE_FULL",
+	])("passes on the refusal %s and keeps nothing", async (code) => {
+		originalImport.convertCbr.mockRejectedValueOnce(new Error(code));
+		await expect(parsePickedFile(pickedCbr())).rejects.toThrow(code);
+		expect(parseMock).not.toHaveBeenCalled();
+		expect(originals()).toEqual([]);
+	});
+
+	it("calls any other native failure a file it couldn't read", async () => {
+		originalImport.convertCbr.mockRejectedValueOnce(new Error("java.lang.OutOfMemoryError"));
+		await expect(parsePickedFile(pickedCbr())).rejects.toThrow("FILE_READ_FAILED");
+	});
+
+	it("cancels the native conversion and keeps nothing when the import is cancelled", async () => {
+		const controller = new AbortController();
+		let convertId = "";
+		originalImport.convertCbr.mockImplementationOnce(async ({ to, id }) => {
+			convertId = id;
+			disk.set(to, { bytes: CBZ.slice(0, 2), mtime: 1 });
+			controller.abort();
+			throw new Error("CANCELLED");
+		});
+		await expect(parsePickedFile(pickedCbr(), { signal: controller.signal })).rejects.toThrow(
+			"CANCELLED",
+		);
+		expect(originalImport.cancel).toHaveBeenCalledWith({ id: convertId });
+		expect(parseMock).not.toHaveBeenCalled();
+		expect(originals()).toEqual([]);
+	});
+
+	it("keeps nothing when a cancelled conversion still finishes or fails with a part left", async () => {
+		const controller = new AbortController();
+		originalImport.convertCbr.mockImplementationOnce(async ({ to }) => {
+			disk.set(to, { bytes: CBZ, mtime: 1 });
+			controller.abort();
+			return { sha256: sha(CBZ.buffer), sourceSha256: sha(CBR.buffer), size: CBZ.length };
+		});
+		await expect(parsePickedFile(pickedCbr(), { signal: controller.signal })).rejects.toThrow(
+			"CANCELLED",
+		);
+		originalImport.convertCbr.mockImplementationOnce(async ({ to }) => {
+			disk.set(to, { bytes: CBZ.slice(0, 2), mtime: 1 });
+			throw new Error("COMIC_DAMAGED");
+		});
+		await expect(parsePickedFile(pickedCbr())).rejects.toThrow("COMIC_DAMAGED");
+		expect(originals()).toEqual([]);
+	});
+
+	it("on the web says CBR is Android-only, and refuses one past the CBZ cap, before reading it", () => {
+		const web = pickedCbr({ convertCbr: undefined });
+		expect(() => parsePickedFile(web)).toThrow("CBR_UNSUPPORTED");
+		const big = pickedCbr({ size: PAGE_FILE_CAPS.cbz + 1 });
+		expect(() => parsePickedFile(big)).toThrow("COMIC_TOO_LARGE");
+		expect(web.readWhole).not.toHaveBeenCalled();
+		expect(big.readWhole).not.toHaveBeenCalled();
+		expect(big.convertCbr).not.toHaveBeenCalled();
+	});
+
+	it("takes a CBR by its MIME type when the name has no extension", async () => {
+		const staged = await parsePickedFile(
+			pickedCbr({ name: "Saga", mimeType: "application/vnd.comicbook-rar" }),
+		);
+		expect(staged.stored?.sourceSha256).toBe(sha(CBR.buffer));
+		staged.cleanup?.();
 	});
 });

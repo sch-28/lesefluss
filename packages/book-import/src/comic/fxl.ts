@@ -2,6 +2,7 @@ import type { PdfByteSource } from "../pdf/range";
 import type { DomParserLike } from "../types";
 import { ImportLimitError } from "../utils/import-limits";
 import { COMIC_MAX_INFLATED_BYTES, type ComicArchive, isPageEntry } from "./archive";
+import { type FixedLayoutPageSize, parseViewport, sanitizedPageHtml, viewportOf } from "./fxl-page";
 import {
 	entryIssue,
 	readZipDirectory,
@@ -14,13 +15,20 @@ import {
 /** Where a spine item asks to sit in a spread. */
 export type PageSpreadHint = "left" | "right" | "center";
 
-/** A fixed-layout EPUB read as its page images. */
+/**
+ * A fixed-layout EPUB read as its pages: a picture page is its image entry, a
+ * text page its page document, drawn from `pageHtml` in a sandboxed frame.
+ */
 export type FixedLayoutArchive = ComicArchive & {
 	/** The spine's `page-progression-direction`, when it names one. */
 	readonly direction: "ltr" | "rtl" | null;
 	readonly spreadHints: readonly (PageSpreadHint | null)[];
 	/** The package's first `dc:title`, `dc:creator` and `dc:language`, trimmed; null when absent. */
 	readonly metadata: { title: string | null; creator: string | null; language: string | null };
+	/** The text pages by index, each with its viewport size, or a stand-in for one that names none. */
+	readonly textPages: ReadonlyMap<number, FixedLayoutPageSize>;
+	/** A text page as a sanitized, self-contained document (see `sanitizedPageHtml`). */
+	pageHtml(index: number): Promise<string>;
 };
 
 const METADATA_MAX_CHARS = 500;
@@ -31,18 +39,22 @@ export const FXL_XML_MAX_BYTES = 1024 * 1024;
 export const FXL_XML_TOTAL_BYTES = 64 * 1024 * 1024;
 
 const NOT_PAGES = "EPUB_FIXED_LAYOUT";
+/** A text page that names no size, in neither its viewport nor the package: it fails when drawn. */
+const UNSIZED = Symbol("unsized");
+const UNSIZED_STAND_IN: FixedLayoutPageSize = { width: 600, height: 800 };
 const XLINK = "http://www.w3.org/1999/xlink";
 /** Elements that put something besides a picture on the page. */
 const LIVE_CONTENT = "video,audio,canvas,iframe,object,embed,math,svg text,input,textarea,select";
 
 /**
- * Opens a fixed-layout EPUB whose every spine page is one picture: the pages in
- * spine order, each the image its page document shows. All XML is untrusted: a
- * document declaring entities or an internal DTD subset is refused unparsed.
- * Throws `EPUB_FIXED_LAYOUT` for a book with any page that is not just a picture
- * (text pages are read as text one day, never half as pictures), and the zip
- * reader's own errors for a damaged or oversized file. `deadline` is checked
- * before each page, so an import can give up on a book that takes too long.
+ * Opens a fixed-layout EPUB: the pages in spine order, a page document that
+ * shows one picture and nothing else as that image, any other as a text page.
+ * All XML is untrusted: a document declaring entities or an internal DTD
+ * subset is refused unparsed. A text page without a viewport size is kept and
+ * fails in `pageHtml`. Throws `EPUB_FIXED_LAYOUT` for a book with a page that
+ * cannot be read (a picture page whose picture is not in the book), and the zip reader's own
+ * errors for a damaged or oversized file. `deadline` is checked before each
+ * page, so an import can give up on a book that takes too long.
  */
 export async function openFixedLayoutArchive(
 	source: PdfByteSource,
@@ -71,13 +83,10 @@ export async function openFixedLayoutArchive(
 	const readXml = async (name: string) =>
 		parseUntrusted(await readText(name), "application/xml", parser);
 	// A page document is XHTML, but one with an HTML entity such as &nbsp; is only well-formed as HTML.
-	const readPageDocument = async (name: string) => {
-		const text = await readText(name);
-		return (
-			parseUntrusted(text, "application/xhtml+xml", parser) ??
-			parseUntrusted(text, "text/html", parser)
-		);
-	};
+	const parsePageDocument = (text: string) =>
+		parseUntrusted(text, "application/xhtml+xml", parser) ??
+		parseUntrusted(text, "text/html", parser);
+	const readPageDocument = async (name: string) => parsePageDocument(await readText(name));
 
 	const container = await readXml("META-INF/container.xml");
 	const opfPath = container
@@ -98,26 +107,56 @@ export async function openFixedLayoutArchive(
 	const spine = elementsNamed(opf, "spine")[0];
 	if (!spine) throw new Error(NOT_PAGES);
 	const progression = spine.getAttribute("page-progression-direction");
+	const bookViewport = packageViewport(opf);
 
 	const itemrefs = elementsNamed(spine, "itemref");
 	if (itemrefs.length > ZIP_LIMITS.entries) throw new ImportLimitError("IMPORT_TOO_LARGE");
-	const imageOf = new Map<string, string | null>();
+	const pageOf = new Map<string, ZipEntry | FixedLayoutPageSize | typeof UNSIZED>();
 	const pages: ZipEntry[] = [];
+	const textPages = new Map<number, FixedLayoutPageSize>();
+	const unsized = new Set<number>();
 	const spreadHints: (PageSpreadHint | null)[] = [];
 	for (const itemref of itemrefs) {
 		if (itemref.getAttribute("linear") === "no") continue;
 		deadline?.check();
 		const item = manifest.get(itemref.getAttribute("idref") ?? "");
 		if (!item) throw new Error(NOT_PAGES);
-		if (!item.mediaType.startsWith("image/") && !imageOf.has(item.path))
-			imageOf.set(item.path, soleImageOf(await readPageDocument(item.path), item.path));
-		const imagePath = item.mediaType.startsWith("image/") ? item.path : imageOf.get(item.path);
-		const image = imagePath ? byName.get(imagePath) : undefined;
-		if (!image || !isPageEntry(image.name)) throw new Error(NOT_PAGES);
-		pages.push(image);
+		let page = pageOf.get(item.path);
+		if (page === undefined) {
+			page = item.mediaType.startsWith("image/")
+				? imageEntry(item.path)
+				: pageOfDocument(await readPageDocument(item.path), item.path);
+			pageOf.set(item.path, page);
+		}
+		if (page !== UNSIZED && "name" in page) pages.push(page);
+		else {
+			const entry = byName.get(item.path);
+			if (!entry) throw new Error(NOT_PAGES);
+			if (page === UNSIZED) unsized.add(pages.length);
+			else textPages.set(pages.length, page);
+			pages.push(entry);
+		}
 		spreadHints.push(spreadHintOf(itemref.getAttribute("properties")));
 	}
 	if (pages.length === 0) throw new Error(NOT_PAGES);
+	// Another text page's size, so the spread around a page that says it failed keeps its shape.
+	const standIn = textPages.values().next().value ?? UNSIZED_STAND_IN;
+	for (const index of unsized) textPages.set(index, standIn);
+
+	function imageEntry(path: string | null): ZipEntry {
+		const image = path ? byName.get(path) : undefined;
+		if (!image || !isPageEntry(image.name)) throw new Error(NOT_PAGES);
+		return image;
+	}
+	function pageOfDocument(
+		doc: Document | null,
+		docPath: string,
+	): ZipEntry | FixedLayoutPageSize | typeof UNSIZED {
+		if (!doc) throw new Error(NOT_PAGES);
+		const sole = soleImageOf(doc, docPath);
+		if (sole !== undefined) return imageEntry(sole);
+		return viewportOf(doc) ?? bookViewport ?? UNSIZED;
+	}
 
 	let inflated = 0;
 	for (const page of new Set(pages)) {
@@ -147,7 +186,38 @@ export async function openFixedLayoutArchive(
 		spreadHints,
 		readPage: (index) => readZipEntry(source, pageAt(index)),
 		readPageHead: (index, length) => readZipEntryHead(source, pageAt(index), length),
+		textPages,
+		pageHtml: async (index) => {
+			const size = textPages.get(index);
+			if (!size) throw new RangeError(`No text page ${index}`);
+			if (unsized.has(index)) throw new Error(NOT_PAGES);
+			const entry = pageAt(index);
+			if (entry.size > FXL_XML_MAX_BYTES) throw new ImportLimitError("IMPORT_TOO_LARGE");
+			const doc = parsePageDocument(new TextDecoder().decode(await readZipEntry(source, entry)));
+			if (!doc) throw new Error(NOT_PAGES);
+			return sanitizedPageHtml(doc, entry.name, size, readResource, resolvePath);
+		},
 	};
+
+	async function readResource(path: string): Promise<Uint8Array | null> {
+		const entry = byName.get(path);
+		if (!entry) return null;
+		const issue = entryIssue(entry);
+		if (issue === "IMPORT_TOO_LARGE") throw new ImportLimitError(issue);
+		if (issue) return null;
+		return readZipEntry(source, entry);
+	}
+}
+
+/** The package-wide `rendition:viewport`, which an older book names instead of each page. */
+function packageViewport(opf: Document): FixedLayoutPageSize | null {
+	const metadata = elementsNamed(opf, "metadata")[0];
+	const meta = metadata
+		? elementsNamed(metadata, "meta").find(
+				(element) => element.getAttribute("property") === "rendition:viewport",
+			)
+		: undefined;
+	return meta ? parseViewport(meta.textContent ?? "") : null;
 }
 
 /**
@@ -170,17 +240,20 @@ export function parseUntrusted(
 	}
 }
 
-/** The archive path of the one picture a page document shows, or null when it shows anything else. */
-function soleImageOf(doc: Document | null, docPath: string): string | null {
-	const body = doc ? elementsNamed(doc, "body")[0] : undefined;
-	if (!body || body.textContent?.trim() || body.querySelector(LIVE_CONTENT)) return null;
+/**
+ * For a page document that shows one picture and nothing else, that picture's
+ * archive path (null when it leaves the archive); undefined for any other page.
+ */
+function soleImageOf(doc: Document, docPath: string): string | null | undefined {
+	const body = elementsNamed(doc, "body")[0];
+	if (!body || body.textContent?.trim() || body.querySelector(LIVE_CONTENT)) return undefined;
 	const sources = [
 		...elementsNamed(body, "img").map((img) => img.getAttribute("src")),
 		...elementsNamed(body, "image").map(
 			(image) => image.getAttributeNS(XLINK, "href") ?? image.getAttribute("href"),
 		),
 	];
-	return sources.length === 1 ? resolvePath(docPath, sources[0]) : null;
+	return sources.length === 1 ? resolvePath(docPath, sources[0]) : undefined;
 }
 
 function spreadHintOf(properties: string | null): PageSpreadHint | null {

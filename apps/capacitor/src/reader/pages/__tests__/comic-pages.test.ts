@@ -129,11 +129,61 @@ describe("opening a comic's pages", () => {
 		await pages.close();
 		const text = await buildEpub({
 			extraMetadata: '<meta property="rendition:layout">pre-paginated</meta>',
-			chapters: [{ id: "c1", href: "c1.xhtml", body: "<p>Text</p>" }],
+			chapters: [{ id: "c1", href: "c1.xhtml", body: '<img src="none.png"/>' }],
 		});
 		io.read.mockResolvedValueOnce(bytesSource(text));
 		expect(await reasonOf(openBookPages("originals/t.epub"))).toBe("damaged");
 		expect(io.pdf).not.toHaveBeenCalled();
+	});
+
+	it("lays a fixed-layout text page out in a frame that can run and reach nothing", async () => {
+		const bytes = await buildEpub({
+			extraMetadata: '<meta property="rendition:layout">pre-paginated</meta>',
+			chapters: [
+				{ id: "p1", href: "p1.xhtml", body: '<img src="p1.png"/>' },
+				{
+					id: "p2",
+					href: "p2.xhtml",
+					head: '<meta name="viewport" content="width=600, height=800"/>',
+					body: '<p onclick="x()">Text</p><script>parent.x = 1</script>',
+				},
+			],
+			images: [{ href: "p1.png", base64: LANDSCAPE_PNG_BASE64, mediaType: "image/png" }],
+		});
+		io.read.mockResolvedValueOnce(bytesSource(bytes));
+		const pages = await openBookPages("originals/abc.epub");
+		expect(pages.pageCount).toBe(2);
+		expect(pages.size(1)).toEqual({ width: 600, height: 800 });
+		expect(await pages.measure(1)).toEqual({ width: 600, height: 800 });
+		const drawn = await pages.draw(1, 0.5, new AbortController().signal);
+		const frame = drawn.element.querySelector("iframe");
+		expect(frame?.getAttribute("sandbox")).toBe("");
+		expect(frame?.style.pointerEvents).toBe("none");
+		expect(frame?.srcdoc).toContain("<p>Text</p>");
+		expect(frame?.srcdoc).not.toMatch(/<script|onclick/);
+		drawn.release();
+		expect(drawn.element.querySelector("iframe")).toBeNull();
+		await pages.close();
+	});
+
+	it("fails only a text page that names no size, and still draws the picture page after it", async () => {
+		const bytes = await buildEpub({
+			extraMetadata: '<meta property="rendition:layout">pre-paginated</meta>',
+			chapters: [
+				{ id: "p1", href: "p1.xhtml", body: "<p>No size</p>" },
+				{ id: "p2", href: "p2.xhtml", body: '<img src="p1.png"/>' },
+			],
+			images: [{ href: "p1.png", base64: LANDSCAPE_PNG_BASE64, mediaType: "image/png" }],
+		});
+		io.read.mockResolvedValueOnce(bytesSource(bytes));
+		const pages = await openBookPages("originals/abc.epub");
+		expect(pages.pageCount).toBe(2);
+		const signal = new AbortController().signal;
+		await expect(pages.draw(0, 1, signal)).rejects.toThrow("EPUB_FIXED_LAYOUT");
+		const picture = await pages.draw(1, 1, signal);
+		expect(picture.element).toBeTruthy();
+		picture.release();
+		await pages.close();
 	});
 
 	it("keeps the original from the sweep while the book is open, and only then", async () => {

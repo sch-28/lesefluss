@@ -18,7 +18,7 @@ export function BookFileCard({ book }: { book: Book }) {
 	// The journey above shows the dates once the book has one, the chapter list below the chapter count.
 	const { journey } = useBookJourney(book);
 	const rows: Array<[string, string]> = [
-		["Format", book.fileFormat.toUpperCase()],
+		["Format", formatOf(book)],
 		[
 			"Length",
 			isPageBook(book)
@@ -46,6 +46,20 @@ export function BookFileCard({ book }: { book: Book }) {
 			</dl>
 		</Card>
 	);
+}
+
+/**
+ * A CBR is stored as the CBZ it was converted to; only the device that
+ * converted it holds both fingerprints, so only there does it say so.
+ */
+function formatOf(book: Book): string {
+	const format = book.fileFormat.toUpperCase();
+	const converted =
+		book.originalFormat === "cbz" &&
+		book.originalSha256 != null &&
+		book.sourceSha256 != null &&
+		book.originalSha256 !== book.sourceSha256;
+	return converted ? `${format} (from CBR)` : format;
 }
 
 function describeSource(book: Book): string {

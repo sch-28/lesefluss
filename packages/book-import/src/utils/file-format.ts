@@ -43,6 +43,23 @@ export const GENERIC_COMIC_MIME_TYPES: readonly string[] = [
 	"application/octet-stream",
 ];
 
+/**
+ * A CBR is imported only by the Android app, which converts it to a CBZ
+ * natively (LESE-263.9 brings the web): Android's share and "Open with"
+ * filters list these, the web picker and file handlers do not.
+ */
+export const ANDROID_ONLY_FILE_EXTENSIONS: readonly string[] = ["cbr"];
+export const CBR_MIME_TYPES: readonly string[] = [
+	"application/vnd.comicbook-rar",
+	"application/x-cbr",
+];
+export const ANDROID_ONLY_FILE_MIME_TYPES: readonly string[] = CBR_MIME_TYPES;
+/** Generic types a .cbr often arrives as; taken by the .cbr name only. */
+export const GENERIC_RAR_MIME_TYPES: readonly string[] = [
+	"application/vnd.rar",
+	"application/x-rar-compressed",
+];
+
 /** Each importable MIME type with its extensions, as a web manifest's file handler accepts them. */
 export function bookFileAccept(): Record<string, string[]> {
 	const accept: Record<string, string[]> = {};

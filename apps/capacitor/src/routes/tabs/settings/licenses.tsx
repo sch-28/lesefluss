@@ -15,6 +15,15 @@ import { useState } from "react";
 import atkinsonLicense from "@/assets/licenses/fonts/atkinson-hyperlegible-OFL.txt?raw";
 import literataLicense from "@/assets/licenses/fonts/literata-OFL.txt?raw";
 import openDyslexicLicense from "@/assets/licenses/fonts/opendyslexic-OFL.txt?raw";
+import apacheLicense from "@/assets/licenses/libarchive/apache-2.0.txt?raw";
+import bzip2License from "@/assets/licenses/libarchive/bzip2.txt?raw";
+import libarchiveLicense from "@/assets/licenses/libarchive/libarchive.txt?raw";
+import libarchiveAndroidNotice from "@/assets/licenses/libarchive/libarchive-android.txt?raw";
+import lz4License from "@/assets/licenses/libarchive/lz4.txt?raw";
+import mbedtlsNotice from "@/assets/licenses/libarchive/mbedtls.txt?raw";
+import xzLicense from "@/assets/licenses/libarchive/xz.txt?raw";
+import zlibLicense from "@/assets/licenses/libarchive/zlib.txt?raw";
+import zstdLicense from "@/assets/licenses/libarchive/zstd.txt?raw";
 import nobleHashesLicense from "@/assets/licenses/noble-hashes-LICENSE.txt?raw";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { PageBody } from "@/components/page-body";
@@ -55,6 +64,20 @@ const PDF_NOTICES = [
 
 const CODE_NOTICES = [{ title: "noble-hashes (file fingerprints)", license: nobleHashesLicense }];
 
+const withApache = (notice: string) => `${notice.trim()}\n\n${apacheLicense.trim()}`;
+
+// The Android app's CBR decoder: libarchive-android and what its native library bundles.
+const COMIC_NOTICES = [
+	{ title: "libarchive-android", license: withApache(libarchiveAndroidNotice) },
+	{ title: "libarchive", license: libarchiveLicense },
+	{ title: "bzip2", license: bzip2License },
+	{ title: "XZ Utils (liblzma)", license: xzLicense },
+	{ title: "LZ4", license: lz4License },
+	{ title: "Zstandard", license: zstdLicense },
+	{ title: "Mbed TLS", license: withApache(mbedtlsNotice) },
+	{ title: "zlib", license: zlibLicense },
+];
+
 function Licenses() {
 	return (
 		<div className="bg-background">
@@ -67,6 +90,11 @@ function Licenses() {
 				</SettingsSection>
 				<SettingsSection title="PDF">
 					{PDF_NOTICES.map(({ title, license }) => (
+						<LicenseNotice key={title} title={title} license={license} />
+					))}
+				</SettingsSection>
+				<SettingsSection title="CBR comics (Android)">
+					{COMIC_NOTICES.map(({ title, license }) => (
 						<LicenseNotice key={title} title={title} license={license} />
 					))}
 				</SettingsSection>

@@ -259,6 +259,18 @@ describe("the render scheduler", () => {
 		expect(draws[0].page.released).toBe(true);
 	});
 
+	it("keeps a page that lays itself out at any scale through a resize", async () => {
+		const { renderer, draws } = fakeRenderer();
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 1e9 });
+		scheduler.show(3, at1);
+		draws[0].page.anyScale = true;
+		draws[0].resolve();
+		await flush();
+		scheduler.show(3, () => 2);
+		expect(draws).toHaveLength(1);
+		expect(scheduler.state(3)).toEqual({ status: "drawn", page: draws[0].page });
+	});
+
 	it("marks a failed page, reports it, and draws it again on Retry", async () => {
 		const { renderer, draws } = fakeRenderer();
 		const onFail = vi.fn();

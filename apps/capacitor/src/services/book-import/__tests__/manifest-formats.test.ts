@@ -1,10 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+	ANDROID_ONLY_FILE_EXTENSIONS,
+	ANDROID_ONLY_FILE_MIME_TYPES,
 	BOOK_FILE_EXTENSIONS,
 	BOOK_FILE_MIME_TYPES,
 	bookFileAccept,
 	GENERIC_COMIC_MIME_TYPES,
+	GENERIC_RAR_MIME_TYPES,
 } from "@lesefluss/book-import";
 import { PAGE_FILE_CAPS } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
@@ -30,12 +33,18 @@ function filtersWith(action: string): { mimes: Set<string>; patterns: Set<string
 }
 
 const formatMimes = Object.values(BOOK_FILE_MIME_TYPES).flat();
+const androidMimes = [...formatMimes, ...ANDROID_ONLY_FILE_MIME_TYPES];
+const androidExtensions = [...BOOK_FILE_EXTENSIONS, ...ANDROID_ONLY_FILE_EXTENSIONS];
 
 describe("import formats against the Android manifest", () => {
-	it("shares every format, singly and several at once, a .cbz sent as a zip included", () => {
+	it("shares every format, singly and several at once, a comic sent as a zip or rar included", () => {
 		for (const action of ["SEND", "SEND_MULTIPLE"]) {
 			const mimes = new Set(filtersWith(action).flatMap((f) => [...f.mimes]));
-			for (const mime of [...formatMimes, ...GENERIC_COMIC_MIME_TYPES]) {
+			for (const mime of [
+				...androidMimes,
+				...GENERIC_COMIC_MIME_TYPES,
+				...GENERIC_RAR_MIME_TYPES,
+			]) {
 				expect(mimes, `${action} ${mime}`).toContain(mime);
 			}
 		}
@@ -43,12 +52,12 @@ describe("import formats against the Android manifest", () => {
 
 	it("opens every format by its MIME type", () => {
 		const mimes = new Set(filtersWith("VIEW").flatMap((f) => [...f.mimes]));
-		for (const mime of formatMimes) expect(mimes, mime).toContain(mime);
+		for (const mime of androidMimes) expect(mimes, mime).toContain(mime);
 	});
 
 	it("opens every extension by name, with up to three more dots in the name", () => {
 		const patterns = new Set(filtersWith("VIEW").flatMap((f) => [...f.patterns]));
-		for (const ext of BOOK_FILE_EXTENSIONS) {
+		for (const ext of androidExtensions) {
 			for (let dots = 0; dots < 4; dots++) {
 				expect(patterns).toContain(`.*${"\\\\..*".repeat(dots)}\\\\.${ext}`);
 			}
@@ -76,5 +85,14 @@ describe("import formats against the web manifest's file handlers", () => {
 		expect(Object.keys(accept).sort()).toEqual([...formatMimes].sort());
 		expect(accept["application/x-cbz"]).toEqual([".cbz"]);
 		expect(accept["text/html"]).toEqual([".html", ".htm"]);
+	});
+
+	it("leaves the Android-only CBR out until the web converts one (LESE-263.9)", () => {
+		const accept = bookFileAccept();
+		for (const mime of ANDROID_ONLY_FILE_MIME_TYPES) expect(accept).not.toHaveProperty(mime);
+		for (const ext of ANDROID_ONLY_FILE_EXTENSIONS) {
+			expect(BOOK_FILE_EXTENSIONS).not.toContain(ext);
+			expect(Object.values(accept).flat()).not.toContain(`.${ext}`);
+		}
 	});
 });

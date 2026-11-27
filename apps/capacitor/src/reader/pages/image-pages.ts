@@ -3,17 +3,25 @@ import { PAGE_HEAD_BYTES, pageImageOf } from "@lesefluss/book-import/comic/page-
 import { openOriginal } from "@/services/originals";
 import { holdOriginal } from "@/services/originals/locks";
 import { abortError, drawImage } from "./comic-draw";
+import { drawTextPage } from "./fxl-frame";
 import { PagesOpenFailure, pagesOpenErrorOf } from "./page-errors";
 import type { PageRenderer, PageSize } from "./page-renderer";
 import type { Direction } from "./page-zoom";
 
+/** A fixed-layout EPUB's text pages, by index, and each one's sanitized document. */
+export type TextPages = {
+	sizes: ReadonlyMap<number, PageSize>;
+	html(index: number): Promise<string>;
+};
+
 export type OpenedImages = {
 	comic: ComicArchive;
+	textPages?: TextPages;
 	direction: Direction | undefined;
 	spreadHints?: PageRenderer["spreadHints"];
 };
 
-/** Opens an archive of page pictures in an original file as a renderer; rejects with a `PagesOpenFailure`. */
+/** Opens an archive of pages in an original file as a renderer; rejects with a `PagesOpenFailure`. */
 export async function openImagePages(
 	filePath: string,
 	open: (source: Awaited<ReturnType<typeof openOriginal>>) => Promise<OpenedImages>,
@@ -34,7 +42,7 @@ export async function openImagePages(
 }
 
 function comicRenderer(
-	{ comic, direction, spreadHints }: OpenedImages,
+	{ comic, direction, spreadHints, textPages }: OpenedImages,
 	release: () => void,
 ): PageRenderer {
 	const pageCount = comic.pages.length;
@@ -47,7 +55,7 @@ function comicRenderer(
 		return turn;
 	};
 	const measure = async (index: number) => {
-		const known = sizes[index];
+		const known = sizes[index] ?? textPages?.sizes.get(index);
 		if (known) return known;
 		let image = pageImageOf(await comic.readPageHead(index, PAGE_HEAD_BYTES));
 		if (!image && comic.pages[index].size > PAGE_HEAD_BYTES)
@@ -62,11 +70,17 @@ function comicRenderer(
 		...(spreadHints && { spreadHints }),
 		...(comic.coverIndex !== null && { coverIndex: comic.coverIndex }),
 		doublePages: comic.doublePages,
-		size: (index) => sizes[index] ?? null,
+		size: (index) => sizes[index] ?? textPages?.sizes.get(index) ?? null,
 		measure,
 		draw: (index, scale, signal) =>
 			serial(async () => {
 				if (signal.aborted) throw abortError();
+				const textSize = textPages?.sizes.get(index);
+				if (textPages && textSize) {
+					const html = await textPages.html(index);
+					if (signal.aborted) throw abortError();
+					return drawTextPage(html, textSize, scale);
+				}
 				const bytes = await comic.readPage(index);
 				if (signal.aborted) throw abortError();
 				return drawImage(bytes, scale, signal);

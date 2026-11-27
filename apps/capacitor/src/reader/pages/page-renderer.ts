@@ -6,8 +6,11 @@ export type PageSize = { width: number; height: number };
 
 /** A page drawn at `scale`; `release` frees its pixels at once instead of waiting for the GC. */
 export type DrawnPage = {
-	element: HTMLCanvasElement | HTMLImageElement;
+	/** A canvas or image of the page, or a box that lays a text page out (fxl-frame.ts). */
+	element: HTMLElement;
 	scale: number;
+	/** Lays itself out at any size, so a new scale needs no redraw. */
+	anyScale?: boolean;
 	release(): void;
 };
 

@@ -12,6 +12,7 @@ import {
 } from "../test-fixtures/build-epub";
 
 const PRE_PAGINATED = '<meta property="rendition:layout">pre-paginated</meta>';
+const VIEWPORT = '<meta name="viewport" content="width=600, height=800"/>';
 const pageDoc = (n: number, body = `<img src="../images/p${n}.png" alt=""/>`): FixtureChapter => ({
 	id: `p${n}`,
 	href: `xhtml/p${n}.xhtml`,
@@ -130,23 +131,83 @@ describe("a fixed-layout EPUB of page pictures", () => {
 		expect(archive.pages.map((page) => page.name)).toEqual(["OEBPS/images/p1.png"]);
 	});
 
-	it("refuses a book with a text page, so it is never half read as pictures", async () => {
-		const withText = manga({ chapters: [pageDoc(1), pageDoc(2, "<p>Chapter one</p>")] });
-		expect(await codeOf(open(withText))).toBe("EPUB_FIXED_LAYOUT");
+	it("takes a text page with its viewport size beside picture pages", async () => {
+		const text = { ...pageDoc(2, "<p>Chapter one</p>"), head: VIEWPORT };
+		const withText = manga({ chapters: [pageDoc(1), text, pageDoc(3)] });
+		const archive = await open(withText);
+		expect(archive.pages.map((page) => page.name)).toEqual([
+			"OEBPS/images/p1.png",
+			"OEBPS/xhtml/p2.xhtml",
+			"OEBPS/images/p3.png",
+		]);
+		expect([...archive.textPages]).toEqual([[1, { width: 600, height: 800 }]]);
+		expect(await archive.pageHtml(1)).toContain("<p>Chapter one</p>");
+		await expect(archive.pageHtml(0)).rejects.toThrow(RangeError);
 		const bytes = await buildEpub(withText);
-		await expect(
-			epubFormatParser.parse({ kind: "bytes", bytes, fileName: "t.epub" }),
-		).rejects.toThrow("EPUB_FIXED_LAYOUT");
+		const payload = await epubFormatParser.parse({ kind: "bytes", bytes, fileName: "t.epub" });
+		expect(payload.pageCount).toBe(3);
 	});
 
-	it("refuses a page with two pictures, a picture beside text, or live content", async () => {
+	it("takes a page with two pictures, a caption or live content as a text page", async () => {
 		const pages = [
 			'<img src="../images/p1.png"/><img src="../images/p2.png"/>',
 			'<img src="../images/p1.png"/>Caption',
 			'<img src="../images/p1.png"/><video src="v.mp4"></video>',
 		];
-		for (const body of pages)
-			expect(await codeOf(open(manga({ chapters: [pageDoc(1, body)] })))).toBe("EPUB_FIXED_LAYOUT");
+		for (const body of pages) {
+			const archive = await open(manga({ chapters: [{ ...pageDoc(1, body), head: VIEWPORT }] }));
+			expect(archive.textPages.has(0)).toBe(true);
+		}
+	});
+
+	it("keeps a text page without a viewport size, failing only when drawn, unless the package names one", async () => {
+		const text = pageDoc(1, "<p>Chapter one</p>");
+		const sized = {
+			...pageDoc(2, "<p>Chapter two</p>"),
+			head: '<meta name="viewport" content="width=500, height=700"/>',
+		};
+		const unsized = await open(manga({ chapters: [text, sized] }));
+		expect(unsized.pages).toHaveLength(2);
+		expect(unsized.textPages.get(0)).toEqual({ width: 500, height: 700 });
+		expect(await codeOf(unsized.pageHtml(0))).toBe("EPUB_FIXED_LAYOUT");
+		await expect(unsized.pageHtml(1)).resolves.toContain("Chapter two");
+		const archive = await open(
+			manga({
+				chapters: [text],
+				extraMetadata: `${PRE_PAGINATED}<meta property="rendition:viewport">width=1200, height=1600</meta>`,
+			}),
+		);
+		expect(archive.textPages.get(0)).toEqual({ width: 1200, height: 1600 });
+	});
+
+	it("draws a text page with the book's own stylesheet, picture and font inlined", async () => {
+		const page = {
+			...pageDoc(
+				1,
+				'<p class="t">Hello</p><img src="../images/p1.png" alt=""/><a href="https://example.invalid/x">link</a>',
+			),
+			head: `${VIEWPORT}<link rel="stylesheet" href="../css/page.css"/>`,
+		};
+		const archive = await open(
+			manga({
+				chapters: [page],
+				images: images(1),
+				files: [
+					{
+						href: "css/page.css",
+						text: '@font-face{font-family:F;src:url("../fonts/f.woff")} .t{font-family:F;background:url(../images/p1.png)}',
+						mediaType: "text/css",
+					},
+					{ href: "fonts/f.woff", text: "wOFF0000", mediaType: "font/woff" },
+				],
+			}),
+		);
+		const html = await archive.pageHtml(0);
+		expect(html).toContain('url("data:font/woff;base64,');
+		expect(html).toContain('background:url("data:image/png;base64,');
+		expect(html).toMatch(/<img alt="" src="data:image\/png;base64,/);
+		expect(html).toContain("<span>link</span>");
+		expect(html).not.toContain("example.invalid");
 	});
 
 	it("refuses a page whose picture is missing, outside the book or not an image", async () => {

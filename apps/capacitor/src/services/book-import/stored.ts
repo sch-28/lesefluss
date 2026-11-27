@@ -1,16 +1,25 @@
 import { Capacitor } from "@capacitor/core";
+import { PAGE_FILE_CAPS } from "@lesefluss/core";
 import { adoptPart, openOriginal, platformBackend, releaseOriginal } from "../originals";
-import { freeBytes } from "../originals/stream";
+import type { OriginalsBackend } from "../originals/paths";
+import {
+	type ConvertedPart,
+	type CopyOptions,
+	freeBytes,
+	type StreamedPart,
+} from "../originals/stream";
 import { ensurePersisted } from "../storage-persistence";
 import { parse } from "./pipeline";
 import type { PickedFile } from "./sources/file-picker";
-import { assertCanStore, assertNotPlainZip, routeOf } from "./sources/plan-import";
+import { assertCanStore, assertNotPlainZip, isCbr, routeOf } from "./sources/plan-import";
 import type { StagedImport } from "./types";
 
 /** The copy's share of the progress bar; the parse fills the rest. */
 const COPY_SHARE = 50;
 
 const cancelled = () => new Error("CANCELLED");
+
+const CBZ_MIME_TYPE = "application/vnd.comicbook+zip";
 
 export type PickedFileOptions = {
 	onProgress?: (pct: number) => void;
@@ -31,6 +40,11 @@ export function parsePickedFile(
 	picked: PickedFile,
 	{ onProgress, signal, onStored }: PickedFileOptions = {},
 ): Promise<StagedImport> {
+	if (isCbr(picked)) {
+		const convert = cbrConverter(picked);
+		onStored?.();
+		return untilAborted(parseStored(picked, "cbz", onProgress, signal, convert), signal);
+	}
 	assertNotPlainZip(picked);
 	const route = routeOf(picked);
 	if (route.kind === "stored") onStored?.();
@@ -78,18 +92,40 @@ function untilAborted(work: Promise<StagedImport>, signal?: AbortSignal): Promis
 	});
 }
 
+export type Store = (
+	backend: OriginalsBackend,
+	options: CopyOptions,
+) => Promise<StreamedPart | ConvertedPart>;
+
+/**
+ * How a picked CBR becomes a CBZ, or why it cannot here: only the Android app
+ * converts one (LESE-263.9 brings the web), and only up to the CBZ cap.
+ */
+export function cbrConverter(picked: PickedFile): Store {
+	const { convertCbr } = picked;
+	if (!convertCbr) throw new Error("CBR_UNSUPPORTED");
+	if (picked.size > PAGE_FILE_CAPS.cbz) throw new Error("COMIC_TOO_LARGE");
+	return (backend, options) => convertCbr(backend, options);
+}
+
+/** A converted CBR is parsed as the CBZ it became. */
+function asCbz(name: string): string {
+	return `${name.replace(/\.cbr$/i, "")}.cbz`;
+}
+
 async function parseStored(
 	picked: PickedFile,
 	extension: string,
 	onProgress?: (pct: number) => void,
 	signal?: AbortSignal,
+	store: Store = (backend, options) => picked.copyInto(backend, options),
 ): Promise<StagedImport> {
 	const backend = platformBackend();
 	assertCanStore(picked.size, { hasStore: !!backend, freeBytes: await freeBytes() });
 	if (!backend) throw new Error("PAGE_FILES_UNSUPPORTED");
 	const mayBeCleared = !Capacitor.isNativePlatform() && (await ensurePersisted()) === false;
 
-	const part = await picked.copyInto(backend, {
+	const part = await store(backend, {
 		signal,
 		onBytes: (copied) => onProgress?.(Math.round((copied / picked.size) * COPY_SHARE)),
 	});
@@ -104,14 +140,22 @@ async function parseStored(
 	};
 	try {
 		const source = await openOriginal(kept.filePath);
+		const converted = "sourceSha256" in part;
 		const staged = await parse(
-			{ kind: "range", source, fileName: picked.name, mimeType: picked.mimeType },
+			converted
+				? { kind: "range", source, fileName: asCbz(picked.name), mimeType: CBZ_MIME_TYPE }
+				: { kind: "range", source, fileName: picked.name, mimeType: picked.mimeType },
 			{},
 			(pct) => onProgress?.(COPY_SHARE + Math.round((pct * (100 - COPY_SHARE)) / 100)),
 		);
 		return {
 			...staged,
-			stored: { filePath: kept.filePath, sha256: kept.sha256, format: extension },
+			stored: {
+				filePath: kept.filePath,
+				sha256: kept.sha256,
+				format: extension,
+				...(converted && { sourceSha256: part.sourceSha256 }),
+			},
 			cleanup: release,
 			mayBeCleared: mayBeCleared || undefined,
 		};

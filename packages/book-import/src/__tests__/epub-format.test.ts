@@ -349,10 +349,10 @@ describe("epubFormatParser", () => {
 describe("fixed-layout EPUBs", () => {
 	const chapter = { id: "c1", href: "c1.xhtml", body: "<p>Panel.</p>" };
 
-	it("refuses a pre-paginated package with EPUB_FIXED_LAYOUT", async () => {
+	it("refuses a pre-paginated package with a page it cannot read with EPUB_FIXED_LAYOUT", async () => {
 		await expect(
 			parse({
-				chapters: [chapter],
+				chapters: [{ ...chapter, body: '<img src="none.png" alt=""/>' }],
 				extraMetadata: '<meta property="rendition:layout">pre-paginated</meta>',
 			}),
 		).rejects.toThrow("EPUB_FIXED_LAYOUT");

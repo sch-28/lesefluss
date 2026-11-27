@@ -1,5 +1,5 @@
 import { type PluginListenerHandle, registerPlugin } from "@capacitor/core";
-import { copyNative } from "../../originals/stream";
+import { convertCbrNative, copyNative } from "../../originals/stream";
 import type { PickedFile } from "./file-picker";
 import { readNativeFile } from "./read-file";
 
@@ -23,6 +23,7 @@ export function pickedFromShared(file: SharedFile): PickedFile {
 		size: file.size,
 		readWhole: () => readNativeFile(path),
 		copyInto: (backend, options) => copyNative(path, backend, options),
+		convertCbr: (backend, options) => convertCbrNative(path, backend, options),
 	};
 }
 

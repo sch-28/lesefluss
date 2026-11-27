@@ -36,7 +36,13 @@ export type ImportSeriesChoice =
 	| { kind: "none" };
 
 /** A page file already copied into the originals store before its parse; the row records it on insert. */
-export type StoredOriginal = { filePath: string; sha256: string; format: string };
+export type StoredOriginal = {
+	filePath: string;
+	sha256: string;
+	format: string;
+	/** The picked file's hash when the stored one was converted from it (a CBR); else `sha256`. */
+	sourceSha256?: string;
+};
 
 /**
  * A parsed book that has not been written yet.

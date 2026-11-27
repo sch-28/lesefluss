@@ -34,12 +34,41 @@ pdf.js ships these with it, copied into the app build by `pdfjsAssets` in
   SHA-256 fingerprint of a file computed block by block.
 - Shipped as a dependency, unmodified. Nothing from it is copied into this repo.
 
+## libarchive-android (CBR comics, Android app only)
+
+- Package: `me.zhanghai.android.libarchive:library` 1.1.6, https://github.com/zhanghai/libarchive-android
+- License: Apache-2.0
+- Used by: `CbrConversion` in `apps/capacitor/android/app/src/main/java/app/lesefluss/`,
+  which converts a picked .cbr to a stored CBZ at import.
+- Shipped as a dependency, unmodified. Its native library bundles the libraries
+  below. The texts are in
+  `apps/capacitor/src/assets/licenses/libarchive/` and in the app's licences page.
+
+| Bundled | Version | License |
+| --- | --- | --- |
+| libarchive | 3.8.1 | BSD-2-Clause |
+| bzip2 | 1.0.8 | bzip2-1.0.6 (BSD-style) |
+| XZ Utils (liblzma) | 5.8.1 | 0BSD |
+| LZ4 | 1.10.0 | BSD-2-Clause |
+| Zstandard | 1.5.7 | BSD-3-Clause |
+| Mbed TLS | 2.28.10 | Apache-2.0 |
+| zlib | 1.3.0.1 | Zlib |
+
+libarchive 3.8.1 lacks the RAR reader fixes of 3.8.2 to 3.8.8; the conversion
+runs in its own `:cbr` process (`CbrService`) until a newer build is available.
+
+The RAR fixtures in `apps/capacitor/android/app/src/androidTest/assets/libarchive/`
+come from libarchive's own tests (BSD-2-Clause) and are used by the device test only.
+
 ## Not taken
 
 foliate-js (MIT) was looked at for the page view's layout and gesture helpers.
 Its paginator and fixed-layout renderer are bound to an iframe per section and its
 DOM, so nothing was lifted; the page view's fit, page plan and tap-zone helpers
 are written here.
+
+junrar and RARLAB's UnRAR were not taken for CBR: their UnRAR licence forbids
+using the code to build a RAR-compatible archiver, so it is not free.
 
 ## Reader fonts
 

@@ -54,8 +54,8 @@ const EXTERNAL_SRC_RE = /^([a-z][a-z0-9+.-]*:|\/\/)/i;
  * The book-format EPUB importer: canonical text plus blocks and marks (book
  * format v1), with headings out of band. Client only; opted into through
  * `ImportPipelineOptions.bookFormat` (see `pickParser`). A fixed-layout book
- * of page pictures imports as a page book; any other fixed-layout book is
- * refused with `EPUB_FIXED_LAYOUT`. Throws `EPUB_STYLE_FAILED` when the section
+ * imports as a page book; one with a page that cannot be read is refused with
+ * `EPUB_FIXED_LAYOUT`. Throws `EPUB_STYLE_FAILED` when the section
  * host fails a section twice, and `IMPORT_TOO_LARGE` / `IMPORT_TIMEOUT` past
  * the limits in `import-limits`.
  */
@@ -358,8 +358,9 @@ function plainSection(source: string, domParser: DomParserLike): ConvertedSectio
 }
 
 /**
- * A fixed-layout EPUB of page pictures imports as a page book read from its kept
- * file, like a comic. One with any other page is refused with `EPUB_FIXED_LAYOUT`.
+ * A fixed-layout EPUB imports as a page book read from its kept file, like a
+ * comic: picture pages as images, text pages laid out. One with a page that
+ * cannot be read is refused with `EPUB_FIXED_LAYOUT`.
  */
 async function fixedLayoutPages(
 	book: EpubBook,

@@ -46,8 +46,10 @@ export function createRenderScheduler(
 	};
 	const needsWork = (index: number) => {
 		if (failed.has(index)) return false;
+		const page = drawn.get(index);
+		if (page?.anyScale) return false;
 		const scale = scaleOf(index);
-		return scale === null || drawn.get(index)?.scale !== scale;
+		return scale === null || page?.scale !== scale;
 	};
 
 	const nextJob = (): number | null => {

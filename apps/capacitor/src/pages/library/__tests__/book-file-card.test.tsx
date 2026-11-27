@@ -46,4 +46,22 @@ describe("BookFileCard", () => {
 		expect(view.text()).toContain("12 pages");
 		expect(view.text()).not.toContain("words");
 	});
+
+	it("says a comic converted at import came from a CBR", async () => {
+		stats = { firstReadAt: null, lastReadAt: null };
+		const comic = { ...book, fileFormat: "cbz", originalFormat: "cbz" } as const;
+		view = await render(
+			<BookFileCard
+				book={{ ...comic, originalSha256: "b".repeat(64), sourceSha256: "a".repeat(64) }}
+			/>,
+		);
+		expect(view.text()).toContain("CBZ (from CBR)");
+		view.unmount();
+		view = await render(
+			<BookFileCard
+				book={{ ...comic, originalSha256: "a".repeat(64), sourceSha256: "a".repeat(64) }}
+			/>,
+		);
+		expect(view.text()).not.toContain("from CBR");
+	});
 });

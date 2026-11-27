@@ -176,7 +176,7 @@ export function sanitizeCss(css: string): string {
 	return `${namespaces.join("")}${cleaned}`.replace(/<\/(style)/gi, "<\\/$1");
 }
 
-function decodeCssEscapes(css: string): string {
+export function decodeCssEscapes(css: string): string {
 	// As CSS preprocesses input, so the one whitespace an escape eats is a whole CRLF.
 	return css
 		.replace(/\r\n?|\f/g, "\n")
@@ -213,7 +213,7 @@ async function inlineImports(
 }
 
 /** An unclosed comment runs to the end, as in CSS; matching it so also keeps this linear. */
-function stripComments(css: string): string {
+export function stripComments(css: string): string {
 	return css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, "");
 }
 

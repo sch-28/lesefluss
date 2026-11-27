@@ -92,7 +92,7 @@ export function buildImportedBookRow(
 		...(stored && {
 			originalSha256: stored.sha256,
 			originalFormat: stored.format,
-			sourceSha256: stored.sha256,
+			sourceSha256: stored.sourceSha256 ?? stored.sha256,
 		}),
 		...(payload.pageCount && {
 			positionUnit: "page" as const,

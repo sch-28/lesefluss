@@ -1,8 +1,19 @@
 import { Capacitor } from "@capacitor/core";
 import { FilePicker } from "@capawesome/capacitor-file-picker";
-import { BOOK_FILE_EXTENSIONS } from "@lesefluss/book-import";
+import {
+	ANDROID_ONLY_FILE_MIME_TYPES,
+	BOOK_FILE_EXTENSIONS,
+	GENERIC_RAR_MIME_TYPES,
+} from "@lesefluss/book-import";
 import type { OriginalsBackend } from "../../originals/paths";
-import { type CopyOptions, copyNative, copyWeb, type StreamedPart } from "../../originals/stream";
+import {
+	type ConvertedPart,
+	type CopyOptions,
+	convertCbrNative,
+	copyNative,
+	copyWeb,
+	type StreamedPart,
+} from "../../originals/stream";
 import { openWebFilePicker, pickOrCancel } from "./pick-dialog";
 import type { PickedFileInfo } from "./plan-import";
 import { readNativeFile, readWebFile } from "./read-file";
@@ -11,6 +22,8 @@ import { readNativeFile, readWebFile } from "./read-file";
 export type PickedFile = PickedFileInfo & {
 	readWhole(): Promise<ArrayBuffer>;
 	copyInto(backend: OriginalsBackend, options: CopyOptions): Promise<StreamedPart>;
+	/** Android only: a RAR comic converted into a stored CBZ. Without it a CBR cannot be imported here. */
+	convertCbr?(backend: OriginalsBackend, options: CopyOptions): Promise<ConvertedPart>;
 };
 
 /**
@@ -31,8 +44,10 @@ export async function pickFileFromPicker(): Promise<PickedFile> {
 					"application/pdf",
 					"application/vnd.comicbook+zip",
 					"application/x-cbz",
-					// Many file managers call a .cbz a plain zip; one not named .cbz is refused by name.
+					...ANDROID_ONLY_FILE_MIME_TYPES,
+					// Many file managers call a .cbz or .cbr a plain zip or rar; one not named so is refused by name.
 					"application/zip",
+					...GENERIC_RAR_MIME_TYPES,
 				],
 				limit: 1,
 			}),
@@ -47,6 +62,7 @@ export async function pickFileFromPicker(): Promise<PickedFile> {
 			size: file.size,
 			readWhole: () => readNativeFile(path),
 			copyInto: (backend, options) => copyNative(path, backend, options),
+			convertCbr: (backend, options) => convertCbrNative(path, backend, options),
 		};
 	}
 
