@@ -202,6 +202,7 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 					return [item(id, label, Glasses, () => setReaderChoice(book.id, other))];
 				}
 				case "share":
+					if (isPageBook(book)) return [];
 					return [item(id, "Share", Share2, () => setShareBook(book))];
 				case "reset":
 					return [item(id, "Reset progress", RotateCcw, () => setResetBook(book))];

@@ -112,11 +112,26 @@ describe("withFirstSittings", () => {
 });
 
 describe("withPositionsInText", () => {
-	const stored = (wordCount: number | null, contentRev: number) =>
+	const stored = (
+		wordCount: number | null,
+		contentRev: number,
+		unit: { positionUnit: string; hasText: boolean; isChapter?: boolean } = {
+			positionUnit: "word",
+			hasText: true,
+		},
+	) =>
 		new Map([
 			[
 				"deadbeef",
-				{ wordPosition: 10, wordCount, contentRev, updatedAt: new Date(500), deleted: false },
+				{
+					isChapter: false,
+					...unit,
+					wordPosition: 10,
+					wordCount,
+					contentRev,
+					updatedAt: new Date(500),
+					deleted: false,
+				},
 			],
 		]);
 	const pushed = (wordPosition: number, overrides: Partial<SyncBook> = {}) =>
@@ -180,5 +195,50 @@ describe("keptNewerPosition", () => {
 		expect(
 			keptNewerPosition(pushed, { wordPosition: 400, updatedAt: at(9000), deleted: true }),
 		).toBe(false);
+	});
+});
+
+describe("withPositionsInText across units", () => {
+	const page = { positionUnit: "page", hasText: false };
+	const stored = (unit: { positionUnit: string; hasText: boolean; isChapter?: boolean }) =>
+		new Map([
+			[
+				"deadbeef",
+				{
+					isChapter: false,
+					...unit,
+					wordPosition: 4500,
+					wordCount: 10_000,
+					contentRev: 1,
+					updatedAt: new Date(500),
+					deleted: false,
+				},
+			],
+		]);
+
+	it("leaves a word position for a page book to the merge, which drops it", () => {
+		const { books, rejected } = withPositionsInText(
+			[makeBook({ wordPosition: 90_000, wordCount: 120_000 })],
+			stored(page),
+		);
+		expect(rejected).toEqual([]);
+		expect(books[0].wordPosition).toBe(90_000);
+	});
+
+	it("still measures a page position against the page count", () => {
+		const { rejected } = withPositionsInText(
+			[makeBook({ positionUnit: "page", wordPosition: 11_000, wordCount: 10_000 })],
+			stored(page),
+		);
+		expect(rejected).toEqual(["deadbeef"]);
+	});
+
+	it("leaves a page position for a textless chapter row to the merge, which drops it", () => {
+		const { books, rejected } = withPositionsInText(
+			[makeBook({ positionUnit: "page", wordPosition: 11_000, wordCount: 10_000 })],
+			stored({ positionUnit: "word", hasText: false, isChapter: true }),
+		);
+		expect(rejected).toEqual([]);
+		expect(books[0].wordPosition).toBe(11_000);
 	});
 });

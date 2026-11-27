@@ -11,12 +11,16 @@ import {
 	isDeleteAccountRefusal,
 	isRevisionRefusal,
 	isSyncEligible,
+	isSyncedOriginalFormat,
 	MAX_SYNCED_CONTENT_BYTES,
 	MAX_SYNCED_COVER_CHARS,
 	MAX_SYNCED_JSON_CHARS,
 	MAX_SYNCED_MARKUP_CHARS,
+	pageBookEntryIssue,
+	parsePageOptions,
 	pick,
 	type RevisionRefusal,
+	SHA256_HEX,
 	SYNC_CAPABILITIES_HEADER,
 	SYNC_HAVE_REVS_HEADER,
 	SYNCED_SETTING_KEYS,
@@ -35,6 +39,8 @@ import {
 	type SyncSeries,
 	type SyncSettings,
 	serverKeepsRevisions,
+	serverTakesPageBooks,
+	unitOf,
 } from "@lesefluss/core";
 import { exposeRemoteSettingsApply } from "../../test-hooks/sync";
 import { log } from "../../utils/log";
@@ -583,16 +589,24 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 		deleted: book.deleted,
 		// Chapter rows (seriesId set) are re-derivable from upstream so body
 		// content / cover / TOC are skipped to save sync bytes.
-		...(contentData && !book.deleted && !book.seriesId
+		...(contentData && !book.deleted && !book.seriesId && unitOf(book) === "page"
 			? {
-					content: withinSyncLimit(contentData.content, MAX_SYNCED_CONTENT_BYTES),
+					content: "",
 					coverImage: withinSyncLimit(contentData.coverImage, MAX_SYNCED_COVER_CHARS),
-					chapters: withinSyncLimit(contentData.chapters, MAX_SYNCED_JSON_CHARS),
-					linkRanges: withinSyncLimit(contentData.linkRanges, MAX_SYNCED_JSON_CHARS),
-					// Content without its markup clears the server's, so a plain text never keeps another's styling.
-					markup: withinSyncLimit(contentData.markup, MAX_SYNCED_MARKUP_CHARS),
+					chapters: null,
+					linkRanges: null,
+					markup: null,
 				}
-			: {}),
+			: contentData && !book.deleted && !book.seriesId
+				? {
+						content: withinSyncLimit(contentData.content, MAX_SYNCED_CONTENT_BYTES),
+						coverImage: withinSyncLimit(contentData.coverImage, MAX_SYNCED_COVER_CHARS),
+						chapters: withinSyncLimit(contentData.chapters, MAX_SYNCED_JSON_CHARS),
+						linkRanges: withinSyncLimit(contentData.linkRanges, MAX_SYNCED_JSON_CHARS),
+						// Content without its markup clears the server's, so a plain text never keeps another's styling.
+						markup: withinSyncLimit(contentData.markup, MAX_SYNCED_MARKUP_CHARS),
+					}
+				: {}),
 		finishedAt: book.finishedAt,
 		addedAt: book.addedAt,
 		firstSittingAt: book.firstSittingAt,
@@ -617,8 +631,60 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 				}),
 		metadataUpdatedAt: book.metadataUpdatedAt,
 		seriesUpdatedAt: book.seriesUpdatedAt,
+		...pageBookToSync(book),
 		updatedAt: book.updatedAt,
 	};
+}
+
+/** The page-book fields, each only when the server would take it: one bad field refuses the whole push. */
+function pageBookToSync(
+	book: Book,
+): Pick<
+	SyncBook,
+	"positionUnit" | "sourceSha256" | "originalFormat" | "pageOptions" | "pageOptionsUpdatedAt"
+> {
+	const format = book.originalFormat?.toLowerCase();
+	const options = parsePageOptions(book.pageOptions);
+	// Unreadable local options would reach the server as a reset of every device's options.
+	const sendsOptions = book.pageOptionsUpdatedAt > 0 && (options !== null || !book.pageOptions);
+	return {
+		positionUnit: unitOf(book),
+		...(book.sourceSha256 && SHA256_HEX.test(book.sourceSha256)
+			? { sourceSha256: book.sourceSha256 }
+			: {}),
+		...(isSyncedOriginalFormat(format) ? { originalFormat: format } : {}),
+		...(sendsOptions
+			? {
+					pageOptions: options,
+					pageOptionsUpdatedAt: book.pageOptionsUpdatedAt,
+				}
+			: {}),
+	};
+}
+
+/** Read from the last pull: a push only ever follows one in the same session. */
+let _serverTakesPageBooks = false;
+
+export function _setServerTakesPageBooksForTests(value: boolean): void {
+	_serverTakesPageBooks = value;
+}
+
+/**
+ * A server without the capability would store a page book's pages as words,
+ * and an entry it would refuse fails the whole push: either stays on this
+ * device until it can sync.
+ */
+export function isPushablePageBook(book: Book): boolean {
+	if (unitOf(book) !== "page") return true;
+	if (!_serverTakesPageBooks) return false;
+	const issue = pageBookEntryIssue({
+		positionUnit: "page",
+		wordCount: book.wordCount,
+		wordPosition: book.wordPosition,
+		seriesId: book.seriesId,
+	});
+	if (issue) log.warn("sync", `push: keeping page book ${book.id} local (${issue})`);
+	return issue === null;
 }
 
 export function seriesToSync(s: Series): SyncSeries {
@@ -792,6 +858,7 @@ export async function pullSync(): Promise<Set<string>> {
 			forgetCompletedPull();
 			throw new ServerOlderError();
 		}
+		_serverTakesPageBooks = serverTakesPageBooks(data.serverCapabilities);
 		// Older servers send no serverTime; the offset then stays as it was.
 		if (typeof data.serverTime === "number") {
 			const sample = { serverTime: data.serverTime, sentAt, receivedAt };
@@ -1160,7 +1227,7 @@ async function push(
 		// reading sessions intentionally outlive the book, as for deletions.
 		const ownRevisions = await localRevisions();
 		const booksForPush = await withoutUnsettledRevisions(
-			pushable.filter(isSyncEligible),
+			pushable.filter(isSyncEligible).filter(isPushablePageBook),
 			ownRevisions,
 		);
 		const pushedBookIds = new Set(booksForPush.map((book) => book.id));

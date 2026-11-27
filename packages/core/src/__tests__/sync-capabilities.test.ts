@@ -7,6 +7,7 @@ import {
 	formatSyncCapabilities,
 	parseHaveRevs,
 	parseSyncCapabilities,
+	serverTakesPageBooks,
 } from "../sync-capabilities";
 
 describe("parseSyncCapabilities", () => {
@@ -124,5 +125,57 @@ describe("a pushed tokenizer version", () => {
 		expect(accepts(2)).toBe(true);
 		expect(accepts(3)).toBe(false);
 		expect(accepts(0)).toBe(false);
+	});
+});
+
+describe("page books", () => {
+	const page = { positionUnit: "page" };
+
+	it("reach only a client that reads page books, and only from a server that takes them", () => {
+		expect(canReceiveBook(page, new Set(["book-revisions"]))).toBe(false);
+		expect(canReceiveBook(page, new Set(CLIENT_SYNC_CAPABILITIES))).toBe(true);
+		expect(canReceiveBook({ positionUnit: "word" }, new Set())).toBe(true);
+		expect(serverTakesPageBooks(undefined)).toBe(false);
+		expect(serverTakesPageBooks(["book-revisions"])).toBe(false);
+		expect(serverTakesPageBooks(CLIENT_SYNC_CAPABILITIES)).toBe(true);
+	});
+
+	const entry = {
+		bookId: "abcdef01",
+		title: "T",
+		author: null,
+		fileSize: 0,
+		wordCount: 3000,
+		wordPosition: 1500,
+		chapterStatus: "fetched",
+		positionUnit: "page",
+		updatedAt: 1,
+	};
+
+	it("the schema takes a whole-page entry and refuses one shaped like words", () => {
+		expect(SyncBookSchema.safeParse(entry).success).toBe(true);
+		for (const bad of [
+			{ wordCount: 0 },
+			{ wordCount: 2500 },
+			{ wordPosition: 3001 },
+			{ content: "words" },
+			{ seriesId: "abcdef02" },
+			{ positionUnit: "chapter" },
+			{ pageOptions: { direction: "rtl" } },
+			{ pageOptions: { direction: "rtl", coverAlone: false, zoom: 2 } },
+			{ sourceSha256: "A".repeat(64) },
+			{ originalFormat: "PDF" },
+			{ pageOptionsUpdatedAt: -1 },
+		]) {
+			expect(SyncBookSchema.safeParse({ ...entry, ...bad }).success, JSON.stringify(bad)).toBe(
+				false,
+			);
+		}
+	});
+
+	it("leaves a word book's shape to the existing rules", () => {
+		expect(
+			SyncBookSchema.safeParse({ ...entry, positionUnit: "word", wordCount: 2500 }).success,
+		).toBe(true);
 	});
 });

@@ -251,6 +251,29 @@ describe("getCurrentlyReading", () => {
 		expect((await getCurrentlyReading()).map((book) => book.id)).toEqual(["manual", "long"]);
 	});
 
+	it("keeps a page book on the shelf until its last page, past 95 %", async () => {
+		insertBook({ id: "comic", position_unit: "page", word_count: 200_000, word_position: 194_500 });
+
+		expect((await getCurrentlyReading()).map((book) => book.id)).toEqual(["comic"]);
+	});
+
+	it("never counts a page book as the longest book finished", async () => {
+		insertBook({ id: "novel", title: "Novel", word_position: 99_000, finished_at: 1 });
+		insertBook({
+			id: "comic",
+			title: "Comic",
+			position_unit: "page",
+			word_count: 2_000_000,
+			word_position: 1_999_500,
+			finished_at: 1,
+		});
+
+		expect((await getReadingRecords()).longestBookFinished).toEqual({
+			words: 100_000,
+			title: "Novel",
+		});
+	});
+
 	it("leaves out a book only glanced at: a saved position but no real sitting", async () => {
 		insertBook({ id: "glanced", word_position: 900, last_read: 2, first_sitting_at: null });
 		insertBook({ id: "read", word_position: 900, last_read: 1 });

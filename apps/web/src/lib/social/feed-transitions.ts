@@ -10,6 +10,7 @@ export type FeedBookState = {
 	deleted: boolean;
 	seriesId: string | null;
 	source: string | null;
+	positionUnit: string;
 };
 
 export type FeedTransition = { bookId: string; type: FeedEventType };
@@ -23,6 +24,7 @@ function derivedStatus(book: FeedBookState) {
 		wordCount: book.wordCount ?? 0,
 		finishedAt: book.finishedAt,
 		firstSittingAt: book.firstSittingAt,
+		positionUnit: book.positionUnit,
 	});
 }
 

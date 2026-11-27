@@ -62,6 +62,12 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] Import an EPUB whose part pages hold only an image (Morning Star), in both importers (labs reader on and off): Contents lists every part and every chapter the book's navigation names. Books imported before keep their old Contents. (LESE-266) **Emulator: not run** (the emulator crashed on app launch); unit-tested with fixtures in both importers.
 - [ ] Read aloud, Stop: the media notification goes away and `adb shell dumpsys media_session` shows no PAUSED session. (LESE-266) **Emulator: ok** (STOPPED, inactive, no notification).
 - [ ] Start the app twice after the originals move: logcat shows no error about `files/books`. (LESE-266) **Emulator: ok.**
+- [ ] **(staging)** A comic (CBZ) or a scanned PDF, read to page 12 on one device, then sync the other: it shows the same cover, "Page 12 of N" and, at the last page, Finished. (LESE-262.29)
+- [ ] **(staging)** Both devices offline: turn on one, change the reading direction on the other (behind on position), sync both: the later page wins and the direction change stays. (LESE-262.29)
+- [ ] **(staging)** A 2.x build signed in to the same account never lists the page book, and syncing it changes nothing on the 3.0 device. (LESE-262.29)
+- [ ] A comic's book page and long-press menu show no Listen, RSVP, Search, Share with friend, Buddy read or Send to device; its Reader / Mark finished / Edit entries still work. (LESE-262.8)
+- [ ] In a comic, tap the header bookmark on page 12: Contents > Bookmarks lists "Page 12 of N"; tapping it from another page opens page 12, and tapping the ribbon again on page 12 removes it. (LESE-262.8)
+- [ ] After a comic sitting: Stats counts its time; its session detail shows "Page a → Page b" with no Words, Speed or Mode; the library length filter and Words sort leave the comic out; the finished share card shows Time, Days, Pages. (LESE-262.8)
 
 ## Pixel (Android, current WebView)
 

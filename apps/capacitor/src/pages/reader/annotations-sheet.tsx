@@ -58,6 +58,8 @@ interface AnnotationsSheetProps {
 	currentBookId: string;
 	onOpenEntry: (entry: GlossaryEntry) => void;
 	onAddEntry: () => void;
+	/** False for a page book: it has no highlights and no glossary. */
+	hasWords?: boolean;
 	/** Absent in RSVP, which never browses. */
 	browse?: { isBrowsing: boolean; onToggle: () => void };
 	/** Where focus goes when it closes; the default is the element focused before it opened. */
@@ -86,6 +88,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	currentBookId,
 	onOpenEntry,
 	onAddEntry,
+	hasWords = true,
 	browse,
 	onCloseAutoFocus,
 }) => {
@@ -101,11 +104,26 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 		? "chapters"
 		: hasContents
 			? "contents"
-			: hasBookmarks
+			: hasBookmarks || !hasWords
 				? "bookmarks"
 				: hasHighlights
 					? "highlights"
 					: "glossary";
+	const wordTabs = [
+		{
+			value: "highlights" as const,
+			ariaLabel: "Highlights",
+			label: (
+				<>
+					Highlights
+					{hasHighlights && (
+						<span className="text-muted-foreground tabular-nums">{highlights.length}</span>
+					)}
+				</>
+			),
+		},
+		{ value: "glossary" as const, label: "Glossary" },
+	];
 	const [tab, setTab] = useState<Tab>(initialTab);
 	const [snap, setSnap] = useState<number | string | null>(SNAP_POINTS[0]);
 
@@ -197,21 +215,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 									</>
 								),
 							},
-							{
-								value: "highlights",
-								ariaLabel: "Highlights",
-								label: (
-									<>
-										Highlights
-										{hasHighlights && (
-											<span className="text-muted-foreground tabular-nums">
-												{highlights.length}
-											</span>
-										)}
-									</>
-								),
-							},
-							{ value: "glossary", label: "Glossary" },
+							...(hasWords ? wordTabs : []),
 						]}
 						// Tight items fit four tabs at 390px; a fifth tab or a
 						// large font scale scrolls sideways rather than breaking a label mid-word.

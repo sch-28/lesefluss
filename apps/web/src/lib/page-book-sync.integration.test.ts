@@ -1,0 +1,243 @@
+// @vitest-environment node
+//
+// LESE-262.29: page books through the real sync route against Postgres.
+// Skipped when DATABASE_URL is unset; `bash scripts/integration-pg.sh` provides one.
+import { randomUUID } from "node:crypto";
+import type { SyncBook, SyncPayload, SyncResponse } from "@lesefluss/core";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { db } from "~/db";
+import { user } from "~/db/auth-schema";
+import { syncBooks } from "~/db/schema";
+import { Route as SyncRoute } from "~/routes/api/sync";
+
+vi.mock("~/lib/mailer", () => ({ sendMail: vi.fn(async () => {}) }));
+vi.mock("~/lib/session-middleware", () => ({ requireAuth: {} }));
+vi.mock("~/lib/rate-limit", () => ({ checkLimit: () => ({ ok: true }) }));
+
+const hasDb = Boolean(process.env.DATABASE_URL);
+
+type Handler = (ctx: { request: Request; context: { user: { id: string } } }) => Promise<Response>;
+const syncHandlers = (SyncRoute.options.server as unknown as { handlers: Record<string, Handler> })
+	.handlers;
+
+const APP = { "X-Sync-Capabilities": "tokenizer:v2,book-revisions,book-format:v1,page-books:v1" };
+const APP_WITHOUT_PAGES = { "X-Sync-Capabilities": "tokenizer:v2,book-revisions,book-format:v1" };
+const ID = "ab262290";
+const SHA = "a".repeat(64);
+
+describe.skipIf(!hasDb)("page books through sync (integration)", () => {
+	const userId = `test-pagebook-${randomUUID().slice(0, 8)}`;
+
+	const wipe = () => db.delete(syncBooks).where(eq(syncBooks.userId, userId));
+
+	beforeAll(async () => {
+		vi.stubEnv("ORIGIN_KEY_SECRET", "test");
+		await db.insert(user).values({ id: userId, name: "Pages", email: `${userId}@example.test` });
+	});
+	beforeEach(wipe);
+	afterAll(async () => {
+		vi.unstubAllEnvs();
+		await wipe();
+		await db.delete(user).where(eq(user.id, userId));
+	});
+
+	async function push(books: unknown[], headers: Record<string, string> = APP) {
+		const payload = {
+			books,
+			settings: null,
+			highlights: [],
+			glossaryEntries: [],
+			series: [],
+			readingSessions: [],
+		} as unknown as SyncPayload;
+		return syncHandlers.POST({
+			request: new Request("https://lesefluss.test/api/sync", {
+				method: "POST",
+				headers: { "Content-Type": "application/json", ...headers },
+				body: JSON.stringify(payload),
+			}),
+			context: { user: { id: userId } },
+		});
+	}
+
+	async function pull(headers: Record<string, string> = APP): Promise<SyncResponse> {
+		const res = await syncHandlers.GET({
+			request: new Request("https://lesefluss.test/api/sync", { headers }),
+			context: { user: { id: userId } },
+		});
+		expect(res.ok).toBe(true);
+		return (await res.json()) as SyncResponse;
+	}
+
+	const pageBook = (overrides: Partial<SyncBook> = {}): SyncBook => ({
+		bookId: ID,
+		title: "Comic",
+		author: null,
+		fileSize: 0,
+		wordCount: 200_000,
+		wordPosition: 12_400,
+		content: "",
+		coverImage: "data:image/png;base64,AAAA",
+		chapterStatus: "fetched",
+		deleted: false,
+		positionUnit: "page",
+		sourceSha256: SHA,
+		originalFormat: "cbz",
+		pageOptions: { direction: "rtl", coverAlone: true },
+		pageOptionsUpdatedAt: 1_000,
+		updatedAt: 1_000,
+		metadataUpdatedAt: 1_000,
+		...overrides,
+	});
+
+	const stored = async () =>
+		(await db.select().from(syncBooks).where(eq(syncBooks.userId, userId)))[0];
+
+	test("round trip: another device gets the same cover, page progress and finished state", async () => {
+		expect((await push([pageBook({ wordPosition: 199_500, finishedAt: 1_000 })])).ok).toBe(true);
+		const [book] = (await pull()).books;
+		expect(book).toMatchObject({
+			bookId: ID,
+			positionUnit: "page",
+			wordPosition: 199_500,
+			wordCount: 200_000,
+			sourceSha256: SHA,
+			originalFormat: "cbz",
+			pageOptions: { direction: "rtl", coverAlone: true },
+			pageOptionsUpdatedAt: 1_000,
+			finishedAt: 1_000,
+			coverImage: "data:image/png;base64,AAAA",
+		});
+	});
+
+	test("a client without page books is never sent one", async () => {
+		await push([pageBook()]);
+		expect((await pull(APP_WITHOUT_PAGES)).books.map((b) => b.bookId)).not.toContain(ID);
+		expect((await pull({})).books.map((b) => b.bookId)).not.toContain(ID);
+	});
+
+	test("the later turn wins and a direction change from the device behind on position is kept", async () => {
+		await push([pageBook({ wordPosition: 40_200, updatedAt: 2_000 })]);
+		await push([
+			pageBook({
+				wordPosition: 10_000,
+				updatedAt: 1_500,
+				pageOptions: { direction: "ltr", coverAlone: false },
+				pageOptionsUpdatedAt: 1_800,
+			}),
+		]);
+		expect(await stored()).toMatchObject({
+			wordPosition: 40_200,
+			pageOptions: { direction: "ltr", coverAlone: false },
+		});
+		await push([pageBook({ wordPosition: 60_000, updatedAt: 3_000, pageOptionsUpdatedAt: 1_000 })]);
+		expect(await stored()).toMatchObject({
+			wordPosition: 60_000,
+			pageOptions: { direction: "ltr", coverAlone: false },
+		});
+	});
+
+	test("a stamp tie on the page options keeps the stored ones", async () => {
+		await push([pageBook()]);
+		await push([pageBook({ pageOptions: { direction: "ltr", coverAlone: false } })]);
+		expect((await stored())?.pageOptions).toEqual({ direction: "rtl", coverAlone: true });
+	});
+
+	test("an older client's word entry never moves, recounts or clears a page book", async () => {
+		await push([pageBook()]);
+		const res = await push(
+			[
+				{
+					bookId: ID,
+					title: "Comic",
+					author: null,
+					fileSize: 0,
+					wordCount: 100,
+					wordPosition: 90,
+					content: "",
+					chapterStatus: "fetched",
+					deleted: false,
+					updatedAt: 9_000,
+				},
+			],
+			{},
+		);
+		expect(res.ok).toBe(true);
+		expect(await stored()).toMatchObject({
+			positionUnit: "page",
+			wordPosition: 12_400,
+			wordCount: 200_000,
+			sourceSha256: SHA,
+			originalFormat: "cbz",
+			pageOptions: { direction: "rtl", coverAlone: true },
+		});
+	});
+
+	test("a word entry with text never writes the text into a page book", async () => {
+		await push([pageBook()]);
+		const before = await stored();
+		const res = await push(
+			[
+				{
+					bookId: ID,
+					title: "Comic",
+					author: null,
+					fileSize: 11,
+					wordCount: 2,
+					wordPosition: 1,
+					content: "Hello world",
+					chapters: JSON.stringify([{ title: "One", startWord: 0 }]),
+					chapterStatus: "fetched",
+					deleted: false,
+					updatedAt: 9_000,
+				},
+			],
+			{},
+		);
+		expect(res.ok).toBe(true);
+		const after = await stored();
+		expect(after.positionUnit).toBe("page");
+		expect(after.content).toBe(before.content);
+		expect(after.chapters).toEqual(before.chapters);
+		expect(after.contentRev).toBe(before.contentRev);
+		expect(after.coverImage).toBe(before.coverImage);
+	});
+
+	test("a page entry never turns a book with text into a page book", async () => {
+		await push([
+			{
+				bookId: ID,
+				title: "Novel",
+				author: null,
+				fileSize: 11,
+				wordCount: 2,
+				wordPosition: 1,
+				content: "Hello world",
+				chapterStatus: "fetched",
+				deleted: false,
+				updatedAt: 1_000,
+			},
+		]);
+		await push([pageBook({ updatedAt: 5_000 })]);
+		expect(await stored()).toMatchObject({ positionUnit: "word", wordPosition: 1, wordCount: 2 });
+	});
+
+	test.each([
+		["an unknown unit", { positionUnit: "chapter" }],
+		[
+			"page options with an unknown key",
+			{ pageOptions: { direction: "rtl", coverAlone: true, x: 1 } },
+		],
+		["an unknown direction", { pageOptions: { direction: "up", coverAlone: true } }],
+		["a malformed fingerprint", { sourceSha256: "not-a-hash" }],
+		["an unknown format", { originalFormat: "exe" }],
+		["a page count that is not whole pages", { wordCount: 1_500 }],
+		["a position past the last page", { wordPosition: 300_000 }],
+		["page text", { content: "smuggled words" }],
+	])("refuses %s and stores nothing", async (_name, overrides) => {
+		const res = await push([pageBook(overrides as Partial<SyncBook>)]);
+		expect(res.status).toBe(400);
+		expect(await stored()).toBeUndefined();
+	});
+});

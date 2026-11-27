@@ -1,10 +1,4 @@
-import {
-	bookStatus,
-	displayAuthor,
-	POSITIONS_PER_PAGE,
-	readingProgress,
-	unitOf,
-} from "@lesefluss/core";
+import { bookStatus, displayAuthor, readingProgress, unitOf } from "@lesefluss/core";
 import { Progress } from "@lesefluss/ui/progress";
 import { RatingStars } from "@lesefluss/ui/rating-stars";
 import { cn } from "@lesefluss/ui/utils";
@@ -13,6 +7,7 @@ import type React from "react";
 import { useMemo } from "react";
 import { formatPercent } from "@/utils/format-percent";
 import { usePersistentString } from "../../hooks/use-persistent-string";
+import { pageProgressLabel } from "../../services/page-books";
 import { formatReadingTime, formatTimeLeft } from "../../utils/reading-time";
 import type { LibraryItem } from "./sort-filter";
 import { type CellContext, type ColumnId, TABLE_COLUMNS } from "./table-columns";
@@ -191,9 +186,7 @@ export function cardStatus(
 	}
 	const progress = readingProgress(book);
 	if (unitOf(book) !== "page") return { kind: "reading", progress };
-	const pageCount = Math.round(book.wordCount / POSITIONS_PER_PAGE);
-	const page = Math.min(Math.floor(book.wordPosition / POSITIONS_PER_PAGE) + 1, pageCount);
-	return { kind: "reading", progress, pageLabel: `Page ${page} of ${pageCount}` };
+	return { kind: "reading", progress, pageLabel: pageProgressLabel(book) };
 }
 
 export const StatusField: React.FC<{ status: CardStatus; id?: string }> = ({ status, id }) => {

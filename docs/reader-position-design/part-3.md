@@ -342,6 +342,9 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | C9i | Page view: zoom (pinch, double tap, Ctrl/Cmd + − 0, the bar's buttons), a new fit, rotate or resize while zoomed | the page stays; no write; the fit is kept per book on this device | U | green | 262.5 |
 | C9j | Page view: a typed page number outside the book (or not a whole number) | the field says which pages exist; the page stays; no browse, no write | U | green | 262.6 |
 | C9k | A page book (a PDF with no text): turns at any pace, then the last page | each turn saves its page (`page × 1000`) as a settle; turns never browse, only jumps do; the last page, not 95 %, marks it finished; its sitting counts time with no words | U | green | 262.7 |
+| C9l | Two devices turn a page book offline, then sync (one changed its reading direction while behind on position) | the later turn wins on both sides; the direction change keeps its own stamp and survives the other device's newer position | U, H | green | 262.29 |
+| C9m | A client or server that does not read page books (no `page-books:v1`), or a word entry for a page book | the server never sends a page book to such a client and the app never pushes one to such a server; a word position, count or finished stamp is never taken for a page book, nor a page one for a book with text; nothing clears the page fields | U, H | green | 262.29 |
+| C9n | Sync refuses a malformed page entry (unknown unit, page options, fingerprint or format, a count not in whole pages, page text) | the whole push is refused and nothing is stored; the app leaves such a book out of its push instead, and a backup still restores it | U, H | green | 262.29 |
 
 ### Properties (fast-check)
 | ID | Property | Owner |

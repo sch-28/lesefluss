@@ -10,7 +10,7 @@ import {
 } from "@lesefluss/core";
 import type { SeriesActivity } from "../../services/db/queries/series";
 import type { Book, Series } from "../../services/db/schema";
-import { isPageBook } from "../../services/page-books";
+import { hasWords, isPageBook } from "../../services/page-books";
 import { estimateMinutesLeft } from "../../utils/reading-time";
 import { type FacetValues, facetValuesOf, type LibraryFilter, matchesFilter } from "./filter-model";
 import type { SeriesMemberships } from "./group-by";
@@ -177,7 +177,7 @@ function bookSortKey(b: Book, model: SpeedModel | undefined): SortKey {
 		rating: b.rating,
 		tags: parseBookTags(b.tags),
 		minutesLeft: estimateMinutesLeft(b, bookPace(model, b.id).wpm),
-		words: b.wordCount > 0 ? b.wordCount : null,
+		words: hasWords(b) && b.wordCount > 0 ? b.wordCount : null,
 		added: b.addedAt,
 		lastRead: b.lastRead,
 		series: null,
@@ -375,7 +375,8 @@ export function buildLibraryItems(
 					...sortKey,
 					seriesId: null,
 					collectionIds,
-					wordCount: book.wordCount,
+					// A page book's count is pages, so the length filter treats its words as unknown.
+					wordCount: hasWords(book) ? book.wordCount : 0,
 					addedAt: book.addedAt,
 					lastRead: book.lastRead,
 				},

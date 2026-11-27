@@ -3,6 +3,7 @@ import type { Bookmark, Chapter } from "@/services/db/schema";
 import type { BookModel } from "../model/book-model";
 import { type PageSource, POSITIONS_PER_PAGE } from "../pages/page-source";
 import { blockStartWords, bookmarkRows, chaptersOf } from "./book-outline";
+import { pageBookmarkRows } from "./page-bookmark-rows";
 
 /** What the chrome shows of a book, whatever its view: length, contents, block edges, bookmark rows. */
 export type BookOutline = {
@@ -27,11 +28,12 @@ export function outlineOfModel(model: BookModel): BookOutline {
 
 export function outlineOfPages({ pageCount, outline }: PageSource): BookOutline {
 	const at = (page: number) => page * POSITIONS_PER_PAGE;
+	const chapters = outline.map(({ title, page }) => ({ title, startWord: at(page) }));
 	return {
 		wordCount: at(pageCount),
-		chapters: outline.map(({ title, page }) => ({ title, startWord: at(page) })),
+		chapters,
 		blockStarts: Array.from({ length: pageCount }, (_, page) => at(page)),
-		rowsOf: () => [],
+		rowsOf: (bookmarks) => pageBookmarkRows(bookmarks, chapters, pageCount),
 		searchable: null,
 	};
 }

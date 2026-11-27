@@ -5,6 +5,7 @@
  */
 import {
 	addDays,
+	hasWords,
 	inclusiveDays,
 	isFinished,
 	MAX_GOAL_DAILY_MINUTES,
@@ -43,9 +44,12 @@ export function lockToMode(lock: GoalLock): ReadingGoal["mode"] {
 	return lock === "date" ? "deadline" : "pace";
 }
 
-/** Serial chapters never get goal UI. */
-export function canHaveGoal(book: { seriesId: string | null }): boolean {
-	return book.seriesId === null;
+/** Serial chapters never get goal UI, nor a page book: a goal plans words. */
+export function canHaveGoal(book: {
+	seriesId: string | null;
+	positionUnit?: string | null;
+}): boolean {
+	return book.seriesId === null && hasWords(book);
 }
 
 /** A new goal also needs a known length and something left to read. */

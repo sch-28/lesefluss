@@ -52,6 +52,11 @@ export function unitOf(book: { positionUnit?: string | null }): PositionUnit {
 	return book.positionUnit === "page" ? "page" : "word";
 }
 
+/** Only a book with words has the word features: listening, RSVP, search, highlights, word stats. */
+export function hasWords(book: { positionUnit?: string | null }): boolean {
+	return unitOf(book) === "word";
+}
+
 export function isFinishedPercent(percent: number): boolean {
 	return percent >= FINISHED_PERCENT_THRESHOLD;
 }

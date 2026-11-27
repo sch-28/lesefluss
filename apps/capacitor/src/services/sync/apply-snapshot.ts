@@ -151,11 +151,11 @@ export function buildBookRowFromServer(
 		fileFormat: "txt",
 		filePath: null,
 		originalSha256: null,
-		originalFormat: null,
-		positionUnit: "word",
-		sourceSha256: null,
-		pageOptions: null,
-		pageOptionsUpdatedAt: 0,
+		originalFormat: serverBook.originalFormat ?? null,
+		positionUnit: serverBook.positionUnit ?? "word",
+		sourceSha256: serverBook.sourceSha256 ?? null,
+		pageOptions: serverBook.pageOptions ? JSON.stringify(serverBook.pageOptions) : null,
+		pageOptionsUpdatedAt: serverBook.pageOptionsUpdatedAt ?? 0,
 		importerVersion: null,
 		upgradeImporterVersion: null,
 		size: serverBook.fileSize ?? 0,
@@ -446,7 +446,8 @@ export async function applySnapshot(
 				}
 				continue;
 			}
-			if (serverBook.content || isChapter) {
+			// A page book has no text: its row and cover are the whole book.
+			if (serverBook.content || isChapter || serverBook.positionUnit === "page") {
 				const chapterStatus =
 					isChapter && !serverBook.content ? "pending" : (serverBook.chapterStatus ?? "fetched");
 				const row = buildBookRowFromServer(serverBook, chapterStatus);

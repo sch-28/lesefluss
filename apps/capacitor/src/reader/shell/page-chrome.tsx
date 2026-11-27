@@ -1,7 +1,8 @@
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { readerColumnWidthPx } from "@/pages/reader/column-width";
 import type { Book } from "@/services/db/schema";
+import { isPageBook } from "@/services/page-books";
 import { type PageZoomStore, useZoomKeys } from "../pages/page-zoom-store";
 import { usePageKeys } from "../pages/use-page-keys";
 import type { PositionController } from "../position/types";
@@ -14,6 +15,8 @@ import { PageContents } from "./page-contents";
 import { useLabsReaderBack } from "./reader-back";
 import { ReaderHeader } from "./reader-header";
 import { useBrowseChrome } from "./use-browse-chrome";
+import { useBrowsing } from "./use-browsing";
+import { usePageBookmarks } from "./use-page-bookmarks";
 import { useSheets } from "./use-sheets";
 import { useVolumeKeys } from "./use-volume-keys";
 
@@ -36,7 +39,8 @@ type Props = {
 
 /**
  * The reader's chrome around a page view: the same header, Aa, menu, progress bar
- * and back as for text, without what needs words (search, RSVP, listen, bookmarks).
+ * and back as for text, without what needs words (search, RSVP, listen). A page
+ * book bookmarks pages; a PDF shown as pages keeps its bookmarks on its words.
  */
 export function PageChrome({
 	book,
@@ -79,7 +83,8 @@ export function PageChrome({
 			browse: browse.ask,
 		},
 	);
-	const hasContents = outline.chapters.length > 0;
+	const bookmarks = usePageBookmarks(book.id, page, isPageBook(book) ? outline.rowsOf : null);
+	const hasSheet = outline.chapters.length > 0 || bookmarks !== null;
 	const anchor = browsing ? controller.browseAnchor()?.word : undefined;
 	return (
 		<>
@@ -93,7 +98,8 @@ export function PageChrome({
 						columnPx={column}
 						isReady={!!view}
 						words={null}
-						onContents={hasContents ? () => sheets.open("annotations") : null}
+						onContents={hasSheet ? () => sheets.open("annotations") : null}
+						pageBookmark={bookmarks}
 						appearance={sheets.appearance}
 						fullscreen={fullscreen}
 						seriesNav={null}
@@ -115,10 +121,11 @@ export function PageChrome({
 			>
 				{children}
 			</ChromeFrame>
-			{hasContents && view && (
+			{hasSheet && view && (
 				<PageContents
 					bookId={book.id}
 					chapters={outline.chapters}
+					bookmarks={bookmarks}
 					isOpen={sheets.sheets.annotations}
 					onClose={() => sheets.setSheets({ search: false, annotations: false, onContents: false })}
 					position={position}
@@ -127,13 +134,4 @@ export function PageChrome({
 			)}
 		</>
 	);
-}
-
-function useBrowsing(controller: PositionController) {
-	const [browsing, setBrowsing] = useState(() => controller.browseAnchor() !== null);
-	useEffect(() => {
-		setBrowsing(controller.browseAnchor() !== null);
-		return controller.onBrowse((event) => setBrowsing(event.kind === "enter"));
-	}, [controller]);
-	return browsing;
 }

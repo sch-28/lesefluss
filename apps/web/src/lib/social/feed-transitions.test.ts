@@ -15,6 +15,7 @@ function book(patch: Partial<FeedBookState> = {}): FeedBookState {
 		deleted: false,
 		seriesId: null,
 		source: null,
+		positionUnit: "word",
 		...patch,
 	};
 }
@@ -37,6 +38,13 @@ describe("feedTransitions", () => {
 		expect(
 			run(book({ wordPosition: 50 }), book({ wordPosition: 80, firstSittingAt: sat })),
 		).toEqual(["started"]);
+	});
+
+	test("a page book finishes on its last page, not at 95 % of its pages", () => {
+		const page = { positionUnit: "page", wordCount: 200_000 };
+		const reading = book({ ...page, wordPosition: 100_000, status: "reading" });
+		expect(run(reading, book({ ...page, wordPosition: 191_000 }))).toEqual([]);
+		expect(run(reading, book({ ...page, wordPosition: 199_000 }))).toEqual(["finished"]);
 	});
 
 	test("finishing emits finished, by progress, by status or by a new finish date", () => {

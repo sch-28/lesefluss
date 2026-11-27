@@ -197,7 +197,13 @@ export async function getTopBooks(opts: { since: number; limit?: number }): Prom
 						wordPosition: sql<number>`SUM(${books.wordPosition})`.as("word_position"),
 					})
 					.from(books)
-					.where(and(inArray(books.seriesId, seriesIds), eq(books.deleted, false)))
+					.where(
+						and(
+							inArray(books.seriesId, seriesIds),
+							eq(books.deleted, false),
+							eq(books.positionUnit, "word"),
+						),
+					)
 					.groupBy(books.seriesId)
 			: [],
 		standaloneIds.length > 0
@@ -260,6 +266,7 @@ export async function getCurrentlyReading(): Promise<ShelfBook[]> {
 			author: books.author,
 			wordCount: books.wordCount,
 			wordPosition: books.wordPosition,
+			positionUnit: books.positionUnit,
 			status: books.status,
 			finishedAt: books.finishedAt,
 			firstSittingAt: books.firstSittingAt,
@@ -389,7 +396,8 @@ export async function getReadingRecords(): Promise<ReadingRecords> {
 				seriesId: books.seriesId,
 			})
 			.from(books)
-			.where(eq(books.deleted, false))
+			// A page book's count is pages, never a longest book in words.
+			.where(and(eq(books.deleted, false), eq(books.positionUnit, "word")))
 			// Ordered so a tie between two equally long books resolves the same way
 			// on every render rather than however the storage engine returns them.
 			.orderBy(books.addedAt),

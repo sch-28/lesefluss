@@ -8,6 +8,7 @@ import {
 } from "./book-revisions";
 import { BOOK_STATUSES } from "./books";
 import { isDayKey } from "./day-key";
+import { PageOptionsSchema, pageBookEntryIssue, SYNCED_ORIGINAL_FORMATS } from "./page-files";
 import { READING_MODES } from "./reading-credit";
 import {
 	MAX_GOAL_DAILY_MINUTES,
@@ -25,6 +26,7 @@ import {
 	SYNCED_SETTING_KEYS,
 } from "./settings";
 import { SPEED_WINDOWS } from "./speed-model";
+import { SHA256_HEX } from "./sync-blobs";
 import { SUPPORTED_TOKENIZER_VERSIONS } from "./tokenizer";
 
 /**
@@ -65,7 +67,9 @@ export const BOOK_SERIES_INDEX_MAX = 100_000;
 /** A Postgres `integer` column: larger values would fail the insert instead of the parse. */
 const pgInt = () => z.number().int().nonnegative().max(2_147_483_647);
 
-export const SyncBookSchema = z.object({
+/** A book entry's fields, without the page-book shape check: a backup restores a
+ *  malformed page book rather than losing it, and the push then leaves it out. */
+export const SyncBookFieldsSchema = z.object({
 	bookId: z.string().regex(/^[0-9a-f]{8}$/),
 	title: z.string().max(500),
 	author: z.string().max(200).nullable(),
@@ -158,8 +162,26 @@ export const SyncBookSchema = z.object({
 	chapterIndex: z.number().int().nonnegative().nullable().optional(),
 	chapterSourceUrl: z.string().max(2000).nullable().optional(),
 	chapterStatus: z.enum(["pending", "fetched", "locked", "error"]).optional().default("fetched"),
+	/**
+	 * What `wordPosition` and `wordCount` count (PositionUnit). Only with
+	 * PAGE_BOOKS_CAPABILITY. Optional: absent from a client that pre-dates it,
+	 * read as "word", and a stored "page" never turns back into words.
+	 */
+	positionUnit: z.enum(["word", "page"]).optional(),
+	/** SHA-256 of the file the book was imported from; set once, never changed. */
+	sourceSha256: z.string().regex(SHA256_HEX).nullable().optional(),
+	/** Extension of the kept original file. */
+	originalFormat: z.enum(SYNCED_ORIGINAL_FORMATS).nullable().optional(),
+	/** Merged on `pageOptionsUpdatedAt`, never on the position revision. */
+	pageOptions: PageOptionsSchema.nullable().optional(),
+	pageOptionsUpdatedAt: z.number().int().nonnegative().max(8.64e15).nullable().optional(),
 	deleted: z.boolean().optional().default(false), // tombstone — sticky once true on server
 	updatedAt: z.number().int().nonnegative(), // Unix ms
+});
+
+export const SyncBookSchema = SyncBookFieldsSchema.superRefine((book, ctx) => {
+	const issue = pageBookEntryIssue(book);
+	if (issue) ctx.addIssue({ code: "custom", message: issue, path: ["positionUnit"] });
 });
 
 export const SyncSeriesSchema = z.object({

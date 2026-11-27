@@ -1,4 +1,9 @@
-import { bookStatus, type DeleteAccountRefusal, DeleteAccountRequestSchema } from "@lesefluss/core";
+import {
+	bookStatus,
+	type DeleteAccountRefusal,
+	DeleteAccountRequestSchema,
+	hasWords,
+} from "@lesefluss/core";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { and, count, desc, eq, isNotNull, max, or } from "drizzle-orm";
@@ -58,6 +63,7 @@ export const getProfileStats = createServerFn({ method: "GET" }).handler(async (
 				wordPosition: syncBooks.wordPosition,
 				fileSize: syncBooks.fileSize,
 				wordCount: syncBooks.wordCount,
+				positionUnit: syncBooks.positionUnit,
 				status: syncBooks.status,
 				finishedAt: syncBooks.finishedAt,
 				firstSittingAt: syncBooks.firstSittingAt,
@@ -131,7 +137,7 @@ export const getProfileStats = createServerFn({ method: "GET" }).handler(async (
 	let wordsRead = 0;
 	for (const b of books) {
 		if (bookStatus({ ...b, wordCount: b.wordCount ?? 0 }) === "finished") booksFinished++;
-		if (b.wordCount) wordsRead += b.wordPosition;
+		if (b.wordCount && hasWords(b)) wordsRead += b.wordPosition;
 	}
 
 	return {

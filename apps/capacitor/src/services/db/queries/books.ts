@@ -816,6 +816,11 @@ export async function applyBookMerge(
 		seriesUpdatedAt,
 		seriesName,
 		seriesIndex,
+		positionUnit,
+		sourceSha256,
+		originalFormat,
+		pageOptions,
+		pageOptionsUpdatedAt,
 		...unrouted
 	} = update;
 	// A column added to BookMergeUpdate must be routed above, under its stamp.
@@ -824,6 +829,14 @@ export async function applyBookMerge(
 	if (skipped.length > 0 && import.meta.env.DEV) {
 		throw new Error(`applyBookMerge: no stamp guards ${skipped.join(", ")}`);
 	}
+	// First: the finished stamp the position write sets depends on the unit.
+	await applyPageBookMerge(id, {
+		positionUnit,
+		sourceSha256,
+		originalFormat,
+		pageOptions,
+		pageOptionsUpdatedAt,
+	});
 	let skippedPosition: PositionRow | null = null;
 	if (wordPosition !== undefined && updatedAt !== undefined) {
 		await updateBook(
@@ -875,6 +888,46 @@ export async function applyBookMerge(
 		await updateBook(id, { addedAt }, occurredAt, { onlyIf: gt(books.addedAt, addedAt) });
 	}
 	return { unrouted: skipped, skippedPosition };
+}
+
+/** Each guarded in SQL by the rule `pageBookMergeUpdate` decided it on. */
+async function applyPageBookMerge(
+	id: string,
+	update: Pick<
+		BookMergeUpdate,
+		"positionUnit" | "sourceSha256" | "originalFormat" | "pageOptions" | "pageOptionsUpdatedAt"
+	>,
+): Promise<void> {
+	const local = { isDeviceLocal: true };
+	if (update.positionUnit === "page") {
+		await updateBook(id, { positionUnit: "page" }, undefined, {
+			...local,
+			onlyIf: and(eq(books.positionUnit, "word"), eq(books.size, 0)),
+		});
+	}
+	if (update.sourceSha256) {
+		await updateBook(id, { sourceSha256: update.sourceSha256 }, undefined, {
+			...local,
+			onlyIf: isNull(books.sourceSha256),
+		});
+	}
+	if (update.originalFormat) {
+		await updateBook(id, { originalFormat: update.originalFormat }, undefined, {
+			...local,
+			onlyIf: isNull(books.originalFormat),
+		});
+	}
+	if (update.pageOptionsUpdatedAt !== undefined) {
+		await updateBook(
+			id,
+			{
+				pageOptions: update.pageOptions ?? null,
+				pageOptionsUpdatedAt: update.pageOptionsUpdatedAt,
+			},
+			undefined,
+			{ ...local, onlyIf: lt(books.pageOptionsUpdatedAt, update.pageOptionsUpdatedAt) },
+		);
+	}
 }
 
 type BookStamps = {
@@ -1027,7 +1080,7 @@ export async function setMissingWordCount(id: string, wordCount: number): Promis
 	await db
 		.update(books)
 		.set({ wordCount })
-		.where(and(eq(books.id, id), eq(books.wordCount, 0)));
+		.where(and(eq(books.id, id), eq(books.wordCount, 0), eq(books.positionUnit, "word")));
 }
 
 /**

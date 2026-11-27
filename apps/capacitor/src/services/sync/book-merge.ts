@@ -1,4 +1,4 @@
-import { type SyncBook, wordPos } from "@lesefluss/core";
+import { type PositionUnit, type SyncBook, unitOf, wordPos } from "@lesefluss/core";
 import type { Book, NewBook } from "../db/schema";
 
 /** Revision of the server's reader-editable fields. A row last written by a
@@ -39,8 +39,41 @@ export type BookMergeUpdate = Partial<
 		| "seriesUpdatedAt"
 		| "seriesName"
 		| "seriesIndex"
+		| "positionUnit"
+		| "sourceSha256"
+		| "originalFormat"
+		| "pageOptions"
+		| "pageOptionsUpdatedAt"
 	>
 >;
+
+/**
+ * The unit the local row counts in once the server's entry is merged, by the
+ * server's rule: "page" is sticky, and a word row becomes a page book only
+ * while it holds no text. A server without the field counts words.
+ */
+export function unitAfterMerge(local: Book, serverBook: SyncBook): PositionUnit {
+	if (unitOf(local) === "page") return "page";
+	return serverBook.positionUnit === "page" && local.size === 0 ? "page" : "word";
+}
+
+/** The page-book fields a merge writes, each on its own rule and never on the position's stamp. */
+function pageBookMergeUpdate(local: Book, serverBook: SyncBook): BookMergeUpdate {
+	const update: BookMergeUpdate = {};
+	if (unitAfterMerge(local, serverBook) !== unitOf(local)) update.positionUnit = "page";
+	if (!local.sourceSha256 && serverBook.sourceSha256) update.sourceSha256 = serverBook.sourceSha256;
+	if (!local.originalFormat && serverBook.originalFormat) {
+		update.originalFormat = serverBook.originalFormat;
+	}
+	if (
+		serverBook.pageOptionsUpdatedAt != null &&
+		serverBook.pageOptionsUpdatedAt > local.pageOptionsUpdatedAt
+	) {
+		update.pageOptions = serverBook.pageOptions ? JSON.stringify(serverBook.pageOptions) : null;
+		update.pageOptionsUpdatedAt = serverBook.pageOptionsUpdatedAt;
+	}
+	return update;
+}
 
 /**
  * What to write locally when the server's copy of a book we already have is the
@@ -61,8 +94,10 @@ export type BookMergeUpdate = Partial<
  * it. Only the second is written.
  */
 export function buildBookMergeUpdate(local: Book, serverBook: SyncBook): BookMergeUpdate | null {
+	// A position counted in the other unit is never taken, in either direction.
+	const sameUnit = (serverBook.positionUnit ?? "word") === unitAfterMerge(local, serverBook);
 	const positionIsNewer =
-		serverBook.updatedAt > local.updatedAt && !positionPastText(local, serverBook);
+		sameUnit && serverBook.updatedAt > local.updatedAt && !positionPastText(local, serverBook);
 	const metadataIsNewer = serverMetadataStamp(serverBook) > local.metadataUpdatedAt;
 	// A server row no series-aware client wrote has no series revision: keep ours.
 	const seriesIsNewer =
@@ -72,21 +107,23 @@ export function buildBookMergeUpdate(local: Book, serverBook: SyncBook): BookMer
 	// A row still at 0 never counted its words (books imported before v1.4.0), so
 	// another device's count is welcome whatever the stamps say.
 	const missingWordCount =
-		local.wordCount === 0 && serverBook.wordCount != null && serverBook.wordCount > 0
+		sameUnit && local.wordCount === 0 && serverBook.wordCount != null && serverBook.wordCount > 0
 			? serverBook.wordCount
 			: null;
+	const pageFields = pageBookMergeUpdate(local, serverBook);
 	if (
 		!positionIsNewer &&
 		!metadataIsNewer &&
 		!seriesIsNewer &&
 		earlierAddedAt == null &&
-		missingWordCount == null
+		missingWordCount == null &&
+		Object.keys(pageFields).length === 0
 	)
 		return null;
 
-	const update: BookMergeUpdate = {};
+	const update: BookMergeUpdate = { ...pageFields };
 	if (earlierAddedAt != null) update.addedAt = earlierAddedAt;
-	if (missingWordCount != null) update.wordCount = missingWordCount;
+	if (missingWordCount) update.wordCount = missingWordCount;
 	if (positionIsNewer) {
 		update.wordPosition = wordPos(serverBook.wordPosition);
 		update.updatedAt = serverBook.updatedAt;

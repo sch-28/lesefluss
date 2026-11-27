@@ -89,6 +89,12 @@ export function bookInsertValues(
 		metadataUpdatedAt: new Date(Math.min(book.metadataUpdatedAt ?? book.updatedAt, now)),
 		seriesUpdatedAt:
 			book.seriesUpdatedAt != null ? new Date(Math.min(book.seriesUpdatedAt, now)) : null,
+		positionUnit: book.positionUnit ?? "word",
+		sourceSha256: book.sourceSha256 ?? null,
+		originalFormat: book.originalFormat ?? null,
+		pageOptions: book.deleted ? null : (book.pageOptions ?? null),
+		pageOptionsUpdatedAt:
+			book.pageOptionsUpdatedAt != null ? new Date(Math.min(book.pageOptionsUpdatedAt, now)) : null,
 	};
 }
 
@@ -138,7 +144,24 @@ export function claimsSeries(book: SyncBook): boolean {
 }
 
 const CLEARS_CONTENT = "sync_books.deleted OR excluded.deleted OR excluded.series_id IS NOT NULL";
+
+/** A page book has no text, whatever entry is pushed for it. */
+const IS_PAGE_ROW = "sync_books.position_unit = 'page'";
+
+/**
+ * The unit the row counts in once the push lands. "page" is sticky. A word
+ * row turns into a page book only while it holds no text: a page book pushed
+ * before the unit synced was stored as words, and nothing else may be.
+ */
+const UNIT_AFTER_PUSH =
+	"CASE WHEN sync_books.position_unit = 'page' THEN 'page' WHEN excluded.position_unit = 'page' AND COALESCE(sync_books.content, '') = '' AND sync_books.series_id IS NULL THEN 'page' ELSE 'word' END";
+
+/** A position counted in another unit than the row's is never taken, in either direction. */
+const SAME_UNIT = `excluded.position_unit = (${UNIT_AFTER_PUSH})`;
 const CONTENT_REV_NOT_OLDER = "excluded.content_rev >= sync_books.content_rev";
+
+const PAGE_OPTIONS_NEWER =
+	"excluded.page_options_updated_at IS NOT NULL AND (sync_books.page_options_updated_at IS NULL OR excluded.page_options_updated_at > sync_books.page_options_updated_at)";
 
 const SERIES_REVISION_NEWER =
 	"COALESCE(excluded.series_updated_at, 'epoch'::timestamp) > COALESCE(sync_books.series_updated_at, 'epoch'::timestamp)";
@@ -227,15 +250,16 @@ type MergeableColumn =
  * value this row was seeded to, which ties exactly, and `>=` would let that
  * stale push erase an edit made elsewhere.
  */
-function lastWriteWins(column: MergeableColumn, operator: ">" | ">=" = ">") {
+function lastWriteWins(column: MergeableColumn, operator: ">" | ">=" = ">", guard?: string) {
 	const revision = METADATA_FIELDS.some((field) => toColumn(field) === column)
 		? "COALESCE(%s.metadata_updated_at, %s.updated_at)"
 		: "%s.updated_at";
 	const incoming = revision.replaceAll("%s", "excluded");
 	const stored = revision.replaceAll("%s", "sync_books");
-	return sql.raw(
-		`CASE WHEN ${incoming} ${operator} ${stored} THEN excluded.${column} ELSE sync_books.${column} END`,
-	);
+	const wins = guard
+		? `${guard} AND ${incoming} ${operator} ${stored}`
+		: `${incoming} ${operator} ${stored}`;
+	return sql.raw(`CASE WHEN ${wins} THEN excluded.${column} ELSE sync_books.${column} END`);
 }
 
 /** camelCase payload field to its snake_case column. */
@@ -259,54 +283,65 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 	// A client that has not counted the book yet pushes null; the count comes
 	// from the text, so a known one stays until a push brings a new count.
 	wordCount: sql.raw(
-		`CASE WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.word_count, sync_books.word_count) ELSE sync_books.word_count END`,
+		`CASE WHEN ${SAME_UNIT} AND ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.word_count, sync_books.word_count) ELSE sync_books.word_count END`,
 	),
 	// `updated_at` is the position's revision, which is what every released
 	// client takes it to mean, so the position gate is unchanged from before the
 	// metadata columns existed.
-	wordPosition: lastWriteWins("word_position", ">="),
+	wordPosition: lastWriteWins("word_position", ">=", SAME_UNIT),
+	positionUnit: sql.raw(UNIT_AFTER_PUSH),
+	// Fixed facts about the imported file: the first one known stays.
+	sourceSha256: sql`COALESCE(sync_books.source_sha256, excluded.source_sha256)`,
+	originalFormat: sql`COALESCE(sync_books.original_format, excluded.original_format)`,
+	// Their own revision; a client without the field sends none and keeps the stored ones.
+	pageOptions: sql.raw(
+		`CASE WHEN sync_books.deleted OR excluded.deleted THEN NULL WHEN ${PAGE_OPTIONS_NEWER} THEN excluded.page_options ELSE sync_books.page_options END`,
+	),
+	pageOptionsUpdatedAt: sql`GREATEST(excluded.page_options_updated_at, sync_books.page_options_updated_at)`,
 	// Once a row is deleted on the server, content stays null — no client push can refill it.
 	// Chapter rows (series_id set) are re-derivable from upstream; never store body content
 	// for them, regardless of what an old client pushes or what was there before.
 	// Compare-and-set on the content revision: content of a lower revision than
 	// the stored one (an old client re-uploading its copy) never replaces it.
 	content: sql.raw(
-		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.content, sync_books.content) ELSE sync_books.content END`,
+		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN ${IS_PAGE_ROW} THEN sync_books.content WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.content, sync_books.content) ELSE sync_books.content END`,
 	),
 	coverImage: sql.raw(
 		`CASE WHEN ${CLEARS_CONTENT} THEN NULL ELSE COALESCE(excluded.cover_image, sync_books.cover_image) END`,
 	),
 	// Chapter starts are word positions of one revision.
 	chapters: sql.raw(
-		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.chapters, sync_books.chapters) ELSE sync_books.chapters END`,
+		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN ${IS_PAGE_ROW} THEN sync_books.chapters WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.chapters, sync_books.chapters) ELSE sync_books.chapters END`,
 	),
 	// Word positions too; stored ones were carried to a raised revision before this upsert.
 	linkRanges: sql.raw(
-		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.link_ranges, sync_books.link_ranges) ELSE sync_books.link_ranges END`,
+		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN ${IS_PAGE_ROW} THEN sync_books.link_ranges WHEN ${CONTENT_REV_NOT_OLDER} THEN COALESCE(excluded.link_ranges, sync_books.link_ranges) ELSE sync_books.link_ranges END`,
 	),
 	// Fixed per (origin, revision): it lands with the content of a newer revision,
 	// and at the same revision only with a replaced text, so a re-upload without
 	// markup (any 2.2 client) never wipes it.
 	markup: sql.raw(
-		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN excluded.content IS NULL THEN sync_books.markup WHEN excluded.content_rev > sync_books.content_rev THEN excluded.markup WHEN excluded.content_rev = sync_books.content_rev THEN CASE WHEN sync_books.content IS NOT DISTINCT FROM excluded.content THEN sync_books.markup ELSE excluded.markup END ELSE sync_books.markup END`,
+		`CASE WHEN ${CLEARS_CONTENT} THEN NULL WHEN excluded.content IS NULL OR ${IS_PAGE_ROW} THEN sync_books.markup WHEN excluded.content_rev > sync_books.content_rev THEN excluded.markup WHEN excluded.content_rev = sync_books.content_rev THEN CASE WHEN sync_books.content IS NOT DISTINCT FROM excluded.content THEN sync_books.markup ELSE excluded.markup END ELSE sync_books.markup END`,
 	),
 	// The version belongs to the text it counts words in, so it moves only with
 	// accepted content; a metadata-only push from any client leaves it alone.
 	tokenizerVersion: sql.raw(
-		`CASE WHEN excluded.content IS NOT NULL AND ${CONTENT_REV_NOT_OLDER} THEN excluded.tokenizer_version ELSE sync_books.tokenizer_version END`,
+		`CASE WHEN excluded.content IS NOT NULL AND NOT (${IS_PAGE_ROW}) AND ${CONTENT_REV_NOT_OLDER} THEN excluded.tokenizer_version ELSE sync_books.tokenizer_version END`,
 	),
 	contentRev: sql.raw(
-		`CASE WHEN excluded.content IS NOT NULL AND NOT (${CLEARS_CONTENT}) THEN GREATEST(excluded.content_rev, sync_books.content_rev) ELSE sync_books.content_rev END`,
+		`CASE WHEN excluded.content IS NOT NULL AND NOT (${CLEARS_CONTENT}) AND NOT (${IS_PAGE_ROW}) THEN GREATEST(excluded.content_rev, sync_books.content_rev) ELSE sync_books.content_rev END`,
 	),
 	textRev: sql.raw(
-		`CASE WHEN excluded.content IS NOT NULL AND NOT (${CLEARS_CONTENT}) AND excluded.content_rev > sync_books.content_rev THEN excluded.text_rev ELSE sync_books.text_rev END`,
+		`CASE WHEN excluded.content IS NOT NULL AND NOT (${CLEARS_CONTENT}) AND NOT (${IS_PAGE_ROW}) AND excluded.content_rev > sync_books.content_rev THEN excluded.text_rev ELSE sync_books.text_rev END`,
 	),
 	source: sql`COALESCE(excluded.source, sync_books.source)`,
 	catalogId: sql`COALESCE(excluded.catalog_id, sync_books.catalog_id)`,
 	sourceUrl: sql`COALESCE(excluded.source_url, sync_books.source_url)`,
 	// Sticky: a finish already recorded is never unset by a client that
 	// does not know the field, or by one that has not backfilled yet.
-	finishedAt: sql`COALESCE(sync_books.finished_at, excluded.finished_at)`,
+	finishedAt: sql.raw(
+		`CASE WHEN ${SAME_UNIT} THEN COALESCE(sync_books.finished_at, excluded.finished_at) ELSE sync_books.finished_at END`,
+	),
 	firstSittingAt: sql`LEAST(sync_books.first_sitting_at, excluded.first_sitting_at)`,
 	// Earliest wins rather than last-write-wins: an add date is a fact about the
 	// book, not a revision of it, so a device that restored the library (and
@@ -319,7 +354,10 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 	chapterStatus: lastWriteWins("chapter_status", ">="),
 	// Sticky tombstone: deleted=true cannot be flipped back by any client push.
 	deleted: sql`sync_books.deleted OR excluded.deleted`,
-	updatedAt: sql`GREATEST(excluded.updated_at, sync_books.updated_at)`,
+	// A position not taken for its unit leaves its revision behind too.
+	updatedAt: sql.raw(
+		`CASE WHEN ${SAME_UNIT} THEN GREATEST(excluded.updated_at, sync_books.updated_at) ELSE sync_books.updated_at END`,
+	),
 	metadataUpdatedAt: sql`GREATEST(COALESCE(excluded.metadata_updated_at, excluded.updated_at), COALESCE(sync_books.metadata_updated_at, sync_books.updated_at))`,
 	// This payload claims nothing about the reader-editable columns, so a
 	// surviving row keeps whatever the server already holds.
@@ -429,7 +467,13 @@ export async function upsertSyncBooks(
 			for (const { updatedAt, ...state } of merged) {
 				after.push(state);
 				const row = inserted.get(state.bookId);
-				if (row && keptNewerPosition(row, { ...state, updatedAt })) stale.push(state.bookId);
+				if (!row) continue;
+				if (
+					row.positionUnit !== state.positionUnit ||
+					keptNewerPosition(row, { ...state, updatedAt })
+				) {
+					stale.push(state.bookId);
+				}
 			}
 		}
 	}
@@ -451,6 +495,9 @@ export function keptNewerPosition(
 }
 
 type StoredPosition = {
+	positionUnit: string;
+	hasText: boolean;
+	isChapter: boolean;
 	wordPosition: number;
 	wordCount: number | null;
 	contentRev: number;
@@ -467,6 +514,9 @@ async function storedPositions(
 	const rows = await tx
 		.select({
 			bookId: syncBooks.bookId,
+			positionUnit: syncBooks.positionUnit,
+			hasText: sql<boolean>`COALESCE(${syncBooks.content}, '') <> ''`,
+			isChapter: sql<boolean>`${syncBooks.seriesId} IS NOT NULL`,
 			wordPosition: syncBooks.wordPosition,
 			wordCount: syncBooks.wordCount,
 			contentRev: syncBooks.contentRev,
@@ -488,6 +538,12 @@ const POSITION_CEILING = 2_147_483_647;
 function wordCountAfterPush(book: SyncBook, stored: StoredPosition | undefined): number | null {
 	if (stored && insertedContentRev(book) < stored.contentRev) return stored.wordCount;
 	return book.wordCount ?? stored?.wordCount ?? null;
+}
+
+/** `UNIT_AFTER_PUSH` for a row already stored. */
+function unitAfterPush(book: SyncBook, stored: StoredPosition): string {
+	if (stored.positionUnit === "page") return "page";
+	return book.positionUnit === "page" && !stored.hasText && !stored.isChapter ? "page" : "word";
 }
 
 function insertedContentRev(book: SyncBook): number {
@@ -512,6 +568,8 @@ export function withPositionsInText(
 		if (b.deleted || row?.deleted) {
 			return b.wordPosition > POSITION_CEILING ? { ...b, wordPosition: row?.wordPosition ?? 0 } : b;
 		}
+		// The merge leaves such a position out; it is no word past any text.
+		if (row && unitAfterPush(b, row) !== (b.positionUnit ?? "word")) return b;
 		const count = wordCountAfterPush(b, row);
 		const ceiling =
 			count !== null && count > 0 ? Math.min(count, POSITION_CEILING) : POSITION_CEILING;

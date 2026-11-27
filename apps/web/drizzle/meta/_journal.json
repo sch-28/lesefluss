@@ -470,6 +470,13 @@
       "when": 1785628800000,
       "tag": "0066_markup_bytes",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1785715200000,
+      "tag": "0067_page_book_entries",
+      "breakpoints": true
     }
   ]
 }

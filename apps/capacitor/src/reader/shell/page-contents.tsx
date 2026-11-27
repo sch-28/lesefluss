@@ -2,13 +2,15 @@ import { useTheme } from "@/contexts/theme-context";
 import AnnotationsSheet from "@/pages/reader/annotations-sheet";
 import { chapterIndexAt } from "@/pages/reader/use-scrub-progress";
 import type { Chapter } from "@/services/db/schema";
+import type { PageBookmarks } from "./use-page-bookmarks";
 
 const noop = () => {};
 
-/** A page book's contents: the sheet's chapters only, a jump browses there. */
+/** The contents of a book shown as pages, with a page book's bookmarks; a jump browses there. */
 export function PageContents({
 	bookId,
 	chapters,
+	bookmarks,
 	isOpen,
 	onClose,
 	position,
@@ -16,6 +18,7 @@ export function PageContents({
 }: {
 	bookId: string;
 	chapters: Chapter[];
+	bookmarks: PageBookmarks | null;
 	isOpen: boolean;
 	onClose: () => void;
 	position: number;
@@ -34,17 +37,18 @@ export function PageContents({
 				onJump(at);
 				onClose();
 			}}
-			bookmarks={[]}
-			currentBookmarkId={null}
+			bookmarks={bookmarks?.rows ?? []}
+			currentBookmarkId={bookmarks?.currentId ?? null}
 			onJumpBookmark={onJump}
-			onRenameBookmark={noop}
-			onDeleteBookmark={noop}
+			onRenameBookmark={bookmarks?.rename ?? noop}
+			onDeleteBookmark={bookmarks?.remove ?? noop}
 			highlights={[]}
 			onJumpHighlight={noop}
 			glossary={[]}
 			currentBookId={bookId}
 			onOpenEntry={noop}
 			onAddEntry={noop}
+			hasWords={false}
 		/>
 	);
 }

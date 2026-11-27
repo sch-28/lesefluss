@@ -39,7 +39,7 @@ import { queryHooks } from "../../services/db/hooks";
 import { bookKeys, syncKeys } from "../../services/db/hooks/query-keys";
 import { useCloudStorage } from "../../services/db/hooks/use-cloud-storage";
 import { queries } from "../../services/db/queries";
-import { isPageBook } from "../../services/page-books";
+import { hasWords, isPageBook } from "../../services/page-books";
 import { finishedCardData } from "../../services/share-card/card-data";
 import { summariseBookReading } from "../../services/stats/book-summary";
 import { SYNC_ENABLED } from "../../services/sync";
@@ -123,12 +123,14 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				coverImage: allBooks?.covers.get(book.id) ?? null,
 				wordCount: book.wordCount,
 				finishedAt: book.finishedAt,
+				positionUnit: book.positionUnit,
 			},
 			sessions: bookSessions,
 			model: speedModel,
 		});
 	}, [isCardOpen, book, bookSessions, allBooks, speedModel]);
-	const canShare = isLoggedIn && SYNC_ENABLED;
+	// A page book has no words a friend's copy or a buddy read could follow.
+	const canShare = isLoggedIn && SYNC_ENABLED && (!book || hasWords(book));
 	const buddyRead = useBookBuddyRead(book ?? { originKey: null }, canShare);
 	const hasRunningBuddyRead = buddyRead?.status === "in_progress";
 	const { data: cloudStorage } = useCloudStorage(isLoggedIn && SYNC_ENABLED);
@@ -157,7 +159,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				? [{ label: "Share card", icon: ImageIcon, onSelect: () => setIsCardOpen(true) }]
 				: []),
 			// Shown signed out too: the sheet explains that reading together needs an account.
-			...(SYNC_ENABLED && !hasRunningBuddyRead
+			...(SYNC_ENABLED && !hasRunningBuddyRead && book && hasWords(book)
 				? [{ label: "Start buddy read", icon: Users, onSelect: () => setIsBuddyReadOpen(true) }]
 				: []),
 		],
@@ -186,7 +188,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	);
 	const deviceState = useBookDeviceState(book?.id ?? null);
 	const deviceActions = useBookDeviceActions({
-		bookId: book?.id ?? null,
+		bookId: book && hasWords(book) ? book.id : null,
 		bookTitle: book?.title,
 		onUpload: () => setIsTransferOpen(true),
 	});

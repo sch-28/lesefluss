@@ -8,6 +8,7 @@ type GatedBook = {
 	tokenizerVersion?: number | null;
 	contentRev?: number | null;
 	textRev?: number | null;
+	positionUnit?: string | null;
 };
 
 /** The one rule for which of these books a client with these capabilities may not receive. */
@@ -31,6 +32,7 @@ export async function withheldBookIds(
 			tokenizerVersion: syncBooks.tokenizerVersion,
 			contentRev: syncBooks.contentRev,
 			textRev: syncBooks.textRev,
+			positionUnit: syncBooks.positionUnit,
 		})
 		.from(syncBooks)
 		.where(eq(syncBooks.userId, userId));

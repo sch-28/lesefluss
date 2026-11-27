@@ -2,11 +2,13 @@ import { inclusiveDays } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import { newGoalPlanFields, planReadingGoal } from "../../../../services/stats/reading-goal";
 import {
+	canHaveGoal,
 	canStartGoal,
 	daysMetWithToday,
 	daysToSlider,
 	finishAtMinutes,
 	goalAmountLabel,
+	goalCandidates,
 	goalSpec,
 	goalTone,
 	liveToday,
@@ -102,6 +104,12 @@ describe("setup conversions", () => {
 		expect(canStartGoal({ seriesId: "s", wordCount: WORDS, wordPosition: 0 })).toBe(false);
 		expect(canStartGoal({ seriesId: null, wordCount: 0, wordPosition: 0 })).toBe(false);
 		expect(canStartGoal({ seriesId: null, wordCount: WORDS, wordPosition: 950 })).toBe(false);
+	});
+
+	it("never offers a goal for a page book, which has no words to plan", () => {
+		const comic = { seriesId: null, positionUnit: "page", wordCount: 200_000, wordPosition: 0 };
+		expect(canHaveGoal(comic)).toBe(false);
+		expect(goalCandidates([{ id: "c", ...comic }], [])).toEqual([]);
 	});
 });
 

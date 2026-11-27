@@ -26,12 +26,16 @@ export type CopyInput = {
 
 export type CopyResult = { bookId: string; created: boolean };
 
-/** What makes a row copyable: live, standalone, with content. */
+/**
+ * What makes a row copyable: live, standalone, with content. A page book's
+ * pages are a file on its own devices, never in Postgres, so it has nothing to copy.
+ */
 export function isShareableRow(): SQL {
 	return and(
 		eq(syncBooks.deleted, false),
 		isNotNull(syncBooks.content),
 		isNull(syncBooks.seriesId),
+		eq(syncBooks.positionUnit, "word"),
 	) as SQL;
 }
 
@@ -148,7 +152,7 @@ export async function copyBookForUser(tx: Tx, input: CopyInput): Promise<CopyRes
 					description, language, false, 'fetched', ${stamp}::timestamp, ${stamp}::timestamp, ${stamp}::timestamp
 				FROM ${syncBooks}
 				WHERE user_id = ${input.sourceUserId} AND book_id = ${input.sourceBookId}
-				  AND NOT deleted AND content IS NOT NULL AND series_id IS NULL
+				  AND NOT deleted AND content IS NOT NULL AND series_id IS NULL AND position_unit = 'word'
 				ON CONFLICT (user_id, book_id) DO NOTHING
 			`);
 				return result.rowCount ?? 0;

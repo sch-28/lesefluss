@@ -9,8 +9,8 @@ import {
 import {
 	type BookMarkup,
 	checkBookMarkup,
+	SyncBookFieldsSchema,
 	SyncBookmarkSchema,
-	SyncBookSchema,
 	SyncCollectionBookSchema,
 	SyncCollectionSchema,
 	SyncGlossaryEntrySchema,
@@ -354,7 +354,7 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		const { bookId, ...extra } = parsed.data;
 		extras.set(bookId, extra);
 	}
-	const books = validRows(SyncBookSchema, rawBooks, reject);
+	const books = validRows(SyncBookFieldsSchema, rawBooks, reject);
 	const settings = BackupSettingsSchema.safeParse(await readData("data/settings.json"));
 	const rows = async <T>(schema: z.ZodType<T>, name: string) =>
 		validRows(schema, await readData(`data/${name}.json`), reject);

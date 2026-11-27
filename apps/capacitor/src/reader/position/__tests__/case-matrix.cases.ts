@@ -50,6 +50,7 @@ const WORD_AT_POINT = "src/reader/input/__tests__/word-at-point.test.ts";
 const PAGE_MAPS = "src/services/page-maps/__tests__/page-maps.test.ts";
 const WORD_GESTURES = "src/pages/reader/__tests__/word-gestures.test.ts";
 const SAVE_WRITER = "src/reader/position/__tests__/save-writer.test.ts";
+const PAGE_BOOK_SYNC = "src/services/sync/__tests__/page-book-sync.test.ts";
 
 const scroll = (title: string): CaseCoverage => ({ spec: SCROLL_LANE, title });
 const input = (title: string): CaseCoverage => ({ spec: INPUT_LANE, title });
@@ -515,6 +516,25 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{
 			test: "src/services/db/__tests__/page-book-finished.test.ts",
 			title: "a page book's finished rule",
+		},
+	],
+	C9l: [
+		{ test: PAGE_BOOK_SYNC, title: "takes the later turn" },
+		{ test: PAGE_BOOK_SYNC, title: "keeps a direction change made here" },
+		{ test: PAGE_BOOK_SYNC, title: "takes a direction change made on the device behind" },
+	],
+	C9m: [
+		{ test: PAGE_BOOK_SYNC, title: "none to a server that does not take page books" },
+		{ test: PAGE_BOOK_SYNC, title: "never takes a word position for a page book" },
+		{ test: PAGE_BOOK_SYNC, title: "never takes a page position for a book with text" },
+		{ test: PAGE_BOOK_SYNC, title: "an older server's entry without the fields" },
+	],
+	C9n: [
+		{ test: PAGE_BOOK_SYNC, title: "a well-formed one to a server that does" },
+		{ test: PAGE_BOOK_SYNC, title: "leaves out a malformed fingerprint" },
+		{
+			test: "src/services/backup/__tests__/restore.test.ts",
+			title: "restores a page book that sync would refuse",
 		},
 	],
 };

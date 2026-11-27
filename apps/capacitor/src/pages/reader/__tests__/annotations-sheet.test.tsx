@@ -19,6 +19,7 @@ async function open(
 	onClose: () => void,
 	onToggle: () => void,
 	glossary: { entries: GlossaryEntry[]; onAdd: () => void } = { entries: [], onAdd: () => {} },
+	hasWords = true,
 ) {
 	view = await render(
 		<AnnotationsSheet
@@ -40,6 +41,7 @@ async function open(
 			onOpenEntry={() => {}}
 			onAddEntry={glossary.onAdd}
 			browse={{ isBrowsing: false, onToggle }}
+			hasWords={hasWords}
 		/>,
 	);
 	await flush();
@@ -100,5 +102,13 @@ describe("AnnotationsSheet", () => {
 		await click(tab);
 		expect(document.body.textContent).not.toContain("No entries yet");
 		expect(buttonNamed("Add glossary entry")?.className).toContain("fixed");
+	});
+
+	it("a page book lists Contents and Bookmarks, without Highlights or Glossary", async () => {
+		await open(vi.fn(), vi.fn(), undefined, false);
+		const tabs = [...document.body.querySelectorAll('[aria-label="Annotations"] button')].map(
+			(b) => b.getAttribute("aria-label") ?? b.textContent?.trim(),
+		);
+		expect(tabs).toEqual(["Contents", "Bookmarks"]);
 	});
 });

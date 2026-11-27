@@ -8,6 +8,7 @@ import {
 import { formatDuration, formatMonth, formatWeekdayTime } from "../../utils/date-utils";
 import { formatCompactCount } from "../../utils/format-number";
 import { formatPercent } from "../../utils/format-percent";
+import { hasWords, pageCountOf } from "../page-books";
 import type { SessionRow } from "../reading-sessions/rules";
 import { readingDaysOfSitting } from "../stats/aggregate";
 import { milestoneFace } from "../stats/milestones";
@@ -74,7 +75,7 @@ export function sessionCardData(input: {
 
 /** The card for a finished book, over every sitting on it. */
 export function finishedCardData(input: {
-	book: CardBook & { wordCount: number; finishedAt: number };
+	book: CardBook & { wordCount: number; finishedAt: number; positionUnit?: string | null };
 	sessions: readonly Pick<SessionRow, "mode" | "startedAt" | "durationMs" | "wordsRead">[];
 	model: SpeedModel | undefined;
 }): ShareCardData {
@@ -97,7 +98,9 @@ export function finishedCardData(input: {
 	const dayTile = { label: "Days", value: String(days.size) };
 
 	let tiles: ShareCardTile[];
-	if (rsvpWpm !== null) {
+	if (!hasWords(book)) {
+		tiles = [time, dayTile, { label: "Pages", value: String(pageCountOf(book)) }];
+	} else if (rsvpWpm !== null) {
 		tiles = [
 			time,
 			{ label: "RSVP wpm", value: String(rsvpWpm), rsvp: true },

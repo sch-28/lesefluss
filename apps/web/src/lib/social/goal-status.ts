@@ -69,6 +69,8 @@ export async function memberGoalStatuses(
 				eq(syncBooks.userId, syncReadingGoals.userId),
 				eq(syncBooks.bookId, syncReadingGoals.bookId),
 				eq(syncBooks.deleted, false),
+				// A goal plans words; a page book has none.
+				eq(syncBooks.positionUnit, "word"),
 			),
 		)
 		.leftJoin(

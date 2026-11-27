@@ -22,12 +22,13 @@ let position = 0;
 let markActivity: () => void = () => {};
 let summary: ReturnType<typeof useSessionSummary> = null;
 
-function Reader({ bookId }: { bookId: string }) {
+function Reader({ bookId, pages = false }: { bookId: string; pages?: boolean }) {
 	markActivity = useReadingSession({
 		bookId,
-		mode: "scroll",
+		mode: pages ? "page" : "scroll",
 		isReading: true,
 		getPosition: () => position,
+		countsWords: !pages,
 	}).markActivity;
 	return null;
 }
@@ -87,6 +88,17 @@ describe("useReadingSession and the session summary", () => {
 		reader.unmount();
 		await settle();
 		expect(summary).toBeNull();
+	});
+
+	it("publishes nothing for a page book, whose sitting has no words or speed to show", async () => {
+		persistRow.mockClear();
+		views.push(await render(<Summary />));
+		const reader = await render(<Reader bookId="b1" pages />);
+		read(3);
+		reader.unmount();
+		await settle();
+		expect(summary).toBeNull();
+		expect(persistRow).toHaveBeenCalled();
 	});
 
 	it("waits out the router's re-mount on the way out", async () => {

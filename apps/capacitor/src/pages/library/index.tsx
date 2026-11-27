@@ -55,6 +55,7 @@ import { queryHooks } from "../../services/db/hooks";
 import { bookImportMutationKey, bookKeys, serialKeys } from "../../services/db/hooks/query-keys";
 import type { BulkAction } from "../../services/db/hooks/use-bulk-books";
 import type { Book, Series } from "../../services/db/schema";
+import { hasWords } from "../../services/page-books";
 import { isFirstLoad } from "../../services/query-client";
 import { IS_WEB_BUILD } from "../../services/sync";
 import { IS_WEB } from "../../utils/platform";
@@ -355,7 +356,7 @@ const Library: React.FC = () => {
 	};
 
 	const deviceActionsForSelectedBook = useBookDeviceActions({
-		bookId: selectedBook?.id ?? null,
+		bookId: selectedBook && hasWords(selectedBook) ? selectedBook.id : null,
 		bookTitle: selectedBook?.title,
 		onUpload: () => {
 			if (selectedBook) openUploadModal(selectedBook);

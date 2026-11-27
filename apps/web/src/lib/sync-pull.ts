@@ -5,6 +5,8 @@ import {
 	type BookStatus,
 	FIRST_CONTENT_REV,
 	type HaveRev,
+	isSyncedOriginalFormat,
+	type PageOptions,
 	parseHaveRevs,
 	parseSyncCapabilities,
 	pick,
@@ -19,6 +21,7 @@ import {
 	type SyncReadingGoal,
 	type SyncReadingSession,
 	type SyncResponse,
+	type SyncResponseBook,
 	type SyncSeries,
 	type SyncSettings,
 	type SyncSmartShelf,
@@ -270,6 +273,11 @@ async function readUserSyncData(
 		deleted: syncBooks.deleted,
 		updatedAt: syncBooks.updatedAt,
 		metadataUpdatedAt: syncBooks.metadataUpdatedAt,
+		positionUnit: syncBooks.positionUnit,
+		sourceSha256: syncBooks.sourceSha256,
+		originalFormat: syncBooks.originalFormat,
+		pageOptions: syncBooks.pageOptions,
+		pageOptionsUpdatedAt: syncBooks.pageOptionsUpdatedAt,
 		// Presence flag only. The content itself is fetched separately below, and
 		// only for books the client says it doesn't have.
 		hasContent: sql<boolean>`${syncBooks.content} IS NOT NULL`,
@@ -448,6 +456,7 @@ async function readUserSyncData(
 				tokenizerVersion: tombstoneOfWithheld ? undefined : b.tokenizerVersion,
 				contentRev: tombstoneOfWithheld ? undefined : b.contentRev,
 				textRev: tombstoneOfWithheld ? undefined : b.textRev,
+				...(!tombstoneOfWithheld && pageBookFields(b)),
 				seriesId: b.seriesId,
 				chapterIndex: b.chapterIndex,
 				chapterSourceUrl: b.chapterSourceUrl,
@@ -694,4 +703,24 @@ export async function answerPull(
 		serverTime: Date.now(),
 		serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
 	} satisfies SyncResponse);
+}
+
+/** Casts: PG `text` widens the columns; the unions are enforced by the Zod enums on push and a CHECK constraint. */
+function pageBookFields(b: {
+	positionUnit: string;
+	sourceSha256: string | null;
+	originalFormat: string | null;
+	pageOptions: PageOptions | null;
+	pageOptionsUpdatedAt: Date | null;
+}): Pick<
+	SyncResponseBook,
+	"positionUnit" | "sourceSha256" | "originalFormat" | "pageOptions" | "pageOptionsUpdatedAt"
+> {
+	return {
+		positionUnit: b.positionUnit === "page" ? "page" : "word",
+		sourceSha256: b.sourceSha256,
+		originalFormat: isSyncedOriginalFormat(b.originalFormat) ? b.originalFormat : null,
+		pageOptions: b.pageOptions,
+		pageOptionsUpdatedAt: b.pageOptionsUpdatedAt ? toMs(b.pageOptionsUpdatedAt) : null,
+	};
 }

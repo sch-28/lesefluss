@@ -63,6 +63,7 @@ function loadShelfRows(exec: DbExecutor, ownerIds: string[]) {
 			author: syncBooks.author,
 			wordCount: syncBooks.wordCount,
 			wordPosition: syncBooks.wordPosition,
+			positionUnit: syncBooks.positionUnit,
 			status: syncBooks.status,
 			rating: syncBooks.rating,
 			finishedAt: syncBooks.finishedAt,
@@ -112,6 +113,7 @@ export function shelvesFromRows(
 		const status = bookStatus({
 			wordCount,
 			wordPosition: row.wordPosition,
+			positionUnit: row.positionUnit,
 			status: row.status,
 			finishedAt: row.finishedAt,
 			firstSittingAt: row.firstSittingAt,

@@ -5,6 +5,7 @@ import {
 	FRIEND_REQUEST_STATES,
 	NOTICE_REASONS,
 	NOTICE_TARGET_TYPES,
+	type PageOptions,
 	PROFILE_VISIBILITIES,
 	PUSH_PLATFORMS,
 	READING_GOAL_MODES,
@@ -118,6 +119,15 @@ export const syncBooks = pgTable(
 		// client that pre-dates the column have none, and the merge falls back to
 		// updated_at for those.
 		metadataUpdatedAt: timestamp("metadata_updated_at"),
+		// What word_position and word_count count (PositionUnit in @lesefluss/core).
+		// "page" is sticky: see sync-book-upsert.ts.
+		positionUnit: text("position_unit").notNull().default("word"),
+		// SHA-256 of the imported file, set once; links the same file on another device.
+		sourceSha256: text("source_sha256"),
+		originalFormat: text("original_format"),
+		pageOptions: jsonb("page_options").$type<PageOptions>(),
+		// Revision of page_options alone, never of the position.
+		pageOptionsUpdatedAt: timestamp("page_options_updated_at"),
 	},
 	(t) => [
 		primaryKey({ columns: [t.userId, t.bookId] }),
@@ -140,6 +150,7 @@ export const syncBooks = pgTable(
 			sql`${t.status} IS NULL OR ${t.status} IN ('want', 'reading', 'finished', 'dropped')`,
 		),
 		check("sync_books_rating_check", sql`${t.rating} IS NULL OR ${t.rating} BETWEEN 1 AND 10`),
+		check("sync_books_position_unit_check", sql`${t.positionUnit} IN ('word', 'page')`),
 	],
 );
 

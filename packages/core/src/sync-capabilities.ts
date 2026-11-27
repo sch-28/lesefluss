@@ -12,7 +12,8 @@ export const SYNC_CAPABILITIES_HEADER = "X-Sync-Capabilities";
 export type SyncCapability =
 	| `tokenizer:v${number}`
 	| typeof BOOK_REVISIONS_CAPABILITY
-	| typeof BOOK_FORMAT_CAPABILITY;
+	| typeof BOOK_FORMAT_CAPABILITY
+	| typeof PAGE_BOOKS_CAPABILITY;
 
 /**
  * Reads a book past its first content revision: replaces its text when a newer
@@ -26,11 +27,19 @@ export const BOOK_REVISIONS_CAPABILITY = "book-revisions";
  */
 export const BOOK_FORMAT_CAPABILITY = "book-format:v1";
 
+/**
+ * Reads a page book (`positionUnit` "page"): its position counts pages, not
+ * words. A client without it is never sent one, and one that holds a page book
+ * never pushes it to a server without it.
+ */
+export const PAGE_BOOKS_CAPABILITY = "page-books:v1";
+
 /** What this build reads; sent on every sync request. */
 export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...SUPPORTED_TOKENIZER_VERSIONS.filter((v) => v > 1).map((v) => `tokenizer:v${v}` as const),
 	BOOK_REVISIONS_CAPABILITY,
 	BOOK_FORMAT_CAPABILITY,
+	PAGE_BOOKS_CAPABILITY,
 ];
 
 /** What this server's sync understands; sent in every pull answer as `serverCapabilities`. */
@@ -43,6 +52,11 @@ export const SERVER_SYNC_CAPABILITIES: readonly SyncCapability[] = CLIENT_SYNC_C
  */
 export function serverKeepsRevisions(serverCapabilities: readonly string[] | undefined): boolean {
 	return serverCapabilities?.includes(BOOK_REVISIONS_CAPABILITY) ?? false;
+}
+
+/** Whether a pull answer comes from a server that stores page books as such. */
+export function serverTakesPageBooks(serverCapabilities: readonly string[] | undefined): boolean {
+	return serverCapabilities?.includes(PAGE_BOOKS_CAPABILITY) ?? false;
 }
 
 const MAX_HEADER_CHARS = 2000;
@@ -67,6 +81,7 @@ type GatedBook = {
 	tokenizerVersion?: number | null;
 	contentRev?: number | null;
 	textRev?: number | null;
+	positionUnit?: string | null;
 };
 
 /**
@@ -81,6 +96,7 @@ export function requiredSyncCapabilities(book: GatedBook): string[] {
 	if (textChangedSince(book.textRev ?? book.contentRev ?? FIRST_CONTENT_REV, FIRST_CONTENT_REV)) {
 		required.push(BOOK_REVISIONS_CAPABILITY);
 	}
+	if (book.positionUnit === "page") required.push(PAGE_BOOKS_CAPABILITY);
 	return required;
 }
 

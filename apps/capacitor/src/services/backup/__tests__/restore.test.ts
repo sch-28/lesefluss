@@ -276,6 +276,32 @@ describe("restoring a backup", () => {
 		});
 	});
 
+	it("restores a page book that sync would refuse, keeping its fingerprint and options", async () => {
+		useLibrary();
+		await addBookWithContent(
+			book("a1a1a1a1", {
+				fileFormat: "pdf",
+				positionUnit: "page",
+				wordCount: 0,
+				wordPosition: 0,
+				sourceSha256: "c".repeat(64),
+				pageOptions: '{"direction":"rtl","coverAlone":false}',
+				pageOptionsUpdatedAt: 700,
+			}),
+			"",
+		);
+		const file = await exportBackup();
+		useLibrary();
+		await restore(file);
+		expect(await queries.getBook("a1a1a1a1")).toMatchObject({
+			positionUnit: "page",
+			wordCount: 0,
+			sourceSha256: "c".repeat(64),
+			pageOptions: '{"direction":"rtl","coverAlone":false}',
+			pageOptionsUpdatedAt: 700,
+		});
+	});
+
 	it("stamps adopted settings now, so the account's last-write-wins keeps them", async () => {
 		useLibrary();
 		const before = Date.now();
