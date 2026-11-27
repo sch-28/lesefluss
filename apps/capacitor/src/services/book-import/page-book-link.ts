@@ -1,8 +1,10 @@
+import { POSITIONS_PER_PAGE } from "@lesefluss/core";
 import { bookKeys, collectionKeys } from "../db/hooks/query-keys";
 import { getBook } from "../db/queries/books";
 import { addBooksToCollection, getCollectionIdsForBook } from "../db/queries/collections";
 import {
 	type AttachedFile,
+	adoptPageBookFile,
 	attachPageBookFile,
 	carryPageBookInto,
 	findPageBookBySource,
@@ -22,7 +24,7 @@ import { queryClient } from "../query-client";
 import { isSavingOriginal, removeBook } from "./commit";
 import type { PickedFile } from "./sources/file-picker";
 import { assertCanStore, isCbr, routeOf } from "./sources/plan-import";
-import { cbrConverter, type Store } from "./stored";
+import { cbrConverter, parsePickedFile, type Store } from "./stored";
 import type { StagedImport } from "./types";
 
 /** Runs after a file landed on a page book, before its pages show; a format that must be prepared adds itself here. */
@@ -52,18 +54,18 @@ export async function findPageBookForImport(staged: StagedImport): Promise<Book 
 	return book && !isSavingOriginal(book.id) ? book : null;
 }
 
-/** `unchecked`: the book has no fingerprint of its file, so no file can be proven to be it. */
-export type AttachOutcome = "attached" | "different" | "gone" | "unchecked";
+export type AttachOutcome = "attached" | "different" | "gone";
 
 async function attachKept(
 	book: Book,
 	kept: KeptOriginal & { done: () => void },
 	format: string,
+	land: (file: AttachedFile) => Promise<boolean> = async (file) =>
+		!!book.sourceSha256 && attachPageBookFile(book.id, file, book.sourceSha256),
 ): Promise<AttachOutcome> {
-	const source = book.sourceSha256;
 	try {
 		const file: AttachedFile = { filePath: kept.filePath, sha256: kept.sha256, format };
-		if (source && (await attachPageBookFile(book.id, file, source))) return "attached";
+		if (await land(file)) return "attached";
 	} finally {
 		kept.done();
 	}
@@ -98,9 +100,11 @@ export type AddFileOptions = { signal?: AbortSignal; onProgress?: (pct: number) 
 
 /**
  * "Add the file" on a page book without one: the picked file is attached only
- * when its fingerprint is the book's. A different file changes nothing and
- * leaves nothing behind. Throws `CANCELLED`, `PAGE_FILES_UNSUPPORTED`,
- * `STORAGE_FULL`, `CBR_FILE_ANDROID_ONLY` or a copy or conversion failure.
+ * when its fingerprint is the book's, or, for a book without a fingerprint,
+ * when it parses to the book's page count and format. A different file changes
+ * nothing and leaves nothing behind. Throws `CANCELLED`, `PAGE_FILES_UNSUPPORTED`,
+ * `STORAGE_FULL`, `CBR_FILE_ANDROID_ONLY`, an import's parse error or a copy or
+ * conversion failure.
  */
 export async function addFileToPageBook(
 	book: Book,
@@ -108,9 +112,9 @@ export async function addFileToPageBook(
 	{ signal, onProgress }: AddFileOptions = {},
 ): Promise<AttachOutcome> {
 	const source = book.sourceSha256;
-	if (!source) return "unchecked";
 	const backend = platformBackend();
 	if (!backend) throw new Error("PAGE_FILES_UNSUPPORTED");
+	if (!source) return adoptUnfingerprinted(book, picked, { signal, onProgress });
 	const format = book.originalFormat ?? book.fileFormat;
 	let store: Store | null;
 	try {
@@ -156,6 +160,59 @@ export async function addFileToPageBook(
 		kept = await adoptPart(part, format, backend);
 	}
 	return attachOriginalToPageBook(book, kept, format);
+}
+
+/** A pulled row knows no format of its own: it says `txt` until its file lands. */
+function knownFormatOf(book: Book): string | null {
+	return book.originalFormat ?? (book.fileFormat === "txt" ? null : book.fileFormat);
+}
+
+/**
+ * A page book an import cut short left without its fingerprint (before LESE-305
+ * the file and its hash landed after the row). No hash can prove a file is it,
+ * so the picked file must parse to the book's page count and format; it then
+ * becomes the book's file and its hash the fingerprint, which syncs set-once.
+ */
+async function adoptUnfingerprinted(
+	book: Book,
+	picked: PickedFile,
+	options: AddFileOptions,
+): Promise<AttachOutcome> {
+	let staged: StagedImport;
+	try {
+		staged = await parsePickedFile(picked, options);
+	} catch (err) {
+		if (err instanceof Error && err.message === "CBR_UNSUPPORTED")
+			throw new Error("CBR_FILE_ANDROID_ONLY");
+		throw err;
+	}
+	try {
+		const { pageCount, fileFormat, original } = staged.payload;
+		const format = knownFormatOf(book);
+		const sha = await sourceShaOf(staged);
+		if (
+			!sha ||
+			!pageCount ||
+			pageCount * POSITIONS_PER_PAGE !== book.wordCount ||
+			(format !== null && format !== fileFormat)
+		)
+			return "different";
+		const land = (file: AttachedFile) => adoptPageBookFile(book.id, file, sha);
+		let outcome: AttachOutcome;
+		if (staged.stored) {
+			// The import's cleanup below releases the stored file only while no live book names it.
+			outcome = (await land(staged.stored)) ? "attached" : "gone";
+		} else {
+			const backend = platformBackend();
+			if (!original || !backend) return "gone";
+			const kept = await keepOriginal(original.bytes, original.extension, backend);
+			outcome = await attachKept(book, kept, original.extension, land);
+		}
+		if (outcome === "attached") await afterOriginalAttached(book.id);
+		return outcome;
+	} finally {
+		staged.cleanup?.();
+	}
 }
 
 /**

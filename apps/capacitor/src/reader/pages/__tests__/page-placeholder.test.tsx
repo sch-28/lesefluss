@@ -84,14 +84,24 @@ describe("a page book whose file is not on this device", () => {
 		expect(view.text()).toContain("page 2 of 3");
 	});
 
-	it("says a book without a fingerprint cannot take a file, and offers no pick", async () => {
-		link.addFileToPageBook.mockResolvedValue("unchecked");
-		const view = await show();
+	it("LESE-305: shows a book without a fingerprint the usual way, and hands its pick to Add the file", async () => {
+		sync.isLoggedIn = true;
+		sync.files = [{ sha256: SHA, bytes: 180 * MB, title: "Atlas" }];
+		const halfMade = makeBook({ ...book, sourceSha256: null });
+		link.addFileToPageBook.mockResolvedValue("attached");
+		const view = await render(
+			<PagePlaceholder book={halfMade} position={1_000} pageCount={3} fileMissing />,
+		);
+		expect(view.text()).toContain("This file isn't on this device");
+		expect(view.queryButton("Download · 180.0 MB")).toBeNull();
 		await click(view.getButton("Add the file"));
 		await flush();
-		expect(alert(view)).toContain("doesn't know which file it was made from");
-		expect(alert(view)).not.toContain("different file");
-		expect(view.queryButton("Choose another file")).toBeNull();
+		expect(link.addFileToPageBook).toHaveBeenCalledWith(
+			halfMade,
+			expect.anything(),
+			expect.anything(),
+		);
+		expect(alert(view)).toBeUndefined();
 	});
 
 	it("says a deleted book took no file", async () => {

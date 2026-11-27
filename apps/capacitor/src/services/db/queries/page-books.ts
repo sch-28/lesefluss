@@ -63,6 +63,38 @@ export async function attachPageBookFile(
 	return !!row && !row.deleted && row.filePath === file.filePath;
 }
 
+/**
+ * `attachPageBookFile` for a book with no fingerprint: the file's becomes it.
+ * Lands only while the row still has neither, so a fingerprint that synced in
+ * meanwhile wins and the file is refused.
+ */
+export async function adoptPageBookFile(
+	id: string,
+	file: AttachedFile,
+	sourceSha256: string,
+): Promise<boolean> {
+	await db
+		.update(books)
+		.set({
+			filePath: file.filePath,
+			originalSha256: file.sha256,
+			originalFormat: sql`coalesce(${books.originalFormat}, ${file.format})`,
+			sourceSha256,
+		})
+		.where(
+			and(
+				eq(books.id, id),
+				eq(books.deleted, false),
+				isNull(books.filePath),
+				isNull(books.sourceSha256),
+			),
+		);
+	const row = await getBook(id);
+	return (
+		!!row && !row.deleted && row.filePath === file.filePath && row.sourceSha256 === sourceSha256
+	);
+}
+
 /** Two library entries of one file; `keep` is the same on every device, so two merges never drop both. */
 export type PageBookPair = { keep: Book; drop: Book };
 

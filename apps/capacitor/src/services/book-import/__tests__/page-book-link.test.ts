@@ -45,6 +45,11 @@ vi.mock("../../originals", async () => {
 	};
 });
 vi.mock("../../originals/stream", () => ({ freeBytes: async () => null }));
+const parsed = vi.hoisted(() => ({ parsePickedFile: vi.fn() }));
+vi.mock("../stored", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../stored")>()),
+	parsePickedFile: parsed.parsePickedFile,
+}));
 
 const { addFileToPageBook, attachImportToPageBook, findPageBookForImport, mergePageBooks } =
 	await import("../page-book-link");
@@ -112,14 +117,6 @@ describe("Add the file on a page book without one", () => {
 		expect((await getBook("atlas"))?.filePath).toBeNull();
 	});
 
-	it("calls a book without a fingerprint unchecked, not a different file, and keeps nothing", async () => {
-		const unfingerprinted = pageBook({ sourceSha256: null });
-		await db.insert(books).values(unfingerprinted);
-		expect(await addFileToPageBook(unfingerprinted, small(SCAN))).toBe("unchecked");
-		expect(originals.kept).toEqual([]);
-		expect((await getBook("atlas"))?.filePath).toBeNull();
-	});
-
 	it("drops a copied large file that is not this book", async () => {
 		await db.insert(books).values(pageBook());
 		const { part, picked } = large("f".repeat(64));
@@ -139,6 +136,83 @@ describe("Add the file on a page book without one", () => {
 		await db.insert(books).values(pageBook({ deleted: true }));
 		expect(await addFileToPageBook(pageBook(), small(SCAN))).toBe("gone");
 		expect(originals.released).toEqual([`originals/${SHA}.pdf`]);
+	});
+});
+
+describe("LESE-305: Add the file on a page book an older import left without its fingerprint", () => {
+	const halfMade = (overrides: Partial<Book> = {}) =>
+		pageBook({ sourceSha256: null, originalFormat: null, ...overrides });
+	const parsedAs = (pageCount: number, fileFormat: "pdf" | "cbz" = "pdf") => {
+		const cleanup = vi.fn();
+		parsed.parsePickedFile.mockResolvedValueOnce({
+			payload: {
+				title: "Atlas",
+				content: "",
+				fileFormat,
+				pageCount,
+				original: { bytes: SCAN, extension: fileFormat },
+			},
+			extras: {},
+			cleanup,
+		});
+		return cleanup;
+	};
+
+	it("completes the book with a file of its page count and format, keeping place and bookmarks", async () => {
+		await db.insert(books).values(halfMade());
+		await addBookmark({ bookId: "atlas", word: wordPos(50_000) });
+		const cleanup = parsedAs(120);
+		expect(await addFileToPageBook(halfMade(), small(SCAN))).toBe("attached");
+		expect(await getBook("atlas")).toMatchObject({
+			filePath: `originals/${SHA}.pdf`,
+			originalSha256: SHA,
+			sourceSha256: SHA,
+			wordPosition: 64_000,
+			updatedAt: 500,
+			deleted: false,
+		});
+		expect((await getBookmarksByBook("atlas")).map((b) => b.word)).toEqual([50_000]);
+		expect(cleanup).toHaveBeenCalled();
+	});
+
+	it("refuses a file of another page count or format and keeps nothing of it", async () => {
+		await db.insert(books).values(halfMade());
+		const otherCount = parsedAs(119);
+		expect(await addFileToPageBook(halfMade(), small(SCAN))).toBe("different");
+		parsedAs(120, "cbz");
+		expect(await addFileToPageBook(halfMade(), small(SCAN))).toBe("different");
+		expect(originals.kept).toEqual([]);
+		expect(otherCount).toHaveBeenCalled();
+		expect(await getBook("atlas")).toMatchObject({ filePath: null, sourceSha256: null });
+	});
+
+	it("completes the same book pulled to another device, whose row knows no format, and deletes nothing", async () => {
+		const pulled = halfMade({ fileFormat: "txt" });
+		await db.insert(books).values(pulled);
+		parsedAs(120);
+		expect(await addFileToPageBook(pulled, small(SCAN))).toBe("attached");
+		expect(raw.prepare("SELECT count(*) AS n FROM books WHERE deleted = 0").get()).toEqual({
+			n: 1,
+		});
+		expect(await getBook("atlas")).toMatchObject({ sourceSha256: SHA, wordPosition: 64_000 });
+	});
+
+	it("refuses when a fingerprint synced in meanwhile, and releases the file", async () => {
+		await db.insert(books).values(halfMade({ sourceSha256: "b".repeat(64) }));
+		parsedAs(120);
+		expect(await addFileToPageBook(halfMade(), small(SCAN))).toBe("gone");
+		expect(originals.released).toEqual([`originals/${SHA}.pdf`]);
+		expect((await getBook("atlas"))?.sourceSha256).toBe("b".repeat(64));
+	});
+
+	it("says a CBR is for the Android app, even when the parse refuses it before any await", async () => {
+		await db.insert(books).values(halfMade({ fileFormat: "cbz" }));
+		parsed.parsePickedFile.mockImplementationOnce(() => {
+			throw new Error("CBR_UNSUPPORTED");
+		});
+		await expect(addFileToPageBook(halfMade(), small(SCAN))).rejects.toThrow(
+			"CBR_FILE_ANDROID_ONLY",
+		);
 	});
 });
 

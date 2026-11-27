@@ -192,7 +192,7 @@ describe("a page book whose file could not be kept", () => {
 	};
 
 	// No originals store in this environment, so every keep fails.
-	it("says so once the background work ran, for a page book only", async () => {
+	it("says so right after the insert, for a page book only", async () => {
 		const lost = vi.fn();
 		vi.mocked(queries.getBook).mockImplementationOnce(
 			async (id: string) => ({ id, title: "Edited title" }) as never,
@@ -207,7 +207,7 @@ describe("a page book whose file could not be kept", () => {
 		expect(lost).not.toHaveBeenCalled();
 	});
 
-	it("stays quiet for a book deleted before its file landed", async () => {
+	it("stays quiet for a book deleted before the notice", async () => {
 		const lost = vi.fn();
 		vi.mocked(queries.getBook).mockImplementation(
 			async (id: string) => ({ id, deleted: true }) as never,

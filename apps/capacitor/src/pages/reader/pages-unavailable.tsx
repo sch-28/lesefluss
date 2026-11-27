@@ -28,8 +28,6 @@ type AddState =
 const REFUSED: Record<Exclude<AttachOutcome, "attached">, string> = {
 	different: "This is a different file, not this book. Nothing was changed.",
 	gone: "This book is no longer in your library, so the file wasn't added.",
-	unchecked:
-		"This book doesn't know which file it was made from, so no file can be added to it. Import the file to read it as a new book.",
 };
 
 const unbroken = (bytes: number) => formatBytes(bytes).replace(" ", "\u00a0");
@@ -212,16 +210,14 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 										: `Download · ${formatBytes(syncedBytes)}`}
 							</Button>
 						)}
-						{!(state.kind === "refused" && state.outcome === "unchecked") && (
-							<Button
-								variant={syncedBytes !== null && canRetryDownload ? "secondary" : "default"}
-								onClick={() => void addFile()}
-							>
-								{state.kind === "refused" || state.kind === "failed"
-									? "Choose another file"
-									: "Add the file"}
-							</Button>
-						)}
+						<Button
+							variant={syncedBytes !== null && canRetryDownload ? "secondary" : "default"}
+							onClick={() => void addFile()}
+						>
+							{state.kind === "refused" || state.kind === "failed"
+								? "Choose another file"
+								: "Add the file"}
+						</Button>
 					</div>
 				)}
 			</div>

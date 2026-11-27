@@ -36,6 +36,7 @@ import {
 	keepOriginal,
 	platformBackend,
 	releaseOriginal,
+	sha256OfBytes,
 } from "../originals";
 import type { OriginalsBackend } from "../originals/paths";
 import { buildPageMapFor } from "../page-maps";
@@ -63,9 +64,16 @@ export function buildImportedBookRow(
 	payload: BookPayload,
 	extras: ImportExtras,
 	overrides: ImportOverrides | undefined,
-	stamps: { id: string; addedAt: number; size: number; stored?: StoredOriginal },
+	stamps: {
+		id: string;
+		addedAt: number;
+		size: number;
+		stored?: StoredOriginal;
+		/** The file's hash when it could not be kept, so "Add the file" can still prove it. */
+		fingerprint?: string;
+	},
 ): NewBook {
-	const { id, addedAt, size, stored } = stamps;
+	const { id, addedAt, size, stored, fingerprint } = stamps;
 	// A read-only hint: a wrong series is fixed by moving the book between collections.
 	const series = { name: payload.seriesName ?? null, index: payload.seriesIndex ?? null };
 	return {
@@ -94,6 +102,7 @@ export function buildImportedBookRow(
 			originalFormat: stored.format,
 			sourceSha256: stored.sourceSha256 ?? stored.sha256,
 		}),
+		...(!stored && fingerprint && { sourceSha256: fingerprint }),
 		...(payload.pageCount && {
 			positionUnit: "page" as const,
 			wordCount: payload.pageCount * POSITIONS_PER_PAGE,
@@ -154,8 +163,7 @@ export async function commitBook(
 		awaitBackgroundWork?: boolean;
 		series?: ImportSeriesChoice;
 		stored?: StoredOriginal;
-		/** A page book's file could not be kept, after this resolved: the book stays, without its pages. */
-		/** Called with the book's current title. */
+		/** A page book's file could not be kept: the book stays, without its pages. Called with its title. */
 		onPageFileNotKept?: (title: string) => void;
 	} = {},
 ): Promise<Book> {
@@ -166,37 +174,52 @@ export async function commitBook(
 	const coverImage = await normalizeCoverDataUrl(parsed.coverImage ?? null);
 	const blobs = await toBlobImages(parsed);
 	const payload = blobs?.payload ?? parsed;
+	const pageFile =
+		!options.stored && payload.pageCount && payload.original
+			? await keepPageFile(payload.original)
+			: null;
 	const startedAt = performance.now();
-	await queries.addBookWithContent(
-		buildImportedBookRow(payload, extras, overrides, {
-			id,
-			addedAt,
-			size,
-			stored: options.stored,
-		}),
-		payload.content,
-		coverImage,
-		payload.chapters ?? null,
-		payload.linkRanges ?? null,
-		payload.fileFormat === "epub" ? (payload.imageAnchors ?? []) : null,
-		payload.markup ? serializeBookMarkup(payload.markup) : null,
-		payload.importReport ? serializeImportReport(payload.importReport) : null,
-	);
+	try {
+		await queries.addBookWithContent(
+			buildImportedBookRow(payload, extras, overrides, {
+				id,
+				addedAt,
+				size,
+				stored: options.stored ?? pageFile?.stored,
+				fingerprint: pageFile?.fingerprint,
+			}),
+			payload.content,
+			coverImage,
+			payload.chapters ?? null,
+			payload.linkRanges ?? null,
+			payload.fileFormat === "epub" ? (payload.imageAnchors ?? []) : null,
+			payload.markup ? serializeBookMarkup(payload.markup) : null,
+			payload.importReport ? serializeImportReport(payload.importReport) : null,
+		);
+	} catch (err) {
+		pageFile?.done();
+		if (pageFile?.stored) await releaseOriginal(pageFile.stored.filePath, null).catch(() => {});
+		throw err;
+	}
+	pageFile?.done();
+	if (pageFile && !pageFile.stored) {
+		const title = await liveTitle(id);
+		if (title !== null) options.onPageFileNotKept?.(title);
+	}
 	if (payload.importReport) reportImportNotes(payload.importReport, payload.fileFormat);
 	log(
 		"book-import",
 		`committed ${id}: ${size} bytes in ${Math.round(performance.now() - startedAt)} ms`,
 	);
 
-	// The book is readable now. The original file copy and the image rows are
+	// The book is readable now. A text book's original file copy and the image rows are
 	// megabytes over the native bridge, so they land after the Add book page
 	// has closed rather than keeping the reader waiting on them. A caller with
 	// no sheet (folder scan, catalog) waits instead, which also keeps one
 	// payload's bytes alive at a time.
-	const backgroundWork = finishImportInBackground(id, payload, blobs).then((pageFileLost) => {
-		if (pageFileLost !== null) options.onPageFileNotKept?.(pageFileLost);
-		return linkImportedPages(id, payload.pageLeads);
-	});
+	const backgroundWork = finishImportInBackground(id, payload, blobs).then(() =>
+		linkImportedPages(id, payload.pageLeads),
+	);
 	if (options.awaitBackgroundWork) await backgroundWork;
 
 	if (options.series) {
@@ -263,14 +286,36 @@ export async function toBlobImages(payload: BookPayload): Promise<BlobImages | n
 	};
 }
 
-/** The title of a page book, still in the library, that could not keep its file; else null. */
+type PageFile = { stored?: StoredOriginal; fingerprint?: string; done: () => void };
+
+/**
+ * Kept before the row exists, so a reload or kill never leaves a page book
+ * without its file; a kill before the insert leaves only an unnamed file for
+ * the start-up sweep. `done` lifts the sweep's hold once the row names the file.
+ */
+async function keepPageFile(original: NonNullable<BookPayload["original"]>): Promise<PageFile> {
+	const backend = platformBackend();
+	if (backend) {
+		try {
+			const kept = await keepOriginal(original.bytes, original.extension, backend);
+			return {
+				stored: { filePath: kept.filePath, sha256: kept.sha256, format: original.extension },
+				done: kept.done,
+			};
+		} catch (err) {
+			log.warn("book-import", "Failed to keep a page book's file; keeping book without it:", err);
+		}
+	}
+	return { fingerprint: await sha256OfBytes(original.bytes), done: () => {} };
+}
+
+/** Everything but a page book's file, which `keepPageFile` kept before the insert. */
 async function finishImportInBackground(
 	id: string,
 	payload: BookPayload,
 	blobImages: BlobImages | null,
-): Promise<string | null> {
-	const kept = payload.original ? await saveOriginalFile(id, payload.original) : null;
-	const pageFileLost = payload.pageCount && payload.original && !kept ? await liveTitle(id) : null;
+): Promise<void> {
+	if (payload.original && !payload.pageCount) await saveOriginalFile(id, payload.original);
 	if (blobImages) {
 		const startedAt = performance.now();
 		const recorded = await storeBookBlobs(id, blobImages.blobs, blobImages.store);
@@ -278,10 +323,10 @@ async function finishImportInBackground(
 			"book-import",
 			`stored ${recorded}/${blobImages.blobs.length} image blobs for ${id} in ${Math.round(performance.now() - startedAt)} ms`,
 		);
-		return pageFileLost;
+		return;
 	}
 	const images = payload.images ?? [];
-	if (images.length === 0) return pageFileLost;
+	if (images.length === 0) return;
 	const startedAt = performance.now();
 	const written = await storeBookImages(id, images, "book_images_write_error");
 	log(
@@ -290,7 +335,6 @@ async function finishImportInBackground(
 			images.reduce((sum, img) => sum + img.dataUrl.length, 0) / 1024,
 		)} KB base64) in ${Math.round(performance.now() - startedAt)} ms`,
 	);
-	return pageFileLost;
 }
 
 async function liveTitle(id: string): Promise<string | null> {
