@@ -135,6 +135,18 @@ export async function addFileToPageBook(
 		}
 		kept = await adoptPart(part, format, backend);
 	}
+	return attachOriginalToPageBook(book, kept, format);
+}
+
+/**
+ * A file already proven to be `book`'s, held under its hash name, lands on the
+ * book only while it still has none; otherwise it is released.
+ */
+export async function attachOriginalToPageBook(
+	book: Book,
+	kept: KeptOriginal & { done: () => void },
+	format: string,
+): Promise<AttachOutcome> {
 	const outcome = await attachKept(book, kept, format);
 	if (outcome === "attached") await afterOriginalAttached(book.id);
 	return outcome;

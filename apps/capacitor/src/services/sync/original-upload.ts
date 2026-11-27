@@ -306,7 +306,7 @@ function kick(): void {
 	running = { bookId, controller, done };
 }
 
-async function isOnline(): Promise<boolean> {
+export async function isOnline(): Promise<boolean> {
 	if (Capacitor.isNativePlatform()) return (await Network.getStatus()).connected;
 	return typeof navigator === "undefined" || navigator.onLine !== false;
 }

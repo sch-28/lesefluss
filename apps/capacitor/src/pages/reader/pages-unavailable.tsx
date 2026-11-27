@@ -1,32 +1,90 @@
 import { Button } from "@lesefluss/ui/button";
+import { Progress } from "@lesefluss/ui/progress";
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useSyncContext } from "@/contexts/sync-context-value";
 import { ERROR_TOASTS } from "@/pages/library/import-errors";
 import { type AttachOutcome, addFileToPageBook } from "@/services/book-import/page-book-link";
 import { pickFileFromPicker } from "@/services/book-import/sources/file-picker";
+import { useCloudStorage, useSyncedFiles } from "@/services/db/hooks/use-cloud-storage";
 import type { Book } from "@/services/db/schema";
 import { canKeepOriginals } from "@/services/originals";
+import { useIsOnline } from "@/services/social/cache";
+import {
+	type DownloadFailure,
+	DownloadStop,
+	downloadOriginalFile,
+} from "@/services/sync/original-download";
+import { formatBytePair, formatBytes } from "@/utils/format-bytes";
 
 type AddState =
 	| { kind: "not-here" }
 	| { kind: "preparing"; pct: number | null }
+	| { kind: "downloading"; received: number; total: number }
 	| { kind: "refused"; outcome: Exclude<AttachOutcome, "attached"> }
-	| { kind: "failed"; message: string };
+	| { kind: "failed"; message: string }
+	| { kind: "download-failed"; failure: DownloadFailure };
 
 const REFUSED: Record<Exclude<AttachOutcome, "attached">, string> = {
 	different: "This is a different file, not this book. Nothing was changed.",
 	gone: "This book is no longer in your library, so the file wasn't added.",
 };
 
-/** The pages of a book whose file is on another device: the kept place, and a way to add the file here. */
+const unbroken = (bytes: number) => formatBytes(bytes).replace(" ", "\u00a0");
+
+function downloadMessage(failure: DownloadFailure): string {
+	switch (failure.kind) {
+		case "offline":
+			return "The connection is gone. Nothing was kept.";
+		case "network":
+			return "The download broke off. Nothing was kept.";
+		case "space":
+			return failure.free === null
+				? `Not enough space on this device: needs ${unbroken(failure.needed)}.`
+				: `Not enough space on this device: needs ${unbroken(failure.needed)}, ${unbroken(failure.free)} free.`;
+		case "mismatch":
+			return "The downloaded file isn't this book. Nothing was kept.";
+		case "not-synced":
+			return "This file isn't synced any more. Add it from this device instead.";
+		case "failed":
+			return "The download didn't finish. Nothing was kept.";
+	}
+}
+
+function downloadStatus({ received, total }: { received: number; total: number }): string {
+	return received >= total
+		? "Checking the file…"
+		: `Downloading · ${formatBytePair(received, total)}`;
+}
+
+/** The size of the account's synced copy of this book's file; null when it has none. */
+function useSyncedCopyBytes(book: Book): number | null {
+	const { isLoggedIn } = useSyncContext();
+	const enabled = isLoggedIn && !!book.sourceSha256 && canKeepOriginals();
+	const { data: listed } = useSyncedFiles(enabled);
+	const { data: cloud } = useCloudStorage(enabled);
+	if (!enabled) return null;
+	const files = listed ?? cloud?.syncedFiles;
+	return files?.files.find((file) => file.sha256 === book.sourceSha256)?.bytes ?? null;
+}
+
+/** The pages of a book whose file is on another device: the kept place, a download of its synced copy, and a way to add the file here. */
 export function PagesUnavailable({ book, label }: { book: Book; label: string }) {
 	const [state, setState] = useState<AddState>({ kind: "not-here" });
 	const abort = useRef<AbortController | null>(null);
 	useEffect(() => () => abort.current?.abort(), []);
+	const syncedBytes = useSyncedCopyBytes(book);
+	const isOnline = useIsOnline();
 
-	const addFile = async () => {
+	const begin = () => {
+		abort.current?.abort();
 		const controller = new AbortController();
 		abort.current = controller;
+		return controller;
+	};
+
+	const addFile = async () => {
+		const controller = begin();
 		try {
 			const picked = await pickFileFromPicker();
 			setState({ kind: "preparing", pct: null });
@@ -51,12 +109,43 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 				});
 		}
 	};
+
+	const download = async (total: number) => {
+		const controller = begin();
+		setState({ kind: "downloading", received: 0, total });
+		try {
+			const outcome = await downloadOriginalFile(book, {
+				signal: controller.signal,
+				onBytes: (received, bytes) => {
+					if (!controller.signal.aborted) setState({ kind: "downloading", received, total: bytes });
+				},
+			});
+			if (controller.signal.aborted) return;
+			// Attached: the reader draws the pages at the kept place in place of this.
+			if (outcome !== "attached") setState({ kind: "refused", outcome });
+		} catch (err) {
+			if (controller.signal.aborted) return;
+			if (err instanceof DownloadStop) setState({ kind: "download-failed", failure: err.failure });
+			else if (err instanceof Error && err.message === "CANCELLED") setState({ kind: "not-here" });
+			else setState({ kind: "download-failed", failure: { kind: "failed" } });
+		}
+	};
+
 	const cancel = () => {
 		abort.current?.abort();
 		setState({ kind: "not-here" });
 	};
 
-	const isPreparing = state.kind === "preparing";
+	const error =
+		state.kind === "refused"
+			? REFUSED[state.outcome]
+			: state.kind === "failed"
+				? state.message
+				: state.kind === "download-failed" && (isOnline || state.failure.kind !== "offline")
+					? downloadMessage(state.failure)
+					: null;
+	const canRetryDownload = state.kind !== "download-failed" || state.failure.kind !== "not-synced";
+
 	return (
 		<div className="flex max-w-sm flex-col items-center gap-3" data-testid="pages-unavailable">
 			<p className="m-0 font-medium text-foreground">This file isn't on this device</p>
@@ -64,17 +153,37 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 				Your place, {label.charAt(0).toLowerCase()}
 				{label.slice(1)}, is kept.
 			</p>
-			{(state.kind === "refused" || state.kind === "failed") && (
-				<p
-					role="alert"
-					className="m-0 font-medium text-sm text-warning"
-					data-testid="pages-unavailable-error"
-				>
-					{state.kind === "refused" ? REFUSED[state.outcome] : state.message}
-				</p>
-			)}
-			{canKeepOriginals() ? (
-				isPreparing ? (
+			{/* Sized to the tallest state so the heading above stays put while the state changes. */}
+			<div
+				className="flex min-h-24 w-full flex-col items-center justify-start gap-3"
+				data-testid="pages-unavailable-state"
+			>
+				{error && (
+					<p
+						role="alert"
+						className="m-0 font-medium text-sm text-warning"
+						data-testid="pages-unavailable-error"
+					>
+						{error}
+					</p>
+				)}
+				{!canKeepOriginals() ? (
+					<p className="m-0 text-sm">{ERROR_TOASTS.PAGE_FILES_UNSUPPORTED.msg}.</p>
+				) : state.kind === "downloading" ? (
+					<div className="flex w-full max-w-60 flex-col items-center gap-2">
+						<p className="m-0 text-sm" role="status">
+							{downloadStatus(state)}
+						</p>
+						<Progress
+							value={(state.received / Math.max(1, state.total)) * 100}
+							aria-label="Download progress"
+							aria-valuetext={downloadStatus(state)}
+						/>
+						<Button variant="secondary" size="sm" onClick={cancel}>
+							Cancel
+						</Button>
+					</div>
+				) : state.kind === "preparing" ? (
 					<div className="flex items-center gap-3">
 						<p className="m-0 flex items-center gap-2 text-sm" role="status">
 							<Loader2 className="size-4 animate-spin" />
@@ -88,13 +197,27 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 						)}
 					</div>
 				) : (
-					<Button onClick={() => void addFile()}>
-						{state.kind === "not-here" ? "Add the file" : "Choose another file"}
-					</Button>
-				)
-			) : (
-				<p className="m-0 text-sm">{ERROR_TOASTS.PAGE_FILES_UNSUPPORTED.msg}.</p>
-			)}
+					<div className="flex flex-wrap justify-center gap-2">
+						{syncedBytes !== null && canRetryDownload && (
+							<Button disabled={!isOnline} onClick={() => void download(syncedBytes)}>
+								{!isOnline
+									? "Connect to download"
+									: state.kind === "download-failed"
+										? "Try again"
+										: `Download · ${formatBytes(syncedBytes)}`}
+							</Button>
+						)}
+						<Button
+							variant={syncedBytes !== null && canRetryDownload ? "secondary" : "default"}
+							onClick={() => void addFile()}
+						>
+							{state.kind === "refused" || state.kind === "failed"
+								? "Choose another file"
+								: "Add the file"}
+						</Button>
+					</div>
+				)}
+			</div>
 		</div>
 	);
 }

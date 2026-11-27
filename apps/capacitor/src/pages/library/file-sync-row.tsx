@@ -27,7 +27,7 @@ import {
 	startOriginalUpload,
 	subscribeUploads,
 } from "@/services/sync/original-upload";
-import { formatBytes } from "@/utils/format-bytes";
+import { formatBytePair, formatBytes } from "@/utils/format-bytes";
 import { formatPercent } from "@/utils/format-percent";
 import { type FileSyncState, fileSyncState } from "./file-sync-state";
 
@@ -125,7 +125,7 @@ function title(state: FileSyncState): string {
 		case "preparing":
 			return `Preparing · ${formatPercent(state.share * 100)}`;
 		case "uploading":
-			return `Uploading · ${sizePair(state.sentBytes, state.bytes)}`;
+			return `Uploading · ${formatBytePair(state.sentBytes, state.bytes)}`;
 		case "paused":
 			return state.offline ? "Paused · no connection" : "Paused";
 		case "synced":
@@ -141,15 +141,6 @@ function title(state: FileSyncState): string {
 		default:
 			return `Sync this file · ${formatBytes(state.bytes)}`;
 	}
-}
-
-/** "63 of 180 MB": one unit when both read the same. */
-function sizePair(part: number, whole: number): string {
-	const [wholeValue, unit] = formatBytes(whole).split(" ");
-	const [partValue, partUnit] = formatBytes(part).split(" ");
-	return partUnit === unit
-		? `${partValue} of ${wholeValue} ${unit}`
-		: `${formatBytes(part)} of ${formatBytes(whole)}`;
 }
 
 export function SyncRowBody({

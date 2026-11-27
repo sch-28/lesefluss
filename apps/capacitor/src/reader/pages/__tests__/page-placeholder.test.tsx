@@ -9,16 +9,56 @@ vi.mock("@/services/book-import/sources/file-picker", () => ({
 }));
 vi.mock("@/services/originals", () => ({ canKeepOriginals: () => true }));
 
+const sync = vi.hoisted(() => ({
+	isLoggedIn: false,
+	isOnline: true,
+	files: [] as { sha256: string; bytes: number; title: string }[],
+}));
+vi.mock("@/contexts/sync-context-value", () => ({
+	useSyncContext: () => ({ isLoggedIn: sync.isLoggedIn }),
+}));
+vi.mock("@/services/social/cache", () => ({ useIsOnline: () => sync.isOnline }));
+vi.mock("@/services/db/hooks/use-cloud-storage", () => ({
+	useSyncedFiles: (enabled: boolean) => ({
+		data: enabled
+			? { usedBytes: 0, quotaBytes: 0, originalBytes: 0, files: sync.files }
+			: undefined,
+	}),
+	useCloudStorage: () => ({ data: undefined }),
+}));
+const download = vi.hoisted(() => {
+	class DownloadStop extends Error {
+		constructor(readonly failure: { kind: string; needed?: number; free?: number | null }) {
+			super(failure.kind);
+		}
+	}
+	return { DownloadStop, downloadOriginalFile: vi.fn() };
+});
+vi.mock("@/services/sync/original-download", () => download);
+
 const { PagePlaceholder } = await import("../page-placeholder");
 
-const book = makeBook({ id: "atlas", positionUnit: "page", wordCount: 3_000 });
+const SHA = "a".repeat(64);
+const MB = 1024 * 1024;
+const book = makeBook({ id: "atlas", positionUnit: "page", wordCount: 3_000, sourceSha256: SHA });
 const show = () =>
 	render(<PagePlaceholder book={book} position={1_000} pageCount={3} fileMissing />);
 
 afterEach(() => {
 	document.body.innerHTML = "";
 	link.addFileToPageBook.mockReset();
+	download.downloadOriginalFile.mockReset();
+	sync.isLoggedIn = false;
+	sync.isOnline = true;
+	sync.files = [];
 });
+
+const synced = () => {
+	sync.isLoggedIn = true;
+	sync.files = [{ sha256: SHA, bytes: 180 * MB, title: "Atlas" }];
+};
+const alert = (view: Awaited<ReturnType<typeof show>>) =>
+	view.container.querySelector("[role=alert]")?.textContent;
 
 describe("a page book whose file is not on this device", () => {
 	it("says so, shows the kept page and offers to add the file", async () => {
@@ -56,5 +96,138 @@ describe("a page book whose file is not on this device", () => {
 		await click(view.getButton("Add the file"));
 		expect(view.container.querySelector("[role=status]")?.textContent).toContain("Adding the file");
 		expect(view.queryButton("Add the file")).toBeNull();
+	});
+});
+
+describe("downloading the synced copy", () => {
+	it("offers Download with the size only when the file is synced", async () => {
+		sync.isLoggedIn = true;
+		const plain = await show();
+		expect(plain.queryButton("Download · 180.0 MB")).toBeNull();
+		document.body.innerHTML = "";
+		synced();
+		const view = await show();
+		expect(view.queryButton("Download · 180.0 MB")).not.toBeNull();
+		expect(view.queryButton("Add the file")).not.toBeNull();
+	});
+
+	it("asks for a connection while offline", async () => {
+		synced();
+		sync.isOnline = false;
+		const view = await show();
+		expect(view.getButton("Connect to download").disabled).toBe(true);
+	});
+
+	it("shows the progress with Cancel, and Cancel returns to the offer", async () => {
+		synced();
+		let signal: AbortSignal | undefined;
+		let report: (received: number, total: number) => void = () => {};
+		download.downloadOriginalFile.mockImplementation(
+			(_book, options: { signal: AbortSignal; onBytes: typeof report }) => {
+				signal = options.signal;
+				report = options.onBytes;
+				return new Promise(() => {});
+			},
+		);
+		const view = await show();
+		await click(view.getButton("Download · 180.0 MB"));
+		report(72 * MB, 180 * MB);
+		await flush();
+		expect(view.container.querySelector("[role=status]")?.textContent).toBe(
+			"Downloading · 72.0 of 180.0 MB",
+		);
+		await click(view.getButton("Cancel"));
+		expect(signal?.aborted).toBe(true);
+		expect(view.queryButton("Download · 180.0 MB")).not.toBeNull();
+		expect(alert(view)).toBeUndefined();
+		expect(view.text()).toContain("page 2 of 3");
+	});
+
+	it.each([
+		[{ kind: "mismatch" }, "The downloaded file isn't this book. Nothing was kept."],
+		[
+			{ kind: "space", needed: 180 * MB, free: 90 * MB },
+			"Not enough space on this device: needs 180.0\u00a0MB, 90.0\u00a0MB free.",
+		],
+		[
+			{ kind: "space", needed: 180 * MB, free: null },
+			"Not enough space on this device: needs 180.0\u00a0MB.",
+		],
+		[{ kind: "network" }, "The download broke off. Nothing was kept."],
+		[{ kind: "failed" }, "The download didn't finish. Nothing was kept."],
+	])("says why it stopped (%o) and offers Try again", async (failure, message) => {
+		synced();
+		download.downloadOriginalFile.mockRejectedValue(new download.DownloadStop(failure));
+		const view = await show();
+		await click(view.getButton("Download · 180.0 MB"));
+		await flush();
+		expect(alert(view)).toBe(message);
+		expect(view.queryButton("Try again")).not.toBeNull();
+		expect(view.text()).toContain("page 2 of 3");
+	});
+
+	it("keeps every download state inside the fixed-height area under the heading", async () => {
+		synced();
+		let report: (received: number, total: number) => void = () => {};
+		download.downloadOriginalFile.mockImplementationOnce(
+			(_book, options: { onBytes: typeof report }) => {
+				report = options.onBytes;
+				return new Promise(() => {});
+			},
+		);
+		const view = await show();
+		const area = () => view.container.querySelector("[data-testid=pages-unavailable-state]");
+		expect(area()?.className).toContain("min-h-24");
+		expect(area()?.contains(view.getButton("Download · 180.0 MB"))).toBe(true);
+		expect(
+			area()?.contains(view.container.querySelector("[data-testid=page-placeholder-label]")),
+		).toBe(false);
+		await click(view.getButton("Download · 180.0 MB"));
+		report(1 * MB, 180 * MB);
+		await flush();
+		expect(area()?.contains(view.container.querySelector("[role=status]"))).toBe(true);
+		expect(area()?.contains(view.getButton("Cancel"))).toBe(true);
+	});
+
+	it("tries again from a failure, showing the progress again", async () => {
+		synced();
+		download.downloadOriginalFile.mockRejectedValueOnce(
+			new download.DownloadStop({ kind: "network" }),
+		);
+		download.downloadOriginalFile.mockReturnValueOnce(new Promise(() => {}));
+		const view = await show();
+		await click(view.getButton("Download · 180.0 MB"));
+		await flush();
+		await click(view.getButton("Try again"));
+		expect(download.downloadOriginalFile).toHaveBeenCalledTimes(2);
+		expect(view.container.querySelector("[role=status]")?.textContent).toContain("Downloading");
+		expect(alert(view)).toBeUndefined();
+	});
+
+	it("lets the button alone ask for a connection after an offline stop", async () => {
+		synced();
+		download.downloadOriginalFile.mockRejectedValue(new download.DownloadStop({ kind: "offline" }));
+		const view = await show();
+		await click(view.getButton("Download · 180.0 MB"));
+		await flush();
+		expect(alert(view)).toBe("The connection is gone. Nothing was kept.");
+		document.body.innerHTML = "";
+		sync.isOnline = false;
+		const offline = await show();
+		expect(offline.getButton("Connect to download").disabled).toBe(true);
+		expect(alert(offline)).toBeUndefined();
+	});
+
+	it("drops the offer once the server no longer has the file", async () => {
+		synced();
+		download.downloadOriginalFile.mockRejectedValue(
+			new download.DownloadStop({ kind: "not-synced" }),
+		);
+		const view = await show();
+		await click(view.getButton("Download · 180.0 MB"));
+		await flush();
+		expect(alert(view)).toContain("isn't synced any more");
+		expect(view.queryButton("Try again")).toBeNull();
+		expect(view.queryButton("Add the file")).not.toBeNull();
 	});
 });

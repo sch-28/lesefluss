@@ -14,3 +14,12 @@ export function formatBytes(bytes: number): string {
 	}
 	return `${value.toFixed(1)} ${UNITS[unit]}`;
 }
+
+/** "63.0 of 180.0 MB": one unit when both read the same. */
+export function formatBytePair(part: number, whole: number): string {
+	const [wholeValue, unit] = formatBytes(whole).split(" ");
+	const [partValue, partUnit] = formatBytes(part).split(" ");
+	return partUnit === unit
+		? `${partValue} of ${wholeValue} ${unit}`
+		: `${formatBytes(part)} of ${formatBytes(whole)}`;
+}

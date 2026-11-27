@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PartHashRequest } from "../part-hash.worker";
 
 vi.mock("../../../utils/log", () => ({ log: { warn: () => {}, error: () => {} } }));
 
@@ -8,21 +9,22 @@ const hex = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("he
 
 /** Answers in a later task, as a real worker does; `fail` stands for a worker that died. */
 const fake = vi.hoisted(() => ({
-	posted: [] as { transfer: Transferable[] }[],
+	posted: [] as { transfer: Transferable[]; ack?: boolean }[],
 	fail: false,
 	terminated: 0,
 }));
 vi.mock("../part-hash.worker?worker", async () => {
-	const { createHash: hash } = await import("node:crypto");
+	const { createHashResponder } = await import("../part-hash.worker");
 	class FakeWorker {
 		onmessage: ((event: { data: unknown }) => void) | null = null;
 		onerror: ((event: { error?: unknown; message?: string }) => void) | null = null;
-		postMessage(message: { id: number; bytes: ArrayBuffer }, transfer: Transferable[]) {
-			fake.posted.push({ transfer });
-			const hexOf = hash("sha256").update(new Uint8Array(message.bytes)).digest("hex");
+		private respond = createHashResponder();
+		postMessage(message: PartHashRequest, transfer: Transferable[]) {
+			fake.posted.push({ transfer, ack: message.ack });
+			const response = this.respond(structuredClone(message, { transfer }));
 			setTimeout(() => {
 				if (fake.fail) this.onerror?.({ message: "worker died" });
-				else this.onmessage?.({ data: { id: message.id, hex: hexOf } });
+				else if (response) this.onmessage?.({ data: response });
 			}, 0);
 		}
 		terminate() {
@@ -32,7 +34,7 @@ vi.mock("../part-hash.worker?worker", async () => {
 	return { default: FakeWorker };
 });
 
-const { inThreadHasher, openPartHasher } = await import("../part-hash");
+const { inThreadHasher, openPartHasher, openStreamHasher } = await import("../part-hash");
 
 afterEach(() => {
 	vi.unstubAllGlobals();
@@ -80,5 +82,49 @@ describe("part hashing", () => {
 		const hasher = await openPartHasher();
 		await expect(hasher.hash(bytes())).rejects.toThrow("worker died");
 		await expect(hasher.hash(bytes())).rejects.toThrow("worker died");
+	});
+});
+
+describe("stream hashing", () => {
+	const pieces = (input: Uint8Array) => [
+		input.slice(0, 1000),
+		input.slice(1000, 300_000),
+		input.slice(300_000),
+	];
+
+	it("hashes a whole file fed in pieces, in the worker", async () => {
+		vi.stubGlobal("Worker", class {});
+		const input = bytes();
+		const hasher = await openStreamHasher();
+		for (const piece of pieces(input)) await hasher.update(piece);
+		expect(await hasher.digest()).toBe(hex(input));
+		expect(fake.posted).toHaveLength(4);
+		hasher.close();
+		expect(fake.terminated).toBe(1);
+	});
+
+	it("hashes a whole file fed in pieces on the main thread where there is no Worker", async () => {
+		const input = bytes();
+		const hasher = await openStreamHasher();
+		for (const piece of pieces(input)) await hasher.update(piece);
+		expect(await hasher.digest()).toBe(hex(input));
+		expect(fake.posted).toHaveLength(0);
+	});
+
+	it("waits for the worker every few MB, so a slow hash holds the download back", async () => {
+		vi.stubGlobal("Worker", class {});
+		const hasher = await openStreamHasher();
+		const piece = () => new Uint8Array(3 * 1024 * 1024);
+		for (let i = 0; i < 3; i++) await hasher.update(piece());
+		expect(fake.posted.map((post) => post.ack)).toEqual([false, false, true]);
+		hasher.close();
+	});
+
+	it("rejects the digest once the worker fails", async () => {
+		vi.stubGlobal("Worker", class {});
+		fake.fail = true;
+		const hasher = await openStreamHasher();
+		await hasher.update(bytes());
+		await expect(hasher.digest()).rejects.toThrow("worker died");
 	});
 });

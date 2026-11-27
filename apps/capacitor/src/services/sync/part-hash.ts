@@ -10,6 +10,7 @@ export interface PartHasher {
 }
 
 const BLOCK_BYTES = 256 * 1024;
+const STREAM_WINDOW_BYTES = 8 * 1024 * 1024;
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 export function inThreadHasher(): PartHasher {
@@ -26,7 +27,34 @@ export function inThreadHasher(): PartHasher {
 	};
 }
 
-async function workerHasher(): Promise<PartHasher> {
+/** One file's SHA-256 fed in order. `update` may take the bytes over: the caller must not read them after. */
+export interface StreamHasher {
+	update(bytes: Uint8Array): Promise<void>;
+	digest(): Promise<string>;
+	close(): void;
+}
+
+function inThreadStreamHasher(): StreamHasher {
+	const hasher = createSha256();
+	return {
+		async update(bytes) {
+			for (let offset = 0; offset < bytes.byteLength; offset += BLOCK_BYTES) {
+				hasher.update(bytes.subarray(offset, offset + BLOCK_BYTES));
+				await nextTask();
+			}
+		},
+		digest: async () => hasher.hex(),
+		close() {},
+	};
+}
+
+type HashWorker = {
+	/** Resolves with the answer; an `update` without `ack` has none and resolves at once. */
+	send(bytes: Uint8Array, stream?: PartHashRequest["stream"], ack?: boolean): Promise<string>;
+	close(): void;
+};
+
+async function openHashWorker(): Promise<HashWorker> {
 	const { default: PartHashWorker } = await import("./part-hash.worker?worker");
 	const worker: Worker = new PartHashWorker();
 	const pending = new Map<
@@ -48,13 +76,19 @@ async function workerHasher(): Promise<PartHasher> {
 	worker.onerror = (event) =>
 		failAll(event.error ?? new Error(event.message || "Hash worker failed"));
 	return {
-		hash(bytes) {
+		send(bytes, stream, ack = false) {
+			if (failure) return Promise.reject(failure);
 			const id = nextId++;
+			const buffer = ownBuffer(bytes);
+			const message: PartHashRequest = stream
+				? { id, bytes: buffer, stream, ack }
+				: { id, bytes: buffer };
+			if (stream === "update" && !ack) {
+				worker.postMessage(message, [buffer]);
+				return Promise.resolve("");
+			}
 			return new Promise<string>((resolve, reject) => {
-				if (failure) return reject(failure);
 				pending.set(id, { resolve, reject });
-				const buffer = ownBuffer(bytes);
-				const message: PartHashRequest = { id, bytes: buffer };
 				worker.postMessage(message, [buffer]);
 			});
 		},
@@ -63,6 +97,34 @@ async function workerHasher(): Promise<PartHasher> {
 			worker.terminate();
 		},
 	};
+}
+
+async function workerHasher(): Promise<PartHasher> {
+	const worker = await openHashWorker();
+	return { hash: (bytes) => worker.send(bytes), close: worker.close };
+}
+
+/** A file hashed off the UI thread as it arrives; on the main thread where there is no worker. */
+export async function openStreamHasher(): Promise<StreamHasher> {
+	if (typeof Worker !== "function") return inThreadStreamHasher();
+	try {
+		const worker = await openHashWorker();
+		let unacked = 0;
+		return {
+			// Waits for the worker every few MB, so a slow hash holds the download back instead of queueing the file in memory.
+			async update(bytes) {
+				unacked += bytes.byteLength;
+				const ack = unacked >= STREAM_WINDOW_BYTES;
+				if (ack) unacked = 0;
+				await worker.send(bytes, "update", ack);
+			},
+			digest: () => worker.send(new Uint8Array(0), "digest"),
+			close: worker.close,
+		};
+	} catch (err) {
+		log.warn("sync", "hash worker unavailable; hashing on the main thread:", err);
+		return inThreadStreamHasher();
+	}
 }
 
 export async function openPartHasher(): Promise<PartHasher> {
