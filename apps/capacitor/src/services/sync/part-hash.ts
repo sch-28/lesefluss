@@ -11,17 +11,16 @@ export interface PartHasher {
 
 const BLOCK_BYTES = 256 * 1024;
 const STREAM_WINDOW_BYTES = 8 * 1024 * 1024;
+/** A part takes well under a second; a worker silent this long has hung. */
+export const WORKER_TIMEOUT_MS = 60_000;
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 export function inThreadHasher(): PartHasher {
 	return {
 		async hash(bytes) {
-			const hasher = createSha256();
-			for (let offset = 0; offset < bytes.byteLength; offset += BLOCK_BYTES) {
-				hasher.update(bytes.subarray(offset, offset + BLOCK_BYTES));
-				await nextTask();
-			}
-			return hasher.hex();
+			const hasher = inThreadStreamHasher();
+			await hasher.update(bytes);
+			return hasher.digest();
 		},
 		close() {},
 	};
@@ -88,7 +87,17 @@ async function openHashWorker(): Promise<HashWorker> {
 				return Promise.resolve("");
 			}
 			return new Promise<string>((resolve, reject) => {
-				pending.set(id, { resolve, reject });
+				const timer = setTimeout(
+					() => failAll(new Error("Hash worker timed out")),
+					WORKER_TIMEOUT_MS,
+				);
+				const settle =
+					<T>(done: (value: T) => void) =>
+					(value: T) => {
+						clearTimeout(timer);
+						done(value);
+					};
+				pending.set(id, { resolve: settle(resolve), reject: settle(reject) });
 				worker.postMessage(message, [buffer]);
 			});
 		},

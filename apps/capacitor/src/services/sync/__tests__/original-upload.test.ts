@@ -65,7 +65,7 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../authed-fetch")>()),
 	authedFetch,
 }));
-const { AuthedFetchError } = await import("../../authed-fetch");
+const { AuthedFetchError, REQUEST_TIMEOUT_MS } = await import("../../authed-fetch");
 
 function answer(status: number, body: unknown): Response {
 	if (status >= 400) throw new AuthedFetchError(status, JSON.stringify(body), body);
@@ -381,6 +381,36 @@ describe("Sync this file: the upload", () => {
 		expect(upload.getUploadView(book.id)?.phase).toBe("stored");
 	});
 
+	it("tries a book that had not reached the server again on the next resume, and only that stop", async () => {
+		const book = await addPageBook();
+		server.liveBooks.delete(book.id);
+		await upload.startOriginalUpload(book);
+		await upload._settledForTests();
+		expect(upload.getUploadView(book.id)).toMatchObject({ phase: "failed" });
+
+		const other = await addPageBook({ id: "book-other", sourceSha256: "e".repeat(64) });
+		await db.insert(originalUploads).values({
+			bookId: other.id,
+			sha256: other.sourceSha256 ?? "",
+			bytes: 10,
+			partHashes: null,
+			uploadId: null,
+			nextPart: 1,
+			state: "failed",
+			error: upload.UPLOAD_REASONS.unreadable,
+			updatedAt: 1,
+		});
+
+		server.liveBooks.set(book.id, book.sourceSha256 ?? "");
+		await upload.resumeOriginalUploads();
+		await upload._settledForTests();
+		expect(upload.getUploadView(book.id)?.phase).toBe("stored");
+		expect((await rows()).find((r) => r.bookId === other.id)).toMatchObject({
+			state: "failed",
+			error: upload.UPLOAD_REASONS.unreadable,
+		});
+	});
+
 	it("turning it off mid-upload stops sending and frees the reservation", async () => {
 		const book = await addPageBook();
 		let cancelling: Promise<void> | null = null;
@@ -666,6 +696,38 @@ describe("Sync this file: the upload", () => {
 		});
 		expect(server.puts).toEqual([]);
 		expect(fetchMock).toHaveBeenCalledTimes(5);
+		timers.restore();
+	});
+
+	it("counts a part that never answers as a broken connection once its time is up", async () => {
+		const timers = captureRetryTimers();
+		const deadlines: { ms: number; controller: AbortController }[] = [];
+		vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+			const controller = new AbortController();
+			deadlines.push({ ms, controller });
+			return controller.signal;
+		});
+		const book = await addPageBook();
+		let hung = () => {};
+		const hanging = new Promise<void>((resolve) => {
+			hung = resolve;
+		});
+		fetchMock.mockImplementationOnce(
+			(_url: string, init: RequestInit) =>
+				new Promise<Response>((_, reject) => {
+					hung();
+					init.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+				}),
+		);
+		await upload.startOriginalUpload(book);
+		await hanging;
+		const part = deadlines.find((d) => d.ms === upload.PART_TIMEOUT_MS);
+		expect(deadlines.some((d) => d.ms === REQUEST_TIMEOUT_MS)).toBe(true);
+		part?.controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
+		await upload._settledForTests();
+		expect(upload.getUploadView(book.id)).toMatchObject({ phase: "paused", offline: false });
+		expect(timers.delays).toEqual([30_000]);
+		vi.mocked(AbortSignal.timeout).mockRestore();
 		timers.restore();
 	});
 

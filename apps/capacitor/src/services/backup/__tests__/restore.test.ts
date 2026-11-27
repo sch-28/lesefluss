@@ -900,6 +900,7 @@ describe("restoring a backup", () => {
 			const { summary } = await restore(file);
 			expect(saveClaimedOriginal).toHaveBeenCalledTimes(1);
 			expect(summary).toMatchObject({ originalsRestored: 0, originalsFailed: 2 });
+			expect([...summary.originalsFailedTitles].sort()).toEqual(["Book b1b1b1b1", "Book b2b2b2b2"]);
 		});
 
 		it("leaves them in the backup on the web and says so", async () => {

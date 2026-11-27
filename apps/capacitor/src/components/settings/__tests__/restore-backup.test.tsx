@@ -51,6 +51,7 @@ const summary = (over: Partial<RestoreSummary> = {}): RestoreSummary => ({
 	originalsNotKept: 0,
 	heldBackTitles: [],
 	approximateTitles: [],
+	originalsFailedTitles: [],
 	...over,
 });
 
@@ -129,6 +130,7 @@ describe("RestoreBackup", () => {
 				rejected: 4,
 				imagesFailed: 3,
 				originalsFailed: 1,
+				originalsFailedTitles: ["Atlas"],
 				originalsNotKept: 2,
 			}),
 		};
@@ -148,6 +150,9 @@ describe("RestoreBackup", () => {
 		expect(
 			view.container.querySelector("[data-testid=restore-approximate]")?.textContent,
 		).toContain("another text of Emma.");
+		expect(
+			view.container.querySelector("[data-testid=restore-originals-failed]")?.textContent,
+		).toContain("Original files not restored: Atlas.");
 		view.unmount();
 	});
 

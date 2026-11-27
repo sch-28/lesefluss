@@ -141,7 +141,13 @@ export function RestoreBackup() {
 		);
 	} else if (job.status === "done") {
 		const rows = summaryRows(job.summary);
-		const { settingsRestored, originalsNotKept, heldBackTitles, approximateTitles } = job.summary;
+		const {
+			settingsRestored,
+			originalsNotKept,
+			heldBackTitles,
+			approximateTitles,
+			originalsFailedTitles,
+		} = job.summary;
 		body = (
 			<>
 				<div className="flex flex-col gap-1">
@@ -159,6 +165,12 @@ export function RestoreBackup() {
 					<p className={MUTED} data-testid="restore-approximate">
 						This library holds another text of {approximateTitles.join(", ")}. A position, highlight
 						or bookmark of the backup whose words it lacks was placed at the nearest words.
+					</p>
+				) : null}
+				{originalsFailedTitles.length > 0 ? (
+					<p className={MUTED} data-testid="restore-originals-failed">
+						Original files not restored: {originalsFailedTitles.join(", ")}. The books are in your
+						library without them.
 					</p>
 				) : null}
 				{settingsRestored ? <p className={MUTED}>Settings restored from the backup.</p> : null}

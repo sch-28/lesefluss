@@ -1,5 +1,6 @@
-import { bookKeys } from "../db/hooks/query-keys";
+import { bookKeys, collectionKeys } from "../db/hooks/query-keys";
 import { getBook } from "../db/queries/books";
+import { addBooksToCollection, getCollectionIdsForBook } from "../db/queries/collections";
 import {
 	type AttachedFile,
 	attachPageBookFile,
@@ -50,7 +51,8 @@ export async function findPageBookForImport(staged: StagedImport): Promise<Book 
 	return book && !isSavingOriginal(book.id) ? book : null;
 }
 
-export type AttachOutcome = "attached" | "different" | "gone";
+/** `unchecked`: the book has no fingerprint of its file, so no file can be proven to be it. */
+export type AttachOutcome = "attached" | "different" | "gone" | "unchecked";
 
 async function attachKept(
 	book: Book,
@@ -105,7 +107,7 @@ export async function addFileToPageBook(
 	{ signal, onProgress }: AddFileOptions = {},
 ): Promise<AttachOutcome> {
 	const source = book.sourceSha256;
-	if (!source) return "different";
+	if (!source) return "unchecked";
 	const backend = platformBackend();
 	if (!backend) throw new Error("PAGE_FILES_UNSUPPORTED");
 	const format = book.originalFormat ?? book.fileFormat;
@@ -124,10 +126,16 @@ export async function addFileToPageBook(
 		kept = await keepOriginal(bytes, format, backend);
 	} else {
 		assertCanStore(picked.size, { hasStore: true, freeBytes: await freeBytes() });
-		const part = await picked.copyInto(backend, {
-			signal,
-			onBytes: (copied) => onProgress?.(Math.round((copied / picked.size) * 100)),
-		});
+		const part = await picked
+			.copyInto(backend, {
+				signal,
+				onBytes: (copied) => onProgress?.(Math.round((copied / picked.size) * 100)),
+			})
+			.catch((err: unknown) => {
+				if (err instanceof Error && err.message === "FILE_TOO_LARGE") return null;
+				throw err;
+			});
+		if (!part) return "different";
 		if (signal?.aborted || part.sha256 !== source) {
 			await part.discard().catch(() => {});
 			if (signal?.aborted) throw new Error("CANCELLED");
@@ -153,8 +161,8 @@ export async function attachOriginalToPageBook(
 }
 
 /**
- * "Keep one": `drop`'s place, bookmarks and file move to `keep`, then `drop` is
- * removed. False, with both books kept (`keep` may have gained the place), when the
+ * "Keep one": `drop`'s place, bookmarks, collections and file move to `keep`, then
+ * `drop` is removed. False, with both books kept (`keep` may have gained the place), when the
  * pair no longer qualifies (a newer place landed, a book was deleted).
  */
 export async function mergePageBooks({ keep, drop }: PageBookPair): Promise<boolean> {
@@ -163,7 +171,13 @@ export async function mergePageBooks({ keep, drop }: PageBookPair): Promise<bool
 	// A place that reached `drop` after the carry read it would go down with it.
 	const after = await getBook(drop.id);
 	const merged = after?.updatedAt === before.updatedAt;
-	if (merged) await removeBook(after, keep.id);
+	if (merged) {
+		// Here only, not in the carry a pull runs: the memberships sync as rows of their own.
+		for (const collectionId of await getCollectionIdsForBook(drop.id))
+			await addBooksToCollection(collectionId, [keep.id]);
+		await removeBook(after, keep.id);
+		void queryClient.invalidateQueries({ queryKey: collectionKeys.all });
+	}
 	for (const queryKey of [bookKeys.all, bookKeys.detail(keep.id), bookKeys.bookmarks(keep.id)])
 		void queryClient.invalidateQueries({ queryKey, exact: true });
 	return merged;

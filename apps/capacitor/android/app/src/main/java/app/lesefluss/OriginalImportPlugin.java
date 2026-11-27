@@ -56,14 +56,19 @@ public class OriginalImportPlugin extends Plugin {
         return out.toString();
     }
 
+    /** A copy past `maxBytes` stops with FILE_TOO_LARGE: a provider may understate the size, or not know it. */
+    private static final class TooLarge extends Exception {}
+
     /** `to` is relative to the files dir (Directory.Data) and must stay inside it. */
     @PluginMethod
     public void copy(PluginCall call) {
         String from = call.getString("from");
         String to = call.getString("to");
         String id = call.getString("id");
-        if (from == null || to == null || id == null) {
-            call.reject("missing from, to or id");
+        // getLong rejects any number small enough to arrive as an Integer from JS.
+        long maxBytes = call.getData().optLong("maxBytes", -1);
+        if (from == null || to == null || id == null || maxBytes <= 0) {
+            call.reject("missing from, to, id or maxBytes");
             return;
         }
         File target;
@@ -97,6 +102,7 @@ public class OriginalImportPlugin extends Plugin {
                             call.reject("CANCELLED", "CANCELLED");
                             return;
                         }
+                        if (size + n > maxBytes) throw new TooLarge();
                         out.write(buffer, 0, n);
                         digest.update(buffer, 0, n);
                         size += n;
@@ -116,7 +122,7 @@ public class OriginalImportPlugin extends Plugin {
                     call.resolve(result);
                 }
             } catch (Exception e) {
-                String code = isDiskFull(e) ? "STORAGE_FULL" : "COPY_FAILED";
+                String code = e instanceof TooLarge ? "FILE_TOO_LARGE" : isDiskFull(e) ? "STORAGE_FULL" : "COPY_FAILED";
                 call.reject(code, code, e);
             } finally {
                 cancels.remove(id);

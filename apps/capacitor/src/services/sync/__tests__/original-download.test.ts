@@ -81,6 +81,35 @@ vi.mock("../../originals", async (importOriginal) => ({
 	releaseOriginal: async (path: string) => void store.files.delete(path.replace("originals/", "")),
 }));
 
+/** Set to hold the final digest until the hasher is closed, as a slow worker would. */
+const hashing = vi.hoisted(() => ({ holdDigest: false, closed: 0 }));
+vi.mock("../part-hash", async (importOriginal) => {
+	const real = await importOriginal<typeof import("../part-hash")>();
+	return {
+		...real,
+		openStreamHasher: async () => {
+			const hasher = await real.openStreamHasher();
+			let isClosed = false;
+			let closed = () => {};
+			const whenClosed = () =>
+				new Promise<never>((_, reject) => {
+					closed = () => reject(new Error("Hash worker closed"));
+					if (isClosed) closed();
+				});
+			return {
+				update: hasher.update,
+				digest: () => (hashing.holdDigest ? whenClosed() : hasher.digest()),
+				close: () => {
+					hashing.closed++;
+					isClosed = true;
+					closed();
+					hasher.close();
+				},
+			};
+		},
+	};
+});
+
 const logged = vi.hoisted(() => [] as string[]);
 vi.mock("../../../utils/log", () => {
 	const record = (...args: unknown[]) => void logged.push(args.map(String).join(" "));
@@ -104,7 +133,7 @@ const server = vi.hoisted(() => ({
 	chunk: 64 * 1024,
 	/** Break the body off with a dropped connection after this many chunks. */
 	breakAfter: Number.POSITIVE_INFINITY,
-	beforeChunk: async (_index: number): Promise<void> => {},
+	beforeChunk: async (_index: number, _signal?: AbortSignal | null): Promise<void> => {},
 	storeStatus: 200,
 	fetches: [] as { url: string; credentials?: RequestCredentials }[],
 }));
@@ -127,9 +156,10 @@ vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
 				controller.error(new DOMException("aborted", "AbortError"));
 				return;
 			}
-			await server.beforeChunk(index);
+			await server.beforeChunk(index, signal);
 			if (signal?.aborted) {
-				controller.error(new DOMException("aborted", "AbortError"));
+				// As fetch does: the body errors with the signal's reason.
+				controller.error(signal.reason ?? new DOMException("aborted", "AbortError"));
 				return;
 			}
 			if (index >= server.breakAfter) {
@@ -149,7 +179,10 @@ vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
 });
 
 const hasFile = backend.has;
-const { downloadOriginalFile, DownloadStop } = await import("../original-download");
+const { downloadOriginalFile, DownloadStop, STALL_TIMEOUT_MS } = await import(
+	"../original-download"
+);
+const { REQUEST_TIMEOUT_MS } = await import("../../authed-fetch");
 const { bookKeys } = await import("../../db/hooks/query-keys");
 const { getBook } = await import("../../db/queries/books");
 
@@ -221,6 +254,8 @@ beforeEach(async () => {
 	authedFetch.mockClear();
 	invalidated.length = 0;
 	backend.has = hasFile;
+	hashing.holdDigest = false;
+	hashing.closed = 0;
 });
 
 describe("downloadOriginalFile", () => {
@@ -312,6 +347,49 @@ describe("downloadOriginalFile", () => {
 		await expectNothingKept(book);
 	});
 
+	it("says the connection broke when the body sends nothing for too long, and removes the part", async () => {
+		const book = await addMissingFileBook();
+		const realSetTimeout = globalThis.setTimeout;
+		let fireStall: (() => void) | undefined;
+		const timers = vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+			fn: () => void,
+			ms?: number,
+		) => {
+			if (ms === STALL_TIMEOUT_MS) fireStall = fn;
+			return realSetTimeout(fn, ms === STALL_TIMEOUT_MS ? 2 ** 31 - 1 : ms);
+		}) as typeof setTimeout);
+		server.beforeChunk = async (index, signal) => {
+			if (index !== 2) return;
+			const stalled = new Promise((resolve) => signal?.addEventListener("abort", resolve));
+			fireStall?.();
+			await stalled;
+		};
+		try {
+			expect(await stopOf(downloadOriginalFile(book))).toEqual({ kind: "network" });
+		} finally {
+			timers.mockRestore();
+		}
+		await expectNothingKept(book);
+	});
+
+	it("asks the server with a deadline, so a hung request ends", async () => {
+		const book = await addMissingFileBook();
+		const deadline = new AbortController();
+		const deadlines = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+		authedFetch.mockImplementationOnce(
+			(_path: string, init: RequestInit) =>
+				new Promise((_resolve, reject) =>
+					init.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+				),
+		);
+		const download = stopOf(downloadOriginalFile(book));
+		await vi.waitFor(() => expect(deadlines).toHaveBeenCalledWith(REQUEST_TIMEOUT_MS));
+		deadline.abort(new DOMException("hung", "TimeoutError"));
+		expect(await download).toEqual({ kind: "network" });
+		deadlines.mockRestore();
+		await expectNothingKept(book);
+	});
+
 	it("says offline when the connection is gone, without asking the server", async () => {
 		const book = await addMissingFileBook();
 		net.online = false;
@@ -367,10 +445,35 @@ describe("downloadOriginalFile", () => {
 			filePath: "originals/existing.pdf",
 			originalSha256: "e".repeat(64),
 		});
-		expect(await downloadOriginalFile(book)).toBe("gone");
+		expect(await downloadOriginalFile(book)).toBe("attached");
+		expect(authedFetch).not.toHaveBeenCalled();
+		expect(invalidated).toContainEqual({ queryKey: bookKeys.filePath(book.id), exact: true });
 		const after = await getBook(book.id);
 		expect(after?.filePath).toBe("originals/existing.pdf");
 		expect(after?.originalSha256).toBe("e".repeat(64));
+	});
+
+	it("downloads nothing for a book that got its file after the screen read it", async () => {
+		const stale = await addMissingFileBook();
+		await db.update(books).set({ filePath: "originals/imported.pdf" });
+		expect(await downloadOriginalFile(stale)).toBe("attached");
+		expect(authedFetch).not.toHaveBeenCalled();
+		expect(server.fetches).toEqual([]);
+		expect((await getBook(stale.id))?.filePath).toBe("originals/imported.pdf");
+	});
+
+	it("Cancel while the whole file is being checked stops the hashing and keeps nothing", async () => {
+		const book = await addMissingFileBook();
+		const controller = new AbortController();
+		hashing.holdDigest = true;
+		server.beforeChunk = async (index) => {
+			if (index * server.chunk >= server.file.length) setTimeout(() => controller.abort(), 0);
+		};
+		await expect(downloadOriginalFile(book, { signal: controller.signal })).rejects.toThrow(
+			"CANCELLED",
+		);
+		expect(hashing.closed).toBeGreaterThan(0);
+		await expectNothingKept(book);
 	});
 
 	it("never logs the signed URL, whatever goes wrong", async () => {

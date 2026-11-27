@@ -15,7 +15,7 @@ import {
 	originalPartCount,
 } from "@lesefluss/core";
 import { log } from "../../utils/log";
-import { AuthedFetchError, authedFetch } from "../authed-fetch";
+import { AuthedFetchError, authedFetch, REQUEST_TIMEOUT_MS, withDeadline } from "../authed-fetch";
 import { syncKeys } from "../db/hooks/query-keys";
 import { getBook } from "../db/queries/books";
 import {
@@ -78,6 +78,8 @@ export const UPLOAD_REASONS = {
 } as const;
 
 const RETRY_AFTER_NETWORK_MS = 30_000;
+/** Generous enough for one ORIGINAL_PART_BYTES part over a slow mobile link. */
+export const PART_TIMEOUT_MS = 5 * 60_000;
 /**
  * A request that keeps failing while the device reports a connection is not a
  * dead spot but a store or proxy refusing it: each try may re-send a part over
@@ -171,11 +173,22 @@ export function loadOriginalUploads(): Promise<void> {
 	return loaded;
 }
 
-/** Continues every upload left open, after a restart or when the connection is back. */
+/**
+ * Continues every upload left open, after a restart, a sync or when the
+ * connection is back. One that stopped because its book had not reached the
+ * server yet tries again: the sync may have brought it there.
+ */
 export async function resumeOriginalUploads(): Promise<void> {
+	const at = epoch;
 	await loadOriginalUploads();
 	const rows = await getOriginalUploads();
-	for (const row of rows) if (row.state === "active") enqueue(row.bookId);
+	if (at !== epoch) return;
+	for (const row of rows) {
+		if (row.state === "failed" && row.error === UPLOAD_REASONS.notOnServer) {
+			await retryOriginalUpload(row.bookId);
+			if (at !== epoch) return;
+		} else if (row.state === "active") enqueue(row.bookId);
+	}
 	kick();
 }
 
@@ -220,8 +233,13 @@ export async function retryOriginalUpload(bookId: string): Promise<void> {
 		return;
 	}
 	await updateOriginalUpload(bookId, { state: "active", error: null });
+	// Turned off while the row was read: the update found nothing to revive.
+	if (!(await getOriginalUpload(bookId))) {
+		setView(bookId, null);
+		return;
+	}
 	networkFailures.delete(bookId);
-	setView(bookId, viewOfRow({ ...row, state: "active" }, "uploading"));
+	setView(bookId, viewOfRow({ ...row, state: "active", error: null }, "uploading"));
 	enqueue(bookId);
 	kick();
 }
@@ -368,7 +386,9 @@ function toStop(err: unknown): UploadStop {
 		// missing token arrives with the row still there, and signing in again continues it.
 		return new UploadStop("silent");
 	}
-	if (err instanceof TypeError) return new UploadStop("network");
+	if (err instanceof TypeError || (err as { name?: unknown })?.name === "TimeoutError") {
+		return new UploadStop("network");
+	}
 	if (err instanceof Error && err.message === "FILE_READ_FAILED") {
 		return new UploadStop("failed", UPLOAD_REASONS.unreadable);
 	}
@@ -414,7 +434,11 @@ async function backOff(row: OriginalUpload, signal: AbortSignal): Promise<Upload
 }
 
 async function postJson<T>(path: string, body: unknown, signal: AbortSignal): Promise<T> {
-	const res = await authedFetch(path, { method: "POST", body: JSON.stringify(body), signal });
+	const res = await authedFetch(path, {
+		method: "POST",
+		body: JSON.stringify(body),
+		signal: withDeadline(signal, REQUEST_TIMEOUT_MS),
+	});
 	return (await res.json()) as T;
 }
 
@@ -626,7 +650,7 @@ async function putPart(
 		method: "PUT",
 		headers: part.headers,
 		body: bytes as BodyInit,
-		signal,
+		signal: withDeadline(signal, PART_TIMEOUT_MS),
 		credentials: "omit",
 	});
 	return res.status;

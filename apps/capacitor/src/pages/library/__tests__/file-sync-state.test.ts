@@ -31,6 +31,15 @@ describe("fileSyncState", () => {
 		expect(fileSyncState({ ...base, bytes: null })).toEqual({ kind: "unknown", bytes: null });
 	});
 
+	it("says so when the file cannot be read, or the list did not answer, instead of checking forever", () => {
+		expect(fileSyncState({ ...base, bytes: "unreadable" })).toEqual({ kind: "unreadable" });
+		expect(fileSyncState({ ...base, syncedBytes: null, listFailed: true })).toEqual({
+			kind: "no-list",
+			bytes: 180,
+		});
+		expect(fileSyncState({ ...base, syncedBytes: 190, listFailed: true }).kind).toBe("synced");
+	});
+
 	it("asks to sign in before anything else", () => {
 		expect(fileSyncState({ ...base, isLoggedIn: false, view: uploading })).toEqual({
 			kind: "signed-out",

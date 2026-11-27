@@ -57,6 +57,8 @@ export type RestoreSummary = SnapshotCounts &
 		heldBackTitles: string[];
 		/** Titles of books restored onto another text here, a mark of which landed beside its missing words. */
 		approximateTitles: string[];
+		/** Titles of the books `originalsFailed` counts. */
+		originalsFailedTitles: string[];
 	};
 
 export type RestoreJob =
@@ -176,7 +178,7 @@ export async function openBackupFile(file: File): Promise<void> {
 	}
 }
 
-type FileTally = Omit<RestoreFileCounts, "rejected">;
+type FileTally = Omit<RestoreFileCounts, "rejected"> & { originalsFailedIds: string[] };
 
 /** Rows by the backup's key; the book is already in, so losing its pictures must not stop the restore. */
 async function addImageRows(bookId: string, images: ImportImage[], tally: FileTally) {
@@ -226,7 +228,10 @@ async function restoreOriginal(backup: OpenedBackup, bookId: string, tally: File
 		path = await saveOriginalFile(bookId, { bytes, extension: fileFormat }, fileFormat);
 	}
 	if (path) tally.originalsRestored++;
-	else tally.originalsFailed++;
+	else {
+		tally.originalsFailed++;
+		tally.originalsFailedIds.push(bookId);
+	}
 }
 
 async function addBookFrom(
@@ -369,11 +374,13 @@ export async function runRestore(): Promise<void> {
 		let counts: SnapshotCounts | undefined;
 		let heldBackTitles: string[] = [];
 		let approximateTitles: string[] = [];
+		let originalsFailedTitles: string[] = [];
 		const tally: FileTally = {
 			imagesFailed: 0,
 			originalsRestored: 0,
 			originalsFailed: 0,
 			originalsNotKept: 0,
+			originalsFailedIds: [],
 		};
 		await withSyncLock(async () => {
 			const localBooks = await queries.getBooksForSync();
@@ -411,9 +418,11 @@ export async function runRestore(): Promise<void> {
 				heldBack: result.counts.heldBack + placed.unplaced.size,
 			};
 			const titles = new Map(localBooks.map((b) => [b.id, b.title]));
-			const titleOf = (id: string) => titles.get(id) ?? id;
+			const titleOf = (id: string) =>
+				titles.get(id) ?? backup.data.books.find((b) => b.bookId === id)?.title ?? id;
 			heldBackTitles = [...placed.unplaced, ...result.heldBackIds].map(titleOf);
 			approximateTitles = [...placed.approximate].map(titleOf);
+			originalsFailedTitles = tally.originalsFailedIds.map(titleOf);
 			if (counts.sessionsAdded + counts.sessionsUpdated > 0) {
 				// Sessions push from a watermark and restored ones are older than it;
 				// reset under the lock so a queued push cannot write the old one back.
@@ -430,11 +439,15 @@ export async function runRestore(): Promise<void> {
 			status: "done",
 			summary: {
 				...counts,
-				...tally,
+				imagesFailed: tally.imagesFailed,
+				originalsRestored: tally.originalsRestored,
+				originalsFailed: tally.originalsFailed,
+				originalsNotKept: tally.originalsNotKept,
 				rejected: backup.rejected,
 				fileName: preview.fileName,
 				heldBackTitles,
 				approximateTitles,
+				originalsFailedTitles,
 			},
 		});
 	} catch (err) {

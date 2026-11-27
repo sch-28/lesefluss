@@ -3,6 +3,8 @@ import type { SpaceRefusal, UploadView } from "../../services/sync/original-uplo
 export type FileSyncState =
 	| { kind: "signed-out" }
 	| { kind: "unknown"; bytes: number | null }
+	| { kind: "unreadable" }
+	| { kind: "no-list"; bytes: number | null }
 	| { kind: "off"; bytes: number; space: Space | null }
 	| { kind: "preparing"; bytes: number; share: number }
 	| { kind: "uploading"; bytes: number; sentBytes: number }
@@ -23,15 +25,18 @@ export function fileSyncState({
 	bytes,
 	view,
 	syncedBytes,
+	listFailed = false,
 	space,
 }: {
 	isLoggedIn: boolean;
 	isOnline: boolean;
 	/** The file's size on this device; null until it is read. */
-	bytes: number | null;
+	bytes: number | null | "unreadable";
 	view: UploadView | null;
 	/** The size the server holds, false when it holds none, null while no list has answered. */
 	syncedBytes: number | false | null;
+	/** The list did not answer; with no list held, the row cannot tell Synced from off. */
+	listFailed?: boolean;
 	space: Space | null;
 }): FileSyncState {
 	if (!isLoggedIn) return { kind: "signed-out" };
@@ -61,6 +66,8 @@ export function fileSyncState({
 				};
 		}
 	}
+	if (bytes === "unreadable") return { kind: "unreadable" };
+	if (syncedBytes === null && listFailed) return { kind: "no-list", bytes };
 	if (syncedBytes === null || bytes === null) return { kind: "unknown", bytes };
 	return syncedBytes === false ? { kind: "off", bytes, space } : { kind: "synced", bytes };
 }

@@ -114,13 +114,14 @@ export class BackupArchive {
 
 	/**
 	 * `source` as one stored entry, read and sent in pieces so it never sits in
-	 * memory whole; `onChunk` sees each piece before it leaves. False when a read
+	 * memory whole; `onChunk` sees each piece before it leaves and holds the next
+	 * read back until it settles. False when a read
 	 * failed or came up short: the entry then ends early and holds only what was read.
 	 */
 	async addFile(
 		path: string,
 		source: ByteSource,
-		onChunk?: (chunk: Uint8Array) => void,
+		onChunk?: (chunk: Uint8Array) => void | Promise<void>,
 	): Promise<boolean> {
 		this.signal?.throwIfAborted();
 		await this.send({ type: "begin", path });
@@ -141,7 +142,7 @@ export class BackupArchive {
 				complete = false;
 				break;
 			}
-			onChunk?.(chunk);
+			await onChunk?.(chunk);
 			const owned = ownBuffer(chunk);
 			await this.send({ type: "append", bytes: new Uint8Array(owned) }, [owned]);
 		}

@@ -359,7 +359,8 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 	useEffect(() => {
 		if (!SYNC_ENABLED || !isLoggedIn || !isOnline) return;
 		resumeOriginalUploads().catch((err) => log.warn("sync", "could not resume file uploads:", err));
-	}, [isLoggedIn, isOnline]);
+		// lastSynced: a book that had not reached the server may have now.
+	}, [isLoggedIn, isOnline, lastSynced]);
 
 	const isPushSyncEnabled = isLoggedIn && !IS_WEB_BUILD;
 	const handleSyncPush = useCallback(() => {

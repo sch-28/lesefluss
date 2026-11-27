@@ -182,6 +182,45 @@ describe("commitBook page links", () => {
 	});
 });
 
+describe("a page book whose file could not be kept", () => {
+	const scan = {
+		...payload,
+		content: "",
+		fileFormat: "pdf" as const,
+		pageCount: 3,
+		original: { bytes: new ArrayBuffer(8), extension: "pdf" },
+	};
+
+	// No originals store in this environment, so every keep fails.
+	it("says so once the background work ran, for a page book only", async () => {
+		const lost = vi.fn();
+		vi.mocked(queries.getBook).mockImplementationOnce(
+			async (id: string) => ({ id, title: "Edited title" }) as never,
+		);
+		await commitBook(scan, {}, undefined, { awaitBackgroundWork: true, onPageFileNotKept: lost });
+		expect(lost).toHaveBeenCalledExactlyOnceWith("Edited title");
+		lost.mockClear();
+		await commitBook({ ...payload, original: scan.original }, {}, undefined, {
+			awaitBackgroundWork: true,
+			onPageFileNotKept: lost,
+		});
+		expect(lost).not.toHaveBeenCalled();
+	});
+
+	it("stays quiet for a book deleted before its file landed", async () => {
+		const lost = vi.fn();
+		vi.mocked(queries.getBook).mockImplementation(
+			async (id: string) => ({ id, deleted: true }) as never,
+		);
+		try {
+			await commitBook(scan, {}, undefined, { awaitBackgroundWork: true, onPageFileNotKept: lost });
+		} finally {
+			vi.mocked(queries.getBook).mockImplementation(async (id: string) => ({ id }) as never);
+		}
+		expect(lost).not.toHaveBeenCalled();
+	});
+});
+
 describe("recordOriginal", () => {
 	it("refreshes only where the file is kept, never the row a reader holds", async () => {
 		queryClient.setQueryData(["books"], [{ id: "b1", filePath: null }]);

@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { PAGE_FILE_CAPS } from "@lesefluss/core";
 import { originalsDirectory } from "../db/driver/web/opfs-layout";
 import type { CopyRequest, CopyResponse } from "./copy.worker";
 import { createSha256, ORIGINALS_DIR, type OriginalsBackend, partName } from "./paths";
@@ -15,11 +16,15 @@ export type CopyOptions = { signal?: AbortSignal; onBytes?: (copied: number) => 
 
 const cancelled = () => new Error("CANCELLED");
 
+/** No import takes more; a provider that understated the size stops here, not when the device is full. */
+export const COPY_MAX_BYTES = Math.max(...Object.values(PAGE_FILE_CAPS));
+
 type OriginalImportPlugin = {
 	copy(options: {
 		from: string;
 		to: string;
 		id: string;
+		maxBytes: number;
 	}): Promise<{ sha256: string; size: number }>;
 	cancel(options: { id: string }): Promise<void>;
 	freeBytes(): Promise<{ bytes: number }>;
@@ -51,6 +56,7 @@ export async function copyNative(
 			from,
 			to: `${ORIGINALS_DIR}/${part}`,
 			id,
+			maxBytes: COPY_MAX_BYTES,
 		});
 		if (signal?.aborted) {
 			await backend.remove(part).catch(() => {});
@@ -64,7 +70,9 @@ export async function copyNative(
 		};
 	} catch (err) {
 		if (signal?.aborted) throw cancelled();
-		throw new Error(passedOn(err, "CANCELLED", "STORAGE_FULL") ?? "FILE_READ_FAILED");
+		throw new Error(
+			passedOn(err, "CANCELLED", "STORAGE_FULL", "FILE_TOO_LARGE") ?? "FILE_READ_FAILED",
+		);
 	} finally {
 		signal?.removeEventListener("abort", cancel);
 		void listener.remove().catch(() => {});
@@ -119,7 +127,13 @@ async function copyInWorker(
 			resolve({ kind: "failed", code: "FILE_READ_FAILED" });
 		};
 		if (signal?.aborted) resolve({ kind: "cancelled" });
-		else worker.postMessage({ kind: "copy", file, handle } satisfies CopyRequest);
+		else
+			worker.postMessage({
+				kind: "copy",
+				file,
+				handle,
+				maxBytes: COPY_MAX_BYTES,
+			} satisfies CopyRequest);
 	}).finally(() => worker.terminate());
 	if (result.kind === "done" && !signal?.aborted) {
 		return {
@@ -150,6 +164,7 @@ async function copyOnMainThread(
 				if (signal?.aborted) throw cancelled();
 				const { done, value } = await reader.read();
 				if (done) break;
+				if (size + value.byteLength > COPY_MAX_BYTES) throw new Error("FILE_TOO_LARGE");
 				hasher.update(value);
 				await writer.append(value);
 				size += value.byteLength;
@@ -161,7 +176,11 @@ async function copyOnMainThread(
 	} catch (err) {
 		await writer.abort();
 		const isFull = err instanceof DOMException && err.name === "QuotaExceededError";
-		throw new Error(isFull ? "STORAGE_FULL" : (passedOn(err, "CANCELLED") ?? "FILE_READ_FAILED"));
+		throw new Error(
+			isFull
+				? "STORAGE_FULL"
+				: (passedOn(err, "CANCELLED", "FILE_TOO_LARGE") ?? "FILE_READ_FAILED"),
+		);
 	}
 	return {
 		sha256: hasher.hex(),

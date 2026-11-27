@@ -8,6 +8,9 @@ import { click, flush, type Rendered, render } from "../../../test/render";
 const MIB = 1024 * 1024;
 const SHA = "a".repeat(64);
 const synced: { current: OriginalListResponse | undefined } = { current: undefined };
+const listFails = { current: false };
+const refetchList = vi.fn();
+const fileBytes: { current: () => Promise<number> } = { current: async () => 180 * MIB };
 const stop = { mutateAsync: vi.fn(async () => {}), isPending: false };
 const uploadView: { current: UploadView | null } = { current: null };
 const service = vi.hoisted(() => ({
@@ -19,7 +22,11 @@ const service = vi.hoisted(() => ({
 
 vi.mock("../../../services/db/hooks/use-cloud-storage", () => ({
 	useCloudStorage: () => ({ data: undefined }),
-	useSyncedFiles: (enabled: boolean) => ({ data: enabled ? synced.current : undefined }),
+	useSyncedFiles: (enabled: boolean) => ({
+		data: enabled ? synced.current : undefined,
+		isError: enabled && listFails.current,
+		refetch: refetchList,
+	}),
 	useStopSyncingFile: () => stop,
 }));
 vi.mock("@/components/toast", () => ({ useToast: () => ({ showToast: vi.fn() }) }));
@@ -35,7 +42,7 @@ vi.mock("@/services/sync/original-upload", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../../services/sync/original-upload")>()),
 	...service,
 	loadOriginalUploads: async () => {},
-	originalFileBytes: async () => 180 * MIB,
+	originalFileBytes: () => fileBytes.current(),
 	getUploadView: () => uploadView.current,
 	subscribeUploads: () => () => {},
 	dropStoredView: () => {},
@@ -57,6 +64,8 @@ let view: Rendered | undefined;
 beforeEach(() => {
 	synced.current = { usedBytes: 100 * MIB, quotaBytes: 500 * MIB, originalBytes: 0, files: [] };
 	uploadView.current = null;
+	listFails.current = false;
+	fileBytes.current = async () => 180 * MIB;
 });
 afterEach(() => {
 	view?.unmount();
@@ -152,6 +161,25 @@ describe("FileSyncRow", () => {
 		await show();
 		expect(theSwitch()?.disabled).toBe(true);
 		expect(view?.text()).toContain("Checking your sync space");
+	});
+
+	it("offers Try again when the list did not answer", async () => {
+		synced.current = undefined;
+		listFails.current = true;
+		await show();
+		expect(theSwitch()?.disabled).toBe(true);
+		expect(view?.text()).toContain("can't be checked right now");
+		await click(view?.getButton("Try again") as HTMLElement);
+		expect(refetchList).toHaveBeenCalled();
+	});
+
+	it("says when this device cannot read the file", async () => {
+		fileBytes.current = async () => {
+			throw new Error("gone");
+		};
+		await show();
+		expect(theSwitch()?.disabled).toBe(true);
+		expect(view?.text()).toContain("The file can't be read on this device.");
 	});
 
 	it("asks to sign in first", async () => {

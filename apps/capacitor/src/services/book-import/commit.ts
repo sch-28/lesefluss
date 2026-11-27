@@ -136,6 +136,9 @@ export async function commitBook(
 		awaitBackgroundWork?: boolean;
 		series?: ImportSeriesChoice;
 		stored?: StoredOriginal;
+		/** A page book's file could not be kept, after this resolved: the book stays, without its pages. */
+		/** Called with the book's current title. */
+		onPageFileNotKept?: (title: string) => void;
 	} = {},
 ): Promise<Book> {
 	const id = generateBookId();
@@ -172,9 +175,10 @@ export async function commitBook(
 	// has closed rather than keeping the reader waiting on them. A caller with
 	// no sheet (folder scan, catalog) waits instead, which also keeps one
 	// payload's bytes alive at a time.
-	const backgroundWork = finishImportInBackground(id, payload, blobs).then(() =>
-		linkImportedPages(id, payload.pageLeads),
-	);
+	const backgroundWork = finishImportInBackground(id, payload, blobs).then((pageFileLost) => {
+		if (pageFileLost !== null) options.onPageFileNotKept?.(pageFileLost);
+		return linkImportedPages(id, payload.pageLeads);
+	});
 	if (options.awaitBackgroundWork) await backgroundWork;
 
 	if (options.series) {
@@ -241,12 +245,14 @@ export async function toBlobImages(payload: BookPayload): Promise<BlobImages | n
 	};
 }
 
+/** The title of a page book, still in the library, that could not keep its file; else null. */
 async function finishImportInBackground(
 	id: string,
 	payload: BookPayload,
 	blobImages: BlobImages | null,
-): Promise<void> {
-	if (payload.original) await saveOriginalFile(id, payload.original);
+): Promise<string | null> {
+	const kept = payload.original ? await saveOriginalFile(id, payload.original) : null;
+	const pageFileLost = payload.pageCount && payload.original && !kept ? await liveTitle(id) : null;
 	if (blobImages) {
 		const startedAt = performance.now();
 		const recorded = await storeBookBlobs(id, blobImages.blobs, blobImages.store);
@@ -254,10 +260,10 @@ async function finishImportInBackground(
 			"book-import",
 			`stored ${recorded}/${blobImages.blobs.length} image blobs for ${id} in ${Math.round(performance.now() - startedAt)} ms`,
 		);
-		return;
+		return pageFileLost;
 	}
 	const images = payload.images ?? [];
-	if (images.length === 0) return;
+	if (images.length === 0) return pageFileLost;
 	const startedAt = performance.now();
 	const written = await storeBookImages(id, images, "book_images_write_error");
 	log(
@@ -266,6 +272,12 @@ async function finishImportInBackground(
 			images.reduce((sum, img) => sum + img.dataUrl.length, 0) / 1024,
 		)} KB base64) in ${Math.round(performance.now() - startedAt)} ms`,
 	);
+	return pageFileLost;
+}
+
+async function liveTitle(id: string): Promise<string | null> {
+	const book = await queries.getBook(id);
+	return book && !book.deleted ? book.title : null;
 }
 
 /**

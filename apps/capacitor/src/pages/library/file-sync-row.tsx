@@ -26,6 +26,7 @@ import {
 	retryOriginalUpload,
 	startOriginalUpload,
 	subscribeUploads,
+	UPLOAD_REASONS,
 } from "@/services/sync/original-upload";
 import { formatBytePair, formatBytes } from "@/utils/format-bytes";
 import { formatPercent } from "@/utils/format-percent";
@@ -45,12 +46,13 @@ export function FileSyncRow({ book, isLoggedIn }: { book: Book; isLoggedIn: bool
 	const view = useUploadView(book.id);
 	const isOnline = useIsOnline();
 	const { data: cloud } = useCloudStorage(isLoggedIn && eligible);
-	const { data: listed } = useSyncedFiles(isLoggedIn && eligible);
+	const syncedFiles = useSyncedFiles(isLoggedIn && eligible);
+	const listed = syncedFiles.data;
 	const stop = useStopSyncingFile();
 	const { showToast } = useToast();
 	const [isBusy, setIsBusy] = useState(false);
 	const filePath = book.filePath ?? "";
-	const { data: fileBytes } = useQuery({
+	const { data: fileBytes, isError: fileUnreadable } = useQuery({
 		queryKey: syncKeys.originalBytes(filePath),
 		queryFn: () => originalFileBytes(filePath),
 		enabled: isLoggedIn && eligible,
@@ -70,9 +72,10 @@ export function FileSyncRow({ book, isLoggedIn }: { book: Book; isLoggedIn: bool
 	const state = fileSyncState({
 		isLoggedIn,
 		isOnline,
-		bytes: fileBytes ?? null,
+		bytes: fileUnreadable ? "unreadable" : (fileBytes ?? null),
 		view,
 		syncedBytes: files ? (entry?.bytes ?? false) : null,
+		listFailed: syncedFiles.isError || (!isOnline && !listed),
 		space: space ? { usedBytes: space.usedBytes, quotaBytes: space.quotaBytes } : null,
 	});
 	// biome-ignore lint/style/noNonNullAssertion: canSyncFile checked it.
@@ -107,18 +110,25 @@ export function FileSyncRow({ book, isLoggedIn }: { book: Book; isLoggedIn: bool
 				state={state}
 				disabled={isBusy || stop.isPending}
 				onCheckedChange={(on) => (on ? void turnOn() : turnOff())}
-				onRetry={() => void act(() => retryOriginalUpload(book.id), "Could not try again.")}
+				onRetry={() =>
+					state.kind === "no-list"
+						? void syncedFiles.refetch()
+						: void act(() => retryOriginalUpload(book.id), "Could not try again.")
+				}
 				onTurnOff={turnOff}
 			/>
 		</Card>
 	);
 }
 
-const isOn = (state: FileSyncState) =>
-	state.kind !== "off" &&
-	state.kind !== "refused" &&
+const canSwitch = (state: FileSyncState) =>
 	state.kind !== "signed-out" &&
-	state.kind !== "unknown";
+	state.kind !== "unknown" &&
+	state.kind !== "unreadable" &&
+	state.kind !== "no-list";
+
+const isOn = (state: FileSyncState) =>
+	canSwitch(state) && state.kind !== "off" && state.kind !== "refused";
 
 function title(state: FileSyncState): string {
 	switch (state.kind) {
@@ -133,8 +143,10 @@ function title(state: FileSyncState): string {
 		case "failed":
 			return "Upload stopped";
 		case "signed-out":
+		case "unreadable":
 			return "Sync this file";
 		case "unknown":
+		case "no-list":
 			return state.bytes === null
 				? "Sync this file"
 				: `Sync this file · ${formatBytes(state.bytes)}`;
@@ -172,7 +184,7 @@ export function SyncRowBody({
 				<Switch
 					id={switchId}
 					checked={isOn(state)}
-					disabled={disabled || state.kind === "signed-out" || state.kind === "unknown"}
+					disabled={disabled || !canSwitch(state)}
 					onCheckedChange={onCheckedChange}
 				/>
 			</div>
@@ -185,6 +197,17 @@ export function SyncRowBody({
 				/>
 			)}
 			<SyncRowSub state={state} />
+			{state.kind === "no-list" && (
+				<Button
+					variant="outline"
+					size="sm"
+					className="self-start"
+					disabled={disabled}
+					onClick={onRetry}
+				>
+					Try again
+				</Button>
+			)}
 			{state.kind === "failed" && (
 				<div className="flex gap-2">
 					<Button variant="outline" size="sm" disabled={disabled} onClick={onRetry}>
@@ -212,6 +235,10 @@ function SyncRowSub({ state }: { state: FileSyncState }) {
 			);
 		case "unknown":
 			return <p className={LIST_ROW_SUB}>Checking your sync space…</p>;
+		case "unreadable":
+			return <p className="text-destructive text-sm">{UPLOAD_REASONS.unreadable}</p>;
+		case "no-list":
+			return <p className={LIST_ROW_SUB}>Your sync space can't be checked right now.</p>;
 		case "off":
 			return (
 				<p className={LIST_ROW_SUB}>

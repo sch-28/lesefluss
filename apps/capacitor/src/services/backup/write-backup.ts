@@ -6,7 +6,7 @@ import { queries } from "../db/queries";
 import { getBookContent, getBookImages, getBookWordIndexJson } from "../db/queries/books";
 import type { Book, Settings } from "../db/schema";
 import { sha256OfRanges } from "../originals";
-import { type ByteSource, createSha256, sha256OfBytes } from "../originals/paths";
+import { type ByteSource, sha256OfBytes } from "../originals/paths";
 import { bookmarkToSync } from "../sync/bookmark-sync";
 import { collectionBookToSync, collectionToSync } from "../sync/collection-sync";
 import {
@@ -18,6 +18,7 @@ import {
 	sessionToSync,
 	settingsToSync,
 } from "../sync/index";
+import { openStreamHasher } from "../sync/part-hash";
 import { smartShelfToSync } from "../sync/smart-shelf-sync";
 import { speedTestToSync } from "../sync/speed-test-sync";
 import { wishlistItemToSync } from "../sync/wishlist-sync";
@@ -351,12 +352,23 @@ async function writeBookOriginal(
 	}
 	if (written.originals.has(sha256)) return { sha256 };
 	if (written.brokenOriginals.has(sha256)) return null;
-	const hasher = createSha256();
-	const complete = await archive.addFile(`originals/${sha256}.${format}`, source, (chunk) =>
-		hasher.update(chunk),
-	);
+	const hasher = await openStreamHasher();
+	let matches: boolean;
+	let hashFailed = false;
+	try {
+		// A copy: the hasher takes its bytes over, and the archive sends the piece after it.
+		// A hash that fails must not throw out of the entry, which would leave it unended.
+		const complete = await archive.addFile(`originals/${sha256}.${format}`, source, (chunk) =>
+			hasher.update(new Uint8Array(chunk)).catch(() => {
+				hashFailed = true;
+			}),
+		);
+		matches = complete && !hashFailed && (await hasher.digest().catch(() => null)) === sha256;
+	} finally {
+		hasher.close();
+	}
 	// An entry that ended early or differs from its name stays unnamed by any book; a restore never reads it.
-	if (!complete || hasher.hex() !== sha256) {
+	if (!matches) {
 		written.brokenOriginals.add(sha256);
 		return failed(new Error("ORIGINAL_CHANGED"));
 	}

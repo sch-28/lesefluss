@@ -12,6 +12,7 @@ vi.mock("@/services/originals", () => ({ canKeepOriginals: () => true }));
 const sync = vi.hoisted(() => ({
 	isLoggedIn: false,
 	isOnline: true,
+	pending: false,
 	files: [] as { sha256: string; bytes: number; title: string }[],
 }));
 vi.mock("@/contexts/sync-context-value", () => ({
@@ -20,11 +21,13 @@ vi.mock("@/contexts/sync-context-value", () => ({
 vi.mock("@/services/social/cache", () => ({ useIsOnline: () => sync.isOnline }));
 vi.mock("@/services/db/hooks/use-cloud-storage", () => ({
 	useSyncedFiles: (enabled: boolean) => ({
-		data: enabled
-			? { usedBytes: 0, quotaBytes: 0, originalBytes: 0, files: sync.files }
-			: undefined,
+		data:
+			enabled && !sync.pending
+				? { usedBytes: 0, quotaBytes: 0, originalBytes: 0, files: sync.files }
+				: undefined,
+		isLoading: sync.pending,
 	}),
-	useCloudStorage: () => ({ data: undefined }),
+	useCloudStorage: () => ({ data: undefined, isLoading: sync.pending }),
 }));
 const download = vi.hoisted(() => {
 	class DownloadStop extends Error {
@@ -50,6 +53,7 @@ afterEach(() => {
 	download.downloadOriginalFile.mockReset();
 	sync.isLoggedIn = false;
 	sync.isOnline = true;
+	sync.pending = false;
 	sync.files = [];
 });
 
@@ -78,6 +82,16 @@ describe("a page book whose file is not on this device", () => {
 		);
 		expect(view.queryButton("Choose another file")).not.toBeNull();
 		expect(view.text()).toContain("page 2 of 3");
+	});
+
+	it("says a book without a fingerprint cannot take a file, and offers no pick", async () => {
+		link.addFileToPageBook.mockResolvedValue("unchecked");
+		const view = await show();
+		await click(view.getButton("Add the file"));
+		await flush();
+		expect(alert(view)).toContain("doesn't know which file it was made from");
+		expect(alert(view)).not.toContain("different file");
+		expect(view.queryButton("Choose another file")).toBeNull();
 	});
 
 	it("says a deleted book took no file", async () => {
@@ -109,6 +123,14 @@ describe("downloading the synced copy", () => {
 		const view = await show();
 		expect(view.queryButton("Download · 180.0 MB")).not.toBeNull();
 		expect(view.queryButton("Add the file")).not.toBeNull();
+	});
+
+	it("shows no buttons while the synced list loads, so Add the file never changes its look", async () => {
+		synced();
+		sync.pending = true;
+		const view = await show();
+		expect(view.queryButton("Add the file")).toBeNull();
+		expect(view.text()).toContain("page 2 of 3");
 	});
 
 	it("asks for a connection while offline", async () => {

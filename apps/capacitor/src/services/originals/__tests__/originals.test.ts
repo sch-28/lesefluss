@@ -206,7 +206,7 @@ vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }
 const { commitBook, removeBook, saveClaimedOriginal, saveOriginalFile, buildImportedBookRow } =
 	await import("../../book-import/commit");
 const { parsePickedFile } = await import("../../book-import/stored");
-const { copyNative, copyWeb } = await import("../stream");
+const { copyNative, copyWeb, COPY_MAX_BYTES } = await import("../stream");
 const { adoptPart } = await import("..");
 const { readOriginalFile } = await import("../../book-import/sources/read-file");
 const {
@@ -790,6 +790,36 @@ describe("a page file copied in before its parse", () => {
 		});
 		await expect(copyWeb(blobOf(PDF), webBackend)).rejects.toThrow("STORAGE_FULL");
 		full.mockRestore();
+		await writer.abort();
+	});
+
+	it("stops a copy that runs past the import limit and says the file is too large", async () => {
+		originalImport.copy.mockRejectedValueOnce(new Error("FILE_TOO_LARGE"));
+		await expect(copyNative("picked/big.pdf", nativeBackend)).rejects.toThrow("FILE_TOO_LARGE");
+		expect(originalImport.copy).toHaveBeenLastCalledWith(
+			expect.objectContaining({ maxBytes: COPY_MAX_BYTES }),
+		);
+		isNative = false;
+		const writer = await webBackend.begin();
+		const aborted = vi.fn(async () => {});
+		const sink = vi
+			.spyOn(webBackend, "begin")
+			.mockResolvedValueOnce({ ...writer, append: async () => {}, abort: aborted });
+		const chunk = new Uint8Array(64 * MB);
+		let pulls = 0;
+		const endless = {
+			stream: () =>
+				new ReadableStream<Uint8Array>({
+					pull(c) {
+						pulls++;
+						c.enqueue(chunk);
+					},
+				}),
+		} as unknown as Blob;
+		await expect(copyWeb(endless, webBackend)).rejects.toThrow("FILE_TOO_LARGE");
+		expect(pulls * chunk.byteLength).toBeLessThan(COPY_MAX_BYTES + 2 * chunk.byteLength);
+		expect(aborted).toHaveBeenCalled();
+		sink.mockRestore();
 		await writer.abort();
 	});
 

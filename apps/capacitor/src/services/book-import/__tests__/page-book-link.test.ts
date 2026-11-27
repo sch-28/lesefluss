@@ -112,6 +112,14 @@ describe("Add the file on a page book without one", () => {
 		expect((await getBook("atlas"))?.filePath).toBeNull();
 	});
 
+	it("calls a book without a fingerprint unchecked, not a different file, and keeps nothing", async () => {
+		const unfingerprinted = pageBook({ sourceSha256: null });
+		await db.insert(books).values(unfingerprinted);
+		expect(await addFileToPageBook(unfingerprinted, small(SCAN))).toBe("unchecked");
+		expect(originals.kept).toEqual([]);
+		expect((await getBook("atlas"))?.filePath).toBeNull();
+	});
+
 	it("drops a copied large file that is not this book", async () => {
 		await db.insert(books).values(pageBook());
 		const { part, picked } = large("f".repeat(64));
@@ -176,6 +184,21 @@ describe("Keep one", () => {
 		expect((await getBook("drop"))?.deleted).toBe(true);
 		expect((await getBookmarksByBook("keep")).map((b) => b.word)).toEqual([1_000, 50_000]);
 		expect(await getBookmarksByBook("drop")).toEqual([]);
+	});
+
+	it("puts the kept book in every collection the removed one was in", async () => {
+		const { createCollection, addBooksToCollection, getCollectionIdsForBook } = await import(
+			"../../db/queries/collections"
+		);
+		const keep = pageBook({ id: "keep", addedAt: 1 });
+		const drop = pageBook({ id: "drop", addedAt: 2 });
+		await db.insert(books).values([keep, drop]);
+		const atlases = await createCollection("Atlases");
+		const maps = await createCollection("Maps");
+		await addBooksToCollection(atlases.id, ["drop"]);
+		await addBooksToCollection(maps.id, ["keep", "drop"]);
+		expect(await mergePageBooks({ keep, drop })).toBe(true);
+		expect((await getCollectionIdsForBook("keep")).sort()).toEqual([atlases.id, maps.id].sort());
 	});
 
 	it("C9v: marks the deleted entry with the book it went into", async () => {

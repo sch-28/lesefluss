@@ -1,7 +1,14 @@
 import { z } from "zod";
-import { AuthedFetchError, authedFetch } from "../authed-fetch";
+import {
+	AuthedFetchError,
+	anySignal,
+	authedFetch,
+	REQUEST_TIMEOUT_MS,
+	withDeadline,
+} from "../authed-fetch";
 import { type AttachOutcome, attachOriginalToPageBook } from "../book-import/page-book-link";
-import { syncKeys } from "../db/hooks/query-keys";
+import { bookKeys, syncKeys } from "../db/hooks/query-keys";
+import { getBook } from "../db/queries/books";
 import type { Book } from "../db/schema";
 import { adoptPart, platformBackend, releaseOriginal } from "../originals";
 import type { OriginalsBackend, PartWriter } from "../originals/paths";
@@ -66,6 +73,13 @@ export async function downloadOriginalFile(
 	if (!source) throw stop({ kind: "not-synced" });
 	const backend = platformBackend();
 	if (!backend) throw new Error("PAGE_FILES_UNSUPPORTED");
+	const current = await getBook(book.id);
+	if (!current || current.deleted) return "gone";
+	if (current.filePath) {
+		// An import or Add the file landed it since this screen read the book: show it.
+		void queryClient.invalidateQueries({ queryKey: bookKeys.filePath(book.id), exact: true });
+		return "attached";
+	}
 	if (!(await isOnline())) throw stop({ kind: "offline" });
 	const offer = await askForDownload(book.id, signal);
 	// The server's copy is of another file than this device knows the book by.
@@ -97,7 +111,7 @@ async function askForDownload(
 	let res: Response;
 	try {
 		res = await authedFetch(`/api/sync/originals/download?bookId=${encodeURIComponent(bookId)}`, {
-			signal,
+			signal: withDeadline(signal, REQUEST_TIMEOUT_MS),
 		});
 	} catch (err) {
 		if (signal?.aborted) throw cancelled();
@@ -105,7 +119,7 @@ async function askForDownload(
 			void queryClient.invalidateQueries({ queryKey: syncKeys.syncedFiles });
 			throw stop({ kind: "not-synced" });
 		}
-		throw await networkOr(err instanceof TypeError ? "network" : "failed");
+		throw await networkOr(isBrokenConnection(err) ? "network" : "failed");
 	}
 	let parsed: ReturnType<typeof downloadAnswer.safeParse>;
 	try {
@@ -117,6 +131,12 @@ async function askForDownload(
 	if (!parsed.success) throw stop({ kind: "failed" });
 	return parsed.data;
 }
+
+const isTimeout = (err: unknown) => (err as { name?: unknown } | null)?.name === "TimeoutError";
+const isBrokenConnection = (err: unknown) => err instanceof TypeError || isTimeout(err);
+
+/** A body that sends no byte for this long has stalled; the download counts as a broken connection. */
+export const STALL_TIMEOUT_MS = 60_000;
 
 /** A request that broke off while the device lost its connection says offline. */
 async function networkOr(kind: "network" | "failed"): Promise<DownloadStop> {
@@ -135,13 +155,26 @@ async function streamToPart(
 ): Promise<StreamedPart> {
 	const writer = await backend.begin();
 	const hasher = await openStreamHasher();
+	const stopHashing = () => hasher.close();
+	signal?.addEventListener("abort", stopHashing, { once: true });
+	const stall = new AbortController();
+	let stallTimer: ReturnType<typeof setTimeout> | undefined;
+	const armStall = () => {
+		clearTimeout(stallTimer);
+		stallTimer = setTimeout(
+			() => stall.abort(new DOMException("stalled", "TimeoutError")),
+			STALL_TIMEOUT_MS,
+		);
+	};
+	const fetchSignal = signal ? anySignal([signal, stall.signal]) : stall.signal;
 	let received = 0;
 	try {
 		let res: Response;
+		armStall();
 		try {
-			res = await fetch(offer.url, { signal, credentials: "omit", cache: "no-store" });
+			res = await fetch(offer.url, { signal: fetchSignal, credentials: "omit", cache: "no-store" });
 		} catch (err) {
-			throw err instanceof TypeError ? await networkOr("network") : err;
+			throw isBrokenConnection(err) ? await networkOr("network") : err;
 		}
 		if (!res.ok || !res.body) {
 			await res.body?.cancel().catch(() => {});
@@ -151,10 +184,11 @@ async function streamToPart(
 		try {
 			for (;;) {
 				let chunk: ReadableStreamReadResult<Uint8Array>;
+				armStall();
 				try {
 					chunk = await reader.read();
 				} catch (err) {
-					throw err instanceof TypeError ? await networkOr("network") : err;
+					throw isBrokenConnection(err) ? await networkOr("network") : err;
 				}
 				if (chunk.done) break;
 				received += chunk.value.byteLength;
@@ -167,6 +201,7 @@ async function streamToPart(
 		} finally {
 			await reader.cancel().catch(() => {});
 		}
+		clearTimeout(stallTimer);
 		if (received < offer.bytes) throw await networkOr("network");
 		const sha256 = await hasher.digest();
 		return {
@@ -181,6 +216,8 @@ async function streamToPart(
 		if (err instanceof DownloadStop) throw err;
 		throw stop({ kind: "failed" });
 	} finally {
+		clearTimeout(stallTimer);
+		signal?.removeEventListener("abort", stopHashing);
 		hasher.close();
 	}
 }

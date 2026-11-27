@@ -56,6 +56,8 @@ const reads: number[] = [];
 const appended: number[] = [];
 let drained = 0;
 let peakBuffers = 0;
+/** Macrotasks that ran while the backup wrote: what a screen gets to draw in. */
+let ticks = 0;
 let manifest: Awaited<ReturnType<typeof writeBackup>>;
 let bigSha: string;
 
@@ -112,6 +114,13 @@ beforeAll(async () => {
 		close: async () => {},
 	});
 	await archive.open("b.zip", new Date());
+	let ticking = true;
+	const tick = () => {
+		if (!ticking) return;
+		ticks++;
+		setTimeout(tick, 0);
+	};
+	setTimeout(tick, 0);
 	manifest = await writeBackup(archive, {
 		appVersion: "9.9.9",
 		now: new Date(Date.UTC(2026, 10, 27)),
@@ -133,6 +142,7 @@ beforeAll(async () => {
 			throw new Error("ORIGINAL_MISSING");
 		},
 	});
+	ticking = false;
 	await archive.finish();
 }, 120_000);
 
@@ -148,6 +158,10 @@ describe("a backup with a file over 500 MB", () => {
 		expect(Math.max(...reads)).toBeLessThanOrEqual(FILE_CHUNK_BYTES);
 		expect(Math.max(...appended)).toBeLessThanOrEqual(FILE_CHUNK_BYTES);
 		expect(peakBuffers).toBeLessThan(BIG / 2);
+	});
+
+	it("hands the thread back while it hashes the big file, piece by piece and within each piece", () => {
+		expect(ticks).toBeGreaterThan(BIG / FILE_CHUNK_BYTES);
 	});
 
 	it("names the book whose file could not be read", () => {

@@ -43,8 +43,13 @@ export async function commitStagedImport(
 	overrides?: ImportOverrides,
 	/** Absent when the reader left the series row as the file has it. */
 	series?: ImportSeriesChoice,
+	onPageFileNotKept?: (title: string) => void,
 ): Promise<Book> {
-	return commitBook(staged.payload, staged.extras, overrides, { series, stored: staged.stored });
+	return commitBook(staged.payload, staged.extras, overrides, {
+		series,
+		stored: staged.stored,
+		onPageFileNotKept,
+	});
 }
 
 /**

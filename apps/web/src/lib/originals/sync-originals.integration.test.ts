@@ -42,6 +42,7 @@ import {
 	_settleOriginalReleasesForTests,
 	COMPLETE_CLAIM_MS,
 	MAX_PENDING_ORIGINALS,
+	REMOVE_CLAIM_MS,
 	sweepOriginals,
 } from "./service";
 import { RESERVATION_TTL_MS } from "./usage";
@@ -916,5 +917,89 @@ describe.skipIf(!hasDb)("synced original files (integration)", () => {
 		await _settleOriginalReleasesForTests();
 		expect(await rows(owner)).toEqual([]);
 		expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(false);
+	});
+
+	const claimRemoval = (userId: string, since: Date) =>
+		db
+			.update(syncOriginalFiles)
+			.set({ removingSince: since })
+			.where(eq(syncOriginalFiles.userId, userId));
+	const staleClaim = () => new Date(Date.now() - REMOVE_CLAIM_MS - 60_000);
+
+	test("tombstones that arrive during a release run one more pass, never a second one at once", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const a = file(`coa-${run}`, 100);
+		const b = file(`cob-${run}`, 100);
+		await insertBook(owner, "70000007", a.sha256);
+		await insertBook(owner, "70000008", b.sha256);
+		await upload(owner, "70000007", a);
+		await upload(owner, "70000008", b);
+		const removeObject = mem.store.remove;
+		let storeAnswers = () => {};
+		const removed: string[] = [];
+		mem.store.remove = (key) => {
+			removed.push(key);
+			if (removed.length > 1) return removeObject(key);
+			return new Promise<void>((resolve) => {
+				storeAnswers = resolve;
+			}).then(() => removeObject(key));
+		};
+
+		expect((await pushTombstone(owner, "70000007")).ok).toBe(true);
+		await vi.waitFor(() => expect(removed).toEqual([originalKey(owner, a.sha256)]));
+		expect((await pushTombstone(owner, "70000008")).ok).toBe(true);
+		expect((await pushTombstone(owner, "70000008")).ok).toBe(true);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(removed).toEqual([originalKey(owner, a.sha256)]);
+
+		storeAnswers();
+		await _settleOriginalReleasesForTests();
+		expect(removed).toEqual([originalKey(owner, a.sha256), originalKey(owner, b.sha256)]);
+		expect(await rows(owner)).toEqual([]);
+	});
+
+	test("a stored file whose removal died is uploaded again, not answered as had", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`died-${run}`, 100);
+		await insertBook(owner, "died1", f.sha256);
+		await upload(owner, "died1", f);
+		await claimRemoval(owner, staleClaim());
+		mem.objects.delete(originalKey(owner, f.sha256));
+
+		const offer = (await (await reserveFor(owner, "died1", f)).json()) as OriginalReserveResponse;
+		expect(offer.status).toBe("upload");
+		const [row] = await rows(owner);
+		expect(row).toMatchObject({ state: "pending", removingSince: null });
+	});
+
+	test("Stop syncing while another removal holds the file answers 409 and keeps the row", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`held-${run}`, 100);
+		await insertBook(owner, "held1", f.sha256);
+		await upload(owner, "held1", f);
+		await claimRemoval(owner, new Date());
+
+		expect((await remove(owner, { sha256: f.sha256 })).status).toBe(409);
+		expect((await rows(owner)).length).toBe(1);
+		expect(mem.calls).not.toContain(`remove ${originalKey(owner, f.sha256)}`);
+	});
+
+	test("the sweep leaves an expired reservation alone while a removal holds it", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`swh-${run}`, 100);
+		await insertBook(owner, "swh1", f.sha256);
+		await reserveFor(owner, "swh1", f);
+		await db
+			.update(syncOriginalFiles)
+			.set({ expiresAt: new Date(Date.now() - 1000), removingSince: new Date() })
+			.where(eq(syncOriginalFiles.userId, owner));
+
+		await sweepOriginals(mem.store);
+		expect((await rows(owner)).length).toBe(1);
+		expect(mem.calls.filter((c) => c.startsWith("abort") || c.startsWith("remove"))).toEqual([]);
+
+		await claimRemoval(owner, staleClaim());
+		await sweepOriginals(mem.store);
+		expect(await rows(owner)).toEqual([]);
 	});
 });

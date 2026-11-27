@@ -111,7 +111,9 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 			values: BookEditValues;
 			series?: ImportSeriesChoice;
 		}) => {
-			const book = await commitStagedImport(staged, editValuesToPatch(values), series);
+			const book = await commitStagedImport(staged, editValuesToPatch(values), series, (title) =>
+				toast.warning(`Added "${title}", but its file couldn't be kept.`),
+			);
 			return { book, joined: await joinTarget(staged, book) };
 		},
 		onSuccess: ({ book, joined }, { staged }) => {

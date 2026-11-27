@@ -28,6 +28,8 @@ type AddState =
 const REFUSED: Record<Exclude<AttachOutcome, "attached">, string> = {
 	different: "This is a different file, not this book. Nothing was changed.",
 	gone: "This book is no longer in your library, so the file wasn't added.",
+	unchecked:
+		"This book doesn't know which file it was made from, so no file can be added to it. Import the file to read it as a new book.",
 };
 
 const unbroken = (bytes: number) => formatBytes(bytes).replace(" ", "\u00a0");
@@ -57,15 +59,17 @@ function downloadStatus({ received, total }: { received: number; total: number }
 		: `Downloading · ${formatBytePair(received, total)}`;
 }
 
-/** The size of the account's synced copy of this book's file; null when it has none. */
-function useSyncedCopyBytes(book: Book): number | null {
+/** The size of the account's synced copy of this book's file (null when it has none); `pending` while a list is fetching, not while offline. */
+function useSyncedCopyBytes(book: Book): { bytes: number | null; pending: boolean } {
 	const { isLoggedIn } = useSyncContext();
 	const enabled = isLoggedIn && !!book.sourceSha256 && canKeepOriginals();
-	const { data: listed } = useSyncedFiles(enabled);
-	const { data: cloud } = useCloudStorage(enabled);
-	if (!enabled) return null;
-	const files = listed ?? cloud?.syncedFiles;
-	return files?.files.find((file) => file.sha256 === book.sourceSha256)?.bytes ?? null;
+	const listed = useSyncedFiles(enabled);
+	const cloud = useCloudStorage(enabled);
+	if (!enabled) return { bytes: null, pending: false };
+	const files = listed.data ?? cloud.data?.syncedFiles;
+	if (!files) return { bytes: null, pending: listed.isLoading || cloud.isLoading };
+	const bytes = files.files.find((file) => file.sha256 === book.sourceSha256)?.bytes ?? null;
+	return { bytes, pending: false };
 }
 
 /** The pages of a book whose file is on another device: the kept place, a download of its synced copy, and a way to add the file here. */
@@ -73,7 +77,7 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 	const [state, setState] = useState<AddState>({ kind: "not-here" });
 	const abort = useRef<AbortController | null>(null);
 	useEffect(() => () => abort.current?.abort(), []);
-	const syncedBytes = useSyncedCopyBytes(book);
+	const { bytes: syncedBytes, pending: listPending } = useSyncedCopyBytes(book);
 	const isOnline = useIsOnline();
 
 	const begin = () => {
@@ -196,7 +200,8 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 							</Button>
 						)}
 					</div>
-				) : (
+				) : listPending ? null : (
+					// Held back while the lists load, so Add the file does not change its look when a Download joins it.
 					<div className="flex flex-wrap justify-center gap-2">
 						{syncedBytes !== null && canRetryDownload && (
 							<Button disabled={!isOnline} onClick={() => void download(syncedBytes)}>
@@ -207,14 +212,16 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 										: `Download · ${formatBytes(syncedBytes)}`}
 							</Button>
 						)}
-						<Button
-							variant={syncedBytes !== null && canRetryDownload ? "secondary" : "default"}
-							onClick={() => void addFile()}
-						>
-							{state.kind === "refused" || state.kind === "failed"
-								? "Choose another file"
-								: "Add the file"}
-						</Button>
+						{!(state.kind === "refused" && state.outcome === "unchecked") && (
+							<Button
+								variant={syncedBytes !== null && canRetryDownload ? "secondary" : "default"}
+								onClick={() => void addFile()}
+							>
+								{state.kind === "refused" || state.kind === "failed"
+									? "Choose another file"
+									: "Add the file"}
+							</Button>
+						)}
 					</div>
 				)}
 			</div>

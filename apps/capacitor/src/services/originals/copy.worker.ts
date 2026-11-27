@@ -1,13 +1,16 @@
 import { createSha256 } from "./paths";
 
 export type CopyRequest =
-	| { kind: "copy"; file: Blob; handle: FileSystemFileHandle }
+	| { kind: "copy"; file: Blob; handle: FileSystemFileHandle; maxBytes: number }
 	| { kind: "cancel" };
 export type CopyResponse =
 	| { kind: "progress"; bytes: number }
 	| { kind: "done"; sha256: string; size: number }
 	| { kind: "cancelled" }
-	| { kind: "failed"; code: "UNSUPPORTED" | "FILE_READ_FAILED" | "STORAGE_FULL" };
+	| {
+			kind: "failed";
+			code: "UNSUPPORTED" | "FILE_READ_FAILED" | "STORAGE_FULL" | "FILE_TOO_LARGE";
+	  };
 
 type SyncHandle = {
 	write(data: Uint8Array, options: { at: number }): number;
@@ -19,7 +22,11 @@ const PROGRESS_EVERY_BYTES = 8 * 1024 * 1024;
 let isCancelled = false;
 const post = (response: CopyResponse) => self.postMessage(response);
 
-async function copy(file: Blob, handle: FileSystemFileHandle): Promise<CopyResponse> {
+async function copy(
+	file: Blob,
+	handle: FileSystemFileHandle,
+	maxBytes: number,
+): Promise<CopyResponse> {
 	const open = (handle as { createSyncAccessHandle?: () => Promise<SyncHandle> })
 		.createSyncAccessHandle;
 	if (typeof open !== "function") return { kind: "failed", code: "UNSUPPORTED" };
@@ -36,6 +43,10 @@ async function copy(file: Blob, handle: FileSystemFileHandle): Promise<CopyRespo
 			}
 			const { done, value } = await reader.read();
 			if (done) break;
+			if (size + value.byteLength > maxBytes) {
+				await reader.cancel().catch(() => {});
+				return { kind: "failed", code: "FILE_TOO_LARGE" };
+			}
 			hasher.update(value);
 			let written = 0;
 			while (written < value.byteLength) {
@@ -63,7 +74,7 @@ self.onmessage = async (event: MessageEvent<CopyRequest>) => {
 		return;
 	}
 	try {
-		post(await copy(event.data.file, event.data.handle));
+		post(await copy(event.data.file, event.data.handle, event.data.maxBytes));
 	} catch {
 		post({ kind: "failed", code: "FILE_READ_FAILED" });
 	}

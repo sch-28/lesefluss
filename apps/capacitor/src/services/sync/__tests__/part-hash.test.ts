@@ -11,6 +11,7 @@ const hex = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("he
 const fake = vi.hoisted(() => ({
 	posted: [] as { transfer: Transferable[]; ack?: boolean }[],
 	fail: false,
+	hang: false,
 	terminated: 0,
 }));
 vi.mock("../part-hash.worker?worker", async () => {
@@ -22,6 +23,7 @@ vi.mock("../part-hash.worker?worker", async () => {
 		postMessage(message: PartHashRequest, transfer: Transferable[]) {
 			fake.posted.push({ transfer, ack: message.ack });
 			const response = this.respond(structuredClone(message, { transfer }));
+			if (fake.hang) return;
 			setTimeout(() => {
 				if (fake.fail) this.onerror?.({ message: "worker died" });
 				else if (response) this.onmessage?.({ data: response });
@@ -34,13 +36,17 @@ vi.mock("../part-hash.worker?worker", async () => {
 	return { default: FakeWorker };
 });
 
-const { inThreadHasher, openPartHasher, openStreamHasher } = await import("../part-hash");
+const { inThreadHasher, openPartHasher, openStreamHasher, WORKER_TIMEOUT_MS } = await import(
+	"../part-hash"
+);
 
 afterEach(() => {
 	vi.unstubAllGlobals();
 	fake.posted.length = 0;
 	fake.fail = false;
+	fake.hang = false;
 	fake.terminated = 0;
+	vi.useRealTimers();
 });
 
 const bytes = () => new Uint8Array(700 * 1024).map((_, i) => i % 253);
@@ -74,6 +80,21 @@ describe("part hashing", () => {
 		expect(fake.posted[0].transfer).toHaveLength(1);
 		hasher.close();
 		expect(fake.terminated).toBe(1);
+	});
+
+	it("gives up on a worker that never answers", async () => {
+		vi.stubGlobal("Worker", class {});
+		const hasher = await openPartHasher();
+		const stream = await openStreamHasher();
+		vi.useFakeTimers();
+		fake.hang = true;
+		const part = hasher.hash(bytes());
+		const digest = stream.digest();
+		const settled = Promise.allSettled([part, digest]);
+		await vi.advanceTimersByTimeAsync(WORKER_TIMEOUT_MS);
+		const [a, b] = await settled;
+		expect(a).toMatchObject({ status: "rejected", reason: new Error("Hash worker timed out") });
+		expect(b).toMatchObject({ status: "rejected", reason: new Error("Hash worker timed out") });
 	});
 
 	it("rejects the pending and every later hash once the worker fails", async () => {

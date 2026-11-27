@@ -8,7 +8,7 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 const saveSyncedFiles = vi.fn();
 vi.mock("../content-quota", () => ({ saveSyncedFiles }));
 
-const { AuthedFetchError } = await import("../../authed-fetch");
+const { AuthedFetchError, REQUEST_TIMEOUT_MS } = await import("../../authed-fetch");
 const { getSyncedFiles, stopSyncingFile } = await import("../synced-files");
 
 afterEach(() => {
@@ -21,8 +21,27 @@ describe("synced files", () => {
 		const body = { usedBytes: 1, quotaBytes: 2, originalBytes: 1, files: [] };
 		authedFetch.mockResolvedValue(new Response(JSON.stringify(body)));
 		expect(await getSyncedFiles()).toEqual(body);
-		expect(authedFetch).toHaveBeenCalledWith("/api/sync/originals/list");
+		expect(authedFetch).toHaveBeenCalledWith("/api/sync/originals/list", {
+			signal: expect.any(AbortSignal),
+		});
 		expect(saveSyncedFiles).toHaveBeenCalledWith(body);
+	});
+
+	it("gives the list request a deadline, so a hung list ends in a failure", async () => {
+		const deadline = new AbortController();
+		const deadlines = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+		authedFetch.mockImplementation(
+			(_path: string, init: RequestInit) =>
+				new Promise((_resolve, reject) =>
+					init.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+				),
+		);
+		const listed = getSyncedFiles();
+		expect(deadlines).toHaveBeenCalledWith(REQUEST_TIMEOUT_MS);
+		deadlines.mockRestore();
+		deadline.abort(new DOMException("hung", "TimeoutError"));
+		await expect(listed).rejects.toThrow("hung");
+		expect(saveSyncedFiles).not.toHaveBeenCalled();
 	});
 
 	it("stops syncing by fingerprint alone", async () => {
@@ -34,8 +53,12 @@ describe("synced files", () => {
 		});
 	});
 
-	it("counts a copy already gone as stopped, and any other failure as a failure", async () => {
+	it("counts a copy already gone or already being removed as stopped, and any other failure as a failure", async () => {
 		authedFetch.mockRejectedValueOnce(new AuthedFetchError(404, "", null));
+		await expect(stopSyncingFile("d".repeat(64))).resolves.toBeUndefined();
+		authedFetch.mockRejectedValueOnce(
+			new AuthedFetchError(409, "", { error: "This file is being removed" }),
+		);
 		await expect(stopSyncingFile("d".repeat(64))).resolves.toBeUndefined();
 		authedFetch.mockRejectedValueOnce(new AuthedFetchError(502, "", null));
 		await expect(stopSyncingFile("d".repeat(64))).rejects.toThrow("502");

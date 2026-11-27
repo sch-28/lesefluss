@@ -179,7 +179,10 @@ async function dropAndDiscard(
 ): Promise<boolean> {
 	return db.transaction(async (tx) => {
 		await lockOriginal(tx, row.userId, row.sha256);
-		const [dropped] = await tx.delete(syncOriginalFiles).where(stillDroppable).returning();
+		const [dropped] = await tx
+			.delete(syncOriginalFiles)
+			.where(and(stillDroppable, noLiveRemoval(new Date())))
+			.returning();
 		if (dropped) await discardInStore(store, dropped);
 		return Boolean(dropped);
 	});
@@ -213,7 +216,8 @@ export async function reserveOriginal(
 			.from(syncOriginalFiles)
 			.where(and(eq(syncOriginalFiles.userId, userId), eq(syncOriginalFiles.sha256, sha256)));
 		if (existing && isBeingRemoved(existing, now)) return busy();
-		if (existing?.state === "ready") {
+		// A ready row with a stale claim lost its removal, maybe after the object went: upload it again.
+		if (existing?.state === "ready" && existing.removingSince === null) {
 			return json({ status: "have" } satisfies OriginalReserveResponse);
 		}
 		if (existing?.expiresAt && existing.expiresAt > now) {
@@ -526,6 +530,12 @@ async function removeFromStore(store: OriginalStore, row: OriginalRow): Promise<
 const isBeingRemoved = (row: OriginalRow, now: Date) =>
 	row.removingSince !== null && row.removingSince.getTime() > now.getTime() - REMOVE_CLAIM_MS;
 
+const noLiveRemoval = (now: Date) =>
+	or(
+		isNull(syncOriginalFiles.removingSince),
+		lt(syncOriginalFiles.removingSince, new Date(now.getTime() - REMOVE_CLAIM_MS)),
+	);
+
 /**
  * Claims the row under the file's lock while `stillRemovable` holds, asks the
  * store with no transaction open, then deletes the row. A store failure frees
@@ -542,15 +552,7 @@ async function removeWithObject(
 		const [current] = await tx
 			.update(syncOriginalFiles)
 			.set({ removingSince: now })
-			.where(
-				and(
-					stillRemovable,
-					or(
-						isNull(syncOriginalFiles.removingSince),
-						lt(syncOriginalFiles.removingSince, new Date(now.getTime() - REMOVE_CLAIM_MS)),
-					),
-				),
-			)
+			.where(and(stillRemovable, noLiveRemoval(now)))
 			.returning();
 		return current;
 	});
@@ -613,7 +615,9 @@ export async function removeOriginal(
 		);
 	if (!row) return notFound();
 	try {
-		await removeWithObject(store, row);
+		if (!(await removeWithObject(store, row))) {
+			return json({ error: "This file is being removed" }, 409);
+		}
 	} catch (error) {
 		console.error(`originals: removing ${row.id} failed`, error);
 		return json({ error: "The file could not be removed. Try again." }, 502);
@@ -649,25 +653,39 @@ export async function releaseUnreferencedOriginals(
 	}
 }
 
-const releasing = new Set<Promise<void>>();
+const releasing = new Map<string, Promise<void>>();
+const releaseAgain = new Set<string>();
 
 /**
  * Starts removing the account's unreferenced files after a delete path commits,
  * without making the request wait on the store. Their space is free already
- * (`isReferenced`); what fails here, the sweep removes later.
+ * (`isReferenced`); what fails here, the sweep removes later. One pass per
+ * account runs at a time; a call during it runs one more pass after it.
  */
 export function releaseUnreferencedOriginalsOf(userId: string): void {
-	const release: Promise<void> = (async () => {
-		const store = getOriginalStore();
-		if (store) await releaseUnreferencedOriginals(store, userId);
-	})()
-		.catch((error) => console.error("originals: release failed", error))
-		.finally(() => releasing.delete(release));
-	releasing.add(release);
+	if (releasing.has(userId)) {
+		releaseAgain.add(userId);
+		return;
+	}
+	const store = getOriginalStore();
+	if (!store) return;
+	const release = (async () => {
+		try {
+			do {
+				releaseAgain.delete(userId);
+				await releaseUnreferencedOriginals(store, userId);
+			} while (releaseAgain.has(userId));
+		} finally {
+			// In the same tick as the last check, so a call after it starts a pass of its own.
+			releasing.delete(userId);
+			releaseAgain.delete(userId);
+		}
+	})().catch((error) => console.error("originals: release failed", error));
+	releasing.set(userId, release);
 }
 
 export async function _settleOriginalReleasesForTests(): Promise<void> {
-	await Promise.all(releasing);
+	await Promise.all(releasing.values());
 }
 
 /**
