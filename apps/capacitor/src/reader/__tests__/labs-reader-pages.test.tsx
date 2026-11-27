@@ -109,8 +109,9 @@ describe("a book of pages in the labs reader", () => {
 		view = await openPageBook("scan-open");
 		expect(view.container.querySelector("h1")?.textContent).toBe("A Scanned Atlas");
 		expect(placeholder(view)).toBe("Page 2 of 3");
-		const slider = view.container.querySelector("[role=slider][aria-label='Reading progress']");
-		expect(slider?.getAttribute("aria-valuenow")).toBe("50");
+		const slider = view.container.querySelector("[role=slider][aria-label='Page']");
+		expect(slider?.getAttribute("aria-valuenow")).toBe("2");
+		expect(slider?.getAttribute("aria-valuetext")).toBe("Page 2 of 3");
 		expect(view.container.querySelector("[data-testid=labs-reader-text]")).toBeNull();
 		expect(db.getBookContent).not.toHaveBeenCalled();
 		expect(db.loadBookWordIndex).not.toHaveBeenCalled();

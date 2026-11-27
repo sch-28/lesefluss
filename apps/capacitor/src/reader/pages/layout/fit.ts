@@ -1,3 +1,4 @@
+import type { PageFit } from "@/services/page-fit";
 import type { PageSize } from "../page-renderer";
 
 /** Device pixels per CSS pixel at most: sharper costs memory a phone does not have. */
@@ -6,10 +7,13 @@ export const MAX_DPR = 2;
 export const MAX_BITMAP_AREA = 5_242_880;
 /** Canvases taller or wider than this fail on some WebViews. */
 export const MAX_BITMAP_SIDE = 4096;
+/** Fit width on a desktop stops here: a page wider than this reads worse, not better. */
+export const MAX_FIT_WIDTH = 1000;
 
-/** The CSS size and scale that fit `page` whole into `box`. */
-export function fitPage(page: PageSize, box: PageSize) {
-	const scale = Math.max(0, Math.min(box.width / page.width, box.height / page.height));
+/** The CSS size and scale of `page` at 100 %: whole in `box`, or as wide as it allows. */
+export function fitPage(page: PageSize, box: PageSize, fit: PageFit = "page") {
+	const across = Math.min(box.width, MAX_FIT_WIDTH) / page.width;
+	const scale = Math.max(0, fit === "width" ? across : Math.min(across, box.height / page.height));
 	return { width: page.width * scale, height: page.height * scale, scale };
 }
 

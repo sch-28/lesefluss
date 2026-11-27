@@ -1,6 +1,7 @@
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { useRouter } from "@tanstack/react-router";
 import AppearancePopover from "@/pages/reader/appearance-popover";
+import { FitRow } from "./fit-row";
 import type { HeaderProps } from "./reader-header";
 import { useViewRow } from "./view-row";
 import { WordActions } from "./word-actions";
@@ -15,7 +16,16 @@ export function ReaderHeaderActions({ book, isReady, words, appearance, fold }: 
 				open={appearance.isOpen}
 				onOpenChange={appearance.setOpen}
 				hasTextRows={!!words}
-				viewRow={viewRow}
+				viewRow={
+					words ? (
+						viewRow
+					) : (
+						<>
+							{viewRow}
+							<FitRow bookId={book.id} />
+						</>
+					)
+				}
 				onOpenAllSettings={() => {
 					appearance.setOpen(false);
 					router.navigate({ href: "/tabs/settings/reader" });

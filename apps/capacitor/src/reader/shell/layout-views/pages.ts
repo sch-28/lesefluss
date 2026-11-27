@@ -1,14 +1,11 @@
 import type { PositionController, PositionView } from "../../position/types";
 import { barCues } from "../bar-cues";
-import { type PagePositions, type PagesViewOptions, pagesApi, shownPage } from "./page-positions";
+import { type PagePositions, type PagesViewOptions, shownPage } from "./page-positions";
+import { pagesApi } from "./pages-api";
 
 export type PagesView = ReturnType<typeof attachPagesView>;
 
-/**
- * The page view's side of the controller. Only `turnTo` onto a linked page, the user's turn,
- * reports; a page shown for the controller (opening, a jump, Back), any resize or relayout, and a
- * turn onto an unlinked page write nothing.
- */
+/** The page view's side of the controller: only `turnTo` onto a linked page, the user's turn, reports. */
 export function attachPagesView(
 	controller: PositionController,
 	positions: PagePositions,
@@ -49,9 +46,20 @@ export function attachPagesView(
 		onLocal(null);
 		controller.turn();
 	};
+	// An unlinked page has no word to browse to: it is shown as a turn onto it is, beside the saved
+	// word, so Read here can never save a browsed word the reader is not on.
+	const jumpTo = (index: number) => {
+		const to = clamp(index);
+		if (to === current) return;
+		const start = positions.startOf(to);
+		if (start !== null) return controller.jump(start);
+		if (controller.browseAnchor()) controller.back();
+		turnTo(to);
+	};
 	return {
 		api: pagesApi(controller, () => startHere() ?? controller.word()),
 		turnTo,
+		jumpTo,
 		step: (by: 1 | -1) => turnTo(current + by),
 		cue: cues.cue,
 		onBarCue: cues.onBarCue,

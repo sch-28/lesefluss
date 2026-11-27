@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { pageLabel, pageShortLabel } from "../../pages/page-label";
+import { pageZoomKey } from "../../pages/page-zoom-store";
+import { pageAtFraction, pagePercent, pageSliderTarget, parsePageNumber } from "../page-slider";
+
+describe("the page slider", () => {
+	it("steps one page per arrow, a tenth on Page Up and Down, and stops at the ends", () => {
+		expect(pageSliderTarget("ArrowRight", 4, 200)).toBe(5);
+		expect(pageSliderTarget("ArrowUp", 4, 200)).toBe(5);
+		expect(pageSliderTarget("ArrowLeft", 4, 200)).toBe(3);
+		expect(pageSliderTarget("ArrowLeft", 0, 200)).toBe(0);
+		expect(pageSliderTarget("ArrowRight", 199, 200)).toBe(199);
+		expect(pageSliderTarget("PageDown", 4, 200)).toBe(24);
+		expect(pageSliderTarget("PageUp", 2, 3)).toBe(1);
+		expect(pageSliderTarget("PageUp", 30, 200)).toBe(10);
+		expect(pageSliderTarget("Home", 40, 200)).toBe(0);
+		expect(pageSliderTarget("End", 4, 200)).toBe(199);
+		expect(pageSliderTarget("a", 4, 200)).toBeNull();
+	});
+
+	it("maps a point on the track to its page, and a page to its fill", () => {
+		expect(pageAtFraction(0, 5)).toBe(0);
+		expect(pageAtFraction(0.66, 5)).toBe(3);
+		expect(pageAtFraction(1, 5)).toBe(4);
+		expect(pageAtFraction(-0.2, 5)).toBe(0);
+		expect(pagePercent(4, 5)).toBe(100);
+		expect(pagePercent(0, 4)).toBe(25);
+	});
+
+	it("spells a page one way everywhere", () => {
+		expect(pageShortLabel(11, 200)).toBe("12 / 200");
+		expect(pageLabel(11, 200)).toBe("Page 12 of 200");
+	});
+});
+
+describe("a typed page number", () => {
+	it("is a page index inside the book, nothing while empty, else names the pages there are", () => {
+		expect(parsePageNumber(" 12 ", 200)).toEqual({ page: 11 });
+		expect(parsePageNumber("", 200)).toBeNull();
+		for (const typed of ["0", "201", "1.5", "-3", "abc"])
+			expect(parsePageNumber(typed, 200)).toEqual({ error: "This book has pages 1 to 200" });
+		expect(parsePageNumber("2", 1)).toEqual({ error: "This book has only page 1" });
+	});
+});
+
+describe("the page's zoom keys", () => {
+	const key = (init: KeyboardEventInit, target?: Element) => {
+		const event = new KeyboardEvent("keydown", init);
+		if (target) Object.defineProperty(event, "target", { value: target });
+		return pageZoomKey(event);
+	};
+
+	it("are Ctrl or Cmd with plus, minus and 0", () => {
+		expect(key({ key: "=", ctrlKey: true })).toBe("in");
+		expect(key({ key: "+", metaKey: true })).toBe("in");
+		expect(key({ key: "-", ctrlKey: true })).toBe("out");
+		expect(key({ key: "0", metaKey: true })).toBe("reset");
+	});
+
+	it("leave other keys, Alt chords and typing alone", () => {
+		expect(key({ key: "=" })).toBeNull();
+		expect(key({ key: "=", ctrlKey: true, altKey: true })).toBeNull();
+		expect(key({ key: "1", ctrlKey: true })).toBeNull();
+		expect(key({ key: "=", ctrlKey: true }, document.createElement("input"))).toBeNull();
+	});
+});

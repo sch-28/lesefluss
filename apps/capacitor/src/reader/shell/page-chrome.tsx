@@ -2,21 +2,21 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { readerColumnWidthPx } from "@/pages/reader/column-width";
 import type { Book } from "@/services/db/schema";
+import { type PageZoomStore, useZoomKeys } from "../pages/page-zoom-store";
 import { usePageKeys } from "../pages/use-page-keys";
 import type { PositionController } from "../position/types";
 import { ChromeFrame } from "./chrome-frame";
 import { useReaderFullscreen } from "./fullscreen-frame";
 import type { PagesView } from "./layout-views/pages";
 import type { BookOutline } from "./outline";
+import { PageBar } from "./page-bar";
 import { PageContents } from "./page-contents";
 import { useLabsReaderBack } from "./reader-back";
 import { ReaderHeader } from "./reader-header";
-import { ReaderNav } from "./reader-nav";
 import { useBrowseChrome } from "./use-browse-chrome";
 import { useSheets } from "./use-sheets";
 import { useVolumeKeys } from "./use-volume-keys";
 
-const NO_EXTRAS = { label: null, markers: () => null, timeLeftWpm: null, ticks: null };
 const NO_PLAYBACK = { rsvp: null, voice: { status: "off" as const } };
 
 type Props = {
@@ -27,7 +27,10 @@ type Props = {
 	view: PagesView | null;
 	/** The position the view shows. */
 	position: number;
+	page: number;
+	pageOf: (word: number) => number;
 	pageCount: number;
+	zoom: PageZoomStore;
 	children: ReactNode;
 };
 
@@ -41,7 +44,10 @@ export function PageChrome({
 	outline,
 	view,
 	position,
+	page,
+	pageOf,
 	pageCount,
+	zoom,
 	children,
 }: Props) {
 	const appearance = useAppearanceSettings();
@@ -51,6 +57,7 @@ export function PageChrome({
 	const column = readerColumnWidthPx(appearance.fontSize, appearance.margin);
 	const browse = useBrowseChrome(controller, outline, browsing, true);
 	useVolumeKeys(appearance.volumeKeys, view, NO_PLAYBACK);
+	useZoomKeys(zoom);
 	usePageKeys(!!view, (move) => {
 		if (!view) return;
 		if ("by" in move) view.step(move.by);
@@ -73,6 +80,7 @@ export function PageChrome({
 		},
 	);
 	const hasContents = outline.chapters.length > 0;
+	const anchor = browsing ? controller.browseAnchor()?.word : undefined;
 	return (
 		<>
 			<ChromeFrame
@@ -95,17 +103,12 @@ export function PageChrome({
 				strip={browse.chrome}
 				bars={
 					view && (
-						<ReaderNav
-							book={book}
-							outline={outline}
-							viewWord={position}
-							browseAnchor={browsing ? (controller.browseAnchor()?.word ?? null) : null}
-							bookmarks={[]}
-							api={view.api}
-							rsvp={null}
-							extras={NO_EXTRAS}
+						<PageBar
 							view={view}
-							canRest
+							page={page}
+							pageCount={pageCount}
+							anchorPage={anchor === undefined ? null : pageOf(anchor)}
+							zoom={zoom}
 						/>
 					)
 				}

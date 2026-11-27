@@ -136,4 +136,66 @@ describe("a PDF's pages on the book's words", () => {
 		expect(last()).toEqual({ page: 2, position: 250, isLinked: true, kept: 250 });
 		expect(saves).toEqual([]);
 	});
+
+	it("C9h: a jump to a page (contents, slider, go to page) browses without saving, and Back returns", () => {
+		const { controller, view, saves, last } = open({ word: 250 });
+		view.jumpTo(5);
+		expect(last()).toMatchObject({ page: 5, position: 400, isLinked: true });
+		expect(controller.browseAnchor()?.word).toBe(250);
+		controller.back();
+		expect(last()).toEqual({ page: 2, position: 250, isLinked: true, kept: 250 });
+		expect(saves).toEqual([]);
+	});
+
+	it("C9h: a jump onto an unlinked page shows it as a turn there does: the place kept, saved nothing", () => {
+		const { controller, view, saves, last, local } = open({ word: 250 });
+		view.jumpTo(3);
+		expect(last()).toMatchObject({ page: 3, isLinked: false });
+		expect(controller.browseAnchor()).toBeNull();
+		expect(local).toHaveBeenLastCalledWith({ page: 3, word: 250 });
+		controller.readFromHere();
+		expect(saves).toEqual([]);
+		expect(controller.kept().word).toBe(250);
+	});
+
+	it("C9h: a jump onto an unlinked page while browsing leaves the browse, so Read here saves nothing", () => {
+		const { controller, view, saves, last, local } = open({ word: 250 });
+		view.jumpTo(5);
+		expect(controller.browseAnchor()?.word).toBe(250);
+		view.jumpTo(3);
+		expect(last()).toMatchObject({ page: 3, isLinked: false });
+		expect(controller.browseAnchor()).toBeNull();
+		expect(local).toHaveBeenLastCalledWith({ page: 3, word: 250 });
+		controller.readFromHere();
+		expect(saves).toEqual([]);
+		expect(controller.kept().word).toBe(250);
+	});
+
+	it("C9h: Read here after a jump saves the page jumped to, a jump to the current page does nothing", () => {
+		const { controller, view, saves } = open({ word: 250 });
+		view.jumpTo(2);
+		expect(controller.browseAnchor()).toBeNull();
+		view.jumpTo(4);
+		controller.readFromHere();
+		expect(saves.map((save) => save.word)).toEqual([300]);
+		expect(controller.kept().word).toBe(300);
+	});
+
+	it("C9h: a jump past either end lands on the first or the last page", () => {
+		const { view, last, saves } = open({ word: 250 });
+		view.jumpTo(99);
+		expect(last()?.page).toBe(5);
+		view.jumpTo(-4);
+		expect(last()?.page).toBe(0);
+		expect(saves).toEqual([]);
+	});
+
+	it("C9h: without a page map a jump shows the page and nothing else", () => {
+		const { controller, view, saves, last } = open({ word: 250, map: null });
+		view.jumpTo(4);
+		expect(last()?.page).toBe(4);
+		expect(controller.browseAnchor()).toBeNull();
+		expect(controller.kept().word).toBe(250);
+		expect(saves).toEqual([]);
+	});
 });

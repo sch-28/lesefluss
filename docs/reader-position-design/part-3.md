@@ -338,6 +338,9 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | C9e | Page view: a turn onto a page not linked to the text (or no map at all) | no write; a dismissible note says the place stays; the page is kept on this device beside the saved word and reopens while that word is unchanged | U, H | green | 262.27 |
 | C9f | Page view: from an unlinked page back onto a linked one | saves that page's first word again; the kept page is dropped | U | green | 262.27 |
 | C9g | Page view: quick turns, and a jump with Back | turns never enter browse by pace; only a jump browses, without a write, and Back returns to the saved word's page | U | green | 262.27 |
+| C9h | Page view: a jump by the page slider (drag or keys) or a typed page number | shows that page and browses, with the way back; no write until Read here or reading on there; a jump onto an unlinked page is a turn onto it (C9e), leaving any browse first: no browse, no write, the page kept on this device beside the saved word | U | green | 262.6 |
+| C9i | Page view: zoom (pinch, double tap, Ctrl/Cmd + − 0, the bar's buttons), a new fit, rotate or resize while zoomed | the page stays; no write; the fit is kept per book on this device | U | green | 262.5 |
+| C9j | Page view: a typed page number outside the book (or not a whole number) | the field says which pages exist; the page stays; no browse, no write | U | green | 262.6 |
 
 ### Properties (fast-check)
 | ID | Property | Owner |

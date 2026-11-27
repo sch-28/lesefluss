@@ -496,4 +496,18 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ test: PDF_PAGES, title: "C9g: quick turns" },
 		{ test: PDF_PAGES, title: "C9g: a jump browses" },
 	],
+	C9h: [
+		{ test: PDF_PAGES, title: "C9h: a jump to a page" },
+		{ test: PDF_SHELL, title: "C9h: a typed page shows" },
+		{ test: PDF_SHELL, title: "C9h: the slider's arrow keys" },
+		{ test: PDF_SHELL, title: "C9h: a slider drag" },
+	],
+	C9i: [
+		{ test: PDF_SHELL, title: "C9i: zooming, a new fit and a resize" },
+		{
+			test: "src/reader/pages/__tests__/page-zoom.test.ts",
+			title: "keeps the place in view across a resize",
+		},
+	],
+	C9j: { test: PDF_SHELL, title: "C9j: a page number outside the book" },
 };

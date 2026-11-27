@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { click, flush, type Rendered, render } from "../../test/render";
 import { RELEASE_GRACE_MS } from "../grace-registry";
 import type { PageRenderer, PageSize } from "../pages/page-renderer";
+import { DOUBLE_TAP_MS } from "../pages/use-page-pointers";
 
 const db = vi.hoisted(() => ({
 	updateBook: vi.fn(),
@@ -116,8 +117,8 @@ beforeAll(() => {
 	vi.stubGlobal(
 		"ResizeObserver",
 		class {
-			constructor(callback: () => void) {
-				resizeCallbacks.push(callback);
+			constructor(callback: (entries: ResizeObserverEntry[]) => void) {
+				resizeCallbacks.push(() => callback([]));
 			}
 			observe() {}
 			disconnect() {}
@@ -197,6 +198,8 @@ const tapAt = async (area: HTMLElement, x: number) => {
 					clientY: 100,
 				}),
 			);
+		// A tap acts once no second tap came: it might have been a double tap's first.
+		await new Promise((resolve) => setTimeout(resolve, DOUBLE_TAP_MS + 20));
 	});
 };
 const keyUp = (key: string) =>
@@ -448,6 +451,149 @@ describe("a PDF's pages in the new reader", () => {
 		expect(pageArea(view)).toBeNull();
 		expect(pdf.open).not.toHaveBeenCalled();
 		expect(localStorage.getItem("lesefluss:reader-view:pdf-missing")).toContain("pages");
+		nothingSaved();
+	});
+});
+
+async function typeInto(field: HTMLInputElement, value: string) {
+	await act(async () => {
+		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, value);
+		field.dispatchEvent(new Event("input", { bubbles: true }));
+	});
+}
+const keyDown = (target: EventTarget, key: string, init: KeyboardEventInit = {}) =>
+	act(async () => {
+		target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
+	});
+const goToField = (r: Rendered) =>
+	r.container.querySelector<HTMLInputElement>("input[aria-label='Go to page']");
+const pageSlider = (r: Rendered) =>
+	r.container.querySelector<HTMLElement>("[role=slider][aria-label='Page']");
+const isBrowsing = (r: Rendered) => r.container.querySelector("[data-browse-strip]") !== null;
+
+describe("going to a page, the page slider and zoom", () => {
+	it("C9h: a typed page shows with the way back and saves nothing; Read here saves it", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		view = await openPdf("pdf-goto");
+		await click(view.getButton("Page 1 of 5, go to page"));
+		const field = goToField(view);
+		if (!field) throw new Error("no go-to field");
+		expect(field.placeholder).toBe("1-5");
+		expect(field.inputMode).toBe("numeric");
+		await typeInto(field, "4");
+		await keyDown(field, "Enter");
+		for (let i = 0; i < 10; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe("4");
+		expect(isBrowsing(view)).toBe(true);
+		nothingSaved();
+		await click(view.getButton("Read here, save this place"));
+		for (let i = 0; i < 20; i++) await flush();
+		expect(savedWords().at(-1)).toBe(3 * WORDS_PER_PAGE);
+	});
+
+	it("C9j: a page number outside the book says which pages exist and moves nothing", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		view = await openPdf("pdf-goto-out");
+		await click(view.getButton("Page 1 of 5, go to page"));
+		const field = goToField(view);
+		if (!field) throw new Error("no go-to field");
+		for (const typed of ["9", "0", "2.5"]) {
+			await typeInto(field, typed);
+			await keyDown(field, "Enter");
+			expect(view.container.querySelector("[role=alert]")?.textContent).toBe(
+				"This book has pages 1 to 5",
+			);
+			expect(field.getAttribute("aria-invalid")).toBe("true");
+		}
+		expect(pageArea(view)?.dataset.page).toBe("1");
+		expect(isBrowsing(view)).toBe(false);
+		await keyDown(field, "Escape");
+		expect(goToField(view)).toBeNull();
+		nothingSaved();
+	});
+
+	it("C9h: the slider's arrow keys step one page, shown and announced, as a jump with the way back", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		view = await openPdf("pdf-slider-keys");
+		const slider = pageSlider(view);
+		if (!slider) throw new Error("no page slider");
+		expect(slider.getAttribute("aria-valuetext")).toBe("Page 1 of 5");
+		slider.dataset.tabFocus = "";
+		await keyDown(slider, "ArrowRight");
+		for (let i = 0; i < 10; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe("2");
+		expect(slider.getAttribute("aria-valuenow")).toBe("2");
+		expect(slider.getAttribute("aria-valuetext")).toBe("Page 2 of 5");
+		expect(view.container.querySelector("[aria-live]")?.textContent).toContain("Page 2 of 5");
+		await keyDown(slider, "ArrowRight");
+		for (let i = 0; i < 10; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe("3");
+		expect(isBrowsing(view)).toBe(true);
+		nothingSaved();
+	});
+
+	it("C9h: a slider drag shows the page it is over and goes there only on release", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		view = await openPdf("pdf-slider-drag");
+		const track = pageSlider(view)?.parentElement;
+		if (!track) throw new Error("no page slider");
+		track.getBoundingClientRect = () => ({ left: 0, top: 0, width: 500, height: 20 }) as DOMRect;
+		const pointer = (type: string, x: number) =>
+			act(async () => {
+				track.dispatchEvent(
+					new PointerEvent(type, {
+						bubbles: true,
+						button: 0,
+						pointerId: 2,
+						clientX: x,
+						clientY: 5,
+					}),
+				);
+			});
+		await pointer("pointerdown", 120);
+		expect(track.className).toContain("py-5");
+		await pointer("pointermove", 330);
+		expect(view.container.querySelector(".reader-scrub-bubble")?.textContent).toBe("4 / 5");
+		expect(pageArea(view)?.dataset.page).toBe("1");
+		await pointer("pointerup", 330);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe("4");
+		expect(view.container.querySelector(".reader-scrub-bubble")).toBeNull();
+		expect(isBrowsing(view)).toBe(true);
+		nothingSaved();
+	});
+
+	it("C9i: zooming, a new fit and a resize keep the page and write nothing; the fit is kept for the book", async () => {
+		pdf.open.mockResolvedValue(fakePdf(4));
+		view = await openPdf("pdf-zoom", { wordPosition: 2500 });
+		const area = pageArea(view);
+		if (!area) throw new Error("no page view");
+		await keyDown(window, "=", { ctrlKey: true });
+		expect(area.dataset.zoom).toBe("125");
+		await click(view.getButton("Zoom in"));
+		expect(area.dataset.zoom).toBe("150");
+		await click(view.getButton("Zoom 150%, back to fit"));
+		expect(area.dataset.zoom).toBe("100");
+		await keyDown(window, "=", { metaKey: true });
+		await keyDown(window, "0", { ctrlKey: true });
+		expect(area.dataset.zoom).toBe("100");
+		await click(view.getButton("Appearance"));
+		const width = [
+			...document.querySelectorAll<HTMLElement>(
+				"[data-appearance-row=fit] button, [data-appearance-row=fit] [role=radio]",
+			),
+		].find((el) => el.textContent === "Width");
+		if (!width) throw new Error("no Fit row");
+		await click(width);
+		await click(view.getButton("Appearance"));
+		expect(area.dataset.zoom).toBe("100");
+		viewport.width = 700;
+		await act(async () => {
+			for (const callback of resizeCallbacks) callback();
+		});
+		for (let i = 0; i < 20; i++) await flush();
+		expect(area.dataset.page).toBe("2");
+		expect(localStorage.getItem("lesefluss:page-fit:pdf-zoom")).toBe("width");
 		nothingSaved();
 	});
 });

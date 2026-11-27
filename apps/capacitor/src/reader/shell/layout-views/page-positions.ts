@@ -1,8 +1,6 @@
-import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { type PageMap, pageLocator } from "@/services/page-maps/build";
 import type { PageAnchor } from "@/services/reader-view";
 import { POSITIONS_PER_PAGE, pageOfPosition } from "../../pages/page-source";
-import type { PositionController } from "../../position/types";
 import type { BookOutline } from "../outline";
 
 /** How a page view's pages meet the book's positions. */
@@ -61,17 +59,6 @@ export type PagesViewOptions = {
 	/** That place from the last visit, shown instead of the saved word's page while the word is the same. */
 	resumeAt?: PageAnchor | null;
 };
-
-export function pagesApi(controller: PositionController, currentWord: () => number): ReaderApi {
-	return {
-		mode: "page",
-		goToWord: (word) => controller.jump(word),
-		currentWord,
-		visibleWords: () => null,
-		rectsFor: () => [],
-		onUserNavigate: () => () => {},
-	};
-}
 
 /** A PDF's pages over its words, for the chrome: its progress counts words, its steps are the linked pages. */
 export function outlineOfLinkedPdf(wordCount: number, map: PageMap | null): BookOutline {

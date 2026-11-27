@@ -2,13 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useTheme } from "@/contexts/theme-context";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import type { Book } from "@/services/db/schema";
+import { usePageFit } from "@/services/page-fit";
 import { pageAnchorOf, setPageAnchor } from "@/services/reader-view";
-import { reportPageViewFailed } from "@/services/telemetry/reader-events";
-import { type PagesOpenError, PagesOpenFailure } from "../pages/page-errors";
 import type { PageRenderer } from "../pages/page-renderer";
 import { PageView } from "../pages/page-view";
-import { PAGE_VIEW_OPEN_MARK } from "../pages/page-view-mark";
-import { openPdfPages } from "../pages/pdf-pages";
+import { createPageZoom } from "../pages/page-zoom-store";
 import { linkedPages, outlineOfLinkedPdf, type ShownPage } from "./layout-views/page-positions";
 import { attachPagesView, type PagesView } from "./layout-views/pages";
 import { PageChrome } from "./page-chrome";
@@ -17,40 +15,11 @@ import { PagesStatus, useReadAsText } from "./pages-status";
 import { UnlinkedNote } from "./unlinked-note";
 import { useHeldSession } from "./use-held-session";
 import { usePageLinking } from "./use-page-linking";
+import { usePdfPages } from "./use-pdf-pages";
 
 type PdfBook = Book & { filePath: string };
 
-type Opened =
-	| { status: "opening" }
-	| { status: "open"; renderer: PageRenderer }
-	| { status: "failed"; reason: PagesOpenError };
-
-function usePdfPages(filePath: string): Opened {
-	const [opened, setOpened] = useState<Opened>({ status: "opening" });
-	useEffect(() => {
-		let isLive = true;
-		let renderer: PageRenderer | null = null;
-		setOpened({ status: "opening" });
-		if (import.meta.env.DEV) performance.mark(PAGE_VIEW_OPEN_MARK);
-		openPdfPages(filePath).then(
-			(pages) => {
-				if (!isLive) return void pages.close();
-				renderer = pages;
-				setOpened({ status: "open", renderer: pages });
-			},
-			(err) => {
-				const reason = err instanceof PagesOpenFailure ? err.reason : "unreadable";
-				reportPageViewFailed(reason);
-				if (isLive) setOpened({ status: "failed", reason });
-			},
-		);
-		return () => {
-			isLive = false;
-			void renderer?.close();
-		};
-	}, [filePath]);
-	return opened;
-}
+const firstPage = () => 0;
 
 /** A PDF's original pages in the new reader, on the same saved position as its text. */
 export function PdfPageShell({ book }: { book: PdfBook }) {
@@ -77,6 +46,8 @@ function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) 
 		pdfWords: book.wordCount,
 	}));
 	const { pageCount } = renderer;
+	const zoom = useMemo(createPageZoom, []);
+	const fit = usePageFit(book.id);
 	// While linking, the pages show unlinked, so nothing saves until the map places them.
 	const isLinking = linking !== null;
 	const positions = useMemo(
@@ -119,7 +90,10 @@ function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) 
 			outline={outline}
 			view={view}
 			position={shown?.position ?? 0}
+			page={shown?.page ?? 0}
+			pageOf={positions?.pageOf ?? firstPage}
 			pageCount={pageCount}
+			zoom={zoom}
 		>
 			<PageLinkingStatus linking={linking} />
 			{view && shown && !shown.isLinked && !isLinking && <UnlinkedNote bookId={book.id} />}
@@ -132,6 +106,8 @@ function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) 
 					onReadAsText={readAsText}
 					isEink={isEinkMode}
 					here={here}
+					zoom={zoom}
+					fit={fit}
 				/>
 			)}
 		</PageChrome>
