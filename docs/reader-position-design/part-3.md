@@ -216,10 +216,10 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | I3c | Keys / wheel / touch during a jump's or a Go there's landing, scroll + page | the input wins, the view never returns to the target: after a jump (contents, search, link) it browses as I17; after Go there (a committing navigate) the target, then the word at rest is saved | E | exp | 206.8 |
 | I3d | Page mode: volume / arrow keys | commit per turn | E | green | 206.11 |
 | I3e | Page mode: horizontal swipe (classic thresholds: 8 px axis lock, 40 px flick), vertical drag, a drag after a long press | a swipe is a user turn: commit per turn, fast turns over 2000 words browse as I17; a vertical drag or a long-press drag turns nothing and saves nothing | E, U | exp | LESE-252 |
-| I4 | Scrollbar drag (classic, emulated overlay; desktop) | commit | E | ? | 206.8 |
-| I4b | Dropped pointerup after a scrollbar drag | release via `buttons === 0`, or checkpoint | E | exp | 206.8 |
+| I4 | Scrollbar drag (desktop) | not reachable in the new reader: its scroll view draws no scrollbar on Android or the web (LESE-275, the user's ruling), so the harness checks the gutter is 0 with classic scrollbars on | E | exp | LESE-279 |
+| I4b | Dropped pointerup after a mouse press (a scrollbar drag before LESE-275; now a text press with a wheel scroll) | release via `buttons === 0`, or checkpoint; the scroll's word is saved at rest | U, E | exp | LESE-279 |
 | I4c | Middle-click autoscroll started on text | commit | E / manual | exp | 206.8 |
-| I4d | Selection-drag autoscroll | no aim fight; commit at rest | E | ? | 206.8 |
+| I4d | Mouse selection drag held past the bottom edge (scroll layout) | the reader's own selection (LESE-274) extends and never autoscrolls: no scroll, no save (E). Before LESE-274 the browser's selection autoscrolled and the rest was saved. A scroll during a mouse press that gets no scrollend after the release still ends once quiet (U) | U, E | exp | LESE-279 |
 | I5 | Word tap | tapped word, its line stays where it is: no scroll (part 2 §7.2) | U, E | ? | 206.6a |
 | I5b | Word tap while browsing | moves only the browsed spot: no save, Back returns, Read from here saves the tapped word; the bar shows | U | exp | LESE-250 |
 | I5c | Desktop click in the margin beside the column, level with a line | no word (the caret APIs snap to the line's text): no save; the bar shows. A press within a word space beside a word, or half the line gap above or below it, still hits it | U, E | seen | LESE-250 |

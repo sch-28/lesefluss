@@ -1,5 +1,6 @@
-import { type CDPSession, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { test } from "../helpers/framed-page";
+import type { HarnessWindow } from "../helpers/layout-harness";
 import {
 	controllerWord,
 	expectSavedAtRest,
@@ -14,10 +15,11 @@ import {
 } from "./fixtures";
 
 /**
- * Desktop mouse input in scroll mode (LESE-240), titled by §17 row id: scrollbar
- * drags, a selection drag's autoscroll and a middle-click autoscroll. Its own file
- * because classic scrollbars and middle-click autoscroll (off in Chromium on Linux)
- * need launch options, which a describe cannot set.
+ * Desktop mouse input in scroll mode (LESE-240), titled by §17 row id: the
+ * missing scrollbar, a selection drag held at the edge and a middle-click
+ * autoscroll. Its own file because classic scrollbars and middle-click
+ * autoscroll (off in Chromium on Linux) need launch options, which a describe
+ * cannot set.
  */
 const WORDS = 3000;
 const START = sectionStart(20, WORDS) + 2;
@@ -26,23 +28,10 @@ async function open(page: Page, params: Record<string, string | number> = {}) {
 	await openPositionHarness(page, { sections: 60, words: WORDS, start: START, ...params });
 }
 
-/** The scroll viewport's top, its vertical scrollbar's x and its thumb's middle y. */
-const scrollbar = (page: Page) =>
-	page.evaluate(() => {
-		const v = document.querySelector(".lf-scroll") as HTMLElement;
-		const box = v.getBoundingClientRect();
-		const gutter = v.offsetWidth - v.clientWidth;
-		const thumb = Math.max(20, (v.clientHeight * v.clientHeight) / v.scrollHeight);
-		const thumbTop = (v.scrollTop / (v.scrollHeight - v.clientHeight)) * (v.clientHeight - thumb);
-		return {
-			gutter,
-			x: box.right - gutter / 2,
-			y: box.top + thumbTop + thumb / 2,
-			top: box.top,
-		};
-	});
+const lastSelection = (page: Page) =>
+	page.evaluate(() => (window as unknown as HarnessWindow).harness.selections.at(-1) ?? null);
 
-// Headless Chromium hides scrollbars unless told not to.
+// Headless Chromium hides scrollbars unless told not to: without the flag, I4 would pass on any CSS.
 test.use({
 	viewport: { width: 1280, height: 800 },
 	hasTouch: false,
@@ -53,60 +42,54 @@ test.use({
 });
 
 test.describe("mouse lane", () => {
-	async function dragScrollbar(
-		page: Page,
-		by: number,
-		release: (cdp: CDPSession) => Promise<void>,
-	) {
-		const bar = await scrollbar(page);
-		expect(bar.gutter, "the view draws a classic scrollbar").toBeGreaterThan(0);
-		const cdp = await page.context().newCDPSession(page);
-		await page.mouse.move(bar.x, bar.y);
-		await page.mouse.down();
-		for (let i = 1; i <= 10; i++) {
-			await page.mouse.move(bar.x, bar.y + (by * i) / 10);
-			await sleep(16);
-		}
-		await release(cdp);
-	}
-
-	test("I4: a scrollbar drag saves the word where it rests", async ({ page }) => {
+	test("I4: the scroll view draws no scrollbar, so there is none to drag", async ({ page }) => {
 		await open(page);
-		await readingPace(page);
-		const from = await scrollTop(page);
-		await dragScrollbar(page, 40, () => page.mouse.up());
-		await rest(page);
-		expect((await scrollTop(page)) - from, "the drag scrolled the view").toBeGreaterThan(100);
-		await expectSavedAtRest(page, "scrollbar drag");
-		expect(await saves(page), "one save, at rest").toHaveLength(1);
-		await expectStill(page);
+		const { control, gutter, overflows } = await page.evaluate(() => {
+			const probe = document.createElement("div");
+			probe.style.cssText = "overflow:scroll;width:100px;height:100px";
+			document.body.append(probe);
+			const control = probe.offsetWidth - probe.clientWidth;
+			probe.remove();
+			const v = document.querySelector(".lf-scroll") as HTMLElement;
+			return {
+				control,
+				gutter: v.offsetWidth - v.clientWidth,
+				overflows: v.scrollHeight > v.clientHeight,
+			};
+		});
+		expect(control, "classic scrollbars are on in this launch").toBeGreaterThan(0);
+		expect(overflows, "the view has something to scroll").toBe(true);
+		expect(gutter, "no scrollbar gutter on the scroll view").toBe(0);
 	});
 
-	test("I4b: a scrollbar drag whose pointerup never comes still saves the word at rest", async ({
+	test("I4b: a text press whose pointerup never comes still saves the wheel scroll's word at rest", async ({
 		page,
 	}) => {
 		await open(page);
 		await readingPace(page);
 		const from = await scrollTop(page);
-		await dragScrollbar(page, 40, async (cdp) => {
-			const bar = await scrollbar(page);
-			// The button is up again with no mouseup: the next move reports `buttons: 0`.
-			await cdp.send("Input.dispatchMouseEvent", {
-				type: "mouseMoved",
-				x: bar.x - 300,
-				y: 400,
-				button: "none",
-				buttons: 0,
-			});
+		await page.mouse.move(400, 300);
+		await page.mouse.down();
+		await page.mouse.wheel(0, 1200);
+		await sleep(300);
+		const cdp = await page.context().newCDPSession(page);
+		// The button is up again with no mouseup: the next move reports `buttons: 0`.
+		await cdp.send("Input.dispatchMouseEvent", {
+			type: "mouseMoved",
+			x: 500,
+			y: 400,
+			button: "none",
+			buttons: 0,
 		});
 		await rest(page);
 		await sleep(2500);
 		await rest(page);
-		expect((await scrollTop(page)) - from, "the drag scrolled the view").toBeGreaterThan(100);
+		expect((await scrollTop(page)) - from, "the wheel scrolled the view").toBeGreaterThan(100);
 		await expectSavedAtRest(page, "dropped pointerup");
+		await expectStill(page);
 	});
 
-	test("I4d: a selection drag past the bottom edge autoscrolls, and the word at rest is saved with no pull back", async ({
+	test("I4d: a selection drag held past the bottom edge selects without scrolling, and saves nothing", async ({
 		page,
 	}) => {
 		await open(page, { input: 1 });
@@ -115,16 +98,19 @@ test.describe("mouse lane", () => {
 		await page.mouse.move(400, 300);
 		await page.mouse.down();
 		await page.mouse.move(400, 600, { steps: 5 });
+		const mid = await lastSelection(page);
+		expect(mid, "the drag made the reader's own selection").not.toBeNull();
 		for (let i = 0; i < 20; i++) {
 			await page.mouse.move(400, 798 + (i % 2));
 			await sleep(60);
 		}
+		const held = await lastSelection(page);
+		expect(held && mid && held.end > mid.end, "the selection extends to the edge").toBe(true);
 		await page.mouse.up();
 		await rest(page);
-		expect((await scrollTop(page)) - from, "the selection drag scrolled the view").toBeGreaterThan(
-			50,
-		);
-		await expectSavedAtRest(page, "selection autoscroll");
+		expect(await scrollTop(page), "the held drag scrolled nothing").toBe(from);
+		expect(await saves(page), "a selection saves nothing").toEqual([]);
+		expect(await controllerWord(page)).toBe(START);
 		await expectStill(page);
 	});
 	/** A middle click on the text, then the mouse `by` px below it for `ms`, then a left click stops it. */
