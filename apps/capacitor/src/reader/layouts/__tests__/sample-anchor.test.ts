@@ -184,6 +184,33 @@ describe("the word a layout samples below content that has no words", () => {
 		});
 	});
 
+	it("I6d: a jump re-aimed after the strip left (Read here, then a relayout) keeps the inset it landed with", () => {
+		const text = "one two three\n\nfour five six";
+		let inset = 24;
+		const { layout } = scrollLayoutOver(
+			text,
+			null,
+			{ "one two three": -320, "title Two": 0, "four five six": 40 },
+			{
+				chapters: [{ title: "Two", startWord: 3 }] as LegacyColumns["chapters"],
+				links: [],
+				images: [],
+			},
+			{ jumpInsetPx: () => inset },
+		);
+		destroy = () => layout.destroy();
+		const viewport = document.querySelector(".lf-scroll") as HTMLElement;
+		Object.defineProperty(viewport, "scrollHeight", { value: 5000 });
+		const jump = { word: 3, offsetPx: 0, opening: true as const };
+		viewport.scrollTop = 1000;
+		expect(layout.goToWord(jump), "the jump lands below the strip").toBe(976);
+		inset = 0;
+		viewport.scrollTop = 1000;
+		expect(layout.goToWord(jump), "the same jump's re-aim").toBe(976);
+		viewport.scrollTop = 1000;
+		expect(layout.goToWord({ ...jump }), "a new jump reads the inset again").toBeNull();
+	});
+
 	it("C2: a Contents jump to a chapter that opens on a title image shows the image at the view top, not its first line", () => {
 		const t = new TextBuilder();
 		const before = t.add("one two three");

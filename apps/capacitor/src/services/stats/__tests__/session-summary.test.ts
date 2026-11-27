@@ -48,6 +48,78 @@ const history = computeSpeedModel(
 	{ now: NOW, window: "all" },
 );
 
+describe("summarize a page book (LESE-280)", () => {
+	const page = (over: Partial<SessionRow>) =>
+		row({
+			mode: "page",
+			wordsRead: 0,
+			wpmAvg: null,
+			segmentWpm: null,
+			furthestWord: null,
+			...over,
+		});
+
+	it("counts the time and the pages turned forward, never words or a speed", () => {
+		const stats = summarize(
+			[
+				page({
+					id: "a",
+					durationMs: 12 * MIN,
+					startWord: wordPos(4000),
+					endWord: wordPos(11_000),
+					furthestWord: wordPos(11_000),
+				}),
+				page({
+					id: "b",
+					durationMs: 6 * MIN,
+					startWord: wordPos(10_000),
+					endWord: wordPos(13_500),
+					furthestWord: wordPos(13_000),
+				}),
+			],
+			200_000,
+			history,
+			13_000,
+			200,
+		);
+		expect(stats).toMatchObject({
+			activeMs: 18 * MIN,
+			pages: { turned: 10, pageIndex: 13, of: 200 },
+			words: 0,
+			wpm: null,
+			deltaWpm: null,
+			rsvp: null,
+			fromPercent: null,
+			toPercent: null,
+		});
+	});
+
+	it("counts no page for a sitting on one page, and nothing past the last page", () => {
+		expect(
+			summarize(
+				[page({ startWord: wordPos(7200), endWord: wordPos(7900) })],
+				200_000,
+				history,
+				null,
+				200,
+			).pages?.turned,
+		).toBe(0);
+		expect(
+			summarize(
+				[page({ startWord: wordPos(198_000), endWord: wordPos(250_000) })],
+				200_000,
+				history,
+				null,
+				200,
+			).pages?.turned,
+		).toBe(1);
+	});
+
+	it("a book of words has no pages", () => {
+		expect(summarize([row()], 100_000, history).pages).toBeNull();
+	});
+});
+
 describe("summarize", () => {
 	it("compares a reading sitting with the reading average", () => {
 		const stats = summarize([row()], 100_000, history);

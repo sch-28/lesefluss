@@ -1,5 +1,7 @@
 import type React from "react";
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { dispatchCommandKey } from "@/commands/dispatcher";
 import { click, flush, type Rendered, render } from "../../test/render";
 
 const db = vi.hoisted(() => ({
@@ -14,6 +16,7 @@ const db = vi.hoisted(() => ({
 	getHighlightsByBook: vi.fn(async () => []),
 	getEntriesForBook: vi.fn(async () => []),
 	getBookmarksByBook: vi.fn(async () => []),
+	toggleBookmarkOnScreen: vi.fn(async () => {}),
 }));
 
 vi.mock("@/hooks/use-media-query", async (importOriginal) => {
@@ -154,6 +157,18 @@ describe("a book of pages in the labs reader", () => {
 		expect(dialog?.textContent).toContain(
 			"You are browsing at Page 3 of 3. Your saved place is Page 2 of 3.",
 		);
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+	});
+
+	it("LESE-280: B and the ribbon toggle the shown page's bookmark, saving no place", async () => {
+		view = await openPageBook("scan-bookmark");
+		await act(async () => {
+			dispatchCommandKey(new KeyboardEvent("keydown", { key: "b", cancelable: true }));
+		});
+		expect(db.toggleBookmarkOnScreen).toHaveBeenLastCalledWith("scan-bookmark", 1000, 1999);
+		await click(view.getButton("Bookmark"));
+		for (let i = 0; i < 20; i++) await flush();
+		expect(db.toggleBookmarkOnScreen).toHaveBeenCalledTimes(2);
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 	});
 });

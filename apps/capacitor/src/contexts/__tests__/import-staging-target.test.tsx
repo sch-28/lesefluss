@@ -27,9 +27,11 @@ vi.mock("../../services/book-upgrade", () => ({
 	findUpgradeTarget: async () => null,
 	upgradeFromReimport: vi.fn(),
 }));
+let pageBookMatch: ReturnType<typeof makeBook> | null = null;
+const attachImportToPageBook = vi.fn(async (_book: unknown, _staged: unknown) => "attached");
 vi.mock("../../services/book-import/page-book-link", () => ({
-	findPageBookForImport: async () => null,
-	attachImportToPageBook: vi.fn(),
+	findPageBookForImport: async () => pageBookMatch,
+	attachImportToPageBook: (book: unknown, staged: unknown) => attachImportToPageBook(book, staged),
 }));
 vi.mock("../../services/db/queries/collections", () => ({
 	appendBooksToCollection: (id: string, bookIds: string[]) => appendBooksToCollection(id, bookIds),
@@ -93,6 +95,9 @@ async function stageAndCommit(targetCollectionId?: string, series?: ImportSeries
 }
 
 beforeEach(async () => {
+	pageBookMatch = null;
+	attachImportToPageBook.mockReset();
+	attachImportToPageBook.mockResolvedValue("attached");
 	commitStagedImport.mockClear();
 	appendBooksToCollection.mockReset();
 	toastError.mockClear();
@@ -130,5 +135,53 @@ describe("import into a collection", () => {
 		expect(commitStagedImport).toHaveBeenCalledTimes(1);
 		expect(toastError).toHaveBeenCalledWith('Added "Dune", but not to the collection');
 		expect(queue.current).toBeNull();
+	});
+});
+
+describe("an import that is a synced page book's file (LESE-280)", () => {
+	const synced = makeBook({ id: "saga", title: "Saga", positionUnit: "page" });
+
+	async function stage() {
+		await act(async () => {
+			staging.stage({
+				payload: { title: "Saga", content: "", pageCount: 3 } as never,
+				extras: {},
+			});
+		});
+		await flush();
+	}
+
+	it("links at once, with no offer, and says it was linked", async () => {
+		pageBookMatch = synced;
+		await stage();
+		expect(attachImportToPageBook).toHaveBeenCalledWith(synced, expect.anything());
+		expect(commitStagedImport).not.toHaveBeenCalled();
+		expect(toastSuccess).toHaveBeenCalledWith('Attached to "Saga"');
+		expect(queue.current).toBeNull();
+	});
+
+	it("becomes a book of its own when the page book took another file meanwhile", async () => {
+		pageBookMatch = synced;
+		attachImportToPageBook.mockResolvedValue("gone");
+		await stage();
+		expect(queue.current).not.toBeNull();
+		expect(queue.isCheckingAttach).toBe(false);
+		expect(queue.attachCandidate).toBeNull();
+		expect(toastSuccess).not.toHaveBeenCalled();
+	});
+
+	it("falls back to the offer when linking fails", async () => {
+		pageBookMatch = synced;
+		attachImportToPageBook.mockRejectedValue(new Error("disk"));
+		await stage();
+		expect(queue.current).not.toBeNull();
+		expect(queue.attachCandidate?.id).toBe("saga");
+	});
+
+	it("is a copy on a device that already holds the file: no page book matches", async () => {
+		await stage();
+		expect(attachImportToPageBook).not.toHaveBeenCalled();
+		expect(queue.attachCandidate).toBeNull();
+		expect(queue.isCheckingAttach).toBe(false);
 	});
 });

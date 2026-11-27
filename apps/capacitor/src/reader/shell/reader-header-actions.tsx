@@ -55,8 +55,8 @@ export function ReaderHeaderActions({
 			{!words && pageBookmark && (
 				<BookmarkRibbon
 					isOnScreen={pageBookmark.isOnScreen}
-					disabled={!isReady}
-					onToggle={pageBookmark.toggle}
+					disabled={!isReady || !pageBookmark.toggle}
+					onToggle={() => pageBookmark.toggle?.()}
 				/>
 			)}
 		</>

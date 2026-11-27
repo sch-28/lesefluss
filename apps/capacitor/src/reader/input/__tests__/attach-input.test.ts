@@ -221,6 +221,63 @@ describe("book input", () => {
 		expect(edgeTurn).toHaveBeenCalledOnce();
 	});
 
+	it("LESE-280: a mouse selection drag held at the bottom or top edge scrolls the view each frame until the button lets go", () => {
+		const edgeScroll = vi.fn<(dy: number) => void>();
+		const { target, shown } = setup({ edgeScroll });
+		target.dispatchEvent(pointer("pointerdown", at(2)));
+		target.dispatchEvent(pointer("pointermove", at(13), { buttons: 1 }));
+		target.dispatchEvent(pointer("pointermove", at(13), { buttons: 1, clientY: 200 }));
+		edgeScroll.mockClear();
+		vi.advanceTimersByTime(100);
+		expect(edgeScroll, "away from the edge nothing scrolls").not.toHaveBeenCalled();
+		target.dispatchEvent(pointer("pointermove", at(13), { buttons: 1, clientY: 400 }));
+		vi.advanceTimersByTime(100);
+		const down = edgeScroll.mock.calls.length;
+		expect(down, "a step per frame").toBeGreaterThan(2);
+		expect(
+			edgeScroll.mock.calls.every(([dy]) => dy === 20),
+			"full speed at the outer line",
+		).toBe(true);
+		edgeScroll.mockClear();
+		target.dispatchEvent(pointer("pointermove", at(13), { buttons: 1, clientY: 6 }));
+		vi.advanceTimersByTime(100);
+		expect(
+			edgeScroll,
+			"the press's own line under the top edge scrolls nothing",
+		).not.toHaveBeenCalled();
+		target.dispatchEvent(pointer("pointermove", at(13), { buttons: 1, clientY: 1 }));
+		vi.advanceTimersByTime(100);
+		expect(
+			edgeScroll.mock.lastCall?.[0],
+			"past it the top edge scrolls up, slower inside the band",
+		).toBe(-19);
+		expect(shown()?.moving, "the selection still moves").toBe(true);
+		document.dispatchEvent(pointer("pointerup", at(13)));
+		const calls = edgeScroll.mock.calls.length;
+		vi.advanceTimersByTime(200);
+		expect(edgeScroll, "the release stops it").toHaveBeenCalledTimes(calls);
+	});
+
+	it("LESE-280: a button that came up where no pointerup reached the view stops the edge scroll; a touch selection never edge-scrolls", () => {
+		const edgeScroll = vi.fn<(dy: number) => void>();
+		const { target } = setup({ edgeScroll });
+		target.dispatchEvent(pointer("pointerdown", at(2)));
+		target.dispatchEvent(pointer("pointermove", at(13), { buttons: 1, clientY: 400 }));
+		vi.advanceTimersByTime(50);
+		expect(edgeScroll).toHaveBeenCalled();
+		// Over the header, not the view: the move still ends it.
+		document.body.dispatchEvent(pointer("pointermove", at(13), { buttons: 0, clientY: 400 }));
+		edgeScroll.mockClear();
+		vi.advanceTimersByTime(200);
+		expect(edgeScroll).not.toHaveBeenCalled();
+
+		press(target, 1);
+		target.dispatchEvent(touchEvent("touchmove", [{ x: at(1), y: 400, id: 0 }]));
+		vi.advanceTimersByTime(200);
+		expect(edgeScroll).not.toHaveBeenCalled();
+		lift(target, at(1));
+	});
+
 	it("LESE-274: a handle held at the edge turns too, and at the book's end it stops trying", () => {
 		const edgeTurn = vi.fn(() => false);
 		const { input } = setup({ edgeTurn });

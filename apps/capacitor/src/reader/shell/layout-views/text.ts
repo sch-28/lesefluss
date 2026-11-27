@@ -12,8 +12,9 @@ import type { ReaderSession } from "../reader-session";
 import { markTabFocus } from "../tab-focus";
 import type { LayoutOptions, LayoutView } from "../use-layout-view";
 import { withSpokenRuler } from "../use-reading-ruler";
-import { scrollScreen, viewMoves } from "../view-moves";
+import { viewMoves } from "../view-moves";
 import { quietMoves } from "./quiet-moves";
+import { viewportMoves } from "./viewport-moves";
 
 /** The text kind's view: the session's book laid out in `host`, and its teardown. */
 export function buildTextView(
@@ -36,6 +37,7 @@ export function buildTextView(
 	const moves = viewMoves(controller, () => cues.cue("hide"));
 	const stopNavigate = layout.onUserNavigate(moves.sink);
 	const quiet = quietMoves(moves);
+	const { step, edgeScroll, hasFocus } = viewportMoves(page, viewport, moves.sink);
 	const detach = controller.attach(quiet.ofView(positionViewOf(layout)));
 	const stopWatching = watchReaderView(host, layout, session, paginationStyle);
 	const readerApi = createReaderApi(layout, controller, paginationStyle);
@@ -51,13 +53,11 @@ export function buildTextView(
 		selection: on.onSelection,
 		highlightAt: on.highlightAt,
 		edgeTurn: page ? quiet.edgeTurn(page) : undefined,
+		edgeScroll,
 		swipe: page ? (direction) => void page.turn(direction) : undefined,
 		tap: barTap(cues, viewport, !!page),
 	});
 	const api = { ...readerApi, relayout: () => layout.relayout() };
-	const step = (to: 1 | -1) =>
-		page ? page.turn(to) : viewport && scrollScreen(viewport, moves.sink, to);
-	const hasFocus = () => !!viewport?.contains(viewport.ownerDocument.activeElement);
 	const { rectsFor } = layout;
 	const { subscribe: onMoved } = moves;
 	const { onBarCue } = cues;

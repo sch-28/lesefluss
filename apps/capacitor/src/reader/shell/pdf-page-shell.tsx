@@ -13,6 +13,7 @@ import { attachPagesView, type PagesView } from "./layout-views/pages";
 import { PageChrome } from "./page-chrome";
 import { PageLinkingStatus } from "./page-linking-status";
 import { PagesStatus, useReadAsText } from "./pages-status";
+import { linkedPageSpan, linkedPdfRowsOf } from "./pdf-page-bookmarks";
 import { UnlinkedNote } from "./unlinked-note";
 import { useHeldSession } from "./use-held-session";
 import { usePageLinking } from "./use-page-linking";
@@ -60,7 +61,13 @@ function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) 
 		enabled: !!map,
 	});
 	const outline = useMemo(
-		() => outlineOfLinkedPdf(book.wordCount, map ?? null, chapters),
+		() =>
+			outlineOfLinkedPdf(
+				book.wordCount,
+				map ?? null,
+				chapters,
+				linkedPdfRowsOf(map ?? null, book.wordCount, chapters),
+			),
 		[book.wordCount, map, chapters],
 	);
 	const controller = session?.controller;
@@ -98,6 +105,7 @@ function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) 
 			page={shown?.page ?? 0}
 			pageOf={positions?.pageOf ?? firstPage}
 			pageCount={pageCount}
+			bookmarkSpan={linkedPageSpan(map ?? null, book.wordCount, shown?.page ?? 0)}
 			zoom={zoom}
 		>
 			<PageLinkingStatus linking={linking} />

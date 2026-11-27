@@ -19,6 +19,7 @@ import { MoreHorizontal, Share2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { STAT_CAPTION } from "@/components/stat-tile";
 import { queryHooks } from "../../services/db/hooks";
+import { isPageBook, pageCountOf } from "../../services/page-books";
 import {
 	dismissSummary,
 	type SessionSummary,
@@ -31,7 +32,15 @@ import { formatClock, startOfLocalDay } from "../../utils/date-utils";
 import BookCover from "../book-cover";
 import { MedalGrid } from "../milestones/milestone-medals";
 import { ShareCardSheet } from "../share-card/share-card-sheet";
-import { BookTile, GoalRow, SpeedTile, TimeSavedTile, TimeTile, WordsTile } from "./summary-tiles";
+import {
+	BookTile,
+	GoalRow,
+	PagesTile,
+	SpeedTile,
+	TimeSavedTile,
+	TimeTile,
+	WordsTile,
+} from "./summary-tiles";
 
 const DAY_MS = 86_400_000;
 
@@ -63,7 +72,14 @@ function SummaryDrawer({ summary, isOpen, landedOn, onClose }: SummaryProps) {
 	// every position save updates the list in place. A series chapter is not in it, so its
 	// summary keeps the sittings' own span.
 	const position = library?.books.find((b) => b.id === summary.bookId)?.wordPosition ?? null;
-	const stats = summarize(summary.sittings, book.data?.wordCount ?? 0, model.data, position);
+	const pageCount = book.data && isPageBook(book.data) ? pageCountOf(book.data) : null;
+	const stats = summarize(
+		summary.sittings,
+		book.data?.wordCount ?? 0,
+		model.data,
+		position,
+		pageCount,
+	);
 	const trend = queryHooks.useStatsWpmTrend(
 		settings?.speedWindow ?? DEFAULT_SETTINGS.SPEED_WINDOW,
 		stats.isRsvp ? "rsvp" : "reading",
@@ -155,15 +171,23 @@ function SummaryDrawer({ summary, isOpen, landedOn, onClose }: SummaryProps) {
 				<div className="grid grid-cols-2 gap-2 overflow-y-auto px-4" data-testid="session-summary">
 					{plan && <GoalRow plan={plan} />}
 					<TimeTile activeMs={stats.activeMs} todayMinutes={minutes.total} />
-					<WordsTile words={stats.words} />
-					<SpeedTile
-						stats={stats}
-						trend={(trend.data?.measured ?? []).filter((b) => b.avgWpm > 0).map((b) => b.avgWpm)}
-						onOpen={() => {
-							onClose();
-							void navigate({ to: "/tabs/stats", search: { tab: "speed" } });
-						}}
-					/>
+					{stats.pages !== null ? (
+						<PagesTile pages={stats.pages} />
+					) : (
+						<>
+							<WordsTile words={stats.words} />
+							<SpeedTile
+								stats={stats}
+								trend={(trend.data?.measured ?? [])
+									.filter((b) => b.avgWpm > 0)
+									.map((b) => b.avgWpm)}
+								onOpen={() => {
+									onClose();
+									void navigate({ to: "/tabs/stats", search: { tab: "speed" } });
+								}}
+							/>
+						</>
+					)}
 					{stats.fromPercent !== null && stats.toPercent !== null && (
 						<BookTile from={stats.fromPercent} to={stats.toPercent} />
 					)}

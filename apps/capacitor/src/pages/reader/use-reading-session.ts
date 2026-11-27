@@ -140,8 +140,7 @@ export function useReadingSession({
 			persist: persistRow,
 			remove: removeRow,
 			onFurthestRead: (sessionId, word) => onFurthestReadRef.current?.(sessionId, word),
-			// The summary sheet and its share card count words and speed, which a page sitting has none of.
-			onFinalized: countsWords ? recordSitting : undefined,
+			onFinalized: recordSitting,
 			carry: sittingCarries,
 			// RSVP keeps playing under its speed popover; its sittings follow playback instead.
 			isOverlayOpen: mode === "rsvp" ? undefined : hasOpenOverlay,

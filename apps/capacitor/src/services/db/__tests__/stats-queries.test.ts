@@ -445,3 +445,38 @@ describe("sittings under a minute", () => {
 		expect(hours[15]).toBe(0);
 	});
 });
+
+describe("a page book's sittings (LESE-280)", () => {
+	const PAGE_SITTING = { durationMs: 12 * MINUTE, wordsRead: 0, mode: "page", bookId: "comic" };
+
+	it("share the time: minutes, the streak and the calendar count them", async () => {
+		const now = new Date(2026, 4, 10, 12).getTime();
+		vi.useFakeTimers({ toFake: ["Date"], now });
+		try {
+			insertBook();
+			insertBook({ id: "comic", position_unit: "page", word_count: 200_000 });
+			insertSession({ startedAt: now - 30 * MINUTE, ...PAGE_SITTING });
+			expect((await getStreak()).current).toBe(1);
+			const totals = await getPeriodTotals(now - 60 * MINUTE, now);
+			expect(totals).toMatchObject({ minutes: 12, words: 0 });
+			const { msByDay } = await getDailyReading();
+			expect(msByDay.get("2026-05-10")).toBe(12 * MINUTE);
+			const { next } = await getMilestones();
+			expect(next.find((m) => m.kind === "words")?.current).toBe(0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("never enter a speed or a word total", async () => {
+		insertBook();
+		insertBook({ id: "comic", position_unit: "page", word_count: 200_000 });
+		insertSession({ startedAt: 1000, ...HONEST });
+		const speed = await getSpeedTab();
+		expect(speed.records.fastestSitting?.wpm).toBe(300);
+		insertSession({ startedAt: 2000, ...PAGE_SITTING });
+		const totals = await getPeriodTotals(0, 10_000);
+		expect(totals).toMatchObject({ minutes: 22, words: HONEST.wordsRead });
+		expect(await getSpeedTab()).toEqual(speed);
+	});
+});

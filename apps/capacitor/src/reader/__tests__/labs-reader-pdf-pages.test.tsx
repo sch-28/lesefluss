@@ -1,6 +1,7 @@
 import type React from "react";
 import { act } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { dispatchCommandKey } from "@/commands/dispatcher";
 import { click, flush, type Rendered, render } from "../../test/render";
 import { RELEASE_GRACE_MS } from "../grace-registry";
 import type { PageRenderer, PageSize } from "../pages/page-renderer";
@@ -19,6 +20,7 @@ const db = vi.hoisted(() => ({
 	getHighlightsByBook: vi.fn(async () => []),
 	getEntriesForBook: vi.fn(async () => []),
 	getBookmarksByBook: vi.fn(async () => []),
+	toggleBookmarkOnScreen: vi.fn(async () => {}),
 }));
 const pdf = vi.hoisted(() => ({ open: vi.fn(), drawn: [] as number[] }));
 /** Each page starts 2000 words on from the last, unless a test unlinks some. */
@@ -241,7 +243,8 @@ describe("a PDF's pages in the new reader", () => {
 		expect(page(view)?.dataset.status).toBe("drawn");
 		expect(view.container.querySelector("h1")?.textContent).toBe("A Printed Report");
 		expect(view.queryButton("Appearance")).not.toBeNull();
-		expect(view.queryButton(/Listen|RSVP|Bookmark|Search/)).toBeNull();
+		expect(view.queryButton(/Listen|RSVP|Search/)).toBeNull();
+		expect(view.queryButton("Bookmark")?.title).toBe("Bookmark here (B)");
 		expect(db.getBookContent).not.toHaveBeenCalled();
 		nothingSaved();
 	});
@@ -384,6 +387,40 @@ describe("a PDF's pages in the new reader", () => {
 		expect(pageArea(view)?.dataset.page).toBe("31");
 		for (let i = 0; i < 20; i++) await flush();
 		expect(savedWords().at(-1)).toBe(30 * WORDS_PER_PAGE);
+	});
+
+	it("LESE-280: B and the ribbon mark a linked page's first word, saving no place; an unlinked page has none", async () => {
+		maps.unlinked.add(1);
+		pdf.open.mockResolvedValue(fakePdf(4));
+		view = await openPdf("pdf-bookmark");
+		const pressB = () =>
+			act(async () => {
+				dispatchCommandKey(new KeyboardEvent("keydown", { key: "b", cancelable: true }));
+			});
+		await pressB();
+		expect(db.toggleBookmarkOnScreen).toHaveBeenLastCalledWith(
+			"pdf-bookmark",
+			0,
+			2 * WORDS_PER_PAGE - 1,
+		);
+		await click(view.getButton("Next page"));
+		for (let i = 0; i < 20; i++) await flush();
+		expect(view.getButton("Bookmark").disabled, "kept in place, so the header holds still").toBe(
+			true,
+		);
+		await pressB();
+		expect(db.toggleBookmarkOnScreen).toHaveBeenCalledOnce();
+		await click(view.getButton("Next page"));
+		for (let i = 0; i < 20; i++) await flush();
+		const saves = db.writeReaderPosition.mock.calls.length;
+		await click(view.getButton("Bookmark"));
+		for (let i = 0; i < 20; i++) await flush();
+		expect(db.writeReaderPosition).toHaveBeenCalledTimes(saves);
+		expect(db.toggleBookmarkOnScreen).toHaveBeenLastCalledWith(
+			"pdf-bookmark",
+			2 * WORDS_PER_PAGE,
+			3 * WORDS_PER_PAGE - 1,
+		);
 	});
 
 	it("C9e: an unlinked page says the place stays, saves nothing, and turning back onto linked pages saves again", async () => {

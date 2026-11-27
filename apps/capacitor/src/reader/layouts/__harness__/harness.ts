@@ -284,6 +284,12 @@ if (params.has("input")) {
 		selection: (shown) => selections.push(shown?.words ?? null),
 		edgeTurn:
 			mode === "page" ? (direction) => (layout as PageLayout).turn(direction, true) : undefined,
+		edgeScroll:
+			mode === "page"
+				? undefined
+				: (dy) => {
+						(host.querySelector(".lf-scroll") as HTMLElement).scrollTop += dy;
+					},
 		swipe: mode === "page" ? (direction) => void (layout as PageLayout).turn(direction) : undefined,
 	});
 }

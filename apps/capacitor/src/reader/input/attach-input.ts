@@ -1,6 +1,7 @@
 import { LONG_PRESS_MS } from "@/pages/reader/long-press";
 import { createTwoFingerTapDetector } from "@/pages/reader/two-finger-tap";
 import type { MountedSection, ReaderLayout } from "../layouts/layout";
+import { createEdgeScroll } from "./edge-scroll";
 import type { SelectionEdge, ShownSelection, WordSelection } from "./selection";
 import { watchSwipeTurns } from "./swipe-turns";
 import { wordAtPoint } from "./word-at-point";
@@ -22,6 +23,8 @@ export type InputHandlers = {
 	highlightAt?(word: number): WordSelection | null;
 	/** Page layout: a turn while a selection drag holds at the edge, saving no position; false at the book's ends. */
 	edgeTurn?(direction: 1 | -1): boolean;
+	/** Scroll layout: a mouse selection drag held at an edge scrolls by `dy`, as the native selection did (LESE-274). */
+	edgeScroll?(dy: number): void;
 	/** Page layout: a horizontal swipe, a user turn like a tap in a side zone. */
 	swipe?(direction: 1 | -1): void;
 };
@@ -71,6 +74,7 @@ export function attachInput(
 	/** This press made or moved a selection: its click is no tap. */
 	let pressSelected = false;
 	let mouseSelecting = false;
+	let dragFromY = 0;
 	const twoFinger = createTwoFingerTapDetector(() => handlers.twoFingerTap());
 
 	const longPress = (x: number, y: number) => {
@@ -128,18 +132,33 @@ export function attachInput(
 		press = { x: event.clientX, y: event.clientY, word, hadSelection };
 		pressSelected = false;
 	};
+	const edge = handlers.edgeScroll
+		? createEdgeScroll(target, () => dragFromY, MOVE_PX, handlers.edgeScroll, selector.dragTo)
+		: null;
+	const mouseDragTo = (x: number, y: number) => {
+		selector.dragTo(x, y);
+		edge?.dragAt(x, y);
+	};
+
+	// The button came up where no pointerup reached us (outside the window): on its next move anywhere,
+	// over the chrome too, the selection settles and the edge scroll ends.
+	const onAnyMove = (event: PointerEvent) => {
+		if (event.buttons === 0) onPointerUp(event);
+	};
 	const onMouseMove = (event: PointerEvent) => {
 		if (event.pointerType === "touch" || event.buttons !== 1 || !press) return;
-		if (mouseSelecting) return selector.dragTo(event.clientX, event.clientY);
+		if (mouseSelecting) return mouseDragTo(event.clientX, event.clientY);
 		if (press.word === null) return;
 		if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= MOVE_PX) return;
 		mouseSelecting = selector.begin({ start: press.word, end: press.word }, true);
+		dragFromY = press.y;
 		pressSelected ||= mouseSelecting;
-		selector.dragTo(event.clientX, event.clientY);
+		if (mouseSelecting) mouseDragTo(event.clientX, event.clientY);
 	};
 	const onPointerUp = (event: PointerEvent) => {
 		if (event.pointerType === "touch" || !mouseSelecting) return;
 		mouseSelecting = false;
+		edge?.stop();
 		selector.settle();
 	};
 	// Android's context menu would follow our long press.
@@ -179,6 +198,7 @@ export function attachInput(
 
 	function clearSelection() {
 		mouseSelecting = false;
+		edge?.stop();
 		selector.clear();
 	}
 
@@ -207,6 +227,7 @@ export function attachInput(
 	target.addEventListener("selectstart", noNativeSelection);
 	target.addEventListener("dragstart", noNativeSelection);
 	doc.addEventListener("pointerup", onPointerUp);
+	doc.addEventListener("pointermove", onAnyMove);
 
 	return {
 		clearSelection,
@@ -217,6 +238,7 @@ export function attachInput(
 			stopSections();
 			stopSwipes();
 			clearTimeout(pressTimer);
+			edge?.stop();
 			selector.clear();
 			target.removeEventListener("touchstart", onTouchStart);
 			target.removeEventListener("touchmove", onTouchMove);
@@ -230,6 +252,7 @@ export function attachInput(
 			target.removeEventListener("selectstart", noNativeSelection);
 			target.removeEventListener("dragstart", noNativeSelection);
 			doc.removeEventListener("pointerup", onPointerUp);
+			doc.removeEventListener("pointermove", onAnyMove);
 			doc.removeEventListener("touchmove", holdScroll);
 		},
 	};

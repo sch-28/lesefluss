@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
+import { useRegisterCommands } from "@/commands/registry";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { readerColumnWidthPx } from "@/pages/reader/column-width";
 import type { Book } from "@/services/db/schema";
-import { isPageBook, pageLabel } from "@/services/page-books";
+import { pageLabel } from "@/services/page-books";
 import { type PageZoomStore, useZoomKeys } from "../pages/page-zoom-store";
 import { usePageKeys } from "../pages/use-page-keys";
 import type { PositionController } from "../position/types";
@@ -11,16 +12,19 @@ import { useReaderFullscreen } from "./fullscreen-frame";
 import type { PagesView } from "./layout-views/pages";
 import type { BookOutline } from "./outline";
 import { PageBar } from "./page-bar";
+import { pageBookmarkCommand } from "./page-bookmark-command";
 import { PageContents } from "./page-contents";
 import { useLabsReaderBack } from "./reader-back";
 import { ReaderHeader } from "./reader-header";
 import { useBrowseChrome } from "./use-browse-chrome";
 import { useBrowsing } from "./use-browsing";
-import { usePageBookmarks } from "./use-page-bookmarks";
+import { type PageSpan, pageSpan, usePageBookmarks } from "./use-page-bookmarks";
 import { useSheets } from "./use-sheets";
 import { useVolumeKeys } from "./use-volume-keys";
 
 const NO_PLAYBACK = { rsvp: null, voice: { status: "off" as const } };
+const off = () => {};
+const IDLE = { isSelecting: false, hasSearchHits: false, isRsvp: false, isVoiceOn: false };
 
 type Props = {
 	book: Book;
@@ -33,6 +37,8 @@ type Props = {
 	page: number;
 	pageOf: (word: number) => number;
 	pageCount: number;
+	/** Where the shown page's bookmark is found; a page book's page by default. */
+	bookmarkSpan?: PageSpan | null;
 	zoom: PageZoomStore;
 	children: ReactNode;
 };
@@ -40,7 +46,7 @@ type Props = {
 /**
  * The reader's chrome around a page view: the same header, Aa, menu, progress bar
  * and back as for text, without what needs words (search, RSVP, listen). A page
- * book bookmarks pages; a PDF shown as pages keeps its bookmarks on its words.
+ * book bookmarks pages; a PDF shown as pages bookmarks the first word of the page.
  */
 export function PageChrome({
 	book,
@@ -51,6 +57,7 @@ export function PageChrome({
 	page,
 	pageOf,
 	pageCount,
+	bookmarkSpan = pageSpan(page),
 	zoom,
 	children,
 }: Props) {
@@ -70,23 +77,13 @@ export function PageChrome({
 		else view.turnTo(move.to === "first" ? 0 : pageCount - 1);
 	});
 	useLabsReaderBack(
-		{
-			isSelecting: false,
-			hasSearchHits: false,
-			isRsvp: false,
-			isVoiceOn: false,
-			isBrowsing: browsing,
-		},
-		{
-			selection: () => {},
-			search: () => {},
-			rsvp: () => {},
-			voice: () => {},
-			browse: browse.ask,
-		},
+		{ ...IDLE, isBrowsing: browsing },
+		{ selection: off, search: off, rsvp: off, voice: off, browse: browse.ask },
 	);
-	const bookmarks = usePageBookmarks(book.id, page, isPageBook(book) ? outline.rowsOf : null);
-	const hasSheet = outline.chapters.length > 0 || bookmarks !== null;
+	const bookmarks = usePageBookmarks(book.id, bookmarkSpan, outline.rowsOf);
+	const hasSheet =
+		outline.chapters.length > 0 || outline.blockStarts.length > 0 || bookmarks.rows.length > 0;
+	useRegisterCommands([pageBookmarkCommand(bookmarks, () => !!view && !sheets.isAnyOpen)]);
 	const anchor = browsing ? controller.browseAnchor()?.word : undefined;
 	return (
 		<>

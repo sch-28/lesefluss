@@ -39,7 +39,11 @@ export function sessionCardData(input: {
 			rsvp: stats.isRsvp,
 		});
 	}
-	tiles.push({ label: "Words", value: formatCompactCount(stats.words) });
+	tiles.push(
+		stats.pages !== null
+			? { label: "Pages", value: formatCompactCount(stats.pages.turned) }
+			: { label: "Words", value: formatCompactCount(stats.words) },
+	);
 	if (stats.fromPercent !== null && stats.toPercent !== null) {
 		const gained = Math.round((stats.toPercent - stats.fromPercent) * 10) / 10;
 		tiles.push({ label: "Book", value: `+${formatPercent(gained, 1)}` });

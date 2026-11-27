@@ -21,7 +21,7 @@ export type HeaderProps = {
 	/** Null for a book with nothing to list. */
 	onContents: (() => void) | null;
 	/** A page book's ribbon, which marks the page shown; null in every other view. */
-	pageBookmark?: { isOnScreen: boolean; toggle: () => void } | null;
+	pageBookmark?: { isOnScreen: boolean; toggle: (() => void) | null } | null;
 	/** Listen and Bookmark move into ⋯ on a narrow row, the RSVP switch too when the title would have no room. */
 	fold: { isNarrow: boolean; isTight: boolean };
 };

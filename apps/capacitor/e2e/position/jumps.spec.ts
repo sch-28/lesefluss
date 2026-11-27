@@ -36,6 +36,7 @@ type JumpWindow = HarnessWindow & {
 			voice: { starting(): void; stop(): void };
 		};
 		decorations: { set(group: "search", spans: { start: number; end: number }[]): void } | null;
+		layout: { relayout(): void };
 	};
 };
 
@@ -261,7 +262,7 @@ test.describe("jumps on the new reader", () => {
 		expect(await saves(page)).toEqual([{ word: chapter.startWord, source: "browse" }]);
 	});
 
-	test("I6d: under the 24 px browse strip a jump lands its heading or line just below it; Read from here saves the jump's word, Back shows the saved word at the very top", async ({
+	test("I6d: under the 24 px browse strip a jump lands its heading or line just below it; Read from here saves the jump's word and a relayout then keeps the text still, Back shows the saved word at the very top", async ({
 		page,
 	}) => {
 		await openPositionHarness(page, { sections: 60, words: WORDS, start: START, inset: 24 });
@@ -293,6 +294,14 @@ test.describe("jumps on the new reader", () => {
 		expect(await saves(page), "never a word under the strip").toEqual([
 			{ word: chapter.startWord, source: "browse" },
 		]);
+		const afterRead = await headingTop(chapter.startWord);
+		await harness(page, (h) => h.layout.relayout());
+		await rest(page);
+		expect(
+			await headingTop(chapter.startWord),
+			"a relayout after Read here keeps the text still",
+		).toBe(afterRead);
+		expect(await saves(page), "and saves nothing").toHaveLength(1);
 
 		const target = Math.round(60 * WORDS * 0.61) + 9;
 		await goTo(page, target);

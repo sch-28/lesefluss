@@ -137,12 +137,42 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 		staged: StagedImport;
 		target: AttachTarget | null;
 	} | null>(null);
+	// A synced page book without its file takes the file it was made from at once: there is
+	// nothing to choose, so no offer shows. A failed link falls back to the offer.
+	const link = useMutation({
+		mutationFn: async ({ staged, target }: { staged: StagedImport; target: PageBookTarget }) => {
+			const outcome = await attachImportToPageBook(target.book, staged);
+			if (outcome !== "attached") return outcome;
+			if ((await joinTarget(staged, target.book)) === false) {
+				toast.error(`"${target.book.title}" couldn't be added to the collection`);
+			}
+			return outcome;
+		},
+		onSuccess: (outcome, { staged, target }) => {
+			if (outcome !== "attached") {
+				// The book took another file or went away meanwhile: this import is a book of its own.
+				setLookup({ staged, target: null });
+				return;
+			}
+			qc.invalidateQueries({ queryKey: bookKeys.all, exact: true });
+			qc.invalidateQueries({ queryKey: bookKeys.detail(target.book.id), exact: true });
+			dropEntry(staged);
+			toast.success(`Attached to "${target.book.title}"`);
+		},
+		onError: (error, { staged, target }) => {
+			log.warn("book-import", "page book link failed:", error);
+			setLookup({ staged, target });
+		},
+	});
+	const { mutate: linkPageBook } = link;
 	useEffect(() => {
 		if (!current) return;
 		let stale = false;
 		findAttachTarget(current).then(
 			(target) => {
-				if (!stale) setLookup({ staged: current, target });
+				if (stale) return;
+				if (target?.kind === "page-book") linkPageBook({ staged: current, target });
+				else setLookup({ staged: current, target });
 			},
 			(error) => {
 				log.warn("book-import", "attach lookup failed:", error);
@@ -152,7 +182,7 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 		return () => {
 			stale = true;
 		};
-	}, [current]);
+	}, [current, linkPageBook]);
 	const isCheckingAttach = !!current && lookup?.staged !== current;
 	const attachTarget = isCheckingAttach ? null : (lookup?.target ?? null);
 	const attachCandidate = attachTarget?.book ?? null;
@@ -187,19 +217,21 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 		},
 	});
 
-	const isBusy = commit.isPending || attach.isPending;
+	const isBusy = commit.isPending || attach.isPending || link.isPending;
 
 	// The mutations keep their variables, and those hold the whole book text
 	// plus the original file bytes. Resetting once the queue drains releases them.
 	const { reset: resetCommit } = commit;
 	const { reset: resetAttach } = attach;
+	const { reset: resetLink } = link;
 	useEffect(() => {
 		if (queue.length === 0) {
 			resetCommit();
 			resetAttach();
+			resetLink();
 			setHandled(0);
 		}
-	}, [queue.length, resetCommit, resetAttach]);
+	}, [queue.length, resetCommit, resetAttach, resetLink]);
 
 	const discard = useCallback(() => {
 		if (current) dropEntry(current);
@@ -286,7 +318,8 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 	);
 };
 
-type AttachTarget = (UpgradeTarget & { kind?: undefined }) | { kind: "page-book"; book: Book };
+type PageBookTarget = { kind: "page-book"; book: Book };
+type AttachTarget = (UpgradeTarget & { kind?: undefined }) | PageBookTarget;
 
 /** A page book matches by the picked file's fingerprint, an EPUB by its text. */
 async function findAttachTarget(staged: StagedImport): Promise<AttachTarget | null> {

@@ -5,6 +5,7 @@ import {
 	type SpeedModel,
 	wpmFrom,
 } from "@lesefluss/core";
+import { pageIndexAt } from "../page-books";
 import type { SessionRow } from "../reading-sessions/rules";
 import { modeAverage } from "./speed-tab";
 
@@ -12,6 +13,8 @@ export type SummaryStats = {
 	isRsvp: boolean;
 	activeMs: number;
 	words: number;
+	/** A page book's pages turned forward and the page it ends on; null for a book of words. */
+	pages: { turned: number; pageIndex: number; of: number } | null;
 	wpm: number | null;
 	/** This sitting against the same mode's average; null without one to compare with. */
 	deltaWpm: number | null;
@@ -47,18 +50,54 @@ function percentOf(word: number, wordCount: number): number | null {
 	return wordCount > 0 ? Math.min(100, Math.max(0, (word / wordCount) * 100)) : null;
 }
 
+/** Each sitting's pages from its first to its furthest, so a page turned back and read again counts once per sitting. */
+function pagesTurned(sittings: SessionRow[], pageCount: number): number {
+	let pages = 0;
+	for (const s of sittings) {
+		const reached = Math.max(s.endWord, s.furthestWord ?? 0);
+		pages += Math.max(0, pageIndexAt(reached, pageCount) - pageIndexAt(s.startWord, pageCount));
+	}
+	return pages;
+}
+
+/** A page book's sittings: their time and pages, never words, a speed or a percent (LESE-262). */
+function summarizePages(
+	sittings: SessionRow[],
+	pageCount: number,
+	position: number | null,
+): SummaryStats {
+	const to = position ?? sittings[sittings.length - 1]?.endWord ?? 0;
+	return {
+		isRsvp: false,
+		activeMs: sittings.reduce((sum, s) => sum + s.durationMs, 0),
+		words: 0,
+		pages: {
+			turned: pagesTurned(sittings, pageCount),
+			pageIndex: pageIndexAt(to, pageCount),
+			of: pageCount,
+		},
+		wpm: null,
+		deltaWpm: null,
+		fromPercent: null,
+		toPercent: null,
+		rsvp: null,
+	};
+}
+
 /**
  * `sittings` sorted by start, as the summary store hands them over. `position` is the
  * book's saved word, which a jump the reader stayed at moves without any sitting
  * reading it: the summary's span then ends there and starts no further back than
- * the words read.
+ * the words read. With `pageCount` the book is a page book.
  */
 export function summarize(
 	sittings: SessionRow[],
 	wordCount: number,
 	model: SpeedModel | undefined,
 	position: number | null = null,
+	pageCount: number | null = null,
 ): SummaryStats {
+	if (pageCount !== null) return summarizePages(sittings, pageCount, position);
 	const mode = dominantMode(sittings);
 	const isRsvp = mode === "rsvp";
 	const own = speedOf(sittings, isRsvp);
@@ -88,6 +127,7 @@ export function summarize(
 		isRsvp,
 		activeMs: sittings.reduce((sum, s) => sum + s.durationMs, 0),
 		words,
+		pages: null,
 		wpm,
 		deltaWpm: wpm !== null && average !== null ? wpm - average : null,
 		fromPercent: from !== undefined ? percentOf(from, wordCount) : null,

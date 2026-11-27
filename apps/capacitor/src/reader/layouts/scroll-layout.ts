@@ -2,6 +2,7 @@ import type { BookRenderer } from "../book-renderer";
 import { sectionOfWord } from "../model/book-model";
 import type { KeptWord } from "../position/controller";
 import { type YieldToBrowser, yieldToBrowser } from "./idle";
+import { insetPerJump, openingAbove } from "./jump-target";
 import {
 	claimRoot,
 	firstWordWhere,
@@ -35,24 +36,6 @@ export type ScrollLayout = ReaderLayout & {
 type Side = "above" | "below";
 
 /**
- * What a jump to `word` shows above it: the section's leading content (a title image, a figure)
- * when `word` is its first, else the chapter title the renderer adds above the block `word`
- * starts. Neither holds a word, so a jump to the chapter shows it as the heading item (§17 C2).
- */
-function openingAbove(section: MountedSection, word: number): Element | null {
-	if (word === section.textMap.section.startWord) {
-		for (const child of section.el.children)
-			if (!child.classList.contains("lf-alt-hidden")) return child;
-	}
-	let block = section.textMap.wordRange(word)?.startContainer ?? null;
-	while (block && block.parentNode !== section.el) block = block.parentNode;
-	const title = block instanceof Element ? block.previousElementSibling : null;
-	if (!block || !title?.classList.contains("lf-chapter-title")) return null;
-	const before = word > section.textMap.section.startWord && section.textMap.wordRange(word - 1);
-	return before && block.contains(before.startContainer) ? null : title;
-}
-
-/**
  * Real DOM per section, no virtualization. Below the screen sections come and go at any time;
  * above it only at idle (no finger down, no scroll running), with scrollTop compensated in the
  * same task, so text on screen never moves.
@@ -63,6 +46,7 @@ export function createScrollLayout(
 ): ScrollLayout {
 	const maxMounted = Math.max(3, options.maxMounted ?? MAX_MOUNTED_SECTIONS);
 	const yieldNow = options.yieldToBrowser ?? yieldToBrowser;
+	const insetOf = insetPerJump(options.jumpInsetPx);
 	const { model, root: flow } = renderer;
 	const doc = flow.ownerDocument;
 	let mounted: MountedSection[] = [];
@@ -290,7 +274,7 @@ export function createScrollLayout(
 			mountAround(kept.word);
 			section = mounted[0];
 		}
-		const inset = kept.opening ? (options.jumpInsetPx?.() ?? 0) : 0;
+		const inset = insetOf(kept);
 		ensureRoom(section, kept.word, kept.offsetPx + inset);
 		const opening = kept.opening && !kept.offsetPx ? openingAbove(section, kept.word) : null;
 		const top = opening ? opening.getBoundingClientRect().top : lineRectOf(section, kept.word)?.top;
@@ -300,7 +284,8 @@ export function createScrollLayout(
 			top === undefined
 				? null
 				: Math.min(Math.max(viewport.scrollTop + top - viewTop() - kept.offsetPx - inset, 0), max);
-		if (target === null || Math.abs(target - viewport.scrollTop) < 0.5) {
+		// Under a pixel is the line's own sub-pixel top: scrolling to it would round a whole pixel off.
+		if (target === null || Math.abs(target - viewport.scrollTop) < 1) {
 			pump();
 			return null;
 		}

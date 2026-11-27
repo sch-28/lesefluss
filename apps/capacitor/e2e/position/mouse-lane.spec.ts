@@ -89,7 +89,7 @@ test.describe("mouse lane", () => {
 		await expectStill(page);
 	});
 
-	test("I4d: a selection drag held past the bottom edge selects without scrolling, and saves nothing", async ({
+	test("I4d: a selection drag held past the bottom edge scrolls the view and extends the selection; the word at rest is saved with no pull back", async ({
 		page,
 	}) => {
 		await open(page, { input: 1 });
@@ -105,12 +105,13 @@ test.describe("mouse lane", () => {
 			await sleep(60);
 		}
 		const held = await lastSelection(page);
-		expect(held && mid && held.end > mid.end, "the selection extends to the edge").toBe(true);
+		expect(held && mid && held.end > mid.end, "the selection extends past the edge").toBe(true);
 		await page.mouse.up();
 		await rest(page);
-		expect(await scrollTop(page), "the held drag scrolled nothing").toBe(from);
-		expect(await saves(page), "a selection saves nothing").toEqual([]);
-		expect(await controllerWord(page)).toBe(START);
+		expect((await scrollTop(page)) - from, "the selection drag scrolled the view").toBeGreaterThan(
+			50,
+		);
+		await expectSavedAtRest(page, "selection edge scroll");
 		await expectStill(page);
 	});
 	/** A middle click on the text, then the mouse `by` px below it for `ms`, then a left click stops it. */

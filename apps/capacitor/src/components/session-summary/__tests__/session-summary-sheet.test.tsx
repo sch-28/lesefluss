@@ -24,13 +24,15 @@ let isTrendPending = false;
 let isMilestonesFetching = false;
 let isBookFetching = false;
 let libraryBooks: { id: string; wordPosition: number }[] = [];
+const WORD_BOOK = { id: "b1", title: "Morning Star", wordCount: 100_000, wordPosition: 41_000 };
+let bookData: Record<string, unknown> = WORD_BOOK;
 const MIN = 60_000;
 const settings = { showSessionSummary: true, speedWindow: "recent" };
 
 vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: {
 		useBook: () => ({
-			data: { id: "b1", title: "Morning Star", wordCount: 100_000, wordPosition: 41_000 },
+			data: bookData,
 			isFetching: isBookFetching,
 		}),
 		useStatsSpeedModelWithout: (ids: string[]) => {
@@ -141,6 +143,7 @@ beforeEach(() => {
 	isMilestonesFetching = false;
 	isBookFetching = false;
 	libraryBooks = [];
+	bookData = WORD_BOOK;
 	navigate.mockClear();
 	pathname = "/tabs/library";
 });
@@ -177,6 +180,42 @@ describe("SessionSummarySheet", () => {
 		expect(document.querySelector("[data-testid=summary-words]")?.textContent).toContain("8,500");
 		expect(document.querySelector("[data-testid=summary-speed]")?.textContent).toContain("250");
 		expect(document.querySelector("[data-testid=summary-book]")?.textContent).toContain("41 → 50%");
+	});
+
+	it("shows a page book's pages and time, never words or a speed (LESE-280)", async () => {
+		bookData = {
+			id: "b1",
+			title: "Saga",
+			wordCount: 200_000,
+			wordPosition: 19_000,
+			positionUnit: "page",
+		};
+		libraryBooks = [{ id: "b1", wordPosition: 19_000 }];
+		view = await render(<SessionSummarySheet />);
+		await readAndClose(14 * MIN, {
+			...sitting(14 * MIN, "page"),
+			wordsRead: 0,
+			wpmAvg: null,
+			startWord: wordPos(12_000),
+			endWord: wordPos(19_000),
+		});
+		expect(document.querySelector("[data-testid=summary-time]")?.textContent).toContain("14 min");
+		expect(document.querySelector("[data-testid=summary-pages]")?.textContent).toBe(
+			"Pages7Page 20 of 200",
+		);
+		expect(document.querySelector("[data-testid=summary-words]")).toBeNull();
+		expect(document.querySelector("[data-testid=summary-speed]")).toBeNull();
+		expect(
+			document.querySelector("[data-testid=summary-book]"),
+			"pages, never a percent",
+		).toBeNull();
+		await click(view.getButton("Share card"));
+		const tiles = sharedCards[0]?.tiles.map((t) => t.label);
+		expect(tiles).toContain("Pages");
+		expect(tiles).not.toContain("Words");
+		expect(tiles).not.toContain("Book");
+		expect(sharedCards[0]).not.toHaveProperty("progress.from");
+		expect(tiles?.some((l) => l.includes("wpm"))).toBe(false);
 	});
 
 	it("shows the book's saved position after a jump the reader stayed at, not the sitting's end (LESE-238)", async () => {

@@ -90,14 +90,15 @@ describe("useReadingSession and the session summary", () => {
 		expect(summary).toBeNull();
 	});
 
-	it("publishes nothing for a page book, whose sitting has no words or speed to show", async () => {
+	it("publishes a page book's sitting too, with no words or speed in it (LESE-280)", async () => {
 		persistRow.mockClear();
 		views.push(await render(<Summary />));
 		const reader = await render(<Reader bookId="b1" pages />);
 		read(3);
 		reader.unmount();
 		await settle();
-		expect(summary).toBeNull();
+		expect(summary?.sittings).toHaveLength(1);
+		expect(summary?.sittings[0]).toMatchObject({ mode: "page", wordsRead: 0, wpmAvg: null });
 		expect(persistRow).toHaveBeenCalled();
 	});
 

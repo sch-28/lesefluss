@@ -4,6 +4,7 @@ import {
 	Check,
 	ChevronRight,
 	Clock,
+	Files,
 	Gauge,
 	Hourglass,
 	Target,
@@ -15,6 +16,7 @@ import { CARD_TILE } from "@/components/card";
 import { STAT_CAPTION } from "@/components/stat-tile";
 import { formatCount } from "@/utils/format-number";
 import { goalTone } from "../../pages/library/reading-goal/goal-model";
+import { pageLabel } from "../../services/page-books";
 import type { ReadingGoalPlan } from "../../services/stats/reading-goal";
 import type { SummaryStats } from "../../services/stats/session-summary";
 import { formatDayKey, formatDuration } from "../../utils/date-utils";
@@ -118,6 +120,16 @@ export function WordsTile({ words }: { words: number }) {
 			<Caption>
 				{pages} {pages === 1 ? "page" : "pages"}
 			</Caption>
+		</Tile>
+	);
+}
+
+/** A page book's tile in place of Words and Speed: it has no words to count. */
+export function PagesTile({ pages }: { pages: NonNullable<SummaryStats["pages"]> }) {
+	return (
+		<Tile icon={<Files className="size-3" />} label="Pages" testId="summary-pages">
+			<Value>{formatCount(pages.turned)}</Value>
+			<Caption>{pageLabel(pages.pageIndex, pages.of)}</Caption>
 		</Tile>
 	);
 }
