@@ -15,8 +15,14 @@ afterAll(close);
 
 const { getBook } = await import("../queries/books");
 const { addBookmark, getBookmarksByBook } = await import("../queries/bookmarks");
-const { attachPageBookFile, carryPageBookInto, duplicatePageBooks, findPageBookBySource } =
-	await import("../queries/page-books");
+const {
+	attachPageBookFile,
+	carryPageBookInto,
+	duplicatePageBooks,
+	findPageBookBySource,
+	keepPageDirectionHint,
+	setPageOptions,
+} = await import("../queries/page-books");
 
 const SHA = "a".repeat(64);
 const file = { filePath: `originals/${SHA}.pdf`, sha256: SHA, format: "pdf" };
@@ -172,5 +178,62 @@ describe("merging two page books of one file", () => {
 		expect(await carryPageBookInto("later", "keep")).toBe(false);
 		expect((await getBook("keep"))?.wordPosition).toBe(0);
 		expect(raw.prepare("SELECT count(*) AS n FROM bookmarks").get()).toEqual({ n: 0 });
+	});
+});
+
+describe("a page book's page options", () => {
+	const RTL = { direction: "rtl", coverAlone: false } as const;
+	const placeOf = async (id: string) => {
+		const book = await getBook(id);
+		return {
+			wordPosition: book?.wordPosition,
+			updatedAt: book?.updatedAt,
+			lastRead: book?.lastRead,
+		};
+	};
+
+	it("C10b: the reader's change stamps the options above any earlier stamp and writes no position", async () => {
+		await insert(
+			pageBook({ id: "o1", wordPosition: wordPos(64_250), updatedAt: 777, lastRead: 5 }),
+		);
+		const before = await placeOf("o1");
+		await setPageOptions("o1", RTL, 1_000);
+		expect((await getBook("o1"))?.pageOptions).toBe(JSON.stringify(RTL));
+		expect((await getBook("o1"))?.pageOptionsUpdatedAt).toBe(1_000);
+		await setPageOptions("o1", { ...RTL, direction: "ltr" }, 900);
+		expect((await getBook("o1"))?.pageOptionsUpdatedAt).toBe(1_001);
+		expect(await placeOf("o1")).toEqual(before);
+	});
+
+	it("C10c: the file's hint is kept once, unstamped, only where nothing is set", async () => {
+		await insert(
+			pageBook({ id: "unset", wordPosition: wordPos(3_000), updatedAt: 9 }),
+			pageBook({
+				id: "chosen",
+				pageOptions: JSON.stringify({ direction: "ltr", coverAlone: false }),
+				pageOptionsUpdatedAt: 50,
+			}),
+			pageBook({ id: "stamped", pageOptions: null, pageOptionsUpdatedAt: 40 }),
+		);
+		const before = await placeOf("unset");
+		await keepPageDirectionHint("unset", "rtl");
+		await keepPageDirectionHint("chosen", "rtl");
+		await keepPageDirectionHint("stamped", "rtl");
+		const unset = await getBook("unset");
+		expect(unset?.pageOptions).toBe(JSON.stringify(RTL));
+		expect(unset?.pageOptionsUpdatedAt).toBe(0);
+		expect(await placeOf("unset")).toEqual(before);
+		expect((await getBook("chosen"))?.pageOptions).toContain('"ltr"');
+		expect((await getBook("stamped"))?.pageOptions).toBeNull();
+	});
+
+	it("C10c: the reader's own pick outranks the kept hint, so it is the one that syncs", async () => {
+		await insert(pageBook({ id: "manga" }));
+		await keepPageDirectionHint("manga", "rtl");
+		await setPageOptions("manga", { direction: "ltr", coverAlone: false }, 2_000);
+		await keepPageDirectionHint("manga", "rtl");
+		const book = await getBook("manga");
+		expect(book?.pageOptions).toContain('"ltr"');
+		expect(book?.pageOptionsUpdatedAt).toBe(2_000);
 	});
 });

@@ -50,7 +50,9 @@ afterEach(() => {
 
 const onOpenAllSettings = vi.fn();
 
-async function mount(props: { viewRow?: React.ReactNode; hasTextRows?: boolean } = {}) {
+async function mount(
+	props: { viewRow?: React.ReactNode; hasTextRows?: boolean; pageOptions?: React.ReactNode } = {},
+) {
 	view = await render(
 		<AppearancePopover
 			open
@@ -137,6 +139,24 @@ describe("AppearancePopover", () => {
 		expect(buttonByText(body, "Scroll").getAttribute("data-state")).toBe("on");
 		await click(buttonByText(body, "Page"));
 		expect(appearance.setPaginationStyle).toHaveBeenCalledWith("page");
+	});
+
+	it("a page book's More page options opens its own rows with the way back and to Reader settings", async () => {
+		const body = await mount({
+			viewRow: <div data-appearance-row="view" />,
+			hasTextRows: false,
+			pageOptions: <div data-appearance-row="direction" />,
+		});
+		expect(body.querySelector('[data-appearance-row="direction"]')).toBeNull();
+		await click(buttonByText(body, "More page options"));
+		const sub = body.querySelector('[data-testid="appearance-page-options"]');
+		expect(sub?.querySelector('[data-appearance-row="direction"]')).not.toBeNull();
+		await click(buttonByText(body, "Reader settings"));
+		expect(onOpenAllSettings).toHaveBeenCalledTimes(1);
+		const back = body.querySelector<HTMLElement>('[aria-label="Back to appearance"]');
+		if (!back) throw new Error("no back button");
+		await click(back);
+		expect(body.querySelector('[data-testid="appearance-rows"]')).not.toBeNull();
 	});
 
 	it("picks a font from the font list and returns to the rows", async () => {

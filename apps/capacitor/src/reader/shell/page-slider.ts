@@ -1,11 +1,21 @@
 /** Pages a Page Up or Down on the slider moves, a tenth of the book at least one page. */
 const bigStep = (pageCount: number) => Math.max(1, Math.round(pageCount / 10));
 
-/** Where a key on the page slider goes (page indexes): arrows one page, Page Up and Down a tenth, Home and End the ends. */
-export function pageSliderTarget(key: string, page: number, pageCount: number): number | null {
+/**
+ * Where a key on the page slider goes (page indexes): arrows one page, Page Up and Down a tenth,
+ * Home and End the ends. Right to left the track fills from the right, so Left goes on.
+ */
+export function pageSliderTarget(
+	key: string,
+	page: number,
+	pageCount: number,
+	isRtl = false,
+): number | null {
+	const mirrored = { ArrowLeft: "ArrowRight", ArrowRight: "ArrowLeft" }[key];
+	const pressed = isRtl && mirrored ? mirrored : key;
 	const last = Math.max(0, pageCount - 1);
 	const clamp = (to: number) => Math.min(last, Math.max(0, to));
-	switch (key) {
+	switch (pressed) {
 		case "ArrowRight":
 		case "ArrowUp":
 			return clamp(page + 1);
@@ -25,7 +35,7 @@ export function pageSliderTarget(key: string, page: number, pageCount: number): 
 	}
 }
 
-/** The page under a point `fraction` of the way along the track. */
+/** The page under a point `fraction` of the way along the track, from where it fills. */
 export const pageAtFraction = (fraction: number, pageCount: number) =>
 	Math.min(pageCount - 1, Math.max(0, Math.floor(fraction * pageCount)));
 

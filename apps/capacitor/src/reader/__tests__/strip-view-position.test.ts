@@ -1,0 +1,230 @@
+import { isFinished } from "@lesefluss/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { stripGeometry } from "../pages/strip-geometry";
+import { createStripHandle, EINK_OVERLAP } from "../pages/strip-handle";
+import { fakeClock } from "../position/__tests__/fakes";
+import { createPositionController } from "../position/controller";
+import type { SaveWriter } from "../position/save-writer";
+import { wholePages } from "../shell/layout-views/page-positions";
+import { attachPagesView } from "../shell/layout-views/pages";
+import { attachStripView } from "../shell/layout-views/strip";
+
+const VIEWPORT = 800;
+const HEIGHTS = [1000, 2000, 500, 300];
+
+function spyWriter() {
+	const saves: { word: number; source: string }[] = [];
+	const writer: SaveWriter = {
+		save: (word, source) => void saves.push({ word, source }),
+		flush: () => Promise.resolve(true),
+		adopt() {},
+		lowered: () => false,
+		dispose: () => Promise.resolve(),
+	};
+	return { writer, saves };
+}
+
+/** A scroll box of the strip's height with a viewport of 800 px; happy-dom lays nothing out. */
+function viewportOf(heights: readonly number[]) {
+	const el = document.createElement("div");
+	const total = heights.reduce((sum, h) => sum + h, 0);
+	let top = 0;
+	Object.defineProperties(el, {
+		clientHeight: { get: () => VIEWPORT },
+		scrollHeight: { get: () => total },
+		scrollTop: {
+			get: () => top,
+			set: (to: number) => {
+				top = Math.max(0, Math.min(to, total - VIEWPORT));
+			},
+		},
+	});
+	el.scrollBy = vi.fn((options?: ScrollToOptions | number) => {
+		if (typeof options === "object") el.scrollTop += options.top ?? 0;
+	}) as HTMLElement["scrollBy"];
+	document.body.append(el);
+	return el;
+}
+
+function open({ word = 0, heights = HEIGHTS, isEink = false } = {}) {
+	const clock = fakeClock();
+	const { writer, saves } = spyWriter();
+	const pageCount = heights.length;
+	const controller = createPositionController({
+		word,
+		wordCount: pageCount * 1000,
+		writer,
+		now: clock.now,
+		detectSkims: false,
+	});
+	const shown = vi.fn();
+	const positions = wholePages(pageCount);
+	const view = attachStripView(controller, positions, { onShow: (page) => shown(page.position) });
+	const viewport = viewportOf(heights);
+	const geometry = stripGeometry(heights);
+	const handle = createStripHandle(
+		viewport,
+		() => geometry,
+		() => isEink,
+	);
+	view.mount(handle);
+	/** The browser's events for a scroll that lands at `top`. */
+	const settle = () => {
+		viewport.dispatchEvent(new Event("scroll"));
+		viewport.dispatchEvent(new Event("scrollend"));
+	};
+	/** A wheel's scroll: the controller hears input before the scroll, as from a finger or a key. */
+	const userScroll = (top: number) => {
+		clock.advance(16);
+		viewport.dispatchEvent(new Event("wheel"));
+		viewport.scrollTop = top;
+		settle();
+	};
+	return { controller, view, viewport, handle, saves, shown, clock, userScroll, settle, positions };
+}
+
+afterEach(() => {
+	document.body.innerHTML = "";
+});
+
+describe("the scroll strip on the position controller", () => {
+	it("C9x: a scroll at rest saves the top's page and permille as a settle, and never browses", () => {
+		const { controller, saves, shown, userScroll } = open();
+		userScroll(1500);
+		expect(saves).toEqual([{ word: 1250, source: "settle" }]);
+		expect(shown).toHaveBeenLastCalledWith(1250);
+		for (let top = 1500; top < 2900; top += 140) userScroll(top);
+		expect(controller.browseAnchor()).toBeNull();
+		expect(saves.at(-1)).toEqual({ word: 1880, source: "settle" });
+	});
+
+	it("C9x: scrolled to the end saves the last page, which finishes the book, though its top is on the page before", () => {
+		const { saves, userScroll } = open({ heights: [1000, 2000, 600, 100] });
+		userScroll(2900);
+		expect(saves).toEqual([{ word: 3000, source: "settle" }]);
+		const book = { wordCount: 4000, positionUnit: "page" as const };
+		expect(isFinished({ ...book, wordPosition: 3000 })).toBe(true);
+		userScroll(2000);
+		expect(isFinished({ ...book, wordPosition: saves.at(-1)?.word ?? 0 })).toBe(false);
+	});
+
+	it("C9x: the strip's own scroll, a size landing or a seek, writes nothing", () => {
+		const { handle, saves, settle } = open({ word: 1250 });
+		handle.scrollTo(1600);
+		settle();
+		expect(saves).toEqual([]);
+	});
+
+	it("C9x: a size landing mid-scroll is the strip's own scroll: the user's scroll still saves its place at rest", () => {
+		const { viewport, handle, saves, clock } = open();
+		clock.advance(16);
+		viewport.dispatchEvent(new Event("wheel"));
+		viewport.scrollTop = 1500;
+		viewport.dispatchEvent(new Event("scroll"));
+		handle.scrollTo(1600);
+		viewport.dispatchEvent(new Event("scroll"));
+		viewport.dispatchEvent(new Event("scrollend"));
+		expect(saves).toEqual([{ word: 1300, source: "settle" }]);
+	});
+
+	it("C9x: on a strip no taller than the screen a turn saves the page turned to, the last one finishing the book", () => {
+		const { view, saves, clock } = open({ heights: [300, 300] });
+		view.turnTo(1);
+		expect(saves).toEqual([{ word: 1000, source: "settle" }]);
+		clock.advance(1000);
+		view.turnTo(0);
+		expect(saves.at(-1)).toEqual({ word: 0, source: "settle" });
+	});
+
+	it("C9y: opens at the saved page and permille, at any width", () => {
+		expect(open({ word: 1250 }).viewport.scrollTop).toBe(1500);
+		expect(open({ word: 1250, heights: HEIGHTS.map((h) => h * 2) }).viewport.scrollTop).toBe(3000);
+		expect(open({ word: 1250 }).saves).toEqual([]);
+	});
+
+	it("C9y: a relayout and a re-mount keep the place and write nothing", () => {
+		const { controller, view, viewport, saves } = open({ word: 2400 });
+		const top = viewport.scrollTop;
+		controller.relayout();
+		view.detach();
+		const again = open({ word: controller.word() });
+		expect(again.viewport.scrollTop).toBe(top);
+		expect(saves).toEqual([]);
+	});
+
+	it("C9z: Single, Scroll and Single again keep the page and place and write nothing", () => {
+		const { controller, view, saves } = open({ word: 1250 });
+		view.detach();
+		const shown = vi.fn();
+		const single = attachPagesView(controller, wholePages(4), {
+			onShow: (page) => shown(page.page),
+		});
+		expect(shown).toHaveBeenLastCalledWith(1);
+		single.detach();
+		const strip = attachStripView(controller, wholePages(4), { onShow: () => {} });
+		const viewport = viewportOf(HEIGHTS);
+		strip.mount(
+			createStripHandle(
+				viewport,
+				() => stripGeometry(HEIGHTS),
+				() => false,
+			),
+		);
+		expect(viewport.scrollTop).toBe(1500);
+		expect(controller.word()).toBe(1250);
+		expect(saves).toEqual([]);
+	});
+
+	it("C10a: on e-ink a step moves a screen with a tenth kept, at once, and saves at rest", () => {
+		const { view, viewport, handle, saves, settle } = open({ isEink: true });
+		view.step(1);
+		expect(viewport.scrollBy).toHaveBeenCalledWith({
+			top: VIEWPORT * (1 - EINK_OVERLAP),
+			behavior: "auto",
+		});
+		expect(handle.lastTop()).toBe(720);
+		settle();
+		expect(saves).toEqual([{ word: 720, source: "settle" }]);
+	});
+
+	it("off e-ink a step scrolls a screen as Page Down does", () => {
+		const { view, viewport } = open();
+		view.step(-1);
+		expect(viewport.scrollBy).toHaveBeenCalledWith({
+			top: -(VIEWPORT - 40),
+			behavior: expect.any(String),
+		});
+	});
+
+	it("a jump by the slider browses without a write; a turn to the first or last page saves it", () => {
+		const { controller, view, viewport, saves } = open({ word: 1250 });
+		view.jumpTo(3);
+		expect(controller.browseAnchor()?.word).toBe(1250);
+		expect(viewport.scrollTop).toBe(3000);
+		expect(saves).toEqual([]);
+		controller.back();
+		expect(viewport.scrollTop).toBe(1500);
+		view.turnTo(0);
+		expect(viewport.scrollTop).toBe(0);
+		expect(saves).toEqual([{ word: 0, source: "settle" }]);
+	});
+
+	it("before the strip is laid out, turns and steps do nothing and nothing is written", () => {
+		const clock = fakeClock();
+		const { writer, saves } = spyWriter();
+		const controller = createPositionController({
+			word: 1250,
+			wordCount: 4000,
+			writer,
+			now: clock.now,
+			detectSkims: false,
+		});
+		const shown = vi.fn();
+		const view = attachStripView(controller, wholePages(4), { onShow: (p) => shown(p.page) });
+		expect(shown).toHaveBeenLastCalledWith(1);
+		view.step(1);
+		view.turnTo(3);
+		expect(saves).toEqual([]);
+		expect(controller.word()).toBe(1250);
+	});
+});

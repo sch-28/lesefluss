@@ -23,6 +23,17 @@ describe("the page keys", () => {
 		expect(pageKeyMove(key("End"))).toEqual({ to: "last" });
 	});
 
+	it("right to left, the arrows point the way the pages go and Space and Page Down stay forward", () => {
+		expect(pageKeyMove(key("ArrowLeft"), "rtl")).toEqual({ by: 1 });
+		expect(pageKeyMove(key("ArrowRight"), "rtl")).toEqual({ by: -1 });
+		expect(pageKeyMove(key(" "), "rtl")).toEqual({ by: 1 });
+		expect(pageKeyMove(key(" ", { shiftKey: true }), "rtl")).toEqual({ by: -1 });
+		expect(pageKeyMove(key("PageDown"), "rtl")).toEqual({ by: 1 });
+		expect(pageKeyMove(key("PageUp"), "rtl")).toEqual({ by: -1 });
+		expect(pageKeyMove(key("Home"), "rtl")).toEqual({ to: "first" });
+		expect(pageKeyMove(key("End"), "rtl")).toEqual({ to: "last" });
+	});
+
 	it("leave keys with a modifier and keys typed into a field alone", () => {
 		expect(pageKeyMove(key("ArrowRight", { ctrlKey: true }))).toBeNull();
 		expect(pageKeyMove(key("ArrowRight", { shiftKey: true }))).toBeNull();

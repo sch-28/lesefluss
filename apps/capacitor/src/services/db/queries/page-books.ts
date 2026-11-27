@@ -1,3 +1,4 @@
+import type { PageDirection, PageOptions } from "@lesefluss/core";
 import { and, asc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
@@ -151,4 +152,36 @@ export async function carryPageBookInto(
 			.where(and(eq(books.id, keepId), isNull(books.filePath)));
 	}
 	return true;
+}
+
+/**
+ * The reader's own page options for a book, stamped above whatever this device
+ * holds so the pick always lands and outranks the file's hint. Never touches the
+ * position or its revision.
+ */
+export async function setPageOptions(
+	id: string,
+	options: PageOptions,
+	occurredAt: number = serverNow(),
+): Promise<void> {
+	await db
+		.update(books)
+		.set({
+			pageOptions: JSON.stringify(options),
+			pageOptionsUpdatedAt: sql`max(${books.pageOptionsUpdatedAt} + 1, ${occurredAt})`,
+		})
+		.where(eq(books.id, id));
+}
+
+/**
+ * The file's own direction as the default, unstamped like the import's hint: lands
+ * only where nothing is set yet, so neither the reader's pick nor a synced one is
+ * ever replaced.
+ */
+export async function keepPageDirectionHint(id: string, direction: PageDirection): Promise<void> {
+	const options: PageOptions = { direction, coverAlone: false };
+	await db
+		.update(books)
+		.set({ pageOptions: JSON.stringify(options) })
+		.where(and(eq(books.id, id), isNull(books.pageOptions), eq(books.pageOptionsUpdatedAt, 0)));
 }

@@ -71,6 +71,7 @@ export function PageView(props: Props) {
 		announce(label);
 	}, [index, label, zoom, direction]);
 	const offset = frame ? offsetOf(zoomed, frame) : { x: 0, y: 0 };
+	const ltr = direction === "ltr";
 	return (
 		<div
 			ref={host}
@@ -105,8 +106,8 @@ export function PageView(props: Props) {
 					</div>
 				)}
 			</div>
-			<TurnButton side="previous" disabled={index <= 0} onClick={() => turn(-1)} />
-			<TurnButton side="next" disabled={index >= last} onClick={() => turn(1)} />
+			<TurnButton side="previous" isLeft={ltr} disabled={index <= 0} onClick={() => turn(-1)} />
+			<TurnButton side="next" isLeft={!ltr} disabled={index >= last} onClick={() => turn(1)} />
 		</div>
 	);
 }
@@ -114,21 +115,23 @@ export function PageView(props: Props) {
 /** Visible with a mouse; on touch the outer thirds turn, so the buttons stay for TalkBack only. */
 function TurnButton({
 	side,
+	isLeft,
 	disabled,
 	onClick,
 }: {
 	side: "previous" | "next";
+	isLeft: boolean;
 	disabled: boolean;
 	onClick: () => void;
 }) {
-	const Icon = side === "previous" ? ChevronLeft : ChevronRight;
+	const Icon = isLeft ? ChevronLeft : ChevronRight;
 	return (
 		<IconButton
 			aria-label={side === "previous" ? "Previous page" : "Next page"}
 			title={side === "previous" ? "Previous page" : "Next page"}
 			disabled={disabled}
 			onClick={onClick}
-			className={`absolute top-1/2 -translate-y-1/2 ${side === "previous" ? "left-1" : "right-1"} pointer-coarse:sr-only`}
+			className={`absolute top-1/2 -translate-y-1/2 ${isLeft ? "left-1" : "right-1"} pointer-coarse:sr-only`}
 		>
 			<Icon />
 		</IconButton>

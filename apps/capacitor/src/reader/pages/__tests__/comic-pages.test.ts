@@ -73,6 +73,21 @@ describe("opening a comic's pages", () => {
 		expect(io.pdf).toHaveBeenCalledWith("originals/abc.pdf");
 	});
 
+	it("offers a manga's right-to-left reading from its ComicInfo, and nothing for any other comic", async () => {
+		const info = (manga: string) => ({
+			name: "ComicInfo.xml",
+			data: new TextEncoder().encode(`<ComicInfo><Manga>${manga}</Manga></ComicInfo>`),
+		});
+		io.read.mockResolvedValueOnce(await comicSource([page("1.png"), info("YesAndRightToLeft")]));
+		const manga = await openComicPages("originals/m.cbz");
+		expect(manga.direction).toBe("rtl");
+		await manga.close();
+		io.read.mockResolvedValueOnce(await comicSource([page("1.png"), info("No")]));
+		const comic = await openComicPages("originals/c.cbz");
+		expect(comic.direction).toBeUndefined();
+		await comic.close();
+	});
+
 	it("keeps the original from the sweep while the book is open, and only then", async () => {
 		io.read.mockResolvedValue(await comicSource([page("1.png")]));
 		const pages = await openComicPages("originals/abc.cbz");

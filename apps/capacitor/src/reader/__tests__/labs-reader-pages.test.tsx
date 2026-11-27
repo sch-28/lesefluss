@@ -78,23 +78,32 @@ vi.mock("../pages/page-source", async (importOriginal) => ({
 
 const pages = vi.hoisted(() => ({ open: vi.fn(), count: 3 }));
 vi.mock("../pages/open-pages", () => ({ openBookPages: pages.open }));
+const hint = vi.hoisted(() => ({ keep: vi.fn(async () => {}) }));
+vi.mock("@/services/db/queries/page-books", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	keepPageDirectionHint: hint.keep,
+}));
 
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { setPageLayout } = await import("@/services/page-layout");
 
 let view: Rendered | undefined;
 afterEach(() => {
 	view?.unmount();
 	view = undefined;
 	vi.clearAllMocks();
+	localStorage.clear();
 });
 
 // Each test opens its own book: a session outlives its shell for the release grace.
 async function openPageBook(
 	id: string,
 	file: { fileFormat: string; filePath: string | null } = { fileFormat: "pdf", filePath: null },
+	{ direction, row = {} }: { direction?: "rtl"; row?: object } = {},
 ): Promise<Rendered> {
 	pages.open.mockImplementation(async () => ({
 		pageCount: pages.count,
+		direction,
 		size: () => null,
 		measure: () => new Promise(() => {}),
 		draw: () => new Promise(() => {}),
@@ -111,6 +120,9 @@ async function openPageBook(
 		lastRead: 1,
 		contentRev: 1,
 		seriesId: null,
+		pageOptions: null,
+		pageOptionsUpdatedAt: 0,
+		...row,
 	});
 	const r = await render(<LabsReaderShell id={id} />);
 	for (let i = 0; i < 20; i++) await flush();
@@ -194,6 +206,44 @@ describe("a book of pages in the labs reader", () => {
 			view.unmount();
 			view = undefined;
 		}
+	});
+
+	const nextPageSide = (r: Rendered) =>
+		r.container
+			.querySelector("[aria-label='Next page']")
+			?.className.match(/\b(left|right)-1\b/)?.[1];
+	const comic = { fileFormat: "cbz", filePath: "originals/m.cbz" };
+
+	it("C10c: a manga opens right to left and keeps the file's hint once, writing no position", async () => {
+		view = await openPageBook("manga-hint", comic, { direction: "rtl" });
+		expect(nextPageSide(view)).toBe("left");
+		expect(hint.keep).toHaveBeenCalledWith("manga-hint", "rtl");
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	it("C10c: a direction chosen for the book wins over the file's hint", async () => {
+		const row = { pageOptions: '{"direction":"ltr","coverAlone":false}', pageOptionsUpdatedAt: 5 };
+		view = await openPageBook("manga-chosen", comic, { direction: "rtl", row });
+		expect(nextPageSide(view)).toBe("right");
+		expect(hint.keep).not.toHaveBeenCalled();
+	});
+
+	it("C9z: Scroll shows the strip and Single the page again, on the same page, with no write", async () => {
+		setPageLayout("strip-switch", "scroll");
+		view = await openPageBook("strip-switch", comic);
+		expect(view.container.querySelector("[data-testid=labs-reader-strip]")).not.toBeNull();
+		const slider = () => view?.container.querySelector("[role=slider][aria-label='Page']");
+		expect(slider()?.getAttribute("aria-valuenow")).toBe("2");
+		await act(async () => setPageLayout("strip-switch", "single"));
+		for (let i = 0; i < 5; i++) await flush();
+		expect(view.container.querySelector("[data-testid=labs-reader-strip]")).toBeNull();
+		expect(
+			view.container.querySelector("[data-testid=labs-reader-pages]")?.getAttribute("data-page"),
+		).toBe("2");
+		expect(slider()?.getAttribute("aria-valuenow")).toBe("2");
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
 	it("refuses a file whose page count is not the book's, so no position lands on another page", async () => {

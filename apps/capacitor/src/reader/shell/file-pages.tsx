@@ -1,0 +1,63 @@
+import { useEffect } from "react";
+import { useTheme } from "@/contexts/theme-context";
+import type { Book } from "@/services/db/schema";
+import { usePageFit } from "@/services/page-fit";
+import { OPEN_FAILED_WHY } from "../pages/page-errors";
+import { PageStrip } from "../pages/page-strip";
+import { PageView } from "../pages/page-view";
+import type { Direction } from "../pages/page-zoom";
+import type { PageZoomStore } from "../pages/page-zoom-store";
+import type { PagesView } from "./layout-views/pages";
+import type { StripView } from "./layout-views/strip";
+import { useBookPages } from "./use-book-pages";
+
+type Props = {
+	book: Book;
+	filePath: string;
+	view: PagesView | StripView;
+	page: number;
+	zoom: PageZoomStore;
+	direction: Direction;
+	/** The file's own reading direction, once it is open. */
+	onHint: (direction: Direction | undefined) => void;
+};
+
+/** A page book's file on the device: one page at a time, or a strip of all of them to scroll. */
+export function FilePages({ book, filePath, view, page, zoom, direction, onHint }: Props) {
+	const { isEinkMode } = useTheme();
+	const opened = useBookPages(filePath, book);
+	const fit = usePageFit(book.id);
+	const renderer = opened.status === "open" ? opened.renderer : null;
+	useEffect(() => onHint(renderer?.direction), [renderer, onHint]);
+	if (opened.status === "failed")
+		return (
+			<p role="alert" className="m-auto p-6 text-center text-muted-foreground text-sm">
+				These pages can't be shown. {OPEN_FAILED_WHY[opened.reason]}
+			</p>
+		);
+	if (!renderer) return <div className="flex-1" data-testid="labs-reader-pages" />;
+	if ("mount" in view)
+		return (
+			<PageStrip
+				renderer={renderer}
+				startPage={page}
+				isEink={isEinkMode}
+				onMount={view.mount}
+				onMiddleTap={() => view.cue("toggle")}
+				onStep={view.step}
+			/>
+		);
+	return (
+		<PageView
+			renderer={renderer}
+			index={page}
+			onTurn={view.turnTo}
+			onMiddleTap={() => view.cue("toggle")}
+			onReadAsText={null}
+			isEink={isEinkMode}
+			zoom={zoom}
+			fit={fit}
+			direction={direction}
+		/>
+	);
+}

@@ -158,5 +158,16 @@ describe("what a press does to a page", () => {
 			kind: "turn",
 			by: 1,
 		});
+		expect(gestureToAction({ kind: "swipe", direction: -1 }, press({ direction: "rtl" }))).toEqual({
+			kind: "turn",
+			by: 1,
+		});
+		expect(gestureToAction({ kind: "tap", zone: 1 }, press({ direction: "rtl" }))).toEqual({
+			kind: "turn",
+			by: -1,
+		});
+		expect(gestureToAction({ kind: "tap", zone: 0 }, press({ direction: "rtl" }))).toEqual(
+			gestureToAction({ kind: "tap", zone: 0 }, press({})),
+		);
 	});
 });

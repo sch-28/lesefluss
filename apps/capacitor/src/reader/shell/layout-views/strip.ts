@@ -1,0 +1,161 @@
+import { watchScrollPresses } from "../../layouts/scroll-presses";
+import { POSITIONS_PER_PAGE } from "../../pages/page-source";
+import type { StripPlace } from "../../pages/strip-geometry";
+import type { StripHandle } from "../../pages/strip-handle";
+import type { KeptWord, PositionController, PositionView } from "../../position/types";
+import { barCues } from "../bar-cues";
+import { viewMoves } from "../view-moves";
+import { type PagePositions, type PagesViewOptions, shownPage } from "./page-positions";
+import { pagesApi } from "./pages-api";
+
+export type StripView = ReturnType<typeof attachStripView>;
+
+/**
+ * The scroll strip's side of the controller. The place at the top of the screen is the
+ * position, page * 1000 + permille, as for text (part 3 §16); scrolled to the end, the
+ * reader is on the last page even when it is shorter than the screen. Scrolling is
+ * reading: it settles as the user's at rest.
+ */
+export function attachStripView(
+	controller: PositionController,
+	positions: PagePositions,
+	{ onShow }: Pick<PagesViewOptions, "onShow">,
+) {
+	const last = positions.pageCount - 1;
+	const clamp = (index: number) => Math.min(last, Math.max(0, index));
+	const moves = viewMoves(controller);
+	let strip: StripHandle | null = null;
+	// A turn saves the page turned to, even where the scroll cannot bring that page to the top.
+	let turned: { page: number; top: number } | null = null;
+	let current = clamp(positions.pageOf(controller.kept().word));
+	const show = (page: number, word: number) => {
+		current = page;
+		onShow(shownPage(positions, page, word, controller.kept().word));
+	};
+	show(current, controller.kept().word);
+
+	const placeOf = (word: number): StripPlace => {
+		const page = clamp(positions.pageOf(word));
+		const permille = word - page * POSITIONS_PER_PAGE;
+		return {
+			page,
+			fraction: Math.min(Math.max(permille, 0), POSITIONS_PER_PAGE - 1) / POSITIONS_PER_PAGE,
+		};
+	};
+	const sampleOf = (on: StripHandle): KeptWord => {
+		const top = on.viewport.scrollTop;
+		const maxTop = on.maxTop();
+		const atEnd = maxTop > 0 && top >= maxTop - 1;
+		const place = on.placeAtTop();
+		const word =
+			turned && Math.abs(top - turned.top) < 1
+				? turned.page * POSITIONS_PER_PAGE
+				: atEnd && place.page < last
+					? last * POSITIONS_PER_PAGE
+					: place.page * POSITIONS_PER_PAGE +
+						Math.min(POSITIONS_PER_PAGE - 1, Math.floor(place.fraction * POSITIONS_PER_PAGE));
+		return { word, offsetPx: on.yOf(placeOf(word)) - top };
+	};
+	const showTop = (always: boolean) => {
+		if (!strip) return;
+		const { word } = sampleOf(strip);
+		const page = clamp(positions.pageOf(word));
+		if (always || page !== current) show(page, word);
+	};
+	const view: PositionView = {
+		sample: () => (strip ? sampleOf(strip) : null),
+		offsetOf: (word) => (strip ? strip.yOf(placeOf(word)) - strip.viewport.scrollTop : null),
+		seek(kept) {
+			if (!strip) return null;
+			const top = strip.scrollTo(strip.yOf(placeOf(kept.word)) - kept.offsetPx);
+			show(placeOf(kept.word).page, kept.word);
+			return top;
+		},
+		height: () => strip?.viewport.clientHeight ?? 1,
+	};
+
+	let unmount: (() => void) | null = null;
+	const mount = (handle: StripHandle) => {
+		unmount?.();
+		strip = handle;
+		const { viewport } = handle;
+		const { sink } = moves;
+		let moving = false;
+		const onScroll = () => {
+			if (handle.isOwnScroll()) return;
+			handle.clearOwn();
+			turned = null;
+			moving = true;
+			sink.scroll();
+			presses.scrolled();
+			showTop(false);
+		};
+		const onScrollEnd = () => {
+			// A size landing during the user's scroll ends on the strip's own top; the user's scroll still settles.
+			const own = handle.isOwnScroll() && !moving;
+			presses.scrollEnded(own);
+			handle.clearOwn();
+			if (own) return void sink.rested();
+			moving = false;
+			sink.scrollEnd(viewport.scrollTop);
+			showTop(true);
+		};
+		const presses = watchScrollPresses(viewport, {
+			press: () => sink.press(),
+			release: () => sink.release(),
+			isScrolling: () => moving,
+			endScroll: onScrollEnd,
+		});
+		const onWheel = () => sink.wheel();
+		const onKey = () => sink.key();
+		viewport.addEventListener("scroll", onScroll, { passive: true });
+		viewport.addEventListener("scrollend", onScrollEnd);
+		viewport.addEventListener("wheel", onWheel, { passive: true });
+		viewport.addEventListener("keydown", onKey);
+		const detach = controller.attach(view);
+		const done = () => {
+			if (unmount !== done) return;
+			unmount = null;
+			detach();
+			presses.destroy();
+			viewport.removeEventListener("scroll", onScroll);
+			viewport.removeEventListener("scrollend", onScrollEnd);
+			viewport.removeEventListener("wheel", onWheel);
+			viewport.removeEventListener("keydown", onKey);
+			strip = null;
+		};
+		unmount = done;
+		return done;
+	};
+
+	const cues = barCues();
+	const turnTo = (index: number) => {
+		if (!strip) return;
+		const to = clamp(index);
+		turned = { page: to, top: strip.scrollTo(strip.yOf({ page: to, fraction: 0 })) };
+		showTop(true);
+		cues.cue("hide");
+		moves.sink.turn();
+	};
+	const jumpTo = (index: number) => {
+		const to = clamp(index);
+		if (to !== current) controller.jump(to * POSITIONS_PER_PAGE);
+	};
+	return {
+		api: pagesApi(controller, positions, jumpTo, () =>
+			strip ? sampleOf(strip).word : controller.word(),
+		),
+		turnTo,
+		jumpTo,
+		/** One screen on or back, the way Page Down scrolls; the scroll and its end arrive like the user's. */
+		step(by: 1 | -1) {
+			if (!strip) return;
+			moves.sink.key();
+			strip.screen(by);
+		},
+		cue: cues.cue,
+		onBarCue: cues.onBarCue,
+		mount,
+		detach: () => unmount?.(),
+	};
+}

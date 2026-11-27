@@ -2,7 +2,10 @@ import { IconButton } from "@lesefluss/ui/icon-button";
 import { useRouter } from "@tanstack/react-router";
 import AppearancePopover from "@/pages/reader/appearance-popover";
 import BookmarkRibbon from "@/pages/reader/bookmark-ribbon";
+import { isPageBook } from "@/services/page-books";
+import { usePageLayout } from "@/services/page-layout";
 import { FitRow } from "./fit-row";
+import { DirectionRow, LayoutRow } from "./page-option-rows";
 import type { HeaderProps } from "./reader-header";
 import { useViewRow } from "./view-row";
 import { WordActions } from "./word-actions";
@@ -18,6 +21,8 @@ export function ReaderHeaderActions({
 }: HeaderProps) {
 	const router = useRouter();
 	const viewRow = useViewRow(book);
+	const isPages = isPageBook(book);
+	const isScroll = usePageLayout(book.id) === "scroll";
 	return (
 		<>
 			<AppearancePopover
@@ -30,10 +35,12 @@ export function ReaderHeaderActions({
 					) : (
 						<>
 							{viewRow}
-							<FitRow bookId={book.id} />
+							{!(isPages && isScroll) && <FitRow bookId={book.id} />}
+							{isPages && <LayoutRow bookId={book.id} />}
 						</>
 					)
 				}
+				pageOptions={isPages && !words ? <DirectionRow book={book} /> : null}
 				onOpenAllSettings={() => {
 					appearance.setOpen(false);
 					router.navigate({ href: "/tabs/settings/reader" });

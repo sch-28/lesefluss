@@ -37,6 +37,8 @@ interface Props {
 	hasTextRows?: boolean;
 	/** A book with both text and pages: its Show row, second; Spacing then moves to Settings to keep five rows. */
 	viewRow?: React.ReactNode;
+	/** A page book's own options: the last row then opens them, and Settings moves in there. */
+	pageOptions?: React.ReactNode;
 }
 
 const GROUP_LABEL = "text-muted-foreground text-xs";
@@ -53,10 +55,12 @@ const AppearancePopover: React.FC<Props> = ({
 	onOpenAllSettings,
 	hasTextRows = true,
 	viewRow = null,
+	pageOptions = null,
 }) => {
-	const [isPickingFont, setPickingFont] = useState(false);
+	const [subView, setSubView] = useState<"font" | "page" | null>(null);
+	const setPickingFont = (isPicking: boolean) => setSubView(isPicking ? "font" : null);
 	const handleOpenChange = (next: boolean) => {
-		if (!next) setPickingFont(false);
+		if (!next) setSubView(null);
 		onOpenChange(next);
 	};
 	const { storedTheme, setTheme } = useTheme();
@@ -97,14 +101,17 @@ const AppearancePopover: React.FC<Props> = ({
 				// A small phone, landscape or a large app font can still outgrow it.
 				className="appearance-popover-content max-h-[calc(var(--radix-popover-content-available-height)-var(--safe-bottom))] w-80 max-w-(--radix-popover-content-available-width) overflow-y-auto overscroll-contain p-0"
 			>
-				{isPickingFont ? (
-					<div className="flex flex-col gap-1 p-2" data-testid="appearance-fonts">
-						<div className="flex items-center gap-1">
-							<IconButton aria-label="Back to appearance" onClick={() => setPickingFont(false)}>
-								<ChevronLeft />
-							</IconButton>
-							<span className="font-semibold text-sm">Font</span>
+				{subView === "page" ? (
+					<div className="flex flex-col gap-4 px-4 pt-2" data-testid="appearance-page-options">
+						<div className="-ml-2">
+							<SubViewTitle title="More page options" onBack={() => setSubView(null)} />
 						</div>
+						{pageOptions}
+						<MoreRow label="Reader settings" onClick={onOpenAllSettings} />
+					</div>
+				) : subView === "font" ? (
+					<div className="flex flex-col gap-1 p-2" data-testid="appearance-fonts">
+						<SubViewTitle title="Font" onBack={() => setPickingFont(false)} />
 						{FONT_FAMILIES.map((f) => (
 							<button
 								key={f.value}
@@ -186,20 +193,41 @@ const AppearancePopover: React.FC<Props> = ({
 								</div>
 							</>
 						)}
-						<button
-							type="button"
-							onClick={onOpenAllSettings}
-							data-appearance-row="more"
-							className="-mx-4 flex min-h-12 items-center justify-between gap-2 border-border border-t px-4 text-left font-medium text-primary text-sm hover:bg-muted/60"
-						>
-							More settings
-							<ChevronRight className="size-4" />
-						</button>
+						{pageOptions ? (
+							<MoreRow label="More page options" onClick={() => setSubView("page")} />
+						) : (
+							<MoreRow label="More settings" onClick={onOpenAllSettings} />
+						)}
 					</div>
 				)}
 			</PopoverContent>
 		</Popover>
 	);
 };
+
+function SubViewTitle({ title, onBack }: { title: string; onBack: () => void }) {
+	return (
+		<div className="flex items-center gap-1">
+			<IconButton aria-label="Back to appearance" onClick={onBack}>
+				<ChevronLeft />
+			</IconButton>
+			<span className="font-semibold text-sm">{title}</span>
+		</div>
+	);
+}
+
+function MoreRow({ label, onClick }: { label: string; onClick: () => void }) {
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			data-appearance-row="more"
+			className="-mx-4 flex min-h-12 items-center justify-between gap-2 border-border border-t px-4 text-left font-medium text-primary text-sm hover:bg-muted/60"
+		>
+			{label}
+			<ChevronRight className="size-4" />
+		</button>
+	);
+}
 
 export default AppearancePopover;

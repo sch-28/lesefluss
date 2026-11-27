@@ -36,7 +36,7 @@ export function attachPagesView(
 		height: () => 1,
 	};
 	const cues = barCues();
-	const turnTo = (index: number) => {
+	const turnTo = (index: number): void => {
 		const to = clamp(index);
 		if (to === current) return;
 		isLocal = positions.startOf(to) === null;
@@ -60,7 +60,7 @@ export function attachPagesView(
 		api: pagesApi(controller, positions, jumpTo, () => startHere() ?? controller.word()),
 		turnTo,
 		jumpTo,
-		step: (by: 1 | -1) => turnTo(current + by),
+		step: (by: 1 | -1): void => turnTo(current + by),
 		cue: cues.cue,
 		onBarCue: cues.onBarCue,
 		detach: controller.attach(view),

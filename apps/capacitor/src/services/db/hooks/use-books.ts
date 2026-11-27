@@ -1,3 +1,4 @@
+import type { PageOptions } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "../../../components/toast";
 import { bookImageDataUrl } from "../../blobs";
@@ -13,6 +14,7 @@ import {
 import { importSerialFromUrl, normalizeSeriesUrl } from "../../serial-scrapers";
 import { scheduleSyncPush } from "../../sync";
 import { queries } from "../queries";
+import { setPageOptions } from "../queries/page-books";
 import type { Book, Series } from "../schema";
 import {
 	bookImportMutationKey,
@@ -245,6 +247,20 @@ function useUpdateBook() {
 	});
 }
 
+/** A page book's synced options (direction, cover alone); never its position. */
+function useSetPageOptions() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: ({ id, options }: { id: string; options: PageOptions }) =>
+			setPageOptions(id, options),
+		onSuccess: (_data, { id }) => {
+			qc.invalidateQueries({ queryKey: bookKeys.detail(id), exact: true });
+			scheduleSyncPush();
+		},
+		onError: () => toast.error("Couldn't save your changes"),
+	});
+}
+
 /** Reset a book to its first word and Automatic status, off Currently reading. */
 function useResetBookProgress() {
 	const qc = useQueryClient();
@@ -310,6 +326,7 @@ export const bookHooks = {
 	useImportBookFromText,
 	useImportBookFromBlob,
 	useUpdateBook,
+	useSetPageOptions,
 	useDeleteBook,
 	useResetBookProgress,
 };

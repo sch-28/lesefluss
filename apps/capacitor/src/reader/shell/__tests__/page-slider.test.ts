@@ -18,6 +18,15 @@ describe("the page slider", () => {
 		expect(pageSliderTarget("a", 4, 200)).toBeNull();
 	});
 
+	it("right to left, fills from the right, so Left goes on and Right goes back", () => {
+		expect(pageSliderTarget("ArrowLeft", 4, 200, true)).toBe(5);
+		expect(pageSliderTarget("ArrowRight", 4, 200, true)).toBe(3);
+		expect(pageSliderTarget("ArrowRight", 0, 200, true)).toBe(0);
+		expect(pageSliderTarget("PageDown", 4, 200, true)).toBe(24);
+		expect(pageSliderTarget("Home", 40, 200, true)).toBe(0);
+		expect(pageSliderTarget("End", 4, 200, true)).toBe(199);
+	});
+
 	it("maps a point on the track to its page, and a page to its fill", () => {
 		expect(pageAtFraction(0, 5)).toBe(0);
 		expect(pageAtFraction(0.66, 5)).toBe(3);

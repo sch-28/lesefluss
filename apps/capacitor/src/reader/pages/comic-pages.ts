@@ -49,6 +49,7 @@ function comicRenderer(comic: ComicArchive, release: () => void): PageRenderer {
 	};
 	return {
 		pageCount,
+		...(comic.info?.isRightToLeft && { direction: "rtl" as const }),
 		size: (index) => sizes[index] ?? null,
 		measure,
 		draw: (index, scale, signal) =>

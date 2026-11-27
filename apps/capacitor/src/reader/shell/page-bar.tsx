@@ -15,22 +15,28 @@ type Props = {
 	pageCount: number;
 	/** The page the user browsed away from, marked on the track. */
 	anchorPage: number | null;
-	zoom: PageZoomStore;
+	/** Null where pages do not zoom (the scroll strip). */
+	zoom: PageZoomStore | null;
+	/** Right to left, the track fills and steps from the right. */
+	isRtl?: boolean;
 };
 
 /**
  * The page view's bottom bar: a slider one page per step (a drag shows the page and goes there
  * on release, as a jump), the page as "12 / 200" that opens Go to page, and zoom for a mouse.
  */
-export function PageBar({ view, page, pageCount, anchorPage, zoom }: Props) {
+export function PageBar({ view, page, pageCount, anchorPage, zoom, isRtl = false }: Props) {
 	const [isShown, setShown] = useBarShown(view);
 	const [preview, setPreview] = useState<number | null>(null);
 	const trackRef = useRef<HTMLDivElement>(null);
 	useEffect(() => (trackRef.current ? markTabFocus(trackRef.current) : undefined), []);
 	const pageAt = (event: React.PointerEvent) => {
 		const rect = event.currentTarget.getBoundingClientRect();
-		return pageAtFraction(rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0, pageCount);
+		const along = isRtl ? rect.right - event.clientX : event.clientX - rect.left;
+		return pageAtFraction(rect.width > 0 ? along / rect.width : 0, pageCount);
 	};
+	const fromLeft = (page: number) =>
+		isRtl ? 100 - pagePercent(page, pageCount) : pagePercent(page, pageCount);
 	const release = (event: React.PointerEvent) => {
 		if (preview === null) return;
 		setPreview(null);
@@ -40,7 +46,7 @@ export function PageBar({ view, page, pageCount, anchorPage, zoom }: Props) {
 		// A tap focuses the track too; a page turner's arrow after it must still turn the page.
 		if (trackRef.current?.dataset.tabFocus === undefined) return;
 		if (event.altKey || event.ctrlKey || event.metaKey) return;
-		const to = pageSliderTarget(event.key, page, pageCount);
+		const to = pageSliderTarget(event.key, page, pageCount, isRtl);
 		if (to === null) return;
 		event.preventDefault();
 		view.jumpTo(to);
@@ -57,7 +63,7 @@ export function PageBar({ view, page, pageCount, anchorPage, zoom }: Props) {
 			{preview !== null && (
 				<div
 					className="reader-scrub-bubble"
-					style={{ left: `clamp(40px, ${pagePercent(preview, pageCount)}%, calc(100% - 40px))` }}
+					style={{ left: `clamp(40px, ${fromLeft(preview)}%, calc(100% - 40px))` }}
 					role="status"
 				>
 					{pageShortLabel(preview, pageCount)}
@@ -65,10 +71,7 @@ export function PageBar({ view, page, pageCount, anchorPage, zoom }: Props) {
 			)}
 			<div className="reader-browse-anchor-row reader-browse-anchor-row--flush" aria-hidden>
 				{anchorPage !== null && (
-					<div
-						className="reader-browse-anchor"
-						style={{ left: `${pagePercent(anchorPage, pageCount)}%` }}
-					/>
+					<div className="reader-browse-anchor" style={{ left: `${fromLeft(anchorPage)}%` }} />
 				)}
 			</div>
 			<div
@@ -97,7 +100,10 @@ export function PageBar({ view, page, pageCount, anchorPage, zoom }: Props) {
 				>
 					<div
 						className="reader-progress-fill"
-						style={{ width: `${pagePercent(at, pageCount)}%` }}
+						style={{
+							width: `${pagePercent(at, pageCount)}%`,
+							marginLeft: isRtl ? "auto" : undefined,
+						}}
 					/>
 				</div>
 			</div>
@@ -105,9 +111,7 @@ export function PageBar({ view, page, pageCount, anchorPage, zoom }: Props) {
 				<div className="grid w-full grid-cols-[1fr_auto_1fr] items-center">
 					<span />
 					<PageGoTo page={page} pageCount={pageCount} onGoTo={view.jumpTo} />
-					<span className="justify-self-end">
-						<PageZoomControls zoom={zoom} />
-					</span>
+					<span className="justify-self-end">{zoom && <PageZoomControls zoom={zoom} />}</span>
 				</div>
 			</div>
 		</div>

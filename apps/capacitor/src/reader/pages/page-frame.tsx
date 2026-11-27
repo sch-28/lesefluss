@@ -16,6 +16,7 @@ export function PageFrame({
 	onRetry,
 	onReadAsText,
 	overlay = null,
+	isFlush = false,
 }: {
 	size: { width: number; height: number };
 	state: PageState;
@@ -25,6 +26,8 @@ export function PageFrame({
 	onReadAsText: (() => void) | null;
 	/** Drawn over the page once its pixels are. */
 	overlay?: ReactNode;
+	/** One of a strip's pages, which meet without a seam: no shadow or border. */
+	isFlush?: boolean;
 }) {
 	const holder = useRef<HTMLDivElement>(null);
 	const drawn = state.status === "drawn" ? state.page.element : null;
@@ -46,7 +49,7 @@ export function PageFrame({
 		<div
 			role="img"
 			aria-label={label}
-			className={`relative bg-white ${isEink ? "border border-foreground" : "shadow-lg"}`}
+			className={`relative bg-white ${isFlush ? "" : isEink ? "border border-foreground" : "shadow-lg"}`}
 			style={{ width: size.width, height: size.height }}
 			data-testid="page-view-page"
 			data-status={state.status}

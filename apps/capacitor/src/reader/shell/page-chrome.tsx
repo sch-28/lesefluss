@@ -4,6 +4,7 @@ import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { readerColumnWidthPx } from "@/pages/reader/column-width";
 import type { Book } from "@/services/db/schema";
 import { pageLabel } from "@/services/page-books";
+import type { Direction } from "../pages/page-zoom";
 import { type PageZoomStore, useZoomKeys } from "../pages/page-zoom-store";
 import { usePageKeys } from "../pages/use-page-keys";
 import type { PositionController } from "../position/types";
@@ -39,7 +40,9 @@ type Props = {
 	pageCount: number;
 	/** Where the shown page's bookmark is found; a page book's page by default. */
 	bookmarkSpan?: PageSpan | null;
-	zoom: PageZoomStore;
+	/** Null where the view has no zoom: the scroll strip. */
+	zoom: PageZoomStore | null;
+	direction?: Direction;
 	children: ReactNode;
 };
 
@@ -59,6 +62,7 @@ export function PageChrome({
 	pageCount,
 	bookmarkSpan = pageSpan(page),
 	zoom,
+	direction = "ltr",
 	children,
 }: Props) {
 	const appearance = useAppearanceSettings();
@@ -71,11 +75,15 @@ export function PageChrome({
 	);
 	useVolumeKeys(appearance.volumeKeys, view, NO_PLAYBACK);
 	useZoomKeys(zoom);
-	usePageKeys(!!view, (move) => {
-		if (!view) return;
-		if ("by" in move) view.step(move.by);
-		else view.turnTo(move.to === "first" ? 0 : pageCount - 1);
-	});
+	usePageKeys(
+		!!view,
+		(move) => {
+			if (!view) return;
+			if ("by" in move) view.step(move.by);
+			else view.turnTo(move.to === "first" ? 0 : pageCount - 1);
+		},
+		direction,
+	);
 	useLabsReaderBack(
 		{ ...IDLE, isBrowsing: browsing },
 		{ selection: off, search: off, rsvp: off, voice: off, browse: browse.ask },
@@ -114,6 +122,7 @@ export function PageChrome({
 							pageCount={pageCount}
 							anchorPage={anchor === undefined ? null : pageOf(anchor)}
 							zoom={zoom}
+							isRtl={direction === "rtl"}
 						/>
 					)
 				}

@@ -1,3 +1,5 @@
+import type { Direction } from "./page-zoom";
+
 /** A page's size in CSS px at scale 1. */
 export type PageSize = { width: number; height: number };
 
@@ -17,6 +19,8 @@ export type PageLine = { top: number; bottom: number; text: string };
  */
 export type PageRenderer = {
 	readonly pageCount: number;
+	/** The file's own reading direction, when it names one: only the default until the reader picks. */
+	readonly direction?: Direction;
 	/** The size of `index` once measured, else null. */
 	size(index: number): PageSize | null;
 	measure(index: number): Promise<PageSize>;

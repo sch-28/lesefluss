@@ -94,6 +94,7 @@ export const queryHooks = {
 
 	/** Mutation: save reader-edited book metadata. */
 	useUpdateBook: bookHooks.useUpdateBook,
+	useSetPageOptions: bookHooks.useSetPageOptions,
 
 	/** Mutation: delete a book (disk + DB). */
 	useDeleteBook: bookHooks.useDeleteBook,

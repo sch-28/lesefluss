@@ -22,6 +22,7 @@ export type CaseCoverage =
 	| { none: string };
 
 const SCROLL_LANE = "e2e/position/scroll-lane.spec.ts";
+const STRIP_VIEW = "src/reader/__tests__/strip-view-position.test.ts";
 const PAGE_JUMP_LANE = "e2e/position/page-jump-lane.spec.ts";
 const LIFECYCLE_LANE = "e2e/position/lifecycle-lane.spec.ts";
 const PLAYBACK = "e2e/position/playback.spec.ts";
@@ -635,5 +636,58 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		},
 		{ test: PAGE_BOOK_PULL, title: "C9w: a carry that fails keeps the copy for the next pull" },
 		{ test: PAGE_BOOK_PULL, title: "C9w: a copy deleted here stays deleted and carries nothing" },
+	],
+	C9x: [
+		{ test: STRIP_VIEW, title: "C9x: a scroll at rest saves" },
+		{ test: STRIP_VIEW, title: "C9x: scrolled to the end saves the last page" },
+		{ test: STRIP_VIEW, title: "C9x: the strip's own scroll" },
+		{ test: STRIP_VIEW, title: "C9x: a size landing mid-scroll" },
+		{ test: STRIP_VIEW, title: "C9x: on a strip no taller than the screen" },
+	],
+	C9y: [
+		{ test: STRIP_VIEW, title: "C9y: opens at the saved page and permille" },
+		{ test: STRIP_VIEW, title: "C9y: a relayout and a re-mount" },
+		{ test: "src/reader/pages/__tests__/strip-geometry.test.ts", title: "C9y: a page's real size" },
+		{
+			test: "src/reader/pages/__tests__/page-strip.test.tsx",
+			title: "C9y: keeps the place at the top",
+		},
+		{
+			test: "src/reader/pages/__tests__/page-strip.test.tsx",
+			title: "C9y: keeps the place when the strip gets shorter",
+		},
+	],
+	C9z: [
+		{ test: STRIP_VIEW, title: "C9z: Single, Scroll and Single again" },
+		{
+			test: "src/reader/__tests__/labs-reader-pages.test.tsx",
+			title: "C9z: Scroll shows the strip",
+		},
+	],
+	C10a: [{ test: STRIP_VIEW, title: "C10a: on e-ink a step moves a screen" }],
+	C10b: [
+		{
+			test: "src/services/db/__tests__/page-books.test.ts",
+			title: "C10b: the reader's change stamps",
+		},
+		{ test: PAGE_BOOK_SYNC, title: "keeps a direction change made here" },
+	],
+	C10c: [
+		{
+			test: "src/services/db/__tests__/page-books.test.ts",
+			title: "C10c: the file's hint is kept once",
+		},
+		{
+			test: "src/services/db/__tests__/page-books.test.ts",
+			title: "C10c: the reader's own pick outranks",
+		},
+		{
+			test: "src/reader/__tests__/labs-reader-pages.test.tsx",
+			title: "C10c: a manga opens right to left",
+		},
+		{
+			test: "src/reader/__tests__/labs-reader-pages.test.tsx",
+			title: "C10c: a direction chosen for the book",
+		},
 	],
 };
