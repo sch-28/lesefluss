@@ -540,6 +540,13 @@
       "when": 1785888000000,
       "tag": "0076_book_merged_into",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "6",
+      "when": 1785974400000,
+      "tag": "0077_original_uploads",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,162 @@
+import type { OriginalListResponse } from "@lesefluss/core";
+import type React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { UploadView } from "../../../services/sync/original-upload";
+import { makeBook } from "../../../test/book-fixture";
+import { click, flush, type Rendered, render } from "../../../test/render";
+
+const MIB = 1024 * 1024;
+const SHA = "a".repeat(64);
+const synced: { current: OriginalListResponse | undefined } = { current: undefined };
+const stop = { mutateAsync: vi.fn(async () => {}), isPending: false };
+const uploadView: { current: UploadView | null } = { current: null };
+const service = vi.hoisted(() => ({
+	startOriginalUpload: vi.fn(async () => {}),
+	cancelOriginalUpload: vi.fn(async () => {}),
+	forgetOriginalUpload: vi.fn(async () => {}),
+	retryOriginalUpload: vi.fn(async () => {}),
+}));
+
+vi.mock("../../../services/db/hooks/use-cloud-storage", () => ({
+	useCloudStorage: () => ({ data: undefined }),
+	useSyncedFiles: (enabled: boolean) => ({ data: enabled ? synced.current : undefined }),
+	useStopSyncingFile: () => stop,
+}));
+vi.mock("@/components/toast", () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+vi.mock("@/services/social/cache", () => ({ useIsOnline: () => true }));
+vi.mock("@tanstack/react-router", () => ({
+	Link: ({ children, className }: { children: React.ReactNode; className?: string }) => (
+		<a href="/" className={className}>
+			{children}
+		</a>
+	),
+}));
+vi.mock("@/services/sync/original-upload", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../../services/sync/original-upload")>()),
+	...service,
+	loadOriginalUploads: async () => {},
+	originalFileBytes: async () => 180 * MIB,
+	getUploadView: () => uploadView.current,
+	subscribeUploads: () => () => {},
+	dropStoredView: () => {},
+}));
+
+const { FileSyncRow } = await import("../file-sync-row");
+
+const pageBook = makeBook({
+	id: "b1",
+	fileFormat: "pdf",
+	positionUnit: "page",
+	filePath: `originals/${SHA}.pdf`,
+	originalSha256: SHA,
+	sourceSha256: SHA,
+	size: 0,
+});
+
+let view: Rendered | undefined;
+beforeEach(() => {
+	synced.current = { usedBytes: 100 * MIB, quotaBytes: 500 * MIB, originalBytes: 0, files: [] };
+	uploadView.current = null;
+});
+afterEach(() => {
+	view?.unmount();
+	view = undefined;
+	vi.clearAllMocks();
+});
+
+async function show(isLoggedIn = true, book = pageBook) {
+	view = await render(<FileSyncRow book={book} isLoggedIn={isLoggedIn} />);
+	await flush();
+	return view;
+}
+const theSwitch = () => view?.container.querySelector<HTMLButtonElement>("[role=switch]");
+
+describe("FileSyncRow", () => {
+	it("is not offered for a word book", async () => {
+		await show(true, makeBook({ positionUnit: "word" }));
+		expect(view?.container.textContent).toBe("");
+	});
+
+	it("offers the file with its own size and the free space, never the text length", async () => {
+		await show();
+		expect(view?.text()).toContain("Sync this file · 180.0 MB");
+		expect(view?.text()).toContain("400.0 MB of 500.0 MB free");
+		expect(theSwitch()?.getAttribute("aria-checked")).toBe("false");
+		await click(theSwitch() as HTMLElement);
+		expect(service.startOriginalUpload).toHaveBeenCalledWith(pageBook);
+	});
+
+	it("takes Synced and its size from the server's list; off forgets the local upload and removes the server copy", async () => {
+		synced.current = {
+			usedBytes: 190 * MIB,
+			quotaBytes: 500 * MIB,
+			originalBytes: 190 * MIB,
+			files: [{ sha256: SHA, bytes: 190 * MIB, title: "T" }],
+		};
+		uploadView.current = { phase: "failed", bytes: 180 * MIB, reason: "stale" };
+		await show();
+		expect(view?.text()).toContain("Synced · 190.0 MB");
+		expect(theSwitch()?.getAttribute("aria-checked")).toBe("true");
+		await click(theSwitch() as HTMLElement);
+		expect(service.forgetOriginalUpload).toHaveBeenCalledWith("b1");
+		expect(stop.mutateAsync).toHaveBeenCalledWith(SHA);
+		expect(service.cancelOriginalUpload).not.toHaveBeenCalled();
+	});
+
+	it("cancels an upload under way", async () => {
+		uploadView.current = { phase: "uploading", bytes: 180 * MIB, sentBytes: 63 * MIB };
+		await show();
+		expect(view?.text()).toContain("Uploading · 63.0 of 180.0 MB");
+		expect(view?.container.querySelector("[role=progressbar]")).not.toBeNull();
+		await click(theSwitch() as HTMLElement);
+		expect(service.cancelOriginalUpload).toHaveBeenCalledWith("b1", SHA);
+	});
+
+	it("says why it stopped, with Try again and Turn off", async () => {
+		uploadView.current = { phase: "failed", bytes: 180 * MIB, reason: "The server said no." };
+		await show();
+		expect(view?.text()).toContain("Upload stopped");
+		expect(view?.text()).toContain("The server said no.");
+		await click(view?.getButton("Try again") as HTMLElement);
+		expect(service.retryOriginalUpload).toHaveBeenCalledWith("b1");
+		await click(view?.getButton("Turn off") as HTMLElement);
+		expect(service.cancelOriginalUpload).toHaveBeenCalledWith("b1", SHA);
+	});
+
+	it("shows a refusal with its numbers and the way to the storage list, switch off", async () => {
+		uploadView.current = {
+			phase: "refused",
+			bytes: 180 * MIB,
+			refusal: { needed: 180 * MIB, free: 45 * MIB, quota: 500 * MIB },
+		};
+		await show();
+		expect(view?.text()).toContain("needs 180.0 MB, 45.0 MB free of 500.0 MB");
+		expect(view?.text()).toContain("See what uses it");
+		expect(theSwitch()?.getAttribute("aria-checked")).toBe("false");
+	});
+
+	it("tells a broken-off connection apart from being offline", async () => {
+		uploadView.current = {
+			phase: "paused",
+			bytes: 180 * MIB,
+			sentBytes: 8 * MIB,
+			offline: false,
+		};
+		await show();
+		expect(view?.text()).toMatch(/^Paused(?! ·)/);
+		expect(view?.text()).toContain("Continues on its own in a moment.");
+	});
+
+	it("holds the switch until the server's list has answered", async () => {
+		synced.current = undefined;
+		await show();
+		expect(theSwitch()?.disabled).toBe(true);
+		expect(view?.text()).toContain("Checking your sync space");
+	});
+
+	it("asks to sign in first", async () => {
+		await show(false);
+		expect(theSwitch()?.disabled).toBe(true);
+		expect(view?.text()).toContain("Sign in to sync files");
+	});
+});

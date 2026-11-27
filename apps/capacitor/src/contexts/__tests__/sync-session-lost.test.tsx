@@ -23,7 +23,13 @@ vi.mock("../../services/backup", () => ({ abandonBackup }));
 vi.mock("../../services/book-series-backfill", () => ({ startSeriesBackfill: vi.fn() }));
 vi.mock("../../services/push", () => ({ syncPushRegistration: vi.fn() }));
 vi.mock("../../services/series-collections", () => ({ startSeriesReconcile: vi.fn() }));
-vi.mock("../../services/social/cache", () => ({ invalidateAfterSync: vi.fn() }));
+vi.mock("../../services/social/cache", () => ({
+	invalidateAfterSync: vi.fn(),
+	useIsOnline: () => true,
+}));
+vi.mock("../../services/sync/original-upload", () => ({
+	resumeOriginalUploads: vi.fn(async () => {}),
+}));
 vi.mock("../../services/sync", () => ({
 	adoptSyncIdentity: vi.fn(() => Promise.resolve()),
 	consumeAuthLoginHandoffState: vi.fn(),

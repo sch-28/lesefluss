@@ -260,6 +260,8 @@ export const syncKeys = {
 	cloudStorage: ["sync", "cloud-storage"] as const,
 	/** The account's stored original files, from the server; under `cloudStorage`, so whatever refreshes that refreshes this. */
 	syncedFiles: ["sync", "cloud-storage", "synced-files"] as const,
+	/** The size of a book's own file on this device, which `book.size` (the text) is not. */
+	originalBytes: (filePath: string) => ["sync", "original-bytes", filePath] as const,
 	/** Books the server left out of the last pull because this build cannot read them. */
 	withheldBooks: ["sync", "withheld-books"] as const,
 	serverOlder: ["sync", "server-older"] as const,

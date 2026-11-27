@@ -369,6 +369,25 @@ export const bookPageMaps = sqliteTable("book_page_maps", {
 });
 
 /**
+ * A "Sync this file" upload that has not finished, kept so it continues after
+ * a restart. Device-local and account-scoped; a signed URL is never stored.
+ */
+export const originalUploads = sqliteTable("original_uploads", {
+	bookId: text("book_id").primaryKey(),
+	sha256: text("sha256").notNull(),
+	bytes: integer("bytes").notNull(),
+	/** JSON `string[]`, one SHA-256 hex per part, so a restart does not read the file again to resume. */
+	partHashes: text("part_hashes"),
+	uploadId: text("upload_id"),
+	/** The first part not yet confirmed sent under `uploadId`. */
+	nextPart: integer("next_part").notNull().default(1),
+	state: text("state", { enum: ["active", "failed", "refused"] }).notNull(),
+	/** `failed`: the reason shown; `refused`: JSON `{needed, free, quota}`. */
+	error: text("error"),
+	updatedAt: integer("updated_at").notNull(),
+});
+
+/**
  * Body image bytes, one row per distinct image file in a book. Separate from
  * `book_content` so opening a book never drags megabytes of base64 along with
  * the text. Device-local, never synced.
@@ -683,3 +702,4 @@ export type SmartShelf = typeof smartShelves.$inferSelect;
 export type Collection = typeof collections.$inferSelect;
 export type CollectionBook = typeof collectionBooks.$inferSelect;
 export type BookPageMap = typeof bookPageMaps.$inferSelect;
+export type OriginalUpload = typeof originalUploads.$inferSelect;

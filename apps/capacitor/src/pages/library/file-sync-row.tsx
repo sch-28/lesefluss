@@ -1,0 +1,265 @@
+import { Button } from "@lesefluss/ui/button";
+import { Progress } from "@lesefluss/ui/progress";
+import { Switch } from "@lesefluss/ui/switch";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
+import { Card } from "@/components/card";
+import { LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
+import { useToast } from "@/components/toast";
+import { syncKeys } from "@/services/db/hooks/query-keys";
+import {
+	useCloudStorage,
+	useStopSyncingFile,
+	useSyncedFiles,
+} from "@/services/db/hooks/use-cloud-storage";
+import type { Book } from "@/services/db/schema";
+import { useIsOnline } from "@/services/social/cache";
+import {
+	cancelOriginalUpload,
+	canSyncFile,
+	dropStoredView,
+	forgetOriginalUpload,
+	getUploadView,
+	loadOriginalUploads,
+	originalFileBytes,
+	retryOriginalUpload,
+	startOriginalUpload,
+	subscribeUploads,
+} from "@/services/sync/original-upload";
+import { formatBytes } from "@/utils/format-bytes";
+import { formatPercent } from "@/utils/format-percent";
+import { type FileSyncState, fileSyncState } from "./file-sync-state";
+
+function useUploadView(bookId: string) {
+	useEffect(() => {
+		void loadOriginalUploads();
+	}, []);
+	const view = useCallback(() => getUploadView(bookId), [bookId]);
+	return useSyncExternalStore(subscribeUploads, view, view);
+}
+
+/** "Sync this file" in Book details: a page book's own file, offered to the account's other devices. */
+export function FileSyncRow({ book, isLoggedIn }: { book: Book; isLoggedIn: boolean }) {
+	const eligible = canSyncFile(book);
+	const view = useUploadView(book.id);
+	const isOnline = useIsOnline();
+	const { data: cloud } = useCloudStorage(isLoggedIn && eligible);
+	const { data: listed } = useSyncedFiles(isLoggedIn && eligible);
+	const stop = useStopSyncingFile();
+	const { showToast } = useToast();
+	const [isBusy, setIsBusy] = useState(false);
+	const filePath = book.filePath ?? "";
+	const { data: fileBytes } = useQuery({
+		queryKey: syncKeys.originalBytes(filePath),
+		queryFn: () => originalFileBytes(filePath),
+		enabled: isLoggedIn && eligible,
+		staleTime: Number.POSITIVE_INFINITY,
+		retry: false,
+	});
+	const files = listed ?? cloud?.syncedFiles ?? null;
+	const entry = files?.files.find((file) => file.sha256 === book.sourceSha256);
+	// markStored put the file into the held list, so any list from here on is the truth.
+	const listedAfterStore = view?.phase === "stored" && !!listed;
+	useEffect(() => {
+		if (listedAfterStore) dropStoredView(book.id);
+	}, [listedAfterStore, book.id]);
+	if (!eligible) return null;
+
+	const space = listed ?? cloud?.quota ?? null;
+	const state = fileSyncState({
+		isLoggedIn,
+		isOnline,
+		bytes: fileBytes ?? null,
+		view,
+		syncedBytes: files ? (entry?.bytes ?? false) : null,
+		space: space ? { usedBytes: space.usedBytes, quotaBytes: space.quotaBytes } : null,
+	});
+	// biome-ignore lint/style/noNonNullAssertion: canSyncFile checked it.
+	const sha256 = book.sourceSha256!;
+
+	const act = async (task: () => Promise<void>, failure: string) => {
+		setIsBusy(true);
+		try {
+			await task();
+		} catch {
+			showToast(failure, "danger");
+		} finally {
+			setIsBusy(false);
+		}
+	};
+	const turnOn = () =>
+		act(() => startOriginalUpload(book), "Could not start the upload. Try again.");
+	const turnOff = () => {
+		if (state.kind === "synced") {
+			void act(async () => {
+				await forgetOriginalUpload(book.id);
+				await stop.mutateAsync(sha256);
+			}, "Could not stop syncing. Try again.");
+			return;
+		}
+		void act(() => cancelOriginalUpload(book.id, sha256), "Could not turn this off. Try again.");
+	};
+
+	return (
+		<Card className="mt-4">
+			<SyncRowBody
+				state={state}
+				disabled={isBusy || stop.isPending}
+				onCheckedChange={(on) => (on ? void turnOn() : turnOff())}
+				onRetry={() => void act(() => retryOriginalUpload(book.id), "Could not try again.")}
+				onTurnOff={turnOff}
+			/>
+		</Card>
+	);
+}
+
+const isOn = (state: FileSyncState) =>
+	state.kind !== "off" &&
+	state.kind !== "refused" &&
+	state.kind !== "signed-out" &&
+	state.kind !== "unknown";
+
+function title(state: FileSyncState): string {
+	switch (state.kind) {
+		case "preparing":
+			return `Preparing · ${formatPercent(state.share * 100)}`;
+		case "uploading":
+			return `Uploading · ${sizePair(state.sentBytes, state.bytes)}`;
+		case "paused":
+			return state.offline ? "Paused · no connection" : "Paused";
+		case "synced":
+			return `Synced · ${formatBytes(state.bytes)}`;
+		case "failed":
+			return "Upload stopped";
+		case "signed-out":
+			return "Sync this file";
+		case "unknown":
+			return state.bytes === null
+				? "Sync this file"
+				: `Sync this file · ${formatBytes(state.bytes)}`;
+		default:
+			return `Sync this file · ${formatBytes(state.bytes)}`;
+	}
+}
+
+/** "63 of 180 MB": one unit when both read the same. */
+function sizePair(part: number, whole: number): string {
+	const [wholeValue, unit] = formatBytes(whole).split(" ");
+	const [partValue, partUnit] = formatBytes(part).split(" ");
+	return partUnit === unit
+		? `${partValue} of ${wholeValue} ${unit}`
+		: `${formatBytes(part)} of ${formatBytes(whole)}`;
+}
+
+export function SyncRowBody({
+	state,
+	disabled,
+	onCheckedChange,
+	onRetry,
+	onTurnOff,
+}: {
+	state: FileSyncState;
+	disabled: boolean;
+	onCheckedChange: (on: boolean) => void;
+	onRetry: () => void;
+	onTurnOff: () => void;
+}) {
+	const switchId = useId();
+	const label = title(state);
+	// Preparing shows its percent in the title only, so the bar fills once, with the upload.
+	const progress =
+		state.kind === "uploading" || state.kind === "paused"
+			? (state.sentBytes / Math.max(1, state.bytes)) * 100
+			: null;
+	return (
+		<div className="flex flex-col gap-2">
+			<div className="flex items-center justify-between gap-3">
+				<label htmlFor={switchId} className={`${LIST_ROW_LABEL} min-w-0 font-medium`}>
+					{label}
+				</label>
+				<Switch
+					id={switchId}
+					checked={isOn(state)}
+					disabled={disabled || state.kind === "signed-out" || state.kind === "unknown"}
+					onCheckedChange={onCheckedChange}
+				/>
+			</div>
+			{progress !== null && (
+				<Progress
+					value={progress}
+					aria-label="Upload progress"
+					aria-valuetext={label}
+					indicatorClassName={state.kind === "paused" ? "bg-muted-foreground/40" : undefined}
+				/>
+			)}
+			<SyncRowSub state={state} />
+			{state.kind === "failed" && (
+				<div className="flex gap-2">
+					<Button variant="outline" size="sm" disabled={disabled} onClick={onRetry}>
+						Try again
+					</Button>
+					<Button variant="outline" size="sm" disabled={disabled} onClick={onTurnOff}>
+						Turn off
+					</Button>
+				</div>
+			)}
+		</div>
+	);
+}
+
+function SyncRowSub({ state }: { state: FileSyncState }) {
+	switch (state.kind) {
+		case "signed-out":
+			return (
+				<p className={LIST_ROW_SUB}>
+					<Link to="/tabs/settings/sync" className="touch-hit text-primary underline">
+						Sign in
+					</Link>{" "}
+					to sync files to your other devices.
+				</p>
+			);
+		case "unknown":
+			return <p className={LIST_ROW_SUB}>Checking your sync space…</p>;
+		case "off":
+			return (
+				<p className={LIST_ROW_SUB}>
+					Lets your other devices show the pages.
+					{state.space &&
+						` Uses your sync space: ${formatBytes(Math.max(0, state.space.quotaBytes - state.space.usedBytes))} of ${formatBytes(state.space.quotaBytes)} free.`}
+				</p>
+			);
+		case "preparing":
+			return <p className={LIST_ROW_SUB}>Reads the file once before the upload starts.</p>;
+		case "uploading":
+			return <p className={LIST_ROW_SUB}>If the app closes, it continues where it stopped.</p>;
+		case "paused":
+			return (
+				<p className={LIST_ROW_SUB}>
+					{state.offline
+						? "Continues on its own when you're back online."
+						: "The connection broke off. Continues on its own in a moment."}
+				</p>
+			);
+		case "synced":
+			return (
+				<p className={LIST_ROW_SUB}>
+					Turning this off removes it from sync, never from this device.
+				</p>
+			);
+		case "refused":
+			return (
+				<div className="flex flex-col gap-1 text-sm">
+					<p className="text-destructive">
+						Not enough sync space: needs {formatBytes(state.refusal.needed)},{" "}
+						{formatBytes(state.refusal.free)} free of {formatBytes(state.refusal.quota)}.
+					</p>
+					<Link to="/tabs/settings/sync" className="touch-hit self-start text-primary underline">
+						See what uses it
+					</Link>
+				</div>
+			);
+		case "failed":
+			return <p className="text-destructive text-sm">{state.reason}</p>;
+	}
+}

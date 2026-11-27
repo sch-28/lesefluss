@@ -66,6 +66,7 @@ import { BookSessions } from "./book-sessions";
 import { BookShares } from "./book-shares";
 import { BookStatsCard } from "./book-stats-card";
 import { BookUpgradeCard } from "./book-upgrade-card";
+import { FileSyncRow } from "./file-sync-row";
 import { openReaderLabel } from "./open-reader-label";
 import { GoalCard } from "./reading-goal/goal-card";
 import TransferModal from "./transfer-modal";
@@ -404,6 +405,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				{canShare && buddyRead && <BookBuddyRead read={buddyRead} book={book} />}
 				<BookJourney book={book} />
 				<BookFileCard book={book} />
+				{SYNC_ENABLED && <FileSyncRow book={book} isLoggedIn={isLoggedIn} />}
 				<BookChapters
 					chapters={chapters}
 					wordCount={book.wordCount}

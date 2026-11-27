@@ -19,7 +19,7 @@ import { abandonBackup } from "../services/backup";
 import { startSeriesBackfill } from "../services/book-series-backfill";
 import { syncPushRegistration } from "../services/push";
 import { startSeriesReconcile } from "../services/series-collections";
-import { invalidateAfterSync } from "../services/social/cache";
+import { invalidateAfterSync, useIsOnline } from "../services/social/cache";
 import {
 	adoptSyncIdentity,
 	consumeAuthLoginHandoffState,
@@ -43,6 +43,7 @@ import {
 	syncedWithBlockedMessage,
 	signOut as syncSignOut,
 } from "../services/sync";
+import { resumeOriginalUploads } from "../services/sync/original-upload";
 import { watchWebForeground } from "../services/sync/web-foreground-sync";
 import { log } from "../utils/log";
 import { SyncContext, type SyncContextType } from "./sync-context-value";
@@ -353,6 +354,12 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 	}, []);
 	useAppResumeListener(handleRetrySignOut, NATIVE_SYNC_ENABLED);
 	useNetworkOnlineListener(handleRetrySignOut, NATIVE_SYNC_ENABLED);
+
+	const isOnline = useIsOnline();
+	useEffect(() => {
+		if (!SYNC_ENABLED || !isLoggedIn || !isOnline) return;
+		resumeOriginalUploads().catch((err) => log.warn("sync", "could not resume file uploads:", err));
+	}, [isLoggedIn, isOnline]);
 
 	const isPushSyncEnabled = isLoggedIn && !IS_WEB_BUILD;
 	const handleSyncPush = useCallback(() => {

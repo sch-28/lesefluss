@@ -24,6 +24,7 @@ import {
 	statsKeys,
 } from "../db/hooks/query-keys";
 import { queries } from "../db/queries";
+import { handOverOriginalUpload } from "../db/queries/original-uploads";
 import { carryPageBookInto, isMergeable } from "../db/queries/page-books";
 import type { Book, ReadingGoal, ReadingSession, Settings } from "../db/schema";
 import { requestReminderSync } from "../goal-reminders";
@@ -161,6 +162,7 @@ async function deleteMergedAway(merged: readonly { id: string; into: string }[])
 		const [keep, after] = await Promise.all([queries.getBook(into), queries.getBook(id)]);
 		if (!after || after.updatedAt !== before?.updatedAt) continue;
 		if (!carried && keep && isMergeable(keep, after)) continue;
+		await handOverOriginalUpload(id, into);
 		await queries.hardDeleteBook(id);
 	}
 }

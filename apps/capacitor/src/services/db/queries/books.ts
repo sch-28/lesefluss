@@ -60,11 +60,13 @@ import {
 	type LinkRange,
 	type NewBook,
 	type NewBookImage,
+	originalUploads,
 	ownPositionRevisions,
 	readingGoals,
 	readingSessions,
 } from "../schema";
 import { deleteSeriesEmptiedByBook } from "./collections";
+import { handOverOriginalUpload } from "./original-uploads";
 
 /** Reader-editable columns, the ones `metadata_updated_at` is the revision of. */
 const METADATA_COLUMNS = [
@@ -1261,6 +1263,7 @@ export async function deleteBook(id: string, mergedInto: string | null = null): 
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
 	await db.delete(ownPositionRevisions).where(eq(ownPositionRevisions.bookId, id));
 	await db.delete(bookPageMaps).where(eq(bookPageMaps.bookId, id));
+	await handOverOriginalUpload(id, mergedInto);
 	// Tombstoned rather than deleted so the removal reaches the server.
 	await db
 		.update(readingGoals)
@@ -1318,6 +1321,7 @@ export async function hardDeleteBook(id: string): Promise<void> {
 	await db.delete(deviceBookRevisions).where(eq(deviceBookRevisions.bookId, id));
 	await db.delete(ownPositionRevisions).where(eq(ownPositionRevisions.bookId, id));
 	await db.delete(bookPageMaps).where(eq(bookPageMaps.bookId, id));
+	await db.delete(originalUploads).where(eq(originalUploads.bookId, id));
 	await db.delete(books).where(eq(books.id, id));
 	clearPendingPosition(id);
 }
