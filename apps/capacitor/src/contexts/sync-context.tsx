@@ -14,7 +14,7 @@ import {
 	useState,
 } from "react";
 import { toast } from "../components/toast";
-import { isAuthCallbackUrl } from "../services/app-variant";
+import { authCallbackParams } from "../services/app-variant";
 import { abandonBackup } from "../services/backup";
 import { startSeriesBackfill } from "../services/book-series-backfill";
 import { syncPushRegistration } from "../services/push";
@@ -43,7 +43,10 @@ import {
 	syncedWithBlockedMessage,
 	signOut as syncSignOut,
 } from "../services/sync";
+import { AuthTab, type AuthTabResult } from "../services/sync/auth-tab";
+import { onAuthTabResult } from "../services/sync/browser-sign-in";
 import { resumeOriginalUploads } from "../services/sync/original-upload";
+import { SIGN_IN_FAILED_MESSAGE } from "../services/sync/sign-in-copy";
 import { watchWebForeground } from "../services/sync/web-foreground-sync";
 import { log } from "../utils/log";
 import { SyncContext, type SyncContextType } from "./sync-context-value";
@@ -130,6 +133,18 @@ function useAppUrlOpenListener(
 		[],
 	);
 	useCapacitorListener(register, handler, enabled, "appUrlOpen");
+}
+
+function useAuthTabResultListener(
+	handler: (result: AuthTabResult) => void | Promise<void>,
+	enabled: boolean,
+) {
+	const register = useCallback(
+		(invoke: (result: AuthTabResult) => void | Promise<void>) =>
+			AuthTab ? AuthTab.addListener("result", invoke) : Promise.resolve({ remove: async () => {} }),
+		[],
+	);
+	useCapacitorListener(register, handler, enabled && AuthTab !== null, "authTabResult");
 }
 
 function useAppResumeListener(handler: () => void | Promise<void>, enabled: boolean) {
@@ -260,22 +275,11 @@ function useMobileAuthCallback(
 			if (lastHandledUrl.current === url) return;
 			lastHandledUrl.current = url;
 
-			// Prefix match instead of `parsed.host` — older Android WebViews
-			// (e.g. on the Ayn Thor) parse non-special schemes such that
-			// `new URL("lesefluss://auth-callback?…").host` is the empty string
-			// while newer WebViews return "auth-callback". The prefix check
-			// works on both.
-			if (!isAuthCallbackUrl(url)) return;
-
-			let parsed: URL;
-			try {
-				parsed = new URL(url);
-			} catch {
-				return;
-			}
+			const params = authCallbackParams(url);
+			if (!params) return;
 
 			const expectedState = await consumeAuthLoginHandoffState();
-			const receivedState = parsed.searchParams.get("state");
+			const receivedState = params.get("state");
 			if (!expectedState || expectedState !== receivedState) {
 				const msg = "Sign-in rejected: invalid state";
 				setSyncError(msg);
@@ -288,7 +292,7 @@ function useMobileAuthCallback(
 			await Browser.close().catch(() => {});
 			try {
 				const verifier = await consumeAuthLoginVerifier();
-				await completeLogin(await sessionTokenFromCallback(parsed.searchParams, verifier));
+				await completeLogin(await sessionTokenFromCallback(params, verifier));
 			} catch (err) {
 				const msg = err instanceof Error ? err.message : "Sign-in failed";
 				setSyncError(msg);
@@ -300,6 +304,15 @@ function useMobileAuthCallback(
 	);
 
 	useAppUrlOpenListener(({ url }) => void handleUrl(url), NATIVE_SYNC_ENABLED);
+	useAuthTabResultListener(
+		(result) =>
+			onAuthTabResult(result, (url) => void handleUrl(url)).catch((err) => {
+				setSyncError(SIGN_IN_FAILED_MESSAGE);
+				toast.error(SIGN_IN_FAILED_MESSAGE);
+				log.error("auth", "sign-in restart failed:", err);
+			}),
+		NATIVE_SYNC_ENABLED,
+	);
 
 	// Cold-start case: Android killed the app during the OAuth round-trip and
 	// re-launched it via the deep-link intent. Capacitor doesn't replay the

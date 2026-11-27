@@ -161,6 +161,14 @@ jobs:
       - name: Build the production image
         run: docker build -f apps/web/Dockerfile -t lesefluss-web:ci .
 
+      # Alpine loads only sharp's musl packages; the Dockerfile drops the glibc ones (LESE-272).
+      - name: Only musl sharp packages in the image
+        run: |
+          native="$(docker run --rm --entrypoint ls lesefluss-web:ci .output/server/node_modules/@img | grep -E -- '-(linux|linuxmusl|darwin|win32)-' || true)"
+          echo "$native"
+          test -n "$native"
+          if echo "$native" | grep -v -- '-linuxmusl-'; then exit 1; fi
+
       # The image's entrypoint applies the migrations, as on the server.
       - name: Start the image against a throwaway database
         run: >-

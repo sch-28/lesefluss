@@ -67,8 +67,10 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 		);
 	const browserHeaders = (fetchSite = "none") =>
 		new Headers({ cookie: browserCookie, "sec-fetch-site": fetchSite });
-	const deepLinkParams = (deepLink: string) =>
-		new URL(deepLink.replace(/^lesefluss:/, "https:")).searchParams;
+	const deepLinkParams = (deepLink: string) => {
+		const url = new URL(deepLink.replace(/^lesefluss:/, "https:"));
+		return url.hash ? new URLSearchParams(url.hash.slice(1)) : url.searchParams;
+	};
 	const exchange = (code: string | null, verifier: string) =>
 		send("/mobile-handoff/exchange", { origin: APP_ORIGIN, body: { code, verifier } });
 	const sessionEmail = async (token: string) => {
@@ -232,7 +234,9 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 				browserHeaders("cross-site"),
 				{ confirmed: true },
 			);
-			const params = deepLinkParams(result.kind === "ok" ? result.deepLink : "");
+			const deepLink = result.kind === "ok" ? result.deepLink : "";
+			expect(deepLink.startsWith(`${new URL(base).origin}/auth/app-callback#code=`)).toBe(true);
+			const params = deepLinkParams(deepLink);
 			expect(params.get("code")).toBeTruthy();
 			expect(params.has("token")).toBe(false);
 		});
@@ -267,7 +271,8 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 			const result = await mobileDeepLinkFor({ state: "s1", challenge }, browserHeaders());
 			expect(result.kind).toBe("ok");
 			const deepLink = result.kind === "ok" ? result.deepLink : "";
-			expect(deepLink.startsWith("lesefluss://auth-callback?")).toBe(true);
+			expect(deepLink.startsWith(`${new URL(base).origin}/auth/app-callback#`)).toBe(true);
+			expect(new URL(deepLink).search).toBe("");
 			const params = deepLinkParams(deepLink);
 			expect(params.get("state")).toBe("s1");
 			expect(params.has("token")).toBe(false);

@@ -23,6 +23,7 @@ import { Route as ApiSyncRouteImport } from './routes/api/sync'
 import { Route as ApiTelemetryRouteImport } from './routes/api/telemetry'
 import { Route as AppIndexRouteImport } from './routes/app/index'
 import { Route as AppSplatRouteImport } from './routes/app/$'
+import { Route as AuthAppCallbackRouteImport } from './routes/auth/app-callback'
 import { Route as AuthExtensionCallbackRouteImport } from './routes/auth/extension-callback'
 import { Route as AuthMobileCallbackRouteImport } from './routes/auth/mobile-callback'
 import { Route as ChangelogIndexRouteImport } from './routes/changelog/index'
@@ -184,6 +185,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppSplatRoute = AppSplatRouteImport.update({
   id: '/app/$',
   path: '/app/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthAppCallbackRoute = AuthAppCallbackRouteImport.update({
+  id: '/auth/app-callback',
+  path: '/auth/app-callback',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthExtensionCallbackRoute = AuthExtensionCallbackRouteImport.update({
@@ -687,6 +693,7 @@ export interface FileRoutesByFullPath {
   '/api/sync': typeof ApiSyncRouteWithChildren
   '/api/telemetry': typeof ApiTelemetryRoute
   '/app/$': typeof AppSplatRoute
+  '/auth/app-callback': typeof AuthAppCallbackRoute
   '/auth/extension-callback': typeof AuthExtensionCallbackRoute
   '/auth/mobile-callback': typeof AuthMobileCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -794,6 +801,7 @@ export interface FileRoutesByTo {
   '/api/sync': typeof ApiSyncRouteWithChildren
   '/api/telemetry': typeof ApiTelemetryRoute
   '/app/$': typeof AppSplatRoute
+  '/auth/app-callback': typeof AuthAppCallbackRoute
   '/auth/extension-callback': typeof AuthExtensionCallbackRoute
   '/auth/mobile-callback': typeof AuthMobileCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -903,6 +911,7 @@ export interface FileRoutesById {
   '/api/sync': typeof ApiSyncRouteWithChildren
   '/api/telemetry': typeof ApiTelemetryRoute
   '/app/$': typeof AppSplatRoute
+  '/auth/app-callback': typeof AuthAppCallbackRoute
   '/auth/extension-callback': typeof AuthExtensionCallbackRoute
   '/auth/mobile-callback': typeof AuthMobileCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
@@ -1012,6 +1021,7 @@ export interface FileRouteTypes {
     | '/api/sync'
     | '/api/telemetry'
     | '/app/$'
+    | '/auth/app-callback'
     | '/auth/extension-callback'
     | '/auth/mobile-callback'
     | '/invite/$token'
@@ -1119,6 +1129,7 @@ export interface FileRouteTypes {
     | '/api/sync'
     | '/api/telemetry'
     | '/app/$'
+    | '/auth/app-callback'
     | '/auth/extension-callback'
     | '/auth/mobile-callback'
     | '/invite/$token'
@@ -1227,6 +1238,7 @@ export interface FileRouteTypes {
     | '/api/sync'
     | '/api/telemetry'
     | '/app/$'
+    | '/auth/app-callback'
     | '/auth/extension-callback'
     | '/auth/mobile-callback'
     | '/invite/$token'
@@ -1336,6 +1348,7 @@ export interface RootRouteChildren {
   ApiSyncRoute: typeof ApiSyncRouteWithChildren
   ApiTelemetryRoute: typeof ApiTelemetryRoute
   AppSplatRoute: typeof AppSplatRoute
+  AuthAppCallbackRoute: typeof AuthAppCallbackRoute
   AuthExtensionCallbackRoute: typeof AuthExtensionCallbackRoute
   AuthMobileCallbackRoute: typeof AuthMobileCallbackRoute
   InviteTokenRoute: typeof InviteTokenRoute
@@ -1512,6 +1525,13 @@ declare module '@tanstack/react-router' {
       path: '/app/$'
       fullPath: '/app/$'
       preLoaderRoute: typeof AppSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/app-callback': {
+      id: '/auth/app-callback'
+      path: '/auth/app-callback'
+      fullPath: '/auth/app-callback'
+      preLoaderRoute: typeof AuthAppCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth/extension-callback': {
@@ -2227,6 +2247,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSyncRoute: ApiSyncRouteWithChildren,
   ApiTelemetryRoute: ApiTelemetryRoute,
   AppSplatRoute: AppSplatRoute,
+  AuthAppCallbackRoute: AuthAppCallbackRoute,
   AuthExtensionCallbackRoute: AuthExtensionCallbackRoute,
   AuthMobileCallbackRoute: AuthMobileCallbackRoute,
   InviteTokenRoute: InviteTokenRoute,

@@ -1,15 +1,35 @@
-// Must match apps/capacitor/src/services/app-variant.ts and build.gradle's manifestPlaceholders.
-const RELEASE_CALLBACK = "lesefluss://auth-callback";
+// Must match apps/capacitor/src/services/app-variant.ts and the Android manifests.
+const LEGACY_CALLBACK = "lesefluss://auth-callback";
 const DEV_CALLBACK = "lesefluss-dev://auth-callback";
+export const APP_CALLBACK_PATH = "/auth/app-callback";
+// The host the release app's App Link intent filter claims.
+const APP_LINK_ORIGIN = "https://lesefluss.app";
+
+function siteOrigin(): string {
+	try {
+		const url = process.env.BETTER_AUTH_URL;
+		return url ? new URL(url).origin : APP_LINK_ORIGIN;
+	} catch {
+		return APP_LINK_ORIGIN;
+	}
+}
 
 /**
- * Where /auth/mobile-callback hands the sign-in over: the release app, or the
- * dev build (`app=dev`, LESE-134.9) only on a server that sets
- * LESEFLUSS_ALLOW_DEV_APP=true, such as staging. Null for anything else, so
- * nothing leaves for an app this server does not serve.
+ * Where /auth/mobile-callback hands the sign-in over. The release app gets a
+ * verified App Link when it sent a PKCE challenge (LESE-272): only the app
+ * signed with a certificate in assetlinks.json opens it, unlike a custom
+ * scheme any app can register. The released 2.2 app sends no challenge and
+ * keeps `lesefluss://`. The dev build (`app=dev`, LESE-134.9) keeps its own
+ * scheme, only on a server that sets LESEFLUSS_ALLOW_DEV_APP=true. Null for
+ * anything else, so nothing leaves for an app this server does not serve.
  */
-export function mobileCallbackBase(app: string | undefined): string | null {
-	if (app === undefined) return RELEASE_CALLBACK;
+export function mobileCallbackBase(
+	app: string | undefined,
+	{ hasChallenge }: { hasChallenge: boolean },
+): string | null {
+	if (app === undefined) {
+		return hasChallenge ? `${siteOrigin()}${APP_CALLBACK_PATH}` : LEGACY_CALLBACK;
+	}
 	if (app === "dev" && process.env.LESEFLUSS_ALLOW_DEV_APP === "true") return DEV_CALLBACK;
 	return null;
 }
@@ -20,6 +40,10 @@ export function mobileCallbackBase(app: string | undefined): string | null {
  */
 export type MobileHandoffCredential = { code: string } | { token: string };
 
+/**
+ * A web link carries the credential in the fragment: if the link ever opens
+ * in the browser, it never reaches a server log or the analytics script.
+ */
 export function buildMobileDeepLink(
 	base: string,
 	credential: MobileHandoffCredential,
@@ -27,7 +51,7 @@ export function buildMobileDeepLink(
 ): string {
 	const params = new URLSearchParams(credential);
 	params.set("state", state);
-	return `${base}?${params.toString()}`;
+	return `${base}${/^https?:\/\//.test(base) ? "#" : "?"}${params.toString()}`;
 }
 
 export function mobileCallbackPath(search: {

@@ -28,20 +28,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="${authCallbackScheme}" android:host="auth-callback" />
-            </intent-filter>
-
             <!-- Android App Links. Only claimed paths go here, and only after the
-                 website page for the path is live; see docs/deep-links.md. -->
+                 website page for the path is live; see docs/deep-links.md. The sign-in
+                 returns through /auth/app-callback (LESE-272): no custom scheme, which
+                 any app could register. The dev build adds its own in src/dev. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="lesefluss.app" android:pathPrefix="/invite/" />
+                <data android:scheme="https" android:host="lesefluss.app" android:path="/auth/app-callback" />
             </intent-filter>
 
             <!-- Each import format of BOOK_FILE_MIME_TYPES and BOOK_FILE_EXTENSIONS, and the

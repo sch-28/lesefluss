@@ -7,6 +7,7 @@ How `https://lesefluss.app/...` links open inside the Android app, and how to ad
 | Path | Opens | Since |
 |------|-------|-------|
 | `/invite/<token>` | `/tabs/social/invite/<token>` (invite confirmation) | 1.6 |
+| `/auth/app-callback` | the app's sign-in hand-over (exact path, see below) | 3.1 |
 
 Nothing else is claimed. `/`, `/app/...` and every other website path keep opening in the
 browser, including the web build under `/app`.
@@ -22,7 +23,7 @@ to something that already belongs to them, or to a confirmation screen where the
   browser so the user is not bounced back into the app).
 - **Listener**: `use-deep-links.ts`, mounted once in `routes/__root.tsx`, native only. Handles
   warm starts (`appUrlOpen`) and cold starts (`App.getLaunchUrl()`), deduped by URL. It ignores
-  `lesefluss://` URLs; the auth callback listener in `sync-context.tsx` owns those.
+  the sign-in callback; the auth callback listener in `sync-context.tsx` owns it.
 - **Pending link**: `pending-link.ts`. When onboarding is not finished or the user is signed out,
   the destination is stored in Preferences (latest only, 24 h) and replayed after onboarding,
   after sign-in (Social tab mount) or after the handle claim. Cleared on sign-out and account
@@ -30,7 +31,7 @@ to something that already belongs to them, or to a confirmation screen where the
 - **History**: a cold start has no history, so the listener navigates to `/tabs/social` first and
   then pushes the destination, so back does not exit the app.
 - **Android**: the `autoVerify` intent filter in `AndroidManifest.xml` lists one `pathPrefix` per
-  claimed path. `ShareIntentPlugin` only treats `file`/`content` URIs as imports, so an App Link
+  claimed path (the sign-in callback is an exact `path`). `ShareIntentPlugin` only treats `file`/`content` URIs as imports, so an App Link
   is never mistaken for an "Open with" file.
 - **Website**: `apps/web/src/routes/[.]well-known/assetlinks[.]json.ts` (the bracket escape keeps the router generator from skipping the dot-directory) serves the Digital Asset
   Links statement. Every claimed path also has a website page (`/invite/<token>` is
@@ -44,6 +45,8 @@ to something that already belongs to them, or to a confirmation screen where the
 
 ## Adding a claimed path
 
+(The sign-in callback below is the exception: it never goes through the parser or `PendingLink`.)
+
 1. Ship the website page for the path first, in a release before the app claims it.
 2. Add the destination to `parseDeepLink` and a test in `__tests__/parse.test.ts`.
 3. Extend `PendingLink` if the destination must survive onboarding or sign-in.
@@ -52,6 +55,43 @@ to something that already belongs to them, or to a confirmation screen where the
 5. If the website page should hand off to the app, add an intent builder next to
    `appInviteIntentUrl`.
 6. Update the table above.
+
+## Sign-in hand-over (`/auth/app-callback`)
+
+The app signs in through the browser (`services/sync/browser-sign-in.ts`): it opens
+`/auth/mobile-callback` with a state nonce and a PKCE challenge, the website signs the user in and
+hands back a single-use code that only the app's verifier redeems (LESE-249). Since 3.1 (LESE-272)
+the code comes back on the App Link `https://lesefluss.app/auth/app-callback#code=…&state=…`, not on
+the `lesefluss://` scheme, which any installed app can register.
+
+- **Code in the fragment**, never the query, so it reaches no server log or analytics script if the
+  link opens in a browser. The root route leaves umami off the page and sets `data-exclude-hash`;
+  browser Sentry drops URL fragments.
+- **Auth Tab** (`AuthTabPlugin.java`, androidx.browser 1.9): the browser returns the https redirect
+  to the app only after it verified the host through `assetlinks.json`, and a same-host redirect
+  cannot stay in the tab. When the browser could not verify it (a build signed with a key the file
+  does not list), the app restarts the sign-in in a Custom Tab for the rest of the run.
+- **Custom Tab fallback** (browsers without Auth Tab): the App Link may open the app; if the browser
+  keeps the link, the page `routes/auth/app-callback.tsx` offers "Open Lesefluss", an `intent://` URL
+  with `package=app.lesefluss` (`appAuthCallbackIntentUrl`) carrying the params in its query. One
+  tap is the accepted cost (LESE-272 c-2). The page moves the fragment into that link and clears it
+  from the tab's URL at once, so the app that opened the tab cannot read the code back from it.
+- **Matching** (`authCallbackParams` in `services/app-variant.ts`): the exact origin and path, so
+  `lesefluss.app.evil.com` and `/auth/app-callbackx` are refused; `lesefluss://` is refused.
+- **Released 2.2 app**: sends no challenge and still gets `lesefluss://auth-callback?token=…` while
+  `LESEFLUSS_LEGACY_MOBILE_TOKEN` is not `off` (LESE-249 d-1).
+- **Dev build**: keeps `lesefluss-dev://auth-callback` in `android/app/src/dev/AndroidManifest.xml`,
+  accepted only by a server with `LESEFLUSS_ALLOW_DEV_APP=true` (LESE-272 c-1).
+- **Deploy order**: the website with `/auth/app-callback` ships before an app build that claims it.
+
+Test on a device or emulator. A debug-signed build is not in `assetlinks.json`, so approve the
+host by hand (a Play-signed build verifies on its own once the website is deployed):
+
+```sh
+adb shell pm set-app-links --package app.lesefluss 2 lesefluss.app
+adb shell pm get-app-links app.lesefluss
+adb shell am start -W -a android.intent.action.VIEW -d "https://lesefluss.app/auth/app-callback#code=x&state=y"
+```
 
 ## Device link sign-in (`/link`)
 

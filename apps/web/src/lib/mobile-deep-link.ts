@@ -60,8 +60,8 @@ export async function mobileDeepLinkFor(
 	headers: Headers,
 	{ confirmed = false }: { confirmed?: boolean } = {},
 ): Promise<MobileDeepLinkResult> {
-	const base = mobileCallbackBase(search.app);
 	const { state, challenge } = search;
+	const base = mobileCallbackBase(search.app, { hasChallenge: challenge !== undefined });
 	if (!base) return { kind: "refused", reason: "app" };
 	// Every app build sends a state; without one no app is waiting for this hand-over.
 	if (!state || (challenge !== undefined && !CHALLENGE_PATTERN.test(challenge))) {

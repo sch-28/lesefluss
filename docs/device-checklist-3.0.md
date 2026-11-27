@@ -231,6 +231,9 @@ Page books, comics and file sync (LESE-264.8). Lines marked (3.1) ship with comi
 
 ### Flags and social
 
+- [ ] **(3.1, Play-signed release build, website with `/auth/app-callback` deployed)** Sign in from the app in Chrome 137 or newer: an Auth Tab opens and the app is signed in on return, no page left in the browser. (LESE-272)
+- [ ] **(3.1, same build)** Sign in with a browser that has no Auth Tab (Firefox as default browser): the app is signed in on return, or the page "Returning to Lesefluss…" shows and one tap on Open Lesefluss signs it in; the browser's address bar shows no `#code=`. (LESE-272)
+
 - [ ] Release build, seven taps on the version: the Labs row shows. (LESE-92.12)
 - [ ] **(staging)** Remote flag (`READER_FLAGS`) sends a book back: it opens in the legacy reader at the same word. (LESE-92.11)
 - [ ] Legacy reader on a book-format book: opens and reads. (LESE-92.24) **Emulator: ok.**

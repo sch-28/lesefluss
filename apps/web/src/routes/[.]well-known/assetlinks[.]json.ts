@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-// Android App Links verification for https://lesefluss.app/invite/*. One entry
+// Android App Links verification for https://lesefluss.app/invite/* and the app's
+// sign-in callback /auth/app-callback (LESE-272): a key missing here breaks sign-in
+// for builds signed with it, not only invites. One entry
 // per signing key: the local release keystore (sideloaded APKs) and the Play
 // App Signing key (Play installs). See docs/deep-links.md for how to obtain them.
 const SIGNING_KEY_FINGERPRINTS = [
