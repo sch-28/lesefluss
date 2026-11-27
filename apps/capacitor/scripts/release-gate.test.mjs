@@ -227,6 +227,14 @@ const LARGE_PDF_METRICS = [
 	"pdfRendererLost",
 ];
 
+const COMIC_METRICS = [
+	"comicFirstPageMs",
+	"comicTurnLongTaskMs",
+	"comicLivePixels",
+	"comicLiveFrames",
+	"comicRendererLost",
+];
+
 describe("renderer metrics against thresholds", () => {
 	it("reads the measured values from a Playwright JSON report", () => {
 		expect(
@@ -400,6 +408,7 @@ describe("renderer metrics against thresholds", () => {
 				"openMs",
 				"turnP95",
 				...LARGE_PDF_METRICS,
+				...COMIC_METRICS,
 			].sort(),
 		);
 		for (const name of [
@@ -427,6 +436,29 @@ describe("renderer metrics against thresholds", () => {
 		expect(metrics.pdfHeapGrowthPct.atMost["1"]).toBe(20);
 		expect(metrics.pdfTurnLongTaskMs.atMost["1"]).toBe(200);
 		expect(metrics.pdfRendererLost.atMost["1"]).toBe(0);
+	});
+
+	it("budgets each comic page-view metric unthrottled, as a ceiling (LESE-263.8)", () => {
+		const { metrics } = readThresholds();
+		for (const name of COMIC_METRICS) {
+			expect(metrics[name].atLeast).toBeUndefined();
+			expect(Object.keys(metrics[name].atMost)).toEqual(["1"]);
+		}
+		expect(metrics.comicFirstPageMs.atMost["1"]).toBe(1500);
+		expect(metrics.comicTurnLongTaskMs.atMost["1"]).toBe(200);
+		expect(metrics.comicLivePixels.atMost["1"]).toBe(8);
+		expect(metrics.comicLiveFrames.atMost["1"]).toBe(3);
+		expect(metrics.comicRendererLost.atMost["1"]).toBe(0);
+	});
+
+	it("names the comic fixture whose live frames are over budget", () => {
+		const thresholds = readThresholds();
+		const test = "renderer-comic-pages.spec.ts › fixed-layout picture book";
+		expect(
+			judgeMetrics([{ metric: "comicLiveFrames", throttle: 1, value: 5, test }], thresholds),
+		).toContain(
+			`comic live page frames after the turns at 1x CPU: measured 5, threshold <= 3 (${test})`,
+		);
 	});
 
 	it("names a renderer loss and a missed large-PDF budget", () => {

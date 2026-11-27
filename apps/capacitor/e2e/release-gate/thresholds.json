@@ -1,5 +1,5 @@
 {
-	"source": "LESE-80.1, pre-registered 2026-11-19; the pdf* budgets LESE-262.26. Keys under atLeast/atMost are the CPU throttle rates; 4x stands in for a phone. Memory has one budget for both rates and is measured unthrottled.",
+	"source": "LESE-80.1, pre-registered 2026-11-19; the pdf* budgets LESE-262.26, the comic* budgets LESE-263.8. Keys under atLeast/atMost are the CPU throttle rates; 4x stands in for a phone. Memory has one budget for both rates and is measured unthrottled.",
 	"metrics": {
 		"flingFps": { "label": "fling median fps", "atLeast": { "1": 55, "4": 50 } },
 		"flingFrameP95": { "label": "fling frame p95 (ms)", "atMost": { "1": 25, "4": 33 } },
@@ -34,6 +34,17 @@
 			"label": "large PDF heap growth after 50 fast turns (%)",
 			"atMost": { "1": 20 }
 		},
-		"pdfRendererLost": { "label": "large PDF renderer losses", "atMost": { "1": 0 } }
+		"pdfRendererLost": { "label": "large PDF renderer losses", "atMost": { "1": 0 } },
+		"comicFirstPageMs": { "label": "comic first page (ms)", "atMost": { "1": 1500 } },
+		"comicTurnLongTaskMs": {
+			"label": "comic longest task over 50 fast turns (and the fling in Scroll) (ms)",
+			"atMost": { "1": 200 }
+		},
+		"comicLivePixels": {
+			"label": "comic live canvases and bitmaps after the turns",
+			"atMost": { "1": 8 }
+		},
+		"comicLiveFrames": { "label": "comic live page frames after the turns", "atMost": { "1": 3 } },
+		"comicRendererLost": { "label": "comic renderer losses", "atMost": { "1": 0 } }
 	}
 }

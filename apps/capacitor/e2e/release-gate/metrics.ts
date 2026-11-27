@@ -23,7 +23,12 @@ export type Metric =
 	| "pdfTurnLongTaskMs"
 	| "pdfLiveCanvases"
 	| "pdfHeapGrowthPct"
-	| "pdfRendererLost";
+	| "pdfRendererLost"
+	| "comicFirstPageMs"
+	| "comicTurnLongTaskMs"
+	| "comicLivePixels"
+	| "comicLiveFrames"
+	| "comicRendererLost";
 export type Throttle = 1 | 4;
 
 /**

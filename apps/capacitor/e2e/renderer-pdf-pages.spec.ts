@@ -1,7 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
-import { PAGE_VIEW_OPEN_MARK } from "../src/reader/pages/page-view-mark";
 import { imageHeavyPdf, type LargePdf, textPdfAtCap } from "./helpers/large-pdfs";
-import { resetStorage } from "./helpers/seed";
+import { heapUsed, importAndOpen, timeFirstPage } from "./helpers/page-view-perf";
 import { PHONE } from "./position/fixtures";
 import { atMost, type Metric, measured } from "./release-gate/metrics";
 
@@ -26,7 +25,6 @@ type PerfWindow = Window & {
 		end: "head" | "tail",
 	): Promise<number>;
 	__longestTask?: number;
-	__firstDrawnAt?: number;
 };
 
 const shownPage = (page: Page) => page.getByTestId("page-view-page");
@@ -43,60 +41,6 @@ function within(metric: Metric, label: string, value: number) {
 		value,
 		`${label}: ${value.toFixed(1)} over budget ${atMost(metric, 1)}`,
 	).toBeLessThanOrEqual(atMost(metric, 1));
-}
-
-async function importLarge(page: Page, pdf: LargePdf): Promise<{ bookId: string; ms: number }> {
-	await resetStorage(page);
-	await page.goto("/tabs/library");
-	await page.evaluate(() => {
-		localStorage.setItem("lesefluss:labs-unlocked", "1");
-		localStorage.setItem("lesefluss:labs-new-reader", "1");
-	});
-	await page.getByRole("button", { name: "Add book" }).click();
-	const chooser = page.waitForEvent("filechooser");
-	await page
-		.getByRole("menuitem", { name: /^Import file/ })
-		.or(page.getByRole("button", { name: /^Import file/ }))
-		.click();
-	const start = Date.now();
-	await (await chooser).setFiles(pdf.path);
-	await page.getByRole("button", { name: "Add to library" }).click({ timeout: 180_000 });
-	const card = page.locator(`[data-book-title="${pdf.title}"]`);
-	await expect(card).toHaveCount(1, { timeout: 180_000 });
-	const ms = Date.now() - start;
-	await card.first().click();
-	await page.waitForURL(/\/tabs\/reader\//);
-	return { bookId: new URL(page.url()).pathname.split("/").at(-1) ?? "", ms };
-}
-
-/**
- * From the page view's dev mark (its open starts) until page 1 is drawn, so the
- * app's own boot on a full load does not count.
- */
-async function timeFirstPage(page: Page, bookId: string, pageCount: number): Promise<number> {
-	await page.addInitScript((label) => {
-		const observer = new MutationObserver(() => {
-			const drawn = document.querySelector(
-				`[data-testid="page-view-page"][data-status="drawn"][aria-label="${label}"]`,
-			);
-			if (!drawn) return;
-			(window as unknown as PerfWindow).__firstDrawnAt = performance.now();
-			observer.disconnect();
-		});
-		observer.observe(document, { subtree: true, childList: true, attributes: true });
-	}, `Page 1 of ${pageCount}`);
-	await page.evaluate(
-		(id) => localStorage.setItem(`lesefluss:reader-view:${id}`, JSON.stringify({ view: "pages" })),
-		bookId,
-	);
-	await page.goto(`/tabs/reader/${bookId}`);
-	await expect(shownPage(page)).toHaveAttribute("data-status", "drawn", { timeout: 60_000 });
-	return page.evaluate((mark) => {
-		const opened = performance.getEntriesByName(mark).at(-1);
-		const drawnAt = (window as unknown as PerfWindow).__firstDrawnAt;
-		if (!opened || drawnAt === undefined) throw new Error("no open mark or no drawn page 1");
-		return drawnAt - opened.startTime;
-	}, PAGE_VIEW_OPEN_MARK);
 }
 
 /** Ms per read, the median over a few batches: a single batch still catches the odd slow disk read. */
@@ -119,21 +63,13 @@ async function slowerEndMs(page: Page, bookId: string): Promise<number> {
 	return Math.max(await rangeMs(page, bookId, "head"), await rangeMs(page, bookId, "tail"));
 }
 
-async function heapUsed(page: Page): Promise<number> {
-	const cdp = await page.context().newCDPSession(page);
-	await cdp.send("HeapProfiler.collectGarbage");
-	const { usedSize } = (await cdp.send("Runtime.getHeapUsage")) as { usedSize: number };
-	await cdp.detach();
-	return usedSize;
-}
-
 async function measurePdf(page: Page, pdf: LargePdf) {
 	let isRendererLost = false;
 	page.on("crash", () => {
 		isRendererLost = true;
 	});
 	try {
-		const { bookId, ms: importMs } = await importLarge(page, pdf);
+		const { bookId, ms: importMs } = await importAndOpen(page, pdf);
 		within("pdfImportMs", "import", importMs);
 
 		within("pdfFirstPageMs", "first page", await timeFirstPage(page, bookId, pdf.pages));
