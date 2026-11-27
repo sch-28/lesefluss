@@ -13,7 +13,7 @@ vi.mock("@/services/page-maps", () => ({
 	currentPageMap: async () => current,
 	buildPageMapFor: (...args: unknown[]) => buildPageMapFor(...(args as [])),
 }));
-vi.mock("../../pages/pdf-pages", () => ({
+vi.mock("../../pages/pdf-page-leads", () => ({
 	readPdfPageLeads: (_path: string, progress: typeof onPage, signal: AbortSignal) => {
 		onPage = progress;
 		leadsSignal = signal;

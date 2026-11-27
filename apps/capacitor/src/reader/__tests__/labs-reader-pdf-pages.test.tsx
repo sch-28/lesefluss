@@ -99,8 +99,8 @@ vi.mock("@/services/originals", async (importOriginal) => ({
 vi.mock("../pages/pdf-pages", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	openPdfPages: pdf.open,
-	readPdfPageLeads: async () => ["lead"],
 }));
+vi.mock("../pages/pdf-page-leads", () => ({ readPdfPageLeads: async () => ["lead"] }));
 
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 const { PagesOpenFailure } = await import("../pages/page-errors");

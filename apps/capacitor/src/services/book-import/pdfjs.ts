@@ -19,3 +19,9 @@ export function loadPdfjs() {
 	});
 	return pdfjs;
 }
+
+/** Makes pdf.js workers apart from the shared one, for `ownWorker`. */
+export async function pdfWorkerFactory(): Promise<() => Worker> {
+	const { default: PdfWorker } = await import("pdfjs-dist/legacy/build/pdf.worker.mjs?worker");
+	return () => new PdfWorker();
+}

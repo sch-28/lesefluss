@@ -57,8 +57,9 @@ export type PdfSession = {
 
 /**
  * One open PDF for a page view. A ranged document is destroyed and reopened
- * once it has loaded `reopenAfterBytes` since it opened, because pdf.js keeps
- * every loaded byte until then; a document opened from `data` held all of its
+ * once it has loaded `reopenAfterBytes` since its open finished, because pdf.js
+ * keeps every loaded byte until then; the open's own reads do not count, since
+ * every reopen reads them again. A document opened from `data` held all of its
  * bytes from the start, so it never is.
  */
 export async function openPdfSession(
@@ -80,6 +81,7 @@ export async function openPdfSession(
 			},
 		});
 	let opened: OpenedPdf = await open();
+	loaded = 0;
 
 	const load = async (pageNumber: number) => {
 		const cached = pages.get(pageNumber);
@@ -93,9 +95,9 @@ export async function openPdfSession(
 	const reopen = async () => {
 		pages.clear();
 		await opened.close();
-		loaded = 0;
 		try {
 			opened = await open();
+			loaded = 0;
 		} catch (err) {
 			// `opened` is destroyed now; every later page gets the reopen's coded error.
 			failed = err;

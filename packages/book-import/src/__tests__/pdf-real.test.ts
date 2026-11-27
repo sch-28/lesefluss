@@ -174,12 +174,16 @@ describe("a page session over a byte source", () => {
 			},
 		});
 		const onReopen = vi.fn(() => calls.push("reopened"));
+		// Page 3's text runs past one range, so reading it reads bytes the open did not.
+		const long = pages.map((page, i) =>
+			i === 2 ? [[`Page 3 text. ${"x".repeat(2 ** 17)}`]] : page,
+		);
 		const session = await openPdfSession(
-			{ bytes: memorySource(book) },
+			{ bytes: memorySource(buildPdf({ pages: long })) },
 			{ loadPdfjs, reopenAfterBytes: 1, onReopen },
 		);
 		const { extractPageText } = await import("../parsers/pdf");
-		expect(await extractPageText(await session.page(3))).toBe("Page 3 text.");
+		expect(await extractPageText(await session.page(3))).toMatch(/^Page 3 text\./);
 		session.setCurrentPage(4);
 		calls.length = 0;
 		expect(await extractPageText(await session.page(5))).toBe("Page 5 text.");

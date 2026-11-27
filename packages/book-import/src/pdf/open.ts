@@ -14,6 +14,12 @@ export type OpenPdfOptions = {
 	assets?: PdfAssets;
 	/** Bytes each range read handed to pdf.js; a document opened from `data` reports none. */
 	onBytesRead?: (bytes: number) => void;
+	/**
+	 * A worker for this document alone, ended when it closes. A shared worker
+	 * frees a destroyed document's bytes only when it next collects garbage, so
+	 * documents reopened one after another pile up in it until then.
+	 */
+	ownWorker?: () => Worker;
 };
 
 export type OpenedPdf = {
@@ -29,7 +35,7 @@ export type OpenedPdf = {
 /**
  * Opens an untrusted PDF with `UNTRUSTED_PDF_SETTINGS`. Rejects with a code the
  * UI names: PDF_TOO_LARGE, PDF_ENCRYPTED, PDF_DAMAGED, PDF_DAMAGED_TOO_LARGE or
- * FILE_READ_FAILED.
+ * FILE_READ_FAILED; with `ownWorker` on a pdf.js without PDFWorker, PDF_WORKER_UNSUPPORTED.
  */
 export async function openPdf(source: PdfSource, options: OpenPdfOptions = {}): Promise<OpenedPdf> {
 	const size = "data" in source ? source.data.byteLength : source.bytes.size;
@@ -44,8 +50,12 @@ export async function openPdf(source: PdfSource, options: OpenPdfOptions = {}): 
 	let stoppedBy: Error | null = null;
 	const guard = <T>(pending: Promise<T>) => Promise.race([pending, stopped]);
 	let task: PdfDocumentLoadingTaskLike | null = null;
+	let port: Worker | null = null;
+	let worker: { destroy(): void } | null = null;
 	const close = async () => {
 		await task?.destroy?.().catch(() => undefined);
+		worker?.destroy();
+		port?.terminate();
 	};
 	const input =
 		"data" in source
@@ -63,8 +73,18 @@ export async function openPdf(source: PdfSource, options: OpenPdfOptions = {}): 
 					}),
 				};
 
-	task = pdfjs.getDocument({ ...options.assets, ...input, ...UNTRUSTED_PDF_SETTINGS });
 	try {
+		if (options.ownWorker) {
+			if (!pdfjs.PDFWorker) throw new Error("PDF_WORKER_UNSUPPORTED");
+			port = options.ownWorker();
+			worker = pdfjs.PDFWorker.create({ port });
+		}
+		task = pdfjs.getDocument({
+			...options.assets,
+			...input,
+			...(worker ? { worker } : {}),
+			...UNTRUSTED_PDF_SETTINGS,
+		});
 		const doc = (await guard(task.promise)) as PDFDocumentProxy;
 		return { doc, guard, close };
 	} catch (err) {

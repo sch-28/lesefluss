@@ -186,3 +186,65 @@ describe("a ranged open", () => {
 		).rejects.toThrow("FILE_READ_FAILED");
 	});
 });
+
+describe("a document on a worker of its own", () => {
+	function withWorkers(open?: () => Promise<unknown>) {
+		const recorded = recordingPdfjs(open);
+		const workers: { port: unknown; destroy: ReturnType<typeof vi.fn> }[] = [];
+		recorded.pdfjs.PDFWorker = {
+			create({ port }) {
+				const worker = { port, destroy: vi.fn() };
+				workers.push(worker);
+				return worker;
+			},
+		};
+		const ports: { terminate: ReturnType<typeof vi.fn> }[] = [];
+		const ownWorker = () => {
+			const port = { terminate: vi.fn() };
+			ports.push(port);
+			return port as unknown as Worker;
+		};
+		return { ...recorded, workers, ports, ownWorker };
+	}
+
+	it("opens on that worker and ends it when the document closes", async () => {
+		const { pdfjs, params, destroyed, workers, ports, ownWorker } = withWorkers();
+		const opened = await openPdf(
+			{ data: bytesOf("%PDF-1.7") },
+			{ loadPdfjs: async () => pdfjs, ownWorker },
+		);
+		expect(workers).toHaveLength(1);
+		expect(workers[0].port).toBe(ports[0]);
+		expect(params[0].worker).toBe(workers[0]);
+		expect(ports[0].terminate).not.toHaveBeenCalled();
+
+		await opened.close();
+		expect(destroyed).toHaveBeenCalled();
+		expect(workers[0].destroy).toHaveBeenCalled();
+		expect(ports[0].terminate).toHaveBeenCalled();
+	});
+
+	it("ends it when the document fails to open", async () => {
+		const { pdfjs, ports, ownWorker } = withWorkers(failingWith("InvalidPDFException"));
+		await expect(
+			openPdf({ data: bytesOf("%PDF-1.7") }, { loadPdfjs: async () => pdfjs, ownWorker }),
+		).rejects.toThrow("PDF_DAMAGED");
+		expect(ports[0].terminate).toHaveBeenCalled();
+	});
+
+	it("starts none and refuses where pdf.js cannot take a worker", async () => {
+		const { pdfjs, params, ports, ownWorker } = withWorkers();
+		delete pdfjs.PDFWorker;
+		await expect(
+			openPdf({ data: bytesOf("%PDF-1.7") }, { loadPdfjs: async () => pdfjs, ownWorker }),
+		).rejects.toThrow("PDF_WORKER_UNSUPPORTED");
+		expect(params).toHaveLength(0);
+		expect(ports).toHaveLength(0);
+	});
+
+	it("leaves the shared worker to pdf.js without one", async () => {
+		const { pdfjs, params } = recordingPdfjs();
+		await openPdf({ data: bytesOf("%PDF-1.7") }, { loadPdfjs: async () => pdfjs });
+		expect(params[0]).not.toHaveProperty("worker");
+	});
+});

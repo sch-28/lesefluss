@@ -3,6 +3,7 @@ import { ENGINE_UNSUPPORTED_CLASS } from "@lesefluss/core/engine-support";
 import { RouterProvider } from "@tanstack/react-router";
 import ReactDOM from "react-dom/client";
 import { bootstrapCapacitor } from "./lib/bootstrap-capacitor";
+import { shortenBridgeLog } from "./lib/bridge-log";
 import { silenceResizeObserverLoop } from "./lib/resize-observer-loop";
 import { installStaleChunkReload } from "./lib/stale-chunk-reload";
 import { bootMiniPopup, isMiniPopupPath } from "./pages/mini/mini-popup";
@@ -34,6 +35,7 @@ import "./theme/legacy.css";
 import "./theme/variables.css";
 
 async function bootstrap() {
+	shortenBridgeLog();
 	silenceResizeObserverLoop();
 	installStaleChunkReload(router);
 	registerReaderFonts();

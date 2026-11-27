@@ -59,6 +59,7 @@ let peakBuffers = 0;
 /** Macrotasks that ran while the backup wrote: what a screen gets to draw in. */
 let ticks = 0;
 let manifest: Awaited<ReturnType<typeof writeBackup>>;
+const progress: { book: number; bytes: number; fileShare?: number }[] = [];
 let bigSha: string;
 
 beforeAll(async () => {
@@ -124,6 +125,7 @@ beforeAll(async () => {
 	manifest = await writeBackup(archive, {
 		appVersion: "9.9.9",
 		now: new Date(Date.UTC(2026, 10, 27)),
+		onProgress: ({ book, bytes, fileShare }) => progress.push({ book, bytes, fileShare }),
 		openOriginal: async (path) => {
 			if (path === `originals/${bigSha}.pdf`) {
 				return {
@@ -162,6 +164,16 @@ describe("a backup with a file over 500 MB", () => {
 
 	it("hands the thread back while it hashes the big file, piece by piece and within each piece", () => {
 		expect(ticks).toBeGreaterThan(BIG / FILE_CHUNK_BYTES);
+	});
+
+	it("moves while the big file goes in, not only between books", () => {
+		const during = progress.filter((p) => p.fileShare !== undefined);
+		expect(during.length).toBe(BIG / FILE_CHUNK_BYTES);
+		expect(new Set(during.map((p) => p.book)).size).toBe(1);
+		for (const [i, p] of during.entries()) {
+			expect(p.fileShare).toBe((i * FILE_CHUNK_BYTES) / BIG);
+			if (i > 1) expect(p.bytes).toBeGreaterThan(during[i - 1].bytes);
+		}
 	});
 
 	it("names the book whose file could not be read", () => {

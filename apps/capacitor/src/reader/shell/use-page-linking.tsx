@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Book } from "@/services/db/schema";
 import { buildPageMapFor, currentPageMap, type PageMap } from "@/services/page-maps";
 import { log } from "@/utils/log";
-import { readPdfPageLeads } from "../pages/pdf-pages";
+import { readPdfPageLeads } from "../pages/pdf-page-leads";
 
 export type PageLinking = { done: number; total: number };
 

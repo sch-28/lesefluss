@@ -139,7 +139,9 @@ beforeAll(async () => {
 	manifest = await writeBackup(archive, {
 		appVersion: "9.9.9",
 		now: new Date(Date.UTC(2026, 10, 19)),
-		onProgress: ({ book, books }) => progress.push({ book, books }),
+		onProgress: ({ book, books, fileShare }) => {
+			if (fileShare === undefined) progress.push({ book, books });
+		},
 		openOriginal: async (path) => {
 			originalsRead.push(path);
 			return sourceOf(ORIGINAL);

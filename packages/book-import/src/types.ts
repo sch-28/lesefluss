@@ -84,6 +84,7 @@ export type PdfjsModuleLike = {
 		length: number,
 		initialData: Uint8Array | null,
 	) => PdfDataRangeTransportLike;
+	PDFWorker?: { create(params: { port: Worker }): { destroy(): void } };
 };
 
 /**

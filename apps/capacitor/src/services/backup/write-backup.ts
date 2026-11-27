@@ -33,7 +33,13 @@ export const BACKUP_VERSION = 2;
 /** Kept free under MAX_BACKUP_BYTES for the rows and the manifest written after the originals. */
 const BACKUP_TAIL_BYTES = 64 * 1024 * 1024;
 
-export type BackupProgress = { book: number; books: number; bytes: number };
+export type BackupProgress = {
+	book: number;
+	books: number;
+	bytes: number;
+	/** How much of the original being written now is in, 0 to 1. */
+	fileShare?: number;
+};
 
 export type BackupManifest = {
 	format: typeof BACKUP_FORMAT;
@@ -164,8 +170,8 @@ export async function writeBackup(
 		brokenOriginals: new Set(),
 		store: blobBackend(),
 	};
-	const report = (book: number) =>
-		onProgress?.({ book, books: books.length, bytes: archive.bytesWritten });
+	const report = (book: number, fileShare?: number) =>
+		onProgress?.({ book, books: books.length, bytes: archive.bytesWritten, fileShare });
 	report(0);
 	const kept = new Map<string, { content: boolean; images: number }>();
 	for (const book of books) {
@@ -191,7 +197,10 @@ export async function writeBackup(
 		// The text above already holds a text book whole; a lost original only costs a re-parse.
 		const original =
 			wrote.content && openOriginal && book.filePath
-				? await writeBookOriginal(archive, book, book.filePath, openOriginal, written, signal)
+				? await writeBookOriginal(archive, book, book.filePath, openOriginal, written, {
+						signal,
+						onShare: (share) => report(i, share),
+					})
 				: null;
 		counts.originals += original ? 1 : 0;
 		bookRows.push(
@@ -303,7 +312,7 @@ async function writeBookOriginal(
 	filePath: string,
 	openOriginal: NonNullable<WriteBackupOptions["openOriginal"]>,
 	written: Written,
-	signal: AbortSignal | undefined,
+	{ signal, onShare }: { signal?: AbortSignal; onShare(share: number): void },
 ): Promise<{ sha256: string } | null> {
 	const failed = (err: unknown) => {
 		signal?.throwIfAborted();
@@ -355,14 +364,17 @@ async function writeBookOriginal(
 	const hasher = await openStreamHasher();
 	let matches: boolean;
 	let hashFailed = false;
+	let sent = 0;
 	try {
 		// A copy: the hasher takes its bytes over, and the archive sends the piece after it.
 		// A hash that fails must not throw out of the entry, which would leave it unended.
-		const complete = await archive.addFile(`originals/${sha256}.${format}`, source, (chunk) =>
-			hasher.update(new Uint8Array(chunk)).catch(() => {
+		const complete = await archive.addFile(`originals/${sha256}.${format}`, source, (chunk) => {
+			onShare(sent / source.size);
+			sent += chunk.byteLength;
+			return hasher.update(new Uint8Array(chunk)).catch(() => {
 				hashFailed = true;
-			}),
-		);
+			});
+		});
 		matches = complete && !hashFailed && (await hasher.digest().catch(() => null)) === sha256;
 	} finally {
 		hasher.close();

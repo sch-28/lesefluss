@@ -7,6 +7,8 @@ import { buildPdf } from "../test-fixtures/build-pdf";
 import type { PdfjsModuleLike } from "../types";
 
 const page = () => ({ cleanup: vi.fn() });
+/** Each page's text runs past one range, so reading it reads bytes the open did not. */
+const longPage = (text: string) => [[`${text} ${"x".repeat(2 ** 17)}`]];
 
 describe("PageCache", () => {
 	it("cleans up the least recently used page once it holds more than its limit", () => {
@@ -64,16 +66,73 @@ describe("a session whose reopen fails", () => {
 			getDocument: (params) =>
 				++opens === 1 ? real.getDocument(params) : { promise: Promise.reject(damaged) },
 		});
-		const data = buildPdf({ pages: [[["One."]], [["Two."]]] });
+		const data = buildPdf({ pages: [longPage("One."), longPage("Two.")] });
 		const read = async (offset: number, length: number) =>
 			new Uint8Array(data.slice(offset, offset + length));
 		const session = await openPdfSession(
 			{ bytes: { size: data.byteLength, read } },
 			{ loadPdfjs, reopenAfterBytes: 1 },
 		);
+		await (await session.page(1)).getTextContent();
 		await expect(session.page(2)).rejects.toThrow("PDF_DAMAGED");
 		await expect(session.page(1)).rejects.toThrow("PDF_DAMAGED");
 		expect(opens).toBe(2);
+		await session.close();
+	});
+});
+
+describe("a session on workers of its own", () => {
+	it("ends each document's worker when it reopens, and the last one when it closes", async () => {
+		const real = (await import("pdfjs-dist/legacy/build/pdf.mjs")) as unknown as PdfjsModuleLike;
+		const loadPdfjs = async (): Promise<PdfjsModuleLike> => ({
+			...real,
+			// pdf.js in Node runs its worker in-thread; the stand-in only records the hand-over.
+			getDocument: ({ worker: _, ...params }) => real.getDocument(params),
+			PDFWorker: { create: () => ({ destroy() {} }) },
+		});
+		const ports: { terminate: ReturnType<typeof vi.fn> }[] = [];
+		const ownWorker = () => {
+			const port = { terminate: vi.fn() };
+			ports.push(port);
+			return port as unknown as Worker;
+		};
+		const data = buildPdf({ pages: [longPage("One."), longPage("Two."), longPage("Three.")] });
+		const read = async (offset: number, length: number) =>
+			new Uint8Array(data.slice(offset, offset + length));
+		const session = await openPdfSession(
+			{ bytes: { size: data.byteLength, read } },
+			{ loadPdfjs, ownWorker, reopenAfterBytes: 1, pageCacheSize: 1 },
+		);
+		for (const pageNumber of [1, 2, 3]) await (await session.page(pageNumber)).getTextContent();
+		expect(ports.length).toBeGreaterThan(1);
+		expect(ports.slice(0, -1).every((port) => port.terminate.mock.calls.length > 0)).toBe(true);
+		const last = ports[ports.length - 1];
+		expect(last.terminate).not.toHaveBeenCalled();
+		await session.close();
+		expect(last.terminate).toHaveBeenCalled();
+	});
+});
+
+describe("a session whose open reads more than its reopen threshold", () => {
+	it("reopens only after pages read that much, not on every page", async () => {
+		const real = (await import("pdfjs-dist/legacy/build/pdf.mjs")) as unknown as PdfjsModuleLike;
+		let opens = 0;
+		const loadPdfjs = async (): Promise<PdfjsModuleLike> => ({
+			...real,
+			getDocument: (params) => {
+				opens++;
+				return real.getDocument(params);
+			},
+		});
+		const data = buildPdf({ pages: [longPage("One."), longPage("Two."), longPage("Three.")] });
+		const read = async (offset: number, length: number) =>
+			new Uint8Array(data.slice(offset, offset + length));
+		const session = await openPdfSession(
+			{ bytes: { size: data.byteLength, read } },
+			{ loadPdfjs, reopenAfterBytes: 2 ** 16 },
+		);
+		for (const pageNumber of [1, 2, 3]) await session.page(pageNumber);
+		expect(opens).toBe(1);
 		await session.close();
 	});
 });

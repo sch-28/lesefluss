@@ -143,7 +143,7 @@ function BackupState({
 	onDeliver: () => void;
 }) {
 	if (job.status === "running") {
-		const { book, books, bytes } = job.progress;
+		const { book, books, bytes, fileShare = 0 } = job.progress;
 		return (
 			<div className="flex flex-col gap-2" role="status" data-testid="backup-running">
 				<p className={BACKUP_LINE}>
@@ -151,7 +151,10 @@ function BackupState({
 						? `Exporting… Book ${formatCount(Math.min(book + 1, books))} of ${formatCount(books)}`
 						: "Exporting…"}
 				</p>
-				<Progress value={books > 0 ? (book / books) * 100 : 0} aria-label="Backup progress" />
+				<Progress
+					value={books > 0 ? ((book + fileShare) / books) * 100 : 0}
+					aria-label="Backup progress"
+				/>
 				<div className="flex items-center justify-between gap-3">
 					<p className={BACKUP_MUTED}>You can keep using the app.</p>
 					<span className="text-muted-foreground text-sm tabular-nums">{formatBytes(bytes)}</span>
