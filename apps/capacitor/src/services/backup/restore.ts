@@ -231,6 +231,7 @@ async function addBookFrom(
 		...row,
 		lastRead: extras?.lastRead ?? row.lastRead,
 		fileFormat: extras?.fileFormat ?? row.fileFormat,
+		positionUnit: extras?.positionUnit ?? row.positionUnit,
 	};
 	const { images, failed } = await backup.readBookImages(row.id, record);
 	tally.imagesFailed += failed;

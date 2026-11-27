@@ -1,4 +1,10 @@
-import { bookStatus, displayAuthor, readingProgress } from "@lesefluss/core";
+import {
+	bookStatus,
+	displayAuthor,
+	POSITIONS_PER_PAGE,
+	readingProgress,
+	unitOf,
+} from "@lesefluss/core";
 import { Progress } from "@lesefluss/ui/progress";
 import { RatingStars } from "@lesefluss/ui/rating-stars";
 import { cn } from "@lesefluss/ui/utils";
@@ -167,7 +173,7 @@ export function hasStarted(book: Parameters<typeof bookStatus>[0]): boolean {
 
 /** A book's state on a card: progress, finished, or how long it takes to read. */
 export type CardStatus =
-	| { kind: "reading"; progress: number }
+	| { kind: "reading"; progress: number; pageLabel?: string }
 	| { kind: "finished" }
 	| { kind: "unread"; minutes: number | null };
 
@@ -183,7 +189,11 @@ export function cardStatus(
 			minutes: minutesToRead !== null && minutesToRead > 0 ? minutesToRead : null,
 		};
 	}
-	return { kind: "reading", progress: readingProgress(book) };
+	const progress = readingProgress(book);
+	if (unitOf(book) !== "page") return { kind: "reading", progress };
+	const pageCount = Math.round(book.wordCount / POSITIONS_PER_PAGE);
+	const page = Math.min(Math.floor(book.wordPosition / POSITIONS_PER_PAGE) + 1, pageCount);
+	return { kind: "reading", progress, pageLabel: `Page ${page} of ${pageCount}` };
 }
 
 export const StatusField: React.FC<{ status: CardStatus; id?: string }> = ({ status, id }) => {
@@ -192,7 +202,7 @@ export const StatusField: React.FC<{ status: CardStatus; id?: string }> = ({ sta
 			<span id={id} className="flex flex-1 items-center gap-2">
 				<Progress value={status.progress} className="h-1 flex-1" aria-label="Reading progress" />
 				<span className="text-2xs text-muted-foreground tabular-nums">
-					{formatPercent(status.progress)}
+					{status.pageLabel ?? formatPercent(status.progress)}
 				</span>
 			</span>
 		);

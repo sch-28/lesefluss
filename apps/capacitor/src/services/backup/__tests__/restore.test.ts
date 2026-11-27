@@ -255,6 +255,27 @@ describe("restoring a backup", () => {
 		expect((await queries.getSettings()).wpm).toBe(520);
 	});
 
+	it("brings a page book back as pages, its count and place intact", async () => {
+		useLibrary();
+		await addBookWithContent(
+			book("a0a0a0a0", {
+				fileFormat: "pdf",
+				positionUnit: "page",
+				wordCount: 300_000,
+				wordPosition: 41_000,
+			}),
+			"",
+		);
+		const file = await exportBackup();
+		useLibrary();
+		await restore(file);
+		expect(await queries.getBook("a0a0a0a0")).toMatchObject({
+			positionUnit: "page",
+			wordCount: 300_000,
+			wordPosition: 41_000,
+		});
+	});
+
 	it("stamps adopted settings now, so the account's last-write-wins keeps them", async () => {
 		useLibrary();
 		const before = Date.now();

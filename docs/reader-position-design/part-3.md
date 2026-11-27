@@ -341,6 +341,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | C9h | Page view: a jump by the page slider (drag or keys) or a typed page number | shows that page and browses, with the way back; no write until Read here or reading on there; a jump onto an unlinked page is a turn onto it (C9e), leaving any browse first: no browse, no write, the page kept on this device beside the saved word | U | green | 262.6 |
 | C9i | Page view: zoom (pinch, double tap, Ctrl/Cmd + − 0, the bar's buttons), a new fit, rotate or resize while zoomed | the page stays; no write; the fit is kept per book on this device | U | green | 262.5 |
 | C9j | Page view: a typed page number outside the book (or not a whole number) | the field says which pages exist; the page stays; no browse, no write | U | green | 262.6 |
+| C9k | A page book (a PDF with no text): turns at any pace, then the last page | each turn saves its page (`page × 1000`) as a settle; turns never browse, only jumps do; the last page, not 95 %, marks it finished; its sitting counts time with no words | U | green | 262.7 |
 
 ### Properties (fast-check)
 | ID | Property | Owner |

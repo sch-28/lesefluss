@@ -266,15 +266,17 @@ describe("book-format PDF", () => {
 		expect(r.pageLeads).toEqual(["Opening words.", "Middle words.", "Closing words."]);
 	});
 
-	it("refuses a PDF without text", async () => {
-		const loadPdfjs = async () => stubPdf([{ lines: [] }], []);
-		await expect(
-			pdfFormatParser.parse(
-				{ kind: "bytes", bytes: bytesOf("%PDF-1.4"), fileName: "scan.pdf" },
-				undefined,
-				{ loadPdfjs, bookFormat: {} },
-			),
-		).rejects.toThrow("PDF_NO_TEXT");
+	it("keeps a PDF without text as a page book of its pages, with no words", async () => {
+		const loadPdfjs = async () => stubPdf([{ lines: [] }, { lines: [""] }], []);
+		const book = await pdfFormatParser.parse(
+			{ kind: "bytes", bytes: bytesOf("%PDF-1.4"), fileName: "scan.pdf" },
+			undefined,
+			{ loadPdfjs, bookFormat: {} },
+		);
+		expect(book).toMatchObject({ content: "", fileFormat: "pdf", pageCount: 2, chapters: null });
+		expect(book.markup).toBeUndefined();
+		expect(book.original?.extension).toBe("pdf");
+		expect(book.importReport).toBeDefined();
 	});
 });
 

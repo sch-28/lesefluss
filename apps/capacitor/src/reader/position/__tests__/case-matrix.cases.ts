@@ -510,4 +510,11 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		},
 	],
 	C9j: { test: PDF_SHELL, title: "C9j: a page number outside the book" },
+	C9k: [
+		{ test: "src/reader/__tests__/page-view-position.test.ts", title: "C9k: a page book's turns" },
+		{
+			test: "src/services/db/__tests__/page-book-finished.test.ts",
+			title: "a page book's finished rule",
+		},
+	],
 };

@@ -53,14 +53,14 @@ export default function LabsReaderShell({
 			data-testid="labs-reader"
 			data-book-id={id}
 		>
-			{!book || (pdf && isOnDevice === undefined) ? (
+			{book && isPageBook(book) ? (
+				<PageBookShell book={book} filePath={withFile?.filePath ?? null} />
+			) : !book || (pdf && isOnDevice === undefined) ? (
 				<>
 					<LoadingHeader title={book?.title ?? ""} />
 					<ReaderAnnouncer />
 					<LoadStatus chapter={NOT_YET} isError={false} isEmpty={false} />
 				</>
-			) : isPageBook(book) ? (
-				<PageBookShell book={book} />
 			) : pdf && isOnDevice ? (
 				<PdfPageShell book={pdf} />
 			) : (

@@ -50,6 +50,7 @@ const ManifestSchema = z.looseObject({
 export type BackupBookExtras = {
 	lastRead: number | null;
 	fileFormat: string;
+	positionUnit: "word" | "page";
 	/** Format 2 only: how many pictures `content.json` lists. */
 	imageCount: number | null;
 	/** Format 2 only: the original's file under `originals/`. */
@@ -179,6 +180,7 @@ const BookExtrasSchema = z.object({
 		.string()
 		.regex(/^[a-z0-9]{1,8}$/)
 		.catch("txt"),
+	positionUnit: z.enum(["word", "page"]).catch("word"),
 	imageCount: z.number().int().nonnegative().nullable().catch(null),
 	original: z
 		.object({ sha256: z.string().regex(SHA256) })

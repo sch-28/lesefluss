@@ -6,7 +6,7 @@
 import {
 	addDays,
 	inclusiveDays,
-	isFinishedPosition,
+	isFinished,
 	MAX_GOAL_DAILY_MINUTES,
 	MIN_GOAL_DAILY_MINUTES,
 	MIN_GOAL_DAILY_PERCENT,
@@ -53,12 +53,9 @@ export function canStartGoal(book: {
 	seriesId: string | null;
 	wordCount: number;
 	wordPosition: number;
+	positionUnit?: string | null;
 }): boolean {
-	return (
-		canHaveGoal(book) &&
-		book.wordCount > 0 &&
-		!isFinishedPosition(book.wordPosition, book.wordCount)
-	);
+	return canHaveGoal(book) && book.wordCount > 0 && !isFinished(book);
 }
 
 /** Books a goal can start on that have none yet, in the order given (the library's: most recently read first). */

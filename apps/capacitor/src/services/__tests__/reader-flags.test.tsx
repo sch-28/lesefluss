@@ -148,6 +148,27 @@ describe("which reader opens a book (LESE-92.11)", () => {
 	});
 });
 
+describe("a page book's reader (LESE-262.28)", () => {
+	it("opens in the new reader with labs off, a legacy choice and a legacy default alike", async () => {
+		const { useBookReader } = await import("../use-book-reader");
+		const { setReaderChoice } = await load();
+		localStorage.removeItem("lesefluss:labs-new-reader");
+		localStorage.setItem(FLAGS_KEY, JSON.stringify({ ...legacyHash, readerDefault: "legacy" }));
+		setReaderChoice("p", "legacy");
+		getBook.mockImplementation(async (id: string) =>
+			id === "p" ? { id, positionUnit: "page" } : { id, positionUnit: "word" },
+		);
+		function Probe({ id }: { id: string }) {
+			return <div data-reader={useBookReader(id) ?? ""} />;
+		}
+		view = await render(<Probe id="p" />);
+		const shown = () => view?.container.querySelector("div")?.getAttribute("data-reader");
+		await vi.waitFor(() => expect(shown()).toBe("new"));
+		await view.rerender(<Probe id="w" />);
+		await vi.waitFor(() => expect(shown()).toBe("legacy"));
+	});
+});
+
 describe("switching the reader of an open book (LESE-92.11)", () => {
 	it("lands the open reader's position and reloads the book row before the other reader opens", async () => {
 		const { useBookReader } = await import("../use-book-reader");
@@ -171,7 +192,7 @@ describe("switching the reader of an open book (LESE-92.11)", () => {
 		const invalidate = vi.spyOn(view.queryClient, "invalidateQueries");
 		view.queryClient.setQueryData(["books", "b", "content"], { markup: null });
 		const shown = () => view?.container.querySelector("div")?.getAttribute("data-reader");
-		expect(shown()).toBe("new");
+		await vi.waitFor(() => expect(shown()).toBe("new"));
 
 		setReaderChoice("b", "legacy");
 		await flush();

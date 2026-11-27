@@ -5,6 +5,7 @@ import { bookKeys } from "@/services/db/hooks/query-keys";
 import { queries } from "@/services/db/queries";
 import type { Book } from "@/services/db/schema";
 import { openOriginal } from "@/services/originals";
+import { hasWords } from "@/services/page-books";
 import { type ReaderView, setReaderView, useReaderView } from "@/services/reader-view";
 
 const VIEW_OPTIONS = [
@@ -54,7 +55,7 @@ export function useOriginalOnDevice(filePath: string | null): boolean | undefine
 /** The Aa popover's "Show: Text | Pages" row; null for a book that has only one of them. */
 export function useViewRow(book: Book): ReactNode {
 	const withFile = usePdfWithFile(book);
-	const pdf = book.wordCount > 0 ? withFile : null;
+	const pdf = hasWords(book) && book.wordCount > 0 ? withFile : null;
 	const view = useReaderView(book.id);
 	const isOnDevice = useOriginalOnDevice(pdf?.filePath ?? null);
 	if (!pdf) return null;

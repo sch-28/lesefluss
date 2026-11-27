@@ -8,12 +8,14 @@ import { formatCount } from "@/utils/format-number";
 
 const SHOWN_TAGS = 3;
 
+export const PAGE_BOOK_NOTE = "Imported as pages: no text to read aloud or search";
+
 const plural = (n: number, one: string, many: string) =>
 	`${formatCount(n)} ${n === 1 ? one : many}`;
 
 /** One line per thing the importer could not carry over as it was. */
-export function importReportNotes(report: ImportReport): React.ReactNode[] {
-	const notes: React.ReactNode[] = [];
+export function importReportNotes(report: ImportReport, isPageBook = false): React.ReactNode[] {
+	const notes: React.ReactNode[] = isPageBook ? [PAGE_BOOK_NOTE] : [];
 	const tags = Object.entries(report.unknownElements).sort((a, b) => b[1] - a[1]);
 	const unknown = tags.reduce((sum, [, n]) => sum + n, 0);
 	if (unknown > 0) {
@@ -61,7 +63,13 @@ export function importReportNotes(report: ImportReport): React.ReactNode[] {
  * nothing. Its data comes with the book content the page already waits on, so
  * the row never appears after the page.
  */
-export function BookImportReport({ json }: { json: string | null | undefined }) {
+export function BookImportReport({
+	json,
+	isPageBook = false,
+}: {
+	json: string | null | undefined;
+	isPageBook?: boolean;
+}) {
 	const [isOpen, setIsOpen] = useState(false);
 	const panelId = useId();
 	const panelRef = useRef<HTMLDivElement>(null);
@@ -71,7 +79,7 @@ export function BookImportReport({ json }: { json: string | null | undefined }) 
 	}, [isOpen]);
 	const report = parseImportReport(json);
 	if (!report) return null;
-	const notes = importReportNotes(report);
+	const notes = importReportNotes(report, isPageBook);
 
 	return (
 		<section className={cn(CARD_SURFACE, "mt-4")}>
@@ -109,7 +117,7 @@ export function BookImportReport({ json }: { json: string | null | undefined }) 
 				) : (
 					<p className="text-muted-foreground">Everything in the file was carried over.</p>
 				)}
-				{notes.length > 0 && report.sectionsSkipped === 0 && (
+				{notes.length > 0 && !isPageBook && report.sectionsSkipped === 0 && (
 					<p className="mt-2 text-success text-xs">No text was lost.</p>
 				)}
 			</div>

@@ -122,8 +122,10 @@ describe("pdf.js 6 under the untrusted settings", () => {
 		expect(withAssets.content).toBe(without.content);
 	});
 
-	it("finds no text in the same file without the CMaps", async () => {
-		await expect(parse(cjk)).rejects.toThrow("PDF_NO_TEXT");
+	it("keeps the same file as its pages without the CMaps, since it then has no text", async () => {
+		const book = await parse(cjk);
+		expect(book.content).toBe("");
+		expect(book.pageCount).toBeGreaterThan(0);
 	});
 
 	it("names a file that is not a PDF as damaged", async () => {

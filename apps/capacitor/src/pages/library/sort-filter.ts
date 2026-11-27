@@ -3,12 +3,14 @@ import {
 	type BookStatus,
 	bookPace,
 	bookStatus,
+	isFinished,
 	parseBookTags,
 	readingProgress,
 	type SpeedModel,
 } from "@lesefluss/core";
 import type { SeriesActivity } from "../../services/db/queries/series";
 import type { Book, Series } from "../../services/db/schema";
+import { isPageBook } from "../../services/page-books";
 import { estimateMinutesLeft } from "../../utils/reading-time";
 import { type FacetValues, facetValuesOf, type LibraryFilter, matchesFilter } from "./filter-model";
 import type { SeriesMemberships } from "./group-by";
@@ -96,6 +98,7 @@ const FINISHED_TAIL_WORDS = 5;
 
 export function isBookFinished(book: Book): boolean {
 	if (book.wordCount <= 0) return false;
+	if (isPageBook(book)) return isFinished(book);
 	return book.wordPosition >= book.wordCount - FINISHED_TAIL_WORDS;
 }
 

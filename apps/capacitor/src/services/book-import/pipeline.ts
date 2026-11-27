@@ -48,8 +48,11 @@ export async function parse(
 	return { payload, extras };
 }
 
-/** A book with neither text nor images leaves the reader on its skeleton for good. */
-export function assertReadable(payload: Pick<BookPayload, "content" | "images">): void {
+/** A book with neither text, images nor pages leaves the reader on its skeleton for good. */
+export function assertReadable(
+	payload: Pick<BookPayload, "content" | "images" | "pageCount">,
+): void {
+	if (payload.pageCount) return;
 	if (!payload.content.trim() && !payload.images?.length) throw new Error("FILE_EMPTY");
 }
 

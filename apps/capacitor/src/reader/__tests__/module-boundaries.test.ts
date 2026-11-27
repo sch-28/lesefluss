@@ -216,6 +216,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/page-zoom-controls.tsx": 42,
 	"shell/fit-row.tsx": 25,
 	"shell/use-pdf-pages.ts": 40,
+	"shell/use-page-sitting.ts": 45,
 	"shell/page-linking-status.tsx": 25,
 	"shell/pages-status.tsx": 66,
 	"shell/pdf-page-shell.tsx": 140,

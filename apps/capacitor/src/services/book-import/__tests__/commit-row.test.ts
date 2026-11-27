@@ -27,6 +27,25 @@ function makeOverrides(over: Partial<ImportOverrides> = {}): ImportOverrides {
 }
 
 describe("buildImportedBookRow", () => {
+	it("counts a page book's position in pages and keeps its file's fingerprint as the source", () => {
+		const row = buildImportedBookRow({ ...payload, content: "", pageCount: 300 }, {}, undefined, {
+			...stamps,
+			stored: { filePath: "originals/ab.pdf", sha256: "ab", format: "pdf" },
+		});
+		expect(row).toMatchObject({
+			positionUnit: "page",
+			wordCount: 300_000,
+			sourceSha256: "ab",
+			originalSha256: "ab",
+		});
+	});
+
+	it("leaves a book of words on the word unit", () => {
+		const row = buildImportedBookRow(payload, {}, undefined, stamps);
+		expect(row.positionUnit).toBeUndefined();
+		expect(row.wordCount).toBeUndefined();
+	});
+
 	// The whole point of the confirm step: what the reader typed beats what the
 	// parser guessed, and a PDF that parsed its title from a filename is exactly
 	// the case it exists for.

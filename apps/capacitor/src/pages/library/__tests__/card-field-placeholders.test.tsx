@@ -1,3 +1,4 @@
+import { wordPos } from "@lesefluss/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeBook } from "../../../test/book-fixture";
 import { type Rendered, render } from "../../../test/render";
@@ -10,6 +11,21 @@ afterEach(() => {
 });
 
 describe("card status line", () => {
+	it("shows a page book's place as its page, the last page included", async () => {
+		const pageBook = (wordPosition: number) =>
+			makeBook({
+				positionUnit: "page",
+				wordCount: 200_000,
+				wordPosition: wordPos(wordPosition),
+				firstSittingAt: 1,
+				status: null,
+			});
+		rendered = await render(<StatusField status={cardStatus(pageBook(11_400), null)} />);
+		expect(rendered.text()).toBe("Page 12 of 200");
+		await rendered.rerender(<StatusField status={cardStatus(pageBook(198_999), null)} />);
+		expect(rendered.text()).toBe("Page 199 of 200");
+	});
+
 	it("an unread book has no status line; its time to read is a field of its own", async () => {
 		rendered = await render(<StatusField status={{ kind: "unread", minutes: 300 }} />);
 		expect(rendered.text()).toBe("");

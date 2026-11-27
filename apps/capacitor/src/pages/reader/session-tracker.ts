@@ -76,6 +76,8 @@ export type TrackerOpts = {
 	/** True while a menu, popover or sheet covers the text: that time, and the reflow an
 	 *  Appearance change causes, is not reading. */
 	isOverlayOpen?: () => boolean;
+	/** False for a page book: its positions are pages, so a sitting records time with no words or speed. */
+	countsWords?: boolean;
 	/** Active time below which a sitting is not written; `MIN_DURATION_MS` unless a test shortens it. */
 	minDurationMs?: number;
 	/** Where a sitting that ends below the floor waits for the book's next burst; without one it is dropped. */
@@ -679,8 +681,12 @@ export class SessionTracker {
 		if (!s) return null;
 		const finalActiveMs = activeMsOf(s, now);
 		markSegments(s, this.lastActivityAt);
-		const wordsRead = wordsReadIn(s);
-		if (!s.hasPersisted && (finalActiveMs < this.minDurationMs || wordsRead < MIN_WORDS)) {
+		const countsWords = this.opts.countsWords !== false;
+		const wordsRead = countsWords ? wordsReadIn(s) : 0;
+		if (
+			!s.hasPersisted &&
+			(finalActiveMs < this.minDurationMs || (countsWords && wordsRead < MIN_WORDS))
+		) {
 			return null;
 		}
 		// On an in-place book switch the reader clears its position ref before this
@@ -691,7 +697,13 @@ export class SessionTracker {
 			finalActiveMs > 1000 ? Math.round(wordsRead / (finalActiveMs / 60_000)) : null;
 		const mode = this.rowMode(s, finalActiveMs);
 		const wasCapped = mode !== "rsvp" && computedWpm !== null && computedWpm > SANE_WPM_CEILING;
-		const wpmAvg = mode === "rsvp" ? this.rsvpDialWpm(s) : wasCapped ? null : computedWpm;
+		const wpmAvg = !countsWords
+			? null
+			: mode === "rsvp"
+				? this.rsvpDialWpm(s)
+				: wasCapped
+					? null
+					: computedWpm;
 		return {
 			id: s.id,
 			bookId: this.opts.bookId,
@@ -711,7 +723,7 @@ export class SessionTracker {
 			furthestWord: furthestRead === null ? null : wordPos(furthestRead),
 			wpmAvg,
 			fontSize: this.opts.getFontSize?.() ?? null,
-			segmentWpm: segmentRates(s.segmentMarks),
+			segmentWpm: countsWords ? segmentRates(s.segmentMarks) : null,
 			updatedAt: now,
 		};
 	}
@@ -733,7 +745,7 @@ export class SessionTracker {
 	/** The sitting's wpm so far, as its row would record it; null while too short to mean anything. */
 	getLiveRate(): number | null {
 		const s = this.session;
-		if (!s) return null;
+		if (!s || this.opts.countsWords === false) return null;
 		const now = this.now();
 		const activeMs = activeMsOf(s, now);
 		const words = wordsReadIn(s);

@@ -11,6 +11,7 @@ import {
 	extractPageText,
 	openImportPdf,
 	originalOf,
+	pageBookPayload,
 	pageLead,
 	readOutline,
 	readPdfInfo,
@@ -20,7 +21,7 @@ import {
 /**
  * The book-format PDF importer: each page's paragraphs as text, and the
  * outline as chapters at the pages it points at, never as lines of text.
- * Throws the codes the legacy one does.
+ * A PDF without text comes back as a page book, as from the legacy one.
  */
 export const pdfFormatParser: Parser = {
 	id: "pdf-format",
@@ -51,7 +52,10 @@ export const pdfFormatParser: Parser = {
 				}
 				onProgress?.(Math.round((i / numPages) * 95));
 			}
-			if (!doc.body.textContent?.trim()) throw new Error("PDF_NO_TEXT");
+			if (!doc.body.textContent?.trim()) {
+				onProgress?.(100);
+				return await pageBookPayload(input, pdf.doc, { title, author });
+			}
 			const [outline, coverImage] = await Promise.all([
 				readOutline(pdf.doc, () => deadline.check()).catch((err) => {
 					if (err instanceof ImportLimitError) throw err;

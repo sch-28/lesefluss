@@ -12,9 +12,44 @@ export function readingProgress(work: { wordCount: number; wordPosition: number 
 	return Math.min(100, Math.round((work.wordPosition / work.wordCount) * 100));
 }
 
-/** The finished rule on raw word counts, unrounded. Mirrors `isFinishedSql` in the app's queries. */
-export function isFinishedPosition(wordPosition: number, wordCount: number): boolean {
-	return wordCount > 0 && wordPosition * 100 >= wordCount * FINISHED_PERCENT_THRESHOLD;
+/**
+ * What a book's position counts. A page book has only pages: its position is
+ * `page * POSITIONS_PER_PAGE + permille` and its count `pageCount * POSITIONS_PER_PAGE`.
+ */
+export type PositionUnit = "word" | "page";
+
+export const POSITIONS_PER_PAGE = 1000;
+
+export function isPositionUnit(value: unknown): value is PositionUnit {
+	return value === "word" || value === "page";
+}
+
+/**
+ * The finished rule, unrounded. Mirrors `isFinishedSql` in the app's queries.
+ * Words: 95 %, since back matter sits past the prose. Pages: the last page
+ * reached, because a 300-page scan at 95 % would be 15 pages short of the end.
+ */
+export function isFinishedPosition(
+	wordPosition: number,
+	wordCount: number,
+	unit: PositionUnit = "word",
+): boolean {
+	if (wordCount <= 0) return false;
+	if (unit === "page") return wordPosition >= wordCount - POSITIONS_PER_PAGE;
+	return wordPosition * 100 >= wordCount * FINISHED_PERCENT_THRESHOLD;
+}
+
+/** `isFinishedPosition` on a book row; a row without a unit counts words. */
+export function isFinished(book: {
+	wordPosition: number;
+	wordCount: number;
+	positionUnit?: string | null;
+}): boolean {
+	return isFinishedPosition(book.wordPosition, book.wordCount, unitOf(book));
+}
+
+export function unitOf(book: { positionUnit?: string | null }): PositionUnit {
+	return book.positionUnit === "page" ? "page" : "word";
 }
 
 export function isFinishedPercent(percent: number): boolean {
@@ -113,12 +148,15 @@ export const REAL_SITTING_MS = 60_000;
 export function bookStatus(book: {
 	wordCount: number;
 	wordPosition: number;
+	positionUnit?: string | null;
 	status?: string | null;
 	finishedAt?: number | Date | null;
 	firstSittingAt: number | Date | null | undefined;
 }): BookStatus {
 	if (isBookStatus(book.status)) return book.status;
-	if (book.finishedAt != null || isFinishedPercent(readingProgress(book))) return "finished";
+	const reachedEnd =
+		unitOf(book) === "page" ? isFinished(book) : isFinishedPercent(readingProgress(book));
+	if (book.finishedAt != null || reachedEnd) return "finished";
 	return hasRealProgress(book) ? "reading" : "want";
 }
 

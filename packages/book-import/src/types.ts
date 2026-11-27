@@ -175,6 +175,8 @@ export type BookPayload = {
 	original?: { bytes: ArrayBuffer; extension: string } | null;
 	/** A PDF's pages, each by the text it opens with, in page order. The app links its pages to `content` from these. */
 	pageLeads?: string[] | null;
+	/** Set only for a page book: a file with pages and no text (a scanned PDF). `content` is then empty. */
+	pageCount?: number | null;
 };
 
 export interface Parser {

@@ -74,7 +74,6 @@ vi.mock("../pages/page-source", async (importOriginal) => ({
 }));
 
 const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
-const { PAGE_BOOK_FORMAT } = await import("@/services/page-books");
 
 let view: Rendered | undefined;
 afterEach(() => {
@@ -88,7 +87,9 @@ async function openPageBook(id: string): Promise<Rendered> {
 	db.getBook.mockResolvedValue({
 		id,
 		title: "A Scanned Atlas",
-		fileFormat: PAGE_BOOK_FORMAT,
+		fileFormat: "pdf",
+		positionUnit: "page",
+		filePath: null,
 		wordCount: 3000,
 		wordPosition: 1500,
 		updatedAt: 1,
@@ -115,6 +116,14 @@ describe("a book of pages in the labs reader", () => {
 		expect(view.container.querySelector("[data-testid=labs-reader-text]")).toBeNull();
 		expect(db.getBookContent).not.toHaveBeenCalled();
 		expect(db.loadBookWordIndex).not.toHaveBeenCalled();
+	});
+
+	it("offers no way to the classic reader in its menu", async () => {
+		view = await openPageBook("scan-menu");
+		await click(view.getButton("More actions"));
+		const labels = [...document.querySelectorAll("button")].map((b) => b.textContent ?? "");
+		expect(labels.some((l) => l.includes("Book details"))).toBe(true);
+		expect(labels.some((l) => l.includes("classic reader"))).toBe(false);
 	});
 
 	it("jumps to a contents entry's page without saving; browsing, the strip shows and header back asks first", async () => {

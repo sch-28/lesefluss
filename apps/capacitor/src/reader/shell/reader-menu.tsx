@@ -14,6 +14,7 @@ import { ManageBookContext } from "@/contexts/manage-book-context";
 import { type ReaderMenuItem, ReaderMoreMenu } from "@/pages/reader/more-menu";
 import { externalSourceUrl } from "@/services/catalog/client";
 import { queryHooks } from "@/services/db/hooks";
+import { hasWords } from "@/services/page-books";
 import { setNewReaderOn } from "@/services/reader-labs";
 import { providerLabel } from "@/services/serial-scrapers";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
@@ -64,7 +65,11 @@ export function ReaderMenu(props: HeaderProps) {
 			icon: BookText,
 			onSelect: () => void router.navigate({ href: `/tabs/library/book/${book.id}` }),
 		},
-		{ label: "Use the classic reader", icon: BookOpen, onSelect: () => setNewReaderOn(false) },
+		...when(hasWords(book), {
+			label: "Use the classic reader",
+			icon: BookOpen,
+			onSelect: () => setNewReaderOn(false),
+		}),
 		...when(!!manageBook, {
 			label: "Manage book…",
 			icon: Settings2,

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { bookKeys } from "./db/hooks/query-keys";
 import { queries } from "./db/queries";
+import { isPageBook } from "./page-books";
 import { flushOpenPositions } from "./position-flush";
 import {
 	formatVersionOf,
@@ -30,10 +31,10 @@ export function useBookReader(id: string): ReaderKind | null {
 	useReaderChoice(id);
 	const matches = isLabsOn && readerChoice(id) === null && needsBook(flags);
 	const byVersion = matches && needsFormatVersion(flags);
+	// Always read: a page book opens in the new reader whatever Labs, the choice or the flags say.
 	const book = useQuery({
 		queryKey: bookKeys.detail(id),
 		queryFn: () => queries.getBook(id),
-		enabled: matches,
 	});
 	const content = useQuery({
 		queryKey: bookKeys.content(id),
@@ -49,7 +50,12 @@ export function useBookReader(id: string): ReaderKind | null {
 					formatVersion: formatVersionOf(content.data?.markup),
 				}
 			: null;
-	const wanted = readerFor(id, flagBook, isLabsOn);
+	const wanted =
+		book.status === "pending"
+			? null
+			: book.data && isPageBook(book.data)
+				? "new"
+				: readerFor(id, flagBook, isLabsOn);
 	const [held, setHeld] = useState({ id, kind: wanted });
 	// Another book (a serial's next chapter) has no open reader to land first.
 	const shown = held.id === id ? held.kind : wanted;

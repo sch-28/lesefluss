@@ -46,7 +46,16 @@ import {
 	Zap,
 } from "lucide-react";
 import type React from "react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	lazy,
+	Suspense,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { hasOpenOverlay, isShortcutAllowed } from "../../commands/guard";
 import { withKey } from "../../commands/keys";
 import { useCommandKey, useRegisterCommands } from "../../commands/registry";
@@ -83,6 +92,7 @@ import { devicePositionWrite, type PositionRow } from "../../services/db/queries
 import { revisionsWithSameText } from "../../services/db/same-text-revisions";
 import type { Highlight } from "../../services/db/schema";
 import { requestReminderSync } from "../../services/goal-reminders";
+import { isPageBook } from "../../services/page-books";
 import {
 	clearPendingPosition,
 	type PendingPosition,
@@ -3290,4 +3300,20 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 	);
 };
 
-export default BookReader;
+const LabsReaderShell = lazy(() => import("@/reader/shell/labs-reader-shell"));
+
+/** A page book has no words to show here: whatever routed it, it opens in the new reader's page view. */
+const ClassicReader: React.FC<{ id: string; isRsvpStart?: boolean }> = (props) => {
+	const { data: book, isPending } = queryHooks.useBook(props.id);
+	const blank = <div className="min-h-screen bg-background" />;
+	if (isPending) return blank;
+	if (book && isPageBook(book))
+		return (
+			<Suspense fallback={blank}>
+				<LabsReaderShell id={props.id} />
+			</Suspense>
+		);
+	return <BookReader {...props} />;
+};
+
+export default ClassicReader;

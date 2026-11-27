@@ -2,6 +2,7 @@ import {
 	type BookStatus,
 	type HexColor,
 	type PaginationStyle,
+	type PositionUnit,
 	type ReadingGoalMode,
 	type ReadingGoalStatus,
 	type ReadingMode,
@@ -138,6 +139,17 @@ export const books = sqliteTable("books", {
 	wordPosition: integer("word_position").$type<WordPosition>().notNull().default(wordPos(0)),
 	/** Total words in the book. */
 	wordCount: integer("word_count").notNull().default(0),
+	/**
+	 * What `wordPosition` and `wordCount` count. A page book (only pages, no
+	 * words) keeps `page * POSITIONS_PER_PAGE + permille` and `pageCount * 1000`
+	 * in them, so every position consumer keeps working on one integer.
+	 */
+	positionUnit: text("position_unit").$type<PositionUnit>().notNull().default("word"),
+	/** SHA-256 of the file the user imported, set once; the link-up fingerprint for page books. */
+	sourceSha256: text("source_sha256"),
+	/** Per-book page options (JSON), stamped by `pageOptionsUpdatedAt`, never by the position revision. */
+	pageOptions: text("page_options"),
+	pageOptionsUpdatedAt: integer("page_options_updated_at").notNull().default(0),
 	isActive: integer("is_active", { mode: "boolean" }).notNull().default(false), // true = this book is currently on the ESP32 (at most one row at a time)
 	addedAt: integer("added_at").notNull(),
 	lastRead: integer("last_read"),

@@ -2,7 +2,7 @@ import { emptyImportReport, serializeImportReport } from "@lesefluss/book-import
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Rendered, render } from "../../../test/render";
-import { BookImportReport } from "../book-import-report";
+import { BookImportReport, PAGE_BOOK_NOTE } from "../book-import-report";
 
 let view: Rendered | undefined;
 afterEach(() => {
@@ -16,6 +16,16 @@ const mount = async (json: string | null) => {
 };
 
 describe("BookImportReport", () => {
+	it("tells a page book it has no text, and never that no text was lost", async () => {
+		view = await render(
+			<BookImportReport json={serializeImportReport(emptyImportReport())} isPageBook />,
+		);
+		const toggle = view.getButton(/Import report/);
+		await act(async () => toggle.click());
+		expect(view.text()).toContain(PAGE_BOOK_NOTE);
+		expect(view.text()).not.toContain("No text was lost");
+	});
+
 	it("renders nothing for a book without a report", async () => {
 		const v = await mount(null);
 		expect(v.container.innerHTML).toBe("");

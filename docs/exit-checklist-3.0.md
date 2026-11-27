@@ -208,7 +208,7 @@ LESE-92.25. Your decision, one of two variants; tick the one that ships:
 - [ ] Preconditions done: LESE-92.1 to 92.24, 103.3, 103.7, 103.8, 134.2; LESE-134.3 and 134.4 run; LESE-227. (LESE-92.25)
 - [ ] The new reader is the default; the labs setting is gone. (LESE-92.25)
 - [ ] With no remote flag, a book opens at its legacy word. (LESE-92.25)
-- [ ] Rollback works: set `READER_FLAGS={"v":1,"readerDefault":"legacy","legacy":{"contentHashes":[],"originKeyPrefixes":[]}}`, restart the server (read once at start), check `GET /api/reader-flags` echoes it; every book then opens in the legacy reader (the app caches the flag, max-age 300 s). (LESE-92.25, LESE-92.11)
+- [ ] Rollback works: set `READER_FLAGS={"v":1,"readerDefault":"legacy","legacy":{"contentHashes":[],"originKeyPrefixes":[]}}`, restart the server (read once at start), check `GET /api/reader-flags` echoes it; every book with words then opens in the legacy reader, while a page book (a PDF with no text) stays in the new reader's page view (the app caches the flag, max-age 300 s). (LESE-92.25, LESE-92.11)
 - [ ] The legacy reader stays selectable for at least one minor release; its removal is LESE-224. (LESE-92.25)
 - [ ] Play text (`docs/play-store-notes-3.0.0.md`) and the What's new entry in `packages/core/src/changelog.ts` rewritten for the flip: neither says "in Labs" any more.
 

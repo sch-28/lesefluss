@@ -39,6 +39,7 @@ import { queryHooks } from "../../services/db/hooks";
 import { bookKeys, syncKeys } from "../../services/db/hooks/query-keys";
 import { useCloudStorage } from "../../services/db/hooks/use-cloud-storage";
 import { queries } from "../../services/db/queries";
+import { isPageBook } from "../../services/page-books";
 import { finishedCardData } from "../../services/share-card/card-data";
 import { summariseBookReading } from "../../services/stats/book-summary";
 import { SYNC_ENABLED } from "../../services/sync";
@@ -410,7 +411,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				/>
 				<BookHighlights bookId={book.id} highlights={highlights} />
 				<BookSessions book={book} />
-				<BookImportReport json={content?.importReport} />
+				<BookImportReport json={content?.importReport} isPageBook={isPageBook(book)} />
 				<BookDangerZone
 					book={book}
 					onResetProgress={() => bookActions.requestReset(book)}

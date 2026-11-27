@@ -3,7 +3,9 @@ import {
 	bookStatus,
 	displayAuthor,
 	FINISHED_PERCENT_THRESHOLD,
+	isFinished,
 	nextRating,
+	POSITIONS_PER_PAGE,
 	RATING_MAX,
 	RATING_STARS,
 	ratingStars,
@@ -73,6 +75,31 @@ describe("bookStatus", () => {
 			"reading",
 		);
 		expect(bookStatus({ wordCount: 100, wordPosition: 50, status: null, ...SAT })).toBe("reading");
+	});
+});
+
+describe("a page book's finished rule", () => {
+	const pages = (pageCount: number, wordPosition: number) => ({
+		wordCount: pageCount * POSITIONS_PER_PAGE,
+		wordPosition,
+		positionUnit: "page" as const,
+		...SAT,
+	});
+
+	it.each([2, 300])("finishes a %i-page book on its last page, and not a page before", (n) => {
+		const last = (n - 1) * POSITIONS_PER_PAGE;
+		expect(isFinished(pages(n, last - 1))).toBe(false);
+		expect(bookStatus(pages(n, last - 1))).toBe("reading");
+		expect(isFinished(pages(n, last))).toBe(true);
+		expect(bookStatus(pages(n, last))).toBe("finished");
+	});
+
+	it("keeps the 95 % rule for a book of words", () => {
+		expect(isFinished({ wordCount: 300_000, wordPosition: 285_000 })).toBe(true);
+		expect(isFinished({ wordCount: 300_000, wordPosition: 285_000, positionUnit: "word" })).toBe(
+			true,
+		);
+		expect(isFinished({ ...pages(300, 285_000) })).toBe(false);
 	});
 });
 

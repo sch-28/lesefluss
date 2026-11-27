@@ -1,6 +1,7 @@
 import { Button } from "@lesefluss/ui/button";
 import { LoaderCircle } from "lucide-react";
 import type { Book } from "@/services/db/schema";
+import { hasWords } from "@/services/page-books";
 import { setReaderView } from "@/services/reader-view";
 import { OPEN_FAILED_WHY, type PagesOpenError } from "../pages/page-errors";
 import { useLate } from "../pages/use-late";
@@ -8,7 +9,7 @@ import { LoadingHeader } from "./load-status";
 
 /** Shows the book's text instead of its pages, remembered for the book; null for a book without text. */
 export function useReadAsText(book: Book): (() => void) | null {
-	if (book.wordCount <= 0) return null;
+	if (!hasWords(book) || book.wordCount <= 0) return null;
 	return () => setReaderView(book.id, "text");
 }
 

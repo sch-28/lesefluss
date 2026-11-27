@@ -7,6 +7,7 @@ import { useCallback, useMemo } from "react";
 import { CARD, CARD_BODY, Card } from "@/components/card";
 import { SectionHeader } from "@/components/section-header";
 import { STAT_CAPTION, StatTile } from "@/components/stat-tile";
+import { isPageBook } from "@/services/page-books";
 import { useTheme } from "../../contexts/theme-context";
 import { useLocalDayNow } from "../../hooks/use-local-day";
 import { queryHooks } from "../../services/db/hooks";
@@ -69,7 +70,7 @@ interface Props {
 }
 
 function wordsLeftOf(book: Book): number | null {
-	if (book.finishedAt !== null || book.wordCount <= 0) return null;
+	if (book.finishedAt !== null || book.wordCount <= 0 || isPageBook(book)) return null;
 	const left = book.wordCount - book.wordPosition;
 	return left > 0 ? left : null;
 }

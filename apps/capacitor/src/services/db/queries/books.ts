@@ -9,6 +9,7 @@ import {
 	byteRangeToWordRange,
 	FINISHED_PERCENT_THRESHOLD,
 	MAX_SYNCED_CONTENT_BYTES,
+	POSITIONS_PER_PAGE,
 	type SerializedWordIndex,
 	tokenizerVersionOf,
 	WordIndex,
@@ -533,7 +534,9 @@ export async function addBookWithContent(
 		? JSON.stringify(toDbAnchors(wi, importImageAnchors))
 		: null;
 
-	await commitBookContent({ ...book, wordCount: wi.wordCount, tokenizerVersion }, content, {
+	// A page book has no words: its count is its pages, set by the importer.
+	const wordCount = book.positionUnit === "page" ? (book.wordCount ?? 0) : wi.wordCount;
+	await commitBookContent({ ...book, wordCount, tokenizerVersion }, content, {
 		coverImage: coverImage ?? null,
 		chapters,
 		linkRanges,
@@ -583,20 +586,24 @@ export async function addRestoredBookWithContent(
 	cols: Omit<BookContentColumns, "wordIndexJson">,
 ): Promise<void> {
 	const wi = WordIndex.build(content, tokenizerVersionOf(book.tokenizerVersion));
-	await commitBookContent({ ...book, wordCount: wi.wordCount }, content, {
+	const wordCount = book.positionUnit === "page" ? (book.wordCount ?? 0) : wi.wordCount;
+	await commitBookContent({ ...book, wordCount }, content, {
 		...cols,
 		wordIndexJson: wordIndexJsonFor(book, wi),
 	});
 }
 
-/** The finished rule in SQL, for a book row at `position`. Same rule as `isFinishedPosition`. */
 /** Mirrors core `hasRealProgress`. */
 export function hasRealProgressSql(): SQL {
 	return sql`(${books.firstSittingAt} IS NOT NULL AND ${books.wordPosition} > 0)`;
 }
 
+/** The finished rule in SQL, for a book row at `position`. Same rule as core `isFinishedPosition`. */
 export function isFinishedSql(position: SQLWrapper | number = books.wordPosition): SQL {
-	return sql`(${books.wordCount} > 0 AND ${position} * 100 >= ${books.wordCount} * ${FINISHED_PERCENT_THRESHOLD})`;
+	return sql`(${books.wordCount} > 0 AND CASE ${books.positionUnit}
+		WHEN 'page' THEN ${position} >= ${books.wordCount} - ${POSITIONS_PER_PAGE}
+		ELSE ${position} * 100 >= ${books.wordCount} * ${FINISHED_PERCENT_THRESHOLD}
+	END)`;
 }
 
 /**

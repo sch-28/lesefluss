@@ -29,6 +29,7 @@ import { queryHooks } from "../../../services/db/hooks";
 import { syncKeys } from "../../../services/db/hooks/query-keys";
 import { useCloudStorage } from "../../../services/db/hooks/use-cloud-storage";
 import type { Book } from "../../../services/db/schema";
+import { isPageBook } from "../../../services/page-books";
 import { otherReaderFor, setReaderChoice } from "../../../services/reader-flags";
 import { useNewReaderOn } from "../../../services/reader-labs";
 import { SYNC_ENABLED } from "../../../services/sync";
@@ -195,6 +196,7 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 				case "edit":
 					return [item(id, "Edit", Pencil, () => go(`/tabs/library/book/${book.id}/edit`))];
 				case "reader": {
+					if (isPageBook(book)) return [];
 					const other = otherReaderFor(book);
 					const label = other === "legacy" ? "Read in classic reader" : "Read in new reader";
 					return [item(id, label, Glasses, () => setReaderChoice(book.id, other))];

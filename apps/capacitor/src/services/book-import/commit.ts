@@ -10,7 +10,7 @@ import {
 	serializeImportReport,
 	utf8ByteLength,
 } from "@lesefluss/book-import";
-import { serializeBookMarkup } from "@lesefluss/core";
+import { POSITIONS_PER_PAGE, serializeBookMarkup } from "@lesefluss/core";
 import { FIELD_LIMITS } from "../../pages/library/book-fields";
 import { log } from "../../utils/log";
 import {
@@ -76,7 +76,15 @@ export function buildImportedBookRow(
 		tags: overrides?.tags ?? null,
 		fileFormat: payload.fileFormat,
 		filePath: stored?.filePath ?? null,
-		...(stored && { originalSha256: stored.sha256, originalFormat: stored.format }),
+		...(stored && {
+			originalSha256: stored.sha256,
+			originalFormat: stored.format,
+			sourceSha256: stored.sha256,
+		}),
+		...(payload.pageCount && {
+			positionUnit: "page" as const,
+			wordCount: payload.pageCount * POSITIONS_PER_PAGE,
+		}),
 		...importerVersions(payload),
 		tokenizerVersion: importTokenizerVersion(payload),
 		size,
@@ -307,6 +315,8 @@ export async function recordOriginal(
 			filePath: stored.filePath,
 			originalSha256: stored.sha256,
 			originalFormat: stored.format,
+			// The file it was imported from: set once, so link-up still finds it after a later upgrade.
+			...(!book.sourceSha256 && { sourceSha256: stored.sha256 }),
 		},
 		Date.now(),
 		{ isDeviceLocal: true },

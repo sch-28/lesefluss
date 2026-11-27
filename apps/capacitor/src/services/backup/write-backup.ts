@@ -162,6 +162,7 @@ export async function writeBackup(
 				lastRead: book.lastRead,
 				fileFormat: book.fileFormat,
 				originKey: book.originKey,
+				positionUnit: book.positionUnit,
 				chapterError: book.chapterError,
 				imageCount: wrote.images,
 				original: wrote.original,

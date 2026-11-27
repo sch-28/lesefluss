@@ -1,5 +1,6 @@
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import type { TextItem } from "pdfjs-dist/types/src/display/api";
+import { emptyImportReport } from "../import-report";
 import { openPdf } from "../pdf/open";
 import { openPdfSession } from "../pdf/session";
 import type { BookPayload, BookProbeOptions, Chapter, Parser } from "../types";
@@ -10,8 +11,8 @@ import { assertFile, type FileInput } from "../utils/raw-input";
 import { canParsePdf } from "./matchers";
 
 /**
- * Error codes surfaced to the UI (mapped in the app's `import-errors.ts`): those of
- * `openPdf`, and PDF_NO_TEXT for a scanned PDF with no text layer.
+ * Error codes surfaced to the UI (mapped in the app's `import-errors.ts`) are those of `openPdf`.
+ * A scanned PDF with no text layer imports as a page book.
  */
 
 export const pdfParser: Parser = {
@@ -39,7 +40,10 @@ export const pdfParser: Parser = {
 			}
 
 			const content = pageTexts.join("\n\n").trim();
-			if (!content) throw new Error("PDF_NO_TEXT");
+			if (!content) {
+				onProgress?.(100);
+				return await pageBookPayload(input, pdf.doc, { title, author });
+			}
 
 			// Both only read from the loaded doc — run together. Either can fail
 			// independently without aborting the import; chapters surface null,
@@ -109,6 +113,24 @@ const PAGE_LEAD_CHARS = 600;
 /** What of a page's text the app links that page by: enough to hold its first dozen words. */
 export function pageLead(pageText: string): string {
 	return pageText.slice(0, PAGE_LEAD_CHARS);
+}
+
+/** A scanned PDF: no text to read, so it is kept as its pages, with page 1 as the cover. */
+export async function pageBookPayload(
+	input: FileInput,
+	doc: PDFDocumentProxy,
+	meta: { title: string; author: string | null },
+): Promise<BookPayload> {
+	return {
+		content: "",
+		...meta,
+		coverImage: await renderCover(doc),
+		chapters: null,
+		fileFormat: "pdf",
+		original: originalOf(input),
+		importReport: emptyImportReport(),
+		pageCount: doc.numPages,
+	};
 }
 
 /** The stored file is the original already; bytes in memory are kept as it. */

@@ -42,6 +42,11 @@ describe("assertReadable", () => {
 			}),
 		).not.toThrow();
 	});
+
+	it("lets a page book of no text through, and still refuses a file of nothing", () => {
+		expect(() => assertReadable({ content: "", pageCount: 2 })).not.toThrow();
+		expect(() => assertReadable({ content: " ", pageCount: 0 })).toThrow("FILE_EMPTY");
+	});
 });
 
 describe("importOptions", () => {

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { isFinished } from "@lesefluss/core";
 import { describe, expect, it, vi } from "vitest";
 import { fakeClock } from "../position/__tests__/fakes";
 import { createPositionController } from "../position/controller";
@@ -87,6 +88,20 @@ describe("the page view on the position controller", () => {
 		}
 		expect(controller.browseAnchor()).toBeNull();
 		expect(controller.word()).toBe(40_000);
+	});
+
+	it("C9k: a page book's turns save each page at any pace, and its last page finishes it", () => {
+		const pageCount = 4;
+		const { controller, view, saves, clock } = open({ word: 0, pageCount });
+		for (const gap of [20_000, 150, 60_000]) {
+			clock.advance(gap);
+			view.step(1);
+		}
+		expect(controller.browseAnchor()).toBeNull();
+		expect(saves).toEqual([1000, 2000, 3000].map((word) => ({ word, source: "settle" })));
+		const book = { wordCount: pageCount * 1000, positionUnit: "page" as const };
+		expect(isFinished({ ...book, wordPosition: saves[1].word })).toBe(false);
+		expect(isFinished({ ...book, wordPosition: saves[2].word })).toBe(true);
 	});
 
 	it("turns cue the progress bar away", () => {
