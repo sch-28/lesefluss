@@ -81,6 +81,18 @@ export const changelog: ChangelogEntry[] = [
 	},
 	{
 		date: "2026-11-21",
+		title: "PDFs as pages",
+		tags: ["App"],
+		icon: "library-big",
+		changes: [
+			"A scanned PDF without text imports as its own pages, to read page by page",
+			"With the new reader on, a PDF can switch between its text and its original pages in Aa, on the same place in the book",
+			"The PDF stays on your device. On another device, add the same file and it opens at the page you reached",
+			"A backup also carries your page books' files, so a restore opens them right away",
+		],
+	},
+	{
+		date: "2026-11-21",
 		title: "Fixes",
 		tags: ["App"],
 		icon: "check",

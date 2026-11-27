@@ -55,7 +55,7 @@ Swipe page turn, RSVP keys and default mode, fullscreen, dictionary on second ta
 
 ### Page books and PDF pages
 
-3.0 shows pages for two kinds of book: a PDF with text in page view (its place stays a word), and a page book, a PDF with no text, whose place is one integer, `page × 1000`, out of `pages × 1000`. Comics (CBZ) and vertical scroll are 3.1, with LESE-263. Each path below has its case-matrix row (`docs/reader-position-design/part-3.md` §17), tested in the release gate's case matrix, and a device-checklist line.
+3.0 shows pages for two kinds of book: a PDF with text in page view (its place stays a word), and a page book, a PDF with no text, whose place is one integer, `page × 1000`, out of `pages × 1000`. Comics and file sync are 3.1 (listed by name below the table). Each path below has its case-matrix row (`docs/reader-position-design/part-3.md` §17), tested in the release gate's case matrix, and a device-checklist line.
 
 | Path | Holds | Rows | Device line |
 |---|---|---|---|
@@ -71,9 +71,13 @@ Swipe page turn, RSVP keys and default mode, fullscreen, dictionary on second ta
 | Older clients and servers | none sends or takes a page book; a word entry never moves one | C9m, C9n | the 2.x staging line |
 | Backup, restore, pull to a new device | pages, count, page and finished state kept | C9t | the page-book line |
 | Keep one, then reading on the merged-away copy on a device that had not pulled the merge | the further place and the bookmarks reach the kept book; a bad target, a deleted book or an older client carries nothing | C9v, C9w; server: `page-book-sync.integration.test.ts` "a merged-away copy's tombstone" | the Keep one line after the duplicate line (LESE-282) |
+| The same file on a second device (LESE-264.1, 264.2) | the book links up by the file's fingerprint and opens at the synced page; another file is refused by name | `apps/capacitor/src/services/originals/__tests__/`, `apps/capacitor/src/services/book-import/__tests__/page-book-link.test.ts` | the link-up line (264.2) |
+| Backup with page books' files (LESE-264.7) | each file up to its cap is in the zip, the rest named in "N files not included"; a restore without the file opens the missing-file screen | `apps/capacitor/src/services/backup/__tests__/` | the backup-with-files line (264.7) |
 | App migrations 0074, 0075, 0076; server 0067, 0068 | no position changes; every existing book stays a word book | C9u; server: `page-book-sync.integration.test.ts` "an older client's word entry never moves, recounts or clears a page book" | the 2.2 update line ("position and settings as before") |
 
 - [ ] Every row above green in the case matrix (release gate) and every device line run, or its gap written next to it. (LESE-262.21)
+
+Moved to 3.1 with the comics and file-sync cut (LESE-263 decision of 2026-11-26), each with its device line under the device checklist's "(3.1)" marks: CBZ (263.1), vertical scroll (263.2), right to left and More page options (263.3), double page (263.4), fixed-layout EPUB (263.5, 263.6), CBR on Android (263.7), comic budgets (263.8), CBR link-up and the web refusal (263.9), Sync this file (264.4), download on another device (264.5), Cloud storage and removal (264.6). The server and bucket lines for original files under Deploy (264.3, 264.6) stay open: they are owed before file sync ships. A 3.0 build from this tree still shows Sync this file (behind `SYNC_ENABLED` only), so they are owed before any app release; there is none before 3.1.0 is done. (LESE-264.8)
 
 ## Dogfooding, one week
 

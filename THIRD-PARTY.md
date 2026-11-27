@@ -67,6 +67,20 @@ Its paginator and fixed-layout renderer are bound to an iframe per section and i
 DOM, so nothing was lifted; the page view's fit, page plan and tap-zone helpers
 are written here.
 
+Readest (AGPL-3.0, its foliate-js fork MIT) is cited for two platform facts: the
+20,000 px transform limit in `apps/capacitor/src/reader/layouts/page-move.ts` and
+the empty rect after a line-end hyphen in `layout.ts`. No code was copied.
+
+Komga and Suwayomi were looked at as prior art for comic reading. No code was
+copied.
+
+zip.js and hash-wasm were not taken: CBZ pages are read by the app's own zip
+reader (`packages/book-import/src/comic/zip.ts`) and the SHA-256 fingerprint uses
+noble-hashes.
+
+libarchive.js was not taken: CBR conversion in the browser is not built, so CBR
+comics import in the Android app only.
+
 junrar and RARLAB's UnRAR were not taken for CBR: their UnRAR licence forbids
 using the code to build a RAR-compatible archiver, so it is not free.
 
