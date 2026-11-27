@@ -14,6 +14,7 @@ export function PageContents({
 	isOpen,
 	onClose,
 	position,
+	pageOf,
 	onJump,
 }: {
 	bookId: string;
@@ -22,6 +23,8 @@ export function PageContents({
 	isOpen: boolean;
 	onClose: () => void;
 	position: number;
+	/** The 0-based page a position is on. */
+	pageOf: (word: number) => number;
 	onJump: (word: number) => void;
 }) {
 	const { theme } = useTheme();
@@ -33,6 +36,7 @@ export function PageContents({
 			theme={theme}
 			chapters={chapters}
 			currentChapterIndex={chapterIndexAt(chapters, position)}
+			chapterPageNumberOf={(start) => pageOf(start) + 1}
 			onJumpChapter={(at) => {
 				onJump(at);
 				onClose();

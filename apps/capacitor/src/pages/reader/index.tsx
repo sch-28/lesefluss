@@ -3283,7 +3283,7 @@ const BookReader: React.FC<{ id: string; isRsvpStart?: boolean }> = ({ id, isRsv
 						if (!open) sel.handleSelectionNoteDone();
 					}}
 				>
-					<DrawerContent className={`reader-theme-${theme}`}>
+					<DrawerContent aria-describedby={undefined} className={`reader-theme-${theme}`}>
 						<DrawerHeader className="flex flex-row items-center justify-between gap-2">
 							<DrawerTitle className="flex-1">Note</DrawerTitle>
 							<Button variant="ghost" size="sm" onClick={sel.handleSelectionNoteDone}>

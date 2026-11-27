@@ -1,6 +1,7 @@
 import { DEFAULT_PAGE_OPTIONS, type PageOptions, parsePageOptions } from "@lesefluss/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
+import { useSyncContext } from "@/contexts/sync-context-value";
 import { queryHooks } from "@/services/db/hooks";
 import { bookKeys } from "@/services/db/hooks/query-keys";
 import { keepPageDirectionHint } from "@/services/db/queries/page-books";
@@ -18,6 +19,11 @@ export function usePageOptions(book: Book) {
 	const change = (patch: Partial<PageOptions>) =>
 		mutate({ id: book.id, options: { ...options, ...patch } });
 	return { options, change };
+}
+
+/** Page options follow the book to other devices only through an account. */
+export function useSyncsWithBook(): boolean {
+	return useSyncContext().isLoggedIn;
 }
 
 /**

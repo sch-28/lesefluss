@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readableSubjects } from "../../_shared/readable-subjects";
 import { COLLAPSED_CHAPTERS, collapsedRange } from "../book-chapters";
+import { pagesFact } from "../card-fields";
 import { openReaderLabel } from "../open-reader-label";
 
 const chapters = [
@@ -56,5 +57,25 @@ describe("readableSubjects", () => {
 				"Fiction, Historical",
 			]),
 		).toEqual(["Villages", "France", "Fiction", "Love stories", "Fiction, Historical"]);
+	});
+});
+
+describe("pagesFact", () => {
+	const pageBook = {
+		wordCount: 8_000,
+		wordPosition: 4_000,
+		positionUnit: "page",
+		finishedAt: null,
+		firstSittingAt: 1,
+	};
+
+	it("says where a page book being read is, as its card does (LESE-299)", () => {
+		expect(pagesFact(pageBook, 8)).toBe("Page 5 of 8");
+	});
+
+	it("gives the length of a page book not yet read, and of a text book", () => {
+		expect(pagesFact({ ...pageBook, firstSittingAt: null }, 8)).toBe("8 pages");
+		expect(pagesFact({ ...pageBook, positionUnit: "word" }, 1)).toBe("1 page");
+		expect(pagesFact({ ...pageBook, positionUnit: "word" }, null)).toBeNull();
 	});
 });

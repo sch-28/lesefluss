@@ -2,7 +2,7 @@ import type { PageDirection } from "@lesefluss/core";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import type { Book } from "@/services/db/schema";
 import { type PageLayout, setPageLayout, usePageLayout } from "@/services/page-layout";
-import { usePageOptions } from "./use-page-options";
+import { usePageOptions, useSyncsWithBook } from "./use-page-options";
 
 const LAYOUT_OPTIONS = [
 	{ value: "single", label: "Single" },
@@ -15,12 +15,12 @@ const DIRECTION_OPTIONS = [
 	{ value: "rtl", label: "Right to left" },
 ] as const satisfies readonly { value: PageDirection; label: string }[];
 
-/** The Aa popover's "Layout: Single | Double | Scroll" row, kept per book on this device. */
+/** The Aa popover's "Layout: Single | Double | Scroll" row, kept per book on this device (LESE-263.3). */
 export function LayoutRow({ bookId }: { bookId: string }) {
 	const layout = usePageLayout(bookId);
 	return (
 		<div className="flex flex-col gap-2" data-appearance-row="page-layout">
-			<span className="text-muted-foreground text-xs">Layout · on this device</span>
+			<span className="text-muted-foreground text-xs">Layout · this book, on this device</span>
 			<SegmentedControl<PageLayout>
 				aria-label="Page layout"
 				value={layout}
@@ -36,14 +36,15 @@ export function LayoutRow({ bookId }: { bookId: string }) {
 	);
 }
 
-/** "Direction", in More page options: syncs with the book; a scroll strip reads top to bottom either way. */
+/** "Direction", in More page options: kept with the book; a scroll strip reads top to bottom either way. */
 export function DirectionRow({ book }: { book: Book }) {
 	const { options, change } = usePageOptions(book);
 	const isScroll = usePageLayout(book.id) === "scroll";
+	const syncs = useSyncsWithBook();
 	return (
 		<div className="flex flex-col gap-2" data-appearance-row="direction">
 			<span className="text-muted-foreground text-xs">
-				Direction · {isScroll ? "for single pages" : "syncs with the book"}
+				Direction · {isScroll ? "for single pages" : syncs ? "syncs with the book" : "this book"}
 			</span>
 			<SegmentedControl<PageDirection>
 				aria-label="Direction"

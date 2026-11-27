@@ -3,9 +3,10 @@ import { IconButton } from "@lesefluss/ui/icon-button";
 import { Popover, PopoverAnchor, PopoverContent } from "@lesefluss/ui/popover";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { Stepper } from "@lesefluss/ui/stepper";
+import { Switch } from "@lesefluss/ui/switch";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ThemeCards } from "../../components/appearance-pickers";
 import { PAGINATION_STYLE_OPTIONS } from "../../components/rsvp-pickers";
 import { useTheme } from "../../contexts/theme-context";
@@ -65,7 +66,8 @@ const AppearancePopover: React.FC<Props> = ({
 		if (!next) setSubView(null);
 		onOpenChange(next);
 	};
-	const { storedTheme, themeMode, setTheme } = useTheme();
+	const { theme, storedTheme, themeMode, setTheme, setThemeMode } = useTheme();
+	const systemSwitchId = useId();
 	const {
 		fontSize,
 		fontFamily,
@@ -145,11 +147,31 @@ const AppearancePopover: React.FC<Props> = ({
 								Theme · {isEinkMode ? "set by E-ink display" : "applies to the whole app"}
 							</span>
 							<ThemeCards
-								value={themeMode === "system" ? null : storedTheme}
+								value={themeMode === "system" ? theme : storedTheme}
 								onChange={setTheme}
 								disabled={isEinkMode}
 								compact
 							/>
+							{!isEinkMode && (
+								<label
+									htmlFor={systemSwitchId}
+									className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm"
+									data-testid="appearance-theme-system"
+								>
+									<span className="flex min-w-0 flex-col">
+										<span>System</span>
+										<span className="text-muted-foreground text-xs">
+											Dark or light, as the device is set
+										</span>
+									</span>
+									<Switch
+										id={systemSwitchId}
+										checked={themeMode === "system"}
+										onCheckedChange={(on) => setThemeMode(on ? "system" : "manual")}
+										aria-label="System theme"
+									/>
+								</label>
+							)}
 						</div>
 						{IS_READER_WINDOW_SUPPORTED && !isEinkMode && (
 							<button

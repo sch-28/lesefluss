@@ -16,6 +16,7 @@ import { Button } from "@lesefluss/ui/button";
 import {
 	Drawer,
 	DrawerContent,
+	DrawerDescription,
 	DrawerHeader,
 	DrawerTitle,
 	drawerSnapPoints,
@@ -669,6 +670,9 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 				<DrawerContent className="h-full">
 					<DrawerHeader className="flex flex-row items-center justify-between gap-2">
 						<DrawerTitle className="flex-1">RSVP settings</DrawerTitle>
+						<DrawerDescription className="sr-only">
+							Speed and timing of the words shown one at a time
+						</DrawerDescription>
 						<Button variant="ghost" size="sm" onClick={closeSettings}>
 							Close
 						</Button>

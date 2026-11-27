@@ -11,7 +11,7 @@ export function FitRow({ bookId }: { bookId: string }) {
 	const fit = usePageFit(bookId);
 	return (
 		<div className="flex flex-col gap-2" data-appearance-row="fit">
-			<span className="text-muted-foreground text-xs">Fit · on this device</span>
+			<span className="text-muted-foreground text-xs">Fit · this book, on this device</span>
 			<SegmentedControl<PageFit>
 				aria-label="Fit"
 				value={fit}

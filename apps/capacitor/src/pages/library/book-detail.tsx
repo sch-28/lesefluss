@@ -23,7 +23,6 @@ import {
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Card } from "@/components/card";
-import { formatCount } from "@/utils/format-number";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
 import { DeviceBadge } from "../../components/device-sync";
 import { ReservedCard } from "../../components/reserved-card";
@@ -66,6 +65,7 @@ import { BookSessions } from "./book-sessions";
 import { BookShares } from "./book-shares";
 import { BookStatsCard } from "./book-stats-card";
 import { BookUpgradeCard } from "./book-upgrade-card";
+import { pagesFact } from "./card-fields";
 import { FileSyncRow } from "./file-sync-row";
 import { openReaderLabel } from "./open-reader-label";
 import { GoalCard } from "./reading-goal/goal-card";
@@ -324,7 +324,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 			</button>
 		) : null,
 		book.rating !== null ? <RatingStars key="rating" rating={book.rating} /> : null,
-		pages !== null ? `${formatCount(pages)} ${pages === 1 ? "page" : "pages"}` : null,
+		pagesFact(book, pages),
 		deviceState.isReachable && deviceState.isOnDevice ? (
 			<DeviceBadge key="device" bookId={book.id} style="text" />
 		) : null,

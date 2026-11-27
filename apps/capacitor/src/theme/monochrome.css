@@ -303,6 +303,37 @@
 	pointer-events: none;
 }
 
+/* Page view: the band spans the window, so a page wider than the text column is
+ * never cut by a narrower box; the slider and labels keep to the column. */
+.reader-progress-bar--window {
+	max-width: none;
+}
+
+.reader-page-bar-row {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: inherit;
+	width: 100%;
+	max-width: calc(var(--reader-column, 100%) - 32px);
+}
+
+.reader-page-bar-row > .reader-scrub-bubble {
+	bottom: calc(100% + 18px);
+}
+
+/* At rest the band has no padding, so the line takes the whole column. */
+:is(
+		.reader-progress-bar--collapsed,
+		.reader-progress-bar--resting:not(
+				:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+			)
+	)
+	.reader-page-bar-row {
+	max-width: var(--reader-column, 100%);
+}
+
 /* Resting state: only the track, a thin line along the bottom edge. It
  * never takes taps; tapping the text expands the full bar. */
 .reader-progress-bar--collapsed {

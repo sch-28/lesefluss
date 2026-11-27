@@ -1,5 +1,11 @@
 import { Button } from "@lesefluss/ui/button";
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
+import {
+	Drawer,
+	DrawerContent,
+	DrawerDescription,
+	DrawerHeader,
+	DrawerTitle,
+} from "@lesefluss/ui/drawer";
 import { cn } from "@lesefluss/ui/utils";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { copySelection } from "@/pages/reader/copy-selection";
@@ -98,6 +104,7 @@ export function SelectionBar({ book, model, selection, view, hostRef, ...on }: S
 				<DrawerContent>
 					<DrawerHeader className="flex flex-row items-center justify-between gap-2">
 						<DrawerTitle className="flex-1">Note</DrawerTitle>
+						<DrawerDescription className="sr-only">A note on the selected text</DrawerDescription>
 						<Button variant="ghost" size="sm" onClick={saveNote}>
 							Done
 						</Button>

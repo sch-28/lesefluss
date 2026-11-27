@@ -10,6 +10,7 @@ vi.mock("@lesefluss/ui/drawer", () => {
 		Drawer: ({ open, children }: { open: boolean; children?: React.ReactNode }) =>
 			open ? <div>{children}</div> : null,
 		DrawerContent: Pass,
+		DrawerDescription: Pass,
 		DrawerHeader: Pass,
 		DrawerTitle: Pass,
 	};

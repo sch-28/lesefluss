@@ -7,7 +7,13 @@
  */
 
 import { Button } from "@lesefluss/ui/button";
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
+import {
+	Drawer,
+	DrawerContent,
+	DrawerDescription,
+	DrawerHeader,
+	DrawerTitle,
+} from "@lesefluss/ui/drawer";
 import { InputHitArea } from "@lesefluss/ui/input";
 import { Switch } from "@lesefluss/ui/switch";
 import { cn } from "@lesefluss/ui/utils";
@@ -162,6 +168,9 @@ const GlossaryEntryModal: React.FC<GlossaryEntryModalProps> = ({
 			>
 				<DrawerHeader>
 					<DrawerTitle>Glossary entry</DrawerTitle>
+					<DrawerDescription className="sr-only">
+						A name or term with your note on it, shown wherever it appears
+					</DrawerDescription>
 				</DrawerHeader>
 
 				<div className="flex flex-col gap-4 overflow-y-auto px-5 pb-6">

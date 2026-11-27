@@ -35,8 +35,15 @@ vi.mock("../../../hooks/use-appearance-settings", async (importActual) => ({
 	...(await importActual<typeof import("../../../hooks/use-appearance-settings")>()),
 	useAppearanceSettings: () => appearance,
 }));
+const themeState = vi.hoisted(() => ({
+	theme: "light",
+	storedTheme: "light",
+	themeMode: "manual",
+	setTheme: vi.fn(),
+	setThemeMode: vi.fn(),
+}));
 vi.mock("../../../contexts/theme-context", () => ({
-	useTheme: () => ({ storedTheme: "light", setTheme: vi.fn() }),
+	useTheme: () => themeState,
 }));
 
 const platform = vi.hoisted(() => ({ hasReaderWindow: false }));
@@ -60,6 +67,7 @@ afterEach(() => {
 	vi.clearAllMocks();
 	platform.hasReaderWindow = false;
 	appearance.isEinkMode = false;
+	Object.assign(themeState, { theme: "light", storedTheme: "light", themeMode: "manual" });
 });
 
 const onOpenAllSettings = vi.fn();
@@ -88,6 +96,25 @@ function buttonByText(body: HTMLElement, text: string) {
 }
 
 describe("AppearancePopover", () => {
+	it("offers System in the theme row and marks the theme the system picks while it is on", async () => {
+		Object.assign(themeState, { theme: "dark", storedTheme: "sepia", themeMode: "system" });
+		const body = await mount();
+		const theme = body.querySelector<HTMLElement>("[data-appearance-row=theme]");
+		const system = theme?.querySelector<HTMLElement>("[role=switch][aria-label='System theme']");
+		expect(system?.getAttribute("aria-checked")).toBe("true");
+		const pressed = [...(theme?.querySelectorAll("button[aria-pressed=true]") ?? [])];
+		expect(pressed.map((b) => b.getAttribute("aria-label"))).toEqual(["Dark"]);
+		if (!system) throw new Error("no System switch");
+		await click(system);
+		expect(themeState.setThemeMode).toHaveBeenCalledWith("manual");
+	});
+
+	it("hides System on e-ink, which sets its own look", async () => {
+		appearance.isEinkMode = true;
+		const body = await mount();
+		expect(body.querySelector("[aria-label='System theme']")).toBeNull();
+	});
+
 	it("holds five rows: theme, font and size, spacing, layout, more settings", async () => {
 		const body = await mount();
 		const rows = [...body.querySelectorAll("[data-appearance-row]")].map((r) =>

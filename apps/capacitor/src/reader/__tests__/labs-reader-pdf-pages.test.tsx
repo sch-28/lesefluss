@@ -564,7 +564,11 @@ describe("going to a page, the page slider and zoom", () => {
 			await click(buttonWith(title) as HTMLElement);
 			for (let i = 0; i < 10; i++) await flush();
 		};
-		await chapter("Findings");
+		await click((await menuItem("Contents and annotations")) as HTMLElement);
+		expect(buttonWith("Foreword")?.textContent).toBe("ForewordPage 1");
+		expect(buttonWith("Findings")?.textContent).toBe("FindingsPage 4");
+		await click(buttonWith("Findings") as HTMLElement);
+		for (let i = 0; i < 10; i++) await flush();
 		expect(pageArea(view)?.dataset.page).toBe("4");
 		expect(isBrowsing(view)).toBe(true);
 		nothingSaved();

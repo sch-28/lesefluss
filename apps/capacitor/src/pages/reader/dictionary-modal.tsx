@@ -7,7 +7,13 @@
 
 import type { DictionaryEntry, DictionarySense } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
+import {
+	Drawer,
+	DrawerContent,
+	DrawerDescription,
+	DrawerHeader,
+	DrawerTitle,
+} from "@lesefluss/ui/drawer";
 import { useQuery } from "@tanstack/react-query";
 import { Bookmark, Loader2, Search } from "lucide-react";
 import type React from "react";
@@ -91,6 +97,9 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 							</span>
 						)}
 					</DrawerTitle>
+					<DrawerDescription className="sr-only">
+						The meaning of the selected word
+					</DrawerDescription>
 					<div className="flex items-center gap-1">
 						{onSearch && word && (
 							<Button

@@ -8,7 +8,13 @@
  */
 
 import { Button } from "@lesefluss/ui/button";
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
+import {
+	Drawer,
+	DrawerContent,
+	DrawerDescription,
+	DrawerHeader,
+	DrawerTitle,
+} from "@lesefluss/ui/drawer";
 import { SearchField } from "@lesefluss/ui/search-field";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -144,6 +150,9 @@ const SearchModal: React.FC<SearchModalProps> = ({
 			>
 				<DrawerHeader className="flex flex-row items-center justify-between gap-2 pb-2">
 					<DrawerTitle className="flex-1">Search</DrawerTitle>
+					<DrawerDescription className="sr-only">
+						Find a word or phrase in this book and jump to it
+					</DrawerDescription>
 					<Button variant="ghost" size="sm" onClick={onClose}>
 						Close
 					</Button>

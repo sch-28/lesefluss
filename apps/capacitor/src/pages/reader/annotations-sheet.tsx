@@ -47,6 +47,8 @@ interface AnnotationsSheetProps {
 	chapters: Chapter[];
 	currentChapterIndex: number;
 	onJumpChapter: (startWord: number) => void;
+	/** A book shown as pages: the page each chapter starts on. */
+	chapterPageNumberOf?: (startWord: number) => number;
 	seriesId?: string | null;
 	bookmarks: BookmarkRow[];
 	currentBookmarkId: string | null;
@@ -79,6 +81,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	chapters,
 	currentChapterIndex,
 	onJumpChapter,
+	chapterPageNumberOf,
 	seriesId,
 	bookmarks,
 	currentBookmarkId,
@@ -245,6 +248,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 						<ContentsList
 							chapters={chapters}
 							currentIndex={currentChapterIndex}
+							pageNumberOf={chapterPageNumberOf}
 							onJump={(startWord) => {
 								onJumpChapter(startWord);
 								onClose();

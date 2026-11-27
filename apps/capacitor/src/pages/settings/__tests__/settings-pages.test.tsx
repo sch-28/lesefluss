@@ -47,12 +47,20 @@ vi.mock("@/contexts/ble-context", () => ({
 vi.mock("@/contexts/sync-context", () => ({
 	useSyncContext: () => ({ isLoggedIn: false, userEmail: null }),
 }));
+const themeState = vi.hoisted(() => ({
+	theme: "dark",
+	storedTheme: "dark",
+	themeMode: "manual",
+	isEinkMode: false,
+	setTheme: () => {},
+	setThemeMode: () => {},
+}));
 vi.mock("@/contexts/theme-context", () => ({
-	useTheme: () => ({ theme: "dark" }),
+	useTheme: () => themeState,
 	focalLetterColorFor: () => "#ff0000",
 }));
 vi.mock("../../../contexts/theme-context", () => ({
-	useTheme: () => ({ theme: "dark" }),
+	useTheme: () => themeState,
 	focalLetterColorFor: () => "#ff0000",
 }));
 const updateSetting = vi.fn();
@@ -125,6 +133,8 @@ const diagnosticsPage = (await import("../../../routes/tabs/settings/diagnostics
 const listenPage = (await import("../../../routes/tabs/settings/read-aloud"))
 	.Route as unknown as Page;
 const exportPage = (await import("../../../routes/tabs/settings/export")).Route as unknown as Page;
+const generalPage = (await import("../../../routes/tabs/settings/general"))
+	.Route as unknown as Page;
 const { default: RsvpSettingsForm } = await import("../rsvp-settings-form");
 
 const book = (id: string, over: Record<string, unknown> = {}) => ({
@@ -175,6 +185,7 @@ beforeEach(() => {
 	state.backupJob = { status: "idle" };
 	platform.web = false;
 	platform.installGuide = null;
+	Object.assign(themeState, { theme: "dark", storedTheme: "dark", themeMode: "manual" });
 });
 afterEach(() => {
 	view?.unmount();
@@ -228,6 +239,25 @@ describe("Settings root", () => {
 		platform.installGuide = "safari";
 		view = await renderPage(settingsRoot);
 		expect(link("/install")?.textContent).toContain("Add to Home Screen");
+	});
+});
+
+describe("General page", () => {
+	const pressedThemes = () =>
+		[...(view?.container.querySelectorAll<HTMLElement>("button[aria-pressed=true]") ?? [])]
+			.map((b) => b.getAttribute("aria-label"))
+			.filter((label) => ["Light", "Dark", "Sepia", "Black"].includes(label ?? ""));
+
+	it("marks the theme the system picks while the theme follows it (LESE-299)", async () => {
+		Object.assign(themeState, { theme: "dark", storedTheme: "sepia", themeMode: "system" });
+		view = await renderPage(generalPage);
+		expect(pressedThemes()).toEqual(["Dark"]);
+	});
+
+	it("marks the picked theme while it does not follow the system", async () => {
+		Object.assign(themeState, { theme: "sepia", storedTheme: "sepia", themeMode: "manual" });
+		view = await renderPage(generalPage);
+		expect(pressedThemes()).toEqual(["Sepia"]);
 	});
 });
 

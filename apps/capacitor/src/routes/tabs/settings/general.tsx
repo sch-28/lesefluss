@@ -21,7 +21,7 @@ export const Route = createFileRoute("/tabs/settings/general")({
 const { APP_FONT_SIZE } = SETTING_CONSTRAINTS;
 
 function GeneralSettings() {
-	const { storedTheme, themeMode, isEinkMode, setTheme, setThemeMode } = useTheme();
+	const { theme, storedTheme, themeMode, isEinkMode, setTheme, setThemeMode } = useTheme();
 	const { appFontSize, adjustAppFontSize, setEinkMode } = useAppearanceSettings();
 	const { data: settings } = queryHooks.useSettings();
 	const { mutate: saveSettings } = queryHooks.useSaveSettings();
@@ -33,7 +33,7 @@ function GeneralSettings() {
 				<SettingsSection title="Theme">
 					<SettingsRow stacked>
 						<ThemeCards
-							value={themeMode === "system" ? null : storedTheme}
+							value={themeMode === "system" ? theme : storedTheme}
 							onChange={setTheme}
 							disabled={isEinkMode}
 						/>

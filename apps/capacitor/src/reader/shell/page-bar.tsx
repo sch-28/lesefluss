@@ -58,63 +58,65 @@ export function PageBar(props: Props) {
 	const isResting = !isShown && preview === null;
 	return (
 		<div
-			className={`reader-progress-bar lf-scrub-bar ${isResting ? "reader-progress-bar--resting" : ""}`}
+			className={`reader-progress-bar reader-progress-bar--window lf-scrub-bar ${isResting ? "reader-progress-bar--resting" : ""}`}
 			style={{ position: "relative", width: "100%" }}
 			data-testid="labs-page-bar"
 			data-toast-clear={isResting ? undefined : ""}
 		>
-			{preview !== null && (
-				<div
-					className="reader-scrub-bubble"
-					style={{ left: `clamp(40px, ${fromLeft(preview)}%, calc(100% - 40px))` }}
-					role="status"
-				>
-					{pageShortLabel(preview, pageCount)}
-				</div>
-			)}
-			<div className="reader-browse-anchor-row reader-browse-anchor-row--flush" aria-hidden>
-				{anchorPage !== null && (
-					<div className="reader-browse-anchor" style={{ left: `${fromLeft(anchorPage)}%` }} />
+			<div className="reader-page-bar-row">
+				{preview !== null && (
+					<div
+						className="reader-scrub-bubble"
+						style={{ left: `clamp(40px, ${fromLeft(preview)}%, calc(100% - 40px))` }}
+						role="status"
+					>
+						{pageShortLabel(preview, pageCount)}
+					</div>
 				)}
-			</div>
-			<div
-				className={isResting ? "w-full" : "-my-5 w-full py-5"}
-				onPointerDown={(event) => {
-					if (event.button !== 0) return;
-					event.currentTarget.setPointerCapture?.(event.pointerId);
-					setShown(true);
-					setPreview(pageAt(event));
-				}}
-				onPointerMove={(event) => preview !== null && setPreview(pageAt(event))}
-				onPointerUp={release}
-				onPointerCancel={() => setPreview(null)}
-			>
+				<div className="reader-browse-anchor-row reader-browse-anchor-row--flush" aria-hidden>
+					{anchorPage !== null && (
+						<div className="reader-browse-anchor" style={{ left: `${fromLeft(anchorPage)}%` }} />
+					)}
+				</div>
 				<div
-					ref={trackRef}
-					className="reader-progress-fill-track"
-					aria-label="Page"
-					role="slider"
-					tabIndex={0}
-					aria-valuenow={at + 1}
-					aria-valuemin={1}
-					aria-valuemax={pageCount}
-					aria-valuetext={pageLabel(at, pageCount)}
-					onKeyDown={onKeyDown}
+					className={isResting ? "w-full" : "-my-5 w-full py-5"}
+					onPointerDown={(event) => {
+						if (event.button !== 0) return;
+						event.currentTarget.setPointerCapture?.(event.pointerId);
+						setShown(true);
+						setPreview(pageAt(event));
+					}}
+					onPointerMove={(event) => preview !== null && setPreview(pageAt(event))}
+					onPointerUp={release}
+					onPointerCancel={() => setPreview(null)}
 				>
 					<div
-						className="reader-progress-fill"
-						style={{
-							width: `${pagePercent(at, pageCount)}%`,
-							marginLeft: isRtl ? "auto" : undefined,
-						}}
-					/>
+						ref={trackRef}
+						className="reader-progress-fill-track"
+						aria-label="Page"
+						role="slider"
+						tabIndex={0}
+						aria-valuenow={at + 1}
+						aria-valuemin={1}
+						aria-valuemax={pageCount}
+						aria-valuetext={pageLabel(at, pageCount)}
+						onKeyDown={onKeyDown}
+					>
+						<div
+							className="reader-progress-fill"
+							style={{
+								width: `${pagePercent(at, pageCount)}%`,
+								marginLeft: isRtl ? "auto" : undefined,
+							}}
+						/>
+					</div>
 				</div>
-			</div>
-			<div className="reader-progress-label w-full">
-				<div className="grid w-full grid-cols-[1fr_auto_1fr] items-center">
-					<span />
-					<PageGoTo page={page} pageCount={pageCount} onGoTo={view.jumpTo} spread={spread} />
-					<span className="justify-self-end">{zoom && <PageZoomControls zoom={zoom} />}</span>
+				<div className="reader-progress-label w-full">
+					<div className="grid w-full grid-cols-[1fr_auto_1fr] items-center">
+						<span />
+						<PageGoTo page={page} pageCount={pageCount} onGoTo={view.jumpTo} spread={spread} />
+						<span className="justify-self-end">{zoom && <PageZoomControls zoom={zoom} />}</span>
+					</div>
 				</div>
 			</div>
 		</div>

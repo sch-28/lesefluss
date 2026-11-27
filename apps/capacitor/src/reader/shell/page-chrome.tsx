@@ -146,6 +146,7 @@ export function PageChrome({
 					isOpen={sheets.sheets.annotations}
 					onClose={() => sheets.setSheets({ search: false, annotations: false, onContents: false })}
 					position={position}
+					pageOf={pageOf}
 					onJump={view.api.goToWord}
 				/>
 			)}

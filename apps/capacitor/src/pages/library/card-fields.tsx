@@ -5,6 +5,7 @@ import { cn } from "@lesefluss/ui/utils";
 import { Check, Clock } from "lucide-react";
 import type React from "react";
 import { useMemo } from "react";
+import { formatCount } from "@/utils/format-number";
 import { formatPercent } from "@/utils/format-percent";
 import { usePersistentString } from "../../hooks/use-persistent-string";
 import { pageProgressLabel } from "../../services/page-books";
@@ -187,6 +188,16 @@ export function cardStatus(
 	const progress = readingProgress(book);
 	if (unitOf(book) !== "page") return { kind: "reading", progress };
 	return { kind: "reading", progress, pageLabel: pageProgressLabel(book) };
+}
+
+/** The book page's page fact: where a page book being read is, else how long the book is. */
+export function pagesFact(
+	book: Parameters<typeof bookStatus>[0],
+	pages: number | null,
+): string | null {
+	const status = cardStatus(book, null);
+	if (status.kind === "reading" && status.pageLabel) return status.pageLabel;
+	return pages === null ? null : `${formatCount(pages)} ${pages === 1 ? "page" : "pages"}`;
 }
 
 export const StatusField: React.FC<{ status: CardStatus; id?: string }> = ({ status, id }) => {
