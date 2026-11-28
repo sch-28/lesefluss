@@ -1,0 +1,80 @@
+appId: app.lesefluss.desktop
+productName: Lesefluss
+copyright: Copyright (c) 2026 Lesefluss
+
+directories:
+  buildResources: resources
+  output: out
+
+# main and preload are bundled (electron-updater included), so the asar needs no
+# node_modules and electron-builder never resolves pnpm's symlinked store.
+files:
+  - dist-electron/**
+  - "!dist-electron/**/*.map"
+  - dist/**
+  - package.json
+  - "!node_modules/**"
+
+# Only in the packaged package.json: Electron names the profile folder (userData) and
+# the keyring entry after productName, and Linux matches the window to the .desktop
+# entry by desktopName. A dev run keeps its own profile, named after the package.
+extraMetadata:
+  productName: Lesefluss
+  desktopName: lesefluss.desktop
+
+asar: true
+npmRebuild: false
+
+# The shipped binary cannot run as plain Node (ELECTRON_RUN_AS_NODE), take NODE_OPTIONS
+# or --inspect, and loads the app only from its asar. scripts/check-fuses.mjs checks it.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  enableEmbeddedAsarIntegrityValidation: true
+  enableCookieEncryption: true
+
+# electron-updater's feed, written into the package as app-update.yml (beside app.asar)
+# even with --publish never.
+# The repo is public, so checks need no token. Keep in step with src/main/update-key.ts.
+publish:
+  provider: github
+  owner: sch-28
+  repo: lesefluss
+
+protocols:
+  - name: Lesefluss
+    schemes:
+      - lesefluss
+
+linux:
+  # Without it the binary, the .desktop entry and the icon are named after the package.
+  executableName: lesefluss
+  target:
+    - AppImage
+    - deb
+  category: "Office;Viewer"
+  icon: resources/icon.png
+  # No spaces in artifact names, so GitHub's download URLs (and the .sig URL the app
+  # builds from the file name) stay as they are.
+  artifactName: Lesefluss-${version}-${arch}.${ext}
+  synopsis: Read books and articles faster
+  description: Lesefluss is a reading app for books, articles and web serials.
+
+deb:
+  maintainer: Lesefluss <noreply@lesefluss.app>
+  artifactName: lesefluss_${version}_${arch}.${ext}
+
+win:
+  target:
+    - nsis
+  icon: resources/icon.ico
+  artifactName: Lesefluss-Setup-${version}.${ext}
+
+# A silent per-user install with no UAC prompt, so an update replaces the app without
+# elevation. Unsigned: SmartScreen warns on the first install.
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: Lesefluss-Setup-${version}.${ext}

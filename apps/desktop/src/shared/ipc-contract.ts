@@ -21,6 +21,9 @@ export const CHANNELS = {
 	originalsImportCancel: "originals:import-cancel",
 	originalsImportProgress: "originals:import-progress",
 	originalsExport: "originals:export",
+	updaterCheck: "updater:check",
+	updaterDownload: "updater:download",
+	updaterInstall: "updater:install",
 } as const;
 
 /**
@@ -123,3 +126,15 @@ export type ImportedOriginal = { part: string; sha256: string; size: number };
 
 /** CHANNELS.originalsImportProgress, sent to the page that started the import. */
 export type OriginalsImportProgress = { id: string; bytes: number };
+
+/**
+ * The result of CHANNELS.updaterCheck: null when there is nothing to offer. "install"
+ * updates in place (AppImage, Windows); "download" sends a deb user to the release page.
+ */
+export type UpdateCheckResult =
+	| { version: string; action: "install" }
+	| { version: string; action: "download"; url: string }
+	| null;
+
+/** In a CHANNELS.updaterDownload rejection when the AppImage's signature is missing or wrong. */
+export const E_UPDATE_SIGNATURE = "E_UPDATE_SIGNATURE";

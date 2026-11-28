@@ -7,6 +7,7 @@ export type {
 	DesktopDeepLink,
 	DesktopOriginals,
 	DesktopSecrets,
+	DesktopUpdater,
 	WindowControls,
 	WindowFrame,
 } from "./bridge";

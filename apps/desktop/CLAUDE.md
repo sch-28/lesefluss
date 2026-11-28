@@ -12,6 +12,32 @@ Credentials (the sync token, the sign-in verifier, pending sign-outs, `connector
 
 Sign-in (LESE-126.5): the server hands the desktop (`app=desktop`, only with a PKCE challenge) a single-use code on `lesefluss://auth-callback`; any app can register that scheme, so the code is worth nothing without the verifier the desktop keeps in the keyring, and the website always asks before it hands the desktop a code (any local program could have opened the page). `app://localhost` is in the server's CORS list only, never a trusted auth origin or redirect target, so the desktop has no email and password form.
 
+## Packaging and updates (LESE-126.7)
+
+`electron-builder.yml` builds an AppImage and a deb (`pnpm build:linux`) and an unsigned NSIS installer (`pnpm build:win`) into `out/`, with `latest-linux.yml` / `latest.yml` beside them. The asar holds only `dist-electron/`, `dist/` and `package.json`: `main.cjs` bundles electron-updater, so no `node_modules` ships. `extraMetadata` sets `productName` to Lesefluss, so a packaged app's profile (database, keyring file, originals) is `~/.config/Lesefluss` (`%APPDATA%\Lesefluss`); dev runs keep `@lesefluss/desktop-dev`. The AppImage needs libfuse2 on the user's machine (`sudo apt install libfuse2t64` on Ubuntu 24.04), or `--appimage-extract-and-run`.
+
+Fuses are flipped at package time: no run as Node, no `NODE_OPTIONS`, no inspector flags, app only from the asar, asar integrity on (Electron enforces it on Windows; on Linux the fuse is set but not checked), cookies encrypted. `pnpm check-fuses out/linux-unpacked/lesefluss` reads the fuse wire and starts the binary with `ELECTRON_RUN_AS_NODE=1`; CI runs it on every release.
+
+Updates (`src/main/updater.ts`, wired in `updater-host.ts`, offered by the app's `services/update-check/desktop.ts`): the feed is this repo's GitHub releases, which are public. Nothing downloads until the user taps Update, nothing installs until Restart.
+- AppImage: after the download the main process fetches `<asset>.sig` from the same release and checks it with Ed25519 against `UPDATE_PUBLIC_KEY_B64` in `src/main/update-key.ts`. The signature covers the offered version and the file's SHA-512 (`scripts/update-signing.mjs`), so an older signed AppImage cannot come back as a newer version. A missing, unreachable or wrong signature deletes the download and the app says the update failed. Restart checks the file electron-updater is about to move into place once more and refuses anything else; one download runs at a time. While the key is empty every AppImage update is refused.
+- deb: never self-updates (it would need root); the app links to the release page.
+- Windows: electron-updater checks the feed's SHA-512 only. The installer is unsigned (SmartScreen warns), so whoever can publish a release can ship a Windows update.
+- A dev run, an unpacked build and any other Linux package never update.
+
+E2E fakes the feed with `LESEFLUSS_E2E_UPDATE` (`e2e-hooks.ts`); it never reaches GitHub.
+
+### The update signing key (once, by the maintainer)
+
+1. On a trusted machine, never in an agent session: `node apps/desktop/scripts/gen-update-keypair.mjs <file>`. It prints the public half and writes the private half only into `<file>` (new, owner-readable only).
+2. Put the public half into `UPDATE_PUBLIC_KEY_B64` in `src/main/update-key.ts` and commit it.
+3. `gh secret set UPDATE_SIGNING_KEY < <file>` (or Settings > Secrets and variables > Actions), then delete `<file>`. The private half is never committed, printed or kept in an `.env`.
+
+The release workflow signs each AppImage for the tag's version with `scripts/sign-appimage.mjs` and checks it with `scripts/verify-appimage.mjs` against the committed public key, so a release fails while either half is missing or they do not match. A key change strands installs that carry the old key: they refuse every later update and need a manual download.
+
+### Release CI
+
+`.github/workflows/release.yml` on a `v*` tag: `desktop-linux` (ubuntu-24.04: build, xvfb e2e, AppImage and deb, fuse check) and `desktop-windows` (NSIS) upload their files; `desktop-sign` signs the AppImage in a job that installs no dependencies, so no package's install script runs next to the key. The Android job waits for the desktop jobs and attaches the APK and every desktop file to the one release, and fails when the AppImage, its `.sig`, the deb, the Windows installer or a `latest*.yml` is missing. So until the signing key is set up, no tag releases anything, the APK included. Both desktop jobs set `apps/desktop/package.json` to the tag's version; `scripts/release.sh` bumps it too.
+
 ## Platform sites (audit of LESE-126.3)
 
 Desktop column: what the desktop app does today. "web path" means it shares the browser's behaviour on purpose.
@@ -29,7 +55,7 @@ Desktop column: what the desktop app does today. "web path" means it shares the 
 | `services/tts/index.ts` (`isAndroid`) | native engine | Web Speech | Web Speech |
 | `utils/platform.ts` `installGuideKind` | none | iOS Add to Home Screen guide | none (`IS_BROWSER`) |
 | `pages/library/index.tsx` web-limits line, settings `OnTheWebCard` | none | "needs the Android app" | none (`IS_BROWSER`) |
-| `pages/library/app-update-notice.tsx` | Play Store button | reload to the waiting build | notice text only, no action; updates are 126.7 |
+| `pages/library/app-update-notice.tsx` | Play Store button | reload to the waiting build | notice text only, no action; desktop updates come as a toast from `services/update-check/desktop.ts` |
 | `pages/mini/open-mini.ts` | no mini | Document PiP or pop-up | hidden: the window guard refuses pop-ups |
 | settings feedback link | lesefluss.app/feedback, `app` | `/feedback`, `web-app` | lesefluss.app/feedback, `desktop-app`, platform `web` (the form knows no desktop) |
 | `services/catalog/client.ts`, `services/serial-scrapers/fetch.ts`, `serial-scrapers/utils/throttle.ts` | direct fetch | catalog proxy | catalog proxy (web path); a Cloudflare block reads "not available in the web app" there too |
@@ -44,8 +70,8 @@ Desktop column: what the desktop app does today. "web path" means it shares the 
 | `utils/open-link.ts` | in-app browser / system | `window.open` | `window.open`, which the guard sends to the system browser |
 | `pages/reader/use-fullscreen.ts`, `services/reader-window.ts` | immersive / reader window | Fullscreen API | Fullscreen API (permission granted) |
 | `services/telemetry/index.ts`, `routes/tabs/settings/diagnostics.tsx` | on | off; "web app" copy | off and "web app" copy, as the web (getPlatform web) |
-| `hooks/use-is-foreground.ts`, `services/reader-flags.ts`, `services/goal-reminders`, `services/social/cache.ts`, `services/update-check`, `utils/reconnect.ts`, `services/sync/original-upload.ts` | App resume / Network plugin | visibility and online events | web path (visibility, online events); reminders and Play update check off |
+| `hooks/use-is-foreground.ts`, `services/reader-flags.ts`, `services/goal-reminders`, `services/social/cache.ts`, `services/update-check`, `utils/reconnect.ts`, `services/sync/original-upload.ts` | App resume / Network plugin | visibility and online events | web path (visibility, online events); reminders off; the update check asks the main process (`updater:*`, see Packaging and updates) instead of the Play Store |
 | `services/haptics.ts`, `services/volume-keys`, `services/selection-menu`, `contexts/theme-context.tsx` status bar, `services/position-mirror.ts`, `services/renderer-recovery.ts`, `services/device-info`, `services/book-series-backfill.ts`, `services/launch-intent.ts`, `lib/bootstrap-capacitor.ts` | native | off | off (web path) |
 | `components/share-intent-handler.tsx` | share intents | Web Share Target / launch queue | web path; nothing feeds it on the desktop |
 | `services/sync/*`, `services/authed-fetch.ts`, sign-in components, onboarding sync step, social signed-out | bearer token, Auth Tab | cookie session (`IS_WEB_BUILD`) | bearer token; browser sign-in opens the system browser with `app=desktop` and returns through `lesefluss://auth-callback` (code redeemed with the keyring's PKCE verifier); Sign in with your phone as on Android; no email and password form (the server refuses it from `app://localhost`, INVALID_ORIGIN) |
-| `components/settings/app-version.tsx` | "Version x.y" | "Web app, updated <date>" | the web label for now; the desktop version line comes with updates (126.7) |
+| `components/settings/app-version.tsx` | "Version x.y" | "Web app, updated <date>" | the web label for now; a desktop version line is still open (it touches the settings screen) |

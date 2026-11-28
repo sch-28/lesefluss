@@ -13,6 +13,7 @@ import { preferSecretService, registerSecretHandlers } from "./keyring";
 import { installOriginalsProtocolHandler, registerOriginalsHandlers } from "./originals";
 import { readPrefs, writePrefs } from "./prefs-file";
 import { installAppProtocolHandler, registerPrivilegedSchemes } from "./protocol";
+import { registerUpdaterHandlers } from "./updater-host";
 import { installWebContentsGuard } from "./web-contents-guard";
 import { createMainWindow, focusMainWindow } from "./window";
 import { chooseWindowFrame } from "./window-frame";
@@ -61,6 +62,7 @@ if (!app.requestSingleInstanceLock()) {
 			registerOriginalsHandlers();
 			registerDbHandlers();
 			registerSecretHandlers();
+			registerUpdaterHandlers();
 			// Tests must not make a throwaway build the system's lesefluss:// handler.
 			if (!isE2E()) registerDeepLinkScheme();
 			const userData = app.getPath("userData");

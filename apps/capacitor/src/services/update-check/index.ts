@@ -1,13 +1,15 @@
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { Capacitor } from "@capacitor/core";
+import { getDesktopBridge } from "../desktop";
 import { PLAY_STORE_URL } from "../store-links";
 import { SYNC_URL } from "../sync/auth-client";
 import { shouldPromptUpdate } from "./compare-versions";
+import { checkDesktopUpdate } from "./desktop";
 import { showUpdateToast } from "./update-toast";
 
 /**
- * Nudges users on an outdated Android build to update, so fixes actually reach
+ * Nudges users on an outdated Android build (or desktop app) to update, so fixes actually reach
  * the no-account cohort that never sees server-side changes. Best-effort: any
  * failure (offline, no SYNC_URL, parse error) silently no-ops.
  */
@@ -39,6 +41,16 @@ export async function checkForUpdate(): Promise<void> {
 	if (didCheck) return;
 	didCheck = true;
 	try {
+		const desktop = getDesktopBridge();
+		if (desktop) {
+			await checkDesktopUpdate({
+				updater: desktop.updater,
+				openExternal: desktop.openExternal,
+				mutedVersion: readMutedVersion(),
+				mute: muteVersion,
+			});
+			return;
+		}
 		if (Capacitor.getPlatform() !== "android") return;
 		if (!SYNC_URL) return;
 

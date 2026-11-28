@@ -73,12 +73,27 @@ export type DesktopOriginals = {
 	exportFile(name: string, fileName: string): Promise<"exported" | "dismissed">;
 };
 
+/** Updates from the GitHub releases (LESE-126.7); the main process checks and verifies. */
+export type DesktopUpdater = {
+	/** "install" updates in place; "download" (a deb) opens the release page. Null: nothing new. */
+	check(): Promise<
+		| { version: string; action: "install" }
+		| { version: string; action: "download"; url: string }
+		| null
+	>;
+	/** Rejects naming E_UPDATE_SIGNATURE when the update could not be verified. */
+	download(): Promise<void>;
+	/** Quits and starts the new version; only after a download that passed. */
+	install(): Promise<void>;
+};
+
 export type DesktopBridge = {
 	platform: "linux" | "windows";
 	db: DesktopDb;
 	secrets: DesktopSecrets;
 	deepLink: DesktopDeepLink;
 	originals: DesktopOriginals;
+	updater: DesktopUpdater;
 	openExternal(url: string): Promise<void>;
 	window: WindowControls;
 };

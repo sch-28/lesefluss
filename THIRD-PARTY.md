@@ -60,6 +60,37 @@ runs in its own `:cbr` process (`CbrService`) until a newer build is available.
 The RAR fixtures in `apps/capacitor/android/app/src/androidTest/assets/libarchive/`
 come from libarchive's own tests (BSD-2-Clause) and are used by the device test only.
 
+## Desktop app (Linux and Windows)
+
+- Electron 42.11.18, https://github.com/electron/electron, MIT. Each package ships
+  `LICENSE.electron.txt` and Chromium's notices in `LICENSES.chromium.html` beside
+  the binary (electron-builder copies both).
+- `electron-updater` 6.8.11, https://github.com/electron-userland/electron-builder, MIT.
+  Bundled into the main process (`apps/desktop/dist-electron/main.cjs`) with what it
+  needs at run time:
+
+| Bundled | Version | License |
+| --- | --- | --- |
+| builder-util-runtime | 9.7.0 | MIT |
+| debug | 4.4.3 | MIT |
+| fs-extra | 10.1.0 | MIT |
+| graceful-fs | 4.2.11 | ISC |
+| has-flag | 4.0.0 | MIT |
+| js-yaml | 4.1.1 | MIT |
+| jsonfile | 6.2.0 | MIT |
+| lazy-val | 1.0.5 | MIT |
+| lodash.escaperegexp | 4.1.2 | MIT |
+| lodash.isequal | 4.5.0 | MIT |
+| ms | 2.1.3 | MIT |
+| sax | 1.6.0 | BlueOak-1.0.0 |
+| semver | 7.7.4 | ISC |
+| supports-color | 7.2.0 | MIT |
+| universalify | 2.0.1 | MIT |
+
+electron-builder (MIT) packages the app and is not shipped in it.
+
+The app's own licences page (Settings) does not list these yet: it is the settings screen, which gets its own UI round (LESE-126 follow-up).
+
 ## Not taken
 
 foliate-js (MIT) was looked at for the page view's layout and gesture helpers.

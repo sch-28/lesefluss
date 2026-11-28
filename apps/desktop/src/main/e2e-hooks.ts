@@ -4,6 +4,7 @@
 import { isE2E } from "./dev-env";
 import type { OriginalRequestRecord } from "./originals-store";
 import type { Cipher } from "./secret-store";
+import type { InstallKind, UpdateEngine } from "./updater";
 
 export { isE2E };
 
@@ -14,6 +15,8 @@ type E2EState = {
 	deepLinkDrains: string[][];
 	deepLinkDeliveries: string[][];
 	originalRequests: OriginalRequestRecord[];
+	updateInstalls: string[];
+	signatureFetches: string[];
 };
 
 function state(): E2EState {
@@ -25,6 +28,8 @@ function state(): E2EState {
 		deepLinkDrains: [],
 		deepLinkDeliveries: [],
 		originalRequests: [],
+		updateInstalls: [],
+		signatureFetches: [],
 	};
 	return g.__LESEFLUSS_E2E__;
 }
@@ -85,5 +90,42 @@ export function e2eKeyring(): Cipher | null {
 		isSecure: () => true,
 		encrypt: (text) => flip(Buffer.from(text, "utf8")),
 		decrypt: (data) => flip(data).toString("utf8"),
+	};
+}
+
+/**
+ * LESEFLUSS_E2E_UPDATE (JSON) stands in for the release feed: the feed offers `version`,
+ * the download is `file`, and the release's .sig is `signature` (null: none). The real
+ * signature check runs on them against `publicKey`; an install is recorded, never run.
+ */
+export function e2eUpdater(): {
+	kind: InstallKind;
+	engine: UpdateEngine;
+	publicKey: string;
+	fetchSignature(url: string): Promise<string | null>;
+} | null {
+	if (!isE2E() || !process.env.LESEFLUSS_E2E_UPDATE) return null;
+	const fake = JSON.parse(process.env.LESEFLUSS_E2E_UPDATE) as {
+		kind: InstallKind;
+		version: string;
+		file: string;
+		publicKey: string;
+		signature: string | null;
+	};
+	return {
+		kind: fake.kind,
+		publicKey: fake.publicKey,
+		engine: {
+			check: async () => fake.version,
+			download: async () => [fake.file],
+			installerPath: () => fake.file,
+			install: () => {
+				state().updateInstalls.push(fake.version);
+			},
+		},
+		fetchSignature: async (url) => {
+			state().signatureFetches.push(url);
+			return fake.signature;
+		},
 	};
 }

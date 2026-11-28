@@ -18,6 +18,7 @@ export function electronBridge(): DesktopBridge {
 		secrets: shell.secrets,
 		deepLink: shell.deepLink,
 		originals: shell.originals,
+		updater: shell.updater,
 	};
 	return bridge;
 }

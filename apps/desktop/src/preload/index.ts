@@ -7,6 +7,7 @@ import {
 	type ImportedOriginal,
 	type OriginalsCall,
 	type OriginalsImportProgress,
+	type UpdateCheckResult,
 	type WindowFrame,
 } from "../shared/ipc-contract";
 
@@ -128,6 +129,20 @@ const bridge = {
 		/** Save a stored file where the user picks in a save dialog. */
 		exportFile(name: string, fileName: string): Promise<"exported" | "dismissed"> {
 			return ipcRenderer.invoke(CHANNELS.originalsExport, { name, fileName });
+		},
+	},
+	/** Updates from the GitHub releases (LESE-126.7); an AppImage installs only with a valid signature. */
+	updater: {
+		check(): Promise<UpdateCheckResult> {
+			return ipcRenderer.invoke(CHANNELS.updaterCheck);
+		},
+		/** Rejects with E_UPDATE_SIGNATURE when the AppImage's signature is missing or wrong. */
+		download(): Promise<void> {
+			return ipcRenderer.invoke(CHANNELS.updaterDownload);
+		},
+		/** Quits and starts the new version; only after a download that passed. */
+		install(): Promise<void> {
+			return ipcRenderer.invoke(CHANNELS.updaterInstall);
 		},
 	},
 	deepLink: {
