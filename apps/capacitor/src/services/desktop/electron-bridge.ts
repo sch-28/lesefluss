@@ -1,0 +1,15 @@
+import type { DesktopBridge } from "./bridge";
+
+/** The object apps/desktop/src/preload/index.ts exposes; typed here against bridge.ts. */
+type ElectronShellBridge = DesktopBridge & { isDesktop: true };
+
+let bridge: DesktopBridge | null = null;
+
+/** One object for the page's life, so hooks that depend on it do not rerun on every render. */
+export function electronBridge(): DesktopBridge {
+	if (bridge) return bridge;
+	const shell = (window as unknown as { __LESEFLUSS_DESKTOP__: ElectronShellBridge })
+		.__LESEFLUSS_DESKTOP__;
+	bridge = { platform: shell.platform, openExternal: shell.openExternal, window: shell.window };
+	return bridge;
+}

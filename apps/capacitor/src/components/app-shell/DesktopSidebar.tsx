@@ -63,7 +63,7 @@ export function DesktopSidebar() {
 	return (
 		<nav
 			data-desktop-sidebar
-			className="hidden md:fixed md:top-0 md:bottom-0 md:left-0 md:z-40 md:flex md:w-[var(--side-nav-w)] md:flex-col md:overflow-hidden md:border-border md:border-r md:bg-sidebar md:py-6 md:short:py-3 md:transition-[width] md:duration-200"
+			className="hidden md:fixed md:top-[var(--title-bar-h,0px)] md:bottom-0 md:left-0 md:z-40 md:flex md:w-[var(--side-nav-w)] md:flex-col md:overflow-hidden md:border-border md:border-r md:bg-sidebar md:py-6 md:short:py-3 md:transition-[width] md:duration-200"
 		>
 			<Link
 				to="/tabs/library"

@@ -3,8 +3,11 @@ import { cn } from "@lesefluss/ui/utils";
 import { type NavigateOptions, useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import type { ComponentType, ReactNode, Ref } from "react";
+import { customFrame } from "../../services/desktop";
 import { PageContainer, type PageWidth } from "../page-container";
 import { goBack } from "./go-back";
+import { useWindowBarHeader } from "./window-bar";
+import { WindowControls } from "./window-controls";
 
 /** The sticky bar every drill-in page shares: Back, the page's title and its actions.
  *  Without a title the page's own heading names it (a book page's hero). */
@@ -20,6 +23,7 @@ export function PageHeader({
 	ref,
 	isTitleHidden = false,
 	isPacked = false,
+	isWindowBar = false,
 }: {
 	title?: string;
 	/** Too narrow a row for a readable title: screen readers still get it, as in the classic reader. */
@@ -39,36 +43,56 @@ export function PageHeader({
 	backTo?: NavigateOptions["to"];
 	/** Replaces history-back, for a page whose Back has its own target or asks first. */
 	onBack?: () => void;
+	/** In the frameless desktop window this row is the title bar: it drags the window and carries its buttons. */
+	isWindowBar?: boolean;
 }) {
 	const router = useRouter();
-	return (
-		<header ref={ref} className={HEADER_SHELL}>
-			<PageContainer
-				width={width}
-				className={isPacked ? PACKED_ROW : "flex h-12 items-center gap-2 px-4"}
-				style={columnWidth ? { maxWidth: columnWidth } : undefined}
+	const frame = isWindowBar ? customFrame() : null;
+	useWindowBarHeader(frame !== null);
+	const row = (
+		<PageContainer
+			width={width}
+			className={isPacked ? PACKED_ROW : "flex h-12 items-center gap-2 px-4"}
+			style={columnWidth ? { maxWidth: columnWidth } : undefined}
+		>
+			<IconButton
+				onClick={onBack ?? (() => goBack(router, backTo))}
+				aria-label="Back"
+				className={
+					isPacked
+						? "-my-1 text-muted-foreground hover:text-foreground"
+						: "-my-1 -ml-3 text-muted-foreground hover:text-foreground"
+				}
 			>
-				<IconButton
-					onClick={onBack ?? (() => goBack(router, backTo))}
-					aria-label="Back"
-					className={
-						isPacked
-							? "-my-1 text-muted-foreground hover:text-foreground"
-							: "-my-1 -ml-3 text-muted-foreground hover:text-foreground"
-					}
-				>
-					<ChevronLeft />
-				</IconButton>
-				{left}
-				{Icon && <Icon className="size-5 shrink-0 text-muted-foreground" />}
-				{title && (
-					<h1 className={isTitleHidden ? "sr-only" : cn(HEADER_TITLE, isPacked && "px-1")}>
-						{title}
-					</h1>
-				)}
-				{(!title || isTitleHidden) && <div className="flex-1" />}
-				{right}
-			</PageContainer>
+				<ChevronLeft />
+			</IconButton>
+			{left}
+			{Icon && <Icon className="size-5 shrink-0 text-muted-foreground" />}
+			{title && (
+				<h1 className={isTitleHidden ? "sr-only" : cn(HEADER_TITLE, isPacked && "px-1")}>
+					{title}
+				</h1>
+			)}
+			{(!title || isTitleHidden) && <div className="flex-1" />}
+			{right}
+		</PageContainer>
+	);
+	if (!frame) {
+		return (
+			<header ref={ref} className={HEADER_SHELL}>
+				{row}
+			</header>
+		);
+	}
+	// The ref measures the row's own room, without the window buttons (the reader folds by it).
+	return (
+		<header className={HEADER_SHELL} data-window-drag="">
+			<div className="flex h-12">
+				<div ref={ref as Ref<HTMLDivElement>} className="min-w-0 flex-1">
+					{row}
+				</div>
+				<WindowControls frame={frame} />
+			</div>
 		</header>
 	);
 }

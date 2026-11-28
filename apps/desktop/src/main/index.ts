@@ -1,0 +1,51 @@
+import { app, screen } from "electron";
+import { isE2E } from "./e2e-hooks";
+import { registerIpcHandlers } from "./ipc";
+import { readPrefs, writePrefs } from "./prefs-file";
+import { installAppProtocolHandler, registerPrivilegedSchemes } from "./protocol";
+import { installWebContentsGuard } from "./web-contents-guard";
+import { createMainWindow, focusMainWindow } from "./window";
+import { chooseWindowFrame } from "./window-frame";
+import { chooseBounds, parseSaved, trackWindowState } from "./window-state";
+
+// Before anything reads userData: tests get a throwaway profile, and a dev run must
+// never read or overwrite the installed app's data.
+if (isE2E()) {
+	const dir = process.env.LESEFLUSS_E2E_USERDATA;
+	if (!dir) throw new Error("LESEFLUSS_E2E_USERDATA is required when LESEFLUSS_E2E=1");
+	app.setPath("userData", dir);
+} else if (!app.isPackaged) {
+	app.setPath("userData", `${app.getPath("userData")}-dev`);
+}
+
+if (!app.requestSingleInstanceLock()) {
+	app.quit();
+} else {
+	registerPrivilegedSchemes();
+	installWebContentsGuard();
+
+	app.on("second-instance", () => focusMainWindow());
+	app.on("window-all-closed", () => app.quit());
+
+	void app
+		.whenReady()
+		.then(() => {
+			installAppProtocolHandler();
+			registerIpcHandlers();
+			const userData = app.getPath("userData");
+			const prefs = readPrefs(userData);
+			const frame = chooseWindowFrame({
+				platform: process.platform,
+				desktop: process.env.XDG_CURRENT_DESKTOP,
+				useSystemTitleBar: prefs.useSystemTitleBar === true,
+			});
+			const bounds = chooseBounds(parseSaved(prefs.windowState), screen.getAllDisplays());
+			const win = createMainWindow(bounds, frame);
+			trackWindowState(win, (windowState) => writePrefs(userData, { windowState }));
+		})
+		.catch((err) => {
+			// Without a window nothing would ever quit, and the process would hold the lock.
+			console.error("startup failed:", err);
+			app.quit();
+		});
+}

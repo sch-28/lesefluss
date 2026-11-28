@@ -1,0 +1,26 @@
+{
+	"name": "@lesefluss/desktop",
+	"version": "3.1.0",
+	"private": true,
+	"description": "Lesefluss for Linux and Windows: the app in an Electron window.",
+	"homepage": "https://lesefluss.app",
+	"license": "AGPL-3.0-only",
+	"main": "dist-electron/main.cjs",
+	"scripts": {
+		"dev": "bash scripts/dev.sh",
+		"build:app": "bash scripts/build-capacitor-embed.sh",
+		"build:main": "node scripts/build-main.mjs",
+		"check-types": "tsc --noEmit",
+		"test": "vitest run",
+		"e2e": "pnpm build:app && pnpm build:main && playwright test -c e2e/playwright.config.ts",
+		"e2e:run": "playwright test -c e2e/playwright.config.ts"
+	},
+	"devDependencies": {
+		"@playwright/test": "^1.60.0",
+		"@types/node": "^22.5.4",
+		"electron": "42.11.18",
+		"esbuild": "^0.27.0",
+		"typescript": "^6.0.2",
+		"vitest": "^4.1.5"
+	}
+}

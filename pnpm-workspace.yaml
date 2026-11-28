@@ -7,3 +7,12 @@ packages:
 # unload in between lost it (TASK-175.6). Drop the patch once upstream saves with one put.
 patchedDependencies:
   jeep-sqlite@2.8.0: patches/jeep-sqlite@2.8.0.patch
+
+# Electron's postinstall unpacks its binary (apps/desktop, LESE-126). Not hoisted:
+# Playwright's types import "electron" wherever it resolves, and its global DOM
+# types (WebviewTag) then break other packages' specs.
+onlyBuiltDependencies:
+  - electron
+hoistPattern:
+  - "*"
+  - "!electron"

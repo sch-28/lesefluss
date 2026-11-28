@@ -1,0 +1,29 @@
+/* The frameless desktop window (LESE-126, mockup B). Electron reads app-region from
+ * the DOM: [data-window-drag] drags the window, every control inside it stays clickable. */
+html.window-title-bar {
+	--title-bar-h: 32px;
+	/* --safe-top takes the larger of this and env(): every header already pads by it. */
+	--safe-area-inset-top: var(--title-bar-h);
+}
+
+[data-window-drag] {
+	-webkit-app-region: drag;
+}
+
+[data-window-drag]
+	:is(
+		a,
+		button,
+		input,
+		select,
+		textarea,
+		label,
+		summary,
+		[role="button"],
+		[role="slider"],
+		[role="tab"],
+		[role="menuitem"],
+		[tabindex]
+	) {
+	-webkit-app-region: no-drag;
+}

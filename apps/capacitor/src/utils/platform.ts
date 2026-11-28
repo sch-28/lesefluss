@@ -1,7 +1,10 @@
 import { Capacitor } from "@capacitor/core";
 
-/** True when running in a browser (not inside a native Capacitor WebView). */
+/** True when running in a browser (not inside a native Capacitor WebView). The desktop app is one too. */
 export const IS_WEB = Capacitor.getPlatform() === "web";
+
+/** True in the desktop app: its preload exposes the bridge object (apps/desktop, LESE-126), never a flag. */
+export const IS_DESKTOP = typeof window !== "undefined" && "__LESEFLUSS_DESKTOP__" in window;
 
 /** True in the installed web app (Home Screen on iOS, an installed app on desktop or Android). */
 export function isStandalone(): boolean {

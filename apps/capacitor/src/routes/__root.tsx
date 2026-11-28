@@ -5,6 +5,7 @@ import { useCommandDispatcher } from "@/commands/dispatcher";
 import { useGlobalCommands } from "@/commands/global";
 import { AppShell } from "@/components/app-shell/AppShell";
 import { HardwareBack } from "@/components/app-shell/hardware-back";
+import { TitleBar } from "@/components/app-shell/title-bar";
 import CommandPalette from "@/components/command-palette";
 import { PushOfferDialog } from "@/components/push/push-offer-dialog";
 import { SessionSummarySheet } from "@/components/session-summary/session-summary-sheet";
@@ -60,6 +61,7 @@ function RootLayout() {
 			<ShortcutSheet />
 			<MiniHost />
 			<SessionSummarySheet />
+			<TitleBar />
 			{isFullScreen ? (
 				<Outlet />
 			) : (

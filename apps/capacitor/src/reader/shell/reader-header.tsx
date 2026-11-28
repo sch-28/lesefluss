@@ -56,6 +56,7 @@ export function ReaderHeader({ columnPx, seriesNav, onBack, ...props }: Props) {
 			isPacked
 			onBack={onBack}
 			left={seriesNav}
+			isWindowBar
 			right={
 				<>
 					<ReaderHeaderActions {...props} fold={fold} />
