@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useCommandDispatcher } from "@/commands/dispatcher";
 import { useGlobalCommands } from "@/commands/global";
 import { AppShell } from "@/components/app-shell/AppShell";
+import { DesktopShellSync } from "@/components/app-shell/desktop-shell-sync";
 import { HardwareBack } from "@/components/app-shell/hardware-back";
 import { TitleBar } from "@/components/app-shell/title-bar";
 import CommandPalette from "@/components/command-palette";
@@ -23,6 +24,7 @@ import { useGoalReminders } from "@/services/goal-reminders/use-goal-reminders";
 import { usePushNotifications } from "@/services/push/use-push-notifications";
 import { watchReaderFlags } from "@/services/reader-flags";
 import { checkForUpdate } from "@/services/update-check";
+import { IS_DESKTOP } from "@/utils/platform";
 
 export const Route = createRootRoute({
 	component: RootLayout,
@@ -64,6 +66,7 @@ function RootLayout() {
 				<MiniHost />
 				<SessionSummarySheet />
 				<TitleBar />
+				{IS_DESKTOP && <DesktopShellSync />}
 				{isFullScreen ? (
 					<Outlet />
 				) : (

@@ -2,11 +2,14 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
 	CHANNELS,
 	type DbOp,
+	type DesktopSettings,
+	type DesktopStatus,
 	decodeFrame,
 	FRAME_ARG,
 	type ImportedOriginal,
 	type OriginalsCall,
 	type OriginalsImportProgress,
+	type TrayAction,
 	type UpdateCheckResult,
 	type WindowFrame,
 } from "../shared/ipc-contract";
@@ -38,6 +41,24 @@ const importProgressHandlers = new Set<(progress: OriginalsImportProgress) => vo
 
 ipcRenderer.on(CHANNELS.originalsImportProgress, (_event, payload: OriginalsImportProgress) => {
 	for (const handler of importProgressHandlers) handler(payload);
+});
+
+const flushHandlers = new Set<() => Promise<void>>();
+
+// Answered even with no handler (a page still loading), so a quit never waits on it.
+ipcRenderer.on(CHANNELS.flushRequest, (_event, payload: unknown) => {
+	const id = (payload as { id?: unknown } | null)?.id;
+	if (typeof id !== "number") return;
+	void Promise.allSettled([...flushHandlers].map((handler) => handler())).then(() =>
+		ipcRenderer.send(CHANNELS.flushDone, { id }),
+	);
+});
+
+const trayHandlers = new Set<(action: TrayAction) => void>();
+
+ipcRenderer.on(CHANNELS.trayAction, (_event, action: unknown) => {
+	if (action !== "continue" && action !== "settings") return;
+	for (const handler of trayHandlers) handler(action);
 });
 
 const originalsCall = (call: OriginalsCall) => ipcRenderer.invoke(CHANNELS.originals, call);
@@ -143,6 +164,40 @@ const bridge = {
 		/** Quits and starts the new version; only after a download that passed. */
 		install(): Promise<void> {
 			return ipcRenderer.invoke(CHANNELS.updaterInstall);
+		},
+	},
+	/** Settings › Desktop (LESE-126.8). */
+	settings: {
+		get(): Promise<DesktopSettings> {
+			return ipcRenderer.invoke(CHANNELS.desktopSettingsGet);
+		},
+		/** Rejects for a shortcut Lesefluss may not take; resolves with every setting. */
+		set(patch: Partial<DesktopSettings>): Promise<DesktopSettings> {
+			return ipcRenderer.invoke(CHANNELS.desktopSettingsSet, patch);
+		},
+		status(): Promise<DesktopStatus> {
+			return ipcRenderer.invoke(CHANNELS.desktopStatus);
+		},
+	},
+	tray: {
+		/** The book the tray's Continue opens; null hides the item. */
+		setContinueBook(title: string | null): Promise<void> {
+			return ipcRenderer.invoke(CHANNELS.trayContinueBook, { title });
+		},
+		onAction(handler: (action: TrayAction) => void): () => void {
+			trayHandlers.add(handler);
+			return () => {
+				trayHandlers.delete(handler);
+			};
+		},
+	},
+	lifecycle: {
+		/** Before a quit or a hide to the tray; the shell waits for the returned promise. */
+		onFlushRequest(handler: () => Promise<void>): () => void {
+			flushHandlers.add(handler);
+			return () => {
+				flushHandlers.delete(handler);
+			};
 		},
 	},
 	deepLink: {

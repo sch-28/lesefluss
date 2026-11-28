@@ -5,6 +5,7 @@ import { appIcon } from "./app-icon";
 import { attachDebugLogging } from "./debug";
 import { DEV_URL, isE2E } from "./dev-env";
 import { e2eRecordWebPreferences } from "./e2e-hooks";
+import { isQuittingApp } from "./lifecycle";
 import { APP_ORIGIN } from "./protocol";
 import { TITLE_BAR_HEIGHT } from "./window-frame";
 import { type InitialBounds, MIN_HEIGHT, MIN_WIDTH } from "./window-state";
@@ -13,8 +14,21 @@ import { type InitialBounds, MIN_HEIGHT, MIN_WIDTH } from "./window-state";
 const BACKGROUND = "#fdfcfb";
 
 let mainWindow: BrowserWindow | null = null;
+// Hidden before it was ever shown (started from the login entry, or hidden while loading).
+let isHiddenToTray = false;
 
-export function createMainWindow(initial: InitialBounds, frame: WindowFrame): BrowserWindow {
+export type WindowBehaviour = {
+	startHidden: boolean;
+	/** Every close that is not part of a quit; the window closes unless it calls preventDefault. */
+	onCloseRequest(event: Electron.Event): void;
+	onVisibilityChange(isVisible: boolean): void;
+};
+
+export function createMainWindow(
+	initial: InitialBounds,
+	frame: WindowFrame,
+	behaviour: WindowBehaviour,
+): BrowserWindow {
 	// The app draws all its chrome; the default File/Edit menu has no place in it.
 	Menu.setApplicationMenu(null);
 	const isCustom = frame.frame === "custom";
@@ -52,10 +66,23 @@ export function createMainWindow(initial: InitialBounds, frame: WindowFrame): Br
 		webPreferences,
 	});
 
+	isHiddenToTray = behaviour.startHidden;
 	win.once("ready-to-show", () => {
+		if (isHiddenToTray) {
+			// maximize() would show the window; it waits for the first show instead.
+			if (initial.maximized) win.once("show", () => win.maximize());
+			return;
+		}
 		if (initial.maximized) win.maximize();
 		win.show();
 	});
+	win.on("close", (event) => {
+		if (!isQuittingApp()) behaviour.onCloseRequest(event);
+	});
+	win.on("show", () => behaviour.onVisibilityChange(!win.isMinimized()));
+	win.on("hide", () => behaviour.onVisibilityChange(false));
+	win.on("minimize", () => behaviour.onVisibilityChange(false));
+	win.on("restore", () => behaviour.onVisibilityChange(win.isVisible()));
 	const sendMaximized = () => {
 		if (!win.isDestroyed()) win.webContents.send(CHANNELS.windowMaximizeChanged, win.isMaximized());
 	};
@@ -75,9 +102,23 @@ export function getMainWindow(): BrowserWindow | null {
 	return mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
 }
 
+export function hideMainWindow(): void {
+	const win = getMainWindow();
+	if (!win) return;
+	isHiddenToTray = true;
+	win.hide();
+}
+
+/** In front of the user: the shortcut and `--toggle` hide it from there. */
+export function isMainWindowInFront(): boolean {
+	const win = getMainWindow();
+	return !!win && win.isVisible() && !win.isMinimized() && win.isFocused();
+}
+
 export function focusMainWindow(): void {
 	const win = getMainWindow();
 	if (!win) return;
+	isHiddenToTray = false;
 	if (!win.isVisible()) win.show();
 	if (win.isMinimized()) win.restore();
 	win.focus();

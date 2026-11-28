@@ -1,4 +1,4 @@
-import { BrowserWindow, type IpcMainInvokeEvent, ipcMain } from "electron";
+import { BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent, ipcMain } from "electron";
 import { CHANNELS } from "../shared/ipc-contract";
 import { drainColdStartUrls } from "./deep-link";
 import { DEV_URL } from "./dev-env";
@@ -8,7 +8,7 @@ import { APP_ORIGIN } from "./protocol";
 
 // Only the app's own page may call: a frame or page that got into a window by
 // some other way gets nothing.
-export function senderWindow(event: IpcMainInvokeEvent): BrowserWindow {
+export function senderWindow(event: IpcMainInvokeEvent | IpcMainEvent): BrowserWindow {
 	const url = event.senderFrame?.url ?? "";
 	if (!isAppNavigation(url, APP_ORIGIN, DEV_URL) || event.senderFrame !== event.sender.mainFrame) {
 		throw new Error("ipc: refused a call from outside the app");

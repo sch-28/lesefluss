@@ -19,6 +19,9 @@ export function electronBridge(): DesktopBridge {
 		deepLink: shell.deepLink,
 		originals: shell.originals,
 		updater: shell.updater,
+		settings: shell.settings,
+		tray: shell.tray,
+		lifecycle: shell.lifecycle,
 	};
 	return bridge;
 }

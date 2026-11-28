@@ -155,3 +155,43 @@ describe("Linux scheme handler", () => {
 		expect(deepLink.applicationsDir({}, "/home/u")).toBe("/home/u/.local/share/applications");
 	});
 });
+
+describe("toggle links", () => {
+	it("are told apart and never delivered to the page", () => {
+		expect(deepLink.isToggleLink("lesefluss://toggle")).toBe(true);
+		expect(deepLink.isToggleLink("LESEFLUSS://toggle/")).toBe(true);
+		expect(deepLink.isToggleLink("lesefluss://toggle/x")).toBe(false);
+		expect(
+			deepLink.extractDeepLinkUrls(["lesefluss://toggle", "lesefluss://auth-callback?code=1"]),
+		).toEqual(["lesefluss://auth-callback?code=1"]);
+	});
+
+	it("a second start asks for a toggle by --toggle or the link", () => {
+		expect(deepLink.wantsToggle(["/usr/bin/lesefluss", "--toggle"], "--toggle")).toBe(true);
+		expect(deepLink.wantsToggle(["/usr/bin/lesefluss", "lesefluss://toggle"], "--toggle")).toBe(
+			true,
+		);
+		expect(deepLink.wantsToggle(["/usr/bin/lesefluss"], "--toggle")).toBe(false);
+	});
+});
+
+describe("createLinkThrottle", () => {
+	it("lets one through per interval and at most max per window", () => {
+		let now = 0;
+		const allow = deepLink.createLinkThrottle(
+			{ minIntervalMs: 400, max: 3, windowMs: 10_000 },
+			() => now,
+		);
+		expect(allow()).toBe(true);
+		now = 100;
+		expect(allow()).toBe(false);
+		now = 500;
+		expect(allow()).toBe(true);
+		now = 1_000;
+		expect(allow()).toBe(true);
+		now = 2_000;
+		expect(allow()).toBe(false);
+		now = 10_001;
+		expect(allow()).toBe(true);
+	});
+});

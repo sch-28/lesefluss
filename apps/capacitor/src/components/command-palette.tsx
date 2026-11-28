@@ -148,8 +148,12 @@ function optionId(listId: string, commandId: string): string {
 }
 
 export const KeyChips: React.FC<{ spec: string }> = ({ spec }) => (
+	<KeyCaps chips={formatKey(spec)} />
+);
+
+export const KeyCaps: React.FC<{ chips: string[] }> = ({ chips }) => (
 	<span className="flex shrink-0 gap-1">
-		{formatKey(spec).map((chip) => (
+		{chips.map((chip) => (
 			<kbd
 				key={chip}
 				className="min-w-5 rounded border border-border bg-muted px-1.5 py-0.5 text-center font-sans text-muted-foreground text-xs"

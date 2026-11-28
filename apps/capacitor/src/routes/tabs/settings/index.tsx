@@ -15,6 +15,7 @@ import {
 	Loader2,
 	Megaphone,
 	MessageCircle,
+	Monitor,
 	Scale,
 	ShieldCheck,
 	SlidersHorizontal,
@@ -180,6 +181,14 @@ function SettingsLanding() {
 						subtitle={`${themeLabel} theme · Startup · Reading mode`}
 						to="/tabs/settings/general"
 					/>
+					{IS_DESKTOP && (
+						<NavRow
+							icon={Monitor}
+							title="Desktop"
+							subtitle="Tray · Shortcut · Start on login"
+							to="/tabs/settings/desktop"
+						/>
+					)}
 					{installGuideKind() && (
 						<NavRow
 							icon={SquarePlus}

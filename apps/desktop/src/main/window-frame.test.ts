@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodeFrame, encodeFrame } from "../shared/ipc-contract";
-import { chooseWindowFrame } from "./window-frame";
+import { chooseWindowFrame, isHyprland } from "./window-frame";
 
 describe("chooseWindowFrame", () => {
 	it("draws its own bar with all three buttons on Linux desktops that honour them", () => {
@@ -48,4 +48,10 @@ describe("the frame on the preload's command line", () => {
 		expect(decodeFrame(undefined)).toEqual({ frame: "system" });
 		expect(decodeFrame("custom:evil")).toEqual({ frame: "system" });
 	});
+});
+
+it("tells Hyprland from XDG_CURRENT_DESKTOP, a list of names", () => {
+	expect(isHyprland("Hyprland")).toBe(true);
+	expect(isHyprland("ubuntu:GNOME")).toBe(false);
+	expect(isHyprland(undefined)).toBe(false);
 });

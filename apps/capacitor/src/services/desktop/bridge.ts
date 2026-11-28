@@ -87,6 +87,44 @@ export type DesktopUpdater = {
 	install(): Promise<void>;
 };
 
+/** Mirrors DesktopSettings in apps/desktop/src/shared/ipc-contract.ts (Settings › Desktop, LESE-126.8). */
+export type DesktopSettings = {
+	runInBackground: boolean;
+	launchOnLogin: boolean;
+	/** An Electron accelerator ("Control+Alt+L"); "" for no shortcut. */
+	toggleHotkey: string;
+	/** Takes effect after a restart. */
+	useSystemTitleBar: boolean;
+};
+
+/** Mirrors HotkeyStatus in apps/desktop/src/shared/ipc-contract.ts. */
+export type HotkeyStatus = {
+	accelerator: string;
+	state: "works" | "taken" | "unsupported" | "off";
+	/** What the user can bind in their own desktop instead; null where there is none. */
+	bindLine: string | null;
+	bindTarget: "hyprland" | "desktop" | null;
+};
+
+export type DesktopSettingsApi = {
+	get(): Promise<DesktopSettings>;
+	/** Rejects for a shortcut Lesefluss may not take; resolves with every setting. */
+	set(patch: Partial<DesktopSettings>): Promise<DesktopSettings>;
+	/** `tray` false: the desktop shows no tray, so closing the window quits. */
+	status(): Promise<{ tray: boolean; hotkey: HotkeyStatus }>;
+};
+
+export type DesktopTray = {
+	/** The book the tray's Continue item opens; null hides the item. */
+	setContinueBook(title: string | null): Promise<void>;
+	onAction(handler: (action: "continue" | "settings") => void): () => void;
+};
+
+export type DesktopLifecycle = {
+	/** Before a quit or a hide to the tray; the shell waits (a few seconds at most) for the promise. */
+	onFlushRequest(handler: () => Promise<void>): () => void;
+};
+
 export type DesktopBridge = {
 	platform: "linux" | "windows";
 	db: DesktopDb;
@@ -94,6 +132,9 @@ export type DesktopBridge = {
 	deepLink: DesktopDeepLink;
 	originals: DesktopOriginals;
 	updater: DesktopUpdater;
+	settings: DesktopSettingsApi;
+	tray: DesktopTray;
+	lifecycle: DesktopLifecycle;
 	openExternal(url: string): Promise<void>;
 	window: WindowControls;
 };

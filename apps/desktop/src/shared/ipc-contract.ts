@@ -24,6 +24,13 @@ export const CHANNELS = {
 	updaterCheck: "updater:check",
 	updaterDownload: "updater:download",
 	updaterInstall: "updater:install",
+	desktopSettingsGet: "desktop-settings:get",
+	desktopSettingsSet: "desktop-settings:set",
+	desktopStatus: "desktop:status",
+	flushRequest: "app:flush-request",
+	flushDone: "app:flush-done",
+	trayAction: "tray:action",
+	trayContinueBook: "tray:continue-book",
 } as const;
 
 /**
@@ -138,3 +145,41 @@ export type UpdateCheckResult =
 
 /** In a CHANNELS.updaterDownload rejection when the AppImage's signature is missing or wrong. */
 export const E_UPDATE_SIGNATURE = "E_UPDATE_SIGNATURE";
+
+/** Settings › Desktop (LESE-126.8), kept in prefs.json beside the window state. */
+export type DesktopSettings = {
+	/** Closing the window keeps the app in the tray; only with a tray. */
+	runInBackground: boolean;
+	launchOnLogin: boolean;
+	/** An Electron accelerator ("Control+Alt+L"); "" for no shortcut. */
+	toggleHotkey: string;
+	/** Read when the window is made, so a change takes effect after a restart. */
+	useSystemTitleBar: boolean;
+};
+
+export const DEFAULT_TOGGLE_HOTKEY = "Control+Alt+L";
+
+export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
+	runInBackground: true,
+	launchOnLogin: false,
+	toggleHotkey: DEFAULT_TOGGLE_HOTKEY,
+	useSystemTitleBar: false,
+};
+
+/**
+ * The show-or-hide shortcut. "unsupported": the desktop gives apps no global keys
+ * (Hyprland), so the app does not try; "taken": registering it failed. `bindLine` is
+ * what the user can bind in their own desktop instead, null where there is none.
+ */
+export type HotkeyStatus = {
+	accelerator: string;
+	state: "works" | "taken" | "unsupported" | "off";
+	bindLine: string | null;
+	bindTarget: "hyprland" | "desktop" | null;
+};
+
+/** The result of CHANNELS.desktopStatus. */
+export type DesktopStatus = { tray: boolean; hotkey: HotkeyStatus };
+
+/** CHANNELS.trayAction: what the tray asks the page to open. */
+export type TrayAction = "continue" | "settings";

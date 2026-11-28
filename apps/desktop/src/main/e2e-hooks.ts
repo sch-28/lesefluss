@@ -17,6 +17,12 @@ type E2EState = {
 	originalRequests: OriginalRequestRecord[];
 	updateInstalls: string[];
 	signatureFetches: string[];
+	/** The tray's menu as last built, with clicks the test can run. */
+	trayMenu: { label: string; click?: () => void }[];
+	trayClick: (() => void) | null;
+	/** Presses the registered show-or-hide shortcut. */
+	pressHotkey: (() => void) | null;
+	flushes: string[];
 };
 
 function state(): E2EState {
@@ -30,6 +36,10 @@ function state(): E2EState {
 		originalRequests: [],
 		updateInstalls: [],
 		signatureFetches: [],
+		trayMenu: [],
+		trayClick: null,
+		pressHotkey: null,
+		flushes: [],
 	};
 	return g.__LESEFLUSS_E2E__;
 }
@@ -128,4 +138,51 @@ export function e2eUpdater(): {
 			return fake.signature;
 		},
 	};
+}
+
+/**
+ * The tray in a test: recorded, never on the machine's panel. LESEFLUSS_E2E_TRAY=none
+ * is a desktop without one (GNOME without AppIndicator).
+ */
+export function e2eTray(): {
+	available: boolean;
+	setMenu(items: { label: string; click?: () => void }[]): void;
+	onClick(click: () => void): void;
+} | null {
+	if (!isE2E()) return null;
+	return {
+		available: process.env.LESEFLUSS_E2E_TRAY !== "none",
+		setMenu: (items) => {
+			state().trayMenu = items;
+		},
+		onClick: (click) => {
+			state().trayClick = click;
+		},
+	};
+}
+
+/**
+ * The global shortcut in a test, never a grab on the machine's keyboard.
+ * LESEFLUSS_E2E_HOTKEY=taken is a shortcut another app holds.
+ */
+export function e2eHotkey(): {
+	register(accelerator: string, trigger: () => void): boolean;
+	unregister(accelerator: string): void;
+} | null {
+	if (!isE2E()) return null;
+	return {
+		register: (_accelerator, trigger) => {
+			if (process.env.LESEFLUSS_E2E_HOTKEY === "taken") return false;
+			state().pressHotkey = trigger;
+			return true;
+		},
+		unregister: () => {
+			state().pressHotkey = null;
+		},
+	};
+}
+
+/** Why the page was asked to flush its saves ("quit", "hide"), and what it answered. */
+export function e2eRecordFlush(entry: string): void {
+	state().flushes.push(entry);
 }

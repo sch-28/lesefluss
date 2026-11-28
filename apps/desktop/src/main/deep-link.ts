@@ -34,11 +34,49 @@ let pending: string[] = [];
 // The page that drained the queue, or null while none has since the last load.
 let drainedBy: WebContents | null = null;
 
+/** lesefluss://toggle shows or hides the window; an action, never a link for the page. */
+export function isToggleLink(arg: string): boolean {
+	return /^lesefluss:\/\/toggle\/?$/i.test(arg);
+}
+
 export function extractDeepLinkUrls(argv: readonly string[]): string[] {
 	// URI schemes are case-insensitive (RFC 3986 3.1).
 	return argv
-		.filter((arg) => arg.length <= MAX_URL_LENGTH && arg.toLowerCase().startsWith(`${SCHEME}://`))
+		.filter(
+			(arg) =>
+				arg.length <= MAX_URL_LENGTH &&
+				arg.toLowerCase().startsWith(`${SCHEME}://`) &&
+				!isToggleLink(arg),
+		)
 		.slice(0, MAX_PENDING);
+}
+
+/** A second `lesefluss --toggle` or `lesefluss lesefluss://toggle`. */
+export function wantsToggle(argv: readonly string[], toggleArg: string): boolean {
+	return argv.some((arg) => arg === toggleArg || isToggleLink(arg));
+}
+
+export type ThrottleBudget = { minIntervalMs: number; max: number; windowMs: number };
+
+/**
+ * Lifted from spielfluss. Any program can run `lesefluss --toggle` in a loop; the
+ * interval stops a burst (and a held key's autorepeat), the window caps a slow loop
+ * that stays just under it.
+ */
+export function createLinkThrottle(
+	budget: ThrottleBudget,
+	now: () => number = Date.now,
+): () => boolean {
+	let runs: number[] = [];
+	return () => {
+		const at = now();
+		runs = runs.filter((t) => at - t < budget.windowMs);
+		const last = runs.at(-1);
+		if (last !== undefined && at - last < budget.minIntervalMs) return false;
+		if (runs.length >= budget.max) return false;
+		runs.push(at);
+		return true;
+	};
 }
 
 function enqueue(urls: readonly string[]): void {

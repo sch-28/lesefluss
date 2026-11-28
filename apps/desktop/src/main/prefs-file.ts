@@ -9,6 +9,9 @@ export type Prefs = {
 	windowState?: unknown;
 	/** "Use the system title bar" (Settings › Desktop, LESE-126.8); read when the window is made. */
 	useSystemTitleBar?: boolean;
+	runInBackground?: boolean;
+	launchOnLogin?: boolean;
+	toggleHotkey?: string;
 };
 
 export function readPrefs(dir: string): Prefs {

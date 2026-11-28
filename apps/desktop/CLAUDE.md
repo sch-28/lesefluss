@@ -12,6 +12,18 @@ Credentials (the sync token, the sign-in verifier, pending sign-outs, `connector
 
 Sign-in (LESE-126.5): the server hands the desktop (`app=desktop`, only with a PKCE challenge) a single-use code on `lesefluss://auth-callback`; any app can register that scheme, so the code is worth nothing without the verifier the desktop keeps in the keyring, and the website always asks before it hands the desktop a code (any local program could have opened the page). `app://localhost` is in the server's CORS list only, never a trusted auth origin or redirect target, so the desktop has no email and password form.
 
+## Tray, shortcut and Settings › Desktop (LESE-126.8)
+
+Settings › Desktop (`routes/tabs/settings/desktop.tsx`, desktop app only) reads and writes `prefs.json` through `desktop-settings:*` (status through `desktop:status`); the main process checks every change (`src/main/desktop-settings.ts`, accelerators in `src/main/accelerator.ts`). Run in background is on by default, start on login off, the shortcut Ctrl+Alt+L.
+
+- Tray (`src/main/tray.ts`): Show/Hide, Continue "<book>" for a book in progress, Settings, Quit. GNOME without a StatusNotifier host (the AppIndicator extension) has no tray: closing the window quits, and Run in background is off and greyed out.
+- Shortcut (`src/main/hotkey.ts`): `globalShortcut`, through the GlobalShortcuts portal on Wayland. Hyprland gets no grab; Settings shows a `bind = …, exec, lesefluss --toggle` line instead. A shortcut another app holds shows as taken, with the command for the desktop's own shortcut settings.
+- A second `lesefluss --toggle` or `lesefluss://toggle` shows or hides the window (throttled); any other second start brings it forward.
+- Start on login (`src/main/autostart.ts`): an XDG autostart entry on Linux, the login item elsewhere; it starts with `--hidden`, so the app waits in the tray.
+- Quit and hide to the tray first ask the page to save the reading position (`app:flush-request`, at most 4 s, `src/main/flush.ts`); the page runs `flushPendingSaves`.
+
+E2E fakes the tray (`LESEFLUSS_E2E_TRAY`) and the shortcut (`LESEFLUSS_E2E_HOTKEY`) in `e2e-hooks.ts`.
+
 ## Packaging and updates (LESE-126.7)
 
 `electron-builder.yml` builds an AppImage and a deb (`pnpm build:linux`) and an unsigned NSIS installer (`pnpm build:win`) into `out/`, with `latest-linux.yml` / `latest.yml` beside them. The asar holds only `dist-electron/`, `dist/` and `package.json`: `main.cjs` bundles electron-updater, so no `node_modules` ships. `extraMetadata` sets `productName` to Lesefluss, so a packaged app's profile (database, keyring file, originals) is `~/.config/Lesefluss` (`%APPDATA%\Lesefluss`); dev runs keep `@lesefluss/desktop-dev`. The AppImage needs libfuse2 on the user's machine (`sudo apt install libfuse2t64` on Ubuntu 24.04), or `--appimage-extract-and-run`.
@@ -74,4 +86,5 @@ Desktop column: what the desktop app does today. "web path" means it shares the 
 | `services/haptics.ts`, `services/volume-keys`, `services/selection-menu`, `contexts/theme-context.tsx` status bar, `services/position-mirror.ts`, `services/renderer-recovery.ts`, `services/device-info`, `services/book-series-backfill.ts`, `services/launch-intent.ts`, `lib/bootstrap-capacitor.ts` | native | off | off (web path) |
 | `components/share-intent-handler.tsx` | share intents | Web Share Target / launch queue | web path; nothing feeds it on the desktop |
 | `services/sync/*`, `services/authed-fetch.ts`, sign-in components, onboarding sync step, social signed-out | bearer token, Auth Tab | cookie session (`IS_WEB_BUILD`) | bearer token; browser sign-in opens the system browser with `app=desktop` and returns through `lesefluss://auth-callback` (code redeemed with the keyring's PKCE verifier); Sign in with your phone as on Android; no email and password form (the server refuses it from `app://localhost`, INVALID_ORIGIN) |
+| `routes/tabs/settings/desktop.tsx`, settings index Desktop row, `components/app-shell/desktop-shell-sync.tsx` | none | none (the route redirects without the bridge) | tray, shortcut, start on login, system title bar; the tray's Continue and the save before quit or hide |
 | `components/settings/app-version.tsx` | "Version x.y" | "Web app, updated <date>" | the web label for now; a desktop version line is still open (it touches the settings screen) |

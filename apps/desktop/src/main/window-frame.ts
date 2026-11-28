@@ -10,8 +10,15 @@ export function chooseWindowFrame(opts: {
 }): WindowFrame {
 	if (opts.useSystemTitleBar) return { frame: "system" };
 	if (opts.platform === "win32") return { frame: "custom", controls: "native" };
-	// XDG_CURRENT_DESKTOP is a colon-separated list, e.g. "Hyprland" or "ubuntu:GNOME".
-	const desktops = (opts.desktop ?? "").toLowerCase().split(":");
-	if (desktops.includes("hyprland")) return { frame: "custom", controls: "close" };
+	if (isHyprland(opts.desktop)) return { frame: "custom", controls: "close" };
 	return { frame: "custom", controls: "all" };
+}
+
+// XDG_CURRENT_DESKTOP is a colon-separated list, e.g. "Hyprland" or "ubuntu:GNOME".
+export function isDesktop(xdgCurrentDesktop: string | undefined, name: string): boolean {
+	return (xdgCurrentDesktop ?? "").toLowerCase().split(":").includes(name);
+}
+
+export function isHyprland(xdgCurrentDesktop: string | undefined): boolean {
+	return isDesktop(xdgCurrentDesktop, "hyprland");
 }
