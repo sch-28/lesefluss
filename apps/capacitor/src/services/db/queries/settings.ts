@@ -86,6 +86,7 @@ export async function getSettings(): Promise<Settings> {
 		readerTextWidth: DEFAULT_SETTINGS.READER_TEXT_WIDTH,
 		readerStatusLine: DEFAULT_SETTINGS.READER_STATUS_LINE,
 		readerStatusItems: DEFAULT_SETTINGS.READER_STATUS_ITEMS,
+		useOwnStorage: DEFAULT_SETTINGS.USE_OWN_STORAGE,
 		ttsWpm: DEFAULT_SETTINGS.TTS_WPM,
 		ttsPitch: DEFAULT_SETTINGS.TTS_PITCH,
 		ttsRewindWords: DEFAULT_SETTINGS.TTS_REWIND_WORDS,

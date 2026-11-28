@@ -16,6 +16,7 @@ import {
 	type SyncCollection,
 	type SyncCollectionBook,
 	type SyncCollectionEntry,
+	type SyncConnector,
 	type SyncGlossaryEntry,
 	type SyncPulledBookmark,
 	type SyncPulledHighlight,
@@ -39,6 +40,7 @@ import {
 	syncCollectionBooks,
 	syncCollectionEntries,
 	syncCollections,
+	syncConnectors,
 	syncGlossaryEntries,
 	syncHighlights,
 	syncReadingGoals,
@@ -345,6 +347,10 @@ async function readUserSyncData(
 		.from(syncBookmarks)
 		.where(eq(syncBookmarks.userId, userId));
 	const wishlistRows = await tx.select().from(syncWishlist).where(eq(syncWishlist.userId, userId));
+	const connectorRows = await tx
+		.select()
+		.from(syncConnectors)
+		.where(eq(syncConnectors.userId, userId));
 	const speedTestRows = await tx
 		.select()
 		.from(syncSpeedTests)
@@ -679,6 +685,18 @@ async function readUserSyncData(
 				deleted: w.deleted,
 				createdAt: toMs(w.createdAt),
 				updatedAt: toMs(w.updatedAt),
+			}),
+		),
+		connectors: connectorRows.map(
+			(c): SyncConnector => ({
+				connectorId: c.connectorId,
+				kind: c.kind,
+				label: c.label,
+				displayHost: c.displayHost,
+				plainHttp: c.plainHttp,
+				deleted: c.deleted,
+				createdAt: toMs(c.createdAt),
+				updatedAt: toMs(c.updatedAt),
 			}),
 		),
 		speedTests: speedTestRows.map(

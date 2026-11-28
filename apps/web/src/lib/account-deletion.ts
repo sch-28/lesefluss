@@ -9,6 +9,7 @@ import {
 	syncCollectionBooks,
 	syncCollectionEntries,
 	syncCollections,
+	syncConnectors,
 	syncGlossaryEntries,
 	syncHighlights,
 	syncReadingGoals,
@@ -54,6 +55,7 @@ export async function purgeCloudData(tx: Tx, userId: string): Promise<void> {
 	await tx.delete(syncSmartShelves).where(eq(syncSmartShelves.userId, userId));
 	await tx.delete(syncBookmarks).where(eq(syncBookmarks.userId, userId));
 	await tx.delete(syncWishlist).where(eq(syncWishlist.userId, userId));
+	await tx.delete(syncConnectors).where(eq(syncConnectors.userId, userId));
 	await tx.delete(syncSpeedTests).where(eq(syncSpeedTests.userId, userId));
 	await tx.delete(syncSettings).where(eq(syncSettings.userId, userId));
 }

@@ -23,6 +23,13 @@ function lastCard(): { content: Content; options: { id?: string; duration: numbe
 afterEach(() => vi.clearAllMocks());
 
 describe("toast", () => {
+	it("strips credentials from an address but keeps ordinary words", () => {
+		toast.error("Could not reach https://jan:hunter2@nas.local/opds");
+		expect(lastCard().content.message).toBe("Could not reach https://nas.local/opds");
+		toast.success("Added The Secret: A Novel");
+		expect(lastCard().content.message).toBe("Added The Secret: A Novel");
+	});
+
 	it("gives each kind its time on screen", () => {
 		toast.success("ok");
 		expect(lastCard().content.duration).toBe(2500);

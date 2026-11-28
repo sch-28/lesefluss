@@ -2,6 +2,7 @@ import { Toaster as SonnerToaster, toast as sonnerToast, useSonner } from "@lese
 import type React from "react";
 import { useEffect } from "react";
 import { confirmTick } from "../services/haptics";
+import { redactAddresses } from "../utils/redact";
 import { recordEmit, ToastCard, type ToastCardKind } from "./toast-card";
 import { updateToastBottom, watchToastClearance } from "./toast-offset";
 
@@ -45,7 +46,8 @@ function defaultDuration(kind: ToastCardKind, message: string, opts: ToastOption
 	return DEFAULT_DURATION;
 }
 
-function emit(message: string, kind: ToastKind | "loading", opts: ToastOptions = {}) {
+function emit(raw: string, kind: ToastKind | "loading", opts: ToastOptions = {}) {
+	const message = redactAddresses(raw);
 	const cardKind: ToastCardKind = opts.icon === "wishlist" ? "wishlist" : kind;
 	if (cardKind === "success" || cardKind === "wishlist") confirmTick();
 	updateToastBottom();

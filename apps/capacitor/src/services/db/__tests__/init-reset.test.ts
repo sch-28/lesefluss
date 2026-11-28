@@ -43,6 +43,8 @@ vi.mock("../driver/web/ownership", () => ({
 		};
 	},
 }));
+const secureClear = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("../../connectors/secure-store", () => ({ secureClear }));
 vi.mock("../migrations", () => ({ runMigrations: (d: DbDriver) => state.migrate(d) }));
 vi.mock("../../position-revisions", () => ({ loadOwnRevisions: state.loadOwnRevisions }));
 vi.mock("../../pending-position", () => ({
@@ -184,6 +186,7 @@ describe("initDb and resetAppData", () => {
 
 		expect(state.forgetMirroredPositions).toHaveBeenCalledTimes(1);
 		expect(localStorage.length).toBe(0);
+		expect(secureClear).toHaveBeenCalled();
 	});
 
 	it("resets through the open driver when there is one", async () => {

@@ -1,5 +1,6 @@
 import {
 	type BookMarkup,
+	type ConnectorKind,
 	type EqualRun,
 	FEED_EVENT_TYPES,
 	FRIEND_REQUEST_STATES,
@@ -494,6 +495,28 @@ export const syncWishlist = pgTable(
 );
 
 export type NewSyncWishlistItem = typeof syncWishlist.$inferInsert;
+
+/**
+ * A user's S3 or OPDS connections, by label and host only: keys, passwords and
+ * the full address stay on the device that set it up. A tombstone is final.
+ */
+export const syncConnectors = pgTable(
+	"sync_connectors",
+	{
+		userId: text("user_id").notNull(),
+		connectorId: text("connector_id").notNull(),
+		kind: text("kind").$type<ConnectorKind>().notNull(),
+		label: text("label").notNull(),
+		displayHost: text("display_host").notNull(),
+		plainHttp: boolean("plain_http").notNull().default(false),
+		deleted: boolean("deleted").notNull().default(false),
+		createdAt: timestamp("created_at").notNull(),
+		updatedAt: timestamp("updated_at").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.connectorId] })],
+);
+
+export type NewSyncConnector = typeof syncConnectors.$inferInsert;
 
 /** Speed test results; synced with reading stats. A tombstone is final. */
 export const syncSpeedTests = pgTable(

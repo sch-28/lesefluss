@@ -40,6 +40,7 @@ import {
 	type SyncSettings,
 	serverKeepsRevisions,
 	serverTakesCollectionEntries,
+	serverTakesConnectors,
 	serverTakesPageBooks,
 	unitOf,
 } from "@lesefluss/core";
@@ -74,6 +75,7 @@ import { scheduleBlobUpload } from "./blobs";
 import { pushableBookmarks } from "./bookmark-sync";
 import { type NotBackedUpBook, reportBooksNotBackedUp } from "./cloud-storage";
 import { pushableCollectionEntries, pushableCollections } from "./collection-sync";
+import { pushableConnectors } from "./connector-sync";
 import {
 	forgetReported,
 	getQuotaBlock,
@@ -680,6 +682,13 @@ export function _setServerTakesCollectionEntriesForTests(value: boolean): void {
 	_serverTakesCollectionEntries = value;
 }
 
+/** As `_serverTakesCollectionEntries`. */
+let _serverTakesConnectors = false;
+
+export function _setServerTakesConnectorsForTests(value: boolean): void {
+	_serverTakesConnectors = value;
+}
+
 /**
  * A server without the capability would store a page book's pages as words,
  * and an entry it would refuse fails the whole push: either stays on this
@@ -871,6 +880,7 @@ export async function pullSync(): Promise<Set<string>> {
 		}
 		_serverTakesPageBooks = serverTakesPageBooks(data.serverCapabilities);
 		_serverTakesCollectionEntries = serverTakesCollectionEntries(data.serverCapabilities);
+		_serverTakesConnectors = serverTakesConnectors(data.serverCapabilities);
 		// Older servers send no serverTime; the offset then stays as it was.
 		if (typeof data.serverTime === "number") {
 			const sample = { serverTime: data.serverTime, sentAt, receivedAt };
@@ -1215,6 +1225,7 @@ async function push(
 			wishlistRows,
 			speedTestRows,
 			collectionEntryRows,
+			connectorRows,
 		] = await Promise.all([
 			queries.getBooksForSync(),
 			queries.getSettings(),
@@ -1230,6 +1241,7 @@ async function push(
 			queries.getAllWishlistForSync(),
 			queries.getSpeedTests(),
 			queries.getAllCollectionEntriesForSync(),
+			_serverTakesConnectors ? queries.getAllConnectorsForSync() : Promise.resolve([]),
 		]);
 
 		// Pristine pending chapter rows carry zero user data and are excluded from the
@@ -1322,6 +1334,10 @@ async function push(
 		if (speedTestsForPush.rejected > 0) {
 			log("sync", `push: dropped ${speedTestsForPush.rejected} malformed speed test(s)`);
 		}
+		const connectorsForPush = _serverTakesConnectors ? pushableConnectors(connectorRows) : null;
+		if (connectorsForPush && connectorsForPush.rejected > 0) {
+			log("sync", `push: dropped ${connectorsForPush.rejected} malformed connector row(s)`);
+		}
 		const wishlistForPush = pushableWishlist(wishlistRows);
 		if (wishlistForPush.rejected > 0) {
 			log("sync", `push: dropped ${wishlistForPush.rejected} malformed wishlist item(s)`);
@@ -1355,6 +1371,7 @@ async function push(
 			wishlist: wishlistForPush.wishlist,
 			// Omitted with stats sync off, so the server keeps what it holds.
 			speedTests: settings.syncStats ? speedTestsForPush.speedTests : undefined,
+			connectors: connectorsForPush?.connectors,
 		};
 
 		if (revise && ownRevisions.has(revise.bookId)) {

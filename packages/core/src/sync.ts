@@ -542,6 +542,33 @@ export const SyncWishlistItemSchema = z
 		path: ["ref"],
 	});
 
+export const CONNECTORS_PUSH_MAX = 100;
+export const CONNECTOR_KINDS = ["s3", "opds"] as const;
+export type ConnectorKind = (typeof CONNECTOR_KINDS)[number];
+export const CONNECTOR_LABEL_MAX = 40;
+
+// A host and port only: never a scheme, path, query or userinfo, which could carry a credential.
+const CONNECTOR_DISPLAY_HOST = /^(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9.-]{0,252}))(:\d{1,5})?$/i;
+
+/**
+ * A storage connection as other devices see it. The address, bucket and keys
+ * stay on the device that set it up; this row only lets other devices list it.
+ */
+export const SyncConnectorSchema = z.object({
+	connectorId: z.string().regex(/^[0-9a-f]{8,32}$/),
+	kind: z.enum(CONNECTOR_KINDS),
+	label: z.string().trim().min(1).max(CONNECTOR_LABEL_MAX),
+	displayHost: z.string().max(260).regex(CONNECTOR_DISPLAY_HOST),
+	plainHttp: z.boolean(),
+	deleted: z.boolean(),
+	createdAt: epochMs(),
+	updatedAt: epochMs(),
+});
+
+export function isConnectorDisplayHost(host: string): boolean {
+	return host.length <= 260 && CONNECTOR_DISPLAY_HOST.test(host);
+}
+
 export const SPEED_TESTS_PUSH_MAX = 1000;
 export const SPEED_TEST_WPM_MAX = 5000;
 
@@ -586,6 +613,8 @@ export const SyncPayloadSchema = z.object({
 	wishlist: z.array(SyncWishlistItemSchema).max(WISHLIST_PUSH_MAX).optional(),
 	// No default, as with goals: an omitted array never means "no speed tests".
 	speedTests: z.array(SyncSpeedTestSchema).max(SPEED_TESTS_PUSH_MAX).optional(),
+	// Only to a server with CONNECTORS_CAPABILITY; an older one would drop it unseen.
+	connectors: z.array(SyncConnectorSchema).max(CONNECTORS_PUSH_MAX).optional(),
 });
 
 /**
@@ -704,6 +733,7 @@ export type SyncSmartShelf = z.infer<typeof SyncSmartShelfSchema>;
 export type SyncBookmark = z.infer<typeof SyncBookmarkSchema>;
 export type SyncWishlistItem = z.infer<typeof SyncWishlistItemSchema>;
 export type SyncSpeedTest = z.infer<typeof SyncSpeedTestSchema>;
+export type SyncConnector = z.infer<typeof SyncConnectorSchema>;
 export type SyncPayload = z.infer<typeof SyncPayloadSchema>;
 export type SyncPush = z.infer<typeof SyncPushSchema>;
 export type SyncPushStamps = z.infer<typeof SyncPushStampsSchema>;
@@ -771,6 +801,8 @@ export type SyncResponse = {
 	wishlist?: SyncWishlistItem[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	speedTests?: SyncSpeedTest[];
+	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
+	connectors?: SyncConnector[];
 	/**
 	 * Book ids whose body content the client must not upload: those the server
 	 * holds content for, and shared copies, whose text only the owner's book

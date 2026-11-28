@@ -102,6 +102,7 @@ export const DEFAULT_SETTINGS = {
 	READER_TEXT_WIDTH: "medium", // 'narrow' | 'medium' | 'wide' | 'full' on windows 600px and wider; device-local
 	READER_STATUS_LINE: false, // a line of reading facts under the text while the bars are hidden; device-local
 	READER_STATUS_ITEMS: "page,percent,chapterLeft,clock", // comma list of READER_STATUS_ITEMS; device-local
+	USE_OWN_STORAGE: false, // the opt-in to S3/OPDS connections; device-local
 	// Read aloud (device-local: voices belong to the phone's speech engine)
 	TTS_WPM: 180, // read-aloud speed in words per minute
 	TTS_PITCH: 1.0, // voice pitch multiplier

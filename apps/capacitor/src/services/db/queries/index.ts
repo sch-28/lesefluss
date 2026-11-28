@@ -118,6 +118,14 @@ import {
 	upsertCollectionBooks,
 	upsertCollections,
 } from "./collections";
+import {
+	getAllConnectorsForSync,
+	getConnectors,
+	hardDeleteConnectors,
+	putConnector,
+	tombstoneConnector,
+	upsertConnectors,
+} from "./connectors";
 import { getOversizedCovers, getStoredCover, replaceStoredCover } from "./covers";
 import {
 	getDeviceBookRevision,
@@ -483,6 +491,14 @@ export const queries = {
 	getAllWishlistForSync,
 	upsertWishlist,
 	hardDeleteWishlist,
+
+	// Storage connectors
+	getConnectors,
+	putConnector,
+	tombstoneConnector,
+	getAllConnectorsForSync,
+	upsertConnectors,
+	hardDeleteConnectors,
 
 	// Speed tests
 	addSpeedTest,

@@ -35,6 +35,21 @@ async function sentBody(userAgent: string) {
 }
 
 describe("telemetry payload", () => {
+	it("never carries a credential in the message or the extra", async () => {
+		vi.stubGlobal("navigator", { userAgent: BOOX_UA });
+		const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+		vi.stubGlobal("fetch", fetchMock);
+		const { reportEvent } = await import("../index");
+		reportEvent("db_write_error", {
+			message: "GET https://jan:hunter2@nas.local/opds failed",
+			extra: { url: "https://b.example/k?X-Amz-Signature=sigzz9qq", password: "hunter2" },
+		});
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+		const sent = (fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string;
+		expect(sent).not.toMatch(/hunter2|sigzz9qq/);
+		expect(JSON.parse(sent).message).toBe("GET https://nas.local/opds failed");
+	});
+
 	it("carries the WebView version next to the OS version", async () => {
 		const { url, body } = await sentBody(BOOX_UA);
 		expect(url).toBe("https://lesefluss.app/api/telemetry");

@@ -14,7 +14,8 @@ export type SyncCapability =
 	| typeof BOOK_REVISIONS_CAPABILITY
 	| typeof BOOK_FORMAT_CAPABILITY
 	| typeof PAGE_BOOKS_CAPABILITY
-	| typeof COLLECTION_ENTRIES_CAPABILITY;
+	| typeof COLLECTION_ENTRIES_CAPABILITY
+	| typeof CONNECTORS_CAPABILITY;
 
 /**
  * Reads a book past its first content revision: replaces its text when a newer
@@ -41,6 +42,12 @@ export const PAGE_BOOKS_CAPABILITY = "page-books:v1";
  */
 export const COLLECTION_ENTRIES_CAPABILITY = "collection-entries:v1";
 
+/**
+ * Stores and sends `connectors`. A client pushes them only to a server that
+ * lists it, as with collection entries.
+ */
+export const CONNECTORS_CAPABILITY = "connectors:v1";
+
 /** What this build reads; sent on every sync request. */
 export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...SUPPORTED_TOKENIZER_VERSIONS.filter((v) => v > 1).map((v) => `tokenizer:v${v}` as const),
@@ -48,6 +55,7 @@ export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	BOOK_FORMAT_CAPABILITY,
 	PAGE_BOOKS_CAPABILITY,
 	COLLECTION_ENTRIES_CAPABILITY,
+	CONNECTORS_CAPABILITY,
 ];
 
 /** What this server's sync understands; sent in every pull answer as `serverCapabilities`. */
@@ -71,6 +79,10 @@ export function serverTakesCollectionEntries(
 	serverCapabilities: readonly string[] | undefined,
 ): boolean {
 	return serverCapabilities?.includes(COLLECTION_ENTRIES_CAPABILITY) ?? false;
+}
+
+export function serverTakesConnectors(serverCapabilities: readonly string[] | undefined): boolean {
+	return serverCapabilities?.includes(CONNECTORS_CAPABILITY) ?? false;
 }
 
 const MAX_HEADER_CHARS = 2000;

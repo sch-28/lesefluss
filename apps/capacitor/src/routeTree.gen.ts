@@ -37,6 +37,7 @@ import { Route as TabsSettingsReaderRouteImport } from './routes/tabs/settings/r
 import { Route as TabsSettingsRsvpRouteImport } from './routes/tabs/settings/rsvp'
 import { Route as TabsSettingsSocialRouteImport } from './routes/tabs/settings/social'
 import { Route as TabsSettingsSpeedRouteImport } from './routes/tabs/settings/speed'
+import { Route as TabsSettingsStorageRouteImport } from './routes/tabs/settings/storage'
 import { Route as TabsSettingsSyncRouteImport } from './routes/tabs/settings/sync'
 import { Route as TabsSocialIndexRouteImport } from './routes/tabs/social/index'
 import { Route as TabsSocialBlockedRouteImport } from './routes/tabs/social/blocked'
@@ -200,6 +201,11 @@ const TabsSettingsSpeedRoute = TabsSettingsSpeedRouteImport.update({
   path: '/tabs/settings/speed',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TabsSettingsStorageRoute = TabsSettingsStorageRouteImport.update({
+  id: '/tabs/settings/storage',
+  path: '/tabs/settings/storage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TabsSettingsSyncRoute = TabsSettingsSyncRouteImport.update({
   id: '/tabs/settings/sync',
   path: '/tabs/settings/sync',
@@ -333,6 +339,7 @@ export interface FileRoutesByFullPath {
   '/tabs/settings/rsvp': typeof TabsSettingsRsvpRoute
   '/tabs/settings/social': typeof TabsSettingsSocialRoute
   '/tabs/settings/speed': typeof TabsSettingsSpeedRoute
+  '/tabs/settings/storage': typeof TabsSettingsStorageRoute
   '/tabs/settings/sync': typeof TabsSettingsSyncRoute
   '/tabs/social/blocked': typeof TabsSocialBlockedRoute
   '/tabs/social/buddy-reads': typeof TabsSocialBuddyReadsRoute
@@ -383,6 +390,7 @@ export interface FileRoutesByTo {
   '/tabs/settings/rsvp': typeof TabsSettingsRsvpRoute
   '/tabs/settings/social': typeof TabsSettingsSocialRoute
   '/tabs/settings/speed': typeof TabsSettingsSpeedRoute
+  '/tabs/settings/storage': typeof TabsSettingsStorageRoute
   '/tabs/settings/sync': typeof TabsSettingsSyncRoute
   '/tabs/social/blocked': typeof TabsSocialBlockedRoute
   '/tabs/social/buddy-reads': typeof TabsSocialBuddyReadsRoute
@@ -434,6 +442,7 @@ export interface FileRoutesById {
   '/tabs/settings/rsvp': typeof TabsSettingsRsvpRoute
   '/tabs/settings/social': typeof TabsSettingsSocialRoute
   '/tabs/settings/speed': typeof TabsSettingsSpeedRoute
+  '/tabs/settings/storage': typeof TabsSettingsStorageRoute
   '/tabs/settings/sync': typeof TabsSettingsSyncRoute
   '/tabs/social/blocked': typeof TabsSocialBlockedRoute
   '/tabs/social/buddy-reads': typeof TabsSocialBuddyReadsRoute
@@ -486,6 +495,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/rsvp'
     | '/tabs/settings/social'
     | '/tabs/settings/speed'
+    | '/tabs/settings/storage'
     | '/tabs/settings/sync'
     | '/tabs/social/blocked'
     | '/tabs/social/buddy-reads'
@@ -536,6 +546,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/rsvp'
     | '/tabs/settings/social'
     | '/tabs/settings/speed'
+    | '/tabs/settings/storage'
     | '/tabs/settings/sync'
     | '/tabs/social/blocked'
     | '/tabs/social/buddy-reads'
@@ -586,6 +597,7 @@ export interface FileRouteTypes {
     | '/tabs/settings/rsvp'
     | '/tabs/settings/social'
     | '/tabs/settings/speed'
+    | '/tabs/settings/storage'
     | '/tabs/settings/sync'
     | '/tabs/social/blocked'
     | '/tabs/social/buddy-reads'
@@ -637,6 +649,7 @@ export interface RootRouteChildren {
   TabsSettingsRsvpRoute: typeof TabsSettingsRsvpRoute
   TabsSettingsSocialRoute: typeof TabsSettingsSocialRoute
   TabsSettingsSpeedRoute: typeof TabsSettingsSpeedRoute
+  TabsSettingsStorageRoute: typeof TabsSettingsStorageRoute
   TabsSettingsSyncRoute: typeof TabsSettingsSyncRoute
   TabsSocialBlockedRoute: typeof TabsSocialBlockedRoute
   TabsSocialBuddyReadsRoute: typeof TabsSocialBuddyReadsRoute
@@ -860,6 +873,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TabsSettingsSpeedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tabs/settings/storage': {
+      id: '/tabs/settings/storage'
+      path: '/tabs/settings/storage'
+      fullPath: '/tabs/settings/storage'
+      preLoaderRoute: typeof TabsSettingsStorageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tabs/settings/sync': {
       id: '/tabs/settings/sync'
       path: '/tabs/settings/sync'
@@ -1029,6 +1049,7 @@ const rootRouteChildren: RootRouteChildren = {
   TabsSettingsRsvpRoute: TabsSettingsRsvpRoute,
   TabsSettingsSocialRoute: TabsSettingsSocialRoute,
   TabsSettingsSpeedRoute: TabsSettingsSpeedRoute,
+  TabsSettingsStorageRoute: TabsSettingsStorageRoute,
   TabsSettingsSyncRoute: TabsSettingsSyncRoute,
   TabsSocialBlockedRoute: TabsSocialBlockedRoute,
   TabsSocialBuddyReadsRoute: TabsSocialBuddyReadsRoute,

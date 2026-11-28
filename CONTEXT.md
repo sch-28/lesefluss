@@ -454,6 +454,13 @@ restriction comes with a statement of reasons (DSA Art. 17) by email and inbox i
 
 ## Storage
 
+### Connection
+
+A user's own S3 bucket or OPDS server set up under Settings → Your storage. Its row (label, kind,
+display host) syncs; the address and keys live only in the device's secure store, so another
+device shows it as "not connected here" until set up there. Lesefluss only reads a connection,
+with GET and HEAD.
+
 ### Chunked column
 
 A large TEXT column in `book_content` (`content`, `wordIndex`) read and written in

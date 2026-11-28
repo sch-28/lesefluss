@@ -1,5 +1,6 @@
 import {
 	type BookStatus,
+	type ConnectorKind,
 	type HexColor,
 	type PaginationStyle,
 	type PositionUnit,
@@ -125,6 +126,7 @@ export const settings = sqliteTable("settings", {
 	readerStatusItems: text("reader_status_items")
 		.notNull()
 		.default("page,percent,chapterLeft,clock"),
+	useOwnStorage: integer("use_own_storage", { mode: "boolean" }).notNull().default(false),
 	ttsWpm: integer("tts_wpm").notNull().default(180),
 	ttsPitch: real("tts_pitch").notNull().default(1.0),
 	ttsRewindWords: integer("tts_rewind_words").notNull().default(8),
@@ -647,6 +649,25 @@ export const wishlist = sqliteTable("wishlist", {
 });
 
 export type WishlistItem = typeof wishlist.$inferSelect;
+
+/**
+ * A storage connection (S3-compatible bucket or OPDS catalog) as every device
+ * of the account lists it. The address, bucket and keys of the connection live
+ * only in the secure store of the device that set it up (services/connectors).
+ * Tombstoned on delete so the removal syncs.
+ */
+export const connectors = sqliteTable("connectors", {
+	id: text("id").primaryKey(),
+	kind: text("kind").$type<ConnectorKind>().notNull(),
+	label: text("label").notNull(),
+	displayHost: text("display_host").notNull(),
+	plainHttp: integer("plain_http", { mode: "boolean" }).notNull().default(false),
+	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+	createdAt: integer("created_at").notNull(),
+	updatedAt: integer("updated_at").notNull(),
+});
+
+export type ConnectorRow = typeof connectors.$inferSelect;
 
 /**
  * One speed test result. `rsvpWpm` is null when the test ended after its read

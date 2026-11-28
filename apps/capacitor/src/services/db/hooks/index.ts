@@ -30,6 +30,7 @@ import { bookmarkHooks } from "./use-bookmarks";
 import { bookHooks } from "./use-books";
 import { bulkBookHooks } from "./use-bulk-books";
 import { collectionHooks } from "./use-collections";
+import { connectorHooks } from "./use-connectors";
 import { dangerZoneHooks } from "./use-danger-zone";
 import { glossaryHooks } from "./use-glossary";
 import { highlightHooks } from "./use-highlights";
@@ -230,6 +231,11 @@ export const queryHooks = {
 	useWishlist: wishlistHooks.useWishlist,
 	useWishlistEntry: wishlistHooks.useWishlistEntry,
 	useToggleWishlist: wishlistHooks.useToggleWishlist,
+
+	// ── Your storage ──────────────────────────────────────────────────────
+	useConnections: connectorHooks.useConnections,
+	useSaveConnection: connectorHooks.useSaveConnection,
+	useRemoveConnection: connectorHooks.useRemoveConnection,
 
 	// ── Smart shelves ─────────────────────────────────────────────────────
 	useSmartShelfRows: smartShelfHooks.useSmartShelfRows,

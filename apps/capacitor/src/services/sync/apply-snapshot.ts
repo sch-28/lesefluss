@@ -14,6 +14,7 @@ import {
 	wordPos,
 } from "@lesefluss/core";
 import { log } from "../../utils/log";
+import { deleteConnectorConfig } from "../connectors/secrets";
 import { normalizeIncomingCover } from "../covers/shrink-legacy-covers";
 import {
 	bookKeys,
@@ -36,6 +37,7 @@ import { errorMessage, reportEvent } from "../telemetry";
 import { buildBookMergeUpdate, positionPastText } from "./book-merge";
 import { buildBookmarkMerge } from "./bookmark-sync";
 import { buildCollectionEntryMerge, buildCollectionMerge } from "./collection-sync";
+import { buildConnectorMerge } from "./connector-sync";
 import type { MergedLists } from "./merged-lists";
 import { takeInRevisions, withoutBooks } from "./revision-intake";
 import { markServerSettingsAdopted, setSessionTombstoneWatermark } from "./session";
@@ -850,6 +852,25 @@ export async function applySnapshot(
 		if (merge.upserts.length > 0) await queries.upsertWishlist(merge.upserts);
 		counts.otherRestored += merge.upserts.length;
 		if (merge.deletes.length > 0 && !backup) await queries.hardDeleteWishlist(merge.deletes);
+		if (merge.upserts.length > 0 || (merge.deletes.length > 0 && !backup)) changed = true;
+	}
+	// Absent from an older server and from every backup: leave local connections alone.
+	if (data.connectors) {
+		const merge = buildConnectorMerge(await queries.getAllConnectorsForSync(), data.connectors);
+		if (merge.rejected > 0) {
+			log("sync", `pull: skipped ${merge.rejected} malformed connector row(s)`);
+		}
+		if (merge.upserts.length > 0) await queries.upsertConnectors(merge.upserts);
+		if (merge.deletes.length > 0 && !backup) {
+			// Removed on another device: the keys this device holds for it go too.
+			// A key file that cannot be deleted must not fail every later pull; the row goes anyway.
+			const removed = await Promise.allSettled(
+				merge.deletes.map((id) => deleteConnectorConfig(id)),
+			);
+			if (removed.some((r) => r.status === "rejected"))
+				log.warn("sync", "connector keys not deleted");
+			await queries.hardDeleteConnectors(merge.deletes);
+		}
 		if (merge.upserts.length > 0 || (merge.deletes.length > 0 && !backup)) changed = true;
 	}
 	// Absent from an older server: leave local collections alone.

@@ -42,6 +42,7 @@ import {
 	upsertSyncCollectionEntries,
 	upsertSyncCollections,
 } from "~/lib/sync-collection-upsert";
+import { upsertSyncConnectors } from "~/lib/sync-connector-upsert";
 import { upsertSyncGoals } from "~/lib/sync-goal-upsert";
 import { answerPull, enforceSyncRateLimit } from "~/lib/sync-pull";
 import { upsertSyncSettings } from "~/lib/sync-settings-upsert";
@@ -532,6 +533,9 @@ export const Route = createFileRoute("/api/sync")({
 					// Absent from clients that pre-date the wishlist: nothing to merge.
 					if (payload.wishlist) {
 						await upsertSyncWishlist(tx, userId, payload.wishlist);
+					}
+					if (payload.connectors) {
+						await upsertSyncConnectors(tx, userId, payload.connectors);
 					}
 					// Absent from older clients and with stats sync off: nothing to merge.
 					if (payload.speedTests) {

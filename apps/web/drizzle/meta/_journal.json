@@ -512,6 +512,13 @@
       "when": 1786147200000,
       "tag": "0072_collection_display",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1786233600000,
+      "tag": "0073_connectors",
+      "breakpoints": true
     }
   ]
 }

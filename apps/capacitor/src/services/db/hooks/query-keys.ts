@@ -106,6 +106,11 @@ export const settingsKeys = {
 	all: ["settings"] as const,
 };
 
+/** Under `["settings"]`, so a sync pull refreshes it. */
+export const connectorKeys = {
+	all: ["settings", "connectors"] as const,
+};
+
 export const readingSessionKeys = {
 	/** All reading sessions across all books. */
 	all: ["reading-sessions"] as const,

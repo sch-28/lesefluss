@@ -1,5 +1,6 @@
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
+import { redactDeep, redactLocator } from "../../utils/redact";
 import { SYNC_URL } from "../sync/auth-client";
 
 /**
@@ -127,8 +128,8 @@ async function send(type: string, opts: TelemetryOptions): Promise<void> {
 		platform: Capacitor.getPlatform(),
 		os: coarseOsVersion(),
 		webview: webViewVersion(),
-		message: opts.message,
-		extra: opts.extra,
+		message: opts.message === undefined ? undefined : redactLocator(opts.message),
+		extra: opts.extra === undefined ? undefined : redactDeep(opts.extra),
 		at: Date.now(),
 	});
 	await fetch(`${SYNC_URL}/api/telemetry`, {
