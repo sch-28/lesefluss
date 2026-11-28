@@ -37,6 +37,8 @@ const RATE_RETUNE_SHARE = 0.06;
 // Scrubbing the progress bar jumps on every move; the voice follows once it settles.
 const MOVE_DEBOUNCE_MS = 250;
 const NO_SLEEP_TIMER: SleepTimer = { endsAt: null, isAtChapterEnd: false };
+/** The engine's generic stop and a missing voice's reason share one toast; the reason, which may resolve after the stop, replaces it. */
+const VOICE_TOAST_ID = "tts-voice";
 
 type Options = {
 	bookId: string;
@@ -82,6 +84,7 @@ export function useReadAloud(options: Options) {
 	const [sleepTimer, setSleepTimerState] = useState<SleepTimer>(NO_SLEEP_TIMER);
 	const [measuredWpm, setMeasuredWpm] = useState<number | null>(null);
 	const sessionRef = useRef<ReadAloud | null>(null);
+	const voiceReasonShownRef = useRef(false);
 	const recorderRef = useRef<ListenRecorder | null>(null);
 	const spokenWordRef = useRef<number | null>(null);
 	const lastSaveAtRef = useRef(0);
@@ -222,7 +225,9 @@ export function useReadAloud(options: Options) {
 					meterRef.current.reset();
 					// Stopped from the notification or a media button, or the engine gave up.
 					if (reason === "stopped" || reason === "error") {
-						if (reason === "error") toast.error("The speech engine stopped reading");
+						if (reason === "error" && !voiceReasonShownRef.current) {
+							toast.error("The speech engine stopped reading", { id: VOICE_TOAST_ID });
+						}
 						void endSession(session);
 						return;
 					}
@@ -274,7 +279,12 @@ export function useReadAloud(options: Options) {
 				toast.error("Listening could not start");
 				void endSession(session);
 			});
-			if (!previous && language) void warnIfVoiceMissing(language);
+			if (!previous) voiceReasonShownRef.current = false;
+			if (!previous && language) {
+				void warnIfVoiceMissing(language).then((shown) => {
+					if (shown && sessionRef.current === session) voiceReasonShownRef.current = true;
+				});
+			}
 		},
 		[saveSpokenWord, recordListening, endSession, engineSpeech, detachedViewWord],
 	);
@@ -463,20 +473,28 @@ function sleepTimerOf(
 		: { durationMs: choice.minutes * 60_000 };
 }
 
-async function warnIfVoiceMissing(language: string): Promise<void> {
+/** Whether it showed a reason. */
+async function warnIfVoiceMissing(language: string): Promise<boolean> {
 	try {
 		const { status } = await ttsEngine.checkLanguage(language);
 		if (status === "missingData") {
 			toast.warning("The voice for this book's language is not downloaded yet", {
+				id: VOICE_TOAST_ID,
 				action: {
 					label: "Download",
 					onClick: () => void ttsEngine.installVoiceData(),
 				},
 			});
-		} else if (status === "unsupported") {
-			toast.info("Your speech engine has no voice for this book's language");
+			return true;
+		}
+		if (status === "unsupported") {
+			toast.info("Your speech engine has no voice for this book's language", {
+				id: VOICE_TOAST_ID,
+			});
+			return true;
 		}
 	} catch (err) {
 		log.warn("tts", "language check failed:", err);
 	}
+	return false;
 }

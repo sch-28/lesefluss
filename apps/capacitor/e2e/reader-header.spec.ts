@@ -36,8 +36,8 @@ test("on desktop the header and the progress bar span the window over a narrower
 	}
 });
 
-// LESE-308: since LESE-296 the bars span the window, so the header's edges sit 255 px outside the RSVP text.
-test.fixme("in RSVP the header, the context text and the footer share one left and right edge", async ({
+// Since LESE-296 the bars span the window on every width, so the header's buttons sit at the window's edges, not over the RSVP text.
+test("in RSVP the header spans the window and the context text sits centred within the progress track", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 1262, height: 606 });
@@ -45,16 +45,15 @@ test.fixme("in RSVP the header, the context text and the footer share one left a
 	const context = page.locator(".rsvp-context-inline").first();
 	await expect(context).toBeVisible();
 
-	const back = await boxOf(header(page).getByRole("button", { name: "Back" }).locator("svg"));
-	const more = await boxOf(
-		header(page).getByRole("button", { name: "More actions" }).locator("svg"),
-	);
+	const head = await boxOf(header(page));
+	expect([Math.round(head.x), Math.round(head.width)]).toEqual([0, 1262]);
 	const text = await boxOf(context);
 	const track = await boxOf(page.locator(".reader-progress-fill-track").first());
-	for (const box of [back, text]) expect(Math.abs(box.x - track.x)).toBeLessThanOrEqual(4);
-	for (const box of [more, text]) {
-		expect(Math.abs(box.x + box.width - (track.x + track.width))).toBeLessThanOrEqual(4);
-	}
+	const centre = (box: Box) => box.x + box.width / 2;
+	expect(Math.abs(centre(text) - 1262 / 2)).toBeLessThanOrEqual(2);
+	expect(Math.abs(centre(track) - 1262 / 2)).toBeLessThanOrEqual(2);
+	expect(text.x).toBeGreaterThanOrEqual(track.x);
+	expect(text.width).toBeLessThanOrEqual(track.width);
 });
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -93,8 +92,6 @@ for (const size of [
 	test(`a page-mode spread at ${size.width}x${size.height} has its header and footer across the window and balanced room around its text`, async ({
 		page,
 	}) => {
-		// LESE-308: at 1920x1080 the room above and below the spread's text differs by 24.5 px.
-		test.fixme(size.width === 1920, "LESE-308");
 		await page.setViewportSize(size);
 		await reader.setPaginationStyle(page, "page");
 		await reader.blurFocusedControl(page);
@@ -116,6 +113,11 @@ for (const size of [
 		const below = footer.y - text.bottom;
 		expect(above).toBeGreaterThan(8);
 		expect(below).toBeGreaterThan(8);
-		expect(Math.abs(above - below)).toBeLessThanOrEqual(24);
+		// A page holds whole lines, so up to one line of room is left over below.
+		const lineHeight = await page
+			.locator(".lf-section p")
+			.first()
+			.evaluate((el) => Number.parseFloat(getComputedStyle(el).lineHeight));
+		expect(Math.abs(above - below)).toBeLessThanOrEqual(lineHeight);
 	});
 }

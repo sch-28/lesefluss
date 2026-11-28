@@ -44,7 +44,7 @@ export const ChapterStateOverlay: React.FC<Props> = (props) => {
 			<p className="text-base">Couldn't load this chapter.</p>
 			<p className="text-sm opacity-60">{props.reason}</p>
 			<Button variant="outline" onClick={props.onRetry}>
-				Retry
+				Try again
 			</Button>
 		</div>
 	);

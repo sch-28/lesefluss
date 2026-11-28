@@ -308,7 +308,7 @@ describe("a PDF's pages in the new reader", () => {
 		expect(view.queryButton("Read as text")).toBeNull();
 	});
 
-	it("a page that fails to draw says so in place and draws again on Retry", async () => {
+	it("a page that fails to draw says so in place and draws again on Try again", async () => {
 		const renderer = fakePdf(2);
 		let fail = true;
 		const draw = renderer.draw;
@@ -322,7 +322,7 @@ describe("a PDF's pages in the new reader", () => {
 		expect(view.queryButton("Read as text")).not.toBeNull();
 		expect(telemetry.failed).toHaveBeenCalledWith("page");
 		fail = false;
-		await click(view.getButton("Retry"));
+		await click(view.getButton("Try again"));
 		expect(page(view)?.dataset.status).toBe("drawn");
 	});
 

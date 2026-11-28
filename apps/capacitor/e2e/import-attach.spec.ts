@@ -48,8 +48,7 @@ async function waitForAttachLookup(page: Page): Promise<void> {
 	);
 }
 
-// LESE-308: after the attach the new reader shows no figure (the position part passes).
-test.fixme("re-importing the file of a text-only book attaches it: one copy, position kept, figures shown", async ({
+test("re-importing the file of a text-only book attaches it: one copy, position kept, figures shown", async ({
 	page,
 }) => {
 	const title = await seedFixture(page, withoutImages(strayAnchorFixture()), "plain.epub");

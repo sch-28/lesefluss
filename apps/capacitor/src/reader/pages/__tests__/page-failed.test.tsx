@@ -34,6 +34,8 @@ describe("a page that did not draw", () => {
 			"COMIC_UNSUPPORTED",
 			"COMIC_DAMAGED",
 			"COMIC_PAGE_TOO_LARGE",
+			"COMIC_ENCRYPTED",
+			"COMIC_PAGE_NO_CANVAS",
 			"anything else",
 			"toString",
 		].map((code) => pageFailReasonOf(new Error(code)));
@@ -45,29 +47,33 @@ describe("a page that did not draw", () => {
 			"not-image",
 			"damaged",
 			"too-large",
+			"encrypted",
+			"no-canvas",
 			"page",
 			"page",
 		]);
 		expect(pageFailReasonOf("not an error")).toBe("page");
 	});
 
-	it("offers Retry where drawing again may work", async () => {
+	it("offers Try again where drawing again may work", async () => {
 		const onRetry = vi.fn();
 		view = await frame(failed("page"), onRetry);
 		expect(view.text()).toContain("This page can't be shown.");
-		view.getButton("Retry").click();
+		view.getButton("Try again").click();
 		expect(onRetry).toHaveBeenCalledOnce();
 	});
 
 	it.each([
 		["no-size", "the file doesn't say how large it is"],
-		["too-large", "it is too large"],
-		["not-image", "it is not a picture this app can read"],
-		["damaged", "it is damaged in the file"],
-	] as const)("says why a %s page never draws, and offers no Retry", async (reason, why) => {
+		["too-large", "it's too large"],
+		["not-image", "it's not a picture this app can read"],
+		["damaged", "it's damaged in the file"],
+		["encrypted", "the file is protected with a password"],
+		["no-canvas", "this device can't draw pages"],
+	] as const)("says why a %s page never draws, and offers no Try again", async (reason, why) => {
 		view = await frame(failed(reason));
 		expect(view.text()).toContain(why);
-		expect(view.queryButton("Retry")).toBeNull();
+		expect(view.queryButton("Try again")).toBeNull();
 	});
 
 	it("keeps the page's name but lets its buttons reach a screen reader", async () => {
@@ -75,7 +81,7 @@ describe("a page that did not draw", () => {
 		const page = view.container.querySelector("[data-testid=page-view-page]");
 		expect(page?.getAttribute("role")).toBe("group");
 		expect(page?.getAttribute("aria-label")).toBe("Page 3 of 9");
-		expect(view.getButton("Retry")).toBeTruthy();
+		expect(view.getButton("Try again")).toBeTruthy();
 	});
 });
 

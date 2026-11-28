@@ -19,7 +19,14 @@ import { FONT_FAMILIES, registerReaderFonts } from "../../../theme/reader-fonts"
  * cascade, so the spec sees what a browser does, not happy-dom.
  */
 export type HarnessResult =
-	| { ok: true; content: string; markup: unknown; ms: number; sections: number }
+	| {
+			ok: true;
+			content: string;
+			markup: unknown;
+			pageCount: number | null;
+			ms: number;
+			sections: number;
+	  }
 	| { ok: false; error: string; ms: number };
 
 async function importFixture(fixture: EpubFixture): Promise<HarnessResult> {
@@ -34,6 +41,7 @@ async function importFixture(fixture: EpubFixture): Promise<HarnessResult> {
 			ok: true,
 			content: payload.content,
 			markup: payload.markup ?? null,
+			pageCount: payload.pageCount ?? null,
 			ms: performance.now() - started,
 			sections: fixture.chapters.length,
 		};

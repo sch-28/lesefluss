@@ -39,7 +39,8 @@ export function reportPageViewFailed(
 		| "device"
 		| "page"
 		| "no-size"
-		| "not-image",
+		| "not-image"
+		| "no-canvas",
 ): void {
 	reportInfo(READER_EVENTS.pageViewFailed, { reason });
 }

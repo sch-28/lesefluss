@@ -11,6 +11,8 @@ import {
 	LANDSCAPE_PNG_BASE64,
 } from "../test-fixtures/build-epub";
 
+const NCX_DOCTYPE =
+	'<!DOCTYPE ncx PUBLIC "-//NISO//DTD ncx 2005-1//EN" "http://www.daisy.org/z3986/2005/ncx-2005-1.dtd">';
 const PRE_PAGINATED = '<meta property="rendition:layout">pre-paginated</meta>';
 const VIEWPORT = '<meta name="viewport" content="width=600, height=800"/>';
 const pageDoc = (n: number, body = `<img src="../images/p${n}.png" alt=""/>`): FixtureChapter => ({
@@ -308,6 +310,37 @@ describe("a fixed-layout EPUB's contents", () => {
 		]);
 	});
 
+	it("reads an EPUB 2 NCX that declares its DTD", async () => {
+		const archive = await open(
+			manga({
+				ncxProlog: `\n${NCX_DOCTYPE}`,
+				navPoints: [
+					{ label: "One", href: "xhtml/p1.xhtml" },
+					{ label: "Two", href: "xhtml/p2.xhtml" },
+				],
+			}),
+		);
+		expect(archive.outline).toEqual([
+			{ title: "One", page: 0 },
+			{ title: "Two", page: 1 },
+		]);
+	});
+
+	it("is empty, and the book still opens, for an NCX that declares entities", async () => {
+		for (const prolog of [
+			'<!DOCTYPE ncx PUBLIC "-//NISO//DTD ncx 2005-1//EN" "x.dtd" [<!ENTITY t "Leaked">]>',
+			'<!DOCTYPE ncx SYSTEM "file:///etc/passwd" [<!ENTITY t SYSTEM "file:///etc/passwd">]>',
+			`${NCX_DOCTYPE}<!ENTITY t "Leaked">`,
+			`${NCX_DOCTYPE}${NCX_DOCTYPE}`,
+		]) {
+			const archive = await open(
+				manga({ ncxProlog: prolog, navPoints: [{ label: "&t;", href: "xhtml/p1.xhtml" }] }),
+			);
+			expect(archive.pages).toHaveLength(3);
+			expect(archive.outline).toEqual([]);
+		}
+	});
+
 	it("is empty, and the book still opens, when the nav cannot be read", async () => {
 		const archive = await open(
 			manga({
@@ -330,8 +363,21 @@ describe("untrusted XML", () => {
 		).not.toBeNull();
 	});
 
-	it("refuses entity declarations, an internal subset, an external DTD and malformed XML", () => {
+	it("parses an ncx or XHTML 1.1 DOCTYPE that only names its DTD", () => {
 		for (const text of [
+			`${NCX_DOCTYPE}\n<ncx/>`,
+			'<?xml version="1.0"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd"><html/>',
+			"<!DOCTYPE ncx SYSTEM 'ncx.dtd'><ncx/>",
+		])
+			expect(parseUntrusted(text, "application/xml", parser)).not.toBeNull();
+	});
+
+	it("refuses entity declarations, an internal subset, an external DTD on another root and malformed XML", () => {
+		for (const text of [
+			'<!DOCTYPE ncx [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;&a;">]><ncx>&b;</ncx>',
+			'<!DOCTYPE ncx PUBLIC "p" "s" [<!ENTITY x SYSTEM "file:///etc/passwd">]><ncx>&x;</ncx>',
+			`${NCX_DOCTYPE}<!DOCTYPE ncx [<!ENTITY x "y">]><ncx>&x;</ncx>`,
+			'<!DOCTYPE ncx PUBLIC "a>b" [<!ENTITY x "y">]><ncx>&x;</ncx>',
 			'<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>',
 			'<!DOCTYPE html [<!ENTITY x "y">]><a/>',
 			'<!DOCTYPE a SYSTEM "file:///etc/passwd"><a/>',

@@ -20,7 +20,7 @@ export function PageFailed({ reason, onRetry, onReadAsText }: Props) {
 			<div className="flex flex-wrap justify-center gap-2">
 				{pageFailRetries(reason) && (
 					<Button variant="outline" className={`${ON_PAGE} ${OUTLINED}`} onClick={onRetry}>
-						Retry
+						Try again
 					</Button>
 				)}
 				{onReadAsText && (

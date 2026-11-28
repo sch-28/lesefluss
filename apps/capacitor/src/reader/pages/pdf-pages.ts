@@ -35,7 +35,7 @@ async function openHeld(filePath: string, release: () => void): Promise<PageRend
 		throw new PagesOpenFailure(pagesOpenErrorOf(err));
 	});
 	const pageCount = session.numPages;
-	// A failed range read stops pdf.js's document for good; the next page opens a fresh one, so Retry can work.
+	// A failed range read stops pdf.js's document for good; the next page opens a fresh one, so Try again can work.
 	let isStale = false;
 	let reopening: Promise<void> | null = null;
 	const live = async () => {

@@ -456,10 +456,10 @@ describe("open trigger", () => {
 		expect(storeBookImages).toHaveBeenCalledWith("o5", [IMAGE], "book_images_upgrade_error");
 		expect(wordSnapshot("o5")).toEqual(before);
 		const { book, wants } = await openBook("o5");
-		// A payload without markup styles nothing, so a later open still asks for the markup.
-		expect(book.upgradeImporterVersion).toBe(IMPORTER_VERSION);
+		// The re-parse ran the book-format importer: a payload without markup would come back the same.
+		expect(book.upgradeImporterVersion).toBe(BOOK_FORMAT_IMPORTER_VERSION);
 		expect(book.filePath).toBe("books/o5.epub");
-		expect(wants).toBe(true);
+		expect(wants).toBe(false);
 		expect(upgradeEvents()).toEqual([
 			expect.objectContaining({ trigger: "open", path: "checksum" }),
 		]);
@@ -488,7 +488,8 @@ describe("open trigger", () => {
 		expect((await getBookContent("o7"))?.imageAnchors).toBeNull();
 		expect(storeBookImages).not.toHaveBeenCalled();
 		expect(wordSnapshot("o7")).toEqual(before);
-		expect((await getBook("o7"))?.upgradeImporterVersion).toBe(IMPORTER_VERSION);
+		expect((await getBook("o7"))?.upgradeImporterVersion).toBe(BOOK_FORMAT_IMPORTER_VERSION);
+		expect((await openBook("o7")).wants).toBe(false);
 	});
 
 	it("writes nothing when the reader closed before the re-parse finished, and tries again later", async () => {
@@ -512,10 +513,10 @@ describe("open trigger", () => {
 		const running = upgradeOnOpen({ id: "o10", filePath: "books/o10.epub" });
 		expect((await openBook("o10")).wants).toBe(true);
 		expect(await running).toMatchObject({ outcome: "upgraded" });
-		expect((await getBook("o10"))?.upgradeImporterVersion).toBe(IMPORTER_VERSION);
+		expect((await getBook("o10"))?.upgradeImporterVersion).toBe(BOOK_FORMAT_IMPORTER_VERSION);
 	});
 
-	it("reports a file that cannot be parsed and does not retry it this session", async () => {
+	it("reports a file that cannot be parsed and does not parse it again, in this session or the next", async () => {
 		await seedLegacy("o9");
 		const { runImportPipeline } = await import("@lesefluss/book-import");
 		vi.mocked(runImportPipeline).mockRejectedValueOnce(new Error("bad zip"));
@@ -527,6 +528,27 @@ describe("open trigger", () => {
 		vi.mocked(runImportPipeline).mockClear();
 		expect(await upgradeOnOpen({ id: "o9", filePath: "books/o9.epub" })).toBeNull();
 		expect(runImportPipeline).not.toHaveBeenCalled();
+		expect((await getBook("o9"))?.upgradeImporterVersion).toBe(BOOK_FORMAT_IMPORTER_VERSION);
+		expect((await openBook("o9")).wants).toBe(false);
+	});
+
+	it("tries a file that could not be read, timed out or failed to style, again in a later session", async () => {
+		const { readOriginalFile } = await import("../../book-import/sources/read-file");
+		const { runImportPipeline } = await import("@lesefluss/book-import");
+		vi.mocked(readOriginalFile).mockRejectedValueOnce(new Error("FILE_READ_FAILED"));
+		vi.mocked(runImportPipeline).mockClear();
+		vi.mocked(runImportPipeline)
+			.mockRejectedValueOnce(new Error("IMPORT_TIMEOUT"))
+			.mockRejectedValueOnce(new Error("EPUB_STYLE_FAILED"));
+		for (const id of ["o11", "o12", "o13"]) {
+			await seedLegacy(id);
+			expect(await upgradeOnOpen({ id, filePath: `books/${id}.epub` })).toBeNull();
+			expect((await getBook(id))?.upgradeImporterVersion ?? 0).toBeLessThan(
+				BOOK_FORMAT_IMPORTER_VERSION,
+			);
+			expect((await openBook(id)).wants).toBe(true);
+		}
+		expect(runImportPipeline).toHaveBeenCalledTimes(2);
 	});
 });
 

@@ -65,6 +65,8 @@ export type EpubFixture = {
 	navExtra?: string;
 	/** Raw NCX children after the navMap, e.g. a `pageList`. */
 	ncxExtra?: string;
+	/** Raw NCX prolog between the XML declaration and the root, e.g. a DOCTYPE. */
+	ncxProlog?: string;
 	/** Raw `<spine>` attributes, e.g. `page-progression-direction="rtl"`. */
 	spineAttributes?: string;
 };
@@ -231,7 +233,7 @@ ${cover.guide}
 	} else {
 		zip.file(
 			`${root}toc.ncx`,
-			`<?xml version="1.0" encoding="utf-8"?>
+			`<?xml version="1.0" encoding="utf-8"?>${fixture.ncxProlog ?? ""}
 <ncx version="2005-1" xmlns="http://www.daisy.org/z3986/2005/ncx/">
 <head><meta content="urn:test" name="dtb:uid"/></head>
 <docTitle><text>${xmlEscape(fixture.title ?? "Test")}</text></docTitle>

@@ -285,17 +285,24 @@ function packageViewport(opf: Document): FixedLayoutPageSize | null {
 	return meta ? parseViewport(meta.textContent ?? "") : null;
 }
 
+const QUOTED = `(?:"[^"]*"|'[^']*')`;
+const KNOWN_DOCTYPE = new RegExp(
+	`^\\uFEFF?(<\\?xml[^>]*\\?>)?\\s*<!DOCTYPE\\s+(?:html|ncx)(?:\\s+(?:PUBLIC\\s+${QUOTED}(?:\\s+${QUOTED})?|SYSTEM\\s+${QUOTED}))?\\s*>`,
+	"i",
+);
+
 /**
  * Parses XML from the file, or null. Entity declarations and an internal DTD
  * subset are how XML is made to expand or reach outside itself, so a document
- * with either is not parsed; an html DOCTYPE without a subset is dropped first.
+ * with either is not parsed; an html or ncx DOCTYPE that only names an
+ * external DTD (EPUB 2 pages and NCX files carry one) is dropped first.
  */
 export function parseUntrusted(
 	text: string,
 	type: DOMParserSupportedType,
 	parser: DomParserLike,
 ): Document | null {
-	const xml = text.replace(/^\uFEFF?(<\?xml[^>]*\?>)?\s*<!DOCTYPE\s+html\b[^[>]*>/i, "$1");
+	const xml = text.replace(KNOWN_DOCTYPE, "$1");
 	if (/<!(?:DOCTYPE|ENTITY)/i.test(xml)) return null;
 	try {
 		const doc = parser.parseFromString(xml, type);

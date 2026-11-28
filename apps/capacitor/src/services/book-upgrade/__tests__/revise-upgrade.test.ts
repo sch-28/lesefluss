@@ -4,6 +4,7 @@ import {
 	BOOK_FORMAT_VERSION,
 	type BookMarkup,
 	parseBookMarkup,
+	serializeBookMarkup,
 	textOffset,
 	WordIndex,
 	wordPos,
@@ -100,9 +101,11 @@ const { BOOK_FORMAT_IMPORTER_VERSION, IMPORTER_VERSION } = await import("@lesefl
 const {
 	cachedMissingContentsOf,
 	canReimport,
+	findUpgradeTarget,
 	missingContentsOf,
 	rebuildContents,
 	reimportBook,
+	upgradeFromReimport,
 	upgradeOnOpen,
 	wantsUpgradeOnOpen,
 } = await import("../index");
@@ -469,6 +472,72 @@ describe("styling on open: the original's markup on the stored text", () => {
 		if (!after) throw new Error("missing");
 		expect(after.upgradeImporterVersion).toBe(IMPORTER_VERSION);
 		expect(wantsUpgradeOnOpen(after, { ...content, imageAnchors: SHOWN_IMAGE })).toBe(true);
+	});
+});
+
+describe("attaching a file to a book with markup but no images (a synced copy)", () => {
+	const IMAGE = {
+		key: "/i/a.png",
+		mime: "image/png",
+		dataUrl: "data:image/png;base64,QUJD",
+		width: 1,
+		height: 1,
+		isLineArt: false,
+	};
+	const withImage = (): BookMarkup => ({
+		...markupOver(ORIGINAL),
+		imageAnchors: [{ at: textOffset(ORIGINAL.indexOf("Winston")), image: IMAGE.key, alt: "art" }],
+	});
+	const seedStyled = (id: string, filePath: string | null = null) =>
+		seed(id, ORIGINAL, { filePath }, { markup: serializeBookMarkup(markupOver(ORIGINAL)) });
+	async function attach(id: string, file: BookPayload) {
+		const target = await findUpgradeTarget(file);
+		if (target?.book.id !== id) throw new Error("no target");
+		return upgradeFromReimport(target, file, { awaitBackgroundWork: true });
+	}
+
+	it("takes the file's markup with its images, keeping every word and anchor", async () => {
+		await seedStyled("sa1");
+		const before = rowsOf("sa1");
+		const words = anchoredWords("sa1", ORIGINAL);
+
+		const result = await attach("sa1", payload(ORIGINAL, { markup: withImage(), images: [IMAGE] }));
+
+		expect(result).toMatchObject({ outcome: "upgraded", anchors: 1, images: 1 });
+		const markup = parseBookMarkup((await getBookContent("sa1"))?.markup ?? "", ORIGINAL);
+		// The image is stored by content hash, so its key is the hash, not the file's path.
+		expect(markup?.imageAnchors).toEqual([
+			{ at: ORIGINAL.indexOf("Winston"), image: expect.any(String), alt: "art" },
+		]);
+		expect(rowsOf("sa1")).toEqual(before);
+		expect(anchoredWords("sa1", ORIGINAL)).toEqual(words);
+	});
+
+	it("keeps its markup when the file brings no images either", async () => {
+		await seedStyled("sa2");
+		await attach("sa2", payload(ORIGINAL));
+		expect((await getBookContent("sa2"))?.markup).toBe(serializeBookMarkup(markupOver(ORIGINAL)));
+		expect(events("book_upgrade_styling")).toEqual([]);
+	});
+
+	it("keeps its own markup when it already has images", async () => {
+		await seed("sa4", ORIGINAL, { filePath: null }, { markup: serializeBookMarkup(withImage()) });
+		const other = {
+			...markupOver(ORIGINAL),
+			imageAnchors: [{ at: textOffset(0), image: IMAGE.key }],
+		};
+		await attach("sa4", payload(ORIGINAL, { markup: other, images: [IMAGE] }));
+		const markup = parseBookMarkup((await getBookContent("sa4"))?.markup ?? "", ORIGINAL);
+		expect(markup?.imageAnchors.map((a) => a.at)).toEqual([ORIGINAL.indexOf("Winston")]);
+		expect(events("book_upgrade_styling")).toEqual([]);
+	});
+
+	it("is not offered the file's markup on open, where the file is its own source", async () => {
+		await seedStyled("sa3", "books/sa3.epub");
+		const book = await getBook("sa3");
+		const content = await getBookContent("sa3");
+		if (!book || !content) throw new Error("missing");
+		expect(wantsUpgradeOnOpen(book, content)).toBe(false);
 	});
 });
 
