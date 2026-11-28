@@ -184,6 +184,21 @@ describe("the word a layout samples below content that has no words", () => {
 		});
 	});
 
+	it("C11: an offset kept for a taller view than this one would hide the word: the word goes to the top", () => {
+		const text = "one two three\n\nfour five six";
+		const { layout } = scrollLayoutOver(text, null, { "one two three": -320, "four five six": 40 });
+		destroy = () => layout.destroy();
+		const viewport = document.querySelector(".lf-scroll") as HTMLElement;
+		Object.defineProperty(viewport, "scrollHeight", { value: 5000 });
+		viewport.scrollTop = 1000;
+		expect(layout.goToWord({ word: 4, offsetPx: 900 }), "the word's line at the top").toBe(1040);
+		viewport.scrollTop = 1000;
+		expect(
+			layout.goToWord({ word: 4, offsetPx: 40 }),
+			"an offset inside the view is kept",
+		).toBeNull();
+	});
+
 	it("I6d: the words under chrome over the view's top are not on screen", () => {
 		const text = "one two three\n\nfour five six";
 		let inset = 24;

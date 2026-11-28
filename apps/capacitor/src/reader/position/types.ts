@@ -61,10 +61,12 @@ export type PositionController = {
 	navigate(word: number, source: SaveSource): void;
 	/** A word tapped in scroll mode: saves it (browsing: only moves the browsed spot) and keeps its line where it is, no scroll (part 2 §7.2). */
 	tapWord(word: number): void;
-	/** A newer position from another device: while browsing it moves only the anchor, the view stays. */
+	/** A newer position from another device: while browsing it moves only the anchor, the view stays; an aside browse's kept word moves with it, so Read here saves no older word. */
 	adopt(word: number): void;
-	/** A search, contents or link jump: browses there, saving nothing until the reader reads there. */
-	jump(word: number): void;
+	/** A search, contents or link jump: browses there, saving nothing until the reader reads there. `offered` (Go there) browses with the voice paused too. */
+	jump(word: number, offered?: boolean): void;
+	/** A jump to a page no word marks: browses with the position as it was, so Back returns and Read here saves nothing. False unless the view owns the position (not while RSVP or the voice holds it, playing or paused). */
+	jumpAside(): boolean;
 	/** Ends browse at the anchor; nothing is saved. */
 	back(): void;
 	/** Ends browse at the view's word and saves it. */
@@ -84,11 +86,8 @@ export type PositionController = {
 	inGesture(): boolean;
 	/** A settle is still on its way: a scroll's end in its tail, or a turn while its page slides in. */
 	isSettling(): boolean;
-	/**
-	 * Calls `listener` once a gesture is over and its settle has saved: `flushed`
-	 * when a leave, a flush or a view swap ended it. Also after input that was no
-	 * gesture; returns the stop.
-	 */
+	/** Calls `listener` once a gesture is over and its settle has saved (or a move replaced it): `flushed`
+	 * when a leave, a flush or a view swap ended it. Also after input that was no gesture; returns the stop. */
 	onGestureEnd(listener: (flushed: boolean) => void): () => void;
 	/** Calls `listener` once RSVP exits or the voice pauses or stops, when `playback()` may have become null; returns the stop. */
 	onPlaybackEnd(listener: () => void): () => void;

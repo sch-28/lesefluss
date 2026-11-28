@@ -24,8 +24,14 @@ async function dragWithoutLifting(page: Page, distance: number) {
 	const y = Math.min(box.y + box.height * 0.85, (player?.y ?? Number.POSITIVE_INFINITY) - 8);
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
-	// Headless Chrome scrolls nothing for an emulated drag this close after a click (300 ms later it does).
-	await page.waitForTimeout(500);
+	// A toast (the pause's) may still cover the spot: a drag that starts on it scrolls nothing.
+	await expect
+		.poll(() =>
+			reader
+				.text(page)
+				.evaluate((text, at) => text.contains(document.elementFromPoint(at.x, at.y)), { x, y }),
+		)
+		.toBe(true);
 	await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
 	for (let step = 1; step <= 20; step++) {
 		await cdp.send("Input.dispatchTouchEvent", {

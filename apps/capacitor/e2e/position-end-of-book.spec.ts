@@ -187,9 +187,9 @@ test("a 1px clamp followed by the keyboard opening near the end keeps the saved 
 	await expectSavedAfterLeaving(page, title, saved);
 });
 
-// LESE-312: the full-page figure's max-height follows the view height, so on the new reader
-// the content grows with the view and the taller view clamps nothing. No scroll, no settle: the saved
-// word stays, but the settle this test waits for never comes.
+// LESE-313: the saved word stays, but the settle this test waits for never comes: the full-page
+// figure's max-height follows the view height, so the taller view clamps nothing, and a text-only
+// book has no settle after the resize either, the new reader re-seeks the kept word.
 test.fixme("the keyboard closing near the end keeps the saved position", async ({ page }) => {
 	const title = await seedAndOpen(page, bigBookFixture(), "big.epub");
 	const saved = await saveAtLastParagraph(page);

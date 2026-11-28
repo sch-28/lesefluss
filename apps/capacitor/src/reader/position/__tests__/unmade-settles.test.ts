@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PositionView } from "../controller";
 import { createPositionController } from "../controller";
+import { MAX_IDLE_LIVE_MS } from "../intent";
 import { TAIL_MS } from "../settle-tail";
 import { fakeTimers, fakeView, settleLeftovers, testWriter } from "./fakes";
 
@@ -37,6 +38,121 @@ const endOfBook = (end: { maxTop: number }) => {
 	};
 	return { view, state: base.state };
 };
+
+const scrollTo = (c: ReturnType<typeof setup>, top: number) => {
+	c.state.scrollTop = top;
+	c.controller.scroll();
+	c.controller.scrollEnd(top);
+};
+
+describe("the settle tail's wiring (LESE-312)", () => {
+	it("N24w: a scroll end's tail is still the gesture; once it settles the gesture is over", () => {
+		const c = setup();
+		c.controller.rested();
+		c.controller.wheel();
+		scrollTo(c, 2040);
+		expect(c.controller.inGesture()).toBe(true);
+		c.timers.fireNext();
+		expect(c.controller.inGesture()).toBe(false);
+	});
+
+	it("N24w: a scroll inside the tail continues the gesture: its end is the user's, not a foreign scroll", () => {
+		const c = setup();
+		c.controller.rested();
+		c.controller.wheel();
+		scrollTo(c, 2040);
+		scrollTo(c, 2300);
+		c.timers.fireNext();
+		expect(c.writes.words()).toEqual([115]);
+	});
+
+	it("N24w: the tail samples the view when it ends, so a shift during the tail is settled where the view rests", () => {
+		const c = setup();
+		c.controller.rested();
+		c.controller.wheel();
+		scrollTo(c, 2040);
+		c.state.scrollTop = 2100;
+		c.timers.fireNext();
+		expect(c.writes.words()).toEqual([105]);
+	});
+
+	it("N24w: a finger put down during the tail settles it first", () => {
+		const c = setup();
+		c.controller.rested();
+		c.controller.wheel();
+		scrollTo(c, 2040);
+		c.controller.press();
+		expect(c.writes.words()).toEqual([102]);
+		expect(c.timers.delays()).not.toContain(TAIL_MS);
+	});
+
+	it("N24w: RSVP taking over during the tail settles it first, so the scroll is the word RSVP starts from", () => {
+		const c = setup();
+		c.controller.rested();
+		c.controller.wheel();
+		scrollTo(c, 2040);
+		const rsvp = c.controller.rsvp();
+		expect(c.controller.word()).toBe(102);
+		expect(c.writes.words()).toEqual([102]);
+		rsvp.exit();
+	});
+
+	it("N24w: a checkpoint under a finger held past MAX_IDLE_LIVE_MS saves at once, without a tail", () => {
+		let t = 10_000;
+		const timers = fakeTimers();
+		const { writer, writes } = testWriter({ persistedWord: 100 });
+		const controller = createPositionController({
+			word: 100,
+			wordCount: 1000,
+			writer,
+			schedule: timers.schedule,
+			now: () => t,
+		});
+		const { view, state } = fakeView();
+		controller.attach(view);
+		controller.rested();
+		controller.press();
+		state.scrollTop = 2040;
+		controller.scroll();
+		t += MAX_IDLE_LIVE_MS;
+		controller.scrollEnd(2040);
+		expect(writes.words()).toEqual([102]);
+		expect(timers.delays()).not.toContain(TAIL_MS);
+	});
+});
+
+describe("the content check's tolerance (part 2 §7.1)", () => {
+	it("N24c: a scroll under MOVE_PX (4 px) moved nothing and keeps the saved word's offset", () => {
+		const c = setup();
+		c.controller.rested();
+		c.controller.wheel();
+		scrollTo(c, 2003);
+		c.timers.fireNext();
+		expect(c.writes.calls).toHaveLength(0);
+		expect(c.controller.kept()).toMatchObject({ word: 100, offsetPx: 0 });
+	});
+
+	it("N24c: a scroll of MOVE_PX saves the word it rests on", () => {
+		const c = setup();
+		c.controller.rested();
+		c.controller.wheel();
+		scrollTo(c, 2004);
+		c.timers.fireNext();
+		expect(c.writes.words()).toEqual([101]);
+	});
+
+	it("N24c: at the end of the book, a scroll that leaves the saved word below the view saves the word it rests on", () => {
+		const end = { maxTop: 1700 };
+		const c = setup(130, endOfBook(end));
+		c.controller.rested();
+		c.controller.wheel();
+		scrollTo(c, 1750);
+		expect(c.view.atEnd?.()).toBe(true);
+		expect(c.view.offsetOf(130), "the saved word is below the view").toBeGreaterThanOrEqual(800);
+		c.timers.fireNext();
+		expect(c.writes.words()).toEqual([88]);
+	});
+});
 
 describe("settles the reader did not make save nothing (LESE-309)", () => {
 	it("N23: at the end of the book, a scroll that leaves the saved word visible below the top word saves nothing", async () => {
@@ -102,6 +218,108 @@ describe("settles the reader did not make save nothing (LESE-309)", () => {
 		expect(c.writes.calls).toHaveLength(0);
 		c.timers.fireNext();
 		expect(c.writes.words()).toEqual([102]);
+	});
+
+	it("N24t: a jump that replaces a pending settle ends the gesture, so rows held for it are decided", () => {
+		const c = setup();
+		const ended = vi.fn();
+		c.controller.onGestureEnd(ended);
+		c.controller.rested();
+		c.controller.wheel();
+		c.state.scrollTop = 2040;
+		c.controller.scroll();
+		c.controller.scrollEnd(2040);
+		expect(ended, "the tail still holds the gesture").not.toHaveBeenCalled();
+		c.controller.jump(400);
+		expect(ended).toHaveBeenCalledExactlyOnceWith(false);
+		expect(c.timers.delays()).not.toContain(TAIL_MS);
+	});
+
+	it("N24t: Back during a pending settle ends the gesture once and saves nothing", () => {
+		const c = setup();
+		c.controller.jump(400);
+		const ended = vi.fn();
+		c.controller.onGestureEnd(ended);
+		c.controller.rested();
+		c.controller.wheel();
+		c.state.scrollTop = 8040;
+		c.controller.scroll();
+		c.controller.scrollEnd(8040);
+		c.controller.back();
+		expect(ended).toHaveBeenCalledExactlyOnceWith(false);
+		expect(c.controller.word()).toBe(100);
+		expect(c.writes.calls).toHaveLength(0);
+	});
+
+	it("N24t: a tap during a pending settle while browsing ends the gesture", () => {
+		const c = setup();
+		c.controller.jump(400);
+		const ended = vi.fn();
+		c.controller.onGestureEnd(ended);
+		c.controller.rested();
+		c.controller.wheel();
+		c.state.scrollTop = 8040;
+		c.controller.scroll();
+		c.controller.scrollEnd(8040);
+		c.controller.tapWord(405);
+		expect(ended).toHaveBeenCalledExactlyOnceWith(false);
+		expect(c.writes.calls).toHaveLength(0);
+	});
+
+	it("N24t: a word tap outside a browse that replaces a pending settle saves the tap and ends the gesture once", () => {
+		const c = setup();
+		const ended = vi.fn();
+		c.controller.onGestureEnd(ended);
+		c.controller.rested();
+		c.controller.wheel();
+		scrollTo(c, 2040);
+		c.controller.tapWord(150);
+		expect(ended).toHaveBeenCalledExactlyOnceWith(false);
+		expect(c.writes.words()).toEqual([150]);
+		expect(c.timers.delays()).not.toContain(TAIL_MS);
+	});
+
+	it("N24t: a gesture-end listener that moves the reader ends no second gesture", () => {
+		const c = setup();
+		c.controller.rested();
+		c.controller.wheel();
+		scrollTo(c, 2040);
+		const ended = vi.fn(() => c.controller.navigate(300, "adopted"));
+		c.controller.onGestureEnd(ended);
+		c.controller.jump(400);
+		expect(ended).toHaveBeenCalledOnce();
+	});
+
+	it("N24t: a jump aside during a turn's slide drops the turn: it ends the gesture and the turn never settles", () => {
+		const c = setup();
+		const ended = vi.fn();
+		c.controller.onGestureEnd(ended);
+		c.state.scrollTop = 2040;
+		c.controller.turn(300);
+		expect(c.controller.jumpAside()).toBe(true);
+		expect(ended).toHaveBeenCalledExactlyOnceWith(false);
+		c.timers.fireNext();
+		expect(c.writes.calls).toHaveLength(0);
+		expect(c.controller.word()).toBe(100);
+		expect(c.controller.browseAnchor()?.word).toBe(100);
+	});
+
+	it("N24t: an input armed before a jump aside does not claim a later scroll as the reader's", () => {
+		const c = setup();
+		c.controller.rested();
+		c.controller.key();
+		c.controller.jumpAside();
+		scrollTo(c, 2040);
+		expect(c.controller.isSettling(), "no user settle is pending").toBe(false);
+	});
+
+	it("N24t: a move with no settle pending ends no gesture", () => {
+		const c = setup();
+		const ended = vi.fn();
+		c.controller.onGestureEnd(ended);
+		c.controller.jump(400);
+		c.controller.back();
+		expect(ended).not.toHaveBeenCalled();
 	});
 
 	it("N23: a scroll the keyboard made by shrinking the view is not foreign and saves nothing", () => {

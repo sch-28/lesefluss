@@ -553,7 +553,7 @@ describe("going to a page, the page slider and zoom", () => {
 		expect(savedWords().at(-1)).toBe(3 * WORDS_PER_PAGE);
 	});
 
-	it("C9o: Contents lists the text's chapters; one browses to its page and saves only on Read here, one on an unlinked page moves without browse or write", async () => {
+	it("C9o: Contents lists the text's chapters; one browses to its page and saves only on Read here, one on an unlinked page browses with Back and writes nothing", async () => {
 		pdf.open.mockResolvedValue(fakePdf(5));
 		maps.unlinked.add(0);
 		db.getBookChapters.mockResolvedValue([
@@ -580,6 +580,11 @@ describe("going to a page, the page slider and zoom", () => {
 		nothingSaved();
 		await chapter("Foreword");
 		expect(pageArea(view)?.dataset.page).toBe("1");
+		expect(isBrowsing(view)).toBe(true);
+		nothingSaved();
+		await click(view.getButton(/^Back to/));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe("2");
 		expect(isBrowsing(view)).toBe(false);
 		nothingSaved();
 		await chapter("Findings");

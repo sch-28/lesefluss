@@ -256,8 +256,9 @@ test("scrolling right after a font change saves the new top word", async ({ page
  * body text when the font changes. A Contents jump to chapter 2 commits the title's
  * first word.
  */
-// LESE-312: the font change now keeps the line; the reopen re-shows the chapter jump's
-// target, which next to the stray anchor finds no title above the word and puts its line on the top edge.
+// Likely a defect (LESE-313): the font change keeps the line, but the reopen re-shows the chapter jump's
+// target, which next to the stray anchor finds no title above the word and leaves its line a fraction
+// of a pixel above the top edge, where goToWord's floor means no line should sit.
 test.fixme("a font change next to a chapter break keeps the reading line on top and saves nothing", async ({
 	page,
 }) => {
@@ -348,8 +349,8 @@ test("a font size step down after a mid-paragraph settle on a phone keeps that w
 	await expectReopensAt(page, LONG_TITLE, word, saves, kept);
 });
 
-// LESE-312 (a defect): after a fresh load with custom settings the settle
-// keeps a line that starts about 10 px above the top edge, past part 2 §8.4's TOP_EDGE_SLACK_PX.
+// A defect: after a fresh load with custom settings the settle keeps a line that starts 8.6 px
+// above the top edge, past part 2 §8.4's TOP_EDGE_SLACK_PX (LESE-313).
 test.fixme("after a fresh load with custom reader settings, a step down keeps the settled word", async ({
 	page,
 }) => {

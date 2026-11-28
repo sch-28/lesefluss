@@ -19,7 +19,7 @@ export function offerPosition(
 		duration: FOLLOW_TOAST_MS,
 		action: {
 			label,
-			onClick: () => (asJump ? controller.jump(word) : controller.navigate(word, "jump")),
+			onClick: () => (asJump ? controller.jump(word, true) : controller.navigate(word, "jump")),
 		},
 	});
 }

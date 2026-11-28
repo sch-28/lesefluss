@@ -279,6 +279,10 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			title: "a 1px clamp followed by the keyboard opening near the end",
 		},
 	],
+	N24t: { test: UNMADE, title: "N24t:" },
+	N24w: { test: UNMADE, title: "N24w:" },
+	N24c: { test: UNMADE, title: "N24c:" },
+	C11: { test: SAMPLE_ANCHOR, title: "C11:" },
 	N24: [
 		{ test: UNMADE, title: "N24:" },
 		{ test: "src/reader/layouts/__tests__/scroll-input.test.ts", title: "N24:" },
@@ -302,6 +306,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	N26: [
 		{ test: UNMADE, title: "N26:" },
 		{ test: "src/reader/layouts/__tests__/page-move.test.ts", title: "N26:" },
+		{ test: "src/reader/layouts/__tests__/page-turn-report.test.ts", title: "N26:" },
 		{ test: "src/reader/shell/__tests__/view-moves.test.ts", title: "N26:" },
 		{
 			spec: "e2e/page-mode-turn-after-jump.spec.ts",
@@ -565,6 +570,12 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	],
 	C9h: [
 		{ test: PDF_PAGES, title: "C9h: a jump to a page" },
+		{ test: PDF_PAGES, title: "C9h: a jump onto an unlinked page browses" },
+		{ test: PDF_PAGES, title: "C9h: Read here on an unlinked page" },
+		{ test: PDF_PAGES, title: "C9h: a jump away from an unlinked page" },
+		{ test: PDF_PAGES, title: "C9h: with the voice holding the position" },
+		{ test: PDF_PAGES, title: "C9h: a device's position adopted while" },
+		{ test: PDF_PAGES, title: "C9h: turning on from an unlinked page" },
 		{ test: PDF_SHELL, title: "C9h: a typed page shows" },
 		{ test: PDF_SHELL, title: "C9h: the slider's arrow keys" },
 		{ test: PDF_SHELL, title: "C9h: a slider drag" },
