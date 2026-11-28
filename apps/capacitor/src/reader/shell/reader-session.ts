@@ -78,9 +78,9 @@ function openSession(input: SessionInput<ViewKind>) {
 			write: stamps.write,
 			stampAt: nextPositionRevision,
 			now,
-			onWritten(word, source) {
+			onWritten(word, source, over) {
 				if (import.meta.env.DEV) publishPositionSave(book.id, word, source);
-				follow?.written(word, source);
+				follow?.written(word, source, over);
 				written.emit(word);
 				requestSyncPush();
 			},

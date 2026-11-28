@@ -63,6 +63,31 @@ describe("save writer (ac-2)", () => {
 		expect(writes.words()).toEqual([101]);
 	});
 
+	it("N10v: a write landing after an older position adopted on its way leaves its own word in the row, so a move back to the adopted word is written", async () => {
+		const { writer, writes } = testWriter();
+		writer.save(101, "settle");
+		writer.adopt(300, writes.calls[0].input.baseRev);
+		writes.calls[0].settle({ kind: "written" });
+		await tick();
+		writer.save(300, "jump");
+		expect(writes.words()).toEqual([101, 300]);
+	});
+
+	// Known, pre-existing at 97f029e1: the reader moves to 102 while 101's write is in flight; a row
+	// sync skipped (the DB still holds ours), newer than what 101 replaced but older than its stamp,
+	// is kept-local (external-follow `hold(ours, rev)` → adopt(102, rev), then save(102) queues);
+	// 101 lands, and 102 counts as written already, so the DB keeps 101.
+	it.fails("N10w: a move kept over a skipped row while the last write is in flight is still written", async () => {
+		const { writer, writes } = testWriter();
+		writer.save(101, "settle");
+		const { stamp, input } = writes.calls[0];
+		writer.adopt(102, (input.baseRev + stamp) / 2);
+		writer.save(102, "kept-local");
+		writes.calls[0].settle({ kind: "written" });
+		await tick();
+		expect(writes.words()).toEqual([101, 102]);
+	});
+
 	it("flushes the queued tail and resolves only once it landed", async () => {
 		const { writer, writes } = testWriter();
 		writer.save(101, "settle");

@@ -202,10 +202,10 @@ export function createPositionController(options: {
 			reaim();
 		}
 	};
-	const settled = (verdict: ScrollVerdict, scrolled = true, turnedTo?: KeptWord) => {
+	const settled = (verdict: ScrollVerdict, scrolled = true, turnedTo?: KeptWord, ends = true) => {
 		if (import.meta.env.DEV) publishSettle();
 		settleView(verdict, scrolled, turnedTo);
-		if (!inGesture()) gestureEnds.emit(false);
+		if (ends && !inGesture()) gestureEnds.emit(false);
 	};
 	const tail = createSettleTail(options.schedule, (scrolled, to) => settled("user", scrolled, to));
 	const inGesture = () => intent.inGesture() || tail.isScrolling();
@@ -213,10 +213,10 @@ export function createPositionController(options: {
 		if (verdict === "user" && scrolled && !intent.inGesture() && tail.start()) return;
 		settled(verdict, scrolled);
 	};
-	/** Settles a pending end now, so what comes next starts from it. */
-	const applyTail = () => {
+	/** Settles a pending end now, so what comes next starts from it. `gestureGoesOn`: a turn while the last one slides in goes on with it, so a row waiting for its end is decided against this turn. */
+	const applyTail = (gestureGoesOn = false) => {
 		const pending = tail.take();
-		if (pending) settled("user", pending.scrolled, pending.to);
+		if (pending) settled("user", pending.scrolled, pending.to, !gestureGoesOn);
 	};
 	const afterTail = (input: () => void) => () => {
 		applyTail();
@@ -331,7 +331,7 @@ export function createPositionController(options: {
 		scroll: () => (tail.take() ? intent.resume() : intent.scroll()),
 		scrollEnd: (top) => settle(intent.scrollEnd(top)),
 		turn(slideMs = 0) {
-			applyTail();
+			applyTail(true);
 			// A jump while the page slides in (a device's position) replaces the turn; a relayout then keeps the page turned to now.
 			if (!tail.start(false, slideMs, sampled())) settled("user", false);
 		},

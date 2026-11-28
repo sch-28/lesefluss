@@ -302,6 +302,8 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | N10r | A pull while the reader's own scroll since its save has not settled yet | kept, not adopted; Go there moves to the other device's word | E | seen | LESE-309 |
 | N10s | The reader moves on (any commit of theirs) after an adopt | its Undo toast is dismissed and ends; a scroll the reader did not make leaves it | U, E | seen | LESE-309 |
 | N10t | RSVP on screen and paused after playing: a newer position from another device | the reader stays on RSVP's screen: a pull it follows (adopted with Undo, or Go there after RSVP playing wrote its own word over the device's) shows as RSVP's paused word and saves as that move, never as RSVP's own word | U, E | seen | LESE-309 |
+| N10u | A row from another device waiting for the reader's gesture, which a later save of the reader's then lands over | not followed once the gesture ends: the DB holds the reader's word, nothing is adopted or offered | U | seen | LESE-314 |
+| N10v | A write of the reader's landing after a position no newer than the row it replaced was adopted while it was on its way | the row holds the write's word: a later move to the adopted word is written, never skipped as already saved | U | seen | LESE-314 |
 | N11 | Discussion marker inserted after a save | zero writes | Ex | exp | 206.9 |
 | N12 | Glossary avatars / goal divider | zero writes | Ex | ? | 206.9 |
 | N13 | WordIndex identity change mid-RSVP | no rewind, no write | E | exp | 206.12 |
@@ -328,6 +330,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | N25 | The voice playing with the view following it: a scroll the reader did not make | the view stays with the voice; no foreign save, no browse | U, E | seen | LESE-309 |
 | N26 | Page mode: a device's position arriving while a turn's page still slides in (`TURN_MS`) | the device's position replaces the turn: the turn's page is never saved or echoed | U, E | seen | LESE-309 |
 | N26r | Page mode: a newer row from another device arriving while a turn's page still slides in | the row waits for the turn's settle like a gesture's (§11.2 rule 3): the turn is saved above it and the row is offered with Go there | U | seen | LESE-309 |
+| N26t | Page mode: a turn while the last turn's page still slides in, a row from another device waiting for it | the turns are one gesture: the row waits for the newest turn's settle and is decided against it (kept, Go there), never adopted over the newer turn | U | seen | LESE-314 |
 
 ### Content edges
 | ID | Scenario | Expected | Test | Red | Owner |

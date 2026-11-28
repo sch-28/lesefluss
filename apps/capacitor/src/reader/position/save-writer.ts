@@ -12,7 +12,7 @@ import { reportSaveDropped } from "../../services/telemetry/reader-events";
 import type { SaveSource } from "../../test-hooks/reader";
 
 type Save = { word: number; source: SaveSource; readAt: number; readStamp: number };
-type Started = Save & { token: number; stamp: number; adoptions: number };
+type Started = Save & { token: number; stamp: number; over: number };
 
 /** Runs `run` after `ms`; returns its cancel. */
 export type Schedule = (run: () => void, ms: number) => () => void;
@@ -38,7 +38,8 @@ export type SaveWriterOptions = {
 	/** `nextPositionRevision` in the app. */
 	stampAt: (readAt: number, baseRev: number) => number;
 	now: () => number;
-	onWritten?: (word: number, source: SaveSource) => void;
+	/** `over`: the revision the write was built on, now replaced by it. */
+	onWritten?: (word: number, source: SaveSource, over: number) => void;
 	/** A newer row won; the queued save, if any, was read before it and is not written. */
 	onStale?: (row: PositionRow | null) => void;
 	schedule?: Schedule;
@@ -93,7 +94,6 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 	let queued: Save | null = null;
 	let failed: Save | null = null;
 	let idleWaiters: (() => void)[] = [];
-	let adoptions = 0;
 	let retries = 0;
 	let cancelRetry: (() => void) | null = null;
 	let disposed = false;
@@ -139,9 +139,9 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 			readAt: save.readAt,
 			readStamp: save.readStamp,
 		});
+		const started: Started = { ...save, token, stamp, over: baseRev };
 		baseRev = stamp;
 		inFlight = save;
-		const started: Started = { ...save, token, stamp, adoptions };
 		void outcome
 			.catch((): PositionWriteOutcome => ({ kind: "failed" }))
 			.then((result) => finish(started, result));
@@ -151,12 +151,12 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 		inFlight = null;
 		if (result.kind === "written") {
 			lastLanded = save.stamp;
-			options.onWritten?.(save.word, save.source);
+			persisted.landed(save.token, save.word, save.over);
+			options.onWritten?.(save.word, save.source, save.over);
 		} else if (result.kind === "failed") {
-			persisted.fail(save.token);
 			baseRev = lastLanded;
 			// A position adopted meanwhile is newer than this save's reading.
-			failed = save.adoptions === adoptions ? save : null;
+			failed = persisted.fail(save.token) ? save : null;
 		} else {
 			persisted.fail(save.token);
 			const rowRev = result.row?.updatedAt ?? lastLanded;
@@ -206,11 +206,10 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 		save,
 		flush,
 		adopt(word, rev) {
-			persisted.set(word);
+			persisted.set(word, rev);
 			baseRev = Math.max(baseRev, rev);
 			lastLanded = Math.max(lastLanded, rev);
 			failed = null;
-			adoptions++;
 		},
 		lowered(from, to) {
 			const revs = followLoweredRevision({ base: baseRev, decided: to, lastLanded }, from, to);

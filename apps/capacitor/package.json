@@ -20,6 +20,7 @@
 		"check-types": "tsc --noEmit && tsc --noEmit -p e2e && vitest run",
 		"test": "vitest run",
 		"test:watch": "vitest",
+		"test:position-fuzz": "POSITION_FUZZ_MS=${POSITION_FUZZ_MS:-600000} vitest run src/reader/position/__tests__/position-fuzz.test.ts",
 		"e2e": "sh scripts/e2e-isolated.sh playwright test",
 		"e2e:ui": "playwright test --ui",
 		"e2e:lowfps": "E2E_LOWFPS=1 E2E_WORKERS=1 sh scripts/e2e-isolated.sh playwright test --retries 1 --grep @lowfps",

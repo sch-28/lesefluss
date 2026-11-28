@@ -592,6 +592,47 @@ describe("reader session", () => {
 		held.leave();
 	});
 
+	it("N26t: a turn while the last turn's page still slides in goes on with that gesture: the row waiting for it is decided against the newest turn", async () => {
+		const held = open();
+		const { controller } = held.session;
+		const { view, state } = fakeView();
+		controller.attach(view);
+		controller.turn(200);
+		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
+		dragTo(state, 160);
+		controller.turn(200);
+		expect(controller.word(), "not adopted when the first turn moved nothing").toBe(100);
+		await vi.advanceTimersByTimeAsync(200);
+		expect(controller.word()).toBe(160);
+		expect(io.writes.at(-1)).toMatchObject({ word: 160 });
+		expect(toast.info).toHaveBeenLastCalledWith(
+			"Newer position from another device",
+			expect.objectContaining({ action: expect.objectContaining({ label: "Go there" }) }),
+		);
+		held.leave();
+	});
+
+	it("N10u: a row waiting for the finger to lift, written over by a later save of the reader's, is not followed", async () => {
+		const held = open();
+		const { controller } = held.session;
+		controller.attach(fakeView().view);
+		controller.press();
+		const row = { wordPosition: 300, updatedAt: 6_000 };
+		held.session.considerRow(row);
+		io.held = Promise.resolve({ kind: "stale", row });
+		controller.navigate(250, "word-tap");
+		await settled();
+		io.held = null;
+		controller.navigate(260, "word-tap");
+		await settled();
+		expect(io.writes.at(-1)).toMatchObject({ word: 260, baseRev: 6_000 });
+		controller.release();
+		await settled();
+		expect(controller.word()).toBe(260);
+		expect(written()).toEqual([250, 260]);
+		held.leave();
+	});
+
 	it("N10e: a pull under a finger that moved nothing is adopted once it lifts, and a second pull in the gesture replaces the first", async () => {
 		const held = open();
 		const { controller } = held.session;
@@ -1205,10 +1246,12 @@ describe("reader session", () => {
 
 	it("N10n: repeated conflicts each save the reader's word above the newer row, with rising revisions", async () => {
 		const held = open();
+		// Each row is newer than the reader's last write, stamped by the clock.
+		const later = Date.now() + 60_000;
 		for (const [word, theirs, rev] of [
-			[320, 50, 7_000],
-			[330, 60, 8_000],
-			[340, 70, 9_000],
+			[320, 50, later],
+			[330, 60, later + 1_000],
+			[340, 70, later + 2_000],
 		]) {
 			held.session.controller.navigate(word, "jump");
 			held.session.considerRow({ wordPosition: theirs, updatedAt: rev });
