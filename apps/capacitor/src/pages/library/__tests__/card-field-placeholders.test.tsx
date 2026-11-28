@@ -30,7 +30,7 @@ describe("card status line", () => {
 		rendered = await render(<StatusField status={{ kind: "unread", minutes: 300 }} />);
 		expect(rendered.text()).toBe("");
 		await rendered.rerender(<TimeToReadField minutes={300} />);
-		expect(rendered.text()).toBe("5h read");
+		expect(rendered.text()).toBe("5h to read");
 	});
 
 	it("shows time to read only when picked, only for an unread book with an estimate", async () => {
@@ -53,7 +53,9 @@ describe("card status line", () => {
 		};
 		const unread = { kind: "unread", minutes: 300 } as const;
 		expect(await lines(["author", "progress"], unread)).toBe("George Eliot");
-		expect(await lines(["author", "timeToRead", "progress"], unread)).toBe("George Eliot5h read");
+		expect(await lines(["author", "timeToRead", "progress"], unread)).toBe(
+			"George Eliot5h to read",
+		);
 		expect(await lines(["timeToRead"], { kind: "unread", minutes: null })).toBe("");
 		expect(await lines(["timeToRead", "progress"], { kind: "reading", progress: 42 })).toBe("42%");
 		expect(await lines(["timeToRead", "progress"], { kind: "finished" })).toBe("Finished");

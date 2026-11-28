@@ -3,6 +3,7 @@ import { Progress } from "@lesefluss/ui/progress";
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSyncContext } from "@/contexts/sync-context-value";
+import { useKeepFocus } from "@/hooks/use-keep-focus";
 import { ERROR_TOASTS } from "@/pages/library/import-errors";
 import { type AttachOutcome, addFileToPageBook } from "@/services/book-import/page-book-link";
 import { pickFileFromPicker } from "@/services/book-import/sources/file-picker";
@@ -28,8 +29,6 @@ type AddState =
 const REFUSED: Record<Exclude<AttachOutcome, "attached">, string> = {
 	different: "This is a different file, not this book. Nothing was changed.",
 	gone: "This book is no longer in your library, so the file wasn't added.",
-	unchecked:
-		"This book doesn't know which file it was made from, so no file can be added to it. Import the file to read it as a new book.",
 };
 
 const unbroken = (bytes: number) => formatBytes(bytes).replace(" ", "\u00a0");
@@ -79,8 +78,10 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 	useEffect(() => () => abort.current?.abort(), []);
 	const { bytes: syncedBytes, pending: listPending } = useSyncedCopyBytes(book);
 	const isOnline = useIsOnline();
+	const focus = useKeepFocus<HTMLDivElement>(`${state.kind}:${listPending}`);
 
 	const begin = () => {
+		focus.arm();
 		abort.current?.abort();
 		const controller = new AbortController();
 		abort.current = controller;
@@ -136,6 +137,7 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 	};
 
 	const cancel = () => {
+		focus.arm();
 		abort.current?.abort();
 		setState({ kind: "not-here" });
 	};
@@ -159,6 +161,7 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 			</p>
 			{/* Sized to the tallest state so the heading above stays put while the state changes. */}
 			<div
+				ref={focus.box}
 				className="flex min-h-24 w-full flex-col items-center justify-start gap-3"
 				data-testid="pages-unavailable-state"
 			>
@@ -202,7 +205,7 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 					</div>
 				) : listPending ? null : (
 					// Held back while the lists load, so Add the file does not change its look when a Download joins it.
-					<div className="flex flex-wrap justify-center gap-2">
+					<div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:justify-center">
 						{syncedBytes !== null && canRetryDownload && (
 							<Button disabled={!isOnline} onClick={() => void download(syncedBytes)}>
 								{!isOnline
@@ -212,16 +215,14 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 										: `Download · ${formatBytes(syncedBytes)}`}
 							</Button>
 						)}
-						{!(state.kind === "refused" && state.outcome === "unchecked") && (
-							<Button
-								variant={syncedBytes !== null && canRetryDownload ? "secondary" : "default"}
-								onClick={() => void addFile()}
-							>
-								{state.kind === "refused" || state.kind === "failed"
-									? "Choose another file"
-									: "Add the file"}
-							</Button>
-						)}
+						<Button
+							variant={syncedBytes !== null && canRetryDownload ? "secondary" : "default"}
+							onClick={() => void addFile()}
+						>
+							{state.kind === "refused" || state.kind === "failed"
+								? "Choose another file"
+								: "Add the file"}
+						</Button>
 					</div>
 				)}
 			</div>

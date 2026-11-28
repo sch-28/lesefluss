@@ -11,11 +11,15 @@ describe("page geometry", () => {
 		expect(g.pageWidth).toBe(358);
 	});
 
-	it("caps a single page at 700 px", () => {
-		expect(pageGeometry(850, 16).width).toBe(700);
+	it("caps one column at the Text width and centres it", () => {
+		expect(pageGeometry(850, 16)).toMatchObject({
+			width: 608,
+			columnsPerPage: 1,
+			columnWidth: 576,
+		});
 	});
 
-	it("is a spread with a widened margin and spine from 900 px", () => {
+	it("shows two columns with a widened margin and spine from 992 px", () => {
 		const g = pageGeometry(1280, 16);
 		expect(g).toMatchObject({ width: 1280, margin: 48, columnsPerPage: 2, columnGap: 64 });
 		expect(g.columnWidth).toBe((1280 - 96 - 64) / 2);
@@ -24,8 +28,13 @@ describe("page geometry", () => {
 		expect(g.pageWidth).toBe(2 * g.columnWidth + 64);
 	});
 
-	it("caps a spread at 1400 px", () => {
-		expect(pageGeometry(2560, 16).width).toBe(1400);
+	it("shows three columns of at most the Text width at 2560 px", () => {
+		expect(pageGeometry(2560, 16)).toMatchObject({
+			width: 1952,
+			columnsPerPage: 3,
+			columnWidth: 576,
+		});
+		expect(pageGeometry(2560, 16).pageStride).toBe(3 * (576 + 64));
 	});
 
 	it("counts a partial last page but not scrollWidth's rounding", () => {

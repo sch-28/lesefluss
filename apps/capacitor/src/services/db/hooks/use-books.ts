@@ -243,7 +243,7 @@ function useUpdateBook() {
 	});
 }
 
-/** A page book's synced options (direction, cover alone); never its position. */
+/** A page book's synced page options; never its position. */
 function useSetPageOptions() {
 	const qc = useQueryClient();
 	return useMutation({

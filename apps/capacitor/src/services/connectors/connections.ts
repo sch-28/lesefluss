@@ -1,0 +1,130 @@
+import { CONNECTOR_LABEL_MAX, type ConnectorKind, isConnectorDisplayHost } from "@lesefluss/core";
+import { randomSessionId } from "../../utils/random-id";
+import { MIN_SECRET_LENGTH, redactLocator } from "../../utils/redact";
+import { queries } from "../db/queries";
+import type { ConnectorRow } from "../db/schema";
+import { serverNow } from "../sync/server-clock";
+import { checkAddress, displayHostOf } from "./address";
+import { testOpds } from "./opds";
+import { checkS3Fields, testS3 } from "./s3";
+import {
+	deleteConnectorConfig,
+	hasConnectorConfig,
+	saveConnectorConfig,
+	secretsOf,
+} from "./secrets";
+import type { ConnectorConfig, DraftProblem, TestResult } from "./types";
+
+export function addressOf(config: ConnectorConfig): string {
+	return config.kind === "s3" ? config.endpoint : config.catalogUrl;
+}
+
+/** Whether the address is plain http, which needs the user's confirmation before anything is sent. */
+export function isPlainHttp(config: ConnectorConfig): boolean {
+	const address = checkAddress(addressOf(config));
+	return address.ok && address.plainHttp;
+}
+
+/** What keeps the draft from being tested or saved, or null. */
+export function draftProblem(config: ConnectorConfig): DraftProblem | null {
+	if (config.kind === "s3") {
+		const problem = checkS3Fields(config);
+		if (problem) return problem;
+	} else {
+		const address = checkAddress(config.catalogUrl);
+		if (!address.ok) return { part: "address", detail: address.reason };
+		if (config.password && !config.username)
+			return { part: "credentials", detail: "Enter the name that goes with the password" };
+	}
+	if (isPlainHttp(config) && !config.plainHttpConfirmed) {
+		return { part: "address", detail: "Confirm sending over plain http first" };
+	}
+	return null;
+}
+
+export async function testConnection(config: ConnectorConfig): Promise<TestResult> {
+	const problem = draftProblem(config);
+	if (problem) return { ok: false, ...problem };
+	return config.kind === "s3" ? testS3(config) : testOpds(config);
+}
+
+function displayHost(config: ConnectorConfig): string {
+	const address = checkAddress(addressOf(config));
+	if (!address.ok) throw new Error(address.reason);
+	const host = displayHostOf(
+		config.kind === "s3" && !config.pathStyle
+			? new URL(`${address.url.protocol}//${config.bucket}.${address.url.host}`)
+			: address.url,
+	);
+	if (!isConnectorDisplayHost(host)) throw new Error("This address cannot be shown");
+	return host;
+}
+
+/** The label as it syncs: never empty, never longer than the sync takes, never a credential. */
+export function connectionLabel(label: string, config: ConnectorConfig): string {
+	let text = label.trim();
+	for (const secret of secretsOf(config)) {
+		if (secret.length >= MIN_SECRET_LENGTH) text = text.split(secret).join("");
+	}
+	const cleaned = redactLocator(text).slice(0, CONNECTOR_LABEL_MAX).trim();
+	return cleaned || displayHost(config).slice(0, CONNECTOR_LABEL_MAX);
+}
+
+/**
+ * Keys go to the secure store first, so a row never says "connected" for a
+ * setup that is not there. `existingId` sets up on this device a connection
+ * another device added.
+ */
+export async function saveConnection(input: {
+	config: ConnectorConfig;
+	label: string;
+	existingId?: string;
+}): Promise<ConnectorRow> {
+	const problem = draftProblem(input.config);
+	if (problem) throw new Error(problem.detail);
+	const id = input.existingId ?? randomSessionId();
+	const now = serverNow();
+	const existing = input.existingId
+		? (await queries.getAllConnectorsForSync()).find((row) => row.id === input.existingId)
+		: undefined;
+	if (input.existingId && (!existing || existing.deleted)) {
+		throw new Error("This connection was removed");
+	}
+	if (existing && existing.kind !== input.config.kind) {
+		throw new Error("This connection is of another type");
+	}
+	const row: ConnectorRow = {
+		id,
+		kind: input.config.kind,
+		label: connectionLabel(input.label, input.config),
+		displayHost: displayHost(input.config),
+		plainHttp: isPlainHttp(input.config),
+		deleted: false,
+		createdAt: existing?.createdAt ?? now,
+		updatedAt: now,
+	};
+	await saveConnectorConfig(id, input.config);
+	await queries.putConnector(row);
+	return row;
+}
+
+export type Connection = ConnectorRow & { connectedHere: boolean };
+
+/** "Connected here" means this device's secure store holds the setup; a synced row alone does not. */
+export async function listConnections(): Promise<Connection[]> {
+	const rows = await queries.getConnectors();
+	return Promise.all(
+		rows.map(async (row) => ({ ...row, connectedHere: await hasConnectorConfig(row.id) })),
+	);
+}
+
+/** Forgets the keys on this device and removes the connection everywhere; the user's storage is never touched. */
+export async function removeConnection(id: string): Promise<void> {
+	await deleteConnectorConfig(id);
+	await queries.tombstoneConnector(id);
+}
+
+export const CONNECTOR_KIND_LABEL: Record<ConnectorKind, string> = {
+	s3: "S3",
+	opds: "OPDS",
+};

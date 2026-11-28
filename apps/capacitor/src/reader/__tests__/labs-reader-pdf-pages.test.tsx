@@ -9,6 +9,7 @@ import { DOUBLE_TAP_MS } from "../pages/use-page-pointers";
 
 const db = vi.hoisted(() => ({
 	updateBook: vi.fn(),
+	setPageOptions: vi.fn(async () => {}),
 	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
 	getBook: vi.fn(),
 	getBookContent: vi.fn(),
@@ -64,6 +65,10 @@ vi.mock("@/components/app-shell/page-header", () => ({
 	),
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
+vi.mock("@/services/db/queries/page-books", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	setPageOptions: db.setPageOptions,
+}));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useRouter: () => router,
@@ -139,6 +144,7 @@ beforeAll(() => {
 				resizeCallbacks.push(() => callback([]));
 			}
 			observe() {}
+			unobserve() {}
 			disconnect() {}
 		},
 	);
@@ -308,7 +314,7 @@ describe("a PDF's pages in the new reader", () => {
 		expect(view.queryButton("Read as text")).toBeNull();
 	});
 
-	it("a page that fails to draw says so in place and draws again on Retry", async () => {
+	it("a page that fails to draw says so in place and draws again on Try again", async () => {
 		const renderer = fakePdf(2);
 		let fail = true;
 		const draw = renderer.draw;
@@ -322,7 +328,7 @@ describe("a PDF's pages in the new reader", () => {
 		expect(view.queryButton("Read as text")).not.toBeNull();
 		expect(telemetry.failed).toHaveBeenCalledWith("page");
 		fail = false;
-		await click(view.getButton("Retry"));
+		await click(view.getButton("Try again"));
 		expect(page(view)?.dataset.status).toBe("drawn");
 	});
 
@@ -547,7 +553,7 @@ describe("going to a page, the page slider and zoom", () => {
 		expect(savedWords().at(-1)).toBe(3 * WORDS_PER_PAGE);
 	});
 
-	it("C9o: Contents lists the text's chapters; one browses to its page and saves only on Read here, one on an unlinked page moves without browse or write", async () => {
+	it("C9o: Contents lists the text's chapters; one browses to its page and saves only on Read here, one on an unlinked page browses with Back and writes nothing", async () => {
 		pdf.open.mockResolvedValue(fakePdf(5));
 		maps.unlinked.add(0);
 		db.getBookChapters.mockResolvedValue([
@@ -574,6 +580,11 @@ describe("going to a page, the page slider and zoom", () => {
 		nothingSaved();
 		await chapter("Foreword");
 		expect(pageArea(view)?.dataset.page).toBe("1");
+		expect(isBrowsing(view)).toBe(true);
+		nothingSaved();
+		await click(view.getButton(/^Back to/));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe("2");
 		expect(isBrowsing(view)).toBe(false);
 		nothingSaved();
 		await chapter("Findings");
@@ -634,6 +645,25 @@ describe("going to a page, the page slider and zoom", () => {
 		expect(pageArea(view)?.dataset.page).toBe("3");
 		expect(isBrowsing(view)).toBe(true);
 		nothingSaved();
+	});
+
+	it("C9h: after a tap on the slider an arrow key turns the page and saves it", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		view = await openPdf("pdf-slider-tapped");
+		const slider = pageSlider(view);
+		if (!slider) throw new Error("no page slider");
+		await act(async () => {
+			slider.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+			slider.focus();
+		});
+		await keyDown(slider, "ArrowRight");
+		await act(async () => {
+			slider.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true }));
+		});
+		for (let i = 0; i < 20; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe("2");
+		expect(isBrowsing(view)).toBe(false);
+		expect(savedWords().at(-1)).toBe(WORDS_PER_PAGE);
 	});
 
 	it("C9h: a slider drag shows the page it is over and goes there only on release", async () => {
@@ -698,6 +728,53 @@ describe("going to a page, the page slider and zoom", () => {
 		for (let i = 0; i < 20; i++) await flush();
 		expect(area.dataset.page).toBe("2");
 		expect(localStorage.getItem("lesefluss:page-fit:pdf-zoom")).toBe("width");
+		nothingSaved();
+	});
+
+	it("C9k: fit Height and Original, Dark pages and more contrast keep the page and save no position", async () => {
+		pdf.open.mockResolvedValue(fakePdf(4));
+		view = await openPdf("pdf-look", { wordPosition: 2500 });
+		const area = pageArea(view);
+		if (!area) throw new Error("no page view");
+		const option = (row: string, name: string) => {
+			const found = [
+				...document.querySelectorAll<HTMLElement>(
+					`[data-appearance-row=${row}] button, [data-appearance-row=${row}] [role=radio]`,
+				),
+			].find((el) => el.textContent === name);
+			if (!found) throw new Error(`no ${name} in ${row}`);
+			return found;
+		};
+		await click(view.getButton("Appearance"));
+		for (const fit of ["Height", "Original"]) {
+			await click(option("fit", fit));
+			expect(pageArea(view)?.dataset.page).toBe("2");
+			expect(localStorage.getItem("lesefluss:page-fit:pdf-look")).toBe(fit.toLowerCase());
+		}
+		const button = (name: RegExp) => {
+			const found = [...document.querySelectorAll("button")].find((b) =>
+				name.test(b.textContent ?? ""),
+			);
+			if (!found) throw new Error(`no button ${name}`);
+			return found;
+		};
+		await click(button(/^More page options/));
+		await click(button(/^Page colours/));
+		await click(option("page-colours", "Dark"));
+		const thumb = document.querySelector<HTMLElement>("[role=slider][aria-label=Contrast]");
+		await act(async () => {
+			thumb?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+		});
+		for (let i = 0; i < 5; i++) await flush();
+		expect(db.setPageOptions).toHaveBeenCalledWith(
+			"pdf-look",
+			expect.objectContaining({ colours: "dark" }),
+		);
+		expect(db.setPageOptions).toHaveBeenLastCalledWith(
+			"pdf-look",
+			expect.objectContaining({ colours: "dark", contrast: 105 }),
+		);
+		expect(pageArea(view)?.dataset.page).toBe("2");
 		nothingSaved();
 	});
 });

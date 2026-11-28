@@ -14,11 +14,12 @@ vi.mock("../../db/queries", () => ({
 		addBookWithContent: vi.fn(async () => {}),
 		getBook: vi.fn(async (id: string) => ({ id })),
 		updateBook: vi.fn(async () => {}),
+		hasLiveCollectionEntries: vi.fn(async () => false),
 	},
 }));
 vi.mock("../../series-collections", () => ({
 	applyImportSeriesChoice: vi.fn(async () => {}),
-	scheduleSeriesReconcile: vi.fn(async () => {}),
+	scheduleCollectionReconcile: vi.fn(async () => {}),
 }));
 vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }));
 vi.mock("../store-images", () => ({ storeBookImages: vi.fn(async () => 0) }));
@@ -27,7 +28,8 @@ vi.mock("../../page-maps", () => ({ buildPageMapFor: vi.fn(async () => null) }))
 const { commitBook, recordOriginal } = await import("../commit");
 const { queryClient } = await import("../../query-client");
 const { queries } = await import("../../db/queries");
-const { applyImportSeriesChoice, scheduleSeriesReconcile } = await import(
+const { storeBookImages } = await import("../store-images");
+const { applyImportSeriesChoice, scheduleCollectionReconcile } = await import(
 	"../../series-collections"
 );
 
@@ -40,19 +42,48 @@ const payload: BookPayload = {
 
 describe("commitBook", () => {
 	beforeEach(() => {
-		vi.mocked(scheduleSeriesReconcile).mockClear();
+		vi.mocked(scheduleCollectionReconcile).mockClear();
 		vi.mocked(applyImportSeriesChoice).mockReset();
 	});
 
 	it("reconciles series collections when the import names a series", async () => {
 		await commitBook({ ...payload, seriesName: "The Expanse", seriesIndex: 1 }, {});
-		expect(scheduleSeriesReconcile).toHaveBeenCalledTimes(1);
+		expect(scheduleCollectionReconcile).toHaveBeenCalledTimes(1);
 	});
 
 	it("leaves series collections alone for a book without a series", async () => {
 		await commitBook(payload, {});
-		expect(scheduleSeriesReconcile).not.toHaveBeenCalled();
+		expect(scheduleCollectionReconcile).not.toHaveBeenCalled();
 		expect(applyImportSeriesChoice).not.toHaveBeenCalled();
+	});
+
+	it("links missing collection entries once the background work has stored the fingerprint", async () => {
+		let release = () => {};
+		vi.mocked(storeBookImages).mockImplementationOnce(
+			() => new Promise<number>((resolve) => (release = () => resolve(1))),
+		);
+		vi.mocked(queries.hasLiveCollectionEntries).mockClear().mockResolvedValueOnce(true);
+		const image = {
+			key: "i1",
+			mime: "image/png",
+			dataUrl: "data:image/png;base64,AA==",
+			width: 1,
+			height: 1,
+			isLineArt: false,
+		};
+		await commitBook({ ...payload, images: [image] }, {});
+		await new Promise((r) => setTimeout(r, 0));
+		expect(queries.hasLiveCollectionEntries).not.toHaveBeenCalled();
+		expect(scheduleCollectionReconcile).not.toHaveBeenCalled();
+		release();
+		await vi.waitFor(() => expect(scheduleCollectionReconcile).toHaveBeenCalledTimes(1));
+	});
+
+	it("skips the link-up when there are no entries", async () => {
+		vi.mocked(queries.hasLiveCollectionEntries).mockClear();
+		await commitBook(payload, {}, undefined, { awaitBackgroundWork: true });
+		await vi.waitFor(() => expect(queries.hasLiveCollectionEntries).toHaveBeenCalled());
+		expect(scheduleCollectionReconcile).not.toHaveBeenCalled();
 	});
 
 	it("writes the series choice before the reconcile, which must find it", async () => {
@@ -60,7 +91,7 @@ describe("commitBook", () => {
 		vi.mocked(applyImportSeriesChoice).mockImplementation(async () => {
 			order.push("choice");
 		});
-		vi.mocked(scheduleSeriesReconcile).mockImplementationOnce(async () => {
+		vi.mocked(scheduleCollectionReconcile).mockImplementationOnce(async () => {
 			order.push("reconcile");
 		});
 		const book = await commitBook(
@@ -192,7 +223,7 @@ describe("a page book whose file could not be kept", () => {
 	};
 
 	// No originals store in this environment, so every keep fails.
-	it("says so once the background work ran, for a page book only", async () => {
+	it("says so right after the insert, for a page book only", async () => {
 		const lost = vi.fn();
 		vi.mocked(queries.getBook).mockImplementationOnce(
 			async (id: string) => ({ id, title: "Edited title" }) as never,
@@ -207,7 +238,7 @@ describe("a page book whose file could not be kept", () => {
 		expect(lost).not.toHaveBeenCalled();
 	});
 
-	it("stays quiet for a book deleted before its file landed", async () => {
+	it("stays quiet for a book deleted before the notice", async () => {
 		const lost = vi.fn();
 		vi.mocked(queries.getBook).mockImplementation(
 			async (id: string) => ({ id, deleted: true }) as never,

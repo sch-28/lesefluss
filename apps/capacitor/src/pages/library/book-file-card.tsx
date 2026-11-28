@@ -1,10 +1,10 @@
 import { Card } from "@/components/card";
+import { formatBytes } from "@/utils/format-bytes";
 import { formatCount } from "@/utils/format-number";
 import type { Book } from "../../services/db/schema";
 import { isPageBook, pageCountOf } from "../../services/page-books";
 import { formatDate } from "../../utils/date-utils";
 import { useBookJourney } from "./book-journey";
-import { formatBytes } from "./transfer-modal/utils";
 
 /**
  * Facts about the file itself.

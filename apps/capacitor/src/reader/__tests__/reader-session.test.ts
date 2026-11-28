@@ -12,6 +12,7 @@ import { block, markupOf, modelOf } from "../dom/__tests__/fixture";
 import { RELEASE_GRACE_MS } from "../grace-registry";
 import { fakeView } from "../position/__tests__/fakes";
 import { OWNER_SAVE_MS } from "../position/controller";
+import { TAIL_MS } from "../position/settle-tail";
 import { acquireReaderSession, peekReaderSession, type SessionBook } from "../shell/reader-session";
 
 const io = vi.hoisted(() => ({
@@ -34,7 +35,9 @@ vi.mock("../../pages/reader/position-write", async (importOriginal) => ({
 	requestSyncPush: io.syncPush,
 }));
 vi.mock("../../pages/reader/leave-invalidation", () => ({ refreshAfterLeaving: io.refreshed }));
-vi.mock("../../components/toast", () => ({ toast: { info: vi.fn(), error: vi.fn() } }));
+vi.mock("../../components/toast", () => ({
+	toast: { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
+}));
 vi.mock("@capacitor/app", () => ({
 	App: {
 		addListener: (_event: "pause", listener: () => void) => {
@@ -500,6 +503,45 @@ describe("reader session", () => {
 		held.leave();
 	});
 
+	it("N10t: with RSVP paused a pull is adopted and offered with Undo; with RSVP playing it is kept", async () => {
+		const held = open();
+		const { controller } = held.session;
+		let playing = false;
+		const rsvp = controller.rsvp({ show() {}, isPlaying: () => playing });
+		const toasts = vi.mocked(toast.info).mock.calls.length;
+		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
+		await settled();
+		expect(controller.word()).toBe(300);
+		expect(vi.mocked(toast.info).mock.calls.length).toBe(toasts + 1);
+
+		playing = true;
+		held.session.considerRow({ wordPosition: 400, updatedAt: 7_000 });
+		await settled();
+		expect(controller.word()).toBe(300);
+		rsvp.exit();
+		held.leave();
+	});
+
+	it("N10t: a pull kept while RSVP plays ends the earlier pull's Undo: a later pull's Undo returns to the word before it", async () => {
+		const held = open();
+		const { controller } = held.session;
+		let playing = false;
+		const rsvp = controller.rsvp({ show() {}, isPlaying: () => playing });
+		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
+		await settled();
+		playing = true;
+		held.session.considerRow({ wordPosition: 350, updatedAt: 7_000 });
+		await settled();
+		playing = false;
+		held.session.considerRow({ wordPosition: 380, updatedAt: 8_000 });
+		await settled();
+		expect(controller.word()).toBe(380);
+		toastAction();
+		expect(controller.word(), "not the word before the first pull").toBe(300);
+		rsvp.exit();
+		held.leave();
+	});
+
 	const dragTo = (state: { scrollTop: number; lineHeight: number }, word: number) => {
 		state.scrollTop = word * state.lineHeight;
 		return state.scrollTop;
@@ -518,9 +560,29 @@ describe("reader session", () => {
 		expect(toast.info).not.toHaveBeenCalled();
 		controller.release();
 		controller.scrollEnd(state.scrollTop);
-		await settled();
+		await vi.advanceTimersByTimeAsync(TAIL_MS);
 		expect(controller.word()).toBe(140);
 		expect(state.scrollTop).toBe(140 * state.lineHeight);
+		expect(io.writes.at(-1)).toMatchObject({ word: 140 });
+		expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(6_000);
+		expect(toast.info).toHaveBeenLastCalledWith(
+			"Newer position from another device",
+			expect.objectContaining({ action: expect.objectContaining({ label: "Go there" }) }),
+		);
+		held.leave();
+	});
+
+	it("N26r: a pull while a turned page still slides in waits for the turn, which is saved and kept over the pull", async () => {
+		const held = open();
+		const { controller } = held.session;
+		const { view, state } = fakeView();
+		controller.attach(view);
+		dragTo(state, 140);
+		controller.turn(200);
+		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
+		expect(controller.word()).toBe(100);
+		await vi.advanceTimersByTimeAsync(200);
+		expect(controller.word()).toBe(140);
 		expect(io.writes.at(-1)).toMatchObject({ word: 140 });
 		expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(6_000);
 		expect(toast.info).toHaveBeenLastCalledWith(
@@ -719,7 +781,7 @@ describe("reader session", () => {
 		expect(written()).toEqual([80]);
 	});
 
-	it("I16: a device ahead during RSVP moves nothing while it plays or pauses, and moves the reader silently once RSVP exits", async () => {
+	it("I16: a device ahead during RSVP moves nothing while it plays or pauses; RSVP that read on keeps its word at exit and offers Go there", async () => {
 		const held = open();
 		const { controller } = held.session;
 		const rsvp = controller.rsvp();
@@ -735,9 +797,86 @@ describe("reader session", () => {
 		expect(written()).toEqual([200, 220]);
 		expect(io.writes.at(-1)?.baseRev).toBeGreaterThanOrEqual(6_000);
 		rsvp.exit();
-		expect(controller.word()).toBe(300);
+		expect(controller.word()).toBe(220);
 		await settled();
-		expect(written().at(-1)).toBe(300);
+		expect(written().at(-1)).toBe(220);
+		expect(toast.info).toHaveBeenCalledTimes(1);
+		expect(toast.info).toHaveBeenCalledWith(
+			"Newer position from another device",
+			expect.objectContaining({ action: expect.objectContaining({ label: "Go there" }) }),
+		);
+		held.leave();
+	});
+
+	it("I16: Go there after an RSVP stop is a jump to the device's word: nothing is saved and Back returns to the RSVP word", async () => {
+		const held = open();
+		const { controller } = held.session;
+		const rsvp = controller.rsvp();
+		rsvp.jump(200);
+		held.session.followDevice(300, 6_000);
+		vi.advanceTimersByTime(OWNER_SAVE_MS);
+		rsvp.word(220);
+		rsvp.exit();
+		await settled();
+		const saved = written();
+		expect(saved.at(-1)).toBe(220);
+		toastAction();
+		expect(controller.kept().word).toBe(300);
+		expect(controller.browseAnchor()?.word).toBe(220);
+		await settled();
+		expect(written()).toEqual(saved);
+		controller.back();
+		expect(controller.word()).toBe(220);
+		held.leave();
+	});
+
+	it("I16: a device that reports again while RSVP reads on is offered at its latest word: RSVP's word stays", async () => {
+		const held = open();
+		const { controller } = held.session;
+		const rsvp = controller.rsvp();
+		rsvp.jump(200);
+		held.session.followDevice(300, 6_000);
+		vi.advanceTimersByTime(OWNER_SAVE_MS);
+		rsvp.word(220);
+		rsvp.pause();
+		held.session.followDevice(320, 7_000);
+		rsvp.exit();
+		expect(controller.word()).toBe(220);
+		await settled();
+		expect(written().at(-1)).toBe(220);
+		expect(toast.info).toHaveBeenCalledTimes(1);
+		toastAction();
+		expect(controller.kept().word).toBe(320);
+		held.leave();
+	});
+
+	it("I16: a device ahead during RSVP that read nothing meanwhile is offered too: an RSVP stop never moves the reader on its own", async () => {
+		const held = open();
+		const { controller } = held.session;
+		const rsvp = controller.rsvp();
+		rsvp.jump(200);
+		await settled();
+		held.session.followDevice(300, 6_000);
+		rsvp.pause();
+		rsvp.exit();
+		expect(controller.word()).toBe(200);
+		await settled();
+		expect(written().at(-1)).toBe(200);
+		expect(toast.info).toHaveBeenCalledTimes(1);
+		held.leave();
+	});
+
+	it("I16: a device ahead that RSVP read past meanwhile is dropped at exit: no move, no offer", async () => {
+		const held = open();
+		const { controller } = held.session;
+		const rsvp = controller.rsvp();
+		rsvp.jump(200);
+		held.session.followDevice(300, 6_000);
+		rsvp.word(310);
+		rsvp.exit();
+		expect(controller.word()).toBe(310);
+		await settled();
+		expect(written().at(-1)).toBe(310);
 		expect(toast.info).not.toHaveBeenCalled();
 		held.leave();
 	});
@@ -756,7 +895,7 @@ describe("reader session", () => {
 		held.leave();
 	});
 
-	it("I16: a device ahead while the voice speaks is decided when the voice pauses or stops: ahead moves the reader, behind keeps it", async () => {
+	it("I16v: a device ahead while the voice speaks is decided when the voice pauses or stops: ahead is offered as Go there, behind keeps it", async () => {
 		const held = open();
 		const { controller } = held.session;
 		const voice = controller.voice(() => {});
@@ -766,8 +905,13 @@ describe("reader session", () => {
 		held.session.followDevice(350, 6_000);
 		expect(controller.word()).toBe(210);
 		voice.pause();
-		expect(controller.word()).toBe(350);
+		expect(controller.word(), "the pause stays on the spoken word").toBe(210);
+		expect(toast.info).toHaveBeenCalledTimes(1);
+		toastAction();
+		expect(controller.kept().word).toBe(350);
+		expect(controller.browseAnchor()?.word, "Back returns to the paused voice's word").toBe(210);
 		voice.stop();
+		vi.mocked(toast.info).mockClear();
 
 		const again = controller.voice(() => {});
 		held.session.followDevice(360, 7_000);
@@ -797,7 +941,7 @@ describe("reader session", () => {
 		held.leave();
 	});
 
-	it("I16: the reader's own row echoed back while a device move waits on RSVP does not cancel it", async () => {
+	it("I16: the reader's own row echoed back while a device move waits on RSVP does not cancel its offer", async () => {
 		const held = open();
 		const { controller } = held.session;
 		const rsvp = controller.rsvp();
@@ -807,11 +951,55 @@ describe("reader session", () => {
 		void recordOwnRevision(book.id, echo);
 		held.session.considerRow({ wordPosition: 200, updatedAt: echo });
 		rsvp.exit();
-		expect(controller.word()).toBe(300);
+		expect(controller.word()).toBe(200);
+		toastAction();
+		expect(controller.kept().word).toBe(300);
 		held.leave();
 	});
 
-	it("I16: a device ahead while the voice speaks is decided when the voice stops without a pause", async () => {
+	it("I16v: Go there with the voice paused browses: Back returns to the voice's word and saves nothing", async () => {
+		const held = open();
+		const { controller } = held.session;
+		const voice = controller.voice(() => {});
+		vi.advanceTimersByTime(OWNER_SAVE_MS);
+		voice.spoken(210);
+		held.session.followDevice(350, 6_000);
+		voice.pause();
+		await settled();
+		const saves = written().length;
+		toastAction();
+		controller.back();
+		expect(controller.kept().word, "Back shows the voice's word").toBe(210);
+		expect(controller.browseAnchor()).toBeNull();
+		expect(voice.resume()).toBe(210);
+		await settled();
+		expect(written()).toHaveLength(saves);
+		held.leave();
+	});
+
+	it("I16v: after Go there with the voice paused, a resume reads on behind the view and Read here moves the voice there", async () => {
+		const held = open();
+		const { controller } = held.session;
+		const moveVoice = vi.fn();
+		const voice = controller.voice(moveVoice);
+		vi.advanceTimersByTime(OWNER_SAVE_MS);
+		voice.spoken(210);
+		held.session.followDevice(350, 6_000);
+		voice.pause();
+		toastAction();
+		expect(voice.resume(), "the voice reads on from its own word").toBe(210);
+		vi.advanceTimersByTime(OWNER_SAVE_MS);
+		voice.spoken(211);
+		expect(controller.kept().word, "the view stays where Go there took it").toBe(350);
+		expect(controller.word(), "the voice's word is the position").toBe(211);
+		controller.readFromHere();
+		expect(moveVoice).toHaveBeenLastCalledWith(350);
+		expect(controller.word(), "the device's word, which the DB already holds").toBe(350);
+		expect(controller.browseAnchor()).toBeNull();
+		held.leave();
+	});
+
+	it("I16v: a device ahead while the voice speaks is offered when the voice stops without a pause", async () => {
 		const held = open();
 		const { controller } = held.session;
 		const voice = controller.voice(() => {});
@@ -820,7 +1008,10 @@ describe("reader session", () => {
 		held.session.followDevice(350, 6_000);
 		expect(controller.word()).toBe(210);
 		voice.stop();
-		expect(controller.word()).toBe(350);
+		expect(controller.word(), "the stop stays on the spoken word").toBe(210);
+		toastAction();
+		expect(controller.kept().word).toBe(350);
+		expect(controller.browseAnchor()?.word, "Back returns to the spoken word").toBe(210);
 		held.leave();
 	});
 
@@ -836,6 +1027,7 @@ describe("reader session", () => {
 		expect(controller.word()).toBe(100);
 		controller.release();
 		controller.scrollEnd(state.scrollTop);
+		vi.advanceTimersByTime(TAIL_MS);
 		expect(controller.word()).toBe(250);
 
 		controller.press();
@@ -844,40 +1036,41 @@ describe("reader session", () => {
 		held.session.followDevice(260, 7_000);
 		controller.release();
 		controller.scrollEnd(state.scrollTop);
-		await settled();
+		await vi.advanceTimersByTimeAsync(TAIL_MS);
 		expect(controller.word()).toBe(300);
 		expect(written().at(-1)).toBe(300);
 		expect(toast.info).not.toHaveBeenCalled();
 		held.leave();
 	});
 
-	it("I16: a device ahead while Quick RSVP plays this book is decided when the window registers again stopped, and waits while it registers again playing", async () => {
+	it("I16: a device ahead while Quick RSVP plays this book is offered when the window registers again stopped, and waits while it registers again playing", async () => {
 		const held = open();
 		const { controller } = held.session;
 		let isPlaying = true;
 		const isPlayingNow = () => isPlaying;
 		const stop = held.session.setIsPlayingElsewhere(isPlayingNow);
 		held.session.followDevice(300, 6_000);
-		expect(controller.word()).toBe(100);
 		stop();
 		const stopPlaying = held.session.setIsPlayingElsewhere(isPlayingNow);
-		expect(controller.word()).toBe(100);
+		expect(toast.info).not.toHaveBeenCalled();
 		isPlaying = false;
 		stopPlaying();
 		const stopStopped = held.session.setIsPlayingElsewhere(isPlayingNow);
-		expect(controller.word()).toBe(300);
+		expect(controller.word()).toBe(100);
+		expect(toast.info).toHaveBeenCalledTimes(1);
 
 		isPlaying = true;
 		stopStopped();
 		const stopAgain = held.session.setIsPlayingElsewhere(isPlayingNow);
 		held.session.followDevice(320, 7_000);
-		expect(controller.word()).toBe(300);
 		isPlaying = false;
 		stopAgain();
+		expect(toast.info).toHaveBeenCalledTimes(1);
 		held.session.setIsPlayingElsewhere(isPlayingNow);
-		expect(controller.word()).toBe(320);
-		await settled();
-		expect(toast.info).not.toHaveBeenCalled();
+		expect(controller.word()).toBe(100);
+		expect(toast.info).toHaveBeenCalledTimes(2);
+		toastAction();
+		expect(controller.kept().word).toBe(320);
 		held.leave();
 	});
 
@@ -889,7 +1082,11 @@ describe("reader session", () => {
 		held.session.followDevice(300, 6_000);
 		held.session.followDevice(320, 7_000);
 		rsvp.exit();
-		expect(controller.word()).toBe(320);
+		expect(controller.word()).toBe(200);
+		expect(toast.info).toHaveBeenCalledTimes(1);
+		toastAction();
+		expect(controller.kept().word).toBe(320);
+		controller.readFromHere();
 
 		const again = controller.rsvp();
 		again.jump(330);
@@ -958,6 +1155,18 @@ describe("reader session", () => {
 		expect(held.session.controller.word()).toBe(100);
 		await settled();
 		expect(written()).toEqual([100]);
+		held.leave();
+	});
+
+	it("N10s: moving on after an adopt ends its Undo; a scroll the reader did not make leaves it", async () => {
+		const held = open();
+		held.session.considerRow({ wordPosition: 300, updatedAt: 6_000 });
+		held.session.controller.navigate(330, "foreign-scroll");
+		expect(toast.dismiss).not.toHaveBeenCalled();
+		held.session.controller.navigate(340, "jump");
+		expect(toast.dismiss).toHaveBeenCalledTimes(1);
+		held.session.controller.navigate(350, "jump");
+		expect(toast.dismiss, "an ended Undo is dismissed once").toHaveBeenCalledTimes(1);
 		held.leave();
 	});
 

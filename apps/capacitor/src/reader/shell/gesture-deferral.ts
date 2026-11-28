@@ -3,8 +3,8 @@ import type { PositionController } from "../position/controller";
 import type { ExternalFollow } from "./external-follow-types";
 
 /**
- * Part 2 §11.2 rule 3: a row that comes in during a gesture is decided when the
- * gesture ends, by what the reader holds then; a newer row replaces the one waiting.
+ * Part 2 §11.2 rule 3: a row that comes in during a gesture, or while a turn's settle is still on
+ * its way, is decided when that ends, by what the reader holds then; a newer row replaces the one waiting.
  */
 export function deferredInGestures(
 	controller: PositionController,
@@ -21,7 +21,7 @@ export function deferredInGestures(
 		...follow,
 		consider(row, isInDb) {
 			if (!row) return;
-			if (!controller.inGesture()) return follow.consider(row, isInDb);
+			if (!controller.inGesture() && !controller.isSettling()) return follow.consider(row, isInDb);
 			if (!waiting || row.updatedAt >= waiting.row.updatedAt) waiting = { row, isInDb };
 		},
 	};

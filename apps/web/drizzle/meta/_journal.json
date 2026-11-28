@@ -498,6 +498,34 @@
       "when": 1785974400000,
       "tag": "0070_original_removing",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1786060800000,
+      "tag": "0071_collection_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1786147200000,
+      "tag": "0072_collection_display",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1786233600000,
+      "tag": "0073_connectors",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1786320000000,
+      "tag": "0074_series_volume",
+      "breakpoints": true
     }
   ]
 }

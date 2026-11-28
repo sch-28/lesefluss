@@ -15,6 +15,7 @@ import {
 } from "../services/book-import";
 import {
 	attachImportToPageBook,
+	findCopyForImport,
 	findPageBookForImport,
 } from "../services/book-import/page-book-link";
 import {
@@ -44,6 +45,8 @@ export type ImportQueue = {
 	isCheckingAttach: boolean;
 	attachCandidate: Book | null;
 	attachHint: string | null;
+	/** Set when the picked file is already a book here: saving adds a second copy. */
+	copyHint: string | null;
 	isCommitting: boolean;
 	isAttaching: boolean;
 	isBusy: boolean;
@@ -137,7 +140,7 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 	// off, since a save meanwhile would create the duplicate the offer prevents.
 	const [lookup, setLookup] = useState<{
 		staged: StagedImport;
-		target: AttachTarget | null;
+		target: LookupTarget | null;
 	} | null>(null);
 	// A synced page book without its file takes the file it was made from at once: there is
 	// nothing to choose, so no offer shows. A failed link falls back to the offer.
@@ -170,7 +173,7 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 	useEffect(() => {
 		if (!current) return;
 		let stale = false;
-		findAttachTarget(current).then(
+		findLibraryMatch(current).then(
 			(target) => {
 				if (stale) return;
 				if (target?.kind === "page-book") linkPageBook({ staged: current, target });
@@ -186,7 +189,9 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 		};
 	}, [current, linkPageBook]);
 	const isCheckingAttach = !!current && lookup?.staged !== current;
-	const attachTarget = isCheckingAttach ? null : (lookup?.target ?? null);
+	const found = isCheckingAttach ? null : (lookup?.target ?? null);
+	const attachTarget = found?.kind === "copy" ? null : found;
+	const copyOf = found?.kind === "copy" ? found.book : null;
 	const attachCandidate = attachTarget?.book ?? null;
 
 	const attach = useMutation({
@@ -300,6 +305,9 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 		attachCandidate,
 		attachHint:
 			current && attachCandidate ? attachHint(attachCandidate.title, current.payload) : null,
+		copyHint: copyOf
+			? `Already in your library as "${copyOf.title}". Saving adds a second copy.`
+			: null,
 		isCommitting: commit.isPending,
 		isAttaching: attach.isPending,
 		isBusy,
@@ -322,11 +330,16 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 
 type PageBookTarget = { kind: "page-book"; book: Book };
 type AttachTarget = (UpgradeTarget & { kind?: undefined }) | PageBookTarget;
+/** A book that already has this very file: nothing to attach, only a copy to warn about. */
+type CopyTarget = { kind: "copy"; book: Book };
+type LookupTarget = AttachTarget | CopyTarget;
 
-/** A page book matches by the picked file's fingerprint, an EPUB by its text. */
-async function findAttachTarget(staged: StagedImport): Promise<AttachTarget | null> {
+/** What the picked file already is here: a page book's file by its fingerprint, a copy of a book, or an EPUB by its text. */
+async function findLibraryMatch(staged: StagedImport): Promise<LookupTarget | null> {
 	const pageBook = await findPageBookForImport(staged);
 	if (pageBook) return { kind: "page-book", book: pageBook };
+	const copy = await findCopyForImport(staged);
+	if (copy) return { kind: "copy", book: copy };
 	return findUpgradeTarget(staged.payload);
 }
 

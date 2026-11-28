@@ -1,8 +1,9 @@
 const UNITS = ["KB", "MB", "GB", "TB"];
 
 /**
- * Binary units with one decimal. The unit is chosen after rounding, so a value
- * that would display as "1024.0 MB" reads "1.0 GB" instead.
+ * Binary units with one decimal, none when it is zero ("180 MB", "12.3 MB"). The
+ * unit is chosen after rounding, so a value that would display as "1024 MB" reads
+ * "1 GB" instead.
  */
 export function formatBytes(bytes: number): string {
 	if (bytes < 1024) return `${Math.max(0, Math.round(bytes))} B`;
@@ -12,10 +13,10 @@ export function formatBytes(bytes: number): string {
 		value /= 1024;
 		unit++;
 	}
-	return `${value.toFixed(1)} ${UNITS[unit]}`;
+	return `${value.toFixed(1).replace(/\.0$/, "")} ${UNITS[unit]}`;
 }
 
-/** "63.0 of 180.0 MB": one unit when both read the same. */
+/** "63 of 180 MB": one unit when both read the same. */
 export function formatBytePair(part: number, whole: number): string {
 	const [wholeValue, unit] = formatBytes(whole).split(" ");
 	const [partValue, partUnit] = formatBytes(part).split(" ");

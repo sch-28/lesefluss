@@ -30,21 +30,16 @@ async function reloadAtDoubleFontScale(page: Page) {
 	});
 }
 
-/** The first word of "Paragraph <n>", read from the rendered spans. */
+/** The first word of "Paragraph <n>". */
 const paragraphStartWord = (page: Page, n: number) =>
-	page.evaluate((n) => {
-		const spans = [...document.querySelectorAll<HTMLElement>("span[data-word]")];
-		const start = spans.find(
-			(s, i) =>
-				s.textContent?.trim() === "Paragraph" && spans[i + 1]?.textContent?.trim() === `${n}`,
-		);
-		if (!start) throw new Error(`No rendered Paragraph ${n}`);
-		return Number(start.dataset.word);
-	}, n);
+	reader.wordPositionOf(page, `Paragraph ${n} contains`);
+
+const expectWordInView = (page: Page, word: number) =>
+	expect.poll(() => reader.isWordInView(page, word), { timeout: 10_000 }).toBe(true);
 
 const firstParagraphLines = (page: Page) =>
 	page.evaluate(() => {
-		const p = document.querySelector(".reader-paragraph");
+		const p = document.querySelector("[data-testid=labs-reader-text] .lf-section p");
 		if (!p) return 0;
 		const range = document.createRange();
 		range.selectNodeContents(p);
@@ -63,7 +58,7 @@ test("scroll: a settled scroll saves, a reload resumes there, and so does a font
 	const linesBefore = await firstParagraphLines(page);
 	const settles = await reader.settleCount(page);
 
-	await reader.wheelTargetTo(page, page.locator(`span[data-word="${word}"]`), "top");
+	await reader.wheelWordTo(page, "Paragraph 3 contains", "top");
 	await reader.waitForSettleAbove(page, settles);
 	await reader.waitPositionQuiet(page);
 	expect(await savedWord(page), "the settle saved the paragraph's first word").toBe(word);
@@ -73,7 +68,7 @@ test("scroll: a settled scroll saves, a reload resumes there, and so does a font
 	await expect.poll(() => reader.scrollModeTopWord(page), { timeout: 10_000 }).toBe(word);
 
 	await reloadAtDoubleFontScale(page);
-	await expect(page.locator(`span[data-word="${word}"]`)).toBeInViewport({ timeout: 10_000 });
+	await expectWordInView(page, word);
 	expect(await firstParagraphLines(page), "paragraphs wrap to more lines").toBeGreaterThan(
 		linesBefore,
 	);
@@ -81,7 +76,7 @@ test("scroll: a settled scroll saves, a reload resumes there, and so does a font
 	expect(await savedWord(page)).toBe(word);
 });
 
-test("page: a Contents jump commits, a turn saves, a reopen lands on it, and so does a font scale change", async ({
+test("page: a Contents jump read from commits, a turn saves, a reopen lands on it, and so does a font scale change", async ({
 	page,
 }) => {
 	await seedChapterNovel(page);
@@ -126,7 +121,7 @@ test("RSVP: a played and paused word is saved, and a reload resumes from it", as
 			window.__lesefluss_e2e_remotePosition?.(id as string, word as number, Date.now()),
 		[reader.bookIdFromUrl(page), start] as const,
 	);
-	await expect(page.locator(`span[data-word="${start}"]`)).toBeInViewport({ timeout: 10_000 });
+	await expectWordInView(page, start);
 	await page.addStyleTag({
 		content: "[data-sonner-toaster], [data-sonner-toast] { pointer-events: none !important; }",
 	});
@@ -149,7 +144,7 @@ test("RSVP: a played and paused word is saved, and a reload resumes from it", as
 		paused ?? 0,
 	);
 	if (await page.locator(".rsvp-display").isVisible()) await reader.toggleRsvp(page);
-	await expect(page.locator(`span[data-word="${paused}"]`)).toBeInViewport({ timeout: 10_000 });
+	await expectWordInView(page, paused ?? -1);
 });
 
 test("reopen: back to the library and a full reload both land on the saved word and save nothing new", async ({
@@ -161,7 +156,7 @@ test("reopen: back to the library and a full reload both land on the saved word 
 		"Chapter 1 opening paragraph anchors the scene.",
 	);
 	await reader.moveToChapter(page, "2: Second");
-	await expect(page.locator("h2", { hasText: "TITLE 2" })).toBeInViewport({ timeout: 5000 });
+	await expect(reader.heading(page, "TITLE 2")).toBeInViewport({ timeout: 5000 });
 	await reader.waitPositionQuiet(page);
 	const word = await savedWord(page);
 	expect(word).toBeDefined();
@@ -199,7 +194,8 @@ test("reload race: a chapter commit survives a hard reload with no wait for its 
 	);
 
 	await reader.tocJumpToChapter(page, "2: Second");
-	await expect(page.locator("h2", { hasText: "TITLE 2" })).toBeInViewport({ timeout: 5000 });
+	await expect(reader.heading(page, "TITLE 2")).toBeInViewport({ timeout: 5000 });
+	await reader.readFromHere(page);
 	await page.reload();
 	await reader.expectLoaded(page);
 

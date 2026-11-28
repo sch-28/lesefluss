@@ -10,7 +10,11 @@ import { reader } from "./page-objects/reader";
  */
 
 const palette = (page: Page) => page.getByTestId("command-palette");
-const importSheet = (page: Page) => page.getByRole("menuitem", { name: /Import file/ });
+/** The Add sheet's first row: a menu item in the dropdown, a button in the bottom sheet. */
+const importSheet = (page: Page) =>
+	page
+		.getByRole("menuitem", { name: /^Import file/ })
+		.or(page.getByRole("button", { name: /^Import file/ }));
 
 async function pressPrevented(page: Page, key: string): Promise<boolean> {
 	const finalKey = key.split("+").pop() ?? key;
@@ -95,7 +99,9 @@ test("in the reader, the palette lists every reader action, shows its shortcut a
 	await palette(page).getByRole("combobox").fill("chapter 4");
 	await page.keyboard.press("Enter");
 	await expect(palette(page)).toBeHidden();
-	await expect(page.locator(".reader-heading", { hasText: chapterHeading(4) })).toBeInViewport();
+	await expect(
+		reader.text(page).locator("h2:not([data-nc])", { hasText: chapterHeading(4) }),
+	).toBeInViewport();
 
 	expect(await pressPrevented(page, "Control+o")).toBe(true);
 	await page.waitForURL(/\/tabs\/library/);

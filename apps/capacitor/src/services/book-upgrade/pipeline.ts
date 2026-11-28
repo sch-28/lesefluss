@@ -143,7 +143,7 @@ async function upgradeBook(bookId: string, input: UpgradeInput): Promise<Upgrade
 	return { outcome: "upgraded", path: match.path, anchors, images, fileCopyFailed };
 }
 
-function markUpgraded(bookId: string, importerVersion: number): Promise<void> {
+export function markUpgraded(bookId: string, importerVersion: number): Promise<void> {
 	return queries.updateBook(bookId, { upgradeImporterVersion: importerVersion }, Date.now(), {
 		isDeviceLocal: true,
 	});

@@ -19,6 +19,7 @@ export type OpenedImages = {
 	textPages?: TextPages;
 	direction: Direction | undefined;
 	spreadHints?: PageRenderer["spreadHints"];
+	outline?: PageRenderer["outline"];
 };
 
 /** Opens an archive of pages in an original file as a renderer; rejects with a `PagesOpenFailure`. */
@@ -42,7 +43,7 @@ export async function openImagePages(
 }
 
 function comicRenderer(
-	{ comic, direction, spreadHints, textPages }: OpenedImages,
+	{ comic, direction, spreadHints, textPages, outline }: OpenedImages,
 	release: () => void,
 ): PageRenderer {
 	const pageCount = comic.pages.length;
@@ -68,6 +69,7 @@ function comicRenderer(
 		pageCount,
 		...(direction && { direction }),
 		...(spreadHints && { spreadHints }),
+		...(outline && outline.length > 0 && { outline }),
 		...(comic.coverIndex !== null && { coverIndex: comic.coverIndex }),
 		doublePages: comic.doublePages,
 		size: (index) => sizes[index] ?? textPages?.sizes.get(index) ?? null,

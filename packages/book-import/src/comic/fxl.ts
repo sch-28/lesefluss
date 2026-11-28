@@ -29,7 +29,14 @@ export type FixedLayoutArchive = ComicArchive & {
 	readonly textPages: ReadonlyMap<number, FixedLayoutPageSize>;
 	/** A text page as a sanitized, self-contained document (see `sanitizedPageHtml`). */
 	pageHtml(index: number): Promise<string>;
+	/** The book's contents from its nav document, else its NCX, each entry at the first page of its target. */
+	readonly outline: readonly FixedLayoutOutlineEntry[];
 };
+
+export type FixedLayoutOutlineEntry = { title: string; page: number };
+
+const OUTLINE_MAX_ENTRIES = 2000;
+const OUTLINE_TITLE_MAX_CHARS = 200;
 
 const METADATA_MAX_CHARS = 500;
 
@@ -99,10 +106,12 @@ export async function openFixedLayoutArchive(
 	if (!opf) throw new Error(NOT_PAGES);
 
 	const manifest = new Map<string, { path: string; mediaType: string }>();
+	let navPath: string | null = null;
 	for (const item of elementsNamed(opf, "item")) {
 		const id = item.getAttribute("id");
 		const path = resolvePath(opfPath, item.getAttribute("href"));
 		if (id && path) manifest.set(id, { path, mediaType: item.getAttribute("media-type") ?? "" });
+		if (path && hasToken(item.getAttribute("properties"), "nav")) navPath ??= path;
 	}
 	const spine = elementsNamed(opf, "spine")[0];
 	if (!spine) throw new Error(NOT_PAGES);
@@ -116,6 +125,7 @@ export async function openFixedLayoutArchive(
 	const textPages = new Map<number, FixedLayoutPageSize>();
 	const unsized = new Set<number>();
 	const spreadHints: (PageSpreadHint | null)[] = [];
+	const firstPageOf = new Map<string, number>();
 	for (const itemref of itemrefs) {
 		if (itemref.getAttribute("linear") === "no") continue;
 		deadline?.check();
@@ -128,6 +138,7 @@ export async function openFixedLayoutArchive(
 				: pageOfDocument(await readPageDocument(item.path), item.path);
 			pageOf.set(item.path, page);
 		}
+		if (!firstPageOf.has(item.path)) firstPageOf.set(item.path, pages.length);
 		if (page !== UNSIZED && "name" in page) pages.push(page);
 		else {
 			const entry = byName.get(item.path);
@@ -156,6 +167,23 @@ export async function openFixedLayoutArchive(
 		const sole = soleImageOf(doc, docPath);
 		if (sole !== undefined) return imageEntry(sole);
 		return viewportOf(doc) ?? bookViewport ?? UNSIZED;
+	}
+
+	const ncxPath = manifest.get(spine.getAttribute("toc") ?? "")?.path ?? null;
+	const outline = await readOutline(navPath, ncxPath).catch(() => []);
+
+	async function readOutline(nav: string | null, ncx: string | null) {
+		const links = nav ? navLinks(await readPageDocument(nav), nav) : [];
+		if (links.length === 0 && ncx) links.push(...ncxLinks(await readXml(ncx), ncx));
+		const entries: FixedLayoutOutlineEntry[] = [];
+		for (const { title, path } of links) {
+			const page = path === null ? undefined : firstPageOf.get(path);
+			if (page === undefined || !title) continue;
+			entries.push({ title, page });
+			if (entries.length >= OUTLINE_MAX_ENTRIES) break;
+		}
+		// The current entry is the last one at or before the place, which needs page order.
+		return entries.sort((a, b) => a.page - b.page);
 	}
 
 	let inflated = 0;
@@ -187,6 +215,7 @@ export async function openFixedLayoutArchive(
 		readPage: (index) => readZipEntry(source, pageAt(index)),
 		readPageHead: (index, length) => readZipEntryHead(source, pageAt(index), length),
 		textPages,
+		outline,
 		pageHtml: async (index) => {
 			const size = textPages.get(index);
 			if (!size) throw new RangeError(`No text page ${index}`);
@@ -209,6 +238,42 @@ export async function openFixedLayoutArchive(
 	}
 }
 
+type OutlineLink = { title: string; path: string | null };
+
+/** The links of the nav's `toc` nav, else of its first nav. */
+function navLinks(doc: Document | null, navPath: string): OutlineLink[] {
+	if (!doc) return [];
+	const navs = elementsNamed(doc, "nav");
+	const toc =
+		navs.find((nav) =>
+			hasToken(nav.getAttribute("epub:type") ?? nav.getAttributeNS(OPS, "type"), "toc"),
+		) ?? navs[0];
+	if (!toc) return [];
+	return elementsNamed(toc, "a").map((link) => ({
+		title: outlineTitle(link.textContent),
+		path: resolvePath(navPath, link.getAttribute("href")),
+	}));
+}
+
+function ncxLinks(doc: Document | null, ncxPath: string): OutlineLink[] {
+	if (!doc) return [];
+	return elementsNamed(doc, "navPoint").map((point) => {
+		const label = elementsNamed(point, "navLabel")[0];
+		const content = Array.from(point.children).find((child) => child.localName === "content");
+		return {
+			title: outlineTitle(label ? elementsNamed(label, "text")[0]?.textContent : null),
+			path: resolvePath(ncxPath, content?.getAttribute("src")),
+		};
+	});
+}
+
+const outlineTitle = (text: string | null | undefined) =>
+	(text ?? "").replace(/\s+/g, " ").trim().slice(0, OUTLINE_TITLE_MAX_CHARS);
+
+const hasToken = (list: string | null, token: string) => (list ?? "").split(/\s+/).includes(token);
+
+const OPS = "http://www.idpf.org/2007/ops";
+
 /** The package-wide `rendition:viewport`, which an older book names instead of each page. */
 function packageViewport(opf: Document): FixedLayoutPageSize | null {
 	const metadata = elementsNamed(opf, "metadata")[0];
@@ -220,17 +285,24 @@ function packageViewport(opf: Document): FixedLayoutPageSize | null {
 	return meta ? parseViewport(meta.textContent ?? "") : null;
 }
 
+const QUOTED = `(?:"[^"]*"|'[^']*')`;
+const KNOWN_DOCTYPE = new RegExp(
+	`^\\uFEFF?(<\\?xml[^>]*\\?>)?\\s*<!DOCTYPE\\s+(?:html|ncx)(?:\\s+(?:PUBLIC\\s+${QUOTED}(?:\\s+${QUOTED})?|SYSTEM\\s+${QUOTED}))?\\s*>`,
+	"i",
+);
+
 /**
  * Parses XML from the file, or null. Entity declarations and an internal DTD
  * subset are how XML is made to expand or reach outside itself, so a document
- * with either is not parsed; an html DOCTYPE without a subset is dropped first.
+ * with either is not parsed; an html or ncx DOCTYPE that only names an
+ * external DTD (EPUB 2 pages and NCX files carry one) is dropped first.
  */
 export function parseUntrusted(
 	text: string,
 	type: DOMParserSupportedType,
 	parser: DomParserLike,
 ): Document | null {
-	const xml = text.replace(/^\uFEFF?(<\?xml[^>]*\?>)?\s*<!DOCTYPE\s+html\b[^[>]*>/i, "$1");
+	const xml = text.replace(KNOWN_DOCTYPE, "$1");
 	if (/<!(?:DOCTYPE|ENTITY)/i.test(xml)) return null;
 	try {
 		const doc = parser.parseFromString(xml, type);

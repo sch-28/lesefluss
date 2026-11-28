@@ -1,6 +1,14 @@
 import { HeaderAction } from "@lesefluss/ui/header-action";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, MoreHorizontal, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import {
+	ArrowDown,
+	ArrowUp,
+	Layers,
+	MoreHorizontal,
+	Pencil,
+	RotateCcw,
+	Trash2,
+} from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import { queryHooks } from "../../services/db/hooks";
@@ -93,7 +101,8 @@ export const CollectionActions: React.FC<Props> = ({
 		setDeleting(null);
 		remove.mutate(id);
 		const open = (location.search as { collection?: string }).collection;
-		if (location.pathname === "/tabs/library" && open === id) {
+		const isOnItsPage = location.pathname.startsWith(`/tabs/library/collections/${id}`);
+		if ((location.pathname === "/tabs/library" && open === id) || isOnItsPage) {
 			navigate({ to: "/tabs/library", search: {} });
 		}
 	};
@@ -107,6 +116,18 @@ export const CollectionActions: React.FC<Props> = ({
 				}}
 				title={collection?.name}
 				items={[
+					{
+						label: `Open ${noun} page`,
+						icon: Layers,
+						onSelect: () => {
+							if (collection) {
+								navigate({
+									to: "/tabs/library/collections/$id",
+									params: { id: collection.id },
+								});
+							}
+						},
+					},
 					{
 						label: `Edit ${noun}`,
 						icon: Pencil,

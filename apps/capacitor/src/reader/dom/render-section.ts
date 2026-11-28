@@ -594,6 +594,7 @@ function imageFor(ctx: Ctx, anchor: ImageAnchor, figure?: Figure): HTMLImageElem
 	}
 	const { loadImage } = ctx;
 	if (loadImage && typeof anchor.image === "string") {
+		img.dataset.image = anchor.image;
 		let pending = ctx.images.get(anchor.image);
 		if (!pending) {
 			pending = loadImage(anchor.image).catch(() => null);

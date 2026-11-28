@@ -5,9 +5,9 @@ import { readerColumnWidthPx } from "@/pages/reader/column-width";
 import type { Book } from "@/services/db/schema";
 import { pageLabel } from "@/services/page-books";
 import type { Spread } from "../pages/layout/spread-plan";
+import type { PageRenderer } from "../pages/page-renderer";
 import type { Direction } from "../pages/page-zoom";
-import { type PageZoomStore, useZoomKeys } from "../pages/page-zoom-store";
-import { usePageKeys } from "../pages/use-page-keys";
+import type { PageZoomStore } from "../pages/page-zoom-store";
 import type { PositionController } from "../position/types";
 import { ChromeFrame } from "./chrome-frame";
 import { useReaderFullscreen } from "./fullscreen-frame";
@@ -16,17 +16,18 @@ import type { BookOutline } from "./outline";
 import { PageBar } from "./page-bar";
 import { pageBookmarkCommand } from "./page-bookmark-command";
 import { PageContents } from "./page-contents";
-import { useLabsReaderBack } from "./reader-back";
+import { usePageReaderBack } from "./page-reader-back";
+import { PageThumbnails } from "./page-thumbnails";
 import { ReaderHeader } from "./reader-header";
+import { usePageStatusLine } from "./status-line/status-slot";
 import { useBrowseChrome } from "./use-browse-chrome";
 import { useBrowsing } from "./use-browsing";
 import { type PageSpan, pageSpan, usePageBookmarks } from "./use-page-bookmarks";
+import { usePageTurnKeys } from "./use-page-turn-keys";
 import { useSheets } from "./use-sheets";
 import { useVolumeKeys } from "./use-volume-keys";
 
 const NO_PLAYBACK = { rsvp: null, voice: { status: "off" as const } };
-const off = () => {};
-const IDLE = { isSelecting: false, hasSearchHits: false, isRsvp: false, isVoiceOn: false };
 
 type Props = {
 	book: Book;
@@ -39,6 +40,8 @@ type Props = {
 	page: number;
 	pageOf: (word: number) => number;
 	pageCount: number;
+	/** The pages as shown, for the thumbnails; null until they are open. */
+	pages?: PageRenderer | null;
 	/** Where the shown page's bookmark is found; a page book's page by default. */
 	bookmarkSpan?: PageSpan | null;
 	/** Null where the view has no zoom: the scroll strip. */
@@ -65,6 +68,7 @@ export function PageChrome({
 	page,
 	pageOf,
 	pageCount,
+	pages = null,
 	bookmarkSpan = pageSpan(page),
 	zoom,
 	direction = "ltr",
@@ -82,25 +86,14 @@ export function PageChrome({
 		pageLabel(pageOf(word), pageCount),
 	);
 	useVolumeKeys(appearance.volumeKeys, view, NO_PLAYBACK);
-	useZoomKeys(zoom);
-	usePageKeys(
-		!!view,
-		(move) => {
-			if (!view) return;
-			if ("by" in move) view.step(move.by);
-			else view.turnTo(move.to === "first" ? 0 : pageCount - 1);
-		},
-		direction,
-	);
-	useLabsReaderBack(
-		{ ...IDLE, isBrowsing: browsing },
-		{ selection: off, search: off, rsvp: off, voice: off, browse: browse.ask },
-	);
+	usePageTurnKeys(view, pageCount, direction, zoom);
+	usePageReaderBack(browsing, browse.ask);
 	const bookmarks = usePageBookmarks(book.id, bookmarkSpan, outline.rowsOf);
 	const hasSheet =
 		outline.chapters.length > 0 || outline.blockStarts.length > 0 || bookmarks.rows.length > 0;
 	useRegisterCommands([pageBookmarkCommand(bookmarks, () => !!view && !sheets.isAnyOpen)]);
 	const anchor = browsing ? controller.browseAnchor()?.word : undefined;
+	const status = usePageStatusLine({ page, pageCount, position, outline, pageOf, column });
 	return (
 		<>
 			<ChromeFrame
@@ -132,11 +125,14 @@ export function PageChrome({
 							zoom={zoom}
 							isRtl={direction === "rtl"}
 							spread={spread}
-						/>
+						>
+							{pages && <PageThumbnails renderer={pages} page={page} onJump={view.jumpTo} />}
+						</PageBar>
 					)
 				}
 			>
 				{children}
+				{status}
 			</ChromeFrame>
 			{hasSheet && view && (
 				<PageContents

@@ -36,13 +36,3 @@ export function pagesOpenErrorOf(err: unknown): PagesOpenError {
 	if (code === "FILE_READ_FAILED") return "device";
 	return "unreadable";
 }
-
-/** Why one page did not draw: `device` as above, else the page itself. */
-export type PageFailReason = "device" | "page";
-
-export function pageFailReasonOf(err: unknown): PageFailReason {
-	return err instanceof Error && err.message === "FILE_READ_FAILED" ? "device" : "page";
-}
-
-export const pageFailMessage = (reason: PageFailReason) =>
-	reason === "device" ? DEVICE_MESSAGE : "This page can't be shown.";

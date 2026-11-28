@@ -11,6 +11,7 @@ import {
 	type CardFieldValues,
 	type CardStatus,
 	DEFAULT_CARD_FIELDS,
+	useCardStatus,
 } from "./card-fields";
 import CardMoreButton from "./card-more-button";
 import { SyncExcludedBadge } from "./sync-excluded-badge";
@@ -34,6 +35,8 @@ type BookListItemProps = {
 	draggable?: boolean;
 	/** The book's #N in its series, from the series collection. */
 	seriesNumber?: number | null;
+	/** "In <collection> #N" for a book a card collection hides from the plain library list. */
+	inCollection?: string | null;
 	/** The card fields picked for the list, and their text values. */
 	fields?: readonly CardFieldId[];
 	values?: CardFieldValues;
@@ -52,9 +55,11 @@ const BookListItem: React.FC<BookListItemProps> = ({
 	onLongPress,
 	draggable = false,
 	seriesNumber = null,
+	inCollection = null,
 	fields = DEFAULT_CARD_FIELDS.list,
 	values,
 }) => {
+	const shownStatus = useCardStatus(book, status);
 	const handlers = useLongPress({
 		onTap: (e) => {
 			if (onModifiedClick && (e.shiftKey || e.ctrlKey || e.metaKey)) onModifiedClick(e);
@@ -116,10 +121,13 @@ const BookListItem: React.FC<BookListItemProps> = ({
 							surface="list"
 							fields={fields}
 							book={book}
-							status={status}
+							status={shownStatus}
 							values={values}
 							seriesBadge={badge}
 						/>
+						{inCollection && (
+							<div className="truncate text-muted-foreground text-xs">{inCollection}</div>
+						)}
 						<div className="mt-1 flex flex-wrap items-center gap-2 empty:hidden">
 							<DeviceBadge bookId={book.id} style="block" />
 							<SyncExcludedBadge book={book} />

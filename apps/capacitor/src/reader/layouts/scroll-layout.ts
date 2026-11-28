@@ -55,6 +55,8 @@ export function createScrollLayout(
 	let moving = false;
 	/** scrollTop right after the layout's own compensation: the scroll events it causes are not the user's. */
 	let ownTop: number | null = null;
+	/** Where the last user scroll ended: Chrome can send one more scroll event there, which moves nothing. */
+	let restedTop: number | null = null;
 	let pumping: Promise<void> | null = null;
 	let destroyed = false;
 	const sizes = new Map<Element, string>();
@@ -196,8 +198,13 @@ export function createScrollLayout(
 	const isOwnScroll = () => ownTop !== null && Math.abs(viewport.scrollTop - ownTop) < 1;
 
 	const onScroll = () => {
-		if (isOwnScroll()) return void speed.rebase(viewport.scrollTop);
+		if (isOwnScroll()) {
+			restedTop = null;
+			return void speed.rebase(viewport.scrollTop);
+		}
 		ownTop = null;
+		if (viewport.scrollTop === restedTop) return;
+		restedTop = null;
 		moving = true;
 		speed.scrolled(viewport.scrollTop);
 		sink?.scroll();
@@ -211,6 +218,7 @@ export function createScrollLayout(
 		ownTop = null;
 		if (own) return void sink?.rested();
 		moving = false;
+		restedTop = viewport.scrollTop;
 		sink?.scrollEnd(viewport.scrollTop);
 		pump();
 	};
@@ -268,6 +276,12 @@ export function createScrollLayout(
 		}
 	};
 
+	/** An offset kept for a taller view would hide the word in this one: it goes to the top then. */
+	const offsetInView = (section: MountedSection, kept: KeptWord) => {
+		const line = lineRectOf(section, kept.word)?.height ?? 0;
+		return kept.offsetPx > -line && kept.offsetPx + line <= height() ? kept.offsetPx : 0;
+	};
+
 	function goToWord(kept: KeptWord): number | null {
 		let section = sectionHolding(mounted, kept.word);
 		if (!section) {
@@ -275,15 +289,19 @@ export function createScrollLayout(
 			section = mounted[0];
 		}
 		const inset = insetOf(kept);
-		ensureRoom(section, kept.word, kept.offsetPx + inset);
-		const opening = kept.opening && !kept.offsetPx ? openingAbove(section, kept.word) : null;
+		const offsetPx = offsetInView(section, kept);
+		ensureRoom(section, kept.word, offsetPx + inset);
+		const opening = kept.opening && !offsetPx ? openingAbove(section, kept.word) : null;
 		const top = opening ? opening.getBoundingClientRect().top : lineRectOf(section, kept.word)?.top;
 		// The book starts at its very top: a cover or title image sits above word 0's line.
-		const max = !kept.word && !kept.offsetPx ? 0 : viewport.scrollHeight - viewport.clientHeight;
+		const max = !kept.word && !offsetPx ? 0 : viewport.scrollHeight - viewport.clientHeight;
+		// Rounded down: a line a fraction of a pixel above the top edge would be cut.
 		const target =
 			top === undefined
 				? null
-				: Math.min(Math.max(viewport.scrollTop + top - viewTop() - kept.offsetPx - inset, 0), max);
+				: Math.floor(
+						Math.min(Math.max(viewport.scrollTop + top - viewTop() - offsetPx - inset, 0), max),
+					);
 		// Under a pixel is the line's own sub-pixel top: scrolling to it would round a whole pixel off.
 		if (target === null || Math.abs(target - viewport.scrollTop) < 1) {
 			pump();
@@ -306,8 +324,7 @@ export function createScrollLayout(
 		});
 	};
 
-	function sample(): KeptWord | null {
-		const top = viewTop();
+	function sample(top = viewTop()): KeptWord | null {
 		for (const section of mounted) {
 			if (section.el.getBoundingClientRect().bottom <= top) continue;
 			const word = firstBelow(section, top);
@@ -324,13 +341,15 @@ export function createScrollLayout(
 		goToWord,
 		sample,
 		height,
+		atEnd: () => viewport.scrollTop >= viewport.scrollHeight - viewport.clientHeight - 1,
 		offsetOf(word) {
 			const section = sectionHolding(mounted, word);
 			const rect = section && lineRectOf(section, word);
 			return rect ? rect.top - viewTop() : null;
 		},
 		visibleWords() {
-			const first = sample();
+			// Words under the browse strip are covered, so they are not on screen.
+			const first = sample(viewTop() + (options.jumpInsetPx?.() ?? 0));
 			if (!first) return null;
 			const bottom = viewport.getBoundingClientRect().bottom;
 			let end = first.word + 1;

@@ -1,8 +1,6 @@
 /**
  * Where each row of the §17 case matrix (docs/reader-position-design/part-3.md)
- * is tested. case-matrix-coverage.test.ts fails on a row with no entry, on an
- * entry whose test is missing, and on a row whose Test column asks for a unit
- * (U) or harness (E…) test that its entries do not give.
+ * is tested; case-matrix-coverage.test.ts checks each entry against the row's Test column.
  */
 export type CaseCoverage =
 	/** A test titled `"<ID>: …"` in case-matrix.test.ts. */
@@ -12,11 +10,11 @@ export type CaseCoverage =
 	 * `rule` says why no layout, scroll or lifecycle event can change the row's outcome, so the unit also stands in for its E mark.
 	 */
 	| { test: string; title: string; row?: true; rule?: string }
-	/** A harness test, by spec file (from apps/capacitor) and the start of its title. */
+	/** A browser test, by spec file (from apps/capacitor; e2e-app/ for the real-server lane) and the start of its title. */
 	| { spec: string; title: string }
 	/** Only a real device shows it; the ticket's device pass checks it. */
 	| { lane: "device"; ticket: string }
-	/** No running test proves the row yet; the ticket writes it. */
+	/** No running test proves the row yet; the ticket writes it. The coverage test fails while one is left. */
 	| { open: string; ticket: string }
 	/** The row tests a part of the old design the new one does not have. */
 	| { none: string };
@@ -50,6 +48,7 @@ const ATTACH_INPUT = "src/reader/input/__tests__/attach-input.test.ts";
 const WORD_AT_POINT = "src/reader/input/__tests__/word-at-point.test.ts";
 const PAGE_MAPS = "src/services/page-maps/__tests__/page-maps.test.ts";
 const WORD_GESTURES = "src/pages/reader/__tests__/word-gestures.test.ts";
+const UNMADE = "src/reader/position/__tests__/unmade-settles.test.ts";
 const SAVE_WRITER = "src/reader/position/__tests__/save-writer.test.ts";
 const PAGE_BOOK_SYNC = "src/services/sync/__tests__/page-book-sync.test.ts";
 const PAGE_BOOK_PULL = "src/services/sync/__tests__/page-book-pull.test.ts";
@@ -61,8 +60,6 @@ const property = (id: string): CaseCoverage => ({ test: PROPERTIES, title: `${id
 const pageJump = (title: string): CaseCoverage => ({ spec: PAGE_JUMP_LANE, title });
 const lifecycle = (title: string): CaseCoverage => ({ spec: LIFECYCLE_LANE, title });
 const device: CaseCoverage = { lane: "device", ticket: "LESE-134.3" };
-/** A row LESE-240 left open and LESE-241 diagnosed again: the reason is its diagnosis. */
-const diagnosed = (why: string): CaseCoverage => ({ open: why, ticket: "LESE-241" });
 
 const WRITER =
 	"the save writer orders these saves and the DB layer applies them; no layout, scroll or lifecycle event takes part";
@@ -145,6 +142,11 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	],
 	N20: [here("N20", CONTROLLER), { spec: FOREIGN, title: "N20:" }],
 	N1b: ["here", scroll("N5: a font reflow during a fling")],
+	N1c: {
+		test: "src/reader/__tests__/labs-reader-features.test.tsx",
+		title: "relays out on a Columns or Text width change and saves nothing",
+	},
+	N3b: pageJump("N3b: a resize across the Auto threshold"),
 	I5: [
 		"here",
 		input("I5:"),
@@ -213,9 +215,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		session("N10, N10c, N10j:"),
 		{ spec: "e2e/position-external.spec.ts", title: "N10:" },
 		{ spec: "e2e/labs-reader-flows.spec.ts", title: "N10:" },
-		diagnosed(
-			"the EA half: the dev lane's __lesefluss_e2e_remotePosition hook stands in for the pull; no e2e-app spec has a second signed-in device push a position through the real server's sync and the open reader's pull adopt it, so the server's revision order on that path is untested",
-		),
+		{ spec: "e2e-app/position-sync.spec.ts", title: "N10:" },
 	],
 	N10c: session(
 		"N10c:",
@@ -244,12 +244,76 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			test: EXTERNAL,
 			title: "lets a newer row from another device reach a reader whose clock ran ahead",
 		},
-		diagnosed(
-			"the EA half needs the e2e-app lane's real server answering a client whose clock runs 2 min ahead; serve.mjs has no clock skew and no hook moves the client clock (page.clock would also stop the reader's timers), so whether the server keeps a stamp from the future and a later honest write still lands is untested",
-		),
+		{ spec: "e2e-app/position-sync.spec.ts", title: "N10h:" },
 	],
 	N10i: { test: STAMPS, title: "never moves a stamp below 0" },
 	N10k: { test: SESSION, title: "N10k:" },
+	N10r: {
+		spec: "e2e/position-external.spec.ts",
+		title: "a reader that moved again since its save keeps its position",
+	},
+	N10s: [
+		session("N10s:"),
+		{ spec: "e2e/position-external.spec.ts", title: "moving on after an adopt ends its Undo" },
+	],
+	N10t: [
+		{ test: UNMADE, title: "N10t:" },
+		{ test: "src/reader/__tests__/playback-bridges.test.ts", title: "N10t:" },
+		{ test: SESSION, title: "N10t:" },
+		{ spec: "e2e/position-external.spec.ts", title: "RSVP paused after playing" },
+		{ spec: "e2e/position-external.spec.ts", title: "a reader playing RSVP writes its own word" },
+	],
+	N23: [
+		{ test: UNMADE, title: "N23:" },
+		{ test: "src/reader/layouts/__tests__/scroll-input.test.ts", title: "N23:" },
+		{
+			spec: "e2e/position-end-of-book.spec.ts",
+			title: "a scroll that doesn't move the view near the end",
+		},
+		{
+			spec: "e2e/position-end-of-book.spec.ts",
+			title: "scrolling up and straight back to the end",
+		},
+		{
+			spec: "e2e/position-end-of-book.spec.ts",
+			title: "a 1px clamp followed by the keyboard opening near the end",
+		},
+	],
+	N24t: { test: UNMADE, title: "N24t:" },
+	N24w: { test: UNMADE, title: "N24w:" },
+	N24c: { test: UNMADE, title: "N24c:" },
+	C11: { test: SAMPLE_ANCHOR, title: "C11:" },
+	N24: [
+		{ test: UNMADE, title: "N24:" },
+		{ test: "src/reader/layouts/__tests__/scroll-input.test.ts", title: "N24:" },
+		{ test: "src/reader/__tests__/strip-view-position.test.ts", title: "N24:" },
+		{
+			spec: "e2e/position-settle-paragraph-start.spec.ts",
+			title: "scrolling away and settling back on the saved word saves nothing",
+		},
+		{
+			spec: "e2e/read-aloud-position.spec.ts",
+			title: "paused, a wheel and a leave before the scroll comes to rest",
+		},
+	],
+	N25: [
+		{ test: UNMADE, title: "N25:" },
+		{
+			spec: "e2e/read-aloud-position.spec.ts",
+			title: "playing, a scroll the reader didn't make keeps the view following the voice",
+		},
+	],
+	N26: [
+		{ test: UNMADE, title: "N26:" },
+		{ test: "src/reader/layouts/__tests__/page-move.test.ts", title: "N26:" },
+		{ test: "src/reader/layouts/__tests__/page-turn-report.test.ts", title: "N26:" },
+		{ test: "src/reader/shell/__tests__/view-moves.test.ts", title: "N26:" },
+		{
+			spec: "e2e/page-mode-turn-after-jump.spec.ts",
+			title: "a BLE position arriving while a turn is still sliding wins over the turn",
+		},
+	],
+	N26r: session("N26r:"),
 	N10l: session("N10l, N10o:"),
 	N10o: session("N10l, N10o:"),
 	N10n: { test: SESSION, title: "N10n:" },
@@ -260,8 +324,10 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		session("I16:"),
 		{ test: PAIRED, title: "I16, N17:" },
 		{ test: HERE, title: "M8, I16: " },
+		{ spec: PLAYBACK, title: "I16: an RSVP stop with a paired device further ahead" },
 		device,
 	],
+	I16v: session("I16v:"),
 	I16b: session("I16b:"),
 	I16c: { test: SESSION, title: "I16c:" },
 	I16d: { test: SESSION, title: "I16, I16d, N17:" },
@@ -425,9 +491,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	C2: [
 		{ test: SAMPLE_ANCHOR, title: "C2:" },
 		input("C2:"),
-		diagnosed(
-			"the E half: the input lane's C2 anchors below the harness's # heading, which has words; the harness builds no book with an injected lf-chapter-title (legacy chapters only reach buildBookModel without markup), so the heading-item jump is proven only by the sample-anchor unit with stubbed geometry",
-		),
+		{ spec: "e2e/position/chapter-title.spec.ts", title: "C2:" },
 	],
 	C3: input("C3:"),
 	C4: input("C4:"),
@@ -506,6 +570,12 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	],
 	C9h: [
 		{ test: PDF_PAGES, title: "C9h: a jump to a page" },
+		{ test: PDF_PAGES, title: "C9h: a jump onto an unlinked page browses" },
+		{ test: PDF_PAGES, title: "C9h: Read here on an unlinked page" },
+		{ test: PDF_PAGES, title: "C9h: a jump away from an unlinked page" },
+		{ test: PDF_PAGES, title: "C9h: with the voice holding the position" },
+		{ test: PDF_PAGES, title: "C9h: a device's position adopted while" },
+		{ test: PDF_PAGES, title: "C9h: turning on from an unlinked page" },
 		{ test: PDF_SHELL, title: "C9h: a typed page shows" },
 		{ test: PDF_SHELL, title: "C9h: the slider's arrow keys" },
 		{ test: PDF_SHELL, title: "C9h: a slider drag" },

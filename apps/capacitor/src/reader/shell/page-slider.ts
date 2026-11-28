@@ -1,15 +1,14 @@
 /** Pages a Page Up or Down on the slider moves, a tenth of the book at least one page. */
 const bigStep = (pageCount: number) => Math.max(1, Math.round(pageCount / 10));
 
-/**
- * Where a key on the page slider goes (page indexes): arrows one page, Page Up and Down a tenth,
- * Home and End the ends. Right to left the track fills from the right, so Left goes on.
- */
+/** Where a key on the page slider goes (page indexes): arrows one page or past the shown `spread`,
+ * Page Up and Down a tenth, Home and End the ends. Right to left, Left goes on. */
 export function pageSliderTarget(
 	key: string,
 	page: number,
 	pageCount: number,
 	isRtl = false,
+	spread: readonly number[] | null = null,
 ): number | null {
 	const mirrored = { ArrowLeft: "ArrowRight", ArrowRight: "ArrowLeft" }[key];
 	const pressed = isRtl && mirrored ? mirrored : key;
@@ -18,10 +17,10 @@ export function pageSliderTarget(
 	switch (pressed) {
 		case "ArrowRight":
 		case "ArrowUp":
-			return clamp(page + 1);
+			return clamp((spread ? Math.max(...spread) : page) + 1);
 		case "ArrowLeft":
 		case "ArrowDown":
-			return clamp(page - 1);
+			return clamp((spread ? Math.min(...spread) : page) - 1);
 		case "PageDown":
 			return clamp(page + bigStep(pageCount));
 		case "PageUp":

@@ -11,7 +11,11 @@ import { registerPositionFlush } from "../../services/position-flush";
 import { recordOwnRevision } from "../../services/position-revisions";
 import { scheduleSyncPush } from "../../services/sync";
 import { reportEvent } from "../../services/telemetry";
-import { publishSaveRequest, publishSyncPushRequest } from "../../test-hooks/reader";
+import {
+	publishSaveFinished,
+	publishSaveRequest,
+	publishSyncPushRequest,
+} from "../../test-hooks/reader";
 import { setJustRead } from "../library/just-read-pin";
 
 // A write that hasn't settled in this long is treated as wedged and reported.
@@ -206,6 +210,7 @@ export async function writeOutsidePosition(
 		fromDevice,
 	});
 	const result = await outcome;
+	if (import.meta.env.DEV) publishSaveFinished();
 	if (result.kind !== "written") return { kind: result.kind };
 	requestSyncPush();
 	return { kind: "written", stamp, readAt };

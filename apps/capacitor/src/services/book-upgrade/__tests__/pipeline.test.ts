@@ -49,7 +49,7 @@ vi.mock("../../query-client", () => ({
 	queryClient: { setQueryData: vi.fn(), invalidateQueries: vi.fn() },
 }));
 
-const { IMPORTER_VERSION } = await import("@lesefluss/book-import");
+const { BOOK_FORMAT_IMPORTER_VERSION, IMPORTER_VERSION } = await import("@lesefluss/book-import");
 const {
 	findUpgradeTarget,
 	runUpgradePipeline,
@@ -364,13 +364,6 @@ describe("re-import trigger", () => {
 		]);
 	});
 
-	it("marks a book-format payload attached to a legacy book at the legacy importer version", async () => {
-		await seed("a10");
-		const file = payload();
-		await reimport({ ...file, markup: { imageAnchors: [] } as unknown as BookPayload["markup"] });
-		expect((await getBook("a10"))?.upgradeImporterVersion).toBe(IMPORTER_VERSION);
-	});
-
 	it("keeps anchors the book already has", async () => {
 		await seed("a6");
 		const own = JSON.stringify([{ word: 2, key: "/own.png", alt: "" }]);
@@ -428,6 +421,9 @@ describe("open trigger", () => {
 		await seedLegacy("o1");
 		expect((await openBook("o1")).wants).toBe(true);
 		raw.exec("UPDATE book_content SET image_anchors = '[]' WHERE book_id = 'o1'");
+		// The styling step still wants the original's markup.
+		expect((await openBook("o1")).wants).toBe(true);
+		raw.exec("UPDATE book_content SET markup = '{}' WHERE book_id = 'o1'");
 		expect((await openBook("o1")).wants).toBe(false);
 		raw.exec(
 			`UPDATE book_content SET image_anchors = '[{"word":0,"key":"/k","alt":""}]' WHERE book_id = 'o1'`,
@@ -437,7 +433,9 @@ describe("open trigger", () => {
 
 	it("leaves a book upgraded at this importer version, other formats and books without a file", async () => {
 		await seedLegacy("o2");
-		raw.exec(`UPDATE books SET upgrade_importer_version = ${IMPORTER_VERSION} WHERE id = 'o2'`);
+		raw.exec(
+			`UPDATE books SET upgrade_importer_version = ${BOOK_FORMAT_IMPORTER_VERSION} WHERE id = 'o2'`,
+		);
 		expect((await openBook("o2")).wants).toBe(false);
 		await seedLegacy("o3");
 		raw.exec("UPDATE books SET file_format = 'txt' WHERE id = 'o3'");
@@ -458,7 +456,8 @@ describe("open trigger", () => {
 		expect(storeBookImages).toHaveBeenCalledWith("o5", [IMAGE], "book_images_upgrade_error");
 		expect(wordSnapshot("o5")).toEqual(before);
 		const { book, wants } = await openBook("o5");
-		expect(book.upgradeImporterVersion).toBe(IMPORTER_VERSION);
+		// The re-parse ran the book-format importer: a payload without markup would come back the same.
+		expect(book.upgradeImporterVersion).toBe(BOOK_FORMAT_IMPORTER_VERSION);
 		expect(book.filePath).toBe("books/o5.epub");
 		expect(wants).toBe(false);
 		expect(upgradeEvents()).toEqual([
@@ -470,10 +469,13 @@ describe("open trigger", () => {
 		await seedLegacy("o6");
 		reparsed.payload = payload({ original: null, images: [], imageAnchors: [] });
 		await upgradeOnOpen({ id: "o6", filePath: "books/o6.epub" });
-		// Even with the anchors gone again, the marker keeps it from another pass.
+		expect(await upgradeOnOpen({ id: "o6", filePath: "books/o6.epub" })).toBeNull();
+		// Even with the anchors gone again, the marker of the current importer keeps it from another pass.
+		raw.exec(
+			`UPDATE books SET upgrade_importer_version = ${BOOK_FORMAT_IMPORTER_VERSION} WHERE id = 'o6'`,
+		);
 		raw.exec("UPDATE book_content SET image_anchors = NULL WHERE book_id = 'o6'");
 		expect((await openBook("o6")).wants).toBe(false);
-		expect(await upgradeOnOpen({ id: "o6", filePath: "books/o6.epub" })).toBeNull();
 	});
 
 	it("leaves the book as it is when the re-parsed text is too different, and does not retry", async () => {
@@ -486,7 +488,8 @@ describe("open trigger", () => {
 		expect((await getBookContent("o7"))?.imageAnchors).toBeNull();
 		expect(storeBookImages).not.toHaveBeenCalled();
 		expect(wordSnapshot("o7")).toEqual(before);
-		expect((await getBook("o7"))?.upgradeImporterVersion).toBe(IMPORTER_VERSION);
+		expect((await getBook("o7"))?.upgradeImporterVersion).toBe(BOOK_FORMAT_IMPORTER_VERSION);
+		expect((await openBook("o7")).wants).toBe(false);
 	});
 
 	it("writes nothing when the reader closed before the re-parse finished, and tries again later", async () => {
@@ -510,10 +513,10 @@ describe("open trigger", () => {
 		const running = upgradeOnOpen({ id: "o10", filePath: "books/o10.epub" });
 		expect((await openBook("o10")).wants).toBe(true);
 		expect(await running).toMatchObject({ outcome: "upgraded" });
-		expect((await openBook("o10")).wants).toBe(false);
+		expect((await getBook("o10"))?.upgradeImporterVersion).toBe(BOOK_FORMAT_IMPORTER_VERSION);
 	});
 
-	it("reports a file that cannot be parsed and does not retry it this session", async () => {
+	it("reports a file that cannot be parsed and does not parse it again, in this session or the next", async () => {
 		await seedLegacy("o9");
 		const { runImportPipeline } = await import("@lesefluss/book-import");
 		vi.mocked(runImportPipeline).mockRejectedValueOnce(new Error("bad zip"));
@@ -525,6 +528,27 @@ describe("open trigger", () => {
 		vi.mocked(runImportPipeline).mockClear();
 		expect(await upgradeOnOpen({ id: "o9", filePath: "books/o9.epub" })).toBeNull();
 		expect(runImportPipeline).not.toHaveBeenCalled();
+		expect((await getBook("o9"))?.upgradeImporterVersion).toBe(BOOK_FORMAT_IMPORTER_VERSION);
+		expect((await openBook("o9")).wants).toBe(false);
+	});
+
+	it("tries a file that could not be read, timed out or failed to style, again in a later session", async () => {
+		const { readOriginalFile } = await import("../../book-import/sources/read-file");
+		const { runImportPipeline } = await import("@lesefluss/book-import");
+		vi.mocked(readOriginalFile).mockRejectedValueOnce(new Error("FILE_READ_FAILED"));
+		vi.mocked(runImportPipeline).mockClear();
+		vi.mocked(runImportPipeline)
+			.mockRejectedValueOnce(new Error("IMPORT_TIMEOUT"))
+			.mockRejectedValueOnce(new Error("EPUB_STYLE_FAILED"));
+		for (const id of ["o11", "o12", "o13"]) {
+			await seedLegacy(id);
+			expect(await upgradeOnOpen({ id, filePath: `books/${id}.epub` })).toBeNull();
+			expect((await getBook(id))?.upgradeImporterVersion ?? 0).toBeLessThan(
+				BOOK_FORMAT_IMPORTER_VERSION,
+			);
+			expect((await openBook(id)).wants).toBe(true);
+		}
+		expect(runImportPipeline).toHaveBeenCalledTimes(2);
 	});
 });
 

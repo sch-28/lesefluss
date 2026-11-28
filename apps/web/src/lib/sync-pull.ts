@@ -15,6 +15,8 @@ import {
 	SYNCED_SETTING_KEYS,
 	type SyncCollection,
 	type SyncCollectionBook,
+	type SyncCollectionEntry,
+	type SyncConnector,
 	type SyncGlossaryEntry,
 	type SyncPulledBookmark,
 	type SyncPulledHighlight,
@@ -36,7 +38,9 @@ import {
 	syncBookmarks,
 	syncBooks,
 	syncCollectionBooks,
+	syncCollectionEntries,
 	syncCollections,
+	syncConnectors,
 	syncGlossaryEntries,
 	syncHighlights,
 	syncReadingGoals,
@@ -267,6 +271,7 @@ async function readUserSyncData(
 		hideFromProfile: syncBooks.hideFromProfile,
 		seriesName: syncBooks.seriesName,
 		seriesIndex: syncBooks.seriesIndex,
+		seriesVolume: syncBooks.seriesVolume,
 		seriesUpdatedAt: syncBooks.seriesUpdatedAt,
 		originUserId: syncBooks.originUserId,
 		originBookId: syncBooks.originBookId,
@@ -330,6 +335,10 @@ async function readUserSyncData(
 		.select()
 		.from(syncCollectionBooks)
 		.where(eq(syncCollectionBooks.userId, userId));
+	const collectionEntryRows = await tx
+		.select()
+		.from(syncCollectionEntries)
+		.where(eq(syncCollectionEntries.userId, userId));
 	const smartShelfRows = await tx
 		.select()
 		.from(syncSmartShelves)
@@ -339,6 +348,10 @@ async function readUserSyncData(
 		.from(syncBookmarks)
 		.where(eq(syncBookmarks.userId, userId));
 	const wishlistRows = await tx.select().from(syncWishlist).where(eq(syncWishlist.userId, userId));
+	const connectorRows = await tx
+		.select()
+		.from(syncConnectors)
+		.where(eq(syncConnectors.userId, userId));
 	const speedTestRows = await tx
 		.select()
 		.from(syncSpeedTests)
@@ -474,6 +487,7 @@ async function readUserSyncData(
 				hideFromProfile: b.hideFromProfile,
 				seriesName: b.seriesName,
 				seriesIndex: b.seriesIndex,
+				seriesVolume: b.seriesVolume,
 				seriesUpdatedAt: b.seriesUpdatedAt ? toMs(b.seriesUpdatedAt) : null,
 				originKey: originKey(b),
 				...(b.originUserId !== userId && { isCopy: true }),
@@ -603,6 +617,8 @@ async function readUserSyncData(
 				ordered: c.ordered,
 				seriesKey: c.seriesKey,
 				view: c.view,
+				display: c.display,
+				description: c.description,
 				deleted: c.deleted,
 				createdAt: toMs(c.createdAt),
 				updatedAt: toMs(c.updatedAt),
@@ -616,6 +632,24 @@ async function readUserSyncData(
 				position: m.position,
 				deleted: m.deleted,
 				updatedAt: toMs(m.updatedAt),
+			}),
+		),
+		collectionEntries: collectionEntryRows.map(
+			(e): SyncCollectionEntry => ({
+				entryId: e.entryId,
+				collectionId: e.collectionId,
+				title: e.title,
+				author: e.author,
+				bookSeriesName: e.bookSeriesName,
+				bookSeriesNumber: e.bookSeriesNumber,
+				bookSeriesVolume: e.bookSeriesVolume,
+				seriesIndex: e.seriesIndex,
+				position: e.position,
+				sourceSha256: e.sourceSha256,
+				linkedBookId: e.linkedBookId,
+				deleted: e.deleted,
+				createdAt: toMs(e.createdAt),
+				updatedAt: toMs(e.updatedAt),
 			}),
 		),
 		smartShelves: smartShelfRows.map(
@@ -654,6 +688,18 @@ async function readUserSyncData(
 				deleted: w.deleted,
 				createdAt: toMs(w.createdAt),
 				updatedAt: toMs(w.updatedAt),
+			}),
+		),
+		connectors: connectorRows.map(
+			(c): SyncConnector => ({
+				connectorId: c.connectorId,
+				kind: c.kind,
+				label: c.label,
+				displayHost: c.displayHost,
+				plainHttp: c.plainHttp,
+				deleted: c.deleted,
+				createdAt: toMs(c.createdAt),
+				updatedAt: toMs(c.updatedAt),
 			}),
 		),
 		speedTests: speedTestRows.map(

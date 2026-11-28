@@ -13,4 +13,6 @@ export type ExternalFollow = {
 	device(word: number, rev: number): "ahead" | "behind" | "seen";
 	/** Moves the reader silently to a device's `word`, unless it read past it meanwhile. */
 	adoptDevice(word: number): void;
+	/** Keeps the reader's word and offers a device's `word` with Go there, unless it read past it meanwhile. */
+	offerDevice(word: number): void;
 };

@@ -74,6 +74,18 @@ import {
 	writeReaderPosition,
 } from "./books";
 import {
+	addCollectionEntry,
+	applyEntryLinks,
+	createOrderedCollectionWithEntries,
+	getAllCollectionEntriesForSync,
+	getCollectionEntries,
+	getEntryLinkRows,
+	hasLiveCollectionEntries,
+	removeCollectionEntry,
+	setEntryOrder,
+	upsertCollectionEntries,
+} from "./collection-entries";
+import {
 	addBooksToCollection,
 	createCollection,
 	createCollectionWithBooks,
@@ -89,6 +101,7 @@ import {
 	getCollectionMemberships,
 	getCollections,
 	getImportSeriesState,
+	getMembershipDetails,
 	getSeriesHintBooks,
 	getSeriesMembershipForBook,
 	getSeriesMemberships,
@@ -98,12 +111,21 @@ import {
 	removeBooksFromCollection,
 	renameCollection,
 	restoreEmptiedSeries,
+	setCollectionDisplay,
 	setCollectionOrdered,
 	setCollectionView,
 	setMembershipOrder,
 	upsertCollectionBooks,
 	upsertCollections,
 } from "./collections";
+import {
+	getAllConnectorsForSync,
+	getConnectors,
+	hardDeleteConnectors,
+	putConnector,
+	tombstoneConnector,
+	upsertConnectors,
+} from "./connectors";
 import { getOversizedCovers, getStoredCover, replaceStoredCover } from "./covers";
 import {
 	getDeviceBookRevision,
@@ -373,13 +395,25 @@ export const queries = {
 	getSeriesMembershipForBook,
 	getSeriesMemberships,
 	getCollectionMemberships,
+	getMembershipDetails,
 	createSeriesCollection,
 	getAllCollectionsForSync,
 	getAllCollectionBooksForSync,
 	upsertCollections,
 	upsertCollectionBooks,
+	addCollectionEntry,
+	createOrderedCollectionWithEntries,
+	removeCollectionEntry,
+	getCollectionEntries,
+	setEntryOrder,
+	getAllCollectionEntriesForSync,
+	upsertCollectionEntries,
+	getEntryLinkRows,
+	hasLiveCollectionEntries,
+	applyEntryLinks,
 	setCollectionOrdered,
 	setCollectionView,
+	setCollectionDisplay,
 	setMembershipOrder,
 	getCollectionMembers,
 	getSeriesHintBooks,
@@ -457,6 +491,14 @@ export const queries = {
 	getAllWishlistForSync,
 	upsertWishlist,
 	hardDeleteWishlist,
+
+	// Storage connectors
+	getConnectors,
+	putConnector,
+	tombstoneConnector,
+	getAllConnectorsForSync,
+	upsertConnectors,
+	hardDeleteConnectors,
 
 	// Speed tests
 	addSpeedTest,

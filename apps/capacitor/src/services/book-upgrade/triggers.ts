@@ -15,10 +15,15 @@ import type { StoredOriginal } from "../book-import/types";
 import { queries } from "../db/queries";
 import type { Book } from "../db/schema";
 import { canKeepOriginals, compareEdition } from "../originals";
-import { isNewReaderOn } from "../reader-labs";
 import { errorMessage, reportEvent } from "../telemetry";
 import { matchOriginal, type OriginalMatch } from "./match";
-import { reportUpgrade, runUpgradePipeline, UPGRADE_STEPS, type UpgradeResult } from "./pipeline";
+import {
+	markUpgraded,
+	reportUpgrade,
+	runUpgradePipeline,
+	UPGRADE_STEPS,
+	type UpgradeResult,
+} from "./pipeline";
 import type { StoredBookContent } from "./steps";
 
 export type UpgradeTarget = { book: Book; match: Extract<OriginalMatch, { ok: true }> };
@@ -103,13 +108,9 @@ export function upgradeFromReimport(
 	});
 }
 
-/** What the steps can apply: a book-format payload gives a legacy book its markup only with the labs reader on. */
+/** What the steps can apply: only a book-format payload gives a legacy book its markup. */
 function importerVersionOf(payload: Pick<BookPayload, "markup">): number {
-	return payload.markup && isNewReaderOn() ? BOOK_FORMAT_IMPORTER_VERSION : IMPORTER_VERSION;
-}
-
-export function openImporterVersion(): number {
-	return isNewReaderOn() ? BOOK_FORMAT_IMPORTER_VERSION : IMPORTER_VERSION;
+	return payload.markup ? BOOK_FORMAT_IMPORTER_VERSION : IMPORTER_VERSION;
 }
 
 const attemptedOnOpen = new Set<string>();
@@ -132,24 +133,33 @@ export function wantsUpgradeOnOpen(
 		book.fileFormat === "epub" &&
 		hasWords(book) &&
 		!!book.filePath &&
-		(book.upgradeImporterVersion ?? 0) < openImporterVersion() &&
+		(book.upgradeImporterVersion ?? 0) < BOOK_FORMAT_IMPORTER_VERSION &&
 		!isSavingOriginal(book.id) &&
 		UPGRADE_STEPS.some((step) => step.wanted(content, "open"))
 	);
 }
 
 export async function reparseOriginal(filePath: string, bookId: string): Promise<BookPayload> {
-	const bytes = await readOriginalFile(filePath);
+	return parseOriginal(await readOriginalFile(filePath), bookId);
+}
+
+function parseOriginal(bytes: ArrayBuffer, bookId: string): Promise<BookPayload> {
 	return runImportPipeline(
 		{ kind: "bytes", bytes, fileName: `${bookId}.epub`, mimeType: "application/epub+zip" },
 		importOptions(),
 	);
 }
 
+/** Parse errors of the moment, not of the file: the book is parsed again in a later session. */
+const RETRIED_PARSE_ERRORS = new Set(["IMPORT_TIMEOUT", "EPUB_STYLE_FAILED"]);
+
 /**
  * Opening a book with a kept original: re-parse it and run the pipeline,
- * once per importer version. Once per session too, so a failing file is not
- * re-read on every open; an aborted run (the reader closed) tries again.
+ * once per importer version. The re-parse runs the book-format importer, so
+ * its outcome is marked with that version even when it brought no markup or
+ * the file failed to parse: the next open would parse the same. A file that
+ * could not be read or a parse error in RETRIED_PARSE_ERRORS tries again in a
+ * later session; an aborted run (the reader closed) on the next open.
  */
 export async function upgradeOnOpen(
 	book: Pick<Book, "id" | "filePath">,
@@ -159,7 +169,15 @@ export async function upgradeOnOpen(
 	attemptedOnOpen.add(book.id);
 	try {
 		await idle();
-		const payload = signal?.aborted ? null : await reparseOriginal(book.filePath, book.id);
+		const bytes = signal?.aborted ? null : await readOriginalFile(book.filePath);
+		const payload =
+			bytes &&
+			(await parseOriginal(bytes, book.id).catch(async (err: unknown) => {
+				if (!signal?.aborted && !(err instanceof Error && RETRIED_PARSE_ERRORS.has(err.message))) {
+					await markUpgraded(book.id, BOOK_FORMAT_IMPORTER_VERSION);
+				}
+				throw err;
+			}));
 		if (!payload || signal?.aborted) {
 			attemptedOnOpen.delete(book.id);
 			return null;
@@ -167,7 +185,7 @@ export async function upgradeOnOpen(
 		const result = await runUpgradePipeline(book.id, {
 			payload,
 			trigger: "open",
-			importerVersion: importerVersionOf(payload),
+			importerVersion: BOOK_FORMAT_IMPORTER_VERSION,
 			keepOriginal: false,
 			signal,
 		});

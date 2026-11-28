@@ -24,6 +24,8 @@ export interface ReaderLayout {
 	sample(): KeptWord | null;
 	offsetOf(word: number): number | null;
 	height(): number;
+	/** The view is scrolled as far down as it goes, so the kept word may sit below the top. */
+	atEnd?(): boolean;
 	/** The words on screen, or null before anything is laid out. */
 	visibleWords(): WordSpan | null;
 	/** Screen rects of the span's laid-out words, for decorations. */
@@ -43,6 +45,7 @@ export function positionViewOf(layout: ReaderLayout): PositionView {
 		offsetOf: (word) => layout.offsetOf(word),
 		seek: (kept) => layout.goToWord(kept),
 		height: () => layout.height(),
+		atEnd: () => layout.atEnd?.() ?? false,
 	};
 }
 

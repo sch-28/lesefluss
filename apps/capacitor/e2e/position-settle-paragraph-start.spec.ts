@@ -20,24 +20,17 @@ async function openBigBook(page: Page) {
 	await reader.waitOpenSettled(page);
 }
 
-/** The first word of "Paragraph <n>", read from the rendered spans. */
-async function paragraphStartWord(page: Page, n: number): Promise<number> {
-	return page.evaluate((n) => {
-		const spans = [...document.querySelectorAll<HTMLElement>("span[data-word]")];
-		const start = spans.find(
-			(s, i) =>
-				s.textContent?.trim() === "Paragraph" && spans[i + 1]?.textContent?.trim() === `${n}`,
-		);
-		if (!start) throw new Error(`No rendered Paragraph ${n}`);
-		return Number(start.dataset.word);
-	}, n);
-}
+/** The first word of "Paragraph <n>". */
+const paragraphStartWord = (page: Page, n: number) =>
+	reader.wordPositionOf(page, `Paragraph ${n} contains`);
 
 /** Wheels so the top of `selector`'s element sits `offsetPx` below the reader's top edge (negative: above it). */
 const scrollElementToTop = (page: Page, selector: string, offsetPx = 0) =>
 	reader.wheelTargetTo(page, page.locator(selector), "top", offsetPx);
 
-const wordSpan = (word: number) => `span[data-word="${word}"]`;
+/** Wheels so the line of "Paragraph <n>"'s first word sits `offsetPx` below the top edge. */
+const scrollParagraphToTop = (page: Page, n: number, offsetPx = 0) =>
+	reader.wheelWordTo(page, `Paragraph ${n} contains`, "top", offsetPx);
 
 async function expectSettleSaves(page: Page, before: number, word: number) {
 	await reader.waitForSaveAbove(page, before, SETTLE_WAIT_MS);
@@ -50,11 +43,11 @@ test("consecutive settles on paragraph starts each save", async ({ page }) => {
 	const sixth = await paragraphStartWord(page, 6);
 
 	let before = await reader.saveCount(page);
-	await scrollElementToTop(page, wordSpan(third));
+	await scrollParagraphToTop(page, 3);
 	await expectSettleSaves(page, before, third);
 
 	before = await reader.saveCount(page);
-	await scrollElementToTop(page, wordSpan(sixth));
+	await scrollParagraphToTop(page, 6);
 	await expectSettleSaves(page, before, sixth);
 });
 
@@ -62,7 +55,7 @@ test("a settle with the top edge inside a figure saves the paragraph after it", 
 	page,
 }) => {
 	await openBigBook(page);
-	const figure = '.reader-figure:has(img[alt="Figure 15"])';
+	const figure = 'img.lf-image[alt="Figure 15"]';
 	for (let i = 0; i < 40 && (await page.locator(figure).count()) === 0; i++) {
 		const settles = await reader.settleCount(page);
 		await reader.wheel(page, 600);
@@ -85,7 +78,7 @@ test("a settle mid-paragraph saves the top word", async ({ page }) => {
 	const next = await paragraphStartWord(page, 4);
 	const before = await reader.saveCount(page);
 
-	await scrollElementToTop(page, wordSpan(start), -40);
+	await scrollParagraphToTop(page, 3, -40);
 	// The wheel lands asynchronously: read the top word once the paragraph sits
 	// where the wheel was meant to put it.
 	await expect
@@ -102,7 +95,7 @@ test("scrolling away and settling back on the saved word saves nothing", async (
 	await openBigBook(page);
 	const start = await paragraphStartWord(page, 3);
 	const before = await reader.saveCount(page);
-	await scrollElementToTop(page, wordSpan(start));
+	await scrollParagraphToTop(page, 3);
 	await expectSettleSaves(page, before, start);
 
 	// Two separate scrolls, 40px away and back, within one scroll-end debounce: in
@@ -110,7 +103,7 @@ test("scrolling away and settling back on the saved word saves nothing", async (
 	// wheels with round trips between can take longer than the debounce.
 	await reader.expectSettledWithoutSave(page, () =>
 		page.evaluate(async () => {
-			const list = document.querySelector(".reader-scroll-content")?.firstElementChild;
+			const list = document.querySelector("[data-testid=labs-reader-text] .lf-scroll");
 			if (!list) throw new Error("No reader scroller");
 			const resting = list.scrollTop;
 			list.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 }));

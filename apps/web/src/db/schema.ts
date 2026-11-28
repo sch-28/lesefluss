@@ -1,5 +1,6 @@
 import {
 	type BookMarkup,
+	type ConnectorKind,
 	type EqualRun,
 	FEED_EVENT_TYPES,
 	FRIEND_REQUEST_STATES,
@@ -105,6 +106,7 @@ export const syncBooks = pgTable(
 		// null on rows no client has sent a series for.
 		seriesName: text("series_name"),
 		seriesIndex: doublePrecision("series_index"),
+		seriesVolume: text("series_volume"),
 		seriesUpdatedAt: timestamp("series_updated_at"),
 		// Which source book this content came from: the row itself for an upload,
 		// the first uploader's row for a shared copy. Server-authoritative; a push
@@ -379,6 +381,8 @@ export const syncCollections = pgTable(
 		ordered: boolean("ordered").notNull().default(false),
 		seriesKey: text("series_key"),
 		view: text("view"),
+		display: text("display"),
+		description: text("description"),
 		deleted: boolean("deleted").notNull().default(false),
 		createdAt: timestamp("created_at").notNull(),
 		updatedAt: timestamp("updated_at").notNull(),
@@ -398,6 +402,29 @@ export const syncCollectionBooks = pgTable(
 		updatedAt: timestamp("updated_at").notNull(),
 	},
 	(t) => [primaryKey({ columns: [t.userId, t.collectionId, t.bookId] })],
+);
+
+/** Places held for books the library does not have; see `SyncCollectionEntrySchema`. */
+export const syncCollectionEntries = pgTable(
+	"sync_collection_entries",
+	{
+		userId: text("user_id").notNull(),
+		entryId: text("entry_id").notNull(),
+		collectionId: text("collection_id").notNull(),
+		title: text("title").notNull(),
+		author: text("author"),
+		bookSeriesName: text("book_series_name"),
+		bookSeriesNumber: doublePrecision("book_series_number"),
+		bookSeriesVolume: text("book_series_volume"),
+		seriesIndex: doublePrecision("series_index"),
+		position: doublePrecision("position"),
+		sourceSha256: text("source_sha256"),
+		linkedBookId: text("linked_book_id"),
+		deleted: boolean("deleted").notNull().default(false),
+		createdAt: timestamp("created_at").notNull(),
+		updatedAt: timestamp("updated_at").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.entryId] })],
 );
 
 export type SyncBook = typeof syncBooks.$inferSelect;
@@ -471,6 +498,28 @@ export const syncWishlist = pgTable(
 
 export type NewSyncWishlistItem = typeof syncWishlist.$inferInsert;
 
+/**
+ * A user's S3 or OPDS connections, by label and host only: keys, passwords and
+ * the full address stay on the device that set it up. A tombstone is final.
+ */
+export const syncConnectors = pgTable(
+	"sync_connectors",
+	{
+		userId: text("user_id").notNull(),
+		connectorId: text("connector_id").notNull(),
+		kind: text("kind").$type<ConnectorKind>().notNull(),
+		label: text("label").notNull(),
+		displayHost: text("display_host").notNull(),
+		plainHttp: boolean("plain_http").notNull().default(false),
+		deleted: boolean("deleted").notNull().default(false),
+		createdAt: timestamp("created_at").notNull(),
+		updatedAt: timestamp("updated_at").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.connectorId] })],
+);
+
+export type NewSyncConnector = typeof syncConnectors.$inferInsert;
+
 /** Speed test results; synced with reading stats. A tombstone is final. */
 export const syncSpeedTests = pgTable(
 	"sync_speed_tests",
@@ -491,6 +540,7 @@ export type NewSyncSpeedTest = typeof syncSpeedTests.$inferInsert;
 
 export type NewSyncCollection = typeof syncCollections.$inferInsert;
 export type NewSyncCollectionBook = typeof syncCollectionBooks.$inferInsert;
+export type NewSyncCollectionEntry = typeof syncCollectionEntries.$inferInsert;
 
 /**
  * telemetry_events: anonymized diagnostics from clients (no account required).

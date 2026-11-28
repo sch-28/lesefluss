@@ -14,6 +14,7 @@ import {
 	wordPos,
 } from "@lesefluss/core";
 import { log } from "../../utils/log";
+import { deleteConnectorConfig } from "../connectors/secrets";
 import { normalizeIncomingCover } from "../covers/shrink-legacy-covers";
 import {
 	bookKeys,
@@ -31,11 +32,12 @@ import { requestReminderSync } from "../goal-reminders";
 import { reportMissedPosition } from "../position-revisions";
 import { queryClient } from "../query-client";
 import { notifySessionsDeleted } from "../reading-sessions/deleted";
-import { scheduleSeriesReconcile } from "../series-collections";
+import { scheduleCollectionReconcile } from "../series-collections";
 import { errorMessage, reportEvent } from "../telemetry";
 import { buildBookMergeUpdate, positionPastText } from "./book-merge";
 import { buildBookmarkMerge } from "./bookmark-sync";
-import { buildCollectionMerge } from "./collection-sync";
+import { buildCollectionEntryMerge, buildCollectionMerge } from "./collection-sync";
+import { buildConnectorMerge } from "./connector-sync";
 import type { MergedLists } from "./merged-lists";
 import { takeInRevisions, withoutBooks } from "./revision-intake";
 import { markServerSettingsAdopted, setSessionTombstoneWatermark } from "./session";
@@ -212,6 +214,7 @@ export function buildBookRowFromServer(
 		hideFromProfile: serverBook.hideFromProfile ?? false,
 		seriesName: serverBook.seriesName ?? null,
 		seriesIndex: serverBook.seriesIndex ?? null,
+		seriesVolume: serverBook.seriesVolume ?? null,
 		seriesUpdatedAt: serverBook.seriesUpdatedAt ?? 0,
 		originKey: serverBook.originKey ?? null,
 		isCopy: serverBook.isCopy ?? false,
@@ -852,6 +855,25 @@ export async function applySnapshot(
 		if (merge.deletes.length > 0 && !backup) await queries.hardDeleteWishlist(merge.deletes);
 		if (merge.upserts.length > 0 || (merge.deletes.length > 0 && !backup)) changed = true;
 	}
+	// Absent from an older server and from every backup: leave local connections alone.
+	if (data.connectors) {
+		const merge = buildConnectorMerge(await queries.getAllConnectorsForSync(), data.connectors);
+		if (merge.rejected > 0) {
+			log("sync", `pull: skipped ${merge.rejected} malformed connector row(s)`);
+		}
+		if (merge.upserts.length > 0) await queries.upsertConnectors(merge.upserts);
+		if (merge.deletes.length > 0 && !backup) {
+			// Removed on another device: the keys this device holds for it go too.
+			// A key file that cannot be deleted must not fail every later pull; the row goes anyway.
+			const removed = await Promise.allSettled(
+				merge.deletes.map((id) => deleteConnectorConfig(id)),
+			);
+			if (removed.some((r) => r.status === "rejected"))
+				log.warn("sync", "connector keys not deleted");
+			await queries.hardDeleteConnectors(merge.deletes);
+		}
+		if (merge.upserts.length > 0 || (merge.deletes.length > 0 && !backup)) changed = true;
+	}
 	// Absent from an older server: leave local collections alone.
 	if (data.collections || data.collectionBooks) {
 		const [localCollections, localCollectionBooks] = await Promise.all([
@@ -871,6 +893,20 @@ export async function applySnapshot(
 			await queries.upsertCollectionBooks(merge.collectionBooks);
 		}
 		if (merge.collections.length > 0 || merge.collectionBooks.length > 0) changed = true;
+	}
+	if (data.collectionEntries) {
+		const merge = buildCollectionEntryMerge(
+			await queries.getAllCollectionEntriesForSync(),
+			data.collectionEntries,
+		);
+		if (merge.rejected > 0) {
+			log("sync", `pull: skipped ${merge.rejected} malformed collection entry row(s)`);
+		}
+		if (merge.entries.length > 0) {
+			await queries.upsertCollectionEntries(merge.entries);
+			counts.otherRestored += merge.entries.length;
+			changed = true;
+		}
 	}
 	// Absent from an older server: leave local shelves alone.
 	if (data.smartShelves) {
@@ -913,5 +949,5 @@ export function invalidateMergedData(): void {
 	// Not left to the invalidation alone: a query nobody is watching emits nothing more.
 	requestReminderSync();
 	// Pulled hints or collections can complete a series this device had only one book of.
-	void scheduleSeriesReconcile();
+	void scheduleCollectionReconcile();
 }

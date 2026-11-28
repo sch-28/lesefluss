@@ -19,6 +19,8 @@ const db = vi.hoisted(() => ({
 	loadBookWordIndex: vi.fn(),
 	getSettings: vi.fn(),
 	getBookImageData: vi.fn(),
+	getBookImages: vi.fn(async () => []),
+	setMissingWordCount: vi.fn(async () => {}),
 	getHighlights: vi.fn(async () => []),
 	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
 	getBookmarksByBook: vi.fn(async () => []),
@@ -52,6 +54,7 @@ const rsvpView = vi.hoisted(() => ({
 	lookup: null as ((word: string) => void) | null,
 	wordIndex: undefined as unknown,
 	calls: [] as string[],
+	audio: null as { onTogglePlay(): void } | null,
 }));
 const readAloud = vi.hoisted(() => ({
 	options: null as ReadAloudOptions | null,
@@ -60,6 +63,8 @@ const readAloud = vi.hoisted(() => ({
 	skips: [] as number[],
 	sleepTimer: null as unknown,
 }));
+const updateSetting = vi.hoisted(() => vi.fn());
+const repairMissingImages = vi.hoisted(() => vi.fn(async () => {}));
 /** `renders`: each render of the reader's frame, which calls the sitting's hook once. */
 const sittingIsReading = vi.hoisted(() => ({ last: null as boolean | null, renders: 0 }));
 
@@ -123,8 +128,9 @@ vi.mock("../overlays/reading-ruler", async (importOriginal) => {
 		},
 	};
 });
+vi.mock("@/services/book-upgrade/repair-images", () => ({ repairMissingImages }));
 vi.mock("@/hooks/use-auto-save-settings", () => ({
-	useAutoSaveSettings: () => ({ updateSetting: () => {} }),
+	useAutoSaveSettings: () => ({ updateSetting }),
 }));
 vi.mock("@/services/tts", () => ({
 	IS_READ_ALOUD_SUPPORTED: true,
@@ -141,18 +147,21 @@ vi.mock("@/pages/reader/rsvp-view", async () => {
 		onPositionChange: Report;
 		onLookup(word: string): void;
 		bookWordIndex?: unknown;
+		audio: { onTogglePlay(): void } | null;
 	};
 	const Fake = React.forwardRef<unknown, Props>(function Fake(props, ref) {
 		rsvpView.renders++;
 		rsvpView.report = props.onPositionChange;
 		rsvpView.lookup = props.onLookup;
 		rsvpView.wordIndex = props.bookWordIndex;
+		rsvpView.audio = props.audio;
 		React.useImperativeHandle(ref, () => ({
 			pause: () => {
 				rsvpView.calls.push("pause");
 				props.onPositionChange(rsvpView.shown, false);
 			},
 			togglePlayPause: () => rsvpView.calls.push("toggle"),
+			followVoice: (word: number) => rsvpView.calls.push(`follow ${word}`),
 			forwardWord: () => rsvpView.calls.push("forward"),
 			backWord: () => rsvpView.calls.push("back"),
 			stepWpm: (direction: number) => rsvpView.calls.push(`wpm ${direction}`),
@@ -279,6 +288,19 @@ const savedWords = () =>
 	(db.writeReaderPosition.mock.calls as unknown as [string, { wordPosition: number }][]).map(
 		([, row]) => row.wordPosition,
 	);
+const twoFingerTap = (r: Rendered) => {
+	const host = r.container.querySelector("[data-testid=labs-reader-text]") as HTMLElement;
+	const fingers = [
+		{ identifier: 0, clientX: 20, clientY: 10 },
+		{ identifier: 1, clientX: 120, clientY: 10 },
+	];
+	const touch = (type: string, touches: typeof fingers) =>
+		Object.assign(new Event(type), { touches, changedTouches: fingers });
+	host.dispatchEvent(touch("touchstart", fingers));
+	host.dispatchEvent(touch("touchend", []));
+};
+const pressKey = (key: string) =>
+	dispatchCommandKey(new KeyboardEvent("keydown", { key, cancelable: true }), allCommands());
 const during = async (r: Rendered, run: () => unknown) => {
 	await act(async () => {
 		run();
@@ -485,6 +507,36 @@ describe("RSVP on the labs reader", () => {
 	});
 });
 
+describe("book repair on open (LESE-302.1)", () => {
+	it("stores the counted word total of a book whose row holds 0, and leaves its position alone", async () => {
+		db.getBook.mockResolvedValue({ ...(await db.getBook()), wordCount: 0 });
+		view = await openReady();
+		expect(db.setMissingWordCount).toHaveBeenCalledWith(bookId, WordIndex.build(text).wordCount);
+		expect(savedWords(), "no position is written for it").toEqual([]);
+		expect(controller()?.word()).toBe(5);
+	});
+
+	it("asks for the image rows the book's anchors miss, with the keys it has", async () => {
+		const imageAnchors = JSON.stringify([{ key: "art", start: 0 }]);
+		db.getBookContent.mockResolvedValue({ bookId, content: text, markup, imageAnchors });
+		view = await openReady();
+		expect(repairMissingImages).toHaveBeenCalledWith(
+			{ id: bookId, filePath: undefined },
+			[{ key: "art", start: 0 }],
+			[],
+			true,
+		);
+	});
+
+	it("repairs nothing when the stored images could not be read, so no image counts as missing", async () => {
+		const imageAnchors = JSON.stringify([{ key: "art", start: 0 }]);
+		db.getBookContent.mockResolvedValue({ bookId, content: text, markup, imageAnchors });
+		db.getBookImages.mockRejectedValueOnce(new Error("db"));
+		view = await openReady();
+		expect(repairMissingImages).not.toHaveBeenCalled();
+	});
+});
+
 describe("read aloud on the labs reader", () => {
 	it("a spoken word re-renders only what shows the position, not the reader's frame (LESE-258)", async () => {
 		view = await openReady();
@@ -554,6 +606,152 @@ describe("read aloud on the labs reader", () => {
 		await click(view.getButton("Switch to RSVP reader"));
 		expect(readAloud.stopped).toBe(2);
 		expect(controller()?.playback()).toBe("rsvp");
+	});
+
+	it("a two-finger tap pauses the voice with the sitting and the next one resumes both (LESE-302.2)", async () => {
+		view = await openReady();
+		await click(view.getButton("Listen"));
+		await during(view, () => twoFingerTap(view as Rendered));
+		expect(view.queryButton("Pause listening"), "the voice paused").toBeNull();
+		expect(view.container.querySelector("[data-testid=session-pause-overlay]")).not.toBeNull();
+		await during(view, () => twoFingerTap(view as Rendered));
+		expect(view.container.querySelector("[data-testid=session-pause-overlay]")).toBeNull();
+		expect(view.queryButton("Pause listening"), "and plays again").not.toBeNull();
+	});
+
+	it("a two-finger tap resumes no voice the user paused before it (LESE-302.2)", async () => {
+		view = await openReady();
+		await click(view.getButton("Listen"));
+		await click(view.getButton("Pause listening"));
+		await during(view, () => twoFingerTap(view as Rendered));
+		await during(view, () => twoFingerTap(view as Rendered));
+		expect(view.container.querySelector("[data-testid=session-pause-overlay]")).toBeNull();
+		expect(view.queryButton("Pause listening")).toBeNull();
+	});
+
+	it("with Follow the voice off the view stays; v and the palette's Back to voice bring it to the spoken word (LESE-302.2)", async () => {
+		db.getSettings.mockResolvedValue({
+			readerFontFamily: "sans",
+			readerFontSize: 18,
+			ttsFollow: false,
+		});
+		view = await openReady();
+		await click(view.getButton("Listen"));
+		const backToVoice = () => allCommands().find((c) => c.id === "listen.back-to-voice");
+		expect(backToVoice()?.when?.()).toBe(false);
+		await during(view, () => readAloud.options?.onWord(7));
+		expect(controller()?.word(), "the spoken word is the position").toBe(7);
+		expect(controller()?.browseAnchor()?.word, "while the view stays").toBe(7);
+		expect(backToVoice()?.title).toBe("Back to voice");
+		expect(backToVoice()?.when?.()).toBe(true);
+		const back = vi.spyOn(controller() as NonNullable<ReturnType<typeof controller>>, "back");
+		await during(view, () => pressKey("v"));
+		expect(back).toHaveBeenCalledOnce();
+	});
+
+	it("with Follow the voice off, Listen after a stop reads on from the last spoken word and saves no older one (LESE-302.2)", async () => {
+		db.getSettings.mockResolvedValue({
+			readerFontFamily: "sans",
+			readerFontSize: 18,
+			ttsFollow: false,
+		});
+		view = await openReady();
+		await click(view.getButton("Listen"));
+		await during(view, () => readAloud.options?.onWord(3));
+		await during(view, () => readAloud.options?.onWord(6));
+		await click(view.getButton("Stop listening"));
+		await click(view.getButton("Listen"));
+		expect(readAloud.startWord).toBe(6);
+		expect(controller()?.word()).toBe(6);
+		expect(controller()?.browseAnchor()?.word, "the view still stays").toBe(6);
+		await flush();
+		expect(savedWords()).not.toContain(5);
+		expect(savedWords().at(-1)).toBe(6);
+	});
+
+	it("with Follow the voice off, RSVP audio still keeps the hidden layout on the spoken word (LESE-302.2)", async () => {
+		db.getSettings.mockResolvedValue({
+			readerFontFamily: "sans",
+			readerFontSize: 18,
+			ttsFollow: false,
+			rsvpAudio: true,
+		});
+		view = await openReady();
+		await click(view.getButton("Switch to RSVP reader"));
+		await during(view, () => rsvpView.audio?.onTogglePlay());
+		expect(controller()?.playback()).toBe("voice");
+		await during(view, () => readAloud.options?.onWord(7));
+		expect(controller()?.browseAnchor()).toBeNull();
+		expect(controller()?.kept().word).toBe(7);
+	});
+
+	it("with Follow the voice off, Listen after a jump reads from the jumped-to spot and saves nothing else, also after a stop (LESE-302.2)", async () => {
+		db.getSettings.mockResolvedValue({
+			readerFontFamily: "sans",
+			readerFontSize: 18,
+			ttsFollow: false,
+		});
+		view = await openReady();
+		await during(view, () => controller()?.jump(2));
+		await flush();
+		const before = savedWords().length;
+		await click(view.getButton("Listen"));
+		expect(readAloud.startWord).toBe(2);
+		await flush();
+		expect(savedWords().slice(before)).toEqual([2]);
+		await during(view, () => readAloud.options?.onWord(6));
+		await click(view.getButton("Stop listening"));
+		await during(view, () => controller()?.jump(3));
+		await click(view.getButton("Listen"));
+		expect(readAloud.startWord, "a jump after the stop is the reader's spot").toBe(3);
+	});
+
+	it("with Follow the voice off, entering RSVP with audio under a playing voice brings the hidden layout to it (LESE-302.2)", async () => {
+		db.getSettings.mockResolvedValue({
+			readerFontFamily: "sans",
+			readerFontSize: 18,
+			ttsFollow: false,
+			rsvpAudio: true,
+		});
+		view = await openReady();
+		await click(view.getButton("Listen"));
+		await during(view, () => readAloud.options?.onWord(3));
+		expect(controller()?.kept().word, "the page view stays").toBe(5);
+		await click(view.getButton("Switch to RSVP reader"));
+		expect(controller()?.browseAnchor()).toBeNull();
+		expect(controller()?.kept().word).toBe(3);
+		await during(view, () => readAloud.options?.onWord(6));
+		expect(controller()?.browseAnchor()).toBeNull();
+		expect(controller()?.kept().word).toBe(6);
+	});
+
+	it("with Follow the voice off, RSVP without audio starts at the spoken word and saves no older view word (LESE-302.2)", async () => {
+		db.getSettings.mockResolvedValue({
+			readerFontFamily: "sans",
+			readerFontSize: 18,
+			ttsFollow: false,
+		});
+		view = await openReady();
+		await click(view.getButton("Listen"));
+		await during(view, () => readAloud.options?.onWord(3));
+		await during(view, () => readAloud.options?.onWord(6));
+		await click(view.getButton("Switch to RSVP reader"));
+		expect(controller()?.playback()).toBe("rsvp");
+		expect(controller()?.word()).toBe(6);
+		await flush();
+		expect(savedWords()).not.toContain(5);
+		expect(savedWords().at(-1)).toBe(6);
+	});
+
+	it("l in RSVP turns RSVP audio on, as on the classic reader (LESE-302.2)", async () => {
+		view = await openReady();
+		await during(view, () => pressKey("r"));
+		expect(controller()?.playback()).toBe("rsvp");
+		const listen = allCommands().find((c) => c.id === "listen.toggle");
+		expect(listen?.title).toBe("Turn RSVP audio on");
+		await during(view, () => pressKey("l"));
+		expect(updateSetting).toHaveBeenCalledWith("rsvpAudio", true);
+		expect(rsvpView.calls).toContain("pause");
 	});
 
 	it("the header's Listen only opens and closes read-aloud; pausing is the controls' (LESE-275)", async () => {

@@ -142,6 +142,15 @@ describe.skipIf(!hasDb)("page books through sync (integration)", () => {
 		});
 	});
 
+	test("an unknown page option from a newer build is stored and pulled back untouched", async () => {
+		const options = { direction: "rtl", coverAlone: true, tilt: 3, mode: "wide", gap: null };
+		const res = await push([pageBook({ pageOptions: options as SyncBook["pageOptions"] })]);
+		expect(res.ok).toBe(true);
+		expect((await stored())?.pageOptions).toEqual(options);
+		const [pulledBook] = (await pull()).books;
+		expect(pulledBook?.pageOptions).toEqual(options);
+	});
+
 	test("a stamp tie on the page options keeps the stored ones", async () => {
 		await push([pageBook()]);
 		await push([pageBook({ pageOptions: { direction: "ltr", coverAlone: false } })]);
@@ -376,11 +385,25 @@ describe.skipIf(!hasDb)("page books through sync (integration)", () => {
 
 	test.each([
 		["an unknown unit", { positionUnit: "chapter" }],
-		[
-			"page options with an unknown key",
-			{ pageOptions: { direction: "rtl", coverAlone: true, x: 1 } },
-		],
 		["an unknown direction", { pageOptions: { direction: "up", coverAlone: true } }],
+		[
+			"an unknown page option that is not a scalar",
+			{ pageOptions: { direction: "rtl", coverAlone: true, tilt: { deg: 3 } } },
+		],
+		[
+			"page options past the size cap",
+			{
+				pageOptions: {
+					direction: "rtl",
+					coverAlone: true,
+					...Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`k${i}`, "x".repeat(64)])),
+				},
+			},
+		],
+		[
+			"a prototype key in the page options",
+			{ pageOptions: JSON.parse('{"direction":"rtl","coverAlone":true,"__proto__":{"x":1}}') },
+		],
 		["a malformed fingerprint", { sourceSha256: "not-a-hash" }],
 		["an unknown format", { originalFormat: "exe" }],
 		["a page count that is not whole pages", { wordCount: 1_500 }],

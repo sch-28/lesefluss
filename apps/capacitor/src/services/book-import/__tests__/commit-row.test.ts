@@ -179,7 +179,7 @@ describe("buildImportedBookRow language precedence", () => {
 
 	it("takes the file's series and stamps it with the import", () => {
 		const row = buildImportedBookRow(
-			{ ...payload, seriesName: "Foundation", seriesIndex: 2.5 },
+			{ ...payload, seriesName: "Foundation", seriesIndex: 2.5, seriesVolume: "1951" },
 			{},
 			makeOverrides(),
 			stamps,
@@ -187,13 +187,19 @@ describe("buildImportedBookRow language precedence", () => {
 		expect(row).toMatchObject({
 			seriesName: "Foundation",
 			seriesIndex: 2.5,
+			seriesVolume: "1951",
 			seriesUpdatedAt: 1000,
 		});
 	});
 
 	it("leaves the series empty and unrevised for a file without one", () => {
 		const row = buildImportedBookRow(payload, {}, undefined, stamps);
-		expect(row).toMatchObject({ seriesName: null, seriesIndex: null, seriesUpdatedAt: 0 });
+		expect(row).toMatchObject({
+			seriesName: null,
+			seriesIndex: null,
+			seriesVolume: null,
+			seriesUpdatedAt: 0,
+		});
 	});
 
 	it("always stores the file's series as the hint, even when the Add book page was shown", () => {

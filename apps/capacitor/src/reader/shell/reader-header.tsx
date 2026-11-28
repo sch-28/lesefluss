@@ -24,6 +24,7 @@ export type HeaderProps = {
 	pageBookmark?: { isOnScreen: boolean; toggle: (() => void) | null } | null;
 	/** Listen and Bookmark move into ⋯ on a narrow row, the RSVP switch too when the title would have no room. */
 	fold: { isNarrow: boolean; isTight: boolean };
+	isWide?: boolean;
 };
 
 type Props = Omit<HeaderProps, "fold"> & {
@@ -34,9 +35,8 @@ type Props = Omit<HeaderProps, "fold"> & {
 };
 
 /**
- * The classic reader's header row on the text column. Measured in rem, so large
- * system text folds icons into ⋯ and, with no room left, hides the title; on touch
- * the ⋯ sheet's header still names the book.
+ * The classic reader's header row on the text column. Measured in rem, so large system text folds
+ * icons into ⋯ and, with no room left, hides the title; on touch the ⋯ sheet's header still names the book.
  */
 export function ReaderHeader({ columnPx, seriesNav, onBack, ...props }: Props) {
 	const ref = useRef<HTMLElement>(null);

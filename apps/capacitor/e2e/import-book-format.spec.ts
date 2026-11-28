@@ -14,7 +14,14 @@ type Markup = {
 	headings: { level: number; start: number; end: number }[];
 };
 type Result =
-	| { ok: true; content: string; markup: Markup | null; ms: number; sections: number }
+	| {
+			ok: true;
+			content: string;
+			markup: Markup | null;
+			pageCount: number | null;
+			ms: number;
+			sections: number;
+	  }
 	| { ok: false; error: string; ms: number };
 
 async function openHarness(page: Page) {
@@ -266,14 +273,14 @@ test("the sanitizer's CSP applies even when the section root is not XHTML", asyn
 	expect(remote).toEqual(["https://canary.invalid/control.png"]);
 });
 
-test("a fixed-layout EPUB is refused with EPUB_FIXED_LAYOUT", async ({ page }) => {
+test("a fixed-layout EPUB of text imports as a page book", async ({ page }) => {
 	await openHarness(page);
 	const result = await runImport(page, {
 		title: "Comic",
 		extraMetadata: '<meta property="rendition:layout">pre-paginated</meta>',
 		chapters: [{ id: "c1", href: "c1.xhtml", title: "One", body: "<p>Panel.</p>" }],
 	});
-	expect(result).toMatchObject({ ok: false, error: "EPUB_FIXED_LAYOUT" });
+	expect(result).toMatchObject({ ok: true, content: "", markup: null, pageCount: 1 });
 });
 
 test("a 60-section, 180,000-word book imports and reports its time", async ({ page }, testInfo) => {

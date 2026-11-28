@@ -21,6 +21,8 @@ The set of books on a given surface. The app has a library (in its local SQLite 
 - **Library filter**: what narrows the app's library view, together with the search text. Per **facet** (status, tag, author, series, collection, rating, progress, time left, added, last read) it holds the values a book must carry one of (*included*) and the values it must carry none of (*excluded*); tags can instead require *all* included values, which falls back to *any* once no tag is included. A **Length** range in words (inclusive at both ends) sits beside the facets. Ratings file under whole stars (3.5 counts as 4); dates and progress are buckets. Shown as removable chips, also typed as search tokens (`tag:`, `in:`, `words:<50k`). Kept on the device and in the library URL (`f`), not synced. The model lives in `pages/library/filter-model.ts`.
 - **Collection**: a named group of books the reader makes by hand. A book can be in several. An *ordered* collection keeps a number (#N) per book and lists by it. Synced; a removed book or deleted collection is a tombstone.
 - **Series collection**: an ordered collection with a series key. It forms by itself once two books name the same series in their files, or when the reader makes a new series. Later books of that series join it, unless the reader took the book out of it (a dismissal, which no import or sync undoes). Group by Series and the #N cover badge read only series collections.
+- **Collection entry**: a place in a collection for a book the library does not have (`collection_entries`); "missing entry" in the UI. It has a title, the book's own series, number and volume (`bookSeriesName`, `bookSeriesNumber`, `bookSeriesVolume`), an optional file fingerprint, and its place (#N or position) as a membership has. When a matching book is in the library (same file fingerprint, else same series and number, and the same volume where both name one), it takes the entry's place once and the entry becomes a tombstone that names the book. Synced and kept in backups. _Avoid_: placeholder, missing book.
+- **Reading list**: a ComicRack `.cbl` file naming issues by series, number and volume in a reading order. Importing one makes a new ordered collection with one collection entry per issue; issues the library has take their place at once, the rest link up when they arrive.
 - **Smart shelf**: a saved library filter and search shown as a shelf with a live count. Three built-ins (Reading, Finished, Unrated) are not stored; the reader's own shelves sync.
 - **Shelf view**: a collection's or smart shelf's own group-by and table columns, stored on it and synced, so opening it restores how it was arranged.
 - **Selection**: a set of books picked for one bulk action. It survives filter and search changes, so it can be built across several views; *Select all N* adds every book in the current view, rendered or not.
@@ -43,7 +45,7 @@ The unit a given surface speaks at the BLE seam. Two values exist: `"byte"` (les
 
 ### Page book
 
-A book with no text, read as its original pages (a scanned PDF or a CBZ comic). Its `positionUnit` is `"page"`: `wordPosition` is `page * 1000 + permille` into that page and `wordCount` is `pageCount * 1000`, so a page book is finished at its last page (`position >= wordCount - 1000`), not at 95 %. It has no word features (classic reader, RSVP, read aloud, search, highlights, word stats), and its bookmarks name pages. It syncs only to clients with the `page-books:v1` capability; the server merges its fields only in the row's own unit. A PDF with text stays a word book whose pages can be shown (Show: Text or Pages). Keep one merges two page books of one file: the removed book's tombstone names the kept one (`merged_into`), and a device that still holds the merged-away book carries its place and bookmarks into the kept book when it pulls.
+A book with no text, read as its original pages (a scanned PDF, a CBZ comic, a CBR comic converted to a CBZ at import, or a fixed-layout EPUB). Its **page options** (Direction, Cover on its own, Offset, and the page look: Colours, Contrast, Brightness) sync with the book; its Layout (Single, Double, Scroll) and Fit (Page, Width, Height, Original) stay per device. The page look is a display filter only, and a text PDF shown as Pages carries it too. A CBR-made comic keeps the `source_sha256` of the original .cbr, which links it up on another device. Its `positionUnit` is `"page"`: `wordPosition` is `page * 1000 + permille` into that page and `wordCount` is `pageCount * 1000`, so a page book is finished at its last page (`position >= wordCount - 1000`), not at 95 %. It has no word features (classic reader, RSVP, read aloud, search, highlights, word stats), and its bookmarks name pages. It syncs only to clients with the `page-books:v1` capability; the server merges its fields only in the row's own unit. A PDF with text stays a word book whose pages can be shown (Show: Text or Pages). Keep one merges two page books of one file: the removed book's tombstone names the kept one (`merged_into`), and a device that still holds the merged-away book carries its place and bookmarks into the kept book when it pulls.
 
 ### Word index
 
@@ -64,6 +66,8 @@ The position pair identifying a highlight in a book. Shape: `{ startWord, startC
 A continuous reading session: start, end, words read, target book. Lives in the local database. Syncs to the server.
 
 *Real sitting*: a session of at least one minute (`REAL_SITTING_MS`) with at least 5 words read. A shorter *burst* is not written; it waits in memory as a *carry*, and the next burst on the same book joins it if it starts within a sitting's longest pause (10 minutes) on the same day, in any mode: closing and reopening, switching modes and Quick RSVP windows add up to one sitting, saved once it reaches the minute. A sitting joined across modes is recorded as the mode it spent the most active time in; an RSVP-majority row keeps the RSVP dial. Carries are lost when the app restarts and dropped on sign-out, account change and a stats wipe.
+
+*Sitting in pages*: a page book's sitting, or a text PDF's read as Pages, counts pages and time, not words: `mode` `page`, `wordsRead` 0 and `wpmAvg` null (`isReadInPages`). It is real after the minute alone and never feeds a speed.
 
 *Words read* (`reading_sessions.wordsRead`) is the total length of the [read spans](#read-span), not the distance between start and end position.
 
@@ -449,6 +453,13 @@ restriction comes with a statement of reasons (DSA Art. 17) by email and inbox i
 ---
 
 ## Storage
+
+### Connection
+
+A user's own S3 bucket or OPDS server set up under Settings → Your storage. Its row (label, kind,
+display host) syncs; the address and keys live only in the device's secure store, so another
+device shows it as "not connected here" until set up there. Lesefluss only reads a connection,
+with GET and HEAD.
 
 ### Chunked column
 

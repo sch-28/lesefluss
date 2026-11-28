@@ -245,6 +245,129 @@ describe("owner: voice (ac-1, ac-4)", () => {
 		expect(await c.landed()).toEqual([150, 160]);
 	});
 
+	it("with Follow the voice off, the view stays, the spoken word is saved and Back to voice shows it (LESE-302.2)", async () => {
+		const c = setup();
+		let follows = false;
+		const voice = c.controller.voice(vi.fn(), () => follows);
+		voice.spoken(150);
+		expect(c.state.scrollTop, "the view stays where the user left it").toBe(2000);
+		expect(c.controller.word()).toBe(150);
+		c.clock.advance(OWNER_SAVE_MS);
+		voice.spoken(160);
+		expect(c.state.scrollTop).toBe(2000);
+		c.controller.back();
+		expect(c.state.scrollTop, "Back to voice shows the spoken word").toBe(3200);
+		voice.spoken(161);
+		expect(c.state.scrollTop, "and the view stays there while the voice reads on").toBe(3200);
+		follows = true;
+		c.controller.back();
+		voice.spoken(170);
+		expect(c.state.scrollTop, "turned back on, it follows again").toBe(3400);
+		expect(await c.landed()).toEqual([150, 160]);
+	});
+
+	it("with Follow the voice off, a stop then RSVP or Quick RSVP reads from the spoken word while the view has not moved (LESE-302.2)", async () => {
+		const c = setup();
+		const voice = c.controller.voice(vi.fn(), () => false);
+		voice.spoken(150);
+		voice.stop();
+		c.controller.leaveBrowse();
+		expect(c.controller.browseAnchor()).toBeNull();
+		expect(c.controller.word()).toBe(150);
+		const again = c.controller.voice(vi.fn(), () => false);
+		again.spoken(160);
+		again.stop();
+		c.controller.rsvp().exit();
+		expect(await c.landed()).toEqual([150, 160]);
+	});
+
+	it("with Follow the voice off, a stop, a skim and RSVP read from the skimmed-to view (LESE-302.2)", async () => {
+		const c = setup();
+		const voice = c.controller.voice(vi.fn(), () => false);
+		voice.spoken(150);
+		voice.stop();
+		c.scrollToWord(400);
+		c.controller.rsvp().exit();
+		expect(await c.landed()).toEqual([150, 400]);
+	});
+
+	it("with Follow the voice off, a scroll while it reads, then a stop: Listen and RSVP read from the scrolled-to view (LESE-302.2)", async () => {
+		const c = setup();
+		const voice = c.controller.voice(vi.fn(), () => false);
+		voice.spoken(150);
+		c.scrollToWord(400);
+		voice.stop();
+		expect(c.controller.listenFrom()).toBe(400);
+		c.controller.rsvp().exit();
+		expect(await c.landed()).toEqual([150, 400]);
+	});
+
+	it("with Follow the voice off, turning it on after a stop reads on from the spoken word and the view follows again", async () => {
+		const c = setup();
+		let follows = false;
+		const voice = c.controller.voice(vi.fn(), () => follows);
+		voice.spoken(150);
+		voice.stop();
+		follows = true;
+		expect(c.controller.listenFrom()).toBe(150);
+		const browses: string[] = [];
+		c.controller.onBrowse((event) => browses.push(event.kind));
+		const again = c.controller.voice(vi.fn(), () => follows);
+		c.clock.advance(OWNER_SAVE_MS);
+		again.spoken(170);
+		expect(c.state.scrollTop).toBe(3400);
+		expect(c.controller.browseAnchor()).toBeNull();
+		expect(browses, "one browse, left once").toEqual(["leave"]);
+		expect(await c.landed()).toEqual([150, 170]);
+	});
+
+	it("turning Follow the voice on while it reads brings the view to it and saves no older word", async () => {
+		const c = setup();
+		let follows = false;
+		const voice = c.controller.voice(vi.fn(), () => follows);
+		voice.spoken(150);
+		follows = true;
+		c.clock.advance(OWNER_SAVE_MS);
+		voice.spoken(160);
+		expect(c.state.scrollTop).toBe(3200);
+		voice.stop();
+		c.controller.rsvp().exit();
+		expect(await c.landed()).toEqual([150, 160]);
+	});
+
+	it("turning Follow the voice on and stopping before another word, RSVP still reads from the spoken word", async () => {
+		const c = setup();
+		let follows = false;
+		const voice = c.controller.voice(vi.fn(), () => follows);
+		voice.spoken(150);
+		follows = true;
+		voice.stop();
+		c.controller.rsvp().exit();
+		expect(await c.landed()).toEqual([150]);
+	});
+
+	it("turning Follow the voice on after the user scrolled away keeps the view where the user left it", async () => {
+		const c = setup();
+		let follows = false;
+		const voice = c.controller.voice(vi.fn(), () => follows);
+		voice.spoken(150);
+		c.scrollToWord(400);
+		follows = true;
+		voice.spoken(160);
+		expect(c.state.scrollTop).toBe(8000);
+		expect(c.controller.browseAnchor()?.word).toBe(160);
+	});
+
+	it("stopped while detached with Follow on, RSVP still reads from the view the user scrolled to", async () => {
+		const c = setup();
+		const { voice } = listen(c);
+		voice.spoken(150);
+		c.scrollToWord(400);
+		voice.stop();
+		c.controller.rsvp().exit();
+		expect(await c.landed()).toEqual([150, 400]);
+	});
+
 	it("starting to listen while browsing reads from the browsed spot", async () => {
 		const c = setup();
 		c.controller.jump(800);

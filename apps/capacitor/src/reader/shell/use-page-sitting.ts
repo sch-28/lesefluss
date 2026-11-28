@@ -5,8 +5,12 @@ import { pageOfPosition } from "../pages/page-source";
 import type { PositionController } from "../position/controller";
 import { feedSession } from "./session-feed";
 
-/** A page book's sitting: it counts the time spent on its pages, with no words or speed. */
-export function usePageSitting(bookId: string, controller: PositionController | undefined) {
+/** A sitting in pages (a page book, a text PDF read as Pages): time on its pages, no words or speed. */
+export function usePageSitting(
+	bookId: string,
+	controller: PositionController | undefined,
+	pageOf = pageOfPosition,
+) {
 	const [browsing, setBrowsing] = useState(false);
 	const sitting = useReadingSession({
 		bookId,
@@ -15,23 +19,23 @@ export function usePageSitting(bookId: string, controller: PositionController | 
 		getPosition: () => controller?.word() ?? 0,
 		countsWords: false,
 	});
-	const sittingRef = useRef(sitting);
-	sittingRef.current = sitting;
+	const live = useRef({ sitting, pageOf });
+	live.current = { sitting, pageOf };
 	useEffect(() => {
 		if (!controller) return;
 		setBrowsing(controller.browseAnchor() !== null);
 		return feedSession(
 			controller,
 			{
-				markActivity: () => sittingRef.current.markActivity(),
-				end: () => sittingRef.current.endSession(),
-				discard: () => sittingRef.current.discardSession(),
-				rewind: (word) => sittingRef.current.rewindSession(word),
-				backfill: (span) => sittingRef.current.backfillSession(span),
+				markActivity: () => live.current.sitting.markActivity(),
+				end: () => live.current.sitting.endSession(),
+				discard: () => live.current.sitting.discardSession(),
+				rewind: (word) => live.current.sitting.rewindSession(word),
+				backfill: (span) => live.current.sitting.backfillSession(span),
 				setReading: (reading) => setBrowsing(!reading),
 			},
 			(word, undo) =>
-				toast.info(`Reading position moved to page ${pageOfPosition(word) + 1}`, {
+				toast.info(`Reading position moved to page ${live.current.pageOf(word) + 1}`, {
 					duration: 10_000,
 					action: { label: "Undo", onClick: undo },
 				}),

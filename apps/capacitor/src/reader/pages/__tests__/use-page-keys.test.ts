@@ -46,6 +46,19 @@ describe("the page keys", () => {
 		expect(pageKeyMove(key("End", {}, slider))).toBeNull();
 	});
 
+	it("take the keys of a slider a tap focused, not of one focused otherwise", () => {
+		const slider = document.createElement("div");
+		slider.setAttribute("role", "slider");
+		slider.tabIndex = 0;
+		document.body.append(slider);
+		slider.focus();
+		expect(pageKeyMove(key("ArrowRight", {}, slider))).toBeNull();
+		slider.blur();
+		slider.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+		slider.focus();
+		expect(pageKeyMove(key("ArrowRight", {}, slider))).toEqual({ by: 1 });
+	});
+
 	it("stay off while a sheet or menu is open", () => {
 		const dialog = document.createElement("div");
 		dialog.setAttribute("role", "dialog");

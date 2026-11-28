@@ -39,6 +39,8 @@ import {
 	type SyncSeries,
 	type SyncSettings,
 	serverKeepsRevisions,
+	serverTakesCollectionEntries,
+	serverTakesConnectors,
 	serverTakesPageBooks,
 	unitOf,
 } from "@lesefluss/core";
@@ -73,7 +75,8 @@ import { SYNC_URL } from "./auth-client";
 import { scheduleBlobUpload } from "./blobs";
 import { pushableBookmarks } from "./bookmark-sync";
 import { type NotBackedUpBook, reportBooksNotBackedUp } from "./cloud-storage";
-import { pushableCollections } from "./collection-sync";
+import { pushableCollectionEntries, pushableCollections } from "./collection-sync";
+import { pushableConnectors } from "./connector-sync";
 import {
 	forgetReported,
 	getQuotaBlock,
@@ -635,6 +638,7 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 					hideFromProfile: book.hideFromProfile,
 					seriesName: book.seriesName,
 					seriesIndex: book.seriesIndex,
+					seriesVolume: book.seriesVolume,
 				}),
 		metadataUpdatedAt: book.metadataUpdatedAt,
 		seriesUpdatedAt: book.seriesUpdatedAt,
@@ -677,6 +681,20 @@ let _serverTakesPageBooks = false;
 
 export function _setServerTakesPageBooksForTests(value: boolean): void {
 	_serverTakesPageBooks = value;
+}
+
+/** As `_serverTakesPageBooks`: an older server would take the push and drop the entries. */
+let _serverTakesCollectionEntries = false;
+
+export function _setServerTakesCollectionEntriesForTests(value: boolean): void {
+	_serverTakesCollectionEntries = value;
+}
+
+/** As `_serverTakesCollectionEntries`. */
+let _serverTakesConnectors = false;
+
+export function _setServerTakesConnectorsForTests(value: boolean): void {
+	_serverTakesConnectors = value;
 }
 
 /**
@@ -869,6 +887,8 @@ export async function pullSync(): Promise<Set<string>> {
 			throw new ServerOlderError();
 		}
 		_serverTakesPageBooks = serverTakesPageBooks(data.serverCapabilities);
+		_serverTakesCollectionEntries = serverTakesCollectionEntries(data.serverCapabilities);
+		_serverTakesConnectors = serverTakesConnectors(data.serverCapabilities);
 		// Older servers send no serverTime; the offset then stays as it was.
 		if (typeof data.serverTime === "number") {
 			const sample = { serverTime: data.serverTime, sentAt, receivedAt };
@@ -1212,6 +1232,8 @@ async function push(
 			bookmarkRows,
 			wishlistRows,
 			speedTestRows,
+			collectionEntryRows,
+			connectorRows,
 		] = await Promise.all([
 			queries.getBooksForSync(),
 			queries.getSettings(),
@@ -1226,6 +1248,8 @@ async function push(
 			queries.getAllBookmarksForSync(),
 			queries.getAllWishlistForSync(),
 			queries.getSpeedTests(),
+			queries.getAllCollectionEntriesForSync(),
+			_serverTakesConnectors ? queries.getAllConnectorsForSync() : Promise.resolve([]),
 		]);
 
 		// Pristine pending chapter rows carry zero user data and are excluded from the
@@ -1297,6 +1321,13 @@ async function push(
 			log("sync", `push: dropped ${collectionsForPush.rejected} malformed collection row(s)`);
 		}
 
+		const entriesForPush = _serverTakesCollectionEntries
+			? pushableCollectionEntries(collectionEntryRows)
+			: null;
+		if (entriesForPush && entriesForPush.rejected > 0) {
+			log("sync", `push: dropped ${entriesForPush.rejected} malformed collection entry row(s)`);
+		}
+
 		const shelvesForPush = pushableSmartShelves(smartShelfRows);
 		if (shelvesForPush.rejected > 0) {
 			log("sync", `push: dropped ${shelvesForPush.rejected} malformed smart shelf row(s)`);
@@ -1310,6 +1341,10 @@ async function push(
 		const speedTestsForPush = pushableSpeedTests(speedTestRows);
 		if (speedTestsForPush.rejected > 0) {
 			log("sync", `push: dropped ${speedTestsForPush.rejected} malformed speed test(s)`);
+		}
+		const connectorsForPush = _serverTakesConnectors ? pushableConnectors(connectorRows) : null;
+		if (connectorsForPush && connectorsForPush.rejected > 0) {
+			log("sync", `push: dropped ${connectorsForPush.rejected} malformed connector row(s)`);
 		}
 		const wishlistForPush = pushableWishlist(wishlistRows);
 		if (wishlistForPush.rejected > 0) {
@@ -1338,11 +1373,13 @@ async function push(
 			readingGoals: goalsForPush.pushable,
 			collections: collectionsForPush.collections,
 			collectionBooks: collectionsForPush.collectionBooks,
+			collectionEntries: entriesForPush?.collectionEntries,
 			smartShelves: shelvesForPush.shelves,
 			bookmarks: bookmarksForPush.bookmarks,
 			wishlist: wishlistForPush.wishlist,
 			// Omitted with stats sync off, so the server keeps what it holds.
 			speedTests: settings.syncStats ? speedTestsForPush.speedTests : undefined,
+			connectors: connectorsForPush?.connectors,
 		};
 
 		if (revise && ownRevisions.has(revise.bookId)) {

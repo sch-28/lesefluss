@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { hasOpenOverlay, isControlTarget, isTypingTarget } from "@/commands/guard";
+import { hasOpenOverlay, isControlTarget, isTappedSlider, isTypingTarget } from "@/commands/guard";
 import type { Direction } from "./page-zoom";
 
 export type PageKeyMove = { by: 1 | -1 } | { to: "first" | "last" };
@@ -28,7 +28,8 @@ export function pageKeyMove(
 	const move = MOVES[direction === "rtl" ? (MIRRORED[event.key] ?? event.key) : event.key];
 	if (!move) return null;
 	const target = event.target instanceof Element ? event.target : null;
-	if (isTypingTarget(target) || isControlTarget(target) || hasOpenOverlay()) return null;
+	if (isTypingTarget(target) || hasOpenOverlay()) return null;
+	if (isControlTarget(target) && !isTappedSlider(target)) return null;
 	if (!event.shiftKey) return move;
 	return event.key === " " ? { by: -1 } : null;
 }

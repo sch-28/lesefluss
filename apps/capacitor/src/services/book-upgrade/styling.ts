@@ -1,6 +1,7 @@
 import { IMPORTER_VERSION, utf8ByteLength } from "@lesefluss/book-import";
 import {
 	identityMap,
+	parseBookMarkup,
 	projectBookMarkup,
 	revisionContentHash,
 	serializeBookMarkup,
@@ -9,7 +10,6 @@ import { storeBookBlobs } from "../blobs";
 import { toBlobImages } from "../book-import/commit";
 import { storeBookImages } from "../book-import/store-images";
 import { queries } from "../db/queries";
-import { isNewReaderOn } from "../reader-labs";
 import { reportEvent } from "../telemetry";
 import { withLegacyHeadings } from "./legacy-headings";
 import { type ReviseResult, reviseBook } from "./revise";
@@ -31,18 +31,28 @@ function report(context: UpgradeContext, outcome: string): void {
 	});
 }
 
+function hasImages(markup: string): boolean {
+	return (parseBookMarkup(markup)?.imageAnchors.length ?? 0) > 0;
+}
+
 /**
  * The original's markup placed on the stored text, as a revision
  * that keeps the text: same words, same numbering, so nothing anchored to a
  * word moves and no device is sent the text again. Markup the projection
  * cannot place is not stored, and the book stays plain.
+ *
+ * A book that has markup but no images (a synced copy, imported without
+ * them) takes the markup of a file attached to it when that one brings
+ * images. On open the original is the file the markup came from, so it never does.
  */
 export const stylingStep: UpgradeStep = {
 	name: "styling",
-	wanted: (content) => isNewReaderOn() && !content.markup,
+	wanted: (content, trigger) =>
+		!content.markup || (trigger !== "open" && !hasImages(content.markup)),
 	async run(context) {
 		const { bookId, content, payload, match } = context;
 		if (!payload.markup) return NOTHING;
+		if (content.markup && payload.markup.imageAnchors.length === 0) return NOTHING;
 		const book = await queries.getBook(bookId);
 		const stored = await queries.getBookContent(bookId);
 		if (!book || !stored) return NOTHING;
@@ -57,7 +67,8 @@ export const stylingStep: UpgradeStep = {
 			report(context, "unprojectable");
 			return NOTHING;
 		}
-		const styled = withLegacyHeadings(projected, content.content);
+		// Only the legacy importer wrote `#` heading lines; in book-format text a `#` paragraph is real text.
+		const styled = content.markup ? projected : withLegacyHeadings(projected, content.content);
 		const blobImages = await toBlobImages({ ...payload, markup: styled });
 		const markup = blobImages?.payload.markup ?? styled;
 		const serialized = serializeBookMarkup(markup);

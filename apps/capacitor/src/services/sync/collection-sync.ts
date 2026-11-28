@@ -1,12 +1,15 @@
 import {
 	COLLECTION_BOOKS_PUSH_MAX,
+	COLLECTION_ENTRIES_PUSH_MAX,
 	COLLECTIONS_PUSH_MAX,
 	type SyncCollection,
 	type SyncCollectionBook,
 	SyncCollectionBookSchema,
+	type SyncCollectionEntry,
+	SyncCollectionEntrySchema,
 	SyncCollectionSchema,
 } from "@lesefluss/core";
-import type { Collection, CollectionBook } from "../db/schema";
+import type { Collection, CollectionBook, CollectionEntry } from "../db/schema";
 
 export function collectionToSync(c: Collection): SyncCollection {
 	return {
@@ -16,6 +19,8 @@ export function collectionToSync(c: Collection): SyncCollection {
 		ordered: c.ordered,
 		seriesKey: c.seriesKey,
 		view: c.view,
+		display: c.display,
+		description: c.description,
 		deleted: c.deleted,
 		createdAt: c.createdAt,
 		updatedAt: c.updatedAt,
@@ -33,11 +38,78 @@ export function collectionBookToSync(m: CollectionBook): SyncCollectionBook {
 	};
 }
 
+export function collectionEntryToSync(e: CollectionEntry): SyncCollectionEntry {
+	return {
+		entryId: e.id,
+		collectionId: e.collectionId,
+		title: e.title,
+		author: e.author,
+		bookSeriesName: e.bookSeriesName,
+		bookSeriesNumber: e.bookSeriesNumber,
+		bookSeriesVolume: e.bookSeriesVolume,
+		seriesIndex: e.seriesIndex,
+		position: e.position,
+		sourceSha256: e.sourceSha256,
+		linkedBookId: e.linkedBookId,
+		deleted: e.deleted,
+		createdAt: e.createdAt,
+		updatedAt: e.updatedAt,
+	};
+}
+
+/** Newest wins per entry, as with collections. */
+export function buildCollectionEntryMerge(
+	local: readonly CollectionEntry[],
+	server: readonly unknown[],
+): { entries: CollectionEntry[]; rejected: number } {
+	let rejected = 0;
+	const mine = new Map(local.map((e) => [e.id, e]));
+	const entries: CollectionEntry[] = [];
+	for (const raw of server) {
+		const parsed = SyncCollectionEntrySchema.safeParse(raw);
+		if (!parsed.success) {
+			rejected++;
+			continue;
+		}
+		const e = parsed.data;
+		const held = mine.get(e.entryId);
+		if (held !== undefined && e.updatedAt <= held.updatedAt) continue;
+		entries.push({
+			id: e.entryId,
+			collectionId: e.collectionId,
+			title: e.title,
+			author: e.author ?? null,
+			bookSeriesName: e.bookSeriesName ?? null,
+			bookSeriesNumber: e.bookSeriesNumber ?? null,
+			bookSeriesVolume: e.bookSeriesVolume ?? null,
+			seriesIndex: e.seriesIndex ?? null,
+			position: e.position ?? null,
+			sourceSha256: e.sourceSha256 ?? null,
+			linkedBookId: e.linkedBookId ?? null,
+			deleted: e.deleted,
+			createdAt: e.createdAt,
+			updatedAt: e.updatedAt,
+		});
+	}
+	return { entries, rejected };
+}
+
+/** As `pushableCollections`. */
+export function pushableCollectionEntries(local: readonly CollectionEntry[]) {
+	const entries = local
+		.map(collectionEntryToSync)
+		.filter((row) => SyncCollectionEntrySchema.safeParse(row).success);
+	return {
+		collectionEntries: newestFirst(entries).slice(0, COLLECTION_ENTRIES_PUSH_MAX),
+		rejected: local.length - entries.length,
+	};
+}
+
 /**
  * Newest-wins per row, tombstones kept: the server rows that beat the local
  * copy, ready to upsert. Pure so the merge rules can be tested without a database.
- * A field the server omits (a server older than series collections or shelf
- * views) keeps the local value.
+ * A field the server omits (a server older than series collections, shelf
+ * views or card collections) keeps the local value.
  */
 export function buildCollectionMerge(
 	local: { collections: Collection[]; collectionBooks: CollectionBook[] },
@@ -62,6 +134,8 @@ export function buildCollectionMerge(
 			ordered: c.ordered ?? mine?.ordered ?? false,
 			seriesKey: c.seriesKey !== undefined ? c.seriesKey : (mine?.seriesKey ?? null),
 			view: c.view !== undefined ? c.view : (mine?.view ?? null),
+			display: c.display !== undefined ? c.display : (mine?.display ?? null),
+			description: c.description !== undefined ? c.description : (mine?.description ?? null),
 			deleted: c.deleted,
 			createdAt: c.createdAt,
 			updatedAt: c.updatedAt,

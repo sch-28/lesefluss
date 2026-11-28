@@ -1,12 +1,15 @@
-import { LoaderCircle } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { announce } from "@/pages/reader/reader-announcer";
 import type { PageFit } from "@/services/page-fit";
 import { HereMark, type HereWord } from "./here-mark";
 import type { SpreadPlan } from "./layout/spread-plan";
+import type { PageLinkTarget } from "./page-content";
 import { PageFrame } from "./page-frame";
 import type { PageAction } from "./page-gestures";
 import { pageLabel } from "./page-label";
+import { linkLayerOf } from "./page-links";
+import { PageLoading } from "./page-loading";
+import type { PageLook } from "./page-look";
 import type { PageRenderer } from "./page-renderer";
 import { atStart, type Direction, FIT_ZOOM, offsetOf } from "./page-zoom";
 import { type PageZoomStore, usePageZoom } from "./page-zoom-store";
@@ -15,6 +18,7 @@ import { useBox } from "./use-box";
 import { useLate } from "./use-late";
 import { usePageDraw } from "./use-page-draw";
 import { usePagePointers } from "./use-page-pointers";
+import { useSettled } from "./use-settled";
 import { type SpreadOptions, useShownSpread } from "./use-spreads";
 
 /** A zoom is drawn sharp once it has rested this long; meanwhile the last bitmap stretches. */
@@ -33,11 +37,14 @@ type Props = {
 	here?: HereWord | null;
 	zoom: PageZoomStore;
 	fit: PageFit;
+	look?: PageLook;
 	direction?: Direction;
 	/** Double page's options; null or absent for one page at a time. */
 	spreads?: SpreadOptions | null;
 	/** The spreads in use, null while single pages show, and the shown spread's width at fit. */
 	onPlan?: (plan: SpreadPlan | null, widthPx: number | null) => void;
+	/** A tap on one of the page's links; without it links are not shown. */
+	onLink?: (target: PageLinkTarget) => void;
 };
 
 /**
@@ -47,9 +54,10 @@ type Props = {
  */
 export function PageView(props: Props) {
 	const { renderer, index, onTurn, onMiddleTap, onReadAsText, isEink, here = null } = props;
-	const { zoom, fit, direction = "ltr", spreads = null, onPlan } = props;
+	const { zoom, fit, look, direction = "ltr", spreads = null, onPlan, onLink } = props;
 	const host = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
+	const links = linkLayerOf(renderer, onLink, stage);
 	const box = useBox(host);
 	const zoomed = usePageZoom(zoom);
 	const sharpAt = useSettled(zoomed.zoom, SHARPEN_MS);
@@ -73,8 +81,11 @@ export function PageView(props: Props) {
 		else if (action.kind === "bars") onMiddleTap();
 		else if (action.kind === "move") zoom.set(action.to);
 	};
-	const pointers = usePagePointers({ host, stage, zoom, direction, isEink, onAction });
-	useEffect(() => zoom.set(FIT_ZOOM), [zoom, fit]);
+	const onTapAt = links?.tapAt;
+	const pointers = usePagePointers({ host, stage, zoom, direction, isEink, onAction, onTapAt });
+	// A page wider than the view at fit (Height, Original) opens at the side a reader starts from.
+	// A new fit, direction or turn of the pages starts the page at its fit again.
+	useEffect(() => zoom.set(atStart(FIT_ZOOM, direction)), [zoom, fit, direction, renderer]);
 	const shownRef = useRef(index);
 	useEffect(() => {
 		if (shownRef.current === index) return;
@@ -96,14 +107,7 @@ export function PageView(props: Props) {
 			onDragStart={(event) => event.preventDefault()}
 		>
 			<div ref={stage} className="relative size-full">
-				{isMeasuring && (
-					<div className="absolute inset-0 flex items-center justify-center">
-						<LoaderCircle
-							aria-label="Loading page"
-							className="size-8 animate-spin text-muted-foreground"
-						/>
-					</div>
-				)}
+				{isMeasuring && <PageLoading />}
 				{fitted && (
 					<div className="absolute flex" style={{ left: offset.x, top: offset.y }}>
 						{parts.map((part) => (
@@ -113,11 +117,17 @@ export function PageView(props: Props) {
 								state={stateOf(part.index)}
 								label={parts.length > 1 ? pageLabel(part.index, renderer.pageCount) : label}
 								isEink={isEink}
+								look={look}
 								onRetry={() => retry(part.index)}
 								onReadAsText={onReadAsText}
+								hasControls={!!links}
 								overlay={
-									here &&
-									part.index === index && <HereMark renderer={renderer} index={index} here={here} />
+									<>
+										{here && part.index === index && (
+											<HereMark renderer={renderer} index={index} here={here} />
+										)}
+										{links?.over(part.index)}
+									</>
 								}
 							/>
 						))}
@@ -138,13 +148,4 @@ export function PageView(props: Props) {
 			/>
 		</div>
 	);
-}
-
-function useSettled<T>(value: T, ms: number): T {
-	const [settled, setSettled] = useState(value);
-	useEffect(() => {
-		const timer = setTimeout(() => setSettled(value), ms);
-		return () => clearTimeout(timer);
-	}, [value, ms]);
-	return settled;
 }

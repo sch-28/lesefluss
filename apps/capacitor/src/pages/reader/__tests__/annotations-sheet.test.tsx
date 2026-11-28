@@ -20,6 +20,10 @@ async function open(
 	onToggle: () => void,
 	glossary: { entries: GlossaryEntry[]; onAdd: () => void } = { entries: [], onAdd: () => {} },
 	hasWords = true,
+	extra: {
+		chapters?: Chapter[];
+		goToPercent?: { wordCount: number; onGoTo: (word: number) => void };
+	} = {},
 ) {
 	view = await render(
 		<AnnotationsSheet
@@ -42,6 +46,7 @@ async function open(
 			onAddEntry={glossary.onAdd}
 			browse={{ isBrowsing: false, onToggle }}
 			hasWords={hasWords}
+			{...extra}
 		/>,
 	);
 	await flush();
@@ -115,5 +120,27 @@ describe("AnnotationsSheet", () => {
 	it("has no percent field unless the reader gives one, as the classic reader's jumps save", async () => {
 		await open(vi.fn(), vi.fn());
 		expect(document.querySelector('input[aria-label="Go to percent"]')).toBeNull();
+	});
+
+	it("LESE-306: a book without contents still opens on Contents, for Go to percent", async () => {
+		const onGoTo = vi.fn();
+		await open(vi.fn(), vi.fn(), undefined, true, {
+			chapters: [],
+			goToPercent: { wordCount: 1000, onGoTo },
+		});
+		const tabs = [...document.body.querySelectorAll('[aria-label="Annotations"] button')].map(
+			(b) => b.getAttribute("aria-label") ?? b.textContent?.trim(),
+		);
+		expect(tabs[0]).toBe("Contents");
+		expect(document.querySelector('input[aria-label="Go to percent"]')).not.toBeNull();
+		expect(document.body.textContent).toContain("This book has no table of contents.");
+	});
+
+	it("a book without contents and no percent field has no Contents tab", async () => {
+		await open(vi.fn(), vi.fn(), undefined, true, { chapters: [] });
+		const tabs = [...document.body.querySelectorAll('[aria-label="Annotations"] button')].map(
+			(b) => b.getAttribute("aria-label") ?? b.textContent?.trim(),
+		);
+		expect(tabs).not.toContain("Contents");
 	});
 });

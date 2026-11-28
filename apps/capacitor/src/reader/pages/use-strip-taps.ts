@@ -9,6 +9,8 @@ export function useStripTaps(
 	isEink: boolean,
 	onMiddleTap: () => void,
 	onStep: (by: 1 | -1) => void,
+	/** A tap the caller acts on itself (a link); true when it did. */
+	onTapAt?: (at: { x: number; y: number }) => boolean,
 ) {
 	const start = useRef<{ x: number; y: number } | null>(null);
 	return {
@@ -27,6 +29,7 @@ export function useStripTaps(
 			if (isEink && Math.abs(dy) >= SWIPE_MIN_PX && Math.abs(dy) > 2 * Math.abs(end.x - from.x))
 				return onStep(dy < 0 ? 1 : -1);
 			if (Math.hypot(end.x - from.x, dy) > TAP_SLOP_PX) return;
+			if (onTapAt?.(end)) return;
 			const zone = isEink ? pageZone(event.currentTarget.getBoundingClientRect(), end.x) : 0;
 			if (zone === 0) onMiddleTap();
 			else onStep(zone);

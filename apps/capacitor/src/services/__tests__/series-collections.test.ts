@@ -6,7 +6,7 @@ vi.mock("../db/queries", () => ({ queries: {} }));
 vi.mock("../sync", () => ({ scheduleSyncPush: vi.fn() }));
 vi.mock("../query-client", () => ({ queryClient: { invalidateQueries: vi.fn() } }));
 
-const { AUTO_STAMP, describeImportSeries, planSeriesReconcile, scheduleSeriesReconcile } =
+const { AUTO_STAMP, describeImportSeries, planSeriesReconcile, scheduleCollectionReconcile } =
 	await import("../series-collections");
 const { queries } = await import("../db/queries");
 const { buildCollectionMerge } = await import("../sync/collection-sync");
@@ -64,6 +64,8 @@ describe("planSeriesReconcile", () => {
 				ordered: true,
 				seriesKey: "the expanse",
 				view: null,
+				display: null,
+				description: null,
 				deleted: false,
 				createdAt: 100,
 				updatedAt: AUTO_STAMP,
@@ -263,7 +265,7 @@ describe("describeImportSeries", () => {
 	});
 });
 
-describe("scheduleSeriesReconcile", () => {
+describe("scheduleCollectionReconcile", () => {
 	it("queues exactly one more run for calls during a run, and resolves after it", async () => {
 		let release: () => void = () => {};
 		const firstRead = new Promise<never[]>((resolve) => {
@@ -273,20 +275,21 @@ describe("scheduleSeriesReconcile", () => {
 		Object.assign(queries, {
 			getSeriesHintBooks: reads,
 			getSeriesReconcileRows: async () => ({ collections: [], memberships: [] }),
+			getEntryLinkRows: async () => ({ entries: [], collections: [], memberships: [], books: [] }),
 		});
 
-		const first = scheduleSeriesReconcile();
-		const second = scheduleSeriesReconcile();
-		const third = scheduleSeriesReconcile();
+		const first = scheduleCollectionReconcile();
+		const second = scheduleCollectionReconcile();
+		const third = scheduleCollectionReconcile();
 		expect(second).toBe(first);
 		expect(third).toBe(first);
-		expect(reads).toHaveBeenCalledTimes(1);
+		await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(1));
 
 		release();
 		await first;
 		expect(reads).toHaveBeenCalledTimes(2);
 
-		await scheduleSeriesReconcile();
+		await scheduleCollectionReconcile();
 		expect(reads).toHaveBeenCalledTimes(3);
 	});
 });

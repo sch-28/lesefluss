@@ -1,6 +1,5 @@
 import { useMemo, useRef } from "react";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
-import { ScrubBubble } from "@/pages/reader/scrub-bubble";
 import { chapterIndexAt, useScrubProgress } from "@/pages/reader/use-scrub-progress";
 import type { Book } from "@/services/db/schema";
 import { formatPercent } from "@/utils/format-percent";
@@ -8,7 +7,7 @@ import { lastIndexAtOrBefore } from "./book-outline";
 import { wordPercent } from "./browse-strip";
 import type { BookOutline } from "./outline";
 import type { ProgressExtras } from "./progress-label";
-import { ProgressSlider } from "./progress-slider";
+import { ScrubFrame, ScrubTrack } from "./scrub-track";
 import { timeLeftLabel } from "./time-left-label";
 import type { RsvpSlot } from "./use-rsvp";
 
@@ -24,6 +23,8 @@ type Props = {
 	extras: ProgressExtras;
 	/** Collapsed to its line, as the classic reader's at rest; a tap or drag on it still works. */
 	isResting: boolean;
+	/** A window of `WIDE_MIN_PX` or more: the bar spans it as a `BottomBand`. */
+	isWide?: boolean;
 	onShow: () => void;
 };
 
@@ -44,6 +45,7 @@ export function ScrubBar({
 	rsvp,
 	extras,
 	isResting,
+	isWide = false,
 	onShow,
 }: Props) {
 	const { wordCount: total, blockStarts: starts, chapters } = outline;
@@ -71,53 +73,46 @@ export function ScrubBar({
 	const pctOf = (word: number) => wordPercent(word, total);
 	const pct = pctOf(viewWord ?? 0);
 	const bubbleWord = scrub.previewWord ?? viewWord ?? 0;
-	const chapterTitle = chapters[chapterIndexAt(chapters, viewWord ?? 0)]?.title;
+	const chapterAt = (word: number) => chapters[chapterIndexAt(chapters, word)]?.title;
+	const chapterTitle = chapterAt(viewWord ?? 0);
 	const chapterStarts = useMemo(() => chapters.map((c) => c.startWord), [chapters]);
 	const left = timeLeftLabel(book, chapters, viewWord ?? 0, total, extras.timeLeftWpm);
+	const pointer = {
+		ref: scrub.progressBarRef,
+		onPointerDown: scrub.handleProgressPointerDown,
+		onPointerMove: scrub.handleProgressPointerMove,
+		onPointerUp: scrub.handleProgressPointerUp,
+		onPointerCancel: scrub.handleProgressPointerCancel,
+	};
+	const isBubbleShown = scrub.isDragging || scrub.isShowingInfo;
 	return (
-		<div
-			ref={scrub.progressBarRef}
-			className={`reader-progress-bar lf-scrub-bar${isResting ? " reader-progress-bar--resting" : ""}`}
-			style={{ position: "relative", width: "100%" }}
-			data-testid="labs-scrub-bar"
-			data-toast-clear={isResting ? undefined : ""}
-			onPointerDown={scrub.handleProgressPointerDown}
-			onPointerMove={scrub.handleProgressPointerMove}
-			onPointerUp={scrub.handleProgressPointerUp}
-			onPointerCancel={scrub.handleProgressPointerCancel}
-		>
-			{(scrub.isDragging || scrub.isShowingInfo) && (
-				<ScrubBubble
-					chapterTitle={chapters[chapterIndexAt(chapters, bubbleWord)]?.title}
-					pct={pctOf(bubbleWord)}
+		<ScrubFrame
+			isWide={isWide}
+			isResting={isResting}
+			pointer={pointer}
+			track={
+				<ScrubTrack
+					bubble={
+						isBubbleShown ? { chapterTitle: chapterAt(bubbleWord), pct: pctOf(bubbleWord) } : null
+					}
+					extras={extras}
+					isResting={isResting}
+					browseAnchor={browseAnchor}
+					bookmarks={bookmarks}
+					pctOf={pctOf}
+					slider={{ pct, chapterTitle, word: viewWord ?? 0, total }}
+					chapterStarts={chapterStarts}
+					onJump={jump}
 				/>
-			)}
-			{extras.markers(isResting)}
-			<div className="reader-browse-anchor-row reader-browse-anchor-row--flush" aria-hidden>
-				{browseAnchor !== null && (
-					<div className="reader-browse-anchor" style={{ left: `${pctOf(browseAnchor)}%` }} />
-				)}
-				{bookmarks.map(({ id, word }) => (
-					<div key={id} className="reader-bookmark-tick" style={{ left: `${pctOf(word)}%` }} />
-				))}
-			</div>
-			<ProgressSlider
-				pct={pct}
-				valueText={chapterTitle ? `${formatPercent(pct)}, ${chapterTitle}` : formatPercent(pct)}
-				word={viewWord ?? 0}
-				total={total}
-				chapterStarts={chapterStarts}
-				onJump={jump}
-			/>
-			{extras.ticks}
-			<div className="reader-progress-label reader-progress-label--two-lines">
+			}
+			label={
 				<span>
 					{formatPercent(pct)}
 					{left.book}
 					{extras.label}
 				</span>
-				{left.chapter}
-			</div>
-		</div>
+			}
+			chapter={isWide ? left.chapter || chapterTitle : left.chapter}
+		/>
 	);
 }

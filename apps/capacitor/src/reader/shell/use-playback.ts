@@ -24,6 +24,7 @@ export function usePlayback(
 	const wpm = settings?.wpm;
 	const isAudioOn = IS_READ_ALOUD_SUPPORTED && (settings?.rsvpAudio ?? DEFAULT_SETTINGS.RSVP_AUDIO);
 	const beforeStart = useRef<(() => void) | null>(null);
+	const inRsvp = useRef(false);
 	const voice = useVoice({
 		book,
 		text,
@@ -34,11 +35,13 @@ export function usePlayback(
 		decorations,
 		onFurthestRead,
 		beforeStart: () => beforeStart.current?.(),
+		inRsvp: () => inRsvp.current,
 	});
 	const rsvp = useRsvp(controller, voice, beforeStart, {
 		isAudioOn,
 		hasChapters: chapters.length > 0,
 	});
+	inRsvp.current = rsvp.slot !== null;
 	return {
 		voice,
 		rsvp: rsvp.slot,

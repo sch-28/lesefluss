@@ -50,8 +50,8 @@ export function styleChunk(el: HTMLElement, geometry: PageGeometry, height: numb
 	style.setProperty("--lf-page-height", `${height}px`);
 	style.columnFill = "auto";
 	style.columnGap = `${geometry.columnGap}px`;
-	if (geometry.columnsPerPage === 2) {
-		style.columnCount = "2";
+	if (geometry.columnsPerPage > 1) {
+		style.columnCount = String(geometry.columnsPerPage);
 		style.columnWidth = "";
 	} else {
 		style.columnCount = "";

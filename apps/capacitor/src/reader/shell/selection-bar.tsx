@@ -25,10 +25,20 @@ interface SelectionBarProps extends SelectionDiscussion {
 	view: MarksView;
 	hostRef: RefObject<HTMLElement | null>;
 	onAddToGlossary(snippet: string): void;
+	/** What the looked-up word's dictionary needs to offer search in book. */
+	dictionary: { theme: string; onSearch(word: string): void };
 }
 
 /** The toolbar and the handles of the reader's own selection; a handle resizes a saved highlight on let-go. */
-export function SelectionBar({ book, model, selection, view, hostRef, ...on }: SelectionBarProps) {
+export function SelectionBar({
+	book,
+	model,
+	selection,
+	view,
+	hostRef,
+	dictionary,
+	...on
+}: SelectionBarProps) {
 	const { onComment, onShare } = on;
 	const onDone = view.input.clearSelection;
 	const { words } = selection;
@@ -45,6 +55,11 @@ export function SelectionBar({ book, model, selection, view, hostRef, ...on }: S
 		setLookup(null);
 		on.onAddToGlossary(snippet);
 		onDone();
+	};
+	const search = (word: string) => {
+		setLookup(null);
+		onDone();
+		dictionary.onSearch(word);
 	};
 	const ref = useRef<HTMLDivElement>(null);
 	const drawerOpen = lookup !== null || note !== null;
@@ -99,6 +114,8 @@ export function SelectionBar({ book, model, selection, view, hostRef, ...on }: S
 				lang={book.language}
 				onClose={() => setLookup(null)}
 				onAddToGlossary={addToGlossary}
+				onSearch={search}
+				theme={dictionary.theme}
 			/>
 			<Drawer open={note !== null} onOpenChange={(open) => !open && saveNote()}>
 				<DrawerContent>

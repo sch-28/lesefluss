@@ -58,7 +58,7 @@ const SVG_ATTRIBUTES = new Set(
 	).split(" "),
 );
 /** Paint and reference values in an SVG attribute may only point inside the page. */
-const LOCAL_REFERENCE = /^\s*url\(\s*#[\w.-]+\s*\)\s*$/;
+const LOCAL_REFERENCE = /^[ \t\n\r\f]*url\([ \t\n\r\f]*#[\w.-]+[ \t\n\r\f]*\)[ \t\n\r\f]*$/;
 
 /** A resource of the book, by its archive path; null when the book has no such entry. */
 export type ReadResource = (path: string) => Promise<Uint8Array | null>;
@@ -277,7 +277,9 @@ class Resources {
 	}
 }
 
-const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)/gi;
+// Each run of white space is taken whole by a lookahead and its backreference (an atomic
+// group): two adjacent `\s*` would otherwise backtrack quadratically on a long run.
+const CSS_URL = /url\((?=(\s*))\1(?:"([^"]*)"|'([^']*)'|([^()"'\s]*))(?=(\s*))\5\)/gi;
 
 /**
  * A stylesheet in which every url() becomes the book's own image or font as a
@@ -297,7 +299,7 @@ async function rewriteCss(
 		.replace(/(?:-webkit-)?image-set\([^;}]*/gi, "none");
 	const urls = new Map<string, string>();
 	for (const match of css.matchAll(CSS_URL)) {
-		const href = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+		const href = (match[2] ?? match[3] ?? match[4] ?? "").trim();
 		if (urls.has(href)) continue;
 		if (href.startsWith("#")) urls.set(href, href.replace(/["\\\n]/g, ""));
 		else urls.set(href, (await resources.asset(resolve(from, href))) ?? "data:,");
@@ -306,7 +308,7 @@ async function rewriteCss(
 	// made inert, and only then the placeholders become data: URLs.
 	const written: string[] = [];
 	return css
-		.replace(CSS_URL, (_whole, a, b, c) => {
+		.replace(CSS_URL, (_whole, _space, a, b, c) => {
 			const href = String(a ?? b ?? c ?? "").trim();
 			const url = urls.get(href) ?? "data:,";
 			resources.written(url);

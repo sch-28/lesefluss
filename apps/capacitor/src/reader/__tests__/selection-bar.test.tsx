@@ -73,6 +73,7 @@ const bar = (view: MarksView, selection: ShownSelection) => (
 		view={view}
 		hostRef={host()}
 		onAddToGlossary={() => {}}
+		dictionary={{ theme: "light", onSearch: () => {} }}
 	/>
 );
 

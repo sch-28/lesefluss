@@ -11,6 +11,7 @@ import {
 	Download,
 	Gauge,
 	Globe,
+	HardDrive,
 	Headphones,
 	Loader2,
 	Megaphone,
@@ -218,6 +219,16 @@ function SettingsLanding() {
 								to="/tabs/settings/sync"
 							/>
 						)}
+						<NavRow
+							icon={HardDrive}
+							title="Your storage"
+							subtitle={
+								settings?.useOwnStorage
+									? "S3 and OPDS connections"
+									: "Your S3 bucket or OPDS server"
+							}
+							to="/tabs/settings/storage"
+						/>
 					</SettingsSection>
 				)}
 

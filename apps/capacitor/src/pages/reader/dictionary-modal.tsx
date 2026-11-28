@@ -107,6 +107,7 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 								size="icon"
 								onClick={() => onSearch(word)}
 								aria-label="Search in book"
+								title="Search in book"
 							>
 								<Search />
 							</Button>
@@ -117,6 +118,7 @@ const DictionaryModal: React.FC<DictionaryModalProps> = ({
 								size="icon"
 								onClick={() => onAddToGlossary(word)}
 								aria-label="Add to glossary"
+								title="Add to glossary"
 							>
 								<Bookmark />
 							</Button>

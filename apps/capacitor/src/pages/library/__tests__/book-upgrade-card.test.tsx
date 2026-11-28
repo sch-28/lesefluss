@@ -49,14 +49,15 @@ vi.mock("../../../services/db/queries", () => ({
 	queries: { getBookContent: vi.fn(async () => stored.content) },
 }));
 
-const labs = new Map<string, string>();
+const local = new Map<string, string>();
 vi.stubGlobal("localStorage", {
-	getItem: (k: string) => labs.get(k) ?? null,
-	setItem: (k: string, v: string) => labs.set(k, v),
-	removeItem: (k: string) => labs.delete(k),
+	getItem: (k: string) => local.get(k) ?? null,
+	setItem: (k: string, v: string) => local.set(k, v),
+	removeItem: (k: string) => local.delete(k),
 });
 
 const { BookUpgradeCard, offersReimport } = await import("../book-upgrade-card");
+const { isNewReaderOn } = await import("../../../services/reader-labs");
 const { missingContentsOf, missingWordsOf, rebuildContents, reimportBook, retokenizeBook } =
 	await import("../../../services/book-upgrade");
 
@@ -79,9 +80,7 @@ afterEach(() => {
 	view = undefined;
 });
 beforeEach(() => {
-	labs.clear();
-	labs.set("lesefluss:labs-unlocked", "1");
-	labs.set("lesefluss:labs-new-reader", "1");
+	local.clear();
 	upgrade.stages = [];
 	upgrade.missing = Promise.resolve(0);
 	upgrade.missingContents = Promise.resolve(0);
@@ -93,18 +92,17 @@ beforeEach(() => {
 });
 
 describe("offersReimport", () => {
-	it("offers Upgrade book to the owner of an older import with its original kept", () => {
+	it("offers Upgrade book to the owner of an older import with its original kept, with the labs reader off", () => {
+		expect(isNewReaderOn()).toBe(false);
 		expect(offersReimport(legacy)).toBe(true);
 		expect(offersReimport({ ...legacy, importerVersion: null })).toBe(true);
 	});
 
-	it("never to a shared copy, a book without its original, a current import or with labs off", () => {
+	it("never to a shared copy, a book without its original or a current import", () => {
 		expect(offersReimport({ ...legacy, isCopy: true })).toBe(false);
 		expect(offersReimport({ ...legacy, filePath: null })).toBe(false);
 		expect(offersReimport({ ...legacy, fileFormat: "txt" })).toBe(false);
 		expect(offersReimport({ ...legacy, importerVersion: 2 })).toBe(false);
-		labs.delete("lesefluss:labs-new-reader");
-		expect(offersReimport(legacy)).toBe(false);
 	});
 });
 
@@ -219,7 +217,7 @@ describe("BookUpgradeCard without an original", () => {
 	});
 
 	it("holds no place on a visit whose count this device already knows", async () => {
-		labs.set(
+		local.set(
 			`lesefluss:missing-words:${plain.id}`,
 			JSON.stringify({ text: `${plain.contentRev}:${plain.wordCount}:${plain.size}`, missing: 0 }),
 		);
@@ -283,7 +281,7 @@ describe("BookUpgradeCard without an original", () => {
 		);
 	});
 
-	it("is not checked for anyone but the owner, a serial chapter, a version 2 book or with labs off", async () => {
+	it("is not checked for anyone but the owner, a serial chapter or a version 2 book", async () => {
 		for (const book of [
 			{ ...plain, isCopy: true },
 			{ ...plain, seriesId: "s1" },
@@ -294,10 +292,7 @@ describe("BookUpgradeCard without an original", () => {
 			expect(view.text()).toBe("");
 			view.unmount();
 		}
-		labs.delete("lesefluss:labs-new-reader");
-		view = await render(<BookUpgradeCard book={plain} />);
-		await settle();
-		expect(view.text()).toBe("");
+		view = undefined;
 		expect(missingWordsOf).not.toHaveBeenCalled();
 	});
 });

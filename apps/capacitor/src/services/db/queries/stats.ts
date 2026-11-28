@@ -68,7 +68,8 @@ export async function getPeriodTotals(
 ): Promise<PeriodTotals> {
 	const sessionsRow = await db
 		.select({
-			durationMs: sql<number>`COALESCE(SUM(${readingSessions.durationMs}), 0)`.as("duration_ms"),
+			// Each sitting cut to its whole minutes, as Stats › Sessions adds up the minutes it lists.
+			minutes: sql<number>`COALESCE(SUM(${readingSessions.durationMs} / 60000), 0)`.as("minutes"),
 			words: sql<number>`COALESCE(SUM(${readingSessions.wordsRead}), 0)`.as("words"),
 		})
 		.from(readingSessions)
@@ -99,10 +100,8 @@ export async function getPeriodTotals(
 			),
 		);
 
-	const dur = Number(sessionsRow[0]?.durationMs ?? 0);
 	return {
-		// Floored like formatDuration, so Overview and Sessions show the same total.
-		minutes: Math.floor(dur / 60_000),
+		minutes: Number(sessionsRow[0]?.minutes ?? 0),
 		words: Number(sessionsRow[0]?.words ?? 0),
 		booksFinished: Number(finishedRow[0]?.count ?? 0),
 	};

@@ -11,6 +11,8 @@ import {
 	LANDSCAPE_PNG_BASE64,
 } from "../test-fixtures/build-epub";
 
+const NCX_DOCTYPE =
+	'<!DOCTYPE ncx PUBLIC "-//NISO//DTD ncx 2005-1//EN" "http://www.daisy.org/z3986/2005/ncx-2005-1.dtd">';
 const PRE_PAGINATED = '<meta property="rendition:layout">pre-paginated</meta>';
 const VIEWPORT = '<meta name="viewport" content="width=600, height=800"/>';
 const pageDoc = (n: number, body = `<img src="../images/p${n}.png" alt=""/>`): FixtureChapter => ({
@@ -239,7 +241,8 @@ describe("a fixed-layout EPUB of page pictures", () => {
 			parseFromString: parse,
 		});
 		expect(archive.pages).toHaveLength(4);
-		expect(parse).toHaveBeenCalledTimes(4);
+		const pageParses = parse.mock.calls.filter(([text]) => text.includes("<img"));
+		expect(pageParses).toHaveLength(2);
 		const tooMany = manga({ spineIds: Array.from({ length: ZIP_LIMITS.entries + 1 }, () => "p1") });
 		expect(await codeOf(open(tooMany))).toBe("IMPORT_TOO_LARGE");
 	});
@@ -269,6 +272,87 @@ describe("a fixed-layout EPUB of page pictures", () => {
 	});
 });
 
+describe("a fixed-layout EPUB's contents", () => {
+	it("reads the nav's toc, each entry at the first page of its target, fragments and all", async () => {
+		const archive = await open(
+			manga({
+				useEpub3Nav: true,
+				spineIds: ["p1", "p2", "p3", "p2"],
+				navPoints: [
+					{ label: "  Opening\n  page ", href: "xhtml/p1.xhtml" },
+					{ label: "Battle", href: "xhtml/p2.xhtml#panel-4" },
+					{ label: "Not in the spine", href: "xhtml/missing.xhtml" },
+					{ label: "Outside", href: "https://example.com/p3.xhtml" },
+					{ label: "", href: "xhtml/p3.xhtml" },
+				],
+				navExtra:
+					'<nav epub:type="page-list"><ol><li><a href="xhtml/p3.xhtml">3</a></li></ol></nav>',
+			}),
+		);
+		expect(archive.outline).toEqual([
+			{ title: "Opening page", page: 0 },
+			{ title: "Battle", page: 1 },
+		]);
+	});
+
+	it("falls back to the NCX when the book has no nav", async () => {
+		const archive = await open(
+			manga({
+				navPoints: [
+					{ label: "One", href: "xhtml/p1.xhtml" },
+					{ label: "Three", href: "xhtml/p3.xhtml" },
+				],
+			}),
+		);
+		expect(archive.outline).toEqual([
+			{ title: "One", page: 0 },
+			{ title: "Three", page: 2 },
+		]);
+	});
+
+	it("reads an EPUB 2 NCX that declares its DTD", async () => {
+		const archive = await open(
+			manga({
+				ncxProlog: `\n${NCX_DOCTYPE}`,
+				navPoints: [
+					{ label: "One", href: "xhtml/p1.xhtml" },
+					{ label: "Two", href: "xhtml/p2.xhtml" },
+				],
+			}),
+		);
+		expect(archive.outline).toEqual([
+			{ title: "One", page: 0 },
+			{ title: "Two", page: 1 },
+		]);
+	});
+
+	it("is empty, and the book still opens, for an NCX that declares entities", async () => {
+		for (const prolog of [
+			'<!DOCTYPE ncx PUBLIC "-//NISO//DTD ncx 2005-1//EN" "x.dtd" [<!ENTITY t "Leaked">]>',
+			'<!DOCTYPE ncx SYSTEM "file:///etc/passwd" [<!ENTITY t SYSTEM "file:///etc/passwd">]>',
+			`${NCX_DOCTYPE}<!ENTITY t "Leaked">`,
+			`${NCX_DOCTYPE}${NCX_DOCTYPE}`,
+		]) {
+			const archive = await open(
+				manga({ ncxProlog: prolog, navPoints: [{ label: "&t;", href: "xhtml/p1.xhtml" }] }),
+			);
+			expect(archive.pages).toHaveLength(3);
+			expect(archive.outline).toEqual([]);
+		}
+	});
+
+	it("is empty, and the book still opens, when the nav cannot be read", async () => {
+		const archive = await open(
+			manga({
+				useEpub3Nav: true,
+				navExtra: '<!ENTITY x "y">',
+			}),
+		);
+		expect(archive.pages).toHaveLength(3);
+		expect(archive.outline).toEqual([]);
+	});
+});
+
 describe("untrusted XML", () => {
 	const parser = new DOMParser();
 
@@ -279,8 +363,21 @@ describe("untrusted XML", () => {
 		).not.toBeNull();
 	});
 
-	it("refuses entity declarations, an internal subset, an external DTD and malformed XML", () => {
+	it("parses an ncx or XHTML 1.1 DOCTYPE that only names its DTD", () => {
 		for (const text of [
+			`${NCX_DOCTYPE}\n<ncx/>`,
+			'<?xml version="1.0"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd"><html/>',
+			"<!DOCTYPE ncx SYSTEM 'ncx.dtd'><ncx/>",
+		])
+			expect(parseUntrusted(text, "application/xml", parser)).not.toBeNull();
+	});
+
+	it("refuses entity declarations, an internal subset, an external DTD on another root and malformed XML", () => {
+		for (const text of [
+			'<!DOCTYPE ncx [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;&a;">]><ncx>&b;</ncx>',
+			'<!DOCTYPE ncx PUBLIC "p" "s" [<!ENTITY x SYSTEM "file:///etc/passwd">]><ncx>&x;</ncx>',
+			`${NCX_DOCTYPE}<!DOCTYPE ncx [<!ENTITY x "y">]><ncx>&x;</ncx>`,
+			'<!DOCTYPE ncx PUBLIC "a>b" [<!ENTITY x "y">]><ncx>&x;</ncx>',
 			'<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>',
 			'<!DOCTYPE html [<!ENTITY x "y">]><a/>',
 			'<!DOCTYPE a SYSTEM "file:///etc/passwd"><a/>',

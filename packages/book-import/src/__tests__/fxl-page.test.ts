@@ -139,6 +139,25 @@ describe("a sanitized fixed-layout page", () => {
 			"<svg><rect mask=\"image-set('https://e.invalid/m' 1x)\"/></svg>",
 		);
 		expect(imageSet).not.toContain("e.invalid");
+		const wideSpace = await sanitize(
+			'<svg><rect mask="url( #m)" fill="url(　#f)" clip-path="url( #c )"/></svg>',
+		);
+		expect(wideSpace).not.toMatch(/mask=|fill=/);
+		expect(wideSpace).toContain('clip-path="url( #c )"');
+	});
+
+	// Without the atomic white space in CSS_URL these took seconds to minutes and froze the reader.
+	it("rewrites a long run of url( or of white space in linear time", async () => {
+		const chain = await sanitize(
+			"<p>x</p>",
+			`<style>.a{background:${"url(".repeat(50_000)}}</style>`,
+		);
+		expect(chain).not.toContain("url(url(");
+		const spaces = await sanitize(
+			"<p>x</p>",
+			`<style>.a{background:url(${" ".repeat(200_000)}x}</style>`,
+		);
+		expect(spaces).not.toMatch(/url\(\s+x/);
 	});
 
 	it("writes no data: URL of the book's own, even one left unterminated", async () => {

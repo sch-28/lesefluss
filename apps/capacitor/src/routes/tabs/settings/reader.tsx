@@ -7,9 +7,16 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { FontCards } from "@/components/appearance-pickers";
 import { PageBody } from "@/components/page-body";
+import {
+	ColumnsControl,
+	SCROLL_COLUMNS_NOTE,
+	TextWidthControl,
+	WRAPPING_SEGMENTS,
+} from "@/components/reader-columns-pickers";
 import { ModeCards, PAGINATION_STYLE_OPTIONS } from "@/components/rsvp-pickers";
 import { SettingsRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
+import { StatusLineRows } from "@/components/settings/status-line-rows";
 import { StepperRow } from "@/components/settings/stepper-row";
 import { TextSpacingRows } from "@/components/settings/text-spacing-rows";
 import {
@@ -56,6 +63,8 @@ function ReaderSettings() {
 		lineSpacing,
 		margin,
 		paginationStyle,
+		columns,
+		textWidth,
 		showReadingTime,
 		showLiveWpm,
 		showActiveWordUnderline,
@@ -73,6 +82,8 @@ function ReaderSettings() {
 		setReadingRuler,
 		setReadingRulerLines,
 		setPaginationStyle,
+		setColumns,
+		setTextWidth,
 		setShowReadingTime,
 		setShowLiveWpm,
 		setShowActiveWordUnderline,
@@ -114,7 +125,7 @@ function ReaderSettings() {
 						checked={textAlign === "justify"}
 						onCheckedChange={(on) => setTextAlign(on ? "justify" : "left")}
 					/>
-					{isNewReaderOn && <BookFormattingRow />}
+					<BookFormattingRow />
 					<StepperRow
 						label="Text size"
 						value={fontSize}
@@ -172,6 +183,26 @@ function ReaderSettings() {
 							disabled={isEinkMode}
 						/>
 					</SettingsRow>
+					<SettingsRow stacked className="gap-2">
+						<div className="flex flex-col">
+							<span className="text-foreground text-sm">Columns</span>
+							<span className="text-muted-foreground text-xs">
+								{paginationStyle === "scroll"
+									? `${SCROLL_COLUMNS_NOTE}. On this device, on wide screens.`
+									: "Auto fits as many as the window holds. On this device, on wide screens."}
+							</span>
+						</div>
+						<ColumnsControl value={columns} onChange={setColumns} />
+					</SettingsRow>
+					<SettingsRow stacked className="gap-2">
+						<div className="flex flex-col">
+							<span className="text-foreground text-sm">Text width</span>
+							<span className="text-muted-foreground text-xs">
+								The longest line. On this device, on wide screens.
+							</span>
+						</div>
+						<TextWidthControl value={textWidth} onChange={setTextWidth} />
+					</SettingsRow>
 					<ToggleRow
 						id="page-turn-animation"
 						title="Animate page turns"
@@ -200,6 +231,7 @@ function ReaderSettings() {
 						checked={showLiveWpm}
 						onCheckedChange={setShowLiveWpm}
 					/>
+					<StatusLineRows />
 					<ToggleRow
 						id="show-active-word"
 						title="Underline active word"
@@ -328,6 +360,7 @@ function BookFormattingRow() {
 				value={formatting}
 				onValueChange={setBookFormatting}
 				options={BOOK_FORMATTING_OPTIONS}
+				{...WRAPPING_SEGMENTS}
 			/>
 		</SettingsRow>
 	);

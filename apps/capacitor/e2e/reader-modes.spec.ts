@@ -16,8 +16,9 @@ test("setting defaultReaderMode = rsvp opens new books in RSVP", async ({ page }
 	await page.goto("/tabs/library");
 	await openBookFromLibrary(page, title);
 	await expect(page.locator(".rsvp-display")).toBeVisible({ timeout: 5000 });
-	// toBeHidden on `.first()` passes vacuously when nothing matches; a count does not.
-	await expect(page.locator("span[data-word]")).toHaveCount(0);
+	// The text view is not shown under RSVP: nothing of the book is drawn as text.
+	await expect(page.getByTestId("labs-rsvp")).toBeVisible();
+	await expect(page.locator("[data-testid=labs-reader-text] .lf-section:visible")).toHaveCount(0);
 });
 
 test("?mode=rsvp opens a book in RSVP while the default is the standard reader", async ({
@@ -25,7 +26,7 @@ test("?mode=rsvp opens a book in RSVP while the default is the standard reader",
 }) => {
 	const title = await seedStrayAnchorBook(page);
 	await openBookFromLibrary(page, title);
-	await expect(page.locator("span[data-word]").first()).toBeVisible();
+	await reader.expectLoaded(page);
 	const id = reader.bookIdFromUrl(page);
 
 	await page.goto("/tabs/library");
@@ -58,7 +59,9 @@ test("highlight and word position survive a scroll → paged → rsvp tour", asy
 
 	const savePending = reader.waitForNextSave(page);
 	await reader.moveToChapter(page, "2: Second");
-	await expect(page.locator("h2", { hasText: "TITLE 2" })).toBeInViewport({ timeout: 5000 });
+	await expect(reader.text(page).getByRole("heading", { name: "TITLE 2" })).toBeInViewport({
+		timeout: 5000,
+	});
 	await savePending;
 	const chapter2Word = await reader.lastSavedWord(page);
 	const id = reader.bookIdFromUrl(page);

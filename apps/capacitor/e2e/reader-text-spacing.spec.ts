@@ -26,7 +26,7 @@ async function openAtMaxSpacing(page: Page) {
 	await expect
 		.poll(() =>
 			page.evaluate(() => {
-				const p = document.querySelector(".reader-paragraph");
+				const p = document.querySelector("[data-testid=labs-reader-text] p");
 				return p ? getComputedStyle(p).letterSpacing : "";
 			}),
 		)
@@ -48,12 +48,13 @@ test("at the widest spacing, a drag highlights exactly the words it spans", asyn
 
 test("at the widest spacing, a tap on a word marks and saves that word", async ({ page }) => {
 	await openAtMaxSpacing(page);
-	const span = page.locator("span[data-word]").nth(12);
-	const word = await reader.wordPositionIn(span);
+	const word = (await reader.firstWordPositionIn(reader.text(page))) + 12;
+	const box = await reader.boxOfWord(page, word);
+	if (!box) throw new Error("the word is not drawn");
 
-	await span.click();
+	await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 
-	await expect(span).toHaveClass(/word-active/);
+	await expect.poll(() => reader.decoratedWords(page, "active")).toEqual([word]);
 	await reader.waitPositionQuiet(page);
 	expect(await reader.lastSavedWord(page)).toBe(word);
 });
@@ -114,10 +115,12 @@ test("Reset spacing puts all three back to their defaults in one go", async ({ p
 	await page.goto("/tabs/library");
 	await openBookFromLibrary(page, PLAIN_BOOK_TITLE);
 	await reader.expectLoaded(page);
-	expect(
-		await page.evaluate(() => {
-			const p = document.querySelector(".reader-paragraph");
-			return p ? getComputedStyle(p).letterSpacing : "";
-		}),
-	).toBe("normal");
+	await expect
+		.poll(() =>
+			page.evaluate(() => {
+				const p = document.querySelector("[data-testid=labs-reader-text] p");
+				return p ? getComputedStyle(p).letterSpacing : "";
+			}),
+		)
+		.toBe("normal");
 });

@@ -271,7 +271,7 @@ describe("the render scheduler", () => {
 		expect(scheduler.state(3)).toEqual({ status: "drawn", page: draws[0].page });
 	});
 
-	it("marks a failed page, reports it, and draws it again on Retry", async () => {
+	it("marks a failed page, reports it, and draws it again on Try again", async () => {
 		const { renderer, draws } = fakeRenderer();
 		const onFail = vi.fn();
 		const scheduler = createRenderScheduler(renderer, () => {}, { onFail, delayMs: 1e9 });

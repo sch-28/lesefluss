@@ -33,9 +33,16 @@ async function moveAndSettle(page: Page, deltaY: number) {
 	await saved;
 }
 
+/** A browsing jump lays its word out below the browse strip over the view's top. */
+async function offsetBelowStrip(page: Page, word: number) {
+	const strip = reader.browseBar(page);
+	const height = (await strip.isVisible()) ? ((await strip.boundingBox())?.height ?? 0) : 0;
+	return (await reader.wordLineOffsetFromTop(page, word)) - height;
+}
+
 async function expectWordOnTop(page: Page, word: number) {
-	await expect.poll(() => reader.wordLineOffsetFromTop(page, word)).toBeLessThan(6);
-	expect(await reader.wordLineOffsetFromTop(page, word)).toBeGreaterThanOrEqual(-2);
+	await expect.poll(() => offsetBelowStrip(page, word)).toBeLessThan(6);
+	expect(await offsetBelowStrip(page, word)).toBeGreaterThanOrEqual(-2);
 }
 
 test("B bookmarks the screen without saving the position, and the Bookmarks tab opens it at its word", async ({
@@ -58,7 +65,7 @@ test("B bookmarks the screen without saving the position, and the Bookmarks tab 
 	await expect(ticks(page)).toHaveCount(1);
 	const [word] = await bookmarkWords(page);
 	expect(word).toBeLessThanOrEqual(top);
-	await expect(page.locator(`span[data-word="${word}"]`)).toBeInViewport();
+	expect(await reader.isWordInView(page, word)).toBe(true);
 	expect(await reader.saveRequestCount(page)).toBe(requests);
 	expect((await reader.savedRow(page, id))?.wordPosition).toBe(saved);
 

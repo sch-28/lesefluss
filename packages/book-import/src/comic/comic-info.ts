@@ -1,3 +1,4 @@
+import { BOOK_SERIES_INDEX_MAX, BOOK_SERIES_VOLUME_MAX } from "@lesefluss/core";
 import type { DomParserLike } from "../types";
 
 /** What a comic's ComicInfo.xml says about it; every field is a hint from an untrusted file. */
@@ -5,6 +6,8 @@ export type ComicInfo = {
 	title: string | null;
 	series: string | null;
 	number: number | null;
+	/** `Volume`: which run of the series, often its start year. */
+	volume: string | null;
 	writer: string | null;
 	/** The file's own page count, never trusted over the archive's. */
 	pageCount: number | null;
@@ -53,7 +56,10 @@ export function parseComicInfo(bytes: Uint8Array, domParser: DomParserLike): Com
 	if (!root || root.localName !== "ComicInfo" || doc.getElementsByTagName("parsererror").length)
 		return null;
 	const number = text(root, "Number");
-	const parsedNumber = number && /^\d{1,6}(?:\.\d{1,3})?$/.test(number) ? Number(number) : null;
+	const parsedNumber =
+		number && /^\d{1,6}(?:\.\d{1,3})?$/.test(number) && Number(number) <= BOOK_SERIES_INDEX_MAX
+			? Number(number)
+			: null;
 	let coverIndex: number | null = null;
 	const deletedIndexes = new Set<number>();
 	const doublePageIndexes = new Set<number>();
@@ -71,6 +77,7 @@ export function parseComicInfo(bytes: Uint8Array, domParser: DomParserLike): Com
 		title: text(root, "Title"),
 		series: text(root, "Series"),
 		number: parsedNumber,
+		volume: text(root, "Volume")?.slice(0, BOOK_SERIES_VOLUME_MAX).trim() || null,
 		writer: text(root, "Writer"),
 		pageCount: count(text(root, "PageCount")),
 		isRightToLeft: text(root, "Manga") === "YesAndRightToLeft",

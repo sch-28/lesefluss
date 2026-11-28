@@ -1,4 +1,4 @@
-import { addDays, wordPos } from "@lesefluss/core";
+import { addDays, POSITIONS_PER_PAGE, wordPos } from "@lesefluss/core";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeBook } from "../../../test/book-fixture";
@@ -129,6 +129,37 @@ describe("BookStatsCard on a started book", () => {
 		expect(view.text()).toContain("Time read");
 		expect(view.text()).not.toContain("50 min");
 		expect(view.text()).not.toMatch(/\bleft\b/i);
+	});
+});
+
+describe("BookStatsCard progress line", () => {
+	const sittings = {
+		sessionCount: 2,
+		totalDurationMs: 10 * 60_000,
+		measuredWpm: null,
+		dominantMode: null,
+		speedSeries: [],
+	};
+	const progress = () => view?.container.querySelector("p.tabular-nums")?.textContent;
+
+	it("gives a page book one progress figure, its page (LESE-300)", async () => {
+		hooks.stats = sittings;
+		const pageBook = makeBook({
+			positionUnit: "page",
+			fileFormat: "cbz",
+			wordCount: 8 * POSITIONS_PER_PAGE,
+			wordPosition: wordPos(3 * POSITIONS_PER_PAGE),
+		});
+		view = await render(<BookStatsCard book={pageBook} />);
+		expect(progress()).toBe("Page 4 of 8");
+	});
+
+	it("gives a text book its page and how much is read", async () => {
+		hooks.stats = sittings;
+		view = await render(
+			<BookStatsCard book={makeBook({ wordCount: 22_500, wordPosition: wordPos(11_250) })} />,
+		);
+		expect(progress()).toMatch(/^Page \d+ of \d+ · 50% read$/);
 	});
 });
 

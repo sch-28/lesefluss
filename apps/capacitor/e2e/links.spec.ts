@@ -12,7 +12,7 @@ async function importBook(page: import("@playwright/test").Page, fixture: EpubFi
 	await reader.expectLoaded(page);
 }
 
-test("renders a captured hyperlink as .word-link and opens it on tap", async ({ page }) => {
+test("renders a captured hyperlink as a link and opens it on tap", async ({ page }) => {
 	await importBook(page, {
 		title: "Link Book",
 		chapters: [
@@ -25,9 +25,8 @@ test("renders a captured hyperlink as .word-link and opens it on tap", async ({ 
 		],
 	});
 
-	const link = reader.wordSpan(page, "documentation");
+	const link = reader.text(page).locator("a.lf-link", { hasText: "documentation" });
 	await expect(link).toBeVisible();
-	await expect(link).toHaveClass(/word-link/);
 
 	await link.click();
 	await reader.waitForLinkOpen(page, "https://example.com/docs");

@@ -1,5 +1,5 @@
 import type { SyncPayload, SyncResponse } from "@lesefluss/core";
-import { SERVER_SYNC_CAPABILITIES } from "@lesefluss/core";
+import { COLLECTION_ENTRIES_CAPABILITY, SERVER_SYNC_CAPABILITIES } from "@lesefluss/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WishlistItem } from "../../db/schema";
 
@@ -54,6 +54,8 @@ vi.mock("../../db/queries", () => ({
 		getAllGoalsForSync: vi.fn(async () => []),
 		getAllCollectionsForSync: vi.fn(async () => []),
 		getAllCollectionBooksForSync: vi.fn(async () => []),
+		getAllCollectionEntriesForSync: vi.fn(async () => []),
+		getAllConnectorsForSync: vi.fn(async () => []),
 		getAllSmartShelvesForSync: vi.fn(async () => []),
 		getAllBookmarksForSync: vi.fn(async () => []),
 		getAllWishlistForSync: vi.fn(async () => [local]),
@@ -153,3 +155,19 @@ function pushedShape(item: WishlistItem) {
 	const { id, ...rest } = item;
 	return { itemId: id, ...rest };
 }
+
+describe("collection entries in a sync round", () => {
+	it("go out only after a pull from a server that lists them", async () => {
+		pullResponse.serverCapabilities = SERVER_SYNC_CAPABILITIES.filter(
+			(c) => c !== COLLECTION_ENTRIES_CAPABILITY,
+		);
+		await pullSync();
+		await pushSync(new Set());
+		expect(pushed[0]).not.toHaveProperty("collectionEntries");
+
+		pullResponse.serverCapabilities = [...SERVER_SYNC_CAPABILITIES];
+		await pullSync();
+		await pushSync(new Set());
+		expect(pushed[1]?.collectionEntries).toEqual([]);
+	});
+});

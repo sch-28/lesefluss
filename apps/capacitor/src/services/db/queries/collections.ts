@@ -1,11 +1,14 @@
 import {
+	COLLECTION_DESCRIPTION_MAX,
 	COLLECTION_NAME_MAX,
+	type CollectionDisplay,
 	normalizeSeriesKey,
 	SERIES_ID_PREFIX,
 	seriesCollectionId,
 } from "@lesefluss/core";
 import { and, asc, eq, inArray, isNotNull, isNull, like, ne, sql } from "drizzle-orm";
 import { randomHexId } from "../../../utils/random-id";
+import { memberNumber } from "../../member-number";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
 import {
@@ -13,11 +16,13 @@ import {
 	type Collection,
 	type CollectionBook,
 	collectionBooks,
+	collectionEntries,
 	collections,
 } from "../schema";
+import { tombstoneEntriesOfCollection } from "./collection-entries";
 
-// 9 bound columns per collection row stays under SQLite's 999 parameters.
-const CHUNK_SIZE = 100;
+// 11 bound columns per collection row stays under SQLite's 999 parameters.
+const CHUNK_SIZE = 90;
 // Below this gap a midpoint stops being distinct from its neighbours.
 const MIN_SORT_GAP = 1e-9;
 
@@ -49,6 +54,8 @@ export async function getCollections(): Promise<CollectionWithCount[]> {
 			ordered: collections.ordered,
 			seriesKey: collections.seriesKey,
 			view: collections.view,
+			display: collections.display,
+			description: collections.description,
 			deleted: collections.deleted,
 			createdAt: collections.createdAt,
 			updatedAt: collections.updatedAt,
@@ -76,6 +83,8 @@ export async function createCollection(name: string, now = serverNow()): Promise
 		ordered: false,
 		seriesKey: null,
 		view: null,
+		display: null,
+		description: null,
 		deleted: false,
 		createdAt: now,
 		updatedAt: now,
@@ -109,6 +118,8 @@ export async function createSeriesCollection(name: string, now = serverNow()): P
 		ordered: true,
 		seriesKey: key,
 		view: existing?.view ?? null,
+		display: existing?.display ?? null,
+		description: existing?.description ?? null,
 		deleted: false,
 		createdAt: existing?.createdAt ?? now,
 		updatedAt: now,
@@ -142,6 +153,18 @@ export async function setCollectionView(
 	now = serverNow(),
 ): Promise<void> {
 	await db.update(collections).set({ view, updatedAt: now }).where(eq(collections.id, id));
+}
+
+export async function setCollectionDisplay(
+	id: string,
+	display: CollectionDisplay | null,
+	now = serverNow(),
+): Promise<void> {
+	await db.update(collections).set({ display, updatedAt: now }).where(eq(collections.id, id));
+}
+
+export function isCardCollection(c: Pick<Collection, "display">): boolean {
+	return c.display === "card";
 }
 
 export async function setCollectionOrdered(
@@ -188,13 +211,14 @@ export async function moveCollection(
 	}
 }
 
-/** Tombstones the collection and its memberships. The books stay in the library. */
+/** Tombstones the collection, its memberships and its entries. The books stay in the library. */
 export async function deleteCollection(id: string, now = serverNow()): Promise<void> {
 	await db.update(collections).set({ deleted: true, updatedAt: now }).where(eq(collections.id, id));
 	await db
 		.update(collectionBooks)
 		.set({ deleted: true, updatedAt: now })
 		.where(and(eq(collectionBooks.collectionId, id), eq(collectionBooks.deleted, false)));
+	await tombstoneEntriesOfCollection(id, now);
 }
 
 /**
@@ -320,7 +344,7 @@ async function tombstoneMemberships(
 }
 
 /**
- * Tombstones each of these series collections that no live book is left in.
+ * Tombstones each of these series collections that no live book or entry is left in.
  * The tombstone drops `seriesKey`, which tells it from the reader's Delete
  * series: the reconcile forms the series again from later imports, and the
  * members' own tombstones keep the books taken out of it out.
@@ -340,6 +364,7 @@ export async function deleteEmptiedSeries(
 					eq(collections.deleted, false),
 					isNotNull(collections.seriesKey),
 					sql`NOT EXISTS (SELECT 1 FROM ${collectionBooks} WHERE ${collectionBooks.collectionId} = ${collections.id} AND ${liveMember})`,
+					sql`NOT EXISTS (SELECT 1 FROM ${collectionEntries} WHERE ${collectionEntries.collectionId} = ${collections.id} AND ${collectionEntries.deleted} = 0)`,
 				),
 			);
 	}
@@ -424,6 +449,8 @@ export async function createCollectionWithBooks(
 export type CollectionEdit = {
 	name?: string;
 	ordered?: boolean;
+	display?: CollectionDisplay | null;
+	description?: string | null;
 	add?: readonly string[];
 	remove?: readonly string[];
 };
@@ -442,6 +469,11 @@ export async function editCollection(
 	const wasOrdered = await isCollectionOrdered(id);
 	if (edit.name !== undefined) await renameCollection(id, edit.name, now);
 	if (edit.ordered !== undefined) await setCollectionOrdered(id, edit.ordered, now);
+	if (edit.display !== undefined) await setCollectionDisplay(id, edit.display, now);
+	if (edit.description !== undefined) {
+		const description = edit.description?.trim().slice(0, COLLECTION_DESCRIPTION_MAX) || null;
+		await db.update(collections).set({ description, updatedAt: now }).where(eq(collections.id, id));
+	}
 	if (edit.remove?.length) await tombstoneMemberships(id, edit.remove, now);
 	if (edit.ordered && !wasOrdered) await numberUnnumberedMembers(id, now);
 	if (edit.add?.length) await appendBooksToCollection(id, edit.add, now);
@@ -567,6 +599,53 @@ export async function getCollectionMemberships(): Promise<Map<string, string[]>>
 }
 
 export type SeriesMembership = { collectionId: string; seriesIndex: number | null };
+
+/** A book's place in one live collection, for the library's card collections and the book page. */
+export type MembershipDetail = {
+	collectionId: string;
+	name: string;
+	ordered: boolean;
+	isSeries: boolean;
+	isCard: boolean;
+	/** The membership's #N; a series falls back to the book's own number. */
+	number: number | null;
+};
+
+export async function getMembershipDetails(): Promise<Map<string, MembershipDetail[]>> {
+	const rows = await db
+		.select({
+			bookId: collectionBooks.bookId,
+			collectionId: collectionBooks.collectionId,
+			seriesIndex: collectionBooks.seriesIndex,
+			// Aliased: the native driver keys a row by column name, and both tables have series_index.
+			bookSeriesIndex: sql<number | null>`${books.seriesIndex}`.as("book_series_index"),
+			name: collections.name,
+			ordered: collections.ordered,
+			seriesKey: collections.seriesKey,
+			display: collections.display,
+		})
+		.from(collectionBooks)
+		.innerJoin(collections, eq(collections.id, collectionBooks.collectionId))
+		.innerJoin(books, eq(books.id, collectionBooks.bookId))
+		.where(and(liveMember, eq(collections.deleted, false)))
+		.orderBy(asc(collections.sortOrder), asc(collections.createdAt), asc(collections.id));
+	const byBook = new Map<string, MembershipDetail[]>();
+	for (const r of rows) {
+		const isSeries = r.seriesKey !== null;
+		const detail: MembershipDetail = {
+			collectionId: r.collectionId,
+			name: r.name,
+			ordered: r.ordered || isSeries,
+			isSeries,
+			isCard: isCardCollection(r),
+			number: memberNumber(r.seriesIndex, isSeries, r.bookSeriesIndex),
+		};
+		const list = byBook.get(r.bookId);
+		if (list) list.push(detail);
+		else byBook.set(r.bookId, [detail]);
+	}
+	return byBook;
+}
 
 /**
  * Every live membership of a live series collection (one with a series key),
@@ -770,6 +849,8 @@ export async function upsertCollections(rows: Collection[]): Promise<void> {
 					ordered: sql`excluded.ordered`,
 					seriesKey: sql`excluded.series_key`,
 					view: sql`excluded.view`,
+					display: sql`excluded.display`,
+					description: sql`excluded.description`,
 					deleted: sql`excluded.deleted`,
 					createdAt: sql`excluded.created_at`,
 					updatedAt: sql`excluded.updated_at`,

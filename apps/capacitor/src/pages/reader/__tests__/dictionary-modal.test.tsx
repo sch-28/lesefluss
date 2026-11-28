@@ -65,4 +65,23 @@ describe("DictionaryModal", () => {
 		expect(drawerText()).toContain("Could not load definition");
 		expect(drawerText()).not.toContain("No definition found");
 	});
+
+	it("gives its icon buttons a tooltip with their name, as the reader's other buttons have (LESE-310)", async () => {
+		lookupWord.mockResolvedValue(response({}));
+		view = await render(
+			<DictionaryModal
+				word="Chapter"
+				lang="en"
+				onClose={() => {}}
+				onSearch={() => {}}
+				onAddToGlossary={() => {}}
+			/>,
+		);
+		await flush();
+		for (const name of ["Search in book", "Add to glossary"]) {
+			expect(
+				document.body.querySelector(`button[aria-label="${name}"]`)?.getAttribute("title"),
+			).toBe(name);
+		}
+	});
 });

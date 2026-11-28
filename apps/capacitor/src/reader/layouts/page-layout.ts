@@ -1,3 +1,4 @@
+import type { ReaderColumns, ReaderTextWidth } from "@lesefluss/core";
 import type { BookRenderer } from "../book-renderer";
 import { sectionOfWord } from "../model/book-model";
 import type { KeptWord } from "../position/controller";
@@ -12,6 +13,7 @@ import {
 	type ReaderLayout,
 	rectsInSections,
 	sectionsEmitter,
+	type WordSpan,
 } from "./layout";
 import {
 	type Chunk,
@@ -20,12 +22,14 @@ import {
 	unwrapChunks,
 	wrapChunks,
 } from "./page-chunks";
-import { type PageGeometry, pageCountOf, pageGeometry, tapZone } from "./page-geometry";
+import { measuredGeometry, type PageGeometry, pageCountOf, tapZone } from "./page-geometry";
 import { createStripMover } from "./page-move";
+import { chunkScreens, pagesInSpan, type SpanPages } from "./page-screens";
 
 export type PageLayoutOptions = {
-	/** The reader's side margin in px; a spread widens it. */
+	/** The reader's side margin in px; several columns widen it. */
 	margin?: number;
+	columns?: { columns?: ReaderColumns; textWidth?: ReaderTextWidth };
 	/** Off on e-ink and with reduced motion. */
 	animate?: boolean;
 	chunkWords?: number;
@@ -38,6 +42,8 @@ export type PageLayout = ReaderLayout & {
 	setAnimate(animate: boolean): void;
 	/** Section, chunk and page on screen, for tests. */
 	where(): { section: number; chunk: number; page: number; pages: number };
+	/** The screen on show within a span of words and the span's screens; read only. */
+	pagesIn(span: WordSpan): SpanPages | null;
 };
 
 const FORWARD_KEYS = new Set(["ArrowRight", "PageDown", " "]);
@@ -57,7 +63,6 @@ export function createPageLayout(
 	renderer: BookRenderer,
 	options: PageLayoutOptions = {},
 ): PageLayout {
-	const margin = options.margin ?? 16;
 	const yieldNow = options.yieldToBrowser ?? yieldToBrowser;
 	let animate = options.animate ?? true;
 	const { model, root: strip } = renderer;
@@ -72,8 +77,8 @@ export function createPageLayout(
 		strip.remove();
 	});
 	const view = doc.createElement("div");
-	view.className = "lf-pages";
-	view.tabIndex = 0;
+	Object.assign(view, { className: "lf-pages", tabIndex: 0 });
+	view.setAttribute("role", "group");
 	const clip = doc.createElement("div");
 	clip.className = "lf-pages-clip";
 	clip.append(strip);
@@ -93,7 +98,7 @@ export function createPageLayout(
 
 	const measure = () => {
 		if (!placed) return;
-		geometry = pageGeometry(view.parentElement?.clientWidth ?? view.clientWidth, margin);
+		geometry = measuredGeometry(view, options.margin ?? 16, options.columns);
 		view.style.width = `${geometry.width}px`;
 		view.style.paddingInline = `${geometry.margin}px`;
 		const height = clip.clientHeight;
@@ -150,16 +155,11 @@ export function createPageLayout(
 		return placed;
 	};
 
-	const pageOfRect = (rect: DOMRect) => {
-		const box = current()?.el.getBoundingClientRect();
-		if (!box || !geometry) return 0;
-		return Math.floor((rect.left + rect.width / 2 - box.left) / geometry.pageStride);
-	};
-
-	const pageOfWord = (word: number) => {
-		const rect = placed && lineRectOf(placed, word);
-		return rect ? pageOfRect(rect) : null;
-	};
+	const { pageOfRect, pageOfWord } = chunkScreens(() => ({
+		placed,
+		shown: current(),
+		stride: geometry?.pageStride ?? null,
+	}));
 
 	/** The first word of the current chunk on `at` or a later page. */
 	const firstWordFrom = (at: number) => {
@@ -188,10 +188,11 @@ export function createPageLayout(
 	function turn(direction: 1 | -1, quiet = false): boolean {
 		if (!placed) return false;
 		const target = page + direction;
+		let slideMs = 0;
 		if (target >= 0 && target < pages) {
 			page = target;
 			// The selection extends at once onto the new page, so it must not be mid-slide.
-			moveStrip(!quiet);
+			slideMs = moveStrip(!quiet);
 		} else {
 			const nextChunk = chunk + direction;
 			if (nextChunk >= 0 && nextChunk < placed.chunks.length) {
@@ -205,7 +206,7 @@ export function createPageLayout(
 			if (direction < 0) page = pages - 1;
 			moveStrip(false);
 		}
-		if (!quiet) sink?.turn();
+		if (!quiet) sink?.turn(slideMs);
 		return true;
 	}
 
@@ -289,6 +290,7 @@ export function createPageLayout(
 			animate = next;
 		},
 		where: () => ({ section: placed?.index ?? -1, chunk, page, pages }),
+		pagesIn: (span) => pagesInSpan(span, current(), { page, pages }, pageOfWord),
 		destroy() {
 			releaseRoot();
 			doc.fonts?.removeEventListener("loadingdone", onFontsLoaded);

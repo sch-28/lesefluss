@@ -214,6 +214,34 @@ describe("a book of pages in the labs reader", () => {
 		}
 	});
 
+	it("lists a file's own contents once it is open, dropping an entry past the book's pages", async () => {
+		view = await openPageBook(
+			"fxl-contents",
+			{ fileFormat: "epub", filePath: "originals/f.epub" },
+			{
+				renderer: {
+					outline: [
+						{ title: "Opening", page: 0 },
+						{ title: "Finale", page: 2 },
+						{ title: "Beyond", page: 7 },
+					],
+				},
+			},
+		);
+		await click(view.getButton("More actions"));
+		const contents = [...document.querySelectorAll("button")].find((b) =>
+			b.textContent?.includes("Contents"),
+		);
+		if (!contents) throw new Error("no Contents in the menu");
+		await click(contents);
+		const titles = [...document.querySelectorAll("button")].map((b) => b.textContent ?? "");
+		expect(titles.some((t) => t.includes("Opening"))).toBe(true);
+		expect(titles.some((t) => t.includes("Finale"))).toBe(true);
+		expect(titles.some((t) => t.includes("Beyond"))).toBe(false);
+		expect(titles.some((t) => t.includes("Plates"))).toBe(false);
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+	});
+
 	const nextPageSide = (r: Rendered) =>
 		r.container
 			.querySelector("[aria-label='Next page']")
@@ -252,7 +280,7 @@ describe("a book of pages in the labs reader", () => {
 		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
-	it("C10e: Double pairs the page, a too small window shows it alone, Single keeps it; no write", async () => {
+	it("C10e: Double pairs the page, a phone in landscape too, upright it shows it alone, Single keeps it; no write", async () => {
 		const room = { width: 1200, height: 800 };
 		const resized: (() => void)[] = [];
 		vi.stubGlobal(
@@ -295,6 +323,8 @@ describe("a book of pages in the labs reader", () => {
 			expect(shown()).toEqual(["2", "2-3"]);
 			await resizeTo(400, 800);
 			expect(shown()).toEqual(["2", null]);
+			await resizeTo(915, 360);
+			expect(shown()).toEqual(["2", "2-3"]);
 			await resizeTo(1200, 800);
 			expect(shown()).toEqual(["2", "2-3"]);
 			await act(async () => setPageLayout("double-switch", "single"));

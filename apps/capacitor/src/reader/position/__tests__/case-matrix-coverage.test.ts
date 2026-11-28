@@ -42,6 +42,7 @@ const isUnit = (c: CaseCoverage) => c === "here" || "test" in c;
 const LANE_ONLY = /\bE(?:[TxA]\b|-1fps)/;
 const isHarness = (c: CaseCoverage, marks: string) =>
 	c !== "here" && ("spec" in c || ("rule" in c && Boolean(c.rule) && !LANE_ONLY.test(marks)));
+const isAppSpec = (c: CaseCoverage) => c !== "here" && "spec" in c && c.spec.startsWith("e2e-app/");
 const isElsewhere = (c: CaseCoverage) =>
 	c !== "here" && ("lane" in c || "open" in c || "none" in c);
 
@@ -54,7 +55,7 @@ function entryProblem(id: string, c: CaseCoverage, source: (path: string) => str
 	}
 	if ("test" in c || "spec" in c) {
 		const file = "test" in c ? c.test : c.spec;
-		if ("test" in c ? !file.startsWith("src/") : !file.startsWith("e2e/"))
+		if ("test" in c ? !file.startsWith("src/") : !/^e2e(-app)?\//.test(file))
 			return `${id} names ${file} as the wrong kind of test`;
 		if ("rule" in c && !c.rule) return `${id} lets a unit test stand in for a harness without why`;
 		const text = source(file);
@@ -93,6 +94,8 @@ function coverageProblem(
 		return `${id} is marked U and names no unit test`;
 	if (/\bE/.test(marks) && !entries.some((c) => isHarness(c, marks) || isElsewhere(c)))
 		return `${id} is marked ${marks} and names no harness test or lane`;
+	if (/\bEA\b/.test(marks) && !entries.some((c) => isAppSpec(c) || isElsewhere(c)))
+		return `${id} is marked ${marks} and names no e2e-app spec`;
 	return null;
 }
 
@@ -112,6 +115,13 @@ describe("the §17 case matrix", () => {
 	it("has a test or a lane for every row, and every named test exists", () => {
 		const problems = rows.map((row) => coverageProblem(row, CASES[row.id], source)).filter(Boolean);
 		expect(problems).toEqual([]);
+	});
+
+	it("leaves no row open", () => {
+		const open = Object.entries(CASES)
+			.filter(([, c]) => (Array.isArray(c) ? c : [c]).some((e) => e !== "here" && "open" in e))
+			.map(([id]) => id);
+		expect(open).toEqual([]);
 	});
 
 	it("names no row the design doc does not have", () => {
@@ -150,6 +160,20 @@ describe("the §17 case matrix", () => {
 				() => 'test("I2: a fling")',
 			),
 		).toBe("I2 names e2e/x.spec.ts as the wrong kind of test");
+		const appRow = { id: "N10", marks: "E, EA" };
+		expect(coverageProblem(appRow, spec, () => 'test("I2: a fling")')).toBe(
+			"N10 is marked E, EA and names no e2e-app spec",
+		);
+		expect(
+			coverageProblem(
+				appRow,
+				[spec, { spec: "e2e-app/x.spec.ts", title: "N10: a pull" }],
+				() => 'test("I2: a fling") test("N10: a pull")',
+			),
+		).toBeNull();
+		expect(
+			coverageProblem(harness, { spec: "e2e-apps/x.spec.ts", title: "I2: a fling" }, () => ""),
+		).toBe("I2 names e2e-apps/x.spec.ts as the wrong kind of test");
 		const lane = { lane: "page-jump", ticket: "LESE-103.7" } as unknown as CaseCoverage;
 		expect(coverageProblem(harness, lane, none)).toBe(
 			"I2 names the page-jump lane, not a test in it",

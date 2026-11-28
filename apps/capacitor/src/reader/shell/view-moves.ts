@@ -33,8 +33,8 @@ export function viewMoves(controller: NavigationSink, onUserMove = () => {}): Vi
 				controller.scrollEnd(top);
 				moved();
 			},
-			turn() {
-				controller.turn();
+			turn(slideMs) {
+				controller.turn(slideMs);
 				onUserMove();
 				moved();
 			},

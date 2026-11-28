@@ -61,7 +61,7 @@ test("library to read-aloud: every control is named, nothing clickable is anonym
 	await reader.startListening(page);
 	await expect.poll(() => page.evaluate(() => window.__lesefluss_e2e_tts?.starts() ?? 0)).toBe(1);
 	await expectAccessible(page, "read-aloud controls");
-	await page.getByRole("button", { name: "Stop listening" }).click();
+	await reader.stopListening(page);
 
 	await reader.toggleRsvp(page);
 	await expect(page.locator(".rsvp-display")).toBeVisible();

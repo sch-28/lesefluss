@@ -1,17 +1,16 @@
-import { useEffect } from "react";
-import { useTheme } from "@/contexts/theme-context";
 import type { Book } from "@/services/db/schema";
-import { usePageFit } from "@/services/page-fit";
 import type { SpreadPlan } from "../pages/layout/spread-plan";
 import { OPEN_FAILED_WHY } from "../pages/page-errors";
-import { PageStrip } from "../pages/page-strip";
-import { PageView } from "../pages/page-view";
+import type { PageRenderer } from "../pages/page-renderer";
 import type { Direction } from "../pages/page-zoom";
 import type { PageZoomStore } from "../pages/page-zoom-store";
 import type { SpreadOptions } from "../pages/use-spreads";
+import { FileView } from "./file-view";
 import type { PagesView } from "./layout-views/pages";
 import type { StripView } from "./layout-views/strip";
 import { useBookPages } from "./use-book-pages";
+import { useShownPages } from "./use-shown-pages";
+import { useWebtoonOffer } from "./use-webtoon-offer";
 
 type Props = {
 	book: Book;
@@ -20,21 +19,20 @@ type Props = {
 	page: number;
 	zoom: PageZoomStore;
 	direction: Direction;
-	/** The file's own reading direction, once it is open. */
-	onHint: (direction: Direction | undefined) => void;
 	/** Double page's options; null for one page at a time. */
 	spreads: SpreadOptions | null;
 	onPlan: (plan: SpreadPlan | null, widthPx: number | null) => void;
+	/** The pages as shown, rotated; null until the file is open. */
+	onPages: (renderer: PageRenderer | null) => void;
 };
 
 /** A page book's file on the device: one page at a time, or a strip of all of them to scroll. */
 export function FilePages(props: Props) {
-	const { book, filePath, view, page, zoom, direction, onHint, spreads, onPlan } = props;
-	const { isEinkMode } = useTheme();
+	const { book, filePath, view, page, zoom, direction, spreads, onPlan, onPages } = props;
 	const opened = useBookPages(filePath, book);
-	const fit = usePageFit(book.id);
-	const renderer = opened.status === "open" ? opened.renderer : null;
-	useEffect(() => onHint(renderer?.direction), [renderer, onHint]);
+	const file = opened.status === "open" ? opened.renderer : null;
+	const { renderer, rotation, onLink, confirm } = useShownPages(file, book, view.jumpTo, onPages);
+	useWebtoonOffer(book.id, file, "mount" in view ? "scroll" : spreads ? "double" : "single");
 	if (opened.status === "failed")
 		return (
 			<p role="alert" className="m-auto p-6 text-center text-muted-foreground text-sm">
@@ -42,30 +40,21 @@ export function FilePages(props: Props) {
 			</p>
 		);
 	if (!renderer) return <div className="flex-1" data-testid="labs-reader-pages" />;
-	if ("mount" in view)
-		return (
-			<PageStrip
-				renderer={renderer}
-				startPage={page}
-				isEink={isEinkMode}
-				onMount={view.mount}
-				onMiddleTap={() => view.cue("toggle")}
-				onStep={view.step}
-			/>
-		);
 	return (
-		<PageView
-			renderer={renderer}
-			index={page}
-			onTurn={view.turnTo}
-			onMiddleTap={() => view.cue("toggle")}
-			onReadAsText={null}
-			isEink={isEinkMode}
-			zoom={zoom}
-			fit={fit}
-			direction={direction}
-			spreads={spreads}
-			onPlan={onPlan}
-		/>
+		<>
+			<FileView
+				book={book}
+				renderer={renderer}
+				rotation={rotation}
+				view={view}
+				page={page}
+				zoom={zoom}
+				direction={direction}
+				spreads={spreads}
+				onPlan={onPlan}
+				onLink={onLink}
+			/>
+			{confirm}
+		</>
 	);
 }

@@ -18,7 +18,7 @@ type StatusProps = {
  * classic reader's skeleton in the text's place, so nothing moves when it lands.
  */
 export function LoadStatus({ chapter, isError, isEmpty }: StatusProps) {
-	const column = useLoadingColumn();
+	const column = useLoadingColumn().textColumn;
 	const isEmptyBook = isEmpty && chapter.isReady;
 	if (!chapter.overlay && !isError && !isEmptyBook)
 		return (
@@ -49,7 +49,7 @@ export function LoadingHeader({ title }: { title: string }) {
 	return (
 		<PageHeader
 			width="text"
-			columnWidth={`${useLoadingColumn()}px`}
+			columnWidth={`${useLoadingColumn().column}px`}
 			title={title}
 			isPacked
 			backTo="/tabs/library"
@@ -57,7 +57,7 @@ export function LoadingHeader({ title }: { title: string }) {
 	);
 }
 
-/** The loaded reader's column (`chromeColumn`), the reader then spanning the window. */
+/** The loaded reader's columns (`chromeColumn`), the reader then spanning the window. */
 function useLoadingColumn() {
-	return chromeColumn(useAppearanceSettings(), window.innerWidth, false).column;
+	return chromeColumn(useAppearanceSettings(), window.innerWidth, false);
 }

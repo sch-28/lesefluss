@@ -3,6 +3,20 @@ import { POSITIONS_PER_PAGE } from "@lesefluss/core";
 /** A book read as its pages, with no text: the reader opens it without loading content. */
 export const isPageBook = (book: { positionUnit?: string | null }) => book.positionUnit === "page";
 
+/**
+ * A sitting read in pages: any of a page book's, or one of a text PDF read as Pages,
+ * which counts no words and has no speed (LESE-300).
+ */
+export const isReadInPages = (
+	book: { positionUnit?: string | null; fileFormat?: string | null },
+	sitting: { mode: string; wordsRead: number; wpmAvg: number | null },
+) =>
+	isPageBook(book) ||
+	(book.fileFormat === "pdf" &&
+		sitting.mode === "page" &&
+		sitting.wordsRead === 0 &&
+		sitting.wpmAvg === null);
+
 /** Only a book with words can open in the classic reader, RSVP or read aloud. */
 export const hasWords = (book: { positionUnit?: string | null }) => !isPageBook(book);
 

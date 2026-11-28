@@ -375,6 +375,20 @@ describe.skipIf(!hasDb)("sync_books upsert (integration)", () => {
 		expect((await read(bookId)).seriesName).toBeNull();
 	});
 
+	test("the volume moves with the series revision; a build without it keeps the stored one", async () => {
+		const bookId = "5e1e0006";
+		await push(makeBook({ bookId, ...series("X-Men", 1, 1_000_000), seriesVolume: "1963" }));
+		await push(makeBook({ bookId, ...series("X-Men", 1, 2_000_000) }));
+		expect((await read(bookId)).seriesVolume).toBe("1963");
+		await push(makeBook({ bookId, ...series("X-Men", 1, 1_500_000), seriesVolume: "2013" }));
+		expect((await read(bookId)).seriesVolume).toBe("1963");
+		await push(makeBook({ bookId, ...series("X-Men", 1, 3_000_000), seriesVolume: null }));
+		expect((await read(bookId)).seriesVolume).toBeNull();
+		await push(makeBook({ bookId, ...series("X-Men", 1, 4_000_000), seriesVolume: "2013" }));
+		await push(makeBook({ bookId, deleted: true, updatedAt: 5_000_000 }));
+		expect((await read(bookId)).seriesVolume).toBeNull();
+	});
+
 	test("a series revision ahead of the server's clock is clamped and reported", async () => {
 		const bookId = "5e1e0005";
 		const now = Date.now();

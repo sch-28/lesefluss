@@ -1,20 +1,8 @@
-/**
- * Column geometry carried over from the legacy page view
- * (`pages/reader/page-view/chunks.ts`), which stays as it is until it is retired.
- */
+import { DEFAULT_SETTINGS, type ReaderColumns, type ReaderTextWidth } from "@lesefluss/core";
+import { readerGeometry } from "./reader-geometry";
 
 /** Words per chunk: one multicol layout pass stays fast on a slow phone. */
 export const CHUNK_TARGET_WORDS = 2_000;
-
-/** From this reader width a page is a two-page spread. */
-export const SPREAD_MIN_WIDTH = 900;
-const SINGLE_PAGE_MAX_WIDTH = 700;
-const SPREAD_MAX_WIDTH = 1400;
-/** A spread is a book laid open: a narrow reader margin would squeeze its edges and spine. */
-export const SPREAD_MIN_MARGIN = 48;
-export const SPREAD_MIN_GUTTER = 64;
-
-export const isSpreadAt = (available: number) => available >= SPREAD_MIN_WIDTH;
 
 /** A tap's third of the page view: -1 back, 1 on, 0 the middle, which turns no page. */
 export function tapZone(box: { left: number; width: number }, clientX: number): -1 | 0 | 1 {
@@ -25,38 +13,46 @@ export function tapZone(box: { left: number; width: number }, clientX: number): 
 export interface PageGeometry {
 	/** The page view's own width, its margins included. */
 	width: number;
-	/** The page view's horizontal padding: the reader margin, widened on a spread. */
+	/** The page view's horizontal padding: the reader margin, widened for several columns. */
 	margin: number;
-	columnsPerPage: 1 | 2;
+	columnsPerPage: number;
 	columnWidth: number;
-	/** The spine of a spread. */
+	/** The gutter between two columns of a page; 0 for one column. */
 	columnGap: number;
 	/** Distance between two column starts. */
 	columnStride: number;
 	/** Distance between two page starts; page indices and translateX step by it. */
 	pageStride: number;
-	/** The visible text box: one page or a spread without the gap after it. */
+	/** The visible text box: a page's columns without the gap after them. */
 	pageWidth: number;
 }
 
-/** Page layout for a reader `available` px wide (before the view's max-width). */
-export function pageGeometry(available: number, margin: number): PageGeometry {
-	const isSpread = isSpreadAt(available);
-	const columnsPerPage = isSpread ? 2 : 1;
-	const width = Math.min(available, isSpread ? SPREAD_MAX_WIDTH : SINGLE_PAGE_MAX_WIDTH);
-	const outerMargin = isSpread ? Math.max(margin, SPREAD_MIN_MARGIN) : margin;
-	const columnGap = isSpread ? Math.max(2 * margin, SPREAD_MIN_GUTTER) : 0;
-	const columnWidth = Math.max(0, (width - 2 * outerMargin - columnGap) / columnsPerPage);
-	const columnStride = columnWidth + columnGap;
+export type PageColumns = { columns?: ReaderColumns; textWidth?: ReaderTextWidth };
+
+/** Page layout for a reader `available` px wide; see `readerGeometry`. */
+export function pageGeometry(
+	available: number,
+	margin: number,
+	settings: PageColumns & { fontPx?: number } = {},
+): PageGeometry {
+	const g = readerGeometry({
+		windowPx: available,
+		fontPx: settings.fontPx ?? DEFAULT_SETTINGS.READER_FONT_SIZE,
+		marginPx: margin,
+		columns: settings.columns ?? DEFAULT_SETTINGS.READER_COLUMNS,
+		textWidth: settings.textWidth ?? DEFAULT_SETTINGS.READER_TEXT_WIDTH,
+		layout: "page",
+	});
+	const columnStride = g.columnWidth + g.gap;
 	return {
-		width,
-		margin: outerMargin,
-		columnsPerPage,
-		columnWidth,
-		columnGap,
+		width: g.blockWidth + 2 * g.margin,
+		margin: g.margin,
+		columnsPerPage: g.columns,
+		columnWidth: g.columnWidth,
+		columnGap: g.gap,
 		columnStride,
-		pageStride: columnsPerPage * columnStride,
-		pageWidth: columnsPerPage * columnWidth + (columnsPerPage - 1) * columnGap,
+		pageStride: g.columns * columnStride,
+		pageWidth: g.blockWidth,
 	};
 }
 
@@ -103,4 +99,11 @@ function headingBefore(children: readonly ChunkChild[], index: number): boolean 
 		if (children[i].word !== null) return children[i].isHeading;
 	}
 	return false;
+}
+
+/** `pageGeometry` for a page view, at the text size its typography gives it. */
+export function measuredGeometry(view: HTMLElement, margin: number, columns: PageColumns = {}) {
+	const fontPx = Number.parseFloat(getComputedStyle(view).fontSize) || undefined;
+	const available = view.parentElement?.clientWidth ?? view.clientWidth;
+	return pageGeometry(available, margin, { ...columns, fontPx });
 }

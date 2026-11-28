@@ -31,6 +31,8 @@ const appearance = vi.hoisted(() => ({
 	pageTurnAnimation: true,
 	fontSize: 18,
 	margin: 16,
+	columns: "auto" as "auto" | "1" | "2" | "3",
+	textWidth: "medium" as "narrow" | "medium" | "wide" | "full",
 	setPaginationStyle: vi.fn(),
 	adjustFontSize: vi.fn(),
 	volumeKeys: { enabled: false, invert: false },
@@ -98,7 +100,6 @@ const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
 const { allCommands } = await import("@/commands/registry");
 const { dispatchCommandKey } = await import("@/commands/dispatcher");
 const { readerColumnWidthPx } = await import("@/pages/reader/column-width");
-const { pageGeometry } = await import("../layouts/page-geometry");
 const { minutesLeft } = await import("@/pages/reader/time-left");
 const { formatReadingTime } = await import("@/utils/reading-time");
 
@@ -259,38 +260,122 @@ describe("the new reader's features", () => {
 		expect(view.container.querySelector("header h1")?.textContent).toBe("");
 	});
 
-	it("puts the header and the full-width progress bar on the text column", async () => {
-		view = await openReady();
-		const columnPx = `${readerColumnWidthPx(appearance.fontSize, appearance.margin)}px`;
-		const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
-		expect(
-			bar
-				?.closest<HTMLElement>("[style*='--reader-column']")
-				?.style.getPropertyValue("--reader-column"),
-		).toBe(columnPx);
-		expect(bar?.style.width).toBe("100%");
-		expect(view.container.querySelector("header")?.dataset.column).toBe(columnPx);
+	it("puts the header and the full-width progress bar on the text column on a phone", async () => {
+		readerWidth.px = 390;
+		try {
+			view = await openReady();
+			const columnPx = `${readerColumnWidthPx(appearance.fontSize, appearance.margin)}px`;
+			const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
+			expect(
+				bar
+					?.closest<HTMLElement>("[style*='--reader-column']")
+					?.style.getPropertyValue("--reader-column"),
+			).toBe(columnPx);
+			expect(bar?.style.width).toBe("100%");
+			expect(view.container.querySelector("header")?.dataset.column).toBe(columnPx);
+			expect(view.container.querySelector("[data-testid=reader-bottom-band]")).toBeNull();
+			await click(view.getButton("Appearance"));
+			expect(document.querySelector("[data-appearance-row=layout]")?.tagName).toBe("DIV");
+		} finally {
+			readerWidth.px = 0;
+		}
 	});
 
-	it("lines the header and the progress bar up with a page spread, as the classic reader does", async () => {
+	for (const [columns, px] of [
+		["2", 1280],
+		["3", 1920],
+	] as const)
+		it(`shows the status line in its own row above the open bar in ${columns} columns, and none in RSVP, saving nothing (AC-4)`, async () => {
+			appearance.paginationStyle = "page";
+			appearance.columns = columns;
+			readerWidth.px = px;
+			db.getSettings.mockResolvedValue({
+				readerFontFamily: "sans",
+				readerFontSize: 18,
+				readerStatusLine: true,
+				readerStatusItems: "percent",
+			});
+			try {
+				view = await openReady();
+				db.updateBook.mockClear();
+				const line = () => view?.container.querySelector("[data-testid=reader-status-line]");
+				expect(line(), "the line shows in several columns").not.toBeNull();
+				expect(
+					line()?.closest(".reader-nav-room"),
+					"in the flow, not over a resting bar",
+				).toBeNull();
+				await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+				for (let i = 0; i < 5; i++) await flush();
+				expect(db.updateBook, "the line moves no word").not.toHaveBeenCalled();
+				await act(async () => command("reader.rsvp-toggle")?.run());
+				await flush();
+				expect(line(), "no line in RSVP").toBeNull();
+			} finally {
+				appearance.paginationStyle = "scroll";
+				appearance.columns = "auto";
+				readerWidth.px = 0;
+			}
+		});
+
+	it("spans the header and the bars across a wide window, with the chapter left and progress in the centre (LESE-296)", async () => {
 		appearance.paginationStyle = "page";
 		readerWidth.px = 1280;
 		try {
 			view = await openReady();
 			const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
-			const spreadPx = `${pageGeometry(1280, appearance.margin).pageWidth + 2 * appearance.margin}px`;
 			expect(
 				bar
 					?.closest<HTMLElement>("[style*='--reader-column']")
 					?.style.getPropertyValue("--reader-column"),
-			).toBe(spreadPx);
-			expect(view.container.querySelector("header")?.dataset.column).toBe(spreadPx);
-			expect(bar?.classList.contains("reader-progress-bar--resting"), "a spread never rests").toBe(
-				false,
-			);
-			expect(bar?.closest(".reader-nav-room"), "a spread keeps the bar in the flow").toBeNull();
+			).toBe("1280px");
+			expect(view.container.querySelector("header")?.dataset.column).toBe("1280px");
+			const band = view.container.querySelector("[data-testid=reader-bottom-band]");
+			expect(band?.querySelector(".reader-bottom-band-start")?.textContent).toContain("One");
+			expect(band?.querySelector(".reader-bottom-band-center [role=slider]")).not.toBeNull();
+			expect(band?.querySelector(".reader-bottom-band-end")?.textContent).toMatch(/%/);
+			expect(
+				bar?.classList.contains("reader-progress-bar--resting"),
+				"two columns never rest",
+			).toBe(false);
+			expect(bar?.closest(".reader-nav-room"), "two columns keep the bar in the flow").toBeNull();
+			await click(view.getButton("Appearance"));
+			expect(
+				document.querySelector("[data-appearance-row=layout]")?.tagName,
+				"Aa's Layout row opens the Layout view",
+			).toBe("BUTTON");
 		} finally {
 			appearance.paginationStyle = "scroll";
+			readerWidth.px = 0;
+		}
+	});
+
+	it("relays out on a Columns or Text width change and saves nothing (LESE-296)", async () => {
+		appearance.paginationStyle = "page";
+		readerWidth.px = 1280;
+		try {
+			view = await openReady();
+			db.updateBook.mockClear();
+			for (const change of [
+				() => {
+					appearance.columns = "1";
+				},
+				() => {
+					appearance.textWidth = "full";
+				},
+				() => {
+					appearance.columns = "auto";
+					appearance.textWidth = "medium";
+				},
+			]) {
+				change();
+				await view.rerender(<LabsReaderShell id={bookId} />);
+				for (let i = 0; i < 10; i++) await flush();
+			}
+			expect(db.updateBook).not.toHaveBeenCalled();
+		} finally {
+			appearance.paginationStyle = "scroll";
+			appearance.columns = "auto";
+			appearance.textWidth = "medium";
 			readerWidth.px = 0;
 		}
 	});

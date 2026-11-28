@@ -1,7 +1,9 @@
 import { bookStatus, displayAuthor } from "@lesefluss/core";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
+import type { EntryOrder } from "../../services/db/queries/collection-entries";
 import type { MembershipOrder } from "../../services/db/queries/collections";
-import type { Book, CollectionBook } from "../../services/db/schema";
+import type { Book, CollectionBook, CollectionEntry } from "../../services/db/schema";
+import { memberNumber } from "../../services/member-number";
 
 export type OrderedRow = {
 	book: Book;
@@ -27,7 +29,7 @@ export function orderedRows(
 	for (const m of members) {
 		const book = booksById.get(m.bookId);
 		if (!book) continue;
-		const shownIndex = m.seriesIndex ?? (isSeries ? book.seriesIndex : null);
+		const shownIndex = memberNumber(m.seriesIndex, isSeries, book.seriesIndex);
 		rows.push({ book, seriesIndex: m.seriesIndex, position: m.position, shownIndex });
 	}
 	if (!isSeries) return rows;
@@ -122,6 +124,47 @@ export function missingLabel(runs: readonly [number, number][], heldCount: numbe
 	return `missing ${parts.join(", ")}`;
 }
 
+/**
+ * A place no book in the library holds: an entry the user kept for a book, or
+ * a whole #N in a series that nothing holds. Both render as one kind of row.
+ */
+export type MissingSlot =
+	| { kind: "entry"; entry: CollectionEntry; index: number | null }
+	| { kind: "gap"; index: number };
+
+/**
+ * The entries, and in a series each #N gap that no book or entry fills, in
+ * #N order with unnumbered entries last. Gaps follow `missingLabel`'s rule:
+ * more gaps than numbered places held means the numbers are not one run, so none show.
+ */
+export function missingSlots(
+	rows: readonly Pick<OrderedRow, "shownIndex">[],
+	entries: readonly CollectionEntry[],
+	isSeries = false,
+): MissingSlot[] {
+	const slots: MissingSlot[] = entries.map((entry) => ({
+		kind: "entry",
+		entry,
+		index: entry.seriesIndex,
+	}));
+	if (isSeries) {
+		const held = [...rows, ...entries.map((e) => ({ shownIndex: e.seriesIndex }))];
+		const runs = missingRuns(held);
+		const count = runs.reduce((sum, [first, last]) => sum + last - first + 1, 0);
+		const numbered = new Set(held.flatMap(({ shownIndex: n }) => (n !== null && n > 0 ? [n] : [])));
+		if (count <= numbered.size) {
+			for (const [first, last] of runs) {
+				for (let index = first; index <= last; index++) slots.push({ kind: "gap", index });
+			}
+		}
+	}
+	const rank = (slot: MissingSlot) => slot.index ?? Number.POSITIVE_INFINITY;
+	return slots
+		.map((slot, i) => ({ slot, i }))
+		.sort((a, b) => rank(a.slot) - rank(b.slot) || a.i - b.i)
+		.map(({ slot }) => slot);
+}
+
 /** The series' author when every book that names one names the same. */
 export function seriesAuthor(rows: readonly OrderedRow[]): string | null {
 	const authors = new Set(
@@ -148,4 +191,101 @@ export function nextInSeries(
 	if (unread >= 0) return numbered("Start", rows[unread] as OrderedRow, unread);
 	const first = rows[0];
 	return first ? numbered("Open", first, 0) : null;
+}
+
+export type CollectionSlot = { kind: "book"; row: OrderedRow; index: number | null } | MissingSlot;
+
+/**
+ * The collection page's one sequence: books, entries without a book and, in a
+ * series, the numbers no one holds, in #N order. At an equal #N a book comes
+ * before an entry; unnumbered ones keep their own order at the end.
+ */
+export function collectionSlots(
+	rows: readonly OrderedRow[],
+	entries: readonly CollectionEntry[],
+	isSeries = false,
+): CollectionSlot[] {
+	const books: CollectionSlot[] = rows.map((row) => ({
+		kind: "book",
+		row,
+		index: row.shownIndex,
+	}));
+	const rank = (slot: CollectionSlot) => slot.index ?? Number.POSITIVE_INFINITY;
+	return [...books, ...missingSlots(rows, entries, isSeries)]
+		.map((slot, i) => ({ slot, i }))
+		.sort((a, b) => rank(a.slot) - rank(b.slot) || a.i - b.i)
+		.map(({ slot }) => slot);
+}
+
+export type MovableSlot = Exclude<CollectionSlot, { kind: "gap" }>;
+
+export function movableSlots(slots: readonly CollectionSlot[]): MovableSlot[] {
+	return slots.filter((slot): slot is MovableSlot => slot.kind !== "gap");
+}
+
+/**
+ * The writes that number books and entries together, in this order, 1..N:
+ * only those whose #N changes. A number no one held closes up.
+ */
+export function renumberSlots(slots: readonly MovableSlot[]): {
+	books: MembershipOrder[];
+	entries: EntryOrder[];
+} {
+	const books: MembershipOrder[] = [];
+	const entries: EntryOrder[] = [];
+	slots.forEach((slot, i) => {
+		const n = i + 1;
+		if (slot.kind === "book") {
+			if (slot.row.seriesIndex !== n) {
+				books.push({ bookId: slot.row.book.id, seriesIndex: n, position: slot.row.position });
+			}
+		} else if (slot.entry.seriesIndex !== n) {
+			entries.push({ entryId: slot.entry.id, seriesIndex: n, position: slot.entry.position });
+		}
+	});
+	return { books, entries };
+}
+
+/** The slots as they read after `renumberSlots`, for the optimistic view. */
+export function numberedSlots(slots: readonly MovableSlot[]): MovableSlot[] {
+	return slots.map((slot, i) =>
+		slot.kind === "book"
+			? { ...slot, index: i + 1, row: { ...slot.row, seriesIndex: i + 1, shownIndex: i + 1 } }
+			: { ...slot, index: i + 1, entry: { ...slot.entry, seriesIndex: i + 1 } },
+	);
+}
+
+/** An unordered collection in the order its books joined: a manual position first, then join time. */
+export function joinedOrder(
+	members: readonly CollectionBook[],
+	booksById: ReadonlyMap<string, Book>,
+): OrderedRow[] {
+	return [...members]
+		.sort(
+			(a, b) =>
+				(a.position ?? Number.POSITIVE_INFINITY) - (b.position ?? Number.POSITIVE_INFINITY) ||
+				a.updatedAt - b.updatedAt,
+		)
+		.flatMap((m) => {
+			const book = booksById.get(m.bookId);
+			return book
+				? [{ book, seriesIndex: m.seriesIndex, position: m.position, shownIndex: null }]
+				: [];
+		});
+}
+
+/** An unordered collection's Continue: the member read last. */
+export function lastReadRow(rows: readonly OrderedRow[]): OrderedRow | null {
+	let best: OrderedRow | null = null;
+	for (const row of rows) {
+		const at = row.book.lastRead;
+		if (at !== null && (best === null || at > (best.book.lastRead ?? 0))) best = row;
+	}
+	return best;
+}
+
+/** "11 / 80 read", entries without a book counted in the total. */
+export function readLabel(rows: readonly OrderedRow[], entryCount: number): string {
+	const { finished, total } = orderedSummary(rows);
+	return `${finished} / ${total + entryCount} read`;
 }

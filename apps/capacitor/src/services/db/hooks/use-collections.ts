@@ -1,11 +1,15 @@
+import type { CollectionDisplay } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "../../../components/toast";
 import type { SeriesPlan } from "../../../pages/library/book-edit-form";
 import { log } from "../../../utils/log";
+import { pickReadingListFile } from "../../book-import/sources/file-picker";
+import { importReadingList } from "../../reading-list-import";
 import { applyBookSeriesPlan, moveBooksToSeries } from "../../series-collections";
 import { scheduleSyncPush } from "../../sync";
 import { errorMessage, reportEvent } from "../../telemetry";
 import { queries } from "../queries";
+import type { EntryOrder } from "../queries/collection-entries";
 import type { CollectionEdit, MembershipOrder } from "../queries/collections";
 import { collectionKeys } from "./query-keys";
 
@@ -28,6 +32,13 @@ function useCollectionMemberships() {
 	});
 }
 
+function useMembershipDetails() {
+	return useQuery({
+		queryKey: collectionKeys.membershipDetails,
+		queryFn: () => queries.getMembershipDetails(),
+	});
+}
+
 function useSeriesMemberships() {
 	return useQuery({
 		queryKey: collectionKeys.seriesMemberships,
@@ -40,6 +51,15 @@ function useCollectionMembers(collectionId: string | null) {
 	return useQuery({
 		queryKey: collectionKeys.memberRows(collectionId ?? ""),
 		queryFn: () => queries.getCollectionMembers(collectionId ?? ""),
+		enabled: collectionId !== null,
+	});
+}
+
+/** Entries without a book, in #N order. */
+function useCollectionEntries(collectionId: string | null) {
+	return useQuery({
+		queryKey: collectionKeys.entries(collectionId ?? ""),
+		queryFn: () => queries.getCollectionEntries(collectionId ?? ""),
 		enabled: collectionId !== null,
 	});
 }
@@ -95,6 +115,21 @@ function useCollectionMutation<T, R>(mutationFn: (vars: T) => Promise<R>) {
 	});
 }
 
+/** Pick a .cbl and make it an ordered collection; the caller says what a refused file means. */
+function useImportReadingList() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: async () => {
+			const file = await pickReadingListFile();
+			return importReadingList(file.bytes, file.name);
+		},
+		onSuccess: () => {
+			scheduleSyncPush();
+			return qc.invalidateQueries({ queryKey: collectionKeys.all });
+		},
+	});
+}
+
 function useCreateCollection() {
 	return useCollectionMutation((name: string) => queries.createCollection(name));
 }
@@ -124,6 +159,12 @@ function useRenameCollection() {
 function useSetCollectionView() {
 	return useCollectionMutation((vars: { id: string; view: string | null }) =>
 		queries.setCollectionView(vars.id, vars.view),
+	);
+}
+
+function useSetCollectionDisplay() {
+	return useCollectionMutation((vars: { id: string; display: CollectionDisplay | null }) =>
+		queries.setCollectionDisplay(vars.id, vars.display),
 	);
 }
 
@@ -183,9 +224,16 @@ function useAddNumberedBooks() {
 }
 
 function useReorderCollection() {
-	return useCollectionMutation((vars: { collectionId: string; order: MembershipOrder[] }) =>
-		queries.setMembershipOrder(vars.collectionId, vars.order),
+	return useCollectionMutation(
+		async (vars: { collectionId: string; order: MembershipOrder[]; entries?: EntryOrder[] }) => {
+			await queries.setMembershipOrder(vars.collectionId, vars.order);
+			if (vars.entries?.length) await queries.setEntryOrder(vars.entries);
+		},
 	);
+}
+
+function useRemoveCollectionEntry() {
+	return useCollectionMutation((id: string) => queries.removeCollectionEntry(id));
 }
 
 function useRemoveBooksFromCollection() {
@@ -196,9 +244,12 @@ function useRemoveBooksFromCollection() {
 
 export const collectionHooks = {
 	useCollections,
+	useCollectionEntries,
+	useRemoveCollectionEntry,
 	useCollectionBookIds,
 	useCollectionIdsForBook,
 	useCollectionMemberships,
+	useMembershipDetails,
 	useSeriesMemberships,
 	useCollectionMembers,
 	useAddNumberedBooks,
@@ -207,6 +258,8 @@ export const collectionHooks = {
 	useEditCollection,
 	useRenameCollection,
 	useSetCollectionView,
+	useSetCollectionDisplay,
+	useImportReadingList,
 	useMoveCollection,
 	useDeleteCollection,
 	useAddBooksToCollection,

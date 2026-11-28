@@ -316,7 +316,8 @@ export async function readOutline(
 	return entries;
 }
 
-async function resolvePageIndex(
+/** The 0-based page a PDF destination (a name or an explicit array) points at, or null. */
+export async function resolvePageIndex(
 	doc: PDFDocumentProxy,
 	dest: OutlineNode["dest"],
 ): Promise<number | null> {

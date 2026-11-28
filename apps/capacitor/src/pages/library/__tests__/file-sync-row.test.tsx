@@ -48,7 +48,7 @@ vi.mock("@/services/sync/original-upload", async (importOriginal) => ({
 	dropStoredView: () => {},
 }));
 
-const { FileSyncRow } = await import("../file-sync-row");
+const { FileSyncRow, SyncRowBody } = await import("../file-sync-row");
 
 const pageBook = makeBook({
 	id: "b1",
@@ -88,8 +88,8 @@ describe("FileSyncRow", () => {
 
 	it("offers the file with its own size and the free space, never the text length", async () => {
 		await show();
-		expect(view?.text()).toContain("Sync this file · 180.0 MB");
-		expect(view?.text()).toContain("400.0 MB of 500.0 MB free");
+		expect(view?.text()).toContain("Sync this file · 180 MB");
+		expect(view?.text()).toContain("400 MB of 500 MB free");
 		expect(theSwitch()?.getAttribute("aria-checked")).toBe("false");
 		await click(theSwitch() as HTMLElement);
 		expect(service.startOriginalUpload).toHaveBeenCalledWith(pageBook);
@@ -104,7 +104,7 @@ describe("FileSyncRow", () => {
 		};
 		uploadView.current = { phase: "failed", bytes: 180 * MIB, reason: "stale" };
 		await show();
-		expect(view?.text()).toContain("Synced · 190.0 MB");
+		expect(view?.text()).toContain("Synced · 190 MB");
 		expect(theSwitch()?.getAttribute("aria-checked")).toBe("true");
 		await click(theSwitch() as HTMLElement);
 		expect(service.forgetOriginalUpload).toHaveBeenCalledWith("b1");
@@ -115,7 +115,7 @@ describe("FileSyncRow", () => {
 	it("cancels an upload under way", async () => {
 		uploadView.current = { phase: "uploading", bytes: 180 * MIB, sentBytes: 63 * MIB };
 		await show();
-		expect(view?.text()).toContain("Uploading · 63.0 of 180.0 MB");
+		expect(view?.text()).toContain("Uploading · 63 of 180 MB");
 		expect(view?.container.querySelector("[role=progressbar]")).not.toBeNull();
 		await click(theSwitch() as HTMLElement);
 		expect(service.cancelOriginalUpload).toHaveBeenCalledWith("b1", SHA);
@@ -132,6 +132,47 @@ describe("FileSyncRow", () => {
 		expect(service.cancelOriginalUpload).toHaveBeenCalledWith("b1", SHA);
 	});
 
+	it("LESE-306: puts focus on the switch once Turn off has taken the failed upload's buttons away", async () => {
+		const body = (state: React.ComponentProps<typeof SyncRowBody>["state"], disabled = false) => (
+			<SyncRowBody
+				state={state}
+				disabled={disabled}
+				onCheckedChange={() => {}}
+				onRetry={() => {}}
+				onTurnOff={() => {}}
+			/>
+		);
+		const failed = { kind: "failed", bytes: 180 * MIB, reason: "The server said no." } as const;
+		view = await render(body(failed));
+		const turnOff = view.getButton("Turn off");
+		turnOff.focus();
+		await click(turnOff);
+		await view.rerender(body(failed, true));
+		await view.rerender(body({ kind: "off", bytes: 180 * MIB, space: null }));
+		expect(document.activeElement).toBe(theSwitch());
+	});
+
+	it("LESE-306: keeps waiting for a button when the busy row dropped focus to the page", async () => {
+		const body = (state: React.ComponentProps<typeof SyncRowBody>["state"], disabled = false) => (
+			<SyncRowBody
+				state={state}
+				disabled={disabled}
+				onCheckedChange={() => {}}
+				onRetry={() => {}}
+				onTurnOff={() => {}}
+			/>
+		);
+		const failed = { kind: "failed", bytes: 180 * MIB, reason: "The server said no." } as const;
+		view = await render(body(failed));
+		const retry = view.getButton("Try again");
+		retry.focus();
+		await click(retry);
+		(document.activeElement as HTMLElement | null)?.blur();
+		await view.rerender(body(failed, true));
+		await view.rerender(body({ kind: "off", bytes: 180 * MIB, space: null }));
+		expect(document.activeElement).toBe(theSwitch());
+	});
+
 	it("shows a refusal with its numbers and the way to the storage list, switch off", async () => {
 		uploadView.current = {
 			phase: "refused",
@@ -139,7 +180,7 @@ describe("FileSyncRow", () => {
 			refusal: { needed: 180 * MIB, free: 45 * MIB, quota: 500 * MIB },
 		};
 		await show();
-		expect(view?.text()).toContain("needs 180.0 MB, 45.0 MB free of 500.0 MB");
+		expect(view?.text()).toContain("needs 180 MB, 45 MB free of 500 MB");
 		expect(view?.text()).toContain("See what uses it");
 		expect(theSwitch()?.getAttribute("aria-checked")).toBe("false");
 	});

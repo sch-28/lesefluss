@@ -1,4 +1,9 @@
-import { type BookPayload, IMPORTER_VERSION, utf8ByteLength } from "@lesefluss/book-import";
+import {
+	BOOK_FORMAT_IMPORTER_VERSION,
+	type BookPayload,
+	IMPORTER_VERSION,
+	utf8ByteLength,
+} from "@lesefluss/book-import";
 import {
 	type BookMarkup,
 	identityMap,
@@ -16,7 +21,7 @@ import type { Book, Chapter } from "../db/schema";
 import { errorMessage, reportEvent } from "../telemetry";
 import { matchOriginal, type OriginalMatch } from "./match";
 import { type ReviseResult, reviseBook } from "./revise";
-import { idle, openImporterVersion, reparseOriginal } from "./triggers";
+import { idle, reparseOriginal } from "./triggers";
 
 export type ContentsRefusal =
 	| Exclude<ReviseResult, { ok: true }>["reason"]
@@ -133,7 +138,7 @@ const MISSING_KEY_PREFIX = "lesefluss:missing-contents:";
 
 /** The count depends on the stored revision and on the importer that reads the original. */
 const countKeyOf = (book: Pick<Book, "contentRev">) =>
-	`${book.contentRev}:${openImporterVersion()}`;
+	`${book.contentRev}:${BOOK_FORMAT_IMPORTER_VERSION}`;
 
 /** Refusals the same revision and importer would give again; a failed read may pass. */
 const LASTING_REFUSALS: ReadonlySet<ContentsRefusal> = new Set([

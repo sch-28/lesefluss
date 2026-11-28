@@ -1,4 +1,14 @@
-import { BOOK_FORMAT_VERSION, type BookMarkup, textOffset, WordIndex } from "@lesefluss/core";
+import {
+	BOOK_FORMAT_VERSION,
+	type BookMarkup,
+	type ReaderColumns,
+	type ReaderTextWidth,
+	textOffset,
+	WordIndex,
+} from "@lesefluss/core";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { Toaster } from "../../../components/toast";
 import type { SaveSource } from "../../../test-hooks/reader";
 import { BookRenderer } from "../../book-renderer";
 import {
@@ -10,10 +20,13 @@ import { applyTypography, type Typography } from "../../dom/typography";
 import { attachInput } from "../../input/attach-input";
 import type { WordSelection } from "../../input/selection";
 import { buildBookModel } from "../../model/book-model";
+import type { LegacyColumns } from "../../model/legacy-markup";
 import { createOverlays } from "../../overlays/overlays";
 import { createPositionController } from "../../position/controller";
-import type { SaveWriter } from "../../position/save-writer";
+import { type SaveWriter, scheduleTimeout } from "../../position/save-writer";
 import { chaptersOf } from "../../shell/book-outline";
+import { deferredWhileBusy } from "../../shell/device-deferral";
+import { createExternalFollow } from "../../shell/external-follow";
 import { createVoiceBridge } from "../../shell/playback-bridges";
 import { createReaderApi } from "../../shell/reader-api";
 import { createRsvpBridge } from "../../shell/rsvp-bridge";
@@ -52,6 +65,11 @@ const imageFit = params.get("imagefit") ?? "declared";
 const marksEvery = num("marks", 0);
 /** Paragraphs carry hyphenated words (`w5-x`, one word) and em dashes (`w8—w10`, the dash is word 9). */
 const splits = params.has("splits");
+/**
+ * Chapters as an old import stored them, without markup: no heading line in the text, so the
+ * renderer adds each title above the chapter's first paragraph (`lf-chapter-title`, §17 C2).
+ */
+const addedTitles = params.has("titles");
 
 /** `count` words from `w<first>` on; a split keeps every label equal to its word index. */
 function wordsFrom(first: number, count: number, isSplit: boolean) {
@@ -72,6 +90,7 @@ function syntheticBook() {
 	const blocks: BookMarkup["blocks"] = [];
 	const headings: BookMarkup["headings"] = [];
 	const chapters: BookMarkup["chapters"] = [];
+	const legacyChapters: LegacyColumns["chapters"][number][] = [];
 	const figures: BookMarkup["imageAnchors"] = [];
 	const marks: BookMarkup["marks"] = [];
 	let at = 0;
@@ -108,9 +127,12 @@ function syntheticBook() {
 	for (let s = 0; s < sections; s++) {
 		// In the gap before the heading, as an EPUB's chapter-opening figure sits.
 		if (figurePx > 0 && s > 0) figures.push({ at: textOffset(at - 1), image: "figure", alt: "" });
-		const heading = add(2);
-		chapters.push({ title: `Chapter ${s + 1}`, start: heading.start });
-		headings.push({ ...heading, level: 2 });
+		if (addedTitles) legacyChapters.push({ title: `Chapter ${s + 1}`, startWord: word });
+		else {
+			const heading = add(2);
+			chapters.push({ title: `Chapter ${s + 1}`, start: heading.start });
+			headings.push({ ...heading, level: 2 });
+		}
 		const end = word + wordsPerSection;
 		let nextSubhead = word + subheads;
 		const imageEvery = imagesPerSection > 0 ? Math.floor(wordsPerSection / imagesPerSection) : 0;
@@ -140,12 +162,16 @@ function syntheticBook() {
 		],
 		pageBreaks: [],
 	} as BookMarkup;
-	return { text, markup: JSON.stringify(markup) };
+	if (addedTitles) {
+		const legacy: LegacyColumns = { chapters: legacyChapters, links: [], images: [] };
+		return { text, markup: null, legacy };
+	}
+	return { text, markup: JSON.stringify(markup), legacy: undefined };
 }
 
-const { text, markup } = syntheticBook();
+const { text, markup, legacy } = syntheticBook();
 const openStart = performance.now();
-const model = buildBookModel(text, markup, WordIndex.build(text));
+const model = buildBookModel(text, markup, WordIndex.build(text), legacy);
 /** A 200×200 PNG, so a decode has real pixels to lay out. */
 function squarePng(): string {
 	const canvas = document.createElement("canvas");
@@ -180,6 +206,7 @@ const controller = createPositionController({
 	wordCount: model.wordChars.length,
 	writer,
 	now: () => Date.now() + skipped,
+	schedule: scheduleTimeout,
 });
 const host = document.getElementById("host") as HTMLElement;
 /** The stylesheet's own defaults, so a spec that never sets typography lays out as before. */
@@ -204,6 +231,10 @@ const layout: ScrollLayout | PageLayout =
 				margin: 16,
 				animate: params.get("anim") !== "0",
 				chunkWords: params.has("chunk") ? num("chunk", 2000) : undefined,
+				columns: {
+					columns: (params.get("columns") as ReaderColumns | null) ?? undefined,
+					textWidth: (params.get("textwidth") as ReaderTextWidth | null) ?? undefined,
+				},
 			})
 		: createScrollLayout(renderer, {
 				maxMounted: num("cap", 8),
@@ -276,6 +307,30 @@ const playback = {
 	voiceMoves,
 };
 
+/** `follow`: a paired device's position as the session decides it, with the toast it offers. */
+function pairedDevice() {
+	const toasts = document.createElement("div");
+	document.body.append(toasts);
+	createRoot(toasts).render(createElement(Toaster, { dark: false }));
+	const stamps = {
+		isFromElsewhereOnDevice: () => false,
+		isOthers: () => true,
+		lastWord: () => null,
+	};
+	const follow = createExternalFollow({
+		wordCount: model.wordChars.length,
+		seenRev: 0,
+		durableWord: start,
+		controller,
+		writer,
+		isShown: () => true,
+		stamps,
+	});
+	const deferred = deferredWhileBusy(controller, follow, () => false, stamps);
+	return { device: (word: number, rev: number) => deferred.device(word, rev) };
+}
+const paired = params.has("follow") ? pairedDevice() : null;
+
 const selections: (WordSelection | null)[] = [];
 if (params.has("input")) {
 	attachInput(host, layout, {
@@ -315,6 +370,7 @@ Object.assign(window, {
 		overlays,
 		selections,
 		playback,
+		paired,
 		/** A reader settings change: new CSS on the host, then the relayout the shell does. */
 		typography(change: Partial<Typography>) {
 			typography = { ...typography, ...change };

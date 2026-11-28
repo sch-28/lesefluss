@@ -45,7 +45,7 @@ export const GENERIC_COMIC_MIME_TYPES: readonly string[] = [
 
 /**
  * A CBR is imported only by the Android app, which converts it to a CBZ
- * natively (LESE-263.9 brings the web): Android's share and "Open with"
+ * natively: Android's share and "Open with"
  * filters list these, the web picker and file handlers do not.
  */
 export const ANDROID_ONLY_FILE_EXTENSIONS: readonly string[] = ["cbr"];

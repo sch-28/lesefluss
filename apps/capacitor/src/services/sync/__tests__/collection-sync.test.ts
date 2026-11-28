@@ -11,6 +11,8 @@ function collection(overrides: Partial<Collection> = {}): Collection {
 		ordered: false,
 		seriesKey: null,
 		view: null,
+		display: null,
+		description: null,
 		deleted: false,
 		createdAt: 1_000,
 		updatedAt: 1_000,
@@ -171,6 +173,46 @@ describe("collection pull merge", () => {
 			{ collections: [withoutView], collectionBooks: [] },
 		);
 		expect(merge.collections).toEqual([collection({ name: "Renamed", view, updatedAt: 2_000 })]);
+	});
+
+	it("a card display and a description round-trip; an older app's push keeps both (AC-3)", () => {
+		const card = collection({ display: "card", description: "Read in order." });
+		const payload = SyncPayloadSchema.parse({
+			books: [],
+			settings: null,
+			highlights: [],
+			...pushableCollections({ collections: [card], collectionBooks: [] }),
+		});
+		const pulled = buildCollectionMerge(
+			{ collections: [collection({ updatedAt: 1 })], collectionBooks: [] },
+			{ collections: payload.collections ?? [], collectionBooks: [] },
+		);
+		expect(pulled.collections).toEqual([card]);
+
+		const fromOlderApp = syncCollection(collection({ name: "Renamed", updatedAt: 2_000 }));
+		const merge = buildCollectionMerge(
+			{ collections: [card], collectionBooks: [] },
+			{ collections: [fromOlderApp], collectionBooks: [] },
+		);
+		expect(merge.collections).toEqual([
+			collection({
+				name: "Renamed",
+				display: "card",
+				description: "Read in order.",
+				updatedAt: 2_000,
+			}),
+		]);
+	});
+
+	it("switching back to a shelf syncs as an explicit null, not as an omission", () => {
+		const shelf = collection({ display: null, updatedAt: 3_000 });
+		const [row] = pushableCollections({ collections: [shelf], collectionBooks: [] }).collections;
+		expect(row?.display).toBeNull();
+		const merge = buildCollectionMerge(
+			{ collections: [collection({ display: "card" })], collectionBooks: [] },
+			{ collections: [row], collectionBooks: [] },
+		);
+		expect(merge.collections[0]?.display).toBeNull();
 	});
 
 	it("series fields round-trip through push and pull, nulls included", () => {

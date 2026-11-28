@@ -123,6 +123,8 @@ async function seed() {
 		INSERT INTO speed_tests (id, reading_wpm, passage_id, created_at, updated_at) VALUES ('t1', 250, 'p1', 1, 1);
 		INSERT INTO collections (id, name, sort_order, created_at, updated_at) VALUES ('c1', 'Shelf', 0, 1, 1);
 		INSERT INTO collection_books (collection_id, book_id, updated_at) VALUES ('c1', 'b1b1b1b1', 1);
+		INSERT INTO collection_entries (id, collection_id, title, series_index, created_at, updated_at) VALUES ('e000000000000001', 'c1', 'Missing', 2, 1, 1);
+		INSERT INTO collection_entries (id, collection_id, title, linked_book_id, deleted, created_at, updated_at) VALUES ('e000000000000002', 'c1', 'Linked', 'b1b1b1b1', 1, 1, 1);
 		INSERT INTO smart_shelves (id, name, conditions, sort_order, created_at, updated_at) VALUES ('ss1', 'Smart', '[]', 0, 1, 1);
 	`);
 }
@@ -183,6 +185,9 @@ describe("writeBackup", () => {
 		expect(await data("speedTests")).toHaveLength(1);
 		expect(await data("collections")).toHaveLength(1);
 		expect(await data("collectionBooks")).toHaveLength(1);
+		expect(await data("collectionEntries")).toMatchObject([
+			{ entryId: "e000000000000001", title: "Missing", seriesIndex: 2 },
+		]);
 		expect(await data("smartShelves")).toHaveLength(1);
 		const settings = await data<Record<string, Record<string, unknown>>>("settings");
 		expect(Object.keys(settings.synced).sort()).toEqual(
@@ -235,7 +240,7 @@ describe("writeBackup", () => {
 		expect(written).toEqual(manifest);
 		expect(manifest).toMatchObject({
 			format: "lesefluss-backup",
-			version: 2,
+			version: 3,
 			appVersion: "9.9.9",
 			blobs: [sha(PNG)],
 			exportedAt: Date.UTC(2026, 10, 19),

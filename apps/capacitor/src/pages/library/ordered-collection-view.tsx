@@ -78,6 +78,7 @@ const OrderedCollectionView: React.FC<Props> = ({
 	belowToolbar = false,
 }) => {
 	const members = queryHooks.useCollectionMembers(collection.id);
+	const entries = queryHooks.useCollectionEntries(collection.id);
 	const reorder = queryHooks.useReorderCollection();
 	const remove = queryHooks.useRemoveBooksFromCollection();
 	const isSeries = collection.seriesKey !== null;
@@ -114,9 +115,12 @@ const OrderedCollectionView: React.FC<Props> = ({
 		);
 		return view.reversed ? ordered.reverse() : ordered;
 	}, [rows, itemsById, view]);
-	// A move is only readable while the cards show every member in #N order.
+	// A move is only readable while the cards show every member in #N order. Entries without a
+	// book share the #N order but are not shown here, so only the collection page reorders them.
+	const hasNoEntries = entries.data !== undefined && entries.data.length === 0;
 	const canReorder =
-		!view || (view.inSeriesOrder && !view.reversed && rowItems.length === rows.length);
+		hasNoEntries &&
+		(!view || (view.inSeriesOrder && !view.reversed && rowItems.length === rows.length));
 	const canDrag = canMouseDrag && canReorder;
 	const indexOf = useMemo(() => new Map(rows.map((row, i) => [row.book.id, i])), [rows]);
 

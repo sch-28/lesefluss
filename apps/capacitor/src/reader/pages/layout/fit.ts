@@ -11,12 +11,15 @@ export const MAX_BITMAP_SIDE = 4096;
 export const MAX_FIT_WIDTH = 1000;
 
 /**
- * The CSS size and scale of `page` at 100 %: whole in `box`, or as wide as it
- * allows. `pages` side by side share it, each up to the width cap.
+ * The CSS size and scale of `page` at 100 %: whole in `box`, as wide or as tall
+ * as it allows, or at the page's own size. `pages` side by side share it, each up
+ * to the width cap.
  */
 export function fitPage(page: PageSize, box: PageSize, fit: PageFit = "page", pages = 1) {
 	const across = Math.min(box.width, MAX_FIT_WIDTH * pages) / page.width;
-	const scale = Math.max(0, fit === "width" ? across : Math.min(across, box.height / page.height));
+	const down = box.height / page.height;
+	const scaleOf = { page: Math.min(across, down), width: across, height: down, original: 1 };
+	const scale = Math.max(0, scaleOf[fit]);
 	return { width: page.width * scale, height: page.height * scale, scale };
 }
 

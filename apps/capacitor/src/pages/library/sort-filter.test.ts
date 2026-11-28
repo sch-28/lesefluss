@@ -10,6 +10,7 @@ import {
 	buildLibraryItems,
 	filterAndSortLibrary,
 	isSortBy,
+	itemId,
 	SORT_OPTIONS,
 	type SortBy,
 	tagsInUse,
@@ -41,7 +42,7 @@ function makeSeries(overrides: Partial<Series> = {}): Series {
 
 function visibleIds(books: Book[], filterBy: FilterBy, sortBy: SortBy = "recent"): string[] {
 	return filterAndSortLibrary(books, [], new Map(), { filter: statusFilter(filterBy), sortBy }).map(
-		(item) => (item.kind === "book" ? item.book.id : item.series.id),
+		(item) => itemId(item),
 	);
 }
 
@@ -164,7 +165,7 @@ describe("the series facet with series collections", () => {
 		const shown = applyLibraryView(items(), {
 			filter: { series: { in: [dune], out: [] } },
 			sortBy: "title",
-		}).map((item) => (item.kind === "book" ? item.book.id : item.series.id));
+		}).map((item) => itemId(item));
 		expect(shown.sort()).toEqual(["aaaaaaaa", "bbbbbbbb"]);
 	});
 });
@@ -248,7 +249,7 @@ describe("sorting by recent and title", () => {
 describe("natural order and then-by", () => {
 	const ids = (books: Book[], sortBy: SortBy, thenBy: SortBy | null = null) =>
 		filterAndSortLibrary(books, [], new Map(), { filter: {}, sortBy, thenBy }).map((item) =>
-			item.kind === "book" ? item.book.id : item.series.id,
+			itemId(item),
 		);
 
 	it("puts Book 2 before Book 10, and ignores case", () => {
@@ -316,7 +317,7 @@ describe("search", () => {
 			sortBy: "recent",
 			search,
 			...extra,
-		}).map((item) => (item.kind === "book" ? item.book.id : item.series.id));
+		}).map((item) => itemId(item));
 	}
 
 	it("matches on title, case-insensitively", () => {
@@ -350,7 +351,7 @@ describe("search", () => {
 			filter: statusFilter("dropped"),
 			sortBy: "recent",
 			search: "red",
-		}).map((item) => (item.kind === "book" ? item.book.id : item.series.id));
+		}).map((item) => itemId(item));
 		expect(ids).toEqual(["cccccccc"]);
 	});
 });
@@ -365,7 +366,7 @@ describe("tag filtering", () => {
 		return filterAndSortLibrary(all, [], new Map(), {
 			filter: tag ? { tags: { in: [tag], out: [] } } : {},
 			sortBy: "recent",
-		}).map((item) => (item.kind === "book" ? item.book.id : item.series.id));
+		}).map((item) => itemId(item));
 	}
 
 	it("keeps only books carrying the tag", () => {
@@ -411,7 +412,7 @@ describe("time left", () => {
 	];
 	const ids = (view: Parameters<typeof applyLibraryView>[1]) =>
 		applyLibraryView(buildLibraryItems(books, [makeSeries()], new Map()), view).map((item) =>
-			item.kind === "book" ? item.book.id : item.series.id,
+			itemId(item),
 		);
 
 	it("sorts shortest left first, with unknown lengths, finished books and series last", () => {
@@ -447,7 +448,7 @@ describe("isSortBy", () => {
 describe("sort direction and table sorts", () => {
 	const ids = (books: Book[], sortBy: SortBy, reversed = false) =>
 		applyLibraryView(buildLibraryItems(books, [], new Map()), { filter: {}, sortBy, reversed }).map(
-			(item) => (item.kind === "book" ? item.book.id : item.series.id),
+			(item) => itemId(item),
 		);
 	const a = makeBook({ id: "a", title: "Alpha", wordCount: 300, addedAt: 1, rating: 8 });
 	const b = makeBook({ id: "b", title: "Beta", wordCount: 100, addedAt: 3, rating: null });
@@ -532,7 +533,7 @@ describe("series, tags and collections sorts", () => {
 		applyLibraryView(
 			buildLibraryItems(books, [], new Map(), 0, collectionsOf, undefined, shelves),
 			{ filter: {}, sortBy, reversed },
-		).map((item) => (item.kind === "book" ? item.book.id : item.series.id));
+		).map((item) => itemId(item));
 
 	it("sorts by series name, then by number within the series, books outside last", () => {
 		expect(ids("series")).toEqual(["d1", "d2", "e1", "none"]);

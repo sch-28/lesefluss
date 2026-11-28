@@ -2,7 +2,7 @@ import { clampWord, decideExternalPosition } from "../../pages/reader/external-p
 import type { PositionController } from "../position/controller";
 import type { SaveWriter } from "../position/save-writer";
 import type { ExternalFollow } from "./external-follow-types";
-import { FOLLOW_TOAST_MS, offerPosition } from "./follow-toast";
+import { dismissPosition, FOLLOW_TOAST_MS, offerPosition } from "./follow-toast";
 import type { SessionStamps } from "./session-stamps";
 
 /** The legacy reader's rule for a position from another device, over the controller and its writer. */
@@ -28,6 +28,13 @@ export function createExternalFollow(options: {
 		durable = word;
 		writer.adopt(word, rev);
 	};
+	// The reader moving on from an adopt ends its Undo; a scroll it did not make does not.
+	controller.subscribe((_, source) => {
+		if (!undo || source === "adopted" || source === "foreign-scroll") return;
+		const shown = undo.until > now();
+		undo = null;
+		if (shown) dismissPosition();
+	});
 
 	return {
 		written(word, source) {
@@ -51,6 +58,10 @@ export function createExternalFollow(options: {
 			isPlaybackSaveNewest = false;
 			controller.adopt(word);
 		},
+		offerDevice(word) {
+			if (word <= controller.word() || !isShown()) return;
+			offerPosition(controller, "Newer position from another device", "Go there", word, true);
+		},
 		consider(row, isInDb, canOffer = true) {
 			if (!row) return;
 			const theirs = clampWord(row.wordPosition, wordCount);
@@ -66,7 +77,8 @@ export function createExternalFollow(options: {
 					ourWord: ours,
 					hasLocalMove: ours !== lastWritten,
 					isRsvpPlaying:
-						controller.playback() === "rsvp" || (options.isPlayingElsewhere?.() ?? false),
+						(controller.playback() === "rsvp" && controller.isPlaying()) ||
+						(options.isPlayingElsewhere?.() ?? false),
 					isReadAloudPlaying: controller.playback() === "voice",
 					isSkippedForPlaybackSave: !isInDb && isPlaybackSaveNewest,
 				},
@@ -81,6 +93,7 @@ export function createExternalFollow(options: {
 			// What the DB holds now, at the row's revision: a save after this builds on it.
 			hold(isInDb ? theirs : ours, row.updatedAt);
 			if (decision === "keep") {
+				undo = null;
 				writer.save(ours, "kept-local");
 				if (isOffered)
 					offerPosition(controller, "Newer position from another device", "Go there", theirs);

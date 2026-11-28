@@ -3,11 +3,12 @@ import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
 import { useReadAloudSheets } from "@/pages/reader/read-aloud-sheets";
 import type { RsvpAudio } from "@/pages/reader/rsvp-view";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
+import { toggleRsvpAudio } from "./read-aloud-command";
 import type { RsvpSlot } from "./use-rsvp";
 
 /** The classic RSVP's listen controls: its toggle, play, speed, voice and sleep timer drive the voice. */
 export function useRsvpAudio(rsvp: RsvpSlot, language: string | null) {
-	const { voice, isAudioOn, handle } = rsvp;
+	const { voice, isAudioOn } = rsvp;
 	const { speech, sleepTimer } = voice;
 	const { updateSetting } = useAutoSaveSettings();
 	const sheets = useReadAloudSheets({
@@ -23,11 +24,7 @@ export function useRsvpAudio(rsvp: RsvpSlot, language: string | null) {
 				? {
 						isOn: isAudioOn,
 						isPlaying: voice.status === "playing",
-						onToggleAudio() {
-							if (isAudioOn) voice.stop();
-							else handle.current?.pause();
-							updateSetting("rsvpAudio", !isAudioOn);
-						},
+						onToggleAudio: () => toggleRsvpAudio(rsvp, updateSetting),
 						onTogglePlay: () => void voice.toggle(),
 						wpm: speech.wpm,
 						onWpmChange: (wpm) => updateSetting("ttsWpm", wpm),
@@ -36,7 +33,7 @@ export function useRsvpAudio(rsvp: RsvpSlot, language: string | null) {
 						onOpenSleepTimer: openSleepTimer,
 					}
 				: null,
-		[voice, isAudioOn, handle, speech, sleepTimer, updateSetting, openVoice, openSleepTimer],
+		[rsvp, voice, isAudioOn, speech, sleepTimer, updateSetting, openVoice, openSleepTimer],
 	);
 	return { audio, sheets: sheets.sheets };
 }

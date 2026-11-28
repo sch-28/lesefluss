@@ -57,7 +57,7 @@ test("re-importing the file of a text-only book attaches it: one copy, position 
 	await openBookFromLibrary(page, title);
 	await reader.expectLoaded(page);
 	await reader.waitOpenSettled(page);
-	await expect(page.locator(".reader-figure")).toHaveCount(0);
+	await expect(page.locator("img.lf-image")).toHaveCount(0);
 	const saved = reader.waitForNextSave(page);
 	await reader.moveToChapter(page, "2: Second");
 	await saved;
@@ -75,8 +75,8 @@ test("re-importing the file of a text-only book attaches it: one copy, position 
 
 	await openBookFromLibrary(page, title);
 	await reader.expectLoaded(page);
-	await expect(page.locator(`span[data-word="${word}"]`)).toBeInViewport();
-	await expect(page.locator('.reader-figure img[alt="Chapter art 2"]')).toBeVisible({
+	await expect.poll(() => reader.isWordInView(page, word), { timeout: 10_000 }).toBe(true);
+	await expect(page.locator('img.lf-image[alt="Chapter art 2"]')).toBeVisible({
 		timeout: 10_000,
 	});
 });

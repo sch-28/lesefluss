@@ -8,7 +8,8 @@ import {
 import type { Book as EpubBook } from "epubjs";
 import type { NavItem } from "epubjs/types/navigation";
 import { bytesSource } from "../comic/archive";
-import { openFixedLayoutArchive } from "../comic/fxl";
+import { type FixedLayoutArchive, openFixedLayoutArchive } from "../comic/fxl";
+import { renderTextPageCover } from "../comic/fxl-cover";
 import {
 	assemble,
 	legacyColumns,
@@ -371,7 +372,9 @@ async function fixedLayoutPages(
 	const pages = await openFixedLayoutArchive(bytesSource(bytes), ctx.domParser, ctx.deadline);
 	const fallback = readEpubMetadata(book, fileName);
 	const { seriesName, seriesIndex } = await readEpubSeries(book);
-	const coverImage = (await extractCover(book)) ?? (await renderComicCover(pages));
+	const coverImage =
+		(await extractCover(book)) ??
+		(pages.textPages.has(0) ? await textPageCover(pages) : await renderComicCover(pages));
 	return {
 		content: "",
 		title: pages.metadata.title ?? fallback.title,
@@ -387,6 +390,13 @@ async function fixedLayoutPages(
 		pageCount: pages.pages.length,
 		pageDirection: pages.direction === "rtl" ? "rtl" : null,
 	};
+}
+
+async function textPageCover(pages: FixedLayoutArchive): Promise<string | null> {
+	const size = pages.textPages.get(0);
+	if (!size) return null;
+	const html = await pages.pageHtml(0).catch(() => null);
+	return html ? renderTextPageCover(html, size) : null;
 }
 
 async function parseBook(

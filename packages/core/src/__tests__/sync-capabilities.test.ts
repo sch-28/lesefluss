@@ -7,6 +7,8 @@ import {
 	formatSyncCapabilities,
 	parseHaveRevs,
 	parseSyncCapabilities,
+	serverTakesCollectionEntries,
+	serverTakesConnectors,
 	serverTakesPageBooks,
 } from "../sync-capabilities";
 
@@ -140,6 +142,18 @@ describe("page books", () => {
 		expect(serverTakesPageBooks(CLIENT_SYNC_CAPABILITIES)).toBe(true);
 	});
 
+	it("collection entries go only to a server that takes them", () => {
+		expect(serverTakesCollectionEntries(undefined)).toBe(false);
+		expect(serverTakesCollectionEntries(["page-books"])).toBe(false);
+		expect(serverTakesCollectionEntries(CLIENT_SYNC_CAPABILITIES)).toBe(true);
+	});
+
+	it("connectors go only to a server that takes them", () => {
+		expect(serverTakesConnectors(undefined)).toBe(false);
+		expect(serverTakesConnectors(["collection-entries:v1"])).toBe(false);
+		expect(serverTakesConnectors(CLIENT_SYNC_CAPABILITIES)).toBe(true);
+	});
+
 	const entry = {
 		bookId: "abcdef01",
 		title: "T",
@@ -162,7 +176,7 @@ describe("page books", () => {
 			{ seriesId: "abcdef02" },
 			{ positionUnit: "chapter" },
 			{ pageOptions: { direction: "rtl" } },
-			{ pageOptions: { direction: "rtl", coverAlone: false, zoom: 2 } },
+			{ pageOptions: { direction: "rtl", coverAlone: false, zoom: { level: 2 } } },
 			{ sourceSha256: "A".repeat(64) },
 			{ originalFormat: "PDF" },
 			{ pageOptionsUpdatedAt: -1 },

@@ -66,7 +66,7 @@ describe("opening a PDF's pages", () => {
 		await pages.close();
 	});
 
-	it("after a failed range read opens the file again for the next page, so Retry works", async () => {
+	it("after a failed range read opens the file again for the next page, so Try again works", async () => {
 		io.read.mockResolvedValue(SOURCE);
 		const broken = session(3);
 		broken.page = vi.fn(async () => {

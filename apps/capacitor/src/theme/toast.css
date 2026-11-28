@@ -118,17 +118,13 @@ html.eink {
 	}
 }
 
+/* Never clamped: a refusal says what to do in its last words. */
 .toast-message {
-	display: -webkit-box;
 	min-width: 0;
 	flex: 1;
 	margin: 0;
-	overflow: hidden;
 	overflow-wrap: anywhere;
 	font-weight: 500;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
 }
 
 .toast-icon {
@@ -273,4 +269,9 @@ html.eink .toast-action {
 		width: 100%;
 		opacity: 0;
 	}
+}
+
+/* Keeps two side by side from overlapping each other's 44px hit area. */
+.toast-action + .toast-action {
+	margin-left: 2px;
 }

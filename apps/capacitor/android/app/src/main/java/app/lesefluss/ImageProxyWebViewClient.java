@@ -35,6 +35,7 @@ class ImageProxyWebViewClient extends BridgeWebViewClient {
         client = new OkHttpClient.Builder()
                 .protocols(Arrays.asList(Protocol.HTTP_1_1))
                 .followRedirects(true)
+                .followSslRedirects(false)
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .build();
@@ -43,7 +44,8 @@ class ImageProxyWebViewClient extends BridgeWebViewClient {
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
         String host = request.getUrl().getHost();
-        if (host == null || host.equals("localhost") || !looksLikeImage(request)) {
+        if (host == null || host.equals("localhost") || !looksLikeImage(request)
+                || !CleartextGuard.isHttps(request.getUrl().toString())) {
             return super.shouldInterceptRequest(view, request);
         }
 

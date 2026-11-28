@@ -25,7 +25,7 @@ test("search result click jumps the reader to the matching word", async ({ page 
 	// Scope to the reader paragraph (the search result button also contains the
 	// matched text snippet, triggering strict-mode collisions otherwise).
 	await expect(
-		page.locator("p.reader-paragraph", {
+		reader.text(page).locator("p", {
 			hasText: "Chapter 2 sixth paragraph closes the chapter completely.",
 		}),
 	).toBeInViewport({ timeout: 5000 });
@@ -42,9 +42,10 @@ test.describe("on a phone", () => {
 		await reader.selectWords(page, "opening", "paragraph");
 		const highlighted = await reader.applyHighlight(page, "yellow");
 		await reader.dismissSelection(page);
-		const span = page.locator(`span[data-word="${highlighted}"]`);
-		await span.tap();
-		await span.tap();
+		const box = await reader.boxOfWord(page, highlighted);
+		if (!box) throw new Error("the highlighted word is not drawn");
+		// One tap on a highlight opens its actions on the new reader.
+		await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 		await expect(reader.selectionToolbar(page)).toBeVisible();
 
 		await page.getByRole("button", { name: "More actions" }).click();
@@ -54,7 +55,7 @@ test.describe("on a phone", () => {
 		await page.locator("ul li button", { hasText: phrase }).first().click();
 
 		await expect(
-			page.locator("p.reader-paragraph", {
+			reader.text(page).locator("p", {
 				hasText: "Chapter 2 sixth paragraph closes the chapter completely.",
 			}),
 		).toBeInViewport({ timeout: 5000 });
@@ -62,6 +63,7 @@ test.describe("on a phone", () => {
 		// The toolbar hides while the search sheet is open and comes back on close
 		// unless the jump ended the selection, so its absence needs a settled frame.
 		await page.waitForTimeout(500);
-		await expect(reader.selectionToolbar(page)).toHaveCount(0);
+		// The search hit bar is a toolbar of its own on the new reader.
+		await expect(page.locator(".selection-toolbar")).toHaveCount(0);
 	});
 });

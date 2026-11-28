@@ -41,6 +41,12 @@ describe("view moves", () => {
 		expect(onUserMove).toHaveBeenCalledTimes(2);
 	});
 
+	it("N26: a turn hands the controller how long its page slides in", () => {
+		const sink = controller();
+		viewMoves(sink).sink.turn(200);
+		expect(sink.turn).toHaveBeenCalledWith(200);
+	});
+
 	describe("LESE-255: a screen scroll", () => {
 		const scrolled = (isEink: boolean, isReduced: boolean) => {
 			vi.stubGlobal("document", {

@@ -34,7 +34,11 @@ type Playback = {
 	};
 };
 type PlaybackWindow = HarnessWindow & {
-	harness: { playback: Playback; controller: { flush(): Promise<boolean> } };
+	harness: {
+		playback: Playback;
+		controller: { flush(): Promise<boolean>; back(): void };
+		paired: { device(word: number, rev: number): void };
+	};
 };
 
 const open = (page: Page) =>
@@ -209,5 +213,35 @@ test.describe("playback on the new reader", () => {
 		for (let word = START + 40; word <= START + 80; word += 10) await voice(page, "spoken", word);
 		await page.evaluate(() => (window as unknown as PlaybackWindow).harness.controller.flush());
 		expect((await saves(page)).at(-1)?.word, "the voice's latest word").toBe(START + 80);
+	});
+
+	test("I16: an RSVP stop with a paired device further ahead stays on RSVP's word and offers Go there, a jump with Back", async ({
+		page,
+	}) => {
+		await openPositionHarness(page, { sections: 60, words: WORDS, start: START, follow: 1 });
+		await rsvp(page, "enter");
+		await rsvp(page, "report", START + 300, false);
+		await page.evaluate(
+			(word) => (window as unknown as PlaybackWindow).harness.paired.device(word, 6_000),
+			START + 900,
+		);
+		await rsvp(page, "report", START + 340, true);
+		await rsvp(page, "exit");
+		await rest(page);
+		expect(await controllerWord(page), "the reader stays on RSVP's word").toBe(START + 340);
+		expect((await saves(page)).at(-1)?.word, "RSVP's word is the saved one").toBe(START + 340);
+		await expectLineAtTop(page, START + 340, "after RSVP");
+
+		const saved = (await saves(page)).length;
+		await page.getByRole("button", { name: "Go there" }).click();
+		await rest(page);
+		expect(await browseAnchor(page), "Back returns to RSVP's word").toBe(START + 340);
+		expect(await isOnScreen(page, START + 900), "the device's word is shown").toBe(true);
+		expect((await saves(page)).length, "the jump saves nothing").toBe(saved);
+		await page.evaluate(() => (window as unknown as PlaybackWindow).harness.controller.back());
+		await rest(page);
+		expect(await controllerWord(page)).toBe(START + 340);
+		await expectLineAtTop(page, START + 340, "after Back");
+		expect((await saves(page)).length, "Back saves nothing").toBe(saved);
 	});
 });

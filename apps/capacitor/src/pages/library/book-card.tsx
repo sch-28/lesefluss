@@ -19,6 +19,7 @@ import {
 	type CardFieldValues,
 	type CardStatus,
 	DEFAULT_CARD_FIELDS,
+	useCardStatus,
 } from "./card-fields";
 import CardMoreButton from "./card-more-button";
 import { SyncExcludedBadge } from "./sync-excluded-badge";
@@ -42,6 +43,8 @@ type BookCardProps = {
 	draggable?: boolean;
 	/** The book's #N in its series, from the series collection. */
 	seriesNumber?: number | null;
+	/** "In <collection> #N" for a book a card collection hides from the plain library list. */
+	inCollection?: string | null;
 	/** The card fields picked for the grid, and their text values. */
 	fields?: readonly CardFieldId[];
 	values?: CardFieldValues;
@@ -60,9 +63,11 @@ const BookCard: React.FC<BookCardProps> = ({
 	onLongPress,
 	draggable = false,
 	seriesNumber = null,
+	inCollection = null,
 	fields = DEFAULT_CARD_FIELDS.grid,
 	values,
 }) => {
+	const shownStatus = useCardStatus(book, status);
 	const handlers = useLongPress({
 		onTap: (e) => {
 			if (onModifiedClick && (e.shiftKey || e.ctrlKey || e.metaKey)) onModifiedClick(e);
@@ -133,9 +138,12 @@ const BookCard: React.FC<BookCardProps> = ({
 							surface="grid"
 							fields={fields}
 							book={book}
-							status={status}
+							status={shownStatus}
 							values={values}
 						/>
+						{inCollection && (
+							<div className="truncate text-muted-foreground text-xs">{inCollection}</div>
+						)}
 						<SyncExcludedBadge book={book} className="mt-1" />
 					</div>
 				</div>

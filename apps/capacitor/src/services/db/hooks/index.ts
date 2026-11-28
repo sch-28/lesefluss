@@ -30,6 +30,7 @@ import { bookmarkHooks } from "./use-bookmarks";
 import { bookHooks } from "./use-books";
 import { bulkBookHooks } from "./use-bulk-books";
 import { collectionHooks } from "./use-collections";
+import { connectorHooks } from "./use-connectors";
 import { dangerZoneHooks } from "./use-danger-zone";
 import { glossaryHooks } from "./use-glossary";
 import { highlightHooks } from "./use-highlights";
@@ -192,9 +193,12 @@ export const queryHooks = {
 	useCollectionBookIds: collectionHooks.useCollectionBookIds,
 	useCollectionIdsForBook: collectionHooks.useCollectionIdsForBook,
 	useCollectionMemberships: collectionHooks.useCollectionMemberships,
+	useMembershipDetails: collectionHooks.useMembershipDetails,
 	/** Book id → its series collections with #N, in sidebar order. */
 	useSeriesMemberships: collectionHooks.useSeriesMemberships,
 	useCollectionMembers: collectionHooks.useCollectionMembers,
+	useCollectionEntries: collectionHooks.useCollectionEntries,
+	useRemoveCollectionEntry: collectionHooks.useRemoveCollectionEntry,
 	/** Mutation: books into a collection or a new series, with their #N. */
 	useAddNumberedBooks: collectionHooks.useAddNumberedBooks,
 	useCreateCollection: collectionHooks.useCreateCollection,
@@ -204,6 +208,8 @@ export const queryHooks = {
 	useEditCollection: collectionHooks.useEditCollection,
 	useRenameCollection: collectionHooks.useRenameCollection,
 	useSetCollectionView: collectionHooks.useSetCollectionView,
+	useSetCollectionDisplay: collectionHooks.useSetCollectionDisplay,
+	useImportReadingList: collectionHooks.useImportReadingList,
 	useMoveCollection: collectionHooks.useMoveCollection,
 	useDeleteCollection: collectionHooks.useDeleteCollection,
 	useAddBooksToCollection: collectionHooks.useAddBooksToCollection,
@@ -225,6 +231,11 @@ export const queryHooks = {
 	useWishlist: wishlistHooks.useWishlist,
 	useWishlistEntry: wishlistHooks.useWishlistEntry,
 	useToggleWishlist: wishlistHooks.useToggleWishlist,
+
+	// ── Your storage ──────────────────────────────────────────────────────
+	useConnections: connectorHooks.useConnections,
+	useSaveConnection: connectorHooks.useSaveConnection,
+	useRemoveConnection: connectorHooks.useRemoveConnection,
 
 	// ── Smart shelves ─────────────────────────────────────────────────────
 	useSmartShelfRows: smartShelfHooks.useSmartShelfRows,

@@ -1,11 +1,12 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { type Rendered, render } from "@/test/render";
 import type { PositionController } from "../../position/controller";
 import { PlaybackControls } from "../playback-controls";
 import type { Voice } from "../use-voice";
 
-const settings = vi.hoisted(() => ({ update: vi.fn() }));
+const settings = vi.hoisted(() => ({ update: vi.fn(), ttsFollow: true }));
 const sheets = vi.hoisted(() => ({
 	timer: null as null | { open: boolean; items: { label: string; onSelect(): void }[] },
 	voice: null as null | {
@@ -16,7 +17,10 @@ const sheets = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/use-auto-save-settings", () => ({
-	useAutoSaveSettings: () => ({ updateSetting: settings.update }),
+	useAutoSaveSettings: () => ({
+		settings: { ttsFollow: settings.ttsFollow },
+		updateSetting: settings.update,
+	}),
 }));
 vi.mock("@/services/db/hooks", () => ({
 	queryHooks: { useSettings: () => ({ data: { ttsVoices: "{}" } }) },
@@ -54,12 +58,21 @@ afterEach(() => {
 	view?.unmount();
 	view = null;
 	settings.update.mockReset();
+	settings.ttsFollow = true;
 });
 
 const click = (button: HTMLButtonElement) => act(() => button.click());
 
-const mount = (v: Voice, { browsing = false, hasChapters = true } = {}) => {
-	const controller = { back: vi.fn(), readFromHere: vi.fn() };
+const mount = (
+	v: Voice,
+	{ browsing = false, hasChapters = true, voiceWord = 500, visible = { first: 0, last: 100 } } = {},
+) => {
+	const controller = {
+		back: vi.fn(),
+		readFromHere: vi.fn(),
+		browseAnchor: () => ({ word: voiceWord }),
+	};
+	const api = { visibleWords: () => visible } as unknown as ReaderApi;
 	return render(
 		<PlaybackControls
 			voice={v}
@@ -67,6 +80,7 @@ const mount = (v: Voice, { browsing = false, hasChapters = true } = {}) => {
 			hasChapters={hasChapters}
 			controller={controller as unknown as PositionController}
 			browsing={browsing}
+			api={api}
 		/>,
 	).then((r) => ({ r, controller }));
 };
@@ -131,6 +145,43 @@ describe("the new reader's listen controls (LESE-253)", () => {
 		expect(controller.back).toHaveBeenCalledOnce();
 		await click(view.getButton("Listen from here"));
 		expect(controller.readFromHere).toHaveBeenCalledOnce();
+	});
+
+	it("with Follow off show and hide Back to voice as the voice leaves and comes back on screen while it reads (LESE-310)", async () => {
+		vi.useFakeTimers();
+		try {
+			settings.ttsFollow = false;
+			const at = { word: 50 };
+			let controller: { browseAnchor: () => { word: number } };
+			({ r: view, controller } = await mount(voice(), { browsing: true }));
+			controller.browseAnchor = () => ({ word: at.word });
+			await act(async () => vi.advanceTimersByTime(300));
+			expect(view.queryButton("Back to voice")).toBeNull();
+			at.word = 150;
+			await act(async () => vi.advanceTimersByTime(300));
+			expect(view.queryButton("Back to voice")).not.toBeNull();
+			at.word = 90;
+			await act(async () => vi.advanceTimersByTime(300));
+			expect(view.queryButton("Back to voice")).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("with Follow off hide Back to voice while the spoken word is on screen, and show it once the view left it (LESE-310)", async () => {
+		settings.ttsFollow = false;
+		({ r: view } = await mount(voice(), { browsing: true, voiceWord: 50 }));
+		expect(view.queryButton("Back to voice")).toBeNull();
+		view.unmount();
+		({ r: view } = await mount(voice(), { browsing: true, voiceWord: 500 }));
+		expect(view.queryButton("Back to voice")).not.toBeNull();
+		view.unmount();
+		settings.ttsFollow = true;
+		({ r: view } = await mount(voice(), { browsing: true, voiceWord: 50 }));
+		expect(
+			view.queryButton("Back to voice"),
+			"Follow on: back re-attaches the view",
+		).not.toBeNull();
 	});
 
 	it("LESE-261: Listen from here while paused reads on from the browsed spot, as in the classic reader", async () => {

@@ -16,6 +16,17 @@ import { click, flush, type Rendered, render } from "../../../test/render";
 const createWithBooks = vi.fn(async (_vars: unknown) => ({ id: "c-new" }));
 const editCollection = vi.fn(async (_vars: unknown) => {});
 const raiseImport = vi.fn();
+const editMutate = vi.fn();
+const toastSuccess = vi.fn();
+const importList = vi.fn(async () => ({
+	collectionId: "rl1",
+	name: "Marvel part 7",
+	total: 2,
+	inLibrary: 1,
+}));
+vi.mock("../../../components/toast", () => ({
+	toast: { success: (...args: unknown[]) => toastSuccess(...args), error: vi.fn(), info: vi.fn() },
+}));
 
 vi.mock("virtua", () => ({
 	Virtualizer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -56,7 +67,13 @@ vi.mock("../../../services/db/hooks", () => ({
 		}),
 		useCollectionMemberships: () => ({ data: new Map([["b2", ["c1"]]]), isPending: false }),
 		useCreateCollectionWithBooks: () => ({ mutateAsync: createWithBooks, isPending: false }),
-		useEditCollection: () => ({ mutateAsync: editCollection, isPending: false }),
+		useImportReadingList: () => ({ mutateAsync: importList, reset: () => {}, isPending: false }),
+		useSetCollectionDisplay: () => ({ mutate: vi.fn() }),
+		useEditCollection: () => ({
+			mutateAsync: editCollection,
+			mutate: editMutate,
+			isPending: false,
+		}),
 	},
 }));
 
@@ -86,6 +103,11 @@ function makeRouter(at: string) {
 		path: "/tabs/library/collections/$id/add",
 		component: () => <CollectionBooksPage mode={{ kind: "add", id: add.useParams().id }} />,
 	});
+	const detail = createRoute({
+		getParentRoute: () => root,
+		path: "/tabs/library/collections/$id",
+		component: () => <p>Collection page</p>,
+	});
 	const edit = createRoute({
 		getParentRoute: () => root,
 		path: "/tabs/library/collections/$id/edit",
@@ -94,7 +116,7 @@ function makeRouter(at: string) {
 	window.history.replaceState(null, "", "/tabs/library?collection=c1");
 	window.history.pushState(null, "", at);
 	return createRouter({
-		routeTree: root.addChildren([library, create, add, edit]),
+		routeTree: root.addChildren([library, create, add, detail, edit]),
 		history: createBrowserHistory(),
 	});
 }
@@ -128,6 +150,8 @@ async function type(id: string, text: string) {
 beforeEach(() => {
 	createWithBooks.mockClear();
 	editCollection.mockClear();
+	editMutate.mockClear();
+	toastSuccess.mockClear();
 	raiseImport.mockClear();
 });
 afterEach(() => rendered.unmount());
@@ -312,12 +336,72 @@ describe("CollectionBooksPage", () => {
 		});
 	});
 
+	it("shows a collection as one card with a description, then toasts with Undo", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		await click(button("As one card"));
+		expect(body()).toContain("its books leave the library list and stay findable by search");
+		const area = document.getElementById("collection-description") as HTMLTextAreaElement;
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+				area,
+				"The city books.",
+			);
+			area.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await click(button("Save"));
+
+		expect(editCollection).toHaveBeenCalledWith({
+			id: "c1",
+			edit: expect.objectContaining({ display: "card", description: "The city books." }),
+		});
+		const [message, options] = toastSuccess.mock.calls[0] as [
+			string,
+			{ action: { label: string; onClick: () => void } },
+		];
+		expect(message).toContain("Shown as one card");
+		expect(options.action.label).toBe("Undo");
+		options.action.onClick();
+		expect(editMutate).toHaveBeenCalledWith({ id: "c1", edit: { display: null } });
+	});
+
+	it("a save that leaves the display alone sends no display and raises no toast", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		await type("collection-name", "Old books");
+		await click(button("Save"));
+		const [call] = editCollection.mock.calls[0] as [{ edit: Record<string, unknown> }];
+		expect(call.edit.display).toBeUndefined();
+		expect(call.edit.description).toBeUndefined();
+		expect(toastSuccess).not.toHaveBeenCalled();
+	});
+
 	it("names the typed name in Import new files while a rename is unsaved", async () => {
 		await open("/tabs/library/collections/c1/edit");
 		expect(body()).toContain("They land in Classics");
 		await type("collection-name", "Old books");
 		expect(body()).toContain("They land in Old books");
 		expect(body()).not.toContain("They land in Classics");
+	});
+
+	it("imports a reading list from New collection and opens it in its place, typed name or not", async () => {
+		await open("/tabs/library/collections/new");
+		await type("collection-name", "Draft");
+		await click(button("Import reading listA ComicRack .cbl, as an ordered collection"));
+		await flush();
+		expect(importList).toHaveBeenCalledTimes(1);
+		expect(body()).not.toContain("Discard");
+		expect(location().pathname).toBe("/tabs/library/collections/rl1");
+		expect(toastSuccess).toHaveBeenCalledWith(
+			"Marvel part 7: 1 of 2 issues in your library",
+			expect.anything(),
+		);
+	});
+
+	it("offers no reading list import when opened as a series or for an existing collection", async () => {
+		await open("/tabs/library/collections/new?series=true");
+		expect(body()).not.toContain("Import reading list");
+		rendered.unmount();
+		await open("/tabs/library/collections/c1/edit");
+		expect(body()).not.toContain("Import reading list");
 	});
 
 	it("leaves for the library's import sheet from Import new files", async () => {

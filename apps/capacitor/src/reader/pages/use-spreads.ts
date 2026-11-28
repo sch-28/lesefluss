@@ -3,7 +3,6 @@ import { nearestFirst } from "./layout/plan";
 import {
 	hasRoomForTwo,
 	isWideSize,
-	PORTRAIT_ASPECT,
 	planSpreads,
 	type Spread,
 	type SpreadPlan,
@@ -60,10 +59,8 @@ export function useSpreads(
 	direction: Direction,
 	box: PageSize | null,
 ): SpreadPlan | null {
-	const windowWidth = typeof window === "undefined" ? 0 : window.innerWidth;
-	// A portrait page decides the room, not the page shown, so Double does not come and go page by page.
-	const hasRoom =
-		options !== null && box !== null && hasRoomForTwo(windowWidth, box, PORTRAIT_ASPECT);
+	// The view's width alone decides the room, not the page shown, so Double does not come and go page by page.
+	const hasRoom = options !== null && box !== null && hasRoomForTwo(box);
 	const wideKey = hasRoom ? widePages(renderer).join(",") : "";
 	const coverAlone = options?.coverAlone ?? false;
 	const offset = options?.offset ?? false;

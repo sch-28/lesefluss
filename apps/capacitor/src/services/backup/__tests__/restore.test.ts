@@ -586,7 +586,7 @@ describe("restoring a backup", () => {
 		useLibrary();
 		resetRestore();
 		await openBackupFile(
-			await exportBackup({ format: "lesefluss-backup", version: 3, exportedAt: Date.now() }),
+			await exportBackup({ format: "lesefluss-backup", version: 4, exportedAt: Date.now() }),
 		);
 		expect(getRestoreJob()).toMatchObject({
 			status: "failed",

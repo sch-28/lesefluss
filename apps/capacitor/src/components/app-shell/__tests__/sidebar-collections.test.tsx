@@ -26,7 +26,7 @@ vi.mock("../../collections/collection-actions", () => ({
 }));
 vi.mock("../../toast", () => ({ toast: { success: vi.fn() } }));
 
-const { SidebarCollections } = await import("../sidebar-collections");
+const { SidebarCollections, activeCollectionId } = await import("../sidebar-collections");
 
 function collection(id: string): CollectionWithCount {
 	return {
@@ -36,6 +36,8 @@ function collection(id: string): CollectionWithCount {
 		ordered: false,
 		seriesKey: null,
 		view: null,
+		display: null,
+		description: null,
 		deleted: false,
 		createdAt: 1,
 		updatedAt: 1,
@@ -77,5 +79,26 @@ describe("SidebarCollections", () => {
 				b.getAttribute("aria-label") === "New collection" || b.textContent === "New collection",
 		);
 		expect(entries).toHaveLength(1);
+	});
+
+	it("opens a collection's page from its row and marks it there", async () => {
+		location = { pathname: "/tabs/library/collections/b", search: {} };
+		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
+		const links = [...(rendered?.container.querySelectorAll("a") ?? [])];
+		expect(links.map((a) => [a.getAttribute("to"), a.getAttribute("data-active")])).toEqual([
+			["/tabs/library/collections/$id", "false"],
+			["/tabs/library/collections/$id", "true"],
+		]);
+	});
+});
+
+describe("activeCollectionId", () => {
+	it("is the collection of its page, the pages under it and the filtered library", () => {
+		expect(activeCollectionId("/tabs/library/collections/a1", {})).toBe("a1");
+		expect(activeCollectionId("/tabs/library/collections/a1/edit", {})).toBe("a1");
+		expect(activeCollectionId("/tabs/library", { collection: "a1" })).toBe("a1");
+		expect(activeCollectionId("/tabs/library/collections/new", {})).toBeUndefined();
+		expect(activeCollectionId("/tabs/library", {})).toBeUndefined();
+		expect(activeCollectionId("/tabs/reader/x", { collection: "a1" })).toBeUndefined();
 	});
 });

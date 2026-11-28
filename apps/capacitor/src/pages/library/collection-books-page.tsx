@@ -1,4 +1,9 @@
-import { bookStatus, COLLECTION_NAME_MAX, normalizeSeriesKey } from "@lesefluss/core";
+import {
+	bookStatus,
+	COLLECTION_DESCRIPTION_MAX,
+	COLLECTION_NAME_MAX,
+	normalizeSeriesKey,
+} from "@lesefluss/core";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -12,10 +17,11 @@ import {
 import { Input, InputHitArea } from "@lesefluss/ui/input";
 import { Label } from "@lesefluss/ui/label";
 import { useOverlayBack } from "@lesefluss/ui/overlay-back";
+import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { Switch } from "@lesefluss/ui/switch";
 import { cn } from "@lesefluss/ui/utils";
 import { useBlocker, useRouter } from "@tanstack/react-router";
-import { ChevronRight, FileUp } from "lucide-react";
+import { ChevronRight, FileUp, ListOrdered } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CARD } from "@/components/card";
@@ -24,9 +30,14 @@ import { NotFound } from "../../components/app-shell/not-found";
 import { BookSelection, type QuickFilter } from "../../components/collections/book-selection";
 import { ReservedCard } from "../../components/reserved-card";
 import { queryHooks } from "../../services/db/hooks";
-import type { CollectionWithCount } from "../../services/db/queries/collections";
+import { type CollectionWithCount, isCardCollection } from "../../services/db/queries/collections";
 import type { Book } from "../../services/db/schema";
+import { textareaClass } from "./book-edit-fields";
 import { BookEditLayout, UnsavedMark, useIsWideLayout } from "./book-edit-layout";
+import { announceDisplay, displayTarget } from "./collection-display-toast";
+import { useReadingListImport } from "./use-reading-list-import";
+
+type Display = "shelf" | "card";
 
 export type CollectionPageMode =
 	| { kind: "create"; series?: boolean }
@@ -145,6 +156,9 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 	const [asSeries, setAsSeries] = useState(opensAsSeries);
 	const isNewSeries = opensAsSeries;
 	const [keepOrder, setKeepOrder] = useState(collection?.ordered ?? false);
+	const storedDisplay: Display = collection && isCardCollection(collection) ? "card" : "shelf";
+	const [display, setDisplay] = useState<Display>(storedDisplay);
+	const [description, setDescription] = useState(collection?.description ?? "");
 	// A series is always numbered.
 	const ordered = keepOrder || asSeries;
 	const [selected, setSelected] = useState<Set<string>>(() =>
@@ -170,11 +184,14 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 		: undefined;
 	const nameChanged = mode.kind === "edit" && trimmed !== collection?.name;
 	const orderChanged = mode.kind === "edit" && ordered !== collection?.ordered;
+	const displayChanged = mode.kind === "edit" && display !== storedDisplay;
+	const descriptionChanged =
+		mode.kind === "edit" && description.trim() !== (collection?.description ?? "");
 	const pickCount = added.length + removed.length;
 	const isDirty =
 		mode.kind === "create"
 			? trimmed !== "" || selected.size > 0 || keepOrder || asSeries !== opensAsSeries
-			: pickCount > 0 || nameChanged || orderChanged;
+			: pickCount > 0 || nameChanged || orderChanged || displayChanged || descriptionChanged;
 	const canSave =
 		mode.kind === "add"
 			? selected.size > 0
@@ -191,6 +208,13 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 		shouldBlockFn: () => isDirty && !isLeavingRef.current,
 		enableBeforeUnload: () => isDirty && !isLeavingRef.current,
 		withResolver: true,
+	});
+
+	const readingList = useReadingListImport({
+		replace: true,
+		onImported: () => {
+			isLeavingRef.current = true;
+		},
 	});
 
 	// Raised on unmount rather than on tap: the library answers it, and a
@@ -238,6 +262,8 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 				edit: {
 					name: nameChanged ? trimmed : undefined,
 					ordered: orderChanged ? ordered : undefined,
+					display: displayChanged ? (display === "card" ? "card" : null) : undefined,
+					description: descriptionChanged ? description : undefined,
 					add: added,
 					remove: removed,
 				},
@@ -248,6 +274,14 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 		}
 		isLeavingRef.current = true;
 		leave();
+		if (displayChanged) {
+			const id = mode.id;
+			const isCard = display === "card";
+			announceDisplay(id, isCard, {
+				undo: () => edit.mutate({ id, edit: { display: isCard ? null : "card" } }),
+				show: () => void router.navigate(displayTarget(id, isCard)),
+			});
+		}
 	};
 
 	const quickFilters = useMemo<QuickFilter[]>(
@@ -300,7 +334,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 	const onlyPicks =
 		mode.kind === "create"
 			? trimmed === "" && !keepOrder && asSeries === opensAsSeries
-			: !nameChanged && !orderChanged;
+			: !nameChanged && !orderChanged && !displayChanged && !descriptionChanged;
 	const picksPending = mode.kind === "edit" ? pickCount : selected.size;
 
 	return (
@@ -357,6 +391,38 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 								<Switch id="collection-ordered" checked={ordered} onCheckedChange={setKeepOrder} />
 							</div>
 						)}
+						{mode.kind === "edit" && (
+							<>
+								<div className="flex flex-col gap-2">
+									<span className="font-medium text-sm">Show in library</span>
+									<SegmentedControl
+										aria-label="Show in library"
+										value={display}
+										onValueChange={setDisplay}
+										options={[
+											{ value: "shelf", label: "As a shelf" },
+											{ value: "card", label: "As one card" },
+										]}
+									/>
+									<p className="m-0 text-muted-foreground text-xs">
+										{display === "card"
+											? "One card in the library opens this collection; its books leave the library list and stay findable by search."
+											: "Its books stay in the library list; the shelf chip filters to them."}
+									</p>
+								</div>
+								<div className="flex flex-col gap-2">
+									<Label htmlFor="collection-description">Description</Label>
+									<textarea
+										id="collection-description"
+										rows={3}
+										maxLength={COLLECTION_DESCRIPTION_MAX}
+										className={textareaClass}
+										value={description}
+										onChange={(e) => setDescription(e.target.value)}
+									/>
+								</div>
+							</>
+						)}
 						{mode.kind === "create" && !isNewSeries && (
 							<div className="flex items-center justify-between gap-3">
 								<div className="min-w-0">
@@ -370,6 +436,24 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 							</div>
 						)}
 					</form>
+				)}
+
+				{mode.kind === "create" && !isNewSeries && (
+					<button
+						type="button"
+						onClick={readingList.importReadingList}
+						// ui-rules-allow: card-surface -- the same dashed action as "Import new files" below
+						className="flex items-center gap-3 rounded-xl border border-border border-dashed bg-card p-3 text-left hover:bg-muted"
+					>
+						<ListOrdered className="size-5 shrink-0 text-muted-foreground" />
+						<span className="min-w-0 flex-1">
+							<span className="block font-medium text-sm">Import reading list</span>
+							<span className="block text-muted-foreground text-xs">
+								A ComicRack .cbl, as an ordered collection
+							</span>
+						</span>
+						<ChevronRight className="size-4 text-muted-foreground" />
+					</button>
 				)}
 
 				{collection && (

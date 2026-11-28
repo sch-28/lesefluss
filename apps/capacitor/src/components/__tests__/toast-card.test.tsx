@@ -81,6 +81,22 @@ describe("ToastCard", () => {
 		expect(dismiss).toHaveBeenCalledWith("t1");
 	});
 
+	it("offers Show beside Undo, and Show runs, closes and does not tick", async () => {
+		const onShow = vi.fn();
+		const onUndo = vi.fn();
+		view = await render(
+			card({ ...undo(onUndo), secondAction: { label: "Show", onClick: onShow } }),
+		);
+		const labels = [...view.container.querySelectorAll(".toast-action")].map((b) => b.textContent);
+		expect(labels).toEqual(["Undo", "Show"]);
+		expect(q("toast-undo-ring")).not.toBeNull();
+		await act(async () => view?.getButton("Show").click());
+		expect(onShow).toHaveBeenCalledOnce();
+		expect(onUndo).not.toHaveBeenCalled();
+		expect(confirmTick).not.toHaveBeenCalled();
+		expect(dismiss).toHaveBeenCalledWith("t1");
+	});
+
 	it("keeps a toast its Retry shows again, and counts the result down", async () => {
 		const failed: Content = {
 			kind: "danger",

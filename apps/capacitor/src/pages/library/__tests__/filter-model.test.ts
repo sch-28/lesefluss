@@ -22,7 +22,7 @@ import {
 	valueState,
 	wordRangeLabel,
 } from "../filter-model";
-import { filterAndSortLibrary } from "../sort-filter";
+import { filterAndSortLibrary, itemId } from "../sort-filter";
 
 const DAY = 86_400_000;
 const NOW = 1_800_000_000_000;
@@ -125,7 +125,7 @@ describe("collection facet", () => {
 			{ filter: { collection: sel(["c1"]) }, sortBy: "title" },
 			NOW,
 			new Map([["bbbbbbbb", ["c1"]]]),
-		).map((it) => (it.kind === "book" ? it.book.id : it.series.id));
+		).map((it) => itemId(it));
 		expect(ids).toEqual(["bbbbbbbb"]);
 	});
 

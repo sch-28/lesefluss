@@ -63,6 +63,8 @@ export function isSyncEligible(book: { size: number; deleted?: boolean | null })
 export const BOOK_SERIES_NAME_MAX = 200;
 /** Highest book-level series number. */
 export const BOOK_SERIES_INDEX_MAX = 100_000;
+/** Longest series volume ("1963", "2"); ComicRack's own values are a year or a short number. */
+export const BOOK_SERIES_VOLUME_MAX = 20;
 
 /** A Postgres `integer` column: larger values would fail the insert instead of the parse. */
 const pgInt = () => z.number().int().nonnegative().max(2_147_483_647);
@@ -152,6 +154,8 @@ export const SyncBookFieldsSchema = z.object({
 	 */
 	seriesName: z.string().max(BOOK_SERIES_NAME_MAX).nullable().optional(),
 	seriesIndex: z.number().nonnegative().max(BOOK_SERIES_INDEX_MAX).nullable().optional(),
+	/** The series volume a comic names (ComicInfo `Volume`); merges with the series fields. */
+	seriesVolume: z.string().max(BOOK_SERIES_VOLUME_MAX).nullable().optional(),
 	seriesUpdatedAt: z.number().int().nonnegative().nullable().optional(),
 	// Serial chapter membership (null for standalone books)
 	seriesId: z
@@ -406,6 +410,10 @@ export const SyncReadingGoalSchema = z.object({
 });
 
 export const COLLECTION_NAME_MAX = 100;
+export const COLLECTION_DESCRIPTION_MAX = 2000;
+/** How the library root shows a collection besides a shelf (null). */
+export const COLLECTION_DISPLAYS = ["card"] as const;
+export type CollectionDisplay = (typeof COLLECTION_DISPLAYS)[number];
 export const COLLECTIONS_PUSH_MAX = 1000;
 export const COLLECTION_BOOKS_PUSH_MAX = 50_000;
 
@@ -422,6 +430,10 @@ export const SyncCollectionSchema = z.object({
 	ordered: z.boolean().optional(),
 	seriesKey: z.string().min(1).max(BOOK_SERIES_NAME_MAX).nullable().optional(),
 	view: shelfView(),
+	/** Optional like `view`: a client from before card collections omits both, and the stored values stay.
+	 *  Any string, so a display a newer client adds does not fail an older client's pull; it reads as a shelf. */
+	display: z.string().min(1).max(32).nullable().optional(),
+	description: z.string().max(COLLECTION_DESCRIPTION_MAX).nullable().optional(),
 	deleted: z.boolean(),
 	createdAt: epochMs(),
 	updatedAt: epochMs(),
@@ -434,6 +446,39 @@ export const SyncCollectionBookSchema = z.object({
 	seriesIndex: z.number().nonnegative().max(BOOK_SERIES_INDEX_MAX).nullable().optional(),
 	position: z.number().finite().nullable().optional(),
 	deleted: z.boolean(),
+	updatedAt: epochMs(),
+});
+
+export const COLLECTION_ENTRY_TITLE_MAX = 500;
+export const COLLECTION_ENTRY_AUTHOR_MAX = 200;
+export const COLLECTION_ENTRIES_PUSH_MAX = 5000;
+
+/**
+ * A place in a collection held for a book the library does not have. It turns
+ * into a membership when a matching book arrives, by `sourceSha256` first,
+ * else by series and number; the entry is then tombstoned with `linkedBookId`.
+ * `bookSeriesName`, `bookSeriesNumber` and `bookSeriesVolume` are the book's own series, for the match;
+ * `seriesIndex` and `position` are its place, as on a membership.
+ */
+export const SyncCollectionEntrySchema = z.object({
+	// Hex like every id the app mints; an entry id never names a book or collection.
+	entryId: z.string().regex(/^[0-9a-f]{8,32}$/),
+	collectionId: z.string().min(1).max(64),
+	title: z.string().trim().min(1).max(COLLECTION_ENTRY_TITLE_MAX),
+	author: z.string().max(COLLECTION_ENTRY_AUTHOR_MAX).nullable().optional(),
+	bookSeriesName: z.string().max(BOOK_SERIES_NAME_MAX).nullable().optional(),
+	bookSeriesNumber: z.number().nonnegative().max(BOOK_SERIES_INDEX_MAX).nullable().optional(),
+	bookSeriesVolume: z.string().max(BOOK_SERIES_VOLUME_MAX).nullable().optional(),
+	seriesIndex: z.number().nonnegative().max(BOOK_SERIES_INDEX_MAX).nullable().optional(),
+	position: z.number().finite().nullable().optional(),
+	sourceSha256: z.string().regex(SHA256_HEX).nullable().optional(),
+	linkedBookId: z
+		.string()
+		.regex(/^[0-9a-f]{8}$/)
+		.nullable()
+		.optional(),
+	deleted: z.boolean(),
+	createdAt: epochMs(),
 	updatedAt: epochMs(),
 });
 
@@ -502,6 +547,33 @@ export const SyncWishlistItemSchema = z
 		path: ["ref"],
 	});
 
+export const CONNECTORS_PUSH_MAX = 100;
+export const CONNECTOR_KINDS = ["s3", "opds"] as const;
+export type ConnectorKind = (typeof CONNECTOR_KINDS)[number];
+export const CONNECTOR_LABEL_MAX = 40;
+
+// A host and port only: never a scheme, path, query or userinfo, which could carry a credential.
+const CONNECTOR_DISPLAY_HOST = /^(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9.-]{0,252}))(:\d{1,5})?$/i;
+
+/**
+ * A storage connection as other devices see it. The address, bucket and keys
+ * stay on the device that set it up; this row only lets other devices list it.
+ */
+export const SyncConnectorSchema = z.object({
+	connectorId: z.string().regex(/^[0-9a-f]{8,32}$/),
+	kind: z.enum(CONNECTOR_KINDS),
+	label: z.string().trim().min(1).max(CONNECTOR_LABEL_MAX),
+	displayHost: z.string().max(260).regex(CONNECTOR_DISPLAY_HOST),
+	plainHttp: z.boolean(),
+	deleted: z.boolean(),
+	createdAt: epochMs(),
+	updatedAt: epochMs(),
+});
+
+export function isConnectorDisplayHost(host: string): boolean {
+	return host.length <= 260 && CONNECTOR_DISPLAY_HOST.test(host);
+}
+
 export const SPEED_TESTS_PUSH_MAX = 1000;
 export const SPEED_TEST_WPM_MAX = 5000;
 
@@ -537,6 +609,8 @@ export const SyncPayloadSchema = z.object({
 	// No default, as with goals: an omitted array never means "no collections".
 	collections: z.array(SyncCollectionSchema).max(COLLECTIONS_PUSH_MAX).optional(),
 	collectionBooks: z.array(SyncCollectionBookSchema).max(COLLECTION_BOOKS_PUSH_MAX).optional(),
+	// Only to a server with COLLECTION_ENTRIES_CAPABILITY; an older one would drop it unseen.
+	collectionEntries: z.array(SyncCollectionEntrySchema).max(COLLECTION_ENTRIES_PUSH_MAX).optional(),
 	smartShelves: z.array(SyncSmartShelfSchema).max(SMART_SHELVES_PUSH_MAX).optional(),
 	// No default, as with goals: an omitted array never means "no bookmarks".
 	bookmarks: z.array(SyncBookmarkSchema).max(BOOKMARKS_PUSH_MAX).optional(),
@@ -544,6 +618,8 @@ export const SyncPayloadSchema = z.object({
 	wishlist: z.array(SyncWishlistItemSchema).max(WISHLIST_PUSH_MAX).optional(),
 	// No default, as with goals: an omitted array never means "no speed tests".
 	speedTests: z.array(SyncSpeedTestSchema).max(SPEED_TESTS_PUSH_MAX).optional(),
+	// Only to a server with CONNECTORS_CAPABILITY; an older one would drop it unseen.
+	connectors: z.array(SyncConnectorSchema).max(CONNECTORS_PUSH_MAX).optional(),
 });
 
 /**
@@ -657,10 +733,12 @@ export const DeletedSessionIdsSchema = z.array(z.string()).catch([]);
 export type SyncReadingGoal = z.infer<typeof SyncReadingGoalSchema>;
 export type SyncCollection = z.infer<typeof SyncCollectionSchema>;
 export type SyncCollectionBook = z.infer<typeof SyncCollectionBookSchema>;
+export type SyncCollectionEntry = z.infer<typeof SyncCollectionEntrySchema>;
 export type SyncSmartShelf = z.infer<typeof SyncSmartShelfSchema>;
 export type SyncBookmark = z.infer<typeof SyncBookmarkSchema>;
 export type SyncWishlistItem = z.infer<typeof SyncWishlistItemSchema>;
 export type SyncSpeedTest = z.infer<typeof SyncSpeedTestSchema>;
+export type SyncConnector = z.infer<typeof SyncConnectorSchema>;
 export type SyncPayload = z.infer<typeof SyncPayloadSchema>;
 export type SyncPush = z.infer<typeof SyncPushSchema>;
 export type SyncPushStamps = z.infer<typeof SyncPushStampsSchema>;
@@ -719,6 +797,8 @@ export type SyncResponse = {
 	collections?: SyncCollection[];
 	collectionBooks?: SyncCollectionBook[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
+	collectionEntries?: SyncCollectionEntry[];
+	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	smartShelves?: SyncSmartShelf[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	bookmarks?: SyncPulledBookmark[];
@@ -726,6 +806,8 @@ export type SyncResponse = {
 	wishlist?: SyncWishlistItem[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	speedTests?: SyncSpeedTest[];
+	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
+	connectors?: SyncConnector[];
 	/**
 	 * Book ids whose body content the client must not upload: those the server
 	 * holds content for, and shared copies, whose text only the owner's book

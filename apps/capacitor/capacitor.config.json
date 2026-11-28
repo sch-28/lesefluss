@@ -2,6 +2,7 @@
 	"appId": "app.lesefluss",
 	"appName": "Lesefluss",
 	"webDir": "dist",
+	"loggingBehavior": "none",
 	"plugins": {
 		"CapacitorSQLite": {
 			"androidIsEncryption": false

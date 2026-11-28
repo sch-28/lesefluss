@@ -78,4 +78,10 @@ describe("pagesFact", () => {
 		expect(pagesFact({ ...pageBook, positionUnit: "word" }, 1)).toBe("1 page");
 		expect(pagesFact({ ...pageBook, positionUnit: "word" }, null)).toBeNull();
 	});
+
+	it("says where a text PDF read as Pages is in its real pages, not its words' (LESE-300)", () => {
+		const pdf = { ...pageBook, positionUnit: "word" };
+		const pdfPages = { pageCount: 30, pageOf: (word: number) => Math.floor(word / 1_000) };
+		expect(pagesFact(pdf, 30, pdfPages)).toBe("Page 5 of 30");
+	});
 });

@@ -19,7 +19,8 @@ import { MoreHorizontal, Share2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { STAT_CAPTION } from "@/components/stat-tile";
 import { queryHooks } from "../../services/db/hooks";
-import { isPageBook, pageCountOf } from "../../services/page-books";
+import { isPageBook, isReadInPages, pageCountOf } from "../../services/page-books";
+import { usePdfPages } from "../../services/page-maps/use-pdf-pages";
 import {
 	dismissSummary,
 	type SessionSummary,
@@ -72,13 +73,23 @@ function SummaryDrawer({ summary, isOpen, landedOn, onClose }: SummaryProps) {
 	// every position save updates the list in place. A series chapter is not in it, so its
 	// summary keeps the sittings' own span.
 	const position = library?.books.find((b) => b.id === summary.bookId)?.wordPosition ?? null;
-	const pageCount = book.data && isPageBook(book.data) ? pageCountOf(book.data) : null;
+	const pdfPages = usePdfPages(book.data);
+	const bookData = book.data;
+	const isPdfInPages =
+		!!pdfPages && !!bookData && summary.sittings.every((s) => isReadInPages(bookData, s));
+	const pageCount =
+		book.data && isPageBook(book.data)
+			? pageCountOf(book.data)
+			: isPdfInPages
+				? pdfPages.pageCount
+				: null;
 	const stats = summarize(
 		summary.sittings,
 		book.data?.wordCount ?? 0,
 		model.data,
 		position,
 		pageCount,
+		isPdfInPages ? pdfPages.pageOf : undefined,
 	);
 	const trend = queryHooks.useStatsWpmTrend(
 		settings?.speedWindow ?? DEFAULT_SETTINGS.SPEED_WINDOW,
@@ -91,6 +102,7 @@ function SummaryDrawer({ summary, isOpen, landedOn, onClose }: SummaryProps) {
 	const isSettled =
 		!book.isPending &&
 		!isLibraryPending &&
+		pdfPages !== undefined &&
 		![model, today, goal, milestones, trend].some((q) => q.isPending || q.isFetching);
 	// The summary is about leaving the book, so once the user has moved on from the screen
 	// the reader closed to, it would land on a screen it has nothing to do with.

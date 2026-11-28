@@ -1,9 +1,11 @@
+import { Capacitor } from "@capacitor/core";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
 import {
 	ClipboardList,
 	FileText,
 	FolderOpen,
 	Link as LinkIcon,
+	ListOrdered,
 	type LucideIcon,
 } from "lucide-react";
 import type React from "react";
@@ -19,10 +21,11 @@ interface ImportSheetProps {
 	onPickFolder: () => void;
 	onPickClipboard: () => void;
 	onPickUrl: () => void;
+	onPickReadingList: () => void;
 }
 
 type Source = {
-	key: "file" | "folder" | "clipboard" | "url";
+	key: "file" | "folder" | "clipboard" | "url" | "readingList";
 	icon: LucideIcon;
 	title: string;
 	subtitle: string;
@@ -33,7 +36,8 @@ const SOURCES: Source[] = [
 		key: "file",
 		icon: FileText,
 		title: "Import file",
-		subtitle: "TXT, EPUB, HTML, PDF, CBZ, Markdown",
+		// Only the Android app converts a CBR, so only it names one.
+		subtitle: `TXT, EPUB, HTML, PDF, ${Capacitor.getPlatform() === "android" ? "CBZ, CBR" : "CBZ"}, Markdown`,
 	},
 	{
 		key: "folder",
@@ -53,6 +57,12 @@ const SOURCES: Source[] = [
 		title: "Import from URL",
 		subtitle: "Articles and web novels",
 	},
+	{
+		key: "readingList",
+		icon: ListOrdered,
+		title: "Import reading list",
+		subtitle: "A ComicRack .cbl, as an ordered collection",
+	},
 ];
 
 const ImportSheet: React.FC<ImportSheetProps> = ({
@@ -62,12 +72,14 @@ const ImportSheet: React.FC<ImportSheetProps> = ({
 	onPickFolder,
 	onPickClipboard,
 	onPickUrl,
+	onPickReadingList,
 }) => {
 	const handlers: Record<Source["key"], () => void> = {
 		file: onPickFile,
 		folder: onPickFolder,
 		clipboard: onPickClipboard,
 		url: onPickUrl,
+		readingList: onPickReadingList,
 	};
 
 	const handlePick = (key: Source["key"]) => {

@@ -163,6 +163,12 @@ async function seedSource() {
 	await addBookImages("a3a3a3a3", [
 		{ key: "/i/map.png", mime: "image/png", dataUrl, width: 2, height: 3, isLineArt: true },
 	]);
+	source.raw.exec(`
+		INSERT INTO collections (id, name, sort_order, ordered, created_at, updated_at) VALUES ('c1', 'Shelf', 0, 1, 1, 1);
+		INSERT INTO collection_books (collection_id, book_id, series_index, updated_at) VALUES ('c1', 'a1a1a1a1', 1, 1);
+		INSERT INTO collection_entries (id, collection_id, title, author, series_index, source_sha256, created_at, updated_at)
+			VALUES ('e000000000000001', 'c1', 'Missing', 'Someone', 2, '${"f".repeat(64)}', 1, 1);
+	`);
 }
 
 async function exportBackup(): Promise<File> {
@@ -274,7 +280,7 @@ describe("backup format 2", () => {
 			`originals/${sha(ORIGINAL)}.epub`,
 		]);
 		const manifest = JSON.parse((await zip.file("manifest.json")?.async("string")) ?? "{}");
-		expect(manifest).toMatchObject({ version: 2, blobs: [sha(PNG)], counts: { images: 3 } });
+		expect(manifest).toMatchObject({ version: 3, blobs: [sha(PNG)], counts: { images: 3 } });
 		expect(await zip.file("books/a1a1a1a1/markup.json")?.async("string")).toBe(
 			serializeBookMarkup(MARKUP),
 		);
@@ -372,5 +378,37 @@ describe("a format 1 backup", () => {
 		expect(await anchorKeys("a3a3a3a3")).toEqual([sha(PNG)]);
 		expect(await bookImageDataUrl("a3a3a3a3", sha(PNG), memory)).toBe(dataUrl);
 		expect(current.raw.prepare("SELECT count(*) AS n FROM book_images").get()).toEqual({ n: 0 });
+	});
+});
+
+describe("backup format 3", () => {
+	const entries = () =>
+		current.raw
+			.prepare(
+				"SELECT id, title, author, series_index AS seriesIndex, deleted FROM collection_entries",
+			)
+			.all();
+
+	it("restores a collection's missing entries", async () => {
+		useLibrary(true);
+		await restore(backup);
+		expect(entries()).toEqual([
+			{ id: "e000000000000001", title: "Missing", author: "Someone", seriesIndex: 2, deleted: 0 },
+		]);
+	});
+
+	it("a format 2 backup, which has none, restores its collections as before", async () => {
+		const zip = await JSZip.loadAsync(await backup.arrayBuffer());
+		const manifest = JSON.parse((await zip.file("manifest.json")?.async("string")) ?? "{}");
+		zip.file("manifest.json", JSON.stringify({ ...manifest, version: 2 }));
+		zip.remove("data/collectionEntries.json");
+		useLibrary(true);
+		await restore(await zipFile(zip));
+		expect(entries()).toEqual([]);
+		expect(
+			current.raw
+				.prepare("SELECT collection_id, book_id, series_index FROM collection_books")
+				.all(),
+		).toEqual([{ collection_id: "c1", book_id: "a1a1a1a1", series_index: 1 }]);
 	});
 });

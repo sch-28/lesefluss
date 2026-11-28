@@ -1,7 +1,7 @@
-import type { SyncCollection, SyncCollectionBook } from "@lesefluss/core";
+import type { SyncCollection, SyncCollectionBook, SyncCollectionEntry } from "@lesefluss/core";
 import { type SQL, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
-import { syncCollectionBooks, syncCollections } from "~/db/schema";
+import { syncCollectionBooks, syncCollectionEntries, syncCollections } from "~/db/schema";
 
 // Keeps each statement well under Postgres's 65535 bind parameters.
 const CHUNK = 1000;
@@ -12,7 +12,8 @@ const CHUNK = 1000;
  * push resends every row, so a clamped fast clock would win on each push.
  *
  * A client from before series collections omits `ordered` and `seriesKey`, and
- * one from before shelf views omits `view`; its rows win by stamp but leave the
+ * one from before shelf views omits `view`, one from before card collections
+ * omits `display` and `description`; its rows win by stamp but leave the
  * stored values of those fields alone.
  */
 export async function upsertSyncCollections(
@@ -21,12 +22,14 @@ export async function upsertSyncCollections(
 	collections: SyncCollection[],
 ): Promise<void> {
 	const newest = newestPerKey(collections, (c) => c.collectionId);
-	const groups = groupByPresent(newest, ["ordered", "seriesKey", "view"]);
+	const groups = groupByPresent(newest, ["ordered", "seriesKey", "view", "display", "description"]);
 	for (const [present, group] of groups) {
 		const optional: Record<string, SQL> = {};
 		if (present.has("ordered")) optional.ordered = sql`excluded.ordered`;
 		if (present.has("seriesKey")) optional.seriesKey = sql`excluded.series_key`;
 		if (present.has("view")) optional.view = sql`excluded.view`;
+		if (present.has("display")) optional.display = sql`excluded.display`;
+		if (present.has("description")) optional.description = sql`excluded.description`;
 		for (const rows of chunks(group)) await upsertCollectionRows(exec, userId, rows, optional);
 	}
 }
@@ -48,6 +51,8 @@ async function upsertCollectionRows(
 				ordered: c.ordered,
 				seriesKey: c.seriesKey,
 				view: c.view,
+				display: c.display,
+				description: c.description,
 				deleted: c.deleted,
 				createdAt: new Date(c.createdAt),
 				updatedAt: new Date(c.updatedAt),
@@ -113,6 +118,56 @@ async function upsertMembershipRows(
 			},
 			setWhere: sql`excluded.updated_at > sync_collection_books.updated_at`,
 		});
+}
+
+/** Every field is sent by every client that sends entries, so the whole row is replaced. */
+export async function upsertSyncCollectionEntries(
+	exec: DbExecutor,
+	userId: string,
+	entries: SyncCollectionEntry[],
+): Promise<void> {
+	for (const rows of chunks(newestPerKey(entries, (e) => e.entryId))) {
+		await exec
+			.insert(syncCollectionEntries)
+			.values(
+				rows.map((e) => ({
+					userId,
+					entryId: e.entryId,
+					collectionId: e.collectionId,
+					title: e.title,
+					author: e.author ?? null,
+					bookSeriesName: e.bookSeriesName ?? null,
+					bookSeriesNumber: e.bookSeriesNumber ?? null,
+					bookSeriesVolume: e.bookSeriesVolume ?? null,
+					seriesIndex: e.seriesIndex ?? null,
+					position: e.position ?? null,
+					sourceSha256: e.sourceSha256 ?? null,
+					linkedBookId: e.linkedBookId ?? null,
+					deleted: e.deleted,
+					createdAt: new Date(e.createdAt),
+					updatedAt: new Date(e.updatedAt),
+				})),
+			)
+			.onConflictDoUpdate({
+				target: [syncCollectionEntries.userId, syncCollectionEntries.entryId],
+				set: {
+					collectionId: sql`excluded.collection_id`,
+					title: sql`excluded.title`,
+					author: sql`excluded.author`,
+					bookSeriesName: sql`excluded.book_series_name`,
+					bookSeriesNumber: sql`excluded.book_series_number`,
+					bookSeriesVolume: sql`excluded.book_series_volume`,
+					seriesIndex: sql`excluded.series_index`,
+					position: sql`excluded.position`,
+					sourceSha256: sql`excluded.source_sha256`,
+					linkedBookId: sql`excluded.linked_book_id`,
+					deleted: sql`excluded.deleted`,
+					createdAt: sql`excluded.created_at`,
+					updatedAt: sql`excluded.updated_at`,
+				},
+				setWhere: sql`excluded.updated_at > sync_collection_entries.updated_at`,
+			});
+	}
 }
 
 /** One statement may not upsert the same key twice, so duplicates in a push collapse to the newest. */

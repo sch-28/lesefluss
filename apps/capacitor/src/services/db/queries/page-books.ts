@@ -4,7 +4,7 @@ import {
 	type PageOptions,
 	storedPageOptions,
 } from "@lesefluss/core";
-import { and, asc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
 import { type Book, bookmarks, books } from "../schema";
@@ -25,6 +25,23 @@ export async function findPageBookBySource(sourceSha256: string): Promise<Book |
 				eq(books.positionUnit, "page"),
 				eq(books.sourceSha256, sourceSha256),
 				isNull(books.filePath),
+			),
+		)
+		.orderBy(asc(books.addedAt), asc(books.id))
+		.limit(1);
+	return row ?? null;
+}
+
+/** A live book of any kind that already has the picked file: adding it again would make a second copy. */
+export async function findBookCopy(sourceSha256: string): Promise<Book | null> {
+	const [row] = await db
+		.select()
+		.from(books)
+		.where(
+			and(
+				eq(books.deleted, false),
+				eq(books.sourceSha256, sourceSha256),
+				isNotNull(books.filePath),
 			),
 		)
 		.orderBy(asc(books.addedAt), asc(books.id))
@@ -61,6 +78,38 @@ export async function attachPageBookFile(
 		);
 	const row = await getBook(id);
 	return !!row && !row.deleted && row.filePath === file.filePath;
+}
+
+/**
+ * `attachPageBookFile` for a book with no fingerprint: the file's becomes it.
+ * Lands only while the row still has neither, so a fingerprint that synced in
+ * meanwhile wins and the file is refused.
+ */
+export async function adoptPageBookFile(
+	id: string,
+	file: AttachedFile,
+	sourceSha256: string,
+): Promise<boolean> {
+	await db
+		.update(books)
+		.set({
+			filePath: file.filePath,
+			originalSha256: file.sha256,
+			originalFormat: sql`coalesce(${books.originalFormat}, ${file.format})`,
+			sourceSha256,
+		})
+		.where(
+			and(
+				eq(books.id, id),
+				eq(books.deleted, false),
+				isNull(books.filePath),
+				isNull(books.sourceSha256),
+			),
+		);
+	const row = await getBook(id);
+	return (
+		!!row && !row.deleted && row.filePath === file.filePath && row.sourceSha256 === sourceSha256
+	);
 }
 
 /** Two library entries of one file; `keep` is the same on every device, so two merges never drop both. */

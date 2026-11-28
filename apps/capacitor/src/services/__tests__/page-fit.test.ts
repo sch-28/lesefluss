@@ -14,6 +14,14 @@ describe("the page fit kept per book on this device", () => {
 		expect(localStorage.getItem("lesefluss:page-fit:a")).toBeNull();
 	});
 
+	it("keeps Height and Original for the book", () => {
+		for (const fit of ["height", "original"] as const) {
+			setPageFit("a", fit);
+			expect(pageFitOf("a")).toBe(fit);
+		}
+		expect(pageFitOf("b")).toBe("page");
+	});
+
 	it("reads an unknown stored value as the default", () => {
 		localStorage.setItem("lesefluss:page-fit:a", "banana");
 		expect(pageFitOf("a")).toBe("page");

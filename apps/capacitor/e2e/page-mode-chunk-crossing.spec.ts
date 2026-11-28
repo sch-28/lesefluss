@@ -23,10 +23,8 @@ async function openAt(page: Page, word: (chunkStart: number) => number) {
 	await reader.setPaginationStyle(page, "page");
 	await reader.waitPositionQuiet(page);
 	const id = reader.bookIdFromUrl(page);
-	const chunkStart = await page.evaluate(() =>
-		Number(
-			document.querySelector('[data-chunk-index="1"] span[data-word]')?.getAttribute("data-word"),
-		),
+	const chunkStart = await reader.firstWordPositionIn(
+		page.locator(".lf-pages-clip .lf-chunk").nth(1),
 	);
 	expect(chunkStart).toBeGreaterThan(0);
 	const target = word(chunkStart);
@@ -45,7 +43,7 @@ async function turn(page: Page, direction: "back" | "forward", via: "key" | "tap
 	const saved = reader.waitForNextSave(page);
 	if (via === "key") await page.keyboard.press(direction === "back" ? "ArrowLeft" : "ArrowRight");
 	else {
-		const box = await page.locator(".page-view").boundingBox();
+		const box = await page.locator(".lf-pages").boundingBox();
 		if (!box) throw new Error("No page view");
 		const x = direction === "back" ? box.x + 40 : box.x + box.width - 40;
 		await page.mouse.click(x, box.y + box.height / 2);
@@ -95,10 +93,9 @@ test("at a fractional page width and after a spacing change, turns across a chun
 	page,
 }) => {
 	const { chunkStart } = await openAt(page, (start) => start - 1);
-	// 0.1px less room makes chunk 0 here 12.0008 pages wide by scrollWidth.
 	await page.evaluate(() => {
-		const view = document.querySelector<HTMLElement>('[data-testid="reader-view"]');
-		if (view) view.style.paddingRight = "0.1px";
+		const pages = document.querySelector<HTMLElement>(".lf-pages");
+		if (pages?.parentElement) pages.parentElement.style.width = "calc(100% - 0.43px)";
 	});
 	await reader.expectWordVisibleInPage(page, chunkStart - 1);
 	await reader.waitPositionQuiet(page);

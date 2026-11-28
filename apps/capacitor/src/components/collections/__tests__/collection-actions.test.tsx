@@ -48,6 +48,8 @@ const fantasy: CollectionWithCount = {
 	ordered: false,
 	seriesKey: null,
 	view: null,
+	display: null,
+	description: null,
 	deleted: false,
 	createdAt: 1,
 	updatedAt: 1,
@@ -87,6 +89,17 @@ describe("CollectionActions", () => {
 		await click(view.getButton("Edit collection"));
 		expect(navigate).toHaveBeenCalledWith({
 			to: "/tabs/library/collections/$id/edit",
+			params: { id: "c1" },
+		});
+	});
+
+	it("opens the collection's own page from its menu", async () => {
+		view = await render(
+			<CollectionActions collection={fantasy} collections={[fantasy]} onClose={vi.fn()} />,
+		);
+		await click(view.getButton("Open collection page"));
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/tabs/library/collections/$id",
 			params: { id: "c1" },
 		});
 	});

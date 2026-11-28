@@ -180,4 +180,27 @@ describe.skipIf(!hasDb)("sync collections upsert (integration)", () => {
 		]);
 		expect(await readCollection("c10")).toMatchObject({ view: null });
 	});
+
+	test("a card display and description survive a push from a client without them, and a newer null clears them", async () => {
+		await upsertSyncCollections(db, userId, [
+			collection({
+				collectionId: "c11",
+				display: "card",
+				description: "In order.",
+				updatedAt: 1_000,
+			}),
+		]);
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c11", name: "Renamed", updatedAt: 2_000 }),
+		]);
+		expect(await readCollection("c11")).toMatchObject({
+			name: "Renamed",
+			display: "card",
+			description: "In order.",
+		});
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c11", display: null, description: null, updatedAt: 3_000 }),
+		]);
+		expect(await readCollection("c11")).toMatchObject({ display: null, description: null });
+	});
 });

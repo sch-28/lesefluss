@@ -147,6 +147,7 @@ describe("the selection bar's glossary action", () => {
 				view={barView(onDone)}
 				hostRef={{ current: null }}
 				onAddToGlossary={onAddToGlossary}
+				dictionary={{ theme: "light", onSearch: () => {} }}
 			/>,
 		);
 		await click(r.getButton("Glossary"));
@@ -171,11 +172,38 @@ describe("the selection bar's glossary action", () => {
 				view={barView(onDone)}
 				hostRef={{ current: null }}
 				onAddToGlossary={onAddToGlossary}
+				dictionary={{ theme: "light", onSearch: () => {} }}
 			/>,
 		);
 		await click(r.getButton("Look up"));
 		await click(r.getButton("Add to glossary"));
 		expect(onAddToGlossary).toHaveBeenCalledWith("beta");
+		expect(onDone).toHaveBeenCalled();
+		r.unmount();
+	});
+
+	it("offers search in book from the looked-up word, as the word-tap dictionary does (LESE-302.1)", async () => {
+		const text = "alpha beta gamma delta";
+		const model = modelOf(
+			text,
+			markupOf({ blocks: [block("paragraph", { start: 0, end: text.length })] }),
+		);
+		const onSearch = vi.fn();
+		const onDone = vi.fn();
+		const r = await render(
+			<SelectionBar
+				book={{ id: "b", language: "en" } as Book}
+				model={model}
+				selection={{ id: 1, words: { start: 2, end: 2 }, moving: false }}
+				view={barView(onDone)}
+				hostRef={{ current: null }}
+				onAddToGlossary={() => {}}
+				dictionary={{ theme: "light", onSearch }}
+			/>,
+		);
+		await click(r.getButton("Look up"));
+		await click(r.getButton("Search in book"));
+		expect(onSearch).toHaveBeenCalledWith("gamma");
 		expect(onDone).toHaveBeenCalled();
 		r.unmount();
 	});

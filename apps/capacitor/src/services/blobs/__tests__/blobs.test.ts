@@ -54,6 +54,7 @@ const { deleteOrphanedContentRows, getBookContent, getBookImages, hardDeleteBook
 	"../../db/queries/books"
 );
 const { addBookBlob } = await import("../../db/queries/book-blobs");
+const { queries: imageQueries } = await import("../../db/queries");
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
 const SHA = createHash("sha256").update(PNG).digest("hex");
@@ -225,5 +226,20 @@ describe("book image blobs", () => {
 		download.mockClear();
 		expect(await loader.load("OEBPS/a.png")).toBeNull();
 		expect(download).not.toHaveBeenCalled();
+	});
+
+	it("keeps no miss of an archive image, so a row a repair writes later loads (LESE-302.1)", async () => {
+		const getBookImageData = vi.spyOn(imageQueries, "getBookImageData");
+		const loader = createBookImageLoader("repaired-later");
+		getBookImageData.mockResolvedValueOnce(null);
+		expect(await loader.load("OEBPS/late.png")).toBeNull();
+		getBookImageData.mockResolvedValueOnce(DATA_URL);
+		expect(await loader.load("OEBPS/late.png")).toBe(DATA_URL);
+		download.mockClear();
+		const missingBlob = "e".repeat(64);
+		await loader.load(missingBlob);
+		await loader.load(missingBlob);
+		expect(download, "a missing blob is asked for once").toHaveBeenCalledOnce();
+		getBookImageData.mockRestore();
 	});
 });

@@ -195,6 +195,13 @@ describe("book input", () => {
 		expect(handlers.wordTap).toHaveBeenCalledWith(2);
 	});
 
+	it("a tap's word is the one under the press, though the click lands a few pixels on", () => {
+		const { target, handlers } = setup();
+		target.dispatchEvent(pointer("pointerdown", 103));
+		target.dispatchEvent(new MouseEvent("click", { clientX: 110, clientY: 10 }));
+		expect(handlers.wordTap).toHaveBeenCalledWith(1);
+	});
+
 	it("reports a two-finger tap", () => {
 		const { target, handlers } = setup();
 		const fingers = [

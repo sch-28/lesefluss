@@ -43,6 +43,11 @@ export function formatDuration(ms: number): string {
 	return r === 0 ? `${h}h` : `${h}h ${r}m`;
 }
 
+/** `ms` cut to the whole minutes `formatDuration` shows, so a total of shown rows adds up to their sum. */
+export function shownDurationMs(ms: number): number {
+	return Math.max(0, Math.floor(ms / 60_000)) * 60_000;
+}
+
 const DATE_FORMAT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const DATE_WITH_YEAR_FORMAT = new Intl.DateTimeFormat("en-US", {
 	month: "short",

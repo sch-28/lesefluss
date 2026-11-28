@@ -1,9 +1,12 @@
 import {
 	type BookStatus,
+	type ConnectorKind,
 	type HexColor,
 	type PaginationStyle,
 	type PositionUnit,
+	type ReaderColumns,
 	type ReaderOrientation,
+	type ReaderTextWidth,
 	type ReadingGoalMode,
 	type ReadingGoalStatus,
 	type ReadingMode,
@@ -117,6 +120,13 @@ export const settings = sqliteTable("settings", {
 		.notNull()
 		.default(true),
 	readerBrightness: integer("reader_brightness").notNull().default(50),
+	readerColumns: text("reader_columns").$type<ReaderColumns>().notNull().default("auto"),
+	readerTextWidth: text("reader_text_width").$type<ReaderTextWidth>().notNull().default("medium"),
+	readerStatusLine: integer("reader_status_line", { mode: "boolean" }).notNull().default(false),
+	readerStatusItems: text("reader_status_items")
+		.notNull()
+		.default("page,percent,chapterLeft,clock"),
+	useOwnStorage: integer("use_own_storage", { mode: "boolean" }).notNull().default(false),
 	ttsWpm: integer("tts_wpm").notNull().default(180),
 	ttsPitch: real("tts_pitch").notNull().default(1.0),
 	ttsRewindWords: integer("tts_rewind_words").notNull().default(8),
@@ -249,7 +259,9 @@ export const books = sqliteTable("books", {
 	seriesName: text("series_name"),
 	/** Number within `seriesName`; decimals allowed (2.5). */
 	seriesIndex: real("series_index"),
-	/** Revision of `seriesName` and `seriesIndex` only, epoch ms. Outside the
+	/** Volume within `seriesName` (ComicInfo `Volume`); an entry naming another volume never links to it. */
+	seriesVolume: text("series_volume"),
+	/** Revision of `seriesName`, `seriesIndex` and `seriesVolume` only, epoch ms. Outside the
 	 *  metadata group so a tag or rating edit elsewhere never undoes a series edit. */
 	seriesUpdatedAt: integer("series_updated_at").notNull().default(0),
 });
@@ -641,6 +653,25 @@ export const wishlist = sqliteTable("wishlist", {
 export type WishlistItem = typeof wishlist.$inferSelect;
 
 /**
+ * A storage connection (S3-compatible bucket or OPDS catalog) as every device
+ * of the account lists it. The address, bucket and keys of the connection live
+ * only in the secure store of the device that set it up (services/connectors).
+ * Tombstoned on delete so the removal syncs.
+ */
+export const connectors = sqliteTable("connectors", {
+	id: text("id").primaryKey(),
+	kind: text("kind").$type<ConnectorKind>().notNull(),
+	label: text("label").notNull(),
+	displayHost: text("display_host").notNull(),
+	plainHttp: integer("plain_http", { mode: "boolean" }).notNull().default(false),
+	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+	createdAt: integer("created_at").notNull(),
+	updatedAt: integer("updated_at").notNull(),
+});
+
+export type ConnectorRow = typeof connectors.$inferSelect;
+
+/**
  * One speed test result. `rsvpWpm` is null when the test ended after its read
  * round. Never tombstoned locally: "Delete reading stats" tombstones them on the
  * server and drops the local rows.
@@ -671,6 +702,10 @@ export const collections = sqliteTable("collections", {
 	seriesKey: text("series_key"),
 	/** Its own group-by and columns as JSON (pages/library/shelf-view.ts); null follows the device. */
 	view: text("view"),
+	/** "card": the library root shows one card for it and hides its books there. Null, or a
+	 *  value from a newer build, is a shelf; the raw value is kept so it syncs back unchanged. */
+	display: text("display"),
+	description: text("description"),
 	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
 	createdAt: integer("created_at").notNull(),
 	updatedAt: integer("updated_at").notNull(),
@@ -696,6 +731,31 @@ export const collectionBooks = sqliteTable(
 );
 
 /**
+ * A place in a collection for a book the library does not have (`SyncCollectionEntrySchema`).
+ * Tombstoned with `linkedBookId` once a matching book takes its place.
+ */
+export const collectionEntries = sqliteTable(
+	"collection_entries",
+	{
+		id: text("id").primaryKey(),
+		collectionId: text("collection_id").notNull(),
+		title: text("title").notNull(),
+		author: text("author"),
+		bookSeriesName: text("book_series_name"),
+		bookSeriesNumber: real("book_series_number"),
+		bookSeriesVolume: text("book_series_volume"),
+		seriesIndex: real("series_index"),
+		position: real("position"),
+		sourceSha256: text("source_sha256"),
+		linkedBookId: text("linked_book_id"),
+		deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+		createdAt: integer("created_at").notNull(),
+		updatedAt: integer("updated_at").notNull(),
+	},
+	(t) => [index("collection_entries_collection_idx").on(t.collectionId)],
+);
+
+/**
  * Saved filters. `conditions` is a condition tree as JSON (pages/library/condition-tree.ts),
  * kept as text so a tree from a newer client is stored and pushed back unchanged.
  * Tombstoned on delete like collections.
@@ -716,5 +776,6 @@ export const smartShelves = sqliteTable("smart_shelves", {
 export type SmartShelf = typeof smartShelves.$inferSelect;
 export type Collection = typeof collections.$inferSelect;
 export type CollectionBook = typeof collectionBooks.$inferSelect;
+export type CollectionEntry = typeof collectionEntries.$inferSelect;
 export type BookPageMap = typeof bookPageMaps.$inferSelect;
 export type OriginalUpload = typeof originalUploads.$inferSelect;

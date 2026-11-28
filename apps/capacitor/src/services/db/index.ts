@@ -3,6 +3,7 @@ import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Preferences } from "@capacitor/preferences";
 import { log } from "../../utils/log";
 import { IS_DESKTOP } from "../../utils/platform";
+import { secureClear } from "../connectors/secure-store";
 import { getDesktopBridge } from "../desktop";
 import { desktopBackend } from "../originals/desktop";
 import { forgetMirroredPositions, restoreMirroredPositions } from "../pending-position";
@@ -177,6 +178,12 @@ export async function resetAppData(): Promise<void> {
 		await forgetMirroredPositions();
 	} catch (err) {
 		log.warn("db", "clearing the position mirror failed:", err);
+	}
+	// Synced connection rows come back after the next sign-in; they must not find the old keys.
+	try {
+		await secureClear();
+	} catch (err) {
+		log.warn("db", "clearing the secure store failed:", err);
 	}
 	// Device-local flags and caches describe the install that is being wiped;
 	// left behind, "already suggested e-ink mode" would outlive the reset.

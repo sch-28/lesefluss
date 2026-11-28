@@ -28,11 +28,14 @@ class FakeSession {
 }
 
 let appStateListener: ((state: { isActive: boolean }) => void) | null = null;
+const engine = vi.hoisted(() => ({ language: "available" }));
 vi.mock("../../../services/tts", () => ({
 	ReadAloud: FakeSession,
 	drainListenLog: async () => ({ intervals: [] }),
-	ttsEngine: { checkLanguage: async () => ({ status: "available" }) },
+	ttsEngine: { checkLanguage: async () => ({ status: engine.language }) },
 }));
+const toasts = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), warning: vi.fn() }));
+vi.mock("../../../components/toast", () => ({ toast: toasts }));
 vi.mock("../../../services/reading-sessions/persist", () => ({ persistRow: () => {} }));
 let readAloudMissing = false;
 vi.mock("../../../services/tts/availability", () => ({
@@ -58,6 +61,7 @@ const reported: number[] = [];
 const detachedStops: number[] = [];
 let beforeStarts = 0;
 let backToVoice = 0;
+let language: string | null = null;
 const content = Array.from({ length: 100 }, (_, i) => `w${i}`).join(" ");
 const wordIndex = WordIndex.build(content);
 
@@ -71,7 +75,7 @@ function Probe() {
 		title: "T",
 		author: null,
 		cover: null,
-		language: null,
+		language,
 		speech: { wpm: 200, pitch: 1, voice: null, rewindWords: 0 },
 		getStartWord: () => 10,
 		getViewWord: () => 50,
@@ -97,6 +101,9 @@ afterEach(() => {
 	beforeStarts = 0;
 	backToVoice = 0;
 	readAloudMissing = false;
+	language = null;
+	engine.language = "available";
+	vi.clearAllMocks();
 });
 
 const session = () => {
@@ -137,6 +144,32 @@ describe("useReadAloud, starting", () => {
 		act(() => hook?.toggle());
 		expect(sessions).toHaveLength(0);
 		expect(hook?.status).toBe("off");
+	});
+});
+
+describe("useReadAloud, no voice", () => {
+	it("shows one toast with the reason when the engine then gives up", async () => {
+		language = "de";
+		engine.language = "unsupported";
+		await listenTo12({ pause: false });
+		await act(async () => {});
+		act(() => session().options.onPlayingChange(false, "error"));
+
+		expect(toasts.info).toHaveBeenCalledTimes(1);
+		expect(toasts.info.mock.calls[0]?.[0]).toMatch(/no voice for this book's language/);
+		expect(toasts.error).not.toHaveBeenCalled();
+	});
+
+	it("still says the engine stopped when a voice exists", async () => {
+		language = "de";
+		await listenTo12({ pause: false });
+		await act(async () => {});
+		act(() => session().options.onPlayingChange(false, "error"));
+
+		expect(toasts.info).not.toHaveBeenCalled();
+		expect(toasts.error).toHaveBeenCalledWith("The speech engine stopped reading", {
+			id: "tts-voice",
+		});
 	});
 });
 

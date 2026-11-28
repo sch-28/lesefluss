@@ -10,7 +10,7 @@
  */
 import type { SQLInputValue } from "node:sqlite";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatDuration } from "../../../utils/date-utils";
+import { formatDuration, shownDurationMs } from "../../../utils/date-utils";
 import { createTestDb } from "./test-db";
 
 const { db, raw, close } = createTestDb();
@@ -180,6 +180,20 @@ describe("getPeriodTotals", () => {
 		expect(formatDuration(totals.minutes * MINUTE)).toBe(
 			formatDuration(HONEST.durationMs + 90_000),
 		);
+	});
+
+	it("adds each sitting's whole minutes, the sum Stats › Sessions shows (AC-6)", async () => {
+		insertBook();
+		const sittings = [90_000, 90_000, 150_000];
+		sittings.forEach((durationMs, i) => {
+			insertSession({ startedAt: 1000 + i, durationMs, wordsRead: 100 });
+		});
+
+		const totals = await getPeriodTotals(0, 10_000);
+		// 1 + 1 + 2 as listed; the sum of the raw times would floor to 5.
+		expect(totals.minutes).toBe(4);
+		const listed = sittings.reduce((ms, d) => ms + shownDurationMs(d), 0);
+		expect(formatDuration(totals.minutes * MINUTE)).toBe(formatDuration(listed));
 	});
 
 	it("leaves out sittings under a minute, as Stats › Sessions does", async () => {

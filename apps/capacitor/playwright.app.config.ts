@@ -6,7 +6,8 @@ import { DB_PREFIX } from "./e2e-app/support/users.mjs";
  * by the production apps/web server, against a throwaway Postgres database.
  * The dev-mode suite is playwright.config.ts (`pnpm e2e`).
  */
-const PORT = 3417;
+// E2E_APP_PORT lets a second run beside another session use its own port (the API on PORT + 1).
+const PORT = Number(process.env.E2E_APP_PORT ?? 3417);
 // Set once in the runner; workers inherit it, so every process names the same database.
 process.env.E2E_APP_DB ??= `${DB_PREFIX}${Date.now()}`;
 process.env.E2E_APP_PORT = String(PORT);

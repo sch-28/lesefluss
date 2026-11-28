@@ -1,0 +1,202 @@
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CollectionEntry } from "../../../services/db/schema";
+import { makeBook } from "../../../test/book-fixture";
+import { flush, type Rendered, render } from "../../../test/render";
+
+const navigate = vi.fn();
+const reorder = vi.fn();
+const state = vi.hoisted(() => ({
+	collection: null as Record<string, unknown> | null,
+	members: [] as unknown[],
+	entries: [] as CollectionEntry[],
+	books: [] as ReturnType<typeof makeBook>[],
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+	useNavigate: () => navigate,
+	useRouter: () => ({ navigate, history: { back: vi.fn(), canGoBack: () => true } }),
+	useCanGoBack: () => true,
+	Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,
+}));
+vi.mock("../../../services/db/hooks", () => {
+	const done = (data: unknown) => ({ data, isPending: false, errorUpdateCount: 0 });
+	return {
+		queryHooks: {
+			useCollections: () => done(state.collection ? [state.collection] : []),
+			useCollectionMembers: () => done(state.members),
+			useCollectionEntries: (id: string | null) => done(id ? state.entries : []),
+			useReorderCollection: () => ({ mutate: reorder }),
+			useRemoveBooksFromCollection: () => ({ mutate: vi.fn() }),
+			useRemoveCollectionEntry: () => ({ mutate: vi.fn() }),
+		},
+	};
+});
+vi.mock("../use-library-items", () => ({
+	useLibraryItems: () => ({ books: state.books, covers: new Map(), isLoading: false }),
+}));
+
+const { default: CollectionDetail } = await import("../collection-detail");
+
+const collection = (overrides: Record<string, unknown> = {}) => ({
+	id: "c1",
+	name: "Discworld",
+	sortOrder: 0,
+	ordered: true,
+	seriesKey: null,
+	view: null,
+	display: "card",
+	description: "The city watch books.",
+	deleted: false,
+	createdAt: 1,
+	updatedAt: 1,
+	bookCount: 2,
+	...overrides,
+});
+const member = (bookId: string, seriesIndex: number | null, updatedAt = 1) => ({
+	collectionId: "c1",
+	bookId,
+	seriesIndex,
+	position: null,
+	deleted: false,
+	updatedAt,
+});
+const entry = (id: string, seriesIndex: number | null): CollectionEntry => ({
+	id,
+	collectionId: "c1",
+	title: `Entry ${id}`,
+	author: null,
+	bookSeriesName: null,
+	bookSeriesNumber: null,
+	bookSeriesVolume: null,
+	seriesIndex,
+	position: null,
+	sourceSha256: null,
+	linkedBookId: null,
+	deleted: false,
+	createdAt: 1,
+	updatedAt: 1,
+});
+
+let view: Rendered | undefined;
+beforeEach(() => {
+	vi.clearAllMocks();
+	localStorage.clear();
+	state.books = [
+		makeBook({ id: "a", title: "Guards! Guards!", status: "finished" }),
+		makeBook({
+			id: "b",
+			title: "Men at Arms",
+			wordCount: 1000,
+			wordPosition: 400 as never,
+			firstSittingAt: 5,
+		}),
+	];
+	state.members = [member("a", 1), member("b", 3)];
+	state.entries = [entry("x", 2)];
+	state.collection = collection();
+});
+afterEach(() => {
+	view?.unmount();
+	view = undefined;
+});
+
+const tiles = () =>
+	[
+		...document.body.querySelectorAll<HTMLElement>(
+			"[data-testid=collection-book], [data-testid=collection-missing]",
+		),
+	].map((t) => t.getAttribute("aria-label"));
+const buttonNamed = (name: string) =>
+	[...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
+		(b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim() === name,
+	) as HTMLButtonElement;
+
+describe("CollectionDetail", () => {
+	it("shows its stats, Continue, description and every entry with read state in #N order (AC-1)", async () => {
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		expect(view.container.querySelector("h1")?.textContent).toBe("Discworld");
+		expect(view.text()).toContain("Reading order");
+		expect(view.container.querySelector("[data-testid=collection-stats]")?.textContent).toContain(
+			"1 / 3 read · 1 missing",
+		);
+		expect(view.container.querySelector("[aria-label='1 of 3 read']")).not.toBeNull();
+		expect(view.text()).toContain("The city watch books.");
+		expect(view.text()).toContain("Continue #3");
+		expect(tiles()).toEqual(["#1 Guards! Guards!", "#2 Entry x", "#3 Men at Arms"]);
+		expect(view.container.querySelector("[aria-label=Finished]")).not.toBeNull();
+		expect(view.text()).toContain("40%");
+	});
+
+	it("puts entry #1 on top of the cover fan, the last cover drawn (LESE-310)", async () => {
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		const fan = view.container.querySelector("[data-testid=collection-fan]");
+		const ids = [...(fan?.children ?? [])].map((c) => c.getAttribute("data-book-id"));
+		expect(ids).toEqual(["b", "a"]);
+	});
+
+	it("Show in library opens the library filtered to the collection, as the shelf chip does", async () => {
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		await act(async () => buttonNamed("Show in library").click());
+		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/library", search: { collection: "c1" } });
+	});
+
+	it("reorder numbers books and entries together 1..N", async () => {
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		await act(async () => buttonNamed("Reorder").click());
+		expect(view.container.querySelector("[data-testid=reorder-hint]")).not.toBeNull();
+		await act(async () => buttonNamed("#3 Men at Arms").click());
+		await act(async () => buttonNamed("Move up").click());
+		expect(reorder).toHaveBeenCalledWith(
+			{
+				collectionId: "c1",
+				order: [{ bookId: "b", seriesIndex: 2, position: null }],
+				entries: [{ entryId: "x", seriesIndex: 3, position: null }],
+			},
+			expect.anything(),
+		);
+		expect(tiles()).toEqual(["#1 Guards! Guards!", "#2 Men at Arms", "#3 Entry x"]);
+	});
+
+	it("an unordered collection lists its books in join order, then its entries without a book, none numbered, continuing the last read", async () => {
+		state.collection = collection({ ordered: false, description: null });
+		state.books = [
+			makeBook({ id: "a", title: "Guards! Guards!", lastRead: 10 }),
+			makeBook({ id: "b", title: "Men at Arms", lastRead: 50 }),
+		];
+		state.members = [member("b", null, 2), member("a", null, 1)];
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		expect(tiles()).toEqual(["Guards! Guards!", "Men at Arms", "Entry x"]);
+		expect(view.container.querySelector("[data-testid=collection-reorder]")).toBeNull();
+		expect(view.text()).toContain("0 / 3 read");
+		const cont = [...document.body.querySelectorAll("button")].find((b) =>
+			b.textContent?.startsWith("Continue"),
+		);
+		expect(cont?.textContent).toContain("Men at Arms");
+	});
+
+	it("an unordered collection never read offers Add books", async () => {
+		state.collection = collection({ ordered: false });
+		state.members = [member("a", null)];
+		state.books = [makeBook({ id: "a", title: "Guards! Guards!" })];
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		await act(async () => buttonNamed("Add books").click());
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/tabs/library/collections/$id/add",
+			params: { id: "c1" },
+		});
+	});
+
+	it("a deleted collection says so", async () => {
+		state.collection = null;
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		expect(view.text()).toContain("That collection no longer exists.");
+	});
+});

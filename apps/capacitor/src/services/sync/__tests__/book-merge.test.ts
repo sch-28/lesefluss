@@ -30,6 +30,7 @@ function makeLocal(overrides: Partial<Book> = {}): Book {
 		metadataUpdatedAt: 1000,
 		seriesName: null,
 		seriesIndex: null,
+		seriesVolume: null,
 		seriesUpdatedAt: 0,
 		lastRead: null,
 		finishedAt: null,
@@ -290,6 +291,16 @@ describe("buildBookMergeUpdate: the book series merges on its own revision", () 
 			}),
 		);
 		expect(update).toEqual({ seriesName: "Dune", seriesIndex: 2.5, seriesUpdatedAt: 2000 });
+	});
+
+	it("carries the volume with a newer series, and leaves it to a server that never sent one", () => {
+		const local = makeLocal({ seriesName: "X-Men", seriesVolume: "1963", seriesUpdatedAt: 1000 });
+		const withVolume = { seriesName: "X-Men", seriesIndex: 1, seriesUpdatedAt: 2000 };
+		expect(
+			buildBookMergeUpdate(local, makeServer({ ...withVolume, seriesVolume: "2013" }))
+				?.seriesVolume,
+		).toBe("2013");
+		expect(buildBookMergeUpdate(local, makeServer(withVolume))).not.toHaveProperty("seriesVolume");
 	});
 
 	it("applies a newer clear", () => {

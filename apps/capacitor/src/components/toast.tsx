@@ -2,6 +2,7 @@ import { Toaster as SonnerToaster, toast as sonnerToast, useSonner } from "@lese
 import type React from "react";
 import { useEffect } from "react";
 import { confirmTick } from "../services/haptics";
+import { redactAddresses } from "../utils/redact";
 import { recordEmit, ToastCard, type ToastCardKind } from "./toast-card";
 import { updateToastBottom, watchToastClearance } from "./toast-offset";
 
@@ -18,6 +19,8 @@ export interface ToastOptions {
 	id?: string;
 	/** An action labelled "Undo" shows the countdown ring and ticks on tap. */
 	action?: { label: string; onClick: () => void };
+	/** A second button after `action`, such as Show beside Undo. */
+	secondAction?: { label: string; onClick: () => void };
 	/** "wishlist" makes it a wishlist toast: heart, primary colour, tick, shorter time. */
 	icon?: "wishlist";
 }
@@ -28,18 +31,25 @@ const ERROR_DURATION = 4000;
 
 // Long enough to reach the action button; the default dismisses before most people react.
 const ACTION_DURATION = 6000;
+// A refusal often says what to do instead (LESE-300): it stays long enough to read at a slow pace.
+const READ_LEAD_MS = 1500;
+const READ_MS_PER_CHAR = 70;
 
 let version = 0;
 
-function defaultDuration(kind: ToastCardKind, opts: ToastOptions): number {
+function defaultDuration(kind: ToastCardKind, message: string, opts: ToastOptions): number {
 	if (kind === "loading") return Number.POSITIVE_INFINITY;
 	if (opts.action) return ACTION_DURATION;
-	if (kind === "danger") return ERROR_DURATION;
+	if (kind === "danger" || kind === "warning") {
+		const readMs = READ_LEAD_MS + message.length * READ_MS_PER_CHAR;
+		return Math.max(kind === "danger" ? ERROR_DURATION : DEFAULT_DURATION, readMs);
+	}
 	if (kind === "wishlist") return WISHLIST_DURATION;
 	return DEFAULT_DURATION;
 }
 
-function emit(message: string, kind: ToastKind | "loading", opts: ToastOptions = {}) {
+function emit(raw: string, kind: ToastKind | "loading", opts: ToastOptions = {}) {
+	const message = redactAddresses(raw);
 	const cardKind: ToastCardKind = opts.icon === "wishlist" ? "wishlist" : kind;
 	if (cardKind === "success" || cardKind === "wishlist") confirmTick();
 	updateToastBottom();
@@ -49,7 +59,8 @@ function emit(message: string, kind: ToastKind | "loading", opts: ToastOptions =
 		kind: cardKind,
 		message,
 		action: opts.action,
-		duration: opts.duration ?? defaultDuration(cardKind, opts),
+		secondAction: opts.secondAction,
+		duration: opts.duration ?? defaultDuration(cardKind, message, opts),
 		version,
 	};
 	// The card runs its own timer (pausing while held), so sonner's never fires.
