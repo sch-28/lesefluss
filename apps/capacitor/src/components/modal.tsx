@@ -36,6 +36,8 @@ export const Modal: React.FC<ModalProps> = ({
 		<Dialog open={open} onOpenChange={onOpenChange} dismissible={dismissable}>
 			<DialogContent
 				showCloseButton={dismissable}
+				// Without a description Radix warns unless the reference is cleared outright.
+				{...(!description && { "aria-describedby": undefined })}
 				onOpenAutoFocus={onOpenAutoFocus}
 				onInteractOutside={(e) => {
 					if (!dismissable) e.preventDefault();

@@ -4,6 +4,7 @@ import { useReadAloudSheets } from "@/pages/reader/read-aloud-sheets";
 import type { PositionController } from "../position/controller";
 import { readFromHere } from "./playback-bridges";
 import type { Voice } from "./use-voice";
+import { type ReaderApi, useIsAtVoice } from "./use-voice-on-screen";
 
 type Props = {
 	voice: Voice;
@@ -12,13 +13,16 @@ type Props = {
 	controller: PositionController | undefined;
 	/** The view left the voice: the controls carry the browse bar's Back and Read from here. */
 	browsing: boolean;
+	api: ReaderApi | null;
 };
 
 /** The classic reader's listen controls without its close (the header's Listen closes), docked above the progress bar and search toolbar so they cover neither. */
-export function PlaybackControls({ voice, language, hasChapters, controller, browsing }: Props) {
+export function PlaybackControls(props: Props) {
+	const { voice, language, hasChapters, controller, browsing, api } = props;
 	const { updateSetting } = useAutoSaveSettings();
 	const { setSleepTimer, speech } = voice;
 	const sheets = useReadAloudSheets({ setSleepTimer, hasChapters, language, speech });
+	const isAtVoice = useIsAtVoice(api, controller, browsing && voice.status !== "off");
 	if (voice.status === "off") return sheets.sheets;
 	return (
 		<>
@@ -29,7 +33,7 @@ export function PlaybackControls({ voice, language, hasChapters, controller, bro
 					wpm={speech.wpm}
 					measuredWpm={voice.measuredWpm}
 					sleepTimer={voice.sleepTimer}
-					isFollowing={!browsing}
+					isFollowing={!browsing || isAtVoice}
 					onTogglePlay={() => void voice.toggle()}
 					onSkip={voice.skip}
 					onWpmChange={(wpm) => updateSetting("ttsWpm", wpm)}

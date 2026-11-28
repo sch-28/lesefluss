@@ -27,7 +27,7 @@ export function useWebtoonOffer(bookId: string, renderer: PageRenderer | null, l
 				if (!isLive || !isWebtoonPage(size) || offer.of(bookId) === "made") return;
 				offer.set(bookId, "made");
 				toast.info("These tall pages read best in Scroll.", {
-					action: { label: "Scroll", onClick: () => setPageLayout(bookId, "scroll") },
+					action: { label: "Use Scroll", onClick: () => setPageLayout(bookId, "scroll") },
 				});
 			},
 			() => {},

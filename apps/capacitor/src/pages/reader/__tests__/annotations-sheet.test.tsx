@@ -133,7 +133,7 @@ describe("AnnotationsSheet", () => {
 		);
 		expect(tabs[0]).toBe("Contents");
 		expect(document.querySelector('input[aria-label="Go to percent"]')).not.toBeNull();
-		expect(document.body.textContent).toContain("This book has no contents.");
+		expect(document.body.textContent).toContain("This book has no table of contents.");
 	});
 
 	it("a book without contents and no percent field has no Contents tab", async () => {

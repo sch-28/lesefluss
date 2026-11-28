@@ -128,6 +128,14 @@ describe("CollectionDetail", () => {
 		expect(view.text()).toContain("40%");
 	});
 
+	it("puts entry #1 on top of the cover fan, the last cover drawn (LESE-310)", async () => {
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		const fan = view.container.querySelector("[data-testid=collection-fan]");
+		const ids = [...(fan?.children ?? [])].map((c) => c.getAttribute("data-book-id"));
+		expect(ids).toEqual(["b", "a"]);
+	});
+
 	it("Show in library opens the library filtered to the collection, as the shelf chip does", async () => {
 		view = await render(<CollectionDetail id="c1" />);
 		await flush();

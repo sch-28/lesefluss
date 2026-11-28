@@ -450,7 +450,7 @@ function slotTitle(slot: CollectionSlot): string {
 	return formatSeriesNumber(slot.index);
 }
 
-/** Up to three covers fanned in the hero's cover box. */
+/** Up to three covers fanned in the hero's cover box, the first book on top. */
 function CoverFan({
 	books,
 	covers,
@@ -461,11 +461,17 @@ function CoverFan({
 	const fan = books.length > 0 ? books : [null];
 	const tilt = ["-rotate-6 -translate-x-3", "rotate-6 translate-x-3", ""];
 	const order = fan.length === 1 ? [""] : fan.length === 2 ? tilt.slice(0, 2) : tilt;
+	// The tilted back covers reach about 20px past the box: the margin keeps them off the screen edge and the title.
 	return (
-		<div className="relative aspect-2/3 w-28 shrink-0" aria-hidden data-testid="collection-fan">
-			{fan.map((book, i) => (
+		<div
+			className="relative mx-6 aspect-2/3 w-28 shrink-0"
+			aria-hidden
+			data-testid="collection-fan"
+		>
+			{[...fan].reverse().map((book, i) => (
 				<div
 					key={book?.id ?? "empty"}
+					data-book-id={book?.id}
 					className={cn(
 						"absolute inset-0 overflow-hidden rounded-md border border-border bg-muted shadow-sm",
 						order[i],

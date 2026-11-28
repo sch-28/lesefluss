@@ -9,7 +9,7 @@ import { queryHooks } from "../../../services/db/hooks";
 import type { Book, ReadingSession } from "../../../services/db/schema";
 import { isPageBook, isReadInPages, pageCountOf, pageIndexAt } from "../../../services/page-books";
 import { usePdfPages } from "../../../services/page-maps/use-pdf-pages";
-import { formatClock, formatDate } from "../../../utils/date-utils";
+import { formatClock, formatDate, shownDurationMs } from "../../../utils/date-utils";
 import { formatPercent } from "../../../utils/format-percent";
 import { MODE_BADGE_LABELS } from "./session-list";
 
@@ -67,14 +67,13 @@ function SessionDetailForm({
 }: Omit<Props, "session"> & { session: ReadingSession }) {
 	const update = queryHooks.useUpdateReadingSession();
 	const durationId = useId();
-	const [minutesText, setMinutesText] = useState(
-		String(Math.max(1, Math.round(session.durationMs / 60_000))),
-	);
+	// Floored like the list's "1 min", so the field shows the figure the row does (LESE-310).
+	const shownMinutes = Math.max(1, shownDurationMs(session.durationMs) / 60_000);
+	const [minutesText, setMinutesText] = useState(String(shownMinutes));
 	const [mode, setMode] = useState<ReadingMode>(session.mode);
 	const minutes = parseEditMinutes(minutesText);
 	const durationMs = minutes === null ? null : minutes * 60_000;
-	const durationChanged =
-		durationMs !== null && Math.round(session.durationMs / 60_000) * 60_000 !== durationMs;
+	const durationChanged = minutes !== null && minutes !== shownMinutes;
 	const isDirty = durationChanged || mode !== session.mode;
 
 	const wordCount = book?.wordCount ?? 0;

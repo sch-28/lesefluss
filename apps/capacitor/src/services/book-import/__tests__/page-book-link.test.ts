@@ -51,8 +51,13 @@ vi.mock("../stored", async (importOriginal) => ({
 	parsePickedFile: parsed.parsePickedFile,
 }));
 
-const { addFileToPageBook, attachImportToPageBook, findPageBookForImport, mergePageBooks } =
-	await import("../page-book-link");
+const {
+	addFileToPageBook,
+	attachImportToPageBook,
+	findCopyForImport,
+	findPageBookForImport,
+	mergePageBooks,
+} = await import("../page-book-link");
 const { getBook } = await import("../../db/queries/books");
 const { addBookmark, getBookmarksByBook } = await import("../../db/queries/bookmarks");
 
@@ -293,6 +298,27 @@ describe("a normal import of a synced page book's file", () => {
 		expect(await findPageBookForImport(staged(SCAN))).toBeNull();
 		await db.insert(books).values(pageBook({ id: "other" }));
 		expect(await findPageBookForImport(staged(bytesOf("another scan")))).toBeNull();
+	});
+});
+
+describe("a text PDF picked again (LESE-310)", () => {
+	it("is a copy of the book of words that already has its file", async () => {
+		await db
+			.insert(books)
+			.values(pageBook({ id: "text", positionUnit: "word", filePath: `originals/${SHA}.pdf` }));
+		const staged = {
+			payload: {
+				title: "Atlas",
+				content: "words of the atlas",
+				fileFormat: "pdf" as const,
+				original: { bytes: SCAN, extension: "pdf" },
+			},
+			extras: {},
+		};
+		expect((await findCopyForImport(staged))?.id).toBe("text");
+		expect(
+			await findCopyForImport({ ...staged, payload: { ...staged.payload, original: undefined } }),
+		).toBeNull();
 	});
 });
 

@@ -343,6 +343,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/use-page-bookmarks.ts": 60,
 	"shell/use-sheets.ts": 40,
 	"shell/use-tracked-view.ts": 70,
+	"shell/use-voice-on-screen.ts": 42,
 	"shell/use-typography.ts": 70,
 	"shell/use-voice.ts": 110,
 	"shell/use-voice-controls.ts": 30,

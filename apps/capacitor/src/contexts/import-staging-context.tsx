@@ -15,7 +15,7 @@ import {
 } from "../services/book-import";
 import {
 	attachImportToPageBook,
-	findPageBookCopyForImport,
+	findCopyForImport,
 	findPageBookForImport,
 } from "../services/book-import/page-book-link";
 import {
@@ -330,15 +330,15 @@ export const ImportStagingProvider: React.FC<{ children: React.ReactNode }> = ({
 
 type PageBookTarget = { kind: "page-book"; book: Book };
 type AttachTarget = (UpgradeTarget & { kind?: undefined }) | PageBookTarget;
-/** A page book that already has this very file: nothing to attach, only a copy to warn about. */
+/** A book that already has this very file: nothing to attach, only a copy to warn about. */
 type CopyTarget = { kind: "copy"; book: Book };
 type LookupTarget = AttachTarget | CopyTarget;
 
-/** What the picked file already is here: a page book's file by its fingerprint, a copy of a page book, or an EPUB by its text. */
+/** What the picked file already is here: a page book's file by its fingerprint, a copy of a book, or an EPUB by its text. */
 async function findLibraryMatch(staged: StagedImport): Promise<LookupTarget | null> {
 	const pageBook = await findPageBookForImport(staged);
 	if (pageBook) return { kind: "page-book", book: pageBook };
-	const copy = await findPageBookCopyForImport(staged);
+	const copy = await findCopyForImport(staged);
 	if (copy) return { kind: "copy", book: copy };
 	return findUpgradeTarget(staged.payload);
 }

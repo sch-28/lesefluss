@@ -133,7 +133,6 @@ export function ReaderChrome({
 			browse: browse.ask,
 		},
 	);
-
 	return (
 		<>
 			<ChromeFrame
@@ -169,6 +168,7 @@ export function ReaderChrome({
 								hasChapters={chapters.length > 0}
 								controller={controller}
 								browsing={browsing}
+								api={tracked.api}
 							/>
 						)}
 						<SearchHitBar nav={search} />

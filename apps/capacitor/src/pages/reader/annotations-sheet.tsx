@@ -250,7 +250,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 				<div key={tab} className="relative flex-1 overflow-y-auto">
 					{tab === "contents" && !hasContents && (
 						<p className="m-0 px-5 py-8 text-center text-muted-foreground text-sm">
-							This book has no contents.
+							This book has no table of contents.
 						</p>
 					)}
 					{tab === "contents" && hasContents && (

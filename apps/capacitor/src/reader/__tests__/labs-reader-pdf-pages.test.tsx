@@ -642,6 +642,25 @@ describe("going to a page, the page slider and zoom", () => {
 		nothingSaved();
 	});
 
+	it("C9h: after a tap on the slider an arrow key turns the page and saves it", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		view = await openPdf("pdf-slider-tapped");
+		const slider = pageSlider(view);
+		if (!slider) throw new Error("no page slider");
+		await act(async () => {
+			slider.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+			slider.focus();
+		});
+		await keyDown(slider, "ArrowRight");
+		await act(async () => {
+			slider.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowRight", bubbles: true }));
+		});
+		for (let i = 0; i < 20; i++) await flush();
+		expect(pageArea(view)?.dataset.page).toBe("2");
+		expect(isBrowsing(view)).toBe(false);
+		expect(savedWords().at(-1)).toBe(WORDS_PER_PAGE);
+	});
+
 	it("C9h: a slider drag shows the page it is over and goes there only on release", async () => {
 		pdf.open.mockResolvedValue(fakePdf(5));
 		view = await openPdf("pdf-slider-drag");

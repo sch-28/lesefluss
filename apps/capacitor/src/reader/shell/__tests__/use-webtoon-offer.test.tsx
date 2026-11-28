@@ -49,7 +49,7 @@ describe("the webtoon offer", () => {
 		expect(measure).toHaveBeenCalledWith(3);
 		expect(info).toHaveBeenCalledOnce();
 		const [, options] = info.mock.calls[0];
-		expect(options.action.label).toBe("Scroll");
+		expect(options.action.label).toBe("Use Scroll");
 		options.action.onClick();
 		expect(pageLayoutOf("toon")).toBe("scroll");
 		view?.unmount();

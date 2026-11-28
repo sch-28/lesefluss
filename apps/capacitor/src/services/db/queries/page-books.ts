@@ -32,15 +32,14 @@ export async function findPageBookBySource(sourceSha256: string): Promise<Book |
 	return row ?? null;
 }
 
-/** A live page book that already has the picked file: adding it again would make a second copy. */
-export async function findPageBookCopy(sourceSha256: string): Promise<Book | null> {
+/** A live book of any kind that already has the picked file: adding it again would make a second copy. */
+export async function findBookCopy(sourceSha256: string): Promise<Book | null> {
 	const [row] = await db
 		.select()
 		.from(books)
 		.where(
 			and(
 				eq(books.deleted, false),
-				eq(books.positionUnit, "page"),
 				eq(books.sourceSha256, sourceSha256),
 				isNotNull(books.filePath),
 			),

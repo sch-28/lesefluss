@@ -7,7 +7,9 @@ import CoverImage from "../../../components/cover-image";
 import { ReservedCard } from "../../../components/reserved-card";
 import { TintedCover } from "../../../components/tinted-cover";
 import { queryHooks } from "../../../services/db/hooks";
+import type { Book } from "../../../services/db/schema";
 import { useBookActions } from "../book-actions/use-book-actions";
+import { cardStatus, useCardStatus } from "../card-fields";
 import { SECTION_SPACING, SectionHeader } from "./section-header";
 
 /** One row: a 72px cover inside the card's padding and border. */
@@ -81,7 +83,7 @@ export function CurrentlyReading() {
 											/>
 										</div>
 										<div className="mt-1 text-2xs text-muted-foreground tabular-nums">
-											{book.detail}
+											{row ? <ProgressDetail book={row} fallback={book.detail} /> : book.detail}
 										</div>
 									</div>
 								</motion.button>
@@ -103,4 +105,10 @@ export function CurrentlyReading() {
 			{bookActions.overlays}
 		</motion.section>
 	);
+}
+
+/** A book read in pages names its page here as its card does, not a second figure (LESE-310). */
+function ProgressDetail({ book, fallback }: { book: Book; fallback: string }) {
+	const status = useCardStatus(book, cardStatus(book, null));
+	return status.kind === "reading" && status.pageLabel ? status.pageLabel : fallback;
 }

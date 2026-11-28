@@ -32,7 +32,7 @@ let pageBookCopy: ReturnType<typeof makeBook> | null = null;
 const attachImportToPageBook = vi.fn(async (_book: unknown, _staged: unknown) => "attached");
 vi.mock("../../services/book-import/page-book-link", () => ({
 	findPageBookForImport: async () => pageBookMatch,
-	findPageBookCopyForImport: async () => pageBookCopy,
+	findCopyForImport: async () => pageBookCopy,
 	attachImportToPageBook: (book: unknown, staged: unknown) => attachImportToPageBook(book, staged),
 }));
 vi.mock("../../services/db/queries/collections", () => ({
