@@ -11,8 +11,8 @@ import {
 	type ConvertedPart,
 	type CopyOptions,
 	convertCbrNative,
+	copyFile,
 	copyNative,
-	copyWeb,
 	type StreamedPart,
 } from "../../originals/stream";
 import { openWebFilePicker, pickOrCancel } from "./pick-dialog";
@@ -74,7 +74,7 @@ export async function pickFileFromPicker(): Promise<PickedFile> {
 		name: file.name,
 		size: file.size,
 		readWhole: () => readWebFile(file),
-		copyInto: (backend, options) => copyWeb(file, backend, options),
+		copyInto: (backend, options) => copyFile(file, backend, options),
 	};
 }
 

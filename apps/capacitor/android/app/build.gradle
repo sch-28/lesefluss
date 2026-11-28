@@ -17,7 +17,6 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode envVersionCode
         versionName envVersionName
-        manifestPlaceholders = [authCallbackScheme: "lesefluss"]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -38,8 +37,6 @@ android {
             if (isDevApp) {
                 applicationIdSuffix ".dev"
                 versionNameSuffix "-dev"
-                // Must match AUTH_CALLBACKS in src/services/app-variant.ts and apps/web/src/lib/mobile-callback.ts.
-                manifestPlaceholders = [authCallbackScheme: "lesefluss-dev"]
             }
         }
         release {
@@ -53,6 +50,8 @@ android {
 
 if (isDevApp) {
     android.sourceSets.debug.res.srcDirs += 'src/dev/res'
+    // Replaces src/debug's manifest: cleartext for LAN dev servers plus the dev sign-in scheme.
+    android.sourceSets.debug.manifest.srcFile 'src/dev/AndroidManifest.xml'
 }
 
 repositories {
@@ -66,6 +65,8 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    // Auth Tab with an https redirect (AuthTabPlugin, LESE-272); @capacitor/browser reads the same version.
+    implementation "androidx.browser:browser:$androidxBrowserVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

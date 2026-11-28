@@ -62,7 +62,7 @@
 		"@vitejs/plugin-react": "^6.0.1",
 		"drizzle-kit": "0.31.9",
 		"happy-dom": "^20.9.0",
-		"nitro": "^3.0.260311-beta",
+		"nitro": "^3.0.261103-rc",
 		"tailwindcss": "^4.2.2",
 		"typescript": "^6.0.2",
 		"vite": "^8.0.0",

@@ -13,6 +13,7 @@
 @import "./toast.css";
 @import "./eink.css";
 @import "./motion.css";
+@import "./desktop.css";
 
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
 

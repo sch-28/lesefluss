@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { PAGE_FILE_CAPS } from "@lesefluss/core";
+import { getDesktopBridge } from "../desktop";
 import { adoptPart, openOriginal, platformBackend, releaseOriginal } from "../originals";
 import type { OriginalsBackend } from "../originals/paths";
 import {
@@ -123,7 +124,8 @@ async function parseStored(
 	const backend = platformBackend();
 	assertCanStore(picked.size, { hasStore: !!backend, freeBytes: await freeBytes() });
 	if (!backend) throw new Error("PAGE_FILES_UNSUPPORTED");
-	const mayBeCleared = !Capacitor.isNativePlatform() && (await ensurePersisted()) === false;
+	const mayBeCleared =
+		!Capacitor.isNativePlatform() && !getDesktopBridge() && (await ensurePersisted()) === false;
 
 	const part = await store(backend, {
 		signal,

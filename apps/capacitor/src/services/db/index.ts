@@ -2,9 +2,13 @@ import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Preferences } from "@capacitor/preferences";
 import { log } from "../../utils/log";
+import { IS_DESKTOP } from "../../utils/platform";
 import { secureClear } from "../connectors/secure-store";
+import { getDesktopBridge } from "../desktop";
+import { desktopBackend } from "../originals/desktop";
 import { forgetMirroredPositions, restoreMirroredPositions } from "../pending-position";
 import { loadOwnRevisions } from "../position-revisions";
+import { getSecretStore } from "../secure-store";
 import { createDrizzleAdapter } from "./adapter";
 import { createDriver, type DbDriver, deleteStoreWithoutDriver } from "./driver";
 import { type TrackedDriver, trackCalls } from "./driver/track-calls";
@@ -75,7 +79,8 @@ export async function initDb(options: InitDbOptions = {}): Promise<void> {
 	if (_initPromise) return _initPromise;
 
 	_initPromise = (async () => {
-		if (!Capacitor.isNativePlatform()) {
+		// The desktop app holds one window under a single-instance lock: no tab to share with.
+		if (!Capacitor.isNativePlatform() && !IS_DESKTOP) {
 			const { acquireOwnership } = await import("./driver/web/ownership");
 			_ownership = await acquireOwnership({
 				claim: options.claim === true,
@@ -164,6 +169,12 @@ export async function resetAppData(): Promise<void> {
 	}
 
 	try {
+		await getSecretStore().clear();
+	} catch (err) {
+		log.warn("db", "clearing the secret store failed:", err);
+	}
+
+	try {
 		await forgetMirroredPositions();
 	} catch (err) {
 		log.warn("db", "clearing the position mirror failed:", err);
@@ -180,6 +191,14 @@ export async function resetAppData(): Promise<void> {
 		localStorage.clear();
 	} catch (err) {
 		log.warn("db", "localStorage.clear failed:", err);
+	}
+
+	if (getDesktopBridge()) {
+		try {
+			for (const { name } of await desktopBackend.list()) await desktopBackend.remove(name);
+		} catch (err) {
+			log.warn("db", "removing the stored originals failed:", err);
+		}
 	}
 
 	if (Capacitor.isNativePlatform()) {

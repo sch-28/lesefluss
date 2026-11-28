@@ -1,0 +1,5 @@
+dist/
+dist-electron/
+out/
+test-results/
+playwright-report/

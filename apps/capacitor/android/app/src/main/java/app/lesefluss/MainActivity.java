@@ -35,6 +35,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(OriginalImportPlugin.class);
         registerPlugin(RendererRecoveryPlugin.class);
         registerPlugin(ReaderWindowPlugin.class);
+        registerPlugin(AuthTabPlugin.class);
         registerPlugin(SecureStorePlugin.class);
         registerPlugin(ConnectorHttpPlugin.class);
         super.onCreate(savedInstanceState);

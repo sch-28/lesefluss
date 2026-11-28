@@ -1,0 +1,185 @@
+// Channel names and payload shapes shared by main and preload. The renderer never
+// sees channel names: it talks to the bridge the preload exposes as
+// window.__LESEFLUSS_DESKTOP__.
+
+export const CHANNELS = {
+	externalOpen: "external:open",
+	windowMinimize: "window:minimize",
+	windowToggleMaximize: "window:toggle-maximize",
+	windowClose: "window:close",
+	windowIsMaximized: "window:is-maximized",
+	windowMaximizeChanged: "window:maximize-changed",
+	db: "db:call",
+	deepLinkGetCurrent: "deep-link:get-current",
+	deepLinkUrl: "deep-link:url",
+	secretsGet: "secrets:get",
+	secretsSet: "secrets:set",
+	secretsRemove: "secrets:remove",
+	secretsClear: "secrets:clear",
+	originals: "originals:call",
+	originalsImport: "originals:import",
+	originalsImportCancel: "originals:import-cancel",
+	originalsImportProgress: "originals:import-progress",
+	originalsExport: "originals:export",
+	updaterCheck: "updater:check",
+	updaterDownload: "updater:download",
+	updaterInstall: "updater:install",
+	desktopSettingsGet: "desktop-settings:get",
+	desktopSettingsSet: "desktop-settings:set",
+	desktopStatus: "desktop:status",
+	flushRequest: "app:flush-request",
+	flushDone: "app:flush-done",
+	trayAction: "tray:action",
+	trayContinueBook: "tray:continue-book",
+} as const;
+
+/**
+ * How the window is framed, fixed when it is created.
+ * - frame "custom": no OS frame, the app draws its title bar (mockup B, LESE-126).
+ * - frame "system": the desktop draws the frame ("Use the system title bar").
+ * - controls "all": the app draws minimise, maximise and close.
+ * - controls "close": a tiling desktop (Hyprland) ignores minimise and maximise.
+ * - controls "native": Windows draws its own buttons over the bar (titleBarOverlay).
+ */
+export type WindowFrame =
+	| { frame: "system" }
+	| { frame: "custom"; controls: "all" | "close" | "native" };
+
+/** Passed to the preload on its command line, so the first render already knows the frame. */
+export const FRAME_ARG = "--lesefluss-frame=";
+
+export function encodeFrame(frame: WindowFrame): string {
+	return frame.frame === "system" ? "system" : `custom:${frame.controls}`;
+}
+
+export function decodeFrame(value: string | undefined): WindowFrame {
+	if (value === "custom:all" || value === "custom:close" || value === "custom:native") {
+		return {
+			frame: "custom",
+			controls: value.slice("custom:".length) as "all" | "close" | "native",
+		};
+	}
+	return { frame: "system" };
+}
+
+/** The operations of the app's DbDriver (apps/capacitor/src/services/db/driver/types.ts). */
+export const DB_OPS = [
+	"open",
+	"close",
+	"deleteDatabase",
+	"run",
+	"query",
+	"execute",
+	"begin",
+	"commit",
+	"rollback",
+] as const;
+export type DbOp = (typeof DB_OPS)[number];
+
+/** The payload of CHANNELS.db: one DbDriver call. */
+export type DbCall = { op: DbOp; sql?: string; params?: unknown[] };
+
+export function isDbCall(value: unknown): value is DbCall {
+	if (!value || typeof value !== "object") return false;
+	const call = value as Partial<DbCall>;
+	return (
+		(DB_OPS as readonly string[]).includes(call.op as string) &&
+		(call.sql === undefined || typeof call.sql === "string") &&
+		(call.params === undefined || Array.isArray(call.params))
+	);
+}
+
+/** The operations of the desktop originals store (LESE-126.6). */
+export const ORIGINALS_OPS = [
+	"has",
+	"size",
+	"list",
+	"remove",
+	"rename",
+	"begin",
+	"append",
+	"commit",
+	"abort",
+	"freeBytes",
+] as const;
+export type OriginalsOp = (typeof ORIGINALS_OPS)[number];
+
+/** The payload of CHANNELS.originals; which fields an op needs is checked in main. */
+export type OriginalsCall = {
+	op: OriginalsOp;
+	name?: string;
+	to?: string;
+	size?: number;
+	bytes?: Uint8Array;
+};
+
+export function isOriginalsCall(value: unknown): value is OriginalsCall {
+	if (!value || typeof value !== "object") return false;
+	const call = value as Partial<OriginalsCall>;
+	return (
+		(ORIGINALS_OPS as readonly string[]).includes(call.op as string) &&
+		(call.name === undefined || typeof call.name === "string") &&
+		(call.to === undefined || typeof call.to === "string") &&
+		(call.size === undefined || Number.isSafeInteger(call.size)) &&
+		(call.bytes === undefined || call.bytes instanceof Uint8Array)
+	);
+}
+
+/** CHANNELS.originalsImport: the preload resolves `path` from a File the user picked or dropped. */
+export type OriginalsImport = { path: string; id: string; maxBytes: number };
+
+/** The result of CHANNELS.originalsImport. */
+export type ImportedOriginal = { part: string; sha256: string; size: number };
+
+/** CHANNELS.originalsImportProgress, sent to the page that started the import. */
+export type OriginalsImportProgress = { id: string; bytes: number };
+
+/**
+ * The result of CHANNELS.updaterCheck: null when there is nothing to offer. "install"
+ * updates in place (AppImage, Windows); "download" sends a deb user to the release page.
+ */
+export type UpdateCheckResult =
+	| { version: string; action: "install" }
+	| { version: string; action: "download"; url: string }
+	| null;
+
+/** In a CHANNELS.updaterDownload rejection when the AppImage's signature is missing or wrong. */
+export const E_UPDATE_SIGNATURE = "E_UPDATE_SIGNATURE";
+
+/** Settings › Desktop (LESE-126.8), kept in prefs.json beside the window state. */
+export type DesktopSettings = {
+	/** Closing the window keeps the app in the tray; only with a tray. */
+	runInBackground: boolean;
+	launchOnLogin: boolean;
+	/** An Electron accelerator ("Control+Alt+L"); "" for no shortcut. */
+	toggleHotkey: string;
+	/** Read when the window is made, so a change takes effect after a restart. */
+	useSystemTitleBar: boolean;
+};
+
+export const DEFAULT_TOGGLE_HOTKEY = "Control+Alt+L";
+
+export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
+	runInBackground: true,
+	launchOnLogin: false,
+	toggleHotkey: DEFAULT_TOGGLE_HOTKEY,
+	useSystemTitleBar: false,
+};
+
+/**
+ * The show-or-hide shortcut. "unsupported": the desktop gives apps no global keys
+ * (Hyprland), so the app does not try; "taken": registering it failed. `bindLine` is
+ * what the user can bind in their own desktop instead, null where there is none.
+ */
+export type HotkeyStatus = {
+	accelerator: string;
+	state: "works" | "taken" | "unsupported" | "off";
+	bindLine: string | null;
+	bindTarget: "hyprland" | "desktop" | null;
+};
+
+/** The result of CHANNELS.desktopStatus. */
+export type DesktopStatus = { tray: boolean; hotkey: HotkeyStatus };
+
+/** CHANNELS.trayAction: what the tray asks the page to open. */
+export type TrayAction = "continue" | "settings";

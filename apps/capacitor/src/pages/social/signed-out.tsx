@@ -3,6 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
+import { toast } from "@/components/toast";
+import { SecretStorageUnavailableError } from "@/services/secure-store";
 import { IS_WEB_BUILD, openBrowserSignIn, SYNC_ENABLED, webSignInHref } from "@/services/sync";
 import { TrailerCard } from "./first-run-hero";
 
@@ -34,6 +36,12 @@ export function SignedOutSocial({
 		}
 		try {
 			await openBrowserSignIn();
+		} catch (err) {
+			toast.error(
+				err instanceof SecretStorageUnavailableError
+					? err.message
+					: "Couldn't open a browser on this device.",
+			);
 		} finally {
 			setIsStarting(false);
 		}

@@ -23,6 +23,8 @@ export const ALLOWED_ORIGINS: string[] = [
 	"capacitor://localhost",
 	"https://localhost",
 	"lesefluss://",
+	// The desktop app's page origin (apps/desktop, LESE-126): CORS only, never a redirect target.
+	"app://localhost",
 	...(process.env.NODE_ENV === "production" ? [] : DEV_ORIGINS),
 	process.env.BETTER_AUTH_URL,
 ].filter(Boolean) as string[];

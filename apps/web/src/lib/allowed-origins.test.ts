@@ -98,4 +98,12 @@ describe("better-auth trusted origins (LESE-249)", () => {
 		expect(isAllowedCorsOrigin("https://localhost")).toBe(true);
 		expect(isAllowedCorsOrigin("lesefluss://")).toBe(true);
 	});
+
+	it("lets the desktop app's page call the API but never trusts it as a redirect (LESE-126)", () => {
+		expect(isAllowedCorsOrigin("app://localhost")).toBe(true);
+		expect(isAllowedCorsOrigin("app://localhost.evil")).toBe(false);
+		expect(isAllowedCorsOrigin("app://evil")).toBe(false);
+		expect(getTrustedAuthOrigins()).not.toContain("app://localhost");
+		expect(getTrustedAuthOrigins(fromOrigin("app://localhost"))).not.toContain("app://localhost");
+	});
 });

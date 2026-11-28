@@ -37,6 +37,12 @@ vi.mock("../../../services/tts", () => ({
 const toasts = vi.hoisted(() => ({ error: vi.fn(), info: vi.fn(), warning: vi.fn() }));
 vi.mock("../../../components/toast", () => ({ toast: toasts }));
 vi.mock("../../../services/reading-sessions/persist", () => ({ persistRow: () => {} }));
+let readAloudMissing = false;
+vi.mock("../../../services/tts/availability", () => ({
+	startReadAloudIfAvailable: (start: () => void) => {
+		if (!readAloudMissing) start();
+	},
+}));
 vi.mock("@capacitor/app", () => ({
 	App: {
 		addListener: (_event: string, cb: (state: { isActive: boolean }) => void) => {
@@ -94,6 +100,7 @@ afterEach(() => {
 	detachedStops.length = 0;
 	beforeStarts = 0;
 	backToVoice = 0;
+	readAloudMissing = false;
 	language = null;
 	engine.language = "available";
 	vi.clearAllMocks();
@@ -129,6 +136,16 @@ function clearRecords() {
 	reported.length = 0;
 	detachedStops.length = 0;
 }
+
+describe("useReadAloud, starting", () => {
+	it("starts no voice where this computer has none", async () => {
+		readAloudMissing = true;
+		view = await render(<Probe />);
+		act(() => hook?.toggle());
+		expect(sessions).toHaveLength(0);
+		expect(hook?.status).toBe("off");
+	});
+});
 
 describe("useReadAloud, no voice", () => {
 	it("shows one toast with the reason when the engine then gives up", async () => {

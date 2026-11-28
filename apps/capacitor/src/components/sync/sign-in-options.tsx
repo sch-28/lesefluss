@@ -8,12 +8,14 @@ import { useEffect, useId, useRef, useState } from "react";
 import { CARD_SURFACE } from "@/components/card";
 import { useSyncContext } from "@/contexts/sync-context";
 import { useTheme } from "@/contexts/theme-context";
+import { SecretStorageUnavailableError } from "@/services/secure-store";
 import {
 	NATIVE_SYNC_ENABLED,
 	openBrowserSignIn,
 	requestPasswordReset,
 	SIGN_IN_FAILED_MESSAGE,
 } from "@/services/sync";
+import { IS_DESKTOP } from "@/utils/platform";
 import { PhoneSignInDialog } from "./phone-sign-in-dialog";
 
 /** A phone has nothing to scan its own screen with; tablets and e-ink readers keep the option. */
@@ -96,7 +98,8 @@ function SecondaryOption({
  * Native sign-in. The browser (covers Google, Discord and sign-up) and the
  * phone code are the main paths; email + password in the app is the fallback
  * for devices with neither. Native builds only: the web build is signed in by
- * the site's own cookie session.
+ * the site's own cookie session. The desktop has no password form: the server
+ * never trusts its window's origin (app://localhost) for one.
  */
 export function SignInOptions({
 	beforeBrowserSignIn,
@@ -171,8 +174,12 @@ export function SignInOptions({
 		try {
 			await beforeBrowserSignIn?.();
 			await openBrowserSignIn();
-		} catch {
-			setBrowserError("Couldn't open a browser on this device.");
+		} catch (err) {
+			setBrowserError(
+				err instanceof SecretStorageUnavailableError
+					? err.message
+					: "Couldn't open a browser on this device.",
+			);
 		} finally {
 			setIsOpeningBrowser(false);
 		}
@@ -204,25 +211,27 @@ export function SignInOptions({
 			<PrimaryOption {...primary} />
 			{secondary && <SecondaryOption {...secondary} />}
 
-			<div className="mt-2 flex flex-col items-center gap-1">
-				<p className="m-0 text-muted-foreground text-xs">No browser or phone at hand?</p>
-				<Button
-					type="button"
-					variant="ghost"
-					wrapLabel
-					className="max-w-full text-center"
-					aria-expanded={isEmailFormOpen}
-					aria-controls={isEmailFormOpen ? `${id}-email-form` : undefined}
-					disabled={isPending}
-					onClick={() => {
-						setIsEmailFormOpen((open) => !open);
-						setError(null);
-					}}
-				>
-					Sign in with email and password
-					<ChevronDown className={cn("transition-transform", isEmailFormOpen && "rotate-180")} />
-				</Button>
-			</div>
+			{!IS_DESKTOP && (
+				<div className="mt-2 flex flex-col items-center gap-1">
+					<p className="m-0 text-muted-foreground text-xs">No browser or phone at hand?</p>
+					<Button
+						type="button"
+						variant="ghost"
+						wrapLabel
+						className="max-w-full text-center"
+						aria-expanded={isEmailFormOpen}
+						aria-controls={isEmailFormOpen ? `${id}-email-form` : undefined}
+						disabled={isPending}
+						onClick={() => {
+							setIsEmailFormOpen((open) => !open);
+							setError(null);
+						}}
+					>
+						Sign in with email and password
+						<ChevronDown className={cn("transition-transform", isEmailFormOpen && "rotate-180")} />
+					</Button>
+				</div>
+			)}
 
 			{isEmailFormOpen && (
 				<form

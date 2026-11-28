@@ -6,7 +6,7 @@ import { isWithheldOnlyLibrary, libraryNotice } from "../library-notice";
 const web = {
 	isSubPage: false,
 	isWebBuild: true,
-	isWeb: true,
+	isBrowser: true,
 	isLoggedIn: false,
 	isLocalNoticeDismissed: false,
 	hasNewWithheld: false,
@@ -25,22 +25,22 @@ describe("libraryNotice", () => {
 
 	it("shows nothing on a collection or shelf sub-page, or in the app", () => {
 		expect(libraryNotice({ ...web, isSubPage: true })).toBeNull();
-		expect(libraryNotice({ ...web, isWebBuild: false, isWeb: false })).toBeNull();
+		expect(libraryNotice({ ...web, isWebBuild: false, isBrowser: false })).toBeNull();
 	});
 
 	it("hints at an app update while a book is withheld that the hint was not dismissed for", () => {
-		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: true };
+		const app = { ...web, isWebBuild: false, isBrowser: false, isLoggedIn: true };
 		expect(libraryNotice({ ...app, hasNewWithheld: true })).toBe("app-update");
 		expect(libraryNotice({ ...app, hasNewWithheld: true, isSubPage: true })).toBeNull();
 	});
 
 	it("hints before the session is checked: sign-out clears the count, so a stored one is this account's", () => {
-		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: false };
+		const app = { ...web, isWebBuild: false, isBrowser: false, isLoggedIn: false };
 		expect(libraryNotice({ ...app, hasNewWithheld: true })).toBe("app-update");
 	});
 
 	it("says the sync server is older before any update hint, in the app and on the web", () => {
-		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: true };
+		const app = { ...web, isWebBuild: false, isBrowser: false, isLoggedIn: true };
 		expect(libraryNotice({ ...app, isServerOlder: true, hasNewWithheld: true })).toBe(
 			"server-older",
 		);
@@ -49,7 +49,7 @@ describe("libraryNotice", () => {
 	});
 
 	it("shows no update hint when nothing is withheld", () => {
-		const app = { ...web, isWebBuild: false, isWeb: false, isLoggedIn: true };
+		const app = { ...web, isWebBuild: false, isBrowser: false, isLoggedIn: true };
 		expect(libraryNotice(app)).toBeNull();
 	});
 });

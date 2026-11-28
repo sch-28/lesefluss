@@ -3,9 +3,9 @@ import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api";
 import { z } from "zod";
 
-// Any Android app can register the lesefluss:// scheme, so the deep link from
-// /auth/mobile-callback carries a single-use code, not a session; only the app
-// holding the PKCE verifier can swap it for one (LESE-249).
+// The hand-over from /auth/mobile-callback carries a single-use code, not a session:
+// whatever catches the link (the App Link, the dev scheme, the fallback page's intent)
+// gets nothing without the PKCE verifier that only the app that started holds (LESE-249).
 
 // RFC 7636: base64url of a SHA-256 digest, and a verifier of 43 to 128 unreserved characters.
 export const CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;

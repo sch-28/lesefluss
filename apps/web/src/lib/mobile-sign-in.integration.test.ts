@@ -3,6 +3,7 @@
 // Redirect and app hand-over checks through better-auth's own handler against
 // a real Postgres database (LESE-249). Skipped when DATABASE_URL is unset.
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
+import { DEVICE_LINK_CLIENT_ID, DEVICE_LINK_GRANT_TYPE } from "@lesefluss/core";
 import { eq, like } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { withClientAddress } from "./client-address";
@@ -28,6 +29,8 @@ vi.mock("~/lib/mailer", () => ({
 }));
 
 const APP_ORIGIN = "https://localhost";
+// The desktop window's origin (LESE-126.5): allowed for CORS, never trusted for redirects.
+const DESKTOP_ORIGIN = "app://localhost";
 
 function pkcePair() {
 	const verifier = randomBytes(32).toString("base64url");
@@ -41,6 +44,7 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 	const { MOBILE_FLOW_COOKIE, mobileDeepLinkFor, mobileFlowMark } = await import(
 		"./mobile-deep-link"
 	);
+	const { decideDeviceLinkRequest } = await import("./device-link");
 
 	const base = process.env.BETTER_AUTH_URL as string;
 	const email = `test-mobile-${randomUUID().slice(0, 8)}@example.com`;
@@ -67,10 +71,12 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 		);
 	const browserHeaders = (fetchSite = "none") =>
 		new Headers({ cookie: browserCookie, "sec-fetch-site": fetchSite });
-	const deepLinkParams = (deepLink: string) =>
-		new URL(deepLink.replace(/^lesefluss:/, "https:")).searchParams;
-	const exchange = (code: string | null, verifier: string) =>
-		send("/mobile-handoff/exchange", { origin: APP_ORIGIN, body: { code, verifier } });
+	const deepLinkParams = (deepLink: string) => {
+		const url = new URL(deepLink.replace(/^lesefluss:/, "https:"));
+		return url.hash ? new URLSearchParams(url.hash.slice(1)) : url.searchParams;
+	};
+	const exchange = (code: string | null, verifier: string | undefined, origin = APP_ORIGIN) =>
+		send("/mobile-handoff/exchange", { origin, body: { code, verifier } });
 	const sessionEmail = async (token: string) => {
 		const res = await send("/get-session", { headers: { authorization: `Bearer ${token}` } });
 		return ((await res.json()) as { user?: { email?: string } } | null)?.user?.email;
@@ -113,6 +119,8 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 			"capacitor://localhost",
 			"capacitor://localhost.evil",
 			"https://localhost.evil",
+			DESKTOP_ORIGIN,
+			`${DESKTOP_ORIGIN}/reset-password`,
 		])("refuses a password reset that would send its token to %s", async (redirectTo) => {
 			const before = sentLinks.length;
 			const res = await send("/request-password-reset", {
@@ -232,7 +240,9 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 				browserHeaders("cross-site"),
 				{ confirmed: true },
 			);
-			const params = deepLinkParams(result.kind === "ok" ? result.deepLink : "");
+			const deepLink = result.kind === "ok" ? result.deepLink : "";
+			expect(deepLink.startsWith(`${new URL(base).origin}/auth/app-callback#code=`)).toBe(true);
+			const params = deepLinkParams(deepLink);
 			expect(params.get("code")).toBeTruthy();
 			expect(params.has("token")).toBe(false);
 		});
@@ -267,7 +277,8 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 			const result = await mobileDeepLinkFor({ state: "s1", challenge }, browserHeaders());
 			expect(result.kind).toBe("ok");
 			const deepLink = result.kind === "ok" ? result.deepLink : "";
-			expect(deepLink.startsWith("lesefluss://auth-callback?")).toBe(true);
+			expect(deepLink.startsWith(`${new URL(base).origin}/auth/app-callback#`)).toBe(true);
+			expect(new URL(deepLink).search).toBe("");
 			const params = deepLinkParams(deepLink);
 			expect(params.get("state")).toBe("s1");
 			expect(params.has("token")).toBe(false);
@@ -336,6 +347,100 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 			} finally {
 				vi.unstubAllEnvs();
 			}
+		});
+	});
+	// The desktop's exchange and device calls are plain cross-origin fetches without a
+	// cookie, so better-auth runs no origin check on them: they pass from app://localhost
+	// because nothing trusts that origin, not because something does.
+	describe("desktop sign-in (LESE-126.5)", () => {
+		test("always asks before handing the desktop a code: any local program can open this page", async () => {
+			const { challenge } = pkcePair();
+			const search = { state: "d0", challenge, app: "desktop" };
+			const confirm = { kind: "confirm", email };
+			expect(await mobileDeepLinkFor(search, browserHeaders("none"))).toEqual(confirm);
+			const marked = browserHeaders("none");
+			marked.set(
+				"cookie",
+				`${marked.get("cookie")}; ${MOBILE_FLOW_COOKIE}=${mobileFlowMark(search)}`,
+			);
+			expect(await mobileDeepLinkFor(search, marked)).toEqual(confirm);
+		});
+
+		test("gives the desktop a lesefluss:// code that only its verifier redeems, from its own window, for a new session", async () => {
+			const { verifier, challenge } = pkcePair();
+			const result = await mobileDeepLinkFor(
+				{ state: "d1", challenge, app: "desktop" },
+				browserHeaders(),
+				{ confirmed: true },
+			);
+			const deepLink = result.kind === "ok" ? result.deepLink : "";
+			expect(deepLink.startsWith("lesefluss://auth-callback?code=")).toBe(true);
+			const params = deepLinkParams(deepLink);
+			expect(params.get("state")).toBe("d1");
+			expect(params.has("token")).toBe(false);
+			expect(deepLink).not.toContain(browserToken);
+
+			const res = await exchange(params.get("code"), verifier, DESKTOP_ORIGIN);
+			expect(res.status).toBe(200);
+			const { token } = (await res.json()) as { token: string };
+			expect(token).not.toBe(browserToken);
+			expect(await sessionEmail(token)).toBe(email);
+			expect((await exchange(params.get("code"), verifier, DESKTOP_ORIGIN)).status).toBe(400);
+		});
+
+		test("an app that caught the link cannot redeem the code, and the desktop's own try then fails too", async () => {
+			const { verifier, challenge } = pkcePair();
+			const result = await mobileDeepLinkFor(
+				{ state: "d2", challenge, app: "desktop" },
+				browserHeaders(),
+				{ confirmed: true },
+			);
+			const code = deepLinkParams(result.kind === "ok" ? result.deepLink : "").get("code");
+			expect(code).toBeTruthy();
+			expect((await exchange(code, undefined)).status).toBe(400);
+			expect((await exchange(code, pkcePair().verifier)).status).toBe(400);
+			expect((await exchange(code, verifier, DESKTOP_ORIGIN)).status).toBe(400);
+		});
+
+		test("refuses the desktop without a challenge: it never gets a bare token", async () => {
+			expect(await mobileDeepLinkFor({ state: "d3", app: "desktop" }, browserHeaders())).toEqual({
+				kind: "refused",
+				reason: "app",
+			});
+		});
+
+		test("the desktop window's origin is not trusted for a password sign-in: CORS only", async () => {
+			const res = await send("/sign-in/email", {
+				origin: DESKTOP_ORIGIN,
+				body: { email, password },
+			});
+			await expectRefused(res, "INVALID_ORIGIN");
+		});
+
+		test("the phone sign-in runs from the desktop window: code, approval on the phone, session", async () => {
+			const issued = await send("/device/code", {
+				origin: DESKTOP_ORIGIN,
+				body: { client_id: DEVICE_LINK_CLIENT_ID },
+			});
+			expect(issued.status).toBe(200);
+			const grant = (await issued.json()) as { device_code: string; user_code: string };
+			const poll = () =>
+				send("/device/token", {
+					origin: DESKTOP_ORIGIN,
+					body: {
+						grant_type: DEVICE_LINK_GRANT_TYPE,
+						device_code: grant.device_code,
+						client_id: DEVICE_LINK_CLIENT_ID,
+					},
+				});
+			await expect(
+				decideDeviceLinkRequest(grant.user_code, "approve", new Headers({ cookie: browserCookie })),
+			).resolves.toBe("approved");
+			const res = await poll();
+			expect(res.status).toBe(200);
+			const { access_token } = (await res.json()) as { access_token: string };
+			expect(access_token).not.toBe(browserToken);
+			expect(await sessionEmail(access_token)).toBe(email);
 		});
 	});
 });

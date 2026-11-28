@@ -33,7 +33,11 @@ if (!wasmFile) throw new Error("sql-wasm.wasm (1.11.0) not found - run pnpm setu
  * ahead of any app CSS or JS; the theme script where index.html names it.
  */
 function bootScripts(): Plugin {
-	const platform = process.env.WEB_BUILD ? "web" : "android";
+	const platform = process.env.WEB_BUILD
+		? "web"
+		: process.env.DESKTOP_BUILD
+			? "desktop"
+			: "android";
 	const files = new Map<string, string>();
 	let engineFile = "";
 	let themeFile = "";

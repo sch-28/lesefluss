@@ -26,6 +26,10 @@ RUN cd apps/capacitor && WEB_BUILD=1 VITE_SYNC_URL="" VITE_WEB_BUILD=true pnpm b
 RUN rm -rf apps/web/public/app && cp -r apps/capacitor/dist apps/web/public/app
 # Build web app (includes embedded capacitor build in public/app/)
 RUN pnpm --filter @lesefluss/web build
+# The build traces sharp's glibc and musl packages; Alpine loads only the musl ones.
+RUN find apps/web/.output/server/node_modules/@img -mindepth 1 -maxdepth 1 -name '*-linux-*' -exec rm -rf {} + \
+	&& ls apps/web/.output/server/node_modules/@img | grep -q -- '^sharp-linuxmusl-' \
+	&& ls apps/web/.output/server/node_modules/@img | grep -q -- '^sharp-libvips-linuxmusl-'
 
 FROM base AS runner
 WORKDIR /app

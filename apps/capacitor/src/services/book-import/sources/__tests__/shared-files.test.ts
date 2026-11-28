@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { copyNative, copyWeb, readNativeFile, readWebFile } = vi.hoisted(() => ({
+const { copyNative, copyFile, readNativeFile, readWebFile } = vi.hoisted(() => ({
 	copyNative: vi.fn(async () => ({ name: "n" })),
-	copyWeb: vi.fn(async () => ({ name: "w" })),
+	copyFile: vi.fn(async () => ({ name: "w" })),
 	readNativeFile: vi.fn(async () => new ArrayBuffer(1)),
 	readWebFile: vi.fn(async () => new ArrayBuffer(2)),
 }));
-vi.mock("../../../originals/stream", () => ({ copyNative, copyWeb }));
+vi.mock("../../../originals/stream", () => ({ copyNative, copyFile }));
 vi.mock("../read-file", () => ({ readNativeFile, readWebFile }));
 vi.mock("@capacitor/core", () => ({ registerPlugin: () => ({}) }));
 
@@ -49,7 +49,7 @@ describe("a file shared to the web app", () => {
 		await picked.readWhole();
 		await picked.copyInto({} as never, {});
 		expect(readWebFile).toHaveBeenCalledWith(file);
-		expect(copyWeb).toHaveBeenCalledWith(file, {}, {});
+		expect(copyFile).toHaveBeenCalledWith(file, {}, {});
 	});
 
 	it("is taken from the service worker's cache once, with its name and type", async () => {

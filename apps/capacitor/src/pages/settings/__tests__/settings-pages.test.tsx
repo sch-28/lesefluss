@@ -77,10 +77,12 @@ vi.mock("../../../hooks/use-auto-save-settings", () => ({
 }));
 vi.mock("@/services/tts", () => ({
 	HAS_SYSTEM_VOICE_SETTINGS: false,
-	IS_READ_ALOUD_SUPPORTED: false,
+	get IS_READ_ALOUD_SUPPORTED() {
+		return platform.readAloud;
+	},
 	ttsEngine: {},
 }));
-vi.mock("@/services/tts/use-voices", () => ({ useTtsVoices: () => ({ data: [] }) }));
+vi.mock("@/services/tts/use-voices", () => ({ useTtsVoices: () => ({ data: platform.voices }) }));
 vi.mock("@/components/read-aloud/voice-sheet", () => ({ VoiceSheet: () => null }));
 vi.mock("@/hooks/use-appearance-settings", async (importOriginal) => ({
 	...(await importOriginal<object>()),
@@ -100,10 +102,22 @@ vi.mock("@/pages/library/reading-goal/goal-sheet-for", () => ({
 	),
 	GoalEditSheet: () => null,
 }));
-const platform = vi.hoisted(() => ({ web: false, installGuide: null as "safari" | null }));
+const platform = vi.hoisted(() => ({
+	web: false,
+	desktop: false,
+	readAloud: false,
+	voices: [] as { id: string }[],
+	installGuide: null as "safari" | null,
+}));
 vi.mock("@/utils/platform", () => ({
 	get IS_WEB() {
 		return platform.web;
+	},
+	get IS_DESKTOP() {
+		return platform.desktop;
+	},
+	get IS_BROWSER() {
+		return platform.web && !platform.desktop;
 	},
 	installGuideKind: () => platform.installGuide,
 }));
@@ -184,6 +198,9 @@ beforeEach(() => {
 	state.highlightCounts = undefined;
 	state.backupJob = { status: "idle" };
 	platform.web = false;
+	platform.desktop = false;
+	platform.readAloud = false;
+	platform.voices = [];
 	platform.installGuide = null;
 	Object.assign(themeState, { theme: "dark", storedTheme: "dark", themeMode: "manual" });
 });
@@ -239,6 +256,28 @@ describe("Settings root", () => {
 		platform.installGuide = "safari";
 		view = await renderPage(settingsRoot);
 		expect(link("/install")?.textContent).toContain("Add to Home Screen");
+	});
+
+	it("in the desktop app, leaves out the web card and says when this computer has no voices", async () => {
+		Object.assign(platform, { web: true, desktop: true, readAloud: true });
+		view = await renderPage(settingsRoot);
+		expect(view.container.querySelector("#on-the-web")).toBeNull();
+		expect(link("/tabs/settings/device")).toBeNull();
+		expect(link("/tabs/settings/read-aloud")?.textContent).toContain(
+			"Not available on this computer",
+		);
+	});
+
+	it("in the desktop app with voices, shows the Listen pace", async () => {
+		Object.assign(platform, { web: true, desktop: true, readAloud: true, voices: [{ id: "v1" }] });
+		view = await renderPage(settingsRoot);
+		expect(link("/tabs/settings/read-aloud")?.textContent).toContain("wpm");
+	});
+
+	it("shows the Listen pace, not the desktop note, outside the desktop app", async () => {
+		platform.readAloud = true;
+		view = await renderPage(settingsRoot);
+		expect(link("/tabs/settings/read-aloud")?.textContent).toContain("wpm");
 	});
 });
 

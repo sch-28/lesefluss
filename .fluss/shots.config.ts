@@ -416,6 +416,8 @@ export default defineShots<Page>({
 		ignore: {
 			"/": "redirects to the library, or to onboarding before it is done",
 			"/tabs/settings/device": "the web build redirects it to /tabs/settings",
+			"/tabs/settings/desktop":
+				"desktop app only: the web build redirects it to /tabs/settings (apps/desktop e2e covers it)",
 			"/tabs/explore/web-novel-preview":
 				"previews a serial fetched from its site; the capture has no outside network",
 			"/tabs/social/blocked": NEEDS_ACCOUNT,

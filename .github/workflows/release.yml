@@ -5,8 +5,12 @@ on:
     tags:
       - 'v*'
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    needs: [desktop-sign, desktop-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -93,6 +97,27 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew assembleRelease
 
+      # One folder per job, so no job's file can overwrite another's.
+      - uses: actions/download-artifact@v4
+        with:
+          path: desktop-artifacts
+
+      # The desktop app refuses an AppImage update without its signature, so a release
+      # without one would strand every AppImage install on this version.
+      - name: Check the desktop assets
+        run: |
+          shopt -s nullglob
+          need() { local what=$1; shift; [ "$#" -gt 0 ] && [ -s "$1" ] || { echo "::error::missing $what"; exit 1; }; }
+          appimages=(desktop-artifacts/desktop-linux/*.AppImage)
+          need "the AppImage" "${appimages[@]}"
+          for f in "${appimages[@]}"; do
+            need "$f.sig" "desktop-artifacts/desktop-linux-signatures/$(basename "$f").sig"
+          done
+          need "the deb" desktop-artifacts/desktop-linux/*.deb
+          need "the Windows installer" desktop-artifacts/desktop-windows/*.exe
+          need latest-linux.yml desktop-artifacts/desktop-linux/latest-linux.yml
+          need latest.yml desktop-artifacts/desktop-windows/latest.yml
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -106,4 +131,124 @@ jobs:
             --title "Lesefluss ${{ steps.version.outputs.name }}" \
             --generate-notes \
             "lesefluss-${{ steps.version.outputs.name }}.apk" \
-            "lesefluss-${{ steps.version.outputs.name }}-mapping.txt"
+            "lesefluss-${{ steps.version.outputs.name }}-mapping.txt" \
+            desktop-artifacts/*/*
+
+  desktop-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # A tag pushed without scripts/release.sh still names the files and the update feed right.
+      - name: Set the desktop version from the tag
+        run: node -e 'const f="apps/desktop/package.json",fs=require("fs"),p=JSON.parse(fs.readFileSync(f));p.version=process.argv[1];fs.writeFileSync(f,JSON.stringify(p,null,"\t")+"\n")' "${GITHUB_REF_NAME#v}"
+
+      - name: Install the e2e display and Electron's libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libnss3 libgbm1 libasound2t64 libgtk-3-0
+
+      - name: Build the app and the main process
+        run: |
+          pnpm --dir apps/desktop build:app
+          pnpm --dir apps/desktop build:main
+
+      - name: Run the desktop e2e
+        run: xvfb-run -a pnpm --dir apps/desktop e2e:run
+
+      - name: Package AppImage and deb
+        run: pnpm --dir apps/desktop build:linux
+
+      - name: Check the fuses (ELECTRON_RUN_AS_NODE refused)
+        run: xvfb-run -a pnpm --dir apps/desktop check-fuses out/linux-unpacked/lesefluss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux
+          path: |
+            apps/desktop/out/*.AppImage
+            apps/desktop/out/*.deb
+            apps/desktop/out/latest-linux.yml
+          if-no-files-found: error
+          retention-days: 1
+
+  # The signing key never enters a job that installed dependencies, so no install script can
+  # read it. This guards the key only: the AppImage it signs is built with those dependencies.
+  # sign-appimage.mjs and verify-appimage.mjs use node's builtins only.
+  desktop-sign:
+    needs: desktop-linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-linux
+          path: unsigned
+
+      - name: Sign the AppImage
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: node apps/desktop/scripts/sign-appimage.mjs "${GITHUB_REF_NAME#v}" unsigned/*.AppImage
+
+      - name: Check the signature against the key in the app
+        run: node apps/desktop/scripts/verify-appimage.mjs "${GITHUB_REF_NAME#v}" unsigned/*.AppImage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-signatures
+          path: unsigned/*.AppImage.sig
+          if-no-files-found: error
+          retention-days: 1
+
+  desktop-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set the desktop version from the tag
+        shell: bash
+        run: node -e 'const f="apps/desktop/package.json",fs=require("fs"),p=JSON.parse(fs.readFileSync(f));p.version=process.argv[1];fs.writeFileSync(f,JSON.stringify(p,null,"\t")+"\n")' "${GITHUB_REF_NAME#v}"
+
+      - name: Package the NSIS installer
+        shell: bash
+        run: |
+          pnpm --dir apps/desktop build:app
+          pnpm --dir apps/desktop build:win
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows
+          path: |
+            apps/desktop/out/*.exe
+            apps/desktop/out/latest.yml
+          if-no-files-found: error
+          retention-days: 1

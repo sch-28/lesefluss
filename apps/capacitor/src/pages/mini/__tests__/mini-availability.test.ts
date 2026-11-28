@@ -8,19 +8,31 @@ const { isMiniAvailable, isMiniAvailableIn, miniPopupUrl } = await import("../op
 const { isMobileBrowser } = await import("../../../utils/mobile-browser");
 const { isMiniPopupPath } = await import("../mini-popup");
 
-const desktop = { isNative: false, isMobile: false };
+const desktop = { isNative: false, isDesktopApp: false, isMobile: false };
 
 describe("mini window availability", () => {
 	it("is hidden in the native app, whatever the WebView offers", () => {
 		expect(
-			isMiniAvailableIn({ isNative: true, isMobile: true, hasPip: true, hasChannel: true }),
+			isMiniAvailableIn({
+				isNative: true,
+				isDesktopApp: false,
+				isMobile: true,
+				hasPip: true,
+				hasChannel: true,
+			}),
+		).toBe(false);
+	});
+
+	it("is hidden in the desktop app, whose window guard refuses pop-ups", () => {
+		expect(
+			isMiniAvailableIn({ ...desktop, isDesktopApp: true, hasPip: true, hasChannel: true }),
 		).toBe(false);
 	});
 
 	it("is hidden on mobile web, where the popup opens as a full tab", () => {
-		expect(
-			isMiniAvailableIn({ isNative: false, isMobile: true, hasPip: true, hasChannel: true }),
-		).toBe(false);
+		expect(isMiniAvailableIn({ ...desktop, isMobile: true, hasPip: true, hasChannel: true })).toBe(
+			false,
+		);
 	});
 
 	it("is hidden where no window can open", () => {

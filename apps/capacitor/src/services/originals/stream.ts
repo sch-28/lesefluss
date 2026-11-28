@@ -3,6 +3,7 @@ import { COMIC_MAX_INFLATED_BYTES } from "@lesefluss/book-import/comic/archive";
 import { ZIP_LIMITS } from "@lesefluss/book-import/comic/zip";
 import { PAGE_FILE_CAPS } from "@lesefluss/core";
 import { originalsDirectory } from "../db/driver/web/opfs-layout";
+import { getDesktopBridge } from "../desktop";
 import type { CopyRequest, CopyResponse } from "./copy.worker";
 import { createSha256, ORIGINALS_DIR, type OriginalsBackend, partName } from "./paths";
 
@@ -142,6 +143,63 @@ async function runNative<T extends { sha256: string; size: number }>(
 	}
 }
 
+/** The desktop app copies through its shell, every other web page into OPFS. */
+export function copyFile(
+	file: Blob,
+	backend: OriginalsBackend,
+	options: CopyOptions = {},
+): Promise<StreamedPart> {
+	return getDesktopBridge() ? copyDesktop(file, backend, options) : copyWeb(file, backend, options);
+}
+
+const DESKTOP_CODES = ["CANCELLED", "STORAGE_FULL", "FILE_TOO_LARGE", "FILE_READ_FAILED"];
+
+/**
+ * Desktop: the main process copies the file from disk and hashes it in the same
+ * pass; its bytes never enter the page. A File made by the page (no path on
+ * disk) goes in by appends instead.
+ */
+async function copyDesktop(
+	file: Blob,
+	backend: OriginalsBackend,
+	options: CopyOptions,
+): Promise<StreamedPart> {
+	const { signal, onBytes } = options;
+	const originals = getDesktopBridge()?.originals;
+	if (!originals) throw new Error("PAGE_FILES_UNSUPPORTED");
+	if (signal?.aborted) throw cancelled();
+	if (!(file instanceof File)) return copyOnMainThread(file, backend, options);
+	const id = partName().replace(/\.part$/, "");
+	const unsubscribe = originals.onImportProgress((progress) => {
+		if (progress.id === id) onBytes?.(progress.bytes);
+	});
+	const cancel = () => void originals.cancelImport(id).catch(() => {});
+	signal?.addEventListener("abort", cancel, { once: true });
+	try {
+		const copied = await originals.importFile(file, id, COPY_MAX_BYTES);
+		if (!copied) return await copyOnMainThread(file, backend, options);
+		const { part } = copied;
+		if (signal?.aborted) {
+			await backend.remove(part).catch(() => {});
+			throw cancelled();
+		}
+		return {
+			sha256: copied.sha256,
+			size: copied.size,
+			commit: (name) => backend.rename(part, name),
+			discard: () => backend.remove(part),
+		};
+	} catch (err) {
+		if (signal?.aborted) throw cancelled();
+		const code =
+			err instanceof Error ? DESKTOP_CODES.find((c) => err.message.includes(c)) : undefined;
+		throw new Error(code ?? "FILE_READ_FAILED");
+	} finally {
+		signal?.removeEventListener("abort", cancel);
+		unsubscribe();
+	}
+}
+
 /**
  * Web: the picked file streamed into OPFS by a worker through a sync access
  * handle, which writes in place (spike LESE-262.22). Where the browser has no
@@ -257,6 +315,8 @@ async function copyOnMainThread(
 export async function freeBytes(): Promise<number | null> {
 	try {
 		if (Capacitor.isNativePlatform()) return (await OriginalImport.freeBytes()).bytes;
+		const desktop = getDesktopBridge();
+		if (desktop) return await desktop.originals.freeBytes();
 		const estimate = await navigator.storage?.estimate?.();
 		if (estimate?.quota === undefined || estimate.usage === undefined) return null;
 		return estimate.quota - estimate.usage;

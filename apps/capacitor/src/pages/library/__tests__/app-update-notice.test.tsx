@@ -4,7 +4,7 @@ import { type Rendered, render } from "../../../test/render";
 
 const forceUpdate = vi.fn(async () => {});
 vi.mock("../../../services/app-update", () => ({ forceUpdate }));
-vi.mock("../../../utils/platform", () => ({ IS_WEB: true }));
+vi.mock("../../../utils/platform", () => ({ IS_WEB: true, IS_DESKTOP: false }));
 
 const { AppUpdateNotice, UpdateAppButton, withheldOnlyCopy } = await import("../app-update-notice");
 const { EmptyState } = await import("../../../components/empty-state");

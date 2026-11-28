@@ -40,6 +40,11 @@ import { setBooksDragData } from "../../components/collections/drag-data";
 import { ConfirmDialog } from "../../components/confirm-dialog";
 import { EmptyState } from "../../components/empty-state";
 import { HeaderGoalRing } from "../../components/header-goal-ring";
+import {
+	ImportNotice,
+	ImportProgressLine,
+	importNoticeText,
+} from "../../components/import-progress-strip";
 import { NOTICE_ACTION_CLASS, NoticeBar } from "../../components/notice-bar";
 import { PageToolbar, TOOLBAR_ROW } from "../../components/page-body";
 import { PageContainer } from "../../components/page-container";
@@ -62,7 +67,7 @@ import type { Book, Series } from "../../services/db/schema";
 import { hasWords } from "../../services/page-books";
 import { isFirstLoad } from "../../services/query-client";
 import { IS_WEB_BUILD } from "../../services/sync";
-import { IS_WEB } from "../../utils/platform";
+import { IS_BROWSER, IS_WEB } from "../../utils/platform";
 import { isLeavingReader } from "../reader/leave-invalidation";
 import {
 	AppUpdateNotice,
@@ -786,7 +791,7 @@ const Library: React.FC = () => {
 	const notice = libraryNotice({
 		isSubPage,
 		isWebBuild: IS_WEB_BUILD,
-		isWeb: IS_WEB,
+		isBrowser: IS_BROWSER,
 		isLoggedIn,
 		isLocalNoticeDismissed: noticeDismissed,
 		hasNewWithheld: withheld.hasNewWithheld && !isWithheldOnly,
@@ -1138,34 +1143,12 @@ const Library: React.FC = () => {
 				/>
 			)}
 
-			{/* Import progress. Determinate when we have a %, otherwise an animated stripe for sources without progress (URL, clipboard, share-intent). */}
-			{isGlobalImporting &&
-				(imports.progress > 0 ? (
-					<Progress
-						value={imports.progress}
-						className="h-0.5 rounded-none"
-						aria-label="Importing"
-					/>
-				) : (
-					<div className="h-0.5 overflow-hidden bg-muted">
-						<div className="h-full w-1/3 animate-[indeterminate-progress_1.2s_ease-in-out_infinite] bg-primary" />
-					</div>
-				))}
+			{isGlobalImporting && <ImportProgressLine progress={imports.progress} />}
 			{imports.isCancellable && (
-				<div role="status" className="border-border border-b bg-muted/60 text-sm">
-					<PageContainer width="grid" className="flex items-center gap-3 px-4 py-3">
-						<span className="flex-1 text-muted-foreground">
-							Importing a large file{imports.progress > 0 ? `, ${imports.progress}%` : ""}
-						</span>
-						<button
-							type="button"
-							onClick={imports.cancelFileImport}
-							className={NOTICE_ACTION_CLASS}
-						>
-							Cancel
-						</button>
-					</PageContainer>
-				</div>
+				<ImportNotice
+					text={importNoticeText({ isLarge: true, progress: imports.progress })}
+					onCancel={imports.cancelFileImport}
+				/>
 			)}
 
 			{/* Bulk progress reuses the import strip's slot. ConfirmDialog has no

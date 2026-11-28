@@ -5,9 +5,14 @@ packages:
 
 # jeep-sqlite: saveDBToStore replaced the web database with removeItem + setItem, so an
 # unload in between lost it (TASK-175.6). Drop the patch once upstream saves with one put.
-# nitro: its externals plugin resolved packages without the "import" condition, so sharp
-# >= 0.35 (exports only import/require) was bundled and its native @img packages were
-# never traced into .output (LESE-265). Backport of nitro 3.0.261103-rc; drop it on upgrade.
 patchedDependencies:
   jeep-sqlite@2.8.0: patches/jeep-sqlite@2.8.0.patch
-  nitro@3.0.260311-beta: patches/nitro@3.0.260311-beta.patch
+
+# Electron's postinstall unpacks its binary (apps/desktop, LESE-126). Not hoisted:
+# Playwright's types import "electron" wherever it resolves, and its global DOM
+# types (WebviewTag) then break other packages' specs.
+onlyBuiltDependencies:
+  - electron
+hoistPattern:
+  - "*"
+  - "!electron"

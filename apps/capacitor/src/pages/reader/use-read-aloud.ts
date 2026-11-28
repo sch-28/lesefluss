@@ -14,6 +14,7 @@ import {
 	type SleepTimer,
 	ttsEngine,
 } from "../../services/tts";
+import { startReadAloudIfAvailable } from "../../services/tts/availability";
 import { ListenRecorder } from "../../services/tts/listen-sessions";
 import {
 	loadBaseline,
@@ -304,7 +305,7 @@ export function useReadAloud(options: Options) {
 	const toggle = useCallback(() => {
 		const session = sessionRef.current;
 		if (!session) {
-			start(optionsRef.current.getStartWord());
+			startReadAloudIfAvailable(() => start(optionsRef.current.getStartWord()));
 			return;
 		}
 		if (status === "playing") void session.pause();

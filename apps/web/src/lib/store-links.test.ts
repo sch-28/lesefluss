@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appInviteIntentUrl, PLAY_STORE_URL } from "./store-links";
+import { appAuthCallbackIntentUrl, appInviteIntentUrl, PLAY_STORE_URL } from "./store-links";
 
 describe("appInviteIntentUrl", () => {
 	it("targets the app's claimed invite path and falls back to the Play Store", () => {
@@ -11,5 +11,26 @@ describe("appInviteIntentUrl", () => {
 
 	it("cannot break out of the intent with a crafted token", () => {
 		expect(appInviteIntentUrl("x#Intent;package=evil;end")).not.toContain("package=evil");
+	});
+});
+
+describe("appAuthCallbackIntentUrl (LESE-272)", () => {
+	it("hands code and state only to the Lesefluss package, on the claimed callback path", () => {
+		const url = appAuthCallbackIntentUrl(new URLSearchParams({ code: "c+1", state: "s" }));
+		expect(url).toBe(
+			`intent://lesefluss.app/auth/app-callback?code=c%2B1&state=s#Intent;scheme=https;package=app.lesefluss;S.browser_fallback_url=${encodeURIComponent(PLAY_STORE_URL)};end`,
+		);
+	});
+
+	it("cannot break out of the intent with crafted params", () => {
+		const url = appAuthCallbackIntentUrl(
+			new URLSearchParams({
+				code: "x#Intent;package=evil;end",
+				state: ";S.browser_fallback_url=evil",
+			}),
+		);
+		expect(url).not.toContain("package=evil");
+		expect(url.match(/#Intent;/g)).toHaveLength(1);
+		expect(url).toContain(";package=app.lesefluss;");
 	});
 });
