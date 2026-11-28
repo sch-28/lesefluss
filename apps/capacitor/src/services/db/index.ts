@@ -3,6 +3,8 @@ import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Preferences } from "@capacitor/preferences";
 import { log } from "../../utils/log";
 import { IS_DESKTOP } from "../../utils/platform";
+import { getDesktopBridge } from "../desktop";
+import { desktopBackend } from "../originals/desktop";
 import { forgetMirroredPositions, restoreMirroredPositions } from "../pending-position";
 import { loadOwnRevisions } from "../position-revisions";
 import { getSecretStore } from "../secure-store";
@@ -182,6 +184,14 @@ export async function resetAppData(): Promise<void> {
 		localStorage.clear();
 	} catch (err) {
 		log.warn("db", "localStorage.clear failed:", err);
+	}
+
+	if (getDesktopBridge()) {
+		try {
+			for (const { name } of await desktopBackend.list()) await desktopBackend.remove(name);
+		} catch (err) {
+			log.warn("db", "removing the stored originals failed:", err);
+		}
 	}
 
 	if (Capacitor.isNativePlatform()) {

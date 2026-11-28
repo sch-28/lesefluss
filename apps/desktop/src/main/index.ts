@@ -10,6 +10,7 @@ import {
 import { isE2E } from "./e2e-hooks";
 import { registerIpcHandlers } from "./ipc";
 import { preferSecretService, registerSecretHandlers } from "./keyring";
+import { installOriginalsProtocolHandler, registerOriginalsHandlers } from "./originals";
 import { readPrefs, writePrefs } from "./prefs-file";
 import { installAppProtocolHandler, registerPrivilegedSchemes } from "./protocol";
 import { installWebContentsGuard } from "./web-contents-guard";
@@ -55,7 +56,9 @@ if (!app.requestSingleInstanceLock()) {
 		.whenReady()
 		.then(() => {
 			installAppProtocolHandler();
+			installOriginalsProtocolHandler();
 			registerIpcHandlers();
+			registerOriginalsHandlers();
 			registerDbHandlers();
 			registerSecretHandlers();
 			// Tests must not make a throwaway build the system's lesefluss:// handler.

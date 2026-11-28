@@ -5,7 +5,9 @@ import { log } from "../../utils/log";
 import { hasOpfsApi } from "../db/driver/web/opfs-layout";
 import { queries } from "../db/queries";
 import { type Book, books } from "../db/schema";
+import { getDesktopBridge } from "../desktop";
 import { cachedSource } from "./block-cache";
+import { desktopBackend } from "./desktop";
 import { hold, isHeld, serialized } from "./locks";
 import { nativeBackend, openDataFile } from "./native";
 import {
@@ -28,6 +30,7 @@ export { webBackend } from "./web";
 /** Null on a web build without OPFS, which then keeps no originals. */
 export function platformBackend(): OriginalsBackend | null {
 	if (Capacitor.isNativePlatform()) return nativeBackend;
+	if (getDesktopBridge()) return desktopBackend;
 	return hasOpfsApi() ? webBackend : null;
 }
 

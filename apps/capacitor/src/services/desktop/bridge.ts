@@ -44,11 +44,41 @@ export type DesktopSecrets = {
 	clear(): Promise<void>;
 };
 
+/** The book files in the main process's userData/originals (LESE-126.6). */
+export type DesktopOriginals = {
+	has(name: string, size?: number): Promise<boolean>;
+	size(name: string): Promise<number>;
+	list(): Promise<{ name: string; modifiedAt: number }[]>;
+	remove(name: string): Promise<void>;
+	rename(from: string, to: string): Promise<void>;
+	/** A new empty part's name; append to it, then commit it under a store name or abort it. */
+	begin(): Promise<string>;
+	append(part: string, bytes: Uint8Array): Promise<void>;
+	commit(part: string, name: string): Promise<void>;
+	abort(part: string): Promise<void>;
+	freeBytes(): Promise<number | null>;
+	/**
+	 * A picked or dropped file copied into a new part and hashed in one pass. Null
+	 * when the File is not on disk; rejects naming CANCELLED, FILE_TOO_LARGE,
+	 * STORAGE_FULL or FILE_READ_FAILED.
+	 */
+	importFile(
+		file: File,
+		id: string,
+		maxBytes: number,
+	): Promise<{ part: string; sha256: string; size: number } | null>;
+	cancelImport(id: string): Promise<void>;
+	onImportProgress(handler: (progress: { id: string; bytes: number }) => void): () => void;
+	/** Saves a stored file where the user picks in a save dialog. */
+	exportFile(name: string, fileName: string): Promise<"exported" | "dismissed">;
+};
+
 export type DesktopBridge = {
 	platform: "linux" | "windows";
 	db: DesktopDb;
 	secrets: DesktopSecrets;
 	deepLink: DesktopDeepLink;
+	originals: DesktopOriginals;
 	openExternal(url: string): Promise<void>;
 	window: WindowControls;
 };

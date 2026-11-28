@@ -5,6 +5,7 @@ export type {
 	DesktopBridge,
 	DesktopDb,
 	DesktopDeepLink,
+	DesktopOriginals,
 	DesktopSecrets,
 	WindowControls,
 	WindowFrame,

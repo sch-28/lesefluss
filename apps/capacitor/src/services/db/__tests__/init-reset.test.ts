@@ -15,6 +15,9 @@ const state = vi.hoisted(() => ({
 	calls: [] as string[],
 	reconcilePendingPositions: vi.fn(async () => {}),
 	clearSecrets: vi.fn(async () => {}),
+	desktop: null as null | object,
+	storedOriginals: [] as string[],
+	removedOriginals: [] as string[],
 }));
 
 vi.mock("@capacitor/core", () => ({
@@ -23,6 +26,16 @@ vi.mock("@capacitor/core", () => ({
 vi.mock("@capacitor/filesystem", () => ({ Directory: {}, Filesystem: {} }));
 vi.mock("@capacitor/preferences", () => ({ Preferences: { clear: async () => {} } }));
 vi.mock("../../secure-store", () => ({ getSecretStore: () => ({ clear: state.clearSecrets }) }));
+vi.mock("../../desktop", () => ({
+	HAS_DESKTOP_BRIDGE: false,
+	getDesktopBridge: () => state.desktop,
+}));
+vi.mock("../../originals/desktop", () => ({
+	desktopBackend: {
+		list: async () => state.storedOriginals.map((name) => ({ name, modifiedAt: 0 })),
+		remove: async (name: string) => void state.removedOriginals.push(name),
+	},
+}));
 vi.mock("../driver", () => ({
 	createDriver: async () => {
 		const driver = state.drivers.shift();
@@ -199,6 +212,21 @@ describe("initDb and resetAppData", () => {
 		state.forgetMirroredPositions.mockClear();
 		await resetAppData();
 		expect(state.forgetMirroredPositions).toHaveBeenCalledTimes(1);
+	});
+
+	it("removes the desktop's stored originals, which live outside the database", async () => {
+		state.storedOriginals = ["a.cbz", "b.epub"];
+		state.removedOriginals = [];
+		await resetAppData();
+		expect(state.removedOriginals).toEqual([]);
+
+		state.desktop = {};
+		try {
+			await resetAppData();
+		} finally {
+			state.desktop = null;
+		}
+		expect(state.removedOriginals).toEqual(["a.cbz", "b.epub"]);
 	});
 
 	it("resets through the open driver when there is one", async () => {

@@ -1,4 +1,4 @@
-import { copyWeb } from "../../originals/stream";
+import { copyFile } from "../../originals/stream";
 import type { PickedFile } from "./file-picker";
 import { readWebFile } from "./read-file";
 
@@ -18,7 +18,7 @@ export function pickedFromWebFile(file: File): PickedFile {
 		mimeType: file.type || undefined,
 		size: file.size,
 		readWhole: () => readWebFile(file),
-		copyInto: (backend, options) => copyWeb(file, backend, options),
+		copyInto: (backend, options) => copyFile(file, backend, options),
 	};
 }
 

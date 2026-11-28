@@ -16,6 +16,11 @@ export const CHANNELS = {
 	secretsSet: "secrets:set",
 	secretsRemove: "secrets:remove",
 	secretsClear: "secrets:clear",
+	originals: "originals:call",
+	originalsImport: "originals:import",
+	originalsImportCancel: "originals:import-cancel",
+	originalsImportProgress: "originals:import-progress",
+	originalsExport: "originals:export",
 } as const;
 
 /**
@@ -73,3 +78,48 @@ export function isDbCall(value: unknown): value is DbCall {
 		(call.params === undefined || Array.isArray(call.params))
 	);
 }
+
+/** The operations of the desktop originals store (LESE-126.6). */
+export const ORIGINALS_OPS = [
+	"has",
+	"size",
+	"list",
+	"remove",
+	"rename",
+	"begin",
+	"append",
+	"commit",
+	"abort",
+	"freeBytes",
+] as const;
+export type OriginalsOp = (typeof ORIGINALS_OPS)[number];
+
+/** The payload of CHANNELS.originals; which fields an op needs is checked in main. */
+export type OriginalsCall = {
+	op: OriginalsOp;
+	name?: string;
+	to?: string;
+	size?: number;
+	bytes?: Uint8Array;
+};
+
+export function isOriginalsCall(value: unknown): value is OriginalsCall {
+	if (!value || typeof value !== "object") return false;
+	const call = value as Partial<OriginalsCall>;
+	return (
+		(ORIGINALS_OPS as readonly string[]).includes(call.op as string) &&
+		(call.name === undefined || typeof call.name === "string") &&
+		(call.to === undefined || typeof call.to === "string") &&
+		(call.size === undefined || Number.isSafeInteger(call.size)) &&
+		(call.bytes === undefined || call.bytes instanceof Uint8Array)
+	);
+}
+
+/** CHANNELS.originalsImport: the preload resolves `path` from a File the user picked or dropped. */
+export type OriginalsImport = { path: string; id: string; maxBytes: number };
+
+/** The result of CHANNELS.originalsImport. */
+export type ImportedOriginal = { part: string; sha256: string; size: number };
+
+/** CHANNELS.originalsImportProgress, sent to the page that started the import. */
+export type OriginalsImportProgress = { id: string; bytes: number };

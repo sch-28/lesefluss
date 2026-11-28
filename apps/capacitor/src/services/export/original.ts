@@ -2,6 +2,7 @@ import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import { IS_WEB } from "../../utils/platform";
 import type { Book } from "../db/schema";
+import { getDesktopBridge } from "../desktop";
 import { nameOfPath } from "../originals/paths";
 import { webOriginalFile } from "../originals/web";
 import { downloadBlob } from "./index";
@@ -24,8 +25,9 @@ function exportName(book: Pick<Book, "title">, extension: string): string {
 }
 
 /**
- * The book's original file as it was imported, never read whole: the web hands the
- * OPFS file to a download, Android copies it natively under the book's title and shares that.
+ * The book's original file as it was imported, never read whole: the desktop copies
+ * it where the user saves it, the web hands the OPFS file to a download, Android
+ * copies it natively under the book's title and shares that.
  */
 export async function exportOriginal(
 	book: Pick<Book, "title" | "filePath" | "fileFormat">,
@@ -34,6 +36,12 @@ export async function exportOriginal(
 	if (!filePath) return "missing";
 	const extension = /\.([a-z0-9]{1,8})$/i.exec(filePath)?.[1]?.toLowerCase() ?? book.fileFormat;
 	const name = exportName(book, extension);
+	const desktop = getDesktopBridge();
+	if (desktop) {
+		const stored = nameOfPath(filePath);
+		if (!stored || !(await desktop.originals.has(stored).catch(() => false))) return "missing";
+		return desktop.originals.exportFile(stored, name);
+	}
 	if (IS_WEB) {
 		const stored = nameOfPath(filePath);
 		const file = stored ? await webOriginalFile(stored).catch(() => null) : null;

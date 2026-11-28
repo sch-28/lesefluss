@@ -3,13 +3,16 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { Library, MoreHorizontal, Plus } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
+import { useFileDrop } from "../../contexts/file-drop-context";
 import { queryHooks } from "../../services/db/hooks";
 import type { CollectionWithCount } from "../../services/db/queries/collections";
+import { IS_DESKTOP } from "../../utils/platform";
 import { CollectionActions, indexBeside } from "../collections/collection-actions";
 import {
 	BOOKS_DRAG_TYPE,
 	COLLECTION_DRAG_TYPE,
 	carries,
+	FILES_DRAG_TYPE,
 	readBooksDragData,
 } from "../collections/drag-data";
 import { toast } from "../toast";
@@ -20,7 +23,7 @@ type Props = {
 	onExpand: () => void;
 };
 
-type DropHint = { id: string; kind: "books" | "before" | "after" };
+type DropHint = { id: string; kind: "books" | "files" | "before" | "after" };
 
 export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 	const { data: allCollections = [] } = queryHooks.useCollections();
@@ -32,6 +35,7 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 	const [menuFor, setMenuFor] = useState<CollectionWithCount | null>(null);
 	const [dropHint, setDropHint] = useState<DropHint | null>(null);
 	const [draggingId, setDraggingId] = useState<string | null>(null);
+	const fileDrop = useFileDrop();
 
 	const newCollection = () => navigate({ to: "/tabs/library/collections/new" });
 
@@ -57,6 +61,8 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 
 	const hintFor = (e: React.DragEvent, c: CollectionWithCount): DropHint | null => {
 		if (carries(e.dataTransfer, BOOKS_DRAG_TYPE)) return { id: c.id, kind: "books" };
+		if (IS_DESKTOP && fileDrop && carries(e.dataTransfer, FILES_DRAG_TYPE))
+			return { id: c.id, kind: "files" };
 		if (carries(e.dataTransfer, COLLECTION_DRAG_TYPE) && draggingId && draggingId !== c.id) {
 			const rect = e.currentTarget.getBoundingClientRect();
 			return { id: c.id, kind: e.clientY < rect.top + rect.height / 2 ? "before" : "after" };
@@ -69,6 +75,10 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 		setDropHint(null);
 		if (!hint) return;
 		e.preventDefault();
+		if (hint.kind === "files") {
+			fileDrop?.importFiles(Array.from(e.dataTransfer.files), c.id);
+			return;
+		}
 		if (hint.kind === "books") {
 			const bookIds = readBooksDragData(e.dataTransfer);
 			if (bookIds.length === 0) return;
@@ -124,7 +134,8 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 								const next = hintFor(e, c);
 								if (!next) return;
 								e.preventDefault();
-								e.dataTransfer.dropEffect = next.kind === "books" ? "copy" : "move";
+								e.dataTransfer.dropEffect =
+									next.kind === "books" || next.kind === "files" ? "copy" : "move";
 								if (next.id !== dropHint?.id || next.kind !== dropHint.kind) setDropHint(next);
 							}}
 							onDragLeave={(e) => {
@@ -138,7 +149,8 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 							data-testid="sidebar-collection"
 							className={cn(
 								"group relative flex items-center",
-								hint === "books" && "bg-primary/10 ring-1 ring-primary ring-inset",
+								(hint === "books" || hint === "files") &&
+									"bg-primary/10 ring-1 ring-primary ring-inset",
 								hint === "before" && "shadow-[inset_0_2px_0_0_var(--color-primary)]",
 								hint === "after" && "shadow-[inset_0_-2px_0_0_var(--color-primary)]",
 								draggingId === c.id && "opacity-50",

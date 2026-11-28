@@ -32,7 +32,8 @@ export function buildAppCsp({ syncUrl, catalogUrl }: CspOrigins): string {
 		"font-src 'self' data:",
 		`media-src 'self' blob:${remote(sync)}`,
 		// Synced book images move through presigned URLs on the R2 bucket's own host.
-		`connect-src 'self'${remote(sync, catalog)} https://*.r2.cloudflarestorage.com`,
+		// original: is the book files on this computer, read by ranges (LESE-126.6).
+		`connect-src 'self' original:${remote(sync, catalog)} https://*.r2.cloudflarestorage.com`,
 		"worker-src 'self' blob:",
 		"frame-src 'self' blob:",
 		"object-src 'none'",

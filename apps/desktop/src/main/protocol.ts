@@ -9,12 +9,15 @@ import { buildAppCsp } from "./csp";
 // scheme gives it history routing, storage and OPFS, which file:// does not.
 export const APP_ORIGIN = "app://localhost";
 
+/** original://local/<name>: the book files in userData/originals, read by ranges (originals.ts). */
+export const ORIGINAL_SCHEME = "original";
+
 const DIST_DIR = path.join(app.getAppPath(), "dist");
 
 const CSP = buildAppCsp({ syncUrl: __SYNC_URL__, catalogUrl: __CATALOG_URL__ });
 
-// Before app.whenReady(). registerSchemesAsPrivileged can be called only once: a
-// later scheme (126.6's originals) joins this array.
+// Before app.whenReady(). registerSchemesAsPrivileged can be called only once, so
+// every scheme of the shell is in this one array.
 export function registerPrivilegedSchemes(): void {
 	protocol.registerSchemesAsPrivileged([
 		{
@@ -25,6 +28,17 @@ export function registerPrivilegedSchemes(): void {
 				supportFetchAPI: true,
 				// Cross-origin requests to the sync server; without it Chromium fails them
 				// before they leave the app.
+				corsEnabled: true,
+				stream: true,
+			},
+		},
+		{
+			scheme: ORIGINAL_SCHEME,
+			privileges: {
+				standard: true,
+				secure: true,
+				supportFetchAPI: true,
+				// The app's page reads it cross-origin; the handler answers only that origin.
 				corsEnabled: true,
 				stream: true,
 			},

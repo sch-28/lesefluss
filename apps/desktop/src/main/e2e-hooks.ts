@@ -2,6 +2,7 @@
 // them through electronApp.evaluate(() => globalThis.__LESEFLUSS_E2E__).
 
 import { isE2E } from "./dev-env";
+import type { OriginalRequestRecord } from "./originals-store";
 import type { Cipher } from "./secret-store";
 
 export { isE2E };
@@ -12,6 +13,7 @@ type E2EState = {
 	coldStartUrls: string[][];
 	deepLinkDrains: string[][];
 	deepLinkDeliveries: string[][];
+	originalRequests: OriginalRequestRecord[];
 };
 
 function state(): E2EState {
@@ -22,6 +24,7 @@ function state(): E2EState {
 		coldStartUrls: [],
 		deepLinkDrains: [],
 		deepLinkDeliveries: [],
+		originalRequests: [],
 	};
 	return g.__LESEFLUSS_E2E__;
 }
@@ -44,6 +47,17 @@ export function e2eRecordDeepLinkDrain(urls: string[]): void {
 
 export function e2eRecordDeepLinkDelivery(urls: readonly string[]): void {
 	state().deepLinkDeliveries.push([...urls]);
+}
+
+export function e2eRecordOriginalRequest(record: OriginalRequestRecord): void {
+	state().originalRequests.push(record);
+}
+
+/** LESEFLUSS_E2E_IMPORT_CHUNK_DELAY_MS slows the import copy, so a test can cancel it midway. */
+export function e2eImportChunkDelayMs(): number | undefined {
+	if (!isE2E()) return undefined;
+	const ms = Number(process.env.LESEFLUSS_E2E_IMPORT_CHUNK_DELAY_MS);
+	return Number.isFinite(ms) && ms > 0 ? ms : undefined;
 }
 
 /**

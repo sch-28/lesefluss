@@ -1,5 +1,7 @@
 export const BOOKS_DRAG_TYPE = "application/x-lesefluss-books";
 export const COLLECTION_DRAG_TYPE = "application/x-lesefluss-collection";
+/** What a drag of files from the system carries. */
+export const FILES_DRAG_TYPE = "Files";
 
 export function setBooksDragData(dataTransfer: DataTransfer, bookIds: string[]): void {
 	dataTransfer.setData(BOOKS_DRAG_TYPE, JSON.stringify(bookIds));

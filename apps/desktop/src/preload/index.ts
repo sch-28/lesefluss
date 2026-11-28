@@ -1,9 +1,12 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
 	CHANNELS,
 	type DbOp,
 	decodeFrame,
 	FRAME_ARG,
+	type ImportedOriginal,
+	type OriginalsCall,
+	type OriginalsImportProgress,
 	type WindowFrame,
 } from "../shared/ipc-contract";
 
@@ -29,6 +32,14 @@ ipcRenderer.on(CHANNELS.deepLinkUrl, (_event, payload: unknown) => {
 	if (urls.length === 0) return;
 	for (const handler of linkHandlers) handler(urls);
 });
+
+const importProgressHandlers = new Set<(progress: OriginalsImportProgress) => void>();
+
+ipcRenderer.on(CHANNELS.originalsImportProgress, (_event, payload: OriginalsImportProgress) => {
+	for (const handler of importProgressHandlers) handler(payload);
+});
+
+const originalsCall = (call: OriginalsCall) => ipcRenderer.invoke(CHANNELS.originals, call);
 
 const bridge = {
 	isDesktop: true as const,
@@ -60,6 +71,63 @@ const bridge = {
 		},
 		clear(): Promise<void> {
 			return ipcRenderer.invoke(CHANNELS.secretsClear);
+		},
+	},
+	/** The book files in userData/originals (LESE-126.6); read them over original://local/<name>. */
+	originals: {
+		has(name: string, size?: number): Promise<boolean> {
+			return originalsCall({ op: "has", name, size });
+		},
+		size(name: string): Promise<number> {
+			return originalsCall({ op: "size", name });
+		},
+		list(): Promise<{ name: string; modifiedAt: number }[]> {
+			return originalsCall({ op: "list" });
+		},
+		remove(name: string): Promise<void> {
+			return originalsCall({ op: "remove", name });
+		},
+		rename(from: string, to: string): Promise<void> {
+			return originalsCall({ op: "rename", name: from, to });
+		},
+		/** A new empty part; append to it, then commit it under its name or abort it. */
+		begin(): Promise<string> {
+			return originalsCall({ op: "begin" });
+		},
+		append(part: string, bytes: Uint8Array): Promise<void> {
+			return originalsCall({ op: "append", name: part, bytes });
+		},
+		commit(part: string, name: string): Promise<void> {
+			return originalsCall({ op: "commit", name: part, to: name });
+		},
+		abort(part: string): Promise<void> {
+			return originalsCall({ op: "abort", name: part });
+		},
+		freeBytes(): Promise<number | null> {
+			return originalsCall({ op: "freeBytes" });
+		},
+		/**
+		 * Copy a picked or dropped file into a new part, hashed on the way. Null when
+		 * the File is not a file on disk (made by the page), which then goes by append.
+		 * The path is looked up here, so the page never hands the shell a path.
+		 */
+		async importFile(file: File, id: string, maxBytes: number): Promise<ImportedOriginal | null> {
+			const path = webUtils.getPathForFile(file);
+			if (!path) return null;
+			return ipcRenderer.invoke(CHANNELS.originalsImport, { path, id, maxBytes });
+		},
+		cancelImport(id: string): Promise<void> {
+			return ipcRenderer.invoke(CHANNELS.originalsImportCancel, { id });
+		},
+		onImportProgress(handler: (progress: OriginalsImportProgress) => void): () => void {
+			importProgressHandlers.add(handler);
+			return () => {
+				importProgressHandlers.delete(handler);
+			};
+		},
+		/** Save a stored file where the user picks in a save dialog. */
+		exportFile(name: string, fileName: string): Promise<"exported" | "dismissed"> {
+			return ipcRenderer.invoke(CHANNELS.originalsExport, { name, fileName });
 		},
 	},
 	deepLink: {

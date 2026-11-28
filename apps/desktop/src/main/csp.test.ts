@@ -10,9 +10,9 @@ describe("buildAppCsp", () => {
 		catalogUrl: "https://catalog.lesefluss.app",
 	});
 
-	it("lets the app reach the sync server, the catalog and R2, and nothing else", () => {
+	it("lets the app reach its book files, the sync server, the catalog and R2, and nothing else", () => {
 		expect(directive(csp, "connect-src")).toBe(
-			"connect-src 'self' https://lesefluss.app https://catalog.lesefluss.app https://*.r2.cloudflarestorage.com",
+			"connect-src 'self' original: https://lesefluss.app https://catalog.lesefluss.app https://*.r2.cloudflarestorage.com",
 		);
 	});
 
@@ -25,7 +25,7 @@ describe("buildAppCsp", () => {
 	it("drops an origin that does not parse instead of widening the policy", () => {
 		const loose = buildAppCsp({ syncUrl: "", catalogUrl: "not a url" });
 		expect(directive(loose, "connect-src")).toBe(
-			"connect-src 'self' https://*.r2.cloudflarestorage.com",
+			"connect-src 'self' original: https://*.r2.cloudflarestorage.com",
 		);
 	});
 });

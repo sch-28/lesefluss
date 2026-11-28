@@ -13,6 +13,7 @@ import ShareIntentHandler from "@/components/share-intent-handler";
 import ShortcutSheet from "@/components/shortcut-sheet";
 import { Toaster } from "@/components/toast";
 import WhatsNewModal from "@/components/whats-new-modal";
+import { FileDropProvider } from "@/contexts/file-drop-context";
 import { ImportStagingProvider } from "@/contexts/import-staging-context";
 import { isDarkTheme, useTheme } from "@/contexts/theme-context";
 import { MiniHost } from "@/pages/mini/mini-host";
@@ -52,23 +53,25 @@ function RootLayout() {
 		// closed parses before any page mounts, and its Add book page has to have
 		// somewhere to live.
 		<ImportStagingProvider>
-			<HardwareBack />
-			<ShareIntentHandler />
-			<Toaster dark={isDarkTheme(theme)} />
-			<WhatsNewModal />
-			<PushOfferDialog />
-			<CommandPalette />
-			<ShortcutSheet />
-			<MiniHost />
-			<SessionSummarySheet />
-			<TitleBar />
-			{isFullScreen ? (
-				<Outlet />
-			) : (
-				<AppShell>
+			<FileDropProvider>
+				<HardwareBack />
+				<ShareIntentHandler />
+				<Toaster dark={isDarkTheme(theme)} />
+				<WhatsNewModal />
+				<PushOfferDialog />
+				<CommandPalette />
+				<ShortcutSheet />
+				<MiniHost />
+				<SessionSummarySheet />
+				<TitleBar />
+				{isFullScreen ? (
 					<Outlet />
-				</AppShell>
-			)}
+				) : (
+					<AppShell>
+						<Outlet />
+					</AppShell>
+				)}
+			</FileDropProvider>
 		</ImportStagingProvider>
 	);
 }

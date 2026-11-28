@@ -42,7 +42,7 @@ test("serves the app's own content security policy", async () => {
 	const csp = await page.evaluate(async () =>
 		(await fetch("/")).headers.get("content-security-policy"),
 	);
-	expect(csp).toContain("connect-src 'self' https://lesefluss.app");
+	expect(csp).toContain("connect-src 'self' original: https://lesefluss.app");
 	expect(csp).toContain("object-src 'none'");
 });
 
