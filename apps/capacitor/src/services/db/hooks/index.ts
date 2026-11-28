@@ -208,6 +208,7 @@ export const queryHooks = {
 	useRenameCollection: collectionHooks.useRenameCollection,
 	useSetCollectionView: collectionHooks.useSetCollectionView,
 	useSetCollectionDisplay: collectionHooks.useSetCollectionDisplay,
+	useImportReadingList: collectionHooks.useImportReadingList,
 	useMoveCollection: collectionHooks.useMoveCollection,
 	useDeleteCollection: collectionHooks.useDeleteCollection,
 	useAddBooksToCollection: collectionHooks.useAddBooksToCollection,

@@ -131,6 +131,7 @@ import { useLibraryKeyboard } from "./use-library-keyboard";
 import { useLibrarySearch } from "./use-library-search";
 import { useLibrarySelection } from "./use-library-selection";
 import { type ShelfViewTarget, useLibraryView } from "./use-library-view";
+import { useReadingListImport } from "./use-reading-list-import";
 import { type ShelfEntry, useSmartShelves } from "./use-smart-shelves";
 import { ViewSheet } from "./view-sheet";
 import VirtualBookGrid from "./virtual-book-grid";
@@ -210,6 +211,7 @@ const Library: React.FC = () => {
 		(!!shelfId && smart.isLoading);
 
 	const imports = useLibraryImports(collectionId);
+	const readingList = useReadingListImport();
 	const deleteSeriesMutation = queryHooks.useDeleteSeries();
 
 	const isGlobalImporting = useIsMutating({ mutationKey: bookImportMutationKey }) > 0;
@@ -1295,7 +1297,8 @@ const Library: React.FC = () => {
 					</PageContainer>
 				)
 			)}
-			{isEmptyLibrary || visibleItems.length === 0 ? null : shownView === "table" ? (
+			{isOrderedView || isEmptyLibrary || visibleItems.length === 0 ? null : shownView ===
+				"table" ? (
 				<LibraryTable
 					items={visibleItems}
 					groups={groups}
@@ -1363,6 +1366,7 @@ const Library: React.FC = () => {
 				onPickFolder={() => setBatchImportOpen(true)}
 				onPickClipboard={imports.importFromClipboard}
 				onPickUrl={() => setUrlModalOpen(true)}
+				onPickReadingList={readingList.importReadingList}
 			/>
 
 			{batchImportOpen && (

@@ -5,6 +5,7 @@ import {
 	BOOK_FILE_EXTENSIONS,
 	GENERIC_RAR_MIME_TYPES,
 } from "@lesefluss/book-import";
+import { READING_LIST_MAX_BYTES } from "@lesefluss/book-import/reading-list/cbl";
 import type { OriginalsBackend } from "../../originals/paths";
 import {
 	type ConvertedPart,
@@ -75,4 +76,34 @@ export async function pickFileFromPicker(): Promise<PickedFile> {
 		readWhole: () => readWebFile(file),
 		copyInto: (backend, options) => copyWeb(file, backend, options),
 	};
+}
+
+/**
+ * Pick a .cbl reading list and read it. No MIME type names a .cbl, so the
+ * native picker shows every file and the name decides. Throws `CANCELLED`,
+ * `READING_LIST_NOT_CBL`, `READING_LIST_TOO_LARGE` or `FILE_READ_FAILED`.
+ */
+export async function pickReadingListFile(): Promise<{ name: string; bytes: Uint8Array }> {
+	const picked = Capacitor.isNativePlatform() ? await pickNativeAny() : await pickWebCbl();
+	if (!/\.cbl$/i.test(picked.name)) throw new Error("READING_LIST_NOT_CBL");
+	if (picked.size > READING_LIST_MAX_BYTES) throw new Error("READING_LIST_TOO_LARGE");
+	return { name: picked.name, bytes: new Uint8Array(await picked.read()) };
+}
+
+type PickedListFile = { name: string; size: number; read(): Promise<ArrayBuffer> };
+
+async function pickNativeAny(): Promise<PickedListFile> {
+	const result = await pickOrCancel(() => FilePicker.pickFiles({ types: ["*/*"], limit: 1 }));
+	const file = result.files?.[0];
+	if (!file) throw new Error("CANCELLED");
+	const path = file.path;
+	if (!path) throw new Error("FILE_READ_FAILED");
+	return { name: file.name, size: file.size, read: () => readNativeFile(path) };
+}
+
+async function pickWebCbl(): Promise<PickedListFile> {
+	const [file] = await openWebFilePicker((input) => {
+		input.accept = ".cbl";
+	});
+	return { name: file.name, size: file.size, read: () => readWebFile(file) };
 }

@@ -38,6 +38,7 @@
 		"./parsers/registry": "./src/parsers/registry.ts",
 		"./parsers/text": "./src/parsers/text.ts",
 		"./parsers/txt": "./src/parsers/txt.ts",
+		"./reading-list/cbl": "./src/reading-list/cbl.ts",
 		"./sources/blob": "./src/sources/blob.ts",
 		"./sources/url": "./src/sources/url.ts",
 		"./utils/cover-image": "./src/utils/cover-image.ts",

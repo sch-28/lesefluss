@@ -76,6 +76,7 @@ import {
 import {
 	addCollectionEntry,
 	applyEntryLinks,
+	createOrderedCollectionWithEntries,
 	getAllCollectionEntriesForSync,
 	getCollectionEntries,
 	getEntryLinkRows,
@@ -393,6 +394,7 @@ export const queries = {
 	upsertCollections,
 	upsertCollectionBooks,
 	addCollectionEntry,
+	createOrderedCollectionWithEntries,
 	removeCollectionEntry,
 	getCollectionEntries,
 	setEntryOrder,

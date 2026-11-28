@@ -171,6 +171,15 @@ describe("cbz import", () => {
 		});
 	});
 
+	it("keeps a series and number the sync limits refuse out of the book's series", async () => {
+		const info = comicInfoXml(`<Series>${"S".repeat(300)}</Series><Number>200000</Number>`);
+		const payload = await parseBytes(
+			await buildCbz({ entries: [page("1.png"), { name: "ComicInfo.xml", data: info }] }),
+		);
+		expect(payload.seriesName).toHaveLength(200);
+		expect(payload.seriesIndex).toBeNull();
+	});
+
 	it("reads by range: only the tail, the directory and ComicInfo, never the whole file", async () => {
 		const big = new Uint8Array(512 * 1024);
 		big.set(pngHeader(800, 1200));

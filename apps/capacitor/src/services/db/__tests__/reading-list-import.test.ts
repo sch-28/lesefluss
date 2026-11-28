@@ -1,0 +1,216 @@
+import type { SQLInputValue } from "node:sqlite";
+import { pickParser, type RawInput } from "@lesefluss/book-import";
+import { buildCbz, comicInfoXml, pngHeader } from "@lesefluss/book-import/test-fixtures/build-cbz";
+import { seriesCollectionId } from "@lesefluss/core";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createTestDb } from "./test-db";
+
+const { db, raw, close } = createTestDb();
+vi.mock("../index", () => ({
+	get db() {
+		return db;
+	},
+	writeTransaction: async <T>(fn: (tx: typeof db) => Promise<T>) => {
+		raw.exec("BEGIN");
+		try {
+			const result = await fn(db);
+			raw.exec("COMMIT");
+			return result;
+		} catch (err) {
+			raw.exec("ROLLBACK");
+			throw err;
+		}
+	},
+}));
+vi.mock("../../sync", () => ({ scheduleSyncPush: vi.fn() }));
+vi.mock("../../query-client", () => ({ queryClient: { invalidateQueries: vi.fn() } }));
+afterAll(close);
+
+const { importReadingList } = await import("../../reading-list-import");
+const { reconcileCollections } = await import("../../series-collections");
+const { queries } = await import("../queries");
+
+function insertBook(id: string, overrides: Record<string, SQLInputValue> = {}) {
+	const row: Record<string, SQLInputValue> = {
+		id,
+		title: id,
+		file_format: "cbz",
+		size: 1,
+		word_position: 0,
+		word_count: 1000,
+		is_active: 0,
+		added_at: 0,
+		deleted: 0,
+		...overrides,
+	};
+	const keys = Object.keys(row);
+	raw
+		.prepare(`INSERT INTO books (${keys.join(",")}) VALUES (${keys.map(() => "?").join(",")})`)
+		.run(...Object.values(row));
+}
+
+const rowCounts = () => ({
+	collections: (raw.prepare("SELECT count(*) AS n FROM collections").get() as { n: number }).n,
+	entries: (raw.prepare("SELECT count(*) AS n FROM collection_entries").get() as { n: number }).n,
+});
+
+const cbl = (books: string) =>
+	new TextEncoder().encode(
+		`<?xml version="1.0"?><ReadingList><Name>Marvel part 7</Name><Books>${books}</Books></ReadingList>`,
+	);
+
+const codeOf = async (work: Promise<unknown>) => {
+	try {
+		await work;
+		return "resolved";
+	} catch (err) {
+		return (err as Error).message;
+	}
+};
+
+beforeEach(() => {
+	raw.exec(
+		"DELETE FROM collections; DELETE FROM collection_books; DELETE FROM collection_entries; DELETE FROM books;",
+	);
+});
+
+describe("importReadingList", () => {
+	it("keeps every issue in the list's order, the library's issues in their place and the rest missing", async () => {
+		insertBook("xmen141", { series_name: "Uncanny X-Men", series_index: 141 });
+		insertBook("avengers1", { series_name: "the avengers", series_index: 1 });
+		insertBook("unrelated", { series_name: "Saga", series_index: 1 });
+		const result = await importReadingList(
+			cbl(
+				'<Book Series="Uncanny X-Men" Number="141" Volume="1963"/>' +
+					'<Book Series="X-Factor" Number="1"/>' +
+					'<Book Series="The Avengers" Number="1"/>' +
+					'<Book Series="X-Factor" Number="1.MU"/>',
+			),
+			"list.cbl",
+		);
+		expect(result).toMatchObject({ name: "Marvel part 7", total: 4, inLibrary: 2 });
+		const [collection] = await queries.getCollections();
+		expect(collection).toMatchObject({
+			id: result.collectionId,
+			ordered: true,
+			display: null,
+			seriesKey: null,
+		});
+		const members = await queries.getCollectionMembers(result.collectionId);
+		expect(members.map((m) => [m.bookId, m.seriesIndex])).toEqual([
+			["xmen141", 1],
+			["avengers1", 3],
+		]);
+		const missing = await queries.getCollectionEntries(result.collectionId);
+		expect(missing.map((e) => [e.title, e.seriesIndex])).toEqual([
+			["X-Factor #1", 2],
+			["X-Factor #1.MU", 4],
+		]);
+	});
+
+	it("links an issue imported later into its place", async () => {
+		const result = await importReadingList(
+			cbl('<Book Series="Saga" Number="1"/><Book Series="Saga" Number="2"/>'),
+			"saga.cbl",
+		);
+		expect(result.inLibrary).toBe(0);
+		insertBook("saga2", { series_name: "Saga", series_index: 2 });
+		await reconcileCollections();
+		const members = await queries.getCollectionMembers(result.collectionId);
+		expect(members.map((m) => [m.bookId, m.seriesIndex])).toEqual([["saga2", 2]]);
+		expect((await queries.getCollectionEntries(result.collectionId)).map((e) => e.title)).toEqual([
+			"Saga #1",
+		]);
+	});
+
+	it("keeps the place of an issue listed twice when the library has it", async () => {
+		insertBook("xmen1", { series_name: "Uncanny X-Men", series_index: 1 });
+		const result = await importReadingList(
+			cbl(
+				'<Book Series="Uncanny X-Men" Number="1" Volume="1963"/>' +
+					'<Book Series="Saga" Number="1"/>' +
+					'<Book Series="Uncanny X-Men" Number="1" Volume="2013"/>',
+			),
+			"list.cbl",
+		);
+		expect(result).toMatchObject({ total: 3, inLibrary: 1 });
+		const members = await queries.getCollectionMembers(result.collectionId);
+		expect(members.map((m) => [m.bookId, m.seriesIndex])).toEqual([["xmen1", 1]]);
+		const missing = await queries.getCollectionEntries(result.collectionId);
+		expect(missing.map((e) => [e.title, e.seriesIndex])).toEqual([
+			["Saga #1", 2],
+			["Uncanny X-Men (2013) #1", 3],
+		]);
+	});
+
+	it("creates nothing for a broken, hostile, empty or oversized list", async () => {
+		const files: Array<[Uint8Array, string]> = [
+			[new TextEncoder().encode("<ReadingList><Books><Book"), "READING_LIST_BROKEN"],
+			[
+				new TextEncoder().encode(
+					'<!DOCTYPE r [<!ENTITY a "aaaa">]><ReadingList><Books><Book Series="&a;"/></Books></ReadingList>',
+				),
+				"READING_LIST_BROKEN",
+			],
+			[cbl(""), "READING_LIST_EMPTY"],
+			[cbl('<Book Series="A" Number="1"/>'.repeat(2001)), "READING_LIST_TOO_LARGE"],
+		];
+		for (const [bytes, code] of files) {
+			expect(await codeOf(importReadingList(bytes, "bad.cbl"))).toBe(code);
+		}
+		expect(rowCounts()).toEqual({ collections: 0, entries: 0 });
+	});
+
+	it("creates nothing when the entries would pass what one sync push carries", async () => {
+		await queries.createOrderedCollectionWithEntries(
+			"Earlier",
+			Array.from({ length: 4000 }, (_, i) => ({ title: `Issue ${i}` })),
+		);
+		const before = rowCounts();
+		expect(
+			await codeOf(importReadingList(cbl('<Book Series="A" Number="1"/>'.repeat(1001)), "big.cbl")),
+		).toBe("COLLECTION_ENTRIES_FULL");
+		expect(rowCounts()).toEqual(before);
+	});
+
+	it("leaves no collection behind when writing its entries fails", async () => {
+		expect(
+			await codeOf(
+				queries.createOrderedCollectionWithEntries("Half", [{ title: "One" }, { title: "  " }]),
+			),
+		).toBe("Entry title is empty");
+		expect(rowCounts()).toEqual({ collections: 0, entries: 0 });
+	});
+});
+
+describe("a comic's ComicInfo series and number", () => {
+	const page = { name: "1.png", data: pngHeader(800, 1200) };
+	const comic = async (body: string) => {
+		const bytes = await buildCbz({
+			entries: [page, { name: "ComicInfo.xml", data: comicInfoXml(body) }],
+		});
+		const input: RawInput = { kind: "bytes", bytes, fileName: "c.cbz" };
+		return (await pickParser(input)).parse(input);
+	};
+
+	it("puts the book in its series and sorts it by number", async () => {
+		const later = await comic("<Series>Saga</Series><Number>12</Number>");
+		const first = await comic("<Series>Saga</Series><Number>2</Number>");
+		insertBook("later", {
+			series_name: later.seriesName ?? null,
+			series_index: later.seriesIndex ?? null,
+			added_at: 1,
+		});
+		insertBook("first", {
+			series_name: first.seriesName ?? null,
+			series_index: first.seriesIndex ?? null,
+			added_at: 2,
+		});
+		await reconcileCollections();
+		const members = await queries.getCollectionMembers(seriesCollectionId("saga"));
+		expect(members.map((m) => [m.bookId, m.seriesIndex])).toEqual([
+			["first", 2],
+			["later", 12],
+		]);
+	});
+});

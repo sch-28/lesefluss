@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 // The menu reads the picker kind once, when the module loads.
-async function renderMenu(kind: "folder" | "files") {
+async function renderMenu(kind: "folder" | "files", onPickReadingList = () => {}) {
 	pickerKind = kind;
 	vi.resetModules();
 	const { render } = await import("../../../test/render");
@@ -31,6 +31,7 @@ async function renderMenu(kind: "folder" | "files") {
 			onPickFolder={noop}
 			onPickClipboard={noop}
 			onPickUrl={noop}
+			onPickReadingList={onPickReadingList}
 		/>,
 	);
 	return view.text();
@@ -49,5 +50,16 @@ describe("ImportSheet batch entry", () => {
 		expect(text).toContain("Import multiple files");
 		expect(text).toContain("Select several books and pick what to keep");
 		expect(text).not.toContain("folder");
+	});
+});
+
+describe("ImportSheet reading list entry", () => {
+	it("offers a .cbl import and starts it on tap", async () => {
+		const onPick = vi.fn();
+		const text = await renderMenu("folder", onPick);
+		expect(text).toContain("Import reading list");
+		const { click } = await import("../../../test/render");
+		await click(view?.getButton(/Import reading list/) as HTMLButtonElement);
+		expect(onPick).toHaveBeenCalledTimes(1);
 	});
 });

@@ -1,3 +1,4 @@
+import { BOOK_SERIES_INDEX_MAX } from "@lesefluss/core";
 import type { DomParserLike } from "../types";
 
 /** What a comic's ComicInfo.xml says about it; every field is a hint from an untrusted file. */
@@ -53,7 +54,10 @@ export function parseComicInfo(bytes: Uint8Array, domParser: DomParserLike): Com
 	if (!root || root.localName !== "ComicInfo" || doc.getElementsByTagName("parsererror").length)
 		return null;
 	const number = text(root, "Number");
-	const parsedNumber = number && /^\d{1,6}(?:\.\d{1,3})?$/.test(number) ? Number(number) : null;
+	const parsedNumber =
+		number && /^\d{1,6}(?:\.\d{1,3})?$/.test(number) && Number(number) <= BOOK_SERIES_INDEX_MAX
+			? Number(number)
+			: null;
 	let coverIndex: number | null = null;
 	const deletedIndexes = new Set<number>();
 	const doublePageIndexes = new Set<number>();

@@ -63,6 +63,23 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 		msg: "This file unpacks to more than can be imported. Nothing was saved",
 		color: "warning",
 	},
+	READING_LIST_NOT_CBL: { msg: "Only .cbl reading lists can be imported", color: "warning" },
+	READING_LIST_BROKEN: {
+		msg: "This reading list is damaged or not a ComicRack list. Nothing was saved",
+		color: "warning",
+	},
+	READING_LIST_TOO_LARGE: {
+		msg: "This reading list is too large to import. Nothing was saved",
+		color: "warning",
+	},
+	READING_LIST_EMPTY: {
+		msg: "This reading list names no issues. Nothing was saved",
+		color: "warning",
+	},
+	COLLECTION_ENTRIES_FULL: {
+		msg: "Your collections hold too many issues to sync another list this long. Nothing was saved",
+		color: "warning",
+	},
 	IMPORT_TIMEOUT: {
 		msg: "Importing this file took too long and was stopped. Nothing was saved",
 		color: "warning",

@@ -1,8 +1,12 @@
-import { COLLECTION_ENTRY_TITLE_MAX } from "@lesefluss/core";
+import {
+	COLLECTION_ENTRIES_PUSH_MAX,
+	COLLECTION_ENTRY_TITLE_MAX,
+	COLLECTION_NAME_MAX,
+} from "@lesefluss/core";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { randomSessionId } from "../../../utils/random-id";
+import { randomHexId, randomSessionId } from "../../../utils/random-id";
 import { serverNow } from "../../sync/server-clock";
-import { db } from "../index";
+import { db, writeTransaction } from "../index";
 import {
 	books,
 	type Collection,
@@ -50,6 +54,71 @@ export async function addCollectionEntry(
 	};
 	await db.insert(collectionEntries).values(row);
 	return row;
+}
+
+/**
+ * A new ordered collection holding `entries` as its places #1, #2, ... in one
+ * transaction: a failure leaves neither the collection nor any entry behind.
+ */
+export async function createOrderedCollectionWithEntries(
+	name: string,
+	entries: readonly NewCollectionEntry[],
+	now = serverNow(),
+): Promise<Collection> {
+	const trimmed = name.trim().slice(0, COLLECTION_NAME_MAX);
+	if (!trimmed) throw new Error("Collection name is empty");
+	return writeTransaction(async (tx) => {
+		// A push carries the newest COLLECTION_ENTRIES_PUSH_MAX entry rows, tombstones
+		// included; rows past it would never reach another device.
+		const [stored] = await tx
+			.select({ count: sql<number>`count(*)`.as("count") })
+			.from(collectionEntries);
+		if ((stored?.count ?? 0) + entries.length > COLLECTION_ENTRIES_PUSH_MAX)
+			throw new Error("COLLECTION_ENTRIES_FULL");
+		const [last] = await tx
+			.select({ sortOrder: collections.sortOrder })
+			.from(collections)
+			.where(eq(collections.deleted, false))
+			.orderBy(sql`${collections.sortOrder} DESC`)
+			.limit(1);
+		const collection: Collection = {
+			id: randomHexId(),
+			name: trimmed,
+			sortOrder: (last?.sortOrder ?? 0) + 1,
+			ordered: true,
+			seriesKey: null,
+			view: null,
+			display: null,
+			description: null,
+			deleted: false,
+			createdAt: now,
+			updatedAt: now,
+		};
+		await tx.insert(collections).values(collection);
+		const rows = entries.map((entry, i): CollectionEntry => {
+			const title = entry.title.trim().slice(0, COLLECTION_ENTRY_TITLE_MAX);
+			if (!title) throw new Error("Entry title is empty");
+			return {
+				id: randomSessionId(),
+				collectionId: collection.id,
+				title,
+				author: entry.author ?? null,
+				bookSeriesName: entry.bookSeriesName ?? null,
+				bookSeriesNumber: entry.bookSeriesNumber ?? null,
+				seriesIndex: i + 1,
+				position: null,
+				sourceSha256: entry.sourceSha256 ?? null,
+				linkedBookId: null,
+				deleted: false,
+				createdAt: now,
+				updatedAt: now,
+			};
+		});
+		for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
+			await tx.insert(collectionEntries).values(rows.slice(i, i + CHUNK_SIZE));
+		}
+		return collection;
+	});
 }
 
 export async function removeCollectionEntry(id: string, now = serverNow()): Promise<void> {

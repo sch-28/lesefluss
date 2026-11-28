@@ -1,3 +1,4 @@
+import { BOOK_SERIES_NAME_MAX } from "@lesefluss/core";
 import { bytesSource, type ComicArchive, openComicArchive } from "../comic/archive";
 import type { ComicInfo } from "../comic/comic-info";
 import { isDecodable, pageImageOf } from "../comic/page-image";
@@ -48,7 +49,8 @@ const domParserOf = (factory: BookProbeOptions["domParser"]): DomParserLike | un
 type ComicMeta = Pick<BookPayload, "title" | "author" | "seriesName" | "seriesIndex">;
 
 function comicMeta(info: ComicInfo | null, fileName: string): ComicMeta {
-	const series = info?.series ?? null;
+	// Capped as the sync schema caps it: one over-long series name refuses the whole push.
+	const series = info?.series?.replace(/\s+/g, " ").slice(0, BOOK_SERIES_NAME_MAX).trim() || null;
 	const numbered = series && info?.number != null ? `${series} ${info.number}` : series;
 	return {
 		title: info?.title ?? numbered ?? titleFromFileName(fileName),
