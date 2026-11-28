@@ -15,8 +15,18 @@ export type WindowControls = {
 	onMaximizeChange(handler: (isMaximized: boolean) => void): () => void;
 };
 
+/** One call per DbDriver method; runs in the main process's database worker (LESE-126.2). */
+export type DesktopDb = {
+	call(
+		op: string,
+		sql?: string,
+		params?: unknown[],
+	): Promise<Record<string, unknown>[] | undefined>;
+};
+
 export type DesktopBridge = {
 	platform: "linux" | "windows";
+	db: DesktopDb;
 	openExternal(url: string): Promise<void>;
 	window: WindowControls;
 };

@@ -1,12 +1,15 @@
-import { IS_DESKTOP } from "../../utils/platform";
 import type { DesktopBridge, WindowFrame } from "./bridge";
 import { electronBridge } from "./electron-bridge";
 
-export type { DesktopBridge, WindowControls, WindowFrame } from "./bridge";
+export type { DesktopBridge, DesktopDb, WindowControls, WindowFrame } from "./bridge";
+
+/** The desktop app's preload exposes the bridge object (apps/desktop), never a flag. */
+export const HAS_DESKTOP_BRIDGE =
+	typeof window !== "undefined" && "__LESEFLUSS_DESKTOP__" in window;
 
 /** The shell's bridge in the desktop app, null everywhere else. */
 export function getDesktopBridge(): DesktopBridge | null {
-	return IS_DESKTOP ? electronBridge() : null;
+	return HAS_DESKTOP_BRIDGE ? electronBridge() : null;
 }
 
 /** Whether the app draws the window's title bar (mockup B), and which buttons. */

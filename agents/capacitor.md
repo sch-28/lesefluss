@@ -50,7 +50,7 @@ WEB_BUILD=1 VITE_SYNC_URL="" VITE_WEB_BUILD=true pnpm build
 - BLE/device UI hidden, file import uses HTML5 File API
 - With `WEB_BUILD`, two vite plugins in `vite.config.ts` emit the app manifest and `sw.js` (the template `src/service-worker/sw.js` plus the precache list of every built file with its sha256 revision); `services/app-update` registers the worker and drives the update bar. The Android build has neither.
 
-Platform detection: `Capacitor.getPlatform() === "web"` (used throughout for BLE guards, UI hiding). Web build detection: `import.meta.env.VITE_WEB_BUILD === "true"` (used for auth and sync differences). The desktop app (`apps/desktop`, LESE-126) runs the plain build (no `WEB_BUILD`; `DESKTOP_BUILD=1` only marks the boot script) in an Electron window, where `Capacitor.getPlatform()` is also "web": `IS_DESKTOP` in `utils/platform.ts` tells it apart by the preload's bridge object, and `services/desktop` is the only way to the shell.
+Platform detection: `Capacitor.getPlatform() === "web"` (used throughout for BLE guards, UI hiding). Web build detection: `import.meta.env.VITE_WEB_BUILD === "true"` (used for auth and sync differences). The desktop app (`apps/desktop`, LESE-126) runs the plain build (no `WEB_BUILD`; `DESKTOP_BUILD=1` only marks the boot script) in an Electron window, where `Capacitor.getPlatform()` is also "web": `IS_DESKTOP` in `utils/platform.ts` tells it apart by the preload's bridge object, and `services/desktop` is the only way to the shell. Its database is `userData/lesefluss.db`, a SQLite file in a worker of the main process (`apps/desktop/src/main/sqlite-host.ts`, LESE-126.2) behind the `desktop` DbDriver; no tab ownership there. `apps/desktop`'s tests run `src/services/db/__tests__` through that host (`LESEFLUSS_TEST_DB_HOST`).
 
 On the web, the SQLite database lives on OPFS: SQLite WASM with the `opfs-sahpool` VFS in a module worker (`services/db/driver/web/`), pool directory `/lesefluss/sahpool`. The first start moves an old jeep-sqlite store from IndexedDB over (confirm-then-delete; the `opfs-active` marker under `/lesefluss` says OPFS is the store), and a browser without OPFS or a failed move runs on the legacy store: jeep-sqlite in IndexedDB, which rewrites the whole entry after every write. `patches/jeep-sqlite@2.8.0.patch` makes that rewrite a single put: unpatched, it deleted the entry first, so leaving the page mid-save lost the whole local database (TASK-175.6). Keep the patch while the legacy store exists; `e2e-app/local-store-unload.spec.ts` guards it.
 
@@ -143,7 +143,7 @@ src/
       index.ts              # Barrel - initDb(), db, resetAppData()
       adapter.ts            # Drizzle sqlite-proxy adapter + sanitizeParams
       migrations.ts         # Migration runner (reads drizzle/ journal + SQL files)
-      driver/               # DbDriver: native plugin, OPFS worker (web), legacy jeep-sqlite fallback
+      driver/               # DbDriver: native plugin, OPFS worker (web), legacy jeep-sqlite fallback, desktop (main-process SQLite)
       schema.ts             # Drizzle table definitions
       queries/              # Raw async query functions (import as `queries` object)
         highlights.ts       # getHighlightsByBook, getAllHighlights, addHighlight, updateHighlight, deleteHighlight, deleteHighlightsByBook

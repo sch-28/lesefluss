@@ -5,7 +5,11 @@ import { build, context } from "esbuild";
 const watch = process.argv.includes("--watch");
 
 const options = {
-	entryPoints: { main: "src/main/index.ts", preload: "src/preload/index.ts" },
+	entryPoints: {
+		main: "src/main/index.ts",
+		preload: "src/preload/index.ts",
+		"db-worker": "src/main/db-worker.ts",
+	},
 	bundle: true,
 	platform: "node",
 	format: "cjs",

@@ -10,9 +10,9 @@ const ELECTRON = createRequire(path.join(APP_DIR, "package.json"))("electron") a
 
 export type LaunchedApp = { app: ElectronApplication; userDataDir: string };
 
-/** The app with a throwaway profile and the e2e seams on. */
-export async function launchApp(extraArgs: string[] = []): Promise<LaunchedApp> {
-	const userDataDir = await mkdtemp(path.join(os.tmpdir(), "lesefluss-desktop-e2e-"));
+/** The app with a throwaway profile (or `profile` again, for a restart) and the e2e seams on. */
+export async function launchApp(extraArgs: string[] = [], profile?: string): Promise<LaunchedApp> {
+	const userDataDir = profile ?? (await mkdtemp(path.join(os.tmpdir(), "lesefluss-desktop-e2e-")));
 	const headless = process.env.LESEFLUSS_E2E_HEADED ? [] : ["--ozone-platform=headless"];
 	const app = await _electron.launch({
 		executablePath: ELECTRON,
@@ -34,13 +34,25 @@ export async function appWindow(app: ElectronApplication): Promise<Page> {
 	return page;
 }
 
-export async function closeApp(launched?: LaunchedApp): Promise<void> {
+export async function closeApp(
+	launched?: LaunchedApp,
+	{ keepProfile = false } = {},
+): Promise<void> {
 	if (!launched) return;
 	try {
 		await launched.app.close();
 	} finally {
-		await rm(launched.userDataDir, { recursive: true, force: true });
+		if (!keepProfile) await rm(launched.userDataDir, { recursive: true, force: true });
 	}
+}
+
+/** Past the first-run setup to the library. */
+export async function reachLibrary(page: Page): Promise<void> {
+	const skip = page.getByRole("button", { name: "Skip setup" });
+	const library = page.getByRole("heading", { name: "Library" }).first();
+	await skip.or(library).first().waitFor({ timeout: 30_000 });
+	if (await skip.isVisible()) await skip.click();
+	await library.waitFor();
 }
 
 export async function externalOpens(app: ElectronApplication): Promise<string[]> {

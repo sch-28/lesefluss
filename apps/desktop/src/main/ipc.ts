@@ -7,7 +7,7 @@ import { APP_ORIGIN } from "./protocol";
 
 // Only the app's own page may call: a frame or page that got into a window by
 // some other way gets nothing.
-function senderWindow(event: IpcMainInvokeEvent): BrowserWindow {
+export function senderWindow(event: IpcMainInvokeEvent): BrowserWindow {
 	const url = event.senderFrame?.url ?? "";
 	if (!isAppNavigation(url, APP_ORIGIN, DEV_URL) || event.senderFrame !== event.sender.mainFrame) {
 		throw new Error("ipc: refused a call from outside the app");

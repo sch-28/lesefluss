@@ -2,6 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Preferences } from "@capacitor/preferences";
 import { log } from "../../utils/log";
+import { IS_DESKTOP } from "../../utils/platform";
 import { forgetMirroredPositions, restoreMirroredPositions } from "../pending-position";
 import { loadOwnRevisions } from "../position-revisions";
 import { createDrizzleAdapter } from "./adapter";
@@ -74,7 +75,8 @@ export async function initDb(options: InitDbOptions = {}): Promise<void> {
 	if (_initPromise) return _initPromise;
 
 	_initPromise = (async () => {
-		if (!Capacitor.isNativePlatform()) {
+		// The desktop app holds one window under a single-instance lock: no tab to share with.
+		if (!Capacitor.isNativePlatform() && !IS_DESKTOP) {
 			const { acquireOwnership } = await import("./driver/web/ownership");
 			_ownership = await acquireOwnership({
 				claim: options.claim === true,

@@ -11,7 +11,7 @@
 		"build:app": "bash scripts/build-capacitor-embed.sh",
 		"build:main": "node scripts/build-main.mjs",
 		"check-types": "tsc --noEmit",
-		"test": "vitest run",
+		"test": "vitest run && LESEFLUSS_TEST_DB_HOST=\"$PWD/src/main/sqlite-host.ts\" pnpm --dir ../capacitor exec vitest run src/services/db/__tests__",
 		"e2e": "pnpm build:app && pnpm build:main && playwright test -c e2e/playwright.config.ts",
 		"e2e:run": "playwright test -c e2e/playwright.config.ts"
 	},

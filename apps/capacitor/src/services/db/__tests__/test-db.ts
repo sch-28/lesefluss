@@ -60,9 +60,32 @@ export function applyMigration(raw: Database, tag: string): void {
 	}
 }
 
+type QueryHost = {
+	call(call: {
+		op: "run" | "query";
+		sql: string;
+		params: SQLInputValue[];
+	}): Array<Record<string, unknown>> | undefined;
+};
+
+/**
+ * LESEFLUSS_TEST_DB_HOST names a module whose SqliteHost every query goes through:
+ * apps/desktop's test script passes its database host (LESE-126.2), so this suite
+ * also proves the desktop app's queries. `raw` stays the same connection.
+ */
+const hostModule = process.env.LESEFLUSS_TEST_DB_HOST;
+const DesktopHost = hostModule
+	? (
+			(await import(/* @vite-ignore */ hostModule)) as {
+				SqliteHost: new (file: string, db: Database) => QueryHost;
+			}
+		).SqliteHost
+	: null;
+
 /** `stopBefore` leaves that migration and every later one unapplied, for testing a backfill. */
 export function createTestDb(options: { stopBefore?: string } = {}) {
 	const raw = new DatabaseSync(":memory:");
+	const host = DesktopHost ? new DesktopHost(":memory:", raw) : null;
 
 	const journal = JSON.parse(
 		readFileSync(join(MIGRATIONS_DIR, "meta/_journal.json"), "utf8"),
@@ -74,13 +97,17 @@ export function createTestDb(options: { stopBefore?: string } = {}) {
 
 	const db = drizzle<typeof schema>(
 		async (sql, params, method) => {
-			const statement = raw.prepare(sql);
 			const values = toSqliteParams(params);
 			if (method === "run") {
-				statement.run(...values);
+				if (host) host.call({ op: "run", sql, params: values });
+				else raw.prepare(sql).run(...values);
 				return { rows: [] };
 			}
-			const rows = statement.all(...values) as Array<Record<string, unknown>>;
+			const rows = (
+				host
+					? (host.call({ op: "query", sql, params: values }) ?? [])
+					: raw.prepare(sql).all(...values)
+			) as Array<Record<string, unknown>>;
 			assertNamedColumns(rows[0], sql);
 			if (method === "get") {
 				const first = rows[0];

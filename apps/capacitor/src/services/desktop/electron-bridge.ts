@@ -10,6 +10,11 @@ export function electronBridge(): DesktopBridge {
 	if (bridge) return bridge;
 	const shell = (window as unknown as { __LESEFLUSS_DESKTOP__: ElectronShellBridge })
 		.__LESEFLUSS_DESKTOP__;
-	bridge = { platform: shell.platform, openExternal: shell.openExternal, window: shell.window };
+	bridge = {
+		platform: shell.platform,
+		openExternal: shell.openExternal,
+		window: shell.window,
+		db: shell.db,
+	};
 	return bridge;
 }

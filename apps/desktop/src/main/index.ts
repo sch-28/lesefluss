@@ -1,4 +1,5 @@
 import { app, screen } from "electron";
+import { closeDb, registerDbHandlers, watchForAbandonedTransactions } from "./db-host";
 import { isE2E } from "./e2e-hooks";
 import { registerIpcHandlers } from "./ipc";
 import { readPrefs, writePrefs } from "./prefs-file";
@@ -26,12 +27,23 @@ if (!app.requestSingleInstanceLock()) {
 
 	app.on("second-instance", () => focusMainWindow());
 	app.on("window-all-closed", () => app.quit());
+	let isDbClosed = false;
+	app.on("will-quit", (event) => {
+		if (isDbClosed) return;
+		// The WAL is checkpointed on close; quitting first could leave it for the next start.
+		event.preventDefault();
+		void closeDb().finally(() => {
+			isDbClosed = true;
+			app.quit();
+		});
+	});
 
 	void app
 		.whenReady()
 		.then(() => {
 			installAppProtocolHandler();
 			registerIpcHandlers();
+			registerDbHandlers();
 			const userData = app.getPath("userData");
 			const prefs = readPrefs(userData);
 			const frame = chooseWindowFrame({
@@ -41,6 +53,7 @@ if (!app.requestSingleInstanceLock()) {
 			});
 			const bounds = chooseBounds(parseSaved(prefs.windowState), screen.getAllDisplays());
 			const win = createMainWindow(bounds, frame);
+			watchForAbandonedTransactions(win);
 			trackWindowState(win, (windowState) => writePrefs(userData, { windowState }));
 		})
 		.catch((err) => {

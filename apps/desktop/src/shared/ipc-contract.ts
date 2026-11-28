@@ -9,6 +9,7 @@ export const CHANNELS = {
 	windowClose: "window:close",
 	windowIsMaximized: "window:is-maximized",
 	windowMaximizeChanged: "window:maximize-changed",
+	db: "db:call",
 } as const;
 
 /**
@@ -38,4 +39,31 @@ export function decodeFrame(value: string | undefined): WindowFrame {
 		};
 	}
 	return { frame: "system" };
+}
+
+/** The operations of the app's DbDriver (apps/capacitor/src/services/db/driver/types.ts). */
+export const DB_OPS = [
+	"open",
+	"close",
+	"deleteDatabase",
+	"run",
+	"query",
+	"execute",
+	"begin",
+	"commit",
+	"rollback",
+] as const;
+export type DbOp = (typeof DB_OPS)[number];
+
+/** The payload of CHANNELS.db: one DbDriver call. */
+export type DbCall = { op: DbOp; sql?: string; params?: unknown[] };
+
+export function isDbCall(value: unknown): value is DbCall {
+	if (!value || typeof value !== "object") return false;
+	const call = value as Partial<DbCall>;
+	return (
+		(DB_OPS as readonly string[]).includes(call.op as string) &&
+		(call.sql === undefined || typeof call.sql === "string") &&
+		(call.params === undefined || Array.isArray(call.params))
+	);
 }
