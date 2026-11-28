@@ -1,4 +1,5 @@
 import { type RenderOptions, renderSection } from "./dom/render-section";
+import { isOwnImageUrl } from "./dom/safe-values";
 import { SectionTextMap } from "./dom/word-ranges";
 import type { BookModel } from "./model/book-model";
 
@@ -71,6 +72,24 @@ export class BookRenderer {
 			this.current = index;
 		}
 		return entry;
+	}
+
+	/** Asks again for the images of these keys that found no row when their section rendered, e.g. rows a repair wrote since. */
+	reloadImages(keys: readonly string[]): void {
+		const { loadImage } = this.options;
+		if (!loadImage) return;
+		const wanted = new Set(keys);
+		for (const { el } of this.rendered.values()) {
+			for (const img of el.querySelectorAll<HTMLImageElement>("img.lf-image[data-image]")) {
+				const key = img.dataset.image;
+				if (img.getAttribute("src") || !key || !wanted.has(key)) continue;
+				void loadImage(key)
+					.catch(() => null)
+					.then((url) => {
+						if (url && isOwnImageUrl(url)) img.src = url;
+					});
+			}
+		}
 	}
 
 	private evict(): void {

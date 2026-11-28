@@ -188,6 +188,15 @@ export function createBookImageLoader(
 			return URL.createObjectURL(new Blob([found.bytes], { type: found.row.mime }));
 		})();
 		urls.set(key, url);
+		// A missing archive image may land later (an import still writing, a repair), so its miss is
+		// not kept; a missing blob is, or every render would ask the server again.
+		if (!SHA256.test(key))
+			void url.then(
+				(found) => {
+					if (found === null && urls.get(key) === url) urls.delete(key);
+				},
+				() => {},
+			);
 		return url;
 	};
 	const release = () => {

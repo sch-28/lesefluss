@@ -176,6 +176,21 @@ describe("voice bridge", () => {
 		expect(await c.landed()).toEqual([120, 125, 400]);
 	});
 
+	it("with Follow the voice off, a sentence skip while paused moves the saved word and the resume reads on from it (LESE-302.2)", async () => {
+		const c = setup();
+		const voice = createVoiceBridge(c.controller, vi.fn(), () => false);
+		voice.starting();
+		voice.status("playing", null);
+		voice.spoken(120);
+		voice.status("paused", 120);
+		voice.skipping();
+		voice.spoken(140);
+		expect(c.controller.word()).toBe(140);
+		expect(c.state.scrollTop, "the view stays").toBe(100 * 20);
+		expect(voice.status("playing", 140)).toBeNull();
+		expect(await c.landed()).toEqual([120, 140]);
+	});
+
 	it("a page turn while speaking detaches; the next spoken word does not take the page back (trap 3)", async () => {
 		const c = voiceSetup();
 		c.voice.starting();

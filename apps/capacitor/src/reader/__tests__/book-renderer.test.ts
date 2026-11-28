@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BookRenderer, MAX_KEPT_SECTIONS } from "../book-renderer";
 import { block, markupOf, modelOf } from "../dom/__tests__/fixture";
 
@@ -62,5 +62,36 @@ describe("BookRenderer", () => {
 		renderer.section(2);
 		expect(renderer.renderCount).toBe(built + 1);
 		placed.remove();
+	});
+
+	it("shows an image whose row landed after its section rendered, without a reopen (LESE-302.1)", async () => {
+		const imageText = "Before the picture.";
+		const imageModel = modelOf(
+			imageText,
+			markupOf({
+				blocks: [block("paragraph", { start: 0, end: imageText.length })],
+				imageAnchors: [
+					{ at: 0, image: "art" },
+					{ at: imageText.length, image: "kept" },
+				],
+			}),
+		);
+		const rows: Record<string, string> = { kept: "data:image/png;base64,AA==" };
+		const loadImage = vi.fn(async (key: string) => rows[key] ?? null);
+		const renderer = new BookRenderer(imageModel, { loadImage });
+		renderer.attach(document.createElement("div"));
+		const { el } = renderer.show(0);
+		await vi.waitFor(() =>
+			expect(el.querySelector("img[data-image=kept]")?.getAttribute("src")).toBeTruthy(),
+		);
+		const art = () => el.querySelector<HTMLImageElement>("img[data-image=art]");
+		expect(art()?.getAttribute("src")).toBeNull();
+		rows.art = "data:image/png;base64,AQ==";
+		loadImage.mockClear();
+		renderer.reloadImages(["art", "kept"]);
+		await vi.waitFor(() => expect(art()?.getAttribute("src")).toBe(rows.art));
+		expect(loadImage.mock.calls, "an image already shown is not asked for again").toEqual([
+			["art"],
+		]);
 	});
 });

@@ -33,7 +33,7 @@ export const FOREIGN_MOVE_VH = 0.5;
 /** A scroll end this soon after a relayout may be the layout settling, never a foreign scroll. */
 export const AIM_SETTLE_MS = 300;
 
-type Browse = { anchor: KeptWord; byVoice: boolean };
+type Browse = { anchor: KeptWord; byVoice: boolean; viewAt?: KeptWord; voiceStoppedAt?: KeptWord };
 
 const VIEW: Owner = { kind: "view" };
 
@@ -86,6 +86,7 @@ export function createPositionController(options: {
 	let lastSaveAt = Number.NEGATIVE_INFINITY;
 
 	const position = () => browse?.anchor.word ?? kept.word;
+	const voiceReadsOn = () => browse?.voiceStoppedAt === kept;
 	const at = (word: number): KeptWord => ({ word: clampWord(word, wordCount), offsetPx: 0 });
 
 	/** Saves the position if it moved; `onCadence` defers a save inside `OWNER_SAVE_MS` of the last. */
@@ -130,9 +131,10 @@ export function createPositionController(options: {
 		for (const listener of browseListeners) listener(event);
 	};
 
-	const startBrowse = (anchor: KeptWord, byVoice = false) => {
+	const startBrowse = (anchor: KeptWord, byVoice = false, viewAt?: KeptWord) => {
 		detectors.reset();
-		browse = { anchor, byVoice };
+		browse = { anchor, byVoice, viewAt };
+		if (byVoice && owner.kind === "voice") owner.detached = true;
 		emitBrowse({ kind: "enter", anchor: anchor.word });
 	};
 
@@ -149,10 +151,7 @@ export function createPositionController(options: {
 	const viewSettled = (to: KeptWord) => {
 		const from = kept.word;
 		if (owner.kind === "voice") {
-			if (owner.playing && !owner.detached) {
-				owner.detached = true;
-				startBrowse(kept, true);
-			}
+			if (owner.playing && !owner.detached) startBrowse(kept, true);
 			keep(to);
 			if (!owner.detached) commit("settle");
 			else if (!owner.playing) resumeIfReading(from, to.word);
@@ -252,6 +251,14 @@ export function createPositionController(options: {
 		commit("browse");
 	}
 
+	/** RSVP reads from the browsed spot, or from a stopped Follow-off voice's word while the view has not moved. */
+	function leaveBrowse() {
+		if (!browse || !voiceReadsOn()) return readFromHere();
+		keep(browse.anchor);
+		endBrowse("back");
+		seek();
+	}
+
 	function resumeIfReading(from: number, to: number) {
 		const streak = detectors.readingResumed(from, to);
 		if (streak) readFromHere(streak);
@@ -272,6 +279,7 @@ export function createPositionController(options: {
 		word: position,
 		kept: () => kept,
 		browseAnchor: () => browse?.anchor ?? null,
+		listenFrom: () => (voiceReadsOn() ? position() : kept.word),
 		attach(next) {
 			const token = ++mount;
 			// A view mounted over one still attached: the old one's detach is never called.
@@ -320,10 +328,12 @@ export function createPositionController(options: {
 		readFromHere: () => {
 			if (owner.kind !== "rsvp") readFromHere();
 		},
+		leaveBrowse: () => {
+			if (owner.kind !== "rsvp") leaveBrowse();
+		},
 		rsvp() {
 			saveDue();
-			// RSVP never browses: it reads from the browsed spot.
-			if (browse) readFromHere();
+			leaveBrowse();
 			const token = ++tokens;
 			owner = { kind: "rsvp", token };
 			const show = (word: number, onCadence: boolean) => {
@@ -347,15 +357,23 @@ export function createPositionController(options: {
 				isCurrent: () => isOwner("rsvp", token),
 			};
 		},
-		voice(moveVoice) {
+		voice(moveVoice, follows = () => true) {
 			saveDue();
-			if (browse) readFromHere();
+			if (browse && !voiceReadsOn()) readFromHere();
 			const token = ++tokens;
 			const voice = { kind: "voice" as const, token, playing: true, detached: false, moveVoice };
 			owner = voice;
+			if (browse) Object.assign(browse, { byVoice: true, voiceStoppedAt: undefined });
+			voice.detached = !!browse;
 			return {
 				spoken(word) {
 					if (!isOwner("voice", token) || !voice.playing) return;
+					if (!voice.detached && !follows()) startBrowse(kept, true, kept);
+					// Left behind only by Follow off, the view follows again once it is back on.
+					else if (voice.detached && follows() && browse?.viewAt === kept) {
+						voice.detached = false;
+						endBrowse("back");
+					}
 					const spoken = at(word);
 					if (voice.detached && browse) {
 						browse.anchor = spoken;
@@ -380,8 +398,11 @@ export function createPositionController(options: {
 					if (!isOwner("voice", token)) return;
 					saveDue();
 					owner = VIEW;
-					// Stopped while detached: browse anchored at the spoken word (design Q2).
-					if (browse) browse.byVoice = false;
+					// Stopped while detached: browse anchored at the spoken word (design Q2), read on from with Follow off and the view untouched.
+					if (browse) {
+						const untouched = browse.viewAt === kept;
+						Object.assign(browse, { byVoice: false, voiceStoppedAt: untouched ? kept : undefined });
+					}
 					playbackEnded();
 				},
 			};

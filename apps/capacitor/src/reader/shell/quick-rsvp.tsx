@@ -141,7 +141,7 @@ export function useQuickRsvp(
 	const open = useCallback(() => {
 		exitRsvp();
 		stopVoice();
-		controller?.readFromHere();
+		controller?.leaveBrowse();
 		void openMini(book.id).then((isOpen) => {
 			if (!isOpen) toast.error("The browser didn't open Quick RSVP. Allow pop-ups for this site.");
 		});

@@ -3,7 +3,6 @@ import { useTheme } from "@/contexts/theme-context";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { useElementWidth } from "@/hooks/use-element-width";
 import { ReaderApiContext } from "@/pages/reader/reader-api/context";
-import { SessionPauseOverlay } from "@/pages/reader/session-pause-overlay";
 import { useReadingSession } from "@/pages/reader/use-reading-session";
 import type { ShownSelection, WordSelection } from "../input/selection";
 import { useBookAnchors } from "./book-anchors";
@@ -24,6 +23,7 @@ import { type RenderedBookProps, useReaderSession } from "./use-reader-session";
 import { useReadingRuler } from "./use-reading-ruler";
 import { type RsvpRequest, useRsvpStart } from "./use-rsvp-start";
 import { useSessionFeed } from "./use-session-feed";
+import { useSessionPause } from "./use-session-pause";
 import { useTypography } from "./use-typography";
 import { useVolumeKeys } from "./use-volume-keys";
 import { useWordTap } from "./use-word-tap";
@@ -41,7 +41,7 @@ export function RenderedBook({
 	const session = useReaderSession(props);
 	const outline = useMemo(() => session && outlineOfModel(session.renderer.model), [session]);
 	const [browsing, setBrowsing] = useState(false);
-	const [paused, setPaused] = useState(false);
+	const pause = useSessionPause();
 	const [selected, setSelected] = useState<ShownSelection | null>(null);
 	const tapRef = useRef<(tap: AnnotationTap) => boolean>(() => false);
 	const highlightRef = useRef<(word: number) => WordSelection | null>(() => null);
@@ -51,7 +51,7 @@ export function RenderedBook({
 		paginationStyle,
 		pageTurnAnimation,
 		margin,
-		onTwoFingerTap: () => setPaused((was) => !was),
+		onTwoFingerTap: pause.toggle,
 		onSelection: setSelected,
 		highlightAt: (word) => highlightRef.current(word),
 		onAnnotationTap: (tap) => tapRef.current(tap),
@@ -85,6 +85,7 @@ export function RenderedBook({
 		view?.decorations ?? null,
 		goal.reportFurthestRead,
 	);
+	pause.voiceRef.current = playback.voice;
 	useReadingRuler(view?.overlays.ruler ?? null, controller, readingRuler, !playback.rsvp);
 	const wordTaps = useWordTap(view, controller, session?.renderer.model, {
 		language: props.book.language,
@@ -107,7 +108,7 @@ export function RenderedBook({
 		mode,
 		rsvpIsPlaying: playback.isRsvpPlaying,
 		wpmSetting: playback.wpm,
-		isReading: !!api && !browsing && !paused && playback.voice.status === "off",
+		isReading: !!api && !browsing && !pause.paused && playback.voice.status === "off",
 		getPosition: () => controller?.word() ?? props.book.wordPosition,
 		fontSize,
 		onFurthestRead: goal.reportFurthestRead,
@@ -167,7 +168,7 @@ export function RenderedBook({
 							language={props.book.language}
 							rsvp={playback.rsvp}
 							fontSize={fontSize}
-							isSessionPaused={paused}
+							isSessionPaused={pause.paused}
 							textAlign={appearance.textAlign}
 							model={session?.renderer.model}
 							onLookup={wordTaps.lookup}
@@ -178,7 +179,7 @@ export function RenderedBook({
 				{zoom}
 				{anchors.popup}
 				{discussion.ui}
-				{paused && <SessionPauseOverlay onResume={() => setPaused(false)} />}
+				{pause.overlay}
 				{selected && view && session && (
 					<SelectionBar
 						key={selected.id}
@@ -188,6 +189,7 @@ export function RenderedBook({
 						view={view}
 						hostRef={hostRef}
 						onAddToGlossary={taps.glossary.editor.findOrCreate}
+						dictionary={{ theme, onSearch: (word) => searchRef.current(word) }}
 						{...discussion.selection}
 					/>
 				)}

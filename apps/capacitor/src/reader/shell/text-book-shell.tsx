@@ -44,7 +44,7 @@ export function TextBookShell({
 					markup={content.markup ?? null}
 					content={content}
 					wordIndex={wordIndex}
-					images={images ?? []}
+					images={images ?? null}
 					fontFamily={readerFontStack(font.family)}
 					isBold={font.isBold}
 					rsvpRequest={rsvpRequest}

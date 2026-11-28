@@ -20,14 +20,16 @@ type Options = {
 	onFurthestRead?: (sessionId: string, word: number | null) => void;
 	/** Another reader of this book hands its newest word over before the voice reads its start. */
 	beforeStart?: () => void;
+	inRsvp: () => boolean;
 };
 
 export type Voice = ReturnType<typeof useVoice>;
 
 /**
  * Read aloud as the legacy reader runs it, with the controller's voice owner holding the position:
- * it saves the spoken word, follows it on screen and detaches on a user scroll or turn. The hook
- * itself never detaches, so its own save and detach callbacks stay unused.
+ * it saves the spoken word, follows it on screen unless Follow the voice is off, and detaches on a
+ * user scroll or turn. The hook itself never detaches, so its own save and detach callbacks stay
+ * unused.
  */
 export function useVoice(options: Options) {
 	const { book, wordIndex, controller, decorations } = options;
@@ -35,6 +37,9 @@ export function useVoice(options: Options) {
 	const speech = useMemo(() => speechFor(settings, book.language), [settings, book.language]);
 	const bridgeRef = useRef<VoiceBridge | null>(null);
 	const moveRef = useRef<(word: number) => void>(() => {});
+	const followsRef = useRef<() => boolean>(() => true);
+	// RSVP shows the spoken word itself, and the hidden view must stay on it for RSVP's exit.
+	followsRef.current = () => (settings?.ttsFollow ?? true) || options.inRsvp();
 	const decorationsRef = useRef(decorations);
 	decorationsRef.current = decorations;
 	const activeRef = useRef<number | null>(null);
@@ -45,7 +50,11 @@ export function useVoice(options: Options) {
 
 	useEffect(() => {
 		if (!controller) return;
-		const bridge = createVoiceBridge(controller, (word) => moveRef.current(word));
+		const bridge = createVoiceBridge(
+			controller,
+			(word) => moveRef.current(word),
+			() => followsRef.current(),
+		);
 		bridgeRef.current = bridge;
 		return () => {
 			bridge.stop();
@@ -66,8 +75,7 @@ export function useVoice(options: Options) {
 		speech,
 		getStartWord() {
 			options.beforeStart?.();
-			// The view's word, not a browse anchor: starting ends browse there.
-			const word = controller?.kept().word ?? book.wordPosition;
+			const word = controller?.listenFrom() ?? book.wordPosition;
 			return word >= wordIndex.wordCount - 1 ? 0 : word;
 		},
 		getViewWord: () => controller?.word() ?? null,

@@ -25,6 +25,7 @@ export type VoiceBridge = {
 export function createVoiceBridge(
 	controller: PositionController,
 	moveVoice: MoveVoice,
+	follows?: () => boolean,
 ): VoiceBridge {
 	let owner: VoiceOwner | null = null;
 	let current: VoiceStatus = "off";
@@ -38,14 +39,17 @@ export function createVoiceBridge(
 	return {
 		starting() {
 			if (owner) owner.resume();
-			else owner = controller.voice(moveVoice);
+			else owner = controller.voice(moveVoice, follows);
 		},
 		spoken(word) {
 			if (!isPausedSkip) return owner?.spoken(word);
 			isPausedSkip = false;
+			const following = follows?.() ?? true;
 			// Once the reader moved while paused, the view is theirs: the skip moves only the voice.
-			if (!owner || controller.browseAnchor() || controller.word() !== pausedAt) return;
-			controller.navigate(word, "read-aloud");
+			if (!owner || (following && controller.browseAnchor()) || controller.word() !== pausedAt)
+				return;
+			if (following) controller.navigate(word, "read-aloud");
+			else controller.adopt(word);
 			pausedAt = word;
 		},
 		skipping() {

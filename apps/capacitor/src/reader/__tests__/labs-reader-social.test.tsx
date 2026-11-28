@@ -419,6 +419,25 @@ describe("Quick RSVP on the new reader", () => {
 		expect(savedWords()).toEqual([]);
 	});
 
+	it("opened after a stopped Follow-off voice, it starts at the spoken word and saves no older view word (LESE-302.2)", async () => {
+		view = await openReady();
+		await run(() => {
+			const voice = controller()?.voice(vi.fn(), () => false);
+			voice?.spoken(8);
+			voice?.stop();
+		});
+		expect(controller()?.kept().word, "the view stays").toBe(3);
+		await run(() =>
+			allCommands()
+				.find((c) => c.id === "reader.mini")
+				?.run(),
+		);
+		const start = mini.options?.getStart("popup" as never) as { startWord: number };
+		expect(start.startWord).toBe(8);
+		await flush();
+		expect(savedWords()).toEqual([8]);
+	});
+
 	it.each([
 		[false, "Quick RSVP"],
 		[true, "Quick RSVP · on"],

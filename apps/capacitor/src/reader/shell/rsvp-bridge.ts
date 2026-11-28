@@ -19,7 +19,8 @@ export function createRsvpBridge(controller: PositionController, isVoiceOn = () 
 	};
 	return {
 		enter() {
-			if (!isOn && !isVoiceOn()) current();
+			if (isVoiceOn()) controller.back();
+			else if (!isOn) current();
 			isOn = true;
 		},
 		report(word, isPlaying) {

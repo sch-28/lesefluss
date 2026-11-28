@@ -2,12 +2,13 @@ import { SETTING_CONSTRAINTS } from "@lesefluss/core";
 import { useRouter } from "@tanstack/react-router";
 import { useRegisterCommands } from "@/commands/registry";
 import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
+import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
 import type { BookmarkRow } from "@/pages/reader/bookmark-list";
 import { readerActionCommands } from "@/pages/reader/commands";
 import type { Book, Chapter } from "@/services/db/schema";
 import { setReaderChoice } from "@/services/reader-flags";
-import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
 import { readerKeyCommandsFor } from "./key-commands";
+import { readAloudCommand } from "./read-aloud-command";
 import type { LayoutView } from "./use-layout-view";
 import type { Playback } from "./use-playback";
 
@@ -19,6 +20,8 @@ export type ReaderCommandsInput = {
 		"paginationStyle" | "isEinkMode" | "setPaginationStyle" | "adjustFontSize"
 	>;
 	playback: Playback;
+	/** Set while read-aloud is on and the view has left the spoken word. */
+	backToVoice: (() => void) | null;
 	chapters: readonly Chapter[];
 	goToWord: (word: number) => void;
 	bookmarks: { isOnScreen: boolean; toggle: () => void; goToNext: () => void };
@@ -38,7 +41,7 @@ export type ReaderCommandsInput = {
 export function useReaderCommands(input: ReaderCommandsInput) {
 	const router = useRouter();
 	const { appearance, playback, book } = input;
-	const { voice } = playback;
+	const { updateSetting } = useAutoSaveSettings();
 	const step = SETTING_CONSTRAINTS.READER_FONT_SIZE.step;
 	useRegisterCommands([
 		...readerKeyCommandsFor(input),
@@ -77,15 +80,7 @@ export function useReaderCommands(input: ReaderCommandsInput) {
 			openAppearance: () => input.open("appearance"),
 			openAnnotations: () => input.open("annotations"),
 			stepFontSize: (direction) => appearance.adjustFontSize(direction * step),
-			readAloud:
-				IS_READ_ALOUD_SUPPORTED && !playback.rsvp
-					? {
-							title: voice.status === "playing" ? "Pause listening" : "Listen",
-							isReady: input.isReady,
-							toggle: () => void voice.toggle(),
-							backToVoice: null,
-						}
-					: null,
+			readAloud: readAloudCommand(playback, input, updateSetting),
 			chapters: input.chapters,
 			goToWord: input.goToWord,
 			bookmarks: {

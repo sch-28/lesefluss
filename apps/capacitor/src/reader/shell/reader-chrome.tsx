@@ -104,6 +104,7 @@ export function ReaderChrome({
 		isReady,
 		appearance,
 		playback,
+		backToVoice: browsing && voice.status !== "off" ? () => controller?.back() : null,
 		chapters,
 		goToWord,
 		bookmarks,

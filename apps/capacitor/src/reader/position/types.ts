@@ -41,6 +41,10 @@ export type PositionController = {
 	kept(): KeptWord;
 	/** The saved word the view left to browse, or null when not browsing. */
 	browseAnchor(): KeptWord | null;
+	/** Where a voice started now reads from: the view's word, or a stopped Follow-off voice's word while the view has not moved since it started. */
+	listenFrom(): number;
+	/** Ends a browse the way RSVP starts: like `listenFrom`, at the view's word or the stopped Follow-off voice's. */
+	leaveBrowse(): void;
 	/** One mount of a layout; a detach from an earlier mount is ignored. */
 	attach(view: PositionView): () => void;
 	press(): void;
@@ -64,7 +68,8 @@ export type PositionController = {
 	/** Ends browse at the view's word and saves it. */
 	readFromHere(): void;
 	rsvp(): RsvpOwner;
-	voice(moveVoice: MoveVoice): VoiceOwner;
+	/** `follows`: whether the view follows the spoken word (Follow the voice); read per word. */
+	voice(moveVoice: MoveVoice, follows?: () => boolean): VoiceOwner;
 	/** Whose playback holds the position: RSVP while it is on screen, the voice while it speaks. */
 	playback(): "rsvp" | "voice" | null;
 	/** Fonts, size, column or content changed: re-show the view's anchor (the kept word, or where a small foreign scroll moved it), never re-sample it. */
