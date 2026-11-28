@@ -1,5 +1,5 @@
 import { cn } from "@lesefluss/ui/utils";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Layers } from "lucide-react";
 import type React from "react";
 import { useMemo, useRef } from "react";
 import { Virtualizer } from "virtua";
@@ -18,6 +18,7 @@ import { useScroller, useScrollToFocused } from "./virtual-book-grid";
 const ROW_PX = 44;
 const NONE_COLLAPSED: ReadonlySet<string> = new Set();
 const NO_TAGS: readonly string[] = [];
+const NO_IN_COLLECTION: ReadonlyMap<string, string> = new Map();
 
 type Selection = {
 	isSelecting: boolean;
@@ -46,6 +47,10 @@ type Props = {
 	onOpenSeries: (series: Series) => void;
 	onBookMenu: (book: Book) => void;
 	onSeriesMenu: (series: Series) => void;
+	onOpenCollection: (collectionId: string) => void;
+	onCollectionMenu: (collectionId: string) => void;
+	/** "In <collection> #N" per book inside a card collection, while the list is narrowed. */
+	inCollection?: ReadonlyMap<string, string>;
 	/** Mouse drag onto a sidebar collection; the library's root sets the drag data. */
 	draggable: boolean;
 	containerRef?: React.RefObject<HTMLDivElement | null>;
@@ -75,6 +80,9 @@ const LibraryTable: React.FC<Props> = ({
 	onOpenSeries,
 	onBookMenu,
 	onSeriesMenu,
+	onOpenCollection,
+	onCollectionMenu,
+	inCollection = NO_IN_COLLECTION,
 	draggable,
 	containerRef,
 	focusedKey = null,
@@ -103,6 +111,10 @@ const LibraryTable: React.FC<Props> = ({
 			if (!selection.isSelecting) onOpenSeries(item.series);
 			return;
 		}
+		if (item.kind === "collection") {
+			if (!selection.isSelecting) onOpenCollection(item.collection.id);
+			return;
+		}
 		const { book } = item;
 		if (e.shiftKey) selection.selectRange(book.id);
 		else if (e.ctrlKey || e.metaKey || selection.isSelecting) selection.toggle(book.id);
@@ -110,7 +122,11 @@ const LibraryTable: React.FC<Props> = ({
 	};
 
 	const onRowMenu = (item: LibraryItem) =>
-		item.kind === "book" ? onBookMenu(item.book) : onSeriesMenu(item.series);
+		item.kind === "book"
+			? onBookMenu(item.book)
+			: item.kind === "series"
+				? onSeriesMenu(item.series)
+				: onCollectionMenu(item.collection.id);
 
 	return (
 		<PageBody width="grid" fixedBar belowToolbar={belowToolbar} data-testid="library-table">
@@ -211,7 +227,8 @@ const LibraryTable: React.FC<Props> = ({
 						}
 						const item = row.items[0] as LibraryItem;
 						const isBook = item.kind === "book";
-						const title = isBook ? item.book.title : item.series.title;
+						const title = item.sortKey.title;
+						const inCard = isBook ? inCollection.get(item.book.id) : undefined;
 						const selected = isBook && selection.isSelected(item.book.id);
 						const dimmed = !isBook && selection.isSelecting;
 						const isFocused = focusedKey !== null && tokens[rowIndex]?.[0] === focusedKey;
@@ -274,7 +291,18 @@ const LibraryTable: React.FC<Props> = ({
 												column.align === "end" && "text-right tabular-nums",
 											)}
 										>
+											{column.id === "title" && item.kind === "collection" && (
+												<Layers
+													className="mr-1.5 inline size-4 align-text-bottom text-muted-foreground"
+													aria-hidden
+												/>
+											)}
 											{isEditable(column.id) ? null : column.text(item, ctx)}
+											{column.id === "title" && inCard && (
+												<span className="ml-2 font-normal text-muted-foreground text-xs">
+													{inCard}
+												</span>
+											)}
 										</span>
 									))}
 								</button>

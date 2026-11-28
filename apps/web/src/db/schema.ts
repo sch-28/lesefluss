@@ -379,6 +379,8 @@ export const syncCollections = pgTable(
 		ordered: boolean("ordered").notNull().default(false),
 		seriesKey: text("series_key"),
 		view: text("view"),
+		display: text("display"),
+		description: text("description"),
 		deleted: boolean("deleted").notNull().default(false),
 		createdAt: timestamp("created_at").notNull(),
 		updatedAt: timestamp("updated_at").notNull(),

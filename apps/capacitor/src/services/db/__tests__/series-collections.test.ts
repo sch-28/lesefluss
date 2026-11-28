@@ -67,6 +67,8 @@ describe("series reconcile against the database", () => {
 				ordered: true,
 				seriesKey: "dune",
 				view: null,
+				display: null,
+				description: null,
 				bookCount: 2,
 			}),
 		]);
@@ -106,6 +108,8 @@ describe("series reconcile against the database", () => {
 				ordered: true,
 				seriesKey: "dune",
 				view: null,
+				display: null,
+				description: null,
 				deleted: false,
 				createdAt: 5,
 				updatedAt: 500,

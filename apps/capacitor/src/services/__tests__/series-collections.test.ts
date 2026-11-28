@@ -64,6 +64,8 @@ describe("planSeriesReconcile", () => {
 				ordered: true,
 				seriesKey: "the expanse",
 				view: null,
+				display: null,
+				description: null,
 				deleted: false,
 				createdAt: 100,
 				updatedAt: AUTO_STAMP,

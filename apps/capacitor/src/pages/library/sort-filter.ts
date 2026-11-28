@@ -8,6 +8,7 @@ import {
 	readingProgress,
 	type SpeedModel,
 } from "@lesefluss/core";
+import type { CollectionWithCount } from "../../services/db/queries/collections";
 import type { SeriesActivity } from "../../services/db/queries/series";
 import type { Book, Series } from "../../services/db/schema";
 import { hasWords, isPageBook } from "../../services/page-books";
@@ -163,7 +164,25 @@ export type LibraryItem =
 			activity: SeriesActivity | undefined;
 			sortKey: SortKey;
 			facets: FacetValues;
+	  }
+	| {
+			kind: "collection";
+			collection: CollectionWithCount;
+			/** Its books in the library, in no particular order. */
+			books: readonly Book[];
+			finished: number;
+			sortKey: SortKey;
+			facets: FacetValues;
 	  };
+
+/** A library item's own id: a book's, a serial's or a card collection's. */
+export function itemId(item: LibraryItem): string {
+	return item.kind === "book"
+		? item.book.id
+		: item.kind === "series"
+			? item.series.id
+			: item.collection.id;
+}
 
 function bookSortKey(b: Book, model: SpeedModel | undefined): SortKey {
 	return {
@@ -427,4 +446,57 @@ export function filterAndSortLibrary(
 	collectionsOf?: ReadonlyMap<string, readonly string[]>,
 ): LibraryItem[] {
 	return applyLibraryView(buildLibraryItems(books, series, activity, now, collectionsOf), view);
+}
+
+/**
+ * One library card per card collection, sorted like a serial: by its name and
+ * what its books have done. No author, so a search matches the name only.
+ */
+export function buildCollectionCards(
+	cards: readonly CollectionWithCount[],
+	members: ReadonlyMap<string, readonly Book[]>,
+	now = Date.now(),
+): LibraryItem[] {
+	return cards.map<LibraryItem>((collection) => {
+		const books = members.get(collection.id) ?? [];
+		let latestRead: number | null = null;
+		for (const b of books) {
+			if (b.lastRead != null && (latestRead === null || b.lastRead > latestRead))
+				latestRead = b.lastRead;
+		}
+		const activity: SeriesActivity = {
+			total: books.length,
+			finished: books.filter((b) => bookStatus(b) === "finished").length,
+			started: books.filter((b) => b.firstSittingAt != null).length,
+			latestRead,
+		};
+		const sortKey: SortKey = {
+			title: collection.name,
+			author: "",
+			recency: latestRead ?? collection.createdAt,
+			progress: seriesProgress(activity),
+			status: seriesStatus(activity),
+			rating: null,
+			tags: [],
+			minutesLeft: null,
+			words: null,
+			added: collection.createdAt,
+			lastRead: latestRead,
+			series: null,
+			collections: null,
+			highlights: null,
+		};
+		const facets = facetValuesOf(
+			{
+				...sortKey,
+				seriesId: null,
+				collectionIds: [collection.id],
+				wordCount: 0,
+				addedAt: collection.createdAt,
+				lastRead: latestRead,
+			},
+			now,
+		);
+		return { kind: "collection", collection, books, finished: activity.finished, sortKey, facets };
+	});
 }

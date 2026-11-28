@@ -35,6 +35,8 @@ type BookListItemProps = {
 	draggable?: boolean;
 	/** The book's #N in its series, from the series collection. */
 	seriesNumber?: number | null;
+	/** "In <collection> #N" for a book a card collection hides from the plain library list. */
+	inCollection?: string | null;
 	/** The card fields picked for the list, and their text values. */
 	fields?: readonly CardFieldId[];
 	values?: CardFieldValues;
@@ -53,6 +55,7 @@ const BookListItem: React.FC<BookListItemProps> = ({
 	onLongPress,
 	draggable = false,
 	seriesNumber = null,
+	inCollection = null,
 	fields = DEFAULT_CARD_FIELDS.list,
 	values,
 }) => {
@@ -122,6 +125,9 @@ const BookListItem: React.FC<BookListItemProps> = ({
 							values={values}
 							seriesBadge={badge}
 						/>
+						{inCollection && (
+							<div className="truncate text-muted-foreground text-xs">{inCollection}</div>
+						)}
 						<div className="mt-1 flex flex-wrap items-center gap-2 empty:hidden">
 							<DeviceBadge bookId={book.id} style="block" />
 							<SyncExcludedBadge book={book} />

@@ -406,6 +406,10 @@ export const SyncReadingGoalSchema = z.object({
 });
 
 export const COLLECTION_NAME_MAX = 100;
+export const COLLECTION_DESCRIPTION_MAX = 2000;
+/** How the library root shows a collection besides a shelf (null). */
+export const COLLECTION_DISPLAYS = ["card"] as const;
+export type CollectionDisplay = (typeof COLLECTION_DISPLAYS)[number];
 export const COLLECTIONS_PUSH_MAX = 1000;
 export const COLLECTION_BOOKS_PUSH_MAX = 50_000;
 
@@ -422,6 +426,10 @@ export const SyncCollectionSchema = z.object({
 	ordered: z.boolean().optional(),
 	seriesKey: z.string().min(1).max(BOOK_SERIES_NAME_MAX).nullable().optional(),
 	view: shelfView(),
+	/** Optional like `view`: a client from before card collections omits both, and the stored values stay.
+	 *  Any string, so a display a newer client adds does not fail an older client's pull; it reads as a shelf. */
+	display: z.string().min(1).max(32).nullable().optional(),
+	description: z.string().max(COLLECTION_DESCRIPTION_MAX).nullable().optional(),
 	deleted: z.boolean(),
 	createdAt: epochMs(),
 	updatedAt: epochMs(),

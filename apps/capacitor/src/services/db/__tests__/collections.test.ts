@@ -566,6 +566,8 @@ describe("series emptied by their last book leaving", () => {
 			ordered: true,
 			seriesKey,
 			view: null,
+			display: null,
+			description: null,
 			deleted: false,
 			createdAt: 9,
 			updatedAt: 9,

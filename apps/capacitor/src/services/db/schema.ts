@@ -675,6 +675,10 @@ export const collections = sqliteTable("collections", {
 	seriesKey: text("series_key"),
 	/** Its own group-by and columns as JSON (pages/library/shelf-view.ts); null follows the device. */
 	view: text("view"),
+	/** "card": the library root shows one card for it and hides its books there. Null, or a
+	 *  value from a newer build, is a shelf; the raw value is kept so it syncs back unchanged. */
+	display: text("display"),
+	description: text("description"),
 	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
 	createdAt: integer("created_at").notNull(),
 	updatedAt: integer("updated_at").notNull(),

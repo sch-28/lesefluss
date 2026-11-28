@@ -59,6 +59,21 @@ export async function removeCollectionEntry(id: string, now = serverNow()): Prom
 		.where(and(eq(collectionEntries.id, id), eq(collectionEntries.deleted, false)));
 }
 
+export type EntryOrder = { entryId: string; seriesIndex: number | null; position: number | null };
+
+/** Writes #N and manual positions of a collection's entries, as `setMembershipOrder` does for books. */
+export async function setEntryOrder(
+	order: readonly EntryOrder[],
+	now = serverNow(),
+): Promise<void> {
+	for (const { entryId, seriesIndex, position } of order) {
+		await db
+			.update(collectionEntries)
+			.set({ seriesIndex, position, updatedAt: now })
+			.where(eq(collectionEntries.id, entryId));
+	}
+}
+
 /** Live entries in the members' order: #N, then manual position, then title. */
 export async function getCollectionEntries(collectionId: string): Promise<CollectionEntry[]> {
 	return db

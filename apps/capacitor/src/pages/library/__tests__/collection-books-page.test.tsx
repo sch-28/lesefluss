@@ -16,6 +16,11 @@ import { click, flush, type Rendered, render } from "../../../test/render";
 const createWithBooks = vi.fn(async (_vars: unknown) => ({ id: "c-new" }));
 const editCollection = vi.fn(async (_vars: unknown) => {});
 const raiseImport = vi.fn();
+const editMutate = vi.fn();
+const toastSuccess = vi.fn();
+vi.mock("../../../components/toast", () => ({
+	toast: { success: (...args: unknown[]) => toastSuccess(...args), error: vi.fn(), info: vi.fn() },
+}));
 
 vi.mock("virtua", () => ({
 	Virtualizer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -56,7 +61,11 @@ vi.mock("../../../services/db/hooks", () => ({
 		}),
 		useCollectionMemberships: () => ({ data: new Map([["b2", ["c1"]]]), isPending: false }),
 		useCreateCollectionWithBooks: () => ({ mutateAsync: createWithBooks, isPending: false }),
-		useEditCollection: () => ({ mutateAsync: editCollection, isPending: false }),
+		useEditCollection: () => ({
+			mutateAsync: editCollection,
+			mutate: editMutate,
+			isPending: false,
+		}),
 	},
 }));
 
@@ -128,6 +137,8 @@ async function type(id: string, text: string) {
 beforeEach(() => {
 	createWithBooks.mockClear();
 	editCollection.mockClear();
+	editMutate.mockClear();
+	toastSuccess.mockClear();
 	raiseImport.mockClear();
 });
 afterEach(() => rendered.unmount());
@@ -310,6 +321,44 @@ describe("CollectionBooksPage", () => {
 			id: "c1",
 			edit: { name: "Old books", ordered: true, add: ["b3"], remove: ["b2"] },
 		});
+	});
+
+	it("shows a collection as one card with a description, then toasts with Undo", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		await click(button("As one card"));
+		expect(body()).toContain("its books leave the library list and stay findable by search");
+		const area = document.getElementById("collection-description") as HTMLTextAreaElement;
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+				area,
+				"The city books.",
+			);
+			area.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await click(button("Save"));
+
+		expect(editCollection).toHaveBeenCalledWith({
+			id: "c1",
+			edit: expect.objectContaining({ display: "card", description: "The city books." }),
+		});
+		const [message, options] = toastSuccess.mock.calls[0] as [
+			string,
+			{ action: { label: string; onClick: () => void } },
+		];
+		expect(message).toContain("Shown as one card");
+		expect(options.action.label).toBe("Undo");
+		options.action.onClick();
+		expect(editMutate).toHaveBeenCalledWith({ id: "c1", edit: { display: null } });
+	});
+
+	it("a save that leaves the display alone sends no display and raises no toast", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		await type("collection-name", "Old books");
+		await click(button("Save"));
+		const [call] = editCollection.mock.calls[0] as [{ edit: Record<string, unknown> }];
+		expect(call.edit.display).toBeUndefined();
+		expect(call.edit.description).toBeUndefined();
+		expect(toastSuccess).not.toHaveBeenCalled();
 	});
 
 	it("names the typed name in Import new files while a rename is unsaved", async () => {

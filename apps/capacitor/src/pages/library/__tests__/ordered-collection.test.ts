@@ -2,16 +2,23 @@ import { describe, expect, it } from "vitest";
 import type { CollectionEntry } from "../../../services/db/schema";
 import { makeBook } from "../../../test/book-fixture";
 import {
+	collectionSlots,
 	dropIndex,
+	joinedOrder,
+	lastReadRow,
 	missingLabel,
 	missingRuns,
 	missingSlots,
+	movableSlots,
 	moveItem,
 	nextInSeries,
+	numberedSlots,
 	type OrderedRow,
 	orderedRows,
 	orderedSummary,
+	readLabel,
 	renumber,
+	renumberSlots,
 	seriesAuthor,
 	summaryLabel,
 } from "../ordered-collection";
@@ -209,5 +216,94 @@ describe("missingSlots", () => {
 			"s@null",
 			"t@null",
 		]);
+	});
+});
+
+describe("collection page slots", () => {
+	const entry = (id: string, seriesIndex: number | null): CollectionEntry => ({
+		id,
+		collectionId: "c1",
+		title: id,
+		author: null,
+		bookSeriesName: null,
+		bookSeriesNumber: null,
+		seriesIndex,
+		position: null,
+		sourceSha256: null,
+		linkedBookId: null,
+		deleted: false,
+		createdAt: 1,
+		updatedAt: 1,
+	});
+	const shape = (slots: ReturnType<typeof collectionSlots>) =>
+		slots.map((s) =>
+			s.kind === "book"
+				? `${s.row.book.id}@${s.index}`
+				: s.kind === "entry"
+					? `${s.entry.id}@${s.index}`
+					: `#${s.index}`,
+		);
+
+	it("merges books, entries without a book and series gaps into one #N order", () => {
+		const slots = collectionSlots(
+			[row("a", 1), row("c", 4), row("z", null)],
+			[entry("x", 2), entry("y", null)],
+			true,
+		);
+		expect(shape(slots)).toEqual(["a@1", "x@2", "#3", "c@4", "z@null", "y@null"]);
+	});
+
+	it("puts a book before an entry at the same #N", () => {
+		expect(shape(collectionSlots([row("a", 2)], [entry("x", 2)]))).toEqual(["a@2", "x@2"]);
+	});
+
+	it("renumbers books and entries together, writing only the changed numbers", () => {
+		const slots = movableSlots(collectionSlots([row("a", 1), row("c", 4)], [entry("x", 2)], true));
+		expect(shape(slots)).toEqual(["a@1", "x@2", "c@4"]);
+		const reversed = [...slots].reverse();
+		expect(renumberSlots(reversed)).toEqual({
+			books: [
+				{ bookId: "c", seriesIndex: 1, position: null },
+				{ bookId: "a", seriesIndex: 3, position: null },
+			],
+			entries: [],
+		});
+		expect(shape(numberedSlots(reversed))).toEqual(["c@1", "x@2", "a@3"]);
+	});
+
+	it("closes a gap up when the order is saved", () => {
+		const slots = movableSlots(collectionSlots([row("a", 1), row("c", 3)], [], true));
+		expect(renumberSlots(slots).books).toEqual([{ bookId: "c", seriesIndex: 2, position: null }]);
+	});
+
+	it("an unordered collection lists in join order, a manual position first", () => {
+		const books = new Map(["a", "b", "c"].map((id) => [id, makeBook({ id })]));
+		const member = (bookId: string, position: number | null, updatedAt: number) => ({
+			collectionId: "u",
+			bookId,
+			seriesIndex: null,
+			position,
+			deleted: false,
+			updatedAt,
+		});
+		const rows = joinedOrder(
+			[member("a", null, 5), member("b", null, 1), member("c", 0, 9)],
+			books,
+		);
+		expect(rows.map((r) => r.book.id)).toEqual(["c", "b", "a"]);
+	});
+
+	it("continues an unordered collection with the member read last, none when nothing was read", () => {
+		const read = (id: string, lastRead: number | null): OrderedRow => ({
+			...row(id, null),
+			book: makeBook({ id, lastRead }),
+		});
+		expect(lastReadRow([read("a", 5), read("b", 9), read("c", null)])?.book.id).toBe("b");
+		expect(lastReadRow([read("a", null)])).toBeNull();
+	});
+
+	it("counts entries without a book in the read total", () => {
+		const done = { ...row("a", 1), book: makeBook({ id: "a", status: "finished" }) };
+		expect(readLabel([done, row("b", 2)], 3)).toBe("1 / 5 read");
 	});
 });

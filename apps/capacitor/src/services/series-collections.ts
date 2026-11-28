@@ -84,6 +84,8 @@ export function planSeriesReconcile(input: {
 				ordered: true,
 				seriesKey: key,
 				view: null,
+				display: null,
+				description: null,
 				deleted: false,
 				createdAt: created,
 				updatedAt: tombstone ? tombstone.updatedAt + 1 : AUTO_STAMP,

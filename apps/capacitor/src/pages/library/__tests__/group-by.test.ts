@@ -11,7 +11,7 @@ import {
 	seriesBadge,
 	toggleCollapsed,
 } from "../group-by";
-import { applyLibraryView, buildLibraryItems, type LibraryItem } from "../sort-filter";
+import { applyLibraryView, buildLibraryItems, itemId, type LibraryItem } from "../sort-filter";
 
 const dune = seriesCollectionId("dune");
 const expanse = seriesCollectionId("the expanse");
@@ -51,8 +51,7 @@ function items(books: Book[]): LibraryItem[] {
 	});
 }
 
-const ids = (list: readonly LibraryItem[]) =>
-	list.map((i) => (i.kind === "book" ? i.book.id : i.series.id));
+const ids = (list: readonly LibraryItem[]) => list.map((i) => itemId(i));
 const shape = (groups: ReturnType<typeof groupLibrary>) =>
 	(groups ?? []).map((g) => [g.label, ids(g.items)]);
 

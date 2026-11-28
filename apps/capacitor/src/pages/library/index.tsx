@@ -13,11 +13,14 @@ import {
 	Cpu,
 	Filter as FilterIcon,
 	FolderMinus,
+	Layers,
 	Library as LibraryIcon,
 	Loader2,
 	MoreHorizontal,
+	Pencil,
 	Plus,
 	RefreshCcw,
+	Rows3,
 	SearchX,
 	SquareCheck,
 	X,
@@ -54,6 +57,7 @@ import { usePersistentString } from "../../hooks/use-persistent-string";
 import { queryHooks } from "../../services/db/hooks";
 import { bookImportMutationKey, bookKeys, serialKeys } from "../../services/db/hooks/query-keys";
 import type { BulkAction } from "../../services/db/hooks/use-bulk-books";
+import { isCardCollection, type MembershipDetail } from "../../services/db/queries/collections";
 import type { Book, Series } from "../../services/db/schema";
 import { hasWords } from "../../services/page-books";
 import { isFirstLoad } from "../../services/query-client";
@@ -83,6 +87,9 @@ import {
 	cardStatus,
 	useCardFields,
 } from "./card-fields";
+import { cardHint, scopeCards } from "./card-scope";
+import CollectionCard from "./collection-card";
+import { announceDisplay } from "./collection-display-toast";
 import CollectionShelfRow from "./collection-shelf-row";
 import { libraryCommands } from "./commands";
 import { filterToTree, matchesTree, serializeTree } from "./condition-tree";
@@ -135,6 +142,7 @@ const SERIES_VIEW_MODE_KEY = "lesefluss:series-view-mode";
 const LIBRARY_VALUE_FACETS: readonly Facet[] = ["tags", "author", "series", "collection"];
 
 const NO_SERIES_MEMBERSHIPS: SeriesMemberships = new Map();
+const NO_MEMBERSHIP_DETAILS: ReadonlyMap<string, readonly MembershipDetail[]> = new Map();
 const isViewMode = (value: string): value is LibraryViewMode =>
 	value === "grid" || value === "list" || value === "table";
 
@@ -168,6 +176,7 @@ const Library: React.FC = () => {
 	const membershipsQuery = queryHooks.useCollectionMemberships();
 	const speedModelQuery = queryHooks.useStatsSpeedModel();
 	const seriesMembershipsQuery = queryHooks.useSeriesMemberships();
+	const membershipDetailsQuery = queryHooks.useMembershipDetails();
 	const activeCollection = collectionsQuery.data?.find((c) => c.id === collectionId);
 	const isOrderedView = !!activeCollection?.ordered;
 	const removeFromCollection = queryHooks.useRemoveBooksFromCollection();
@@ -197,6 +206,7 @@ const Library: React.FC = () => {
 		serverOlder.isLoading ||
 		isFirstLoad(collectionsQuery) ||
 		isFirstLoad(membershipsQuery) ||
+		isFirstLoad(membershipDetailsQuery) ||
 		(!!shelfId && smart.isLoading);
 
 	const imports = useLibraryImports(collectionId);
@@ -269,7 +279,8 @@ const Library: React.FC = () => {
 	// #N order and its drag-reorder live on the cards, so it shows the table as the list.
 	const canTable = useMediaQuery(WIDE_QUERY) && !isOrderedView;
 	const shownView: LibraryViewMode = viewMode === "table" && !canTable ? "list" : viewMode;
-	const isEmptyLibrary = !isPending && books.length === 0 && series.length === 0;
+	const hasCards = (collectionsQuery.data ?? []).some(isCardCollection);
+	const isEmptyLibrary = !isPending && books.length === 0 && series.length === 0 && !hasCards;
 	const controls = headerControls({ isEmptyLibrary });
 	const cardFields = useCardFields();
 	const highlightCountsQuery = queryHooks.useHighlightCounts(
@@ -280,6 +291,8 @@ const Library: React.FC = () => {
 
 	const [selectedBook, setSelectedBook] = useState<Book | null>(null);
 	const [selectedSeries, setSelectedSeries] = useState<Series | null>(null);
+	const [cardMenuFor, setCardMenuFor] = useState<string | null>(null);
+	const setCollectionDisplay = queryHooks.useSetCollectionDisplay();
 	const [importSheetOpen, setImportSheetOpen] = useState(false);
 	const [batchImportOpen, setBatchImportOpen] = useState(false);
 	const [urlModalOpen, setUrlModalOpen] = useState(false);
@@ -507,6 +520,29 @@ const Library: React.FC = () => {
 	useEffect(() => {
 		if (!isPending && activeFilter !== filter) setFilter(activeFilter);
 	}, [isPending, activeFilter, filter, setFilter]);
+	const isSearching = searchTextOf(search).trim() !== "";
+	const isFiltering = activeFilterCount(activeFilter) > 0;
+	// Only the root has cards: a shelf or a collection lists its books whatever their display.
+	const cardScope = useMemo(
+		() =>
+			collectionId || activeShelf
+				? null
+				: scopeCards(
+						allItems,
+						collectionsQuery.data ?? [],
+						membershipDetailsQuery.data ?? NO_MEMBERSHIP_DETAILS,
+						{ searching: isSearching, filtering: isFiltering },
+					),
+		[
+			allItems,
+			collectionId,
+			activeShelf,
+			collectionsQuery.data,
+			membershipDetailsQuery.data,
+			isSearching,
+			isFiltering,
+		],
+	);
 	// Narrowed after the filter options and pruning above, which read the whole
 	// library: opening a collection must not prune the user's saved filter values.
 	const scopedItems = useMemo(() => {
@@ -515,10 +551,10 @@ const Library: React.FC = () => {
 			const { tree } = activeShelf;
 			return tree ? allItems.filter((item) => matchesTree(item.facets, tree.root, shelfDay)) : [];
 		}
-		if (!collectionId) return allItems;
+		if (!collectionId) return cardScope?.items ?? allItems;
 		const members = new Set(membersQuery.data ?? []);
 		return allItems.filter((item) => item.kind === "book" && members.has(item.book.id));
-	}, [allItems, collectionId, membersQuery.data, activeShelf, shelfDay]);
+	}, [allItems, cardScope, collectionId, membersQuery.data, activeShelf, shelfDay]);
 	const visibleItems = useMemo(
 		() =>
 			applyLibraryView(scopedItems, {
@@ -611,6 +647,10 @@ const Library: React.FC = () => {
 				handleOpenSeries(item.series);
 				return;
 			}
+			if (item.kind === "collection") {
+				openCollection(item.collection.id);
+				return;
+			}
 			qc.setQueryData(bookKeys.detail(item.book.id), item.book);
 			navigate({ to: "/tabs/reader/$id", params: { id: item.book.id } });
 		},
@@ -625,6 +665,11 @@ const Library: React.FC = () => {
 	}
 
 	const showSync = isConnected || isLoggedIn;
+	const cardMenu = cardMenuFor ? collectionsById.get(cardMenuFor) : undefined;
+
+	function openCollection(id: string) {
+		navigate({ to: "/tabs/library/collections/$id", params: { id } });
+	}
 
 	const openBook = (book: Book) => {
 		qc.setQueryData(bookKeys.detail(book.id), book);
@@ -658,6 +703,25 @@ const Library: React.FC = () => {
 				</div>
 			);
 		}
+		if (item.kind === "collection") {
+			const { collection } = item;
+			return (
+				<div
+					inert={selection.isSelecting}
+					className={selection.isSelecting ? "pointer-events-none opacity-40" : undefined}
+				>
+					<CollectionCard
+						name={collection.name}
+						books={item.books}
+						finished={item.finished}
+						covers={covers}
+						surface={surface}
+						onOpen={() => openCollection(collection.id)}
+						onMenu={() => setCardMenuFor(collection.id)}
+					/>
+				</div>
+			);
+		}
 		const { book } = item;
 		const Item = surface === "grid" ? BookCard : BookListItem;
 		return (
@@ -687,6 +751,7 @@ const Library: React.FC = () => {
 				}
 				fields={fields}
 				values={cardFieldValues(item, cellContext, fields)}
+				inCollection={cardScope?.inCollection.get(book.id) ?? null}
 			/>
 		);
 	};
@@ -1163,7 +1228,7 @@ const Library: React.FC = () => {
 				>
 					{withheldOnlyCopy(withheld.withheldBookCount).body}
 				</EmptyState>
-			) : books.length === 0 && series.length === 0 ? (
+			) : books.length === 0 && series.length === 0 && !hasCards ? (
 				<EmptyState
 					icon={BookOpen}
 					title="No books yet"
@@ -1218,7 +1283,19 @@ const Library: React.FC = () => {
 								: "Try another search, or clear the filters.")}
 					</EmptyState>
 				)
-			) : shownView === "table" ? (
+			) : (
+				cardScope &&
+				cardScope.hiddenCount > 0 && (
+					<PageContainer
+						width="grid"
+						data-testid="library-card-hint"
+						className="px-4 pt-1 pb-2 text-muted-foreground text-xs tabular-nums"
+					>
+						{cardHint(visibleItems, cardScope.hiddenCount, cardScope.cardCount)}
+					</PageContainer>
+				)
+			)}
+			{isEmptyLibrary || visibleItems.length === 0 ? null : shownView === "table" ? (
 				<LibraryTable
 					items={visibleItems}
 					groups={groups}
@@ -1236,6 +1313,9 @@ const Library: React.FC = () => {
 					onOpenSeries={handleOpenSeries}
 					onBookMenu={openBookMenu}
 					onSeriesMenu={setSelectedSeries}
+					inCollection={cardScope?.inCollection}
+					onOpenCollection={openCollection}
+					onCollectionMenu={setCardMenuFor}
 					draggable={canDragBooks}
 					containerRef={gridRef}
 					focusedKey={focusedKey}
@@ -1364,6 +1444,43 @@ const Library: React.FC = () => {
 						onSelect: () => {
 							if (selectedSeries) handleDeleteSeries(selectedSeries);
 						},
+					},
+				]}
+			/>
+
+			<ActionSheet
+				open={!!cardMenu}
+				onOpenChange={(open) => {
+					if (!open) setCardMenuFor(null);
+				}}
+				title={cardMenu?.name}
+				items={[
+					{
+						label: "Open",
+						icon: Layers,
+						onSelect: () => cardMenu && openCollection(cardMenu.id),
+					},
+					{
+						label: "Show as shelf",
+						icon: Rows3,
+						onSelect: () => {
+							if (!cardMenu) return;
+							const { id } = cardMenu;
+							setCollectionDisplay.mutate({ id, display: null });
+							announceDisplay(id, false, () =>
+								setCollectionDisplay.mutate({ id, display: "card" }),
+							);
+						},
+					},
+					{
+						label: "Edit collection",
+						icon: Pencil,
+						onSelect: () =>
+							cardMenu &&
+							navigate({
+								to: "/tabs/library/collections/$id/edit",
+								params: { id: cardMenu.id },
+							}),
 					},
 				]}
 			/>

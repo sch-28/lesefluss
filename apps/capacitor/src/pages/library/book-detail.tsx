@@ -14,7 +14,6 @@ import {
 	BookOpen,
 	Cpu,
 	Image as ImageIcon,
-	Layers,
 	MoreHorizontal,
 	Pencil,
 	Plus,
@@ -57,6 +56,7 @@ import {
 	useBookBuddyRead,
 } from "./book-buddy-read";
 import { BookChapters } from "./book-chapters";
+import { bookCollectionLinks, CollectionLink, SHOWN_LINKS } from "./book-collection-links";
 import { BookDangerZone } from "./book-danger-zone";
 import { BookFileCard } from "./book-file-card";
 import { BookHighlights } from "./book-highlights";
@@ -72,7 +72,7 @@ import { openReaderLabel } from "./open-reader-label";
 import { GoalCard } from "./reading-goal/goal-card";
 import TransferModal from "./transfer-modal";
 import { useBookDetailReady } from "./use-book-detail-ready";
-import { useAuthorSeriesSuggestion, useBookSeries } from "./use-book-series";
+import { useAuthorSeriesSuggestion } from "./use-book-series";
 
 interface Props {
 	id?: string;
@@ -150,7 +150,8 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	// (e.g. useBookDeviceState, useBookDeviceActions) trigger React error
 	// #310 on the first to second render transition because the hook count
 	// would differ between renders.
-	const series = useBookSeries(id);
+	const links = bookCollectionLinks(queryHooks.useMembershipDetails().data?.get(id));
+	const [isShowingAllLinks, setShowingAllLinks] = useState(false);
 	const pdfPages = usePdfPages(book);
 	const seriesSuggestion = useAuthorSeriesSuggestion(id, book?.author ?? null);
 	const addNumbered = queryHooks.useAddNumberedBooks();
@@ -290,24 +291,38 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 		}
 	};
 
+	const openCollection = (collectionId: string) =>
+		router.navigate({ to: "/tabs/library/collections/$id", params: { id: collectionId } });
 	const tags = parseBookTags(book.tags);
 	const facts = [
 		// The shelf leads: it is the one fact the reader chose rather than earned.
 		BOOK_STATUS_LABELS[bookStatus(book)],
-		series ? (
+		...(isShowingAllLinks ? links.ordered : links.ordered.slice(0, SHOWN_LINKS)).map(
+			(detail, i) => (
+				<CollectionLink
+					key={detail.collectionId}
+					detail={detail}
+					testId={i === 0 ? "book-series-chip" : "book-collection-link"}
+					onOpen={openCollection}
+				/>
+			),
+		),
+		!isShowingAllLinks && links.ordered.length > SHOWN_LINKS ? (
 			<button
-				key="series"
+				key="more-collections"
 				type="button"
-				data-testid="book-series-chip"
-				onClick={() =>
-					router.navigate({ to: "/tabs/library", search: { collection: series.collectionId } })
-				}
-				className="inline-flex items-center gap-1 text-primary underline underline-offset-2"
+				onClick={() => setShowingAllLinks(true)}
+				className="text-primary underline-offset-2 hover:underline"
 			>
-				<Layers className="size-3" />
-				{series.index === null ? series.name : `${series.name} ${formatSeriesNumber(series.index)}`}
+				{`+${links.ordered.length - SHOWN_LINKS} more`}
 			</button>
-		) : seriesSuggestion ? (
+		) : null,
+		links.card ? (
+			<span key="card-note" data-testid="book-card-note">
+				{`Listed inside the ${links.card.name} card`}
+			</span>
+		) : null,
+		links.ordered.some((l) => l.isSeries) ? null : seriesSuggestion ? (
 			<button
 				key="series-suggestion"
 				type="button"

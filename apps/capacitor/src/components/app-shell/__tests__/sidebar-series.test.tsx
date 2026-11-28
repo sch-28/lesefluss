@@ -69,6 +69,8 @@ function series(id: string, bookCount = 2): CollectionWithCount {
 		ordered: true,
 		seriesKey: id,
 		view: null,
+		display: null,
+		description: null,
 		deleted: false,
 		createdAt: 1,
 		updatedAt: 1,

@@ -43,6 +43,8 @@ type BookCardProps = {
 	draggable?: boolean;
 	/** The book's #N in its series, from the series collection. */
 	seriesNumber?: number | null;
+	/** "In <collection> #N" for a book a card collection hides from the plain library list. */
+	inCollection?: string | null;
 	/** The card fields picked for the grid, and their text values. */
 	fields?: readonly CardFieldId[];
 	values?: CardFieldValues;
@@ -61,6 +63,7 @@ const BookCard: React.FC<BookCardProps> = ({
 	onLongPress,
 	draggable = false,
 	seriesNumber = null,
+	inCollection = null,
 	fields = DEFAULT_CARD_FIELDS.grid,
 	values,
 }) => {
@@ -138,6 +141,9 @@ const BookCard: React.FC<BookCardProps> = ({
 							status={shownStatus}
 							values={values}
 						/>
+						{inCollection && (
+							<div className="truncate text-muted-foreground text-xs">{inCollection}</div>
+						)}
 						<SyncExcludedBadge book={book} className="mt-1" />
 					</div>
 				</div>

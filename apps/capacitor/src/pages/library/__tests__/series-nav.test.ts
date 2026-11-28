@@ -23,6 +23,8 @@ function collection(over: Partial<CollectionWithCount>): CollectionWithCount {
 		ordered: true,
 		seriesKey: "c",
 		view: null,
+		display: null,
+		description: null,
 		deleted: false,
 		createdAt: 1,
 		updatedAt: 1,

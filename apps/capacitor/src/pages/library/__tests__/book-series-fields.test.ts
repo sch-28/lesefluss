@@ -23,6 +23,8 @@ function collection(id: string): CollectionWithCount {
 		ordered: true,
 		seriesKey: id,
 		view: null,
+		display: null,
+		description: null,
 		deleted: false,
 		createdAt: 1,
 		updatedAt: 1,

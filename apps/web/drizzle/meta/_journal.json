@@ -505,6 +505,13 @@
       "when": 1786060800000,
       "tag": "0071_collection_entries",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1786147200000,
+      "tag": "0072_collection_display",
+      "breakpoints": true
     }
   ]
 }

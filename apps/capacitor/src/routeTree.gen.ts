@@ -54,6 +54,7 @@ import { Route as TabsSocialBuddyReadIdRouteImport } from './routes/tabs/social/
 import { Route as TabsSocialInviteTokenRouteImport } from './routes/tabs/social/invite.$token'
 import { Route as TabsSocialProfileUserIdRouteImport } from './routes/tabs/social/profile.$userId'
 import { Route as TabsLibraryBookIdEditRouteImport } from './routes/tabs/library/book.$id_.edit'
+import { Route as TabsLibraryCollectionsIdIndexRouteImport } from './routes/tabs/library/collections.$id.index'
 import { Route as TabsLibraryCollectionsIdAddRouteImport } from './routes/tabs/library/collections.$id.add'
 import { Route as TabsLibraryCollectionsIdEditRouteImport } from './routes/tabs/library/collections.$id.edit'
 
@@ -287,6 +288,12 @@ const TabsLibraryBookIdEditRoute = TabsLibraryBookIdEditRouteImport.update({
   path: '/tabs/library/book/$id/edit',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TabsLibraryCollectionsIdIndexRoute =
+  TabsLibraryCollectionsIdIndexRouteImport.update({
+    id: '/tabs/library/collections/$id/',
+    path: '/tabs/library/collections/$id/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const TabsLibraryCollectionsIdAddRoute =
   TabsLibraryCollectionsIdAddRouteImport.update({
     id: '/tabs/library/collections/$id/add',
@@ -348,6 +355,7 @@ export interface FileRoutesByFullPath {
   '/tabs/library/book/$id/edit': typeof TabsLibraryBookIdEditRoute
   '/tabs/library/collections/$id/add': typeof TabsLibraryCollectionsIdAddRoute
   '/tabs/library/collections/$id/edit': typeof TabsLibraryCollectionsIdEditRoute
+  '/tabs/library/collections/$id/': typeof TabsLibraryCollectionsIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -397,6 +405,7 @@ export interface FileRoutesByTo {
   '/tabs/library/book/$id/edit': typeof TabsLibraryBookIdEditRoute
   '/tabs/library/collections/$id/add': typeof TabsLibraryCollectionsIdAddRoute
   '/tabs/library/collections/$id/edit': typeof TabsLibraryCollectionsIdEditRoute
+  '/tabs/library/collections/$id': typeof TabsLibraryCollectionsIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -447,6 +456,7 @@ export interface FileRoutesById {
   '/tabs/library/book/$id_/edit': typeof TabsLibraryBookIdEditRoute
   '/tabs/library/collections/$id/add': typeof TabsLibraryCollectionsIdAddRoute
   '/tabs/library/collections/$id/edit': typeof TabsLibraryCollectionsIdEditRoute
+  '/tabs/library/collections/$id/': typeof TabsLibraryCollectionsIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -498,6 +508,7 @@ export interface FileRouteTypes {
     | '/tabs/library/book/$id/edit'
     | '/tabs/library/collections/$id/add'
     | '/tabs/library/collections/$id/edit'
+    | '/tabs/library/collections/$id/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -547,6 +558,7 @@ export interface FileRouteTypes {
     | '/tabs/library/book/$id/edit'
     | '/tabs/library/collections/$id/add'
     | '/tabs/library/collections/$id/edit'
+    | '/tabs/library/collections/$id'
   id:
     | '__root__'
     | '/'
@@ -596,6 +608,7 @@ export interface FileRouteTypes {
     | '/tabs/library/book/$id_/edit'
     | '/tabs/library/collections/$id/add'
     | '/tabs/library/collections/$id/edit'
+    | '/tabs/library/collections/$id/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -646,6 +659,7 @@ export interface RootRouteChildren {
   TabsLibraryBookIdEditRoute: typeof TabsLibraryBookIdEditRoute
   TabsLibraryCollectionsIdAddRoute: typeof TabsLibraryCollectionsIdAddRoute
   TabsLibraryCollectionsIdEditRoute: typeof TabsLibraryCollectionsIdEditRoute
+  TabsLibraryCollectionsIdIndexRoute: typeof TabsLibraryCollectionsIdIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -965,6 +979,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TabsLibraryBookIdEditRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tabs/library/collections/$id/': {
+      id: '/tabs/library/collections/$id/'
+      path: '/tabs/library/collections/$id'
+      fullPath: '/tabs/library/collections/$id/'
+      preLoaderRoute: typeof TabsLibraryCollectionsIdIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tabs/library/collections/$id/add': {
       id: '/tabs/library/collections/$id/add'
       path: '/tabs/library/collections/$id/add'
@@ -1030,6 +1051,7 @@ const rootRouteChildren: RootRouteChildren = {
   TabsLibraryBookIdEditRoute: TabsLibraryBookIdEditRoute,
   TabsLibraryCollectionsIdAddRoute: TabsLibraryCollectionsIdAddRoute,
   TabsLibraryCollectionsIdEditRoute: TabsLibraryCollectionsIdEditRoute,
+  TabsLibraryCollectionsIdIndexRoute: TabsLibraryCollectionsIdIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

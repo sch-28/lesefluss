@@ -42,6 +42,8 @@ const shelf: Collection = {
 	ordered: true,
 	seriesKey: null,
 	view: null,
+	display: null,
+	description: null,
 	deleted: false,
 	createdAt: 1,
 	updatedAt: 1,

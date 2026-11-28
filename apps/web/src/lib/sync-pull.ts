@@ -609,6 +609,8 @@ async function readUserSyncData(
 				ordered: c.ordered,
 				seriesKey: c.seriesKey,
 				view: c.view,
+				display: c.display,
+				description: c.description,
 				deleted: c.deleted,
 				createdAt: toMs(c.createdAt),
 				updatedAt: toMs(c.updatedAt),

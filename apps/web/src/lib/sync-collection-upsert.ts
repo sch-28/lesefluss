@@ -12,7 +12,8 @@ const CHUNK = 1000;
  * push resends every row, so a clamped fast clock would win on each push.
  *
  * A client from before series collections omits `ordered` and `seriesKey`, and
- * one from before shelf views omits `view`; its rows win by stamp but leave the
+ * one from before shelf views omits `view`, one from before card collections
+ * omits `display` and `description`; its rows win by stamp but leave the
  * stored values of those fields alone.
  */
 export async function upsertSyncCollections(
@@ -21,12 +22,14 @@ export async function upsertSyncCollections(
 	collections: SyncCollection[],
 ): Promise<void> {
 	const newest = newestPerKey(collections, (c) => c.collectionId);
-	const groups = groupByPresent(newest, ["ordered", "seriesKey", "view"]);
+	const groups = groupByPresent(newest, ["ordered", "seriesKey", "view", "display", "description"]);
 	for (const [present, group] of groups) {
 		const optional: Record<string, SQL> = {};
 		if (present.has("ordered")) optional.ordered = sql`excluded.ordered`;
 		if (present.has("seriesKey")) optional.seriesKey = sql`excluded.series_key`;
 		if (present.has("view")) optional.view = sql`excluded.view`;
+		if (present.has("display")) optional.display = sql`excluded.display`;
+		if (present.has("description")) optional.description = sql`excluded.description`;
 		for (const rows of chunks(group)) await upsertCollectionRows(exec, userId, rows, optional);
 	}
 }
@@ -48,6 +51,8 @@ async function upsertCollectionRows(
 				ordered: c.ordered,
 				seriesKey: c.seriesKey,
 				view: c.view,
+				display: c.display,
+				description: c.description,
 				deleted: c.deleted,
 				createdAt: new Date(c.createdAt),
 				updatedAt: new Date(c.updatedAt),

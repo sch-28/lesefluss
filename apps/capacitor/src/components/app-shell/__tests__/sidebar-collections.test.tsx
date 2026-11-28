@@ -36,6 +36,8 @@ function collection(id: string): CollectionWithCount {
 		ordered: false,
 		seriesKey: null,
 		view: null,
+		display: null,
+		description: null,
 		deleted: false,
 		createdAt: 1,
 		updatedAt: 1,

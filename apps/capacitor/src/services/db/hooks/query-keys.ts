@@ -25,8 +25,10 @@ export const collectionKeys = {
 	seriesOfBook: (bookId: string) => ["books", "collections", "series-of-book", bookId] as const,
 	memberships: ["books", "collections", "memberships"] as const,
 	seriesMemberships: ["books", "collections", "series-memberships"] as const,
+	membershipDetails: ["books", "collections", "membership-details"] as const,
 	memberRows: (collectionId: string) =>
 		["books", "collections", "member-rows", collectionId] as const,
+	entries: (collectionId: string) => ["books", "collections", "entries", collectionId] as const,
 	importSeries: (seriesKey: string) =>
 		["books", "collections", "import-series", seriesKey] as const,
 };

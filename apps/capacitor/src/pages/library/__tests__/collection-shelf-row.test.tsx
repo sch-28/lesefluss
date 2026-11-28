@@ -89,6 +89,8 @@ function collection(id: string, seriesKey: string | null = null): CollectionWith
 		ordered: seriesKey !== null,
 		seriesKey,
 		view: null,
+		display: null,
+		description: null,
 		deleted: false,
 		createdAt: 1,
 		updatedAt: 1,

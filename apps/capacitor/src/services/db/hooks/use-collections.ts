@@ -1,3 +1,4 @@
+import type { CollectionDisplay } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "../../../components/toast";
 import type { SeriesPlan } from "../../../pages/library/book-edit-form";
@@ -6,6 +7,7 @@ import { applyBookSeriesPlan, moveBooksToSeries } from "../../series-collections
 import { scheduleSyncPush } from "../../sync";
 import { errorMessage, reportEvent } from "../../telemetry";
 import { queries } from "../queries";
+import type { EntryOrder } from "../queries/collection-entries";
 import type { CollectionEdit, MembershipOrder } from "../queries/collections";
 import { collectionKeys } from "./query-keys";
 
@@ -28,6 +30,13 @@ function useCollectionMemberships() {
 	});
 }
 
+function useMembershipDetails() {
+	return useQuery({
+		queryKey: collectionKeys.membershipDetails,
+		queryFn: () => queries.getMembershipDetails(),
+	});
+}
+
 function useSeriesMemberships() {
 	return useQuery({
 		queryKey: collectionKeys.seriesMemberships,
@@ -40,6 +49,15 @@ function useCollectionMembers(collectionId: string | null) {
 	return useQuery({
 		queryKey: collectionKeys.memberRows(collectionId ?? ""),
 		queryFn: () => queries.getCollectionMembers(collectionId ?? ""),
+		enabled: collectionId !== null,
+	});
+}
+
+/** Entries without a book, in #N order. */
+function useCollectionEntries(collectionId: string | null) {
+	return useQuery({
+		queryKey: collectionKeys.entries(collectionId ?? ""),
+		queryFn: () => queries.getCollectionEntries(collectionId ?? ""),
 		enabled: collectionId !== null,
 	});
 }
@@ -127,6 +145,12 @@ function useSetCollectionView() {
 	);
 }
 
+function useSetCollectionDisplay() {
+	return useCollectionMutation((vars: { id: string; display: CollectionDisplay | null }) =>
+		queries.setCollectionDisplay(vars.id, vars.display),
+	);
+}
+
 function useMoveCollection() {
 	return useCollectionMutation((vars: { id: string; toIndex: number }) =>
 		queries.moveCollection(vars.id, vars.toIndex),
@@ -183,9 +207,16 @@ function useAddNumberedBooks() {
 }
 
 function useReorderCollection() {
-	return useCollectionMutation((vars: { collectionId: string; order: MembershipOrder[] }) =>
-		queries.setMembershipOrder(vars.collectionId, vars.order),
+	return useCollectionMutation(
+		async (vars: { collectionId: string; order: MembershipOrder[]; entries?: EntryOrder[] }) => {
+			await queries.setMembershipOrder(vars.collectionId, vars.order);
+			if (vars.entries?.length) await queries.setEntryOrder(vars.entries);
+		},
 	);
+}
+
+function useRemoveCollectionEntry() {
+	return useCollectionMutation((id: string) => queries.removeCollectionEntry(id));
 }
 
 function useRemoveBooksFromCollection() {
@@ -196,9 +227,12 @@ function useRemoveBooksFromCollection() {
 
 export const collectionHooks = {
 	useCollections,
+	useCollectionEntries,
+	useRemoveCollectionEntry,
 	useCollectionBookIds,
 	useCollectionIdsForBook,
 	useCollectionMemberships,
+	useMembershipDetails,
 	useSeriesMemberships,
 	useCollectionMembers,
 	useAddNumberedBooks,
@@ -207,6 +241,7 @@ export const collectionHooks = {
 	useEditCollection,
 	useRenameCollection,
 	useSetCollectionView,
+	useSetCollectionDisplay,
 	useMoveCollection,
 	useDeleteCollection,
 	useAddBooksToCollection,

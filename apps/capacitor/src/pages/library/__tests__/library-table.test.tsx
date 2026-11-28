@@ -4,7 +4,13 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeBook } from "../../../test/book-fixture";
 import { flush, type Rendered, render } from "../../../test/render";
-import { applyLibraryView, buildLibraryItems, type SortState } from "../sort-filter";
+import {
+	applyLibraryView,
+	buildCollectionCards,
+	buildLibraryItems,
+	type LibraryItem,
+	type SortState,
+} from "../sort-filter";
 import { type CellContext, type ColumnId, columnsOf } from "../table-columns";
 
 vi.mock("virtua", () => ({
@@ -28,7 +34,13 @@ let rendered: Rendered;
 afterEach(() => rendered.unmount());
 
 async function mount(
-	opts: { sort?: Partial<SortState>; isSelecting?: boolean; columns?: ColumnId[] } = {},
+	opts: {
+		sort?: Partial<SortState>;
+		isSelecting?: boolean;
+		columns?: ColumnId[];
+		extra?: LibraryItem[];
+		inCollection?: ReadonlyMap<string, string>;
+	} = {},
 ) {
 	const { isSelecting = false, columns = ["title", "author", "words"] } = opts;
 	const sort: SortState = {
@@ -38,10 +50,13 @@ async function mount(
 		thenReversed: false,
 		...opts.sort,
 	};
-	const items = applyLibraryView(buildLibraryItems(books, [], new Map()), {
-		filter: {},
-		...sort,
-	});
+	const items = applyLibraryView(
+		[...buildLibraryItems(books, [], new Map()), ...(opts.extra ?? [])],
+		{
+			filter: {},
+			...sort,
+		},
+	);
 	const calls = {
 		toggle: vi.fn(),
 		selectRange: vi.fn(),
@@ -50,6 +65,7 @@ async function mount(
 		sort: vi.fn(),
 		edit: vi.fn(),
 		move: vi.fn(),
+		openCollection: vi.fn(),
 	};
 	rendered = await render(
 		<LibraryTable
@@ -71,6 +87,9 @@ async function mount(
 			onOpenSeries={() => {}}
 			onBookMenu={(book) => calls.menu(book.id)}
 			onSeriesMenu={() => {}}
+			onOpenCollection={calls.openCollection}
+			onCollectionMenu={() => {}}
+			inCollection={opts.inCollection}
 			draggable={false}
 		/>,
 	);
@@ -88,6 +107,43 @@ function clickRow(id: string, init: MouseEventInit = {}) {
 }
 
 describe("LibraryTable", () => {
+	it("shows a card collection as one row with its read count, which opens the collection", async () => {
+		const [card] = buildCollectionCards(
+			[
+				{
+					id: "col",
+					name: "Discworld",
+					sortOrder: 0,
+					ordered: true,
+					seriesKey: null,
+					view: null,
+					display: "card",
+					description: null,
+					deleted: false,
+					createdAt: 1,
+					updatedAt: 1,
+					bookCount: 2,
+				},
+			],
+			new Map([["col", [makeBook({ id: "x", status: "finished" }), makeBook({ id: "y" })]]]),
+		);
+		const calls = await mount({ columns: ["title", "author", "progress"], extra: [card] });
+		const cardRow = [
+			...rendered.container.querySelectorAll<HTMLElement>("[role=row], button"),
+		].find((el) => el.textContent?.includes("Discworld")) as HTMLElement;
+		expect(cardRow.textContent).toContain("2 books");
+		expect(cardRow.textContent).toContain("1 / 2");
+		expect(cardRow.querySelector("[data-book-id]")).toBeNull();
+		act(() => cardRow.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+		expect(calls.openCollection).toHaveBeenCalledWith("col");
+	});
+
+	it("names the card collection a book is in beside its title (AC-4)", async () => {
+		await mount({ inCollection: new Map([["b", "In Discworld #4"]]) });
+		expect(row("b").textContent).toContain("In Discworld #4");
+		expect(row("a").textContent).not.toContain("In ");
+	});
+
 	it("lists the rows in the view's order and marks the sorted header", async () => {
 		await mount({ sort: { reversed: true } });
 		const ids = [...rendered.container.querySelectorAll<HTMLElement>("[data-book-id]")].map(
