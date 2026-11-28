@@ -1,7 +1,8 @@
 import { tokenizerVersionOf } from "@lesefluss/core";
 import { useEffect, useState } from "react";
 import { log } from "@/utils/log";
-import type { PageLine, PageRenderer } from "./page-renderer";
+import type { PageLine } from "./page-content";
+import type { PageRenderer } from "./page-renderer";
 import { lineOfWord } from "./pdf-lines";
 
 /** The saved word to point at, as its place among the page's words; a new object marks again. */

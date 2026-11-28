@@ -1,7 +1,9 @@
-import { LoaderCircle } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { PageLinkTarget } from "./page-content";
 import { PageFrame } from "./page-frame";
 import { pageLabel } from "./page-label";
+import { linkLayerOf } from "./page-links";
+import { PageLoading } from "./page-loading";
 import { ORIGINAL_LOOK, type PageLook } from "./page-look";
 import type { PageRenderer } from "./page-renderer";
 import type { PageState } from "./render-scheduler";
@@ -31,6 +33,8 @@ type Props = {
 	/** A tap on an outer third or a swipe on e-ink, where the strip moves a screen at a time. */
 	onStep: (by: 1 | -1) => void;
 	look?: PageLook;
+	/** A tap on one of a page's links; without it links are not shown. */
+	onLink?: (target: PageLinkTarget) => void;
 };
 
 /**
@@ -42,6 +46,7 @@ type Props = {
 export function PageStrip(props: Props) {
 	const { renderer, startPage, isEink, onMount, onMiddleTap, onStep, look = ORIGINAL_LOOK } = props;
 	const host = useRef<HTMLDivElement>(null);
+	const links = linkLayerOf(renderer, props.onLink, host);
 	const einkRef = useRef(isEink);
 	einkRef.current = isEink;
 	const box = useBox(host);
@@ -102,7 +107,7 @@ export function PageStrip(props: Props) {
 	}, [geometry, handle, readRange]);
 
 	const scheduler = useStripScheduler(renderer, range.middle, width);
-	const taps = useStripTaps(isEink, onMiddleTap, onStep);
+	const taps = useStripTaps(isEink, onMiddleTap, onStep, links?.tapAt);
 	const isMeasuring = useLate(geometry === null);
 	const pages: number[] = [];
 	if (geometry)
@@ -122,14 +127,7 @@ export function PageStrip(props: Props) {
 			onDragStart={(event) => event.preventDefault()}
 			{...taps}
 		>
-			{isMeasuring && (
-				<div className="absolute inset-0 flex items-center justify-center">
-					<LoaderCircle
-						aria-label="Loading page"
-						className="size-8 animate-spin text-muted-foreground"
-					/>
-				</div>
-			)}
+			{isMeasuring && <PageLoading />}
 			{geometry && (
 				<div className="relative mx-auto" style={{ width, height: geometry.total }}>
 					{pages.map((index) => (
@@ -143,6 +141,8 @@ export function PageStrip(props: Props) {
 								look={look}
 								onRetry={() => scheduler?.retry(index)}
 								onReadAsText={null}
+								hasControls={!!links}
+								overlay={links?.over(index)}
 							/>
 						</div>
 					))}

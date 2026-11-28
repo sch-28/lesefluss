@@ -2,7 +2,7 @@ import { pageTextLines } from "@lesefluss/book-import/parsers/pdf";
 import type { TokenizerVersion } from "@lesefluss/core";
 import type { PDFPageProxy } from "pdfjs-dist";
 import { wordsOf } from "@/services/page-maps/build";
-import type { PageLine } from "./page-renderer";
+import type { PageLine } from "./page-content";
 
 /** A page's text lines with their box as fractions of the page's height, top first. */
 export async function linesOfPage(page: PDFPageProxy): Promise<PageLine[]> {

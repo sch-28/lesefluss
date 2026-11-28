@@ -32,6 +32,10 @@ export const PAGE_ADJUSTMENTS = Object.freeze({
 	brightness: { min: 50, max: 150, step: 5 },
 });
 
+/** Quarter turns clockwise a book's pages are shown at; no rotation is left out. */
+export const PAGE_ROTATIONS = [90, 180, 270] as const;
+export type PageRotation = 0 | (typeof PAGE_ROTATIONS)[number];
+
 const percentOf = ({ min, max }: { min: number; max: number }) =>
 	z.number().int().min(min).max(max).optional();
 
@@ -50,6 +54,7 @@ export const PageOptionsSchema = z
 		colours: z.enum(PAGE_COLOURS).optional(),
 		contrast: percentOf(PAGE_ADJUSTMENTS.contrast),
 		brightness: percentOf(PAGE_ADJUSTMENTS.brightness),
+		rotation: z.union([z.literal(0), ...PAGE_ROTATIONS.map((turn) => z.literal(turn))]).optional(),
 	})
 	.strict();
 
@@ -67,6 +72,7 @@ export function storedPageOptions({
 	colours,
 	contrast,
 	brightness,
+	rotation,
 	...rest
 }: PageOptions): PageOptions {
 	return {
@@ -75,6 +81,7 @@ export function storedPageOptions({
 		...(colours && { colours }),
 		...(contrast !== undefined && contrast !== 100 && { contrast }),
 		...(brightness !== undefined && brightness !== 100 && { brightness }),
+		...(rotation && { rotation }),
 	};
 }
 

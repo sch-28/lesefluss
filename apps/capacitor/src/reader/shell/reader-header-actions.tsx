@@ -8,6 +8,7 @@ import { FitRow } from "./fit-row";
 import { usePageLookEntry } from "./page-look-rows";
 import { DirectionRow, LayoutRow } from "./page-option-rows";
 import type { HeaderProps } from "./reader-header";
+import { RotationRow } from "./rotation-row";
 import { SpreadRows } from "./spread-option-rows";
 import { useViewRow } from "./view-row";
 import { WordActions } from "./word-actions";
@@ -51,6 +52,7 @@ export function ReaderHeaderActions({
 						<>
 							{isPages && <DirectionRow book={book} />}
 							{isPages && layout === "double" && <SpreadRows book={book} />}
+							<RotationRow book={book} />
 						</>
 					)
 				}

@@ -9,6 +9,7 @@ import { pageFailReasonOf } from "./page-fail";
 import type { PageRenderer, PageSize } from "./page-renderer";
 import { drawPage } from "./pdf-draw";
 import { linesOfPage } from "./pdf-lines";
+import { linksOfPage } from "./pdf-links";
 
 /**
  * The pages of a PDF book's original file, read range by range: only what the
@@ -86,6 +87,7 @@ async function openHeld(filePath: string, release: () => void): Promise<PageRend
 			return drawPage(await pageOf(index + 1), scale, signal);
 		},
 		textLines: async (index) => linesOfPage(await pageOf(index + 1)),
+		links: async (index) => linksOfPage(await pageOf(index + 1), session.doc),
 		close: async () => {
 			release();
 			await reopening?.catch(() => undefined);

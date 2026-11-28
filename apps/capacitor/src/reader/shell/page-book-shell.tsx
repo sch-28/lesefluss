@@ -37,7 +37,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 				: null,
 		[layout, options.coverAlone, options.offset],
 	);
-	const { hint, onHint, outline } = useFileHints(session?.pages);
+	const { shownPages, hint, onPages, outline } = useFileHints(session?.pages);
 	const direction = useDirectionHint(book, hint);
 	const pageCount = session?.pages.pageCount ?? 0;
 	const controller = session?.controller;
@@ -81,6 +81,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 				page={shown?.page ?? 0}
 				pageOf={positions.pageOf}
 				pageCount={pageCount}
+				pages={shownPages}
 				zoom={isScroll ? null : zoom}
 				direction={isScroll ? "ltr" : direction}
 				spread={spreads && plan && shown ? plan.spreadOf(shown.page) : null}
@@ -94,9 +95,9 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 						page={shown.page}
 						zoom={zoom}
 						direction={direction}
-						onHint={onHint}
 						spreads={spreads}
 						onPlan={onPlan}
+						onPages={onPages}
 					/>
 				) : (
 					<PagePlaceholder

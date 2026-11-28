@@ -45,6 +45,7 @@ export function usePagePointers({
 	direction,
 	isEink,
 	onAction,
+	onTapAt,
 }: {
 	host: RefObject<HTMLElement | null>;
 	/** The box the page is laid out in: zoom focal points are measured from it. */
@@ -53,6 +54,8 @@ export function usePagePointers({
 	direction: Direction;
 	isEink: boolean;
 	onAction: (action: PageAction) => void;
+	/** A tap the caller acts on itself (a link), instead of it and of a waiting one; true when it did. */
+	onTapAt?: (at: Point) => boolean;
 }) {
 	const pointers = useRef(new Map<number, Point>());
 	const press = useRef<Press | null>(null);
@@ -100,11 +103,13 @@ export function usePagePointers({
 		};
 		fling.current = requestAnimationFrame(glide);
 	};
-	const tap = (action: PageAction, at: Point) => {
+	const tap = (action: PageAction, at: Point, link?: (at: Point) => boolean) => {
 		const first = pending.current;
+		if (first) clearTimeout(first.timer);
+		pending.current = null;
+		// A tap with no action only stopped a glide; it follows no link either.
+		if (action.kind !== "none" && link?.(at)) return;
 		if (first) {
-			clearTimeout(first.timer);
-			pending.current = null;
 			const frame = zoom.frame();
 			if (Math.hypot(first.at.x - at.x, first.at.y - at.y) <= DOUBLE_TAP_PX && frame)
 				return void zoom.set(doubleTapZoom(zoom.get(), frame, local(at)));
@@ -216,7 +221,7 @@ export function usePagePointers({
 			const end = pointOf(event);
 			const gesture = gestureOf(host.current.getBoundingClientRect(), held.start, end);
 			const action = gestureToAction(gesture, held.context);
-			if (gesture?.kind === "tap") return tap(action, end);
+			if (gesture?.kind === "tap") return tap(action, end, onTapAt);
 			if (action.kind === "turn") return act.current(action);
 			const moved = Math.hypot(end.x - held.start.x, end.y - held.start.y) > TAP_SLOP_PX;
 			if (moved && event.timeStamp - held.at < FLING_HOLD_MS) startFling(held.velocity);

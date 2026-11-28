@@ -1,20 +1,21 @@
 import { useCallback, useMemo, useState } from "react";
 import type { PageRenderer } from "../pages/page-renderer";
 import type { PageSource } from "../pages/page-source";
-import type { Direction } from "../pages/page-zoom";
 import { outlineOfPages } from "./outline";
 
 /**
- * What an open file tells about itself: its reading direction, and its own
- * contents, which replace the stored ones while the file is open.
+ * What the open file's pages tell about themselves: their reading direction, and
+ * their own contents, which replace the stored ones while the file is open.
  */
 export function useFileHints(pages: PageSource | undefined) {
-	const [hint, setHint] = useState<Direction | undefined>();
-	const [fileOutline, setFileOutline] = useState<PageRenderer["outline"]>();
-	const onHint = useCallback((next: Direction | undefined, outline: PageRenderer["outline"]) => {
-		setHint(next);
-		setFileOutline(outline);
+	const [shown, setShown] = useState<PageRenderer | null>(null);
+	// The hints outlive the pages for a moment, as a layout switch remounts them: no flip between.
+	const [hinted, setHinted] = useState<PageRenderer | null>(null);
+	const onPages = useCallback((next: PageRenderer | null) => {
+		setShown(next);
+		if (next) setHinted(next);
 	}, []);
+	const fileOutline = hinted?.outline;
 	const outline = useMemo(
 		() =>
 			pages &&
@@ -26,5 +27,5 @@ export function useFileHints(pages: PageSource | undefined) {
 			}),
 		[pages, fileOutline],
 	);
-	return { hint, onHint, outline };
+	return { shownPages: shown, hint: hinted?.direction, onPages, outline };
 }

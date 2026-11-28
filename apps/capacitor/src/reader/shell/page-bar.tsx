@@ -10,7 +10,7 @@ import { PageZoomControls } from "./page-zoom-controls";
 import { markTabFocus } from "./tab-focus";
 import { useBarShown } from "./use-bar-shown";
 
-type Props = {
+type Props = React.PropsWithChildren<{
 	view: PageNav;
 	page: number;
 	pageCount: number;
@@ -21,7 +21,7 @@ type Props = {
 	/** Right to left, the track fills and steps from the right. */
 	isRtl?: boolean;
 	spread?: Spread | null;
-};
+}>;
 
 /**
  * The page view's bottom bar: a slider one page per step (a drag shows the page and goes there
@@ -113,7 +113,7 @@ export function PageBar(props: Props) {
 				</div>
 				<div className="reader-progress-label w-full">
 					<div className="grid w-full grid-cols-[1fr_auto_1fr] items-center">
-						<span />
+						<span className="justify-self-start">{props.children}</span>
 						<PageGoTo page={page} pageCount={pageCount} onGoTo={view.jumpTo} spread={spread} />
 						<span className="justify-self-end">{zoom && <PageZoomControls zoom={zoom} />}</span>
 					</div>

@@ -1,30 +1,30 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTheme } from "@/contexts/theme-context";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
-import { queryHooks } from "@/services/db/hooks";
-import type { Book, Chapter } from "@/services/db/schema";
+import type { Book } from "@/services/db/schema";
 import { usePageFit } from "@/services/page-fit";
 import { pageAnchorOf, setPageAnchor } from "@/services/reader-view";
 import type { PageRenderer } from "../pages/page-renderer";
 import { PageView } from "../pages/page-view";
 import { createPageZoom } from "../pages/page-zoom-store";
-import { linkedPages, outlineOfLinkedPdf, type ShownPage } from "./layout-views/page-positions";
+import { linkedPages, type ShownPage } from "./layout-views/page-positions";
 import { attachPagesView, type PagesView } from "./layout-views/pages";
 import { PageChrome } from "./page-chrome";
 import { PageLinkingStatus } from "./page-linking-status";
 import { PagesStatus, useReadAsText } from "./pages-status";
-import { linkedPageSpan, linkedPdfRowsOf } from "./pdf-page-bookmarks";
+import { linkedPageSpan } from "./pdf-page-bookmarks";
 import { UnlinkedNote } from "./unlinked-note";
 import { useBookPages } from "./use-book-pages";
 import { useHeldSession } from "./use-held-session";
+import { useLinkedPdfOutline } from "./use-linked-pdf-outline";
 import { usePageLinking } from "./use-page-linking";
 import { usePageLook } from "./use-page-look";
 import { usePageSitting } from "./use-page-sitting";
+import { useShownPages } from "./use-shown-pages";
 
 type PdfBook = Book & { filePath: string };
 
 const firstPage = () => 0;
-const NO_CHAPTERS: Chapter[] = [];
 
 /** A PDF's original pages in the new reader, on the same saved position as its text. */
 export function PdfPageShell({ book }: { book: PdfBook }) {
@@ -43,14 +43,14 @@ export function PdfPageShell({ book }: { book: PdfBook }) {
 	);
 }
 
-function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) {
+function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRenderer }) {
 	const { isEinkMode } = useTheme();
 	const { linking, map } = usePageLinking(book);
 	const readAsText = useReadAsText(book);
 	const session = useHeldSession(`${book.id}:${book.contentRev}:pdf-pages`, book, () => ({
 		pdfWords: book.wordCount,
 	}));
-	const { pageCount } = renderer;
+	const { pageCount } = file;
 	const zoom = useMemo(createPageZoom, []);
 	const fit = usePageFit(book.id);
 	const look = usePageLook(book);
@@ -60,19 +60,7 @@ function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) 
 		() => (map === undefined && !isLinking ? null : linkedPages(pageCount, map ?? null)),
 		[pageCount, map, isLinking],
 	);
-	const { data: chapters = NO_CHAPTERS } = queryHooks.useStoredChapters(book.id, {
-		enabled: !!map,
-	});
-	const outline = useMemo(
-		() =>
-			outlineOfLinkedPdf(
-				book.wordCount,
-				map ?? null,
-				chapters,
-				linkedPdfRowsOf(map ?? null, book.wordCount, chapters),
-			),
-		[book.wordCount, map, chapters],
-	);
+	const outline = useLinkedPdfOutline(book, map);
 	const controller = session?.controller;
 	// Only linked pages say which page a word is on; without them a sitting would count page 1.
 	usePageSitting(
@@ -82,6 +70,7 @@ function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) 
 	);
 	const [shown, setShown] = useState<ShownPage | null>(null);
 	const [view, setView] = useState<PagesView | null>(null);
+	const { renderer, onLink, confirm } = useShownPages(file, book, view?.jumpTo ?? null);
 	useEffect(() => {
 		if (!controller || !positions) return;
 		const attached = attachPagesView(controller, positions, {
@@ -114,6 +103,7 @@ function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) 
 			page={shown?.page ?? 0}
 			pageOf={positions?.pageOf ?? firstPage}
 			pageCount={pageCount}
+			pages={renderer}
 			bookmarkSpan={linkedPageSpan(map ?? null, book.wordCount, shown?.page ?? 0)}
 			zoom={zoom}
 		>
@@ -131,8 +121,10 @@ function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) 
 					here={here}
 					zoom={zoom}
 					fit={fit}
+					onLink={onLink}
 				/>
 			)}
+			{confirm}
 		</PageChrome>
 	);
 }

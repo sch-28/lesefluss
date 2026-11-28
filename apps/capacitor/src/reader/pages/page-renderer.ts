@@ -1,4 +1,5 @@
 import type { SpreadHint } from "./layout/spread-plan";
+import type { PageLine, PageLink } from "./page-content";
 import type { Direction } from "./page-zoom";
 
 /** A page's size in CSS px at scale 1. */
@@ -13,9 +14,6 @@ export type DrawnPage = {
 	anyScale?: boolean;
 	release(): void;
 };
-
-/** A line of a page's text, its box as fractions of the page's height. */
-export type PageLine = { top: number; bottom: number; text: string };
 
 /**
  * What a page view draws from: pages counted from 0, each measured before it is
@@ -37,7 +35,8 @@ export type PageRenderer = {
 	measure(index: number): Promise<PageSize>;
 	/** Rejects with an AbortError once `signal` aborts. */
 	draw(index: number, scale: number, signal: AbortSignal): Promise<DrawnPage>;
-	/** The page's text lines, top first; absent where pages carry no text. */
+	/** The page's text lines (top first) and links; each absent where pages carry none. */
 	textLines?(index: number): Promise<PageLine[]>;
+	links?(index: number): Promise<PageLink[]>;
 	close(): Promise<void>;
 };
