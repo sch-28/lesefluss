@@ -1,5 +1,5 @@
 import { nearestFirst } from "./layout/plan";
-import { type PageFailReason, pageFailReasonOf } from "./page-errors";
+import { type PageFailReason, pageFailReasonOf } from "./page-fail";
 import type { DrawnPage, PageRenderer, PageSize } from "./page-renderer";
 
 /** Pages either side of the current one kept drawn; three bitmaps alive at most. */

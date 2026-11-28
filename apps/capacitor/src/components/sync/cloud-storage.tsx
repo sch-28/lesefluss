@@ -71,7 +71,7 @@ export function CloudStorageSection() {
 									params={{ id: book.id }}
 									className="flex items-center justify-between gap-2 px-4 py-2 text-foreground text-sm hover:bg-accent"
 								>
-									<span className="truncate">{book.title}</span>
+									<span className="min-w-0 break-words">{book.title}</span>
 									<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
 								</Link>
 							</li>
@@ -92,9 +92,7 @@ function SyncedFiles({ files }: { files: OriginalListResponse["files"] }) {
 			<ul className="mt-1">
 				{files.map((file) => (
 					<li key={file.sha256} className={LIST_ROW}>
-						<span className={`${LIST_ROW_LABEL} line-clamp-2 min-w-0 flex-1 break-words`}>
-							{file.title}
-						</span>
+						<span className={`${LIST_ROW_LABEL} min-w-0 flex-1 break-words`}>{file.title}</span>
 						<span className={`${LIST_ROW_VALUE} shrink-0 text-muted-foreground`}>
 							{formatBytes(file.bytes)}
 						</span>

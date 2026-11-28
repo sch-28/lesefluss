@@ -48,7 +48,7 @@ vi.mock("@/services/sync/original-upload", async (importOriginal) => ({
 	dropStoredView: () => {},
 }));
 
-const { FileSyncRow } = await import("../file-sync-row");
+const { FileSyncRow, SyncRowBody } = await import("../file-sync-row");
 
 const pageBook = makeBook({
 	id: "b1",
@@ -130,6 +130,47 @@ describe("FileSyncRow", () => {
 		expect(service.retryOriginalUpload).toHaveBeenCalledWith("b1");
 		await click(view?.getButton("Turn off") as HTMLElement);
 		expect(service.cancelOriginalUpload).toHaveBeenCalledWith("b1", SHA);
+	});
+
+	it("LESE-306: puts focus on the switch once Turn off has taken the failed upload's buttons away", async () => {
+		const body = (state: React.ComponentProps<typeof SyncRowBody>["state"], disabled = false) => (
+			<SyncRowBody
+				state={state}
+				disabled={disabled}
+				onCheckedChange={() => {}}
+				onRetry={() => {}}
+				onTurnOff={() => {}}
+			/>
+		);
+		const failed = { kind: "failed", bytes: 180 * MIB, reason: "The server said no." } as const;
+		view = await render(body(failed));
+		const turnOff = view.getButton("Turn off");
+		turnOff.focus();
+		await click(turnOff);
+		await view.rerender(body(failed, true));
+		await view.rerender(body({ kind: "off", bytes: 180 * MIB, space: null }));
+		expect(document.activeElement).toBe(theSwitch());
+	});
+
+	it("LESE-306: keeps waiting for a button when the busy row dropped focus to the page", async () => {
+		const body = (state: React.ComponentProps<typeof SyncRowBody>["state"], disabled = false) => (
+			<SyncRowBody
+				state={state}
+				disabled={disabled}
+				onCheckedChange={() => {}}
+				onRetry={() => {}}
+				onTurnOff={() => {}}
+			/>
+		);
+		const failed = { kind: "failed", bytes: 180 * MIB, reason: "The server said no." } as const;
+		view = await render(body(failed));
+		const retry = view.getButton("Try again");
+		retry.focus();
+		await click(retry);
+		(document.activeElement as HTMLElement | null)?.blur();
+		await view.rerender(body(failed, true));
+		await view.rerender(body({ kind: "off", bytes: 180 * MIB, space: null }));
+		expect(document.activeElement).toBe(theSwitch());
 	});
 
 	it("shows a refusal with its numbers and the way to the storage list, switch off", async () => {

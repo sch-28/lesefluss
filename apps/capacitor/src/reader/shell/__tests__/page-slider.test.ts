@@ -78,3 +78,16 @@ describe("the page's zoom keys", () => {
 		expect(key({ key: "=", ctrlKey: true }, document.createElement("input"))).toBeNull();
 	});
 });
+
+describe("the page slider's arrows in Double", () => {
+	it("LESE-306: move past the shown spread, either way and right to left, not one page", () => {
+		expect(pageSliderTarget("ArrowRight", 3, 10, false, [3, 4])).toBe(5);
+		expect(pageSliderTarget("ArrowUp", 4, 10, false, [3, 4])).toBe(5);
+		expect(pageSliderTarget("ArrowLeft", 4, 10, false, [3, 4])).toBe(2);
+		expect(pageSliderTarget("ArrowLeft", 3, 10, true, [3, 4])).toBe(5);
+		expect(pageSliderTarget("ArrowRight", 0, 10, false, [0])).toBe(1);
+		expect(pageSliderTarget("ArrowRight", 8, 10, false, [8, 9])).toBe(9);
+		expect(pageSliderTarget("ArrowLeft", 0, 10, false, [0])).toBe(0);
+		expect(pageSliderTarget("PageDown", 3, 10, false, [3, 4])).toBe(4);
+	});
+});

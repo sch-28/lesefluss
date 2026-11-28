@@ -31,6 +31,7 @@ export type PageRenderer = {
 	readonly doublePages?: ReadonlySet<number>;
 	/** Where the file asks each page to sit in a spread, by index. */
 	readonly spreadHints?: readonly (SpreadHint | null)[];
+	readonly outline?: readonly { title: string; page: number }[];
 	/** The size of `index` once measured, else null. */
 	size(index: number): PageSize | null;
 	measure(index: number): Promise<PageSize>;

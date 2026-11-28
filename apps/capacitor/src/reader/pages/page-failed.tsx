@@ -1,5 +1,5 @@
 import { Button } from "@lesefluss/ui/button";
-import { type PageFailReason, pageFailMessage } from "./page-errors";
+import { type PageFailReason, pageFailMessage, pageFailRetries } from "./page-fail";
 
 // The page stays white in every theme, so its buttons keep light colours where the theme's would vanish.
 const ON_PAGE =
@@ -18,9 +18,11 @@ export function PageFailed({ reason, onRetry, onReadAsText }: Props) {
 		<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-neutral-800">
 			<p className="font-medium">{pageFailMessage(reason)}</p>
 			<div className="flex flex-wrap justify-center gap-2">
-				<Button variant="outline" className={`${ON_PAGE} ${OUTLINED}`} onClick={onRetry}>
-					Retry
-				</Button>
+				{pageFailRetries(reason) && (
+					<Button variant="outline" className={`${ON_PAGE} ${OUTLINED}`} onClick={onRetry}>
+						Retry
+					</Button>
+				)}
 				{onReadAsText && (
 					<Button variant="ghost" className={ON_PAGE} onClick={onReadAsText}>
 						Read as text

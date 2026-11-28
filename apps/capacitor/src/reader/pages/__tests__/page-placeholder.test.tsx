@@ -150,6 +150,21 @@ describe("downloading the synced copy", () => {
 		expect(view.getButton("Connect to download").disabled).toBe(true);
 	});
 
+	it("LESE-306: keeps focus on the state's button after Download and after Cancel, and stacks the two offers", async () => {
+		synced();
+		download.downloadOriginalFile.mockReturnValue(new Promise(() => {}));
+		const view = await show();
+		const offers = view.getButton("Add the file").parentElement;
+		expect(offers?.className).toContain("flex-col");
+		expect(offers?.className).toContain("w-full");
+		const pick = view.getButton("Download · 180 MB");
+		pick.focus();
+		await click(pick);
+		expect(document.activeElement).toBe(view.getButton("Cancel"));
+		await click(view.getButton("Cancel"));
+		expect(document.activeElement).toBe(view.getButton("Download · 180 MB"));
+	});
+
 	it("shows the progress with Cancel, and Cancel returns to the offer", async () => {
 		synced();
 		let signal: AbortSignal | undefined;

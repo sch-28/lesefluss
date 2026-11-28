@@ -47,8 +47,8 @@ export function PageFrame({
 	const isSlow = useLate(state.status === "pending");
 	return (
 		<div
-			role="img"
-			aria-label={label}
+			// An img's children are presentational, which would hide a failed page's buttons.
+			{...{ role: state.status === "failed" ? "group" : "img", "aria-label": label }}
 			className={`relative bg-white ${isFlush ? "" : isEink ? "border border-foreground" : "shadow-lg"}`}
 			style={{ width: size.width, height: size.height }}
 			data-testid="page-view-page"

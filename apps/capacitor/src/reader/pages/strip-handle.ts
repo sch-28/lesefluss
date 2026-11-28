@@ -1,5 +1,6 @@
 import { isMotionReduced } from "@lesefluss/ui/use-prefers-reduced-motion";
 import { placeAt, type StripGeometry, type StripPlace, yOf } from "./strip-geometry";
+import { createScreenSteps } from "./strip-step";
 
 /** A mounted scroll strip as its layout view drives it. */
 export type StripHandle = {
@@ -31,6 +32,7 @@ export function createStripHandle(
 	let ownTop: number | null = null;
 	let last = viewport.scrollTop;
 	const maxTop = () => Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+	const steps = createScreenSteps(viewport, maxTop);
 	return {
 		viewport,
 		placeAtTop: () => placeAt(geometry(), viewport.scrollTop),
@@ -45,6 +47,7 @@ export function createStripHandle(
 		lastTop: () => last,
 		noteScroll() {
 			last = viewport.scrollTop;
+			steps.noteScroll();
 		},
 		isOwnScroll: () => ownTop !== null && Math.abs(viewport.scrollTop - ownTop) < 1,
 		clearOwn() {
@@ -55,8 +58,7 @@ export function createStripHandle(
 			const eink = isEink();
 			const step = eink ? height * (1 - EINK_OVERLAP) : Math.max(height * 0.875, height - 40);
 			const isInstant = eink || isMotionReduced();
-			viewport.scrollBy({ top: by * step, behavior: isInstant ? "auto" : "smooth" });
-			if (isInstant) last = viewport.scrollTop;
+			if (steps.step(by * step, isInstant)) last = viewport.scrollTop;
 		},
 	};
 }

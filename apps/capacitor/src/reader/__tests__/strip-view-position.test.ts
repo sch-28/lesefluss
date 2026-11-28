@@ -24,7 +24,10 @@ function spyWriter() {
 	return { writer, saves };
 }
 
-/** A scroll box of the strip's height with a viewport of 800 px; happy-dom lays nothing out. */
+/**
+ * A scroll box of the strip's height with a viewport of 800 px; happy-dom lays nothing out.
+ * A smooth scroll gets halfway at once and lands at its end with the next scrollend.
+ */
 function viewportOf(heights: readonly number[]) {
 	const el = document.createElement("div");
 	const total = heights.reduce((sum, h) => sum + h, 0);
@@ -39,9 +42,23 @@ function viewportOf(heights: readonly number[]) {
 			},
 		},
 	});
-	el.scrollBy = vi.fn((options?: ScrollToOptions | number) => {
-		if (typeof options === "object") el.scrollTop += options.top ?? 0;
-	}) as HTMLElement["scrollBy"];
+	let smoothTo: number | null = null;
+	el.scrollTo = vi.fn((options?: ScrollToOptions | number) => {
+		if (typeof options !== "object" || options.top === undefined) return;
+		if (options.behavior !== "smooth") el.scrollTop = options.top;
+		else {
+			smoothTo = options.top;
+			el.scrollTop = (el.scrollTop + options.top) / 2;
+		}
+	}) as HTMLElement["scrollTo"];
+	el.addEventListener(
+		"scrollend",
+		() => {
+			if (smoothTo !== null) el.scrollTop = smoothTo;
+			smoothTo = null;
+		},
+		{ capture: true },
+	);
 	document.body.append(el);
 	return el;
 }
@@ -178,7 +195,7 @@ describe("the scroll strip on the position controller", () => {
 	it("C10a: on e-ink a step moves a screen with a tenth kept, at once, and saves at rest", () => {
 		const { view, viewport, handle, saves, settle } = open({ isEink: true });
 		view.step(1);
-		expect(viewport.scrollBy).toHaveBeenCalledWith({
+		expect(viewport.scrollTo).toHaveBeenCalledWith({
 			top: VIEWPORT * (1 - EINK_OVERLAP),
 			behavior: "auto",
 		});
@@ -188,12 +205,30 @@ describe("the scroll strip on the position controller", () => {
 	});
 
 	it("off e-ink a step scrolls a screen as Page Down does", () => {
-		const { view, viewport } = open();
+		const { view, viewport } = open({ word: 1250 });
 		view.step(-1);
-		expect(viewport.scrollBy).toHaveBeenCalledWith({
-			top: -(VIEWPORT - 40),
-			behavior: expect.any(String),
+		expect(viewport.scrollTo).toHaveBeenCalledWith({
+			top: 1500 - (VIEWPORT - 40),
+			behavior: "smooth",
 		});
+	});
+
+	it("LESE-306: steps pressed while a smooth step is under way each move a whole screen, saved once at rest", () => {
+		const { view, viewport, saves, settle, userScroll } = open();
+		view.step(1);
+		view.step(1);
+		view.step(1);
+		expect(viewport.scrollTo).toHaveBeenLastCalledWith({ top: 3 * 760, behavior: "smooth" });
+		settle();
+		expect(viewport.scrollTop).toBe(3 * 760);
+		expect(saves).toEqual([{ word: 1640, source: "settle" }]);
+		view.step(1);
+		view.step(1);
+		expect(viewport.scrollTo).toHaveBeenLastCalledWith({ top: 3000, behavior: "smooth" });
+		settle();
+		userScroll(1000);
+		view.step(-1);
+		expect(viewport.scrollTo).toHaveBeenLastCalledWith({ top: 240, behavior: "smooth" });
 	});
 
 	it("a jump by the slider browses without a write; a turn to the first or last page saves it", () => {

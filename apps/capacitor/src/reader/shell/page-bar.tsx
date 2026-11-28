@@ -49,7 +49,7 @@ export function PageBar(props: Props) {
 		// A tap focuses the track too; a page turner's arrow after it must still turn the page.
 		if (trackRef.current?.dataset.tabFocus === undefined) return;
 		if (event.altKey || event.ctrlKey || event.metaKey) return;
-		const to = pageSliderTarget(event.key, page, pageCount, isRtl);
+		const to = pageSliderTarget(event.key, page, pageCount, isRtl, spread);
 		if (to === null) return;
 		event.preventDefault();
 		view.jumpTo(to);

@@ -5,15 +5,14 @@ import { usePageLayout } from "@/services/page-layout";
 import type { SpreadPlan } from "../pages/layout/spread-plan";
 import { PagePlaceholder } from "../pages/page-placeholder";
 import { pageSourceFor } from "../pages/page-source";
-import type { Direction } from "../pages/page-zoom";
 import { createPageZoom } from "../pages/page-zoom-store";
 import { FilePages } from "./file-pages";
 import { type ShownPage, wholePages } from "./layout-views/page-positions";
 import { attachPagesView, type PagesView } from "./layout-views/pages";
 import { attachStripView, type StripView } from "./layout-views/strip";
 import { LoadingHeader } from "./load-status";
-import { outlineOfPages } from "./outline";
 import { PageChrome } from "./page-chrome";
+import { useFileHints } from "./use-file-hints";
 import { useHeldSession } from "./use-held-session";
 import { pageOptionsOf, useDirectionHint } from "./use-page-options";
 import { usePageSitting } from "./use-page-sitting";
@@ -38,7 +37,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 				: null,
 		[layout, options.coverAlone, options.offset],
 	);
-	const [hint, setHint] = useState<Direction | undefined>();
+	const { hint, onHint, outline } = useFileHints(session?.pages);
 	const direction = useDirectionHint(book, hint);
 	const pageCount = session?.pages.pageCount ?? 0;
 	const controller = session?.controller;
@@ -63,7 +62,6 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 		(next: SpreadPlan | null, widthPx: number | null) => setShownPlan({ plan: next, widthPx }),
 		[],
 	);
-	const outline = useMemo(() => session && outlineOfPages(session.pages), [session]);
 	if (!session || !outline)
 		return (
 			<>
@@ -96,7 +94,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 						page={shown.page}
 						zoom={zoom}
 						direction={direction}
-						onHint={setHint}
+						onHint={onHint}
 						spreads={spreads}
 						onPlan={onPlan}
 					/>

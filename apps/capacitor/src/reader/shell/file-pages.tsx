@@ -4,6 +4,7 @@ import type { Book } from "@/services/db/schema";
 import { usePageFit } from "@/services/page-fit";
 import type { SpreadPlan } from "../pages/layout/spread-plan";
 import { OPEN_FAILED_WHY } from "../pages/page-errors";
+import type { PageRenderer } from "../pages/page-renderer";
 import { PageStrip } from "../pages/page-strip";
 import { PageView } from "../pages/page-view";
 import type { Direction } from "../pages/page-zoom";
@@ -12,6 +13,7 @@ import type { SpreadOptions } from "../pages/use-spreads";
 import type { PagesView } from "./layout-views/pages";
 import type { StripView } from "./layout-views/strip";
 import { useBookPages } from "./use-book-pages";
+import { useWebtoonOffer } from "./use-webtoon-offer";
 
 type Props = {
 	book: Book;
@@ -20,8 +22,8 @@ type Props = {
 	page: number;
 	zoom: PageZoomStore;
 	direction: Direction;
-	/** The file's own reading direction, once it is open. */
-	onHint: (direction: Direction | undefined) => void;
+	/** The file's own reading direction and contents, once it is open. */
+	onHint: (direction: Direction | undefined, outline: PageRenderer["outline"]) => void;
 	/** Double page's options; null for one page at a time. */
 	spreads: SpreadOptions | null;
 	onPlan: (plan: SpreadPlan | null, widthPx: number | null) => void;
@@ -34,7 +36,8 @@ export function FilePages(props: Props) {
 	const opened = useBookPages(filePath, book);
 	const fit = usePageFit(book.id);
 	const renderer = opened.status === "open" ? opened.renderer : null;
-	useEffect(() => onHint(renderer?.direction), [renderer, onHint]);
+	useEffect(() => onHint(renderer?.direction, renderer?.outline), [renderer, onHint]);
+	useWebtoonOffer(book.id, renderer, "mount" in view ? "scroll" : spreads ? "double" : "single");
 	if (opened.status === "failed")
 		return (
 			<p role="alert" className="m-auto p-6 text-center text-muted-foreground text-sm">

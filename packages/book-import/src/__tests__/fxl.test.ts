@@ -239,7 +239,8 @@ describe("a fixed-layout EPUB of page pictures", () => {
 			parseFromString: parse,
 		});
 		expect(archive.pages).toHaveLength(4);
-		expect(parse).toHaveBeenCalledTimes(4);
+		const pageParses = parse.mock.calls.filter(([text]) => text.includes("<img"));
+		expect(pageParses).toHaveLength(2);
 		const tooMany = manga({ spineIds: Array.from({ length: ZIP_LIMITS.entries + 1 }, () => "p1") });
 		expect(await codeOf(open(tooMany))).toBe("IMPORT_TOO_LARGE");
 	});
@@ -266,6 +267,56 @@ describe("a fixed-layout EPUB of page pictures", () => {
 			],
 		});
 		expect(await codeOf(open(fixture))).toBe("EPUB_FIXED_LAYOUT");
+	});
+});
+
+describe("a fixed-layout EPUB's contents", () => {
+	it("reads the nav's toc, each entry at the first page of its target, fragments and all", async () => {
+		const archive = await open(
+			manga({
+				useEpub3Nav: true,
+				spineIds: ["p1", "p2", "p3", "p2"],
+				navPoints: [
+					{ label: "  Opening\n  page ", href: "xhtml/p1.xhtml" },
+					{ label: "Battle", href: "xhtml/p2.xhtml#panel-4" },
+					{ label: "Not in the spine", href: "xhtml/missing.xhtml" },
+					{ label: "Outside", href: "https://example.com/p3.xhtml" },
+					{ label: "", href: "xhtml/p3.xhtml" },
+				],
+				navExtra:
+					'<nav epub:type="page-list"><ol><li><a href="xhtml/p3.xhtml">3</a></li></ol></nav>',
+			}),
+		);
+		expect(archive.outline).toEqual([
+			{ title: "Opening page", page: 0 },
+			{ title: "Battle", page: 1 },
+		]);
+	});
+
+	it("falls back to the NCX when the book has no nav", async () => {
+		const archive = await open(
+			manga({
+				navPoints: [
+					{ label: "One", href: "xhtml/p1.xhtml" },
+					{ label: "Three", href: "xhtml/p3.xhtml" },
+				],
+			}),
+		);
+		expect(archive.outline).toEqual([
+			{ title: "One", page: 0 },
+			{ title: "Three", page: 2 },
+		]);
+	});
+
+	it("is empty, and the book still opens, when the nav cannot be read", async () => {
+		const archive = await open(
+			manga({
+				useEpub3Nav: true,
+				navExtra: '<!ENTITY x "y">',
+			}),
+		);
+		expect(archive.pages).toHaveLength(3);
+		expect(archive.outline).toEqual([]);
 	});
 });
 

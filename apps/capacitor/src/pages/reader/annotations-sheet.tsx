@@ -100,6 +100,8 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	onCloseAutoFocus,
 }) => {
 	const hasContents = chapters.length > 0;
+	// Go to percent lives on the Contents tab, so a book without contents keeps the tab for it.
+	const hasContentsTab = hasContents || goToPercent !== undefined;
 	const hasChapters = seriesId != null;
 	const hasBookmarks = bookmarks.length > 0;
 	const hasHighlights = highlights.length > 0;
@@ -115,7 +117,9 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 				? "bookmarks"
 				: hasHighlights
 					? "highlights"
-					: "glossary";
+					: hasContentsTab
+						? "contents"
+						: "glossary";
 	const wordTabs = [
 		{
 			value: "highlights" as const,
@@ -208,7 +212,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 						value={tab}
 						onValueChange={setTab}
 						options={[
-							...(hasContents ? [{ value: "contents" as const, label: "Contents" }] : []),
+							...(hasContentsTab ? [{ value: "contents" as const, label: "Contents" }] : []),
 							...(hasChapters ? [{ value: "chapters" as const, label: "Chapters" }] : []),
 							{
 								value: "bookmarks",
@@ -244,7 +248,12 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 
 				{/* Keyed so each tab starts at its own scroll position, not the last tab's. */}
 				<div key={tab} className="relative flex-1 overflow-y-auto">
-					{tab === "contents" && (
+					{tab === "contents" && !hasContents && (
+						<p className="m-0 px-5 py-8 text-center text-muted-foreground text-sm">
+							This book has no contents.
+						</p>
+					)}
+					{tab === "contents" && hasContents && (
 						<ContentsList
 							chapters={chapters}
 							currentIndex={currentChapterIndex}

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useState, useSyncExternalStore } from "r
 import { Card } from "@/components/card";
 import { LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { useToast } from "@/components/toast";
+import { useKeepFocus } from "@/hooks/use-keep-focus";
 import { syncKeys } from "@/services/db/hooks/query-keys";
 import {
 	useCloudStorage,
@@ -170,13 +171,14 @@ export function SyncRowBody({
 }) {
 	const switchId = useId();
 	const label = title(state);
+	const focus = useKeepFocus<HTMLDivElement>(`${state.kind}:${disabled}`);
 	// Preparing shows its percent in the title only, so the bar fills once, with the upload.
 	const progress =
 		state.kind === "uploading" || state.kind === "paused"
 			? (state.sentBytes / Math.max(1, state.bytes)) * 100
 			: null;
 	return (
-		<div className="flex flex-col gap-2">
+		<div ref={focus.box} className="flex flex-col gap-2">
 			<div className="flex items-center justify-between gap-3">
 				<label htmlFor={switchId} className={`${LIST_ROW_LABEL} min-w-0 font-medium`}>
 					{label}
@@ -209,11 +211,27 @@ export function SyncRowBody({
 				</Button>
 			)}
 			{state.kind === "failed" && (
-				<div className="flex gap-2">
-					<Button variant="outline" size="sm" disabled={disabled} onClick={onRetry}>
+				<div className="flex flex-col gap-2 md:flex-row">
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={disabled}
+						onClick={() => {
+							focus.arm();
+							onRetry();
+						}}
+					>
 						Try again
 					</Button>
-					<Button variant="outline" size="sm" disabled={disabled} onClick={onTurnOff}>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={disabled}
+						onClick={() => {
+							focus.arm();
+							onTurnOff();
+						}}
+					>
 						Turn off
 					</Button>
 				</div>

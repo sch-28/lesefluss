@@ -21,6 +21,7 @@ export const openFixedLayoutPages = (filePath: string) =>
 			comic,
 			direction: comic.direction ?? undefined,
 			spreadHints: comic.spreadHints,
+			outline: comic.outline,
 			textPages: { sizes: comic.textPages, html: comic.pageHtml },
 		};
 	});
