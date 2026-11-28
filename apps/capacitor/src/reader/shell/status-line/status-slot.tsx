@@ -56,21 +56,21 @@ function StatusRoom({ columnPx, children }: { columnPx?: number; children: React
 
 /**
  * The status line over a text view, before its bar; it reads the view and never
- * moves it. Only where the bars rest (`canRest`), as elsewhere they lie in the flow.
+ * moves it. Over a resting bar, or in its own row above an open one (several columns).
  */
 export function WithTextStatus({
 	book,
 	outline,
 	viewWord,
 	view,
-	canRest,
+	isShown,
 	nav,
 }: {
 	book: Pick<Book, "id" | "wordCount">;
 	outline: Pick<BookOutline, "wordCount" | "chapters">;
 	viewWord: number | null;
 	view: Pick<LayoutView, "pagesIn"> | null;
-	canRest: boolean;
+	isShown: boolean;
 	/** The bar: after the line, so the open bar lies over it. */
 	nav: ReactNode;
 }) {
@@ -85,7 +85,7 @@ export function WithTextStatus({
 		() => textStatus({ word: viewWord ?? 0, wordCount, chapters, pagesIn, paceWpm }),
 		[viewWord, wordCount, chapters, pagesIn, paceWpm],
 	);
-	const isOn = settings.isOn && canRest;
+	const isOn = settings.isOn && isShown;
 	const values = usePolled(read, isOn && viewWord !== null);
 	return (
 		<>

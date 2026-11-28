@@ -46,7 +46,10 @@ function sourceOf(input: FileInput): PdfByteSource {
 const domParserOf = (factory: BookProbeOptions["domParser"]): DomParserLike | undefined =>
 	factory?.();
 
-type ComicMeta = Pick<BookPayload, "title" | "author" | "seriesName" | "seriesIndex">;
+type ComicMeta = Pick<
+	BookPayload,
+	"title" | "author" | "seriesName" | "seriesIndex" | "seriesVolume"
+>;
 
 function comicMeta(info: ComicInfo | null, fileName: string): ComicMeta {
 	// Capped as the sync schema caps it: one over-long series name refuses the whole push.
@@ -57,6 +60,7 @@ function comicMeta(info: ComicInfo | null, fileName: string): ComicMeta {
 		author: info?.writer ?? null,
 		seriesName: series,
 		seriesIndex: series ? (info?.number ?? null) : null,
+		seriesVolume: series ? (info?.volume ?? null) : null,
 	};
 }
 

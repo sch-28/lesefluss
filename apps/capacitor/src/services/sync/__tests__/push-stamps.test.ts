@@ -283,6 +283,7 @@ describe("push of missing collection entries", () => {
 				author: null,
 				bookSeriesName: null,
 				bookSeriesNumber: null,
+				bookSeriesVolume: null,
 				seriesIndex: 2,
 				position: null,
 				sourceSha256: null,

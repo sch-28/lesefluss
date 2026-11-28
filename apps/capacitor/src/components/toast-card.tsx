@@ -15,6 +15,7 @@ export interface ToastCardContent {
 	kind: ToastCardKind;
 	message: string;
 	action?: ToastCardAction;
+	secondAction?: ToastCardAction;
 	/** Milliseconds; Infinity stays until replaced or dismissed. */
 	duration: number;
 	/** Bumped on every emit, so a toast replaced under the same id restarts its timer. */
@@ -150,20 +151,23 @@ export function ToastCard({
 				)
 			)}
 			<p className="toast-message">{shown.message}</p>
-			{shown.action && (
-				<button
-					type="button"
-					className="toast-action"
-					onClick={() => {
-						const action = shown.action;
-						if (action?.label === "Undo") confirmTick();
-						const before = emittedVersion.get(toastId);
-						action?.onClick();
-						if (emittedVersion.get(toastId) === before) sonnerToast.dismiss(toastId);
-					}}
-				>
-					{shown.action.label}
-				</button>
+			{[shown.action, shown.secondAction].map(
+				(action) =>
+					action && (
+						<button
+							key={action.label}
+							type="button"
+							className="toast-action"
+							onClick={() => {
+								if (action.label === "Undo") confirmTick();
+								const before = emittedVersion.get(toastId);
+								action.onClick();
+								if (emittedVersion.get(toastId) === before) sonnerToast.dismiss(toastId);
+							}}
+						>
+							{action.label}
+						</button>
+					),
 			)}
 			{shown.kind === "loading" && <LoadingBar completing={completing} />}
 		</div>

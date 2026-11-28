@@ -151,6 +151,7 @@ describe.skipIf(!hasDb)("sync route collections (integration)", () => {
 		author: "Dan Simmons",
 		bookSeriesName: "Hyperion Cantos",
 		bookSeriesNumber: 1,
+		bookSeriesVolume: "1989",
 		seriesIndex: 4,
 		position: 0.5,
 		sourceSha256: "a".repeat(64),

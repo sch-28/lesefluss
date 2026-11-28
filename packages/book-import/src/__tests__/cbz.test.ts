@@ -154,9 +154,9 @@ describe("cbz import", () => {
 		expect(pageImageOf(await comic.readPage(0))).not.toBeNull();
 	});
 
-	it("takes title, writer, series, number and direction from ComicInfo.xml", async () => {
+	it("takes title, writer, series, number, volume and direction from ComicInfo.xml", async () => {
 		const info = comicInfoXml(
-			"<Series>Saga</Series><Number>12</Number><Writer>B. K. Vaughan</Writer><Manga>YesAndRightToLeft</Manga>",
+			"<Series>Saga</Series><Number>12</Number><Volume>2012</Volume><Writer>B. K. Vaughan</Writer><Manga>YesAndRightToLeft</Manga>",
 		);
 		const payload = await parseBytes(
 			await buildCbz({ entries: [page("1.png"), { name: "ComicInfo.xml", data: info }] }),
@@ -166,6 +166,7 @@ describe("cbz import", () => {
 			author: "B. K. Vaughan",
 			seriesName: "Saga",
 			seriesIndex: 12,
+			seriesVolume: "2012",
 			pageDirection: "rtl",
 			pageCount: 1,
 		});
@@ -178,6 +179,20 @@ describe("cbz import", () => {
 		);
 		expect(payload.seriesName).toHaveLength(200);
 		expect(payload.seriesIndex).toBeNull();
+	});
+
+	it("caps a long volume and drops it without a series", async () => {
+		const long = comicInfoXml(`<Series>Saga</Series><Volume>${"9".repeat(40)}</Volume>`);
+		const noSeries = comicInfoXml("<Volume>2012</Volume>");
+		const [withLong, without] = await Promise.all(
+			[long, noSeries].map(async (info) =>
+				parseBytes(
+					await buildCbz({ entries: [page("1.png"), { name: "ComicInfo.xml", data: info }] }),
+				),
+			),
+		);
+		expect(withLong.seriesVolume).toHaveLength(20);
+		expect(without.seriesVolume).toBeNull();
 	});
 
 	it("reads by range: only the tail, the directory and ComicInfo, never the whole file", async () => {

@@ -38,10 +38,15 @@ describe("parseReadingList", () => {
 		expect(list).toEqual({
 			name: "Marvel part 7",
 			entries: [
-				{ title: "Uncanny X-Men (1963) #141", series: "Uncanny X-Men", number: 141 },
-				{ title: "The Avengers #1.5", series: "The Avengers", number: 1.5 },
-				{ title: "X-Factor #1.MU", series: "X-Factor", number: null },
-				{ title: "Annuals", series: "Annuals", number: null },
+				{
+					title: "Uncanny X-Men (1963) #141",
+					series: "Uncanny X-Men",
+					number: 141,
+					volume: "1963",
+				},
+				{ title: "The Avengers #1.5", series: "The Avengers", number: 1.5, volume: null },
+				{ title: "X-Factor #1.MU", series: "X-Factor", number: null, volume: null },
+				{ title: "Annuals", series: "Annuals", number: null, volume: null },
 			],
 		});
 	});
@@ -62,7 +67,7 @@ describe("parseReadingList", () => {
 			"a.cbl",
 			parser,
 		).entries;
-		expect(entry).toEqual({ title: "Big #999999", series: "Big", number: null });
+		expect(entry).toEqual({ title: "Big #999999", series: "Big", number: null, volume: null });
 	});
 
 	it("refuses a document with a DOCTYPE or entities unparsed", () => {

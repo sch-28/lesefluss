@@ -368,16 +368,21 @@
 	padding-bottom: calc(3px + var(--safe-bottom) + var(--reader-status-h));
 }
 
+/* In the flow (several columns, where the bar cannot rest) the line takes its own row above the bar. */
 .reader-status-room {
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: calc(3px + var(--safe-bottom));
-	height: var(--reader-status-h);
+	position: relative;
+	height: var(--reader-status-h, 1.25rem);
 	max-width: var(--reader-column, none);
 	margin-inline: auto;
 	padding-inline: 16px;
 	pointer-events: none;
+}
+
+.reader-nav-room .reader-status-room {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: calc(3px + var(--safe-bottom));
 }
 
 .reader-status-line {
@@ -386,7 +391,7 @@
 	align-items: center;
 	gap: 12px;
 	height: 100%;
-	line-height: var(--reader-status-h);
+	line-height: var(--reader-status-h, 1.25rem);
 	color: var(--reader-progress-label, #555555);
 	user-select: none;
 	font-variant-numeric: tabular-nums;

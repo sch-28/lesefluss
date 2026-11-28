@@ -17,7 +17,7 @@ import {
 	collections,
 } from "../schema";
 
-// 13 bound columns per row, or one id per IN list entry, stays under SQLite's 999 parameters.
+// 14 bound columns per row, or one id per IN list entry, stays under SQLite's 999 parameters.
 const CHUNK_SIZE = 50;
 
 export type NewCollectionEntry = {
@@ -25,6 +25,7 @@ export type NewCollectionEntry = {
 	author?: string | null;
 	bookSeriesName?: string | null;
 	bookSeriesNumber?: number | null;
+	bookSeriesVolume?: string | null;
 	seriesIndex?: number | null;
 	position?: number | null;
 	sourceSha256?: string | null;
@@ -44,6 +45,7 @@ export async function addCollectionEntry(
 		author: entry.author ?? null,
 		bookSeriesName: entry.bookSeriesName ?? null,
 		bookSeriesNumber: entry.bookSeriesNumber ?? null,
+		bookSeriesVolume: entry.bookSeriesVolume ?? null,
 		seriesIndex: entry.seriesIndex ?? null,
 		position: entry.position ?? null,
 		sourceSha256: entry.sourceSha256 ?? null,
@@ -105,6 +107,7 @@ export async function createOrderedCollectionWithEntries(
 				author: entry.author ?? null,
 				bookSeriesName: entry.bookSeriesName ?? null,
 				bookSeriesNumber: entry.bookSeriesNumber ?? null,
+				bookSeriesVolume: entry.bookSeriesVolume ?? null,
 				seriesIndex: i + 1,
 				position: null,
 				sourceSha256: entry.sourceSha256 ?? null,
@@ -190,6 +193,7 @@ export async function upsertCollectionEntries(rows: CollectionEntry[]): Promise<
 					author: sql`excluded.author`,
 					bookSeriesName: sql`excluded.book_series_name`,
 					bookSeriesNumber: sql`excluded.book_series_number`,
+					bookSeriesVolume: sql`excluded.book_series_volume`,
 					seriesIndex: sql`excluded.series_index`,
 					position: sql`excluded.position`,
 					sourceSha256: sql`excluded.source_sha256`,
@@ -221,6 +225,7 @@ export type EntryLinkBook = {
 	sourceSha256: string | null;
 	seriesName: string | null;
 	seriesIndex: number | null;
+	seriesVolume: string | null;
 };
 
 /** What `planEntryLinks` reads: live entries, their collections and memberships (tombstones too), and the live books that are not chapters. */
@@ -233,7 +238,15 @@ export async function getEntryLinkRows(): Promise<{
 	const entries = await db
 		.select()
 		.from(collectionEntries)
-		.where(eq(collectionEntries.deleted, false));
+		.where(eq(collectionEntries.deleted, false))
+		// A book goes to the first entry that asks for it, so every device must walk them alike.
+		.orderBy(
+			asc(collectionEntries.collectionId),
+			asc(collectionEntries.seriesIndex),
+			asc(collectionEntries.position),
+			asc(collectionEntries.createdAt),
+			asc(collectionEntries.id),
+		);
 	if (entries.length === 0) return { entries, collections: [], memberships: [], books: [] };
 	const ids = [...new Set(entries.map((e) => e.collectionId))];
 	const owning: Collection[] = [];
@@ -255,6 +268,7 @@ export async function getEntryLinkRows(): Promise<{
 			sourceSha256: books.sourceSha256,
 			seriesName: books.seriesName,
 			seriesIndex: books.seriesIndex,
+			seriesVolume: books.seriesVolume,
 		})
 		.from(books)
 		.where(and(eq(books.deleted, false), isNull(books.seriesId)));

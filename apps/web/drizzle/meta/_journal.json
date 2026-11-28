@@ -519,6 +519,13 @@
       "when": 1786233600000,
       "tag": "0073_connectors",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1786320000000,
+      "tag": "0074_series_volume",
+      "breakpoints": true
     }
   ]
 }

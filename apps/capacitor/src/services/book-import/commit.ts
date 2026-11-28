@@ -117,6 +117,7 @@ export function buildImportedBookRow(
 		metadataUpdatedAt: addedAt,
 		seriesName: series.name,
 		seriesIndex: series.name ? series.index : null,
+		seriesVolume: series.name ? (payload.seriesVolume ?? null) : null,
 		seriesUpdatedAt: series.name ? addedAt : 0,
 		lastRead: null,
 		source: extras.source ?? null,

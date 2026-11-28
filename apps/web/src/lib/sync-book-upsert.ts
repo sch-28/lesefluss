@@ -81,6 +81,7 @@ export function bookInsertValues(
 		hideFromProfile: book.deleted ? false : (book.hideFromProfile ?? false),
 		seriesName: book.deleted ? null : (book.seriesName ?? null),
 		seriesIndex: book.deleted ? null : (book.seriesIndex ?? null),
+		seriesVolume: book.deleted ? null : (book.seriesVolume ?? null),
 		deleted: book.deleted,
 		// A client clock running ahead would otherwise win every later merge.
 		updatedAt: new Date(Math.min(book.updatedAt, now)),
@@ -166,18 +167,25 @@ const PAGE_OPTIONS_NEWER =
 const SERIES_REVISION_NEWER =
 	"COALESCE(excluded.series_updated_at, 'epoch'::timestamp) > COALESCE(sync_books.series_updated_at, 'epoch'::timestamp)";
 
+/** Whether the payload carries the series volume: a client that pre-dates it
+ *  still claims the series, and must not clear a stored volume with it. */
+export function claimsSeriesVolume(book: SyncBook): boolean {
+	return book.seriesVolume !== undefined;
+}
+
 /** The series columns' merge: cleared with the tombstone, otherwise revision-gated
  *  (strict `>`, like metadata) when claimed, kept when not. */
-function seriesSet(claimed: boolean): PgUpdateSetSource<typeof syncBooks> {
-	const column = (name: "series_name" | "series_index") =>
+function seriesSet(claimed: boolean, claimsVolume: boolean): PgUpdateSetSource<typeof syncBooks> {
+	const column = (name: "series_name" | "series_index" | "series_volume", isClaimed = claimed) =>
 		sql.raw(
-			claimed
+			isClaimed
 				? `CASE WHEN sync_books.deleted OR excluded.deleted THEN NULL WHEN ${SERIES_REVISION_NEWER} THEN excluded.${name} ELSE sync_books.${name} END`
 				: `CASE WHEN sync_books.deleted OR excluded.deleted THEN NULL ELSE sync_books.${name} END`,
 		);
 	return {
 		seriesName: column("series_name"),
 		seriesIndex: column("series_index"),
+		seriesVolume: column("series_volume", claimed && claimsVolume),
 		// GREATEST skips NULLs, so a row without a revision takes the pushed one.
 		seriesUpdatedAt: sql.raw(
 			claimed
@@ -204,7 +212,7 @@ export function bookUpsertSetFor(book: SyncBook): PgUpdateSetSource<typeof syncB
 	return {
 		...(claimsMetadata(book) ? bookUpsertSet : bookUpsertSetPreservingMetadata),
 		hideFromProfile: hideFlagSet(claimsHideFlag(book)),
-		...seriesSet(claimsSeries(book)),
+		...seriesSet(claimsSeries(book), claimsSeriesVolume(book)),
 	};
 }
 
@@ -212,7 +220,7 @@ export function bookUpsertSetFor(book: SyncBook): PgUpdateSetSource<typeof syncB
 export function groupBooksByMergeRules(books: SyncBook[]): SyncBook[][] {
 	const groups = new Map<string, SyncBook[]>();
 	for (const book of books) {
-		const key = `${claimsMetadata(book)}:${claimsHideFlag(book)}:${claimsSeries(book)}`;
+		const key = `${claimsMetadata(book)}:${claimsHideFlag(book)}:${claimsSeries(book)}:${claimsSeriesVolume(book)}`;
 		const group = groups.get(key) ?? [];
 		group.push(book);
 		groups.set(key, group);

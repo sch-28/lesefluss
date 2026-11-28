@@ -1,6 +1,7 @@
 import {
 	BOOK_SERIES_INDEX_MAX,
 	BOOK_SERIES_NAME_MAX,
+	BOOK_SERIES_VOLUME_MAX,
 	COLLECTION_ENTRY_TITLE_MAX,
 	COLLECTION_NAME_MAX,
 } from "@lesefluss/core";
@@ -11,6 +12,7 @@ export type ReadingListEntry = {
 	title: string;
 	series: string;
 	number: number | null;
+	volume: string | null;
 };
 
 export type ReadingList = {
@@ -92,10 +94,10 @@ function entryOf(book: Element): ReadingListEntry | null {
 	const series = clean(book.getAttribute("Series"), BOOK_SERIES_NAME_MAX);
 	if (!series) return null;
 	const rawNumber = clean(book.getAttribute("Number"), 20);
-	const volume = clean(book.getAttribute("Volume"), 20);
+	const volume = clean(book.getAttribute("Volume"), BOOK_SERIES_VOLUME_MAX);
 	const name = volume ? `${series} (${volume})` : series;
 	const title = (rawNumber ? `${name} #${rawNumber}` : name).slice(0, COLLECTION_ENTRY_TITLE_MAX);
-	return { title, series, number: parseNumber(rawNumber) };
+	return { title, series, number: parseNumber(rawNumber), volume: volume || null };
 }
 
 /**

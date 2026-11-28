@@ -39,6 +39,7 @@ export type BookMergeUpdate = Partial<
 		| "seriesUpdatedAt"
 		| "seriesName"
 		| "seriesIndex"
+		| "seriesVolume"
 		| "positionUnit"
 		| "sourceSha256"
 		| "originalFormat"
@@ -142,6 +143,7 @@ export function buildBookMergeUpdate(local: Book, serverBook: SyncBook): BookMer
 		update.seriesUpdatedAt = serverBook.seriesUpdatedAt ?? undefined;
 		update.seriesName = serverBook.seriesName ?? null;
 		update.seriesIndex = serverBook.seriesIndex ?? null;
+		if (serverBook.seriesVolume !== undefined) update.seriesVolume = serverBook.seriesVolume;
 	}
 	if (!metadataIsNewer) return update;
 	update.metadataUpdatedAt = serverMetadataStamp(serverBook);

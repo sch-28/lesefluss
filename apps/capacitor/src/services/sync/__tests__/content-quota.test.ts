@@ -140,6 +140,7 @@ function makeBook(id: string): Book {
 		metadataUpdatedAt: 0,
 		seriesName: null,
 		seriesIndex: null,
+		seriesVolume: null,
 		seriesUpdatedAt: 0,
 	};
 }

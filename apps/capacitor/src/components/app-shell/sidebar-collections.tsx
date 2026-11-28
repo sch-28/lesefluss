@@ -22,6 +22,15 @@ type Props = {
 
 type DropHint = { id: string; kind: "books" | "before" | "after" };
 
+const COLLECTION_PAGE = /^\/tabs\/library\/collections\/([^/]+)/;
+
+/** The collection the sidebar marks: its page (and the pages under it) or the library filtered to it. */
+export function activeCollectionId(pathname: string, search: unknown): string | undefined {
+	if (pathname === "/tabs/library") return (search as { collection?: string }).collection;
+	const id = COLLECTION_PAGE.exec(pathname)?.[1];
+	return id && id !== "new" ? decodeURIComponent(id) : undefined;
+}
+
 export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 	const { data: allCollections = [] } = queryHooks.useCollections();
 	const collections = allCollections.filter((c) => c.seriesKey === null);
@@ -35,10 +44,7 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 
 	const newCollection = () => navigate({ to: "/tabs/library/collections/new" });
 
-	const activeId =
-		location.pathname === "/tabs/library"
-			? (location.search as { collection?: string }).collection
-			: undefined;
+	const activeId = activeCollectionId(location.pathname, location.search);
 	const listRef = useActiveRowInView(activeId, collections.length);
 
 	if (isCollapsed) {
@@ -145,8 +151,8 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 							)}
 						>
 							<Link
-								to="/tabs/library"
-								search={{ collection: c.id }}
+								to="/tabs/library/collections/$id"
+								params={{ id: c.id }}
 								draggable={false}
 								data-active={activeId === c.id}
 								className="relative flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-1 pl-5 text-sidebar-foreground/70 text-sm no-underline hover:text-sidebar-foreground data-[active=true]:text-primary data-[active=true]:before:absolute data-[active=true]:before:top-1 data-[active=true]:before:bottom-1 data-[active=true]:before:left-0 data-[active=true]:before:w-1 data-[active=true]:before:bg-primary"

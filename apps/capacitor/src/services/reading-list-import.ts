@@ -37,21 +37,28 @@ export async function importReadingList(
 }
 
 /**
- * A collection holds a book once, so a second entry with the same series and
- * number (another volume, or the issue listed twice) would vanish when that
- * book links. It keeps its place unlinked instead.
+ * A collection holds a book once, so an issue listed twice would vanish when
+ * its book links. The repeat keeps its place unlinked instead. An entry naming
+ * no volume matches every volume, so it repeats any other entry of its series
+ * and number, whichever comes first.
  */
 function linkableOnce(entries: readonly ReadingListEntry[]) {
 	const seen = new Set<string>();
 	return entries.map((entry) => {
-		const key =
+		const issue =
 			entry.number === null ? null : `${normalizeSeriesKey(entry.series)}\u0000${entry.number}`;
-		const first = key !== null && !seen.has(key);
-		if (key !== null) seen.add(key);
+		const volume = normalizeSeriesKey(entry.volume);
+		const repeat =
+			issue !== null &&
+			(seen.has(`${issue}\u0000${volume}`) ||
+				seen.has(`${issue}\u0000${null}`) ||
+				(volume === null && seen.has(issue)));
+		if (issue !== null) seen.add(issue).add(`${issue}\u0000${volume}`);
 		return {
 			title: entry.title,
 			bookSeriesName: entry.series,
-			bookSeriesNumber: first ? entry.number : null,
+			bookSeriesNumber: issue !== null && !repeat ? entry.number : null,
+			bookSeriesVolume: entry.volume,
 		};
 	});
 }

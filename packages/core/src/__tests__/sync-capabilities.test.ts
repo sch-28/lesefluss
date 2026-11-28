@@ -176,7 +176,7 @@ describe("page books", () => {
 			{ seriesId: "abcdef02" },
 			{ positionUnit: "chapter" },
 			{ pageOptions: { direction: "rtl" } },
-			{ pageOptions: { direction: "rtl", coverAlone: false, zoom: 2 } },
+			{ pageOptions: { direction: "rtl", coverAlone: false, zoom: { level: 2 } } },
 			{ sourceSha256: "A".repeat(64) },
 			{ originalFormat: "PDF" },
 			{ pageOptionsUpdatedAt: -1 },

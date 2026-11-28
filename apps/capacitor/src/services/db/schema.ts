@@ -259,7 +259,9 @@ export const books = sqliteTable("books", {
 	seriesName: text("series_name"),
 	/** Number within `seriesName`; decimals allowed (2.5). */
 	seriesIndex: real("series_index"),
-	/** Revision of `seriesName` and `seriesIndex` only, epoch ms. Outside the
+	/** Volume within `seriesName` (ComicInfo `Volume`); an entry naming another volume never links to it. */
+	seriesVolume: text("series_volume"),
+	/** Revision of `seriesName`, `seriesIndex` and `seriesVolume` only, epoch ms. Outside the
 	 *  metadata group so a tag or rating edit elsewhere never undoes a series edit. */
 	seriesUpdatedAt: integer("series_updated_at").notNull().default(0),
 });
@@ -741,6 +743,7 @@ export const collectionEntries = sqliteTable(
 		author: text("author"),
 		bookSeriesName: text("book_series_name"),
 		bookSeriesNumber: real("book_series_number"),
+		bookSeriesVolume: text("book_series_volume"),
 		seriesIndex: real("series_index"),
 		position: real("position"),
 		sourceSha256: text("source_sha256"),

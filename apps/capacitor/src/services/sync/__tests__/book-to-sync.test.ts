@@ -195,6 +195,28 @@ describe("tokenizer version through sync", () => {
 		).toBe(2);
 		expect(buildBookRowFromServer(server, "fetched").tokenizerVersion).toBe(1);
 	});
+
+	it("carries a series volume both ways, none when the server sends none", () => {
+		const book = makeBook({ seriesName: "Uncanny X-Men", seriesIndex: 1, seriesVolume: "1963" });
+		expect(bookToSync(book, content).seriesVolume).toBe("1963");
+		const server = {
+			bookId: "deadbeef",
+			title: "T",
+			author: null,
+			fileSize: 10,
+			wordCount: 2,
+			wordPosition: 0,
+			chapterStatus: "fetched" as const,
+			deleted: false,
+			updatedAt: 1,
+			seriesName: "Uncanny X-Men",
+			seriesIndex: 1,
+		};
+		expect(
+			buildBookRowFromServer({ ...server, seriesVolume: "1963" }, "fetched").seriesVolume,
+		).toBe("1963");
+		expect(buildBookRowFromServer(server, "fetched").seriesVolume).toBeNull();
+	});
 });
 
 describe("text revision through sync", () => {

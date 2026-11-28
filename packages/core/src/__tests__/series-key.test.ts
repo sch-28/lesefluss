@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeSeriesKey, seriesCollectionId } from "../series-key";
+import { normalizeSeriesKey, seriesCollectionId, volumesAgree } from "../series-key";
 
 describe("normalizeSeriesKey", () => {
 	it("folds case, punctuation runs and spacing", () => {
@@ -46,5 +46,15 @@ describe("seriesCollectionId", () => {
 
 	it("differs between keys", () => {
 		expect(seriesCollectionId("the expanse")).not.toBe(seriesCollectionId("expanse"));
+	});
+});
+
+describe("volumesAgree", () => {
+	it("needs the same volume only when both name one", () => {
+		expect(volumesAgree("1963", " 1963 ")).toBe(true);
+		expect(volumesAgree("1963", "2013")).toBe(false);
+		expect(volumesAgree("1963", null)).toBe(true);
+		expect(volumesAgree(undefined, "2013")).toBe(true);
+		expect(volumesAgree("", "2013")).toBe(true);
 	});
 });

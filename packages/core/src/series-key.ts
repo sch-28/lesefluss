@@ -17,6 +17,17 @@ export function normalizeSeriesKey(name: string | null | undefined): string | nu
 	return key || null;
 }
 
+/**
+ * Whether a reading-list entry and a book can be the same issue by volume:
+ * when both name one they must agree (as series keys compare), otherwise series
+ * and number decide alone.
+ */
+export function volumesAgree(a: string | null | undefined, b: string | null | undefined): boolean {
+	const left = normalizeSeriesKey(a);
+	const right = normalizeSeriesKey(b);
+	return left === null || right === null || left === right;
+}
+
 export const SERIES_ID_PREFIX = "series-";
 
 export function isSeriesCollectionId(id: string): boolean {

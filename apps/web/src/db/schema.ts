@@ -106,6 +106,7 @@ export const syncBooks = pgTable(
 		// null on rows no client has sent a series for.
 		seriesName: text("series_name"),
 		seriesIndex: doublePrecision("series_index"),
+		seriesVolume: text("series_volume"),
 		seriesUpdatedAt: timestamp("series_updated_at"),
 		// Which source book this content came from: the row itself for an upload,
 		// the first uploader's row for a shared copy. Server-authoritative; a push
@@ -414,6 +415,7 @@ export const syncCollectionEntries = pgTable(
 		author: text("author"),
 		bookSeriesName: text("book_series_name"),
 		bookSeriesNumber: doublePrecision("book_series_number"),
+		bookSeriesVolume: text("book_series_volume"),
 		seriesIndex: doublePrecision("series_index"),
 		position: doublePrecision("position"),
 		sourceSha256: text("source_sha256"),

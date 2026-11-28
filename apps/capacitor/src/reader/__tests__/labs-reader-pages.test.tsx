@@ -280,7 +280,7 @@ describe("a book of pages in the labs reader", () => {
 		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
-	it("C10e: Double pairs the page, a too small window shows it alone, Single keeps it; no write", async () => {
+	it("C10e: Double pairs the page, a phone in landscape too, upright it shows it alone, Single keeps it; no write", async () => {
 		const room = { width: 1200, height: 800 };
 		const resized: (() => void)[] = [];
 		vi.stubGlobal(
@@ -323,6 +323,8 @@ describe("a book of pages in the labs reader", () => {
 			expect(shown()).toEqual(["2", "2-3"]);
 			await resizeTo(400, 800);
 			expect(shown()).toEqual(["2", null]);
+			await resizeTo(915, 360);
+			expect(shown()).toEqual(["2", "2-3"]);
 			await resizeTo(1200, 800);
 			expect(shown()).toEqual(["2", "2-3"]);
 			await act(async () => setPageLayout("double-switch", "single"));

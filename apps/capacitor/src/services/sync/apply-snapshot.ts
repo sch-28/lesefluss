@@ -214,6 +214,7 @@ export function buildBookRowFromServer(
 		hideFromProfile: serverBook.hideFromProfile ?? false,
 		seriesName: serverBook.seriesName ?? null,
 		seriesIndex: serverBook.seriesIndex ?? null,
+		seriesVolume: serverBook.seriesVolume ?? null,
 		seriesUpdatedAt: serverBook.seriesUpdatedAt ?? 0,
 		originKey: serverBook.originKey ?? null,
 		isCopy: serverBook.isCopy ?? false,

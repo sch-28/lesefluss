@@ -19,7 +19,6 @@ describe("a book's page colours, contrast and brightness", () => {
 			{ contrast: 120.5 },
 			{ brightness: 151 },
 			{ brightness: "100" },
-			{ filter: "invert(1)" },
 		]) {
 			expect(PageOptionsSchema.safeParse({ ...base, ...bad }).success, JSON.stringify(bad)).toBe(
 				false,
@@ -65,8 +64,70 @@ describe("a book's page rotation", () => {
 		expect(storedPageOptions({ ...base, rotation: 0 })).toEqual(base);
 		expect(storedPageOptions({ ...base, rotation: 270 })).toEqual({ ...base, rotation: 270 });
 	});
+});
 
-	it("is refused whole beside a key this version does not know, as every option is (closed schema)", () => {
-		expect(parsePageOptions(JSON.stringify({ ...base, rotation: 90, tilt: 3 }))).toBeNull();
+describe("a page option a newer build added", () => {
+	it("is kept verbatim beside the known ones, through storing and parsing", () => {
+		const options = { ...base, rotation: 90, tilt: 3, filter: "invert(1)", wide: false, gap: null };
+		expect(parsePageOptions(JSON.stringify(storedPageOptions(options as never)))).toEqual(options);
+	});
+
+	it("does not loosen a known key", () => {
+		expect(parsePageOptions(JSON.stringify({ ...base, rotation: 45, tilt: 3 }))).toBeNull();
+	});
+
+	it("refuses objects, arrays, long strings and non-finite numbers as values", () => {
+		for (const value of [{ a: 1 }, [1], "x".repeat(65), Number.POSITIVE_INFINITY]) {
+			expect(PageOptionsSchema.safeParse({ ...base, tilt: value }).success, String(value)).toBe(
+				false,
+			);
+		}
+	});
+
+	it("refuses prototype keys and keys outside the pattern", () => {
+		for (const raw of [
+			'{"direction":"ltr","coverAlone":true,"__proto__":{"polluted":true}}',
+			'{"direction":"ltr","coverAlone":true,"constructor":1}',
+			'{"direction":"ltr","coverAlone":true,"prototype":1}',
+			'{"direction":"ltr","coverAlone":true,"toString":"x"}',
+			'{"direction":"ltr","coverAlone":true,"9lives":1}',
+			'{"direction":"ltr","coverAlone":true,"a-b":1}',
+			`{"direction":"ltr","coverAlone":true,"${"k".repeat(33)}":1}`,
+		]) {
+			expect(PageOptionsSchema.safeParse(JSON.parse(raw)).success, raw).toBe(false);
+		}
+		expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+	});
+
+	it("refuses more unknown keys or more bytes than the caps allow", () => {
+		const many = Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`k${i}`, i]));
+		expect(PageOptionsSchema.safeParse({ ...base, ...many }).success).toBe(false);
+		const sixteen = Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`k${i}`, i]));
+		expect(PageOptionsSchema.safeParse({ ...base, ...sixteen }).success).toBe(true);
+		const big = Object.fromEntries(Array.from({ length: 16 }, (_, i) => [`k${i}`, "x".repeat(60)]));
+		expect(PageOptionsSchema.safeParse({ ...base, ...big }).success).toBe(false);
+	});
+
+	it("counts only the unknown keys against the size cap, so setting a known option never refuses a pulled set", () => {
+		const nearCap = Object.fromEntries(
+			Array.from({ length: 14 }, (_, i) => [`k${i}`, "x".repeat(64)]),
+		);
+		expect(PageOptionsSchema.safeParse({ ...base, ...nearCap }).success).toBe(true);
+		const allKnown = {
+			...base,
+			offset: true,
+			colours: "dark",
+			contrast: 150,
+			brightness: 50,
+			rotation: 90,
+		};
+		expect(PageOptionsSchema.safeParse({ ...allKnown, ...nearCap }).success).toBe(true);
+	});
+
+	it("refuses an unknown string jsonb cannot store", () => {
+		for (const text of ["a\u0000b", "\ud800"]) {
+			expect(PageOptionsSchema.safeParse({ ...base, later: text }).success, text).toBe(false);
+		}
+		expect(PageOptionsSchema.safeParse({ ...base, later: "\ud83d\ude00" }).success).toBe(true);
 	});
 });

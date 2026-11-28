@@ -1,21 +1,23 @@
 import type { OriginalListResponse } from "@lesefluss/core";
 import type React from "react";
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { UNDO_WINDOW_MS } from "../../../pages/library/stats/use-undoable-delete";
 import type { CloudStorage } from "../../../services/sync/cloud-storage";
-import { click, type Rendered, render } from "../../../test/render";
+import { type Rendered, render } from "../../../test/render";
 
 const MIB = 1024 * 1024;
 const storage: { current: CloudStorage | undefined } = { current: undefined };
 const synced: { current: OriginalListResponse | undefined } = { current: undefined };
-const stop = { mutate: vi.fn(), isPending: false };
-const showToast = vi.fn();
+const stop = { mutateAsync: vi.fn(async (_sha: string) => {}) };
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
 vi.mock("../../../services/db/hooks/use-cloud-storage", () => ({
 	useCloudStorage: () => ({ data: storage.current }),
 	useSyncedFiles: (enabled: boolean) => ({ data: enabled ? synced.current : undefined }),
 	useStopSyncingFile: () => stop,
 }));
-vi.mock("@/components/toast", () => ({ useToast: () => ({ showToast }) }));
+vi.mock("@/components/toast", () => ({ toast }));
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children, className }: { children: React.ReactNode; className?: string }) => (
 		<a href="/" className={className}>
@@ -31,8 +33,10 @@ afterEach(() => {
 	view?.unmount();
 	view = undefined;
 	synced.current = undefined;
-	stop.mutate.mockReset();
-	showToast.mockReset();
+	stop.mutateAsync.mockReset();
+	toast.success.mockReset();
+	toast.error.mockReset();
+	vi.useRealTimers();
 });
 
 const indicator = () =>
@@ -106,7 +110,7 @@ describe("CloudStorageSection", () => {
 		expect(view.text()).toContain("Stopping keeps the file on the devices that have it.");
 	});
 
-	it("stops syncing the chosen file and says so when that fails", async () => {
+	it("stops syncing once the Undo window closes, with no confirm, and says so when that fails", async () => {
 		storage.current = {
 			quota: { usedBytes: 1 * MIB, quotaBytes: 500 * MIB },
 			notBackedUp: [],
@@ -123,10 +127,48 @@ describe("CloudStorageSection", () => {
 			"button[aria-label='Stop syncing Codex']",
 		);
 		if (!button) throw new Error("no Stop syncing button");
-		await click(button);
-		expect(stop.mutate).toHaveBeenCalledWith("c".repeat(64), expect.anything());
-		stop.mutate.mock.calls[0][1].onError(new Error("down"));
-		expect(showToast).toHaveBeenCalledWith("Could not stop syncing. Try again.", "danger");
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		stop.mutateAsync.mockRejectedValueOnce(new Error("down"));
+		await act(async () => button.click());
+		expect(view.container.querySelector("[role=dialog], [role=alertdialog]")).toBeNull();
+		expect(view.text()).not.toContain("Codex");
+		expect(toast.success).toHaveBeenCalledWith('Stopped syncing "Codex"', {
+			action: { label: "Undo", onClick: expect.any(Function) },
+		});
+		expect(stop.mutateAsync).not.toHaveBeenCalled();
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS);
+		});
+		expect(stop.mutateAsync).toHaveBeenCalledWith("c".repeat(64));
+		expect(toast.error).toHaveBeenCalledWith("Could not stop syncing. Try again.");
+		expect(view.text()).toContain("Codex");
+	});
+
+	it("keeps syncing a file whose stop is undone", async () => {
+		storage.current = {
+			quota: { usedBytes: 1 * MIB, quotaBytes: 500 * MIB },
+			notBackedUp: [],
+			syncedFiles: null,
+		};
+		synced.current = {
+			usedBytes: 10 * MIB,
+			quotaBytes: 500 * MIB,
+			originalBytes: 5 * MIB,
+			files: [{ sha256: "d".repeat(64), bytes: 5 * MIB, title: "Dune" }],
+		};
+		view = await render(<CloudStorageSection />);
+		const button = view.container.querySelector<HTMLButtonElement>(
+			"button[aria-label='Stop syncing Dune']",
+		);
+		if (!button) throw new Error("no Stop syncing button");
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		await act(async () => button.click());
+		await act(async () => toast.success.mock.calls[0][1].action.onClick());
+		expect(view.text()).toContain("Dune");
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS);
+		});
+		expect(stop.mutateAsync).not.toHaveBeenCalled();
 	});
 
 	it("opens with the last list while the server has not answered yet", async () => {

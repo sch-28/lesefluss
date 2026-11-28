@@ -143,6 +143,80 @@ describe("importReadingList", () => {
 		]);
 	});
 
+	it("links by volume when both name one, by series and number otherwise", async () => {
+		insertBook("xmen1963", {
+			series_name: "Uncanny X-Men",
+			series_index: 1,
+			series_volume: "1963",
+		});
+		insertBook("xmen2013", {
+			series_name: "Uncanny X-Men",
+			series_index: 1,
+			series_volume: "2013",
+			added_at: 1,
+		});
+		insertBook("saga1", { series_name: "Saga", series_index: 1 });
+		insertBook("hulk1", { series_name: "Hulk", series_index: 1, series_volume: "1962" });
+		const result = await importReadingList(
+			cbl(
+				'<Book Series="Uncanny X-Men" Number="1" Volume="2013"/>' +
+					'<Book Series="Uncanny X-Men" Number="1" Volume="1963"/>' +
+					'<Book Series="Saga" Number="1" Volume="2012"/>' +
+					'<Book Series="Hulk" Number="1" Volume="2008"/>' +
+					'<Book Series="Hulk" Volume="1962"/>',
+			),
+			"list.cbl",
+		);
+		await reconcileCollections();
+		const members = await queries.getCollectionMembers(result.collectionId);
+		expect(members.map((m) => [m.bookId, m.seriesIndex])).toEqual([
+			["xmen2013", 1],
+			["xmen1963", 2],
+			["saga1", 3],
+		]);
+		const missing = await queries.getCollectionEntries(result.collectionId);
+		expect(missing.map((e) => [e.title, e.seriesIndex])).toEqual([
+			["Hulk (2008) #1", 4],
+			["Hulk (1962)", 5],
+		]);
+	});
+
+	it("keeps a volume's entry missing across passes when an entry naming no volume came first", async () => {
+		insertBook("xmen2013", {
+			series_name: "Uncanny X-Men",
+			series_index: 1,
+			series_volume: "2013",
+		});
+		const result = await importReadingList(
+			cbl(
+				'<Book Series="Uncanny X-Men" Number="1"/>' +
+					'<Book Series="Uncanny X-Men" Number="1" Volume="2013"/>',
+			),
+			"list.cbl",
+		);
+		await reconcileCollections();
+		await reconcileCollections();
+		const members = await queries.getCollectionMembers(result.collectionId);
+		expect(members.map((m) => [m.bookId, m.seriesIndex])).toEqual([["xmen2013", 1]]);
+		const missing = await queries.getCollectionEntries(result.collectionId);
+		expect(missing.map((e) => [e.title, e.seriesIndex])).toEqual([["Uncanny X-Men (2013) #1", 2]]);
+	});
+
+	it("keeps a volume's entry missing across passes when its issue went to a bookless volume", async () => {
+		insertBook("xmen1", { series_name: "Uncanny X-Men", series_index: 1 });
+		const result = await importReadingList(
+			cbl(
+				'<Book Series="Uncanny X-Men" Number="1" Volume="1963"/>' +
+					'<Book Series="Uncanny X-Men" Number="1" Volume="2013"/>',
+			),
+			"list.cbl",
+		);
+		await reconcileCollections();
+		await reconcileCollections();
+		const missing = await queries.getCollectionEntries(result.collectionId);
+		expect(missing.map((e) => e.title)).toEqual(["Uncanny X-Men (2013) #1"]);
+	});
+
 	it("creates nothing for a broken, hostile, empty or oversized list", async () => {
 		const files: Array<[Uint8Array, string]> = [
 			[new TextEncoder().encode("<ReadingList><Books><Book"), "READING_LIST_BROKEN"],

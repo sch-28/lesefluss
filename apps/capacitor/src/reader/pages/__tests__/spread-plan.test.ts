@@ -129,14 +129,15 @@ describe("spreadPlan", () => {
 });
 
 describe("hasRoomForTwo", () => {
-	it("a phone in landscape stays on one page, a 1280 px window shows two", () => {
-		expect(hasRoomForTwo(915, { width: 915, height: 360 }, 2 / 3)).toBe(false);
-		expect(hasRoomForTwo(1280, { width: 1280, height: 720 }, 2 / 3)).toBe(true);
+	it("a phone in landscape and a 1280 px window show two, a phone upright one (AC-5)", () => {
+		expect(hasRoomForTwo({ width: 915, height: 360 })).toBe(true);
+		expect(hasRoomForTwo({ width: 1280, height: 720 })).toBe(true);
+		expect(hasRoomForTwo({ width: 412, height: 860 })).toBe(false);
 	});
 
-	it("needs the window width and each page's width", () => {
-		expect(hasRoomForTwo(899, { width: 1600, height: 1200 }, 2 / 3)).toBe(false);
-		expect(hasRoomForTwo(1000, { width: 700, height: 1200 }, 2 / 3)).toBe(false);
+	it("needs 300 px for each page", () => {
+		expect(hasRoomForTwo({ width: 600, height: 300 })).toBe(true);
+		expect(hasRoomForTwo({ width: 599, height: 1200 })).toBe(false);
 	});
 });
 

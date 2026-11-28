@@ -184,6 +184,7 @@ export function ReaderChrome({
 								extras={props.progress}
 								view={view}
 								canRest={canRest}
+								showsStatus={!rsvp && !search.hits}
 								isWide={isWide}
 							/>
 						)}

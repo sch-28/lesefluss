@@ -19,6 +19,8 @@ export interface ToastOptions {
 	id?: string;
 	/** An action labelled "Undo" shows the countdown ring and ticks on tap. */
 	action?: { label: string; onClick: () => void };
+	/** A second button after `action`, such as Show beside Undo. */
+	secondAction?: { label: string; onClick: () => void };
 	/** "wishlist" makes it a wishlist toast: heart, primary colour, tick, shorter time. */
 	icon?: "wishlist";
 }
@@ -57,6 +59,7 @@ function emit(raw: string, kind: ToastKind | "loading", opts: ToastOptions = {})
 		kind: cardKind,
 		message,
 		action: opts.action,
+		secondAction: opts.secondAction,
 		duration: opts.duration ?? defaultDuration(cardKind, message, opts),
 		version,
 	};

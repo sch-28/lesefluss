@@ -21,7 +21,7 @@ import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { Switch } from "@lesefluss/ui/switch";
 import { cn } from "@lesefluss/ui/utils";
 import { useBlocker, useRouter } from "@tanstack/react-router";
-import { ChevronRight, FileUp } from "lucide-react";
+import { ChevronRight, FileUp, ListOrdered } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CARD } from "@/components/card";
@@ -34,7 +34,8 @@ import { type CollectionWithCount, isCardCollection } from "../../services/db/qu
 import type { Book } from "../../services/db/schema";
 import { textareaClass } from "./book-edit-fields";
 import { BookEditLayout, UnsavedMark, useIsWideLayout } from "./book-edit-layout";
-import { announceDisplay } from "./collection-display-toast";
+import { announceDisplay, displayTarget } from "./collection-display-toast";
+import { useReadingListImport } from "./use-reading-list-import";
 
 type Display = "shelf" | "card";
 
@@ -209,6 +210,13 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 		withResolver: true,
 	});
 
+	const readingList = useReadingListImport({
+		replace: true,
+		onImported: () => {
+			isLeavingRef.current = true;
+		},
+	});
+
 	// Raised on unmount rather than on tap: the library answers it, and a
 	// "keep editing" in the discard prompt must not open the import sheet later.
 	const importOnLeaveRef = useRef(false);
@@ -268,9 +276,11 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 		leave();
 		if (displayChanged) {
 			const id = mode.id;
-			announceDisplay(id, display === "card", () =>
-				edit.mutate({ id, edit: { display: display === "card" ? null : "card" } }),
-			);
+			const isCard = display === "card";
+			announceDisplay(id, isCard, {
+				undo: () => edit.mutate({ id, edit: { display: isCard ? null : "card" } }),
+				show: () => void router.navigate(displayTarget(id, isCard)),
+			});
 		}
 	};
 
@@ -426,6 +436,24 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 							</div>
 						)}
 					</form>
+				)}
+
+				{mode.kind === "create" && !isNewSeries && (
+					<button
+						type="button"
+						onClick={readingList.importReadingList}
+						// ui-rules-allow: card-surface -- the same dashed action as "Import new files" below
+						className="flex items-center gap-3 rounded-xl border border-border border-dashed bg-card p-3 text-left hover:bg-muted"
+					>
+						<ListOrdered className="size-5 shrink-0 text-muted-foreground" />
+						<span className="min-w-0 flex-1">
+							<span className="block font-medium text-sm">Import reading list</span>
+							<span className="block text-muted-foreground text-xs">
+								A ComicRack .cbl, as an ordered collection
+							</span>
+						</span>
+						<ChevronRight className="size-4 text-muted-foreground" />
+					</button>
 				)}
 
 				{collection && (

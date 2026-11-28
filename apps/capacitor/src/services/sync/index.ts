@@ -631,6 +631,7 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 					hideFromProfile: book.hideFromProfile,
 					seriesName: book.seriesName,
 					seriesIndex: book.seriesIndex,
+					seriesVolume: book.seriesVolume,
 				}),
 		metadataUpdatedAt: book.metadataUpdatedAt,
 		seriesUpdatedAt: book.seriesUpdatedAt,

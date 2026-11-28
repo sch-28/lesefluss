@@ -1,4 +1,10 @@
-import { type SyncBook, SyncBookSchema, wordPos } from "@lesefluss/core";
+import {
+	parsePageOptions,
+	type SyncBook,
+	SyncBookSchema,
+	storedPageOptions,
+	wordPos,
+} from "@lesefluss/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeBook } from "../../../test/book-fixture";
 import type { BookContent } from "../../db/schema";
@@ -122,6 +128,22 @@ describe("which page books a push carries", () => {
 		expect(isPushablePageBook(pageBook({ wordCount: 0 }))).toBe(false);
 		expect(isPushablePageBook(pageBook({ wordCount: 1500 }))).toBe(false);
 		expect(isPushablePageBook(pageBook({ wordPosition: wordPos(300_000) }))).toBe(false);
+	});
+});
+
+describe("a page option a newer build added", () => {
+	it("arrives from the server, survives a change made here and goes back untouched", () => {
+		const newer = { ...OPTIONS, tilt: 3, mode: "wide" };
+		const row = buildBookRowFromServer(
+			serverEntry({ pageOptions: newer as SyncBook["pageOptions"], pageOptionsUpdatedAt: 900 }),
+			"fetched",
+		);
+		const options = parsePageOptions(row.pageOptions);
+		expect(options).toEqual(newer);
+		const changed = JSON.stringify(storedPageOptions({ ...(options ?? OPTIONS), rotation: 90 }));
+		const out = bookToSync(pageBook({ pageOptions: changed, pageOptionsUpdatedAt: 950 }));
+		expect(out.pageOptions).toEqual({ ...newer, rotation: 90 });
+		expect(SyncBookSchema.safeParse(out).success).toBe(true);
 	});
 });
 

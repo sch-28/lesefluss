@@ -30,7 +30,15 @@ const { WithTextStatus, usePageStatusLine } = await import("../status-slot");
 const chapters = [{ title: "One", startWord: 0 }];
 const pagesIn = vi.fn((): { page: number; pages: number } | null => ({ page: 2, pages: 5 }));
 
-function TextReader({ word, canRest = true }: { word: number | null; canRest?: boolean }) {
+function TextReader({
+	word,
+	canRest = true,
+	isShown = true,
+}: {
+	word: number | null;
+	canRest?: boolean;
+	isShown?: boolean;
+}) {
 	return (
 		<ChromeFrame
 			fullscreen={null}
@@ -44,7 +52,7 @@ function TextReader({ word, canRest = true }: { word: number | null; canRest?: b
 					outline={{ wordCount: 1000, chapters }}
 					viewWord={word}
 					view={{ pagesIn }}
-					canRest={canRest}
+					isShown={isShown}
 					nav={<div data-testid="bar" />}
 				/>
 			}
@@ -149,10 +157,19 @@ describe("the status line in the frame", () => {
 		expect(pagesIn).not.toHaveBeenCalled();
 	});
 
-	it("shows nowhere the bars cannot rest (RSVP, several columns)", async () => {
+	it("shows in RSVP nowhere", async () => {
+		settings.current = { ...settings.current, readerStatusLine: true };
+		view = await render(<TextReader word={100} canRest={false} isShown={false} />);
+		expect(line()).toBeNull();
+	});
+
+	it("shows in several columns in its own row above the open bar (AC-4)", async () => {
 		settings.current = { ...settings.current, readerStatusLine: true };
 		view = await render(<TextReader word={100} canRest={false} />);
-		expect(line()).toBeNull();
+		const room = view.container.querySelector(".reader-status-room");
+		expect(room?.nextElementSibling?.getAttribute("data-testid")).toBe("bar");
+		expect(view.container.querySelector(".reader-nav-room")).toBeNull();
+		expect(line()?.textContent).toContain("2 of 5 in chapter");
 	});
 
 	it("follows a page turn in a page view, counting pages (AC-2)", async () => {
@@ -167,13 +184,14 @@ describe("the status line in the frame", () => {
 });
 
 describe("the reader's bar", () => {
-	function Nav({ canRest }: { canRest: boolean }) {
+	function Nav({ canRest, showsStatus = canRest }: { canRest: boolean; showsStatus?: boolean }) {
 		const props = {
 			book: { id: "b" },
 			outline: { wordCount: 1000, chapters, blockStarts: [] },
 			viewWord: 100,
 			view: { onBarCue: () => () => {}, pagesIn },
 			canRest,
+			showsStatus,
 		} as unknown as Parameters<typeof ReaderNav>[0];
 		return <ReaderNav {...props} />;
 	}
@@ -187,6 +205,8 @@ describe("the reader's bar", () => {
 		await view.rerender(<Nav canRest={false} />);
 		expect(line()).toBeNull();
 		expect(view.container.querySelector("[data-testid=bar]")).toBe(bar);
+		await view.rerender(<Nav canRest={false} showsStatus />);
+		expect(line()?.closest(".reader-status-room")?.nextElementSibling).toBe(bar);
 	});
 });
 
@@ -198,7 +218,10 @@ describe("the room", () => {
 		);
 		const rule = css.match(/\.reader-nav-room:has\(\.reader-status-room\) \{([^}]*)\}/)?.[1];
 		expect(rule).toContain("calc(3px + var(--safe-bottom) + var(--reader-status-h))");
-		expect(css).toMatch(/\.reader-status-room \{[^}]*height: var\(--reader-status-h\)/);
+		expect(css).toMatch(/\.reader-status-room \{[^}]*height: var\(--reader-status-h, 1\.25rem\)/);
+		// Only over a resting bar does the line lie over the room; in the flow it takes its own row.
+		expect(css).toMatch(/\.reader-status-room \{[^}]*position: relative/);
+		expect(css).toMatch(/\.reader-nav-room \.reader-status-room \{[^}]*position: absolute/);
 	});
 });
 

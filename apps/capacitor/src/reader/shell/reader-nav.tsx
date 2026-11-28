@@ -8,10 +8,12 @@ type Props = Omit<ComponentProps<typeof ScrubBar>, "isResting" | "onShow"> & {
 	view: Pick<LayoutView, "onBarCue" | "pagesIn"> | null;
 	/** False where the bar lies in the flow (RSVP, several columns, search hits): a resting bar there would reflow the text. */
 	canRest: boolean;
+	/** Off in RSVP; on in several columns too, where the bar cannot rest. */
+	showsStatus: boolean;
 };
 
-export function ReaderNav({ view, canRest, ...bar }: Props) {
+export function ReaderNav({ view, canRest, showsStatus, ...bar }: Props) {
 	const [isShown, setShown] = useBarShown(view);
 	const nav = <ScrubBar {...bar} isResting={canRest && !isShown} onShow={() => setShown(true)} />;
-	return <WithTextStatus {...bar} view={view} canRest={canRest} nav={nav} />;
+	return <WithTextStatus {...bar} view={view} isShown={showsStatus} nav={nav} />;
 }

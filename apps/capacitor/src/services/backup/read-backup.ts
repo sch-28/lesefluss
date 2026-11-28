@@ -224,6 +224,7 @@ const CLAMPED_TEXT = [
 	"notes",
 	"name",
 	"seriesName",
+	"seriesVolume",
 ] as const;
 
 type SchemaDef = {

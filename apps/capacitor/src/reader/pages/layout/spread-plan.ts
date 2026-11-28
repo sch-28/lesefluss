@@ -9,12 +9,8 @@ export type Spread = readonly [number] | readonly [number, number];
 
 /** A page this much wider than tall is a spread already, and stands alone. */
 export const WIDE_ASPECT = 1.2;
-/** The window width double page starts at. */
-export const SPREAD_MIN_WIDTH = 900;
-/** Each page of a spread gets at least this much width at Fit page. */
-export const SPREAD_MIN_PAGE_WIDTH = 360;
-/** A page's aspect before it is measured: a typical comic page. */
-export const PORTRAIT_ASPECT = 2 / 3;
+/** Least width per page of a spread; 300 lets a phone in landscape show two. */
+export const SPREAD_MIN_PAGE_WIDTH = 300;
 
 export const isWideSize = (size: PageSize) => size.width > size.height * WIDE_ASPECT;
 
@@ -107,14 +103,8 @@ export function spreadPlan(spreads: readonly Spread[]): SpreadPlan {
 	};
 }
 
-/**
- * Whether two pages fit side by side: the window is wide enough and each page
- * of `aspect` (width over height) gets its minimum width at Fit page in `box`.
- */
-export function hasRoomForTwo(windowWidth: number, box: PageSize, aspect: number): boolean {
-	if (windowWidth < SPREAD_MIN_WIDTH) return false;
-	const pageWidth = Math.min(box.width / 2, box.height * aspect);
-	return pageWidth >= SPREAD_MIN_PAGE_WIDTH;
+export function hasRoomForTwo(box: PageSize): boolean {
+	return box.width / 2 >= SPREAD_MIN_PAGE_WIDTH;
 }
 
 /**

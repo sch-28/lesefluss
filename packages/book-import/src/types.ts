@@ -156,6 +156,8 @@ export type BookPayload = {
 	seriesName?: string | null;
 	/** Number within `seriesName`, decimals allowed. Null when absent. */
 	seriesIndex?: number | null;
+	/** Volume within `seriesName` (a comic's ComicInfo `Volume`). Null when absent. */
+	seriesVolume?: string | null;
 	/** External hyperlinks (byte ranges into `content`). Null when none found. */
 	linkRanges?: ImportLink[] | null;
 	/** Body images, one per distinct source file. Null when none found. */

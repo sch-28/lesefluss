@@ -24,6 +24,7 @@ function entry(overrides: Partial<CollectionEntry> = {}): CollectionEntry {
 		author: null,
 		bookSeriesName: null,
 		bookSeriesNumber: null,
+		bookSeriesVolume: null,
 		seriesIndex: null,
 		position: null,
 		sourceSha256: null,
@@ -55,6 +56,7 @@ const book = (id: string, addedAt: number, sourceSha256: string | null = SHA) =>
 	sourceSha256,
 	seriesName: null,
 	seriesIndex: null,
+	seriesVolume: null,
 });
 
 describe("collection entries on the wire", () => {
@@ -63,6 +65,7 @@ describe("collection entries on the wire", () => {
 			author: "Frank Herbert",
 			bookSeriesName: "Dune",
 			bookSeriesNumber: 1,
+			bookSeriesVolume: "1965",
 			seriesIndex: 4,
 			position: 0.25,
 			sourceSha256: SHA,

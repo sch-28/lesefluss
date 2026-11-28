@@ -63,6 +63,8 @@ export function isSyncEligible(book: { size: number; deleted?: boolean | null })
 export const BOOK_SERIES_NAME_MAX = 200;
 /** Highest book-level series number. */
 export const BOOK_SERIES_INDEX_MAX = 100_000;
+/** Longest series volume ("1963", "2"); ComicRack's own values are a year or a short number. */
+export const BOOK_SERIES_VOLUME_MAX = 20;
 
 /** A Postgres `integer` column: larger values would fail the insert instead of the parse. */
 const pgInt = () => z.number().int().nonnegative().max(2_147_483_647);
@@ -152,6 +154,8 @@ export const SyncBookFieldsSchema = z.object({
 	 */
 	seriesName: z.string().max(BOOK_SERIES_NAME_MAX).nullable().optional(),
 	seriesIndex: z.number().nonnegative().max(BOOK_SERIES_INDEX_MAX).nullable().optional(),
+	/** The series volume a comic names (ComicInfo `Volume`); merges with the series fields. */
+	seriesVolume: z.string().max(BOOK_SERIES_VOLUME_MAX).nullable().optional(),
 	seriesUpdatedAt: z.number().int().nonnegative().nullable().optional(),
 	// Serial chapter membership (null for standalone books)
 	seriesId: z
@@ -453,7 +457,7 @@ export const COLLECTION_ENTRIES_PUSH_MAX = 5000;
  * A place in a collection held for a book the library does not have. It turns
  * into a membership when a matching book arrives, by `sourceSha256` first,
  * else by series and number; the entry is then tombstoned with `linkedBookId`.
- * `bookSeriesName` and `bookSeriesNumber` are the book's own series, for the match;
+ * `bookSeriesName`, `bookSeriesNumber` and `bookSeriesVolume` are the book's own series, for the match;
  * `seriesIndex` and `position` are its place, as on a membership.
  */
 export const SyncCollectionEntrySchema = z.object({
@@ -464,6 +468,7 @@ export const SyncCollectionEntrySchema = z.object({
 	author: z.string().max(COLLECTION_ENTRY_AUTHOR_MAX).nullable().optional(),
 	bookSeriesName: z.string().max(BOOK_SERIES_NAME_MAX).nullable().optional(),
 	bookSeriesNumber: z.number().nonnegative().max(BOOK_SERIES_INDEX_MAX).nullable().optional(),
+	bookSeriesVolume: z.string().max(BOOK_SERIES_VOLUME_MAX).nullable().optional(),
 	seriesIndex: z.number().nonnegative().max(BOOK_SERIES_INDEX_MAX).nullable().optional(),
 	position: z.number().finite().nullable().optional(),
 	sourceSha256: z.string().regex(SHA256_HEX).nullable().optional(),

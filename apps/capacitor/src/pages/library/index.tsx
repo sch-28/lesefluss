@@ -89,7 +89,7 @@ import {
 } from "./card-fields";
 import { cardHint, scopeCards } from "./card-scope";
 import CollectionCard from "./collection-card";
-import { announceDisplay } from "./collection-display-toast";
+import { announceDisplay, displayTarget } from "./collection-display-toast";
 import CollectionShelfRow from "./collection-shelf-row";
 import { libraryCommands } from "./commands";
 import { filterToTree, matchesTree, serializeTree } from "./condition-tree";
@@ -1471,9 +1471,10 @@ const Library: React.FC = () => {
 							if (!cardMenu) return;
 							const { id } = cardMenu;
 							setCollectionDisplay.mutate({ id, display: null });
-							announceDisplay(id, false, () =>
-								setCollectionDisplay.mutate({ id, display: "card" }),
-							);
+							announceDisplay(id, false, {
+								undo: () => setCollectionDisplay.mutate({ id, display: "card" }),
+								show: () => navigate(displayTarget(id, false)),
+							});
 						},
 					},
 					{

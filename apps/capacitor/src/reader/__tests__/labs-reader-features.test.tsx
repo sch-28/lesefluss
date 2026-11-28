@@ -281,6 +281,42 @@ describe("the new reader's features", () => {
 		}
 	});
 
+	for (const [columns, px] of [
+		["2", 1280],
+		["3", 1920],
+	] as const)
+		it(`shows the status line in its own row above the open bar in ${columns} columns, and none in RSVP, saving nothing (AC-4)`, async () => {
+			appearance.paginationStyle = "page";
+			appearance.columns = columns;
+			readerWidth.px = px;
+			db.getSettings.mockResolvedValue({
+				readerFontFamily: "sans",
+				readerFontSize: 18,
+				readerStatusLine: true,
+				readerStatusItems: "percent",
+			});
+			try {
+				view = await openReady();
+				db.updateBook.mockClear();
+				const line = () => view?.container.querySelector("[data-testid=reader-status-line]");
+				expect(line(), "the line shows in several columns").not.toBeNull();
+				expect(
+					line()?.closest(".reader-nav-room"),
+					"in the flow, not over a resting bar",
+				).toBeNull();
+				await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+				for (let i = 0; i < 5; i++) await flush();
+				expect(db.updateBook, "the line moves no word").not.toHaveBeenCalled();
+				await act(async () => command("reader.rsvp-toggle")?.run());
+				await flush();
+				expect(line(), "no line in RSVP").toBeNull();
+			} finally {
+				appearance.paginationStyle = "scroll";
+				appearance.columns = "auto";
+				readerWidth.px = 0;
+			}
+		});
+
 	it("spans the header and the bars across a wide window, with the chapter left and progress in the centre (LESE-296)", async () => {
 		appearance.paginationStyle = "page";
 		readerWidth.px = 1280;

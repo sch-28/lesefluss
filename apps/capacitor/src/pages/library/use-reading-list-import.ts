@@ -4,7 +4,7 @@ import { queryHooks } from "../../services/db/hooks";
 import type { ReadingListImport } from "../../services/reading-list-import";
 import { formatCount } from "../../utils/format-number";
 import { log } from "../../utils/log";
-import { announceDisplay } from "./collection-display-toast";
+import { announceDisplay, displayTarget } from "./collection-display-toast";
 import { ERROR_TOASTS } from "./import-errors";
 
 function readingListSummary({ name, total, inLibrary }: ReadingListImport): string {
@@ -15,8 +15,11 @@ function readingListSummary({ name, total, inLibrary }: ReadingListImport): stri
 /**
  * Import a .cbl and open the new collection. Its toast offers the card display,
  * the one moment a reading list is likely to want it; shelf stays the default.
+ * `replace` opens it in place of the current page, after `onImported`.
  */
-export function useReadingListImport(): { importReadingList: () => void } {
+export function useReadingListImport(
+	options: { replace?: boolean; onImported?: () => void } = {},
+): { importReadingList: () => void } {
 	const importList = queryHooks.useImportReadingList();
 	const setDisplay = queryHooks.useSetCollectionDisplay();
 	const navigate = useNavigate();
@@ -39,14 +42,18 @@ export function useReadingListImport(): { importReadingList: () => void } {
 			importList.reset();
 		}
 		const { collectionId: id } = result;
-		navigate({ to: "/tabs/library/collections/$id", params: { id } });
+		options.onImported?.();
+		navigate({ to: "/tabs/library/collections/$id", params: { id }, replace: options.replace });
 		toast.success(readingListSummary(result), {
 			id: `reading-list-${id}`,
 			action: {
 				label: "Show as one card",
 				onClick: () => {
 					setDisplay.mutate({ id, display: "card" });
-					announceDisplay(id, true, () => setDisplay.mutate({ id, display: null }));
+					announceDisplay(id, true, {
+						undo: () => setDisplay.mutate({ id, display: null }),
+						show: () => navigate(displayTarget(id, true)),
+					});
 				},
 			},
 		});

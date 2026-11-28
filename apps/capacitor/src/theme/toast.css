@@ -270,3 +270,8 @@ html.eink .toast-action {
 		opacity: 0;
 	}
 }
+
+/* Keeps two side by side from overlapping each other's 44px hit area. */
+.toast-action + .toast-action {
+	margin-left: 2px;
+}

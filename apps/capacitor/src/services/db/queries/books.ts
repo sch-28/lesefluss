@@ -80,7 +80,11 @@ const METADATA_COLUMNS = [
 ] as const satisfies readonly (keyof NewBook)[];
 
 /** The book-level series, the columns `series_updated_at` is the revision of. */
-const SERIES_COLUMNS = ["seriesName", "seriesIndex"] as const satisfies readonly (keyof NewBook)[];
+const SERIES_COLUMNS = [
+	"seriesName",
+	"seriesIndex",
+	"seriesVolume",
+] as const satisfies readonly (keyof NewBook)[];
 
 /** The production drizzle proxy as a chunked-column executor (see long-text.ts). */
 export const longText: LongTextExecutor = {
@@ -827,6 +831,7 @@ export async function applyBookMerge(
 		seriesUpdatedAt,
 		seriesName,
 		seriesIndex,
+		seriesVolume,
 		positionUnit,
 		sourceSha256,
 		originalFormat,
@@ -890,7 +895,12 @@ export async function applyBookMerge(
 	if (seriesUpdatedAt !== undefined) {
 		await updateBook(
 			id,
-			{ seriesName: seriesName ?? null, seriesIndex: seriesIndex ?? null, seriesUpdatedAt },
+			{
+				seriesName: seriesName ?? null,
+				seriesIndex: seriesIndex ?? null,
+				...(seriesVolume !== undefined && { seriesVolume }),
+				seriesUpdatedAt,
+			},
 			occurredAt,
 			{ onlyIf: lt(books.seriesUpdatedAt, seriesUpdatedAt) },
 		);

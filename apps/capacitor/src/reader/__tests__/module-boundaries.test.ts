@@ -294,7 +294,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/read-aloud-command.ts": 40,
 	"shell/reader-api.ts": 40,
 	"shell/reader-back.ts": 40,
-	"shell/reader-chrome.tsx": 215,
+	"shell/reader-chrome.tsx": 216,
 	"shell/reader-discussion.tsx": 100,
 	"shell/reader-discussion-sheets.tsx": 75,
 	"shell/reader-diagnostics.ts": 70,

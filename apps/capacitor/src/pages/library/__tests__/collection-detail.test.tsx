@@ -68,6 +68,7 @@ const entry = (id: string, seriesIndex: number | null): CollectionEntry => ({
 	author: null,
 	bookSeriesName: null,
 	bookSeriesNumber: null,
+	bookSeriesVolume: null,
 	seriesIndex,
 	position: null,
 	sourceSha256: null,
