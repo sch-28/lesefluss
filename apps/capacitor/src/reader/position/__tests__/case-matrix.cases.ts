@@ -1,8 +1,6 @@
 /**
  * Where each row of the §17 case matrix (docs/reader-position-design/part-3.md)
- * is tested. case-matrix-coverage.test.ts fails on a row with no entry, on an
- * entry whose test is missing, and on a row whose Test column asks for a unit
- * (U) or harness (E…) test that its entries do not give.
+ * is tested; case-matrix-coverage.test.ts checks each entry against the row's Test column.
  */
 export type CaseCoverage =
 	/** A test titled `"<ID>: …"` in case-matrix.test.ts. */
@@ -12,11 +10,11 @@ export type CaseCoverage =
 	 * `rule` says why no layout, scroll or lifecycle event can change the row's outcome, so the unit also stands in for its E mark.
 	 */
 	| { test: string; title: string; row?: true; rule?: string }
-	/** A harness test, by spec file (from apps/capacitor) and the start of its title. */
+	/** A browser test, by spec file (from apps/capacitor; e2e-app/ for the real-server lane) and the start of its title. */
 	| { spec: string; title: string }
 	/** Only a real device shows it; the ticket's device pass checks it. */
 	| { lane: "device"; ticket: string }
-	/** No running test proves the row yet; the ticket writes it. */
+	/** No running test proves the row yet; the ticket writes it. The coverage test fails while one is left. */
 	| { open: string; ticket: string }
 	/** The row tests a part of the old design the new one does not have. */
 	| { none: string };
@@ -61,8 +59,6 @@ const property = (id: string): CaseCoverage => ({ test: PROPERTIES, title: `${id
 const pageJump = (title: string): CaseCoverage => ({ spec: PAGE_JUMP_LANE, title });
 const lifecycle = (title: string): CaseCoverage => ({ spec: LIFECYCLE_LANE, title });
 const device: CaseCoverage = { lane: "device", ticket: "LESE-134.3" };
-/** A row LESE-240 left open and LESE-241 diagnosed again: the reason is its diagnosis. */
-const diagnosed = (why: string): CaseCoverage => ({ open: why, ticket: "LESE-241" });
 
 const WRITER =
 	"the save writer orders these saves and the DB layer applies them; no layout, scroll or lifecycle event takes part";
@@ -218,9 +214,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		session("N10, N10c, N10j:"),
 		{ spec: "e2e/position-external.spec.ts", title: "N10:" },
 		{ spec: "e2e/labs-reader-flows.spec.ts", title: "N10:" },
-		diagnosed(
-			"the EA half: the dev lane's __lesefluss_e2e_remotePosition hook stands in for the pull; no e2e-app spec has a second signed-in device push a position through the real server's sync and the open reader's pull adopt it, so the server's revision order on that path is untested",
-		),
+		{ spec: "e2e-app/position-sync.spec.ts", title: "N10:" },
 	],
 	N10c: session(
 		"N10c:",
@@ -249,9 +243,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			test: EXTERNAL,
 			title: "lets a newer row from another device reach a reader whose clock ran ahead",
 		},
-		diagnosed(
-			"the EA half needs the e2e-app lane's real server answering a client whose clock runs 2 min ahead; serve.mjs has no clock skew and no hook moves the client clock (page.clock would also stop the reader's timers), so whether the server keeps a stamp from the future and a later honest write still lands is untested",
-		),
+		{ spec: "e2e-app/position-sync.spec.ts", title: "N10h:" },
 	],
 	N10i: { test: STAMPS, title: "never moves a stamp below 0" },
 	N10k: { test: SESSION, title: "N10k:" },
@@ -431,9 +423,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	C2: [
 		{ test: SAMPLE_ANCHOR, title: "C2:" },
 		input("C2:"),
-		diagnosed(
-			"the E half: the input lane's C2 anchors below the harness's # heading, which has words; the harness builds no book with an injected lf-chapter-title (legacy chapters only reach buildBookModel without markup), so the heading-item jump is proven only by the sample-anchor unit with stubbed geometry",
-		),
+		{ spec: "e2e/position/chapter-title.spec.ts", title: "C2:" },
 	],
 	C3: input("C3:"),
 	C4: input("C4:"),

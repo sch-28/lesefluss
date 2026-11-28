@@ -20,6 +20,7 @@ import { applyTypography, type Typography } from "../../dom/typography";
 import { attachInput } from "../../input/attach-input";
 import type { WordSelection } from "../../input/selection";
 import { buildBookModel } from "../../model/book-model";
+import type { LegacyColumns } from "../../model/legacy-markup";
 import { createOverlays } from "../../overlays/overlays";
 import { createPositionController } from "../../position/controller";
 import type { SaveWriter } from "../../position/save-writer";
@@ -64,6 +65,11 @@ const imageFit = params.get("imagefit") ?? "declared";
 const marksEvery = num("marks", 0);
 /** Paragraphs carry hyphenated words (`w5-x`, one word) and em dashes (`w8—w10`, the dash is word 9). */
 const splits = params.has("splits");
+/**
+ * Chapters as an old import stored them, without markup: no heading line in the text, so the
+ * renderer adds each title above the chapter's first paragraph (`lf-chapter-title`, §17 C2).
+ */
+const addedTitles = params.has("titles");
 
 /** `count` words from `w<first>` on; a split keeps every label equal to its word index. */
 function wordsFrom(first: number, count: number, isSplit: boolean) {
@@ -84,6 +90,7 @@ function syntheticBook() {
 	const blocks: BookMarkup["blocks"] = [];
 	const headings: BookMarkup["headings"] = [];
 	const chapters: BookMarkup["chapters"] = [];
+	const legacyChapters: LegacyColumns["chapters"][number][] = [];
 	const figures: BookMarkup["imageAnchors"] = [];
 	const marks: BookMarkup["marks"] = [];
 	let at = 0;
@@ -120,9 +127,12 @@ function syntheticBook() {
 	for (let s = 0; s < sections; s++) {
 		// In the gap before the heading, as an EPUB's chapter-opening figure sits.
 		if (figurePx > 0 && s > 0) figures.push({ at: textOffset(at - 1), image: "figure", alt: "" });
-		const heading = add(2);
-		chapters.push({ title: `Chapter ${s + 1}`, start: heading.start });
-		headings.push({ ...heading, level: 2 });
+		if (addedTitles) legacyChapters.push({ title: `Chapter ${s + 1}`, startWord: word });
+		else {
+			const heading = add(2);
+			chapters.push({ title: `Chapter ${s + 1}`, start: heading.start });
+			headings.push({ ...heading, level: 2 });
+		}
 		const end = word + wordsPerSection;
 		let nextSubhead = word + subheads;
 		const imageEvery = imagesPerSection > 0 ? Math.floor(wordsPerSection / imagesPerSection) : 0;
@@ -152,12 +162,16 @@ function syntheticBook() {
 		],
 		pageBreaks: [],
 	} as BookMarkup;
-	return { text, markup: JSON.stringify(markup) };
+	if (addedTitles) {
+		const legacy: LegacyColumns = { chapters: legacyChapters, links: [], images: [] };
+		return { text, markup: null, legacy };
+	}
+	return { text, markup: JSON.stringify(markup), legacy: undefined };
 }
 
-const { text, markup } = syntheticBook();
+const { text, markup, legacy } = syntheticBook();
 const openStart = performance.now();
-const model = buildBookModel(text, markup, WordIndex.build(text));
+const model = buildBookModel(text, markup, WordIndex.build(text), legacy);
 /** A 200×200 PNG, so a decode has real pixels to lay out. */
 function squarePng(): string {
 	const canvas = document.createElement("canvas");
