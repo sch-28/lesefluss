@@ -3,6 +3,7 @@ import type { PositionController } from "../position/controller";
 import type { SaveWriter } from "../position/save-writer";
 import type { ExternalFollow } from "./external-follow-types";
 import { dismissPosition, FOLLOW_TOAST_MS, offerPosition } from "./follow-toast";
+import { offerNewerPosition } from "./go-there";
 import type { SessionStamps } from "./session-stamps";
 
 /** The legacy reader's rule for a position from another device, over the controller and its writer. */
@@ -60,7 +61,7 @@ export function createExternalFollow(options: {
 		},
 		offerDevice(word) {
 			if (word <= controller.word() || !isShown()) return;
-			offerPosition(controller, "Newer position from another device", "Go there", word, true);
+			offerNewerPosition(controller, word, "Device");
 		},
 		consider(row, isInDb, canOffer = true) {
 			if (!row) return;
@@ -95,8 +96,7 @@ export function createExternalFollow(options: {
 			if (decision === "keep") {
 				undo = null;
 				writer.save(ours, "kept-local");
-				if (isOffered)
-					offerPosition(controller, "Newer position from another device", "Go there", theirs);
+				if (isOffered) offerNewerPosition(controller, theirs, "Sync");
 				return;
 			}
 			const back = undo && undo.until > now() ? undo.word : ours;

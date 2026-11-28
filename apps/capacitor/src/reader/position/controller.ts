@@ -1,6 +1,6 @@
 import { clampWord } from "../../pages/reader/external-position";
 import { registerPositionFlush } from "../../services/position-flush";
-import { reportForeignScroll } from "../../services/telemetry/reader-events";
+import { countPosition, reportForeignScroll } from "../../services/telemetry/reader-events";
 import { publishSettle, type SaveSource } from "../../test-hooks/reader";
 import { createChannel } from "./channel";
 import { isUnmoved, sampledWord } from "./content-check";
@@ -167,18 +167,18 @@ export function createPositionController(options: {
 	};
 
 	const sampled = () => sampledWord(view, wordCount);
-	/** Part 2 §7.3: a far one is saved; a near one looks like layout drift, so only the view anchor follows it (E1). */
+	/** Part 2 §7.3: a far one is saved; a near one looks like layout drift, so only the view anchor follows it (E1); a voice the view follows owns the position, its next word brings the view back. */
 	const foreignSettled = () => {
 		const to = sampled();
-		if (!view || !to || owner.kind === "rsvp" || now() - relayoutAt < AIM_SETTLE_MS) return;
-		if (view.height() !== laidOutHeight) return;
-		// A voice the view follows owns the position: its next word brings the view back.
-		if (owner.kind === "voice" && owner.playing && !owner.detached) return;
+		if (!view || !to || owner.kind === "rsvp") return;
+		if (now() - relayoutAt < AIM_SETTLE_MS) return countPosition("relayout");
+		if (view.height() !== laidOutHeight) return countPosition("resize");
+		if (owner.kind === "voice" && owner.playing && !owner.detached) return countPosition("voice");
 		const offset = view.offsetOf(kept.word);
 		const moved = offset === null ? Number.POSITIVE_INFINITY : Math.abs(offset - kept.offsetPx);
 		if (offset !== null && moved < FOREIGN_MOVE_VH * view.height()) {
 			shown = to;
-			return;
+			return countPosition("nearForeign");
 		}
 		reportForeignScroll(moved / view.height());
 		if (owner.kind !== "view" || browse) return viewSettled(to);

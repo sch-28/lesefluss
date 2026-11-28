@@ -79,10 +79,15 @@ function fakeSession(kept: number, { markupRejected = false, browsing = false } 
 const layoutShowing = (start: number, end: number) =>
 	({ visibleWords: () => ({ start, end }) }) as unknown as ReaderLayout;
 
-async function watch(session: ReaderSession, layout: ReaderLayout, clock = { t: 1000 }) {
+async function watch(
+	session: ReaderSession,
+	layout: ReaderLayout,
+	clock = { t: 1000 },
+	mode: "scroll" | "page" = "scroll",
+) {
 	const { watchReaderView } = await import("../shell/reader-diagnostics");
 	const host = document.createElement("div");
-	const stop = watchReaderView(host, layout, session, "scroll", () => clock.t);
+	const stop = watchReaderView(host, layout, session, mode, () => clock.t);
 	return { host, stop, clock };
 }
 
@@ -96,6 +101,19 @@ describe("the new reader's diagnostics (LESE-92.17)", () => {
 			{ type: "reader_section_open", extra: { ms: 42, words: 60 } },
 			{ type: "reader_restore_off", extra: { off: 50, mode: "scroll" } },
 		]);
+	});
+
+	it("LESE-315 ac-2: a restore off screen is also counted, under the layout it shows in", async () => {
+		await watch(fakeSession(150), layoutShowing(200, 260), { t: 1000 }, "page");
+		paint();
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+		const { flushPositionCounts } = await import("../../services/telemetry/position-counts");
+		flushPositionCounts();
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+		expect(sent().at(-1)).toEqual({
+			type: "reader_position_counts",
+			extra: { pages: { reopenOff: 1 } },
+		});
 	});
 
 	it("reports no restore event when the kept word is on screen or the reader browses", async () => {

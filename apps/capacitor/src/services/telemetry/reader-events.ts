@@ -1,4 +1,7 @@
 import { reportEvent } from "./index";
+import { countPosition } from "./position-counts";
+
+export { countPosition };
 
 export const READER_EVENTS = {
 	restoreOff: "reader_restore_off",
@@ -26,6 +29,7 @@ function reportInfo(type: string, extra: Record<string, unknown>): void {
 
 /** The view settled after opening the book with the kept word `off` words outside the screen. */
 export function reportRestoreOff(off: number, mode: "scroll" | "page"): void {
+	countPosition("reopenOff");
 	reportEvent(READER_EVENTS.restoreOff, { extra: { off, mode } });
 }
 
@@ -57,6 +61,7 @@ export function reportEnrichmentMismatch(textLength: number, sections: number): 
 
 /** A scroll no input or aim of the reader explains moved the view `vh` screens from its word (null: off the mounted text). */
 export function reportForeignScroll(vh: number): void {
+	countPosition("foreignFar");
 	reportInfo(READER_EVENTS.foreignScroll, { vh: Math.round(vh * 10) / 10 });
 }
 

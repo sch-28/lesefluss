@@ -124,6 +124,7 @@ Look at too, no budget:
 - `reader_long_task_scroll` (`extra.ms`): a long task while scrolling.
 - `reader_section_open` (`extra.ms`, `extra.words`): open time on real devices.
 - `position_save_failed`, `position_flush_skipped`, `position_rejected_by_server`, `db_write_error`.
+- `reader_position_counts` (LESE-315): how often the position rule stepped in, sent when a book is left or the app is suspended. `extra` maps a layout (`scroll`, `pages`, `page-book`) to counts per cause: refused settles `resize` (the keyboard included), `relayout` (late content), `nearForeign`, `endOfBook`, `voice`; `foreignFar` a far foreign scroll followed; `offeredSync`/`offeredDevice` a newer position offered with Go there and `takenSync`/`takenDevice` its tap; `staleSave` a save refused as older; `reopenOff` the reopen alarm. At most 10 batches per launch.
 
 Info events are capped at 3 per type per launch, every type at one per 30 s, and all events at 50 per launch, so a count is a floor, not a rate.
 

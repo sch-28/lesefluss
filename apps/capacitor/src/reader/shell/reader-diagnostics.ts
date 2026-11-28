@@ -1,3 +1,4 @@
+import { setPositionLayout } from "../../services/telemetry/position-counts";
 import {
 	reportEnrichmentMismatch,
 	reportRestoreOff,
@@ -28,6 +29,7 @@ export function watchReaderView(
 	now: () => number = () => performance.now(),
 ): () => void {
 	const openedAt = now();
+	setPositionLayout(mode === "page" ? "pages" : "scroll");
 	const { model } = session.renderer;
 	if (model.markupRejected && !mismatchReported.has(session)) {
 		mismatchReported.add(session);

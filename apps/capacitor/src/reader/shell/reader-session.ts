@@ -7,6 +7,7 @@ import {
 	readPendingPosition,
 	recoverPendingWord,
 } from "../../services/pending-position";
+import { countStaleSave } from "../../services/telemetry/position-counts";
 import { publishPositionSave, tapReaderSeed } from "../../test-hooks/reader";
 import { createGraceRegistry } from "../grace-registry";
 import { createPositionController, type PositionController } from "../position/controller";
@@ -67,7 +68,9 @@ function openSession(input: SessionInput<ViewKind>) {
 	let isPlayingElsewhere: (() => boolean) | null = null;
 	const isPlayingOther = () => isPlayingElsewhere?.() ?? false;
 	let holds = 0;
-	const stamps = trackStamps(book.id, (input) => writeBookPosition(queryClient, input));
+	const stamps = trackStamps(book.id, (input) =>
+		countStaleSave(writeBookPosition(queryClient, input)),
+	);
 	const writer = stamps.watch(
 		createSaveWriter({
 			bookId: book.id,

@@ -234,6 +234,8 @@ const BUDGETS: Record<string, number> = {
 	"shell/fullscreen-frame.tsx": 80,
 	"shell/key-commands.ts": 40,
 	"shell/follow-toast.ts": 26,
+	"shell/go-there.ts": 25,
+	"shell/held-counts.ts": 15,
 	"shell/device-deferral.ts": 48,
 	"shell/discussion-places.tsx": 95,
 	"shell/gesture-deferral.ts": 30,

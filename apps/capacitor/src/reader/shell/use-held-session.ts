@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Book } from "@/services/db/schema";
+import { holdPositionCounts } from "./held-counts";
 import { acquireReaderSession, type ReaderSession } from "./reader-session";
 import { usePairedDevice } from "./use-paired-device";
 import type { ViewKind } from "./view-kind";
@@ -19,10 +20,12 @@ export function useHeldSession<K extends ViewKind>(
 	useEffect(() => {
 		const { book, kindOf } = latest.current;
 		const held = acquireReaderSession<K>(key, { ...kindOf(), book, queryClient });
+		const stopCounting = holdPositionCounts(held.session);
 		setSession(held.session);
 		return () => {
 			setSession(null);
 			held.leave();
+			stopCounting();
 		};
 	}, [key, queryClient]);
 

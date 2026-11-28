@@ -8,6 +8,11 @@ import {
 	reportLoweredRevision,
 	reportMissedPosition,
 } from "../../services/position-revisions";
+import {
+	_resetPositionCountsForTests,
+	flushPositionCounts,
+	POSITION_COUNTS_EVENT,
+} from "../../services/telemetry/position-counts";
 import { block, markupOf, modelOf } from "../dom/__tests__/fixture";
 import { RELEASE_GRACE_MS } from "../grace-registry";
 import { fakeView } from "../position/__tests__/fakes";
@@ -21,6 +26,18 @@ const io = vi.hoisted(() => ({
 	syncPush: vi.fn(),
 	pauses: new Set<() => void>(),
 	held: null as Promise<PositionWriteOutcome> | null,
+	reported: [] as { type: string; extra?: Record<string, unknown> }[],
+	reportThrows: false,
+}));
+
+vi.mock("../../services/telemetry/index", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	isTelemetryEnabled: () => true,
+	reportEvent: (type: string, { extra }: { extra?: Record<string, unknown> } = {}) => {
+		if (io.reportThrows) throw new Error("reporter broke");
+		io.reported.push({ type, extra });
+		return true;
+	},
 }));
 
 vi.mock("../../pages/reader/position-write", async (importOriginal) => ({
@@ -58,6 +75,9 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	io.writes.length = 0;
 	io.held = null;
+	io.reported.length = 0;
+	io.reportThrows = false;
+	_resetPositionCountsForTests();
 	book = {
 		id: `b${++n}`,
 		seriesId: null,
@@ -82,6 +102,13 @@ const open = (row = book) =>
 		queryClient,
 	});
 const settled = () => vi.advanceTimersByTimeAsync(0);
+/** Flushes the position counts and returns the scroll layout's counts of that batch. */
+const countsSent = () => {
+	const before = io.reported.length;
+	flushPositionCounts();
+	const batch = io.reported.slice(before).find((event) => event.type === POSITION_COUNTS_EVENT);
+	return batch?.extra?.scroll;
+};
 const written = () => io.writes.map((w) => w.word);
 const toastAction = (call = -1) => {
 	const options = vi.mocked(toast.info).mock.calls.at(call)?.[1] as {
@@ -846,6 +873,63 @@ describe("reader session", () => {
 			"Newer position from another device",
 			expect.objectContaining({ action: expect.objectContaining({ label: "Go there" }) }),
 		);
+		held.leave();
+	});
+
+	it("LESE-315 ac-1: a newer row offered instead of adopted is counted, and its Go there taken", async () => {
+		const held = open();
+		held.session.controller.navigate(320, "jump");
+		held.session.considerRow({ wordPosition: 50, updatedAt: 7_000 });
+		await settled();
+		expect(countsSent()).toEqual({ offeredSync: 1 });
+		toastAction();
+		expect(countsSent()).toEqual({ takenSync: 1 });
+		held.leave();
+	});
+
+	it("LESE-315 ac-1: a save the database refuses as older is counted, and the reader moves as it did without counting", async () => {
+		const held = open();
+		void recordOwnRevision(book.id, 6_000);
+		io.held = Promise.resolve({ kind: "stale", row: { wordPosition: 40, updatedAt: 6_000 } });
+		held.session.controller.navigate(250, "jump");
+		await settled();
+		expect(held.session.controller.word()).toBe(40);
+		expect(countsSent()).toEqual({ staleSave: 1 });
+		held.leave();
+	});
+
+	it("LESE-315 ac-3: a reporter that throws leaves the session saving and offering as it would", async () => {
+		const sitting = async (throws: boolean) => {
+			io.reportThrows = throws;
+			io.writes.length = 0;
+			const held = open({ ...book, id: `b${++n}` });
+			held.session.controller.navigate(320, "jump");
+			held.session.considerRow({ wordPosition: 50, updatedAt: 7_000 });
+			await settled();
+			expect(() => flushPositionCounts()).not.toThrow();
+			toastAction();
+			await vi.advanceTimersByTimeAsync(OWNER_SAVE_MS);
+			const seen = { words: written(), word: held.session.controller.word() };
+			held.leave();
+			return seen;
+		};
+		const quiet = await sitting(false);
+		expect(await sitting(true)).toEqual(quiet);
+		expect(quiet.word).toBe(50);
+	});
+
+	it("LESE-315 ac-1: a paired device's position offered is counted, and its Go there taken", async () => {
+		const held = open();
+		const rsvp = held.session.controller.rsvp();
+		rsvp.jump(200);
+		held.session.followDevice(300, 6_000);
+		vi.advanceTimersByTime(OWNER_SAVE_MS);
+		rsvp.word(220);
+		rsvp.exit();
+		await settled();
+		expect(countsSent()).toEqual({ offeredDevice: 1 });
+		toastAction();
+		expect(countsSent()).toEqual({ takenDevice: 1 });
 		held.leave();
 	});
 
