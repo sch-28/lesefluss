@@ -9,7 +9,6 @@ import { storeBookBlobs } from "../blobs";
 import { toBlobImages } from "../book-import/commit";
 import { storeBookImages } from "../book-import/store-images";
 import { queries } from "../db/queries";
-import { isNewReaderOn } from "../reader-labs";
 import { reportEvent } from "../telemetry";
 import { withLegacyHeadings } from "./legacy-headings";
 import { type ReviseResult, reviseBook } from "./revise";
@@ -39,7 +38,7 @@ function report(context: UpgradeContext, outcome: string): void {
  */
 export const stylingStep: UpgradeStep = {
 	name: "styling",
-	wanted: (content) => isNewReaderOn() && !content.markup,
+	wanted: (content) => !content.markup,
 	async run(context) {
 		const { bookId, content, payload, match } = context;
 		if (!payload.markup) return NOTHING;

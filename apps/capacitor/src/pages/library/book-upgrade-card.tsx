@@ -27,29 +27,24 @@ import {
 import { queryHooks } from "../../services/db/hooks";
 import { bookKeys } from "../../services/db/hooks/query-keys";
 import type { Book } from "../../services/db/schema";
-import { isNewReaderOn } from "../../services/reader-labs";
 
 /** Upgrade book is the owner's, on a book an older importer made from an original kept here. */
 export function offersReimport(book: Book): boolean {
 	return (
-		isNewReaderOn() &&
-		canReimport(book) &&
-		(book.importerVersion ?? IMPORTER_VERSION) < BOOK_FORMAT_IMPORTER_VERSION
+		canReimport(book) && (book.importerVersion ?? IMPORTER_VERSION) < BOOK_FORMAT_IMPORTER_VERSION
 	);
 }
 
 /** A current import whose Contents an older importer built may lack entries its original names. */
 function checksContents(book: Book): boolean {
 	return (
-		isNewReaderOn() &&
-		canReimport(book) &&
-		(book.importerVersion ?? IMPORTER_VERSION) >= BOOK_FORMAT_IMPORTER_VERSION
+		canReimport(book) && (book.importerVersion ?? IMPORTER_VERSION) >= BOOK_FORMAT_IMPORTER_VERSION
 	);
 }
 
 /** Only the owner's version 1 book can miss words version 2 counts. */
 function checksMissingWords(book: Book): boolean {
-	return isNewReaderOn() && canRetokenize(book);
+	return canRetokenize(book);
 }
 
 // The card's loaded height at phone width; a wider page wraps its text in fewer lines.

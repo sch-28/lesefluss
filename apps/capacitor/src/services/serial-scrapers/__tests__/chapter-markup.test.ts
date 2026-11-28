@@ -6,17 +6,15 @@ import {
 	parseBookMarkup,
 	WordIndex,
 } from "@lesefluss/core";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "../../db/__tests__/test-db";
 
-const labs = vi.hoisted(() => ({ on: true }));
 const { db, close } = createTestDb();
 vi.mock("../../db/index", () => ({
 	get db() {
 		return db;
 	},
 }));
-vi.mock("../../reader-labs", () => ({ isNewReaderOn: () => labs.on }));
 vi.mock("../../sync", () => ({ scheduleSyncPush: vi.fn() }));
 vi.mock("../../sync/server-clock", () => ({ serverNow: () => 1 }));
 vi.mock("../../position-revisions", () => ({ recordOwnRevision: vi.fn(async () => {}) }));
@@ -31,6 +29,7 @@ afterAll(close);
 const { commitChapter, commitSeries } = await import("../commit");
 const { deriveChapterMarkup } = await import("../chapter-markup");
 const { queries } = await import("../../db/queries");
+const { isNewReaderOn } = await import("../../reader-labs");
 
 const FILLER = [
 	"The road out of the valley climbed through the pines for most of the morning.",
@@ -77,12 +76,9 @@ async function fetchedChapter(): Promise<string> {
 	return row.id;
 }
 
-beforeEach(() => {
-	labs.on = true;
-});
-
 describe("a fetched web serial chapter", () => {
-	it("keeps its extracted v1 text and word count and is styled from its HTML", async () => {
+	it("keeps its extracted v1 text and word count and is styled from its HTML, with the labs reader off", async () => {
+		expect(isNewReaderOn()).toBe(false);
 		const id = await fetchedChapter();
 		const book = await queries.getBook(id);
 		const stored = await queries.getBookContent(id);
@@ -96,14 +92,6 @@ describe("a fetched web serial chapter", () => {
 		expect(s.marks("em")).toEqual(["faster than ever"]);
 		expect(s.marks("strong")).toEqual(["shouted his name"]);
 		expect(s.sceneBreaks()).toEqual(["* * *"]);
-	});
-
-	it("stays plain with the labs reader off", async () => {
-		labs.on = false;
-		const id = await fetchedChapter();
-		const stored = await queries.getBookContent(id);
-		expect(stored?.content).toBe(CHAPTER.content);
-		expect(stored?.markup).toBeNull();
 	});
 
 	it("drops the styling of a refetched text, and a late styling never lands on a new text", async () => {

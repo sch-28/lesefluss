@@ -9,7 +9,6 @@
 import type { BookPayload, ImportPipelineOptions, RawInput } from "@lesefluss/book-import";
 import { createFrameSectionHost, runImportPipeline } from "@lesefluss/book-import";
 import type { Book } from "../db/schema";
-import { isNewReaderOn } from "../reader-labs";
 import { commitBook } from "./commit";
 import { prepareImageOffThread } from "./image-prepare";
 import { pdfAssetUrls } from "./pdf-assets";
@@ -23,14 +22,12 @@ export const pipelineOptions: ImportPipelineOptions = {
 };
 
 /**
- * What a new import runs with. With the labs reader on, a local file (EPUB,
- * TXT, Markdown, HTML, PDF) goes through the book-format importer, an EPUB
- * styled in a sandboxed frame, and an article fetched by URL through its
- * article importer, the one the extension's server import runs. Pasted text
- * and everything with labs off go through the legacy importers.
+ * What a new import runs with. A local file (EPUB, TXT, Markdown, HTML, PDF)
+ * goes through the book-format importer, an EPUB styled in a sandboxed frame,
+ * and an article fetched by URL through its article importer, the one the
+ * extension's server import runs. Pasted text goes through the legacy importer.
  */
 export function importOptions(extras: ImportExtras = {}): ImportPipelineOptions {
-	if (!isNewReaderOn()) return pipelineOptions;
 	if (extras.source === "url") return { ...pipelineOptions, bookFormat: { article: true } };
 	return {
 		...pipelineOptions,

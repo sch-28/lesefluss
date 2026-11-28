@@ -15,7 +15,6 @@ import type { StoredOriginal } from "../book-import/types";
 import { queries } from "../db/queries";
 import type { Book } from "../db/schema";
 import { canKeepOriginals, compareEdition } from "../originals";
-import { isNewReaderOn } from "../reader-labs";
 import { errorMessage, reportEvent } from "../telemetry";
 import { matchOriginal, type OriginalMatch } from "./match";
 import { reportUpgrade, runUpgradePipeline, UPGRADE_STEPS, type UpgradeResult } from "./pipeline";
@@ -103,13 +102,9 @@ export function upgradeFromReimport(
 	});
 }
 
-/** What the steps can apply: a book-format payload gives a legacy book its markup only with the labs reader on. */
+/** What the steps can apply: only a book-format payload gives a legacy book its markup. */
 function importerVersionOf(payload: Pick<BookPayload, "markup">): number {
-	return payload.markup && isNewReaderOn() ? BOOK_FORMAT_IMPORTER_VERSION : IMPORTER_VERSION;
-}
-
-export function openImporterVersion(): number {
-	return isNewReaderOn() ? BOOK_FORMAT_IMPORTER_VERSION : IMPORTER_VERSION;
+	return payload.markup ? BOOK_FORMAT_IMPORTER_VERSION : IMPORTER_VERSION;
 }
 
 const attemptedOnOpen = new Set<string>();
@@ -132,7 +127,7 @@ export function wantsUpgradeOnOpen(
 		book.fileFormat === "epub" &&
 		hasWords(book) &&
 		!!book.filePath &&
-		(book.upgradeImporterVersion ?? 0) < openImporterVersion() &&
+		(book.upgradeImporterVersion ?? 0) < BOOK_FORMAT_IMPORTER_VERSION &&
 		!isSavingOriginal(book.id) &&
 		UPGRADE_STEPS.some((step) => step.wanted(content, "open"))
 	);

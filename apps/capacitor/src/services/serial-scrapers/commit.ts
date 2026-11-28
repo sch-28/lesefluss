@@ -4,7 +4,6 @@ import { log } from "../../utils/log";
 import type { StoredText } from "../book-upgrade/match";
 import { queries } from "../db/queries";
 import type { NewBook, NewSeries, Series } from "../db/schema";
-import { isNewReaderOn } from "../reader-labs";
 import { scheduleSyncPush } from "../sync";
 import type { ChapterFetchResult, ChapterRef, SeriesMetadata } from "./types";
 
@@ -16,7 +15,7 @@ const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 /** Styling is this device's own and never synced, so it is never worth failing a fetch for. */
 async function styleChapter(chapterId: string, html: string, stored: StoredText): Promise<void> {
 	try {
-		// The converter loads only once the labs reader styles a chapter, never on the default path.
+		// The converter loads only once a fetched chapter is styled.
 		const { deriveChapterMarkup } = await import("./chapter-markup");
 		const markup = await deriveChapterMarkup(html, stored);
 		if (markup) await queries.setChapterMarkup(chapterId, markup, stored.content);
@@ -143,7 +142,7 @@ export async function commitChapter(chapterId: string, result: ChapterFetchResul
 				wordIndexSerialized: JSON.stringify(wi.serialize()),
 			});
 			scheduleSyncPush();
-			if (result.html && isNewReaderOn()) {
+			if (result.html) {
 				const styled = styleChapter(chapterId, result.html, {
 					content: result.content,
 					tokenizerVersion: version,

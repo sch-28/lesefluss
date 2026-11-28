@@ -124,7 +124,7 @@ function ReaderSettings() {
 						checked={textAlign === "justify"}
 						onCheckedChange={(on) => setTextAlign(on ? "justify" : "left")}
 					/>
-					{isNewReaderOn && <BookFormattingRow />}
+					<BookFormattingRow />
 					<StepperRow
 						label="Text size"
 						value={fontSize}

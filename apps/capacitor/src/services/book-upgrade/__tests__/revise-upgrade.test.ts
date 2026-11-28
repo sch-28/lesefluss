@@ -117,6 +117,7 @@ const { takeInBookRevision } = await import("../../db/queries/book-revision-inta
 const { pendingPositionKey } = await import("../../pending-position");
 const { pushRevision } = await import("../../sync");
 const { reportEvent } = await import("../../telemetry");
+const { isNewReaderOn } = await import("../../reader-labs");
 
 const PARAGRAPHS = [
 	"It was a bright cold day in April and the clocks were striking thirteen while the wind blew dust along the empty street outside the old station.",
@@ -261,8 +262,6 @@ function pendingWord(id: string, text: string, version: 1 | 2 = 1) {
 
 beforeEach(() => {
 	stored.clear();
-	stored.set("lesefluss:labs-unlocked", "1");
-	stored.set("lesefluss:labs-new-reader", "1");
 	server.syncs = false;
 	server.answer = null;
 	raw.exec(
@@ -278,7 +277,8 @@ describe("styling on open: the original's markup on the stored text", () => {
 		return upgradeOnOpen({ id, filePath: `books/${id}.epub` });
 	}
 
-	it("stores the markup as an identity revision: same words, every anchor where it was, no device re-send", async () => {
+	it("stores the markup as an identity revision with the labs reader off: same words, every anchor where it was, no device re-send", async () => {
+		expect(isNewReaderOn()).toBe(false);
 		server.syncs = true;
 		await seed("st1");
 		await recordDeviceBookRevision(DEVICE, "st1", 1);
@@ -305,7 +305,9 @@ describe("styling on open: the original's markup on the stored text", () => {
 		// The device holds the words it held; it is at the new revision without a re-send.
 		expect(await getDeviceBookRevision(DEVICE, "st1")).toMatchObject({ contentRev: 2, maps: [] });
 		// The text is the old importer's still, so Upgrade book stays on offer.
-		expect((await getBook("st1"))?.importerVersion).toBe(IMPORTER_VERSION);
+		const upgraded = await getBook("st1");
+		expect(upgraded?.importerVersion).toBe(IMPORTER_VERSION);
+		expect(upgraded?.upgradeImporterVersion).toBe(BOOK_FORMAT_IMPORTER_VERSION);
 		expect(events("book_upgrade_styling")).toEqual([
 			{ trigger: "open", path: "alignment", outcome: "styled" },
 		]);
@@ -446,14 +448,12 @@ describe("styling on open: the original's markup on the stored text", () => {
 
 	const SHOWN_IMAGE = JSON.stringify([{ word: 0, key: "/k", alt: "" }]);
 
-	it("is not wanted with the labs reader off, and leaves the next open to retry when the account is full", async () => {
+	it("is wanted with the labs reader off, and leaves the next open to retry when the account is full", async () => {
 		await seed("st5");
 		const content = await getBookContent("st5");
 		const book = await getBook("st5");
 		if (!content || !book) throw new Error("missing");
-		stored.delete("lesefluss:labs-new-reader");
-		expect(wantsUpgradeOnOpen(book, { ...content, imageAnchors: SHOWN_IMAGE })).toBe(false);
-		stored.set("lesefluss:labs-new-reader", "1");
+		expect(isNewReaderOn()).toBe(false);
 		expect(wantsUpgradeOnOpen(book, { ...content, imageAnchors: SHOWN_IMAGE })).toBe(true);
 		// A fixed-layout EPUB of pictures is a page book: no words to upgrade.
 		const pageBook = { ...book, positionUnit: "page" as const };

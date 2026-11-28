@@ -73,3 +73,11 @@ describe("the Labs row in Settings > Reader", () => {
 		expect(labsToggle(view)?.getAttribute("aria-checked")).toBe("true");
 	});
 });
+
+describe("Book formatting in Settings > Reader", () => {
+	it("shows with the labs reader off", async () => {
+		view = await render(<ReaderSettings />);
+		expect(isNewReaderOn()).toBe(false);
+		expect(view.container.querySelector('[aria-label="Book formatting"]')).not.toBeNull();
+	});
+});
