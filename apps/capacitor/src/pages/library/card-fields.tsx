@@ -8,7 +8,9 @@ import { useMemo } from "react";
 import { formatCount } from "@/utils/format-number";
 import { formatPercent } from "@/utils/format-percent";
 import { usePersistentString } from "../../hooks/use-persistent-string";
-import { pageProgressLabel } from "../../services/page-books";
+import type { Book } from "../../services/db/schema";
+import { pageLabel, pageProgressLabel } from "../../services/page-books";
+import { type PdfPages, usePdfPages } from "../../services/page-maps/use-pdf-pages";
 import { formatReadingTime, formatTimeLeft } from "../../utils/reading-time";
 import type { LibraryItem } from "./sort-filter";
 import { type CellContext, type ColumnId, TABLE_COLUMNS } from "./table-columns";
@@ -190,12 +192,26 @@ export function cardStatus(
 	return { kind: "reading", progress, pageLabel: pageProgressLabel(book) };
 }
 
+/** A text PDF read as Pages names its page on the card, as its book page does. */
+export function useCardStatus(book: Book, status: CardStatus): CardStatus {
+	const pdfPages = usePdfPages(book);
+	if (status.kind !== "reading" || !pdfPages) return status;
+	return {
+		...status,
+		pageLabel: pageLabel(pdfPages.pageOf(book.wordPosition), pdfPages.pageCount),
+	};
+}
+
 /** The book page's page fact: where a page book being read is, else how long the book is. */
 export function pagesFact(
 	book: Parameters<typeof bookStatus>[0],
 	pages: number | null,
+	pdfPages: PdfPages | null = null,
 ): string | null {
 	const status = cardStatus(book, null);
+	if (status.kind === "reading" && pdfPages) {
+		return pageLabel(pdfPages.pageOf(book.wordPosition), pdfPages.pageCount);
+	}
 	if (status.kind === "reading" && status.pageLabel) return status.pageLabel;
 	return pages === null ? null : `${formatCount(pages)} ${pages === 1 ? "page" : "pages"}`;
 }
@@ -228,8 +244,8 @@ export const TimeToReadField: React.FC<{ minutes: number; id?: string }> = ({ mi
 		<Clock aria-hidden className="size-3 shrink-0" />
 		<span className="truncate tabular-nums">
 			{formatReadingTime(minutes)}
-			{/* "12h 30m read" with its clock is about 7.75em: a card too narrow for it drops "read", not the time. */}
-			<span className="@max-[7.75em]:sr-only"> read</span>
+			{/* "12h 30m to read" with its clock is about 9.25em: a card too narrow for it drops "to read", not the time. */}
+			<span className="@max-[9.25em]:sr-only"> to read</span>
 		</span>
 	</span>
 );

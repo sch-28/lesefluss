@@ -11,6 +11,7 @@ import {
 	type CardFieldValues,
 	type CardStatus,
 	DEFAULT_CARD_FIELDS,
+	useCardStatus,
 } from "./card-fields";
 import CardMoreButton from "./card-more-button";
 import { SyncExcludedBadge } from "./sync-excluded-badge";
@@ -55,6 +56,7 @@ const BookListItem: React.FC<BookListItemProps> = ({
 	fields = DEFAULT_CARD_FIELDS.list,
 	values,
 }) => {
+	const shownStatus = useCardStatus(book, status);
 	const handlers = useLongPress({
 		onTap: (e) => {
 			if (onModifiedClick && (e.shiftKey || e.ctrlKey || e.metaKey)) onModifiedClick(e);
@@ -116,7 +118,7 @@ const BookListItem: React.FC<BookListItemProps> = ({
 							surface="list"
 							fields={fields}
 							book={book}
-							status={status}
+							status={shownStatus}
 							values={values}
 							seriesBadge={badge}
 						/>

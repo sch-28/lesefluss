@@ -52,11 +52,11 @@ describe("CloudStorageSection", () => {
 			syncedFiles: null,
 		};
 		view = await render(<CloudStorageSection />);
-		expect(view.text()).toContain("100.0 MB of 500.0 MB used");
+		expect(view.text()).toContain("100 MB of 500 MB used");
 		expect(view.text()).toContain("20%");
 		expect(indicator()).not.toMatch(/bg-warning|bg-destructive/);
 		expect(view.container.querySelector("[role=progressbar]")?.getAttribute("aria-valuetext")).toBe(
-			"100.0 MB of 500.0 MB used",
+			"100 MB of 500 MB used",
 		);
 	});
 
@@ -99,10 +99,10 @@ describe("CloudStorageSection", () => {
 			],
 		};
 		view = await render(<CloudStorageSection />);
-		expect(view.text()).toContain("455.0 MB of 500.0 MB used");
-		expect(view.text()).toContain("Books and covers 110.0 MB · Synced files 345.0 MB");
+		expect(view.text()).toContain("455 MB of 500 MB used");
+		expect(view.text()).toContain("Books and covers 110 MB · Synced files 345 MB");
 		const items = [...view.container.querySelectorAll("li")].map((li) => li.textContent);
-		expect(items).toEqual(["Atlas300.0 MBStop syncing", "Brief45.0 MBStop syncing"]);
+		expect(items).toEqual(["Atlas300 MBStop syncing", "Brief45 MBStop syncing"]);
 		expect(view.text()).toContain("Stopping keeps the file on the devices that have it.");
 	});
 
@@ -141,7 +141,7 @@ describe("CloudStorageSection", () => {
 			},
 		};
 		view = await render(<CloudStorageSection />);
-		expect(view.text()).toContain("Books and covers 12.0 MB · Synced files 8.0 MB");
+		expect(view.text()).toContain("Books and covers 12 MB · Synced files 8 MB");
 		expect(view.container.querySelector("button[aria-label='Stop syncing Elegy']")).not.toBeNull();
 	});
 

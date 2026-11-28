@@ -115,6 +115,25 @@ describe("summarize a page book (LESE-280)", () => {
 		).toBe(1);
 	});
 
+	it("counts a text PDF read as Pages in its own pages, from its words (LESE-300)", () => {
+		// 30 pages of 250 words each: word 1000 is on page 5, word 3600 on page 15.
+		const pageOf = (word: number) => Math.min(29, Math.floor(word / 250));
+		const stats = summarize(
+			[page({ startWord: wordPos(1000), endWord: wordPos(3600), furthestWord: wordPos(3600) })],
+			7500,
+			history,
+			3600,
+			30,
+			pageOf,
+		);
+		expect(stats).toMatchObject({
+			pages: { turned: 10, pageIndex: 14, of: 30 },
+			words: 0,
+			wpm: null,
+			fromPercent: null,
+		});
+	});
+
 	it("a book of words has no pages", () => {
 		expect(summarize([row()], 100_000, history).pages).toBeNull();
 	});

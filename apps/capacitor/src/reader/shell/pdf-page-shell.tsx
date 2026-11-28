@@ -18,6 +18,7 @@ import { UnlinkedNote } from "./unlinked-note";
 import { useBookPages } from "./use-book-pages";
 import { useHeldSession } from "./use-held-session";
 import { usePageLinking } from "./use-page-linking";
+import { usePageSitting } from "./use-page-sitting";
 
 type PdfBook = Book & { filePath: string };
 
@@ -71,6 +72,12 @@ function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) 
 		[book.wordCount, map, chapters],
 	);
 	const controller = session?.controller;
+	// Only linked pages say which page a word is on; without them a sitting would count page 1.
+	usePageSitting(
+		book.id,
+		map && positions ? controller : undefined,
+		positions?.pageOf ?? firstPage,
+	);
 	const [shown, setShown] = useState<ShownPage | null>(null);
 	const [view, setView] = useState<PagesView | null>(null);
 	useEffect(() => {

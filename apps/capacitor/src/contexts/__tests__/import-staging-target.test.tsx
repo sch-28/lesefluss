@@ -28,9 +28,11 @@ vi.mock("../../services/book-upgrade", () => ({
 	upgradeFromReimport: vi.fn(),
 }));
 let pageBookMatch: ReturnType<typeof makeBook> | null = null;
+let pageBookCopy: ReturnType<typeof makeBook> | null = null;
 const attachImportToPageBook = vi.fn(async (_book: unknown, _staged: unknown) => "attached");
 vi.mock("../../services/book-import/page-book-link", () => ({
 	findPageBookForImport: async () => pageBookMatch,
+	findPageBookCopyForImport: async () => pageBookCopy,
 	attachImportToPageBook: (book: unknown, staged: unknown) => attachImportToPageBook(book, staged),
 }));
 vi.mock("../../services/db/queries/collections", () => ({
@@ -96,6 +98,7 @@ async function stageAndCommit(targetCollectionId?: string, series?: ImportSeries
 
 beforeEach(async () => {
 	pageBookMatch = null;
+	pageBookCopy = null;
 	attachImportToPageBook.mockReset();
 	attachImportToPageBook.mockResolvedValue("attached");
 	commitStagedImport.mockClear();
@@ -183,5 +186,14 @@ describe("an import that is a synced page book's file (LESE-280)", () => {
 		expect(attachImportToPageBook).not.toHaveBeenCalled();
 		expect(queue.attachCandidate).toBeNull();
 		expect(queue.isCheckingAttach).toBe(false);
+		expect(queue.copyHint).toBeNull();
+	});
+
+	it("says the file is already in the library when a page book here has it (LESE-300)", async () => {
+		pageBookCopy = makeBook({ id: "nums", title: "nums", positionUnit: "page" });
+		await stage();
+		expect(attachImportToPageBook).not.toHaveBeenCalled();
+		expect(queue.attachCandidate).toBeNull();
+		expect(queue.copyHint).toBe('Already in your library as "nums". Saving adds a second copy.');
 	});
 });

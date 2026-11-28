@@ -8,6 +8,7 @@ import {
 	attachPageBookFile,
 	carryPageBookInto,
 	findPageBookBySource,
+	findPageBookCopy,
 	type PageBookPair,
 } from "../db/queries/page-books";
 import type { Book } from "../db/schema";
@@ -52,6 +53,13 @@ export async function findPageBookForImport(staged: StagedImport): Promise<Book 
 	if (!sha) return null;
 	const book = await findPageBookBySource(sha);
 	return book && !isSavingOriginal(book.id) ? book : null;
+}
+
+/** The page book that already has this import's file, so adding it makes a second copy (LESE-300). */
+export async function findPageBookCopyForImport(staged: StagedImport): Promise<Book | null> {
+	if (!staged.payload.pageCount) return null;
+	const sha = await sourceShaOf(staged);
+	return sha ? findPageBookCopy(sha) : null;
 }
 
 export type AttachOutcome = "attached" | "different" | "gone";

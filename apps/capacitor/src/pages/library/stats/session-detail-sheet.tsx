@@ -7,7 +7,8 @@ import { formatCount } from "@/utils/format-number";
 import { EntryDialog } from "../../../components/entry-dialog";
 import { queryHooks } from "../../../services/db/hooks";
 import type { Book, ReadingSession } from "../../../services/db/schema";
-import { isPageBook, pageCountOf, pageIndexAt } from "../../../services/page-books";
+import { isPageBook, isReadInPages, pageCountOf, pageIndexAt } from "../../../services/page-books";
+import { usePdfPages } from "../../../services/page-maps/use-pdf-pages";
 import { formatClock, formatDate } from "../../../utils/date-utils";
 import { formatPercent } from "../../../utils/format-percent";
 import { MODE_BADGE_LABELS } from "./session-list";
@@ -77,12 +78,17 @@ function SessionDetailForm({
 	const isDirty = durationChanged || mode !== session.mode;
 
 	const wordCount = book?.wordCount ?? 0;
-	const isPages = book !== null && isPageBook(book);
+	const isPages = book !== null && isReadInPages(book, session);
+	const pdfPages = usePdfPages(book);
+	const pageOf =
+		book !== null && isPageBook(book)
+			? (position: number) => pageIndexAt(position, pageCountOf(book))
+			: pdfPages?.pageOf;
 	const range =
 		wordCount <= 0
 			? null
-			: isPages
-				? `${pageAt(session.startWord, wordCount)} → ${pageAt(session.endWord, wordCount)}`
+			: isPages && pageOf
+				? `Page ${pageOf(session.startWord) + 1} → Page ${pageOf(session.endWord) + 1}`
 				: `${formatPercent((session.startWord / wordCount) * 100)} → ${formatPercent((session.endWord / wordCount) * 100)}`;
 	const date = formatDate(session.startedAt);
 
@@ -118,7 +124,7 @@ function SessionDetailForm({
 				</InputHitArea>
 			</div>
 
-			{/* A page book is read only in page view: there is no other mode to correct it to. */}
+			{/* A sitting read in pages has no other mode to correct it to. */}
 			{!isPages && (
 				<fieldset className="m-0 flex flex-col gap-1 border-0 p-0 text-sm">
 					<legend className="mb-1 font-medium">Mode</legend>
@@ -151,11 +157,6 @@ function SessionDetailForm({
 			</div>
 		</>
 	);
-}
-
-function pageAt(position: number, positionCount: number): string {
-	const count = pageCountOf({ wordCount: positionCount });
-	return `Page ${pageIndexAt(position, count) + 1}`;
 }
 
 function Fact({ label, value }: { label: string; value: string }) {

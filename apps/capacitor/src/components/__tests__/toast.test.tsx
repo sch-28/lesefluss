@@ -26,6 +26,8 @@ describe("toast", () => {
 	it("gives each kind its time on screen", () => {
 		toast.success("ok");
 		expect(lastCard().content.duration).toBe(2500);
+		toast.warning("No");
+		expect(lastCard().content.duration).toBe(2500);
 		toast.error("no");
 		expect(lastCard().content.duration).toBe(4000);
 		toast.success("gone", { action: { label: "Undo", onClick: () => {} } });
@@ -34,6 +36,17 @@ describe("toast", () => {
 		expect(lastCard().content).toMatchObject({ kind: "wishlist", duration: 2200 });
 		toast.loading("adding", { id: "import:1" });
 		expect(lastCard().content.duration).toBe(Number.POSITIVE_INFINITY);
+	});
+
+	it("keeps a refusal that says what to do on screen long enough to read it (LESE-300)", () => {
+		const refusal =
+			"This CBR comic can only be imported in the Android app for now. Convert it to CBZ to import it here";
+		toast.warning(refusal);
+		expect(lastCard().content.duration).toBe(1500 + refusal.length * 70);
+		toast.warning("Nothing to paste");
+		expect(lastCard().content.duration).toBe(2620);
+		toast.error("no");
+		expect(lastCard().content.duration).toBe(4000);
 	});
 
 	it("leaves timing to the card, so sonner never closes a toast itself", () => {

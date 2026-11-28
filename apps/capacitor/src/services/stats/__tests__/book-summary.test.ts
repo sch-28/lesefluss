@@ -15,6 +15,18 @@ function book(overrides: Partial<Parameters<typeof summariseBookReading>[0]> = {
 const measured = (wpm: number): Pace => ({ wpm, source: "measured" });
 
 describe("summariseBookReading", () => {
+	it("counts a text PDF read as Pages in its real pages, never pages estimated from its words (LESE-300)", () => {
+		const pdfPages = { pageCount: 30, pageOf: (word: number) => Math.floor(word / 100) };
+		const s = summariseBookReading(
+			book({ wordCount: 12_750, wordPosition: 1100 }),
+			measured(250),
+			pdfPages,
+		);
+		expect(s.totalPages).toBe(30);
+		expect(s.pagesIn).toBe(12);
+		expect(summariseBookReading(book({ wordCount: 12_750 }), measured(250)).totalPages).toBe(51);
+	});
+
 	it("estimates the time left at the reader's own measured pace", () => {
 		const s = summariseBookReading(book(), measured(500));
 		expect(s.minutesLeft).toBe(100); // 50k words left at 500 wpm

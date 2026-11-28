@@ -28,13 +28,19 @@ const ERROR_DURATION = 4000;
 
 // Long enough to reach the action button; the default dismisses before most people react.
 const ACTION_DURATION = 6000;
+// A refusal often says what to do instead (LESE-300): it stays long enough to read at a slow pace.
+const READ_LEAD_MS = 1500;
+const READ_MS_PER_CHAR = 70;
 
 let version = 0;
 
-function defaultDuration(kind: ToastCardKind, opts: ToastOptions): number {
+function defaultDuration(kind: ToastCardKind, message: string, opts: ToastOptions): number {
 	if (kind === "loading") return Number.POSITIVE_INFINITY;
 	if (opts.action) return ACTION_DURATION;
-	if (kind === "danger") return ERROR_DURATION;
+	if (kind === "danger" || kind === "warning") {
+		const readMs = READ_LEAD_MS + message.length * READ_MS_PER_CHAR;
+		return Math.max(kind === "danger" ? ERROR_DURATION : DEFAULT_DURATION, readMs);
+	}
 	if (kind === "wishlist") return WISHLIST_DURATION;
 	return DEFAULT_DURATION;
 }
@@ -49,7 +55,7 @@ function emit(message: string, kind: ToastKind | "loading", opts: ToastOptions =
 		kind: cardKind,
 		message,
 		action: opts.action,
-		duration: opts.duration ?? defaultDuration(cardKind, opts),
+		duration: opts.duration ?? defaultDuration(cardKind, message, opts),
 		version,
 	};
 	// The card runs its own timer (pausing while held), so sonner's never fires.

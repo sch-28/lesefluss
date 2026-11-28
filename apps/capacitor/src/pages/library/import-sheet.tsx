@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
 import {
 	ClipboardList,
@@ -33,7 +34,8 @@ const SOURCES: Source[] = [
 		key: "file",
 		icon: FileText,
 		title: "Import file",
-		subtitle: "TXT, EPUB, HTML, PDF, CBZ, Markdown",
+		// Only the Android app converts a CBR, so only it names one.
+		subtitle: `TXT, EPUB, HTML, PDF, ${Capacitor.getPlatform() === "android" ? "CBZ, CBR" : "CBZ"}, Markdown`,
 	},
 	{
 		key: "folder",

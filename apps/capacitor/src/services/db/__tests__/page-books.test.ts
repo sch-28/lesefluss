@@ -20,6 +20,7 @@ const {
 	carryPageBookInto,
 	duplicatePageBooks,
 	findPageBookBySource,
+	findPageBookCopy,
 	keepPageDirectionHint,
 	setPageOptions,
 } = await import("../queries/page-books");
@@ -57,6 +58,18 @@ describe("finding the page book a picked file belongs to", () => {
 			pageBook({ id: "other", sourceSha256: "b".repeat(64) }),
 		);
 		expect(await findPageBookBySource(SHA)).toBeNull();
+	});
+
+	it("names the live page book that already has the file as the copy, never a tombstone or a book without it (LESE-300)", async () => {
+		await insert(
+			pageBook({ id: "gone", deleted: true, filePath: "originals/x.pdf" }),
+			pageBook({ id: "synced" }),
+			pageBook({ id: "other", sourceSha256: "b".repeat(64), filePath: "originals/y.pdf" }),
+			pageBook({ id: "words", positionUnit: "word", filePath: "originals/z.pdf" }),
+		);
+		expect(await findPageBookCopy(SHA)).toBeNull();
+		await insert(pageBook({ id: "has-file", filePath: "originals/x.pdf" }));
+		expect((await findPageBookCopy(SHA))?.id).toBe("has-file");
 	});
 });
 

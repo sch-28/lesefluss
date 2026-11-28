@@ -19,6 +19,7 @@ import {
 	type CardFieldValues,
 	type CardStatus,
 	DEFAULT_CARD_FIELDS,
+	useCardStatus,
 } from "./card-fields";
 import CardMoreButton from "./card-more-button";
 import { SyncExcludedBadge } from "./sync-excluded-badge";
@@ -63,6 +64,7 @@ const BookCard: React.FC<BookCardProps> = ({
 	fields = DEFAULT_CARD_FIELDS.grid,
 	values,
 }) => {
+	const shownStatus = useCardStatus(book, status);
 	const handlers = useLongPress({
 		onTap: (e) => {
 			if (onModifiedClick && (e.shiftKey || e.ctrlKey || e.metaKey)) onModifiedClick(e);
@@ -133,7 +135,7 @@ const BookCard: React.FC<BookCardProps> = ({
 							surface="grid"
 							fields={fields}
 							book={book}
-							status={status}
+							status={shownStatus}
 							values={values}
 						/>
 						<SyncExcludedBadge book={book} className="mt-1" />

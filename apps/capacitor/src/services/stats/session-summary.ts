@@ -51,20 +51,25 @@ function percentOf(word: number, wordCount: number): number | null {
 }
 
 /** Each sitting's pages from its first to its furthest, so a page turned back and read again counts once per sitting. */
-function pagesTurned(sittings: SessionRow[], pageCount: number): number {
+function pagesTurned(sittings: SessionRow[], pageOf: (position: number) => number): number {
 	let pages = 0;
 	for (const s of sittings) {
 		const reached = Math.max(s.endWord, s.furthestWord ?? 0);
-		pages += Math.max(0, pageIndexAt(reached, pageCount) - pageIndexAt(s.startWord, pageCount));
+		pages += Math.max(0, pageOf(reached) - pageOf(s.startWord));
 	}
 	return pages;
 }
 
-/** A page book's sittings: their time and pages, never words, a speed or a percent (LESE-262). */
+/**
+ * Sittings read in pages: their time and pages, never words, a speed or a percent
+ * (LESE-262). A page book's positions are its pages; a text PDF read as Pages
+ * brings `pageOf` for its words.
+ */
 function summarizePages(
 	sittings: SessionRow[],
 	pageCount: number,
 	position: number | null,
+	pageOf: (position: number) => number = (p) => pageIndexAt(p, pageCount),
 ): SummaryStats {
 	const to = position ?? sittings[sittings.length - 1]?.endWord ?? 0;
 	return {
@@ -72,8 +77,8 @@ function summarizePages(
 		activeMs: sittings.reduce((sum, s) => sum + s.durationMs, 0),
 		words: 0,
 		pages: {
-			turned: pagesTurned(sittings, pageCount),
-			pageIndex: pageIndexAt(to, pageCount),
+			turned: pagesTurned(sittings, pageOf),
+			pageIndex: Math.min(pageOf(to), pageCount - 1),
 			of: pageCount,
 		},
 		wpm: null,
@@ -88,7 +93,8 @@ function summarizePages(
  * `sittings` sorted by start, as the summary store hands them over. `position` is the
  * book's saved word, which a jump the reader stayed at moves without any sitting
  * reading it: the summary's span then ends there and starts no further back than
- * the words read. With `pageCount` the book is a page book.
+ * the words read. With `pageCount` the book is read in pages: a page book, or with
+ * `pageOf` a text PDF read as Pages.
  */
 export function summarize(
 	sittings: SessionRow[],
@@ -96,8 +102,9 @@ export function summarize(
 	model: SpeedModel | undefined,
 	position: number | null = null,
 	pageCount: number | null = null,
+	pageOf?: (position: number) => number,
 ): SummaryStats {
-	if (pageCount !== null) return summarizePages(sittings, pageCount, position);
+	if (pageCount !== null) return summarizePages(sittings, pageCount, position, pageOf);
 	const mode = dominantMode(sittings);
 	const isRsvp = mode === "rsvp";
 	const own = speedOf(sittings, isRsvp);

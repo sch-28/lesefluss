@@ -88,8 +88,8 @@ describe("FileSyncRow", () => {
 
 	it("offers the file with its own size and the free space, never the text length", async () => {
 		await show();
-		expect(view?.text()).toContain("Sync this file · 180.0 MB");
-		expect(view?.text()).toContain("400.0 MB of 500.0 MB free");
+		expect(view?.text()).toContain("Sync this file · 180 MB");
+		expect(view?.text()).toContain("400 MB of 500 MB free");
 		expect(theSwitch()?.getAttribute("aria-checked")).toBe("false");
 		await click(theSwitch() as HTMLElement);
 		expect(service.startOriginalUpload).toHaveBeenCalledWith(pageBook);
@@ -104,7 +104,7 @@ describe("FileSyncRow", () => {
 		};
 		uploadView.current = { phase: "failed", bytes: 180 * MIB, reason: "stale" };
 		await show();
-		expect(view?.text()).toContain("Synced · 190.0 MB");
+		expect(view?.text()).toContain("Synced · 190 MB");
 		expect(theSwitch()?.getAttribute("aria-checked")).toBe("true");
 		await click(theSwitch() as HTMLElement);
 		expect(service.forgetOriginalUpload).toHaveBeenCalledWith("b1");
@@ -115,7 +115,7 @@ describe("FileSyncRow", () => {
 	it("cancels an upload under way", async () => {
 		uploadView.current = { phase: "uploading", bytes: 180 * MIB, sentBytes: 63 * MIB };
 		await show();
-		expect(view?.text()).toContain("Uploading · 63.0 of 180.0 MB");
+		expect(view?.text()).toContain("Uploading · 63 of 180 MB");
 		expect(view?.container.querySelector("[role=progressbar]")).not.toBeNull();
 		await click(theSwitch() as HTMLElement);
 		expect(service.cancelOriginalUpload).toHaveBeenCalledWith("b1", SHA);
@@ -139,7 +139,7 @@ describe("FileSyncRow", () => {
 			refusal: { needed: 180 * MIB, free: 45 * MIB, quota: 500 * MIB },
 		};
 		await show();
-		expect(view?.text()).toContain("needs 180.0 MB, 45.0 MB free of 500.0 MB");
+		expect(view?.text()).toContain("needs 180 MB, 45 MB free of 500 MB");
 		expect(view?.text()).toContain("See what uses it");
 		expect(theSwitch()?.getAttribute("aria-checked")).toBe("false");
 	});

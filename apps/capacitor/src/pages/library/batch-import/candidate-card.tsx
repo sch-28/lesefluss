@@ -3,7 +3,7 @@ import { cn } from "@lesefluss/ui/utils";
 import { BookOpen, Check } from "lucide-react";
 import type React from "react";
 import { CARD_TITLE } from "@/components/card";
-import { formatBytes } from "../transfer-modal/utils";
+import { formatBytes } from "@/utils/format-bytes";
 import { type Candidate, candidateTitle } from "./candidates";
 
 type Props = {

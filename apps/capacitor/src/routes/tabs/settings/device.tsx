@@ -40,6 +40,7 @@ import { DangerRow, DangerZone } from "@/pages/_shared/danger-zone";
 import { ble, SCAN_BLOCKER_MESSAGES, type ScanBlocker } from "@/services/ble";
 import type { StorageInfo } from "@/services/ble/characteristics/storage";
 import { MULTI_BOOK_DESCRIPTOR_ID } from "@/services/devices";
+import { formatBytes } from "@/utils/format-bytes";
 import { log } from "@/utils/log";
 import { IS_WEB } from "@/utils/platform";
 
@@ -55,12 +56,6 @@ export const Route = createFileRoute("/tabs/settings/device")({
 	},
 	component: DeviceSettings,
 });
-
-function formatBytes(bytes: number): string {
-	if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} MB`;
-	if (bytes >= 1_024) return `${(bytes / 1_024).toFixed(1)} KB`;
-	return `${bytes} B`;
-}
 
 function DeviceSettings() {
 	const {

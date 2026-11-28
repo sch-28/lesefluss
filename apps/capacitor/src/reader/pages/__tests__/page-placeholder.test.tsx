@@ -93,7 +93,7 @@ describe("a page book whose file is not on this device", () => {
 			<PagePlaceholder book={halfMade} position={1_000} pageCount={3} fileMissing />,
 		);
 		expect(view.text()).toContain("This file isn't on this device");
-		expect(view.queryButton("Download · 180.0 MB")).toBeNull();
+		expect(view.queryButton("Download · 180 MB")).toBeNull();
 		await click(view.getButton("Add the file"));
 		await flush();
 		expect(link.addFileToPageBook).toHaveBeenCalledWith(
@@ -127,11 +127,11 @@ describe("downloading the synced copy", () => {
 	it("offers Download with the size only when the file is synced", async () => {
 		sync.isLoggedIn = true;
 		const plain = await show();
-		expect(plain.queryButton("Download · 180.0 MB")).toBeNull();
+		expect(plain.queryButton("Download · 180 MB")).toBeNull();
 		document.body.innerHTML = "";
 		synced();
 		const view = await show();
-		expect(view.queryButton("Download · 180.0 MB")).not.toBeNull();
+		expect(view.queryButton("Download · 180 MB")).not.toBeNull();
 		expect(view.queryButton("Add the file")).not.toBeNull();
 	});
 
@@ -162,15 +162,15 @@ describe("downloading the synced copy", () => {
 			},
 		);
 		const view = await show();
-		await click(view.getButton("Download · 180.0 MB"));
+		await click(view.getButton("Download · 180 MB"));
 		report(72 * MB, 180 * MB);
 		await flush();
 		expect(view.container.querySelector("[role=status]")?.textContent).toBe(
-			"Downloading · 72.0 of 180.0 MB",
+			"Downloading · 72 of 180 MB",
 		);
 		await click(view.getButton("Cancel"));
 		expect(signal?.aborted).toBe(true);
-		expect(view.queryButton("Download · 180.0 MB")).not.toBeNull();
+		expect(view.queryButton("Download · 180 MB")).not.toBeNull();
 		expect(alert(view)).toBeUndefined();
 		expect(view.text()).toContain("page 2 of 3");
 	});
@@ -179,11 +179,11 @@ describe("downloading the synced copy", () => {
 		[{ kind: "mismatch" }, "The downloaded file isn't this book. Nothing was kept."],
 		[
 			{ kind: "space", needed: 180 * MB, free: 90 * MB },
-			"Not enough space on this device: needs 180.0\u00a0MB, 90.0\u00a0MB free.",
+			"Not enough space on this device: needs 180\u00a0MB, 90\u00a0MB free.",
 		],
 		[
 			{ kind: "space", needed: 180 * MB, free: null },
-			"Not enough space on this device: needs 180.0\u00a0MB.",
+			"Not enough space on this device: needs 180\u00a0MB.",
 		],
 		[{ kind: "network" }, "The download broke off. Nothing was kept."],
 		[{ kind: "failed" }, "The download didn't finish. Nothing was kept."],
@@ -191,7 +191,7 @@ describe("downloading the synced copy", () => {
 		synced();
 		download.downloadOriginalFile.mockRejectedValue(new download.DownloadStop(failure));
 		const view = await show();
-		await click(view.getButton("Download · 180.0 MB"));
+		await click(view.getButton("Download · 180 MB"));
 		await flush();
 		expect(alert(view)).toBe(message);
 		expect(view.queryButton("Try again")).not.toBeNull();
@@ -210,11 +210,11 @@ describe("downloading the synced copy", () => {
 		const view = await show();
 		const area = () => view.container.querySelector("[data-testid=pages-unavailable-state]");
 		expect(area()?.className).toContain("min-h-24");
-		expect(area()?.contains(view.getButton("Download · 180.0 MB"))).toBe(true);
+		expect(area()?.contains(view.getButton("Download · 180 MB"))).toBe(true);
 		expect(
 			area()?.contains(view.container.querySelector("[data-testid=page-placeholder-label]")),
 		).toBe(false);
-		await click(view.getButton("Download · 180.0 MB"));
+		await click(view.getButton("Download · 180 MB"));
 		report(1 * MB, 180 * MB);
 		await flush();
 		expect(area()?.contains(view.container.querySelector("[role=status]"))).toBe(true);
@@ -228,7 +228,7 @@ describe("downloading the synced copy", () => {
 		);
 		download.downloadOriginalFile.mockReturnValueOnce(new Promise(() => {}));
 		const view = await show();
-		await click(view.getButton("Download · 180.0 MB"));
+		await click(view.getButton("Download · 180 MB"));
 		await flush();
 		await click(view.getButton("Try again"));
 		expect(download.downloadOriginalFile).toHaveBeenCalledTimes(2);
@@ -240,7 +240,7 @@ describe("downloading the synced copy", () => {
 		synced();
 		download.downloadOriginalFile.mockRejectedValue(new download.DownloadStop({ kind: "offline" }));
 		const view = await show();
-		await click(view.getButton("Download · 180.0 MB"));
+		await click(view.getButton("Download · 180 MB"));
 		await flush();
 		expect(alert(view)).toBe("The connection is gone. Nothing was kept.");
 		document.body.innerHTML = "";
@@ -256,7 +256,7 @@ describe("downloading the synced copy", () => {
 			new download.DownloadStop({ kind: "not-synced" }),
 		);
 		const view = await show();
-		await click(view.getButton("Download · 180.0 MB"));
+		await click(view.getButton("Download · 180 MB"));
 		await flush();
 		expect(alert(view)).toContain("isn't synced any more");
 		expect(view.queryButton("Try again")).toBeNull();

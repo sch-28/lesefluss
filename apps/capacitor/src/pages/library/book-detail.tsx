@@ -39,6 +39,7 @@ import { bookKeys, syncKeys } from "../../services/db/hooks/query-keys";
 import { useCloudStorage } from "../../services/db/hooks/use-cloud-storage";
 import { queries } from "../../services/db/queries";
 import { hasWords, isPageBook } from "../../services/page-books";
+import { usePdfPages } from "../../services/page-maps/use-pdf-pages";
 import { finishedCardData } from "../../services/share-card/card-data";
 import { summariseBookReading } from "../../services/stats/book-summary";
 import { SYNC_ENABLED } from "../../services/sync";
@@ -150,6 +151,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	// #310 on the first to second render transition because the hook count
 	// would differ between renders.
 	const series = useBookSeries(id);
+	const pdfPages = usePdfPages(book);
 	const seriesSuggestion = useAuthorSeriesSuggestion(id, book?.author ?? null);
 	const addNumbered = queryHooks.useAddNumberedBooks();
 	const bookActions = useBookActions({
@@ -262,7 +264,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 
 	// Pages, not time: time measures the reader, so two books at nine and four
 	// hours say nothing comparable about the books.
-	const pages = bookPageCount(book);
+	const pages = pdfPages && book.seriesId === null ? pdfPages.pageCount : bookPageCount(book);
 	const notBackedUpIds = new Set(cloudStorage?.notBackedUp.map((b) => b.id));
 	const isNotBackedUp = notBackedUpIds.has(book.id);
 	const shareBlocker = shareBlockerFor(book, serverContentIds, notBackedUpIds);
@@ -324,13 +326,17 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 			</button>
 		) : null,
 		book.rating !== null ? <RatingStars key="rating" rating={book.rating} /> : null,
-		pagesFact(book, pages),
+		pagesFact(book, pages, pdfPages ?? null),
 		deviceState.isReachable && deviceState.isOnDevice ? (
 			<DeviceBadge key="device" bookId={book.id} style="text" />
 		) : null,
 	].filter((fact) => fact !== null);
 
-	const { minutesLeft } = summariseBookReading(book, bookPace(speedModel, book.id));
+	const { minutesLeft } = summariseBookReading(
+		book,
+		bookPace(speedModel, book.id),
+		pdfPages ?? null,
+	);
 	const openLabel = openReaderLabel(book, chapters, minutesLeft);
 
 	const secondaryActions = !IS_WEB

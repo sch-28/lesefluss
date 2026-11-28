@@ -122,6 +122,15 @@ const ImportForm: React.FC<{
 						</Button>
 					</div>
 				)}
+				{queue.copyHint && (
+					<p
+						className="m-0 rounded-xl border border-border p-4 text-sm"
+						role="status"
+						data-testid="import-copy-notice"
+					>
+						{queue.copyHint}
+					</p>
+				)}
 				{offered && (
 					<div
 						className="flex items-center gap-3 rounded-xl border border-border p-4"
