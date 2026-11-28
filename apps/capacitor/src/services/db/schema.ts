@@ -3,7 +3,9 @@ import {
 	type HexColor,
 	type PaginationStyle,
 	type PositionUnit,
+	type ReaderColumns,
 	type ReaderOrientation,
+	type ReaderTextWidth,
 	type ReadingGoalMode,
 	type ReadingGoalStatus,
 	type ReadingMode,
@@ -117,6 +119,8 @@ export const settings = sqliteTable("settings", {
 		.notNull()
 		.default(true),
 	readerBrightness: integer("reader_brightness").notNull().default(50),
+	readerColumns: text("reader_columns").$type<ReaderColumns>().notNull().default("auto"),
+	readerTextWidth: text("reader_text_width").$type<ReaderTextWidth>().notNull().default("medium"),
 	ttsWpm: integer("tts_wpm").notNull().default(180),
 	ttsPitch: real("tts_pitch").notNull().default(1.0),
 	ttsRewindWords: integer("tts_rewind_words").notNull().default(8),

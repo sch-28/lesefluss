@@ -51,6 +51,7 @@ export function RenderedBook({
 		paginationStyle,
 		pageTurnAnimation,
 		margin,
+		columns: appearance,
 		onTwoFingerTap: pause.toggle,
 		onSelection: setSelected,
 		highlightAt: (word) => highlightRef.current(word),
@@ -78,7 +79,6 @@ export function RenderedBook({
 	const tapBook = { id: props.book.id, wordIndex: props.wordIndex };
 	const taps = useAnnotationTaps(view, annotations, tapBook, highlightRef);
 	useSessionFeed(session, sittingRef, setBrowsing);
-
 	const playback = usePlayback(
 		controller,
 		props,

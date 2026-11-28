@@ -20,12 +20,12 @@ import { viewportMoves } from "./viewport-moves";
 export function buildTextView(
 	host: HTMLElement,
 	session: ReaderSession,
-	{ paginationStyle, pageTurnAnimation, margin, ...on }: LayoutOptions,
+	{ paginationStyle, pageTurnAnimation, margin, columns, ...on }: LayoutOptions,
 ): { view: LayoutView; destroy: () => void } {
 	const { renderer, controller } = session;
 	const page =
 		paginationStyle === "page"
-			? createPageLayout(renderer, { margin, animate: pageTurnAnimation })
+			? createPageLayout(renderer, { margin, columns, animate: pageTurnAnimation })
 			: null;
 	const layout = page ?? createScrollLayout(renderer, { jumpInsetPx: stripInset(controller) });
 	layout.render(host);

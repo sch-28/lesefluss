@@ -269,8 +269,10 @@ Every E spec ends with an exact assertion on the save log (source and word).
 |---|---|---|---|---|---|
 | N1 | Font / spacing / margin / family locally, scroll + page | zero writes; anchor kept | E | green | 206.9 (scroll), 206.11 (page) |
 | N1b | Settings change during a live window | `lastCandidate` committed once; re-aimed; re-armed | E, U | ? | 206.9 |
+| N1c | Columns / Text width change, scroll + page | zero writes; anchor kept | U | green | 296.1 |
 | N2 | The same via sync | zero writes | E | green / ? | 206.9, 206.11 |
 | N3 | Orientation / width | zero writes | E | green | 206.9 |
+| N3b | Resize across the Auto threshold (3→2→3 columns) and back | same word; zero writes | E | green | 296.1 |
 | N4 | Height shrink 1 px / 300 px, including near the end | zero writes | E | partial | 206.9 |
 | N5 | Font-face swap; OS font scale (emulated / D) | zero writes; re-aimed | Ex, D | exp | 206.9 |
 | N6 | Late image above / in the cut item / upgrade / `src→null`, scroll + page | zero writes; anchor held | Ex | exp | 206.9, 206.11 |

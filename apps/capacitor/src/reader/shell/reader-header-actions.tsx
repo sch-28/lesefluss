@@ -19,6 +19,7 @@ export function ReaderHeaderActions({
 	pageBookmark,
 	appearance,
 	fold,
+	isWide = false,
 }: HeaderProps) {
 	const router = useRouter();
 	const viewRow = useViewRow(book);
@@ -31,6 +32,7 @@ export function ReaderHeaderActions({
 				open={appearance.isOpen}
 				onOpenChange={appearance.setOpen}
 				hasTextRows={!!words}
+				hasLayoutView={isWide}
 				viewRow={
 					words ? (
 						viewRow

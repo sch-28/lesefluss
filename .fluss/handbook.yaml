@@ -37,9 +37,9 @@ solutions:
       **Layout** (the user's numbers, LESE-211)
       - Text pages (settings, social, stats, book page, edit pages) are at most 768 px wide; book
         grids (library, collections, series, smart shelves, Explore) at most 1280 px, with more
-        columns on wide screens; the reader's text column is at most 700 px and a line of about
-        65-70 characters (narrower at small text sizes), with its header row and footer on the
-        same column; the header and footer stay on the text column across scroll, page and RSVP.
+        columns on wide screens; a reader column is at most the Text width setting (Medium about
+        65-70 characters); on windows 600 px and wider the reader's bars span the window; below
+        that they span the phone (LESE-296).
       - Every page is centred in the space beside the sidebar, and its header aligns with the same
         column.
       - Library, collection, smart shelf and series pages share one book view.

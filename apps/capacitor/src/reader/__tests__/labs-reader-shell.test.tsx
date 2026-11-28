@@ -24,6 +24,8 @@ const appearance = vi.hoisted(() => ({
 	pageTurnAnimation: true,
 	fontSize: 18,
 	margin: 16,
+	columns: "auto",
+	textWidth: "medium",
 	setPaginationStyle: vi.fn(),
 	adjustFontSize: vi.fn(),
 	volumeKeys: { enabled: false, invert: false },

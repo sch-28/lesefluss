@@ -628,4 +628,44 @@ test.describe("position harness, jump lane", () => {
 		]);
 		expect(await controllerWord(page)).toBe(atRest);
 	});
+
+	test("N3b: a resize across the Auto threshold (3 → 2 → 3 columns) and back keeps the word on the page and saves nothing", async ({
+		framedPage,
+	}) => {
+		const WIDE = { width: 1920, height: 1080 };
+		const { page } = await framedPage({ viewport: WIDE });
+		await openHarness(page, { mode: "page", sections: 60, words: WORDS, start: START });
+		await page.locator(".lf-pages").focus();
+		await framesDrawn(page);
+		const columns = () =>
+			page.evaluate(() => {
+				const chunk = document.querySelector<HTMLElement>(".lf-chunk");
+				return Number(chunk?.style.columnCount || 1);
+			});
+		const geometry = () =>
+			page.evaluate(() => (window as unknown as PageHarness).harness.layout.where());
+		expect(await columns(), "Auto shows three columns at 1920 px").toBe(3);
+		await readingPace(page);
+		await page.keyboard.press("ArrowRight");
+		await stripAtRest(page);
+		await framesDrawn(page);
+		const kept = await firstWordOnPage(page);
+		const count = (await saves(page)).length;
+		const atWide = await geometry();
+
+		await page.setViewportSize({ width: 1280, height: 1080 });
+		await framesDrawn(page);
+		expect(await columns(), "two columns at 1280 px").toBe(2);
+		expect(await wordsOnPage(page), "1280 px: the kept word stays on the page").toContain(kept);
+
+		await page.setViewportSize(WIDE);
+		await framesDrawn(page);
+		expect(await columns(), "three columns again").toBe(3);
+		expect(await wordsOnPage(page), "back at 1920 px: the kept word stays on the page").toContain(
+			kept,
+		);
+		expect(await geometry(), "the same page of the same chunk, no phantom page").toEqual(atWide);
+		expect((await saves(page)).length, "a resize saves nothing").toBe(count);
+		expect(await controllerWord(page)).toBe(kept);
+	});
 });

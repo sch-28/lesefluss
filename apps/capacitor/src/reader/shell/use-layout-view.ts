@@ -5,6 +5,7 @@ import type { Decorations } from "../decorations/decorations";
 import type { BookInput } from "../input/attach-input";
 import type { ShownSelection, WordSelection } from "../input/selection";
 import type { ReaderLayout } from "../layouts/layout";
+import type { PageColumns } from "../layouts/page-geometry";
 import type { Overlays } from "../overlays/overlays";
 import type { BarCues } from "./bar-cues";
 import { buildTextView } from "./layout-views/text";
@@ -29,6 +30,7 @@ export type LayoutOptions = {
 	paginationStyle: "scroll" | "page";
 	pageTurnAnimation: boolean;
 	margin: number;
+	columns: Required<PageColumns>;
 	onTwoFingerTap: () => void;
 	/** Scroll layout: a tap on a word. */
 	onWordTap: (word: number) => void;
@@ -51,6 +53,10 @@ export function useLayoutView(
 	useHiddenSystemSelectionMenu(hostRef);
 	const [view, setView] = useState<LayoutView | null>(null);
 	const { paginationStyle, pageTurnAnimation, margin } = options;
+	// The scroll layout's one column follows Text width through typography, without a rebuild.
+	const isPage = paginationStyle === "page";
+	const pageColumns = isPage ? options.columns.columns : null;
+	const pageTextWidth = isPage ? options.columns.textWidth : null;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the callbacks are state setters or ref forwarders, stable for the mount
 	useEffect(() => {
 		const host = hostRef.current;
@@ -62,6 +68,6 @@ export function useLayoutView(
 			options.onSelection(null);
 			built.destroy();
 		};
-	}, [session, paginationStyle, pageTurnAnimation, margin]);
+	}, [session, paginationStyle, pageTurnAnimation, margin, pageColumns, pageTextWidth]);
 	return view;
 }

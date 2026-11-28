@@ -1,25 +1,29 @@
 import type { useAppearanceSettings } from "@/hooks/use-appearance-settings";
-import { RSVP_COLUMN_PX, readerColumnWidthPx } from "@/pages/reader/column-width";
-import { isSpreadAt, pageGeometry } from "@/reader/layouts/page-geometry";
+import { RSVP_COLUMN_PX } from "@/pages/reader/column-width";
+import { pageGeometry } from "@/reader/layouts/page-geometry";
+import { scrollColumnPx, WIDE_MIN_PX } from "@/reader/layouts/reader-geometry";
 
 type Appearance = Pick<
 	ReturnType<typeof useAppearanceSettings>,
-	"fontSize" | "margin" | "paginationStyle"
+	"fontSize" | "margin" | "paginationStyle" | "columns" | "textWidth"
 >;
 
 /**
- * The header's and progress bar's width: the text plus the reader margin each side, as
- * in scroll, so a spread's wider page margins do not push them past the text.
+ * `column` is the header's and bars' width: from `WIDE_MIN_PX` they span the
+ * window, below it the text plus the reader margin each side. `textColumn` is
+ * the text's own width, which the loading skeleton takes.
  */
 export function chromeColumn(appearance: Appearance, readerWidth: number, isRsvp: boolean) {
-	const { fontSize, margin, paginationStyle } = appearance;
-	const isPage = paginationStyle === "page" && readerWidth > 0;
-	const isSpread = isPage && isSpreadAt(Math.round(readerWidth));
-	if (isRsvp) return { column: RSVP_COLUMN_PX, isSpread };
-	if (isPage)
-		return {
-			column: pageGeometry(Math.round(readerWidth), margin).pageWidth + 2 * margin,
-			isSpread,
-		};
-	return { column: readerColumnWidthPx(fontSize, margin), isSpread };
+	const { fontSize, margin, paginationStyle, textWidth } = appearance;
+	const width = Math.round(readerWidth);
+	const isPage = paginationStyle === "page" && width > 0;
+	const page = isPage ? pageGeometry(width, margin, { ...appearance, fontPx: fontSize }) : null;
+	const isMultiColumn = !isRsvp && (page?.columnsPerPage ?? 1) > 1;
+	const textColumn = isRsvp
+		? RSVP_COLUMN_PX
+		: page
+			? page.pageWidth + 2 * margin
+			: scrollColumnPx(width, fontSize, margin, textWidth);
+	const isWide = width >= WIDE_MIN_PX;
+	return { column: isWide ? width : textColumn, textColumn, isMultiColumn, isWide };
 }

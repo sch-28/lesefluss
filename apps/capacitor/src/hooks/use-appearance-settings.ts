@@ -1,4 +1,12 @@
-import { DEFAULT_SETTINGS, type PaginationStyle, SETTING_CONSTRAINTS } from "@lesefluss/core";
+import {
+	DEFAULT_SETTINGS,
+	type PaginationStyle,
+	READER_COLUMNS,
+	READER_TEXT_WIDTHS,
+	type ReaderColumns,
+	type ReaderTextWidth,
+	SETTING_CONSTRAINTS,
+} from "@lesefluss/core";
 import { usePrefersReducedMotion } from "@lesefluss/ui/use-prefers-reduced-motion";
 import type React from "react";
 import { type AppTheme, useTheme } from "../contexts/theme-context";
@@ -223,6 +231,22 @@ export function readerLayoutFor(
 	};
 }
 
+/** Narrows the stored column and width settings; an unknown value (a newer client's) reads as the default. */
+export function readerColumnsFor(
+	settings: Pick<Settings, "readerColumns" | "readerTextWidth"> | undefined,
+): {
+	columns: ReaderColumns;
+	textWidth: ReaderTextWidth;
+} {
+	return {
+		columns:
+			READER_COLUMNS.find((c) => c === settings?.readerColumns) ?? DEFAULT_SETTINGS.READER_COLUMNS,
+		textWidth:
+			READER_TEXT_WIDTHS.find((w) => w === settings?.readerTextWidth) ??
+			DEFAULT_SETTINGS.READER_TEXT_WIDTH,
+	};
+}
+
 export type VolumeKeys = { enabled: boolean; invert: boolean };
 
 /** Unset follows E-ink mode: e-readers have page buttons, phones use volume as volume. */
@@ -290,6 +314,7 @@ export function useAppearanceSettings() {
 		isMotionReduced,
 	);
 	const volumeKeys = volumeKeysFor(settings, isEinkMode);
+	const { columns, textWidth } = readerColumnsFor(settings);
 
 	const adjustFontSize = (delta: number) => {
 		mutate({
@@ -429,6 +454,14 @@ export function useAppearanceSettings() {
 		mutate({ pageTurnAnimation: v });
 	};
 
+	const setColumns = (v: ReaderColumns) => {
+		if (v !== columns) mutate({ readerColumns: v });
+	};
+
+	const setTextWidth = (v: ReaderTextWidth) => {
+		if (v !== textWidth) mutate({ readerTextWidth: v });
+	};
+
 	const setEinkMode = (v: boolean) => {
 		mutate({ einkMode: v });
 	};
@@ -454,6 +487,8 @@ export function useAppearanceSettings() {
 		wordSpacing,
 		paragraphSpacing,
 		paginationStyle,
+		columns,
+		textWidth,
 		showReadingTime,
 		showLiveWpm,
 		showActiveWordUnderline,
@@ -483,6 +518,8 @@ export function useAppearanceSettings() {
 		setShowActiveWordUnderline,
 		setShowGlossaryUnderline,
 		setPageTurnAnimation,
+		setColumns,
+		setTextWidth,
 		setEinkMode,
 		setVolumeKeyPageTurn,
 		setVolumeKeyInvert,

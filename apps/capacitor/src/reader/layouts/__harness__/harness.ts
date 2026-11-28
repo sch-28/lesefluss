@@ -1,4 +1,11 @@
-import { BOOK_FORMAT_VERSION, type BookMarkup, textOffset, WordIndex } from "@lesefluss/core";
+import {
+	BOOK_FORMAT_VERSION,
+	type BookMarkup,
+	type ReaderColumns,
+	type ReaderTextWidth,
+	textOffset,
+	WordIndex,
+} from "@lesefluss/core";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "../../../components/toast";
@@ -209,6 +216,10 @@ const layout: ScrollLayout | PageLayout =
 				margin: 16,
 				animate: params.get("anim") !== "0",
 				chunkWords: params.has("chunk") ? num("chunk", 2000) : undefined,
+				columns: {
+					columns: (params.get("columns") as ReaderColumns | null) ?? undefined,
+					textWidth: (params.get("textwidth") as ReaderTextWidth | null) ?? undefined,
+				},
 			})
 		: createScrollLayout(renderer, {
 				maxMounted: num("cap", 8),

@@ -24,6 +24,7 @@ export type HeaderProps = {
 	pageBookmark?: { isOnScreen: boolean; toggle: (() => void) | null } | null;
 	/** Listen and Bookmark move into ⋯ on a narrow row, the RSVP switch too when the title would have no room. */
 	fold: { isNarrow: boolean; isTight: boolean };
+	isWide?: boolean;
 };
 
 type Props = Omit<HeaderProps, "fold"> & {

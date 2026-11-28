@@ -1,3 +1,4 @@
+import type { ReaderColumns, ReaderTextWidth } from "@lesefluss/core";
 import type { BookRenderer } from "../book-renderer";
 import { sectionOfWord } from "../model/book-model";
 import type { KeptWord } from "../position/controller";
@@ -20,12 +21,13 @@ import {
 	unwrapChunks,
 	wrapChunks,
 } from "./page-chunks";
-import { type PageGeometry, pageCountOf, pageGeometry, tapZone } from "./page-geometry";
+import { measuredGeometry, type PageGeometry, pageCountOf, tapZone } from "./page-geometry";
 import { createStripMover } from "./page-move";
 
 export type PageLayoutOptions = {
-	/** The reader's side margin in px; a spread widens it. */
+	/** The reader's side margin in px; several columns widen it. */
 	margin?: number;
+	columns?: { columns?: ReaderColumns; textWidth?: ReaderTextWidth };
 	/** Off on e-ink and with reduced motion. */
 	animate?: boolean;
 	chunkWords?: number;
@@ -57,7 +59,6 @@ export function createPageLayout(
 	renderer: BookRenderer,
 	options: PageLayoutOptions = {},
 ): PageLayout {
-	const margin = options.margin ?? 16;
 	const yieldNow = options.yieldToBrowser ?? yieldToBrowser;
 	let animate = options.animate ?? true;
 	const { model, root: strip } = renderer;
@@ -93,7 +94,7 @@ export function createPageLayout(
 
 	const measure = () => {
 		if (!placed) return;
-		geometry = pageGeometry(view.parentElement?.clientWidth ?? view.clientWidth, margin);
+		geometry = measuredGeometry(view, options.margin ?? 16, options.columns);
 		view.style.width = `${geometry.width}px`;
 		view.style.paddingInline = `${geometry.margin}px`;
 		const height = clip.clientHeight;

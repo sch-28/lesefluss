@@ -18,6 +18,7 @@ const BUDGETS: Record<string, number> = {
 	"page-layout.ts": 300,
 	"page-chunks.ts": 120,
 	"page-geometry.ts": 120,
+	"reader-geometry.ts": 100,
 	"page-move.ts": 60,
 	"layout.ts": 140,
 	"idle.ts": 30,

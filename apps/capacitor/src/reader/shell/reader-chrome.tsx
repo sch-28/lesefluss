@@ -94,10 +94,10 @@ export function ReaderChrome({
 	props.searchRef.current = sheets.searchFor;
 	const fullscreen = useReaderFullscreen(playback);
 	const isReady = !!api && !!outline;
-	const { column, isSpread } = chromeColumn(appearance, readerWidth, !!rsvp);
-	// Where the bar can rest it lies over the text; RSVP and a spread keep it open in the flow, and
-	// so do search hits, since a hit on a page's last line must not hide under their toolbar.
-	const canRest = !rsvp && !isSpread && !search.hits;
+	const { column, isMultiColumn, isWide } = chromeColumn(appearance, readerWidth, !!rsvp);
+	// Where the bar can rest it lies over the text; RSVP and several columns keep it open in the flow,
+	// and so do search hits, since a hit on a page's last line must not hide under their toolbar.
+	const canRest = !rsvp && !isMultiColumn && !search.hits;
 	const browse = useBrowseChrome(controller, outline, browsing, !rsvp && voice.status === "off");
 	useReaderCommands({
 		book,
@@ -144,6 +144,7 @@ export function ReaderChrome({
 					<ReaderHeader
 						book={book}
 						columnPx={column}
+						isWide={isWide}
 						isReady={isReady}
 						words={{
 							playback,
@@ -183,6 +184,7 @@ export function ReaderChrome({
 								extras={props.progress}
 								view={view}
 								canRest={canRest}
+								isWide={isWide}
 							/>
 						)}
 					</>

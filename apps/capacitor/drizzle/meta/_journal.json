@@ -554,6 +554,13 @@
       "when": 1786060800000,
       "tag": "0078_reader_basics",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "6",
+      "when": 1786147200000,
+      "tag": "0079_reader_columns",
+      "breakpoints": true
     }
   ]
 }

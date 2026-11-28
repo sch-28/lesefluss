@@ -486,6 +486,58 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	white-space: nowrap;
 }
 
+/* Wide windows: the bar spans the window, the progress keeps to the middle. Each slot
+ * has its own grid column, so a slot hidden at rest (absolute) moves no other. */
+.reader-bottom-band {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 720px) minmax(0, 1fr);
+	align-items: center;
+	gap: 24px;
+	width: 100%;
+}
+
+.reader-bottom-band-start {
+	grid-column: 1;
+	align-items: flex-start;
+	text-align: left;
+}
+
+.reader-bottom-band-center {
+	grid-column: 2;
+	min-width: 0;
+}
+
+.reader-bottom-band-end {
+	grid-column: 3;
+	align-items: flex-end;
+	text-align: right;
+}
+
+.reader-bottom-band-track {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+	padding-block: 8px;
+}
+
+.reader-bottom-band :is(.reader-bottom-band-start, .reader-bottom-band-end) > * {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* At rest the line keeps the window's width, as the phone's keeps the column's. */
+.reader-progress-bar--resting:not(
+	:has([data-tab-focus], :where(.reader-discussion-tick:focus-visible))
+)
+:is(.reader-bottom-band, .reader-bottom-band-track) {
+	display: block;
+	padding: 0;
+}
+
 /* ── RSVP mode ── */
 
 .rsvp-display {

@@ -8,6 +8,12 @@ import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import type React from "react";
 import { useId, useState } from "react";
 import { ThemeCards } from "../../components/appearance-pickers";
+import {
+	ColumnsControl,
+	layoutSummary,
+	SCROLL_COLUMNS_NOTE,
+	TextWidthControl,
+} from "../../components/reader-columns-pickers";
 import { PAGINATION_STYLE_OPTIONS } from "../../components/rsvp-pickers";
 import { useTheme } from "../../contexts/theme-context";
 import {
@@ -42,6 +48,8 @@ interface Props {
 	viewRow?: React.ReactNode;
 	/** A page book's own options: the last row then opens them, and Settings moves in there. */
 	pageOptions?: React.ReactNode;
+	/** The new reader on a wide window: Layout opens a view with Scroll/Page, Columns and Text width. */
+	hasLayoutView?: boolean;
 }
 
 const GROUP_LABEL = "text-muted-foreground text-xs";
@@ -59,8 +67,9 @@ const AppearancePopover: React.FC<Props> = ({
 	hasTextRows = true,
 	viewRow = null,
 	pageOptions = null,
+	hasLayoutView = false,
 }) => {
-	const [subView, setSubView] = useState<"font" | "page" | "brightness" | null>(null);
+	const [subView, setSubView] = useState<"font" | "page" | "brightness" | "layout" | null>(null);
 	const setPickingFont = (isPicking: boolean) => setSubView(isPicking ? "font" : null);
 	const handleOpenChange = (next: boolean) => {
 		if (!next) setSubView(null);
@@ -76,13 +85,27 @@ const AppearancePopover: React.FC<Props> = ({
 		wordSpacing,
 		paragraphSpacing,
 		paginationStyle,
+		columns,
+		textWidth,
 		isMotionReduced,
 		isEinkMode,
 		adjustFontSize,
 		applySpacingPreset,
 		setFontFamily,
 		setPaginationStyle,
+		setColumns,
+		setTextWidth,
 	} = useAppearanceSettings();
+	const layoutLabel = `Layout${isEinkMode ? " · set by E-ink display" : ""}`;
+	const layoutSwitch = (
+		<SegmentedControl
+			aria-label="Layout"
+			value={paginationStyle}
+			onValueChange={setPaginationStyle}
+			options={LAYOUT_OPTIONS}
+			disabled={isEinkMode}
+		/>
+	);
 	const font = FONT_FAMILIES.find((f) => f.value === fontFamily) ?? FONT_FAMILIES[0];
 	const spacingPreset = spacingPresetOf({
 		line: lineSpacing,
@@ -100,12 +123,42 @@ const AppearancePopover: React.FC<Props> = ({
 				// stripped, so the popover would stay on screen for good.
 				key={`${isEinkMode}|${isMotionReduced}`}
 				aria-label="Appearance"
+				// A Layout pick rebuilds the book's view, which takes the focus for its keys:
+				// that focus must not dismiss the popover mid-choice.
+				onFocusOutside={(e) => {
+					if ((e.target as Element | null)?.closest?.("[data-testid='labs-reader-text']"))
+						e.preventDefault();
+				}}
 				align="end"
 				sideOffset={HEADER_MENU_OFFSET}
 				// A small phone, landscape or a large app font can still outgrow it.
 				className="appearance-popover-content max-h-[calc(var(--radix-popover-content-available-height)-var(--safe-bottom))] w-80 max-w-(--radix-popover-content-available-width) overflow-y-auto overscroll-contain p-0"
 			>
-				{subView === "brightness" ? (
+				{subView === "layout" ? (
+					<div className="flex flex-col gap-4 px-4 pt-2 pb-4" data-testid="appearance-layout">
+						<div className="-ml-2">
+							<SubViewTitle title="Layout" onBack={() => setSubView(null)} />
+						</div>
+						<div className="flex flex-col gap-2">
+							<span className={GROUP_LABEL}>{layoutLabel}</span>
+							{layoutSwitch}
+						</div>
+						<div className="flex flex-col gap-2">
+							<span className={GROUP_LABEL}>Columns</span>
+							{paginationStyle === "page" ? (
+								<ColumnsControl value={columns} onChange={setColumns} />
+							) : (
+								<p className="text-muted-foreground text-sm" data-testid="appearance-columns-note">
+									{SCROLL_COLUMNS_NOTE}
+								</p>
+							)}
+						</div>
+						<div className="flex flex-col gap-2">
+							<span className={GROUP_LABEL}>Text width</span>
+							<TextWidthControl value={textWidth} onChange={setTextWidth} />
+						</div>
+					</div>
+				) : subView === "brightness" ? (
 					<div className="flex flex-col gap-2 px-4 pt-2 pb-4" data-testid="appearance-brightness">
 						<div className="-ml-2">
 							<SubViewTitle title="Brightness while reading" onBack={() => setSubView(null)} />
@@ -227,18 +280,25 @@ const AppearancePopover: React.FC<Props> = ({
 										/>
 									</div>
 								)}
-								<div className="flex flex-col gap-2" data-appearance-row="layout">
-									<span className={GROUP_LABEL}>
-										Layout{isEinkMode ? " · set by E-ink display" : ""}
-									</span>
-									<SegmentedControl
-										aria-label="Layout"
-										value={paginationStyle}
-										onValueChange={setPaginationStyle}
-										options={LAYOUT_OPTIONS}
-										disabled={isEinkMode}
-									/>
-								</div>
+								{hasLayoutView ? (
+									<button
+										type="button"
+										onClick={() => setSubView("layout")}
+										data-appearance-row="layout"
+										className="-mx-2 flex min-h-11 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"
+									>
+										<span className="flex-1">Layout</span>
+										<span className="truncate text-muted-foreground">
+											{layoutSummary(paginationStyle, columns, textWidth)}
+										</span>
+										<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+									</button>
+								) : (
+									<div className="flex flex-col gap-2" data-appearance-row="layout">
+										<span className={GROUP_LABEL}>{layoutLabel}</span>
+										{layoutSwitch}
+									</div>
+								)}
 							</>
 						)}
 						{pageOptions ? (

@@ -5,7 +5,7 @@ import type { LayoutView } from "./use-layout-view";
 
 type Props = Omit<ComponentProps<typeof ScrubBar>, "isResting" | "onShow"> & {
 	view: Pick<LayoutView, "onBarCue"> | null;
-	/** False where the bar lies in the flow (RSVP, a spread, search hits): a resting bar there would reflow the text. */
+	/** False where the bar lies in the flow (RSVP, several columns, search hits): a resting bar there would reflow the text. */
 	canRest: boolean;
 };
 

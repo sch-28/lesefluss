@@ -14,6 +14,8 @@ const appearance = vi.hoisted(() => ({
 	wordSpacing: 0,
 	paragraphSpacing: 1.1,
 	paginationStyle: "scroll",
+	columns: "auto",
+	textWidth: "medium",
 	isMotionReduced: false,
 	isEinkMode: false,
 	adjustFontSize: vi.fn(),
@@ -30,6 +32,8 @@ const appearance = vi.hoisted(() => ({
 	setReadingRuler: vi.fn(),
 	setReadingRulerLines: vi.fn(),
 	setPaginationStyle: vi.fn(),
+	setColumns: vi.fn(),
+	setTextWidth: vi.fn(),
 }));
 vi.mock("../../../hooks/use-appearance-settings", async (importActual) => ({
 	...(await importActual<typeof import("../../../hooks/use-appearance-settings")>()),
@@ -67,13 +71,19 @@ afterEach(() => {
 	vi.clearAllMocks();
 	platform.hasReaderWindow = false;
 	appearance.isEinkMode = false;
+	appearance.paginationStyle = "scroll";
 	Object.assign(themeState, { theme: "light", storedTheme: "light", themeMode: "manual" });
 });
 
 const onOpenAllSettings = vi.fn();
 
 async function mount(
-	props: { viewRow?: React.ReactNode; hasTextRows?: boolean; pageOptions?: React.ReactNode } = {},
+	props: {
+		viewRow?: React.ReactNode;
+		hasTextRows?: boolean;
+		pageOptions?: React.ReactNode;
+		hasLayoutView?: boolean;
+	} = {},
 ) {
 	view = await render(
 		<AppearancePopover
@@ -228,5 +238,71 @@ describe("AppearancePopover", () => {
 		await click(serif);
 		expect(appearance.setFontFamily).toHaveBeenCalledTimes(1);
 		expect(body.querySelector('[data-testid="appearance-rows"]')).not.toBeNull();
+	});
+
+	it("below 600 px keeps the Scroll/Page switch and offers no Columns or Text width (LESE-296)", async () => {
+		const body = await mount();
+		const row = body.querySelector("[data-appearance-row=layout]");
+		expect(row?.tagName).toBe("DIV");
+		expect(body.querySelector("[aria-label=Columns]")).toBeNull();
+		expect(body.querySelector("[aria-label='Text width']")).toBeNull();
+	});
+
+	it("on a wide window Layout opens Scroll/Page, Columns and Text width, and Back returns (LESE-296)", async () => {
+		appearance.paginationStyle = "page";
+		const body = await mount({ hasLayoutView: true });
+		const rows = [...body.querySelectorAll("[data-appearance-row]")].map((r) =>
+			r.getAttribute("data-appearance-row"),
+		);
+		expect(rows).toEqual(["theme", "text", "spacing", "layout", "more"]);
+		const row = body.querySelector<HTMLElement>("[data-appearance-row=layout]");
+		expect(row?.textContent).toBe("LayoutPage, Auto columns, Medium");
+		if (!row) throw new Error("no layout row");
+		await click(row);
+		const sub = body.querySelector("[data-testid=appearance-layout]");
+		expect(sub?.querySelector("[aria-label=Layout]")).not.toBeNull();
+		expect(sub?.querySelector("[aria-label='Text width']")).not.toBeNull();
+		await click(buttonByText(body, "3"));
+		expect(appearance.setColumns).toHaveBeenCalledWith("3");
+		await click(buttonByText(body, "Wide"));
+		expect(appearance.setTextWidth).toHaveBeenCalledWith("wide");
+		const back = body.querySelector<HTMLElement>('[aria-label="Back to appearance"]');
+		if (!back) throw new Error("no back button");
+		await click(back);
+		expect(body.querySelector('[data-testid="appearance-rows"]')).not.toBeNull();
+	});
+
+	it("stays open when a Layout pick's rebuild hands the focus to the book's view (LESE-296)", async () => {
+		const onOpenChange = vi.fn();
+		const book = document.createElement("div");
+		book.dataset.testid = "labs-reader-text";
+		book.tabIndex = -1;
+		document.body.append(book);
+		view = await render(
+			<AppearancePopover
+				open
+				onOpenChange={onOpenChange}
+				anchor={<span />}
+				onOpenAllSettings={onOpenAllSettings}
+				hasLayoutView
+			/>,
+		);
+		book.focus();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(onOpenChange).not.toHaveBeenCalledWith(false);
+		book.remove();
+	});
+
+	it("in the scroll layout says Columns are for the page layout instead of offering them (LESE-296)", async () => {
+		const body = await mount({ hasLayoutView: true });
+		const row = body.querySelector<HTMLElement>("[data-appearance-row=layout]");
+		expect(row?.textContent).toBe("LayoutScroll, Medium");
+		if (!row) throw new Error("no layout row");
+		await click(row);
+		expect(body.querySelector("[aria-label=Columns]")).toBeNull();
+		expect(body.querySelector("[data-testid=appearance-columns-note]")?.textContent).toBe(
+			"Columns are for the page layout",
+		);
+		expect(body.querySelector("[aria-label='Text width']")).not.toBeNull();
 	});
 });

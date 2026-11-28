@@ -7,6 +7,11 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { FontCards } from "@/components/appearance-pickers";
 import { PageBody } from "@/components/page-body";
+import {
+	ColumnsControl,
+	SCROLL_COLUMNS_NOTE,
+	TextWidthControl,
+} from "@/components/reader-columns-pickers";
 import { ModeCards, PAGINATION_STYLE_OPTIONS } from "@/components/rsvp-pickers";
 import { SettingsRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
@@ -56,6 +61,8 @@ function ReaderSettings() {
 		lineSpacing,
 		margin,
 		paginationStyle,
+		columns,
+		textWidth,
 		showReadingTime,
 		showLiveWpm,
 		showActiveWordUnderline,
@@ -73,6 +80,8 @@ function ReaderSettings() {
 		setReadingRuler,
 		setReadingRulerLines,
 		setPaginationStyle,
+		setColumns,
+		setTextWidth,
 		setShowReadingTime,
 		setShowLiveWpm,
 		setShowActiveWordUnderline,
@@ -171,6 +180,26 @@ function ReaderSettings() {
 							onChange={setPaginationStyle}
 							disabled={isEinkMode}
 						/>
+					</SettingsRow>
+					<SettingsRow stacked className="gap-2">
+						<div className="flex flex-col">
+							<span className="text-foreground text-sm">Columns</span>
+							<span className="text-muted-foreground text-xs">
+								{paginationStyle === "scroll"
+									? `${SCROLL_COLUMNS_NOTE}. On this device, on wide screens.`
+									: "Auto fits as many as the window holds. On this device, on wide screens."}
+							</span>
+						</div>
+						<ColumnsControl value={columns} onChange={setColumns} />
+					</SettingsRow>
+					<SettingsRow stacked className="gap-2">
+						<div className="flex flex-col">
+							<span className="text-foreground text-sm">Text width</span>
+							<span className="text-muted-foreground text-xs">
+								The longest line. On this device, on wide screens.
+							</span>
+						</div>
+						<TextWidthControl value={textWidth} onChange={setTextWidth} />
 					</SettingsRow>
 					<ToggleRow
 						id="page-turn-animation"
