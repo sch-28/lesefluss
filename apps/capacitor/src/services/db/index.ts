@@ -5,6 +5,7 @@ import { log } from "../../utils/log";
 import { IS_DESKTOP } from "../../utils/platform";
 import { forgetMirroredPositions, restoreMirroredPositions } from "../pending-position";
 import { loadOwnRevisions } from "../position-revisions";
+import { getSecretStore } from "../secure-store";
 import { createDrizzleAdapter } from "./adapter";
 import { createDriver, type DbDriver, deleteStoreWithoutDriver } from "./driver";
 import { type TrackedDriver, trackCalls } from "./driver/track-calls";
@@ -162,6 +163,12 @@ export async function resetAppData(): Promise<void> {
 		await Preferences.clear();
 	} catch (err) {
 		log.warn("db", "Preferences.clear failed:", err);
+	}
+
+	try {
+		await getSecretStore().clear();
+	} catch (err) {
+		log.warn("db", "clearing the secret store failed:", err);
 	}
 
 	try {

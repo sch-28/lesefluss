@@ -96,7 +96,7 @@ CSRF: server functions are checked by `createCsrfMiddleware` in `src/start.ts`; 
 Simple full-snapshot sync first. Delta sync can come later.
 
 **Flow:**
-1. User logs in → session token stored in Capacitor `@capacitor/preferences`
+1. User logs in → session token stored through the app's `services/secure-store` (OS keyring on the desktop, Preferences on Android)
 2. On app open: `GET /api/sync` → merge into local DB (server wins if `updated_at` newer). The answer carries `serverTime`, from which the client keeps its clock offset for the stamps it writes (a body field: `Date` is not CORS-readable for the native app)
 3. On any local write: debounced `POST /api/sync` with updated rows. The server clamps book and settings stamps to its own clock; when it clamped any, it answers 200 with them (`SyncPushStamps`, else 204) and the client lowers its own stamps to them
 

@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { CARD_SURFACE } from "@/components/card";
 import { useSyncContext } from "@/contexts/sync-context";
 import { useTheme } from "@/contexts/theme-context";
+import { SecretStorageUnavailableError } from "@/services/secure-store";
 import {
 	NATIVE_SYNC_ENABLED,
 	openBrowserSignIn,
@@ -171,8 +172,12 @@ export function SignInOptions({
 		try {
 			await beforeBrowserSignIn?.();
 			await openBrowserSignIn();
-		} catch {
-			setBrowserError("Couldn't open a browser on this device.");
+		} catch (err) {
+			setBrowserError(
+				err instanceof SecretStorageUnavailableError
+					? err.message
+					: "Couldn't open a browser on this device.",
+			);
 		} finally {
 			setIsOpeningBrowser(false);
 		}

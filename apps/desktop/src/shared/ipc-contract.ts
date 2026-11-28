@@ -12,6 +12,10 @@ export const CHANNELS = {
 	db: "db:call",
 	deepLinkGetCurrent: "deep-link:get-current",
 	deepLinkUrl: "deep-link:url",
+	secretsGet: "secrets:get",
+	secretsSet: "secrets:set",
+	secretsRemove: "secrets:remove",
+	secretsClear: "secrets:clear",
 } as const;
 
 /**

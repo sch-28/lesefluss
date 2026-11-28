@@ -35,9 +35,19 @@ export type DesktopDeepLink = {
 	onOpenUrl(handler: (urls: string[]) => void): () => void;
 };
 
+/** Credentials, encrypted by the OS keyring in the main process (LESE-126.4). */
+export type DesktopSecrets = {
+	get(key: string): Promise<string | null>;
+	/** Rejects with an error naming E_NO_KEYRING when the computer has no keyring. */
+	set(key: string, value: string): Promise<void>;
+	remove(key: string): Promise<void>;
+	clear(): Promise<void>;
+};
+
 export type DesktopBridge = {
 	platform: "linux" | "windows";
 	db: DesktopDb;
+	secrets: DesktopSecrets;
 	deepLink: DesktopDeepLink;
 	openExternal(url: string): Promise<void>;
 	window: WindowControls;

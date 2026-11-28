@@ -400,7 +400,7 @@ Shows part of speech, up to 3 definitions per part of speech, and examples. Infl
 
 Full-snapshot sync with the web server. Shared Zod schemas and types in `@lesefluss/core`.
 
-**Auth:** Native uses Better Auth client (`auth-client.ts`) with `VITE_SYNC_URL` env var (points to `https://lesefluss.app`) and Bearer token from `@capacitor/preferences`. Web embed uses same-domain cookie auth (no token needed).
+**Auth:** Native uses Better Auth client (`auth-client.ts`) with `VITE_SYNC_URL` env var (points to `https://lesefluss.app`) and a Bearer token kept by `services/secure-store` (the OS keyring on the desktop, Preferences on Android until LESE-270.1). Web embed uses same-domain cookie auth (no token needed).
 
 **Sync protocol:** `pullSync()` → GET `/api/sync`, merge (last-write-wins by `updatedAt`). `pushSync()` → POST `/api/sync` with full local snapshot; a 200 answer carries the stamps the server clamped, which the client adopts (`adoptBookStamps`, `adoptSettingsStamp`, the cached React Query book rows via `adoptCachedBookStamps`, and an open reader follows via `onLoweredRevision`). The pull's `serverTime` gives the device its clock offset (`services/sync/server-clock.ts`, kept in Preferences); book position and metadata stamps and the settings stamp use it (`serverNow`, `nextPositionRevision`), so an offline edit from a clock running ahead is not stamped in the future. Setting the clock back drops the offset until the next pull. `fullSync()` = pull then push. `SYNC_ENABLED` flag controls whether sync runs (`!!SYNC_URL || IS_WEB_BUILD`).
 

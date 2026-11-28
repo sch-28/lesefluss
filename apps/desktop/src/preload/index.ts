@@ -46,6 +46,22 @@ const bridge = {
 			return ipcRenderer.invoke(CHANNELS.db, { op, sql, params });
 		},
 	},
+	/** Credentials, encrypted by the OS keyring in the main process (LESE-126.4). */
+	secrets: {
+		get(key: string): Promise<string | null> {
+			return ipcRenderer.invoke(CHANNELS.secretsGet, { key });
+		},
+		/** Rejects with E_NO_KEYRING when the computer has no keyring to encrypt with. */
+		set(key: string, value: string): Promise<void> {
+			return ipcRenderer.invoke(CHANNELS.secretsSet, { key, value });
+		},
+		remove(key: string): Promise<void> {
+			return ipcRenderer.invoke(CHANNELS.secretsRemove, { key });
+		},
+		clear(): Promise<void> {
+			return ipcRenderer.invoke(CHANNELS.secretsClear);
+		},
+	},
 	deepLink: {
 		/** The links that started the app or arrived while it loaded; empty after the first call. */
 		async getCurrent(): Promise<string[]> {

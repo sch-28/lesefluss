@@ -8,6 +8,8 @@ Capacitor's `getPlatform()` is `"web"` in the desktop app, so `IS_WEB` and every
 
 App lifecycle goes through `services/platform/app-events.ts`, not `@capacitor/app`: `onAppUrlOpen`, `getLaunchUrls` and `onResume` use the App plugin on Android and the bridge on the desktop (`deep-link:get-current`, `deep-link:url`, window refocus). A `lesefluss://` link reaches the app through `src/main/deep-link.ts`: cold-start argv and second-instance argv are queued until the page drains them, later links are sent to the page that drained, so each link arrives once. The page subscribes before it drains; a reload of the app's own page or a renderer crash re-arms the queue.
 
+Credentials (the sync token, the sign-in verifier, pending sign-outs, `connector-secret:*`) go through `services/secure-store` in the app, which on the desktop is `secrets:*` to `src/main/keyring.ts`: values encrypted with `safeStorage` in `userData/secrets.json`, only the keys in `src/main/secret-keys.ts`. Without a real keyring (no Secret Service, or Linux's `basic_text`) a write fails with `E_NO_KEYRING` and nothing is stored; sign-in then tells the user to install GNOME Keyring or KWallet. On Linux the shell asks for `gnome-libsecret` itself, since Electron falls back to `basic_text` on desktops it does not recognise. E2E runs on a stand-in keyring (`LESEFLUSS_E2E_KEYRING=fake`, or `none`), never the machine's own.
+
 ## Platform sites (audit of LESE-126.3)
 
 Desktop column: what the desktop app does today. "web path" means it shares the browser's behaviour on purpose.

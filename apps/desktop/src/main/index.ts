@@ -9,6 +9,7 @@ import {
 } from "./deep-link";
 import { isE2E } from "./e2e-hooks";
 import { registerIpcHandlers } from "./ipc";
+import { preferSecretService, registerSecretHandlers } from "./keyring";
 import { readPrefs, writePrefs } from "./prefs-file";
 import { installAppProtocolHandler, registerPrivilegedSchemes } from "./protocol";
 import { installWebContentsGuard } from "./web-contents-guard";
@@ -25,6 +26,7 @@ if (isE2E()) {
 } else if (!app.isPackaged) {
 	app.setPath("userData", `${app.getPath("userData")}-dev`);
 }
+preferSecretService();
 
 if (!app.requestSingleInstanceLock()) {
 	app.quit();
@@ -55,6 +57,7 @@ if (!app.requestSingleInstanceLock()) {
 			installAppProtocolHandler();
 			registerIpcHandlers();
 			registerDbHandlers();
+			registerSecretHandlers();
 			// Tests must not make a throwaway build the system's lesefluss:// handler.
 			if (!isE2E()) registerDeepLinkScheme();
 			const userData = app.getPath("userData");

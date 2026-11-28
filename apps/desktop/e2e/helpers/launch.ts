@@ -10,8 +10,16 @@ const ELECTRON = createRequire(path.join(APP_DIR, "package.json"))("electron") a
 
 export type LaunchedApp = { app: ElectronApplication; userDataDir: string };
 
-/** The app with a throwaway profile (or `profile` again, for a restart) and the e2e seams on. */
-export async function launchApp(extraArgs: string[] = [], profile?: string): Promise<LaunchedApp> {
+/**
+ * The app with a throwaway profile (or `profile` again, for a restart) and the e2e
+ * seams on. Secrets go to a stand-in keyring unless `env` says otherwise: a test
+ * never writes to the real keyring of the machine it runs on.
+ */
+export async function launchApp(
+	extraArgs: string[] = [],
+	profile?: string,
+	env: Record<string, string> = {},
+): Promise<LaunchedApp> {
 	const userDataDir = profile ?? (await mkdtemp(path.join(os.tmpdir(), "lesefluss-desktop-e2e-")));
 	const headless = process.env.LESEFLUSS_E2E_HEADED ? [] : ["--ozone-platform=headless"];
 	const app = await _electron.launch({
@@ -23,6 +31,8 @@ export async function launchApp(extraArgs: string[] = [], profile?: string): Pro
 			LESEFLUSS_E2E: "1",
 			LESEFLUSS_E2E_USERDATA: userDataDir,
 			XDG_CONFIG_HOME: userDataDir,
+			LESEFLUSS_E2E_KEYRING: "fake",
+			...env,
 		} as Record<string, string>,
 	});
 	return { app, userDataDir };

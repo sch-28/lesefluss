@@ -66,6 +66,7 @@ import { clearDeliveredPushes, unregisterPush } from "../push";
 import { queryClient } from "../query-client";
 import { sittingCarries } from "../reading-sessions/carry";
 import { notifySessionsDeleted } from "../reading-sessions/deleted";
+import { getSecretStore } from "../secure-store";
 import { reportEvent } from "../telemetry";
 import { adoptServerSettings, applySnapshot, invalidateMergedData } from "./apply-snapshot";
 import { SYNC_URL } from "./auth-client";
@@ -104,6 +105,7 @@ import {
 import { ServerOlderError, setServerOlder } from "./server-older";
 import {
 	clearToken,
+	endUnstoredSession,
 	forgetCompletedPull,
 	getSessionPushWatermark,
 	getSessionTombstoneWatermark,
@@ -181,10 +183,15 @@ export async function signOut(): Promise<void> {
 	// clear and hand them to whoever signs in next.
 	await withSyncLock(clearToken);
 	if (token && SYNC_URL) {
-		await Preferences.set({
-			key: PENDING_SIGN_OUT_KEY,
-			value: JSON.stringify([...(await pendingSignOuts()), token]),
-		});
+		try {
+			await getSecretStore().set(
+				PENDING_SIGN_OUT_KEY,
+				JSON.stringify([...(await pendingSignOuts()), token]),
+			);
+		} catch (err) {
+			log.warn("sync", "keeping the sign-out to retry failed:", err);
+			endUnstoredSession(token);
+		}
 		retryPendingSignOut().catch((err) => log.warn("sync", "pending sign-out retry failed:", err));
 	}
 }
@@ -211,7 +218,7 @@ async function sendLastPositions(): Promise<void> {
 }
 
 async function pendingSignOuts(): Promise<string[]> {
-	const { value } = await Preferences.get({ key: PENDING_SIGN_OUT_KEY });
+	const value = await getSecretStore().get(PENDING_SIGN_OUT_KEY);
 	try {
 		const parsed: unknown = value ? JSON.parse(value) : [];
 		return Array.isArray(parsed) ? parsed.filter((t): t is string => typeof t === "string") : [];
@@ -262,9 +269,9 @@ async function signOutPendingSessions(): Promise<void> {
 	const added = (await pendingSignOuts()).filter((t) => !tokens.includes(t));
 	const next = [...remaining, ...added];
 	if (next.length > 0) {
-		await Preferences.set({ key: PENDING_SIGN_OUT_KEY, value: JSON.stringify(next) });
+		await getSecretStore().set(PENDING_SIGN_OUT_KEY, JSON.stringify(next));
 	} else {
-		await Preferences.remove({ key: PENDING_SIGN_OUT_KEY });
+		await getSecretStore().remove(PENDING_SIGN_OUT_KEY);
 	}
 	// Back online, so the FCM token delete that failed at sign-out can land, unless
 	// someone has signed in since and the token is theirs now.
