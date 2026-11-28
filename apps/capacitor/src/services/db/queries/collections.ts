@@ -8,6 +8,7 @@ import {
 } from "@lesefluss/core";
 import { and, asc, eq, inArray, isNotNull, isNull, like, ne, sql } from "drizzle-orm";
 import { randomHexId } from "../../../utils/random-id";
+import { memberNumber } from "../../member-number";
 import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
 import {
@@ -636,8 +637,8 @@ export async function getMembershipDetails(): Promise<Map<string, MembershipDeta
 			name: r.name,
 			ordered: r.ordered || isSeries,
 			isSeries,
-			isCard: r.display === "card",
-			number: r.seriesIndex ?? (isSeries ? r.bookSeriesIndex : null),
+			isCard: isCardCollection(r),
+			number: memberNumber(r.seriesIndex, isSeries, r.bookSeriesIndex),
 		};
 		const list = byBook.get(r.bookId);
 		if (list) list.push(detail);

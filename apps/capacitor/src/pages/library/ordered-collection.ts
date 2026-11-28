@@ -3,6 +3,7 @@ import { formatSeriesNumber } from "../../components/collections/series-numberin
 import type { EntryOrder } from "../../services/db/queries/collection-entries";
 import type { MembershipOrder } from "../../services/db/queries/collections";
 import type { Book, CollectionBook, CollectionEntry } from "../../services/db/schema";
+import { memberNumber } from "../../services/member-number";
 
 export type OrderedRow = {
 	book: Book;
@@ -28,7 +29,7 @@ export function orderedRows(
 	for (const m of members) {
 		const book = booksById.get(m.bookId);
 		if (!book) continue;
-		const shownIndex = m.seriesIndex ?? (isSeries ? book.seriesIndex : null);
+		const shownIndex = memberNumber(m.seriesIndex, isSeries, book.seriesIndex);
 		rows.push({ book, seriesIndex: m.seriesIndex, position: m.position, shownIndex });
 	}
 	if (!isSeries) return rows;

@@ -6,6 +6,7 @@ import type { OrderedCardOptions, OrderedViewOptions } from "../ordered-collecti
 import { buildLibraryItems, type LibraryItem } from "../sort-filter";
 
 const reorder = vi.fn();
+const entries = vi.hoisted(() => ({ current: [] as unknown[] }));
 const remove = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
@@ -59,6 +60,7 @@ const members = [
 vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: {
 		useCollectionMembers: () => ({ isSuccess: true, data: members }),
+		useCollectionEntries: () => ({ data: entries.current }),
 		useReorderCollection: () => ({ mutate: reorder }),
 		useRemoveBooksFromCollection: () => ({ mutate: remove }),
 		useStatsSpeedModel: () => ({ data: undefined }),
@@ -210,6 +212,15 @@ describe("OrderedCollectionView", () => {
 		expect(order()).toEqual(["a", "c", "b"]);
 		await click(rendered.getButton("More for Dune"));
 		expect(rendered.getButton("Move up").disabled).toBe(true);
+	});
+
+	it("leaves reordering to the collection page while it holds an entry without a book", async () => {
+		entries.current = [{ id: "x", collectionId: "s", seriesIndex: 4 }];
+		await mount(false);
+		await click(rendered.getButton("More for Children"));
+		expect(rendered.getButton("Move up").disabled).toBe(true);
+		expect(reorder).not.toHaveBeenCalled();
+		entries.current = [];
 	});
 
 	it("removes a book from the series from its menu", async () => {
