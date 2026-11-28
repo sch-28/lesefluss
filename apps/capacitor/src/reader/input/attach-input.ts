@@ -185,7 +185,8 @@ export function attachInput(
 		}
 		if ((event.target as Element | null)?.closest("a, img")) return;
 		if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > MOVE_PX) return;
-		const word = wordAtPoint(sections, event.clientX, event.clientY);
+		// The press's own point: a click's coordinates are rounded, and in a gap the rounding can cross to the next word.
+		const word = wordAtPoint(sections, down.x, down.y);
 		const onWord = word !== null && word === down.word ? word : null;
 		if (handlers.annotationTap?.(onWord, event.clientX, event.clientY)) return swallow(event);
 		if (onWord !== null) handlers.wordTap?.(onWord);

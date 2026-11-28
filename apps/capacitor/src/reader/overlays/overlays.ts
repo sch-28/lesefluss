@@ -82,6 +82,9 @@ export function createOverlays(
 		const els = badges.map((b) => badgeEl(b, origin));
 		els.push(goal && goalEl(goal, origin));
 		layer.replaceChildren(...els.filter((el) => el !== null));
+		const page = root.closest(".lf-pages-clip")?.getBoundingClientRect();
+		const cut = layer.querySelector(".lf-goal");
+		if (page && cut && cut.getBoundingClientRect().bottom > page.bottom) cut.remove();
 	};
 
 	const stop = layout.onSectionsChange((next) => {

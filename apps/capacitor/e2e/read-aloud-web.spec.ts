@@ -47,8 +47,8 @@ test("L reads from the reader's word, the view follows, and L pauses at the spok
 	await expect.poll(() => utterances(page)).toBe(1);
 	await expect(page.getByRole("button", { name: "Pause listening" }).first()).toBeVisible();
 	const firstSpoken = (await spokenText(page)).split(/\s+/)[0];
-	const readWord = await page.locator(`span[data-word="${read}"]`).first().textContent();
-	expect(firstSpoken, "the voice starts at the reader's word").toBe(readWord?.trim());
+	const readWord = await reader.wordText(page, read);
+	expect(firstSpoken, "the voice starts at the reader's word").toBe(readWord);
 
 	const top = await reader.scrollModeTopWord(page);
 	// In steps, so the engine is handed the next segments as it runs low.

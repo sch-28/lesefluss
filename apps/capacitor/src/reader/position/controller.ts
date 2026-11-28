@@ -1,7 +1,7 @@
 import { clampWord } from "../../pages/reader/external-position";
 import { registerPositionFlush } from "../../services/position-flush";
 import { reportForeignScroll } from "../../services/telemetry/reader-events";
-import type { SaveSource } from "../../test-hooks/reader";
+import { publishSettle, type SaveSource } from "../../test-hooks/reader";
 import { afterThreeFrames } from "./input-frames";
 import { createIntent } from "./intent";
 import { createBrowseDetectors, type Owner, type ReadingStreak } from "./owners";
@@ -206,8 +206,8 @@ export function createPositionController(options: {
 			reaim();
 		}
 	};
-
 	const settle = (verdict: ScrollVerdict) => {
+		if (import.meta.env.DEV) publishSettle();
 		settleView(verdict);
 		if (!intent.inGesture()) gestureEnded(false);
 	};

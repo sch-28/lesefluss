@@ -25,15 +25,20 @@ const IDLE_MS = 3000;
 async function growParagraph(page: Page, where: "above" | "cut", px: number): Promise<void> {
 	const grown = await page.evaluate(
 		({ where, px }) => {
-			const container = document.querySelector<HTMLElement>(".reader-scroll-content");
-			const items = container?.firstElementChild?.firstElementChild?.children;
+			const container = document.querySelector<HTMLElement>(
+				"[data-testid=labs-reader-text] .lf-scroll",
+			);
+			const items = container?.querySelectorAll<HTMLElement>(
+				".lf-section :is(p, h1, h2, h3, h4, h5, h6)",
+			);
 			if (!container || !items) return false;
 			const top = container.getBoundingClientRect().top;
-			const item = [...items].findLast((item) => {
+			// A block's margin counts as its own: a line on the top edge cuts its block there.
+			const paragraph = [...items].findLast((item) => {
 				const rect = item.getBoundingClientRect();
-				return where === "above" ? rect.bottom <= top : rect.top < top && rect.bottom > top;
+				const from = rect.top - Number.parseFloat(getComputedStyle(item).marginTop);
+				return where === "above" ? rect.bottom <= top : from < top && rect.bottom > top;
 			});
-			const paragraph = item?.firstElementChild as HTMLElement | undefined;
 			if (!paragraph) return false;
 			if (where === "above") paragraph.style.paddingBottom = `${px}px`;
 			else paragraph.style.paddingTop = `${px}px`;

@@ -278,6 +278,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/reader-sheets.tsx": 90,
 	"shell/rendered-book.tsx": 200,
 	"shell/rsvp-mode.tsx": 95,
+	"shell/listen-hint.tsx": 15,
 	"shell/tab-focus.ts": 35,
 	"shell/text-book-shell.tsx": 70,
 	"shell/rsvp-settings.ts": 30,

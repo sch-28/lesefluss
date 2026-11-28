@@ -3,12 +3,10 @@ import { openBookFromLibrary, seedStrayAnchorBook } from "./helpers/seed";
 import { reader } from "./page-objects/reader";
 
 /**
- * Regression for the jump → scroll-settle race: after a TOC jump,
- * `handleScrollPositionSettle` was overwriting the jumped position with the
- * viewport-top word (still inside the previous chapter on tall scroll
- * viewports). reader/index.tsx now stamps `lastJumpAtRef` in `jumpToWord` and
- * skips settles within `JUMP_SETTLE_GUARD_MS = 1500ms`. A Contents pick commits
- * the chapter, so that save is the one that must survive.
+ * Regression for the jump → scroll-settle race: a settle after a Contents jump
+ * once overwrote the committed position with the viewport-top word, still inside
+ * the previous chapter on tall scroll viewports. Read from here commits the
+ * chapter, so that save is the one that must survive.
  */
 test("scroll-settle after a TOC jump must not rewind the committed word position", async ({
 	page,
@@ -17,13 +15,11 @@ test("scroll-settle after a TOC jump must not rewind the committed word position
 	await openBookFromLibrary(page, title);
 
 	await reader.moveToChapter(page, "2: Second");
-	await expect(page.locator("h2", { hasText: "TITLE 2" })).toBeInViewport({ timeout: 5000 });
+	await expect(reader.heading(page, "TITLE 2")).toBeInViewport({ timeout: 5000 });
 	await reader.waitPastJumpGuard(page);
 
 	// Chapter 2 opens with its number, a heading of its own above "TITLE 2"; a
 	// stomping settle lands further back, inside chapter 1.
-	const number = page.locator(".reader-heading", { hasText: /^2$/ });
-	expect(await reader.lastSavedWord(page)).toBe(
-		Number(await number.getAttribute("data-heading-word")),
-	);
+	const number = reader.heading(page, /^2$/);
+	expect(await reader.lastSavedWord(page)).toBe(await reader.firstWordPositionIn(number));
 });

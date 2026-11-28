@@ -1,47 +1,65 @@
 import { type ElementHandle, expect, type Locator, type Page } from "@playwright/test";
 import { LONG_PRESS_MS } from "../../src/pages/reader/long-press";
-import { TOP_EDGE_SLACK_PX } from "../../src/pages/reader/top-edge";
 import { pendingPositionKey } from "../../src/services/pending-position";
+import { installBookWords, type WordBox } from "../helpers/book-words";
 
 export type HighlightColor = "yellow" | "blue" | "orange" | "pink";
 
-/**
- * Drag the mouse from `from` to `to` with a > 8px intermediate step so the
- * reader's `paragraph.tsx` onPointerDown handler routes the gesture into
- * `onWordMouseDragStart` (the desktop selection path).
- */
+/** The reader's own selection: a mouse drag across the words (LESE-274). */
 async function mouseDragRange(
 	page: Page,
 	from: { x: number; y: number },
 	to: { x: number; y: number },
 ): Promise<void> {
-	const startMid = { x: from.x + 2, y: from.y };
-	const tripDrag = { x: from.x + 20, y: from.y };
-	await page.mouse.move(startMid.x, startMid.y);
+	await page.mouse.move(from.x + 1, from.y);
 	await page.mouse.down();
-	await page.mouse.move(tripDrag.x, tripDrag.y);
-	await page.mouse.move(to.x - 2, to.y, { steps: 5 });
+	await page.mouse.move(to.x - 1, to.y, { steps: 5 });
 	await page.mouse.up();
 }
 
-/**
- * The scroll reader's scrolling element. Walks up from the text rather than
- * matching a class: a paragraph holding the goal divider overflows too, but
- * does not scroll, hence the overflow-y check.
- */
+const TEXT_HOST = "[data-testid=labs-reader-text]";
+
 async function scrollContainer(page: Page): Promise<ElementHandle<HTMLElement>> {
-	const handle = await page.evaluateHandle(() => {
-		let el =
-			document.querySelector("span[data-word], .reader-figure, .reader-heading")?.parentElement ??
-			null;
-		const scrolls = (e: HTMLElement) =>
-			e.scrollHeight > e.clientHeight && ["auto", "scroll"].includes(getComputedStyle(e).overflowY);
-		while (el && !scrolls(el)) el = el.parentElement;
-		if (!el) throw new Error("No scrollable reader container");
-		return el;
-	});
+	const handle = await page.waitForSelector(`${TEXT_HOST} .lf-scroll`);
 	return handle as ElementHandle<HTMLElement>;
 }
+
+/** The open book's word map, installed once its text is drawn. */
+async function bookWords(page: Page): Promise<void> {
+	await reader.expectLoaded(page);
+	await installBookWords(page, reader.bookIdFromUrl(page));
+}
+
+async function wordBox(page: Page, text: string): Promise<WordBox> {
+	await bookWords(page);
+	const found = await page
+		.waitForFunction((text) => window.__e2eWords?.find(text), text, { timeout: 10_000 })
+		.catch(() => null);
+	if (!found) throw new Error(`no drawn word reads "${text}"`);
+	return (await found.jsonValue()) as WordBox;
+}
+
+async function wheelBoxTo(
+	page: Page,
+	box: { y: number; height: number },
+	edge: "top" | "bottom",
+	offsetPx: number,
+): Promise<void> {
+	const edges = await inScrollContainer(
+		page,
+		(container) => {
+			const r = container.getBoundingClientRect();
+			return { top: r.top, bottom: r.bottom };
+		},
+		null,
+	);
+	// Floored: scrollTop snaps to whole pixels, and rounding up would leave the
+	// target a fraction above the top edge, making the next line the top word.
+	const delta = edge === "top" ? box.y - edges.top - offsetPx : box.y + box.height - edges.bottom;
+	await reader.wheel(page, Math.floor(delta));
+}
+
+const centre = (b: WordBox): Point => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
 
 /** Runs `fn` against the scroll reader's scrolling element and releases the handle after. */
 async function inScrollContainer<R, A>(
@@ -103,67 +121,109 @@ async function stepUpAppearance(page: Page, label: string): Promise<void> {
 }
 
 /**
- * Reader page object. Hides DOM details (aria-labels, `data-word` attributes,
- * mouse-drag selection rules, the appearance popover layout) behind a
- * domain-shaped interface.
+ * Reader page object for the new reader, which draws plain text: words are
+ * found through the stored text (helpers/book-words.ts), never through a
+ * per-word element. Hides the aria-labels, the selection gesture and the
+ * appearance popover behind a domain-shaped interface.
  *
- * Position is always in canonical Word position units (ADR-0002). Methods that
- * report a position return its numeric `data-word` value; spec code should not
- * read the attribute directly.
+ * Position is always in canonical Word position units (ADR-0002).
  */
 export const reader = {
+	text: (page: Page): Locator => page.locator(`${TEXT_HOST}[data-layout]`),
+
 	expectLoaded: async (page: Page) => {
 		await page.waitForURL(/\/tabs\/reader\//);
-		await expect(page.locator("span[data-word]").first()).toBeVisible();
+		await expect(reader.text(page)).toBeVisible();
+		await expect(page.locator(`${TEXT_HOST} .lf-section`).first()).toBeAttached();
 	},
 
-	/**
-	 * Locator for a word span by visible text. Returns the FIRST attached match;
-	 * relies on the reader's virtual-list (virtua) only mounting on-screen
-	 * paragraphs — off-screen duplicates of the same word never enter the DOM,
-	 * so `.first()` is the visible one. If a future view drops virtualization,
-	 * pass a scoped container instead.
-	 */
-	wordSpan: (page: Page, text: string): Locator =>
-		page.locator("span[data-word]", { hasText: text }).first(),
+	/** A drawn heading of the book (any level: the new reader keeps the book's own). */
+	heading: (page: Page, text: string | RegExp): Locator =>
+		page.locator(`${TEXT_HOST} :is(h1, h2, h3, h4, h5, h6)`, { hasText: text }),
 
-	wordPositionOf: async (page: Page, text: string): Promise<number> => {
-		return reader.wordPositionIn(reader.wordSpan(page, text));
+	/** The box of the word whose text contains `text`: the first on screen, else the first drawn. */
+	wordBox,
+
+	clickWord: async (page: Page, text: string) => {
+		const at = centre(await wordBox(page, text));
+		await page.mouse.click(at.x, at.y);
 	},
 
-	/** Position of the word span `span` resolves to. */
-	wordPositionIn: async (span: Locator): Promise<number> => {
-		const attr = await span.getAttribute("data-word");
-		if (!attr) throw new Error("No data-word attr on the given span");
-		return Number.parseInt(attr, 10);
+	wordPositionOf: async (page: Page, text: string): Promise<number> =>
+		(await wordBox(page, text)).word,
+
+	/** Position of the first word drawn inside `scope` (a paragraph, a figure's sibling). */
+	firstWordPositionIn: async (scope: Locator): Promise<number> => {
+		await bookWords(scope.page());
+		const word = await scope.evaluate((el) => window.__e2eWords?.firstIn(el) ?? null);
+		if (word === null) throw new Error("no word drawn in the given element");
+		return word;
 	},
 
-	/** Position of the first word span inside `scope` (a paragraph, a figure's sibling). */
-	firstWordPositionIn: async (scope: Locator): Promise<number> =>
-		reader.wordPositionIn(scope.locator("span[data-word]").first()),
+	/** `word`'s text as the book stores it. */
+	wordText: async (page: Page, word: number): Promise<string> => {
+		await bookWords(page);
+		return page.evaluate((word) => window.__e2eWords?.text(word) ?? "", word);
+	},
 
-	/**
-	 * The word the scroll reader treats as its position: the first span at or
-	 * below the scroll container's top edge (with the reader's sub-pixel slack),
-	 * the same rule `handleScrollEnd` applies on settle. Opening a book aligns
-	 * the saved word here.
-	 */
-	scrollModeTopWord: async (page: Page): Promise<number> =>
-		inScrollContainer(
-			page,
-			(container, slack) => {
-				const cutoff = container.getBoundingClientRect().top - slack;
-				const below = [...container.querySelectorAll<HTMLElement>("span[data-word]")]
-					.map((s) => {
-						const r = s.getBoundingClientRect();
-						return { top: r.top, left: r.left, word: Number(s.dataset.word) };
-					})
-					.filter((s) => s.top >= cutoff)
-					.sort((a, b) => a.top - b.top || a.left - b.left);
-				return below[0]?.word ?? -1;
-			},
-			TOP_EDGE_SLACK_PX,
-		),
+	/** The words a decoration paints, e.g. "active" (the tapped word), "selection", "search", "glossary". */
+	decoratedWords: async (
+		page: Page,
+		group: "active" | "selection" | "search" | "glossary",
+	): Promise<number[]> => {
+		await bookWords(page);
+		return page.evaluate((name) => {
+			const words: number[] = [];
+			for (const [from, to] of window.__e2eWords?.paintedWords(name) ?? [])
+				for (let w = from; w <= to; w++) words.push(w);
+			return words;
+		}, `lf-${group}`);
+	},
+
+	/** Whether `word` is drawn inside the reader's view. */
+	isWordInView: async (page: Page, word: number): Promise<boolean> => {
+		const box = await reader.boxOfWord(page, word);
+		if (!box) return false;
+		const frame = await reader.text(page).boundingBox();
+		if (!frame) return false;
+		const y = box.y + box.height / 2;
+		const x = box.x + box.width / 2;
+		return (
+			y >= frame.y && y <= frame.y + frame.height && x >= frame.x && x <= frame.x + frame.width
+		);
+	},
+
+	/** Whether a word whose text contains `label` is drawn inside the reader's view; false when none is drawn. */
+	isLabelInView: async (page: Page, label: string): Promise<boolean> => {
+		await bookWords(page);
+		const word = await page.evaluate(
+			(label) => window.__e2eWords?.find(label)?.word ?? null,
+			label,
+		);
+		return word !== null && reader.isWordInView(page, word);
+	},
+
+	lastWordPositionIn: async (scope: Locator): Promise<number> => {
+		await bookWords(scope.page());
+		const word = await scope.evaluate((el) => window.__e2eWords?.lastIn(el) ?? null);
+		if (word === null) throw new Error("no word drawn in the given element");
+		return word;
+	},
+
+	/** The box of `word`'s first line, or null when it is not drawn. */
+	boxOfWord: async (page: Page, word: number): Promise<WordBox | null> => {
+		await bookWords(page);
+		return page.evaluate((word) => window.__e2eWords?.box(word) ?? null, word);
+	},
+
+	/** The word the scroll view takes for its position at rest: the first whose line is at least half below the top edge. */
+	scrollModeTopWord: async (page: Page): Promise<number> => {
+		await bookWords(page);
+		return page.evaluate(() => {
+			if (!window.__e2eWords) throw new Error("the book-words hook is not installed");
+			return window.__e2eWords.topWord();
+		});
+	},
 
 	/**
 	 * Waits out `ms` and then `frames` painted frames, so whatever the list does in
@@ -179,11 +239,10 @@ export const reader = {
 		);
 	},
 
-	/** Waits for the scroll reader to reveal its text, which it does once the open has landed. */
+	/** Waits for the reader to show its text, which it does once the open has placed it. */
 	waitRevealed: async (page: Page) => {
-		await page.waitForFunction(
-			() => document.querySelector<HTMLElement>(".reader-scroll-content")?.style.opacity === "1",
-		);
+		await expect(reader.text(page)).toBeVisible();
+		await reader.waitFramesIdle(page, 2, 0);
 	},
 
 	/**
@@ -194,39 +253,25 @@ export const reader = {
 	wheelTargetTo: async (page: Page, target: Locator, edge: "top" | "bottom", offsetPx = 0) => {
 		const box = await target.boundingBox();
 		if (!box) throw new Error("Wheel target is not rendered");
-		const edges = await inScrollContainer(
-			page,
-			(container) => {
-				const r = container.getBoundingClientRect();
-				return { top: r.top, bottom: r.bottom };
-			},
-			null,
-		);
-		// Floored: scrollTop snaps to whole pixels, and rounding up would leave the
-		// target a fraction above the top edge, making the next line the top word.
-		const delta = edge === "top" ? box.y - edges.top - offsetPx : box.y + box.height - edges.bottom;
-		await reader.wheel(page, Math.floor(delta));
+		await wheelBoxTo(page, box, edge, offsetPx);
 	},
+
+	/** wheelTargetTo for the word whose text contains `text`. */
+	wheelWordTo: async (page: Page, text: string, edge: "top" | "bottom", offsetPx = 0) =>
+		wheelBoxTo(page, await wordBox(page, text), edge, offsetPx),
 
 	/** A fixed wait for the list to finish re-measuring after a long move; prefer an event. */
 	LIST_SETTLE_MS: 1500,
 
-	/**
-	 * The text is revealed and, for an open at the book's start, its 500ms cooldown
-	 * (INIT_SETTLE_COOLDOWN_MS), which swallows scroll ends, is over. It does not
-	 * wait out the anchor hold of an open that aligned a saved word; see waitHoldIdle.
-	 */
+	/** The text is shown and whatever the open's placement scrolls has come to rest. */
 	waitOpenSettled: async (page: Page) => {
 		await reader.waitRevealed(page);
-		// No event marks the cooldown's end; it is a fixed 500ms in scroll-view.tsx.
 		await page.waitForTimeout(600);
 	},
 
-	/** Wait out `JUMP_SETTLE_GUARD_MS` (reader/index.tsx) plus a render-flush margin,
-	 *  so any settle racing a jump has definitely tried to fire. */
+	/** Long enough for any settle racing a jump to have fired. */
 	waitPastJumpGuard: async (page: Page) => {
-		const JUMP_SETTLE_GUARD_MS = 1500;
-		await page.waitForTimeout(JUMP_SETTLE_GUARD_MS + 300);
+		await page.waitForTimeout(1800);
 	},
 
 	openAppearance: async (page: Page) => {
@@ -264,6 +309,18 @@ export const reader = {
 		await more.click();
 		await page.getByRole("menuitem", { name: "Listen", exact: true }).click();
 		// The closing menu's scroll lock still swallows wheel events.
+		await expect(page.getByRole("menu")).toBeHidden();
+	},
+
+	/** The header's Stop listening, or its ⋯ item on a narrow header. */
+	stopListening: async (page: Page) => {
+		const stop = page.getByRole("button", { name: "Stop listening", exact: true });
+		if (await stop.isVisible()) {
+			await stop.click();
+			return;
+		}
+		await page.getByRole("button", { name: "More actions" }).click();
+		await page.getByRole("menuitem", { name: "Stop listening", exact: true }).click();
 		await expect(page.getByRole("menu")).toBeHidden();
 	},
 
@@ -329,22 +386,18 @@ export const reader = {
 		),
 
 	/**
-	 * Pixels from the scroll reader's top edge down to the line holding `word`
-	 * (negative: above the edge), or to the heading it starts. Infinity when the
-	 * word is not rendered.
+	 * Pixels from the scroll view's top edge down to the line holding `word`
+	 * (negative: above the edge). Infinity when the word is not drawn.
 	 */
-	wordLineOffsetFromTop: async (page: Page, word: number): Promise<number> =>
-		inScrollContainer(
+	wordLineOffsetFromTop: async (page: Page, word: number): Promise<number> => {
+		const box = await reader.boxOfWord(page, word);
+		if (!box) return Number.POSITIVE_INFINITY;
+		return inScrollContainer(
 			page,
-			(container, word) => {
-				const span = container.querySelector<HTMLElement>(
-					`span[data-word="${word}"], [data-heading-word="${word}"]`,
-				);
-				if (!span) return Number.POSITIVE_INFINITY;
-				return span.getBoundingClientRect().top - container.getBoundingClientRect().top;
-			},
-			word,
-		),
+			(container, y) => y - container.getBoundingClientRect().top,
+			box.y,
+		);
+	},
 
 	browseBar: (page: Page): Locator => page.getByTestId("browse-bar"),
 
@@ -356,7 +409,7 @@ export const reader = {
 	leaveFlushed: async (page: Page): Promise<string> => {
 		const bookId = reader.bookIdFromUrl(page);
 		await page.goBack();
-		await expect(page.locator(".reader-scroll-content")).toHaveCount(0);
+		await expect(page.locator(TEXT_HOST)).toHaveCount(0);
 		await expect.poll(() => reader.getPendingPosition(page, bookId)).toBeNull();
 		return bookId;
 	},
@@ -386,19 +439,15 @@ export const reader = {
 	},
 
 	/**
-	 * A chapter picked from Contents becomes the reading position at once, without
-	 * browsing. Returns the word its save committed.
+	 * Makes a chapter the reading position: a Contents pick browses there, and
+	 * Read from here commits it. Returns the word its save committed.
 	 */
 	moveToChapter: async (page: Page, label: string): Promise<number> => {
-		const from = await page.evaluate(() => window.__lesefluss_e2e_saveLog?.length ?? 0);
 		await reader.tocJumpToChapter(page, label);
-		const committed = await page.waitForFunction(
-			(from) => window.__lesefluss_e2e_saveLog?.slice(from).find((s) => s.source === "jump")?.word,
-			from,
-			{ timeout: 10_000 },
-		);
+		await expect(reader.browseBar(page)).toBeVisible();
+		const committed = await reader.commitReadFromHere(page);
 		await expect(reader.browseBar(page)).toBeHidden();
-		return (await committed.jsonValue()) as number;
+		return committed;
 	},
 
 	/** A chapter jump from the command palette browses, unlike a Contents pick. */
@@ -411,12 +460,10 @@ export const reader = {
 		await expect(palette).toBeHidden();
 	},
 
-	/** Mouse-drag select from startText to endText. Mouse path bypasses the
-	 *  touch long-press timer (paragraph.tsx: long-press is touch-only). */
+	/** Mouse-drag select from startText to endText; the long press is touch-only. */
 	selectWords: async (page: Page, startText: string, endText: string) => {
-		const startBox = await reader.wordSpan(page, startText).boundingBox();
-		const endBox = await reader.wordSpan(page, endText).boundingBox();
-		if (!startBox || !endBox) throw new Error("Could not locate word bounding boxes");
+		const startBox = await wordBox(page, startText);
+		const endBox = await wordBox(page, endText);
 		await mouseDragRange(
 			page,
 			{ x: startBox.x, y: startBox.y + startBox.height / 2 },
@@ -430,8 +477,8 @@ export const reader = {
 	 * timer, touchmove scroll block and drag-over-figure handling all run.
 	 */
 	touchLongPressSelect: async (page: Page, startText: string, endText: string) => {
-		const start = await centreOf(reader.wordSpan(page, startText));
-		const end = await centreOf(reader.wordSpan(page, endText));
+		const start = centre(await wordBox(page, startText));
+		const end = centre(await wordBox(page, endText));
 		await touchLongPress(page, start, end);
 	},
 
@@ -449,63 +496,63 @@ export const reader = {
 	/** The floating selection toolbar; absent when nothing is selected. */
 	selectionToolbar: (page: Page): Locator => page.getByRole("toolbar"),
 
-	/** Save the live selection, then pick `color` from the swatches that replace the actions. */
+	/** Save the live selection (yellow), then pick `color` from the swatches; returns its first word. */
 	applyHighlight: async (page: Page, color: HighlightColor): Promise<number> => {
 		await page.getByRole("button", { name: "Highlight", exact: true }).click();
 		const swatch = page.getByRole("button", { name: `Highlight ${color}` });
 		await expect(swatch).toBeVisible({ timeout: 5000 });
-		await swatch.click();
-		const highlighted = page.locator(`span.word-highlight-${color}`).first();
-		await expect(highlighted).toBeVisible();
-		const attr = await highlighted.getAttribute("data-word");
-		if (!attr) throw new Error("Highlighted span has no data-word");
-		return Number.parseInt(attr, 10);
+		if (color !== "yellow") await swatch.click();
+		await bookWords(page);
+		const painted = await page.waitForFunction(
+			(name) => window.__e2eWords?.paintedWords(name)[0]?.[0],
+			`lf-highlight-${color}`,
+		);
+		return (await painted.jsonValue()) as number;
 	},
 
 	expectHighlight: async (page: Page, wordPosition: number, color: HighlightColor) => {
-		await expect(
-			page.locator(`span[data-word="${wordPosition}"].word-highlight-${color}`),
-		).toBeVisible({ timeout: 10_000 });
+		await bookWords(page);
+		await page.waitForFunction(
+			({ name, word }) =>
+				window.__e2eWords?.paintedWords(name).some(([from, to]) => from <= word && word <= to),
+			{ name: `lf-highlight-${color}`, word: wordPosition },
+			{ timeout: 10_000 },
+		);
 	},
 
-	/**
-	 * Dismiss the selection toolbar that the apply-highlight flow leaves up. The
-	 * toolbar has no close button: a tap on a word outside the selection dismisses
-	 * it. Selection state must be cleared before another mouse-drag can route to
-	 * `openHighlightEditor` instead of extending the live selection.
-	 */
+	/** Ends the live selection as Escape on the book does; its toolbar goes with it. */
 	dismissSelection: async (page: Page) => {
 		const toolbar = page.getByRole("toolbar");
 		if ((await toolbar.count()) === 0) return;
-		await page.locator("span[data-word]:not(.word-selecting)").first().click();
+		await page.locator(TEXT_HOST).dispatchEvent("keydown", { key: "Escape", bubbles: true });
 		await expect(toolbar).toHaveCount(0);
 	},
 
 	expectNoHighlight: async (page: Page, wordPosition: number) => {
-		const span = page.locator(`span[data-word="${wordPosition}"]`);
-		// A negated matcher passes on a missing element; require the span first.
-		await expect(span).toHaveCount(1, { timeout: 10_000 });
-		await expect(span).not.toHaveClass(/word-highlight-/, { timeout: 10_000 });
+		// A word that is not drawn shows no highlight either; require it first.
+		await expect
+			.poll(() => reader.boxOfWord(page, wordPosition), { timeout: 10_000 })
+			.not.toBeNull();
+		await page.waitForFunction(
+			(word) =>
+				["yellow", "blue", "orange", "pink"].every(
+					(c) =>
+						!window.__e2eWords
+							?.paintedWords(`lf-highlight-${c}`)
+							.some(([from, to]) => from <= word && word <= to),
+				),
+			wordPosition,
+			{ timeout: 10_000 },
+		);
 	},
 
-	/**
-	 * Select an existing highlight (the toolbar's swatch/Note/Delete step) by
-	 * starting a mouse-drag on the highlighted span. Reader's
-	 * `handleWordMouseDragStart` short-circuits to `openHighlightEditor` when the
-	 * underlying word is already in a highlight.
-	 */
+	/** A tap on a saved highlight opens its actions (swatches, Note, Delete). */
 	openHighlightEditor: async (page: Page, wordPosition: number) => {
-		const span = page.locator(`span[data-word="${wordPosition}"]`);
-		const box = await span.boundingBox();
-		if (!box) throw new Error(`No bounding box for word ${wordPosition}`);
-		// Mouse-drag with a > 8px move so paragraph.tsx routes the gesture into
-		// `handleWordMouseDragStart` → `openHighlightEditor` for existing
-		// highlights. End point is on the same span so the drag stays inside.
-		await mouseDragRange(
-			page,
-			{ x: box.x, y: box.y + box.height / 2 },
-			{ x: box.x + 20, y: box.y + box.height / 2 },
-		);
+		const box = await reader.boxOfWord(page, wordPosition);
+		if (!box) throw new Error(`word ${wordPosition} is not drawn`);
+		const at = centre(box);
+		await page.mouse.click(at.x, at.y);
+		await expect(page.getByRole("toolbar", { name: "Highlight" })).toBeVisible();
 	},
 
 	deleteHighlightFromEditor: async (page: Page) => {
@@ -554,8 +601,13 @@ export const reader = {
 	},
 
 	// ── Mode switching ───────────────────────────────────────────────────
+	/** The header's switch, or its ⋯ entry when large text leaves the title no room. */
 	toggleRsvp: async (page: Page) => {
-		await page.getByRole("button", { name: /Switch to (RSVP|standard) reader/ }).click();
+		const name = /Switch to (RSVP|standard) reader/;
+		const button = page.getByRole("button", { name });
+		if (await button.isVisible()) return button.click();
+		await page.getByRole("button", { name: "More actions" }).click();
+		await page.getByRole("menuitem", { name }).click();
 	},
 
 	// ── RSVP playback ────────────────────────────────────────────────────
@@ -594,13 +646,17 @@ export const reader = {
 					.click({ timeout: 5000 });
 				await expect(page.locator(".appearance-popover-content")).toBeVisible({ timeout: 3000 });
 			}
+			// On a wide window the switch sits in Aa's Layout view.
+			const layoutRow = page.locator(
+				".appearance-popover-content button[data-appearance-row=layout]",
+			);
+			if (await layoutRow.isVisible()) await layoutRow.click({ timeout: 3000 });
 			await radio.click({ timeout: 3000 });
 			await expect(radio).toHaveAttribute("aria-checked", "true", { timeout: 2000 });
 		}).toPass({ timeout: 30_000 });
 		await closeAppearancePopover(page);
-		// Wait for the new view's word spans to re-mount; the prior ad-hoc 300ms
-		// sleep raced this on slow CI.
-		await expect(page.locator("span[data-word]").first()).toBeVisible({ timeout: 5000 });
+		await expect(reader.text(page)).toHaveAttribute("data-layout", style, { timeout: 5000 });
+		await expect(page.locator(`${TEXT_HOST} .lf-section`).first()).toBeAttached();
 	},
 
 	/**
@@ -803,52 +859,24 @@ export const reader = {
 		);
 	},
 
-	// ── Page mode (paginated view) ───────────────────────────────────────
-	// Page mode keeps every word of the chunk mounted and shifts the visible
-	// page with a translateX on a wrapper, so DOM order reveals nothing about
-	// what the user can actually see. These helpers read geometry instead:
-	// `.page-view`'s content box (its border box inset by its own horizontal
-	// padding) is exactly the clip area one page (or two-page spread) occupies,
-	// so a word is on the visible page iff the centre of its first client rect
-	// falls inside it.
-
 	/**
-	 * Word positions currently visible on the page, ordered by column (left
-	 * page of a spread first), then top-left first — the same ordering
-	 * `page-view/measurements.ts` uses to pick the saved position on settle.
+	 * Word positions on the shown page, ordered by column (left page of a spread
+	 * first), then top-left first.
 	 */
-	pageModeVisibleWords: async (page: Page): Promise<number[]> =>
-		page.evaluate(() => {
-			const view = document.querySelector<HTMLElement>(".page-view");
-			if (!view) return [];
-			const box = view.getBoundingClientRect();
-			const style = window.getComputedStyle(view);
-			const left = box.left + Number.parseFloat(style.paddingLeft);
-			const right = box.right - Number.parseFloat(style.paddingRight);
-			const chunk = view.querySelector<HTMLElement>("[data-chunk-index]");
-			const chunkStyle = chunk ? window.getComputedStyle(chunk) : null;
-			const columns = Number.parseInt(chunkStyle?.columnCount ?? "", 10) || 1;
-			const gap = Number.parseFloat(chunkStyle?.columnGap ?? "") || 0;
-			const columnStride = (right - left + gap) / columns;
-			const found: { word: number; column: number; top: number; left: number }[] = [];
-			for (const span of view.querySelectorAll<HTMLElement>("span[data-word]")) {
-				const rects = span.getClientRects();
-				const r = rects.length > 0 ? rects[0] : span.getBoundingClientRect();
-				const x = r.left + r.width / 2;
-				const y = r.top + r.height / 2;
-				if (x < left || x > right || y < box.top || y > box.bottom) continue;
-				const word = Number.parseInt(span.dataset.word ?? "", 10);
-				if (Number.isNaN(word) || word < 0) continue;
-				found.push({
-					word,
-					column: Math.floor((x - left) / columnStride),
-					top: r.top,
-					left: r.left,
-				});
+	pageModeVisibleWords: async (page: Page): Promise<number[]> => {
+		await bookWords(page);
+		// A turn saves at once while the strip still slides; mid-slide the clip shows two half pages.
+		return page.evaluate(async () => {
+			const strip = document.querySelector(".lf-pages-clip > *");
+			// A turn's save can land a frame before its slide starts.
+			for (let frames = 0; frames < 2; frames++) {
+				await new Promise(requestAnimationFrame);
+				await Promise.all((strip?.getAnimations() ?? []).map((a) => a.finished.catch(() => {})));
 			}
-			found.sort((a, b) => a.column - b.column || a.top - b.top || a.left - b.left);
-			return found.map((f) => f.word);
-		}),
+			if (!window.__e2eWords) throw new Error("the book-words hook is not installed");
+			return window.__e2eWords.pageWords();
+		});
+	},
 
 	/** The topmost-leftmost visible word position. Throws if the page is empty. */
 	pageModeFirstVisibleWord: async (page: Page): Promise<number> => {
@@ -870,17 +898,11 @@ export const reader = {
 			.toContain(word);
 	},
 
-	/** Locator for the expanded progress scrubber; the collapsed resting line is always shown. */
+	/** Locator for the expanded progress scrubber; the resting line is always shown. */
 	progressBar: (page: Page): Locator =>
-		page.locator(".reader-progress-bar:not(.reader-progress-bar--collapsed)"),
+		page.getByTestId("labs-scrub-bar").and(page.locator(":not(.reader-progress-bar--resting)")),
 
-	/** Scroll mode: a tap on blank reader space expands the bar; a word tap would move the position. */
-	showProgressBar: async (page: Page) => {
-		const box = await page.locator(".reader-scroll-content").boundingBox();
-		if (!box) throw new Error("no scroll reader");
-		await page.mouse.click(box.x + 4, box.y + box.height / 2);
-		await expect(reader.progressBar(page)).toBeVisible();
-	},
+	showProgressBar: async (page: Page) => reader.showLabsBar(page),
 
 	/**
 	 * The new reader's bar, which rests as a line until a tap on the book: a tap on blank
@@ -917,7 +939,7 @@ export const reader = {
 	/** Pages (or spreads) the current chunk paginates into, from the multicol container's width. */
 	pageModePageCount: async (page: Page): Promise<number> =>
 		page.evaluate(() => {
-			const chunk = document.querySelector<HTMLElement>("[data-chunk-index]");
+			const chunk = document.querySelector<HTMLElement>(".lf-pages-clip .lf-chunk:not([hidden])");
 			if (!chunk) return 0;
 			// The next page starts one column gap after this one's last column.
 			const gap = Number.parseFloat(window.getComputedStyle(chunk).columnGap) || 0;

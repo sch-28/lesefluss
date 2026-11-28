@@ -11,6 +11,7 @@ import {
 	ColumnsControl,
 	SCROLL_COLUMNS_NOTE,
 	TextWidthControl,
+	WRAPPING_SEGMENTS,
 } from "@/components/reader-columns-pickers";
 import { ModeCards, PAGINATION_STYLE_OPTIONS } from "@/components/rsvp-pickers";
 import { SettingsRow } from "@/components/settings/settings-row";
@@ -357,6 +358,7 @@ function BookFormattingRow() {
 				value={formatting}
 				onValueChange={setBookFormatting}
 				options={BOOK_FORMATTING_OPTIONS}
+				{...WRAPPING_SEGMENTS}
 			/>
 		</SettingsRow>
 	);

@@ -27,8 +27,8 @@ test("a click in the empty margin dismisses the selection toolbar in scroll mode
 	page,
 }) => {
 	const toolbar = await openWithSelection(page);
-	const word = await reader.wordSpan(page, "opening").boundingBox();
-	const view = await page.getByTestId("reader-view").boundingBox();
+	const word = await reader.wordBox(page, "opening");
+	const view = await reader.text(page).boundingBox();
 	if (!word || !view) throw new Error("Reader not laid out");
 	// Left of the text column, level with a line of text: inside the reader, on no word.
 	await page.mouse.click(view.x + 3, word.y + word.height / 2);

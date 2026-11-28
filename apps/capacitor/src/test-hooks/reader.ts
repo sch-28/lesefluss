@@ -95,6 +95,8 @@ export function publishSyncPushRequest(): void {
 
 /** The view reported a settle (a scroll come to rest), whether or not it saves. */
 export function publishSettle(): void {
+	// The position controller also runs in node unit tests.
+	if (typeof window === "undefined") return;
 	const e = w();
 	e.__lesefluss_e2e_settles = (e.__lesefluss_e2e_settles ?? 0) + 1;
 }

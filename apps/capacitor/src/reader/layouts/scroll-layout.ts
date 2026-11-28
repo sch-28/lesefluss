@@ -306,8 +306,7 @@ export function createScrollLayout(
 		});
 	};
 
-	function sample(): KeptWord | null {
-		const top = viewTop();
+	function sample(top = viewTop()): KeptWord | null {
 		for (const section of mounted) {
 			if (section.el.getBoundingClientRect().bottom <= top) continue;
 			const word = firstBelow(section, top);
@@ -330,7 +329,8 @@ export function createScrollLayout(
 			return rect ? rect.top - viewTop() : null;
 		},
 		visibleWords() {
-			const first = sample();
+			// Words under the browse strip are covered, so they are not on screen.
+			const first = sample(viewTop() + (options.jumpInsetPx?.() ?? 0));
 			if (!first) return null;
 			const bottom = viewport.getBoundingClientRect().bottom;
 			let end = first.word + 1;

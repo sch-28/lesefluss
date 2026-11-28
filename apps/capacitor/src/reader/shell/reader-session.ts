@@ -7,7 +7,7 @@ import {
 	readPendingPosition,
 	recoverPendingWord,
 } from "../../services/pending-position";
-import { tapReaderSeed } from "../../test-hooks/reader";
+import { publishPositionSave, tapReaderSeed } from "../../test-hooks/reader";
 import { createGraceRegistry } from "../grace-registry";
 import { createPositionController, type PositionController } from "../position/controller";
 import { createSaveWriter } from "../position/save-writer";
@@ -79,6 +79,7 @@ function openSession(input: SessionInput<ViewKind>) {
 			stampAt: nextPositionRevision,
 			now,
 			onWritten(word, source) {
+				if (import.meta.env.DEV) publishPositionSave(book.id, word, source);
 				follow?.written(word, source);
 				written.emit(word);
 				requestSyncPush();

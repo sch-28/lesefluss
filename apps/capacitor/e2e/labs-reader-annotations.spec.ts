@@ -10,7 +10,7 @@ const CHAPTER_WORDS = 3000;
 const words = (tag: string, n: number) =>
 	Array.from({ length: n }, (_, i) => `${tag}${i}`).join(" ");
 
-async function openOnNewReader(page: Page, newReader = true) {
+async function openOnNewReader(page: Page) {
 	await resetStorage(page);
 	const title = "Harbour Book";
 	const buffer = await buildEpubBuffer({
@@ -26,13 +26,12 @@ async function openOnNewReader(page: Page, newReader = true) {
 		],
 	});
 	await importEpubViaFilePicker(page, { buffer, fileName: "harbour.epub", title });
-	await page.evaluate((on) => {
+	await page.evaluate(() => {
 		localStorage.setItem("lesefluss:labs-unlocked", "1");
-		localStorage.setItem("lesefluss:labs-new-reader", on ? "1" : "0");
-	}, newReader);
+		localStorage.setItem("lesefluss:labs-new-reader", "1");
+	});
 	await openBookFromLibrary(page, title);
-	if (newReader)
-		await expect(page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible();
+	await expect(page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible();
 }
 
 async function positionMark(page: Page) {
@@ -184,14 +183,8 @@ test("in the page layout a highlight in the right tap zone opens its actions ins
 	page,
 }) => {
 	await openOnNewReader(page);
-	await page.getByRole("button", { name: "Appearance", exact: true }).click();
-	await page
-		.locator(".appearance-popover-content")
-		.getByRole("group", { name: "Layout", exact: true })
-		.getByRole("radio", { name: "Page", exact: true })
-		.click();
-	await page.keyboard.press("Escape");
-	// The selecting drag below is a real mouse drag, which the closing popover would catch.
+	// The selecting drag below is a real mouse drag, which an open popover would catch.
+	await reader.setPaginationStyle(page, "page");
 	await expect(page.locator(".appearance-popover-content")).toBeHidden();
 	const text = page.locator("[data-testid=labs-reader-text][data-layout=page]");
 	await expect(text).toBeVisible();
@@ -228,21 +221,13 @@ test("a glossary entry added from a selection shows its badge at once, and a bad
 	await expect(badge).toHaveCount(0);
 });
 
-test("the footer shows the book's and the chapter's time left by the classic reader's formula", async ({
+test("the footer shows the book's and the chapter's time left by the classic reader's formula, and a bookmark tick keeps its height", async ({
 	page,
 }) => {
 	const footer = page.locator(".reader-progress-bar:not(.reader-progress-bar--collapsed)");
-	await openOnNewReader(page, false);
-	// The classic reader's bar shows once a tap on the text expands it.
-	await expect(page.getByText("alpha40", { exact: true })).toBeVisible();
-	await expect(async () => {
-		if (!(await footer.isVisible())) await page.getByText("alpha40", { exact: true }).click();
-		await expect(footer.locator(".reader-progress-chapter-time")).toBeVisible({ timeout: 1000 });
-	}).toPass({ timeout: 10_000 });
-	const classicHeight = (await footer.boundingBox())?.height ?? 0;
 	await openOnNewReader(page);
+	await expect(footer).toBeVisible();
 	const height = (await footer.boundingBox())?.height ?? 0;
-	expect(height).toBeLessThanOrEqual(classicHeight);
 	await page.getByRole("button", { name: "Bookmark", exact: true }).click();
 	await expect(footer.locator(".reader-bookmark-tick")).toHaveCount(1);
 	expect((await footer.boundingBox())?.height).toBe(height);
@@ -250,7 +235,8 @@ test("the footer shows the book's and the chapter's time left by the classic rea
 	const total = 2 * CHAPTER_WORDS;
 	const wpm = timeLeftWpm(undefined, "", "scroll", DEFAULT_SETTINGS.WPM);
 	const left = minutesLeft(0, total, [{ startWord: 0 }, { startWord: CHAPTER_WORDS }], 0, wpm);
-	await expect(page.locator(".reader-progress-label > span").first()).toHaveText(
+	// A wide window's band puts the chapter on the left and the book's time on the right.
+	await expect(footer.locator(".reader-bottom-band-end")).toHaveText(
 		`0% · ${formatReadingTime(left.book)} left`,
 	);
 	await expect(page.getByTestId("labs-chapter-time")).toHaveText(

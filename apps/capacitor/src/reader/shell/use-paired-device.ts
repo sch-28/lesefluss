@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useBookSync } from "@/contexts/book-sync-context";
+import { exposeBookDevicePosition } from "@/test-hooks/device-position";
 import type { ReaderSession } from "./reader-session";
 import type { ViewKind } from "./view-kind";
 
@@ -18,4 +19,9 @@ export function usePairedDevice(session: ReaderSession<ViewKind> | null, bookId:
 			if (id === bookId) session.followDevice(word, rev);
 		});
 	}, [session, onDevicePositionUpdate, bookId]);
+
+	useEffect(() => {
+		if (!import.meta.env.DEV || !session) return;
+		return exposeBookDevicePosition(bookId, (word, rev) => session.followDevice(word, rev));
+	}, [session, bookId]);
 }

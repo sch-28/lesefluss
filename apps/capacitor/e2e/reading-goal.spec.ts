@@ -93,28 +93,41 @@ test("a goal set on the book page shows in the reader and is met by reading", as
 	await expect(page.getByTestId("goal-card")).toHaveAttribute("data-met", "true");
 });
 
-/** Chunk width with and without the divider, and where the target paragraph ends. */
+/**
+ * The shown chunk's pages with and without the divider, and where the target paragraph's
+ * last line ends above the page's bottom edge. A divider cut off by the page is not drawn at all.
+ */
 async function dividerLayout(page: Page) {
 	return page.evaluate(() => {
 		const divider = document.querySelector<HTMLElement>("[data-testid=goal-divider]");
-		const chunk = divider?.closest<HTMLElement>("[data-chunk-index]");
-		const last = divider?.parentElement ? [...divider.parentElement.getClientRects()].at(-1) : null;
-		if (!divider || !chunk || !last) throw new Error("no divider in a page-mode chunk");
-		const shown = divider.style.display !== "none";
+		const clip = document.querySelector<HTMLElement>(".lf-pages-clip");
+		const chunk = clip?.querySelector<HTMLElement>(".lf-chunk:not([hidden])");
+		const block = [...(chunk?.querySelectorAll("p") ?? [])].at(-1);
+		const last = block ? [...block.getClientRects()].at(-1) : null;
+		if (!clip || !chunk || !last) throw new Error("no target paragraph on a shown page");
+		const page = clip.getBoundingClientRect();
 		const width = chunk.scrollWidth;
-		divider.style.display = "";
-		const dividerHeight = divider.offsetHeight;
-		divider.style.display = "none";
+		const layer = divider?.parentElement;
+		if (layer) layer.style.display = "none";
 		const widthWithout = chunk.scrollWidth;
-		divider.style.display = shown ? "" : "none";
+		if (layer) layer.style.display = "";
+		const box = divider?.getBoundingClientRect();
 		return {
-			shown,
+			drawn: !!divider?.checkVisibility(),
+			onPage: !!box && box.top >= page.top && box.bottom <= page.bottom,
 			width,
 			widthWithout,
-			gapBelow: chunk.getBoundingClientRect().bottom - last.bottom,
-			dividerHeight,
+			gapBelow: page.bottom - last.bottom,
+			dividerHeight: box?.height ?? 0,
 		};
 	});
+}
+
+async function toLastPage(page: Page) {
+	await reader.showLabsBar(page);
+	await reader.progressBar(page).getByRole("slider", { name: "Reading progress" }).press("End");
+	if (await reader.browseBar(page).isVisible()) await reader.readFromHere(page);
+	await expect(page.getByTestId("goal-divider")).toBeAttached();
 }
 
 test("in page mode the divider never adds a page, even when its paragraph ends a page", async ({
@@ -137,31 +150,32 @@ test("in page mode the divider never adds a page, even when its paragraph ends a
 	await page.getByRole("button", { name: /^(Start reading|Continue|Open reader)/ }).click();
 	await reader.expectLoaded(page);
 	await reader.setPaginationStyle(page, "page");
+	await reader.blurFocusedControl(page);
+	await toLastPage(page);
 
 	const ordinary = await dividerLayout(page);
-	expect(ordinary.shown).toBe(true);
+	expect(ordinary.drawn && ordinary.onPage).toBe(true);
 	expect(ordinary.width).toBe(ordinary.widthWithout);
 
 	// Shrink the page until the paragraph ends within a divider's height of its bottom.
+	const dividerHeight = ordinary.dividerHeight;
 	let height = page.viewportSize()?.height ?? 720;
 	let layout = ordinary;
-	for (
-		let i = 0;
-		i < 40 && !(layout.gapBelow >= 0 && layout.gapBelow < layout.dividerHeight);
-		i++
-	) {
+	for (let i = 0; i < 40 && !(layout.gapBelow >= 0 && layout.gapBelow < dividerHeight); i++) {
 		height -= layout.gapBelow > 200 ? 37 : Math.max(1, Math.round(layout.gapBelow / 2));
 		await page.setViewportSize({ width: 390, height });
-		const chunkBottom = () =>
-			page.evaluate(
-				() =>
-					document.querySelector("[data-chunk-index]")?.getBoundingClientRect().bottom ??
-					Number.POSITIVE_INFINITY,
-			);
-		await expect.poll(chunkBottom).toBeLessThanOrEqual(height);
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() =>
+						document.querySelector(".lf-pages-clip")?.getBoundingClientRect().bottom ??
+						Number.POSITIVE_INFINITY,
+				),
+			)
+			.toBeLessThanOrEqual(height);
 		layout = await dividerLayout(page);
 	}
-	expect(layout.gapBelow).toBeLessThan(layout.dividerHeight);
-	await expect.poll(async () => (await dividerLayout(page)).shown).toBe(false);
+	expect(layout.gapBelow).toBeLessThan(dividerHeight);
+	await expect(page.getByTestId("goal-divider")).toBeHidden();
 	expect(layout.width).toBe(layout.widthWithout);
 });

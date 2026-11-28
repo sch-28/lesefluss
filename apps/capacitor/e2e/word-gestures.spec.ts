@@ -22,22 +22,30 @@ async function openBook(page: Page) {
 }
 
 /** A word on screen, a few lines down. */
-const someWord = (page: Page) => page.locator(".reader-paragraph span[data-word]").nth(40);
+const wordOf = async (page: Page) => (await reader.scrollModeTopWord(page)) + 40;
 
-const wordOf = async (page: Page) => Number(await someWord(page).getAttribute("data-word"));
+async function centreOfWord(page: Page, word: number) {
+	const box = await reader.boxOfWord(page, word);
+	if (!box) throw new Error(`word ${word} is not drawn`);
+	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
 
 test("a long press on a word still starts a selection", async ({ page }) => {
 	await openBook(page);
-	await reader.touchLongPressOn(page, someWord(page));
-	await expect(page.locator(".selection-toolbar")).toBeVisible();
-	await expect(someWord(page)).toHaveClass(/word-selecting/);
+	const word = await wordOf(page);
+	const point = await centreOfWord(page, word);
+	await reader.touchLongPressBetween(page, point, point);
+	await expect(reader.selectionToolbar(page)).toBeVisible();
+	expect(await reader.decoratedWords(page, "selection")).toContain(word);
 });
 
 test("book text reaches screen readers as paragraphs, not one node per word", async ({ page }) => {
 	await openBook(page);
-	const span = `span[data-word="${await wordOf(page)}"]`;
-	expect(await isOwnA11yNode(page, span), "a word span folds into its paragraph").toBe(false);
-	expect(await isOwnA11yNode(page, ".reader-paragraph"), "the paragraph is a node").toBe(true);
+	const paragraph = "[data-testid=labs-reader-text] .lf-section p";
+	await expect(reader.text(page).locator(".lf-section p span"), "no element per word").toHaveCount(
+		0,
+	);
+	expect(await isOwnA11yNode(page, paragraph), "the paragraph is a node").toBe(true);
 });
 
 test.describe("by touch", () => {
@@ -46,34 +54,30 @@ test.describe("by touch", () => {
 	test("a tap makes the word the reading position, a second tap looks it up", async ({ page }) => {
 		await openBook(page);
 		const word = await wordOf(page);
+		const point = await centreOfWord(page, word);
 		const saves = await reader.saveCount(page);
-		await someWord(page).tap();
-		await expect(someWord(page)).toHaveClass(/word-active/);
+		await page.touchscreen.tap(point.x, point.y);
+		await expect.poll(() => reader.decoratedWords(page, "active")).toEqual([word]);
 		await reader.waitForSaveAbove(page, saves, 5000);
 		expect(await reader.lastSavedWord(page)).toBe(word);
 
-		await someWord(page).tap();
+		await page.touchscreen.tap(point.x, point.y);
 		await expect(page.getByRole("dialog")).toBeVisible();
 	});
 
 	test("a tap in the gap between two words takes the nearer one", async ({ page }) => {
 		await openBook(page);
-		const gap = await page.evaluate(() => {
-			const spans = [
-				...document.querySelectorAll<HTMLElement>(".reader-paragraph span[data-word]"),
-			];
-			for (let i = 40; i < spans.length - 1; i++) {
-				const a = spans[i].getBoundingClientRect();
-				const b = spans[i + 1].getBoundingClientRect();
-				if (Math.abs(a.top - b.top) > 1 || b.left - a.right < 3) continue;
-				return {
-					x: (a.right + b.left) / 2,
-					y: a.top + a.height / 2,
-					words: [Number(spans[i].dataset.word), Number(spans[i + 1].dataset.word)],
-				};
+		const from = await wordOf(page);
+		const gap = await page.evaluate((from) => {
+			const words = window.__e2eWords;
+			for (let i = from; words && i < from + 200; i++) {
+				const a = words.box(i);
+				const b = words.box(i + 1);
+				if (!a || !b || Math.abs(a.y - b.y) > 1 || b.x - (a.x + a.width) < 3) continue;
+				return { x: (a.x + a.width + b.x) / 2, y: a.y + a.height / 2, words: [i, i + 1] };
 			}
 			return null;
-		});
+		}, from);
 		if (!gap) throw new Error("No gap between two words on one line");
 		const saves = await reader.saveCount(page);
 		await page.touchscreen.tap(gap.x, gap.y);
@@ -89,19 +93,20 @@ test.describe("by touch", () => {
 		await reader.blurFocusedControl(page);
 		await reader.waitPositionQuiet(page);
 		const first = await reader.pageModeFirstVisibleWord(page);
-		const box = await page.locator(".page-view").boundingBox();
+		const box = await reader.text(page).boundingBox();
 		if (!box) throw new Error("No page view");
-		const middle = await page.evaluate(
-			({ left, right }) =>
-				[...document.querySelectorAll<HTMLElement>(".page-view span[data-word]")].find((s) => {
-					const r = s.getBoundingClientRect();
-					const x = r.left + r.width / 2;
-					return x > left + (right - left) * 0.4 && x < left + (right - left) * 0.6;
-				})?.dataset.word,
-			{ left: box.x, right: box.x + box.width },
-		);
+		let middle: { x: number; y: number } | null = null;
+		for (const word of await reader.pageModeVisibleWords(page)) {
+			const point = await centreOfWord(page, word);
+			if (point.x > box.x + box.width * 0.4 && point.x < box.x + box.width * 0.6) {
+				middle = point;
+				break;
+			}
+		}
+		if (!middle) throw new Error("No word in the middle of the page");
+		const tap = middle;
 		await reader.expectNoSaveDuring(page, async () => {
-			await page.locator(`.page-view span[data-word="${middle}"]`).tap();
+			await page.touchscreen.tap(tap.x, tap.y);
 			await expect(reader.progressBar(page)).toBeVisible();
 		});
 		expect(await reader.pageModeFirstVisibleWord(page)).toBe(first);
@@ -117,42 +122,40 @@ test("page mode: focus on text pages ahead neither scrolls the page nor saves", 
 	await reader.waitPositionQuiet(page);
 	const first = await reader.pageModeFirstVisibleWord(page);
 	const visible = await reader.pageModeVisibleWords(page);
-	// A word a few pages on in the current chunk: the one not aria-hidden.
+	// A paragraph a few pages on in the shown chunk, marked so the steps below find it again.
 	const ahead = await page.evaluate(
-		(last) =>
-			Number(
-				[
-					...document.querySelectorAll<HTMLElement>(
-						".page-view [data-chunk-index]:not([aria-hidden]) span[data-word]",
-					),
-				].find((s) => Number(s.dataset.word) > last + 400)?.dataset.word,
-			),
+		(last) => {
+			const paragraphs = document.querySelectorAll<HTMLElement>(
+				"[data-testid=labs-reader-text] .lf-chunk:not([hidden]) p",
+			);
+			const p = [...paragraphs].find((el) => (window.__e2eWords?.firstIn(el) ?? -1) > last + 400);
+			p?.setAttribute("data-e2e-ahead", "");
+			return p ? window.__e2eWords?.firstIn(p) : null;
+		},
 		Math.max(...visible),
 	);
 	expect(Number.isInteger(ahead)).toBe(true);
-	const transform = () =>
-		page.locator(".page-view [style*='translateX']").evaluate((el) => el.style.transform);
-	const before = await transform();
+	// Every box around the paragraph: its scroll offsets and its transform.
+	const boxes = () =>
+		page.evaluate(() => {
+			const out: string[] = [];
+			for (let e = document.querySelector("[data-e2e-ahead]"); e; e = e.parentElement) {
+				out.push(
+					`${e.className} ${e.scrollLeft},${e.scrollTop} ${(e as HTMLElement).style.transform}`,
+				);
+			}
+			const root = document.scrollingElement;
+			out.push(`root ${root?.scrollLeft},${root?.scrollTop}`);
+			return out;
+		});
+	const before = await boxes();
 
 	await reader.expectNoSaveDuring(page, async () => {
 		// What a screen reader's focus does: bring the focused text into view.
-		await page.evaluate((word) => {
-			document.querySelector(`span[data-word="${word}"]`)?.scrollIntoView();
-		}, ahead);
+		await page.evaluate(() => document.querySelector("[data-e2e-ahead]")?.scrollIntoView());
 	});
 
-	const scrolled = await page.evaluate((word) => {
-		const moved: string[] = [];
-		const span = document.querySelector(`span[data-word="${word}"]`);
-		for (let e = span?.parentElement ?? null; e; e = e.parentElement) {
-			if (e.scrollLeft !== 0 || e.scrollTop !== 0) moved.push(e.className.toString().slice(0, 40));
-		}
-		const root = document.scrollingElement;
-		if (root && (root.scrollLeft !== 0 || root.scrollTop !== 0)) moved.push("root");
-		return moved;
-	}, ahead);
-	expect(scrolled, "no box around the page scrolled").toEqual([]);
-	expect(await transform()).toBe(before);
+	expect(await boxes(), "no box around the page scrolled or moved").toEqual(before);
 	expect(await reader.pageModeFirstVisibleWord(page)).toBe(first);
 });
 
@@ -160,7 +163,7 @@ test("paused RSVP stays within the screen, its word and controls in view", async
 	await openBook(page);
 	await reader.toggleRsvp(page);
 	await expect(page.locator(".rsvp-display--paused")).toBeVisible();
-	const view = await page.getByTestId("reader-view").boundingBox();
+	const view = await page.getByTestId("labs-rsvp").boundingBox();
 	if (!view) throw new Error("No reader view");
 	expect(view.y + view.height, "the reader view ends within the screen").toBeLessThanOrEqual(800);
 	await expect(page.locator(".rsvp-focal")).toBeInViewport();

@@ -61,10 +61,9 @@ function ReaderRoute() {
 	const navigate = Route.useNavigate();
 	const reader = useBookReader(id);
 	useReaderWindow();
-	// One-shot: a later back or reload onto this entry must not force RSVP again.
 	useEffect(() => {
-		if (mode) void navigate({ search: {}, replace: true });
-	}, [mode, navigate]);
+		if (mode && reader !== null && reader !== "new") clearMode(navigate);
+	}, [mode, reader, navigate]);
 	if (reader === null) return <div className="min-h-screen bg-background" />;
 	if (reader === "new") {
 		return <LabsReader key={id} id={id} isRsvpStart={mode === "rsvp"} />;
@@ -74,12 +73,26 @@ function ReaderRoute() {
 	return <BookReader key={id} id={id} isRsvpStart={mode === "rsvp"} />;
 }
 
+// One-shot: a later back or reload onto this entry must not force RSVP again.
+const clearMode = (navigate: ReturnType<typeof Route.useNavigate>) =>
+	void navigate({ search: {}, replace: true });
+
+/** Inside the shell's Suspense, so `mode` is cleared only once the lazy shell has latched it. */
+function ClearModeOnCommit({ isRsvpStart }: { isRsvpStart: boolean }) {
+	const navigate = Route.useNavigate();
+	useEffect(() => {
+		if (isRsvpStart) clearMode(navigate);
+	}, [isRsvpStart, navigate]);
+	return null;
+}
+
 function LabsReader({ id, isRsvpStart }: { id: string; isRsvpStart: boolean }) {
 	const bookActions = useBookActions({ surface: "reader" });
 	return (
 		<ManageBookContext.Provider value={bookActions.open}>
 			<Suspense fallback={<div className="min-h-screen bg-background" />}>
 				<LabsReaderShell id={id} isRsvpStart={isRsvpStart} />
+				<ClearModeOnCommit isRsvpStart={isRsvpStart} />
 			</Suspense>
 			{bookActions.overlays}
 		</ManageBookContext.Provider>

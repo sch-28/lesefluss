@@ -184,6 +184,27 @@ describe("the word a layout samples below content that has no words", () => {
 		});
 	});
 
+	it("I6d: the words under chrome over the view's top are not on screen", () => {
+		const text = "one two three\n\nfour five six";
+		let inset = 24;
+		const { layout } = scrollLayoutOver(
+			text,
+			null,
+			{ "one two three": 0, "title Two": 20, "four five six": 40 },
+			{
+				chapters: [{ title: "Two", startWord: 3 }] as LegacyColumns["chapters"],
+				links: [],
+				images: [],
+			},
+			{ jumpInsetPx: () => inset },
+		);
+		destroy = () => layout.destroy();
+		expect(layout.visibleWords()?.start, "under the strip").toBe(3);
+		inset = 0;
+		expect(layout.visibleWords()?.start, "no chrome").toBe(0);
+		expect(layout.sample()?.word, "the sample ignores the strip").toBe(0);
+	});
+
 	it("I6d: a jump re-aimed after the strip left (Read here, then a relayout) keeps the inset it landed with", () => {
 		const text = "one two three\n\nfour five six";
 		let inset = 24;

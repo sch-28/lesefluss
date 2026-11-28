@@ -24,24 +24,22 @@ test("high contrast paints white on black with its yellow accent and highlight u
 
 	await expect(page.locator("html")).toHaveClass(/\bdark\b/);
 	const painted = await page.evaluate(() => {
-		const span = document.querySelector<HTMLElement>("span[data-word]");
+		const p = document.querySelector<HTMLElement>("[data-testid=labs-reader-text] p");
 		const readerRoot = document.querySelector(".reader-theme-high-contrast");
-		if (!span || !readerRoot) throw new Error("reader not rendered");
-		// The rule under test, on a word that need not be highlighted through the UI.
-		span.classList.add("word-highlight-yellow");
-		const result = {
-			text: getComputedStyle(span).color,
-			highlightShadow: getComputedStyle(span).boxShadow,
+		if (!p || !readerRoot) throw new Error("reader not rendered");
+		// The rule under test, read off the highlight's style: no word need be highlighted through the UI.
+		const highlight = getComputedStyle(p, "::highlight(lf-highlight-yellow)");
+		return {
+			text: getComputedStyle(p).color,
+			highlightUnderline: `${highlight.textDecorationLine} ${highlight.textDecorationStyle} ${highlight.textDecorationColor}`,
 			body: getComputedStyle(document.body).backgroundColor,
 			primary: getComputedStyle(document.documentElement).getPropertyValue("--primary").trim(),
 			readerText: getComputedStyle(readerRoot).getPropertyValue("--reader-text").trim(),
 		};
-		span.classList.remove("word-highlight-yellow");
-		return result;
 	});
 	expect(painted).toEqual({
 		text: "rgb(255, 255, 255)",
-		highlightShadow: "rgb(255, 235, 59) 0px -2px 0px 0px inset",
+		highlightUnderline: "underline solid rgb(255, 235, 59)",
 		body: "rgb(0, 0, 0)",
 		primary: "#ffd60a",
 		readerText: "#ffffff",

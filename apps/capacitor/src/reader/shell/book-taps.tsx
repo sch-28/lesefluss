@@ -16,10 +16,22 @@ type OnAnchor = (anchor: HTMLAnchorElement) => void;
  * anchor goes to `onAnchor`, a figure opens full screen. The layouts and the
  * input skip taps on links and images, so none of them turns a page.
  */
-export function useBookTaps(hostRef: RefObject<HTMLElement | null>, onAnchor: OnAnchor) {
+export function useBookTaps(
+	hostRef: RefObject<HTMLElement | null>,
+	onAnchor: OnAnchor,
+	isHidden: boolean,
+) {
 	const [zoomed, setZoomed] = useState<Zoomed | null>(null);
 	const onAnchorRef = useRef(onAnchor);
 	onAnchorRef.current = onAnchor;
+	// The host listens for clicks: a screen reader needs its name, and none while RSVP hides it.
+	useEffect(() => {
+		const host = hostRef.current;
+		host?.setAttribute("role", "document");
+		host?.setAttribute("aria-label", "Book text");
+		if (isHidden) host?.setAttribute("aria-hidden", "true");
+		else host?.removeAttribute("aria-hidden");
+	}, [hostRef, isHidden]);
 	useEffect(() => {
 		const host = hostRef.current;
 		if (!host) return;

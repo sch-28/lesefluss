@@ -33,13 +33,19 @@ const cost = (before: Record<string, number>, after: Record<string, number>, pha
 	[`${phase}.taskMs`]: (after.TaskDuration - before.TaskDuration) * 1000,
 });
 
-/** Text revealed, not just mounted: both views fade in from opacity 0 once placed. */
+/**
+ * Text placed and drawn, not just mounted. The baseline build may still be the classic reader,
+ * whose views fade in from opacity 0.
+ */
 async function waitRevealed(page: Page, mode: "scroll" | "page") {
-	const selector = mode === "scroll" ? ".reader-scroll-content" : ".page-view";
+	const selector =
+		mode === "scroll"
+			? "[data-testid=labs-reader-text] .lf-scroll .lf-section, .reader-scroll-content"
+			: "[data-testid=labs-reader-text] .lf-pages .lf-section, .page-view";
 	await page.waitForFunction(
 		(sel) => {
 			const el = document.querySelector(sel);
-			return !!el && getComputedStyle(el).opacity === "1";
+			return !!el?.checkVisibility({ opacityProperty: true });
 		},
 		selector,
 		{ timeout: 120_000 },

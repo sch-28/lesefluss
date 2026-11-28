@@ -116,7 +116,7 @@ test.describe("e-ink mode on a small reader", () => {
 		await turnOnEinkMode(page);
 		await page.goto("/tabs/library");
 		await openBookFromLibrary(page, BIG_BOOK_TITLE);
-		await expect(page.locator(".page-view")).toBeVisible();
+		await expect(page.locator(".lf-pages")).toBeVisible();
 		expect(await elementsWithEffects(page)).toEqual([]);
 
 		await reader.openAppearance(page);
@@ -129,13 +129,13 @@ test.describe("e-ink mode on a small reader", () => {
 		await page.keyboard.press("Escape");
 		await expect(page.locator(".appearance-popover-content")).toHaveCount(0);
 
-		const box = await page.locator(".page-view").boundingBox();
+		const box = await page.locator(".lf-pages").boundingBox();
 		if (!box) throw new Error("page view has no box");
 		const y = box.y + box.height / 2;
 		const fromX = box.x + box.width * 0.8;
 		const pageTransform = () =>
 			page.evaluate(() => {
-				const el = document.querySelector<HTMLElement>(".page-view [style*='translateX']");
+				const el = document.querySelector<HTMLElement>(".lf-pages-clip > .lf-reader");
 				return el ? getComputedStyle(el).transform : null;
 			});
 		const before = await pageTransform();

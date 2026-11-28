@@ -7,6 +7,7 @@ import { useReadingSession } from "@/pages/reader/use-reading-session";
 import type { ShownSelection, WordSelection } from "../input/selection";
 import { useBookAnchors } from "./book-anchors";
 import { useBookTaps } from "./book-taps";
+import { ListenHint } from "./listen-hint";
 import { outlineOfModel } from "./outline";
 import { MiniBanner, useQuickRsvp } from "./quick-rsvp";
 import { ReaderChrome } from "./reader-chrome";
@@ -98,10 +99,9 @@ export function RenderedBook({
 	useRsvpStart(rsvpRequest, playback, !!view);
 	const mini = useQuickRsvp(session, props, playback, () => sittingRef.current?.markActivity());
 	const anchors = useBookAnchors(session, hostRef);
-	const zoom = useBookTaps(hostRef, anchors.onAnchor);
+	const zoom = useBookTaps(hostRef, anchors.onAnchor, !!playback.rsvp);
 	const chapter = useChapterNav(props.book, view, session);
 	useVolumeKeys(appearance.volumeKeys, view, playback);
-
 	const mode = playback.rsvp ? "rsvp" : paginationStyle;
 	const sitting = useReadingSession({
 		bookId: props.book.id,
@@ -127,7 +127,6 @@ export function RenderedBook({
 		getRate: sitting.getLiveRate,
 	});
 	tapRef.current = (tap) => discussion.tap(tap) || taps.tap(tap);
-
 	return (
 		<ReaderApiContext.Provider value={api}>
 			<ReaderChrome
@@ -149,6 +148,7 @@ export function RenderedBook({
 				searchRef={searchRef}
 			>
 				<MiniBanner mini={mini} />
+				<ListenHint mode={mode} />
 				<div className="relative flex min-h-0 flex-1 flex-col">
 					<div
 						ref={hostRef}

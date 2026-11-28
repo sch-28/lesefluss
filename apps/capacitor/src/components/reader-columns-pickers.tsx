@@ -15,6 +15,9 @@ export const TEXT_WIDTH_OPTIONS: { value: ReaderTextWidth; label: string }[] = [
 	{ value: "full", label: "Full" },
 ];
 
+/** Large system text wraps the items onto a second row instead of spilling out of them. */
+export const WRAPPING_SEGMENTS = { className: "flex-wrap", itemClassName: "min-w-fit" };
+
 export const SCROLL_COLUMNS_NOTE = "Columns are for the page layout";
 
 const labelOf = <T extends string>(options: { value: T; label: string }[], value: T) =>
@@ -49,6 +52,7 @@ export function ColumnsControl({
 			onValueChange={onChange}
 			options={COLUMN_OPTIONS}
 			disabled={disabled}
+			{...WRAPPING_SEGMENTS}
 		/>
 	);
 }
@@ -66,6 +70,7 @@ export function TextWidthControl({
 			value={value}
 			onValueChange={onChange}
 			options={TEXT_WIDTH_OPTIONS}
+			{...WRAPPING_SEGMENTS}
 		/>
 	);
 }

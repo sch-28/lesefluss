@@ -61,7 +61,7 @@ test("a fling that stalls mid-momentum saves where it really ends, without pulli
 	expect(restingTop, "the fling moved the view").toBeGreaterThan(before);
 	const [furthest, resting] = await page.evaluate(() => [
 		(window as unknown as { __furthestTop: number }).__furthestTop,
-		document.querySelector(".reader-scroll-content")?.firstElementChild?.scrollTop ?? 0,
+		document.querySelector("[data-testid=labs-reader-text] .lf-scroll")?.scrollTop ?? 0,
 	]);
 	expect(resting, "not pulled back from where the momentum ended").toBeGreaterThanOrEqual(
 		furthest - 2,

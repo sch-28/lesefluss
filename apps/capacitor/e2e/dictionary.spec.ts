@@ -64,10 +64,10 @@ async function mockDictionary(
  * pointerdown is an accessibility activation, which the reader ignores.
  */
 async function lookUpWord(page: Page, text: string) {
-	const span = reader.wordSpan(page, text);
-	await span.click({ force: true });
-	await expect(span).toHaveClass(/word-active/);
-	await span.click({ force: true });
+	const word = await reader.wordPositionOf(page, text);
+	await reader.clickWord(page, text);
+	await expect.poll(() => reader.decoratedWords(page, "active")).toEqual([word]);
+	await reader.clickWord(page, text);
 }
 
 const drawer = (page: Page) => page.getByRole("dialog");

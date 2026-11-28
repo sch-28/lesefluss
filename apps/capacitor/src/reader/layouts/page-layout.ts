@@ -73,8 +73,8 @@ export function createPageLayout(
 		strip.remove();
 	});
 	const view = doc.createElement("div");
-	view.className = "lf-pages";
-	view.tabIndex = 0;
+	Object.assign(view, { className: "lf-pages", tabIndex: 0 });
+	view.setAttribute("role", "group");
 	const clip = doc.createElement("div");
 	clip.className = "lf-pages-clip";
 	clip.append(strip);
