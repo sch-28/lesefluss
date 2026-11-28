@@ -16,6 +16,7 @@ import {
 import { ModeCards, PAGINATION_STYLE_OPTIONS } from "@/components/rsvp-pickers";
 import { SettingsRow } from "@/components/settings/settings-row";
 import { SettingsSection } from "@/components/settings/settings-section";
+import { StatusLineRows } from "@/components/settings/status-line-rows";
 import { StepperRow } from "@/components/settings/stepper-row";
 import { TextSpacingRows } from "@/components/settings/text-spacing-rows";
 import {
@@ -230,6 +231,7 @@ function ReaderSettings() {
 						checked={showLiveWpm}
 						onCheckedChange={setShowLiveWpm}
 					/>
+					<StatusLineRows />
 					<ToggleRow
 						id="show-active-word"
 						title="Underline active word"

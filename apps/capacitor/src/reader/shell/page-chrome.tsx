@@ -16,9 +16,10 @@ import type { BookOutline } from "./outline";
 import { PageBar } from "./page-bar";
 import { pageBookmarkCommand } from "./page-bookmark-command";
 import { PageContents } from "./page-contents";
+import { usePageReaderBack } from "./page-reader-back";
 import { PageThumbnails } from "./page-thumbnails";
-import { useLabsReaderBack } from "./reader-back";
 import { ReaderHeader } from "./reader-header";
+import { usePageStatusLine } from "./status-line/status-slot";
 import { useBrowseChrome } from "./use-browse-chrome";
 import { useBrowsing } from "./use-browsing";
 import { type PageSpan, pageSpan, usePageBookmarks } from "./use-page-bookmarks";
@@ -27,8 +28,6 @@ import { useSheets } from "./use-sheets";
 import { useVolumeKeys } from "./use-volume-keys";
 
 const NO_PLAYBACK = { rsvp: null, voice: { status: "off" as const } };
-const off = () => {};
-const IDLE = { isSelecting: false, hasSearchHits: false, isRsvp: false, isVoiceOn: false };
 
 type Props = {
 	book: Book;
@@ -88,15 +87,13 @@ export function PageChrome({
 	);
 	useVolumeKeys(appearance.volumeKeys, view, NO_PLAYBACK);
 	usePageTurnKeys(view, pageCount, direction, zoom);
-	useLabsReaderBack(
-		{ ...IDLE, isBrowsing: browsing },
-		{ selection: off, search: off, rsvp: off, voice: off, browse: browse.ask },
-	);
+	usePageReaderBack(browsing, browse.ask);
 	const bookmarks = usePageBookmarks(book.id, bookmarkSpan, outline.rowsOf);
 	const hasSheet =
 		outline.chapters.length > 0 || outline.blockStarts.length > 0 || bookmarks.rows.length > 0;
 	useRegisterCommands([pageBookmarkCommand(bookmarks, () => !!view && !sheets.isAnyOpen)]);
 	const anchor = browsing ? controller.browseAnchor()?.word : undefined;
+	const status = usePageStatusLine({ page, pageCount, position, outline, pageOf, column });
 	return (
 		<>
 			<ChromeFrame
@@ -135,6 +132,7 @@ export function PageChrome({
 				}
 			>
 				{children}
+				{status}
 			</ChromeFrame>
 			{hasSheet && view && (
 				<PageContents

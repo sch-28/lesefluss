@@ -359,7 +359,37 @@
 /* The new reader's bar lies over the text, which ends at this room: showing the bar
  * covers the last lines and moves nothing, as the classic reader's does. */
 .reader-nav-room {
+	--reader-status-h: 1.25rem;
 	padding-bottom: calc(3px + var(--safe-bottom));
+}
+
+/* The status line's own room: the text ends above it, so its values move no line. */
+.reader-nav-room:has(.reader-status-room) {
+	padding-bottom: calc(3px + var(--safe-bottom) + var(--reader-status-h));
+}
+
+.reader-status-room {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: calc(3px + var(--safe-bottom));
+	height: var(--reader-status-h);
+	max-width: var(--reader-column, none);
+	margin-inline: auto;
+	padding-inline: 16px;
+	pointer-events: none;
+}
+
+.reader-status-line {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: center;
+	gap: 12px;
+	height: 100%;
+	line-height: var(--reader-status-h);
+	color: var(--reader-progress-label, #555555);
+	user-select: none;
+	font-variant-numeric: tabular-nums;
 }
 
 /* Unlike the classic line it takes taps and drags; Tab focus opens it (markTabFocus). */

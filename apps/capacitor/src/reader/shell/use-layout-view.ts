@@ -6,6 +6,7 @@ import type { BookInput } from "../input/attach-input";
 import type { ShownSelection, WordSelection } from "../input/selection";
 import type { ReaderLayout } from "../layouts/layout";
 import type { PageColumns } from "../layouts/page-geometry";
+import type { PageLayout } from "../layouts/page-layout";
 import type { Overlays } from "../overlays/overlays";
 import type { BarCues } from "./bar-cues";
 import { buildTextView } from "./layout-views/text";
@@ -24,6 +25,8 @@ export type LayoutView = {
 	hasFocus(): boolean;
 	onMoved(listener: () => void): () => void;
 	onBarCue: BarCues["onBarCue"];
+	/** The page layout's screens in a span of words; null in scroll. */
+	pagesIn: PageLayout["pagesIn"] | null;
 };
 
 export type LayoutOptions = {

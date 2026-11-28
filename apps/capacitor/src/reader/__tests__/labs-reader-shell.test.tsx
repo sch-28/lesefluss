@@ -549,6 +549,31 @@ describe("the progress bar", () => {
 	});
 });
 
+describe("the status line (LESE-285)", () => {
+	for (const style of ["scroll", "page"] as const)
+		it(`in ${style} mode reads the open book while it polls and saves nothing`, async () => {
+			appearance.paginationStyle = style;
+			db.getSettings.mockResolvedValue({
+				readerFontFamily: "sans",
+				readerFontSize: 18,
+				readerStatusLine: true,
+				readerStatusItems: "page,percent,chapterTitle",
+			});
+			view = await openReady();
+			db.updateBook.mockClear();
+			db.writeReaderPosition.mockClear();
+			await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+			await settle(view);
+			const line = view.container.querySelector(
+				".reader-nav-room [data-testid=reader-status-line]",
+			);
+			expect(line?.textContent).toContain("Two");
+			expect(sectionEl(view)?.textContent).toBe(two);
+			expect(db.updateBook).not.toHaveBeenCalled();
+			expect(db.writeReaderPosition).not.toHaveBeenCalled();
+		});
+});
+
 describe("the reading surface focus ring", () => {
 	it("marks the book's view when Tab brings the focus back to it, and not on a tap", async () => {
 		view = await openReady();

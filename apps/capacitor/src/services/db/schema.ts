@@ -121,6 +121,10 @@ export const settings = sqliteTable("settings", {
 	readerBrightness: integer("reader_brightness").notNull().default(50),
 	readerColumns: text("reader_columns").$type<ReaderColumns>().notNull().default("auto"),
 	readerTextWidth: text("reader_text_width").$type<ReaderTextWidth>().notNull().default("medium"),
+	readerStatusLine: integer("reader_status_line", { mode: "boolean" }).notNull().default(false),
+	readerStatusItems: text("reader_status_items")
+		.notNull()
+		.default("page,percent,chapterLeft,clock"),
 	ttsWpm: integer("tts_wpm").notNull().default(180),
 	ttsPitch: real("tts_pitch").notNull().default(1.0),
 	ttsRewindWords: integer("tts_rewind_words").notNull().default(8),

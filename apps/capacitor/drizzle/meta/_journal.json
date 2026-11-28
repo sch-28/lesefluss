@@ -575,6 +575,13 @@
       "when": 1786320000000,
       "tag": "0081_collection_display",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "6",
+      "when": 1786406400000,
+      "tag": "0082_reader_status_line",
+      "breakpoints": true
     }
   ]
 }

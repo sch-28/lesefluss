@@ -13,6 +13,7 @@ import {
 	type ReaderLayout,
 	rectsInSections,
 	sectionsEmitter,
+	type WordSpan,
 } from "./layout";
 import {
 	type Chunk,
@@ -23,6 +24,7 @@ import {
 } from "./page-chunks";
 import { measuredGeometry, type PageGeometry, pageCountOf, tapZone } from "./page-geometry";
 import { createStripMover } from "./page-move";
+import { chunkScreens, pagesInSpan, type SpanPages } from "./page-screens";
 
 export type PageLayoutOptions = {
 	/** The reader's side margin in px; several columns widen it. */
@@ -40,6 +42,8 @@ export type PageLayout = ReaderLayout & {
 	setAnimate(animate: boolean): void;
 	/** Section, chunk and page on screen, for tests. */
 	where(): { section: number; chunk: number; page: number; pages: number };
+	/** The screen on show within a span of words and the span's screens; read only. */
+	pagesIn(span: WordSpan): SpanPages | null;
 };
 
 const FORWARD_KEYS = new Set(["ArrowRight", "PageDown", " "]);
@@ -151,16 +155,11 @@ export function createPageLayout(
 		return placed;
 	};
 
-	const pageOfRect = (rect: DOMRect) => {
-		const box = current()?.el.getBoundingClientRect();
-		if (!box || !geometry) return 0;
-		return Math.floor((rect.left + rect.width / 2 - box.left) / geometry.pageStride);
-	};
-
-	const pageOfWord = (word: number) => {
-		const rect = placed && lineRectOf(placed, word);
-		return rect ? pageOfRect(rect) : null;
-	};
+	const { pageOfRect, pageOfWord } = chunkScreens(() => ({
+		placed,
+		shown: current(),
+		stride: geometry?.pageStride ?? null,
+	}));
 
 	/** The first word of the current chunk on `at` or a later page. */
 	const firstWordFrom = (at: number) => {
@@ -290,6 +289,7 @@ export function createPageLayout(
 			animate = next;
 		},
 		where: () => ({ section: placed?.index ?? -1, chunk, page, pages }),
+		pagesIn: (span) => pagesInSpan(span, current(), { page, pages }, pageOfWord),
 		destroy() {
 			releaseRoot();
 			doc.fonts?.removeEventListener("loadingdone", onFontsLoaded);
