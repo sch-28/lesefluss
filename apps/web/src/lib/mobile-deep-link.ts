@@ -47,7 +47,10 @@ function cookieValue(headers: Headers, name: string): string | undefined {
 // The app's Custom Tab arrives with "none". Any page can send a signed-in browser
 // here, directly or through /login?redirect=, with a state and challenge of its own,
 // so other arrivals hand over only for the flow the Custom Tab marked, or on a tap.
+// No App Link pins the desktop's return: any local program that registers lesefluss://
+// can open this page ("none", and then marked) with a verifier of its own, so it always asks.
 function startedByTheApp(search: MobileSearch, headers: Headers): boolean {
+	if (search.app === "desktop") return false;
 	return (
 		headers.get("sec-fetch-site") === "none" ||
 		cookieValue(headers, MOBILE_FLOW_COOKIE) === mobileFlowMark(search)

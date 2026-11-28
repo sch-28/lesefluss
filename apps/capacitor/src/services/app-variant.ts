@@ -1,5 +1,6 @@
 import { App } from "@capacitor/app";
 import { APP_LINK_ORIGIN, claimedOrigin } from "./deep-links/parse";
+import { getDesktopBridge } from "./desktop";
 
 /**
  * The dev build (LESE-134.9) installs beside the release app as its own app;
@@ -25,19 +26,21 @@ export async function isDevAppInstall(): Promise<boolean> {
 export const APP_CALLBACK_PATH = "/auth/app-callback";
 /** Only the dev build's manifest registers it (src/dev/AndroidManifest.xml). */
 const DEV_CALLBACK = "lesefluss-dev://auth-callback";
+/** The desktop shell registers `lesefluss://` (apps/desktop/src/main/deep-link.ts). */
+const DESKTOP_CALLBACK = "lesefluss://auth-callback";
 
 /**
  * The params of a sign-in callback, or null for any other URL. The release app
  * returns through the verified App Link (LESE-272), with the params in the
- * fragment, or in the query when the fallback page's intent carried them. The
- * custom scheme `lesefluss://` is refused: any app can register it.
+ * fragment, or in the query when the fallback page's intent carried them, and
+ * refuses `lesefluss://`: any app can register it. The desktop has no App Link
+ * and takes only `lesefluss://` (LESE-126.5); a code caught there by another
+ * app is worthless without the verifier in the desktop's keyring.
  */
 export function authCallbackParams(url: string): URLSearchParams | null {
-	// Prefix match, not URL parsing: older Android WebViews (the Ayn Thor) leave
-	// the host of a non-special scheme empty.
-	if (url.startsWith(`${DEV_CALLBACK}?`)) {
-		return new URLSearchParams(url.slice(DEV_CALLBACK.length + 1).split("#")[0]);
-	}
+	if (getDesktopBridge()) return schemeCallbackParams(url, DESKTOP_CALLBACK);
+	const devParams = schemeCallbackParams(url, DEV_CALLBACK);
+	if (devParams) return devParams;
 	let parsed: URL;
 	try {
 		parsed = new URL(url);
@@ -47,6 +50,13 @@ export function authCallbackParams(url: string): URLSearchParams | null {
 	if (parsed.protocol !== "https:" || parsed.pathname !== APP_CALLBACK_PATH) return null;
 	if (parsed.origin !== APP_LINK_ORIGIN && parsed.origin !== claimedOrigin()) return null;
 	return new URLSearchParams(parsed.hash ? parsed.hash.slice(1) : parsed.search);
+}
+
+// Prefix match, not URL parsing: older Android WebViews (the Ayn Thor) leave
+// the host of a non-special scheme empty.
+function schemeCallbackParams(url: string, callback: string): URLSearchParams | null {
+	if (!url.startsWith(`${callback}?`)) return null;
+	return new URLSearchParams(url.slice(callback.length + 1).split("#")[0]);
 }
 
 export const isAuthCallbackUrl = (url: string): boolean => authCallbackParams(url) !== null;

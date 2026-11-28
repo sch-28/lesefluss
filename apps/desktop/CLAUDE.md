@@ -10,13 +10,15 @@ App lifecycle goes through `services/platform/app-events.ts`, not `@capacitor/ap
 
 Credentials (the sync token, the sign-in verifier, pending sign-outs, `connector-secret:*`) go through `services/secure-store` in the app, which on the desktop is `secrets:*` to `src/main/keyring.ts`: values encrypted with `safeStorage` in `userData/secrets.json`, only the keys in `src/main/secret-keys.ts`. Without a real keyring (no Secret Service, or Linux's `basic_text`) a write fails with `E_NO_KEYRING` and nothing is stored; sign-in then tells the user to install GNOME Keyring or KWallet. On Linux the shell asks for `gnome-libsecret` itself, since Electron falls back to `basic_text` on desktops it does not recognise. E2E runs on a stand-in keyring (`LESEFLUSS_E2E_KEYRING=fake`, or `none`), never the machine's own.
 
+Sign-in (LESE-126.5): the server hands the desktop (`app=desktop`, only with a PKCE challenge) a single-use code on `lesefluss://auth-callback`; any app can register that scheme, so the code is worth nothing without the verifier the desktop keeps in the keyring, and the website always asks before it hands the desktop a code (any local program could have opened the page). `app://localhost` is in the server's CORS list only, never a trusted auth origin or redirect target, so the desktop has no email and password form.
+
 ## Platform sites (audit of LESE-126.3)
 
 Desktop column: what the desktop app does today. "web path" means it shares the browser's behaviour on purpose.
 
 | Site (apps/capacitor/src) | Android | Web | Desktop |
 |---|---|---|---|
-| `services/platform/app-events.ts`, `contexts/sync-context.tsx`, `services/deep-links/use-deep-links.ts` | App plugin: appUrlOpen, getLaunchUrl, resume | no links; resume on visibilitychange, which sync ignores in the web build (`NATIVE_SYNC_ENABLED`) | bridge links (handlers no-op for `lesefluss://` until sign-in, 126.5); resume when the window comes back from another app, at most once per 30 s; not while focus sits in a fixed-layout book's frame |
+| `services/platform/app-events.ts`, `contexts/sync-context.tsx`, `services/deep-links/use-deep-links.ts` | App plugin: appUrlOpen, getLaunchUrl, resume | no links; resume on visibilitychange, which sync ignores in the web build (`NATIVE_SYNC_ENABLED`) | bridge links (`lesefluss://auth-callback` is the sign-in return, the only `lesefluss://` link the app acts on); resume when the window comes back from another app, at most once per 30 s; not while focus sits in a fixed-layout book's frame |
 | `contexts/ble-context.tsx`, `routes/tabs/settings/device.tsx`, library and settings `BLEIndicator`, settings device rows | BLE | hidden (`IS_WEB`) | hidden (web path) |
 | `services/ble/client.ts` `canRequestEnable` | asks to turn Bluetooth on | never reached | never reached (BLE hidden) |
 | `services/push/index.ts` | FCM | off | off (getPlatform web) |
@@ -43,5 +45,5 @@ Desktop column: what the desktop app does today. "web path" means it shares the 
 | `hooks/use-is-foreground.ts`, `services/reader-flags.ts`, `services/goal-reminders`, `services/social/cache.ts`, `services/update-check`, `utils/reconnect.ts`, `services/sync/original-upload.ts` | App resume / Network plugin | visibility and online events | web path (visibility, online events); reminders and Play update check off |
 | `services/haptics.ts`, `services/volume-keys`, `services/selection-menu`, `contexts/theme-context.tsx` status bar, `services/position-mirror.ts`, `services/renderer-recovery.ts`, `services/device-info`, `services/book-series-backfill.ts`, `services/launch-intent.ts`, `lib/bootstrap-capacitor.ts` | native | off | off (web path) |
 | `components/share-intent-handler.tsx` | share intents | Web Share Target / launch queue | web path; nothing feeds it on the desktop |
-| `services/sync/*`, `services/authed-fetch.ts`, sign-in components, onboarding sync step, social signed-out | bearer token, Auth Tab | cookie session (`IS_WEB_BUILD`) | bearer token; sign-in lands in 126.5 |
+| `services/sync/*`, `services/authed-fetch.ts`, sign-in components, onboarding sync step, social signed-out | bearer token, Auth Tab | cookie session (`IS_WEB_BUILD`) | bearer token; browser sign-in opens the system browser with `app=desktop` and returns through `lesefluss://auth-callback` (code redeemed with the keyring's PKCE verifier); Sign in with your phone as on Android; no email and password form (the server refuses it from `app://localhost`, INVALID_ORIGIN) |
 | `components/settings/app-version.tsx` | "Version x.y" | "Web app, updated <date>" | the web label for now; the desktop version line comes with updates (126.7) |

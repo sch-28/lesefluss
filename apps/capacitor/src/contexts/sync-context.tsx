@@ -278,6 +278,9 @@ function useMobileAuthCallback(
 			const expectedState = await consumeAuthLoginHandoffState();
 			const receivedState = params.get("state");
 			if (!expectedState || expectedState !== receivedState) {
+				// A forged state spends the pending sign-in, so its verifier goes too. With no
+				// state left, a concurrent delivery is still redeeming and needs the verifier.
+				if (expectedState) await consumeAuthLoginVerifier().catch(() => null);
 				const msg = "Sign-in rejected: invalid state";
 				setSyncError(msg);
 				toast.error(msg);

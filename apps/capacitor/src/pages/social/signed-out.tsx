@@ -37,8 +37,11 @@ export function SignedOutSocial({
 		try {
 			await openBrowserSignIn();
 		} catch (err) {
-			if (!(err instanceof SecretStorageUnavailableError)) throw err;
-			toast.error(err.message);
+			toast.error(
+				err instanceof SecretStorageUnavailableError
+					? err.message
+					: "Couldn't open a browser on this device.",
+			);
 		} finally {
 			setIsStarting(false);
 		}

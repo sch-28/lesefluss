@@ -44,6 +44,14 @@ describe("where mobile sign-in hands the credential (LESE-134.9, LESE-272)", () 
 		expect(mobileCallbackBase("", pkce)).toBeNull();
 	});
 
+	it("returns a PKCE sign-in to the desktop app through lesefluss://, and refuses one without a challenge (LESE-126.5)", () => {
+		expect(mobileCallbackBase("desktop", pkce)).toBe("lesefluss://auth-callback");
+		expect(mobileCallbackBase("desktop", legacy)).toBeNull();
+		vi.stubEnv("LESEFLUSS_ALLOW_DEV_APP", "true");
+		expect(mobileCallbackBase("desktop", legacy)).toBeNull();
+		expect(mobileCallbackBase("Desktop", pkce)).toBeNull();
+	});
+
 	it("puts the credential in the fragment of an https link and in the query of a custom scheme", () => {
 		expect(
 			buildMobileDeepLink("https://lesefluss.app/auth/app-callback", { code: "c k" }, "s+1"),

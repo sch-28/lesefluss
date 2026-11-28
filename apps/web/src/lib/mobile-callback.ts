@@ -1,5 +1,6 @@
-// Must match apps/capacitor/src/services/app-variant.ts and the Android manifests.
-const LEGACY_CALLBACK = "lesefluss://auth-callback";
+// Must match apps/capacitor/src/services/app-variant.ts, the Android manifests and
+// the desktop's scheme (apps/desktop/src/main/deep-link.ts).
+const SCHEME_CALLBACK = "lesefluss://auth-callback";
 const DEV_CALLBACK = "lesefluss-dev://auth-callback";
 export const APP_CALLBACK_PATH = "/auth/app-callback";
 // The host the release app's App Link intent filter claims.
@@ -19,17 +20,21 @@ function siteOrigin(): string {
  * verified App Link when it sent a PKCE challenge (LESE-272): only the app
  * signed with a certificate in assetlinks.json opens it, unlike a custom
  * scheme any app can register. The released 2.2 app sends no challenge and
- * keeps `lesefluss://`. The dev build (`app=dev`, LESE-134.9) keeps its own
- * scheme, only on a server that sets LESEFLUSS_ALLOW_DEV_APP=true. Null for
- * anything else, so nothing leaves for an app this server does not serve.
+ * keeps `lesefluss://`. The desktop app (`app=desktop`, LESE-126.5) has no
+ * App Link and gets `lesefluss://` too, but only with a challenge: an app that
+ * catches the link holds a code it cannot redeem without the desktop's
+ * verifier. The dev build (`app=dev`, LESE-134.9) keeps its own scheme, only
+ * on a server that sets LESEFLUSS_ALLOW_DEV_APP=true. Null for anything else,
+ * so nothing leaves for an app this server does not serve.
  */
 export function mobileCallbackBase(
 	app: string | undefined,
 	{ hasChallenge }: { hasChallenge: boolean },
 ): string | null {
 	if (app === undefined) {
-		return hasChallenge ? `${siteOrigin()}${APP_CALLBACK_PATH}` : LEGACY_CALLBACK;
+		return hasChallenge ? `${siteOrigin()}${APP_CALLBACK_PATH}` : SCHEME_CALLBACK;
 	}
+	if (app === "desktop") return hasChallenge ? SCHEME_CALLBACK : null;
 	if (app === "dev" && process.env.LESEFLUSS_ALLOW_DEV_APP === "true") return DEV_CALLBACK;
 	return null;
 }

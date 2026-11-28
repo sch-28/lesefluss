@@ -2,6 +2,7 @@ import { Browser } from "@capacitor/browser";
 import { log } from "../../utils/log";
 import { APP_CALLBACK_PATH, isDevAppInstall } from "../app-variant";
 import { claimedOrigin } from "../deep-links/parse";
+import { getDesktopBridge } from "../desktop";
 import { SYNC_URL } from "./auth-client";
 import { AuthTab, type AuthTabResult } from "./auth-tab";
 import { beginAuthLoginHandoff } from "./session";
@@ -17,14 +18,19 @@ let isAuthTabUnverified = false;
  * the state nonce issued here. The release app opens an Auth Tab that returns
  * through the https App Link (LESE-272); without one, a Custom Tab, where the
  * App Link or the page's "Open Lesefluss" tap returns. `app=dev` asks the
- * server for the dev app's own scheme.
+ * server for the dev app's own scheme. The desktop (LESE-126.5) opens the
+ * system browser and asks with `app=desktop` for `lesefluss://`, which the
+ * shell hands back to the app.
  */
 export async function openBrowserSignIn(): Promise<void> {
 	const { state, challenge } = await beginAuthLoginHandoff();
 	const params = new URLSearchParams({ state, challenge });
-	const isDev = await isDevAppInstall();
-	if (isDev) params.set("app", "dev");
+	const desktop = getDesktopBridge();
+	const isDev = !desktop && (await isDevAppInstall());
+	if (desktop) params.set("app", "desktop");
+	else if (isDev) params.set("app", "dev");
 	const url = `${SYNC_URL}/auth/mobile-callback?${params.toString()}`;
+	if (desktop) return desktop.openExternal(url);
 	if (AuthTab && !isDev && !isAuthTabUnverified) {
 		const opened = await AuthTab.open({
 			url,

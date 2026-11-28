@@ -73,9 +73,8 @@ vi.mock("../../services/sync", () => ({
 }));
 
 const { SyncProvider } = await import("../sync-context");
-const { consumeAuthLoginHandoffState, sessionTokenFromCallback } = await import(
-	"../../services/sync"
-);
+const { consumeAuthLoginHandoffState, consumeAuthLoginVerifier, sessionTokenFromCallback } =
+	await import("../../services/sync");
 
 let view: Rendered | null = null;
 beforeEach(async () => {
@@ -89,6 +88,7 @@ afterEach(() => {
 	toastError.mockClear();
 	vi.mocked(sessionTokenFromCallback).mockClear();
 	vi.mocked(consumeAuthLoginHandoffState).mockClear();
+	vi.mocked(consumeAuthLoginVerifier).mockClear();
 });
 
 async function deliver(map: Map<string, Listener>, event: string, payload: unknown) {
@@ -126,6 +126,17 @@ describe("SyncProvider finishing the app sign-in (LESE-272)", () => {
 		});
 		expect(redeemed()).toBeNull();
 		expect(toastError).toHaveBeenCalledWith("Sign-in rejected: invalid state");
+		expect(consumeAuthLoginVerifier).toHaveBeenCalledOnce();
+	});
+
+	it("leaves the verifier to the delivery that already took the state", async () => {
+		vi.mocked(consumeAuthLoginHandoffState).mockResolvedValueOnce(null);
+		await deliver(appListeners, "appUrlOpen", {
+			url: "https://lesefluss.app/auth/app-callback#code=c5&state=nonce",
+		});
+		expect(consumeAuthLoginHandoffState).toHaveBeenCalledOnce();
+		expect(redeemed()).toBeNull();
+		expect(consumeAuthLoginVerifier).not.toHaveBeenCalled();
 	});
 
 	it("ignores the custom scheme any app can register", async () => {

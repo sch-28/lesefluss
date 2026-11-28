@@ -25,7 +25,10 @@ function xdgOpen(url: string): Promise<void> {
 			stderr += chunk.toString();
 		});
 		child.on("error", (err) => reject(new Error(`could not run xdg-open: ${err.message}`)));
-		child.on("close", (code, signal) => {
+		// Not "close": a browser xdg-open starts inherits the stderr pipe and holds it until it quits.
+		child.on("exit", (code, signal) => {
+			child.stderr.removeAllListeners("data");
+			child.stderr.resume();
 			if (code === 0) return resolve();
 			const exit = code === null ? (signal ?? "signal") : String(code);
 			reject(
