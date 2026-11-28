@@ -7,6 +7,7 @@ import type { SpreadPlan } from "./layout/spread-plan";
 import { PageFrame } from "./page-frame";
 import type { PageAction } from "./page-gestures";
 import { pageLabel } from "./page-label";
+import type { PageLook } from "./page-look";
 import type { PageRenderer } from "./page-renderer";
 import { atStart, type Direction, FIT_ZOOM, offsetOf } from "./page-zoom";
 import { type PageZoomStore, usePageZoom } from "./page-zoom-store";
@@ -33,6 +34,7 @@ type Props = {
 	here?: HereWord | null;
 	zoom: PageZoomStore;
 	fit: PageFit;
+	look?: PageLook;
 	direction?: Direction;
 	/** Double page's options; null or absent for one page at a time. */
 	spreads?: SpreadOptions | null;
@@ -47,7 +49,7 @@ type Props = {
  */
 export function PageView(props: Props) {
 	const { renderer, index, onTurn, onMiddleTap, onReadAsText, isEink, here = null } = props;
-	const { zoom, fit, direction = "ltr", spreads = null, onPlan } = props;
+	const { zoom, fit, look, direction = "ltr", spreads = null, onPlan } = props;
 	const host = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
 	const box = useBox(host);
@@ -74,7 +76,8 @@ export function PageView(props: Props) {
 		else if (action.kind === "move") zoom.set(action.to);
 	};
 	const pointers = usePagePointers({ host, stage, zoom, direction, isEink, onAction });
-	useEffect(() => zoom.set(FIT_ZOOM), [zoom, fit]);
+	// A page wider than the view at fit (Height, Original) opens at the side a reader starts from.
+	useEffect(() => zoom.set(atStart(FIT_ZOOM, direction)), [zoom, fit, direction]);
 	const shownRef = useRef(index);
 	useEffect(() => {
 		if (shownRef.current === index) return;
@@ -113,6 +116,7 @@ export function PageView(props: Props) {
 								state={stateOf(part.index)}
 								label={parts.length > 1 ? pageLabel(part.index, renderer.pageCount) : label}
 								isEink={isEink}
+								look={look}
 								onRetry={() => retry(part.index)}
 								onReadAsText={onReadAsText}
 								overlay={

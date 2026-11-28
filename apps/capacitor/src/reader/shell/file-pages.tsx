@@ -13,6 +13,7 @@ import type { SpreadOptions } from "../pages/use-spreads";
 import type { PagesView } from "./layout-views/pages";
 import type { StripView } from "./layout-views/strip";
 import { useBookPages } from "./use-book-pages";
+import { usePageLook } from "./use-page-look";
 import { useWebtoonOffer } from "./use-webtoon-offer";
 
 type Props = {
@@ -35,6 +36,7 @@ export function FilePages(props: Props) {
 	const { isEinkMode } = useTheme();
 	const opened = useBookPages(filePath, book);
 	const fit = usePageFit(book.id);
+	const look = usePageLook(book);
 	const renderer = opened.status === "open" ? opened.renderer : null;
 	useEffect(() => onHint(renderer?.direction, renderer?.outline), [renderer, onHint]);
 	useWebtoonOffer(book.id, renderer, "mount" in view ? "scroll" : spreads ? "double" : "single");
@@ -51,6 +53,7 @@ export function FilePages(props: Props) {
 				renderer={renderer}
 				startPage={page}
 				isEink={isEinkMode}
+				look={look}
 				onMount={view.mount}
 				onMiddleTap={() => view.cue("toggle")}
 				onStep={view.step}
@@ -64,6 +67,7 @@ export function FilePages(props: Props) {
 			onMiddleTap={() => view.cue("toggle")}
 			onReadAsText={null}
 			isEink={isEinkMode}
+			look={look}
 			zoom={zoom}
 			fit={fit}
 			direction={direction}

@@ -48,6 +48,8 @@ interface Props {
 	viewRow?: React.ReactNode;
 	/** A page book's own options: the last row then opens them, and Settings moves in there. */
 	pageOptions?: React.ReactNode;
+	/** Page view's colours, contrast and brightness: a row in More page options opens them. */
+	pageLook?: { label: string; summary: string; rows: React.ReactNode } | null;
 	/** The new reader on a wide window: Layout opens a view with Scroll/Page, Columns and Text width. */
 	hasLayoutView?: boolean;
 }
@@ -67,9 +69,12 @@ const AppearancePopover: React.FC<Props> = ({
 	hasTextRows = true,
 	viewRow = null,
 	pageOptions = null,
+	pageLook = null,
 	hasLayoutView = false,
 }) => {
-	const [subView, setSubView] = useState<"font" | "page" | "brightness" | "layout" | null>(null);
+	const [subView, setSubView] = useState<"font" | "page" | "look" | "brightness" | "layout" | null>(
+		null,
+	);
 	const setPickingFont = (isPicking: boolean) => setSubView(isPicking ? "font" : null);
 	const handleOpenChange = (next: boolean) => {
 		if (!next) setSubView(null);
@@ -165,12 +170,31 @@ const AppearancePopover: React.FC<Props> = ({
 						</div>
 						<BrightnessControl labelClassName="text-sm" />
 					</div>
+				) : subView === "look" && pageLook ? (
+					<div className="flex flex-col gap-4 px-4 pt-2 pb-4" data-testid="appearance-page-look">
+						<div className="-ml-2">
+							<SubViewTitle title={pageLook.label} onBack={() => setSubView("page")} />
+						</div>
+						{pageLook.rows}
+					</div>
 				) : subView === "page" ? (
 					<div className="flex flex-col gap-4 px-4 pt-2" data-testid="appearance-page-options">
 						<div className="-ml-2">
 							<SubViewTitle title="More page options" onBack={() => setSubView(null)} />
 						</div>
 						{pageOptions}
+						{pageLook && (
+							<button
+								type="button"
+								onClick={() => setSubView("look")}
+								data-appearance-row="page-look"
+								className="-mx-2 flex min-h-11 items-center justify-between gap-2 rounded-lg px-2 text-left text-sm hover:bg-muted"
+							>
+								<span className="flex-1">{pageLook.label}</span>
+								<span className="truncate text-muted-foreground">{pageLook.summary}</span>
+								<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+							</button>
+						)}
 						<MoreRow label="Reader settings" onClick={onOpenAllSettings} />
 					</div>
 				) : subView === "font" ? (

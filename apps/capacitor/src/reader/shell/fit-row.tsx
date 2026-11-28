@@ -4,9 +4,11 @@ import { type PageFit, setPageFit, usePageFit } from "@/services/page-fit";
 const FIT_OPTIONS = [
 	{ value: "page", label: "Page" },
 	{ value: "width", label: "Width" },
+	{ value: "height", label: "Height" },
+	{ value: "original", label: "Original" },
 ] as const satisfies readonly { value: PageFit; label: string }[];
 
-/** The Aa popover's "Fit: Page | Width" row in page view, kept per book on this device. */
+/** The Aa popover's Fit row in page view, kept per book on this device. */
 export function FitRow({ bookId }: { bookId: string }) {
 	const fit = usePageFit(bookId);
 	return (

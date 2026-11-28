@@ -22,18 +22,34 @@ export const TEXT_IMPORT_MAX_BYTES = 100 * MB;
 export const PAGE_DIRECTIONS = ["ltr", "rtl"] as const;
 export type PageDirection = (typeof PAGE_DIRECTIONS)[number];
 
+/** Page colours other than the original: a display filter, never a change to the file. */
+export const PAGE_COLOURS = ["dark", "sepia"] as const;
+export type PageColours = (typeof PAGE_COLOURS)[number];
+
+/** Contrast and brightness of shown pages in percent; 100 is the page as drawn. */
+export const PAGE_ADJUSTMENTS = Object.freeze({
+	contrast: { min: 50, max: 200, step: 5 },
+	brightness: { min: 50, max: 150, step: 5 },
+});
+
+const percentOf = ({ min, max }: { min: number; max: number }) =>
+	z.number().int().min(min).max(max).optional();
+
 /**
  * The page options that belong to the book and sync with it. Fit and layout
  * depend on the screen and stay on each device. Closed: an unknown key is refused.
- * `offset` shifts double-page pairing by one page; optional so options written
- * before it still parse, and left out while off so a server that pre-dates it
- * keeps taking the push.
+ * `offset` shifts double-page pairing by one page. Every key after `coverAlone`
+ * is optional so options written before it still parse, and left out at its
+ * default so a server that pre-dates it keeps taking the push.
  */
 export const PageOptionsSchema = z
 	.object({
 		direction: z.enum(PAGE_DIRECTIONS),
 		coverAlone: z.boolean(),
 		offset: z.boolean().optional(),
+		colours: z.enum(PAGE_COLOURS).optional(),
+		contrast: percentOf(PAGE_ADJUSTMENTS.contrast),
+		brightness: percentOf(PAGE_ADJUSTMENTS.brightness),
 	})
 	.strict();
 
@@ -45,9 +61,21 @@ export const DEFAULT_PAGE_OPTIONS: PageOptions = Object.freeze({
 	coverAlone: true,
 });
 
-/** Options as stored and synced: `offset` only while on, so they read the same everywhere. */
-export function storedPageOptions({ offset, ...rest }: PageOptions): PageOptions {
-	return offset ? { ...rest, offset } : rest;
+/** Options as stored and synced: each optional key only away from its default, so they read the same everywhere. */
+export function storedPageOptions({
+	offset,
+	colours,
+	contrast,
+	brightness,
+	...rest
+}: PageOptions): PageOptions {
+	return {
+		...rest,
+		...(offset && { offset }),
+		...(colours && { colours }),
+		...(contrast !== undefined && contrast !== 100 && { contrast }),
+		...(brightness !== undefined && brightness !== 100 && { brightness }),
+	};
 }
 
 /** The stored JSON of a book's page options, or null when there is none or it is malformed. */

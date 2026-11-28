@@ -98,6 +98,18 @@ describe("page zoom", () => {
 		expect(fitPage(letter, { width: 390, height: 300 }, "page").height).toBeCloseTo(300);
 		expect(fitPage(letter, { width: 2560, height: 5000 }, "width").width).toBeCloseTo(1000);
 	});
+
+	it("fit height fills the view's height, wider than the view if it must, and original keeps the page's size", () => {
+		const landscape = { width: 792, height: 612 };
+		const tall = fitPage(landscape, { width: 390, height: 700 }, "height");
+		expect(tall.height).toBeCloseTo(700);
+		expect(tall.width).toBeGreaterThan(390);
+		expect(fitPage(landscape, { width: 390, height: 700 }, "original")).toEqual({
+			width: 792,
+			height: 612,
+			scale: 1,
+		});
+	});
 });
 
 const press = (over: Partial<PressContext> = {}): PressContext => ({

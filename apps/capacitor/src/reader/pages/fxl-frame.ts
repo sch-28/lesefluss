@@ -11,6 +11,7 @@ export function drawTextPage(html: string, size: PageSize, scale: number): Drawn
 	const box = document.createElement("div");
 	box.style.overflow = "hidden";
 	box.style.position = "relative";
+	if (!hasText(html)) box.dataset.pictureOnly = "";
 	const frame = document.createElement("iframe");
 	frame.setAttribute("sandbox", "");
 	frame.setAttribute("referrerpolicy", "no-referrer");
@@ -43,4 +44,10 @@ export function drawTextPage(html: string, size: PageSize, scale: number): Drawn
 		frame.remove();
 	};
 	return { element: box, scale, anyScale: true, release };
+}
+
+/** Read from the html, since a sandboxed frame's document cannot be reached. */
+function hasText(html: string): boolean {
+	const body = new DOMParser().parseFromString(html, "text/html").body;
+	return (body?.textContent ?? "").trim().length > 0;
 }

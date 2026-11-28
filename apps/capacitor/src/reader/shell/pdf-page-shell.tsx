@@ -18,6 +18,7 @@ import { UnlinkedNote } from "./unlinked-note";
 import { useBookPages } from "./use-book-pages";
 import { useHeldSession } from "./use-held-session";
 import { usePageLinking } from "./use-page-linking";
+import { usePageLook } from "./use-page-look";
 import { usePageSitting } from "./use-page-sitting";
 
 type PdfBook = Book & { filePath: string };
@@ -52,6 +53,7 @@ function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) 
 	const { pageCount } = renderer;
 	const zoom = useMemo(createPageZoom, []);
 	const fit = usePageFit(book.id);
+	const look = usePageLook(book);
 	// While linking, the pages show unlinked, so nothing saves until the map places them.
 	const isLinking = linking !== null;
 	const positions = useMemo(
@@ -125,6 +127,7 @@ function OpenPdf({ book, renderer }: { book: PdfBook; renderer: PageRenderer }) 
 					onMiddleTap={() => view.cue("toggle")}
 					onReadAsText={readAsText}
 					isEink={isEinkMode}
+					look={look}
 					here={here}
 					zoom={zoom}
 					fit={fit}

@@ -5,6 +5,7 @@ import BookmarkRibbon from "@/pages/reader/bookmark-ribbon";
 import { isPageBook } from "@/services/page-books";
 import { usePageLayout } from "@/services/page-layout";
 import { FitRow } from "./fit-row";
+import { usePageLookEntry } from "./page-look-rows";
 import { DirectionRow, LayoutRow } from "./page-option-rows";
 import type { HeaderProps } from "./reader-header";
 import { SpreadRows } from "./spread-option-rows";
@@ -26,6 +27,7 @@ export function ReaderHeaderActions({
 	const isPages = isPageBook(book);
 	const layout = usePageLayout(book.id);
 	const isScroll = layout === "scroll";
+	const pageLook = usePageLookEntry(book);
 	return (
 		<>
 			<AppearancePopover
@@ -45,13 +47,14 @@ export function ReaderHeaderActions({
 					)
 				}
 				pageOptions={
-					isPages && !words ? (
+					words ? null : (
 						<>
-							<DirectionRow book={book} />
-							{layout === "double" && <SpreadRows book={book} />}
+							{isPages && <DirectionRow book={book} />}
+							{isPages && layout === "double" && <SpreadRows book={book} />}
 						</>
-					) : null
+					)
 				}
+				pageLook={words ? null : pageLook}
 				onOpenAllSettings={() => {
 					appearance.setOpen(false);
 					router.navigate({ href: "/tabs/settings/reader" });

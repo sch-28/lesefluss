@@ -9,6 +9,7 @@ import { DOUBLE_TAP_MS } from "../pages/use-page-pointers";
 
 const db = vi.hoisted(() => ({
 	updateBook: vi.fn(),
+	setPageOptions: vi.fn(async () => {}),
 	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
 	getBook: vi.fn(),
 	getBookContent: vi.fn(),
@@ -64,6 +65,10 @@ vi.mock("@/components/app-shell/page-header", () => ({
 	),
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
+vi.mock("@/services/db/queries/page-books", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	setPageOptions: db.setPageOptions,
+}));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useRouter: () => router,
@@ -139,6 +144,7 @@ beforeAll(() => {
 				resizeCallbacks.push(() => callback([]));
 			}
 			observe() {}
+			unobserve() {}
 			disconnect() {}
 		},
 	);
@@ -698,6 +704,53 @@ describe("going to a page, the page slider and zoom", () => {
 		for (let i = 0; i < 20; i++) await flush();
 		expect(area.dataset.page).toBe("2");
 		expect(localStorage.getItem("lesefluss:page-fit:pdf-zoom")).toBe("width");
+		nothingSaved();
+	});
+
+	it("C9k: fit Height and Original, Dark pages and more contrast keep the page and save no position", async () => {
+		pdf.open.mockResolvedValue(fakePdf(4));
+		view = await openPdf("pdf-look", { wordPosition: 2500 });
+		const area = pageArea(view);
+		if (!area) throw new Error("no page view");
+		const option = (row: string, name: string) => {
+			const found = [
+				...document.querySelectorAll<HTMLElement>(
+					`[data-appearance-row=${row}] button, [data-appearance-row=${row}] [role=radio]`,
+				),
+			].find((el) => el.textContent === name);
+			if (!found) throw new Error(`no ${name} in ${row}`);
+			return found;
+		};
+		await click(view.getButton("Appearance"));
+		for (const fit of ["Height", "Original"]) {
+			await click(option("fit", fit));
+			expect(pageArea(view)?.dataset.page).toBe("2");
+			expect(localStorage.getItem("lesefluss:page-fit:pdf-look")).toBe(fit.toLowerCase());
+		}
+		const button = (name: RegExp) => {
+			const found = [...document.querySelectorAll("button")].find((b) =>
+				name.test(b.textContent ?? ""),
+			);
+			if (!found) throw new Error(`no button ${name}`);
+			return found;
+		};
+		await click(button(/^More page options/));
+		await click(button(/^Page colours/));
+		await click(option("page-colours", "Dark"));
+		const thumb = document.querySelector<HTMLElement>("[role=slider][aria-label=Contrast]");
+		await act(async () => {
+			thumb?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+		});
+		for (let i = 0; i < 5; i++) await flush();
+		expect(db.setPageOptions).toHaveBeenCalledWith(
+			"pdf-look",
+			expect.objectContaining({ colours: "dark" }),
+		);
+		expect(db.setPageOptions).toHaveBeenLastCalledWith(
+			"pdf-look",
+			expect.objectContaining({ colours: "dark", contrast: 105 }),
+		);
+		expect(pageArea(view)?.dataset.page).toBe("2");
 		nothingSaved();
 	});
 });

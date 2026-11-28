@@ -2,6 +2,7 @@ import { LoaderCircle } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PageFrame } from "./page-frame";
 import { pageLabel } from "./page-label";
+import { ORIGINAL_LOOK, type PageLook } from "./page-look";
 import type { PageRenderer } from "./page-renderer";
 import type { PageState } from "./render-scheduler";
 import { placeAt, type StripGeometry, stripGeometry, yOf } from "./strip-geometry";
@@ -29,6 +30,7 @@ type Props = {
 	onMiddleTap: () => void;
 	/** A tap on an outer third or a swipe on e-ink, where the strip moves a screen at a time. */
 	onStep: (by: 1 | -1) => void;
+	look?: PageLook;
 };
 
 /**
@@ -37,7 +39,8 @@ type Props = {
  * place at the top is kept, as the strip's own scroll. Only pages near the
  * screen are drawn.
  */
-export function PageStrip({ renderer, startPage, isEink, onMount, onMiddleTap, onStep }: Props) {
+export function PageStrip(props: Props) {
+	const { renderer, startPage, isEink, onMount, onMiddleTap, onStep, look = ORIGINAL_LOOK } = props;
 	const host = useRef<HTMLDivElement>(null);
 	const einkRef = useRef(isEink);
 	einkRef.current = isEink;
@@ -137,6 +140,7 @@ export function PageStrip({ renderer, startPage, isEink, onMount, onMiddleTap, o
 								label={pageLabel(index, renderer.pageCount)}
 								isEink={isEink}
 								isFlush
+								look={look}
 								onRetry={() => scheduler?.retry(index)}
 								onReadAsText={null}
 							/>
