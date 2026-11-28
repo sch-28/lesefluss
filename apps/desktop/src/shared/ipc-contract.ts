@@ -10,6 +10,8 @@ export const CHANNELS = {
 	windowIsMaximized: "window:is-maximized",
 	windowMaximizeChanged: "window:maximize-changed",
 	db: "db:call",
+	deepLinkGetCurrent: "deep-link:get-current",
+	deepLinkUrl: "deep-link:url",
 } as const;
 
 /**

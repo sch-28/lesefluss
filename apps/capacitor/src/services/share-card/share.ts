@@ -1,6 +1,6 @@
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
-import { IS_WEB } from "../../utils/platform";
+import { IS_DESKTOP, IS_WEB } from "../../utils/platform";
 
 export type ShareOutcome = "shared" | "saved" | "cancelled";
 
@@ -31,7 +31,7 @@ function download(blob: Blob, filename: string): void {
 	window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Hands a share card PNG to the system share sheet; a browser without file sharing downloads it. */
+/** Hands a share card PNG to the system share sheet; the desktop app and a browser without file sharing download it. */
 export async function shareCardImage(blob: Blob, filename: string): Promise<ShareOutcome> {
 	try {
 		if (!IS_WEB) {
@@ -45,7 +45,8 @@ export async function shareCardImage(blob: Blob, filename: string): Promise<Shar
 			return "shared";
 		}
 		const file = new File([blob], filename, { type: "image/png" });
-		if (navigator.canShare?.({ files: [file] })) {
+		// The desktop app saves: a share sheet there is Windows-only and not the app's own.
+		if (!IS_DESKTOP && navigator.canShare?.({ files: [file] })) {
 			await navigator.share({ files: [file] });
 			return "shared";
 		}

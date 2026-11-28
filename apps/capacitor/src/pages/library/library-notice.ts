@@ -7,7 +7,7 @@
 export function libraryNotice(state: {
 	isSubPage: boolean;
 	isWebBuild: boolean;
-	isWeb: boolean;
+	isBrowser: boolean;
 	isLoggedIn: boolean;
 	isLocalNoticeDismissed: boolean;
 	hasNewWithheld: boolean;
@@ -18,7 +18,7 @@ export function libraryNotice(state: {
 		return "local-storage";
 	if (state.isServerOlder) return "server-older";
 	if (state.hasNewWithheld) return "app-update";
-	return state.isWeb ? "web-limits" : null;
+	return state.isBrowser ? "web-limits" : null;
 }
 
 /** An empty library whose account holds books only a newer build opens: the empty state says so instead of the notice. */

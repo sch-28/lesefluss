@@ -16,7 +16,7 @@ import { isFirstLoad } from "../../services/query-client";
 import { PLAY_STORE_URL } from "../../services/store-links";
 import { hasUndismissedWithheld } from "../../services/sync/withheld-books";
 import { openLink } from "../../utils/open-link";
-import { IS_WEB } from "../../utils/platform";
+import { IS_DESKTOP, IS_WEB } from "../../utils/platform";
 
 /**
  * The count is local and account-scoped (cleared on native sign-out, and on the web
@@ -61,7 +61,10 @@ const needs = (count: number) =>
 const UPDATE_LABEL = IS_WEB ? "Reload to update" : "Update in the Play Store";
 const RELOADING_LABEL = "Reloading…";
 
-/** A browser runs the build its service worker holds until the new one is activated (up to a 15 s install wait); the app updates through the store. */
+/**
+ * A browser runs the build its service worker holds until the new one is activated (up to a 15 s install wait); the app updates through the store.
+ * The desktop app has no update action yet: `update` is null there.
+ */
 function useUpdateApp() {
 	const [reloading, setReloading] = useState(false);
 	const update = () => {
@@ -69,17 +72,26 @@ function useUpdateApp() {
 		setReloading(true);
 		forceUpdate().finally(() => setReloading(false));
 	};
-	return { update, reloading, label: reloading ? RELOADING_LABEL : UPDATE_LABEL };
+	return {
+		update: IS_DESKTOP ? null : update,
+		reloading,
+		label: reloading ? RELOADING_LABEL : UPDATE_LABEL,
+	};
 }
 
 export function AppUpdateNotice({ count, onDismiss }: { count: number; onDismiss: () => void }) {
 	const { update, reloading, label } = useUpdateApp();
 	return (
 		<NoticeBar onDismiss={onDismiss} role="status">
-			{needs(count)} a newer version of Lesefluss to open here.{" "}
-			<NoticeAction onClick={update} disabled={reloading}>
-				{label}
-			</NoticeAction>
+			{needs(count)} a newer version of Lesefluss to open here.
+			{update && (
+				<>
+					{" "}
+					<NoticeAction onClick={update} disabled={reloading}>
+						{label}
+					</NoticeAction>
+				</>
+			)}
 		</NoticeBar>
 	);
 }
@@ -95,6 +107,7 @@ export function withheldOnlyCopy(count: number) {
 
 export function UpdateAppButton() {
 	const { update, reloading, label } = useUpdateApp();
+	if (!update) return null;
 	return (
 		<Button variant="outline" onClick={update} disabled={reloading} aria-label={label}>
 			{IS_WEB ? <RefreshCw /> : <Store />}

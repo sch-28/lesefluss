@@ -1,10 +1,9 @@
-import { App as CapacitorApp } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
-import { Capacitor } from "@capacitor/core";
 import { type AnyRouter, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo } from "react";
 import { log } from "../../utils/log";
 import { queries } from "../db/queries";
+import { getLaunchUrls, onAppUrlOpen, receivesAppLinks } from "../platform/app-events";
 import { parseDeepLink } from "./parse";
 import { type PendingLink, setPendingLink, takePendingLink } from "./pending-link";
 
@@ -97,7 +96,7 @@ export function createDeepLinkHandler(deps: DeepLinkHandlerDeps): (url: string) 
 	};
 }
 
-/** The one listener for https App Links, mounted at the root on native. */
+/** The one listener for links that open the app, mounted at the root: App Links on Android, lesefluss:// on the desktop. */
 export function useDeepLinks(): void {
 	const router = useRouter();
 	const handleUrl = useMemo(
@@ -111,17 +110,18 @@ export function useDeepLinks(): void {
 	);
 
 	useEffect(() => {
-		if (!Capacitor.isNativePlatform()) return;
+		if (!receivesAppLinks()) return;
 		let cancelled = false;
-		const handlePromise = CapacitorApp.addListener("appUrlOpen", ({ url }) => void handleUrl(url));
-		CapacitorApp.getLaunchUrl()
-			.then((result) => {
-				if (!cancelled && result?.url) void handleUrl(result.url);
+		const unsubscribe = onAppUrlOpen((url) => void handleUrl(url));
+		getLaunchUrls()
+			.then((urls) => {
+				if (cancelled) return;
+				for (const url of urls) void handleUrl(url);
 			})
-			.catch((err) => log.warn("deep-links", "getLaunchUrl failed:", err));
+			.catch((err) => log.warn("deep-links", "getLaunchUrls failed:", err));
 		return () => {
 			cancelled = true;
-			handlePromise.then((h) => h.remove());
+			unsubscribe();
 		};
 	}, [handleUrl]);
 }

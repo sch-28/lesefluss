@@ -16,6 +16,20 @@ function frameFromArgs(): WindowFrame {
 	);
 }
 
+const linkHandlers = new Set<(urls: string[]) => void>();
+
+function linksOf(payload: unknown): string[] {
+	return Array.isArray(payload)
+		? payload.filter((url): url is string => typeof url === "string")
+		: [];
+}
+
+ipcRenderer.on(CHANNELS.deepLinkUrl, (_event, payload: unknown) => {
+	const urls = linksOf(payload);
+	if (urls.length === 0) return;
+	for (const handler of linkHandlers) handler(urls);
+});
+
 const bridge = {
 	isDesktop: true as const,
 	platform: process.platform === "win32" ? ("windows" as const) : ("linux" as const),
@@ -30,6 +44,18 @@ const bridge = {
 			params?: unknown[],
 		): Promise<Record<string, unknown>[] | undefined> {
 			return ipcRenderer.invoke(CHANNELS.db, { op, sql, params });
+		},
+	},
+	deepLink: {
+		/** The links that started the app or arrived while it loaded; empty after the first call. */
+		async getCurrent(): Promise<string[]> {
+			return linksOf(await ipcRenderer.invoke(CHANNELS.deepLinkGetCurrent));
+		},
+		onOpenUrl(handler: (urls: string[]) => void): () => void {
+			linkHandlers.add(handler);
+			return () => {
+				linkHandlers.delete(handler);
+			};
 		},
 	},
 	window: {

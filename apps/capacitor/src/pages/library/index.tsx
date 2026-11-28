@@ -58,7 +58,7 @@ import type { Book, Series } from "../../services/db/schema";
 import { hasWords } from "../../services/page-books";
 import { isFirstLoad } from "../../services/query-client";
 import { IS_WEB_BUILD } from "../../services/sync";
-import { IS_WEB } from "../../utils/platform";
+import { IS_BROWSER, IS_WEB } from "../../utils/platform";
 import { isLeavingReader } from "../reader/leave-invalidation";
 import {
 	AppUpdateNotice,
@@ -717,7 +717,7 @@ const Library: React.FC = () => {
 	const notice = libraryNotice({
 		isSubPage,
 		isWebBuild: IS_WEB_BUILD,
-		isWeb: IS_WEB,
+		isBrowser: IS_BROWSER,
 		isLoggedIn,
 		isLocalNoticeDismissed: noticeDismissed,
 		hasNewWithheld: withheld.hasNewWithheld && !isWithheldOnly,

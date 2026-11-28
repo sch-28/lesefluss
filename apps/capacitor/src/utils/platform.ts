@@ -7,6 +7,9 @@ export const IS_WEB = Capacitor.getPlatform() === "web";
 /** True in the desktop app (apps/desktop, LESE-126). */
 export const IS_DESKTOP = HAS_DESKTOP_BRIDGE;
 
+/** True in a browser tab or the installed web app: neither the Android nor the desktop app. */
+export const IS_BROWSER = IS_WEB && !IS_DESKTOP;
+
 /** True in the installed web app (Home Screen on iOS, an installed app on desktop or Android). */
 export function isStandalone(): boolean {
 	if ((navigator as Navigator & { standalone?: boolean }).standalone === true) return true;
@@ -36,9 +39,9 @@ export function iosBrowser({
 	return looksLikeSafari && !NOT_SAFARI.test(userAgent) ? "safari" : "other";
 }
 
-/** Which Add to Home Screen guide this visitor gets: none in the native app, the installed app or off iOS. */
+/** Which Add to Home Screen guide this visitor gets: none in the native or desktop app, the installed app or off iOS. */
 export function installGuideKind(): "safari" | "other" | null {
-	if (!IS_WEB || typeof navigator === "undefined" || isStandalone()) return null;
+	if (!IS_BROWSER || typeof navigator === "undefined" || isStandalone()) return null;
 	return iosBrowser({
 		userAgent: navigator.userAgent,
 		platform: navigator.platform,

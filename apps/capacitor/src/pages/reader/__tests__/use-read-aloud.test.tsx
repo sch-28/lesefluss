@@ -34,6 +34,12 @@ vi.mock("../../../services/tts", () => ({
 	ttsEngine: { checkLanguage: async () => ({ status: "available" }) },
 }));
 vi.mock("../../../services/reading-sessions/persist", () => ({ persistRow: () => {} }));
+let readAloudMissing = false;
+vi.mock("../../../services/tts/availability", () => ({
+	startReadAloudIfAvailable: (start: () => void) => {
+		if (!readAloudMissing) start();
+	},
+}));
 vi.mock("@capacitor/app", () => ({
 	App: {
 		addListener: (_event: string, cb: (state: { isActive: boolean }) => void) => {
@@ -90,6 +96,7 @@ afterEach(() => {
 	detachedStops.length = 0;
 	beforeStarts = 0;
 	backToVoice = 0;
+	readAloudMissing = false;
 });
 
 const session = () => {
@@ -122,6 +129,16 @@ function clearRecords() {
 	reported.length = 0;
 	detachedStops.length = 0;
 }
+
+describe("useReadAloud, starting", () => {
+	it("starts no voice where this computer has none", async () => {
+		readAloudMissing = true;
+		view = await render(<Probe />);
+		act(() => hook?.toggle());
+		expect(sessions).toHaveLength(0);
+		expect(hook?.status).toBe("off");
+	});
+});
 
 describe("useReadAloud, playing", () => {
 	it("keeps the position with the voice when the reader moves", async () => {

@@ -1,5 +1,12 @@
 import { app, screen } from "electron";
 import { closeDb, registerDbHandlers, watchForAbandonedTransactions } from "./db-host";
+import {
+	deliverDeepLinks,
+	extractDeepLinkUrls,
+	queueColdStartUrls,
+	registerDeepLinkScheme,
+	watchForPageReload,
+} from "./deep-link";
 import { isE2E } from "./e2e-hooks";
 import { registerIpcHandlers } from "./ipc";
 import { readPrefs, writePrefs } from "./prefs-file";
@@ -25,7 +32,11 @@ if (!app.requestSingleInstanceLock()) {
 	registerPrivilegedSchemes();
 	installWebContentsGuard();
 
-	app.on("second-instance", () => focusMainWindow());
+	queueColdStartUrls(process.argv);
+	app.on("second-instance", (_event, argv) => {
+		focusMainWindow();
+		deliverDeepLinks(extractDeepLinkUrls(argv));
+	});
 	app.on("window-all-closed", () => app.quit());
 	let isDbClosed = false;
 	app.on("will-quit", (event) => {
@@ -44,6 +55,8 @@ if (!app.requestSingleInstanceLock()) {
 			installAppProtocolHandler();
 			registerIpcHandlers();
 			registerDbHandlers();
+			// Tests must not make a throwaway build the system's lesefluss:// handler.
+			if (!isE2E()) registerDeepLinkScheme();
 			const userData = app.getPath("userData");
 			const prefs = readPrefs(userData);
 			const frame = chooseWindowFrame({
@@ -54,6 +67,7 @@ if (!app.requestSingleInstanceLock()) {
 			const bounds = chooseBounds(parseSaved(prefs.windowState), screen.getAllDisplays());
 			const win = createMainWindow(bounds, frame);
 			watchForAbandonedTransactions(win);
+			watchForPageReload(win);
 			trackWindowState(win, (windowState) => writePrefs(userData, { windowState }));
 		})
 		.catch((err) => {

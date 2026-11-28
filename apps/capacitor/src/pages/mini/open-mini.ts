@@ -2,6 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { useSyncExternalStore } from "react";
 import { isPipSupported, openPipWindow } from "../../services/pip/open-pip-window";
 import { isMobileNavigator } from "../../utils/mobile-browser";
+import { IS_DESKTOP } from "../../utils/platform";
 import {
 	createChannelPort,
 	createMemoryLink,
@@ -18,16 +19,32 @@ const POPUP_FEATURES = "popup,width=600,height=150";
 const POPUP_NAME = "lesefluss-mini";
 const POPUP_CLOSED_POLL_MS = 1000;
 
-type Env = { isNative: boolean; isMobile: boolean; hasPip: boolean; hasChannel: boolean };
+type Env = {
+	isNative: boolean;
+	isDesktopApp: boolean;
+	isMobile: boolean;
+	hasPip: boolean;
+	hasChannel: boolean;
+};
 
-export function isMiniAvailableIn({ isNative, isMobile, hasPip, hasChannel }: Env): boolean {
-	return !isNative && !isMobile && (hasPip || hasChannel);
+export function isMiniAvailableIn({
+	isNative,
+	isDesktopApp,
+	isMobile,
+	hasPip,
+	hasChannel,
+}: Env): boolean {
+	return !isNative && !isDesktopApp && !isMobile && (hasPip || hasChannel);
 }
 
-/** Desktop web only, with either an always-on-top pop-up or a popup window fed over a channel. */
+/**
+ * Desktop web only, with either an always-on-top pop-up or a popup window fed over a
+ * channel. The desktop app's window guard refuses both.
+ */
 export function isMiniAvailable(): boolean {
 	return isMiniAvailableIn({
 		isNative: Capacitor.isNativePlatform(),
+		isDesktopApp: IS_DESKTOP,
 		isMobile: isMobileNavigator(),
 		hasPip: isPipSupported(),
 		hasChannel: typeof BroadcastChannel !== "undefined",

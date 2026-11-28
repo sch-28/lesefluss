@@ -48,8 +48,9 @@ import {
 	isTelemetryEnabled,
 } from "@/services/telemetry";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
+import { READ_ALOUD_MISSING_NOTE, useIsReadAloudMissing } from "@/services/tts/availability";
 import { openLink } from "@/utils/open-link";
-import { IS_WEB, installGuideKind } from "@/utils/platform";
+import { IS_BROWSER, IS_DESKTOP, IS_WEB, installGuideKind } from "@/utils/platform";
 
 export const Route = createFileRoute("/tabs/settings/")({
 	component: SettingsLanding,
@@ -64,6 +65,7 @@ const SPEED_SUBTITLES: Record<SpeedWindow, string> = {
 function SettingsLanding() {
 	const navigate = useNavigate();
 	const { data: settings, isPending } = queryHooks.useSettings();
+	const isReadAloudMissing = useIsReadAloudMissing();
 	const { connectionState, connectedDevice } = useBLE();
 	const { theme, themeMode } = useTheme();
 	const { isLoggedIn, userEmail } = useSyncContext();
@@ -100,14 +102,15 @@ function SettingsLanding() {
 	const showWhatsNew = () => window.dispatchEvent(new Event(SHOW_WHATS_NEW_EVENT));
 	const openFeedback = () => {
 		const params = new URLSearchParams({
-			source: IS_WEB ? "web-app" : "app",
+			source: IS_DESKTOP ? "desktop-app" : IS_WEB ? "web-app" : "app",
+			// The feedback form knows web, extension and android; the desktop app is closest to web.
 			platform: Capacitor.getPlatform(),
 			account: isLoggedIn ? "signed" : "none",
 		});
 		if (diagnostics?.version) params.set("v", diagnostics.version);
 		if (diagnostics?.os) params.set("os", diagnostics.os);
 		if (diagnostics?.webview) params.set("wv", diagnostics.webview);
-		const base = IS_WEB ? "/feedback" : "https://lesefluss.app/feedback";
+		const base = IS_BROWSER ? "/feedback" : "https://lesefluss.app/feedback";
 		openLink(`${base}?${params.toString()}`, { nativeTarget: "system" });
 	};
 	const openWebsite = () => openLink("https://lesefluss.app", { nativeTarget: "system" });
@@ -145,7 +148,11 @@ function SettingsLanding() {
 						<NavRow
 							icon={Headphones}
 							title="Listen"
-							subtitle={`${settings?.ttsWpm ?? DEFAULT_SETTINGS.TTS_WPM} wpm · Voices`}
+							subtitle={
+								isReadAloudMissing
+									? READ_ALOUD_MISSING_NOTE
+									: `${settings?.ttsWpm ?? DEFAULT_SETTINGS.TTS_WPM} wpm · Voices`
+							}
 							to="/tabs/settings/read-aloud"
 						/>
 					)}
@@ -275,7 +282,7 @@ function SettingsLanding() {
 					<AppVersionLine />
 				</SettingsSection>
 
-				{IS_WEB && <OnTheWebCard />}
+				{IS_BROWSER && <OnTheWebCard />}
 			</PageBody>
 		</div>
 	);

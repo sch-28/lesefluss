@@ -1,4 +1,3 @@
-import { App as CapacitorApp, type URLOpenListenerEvent } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import type { PluginListenerHandle } from "@capacitor/core";
 import { Network } from "@capacitor/network";
@@ -17,6 +16,7 @@ import { toast } from "../components/toast";
 import { authCallbackParams } from "../services/app-variant";
 import { abandonBackup } from "../services/backup";
 import { startSeriesBackfill } from "../services/book-series-backfill";
+import { getLaunchUrls, onAppUrlOpen, onResume } from "../services/platform/app-events";
 import { syncPushRegistration } from "../services/push";
 import { startSeriesReconcile } from "../services/series-collections";
 import { invalidateAfterSync, useIsOnline } from "../services/social/cache";
@@ -70,14 +70,12 @@ const CLOUD_STORAGE_TOAST = {
 	duration: 10_000,
 };
 
-// --- Capacitor App listener hooks -------------------------------------------
-
 /**
- * Shared register/cleanup skeleton for Capacitor listener hooks. `register`
- * must call `CapacitorApp.addListener(...)` internally; the skeleton handles
+ * Shared register/cleanup skeleton for plugin and app-event listener hooks.
+ * `register` adds the listener and resolves to its handle; the skeleton handles
  * ref-based handler freshness, race-free cleanup, and rejection logging.
  */
-function useCapacitorListener<H>(
+function useListenerHandle<H>(
 	register: (invokeLatest: H) => Promise<PluginListenerHandle>,
 	handler: H,
 	enabled: boolean,
@@ -120,19 +118,18 @@ function useNetworkOnlineListener(handler: () => void, enabled: boolean) {
 			}),
 		[],
 	);
-	useCapacitorListener(register, handler, enabled, "networkStatusChange");
+	useListenerHandle(register, handler, enabled, "networkStatusChange");
 }
 
-function useAppUrlOpenListener(
-	handler: (event: URLOpenListenerEvent) => void | Promise<void>,
-	enabled: boolean,
-) {
+const asHandle = (unsubscribe: () => void): Promise<PluginListenerHandle> =>
+	Promise.resolve({ remove: async () => unsubscribe() });
+
+function useAppUrlOpenListener(handler: (url: string) => void | Promise<void>, enabled: boolean) {
 	const register = useCallback(
-		(invoke: (event: URLOpenListenerEvent) => void | Promise<void>) =>
-			CapacitorApp.addListener("appUrlOpen", invoke),
+		(invoke: (url: string) => void | Promise<void>) => asHandle(onAppUrlOpen(invoke)),
 		[],
 	);
-	useCapacitorListener(register, handler, enabled, "appUrlOpen");
+	useListenerHandle(register, handler, enabled, "appUrlOpen");
 }
 
 function useAuthTabResultListener(
@@ -144,15 +141,15 @@ function useAuthTabResultListener(
 			AuthTab ? AuthTab.addListener("result", invoke) : Promise.resolve({ remove: async () => {} }),
 		[],
 	);
-	useCapacitorListener(register, handler, enabled && AuthTab !== null, "authTabResult");
+	useListenerHandle(register, handler, enabled && AuthTab !== null, "authTabResult");
 }
 
 function useAppResumeListener(handler: () => void | Promise<void>, enabled: boolean) {
 	const register = useCallback(
-		(invoke: () => void | Promise<void>) => CapacitorApp.addListener("resume", invoke),
+		(invoke: () => void | Promise<void>) => asHandle(onResume(invoke)),
 		[],
 	);
-	useCapacitorListener(register, handler, enabled, "resume");
+	useListenerHandle(register, handler, enabled, "resume");
 }
 
 // --- Sync sub-hooks ---------------------------------------------------------
@@ -303,7 +300,7 @@ function useMobileAuthCallback(
 		[completeLogin, setSyncError],
 	);
 
-	useAppUrlOpenListener(({ url }) => void handleUrl(url), NATIVE_SYNC_ENABLED);
+	useAppUrlOpenListener((url) => void handleUrl(url), NATIVE_SYNC_ENABLED);
 	useAuthTabResultListener(
 		(result) =>
 			onAuthTabResult(result, (url) => void handleUrl(url)).catch((err) => {
@@ -320,11 +317,11 @@ function useMobileAuthCallback(
 	// URL ourselves on mount.
 	useEffect(() => {
 		if (!NATIVE_SYNC_ENABLED) return;
-		CapacitorApp.getLaunchUrl()
-			.then((result) => {
-				if (result?.url) void handleUrl(result.url);
+		getLaunchUrls()
+			.then((urls) => {
+				for (const url of urls) void handleUrl(url);
 			})
-			.catch((err) => log.warn("auth", "getLaunchUrl failed:", err));
+			.catch((err) => log.warn("auth", "getLaunchUrls failed:", err));
 	}, [handleUrl]);
 }
 

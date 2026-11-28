@@ -1,5 +1,6 @@
 import { BrowserWindow, type IpcMainInvokeEvent, ipcMain } from "electron";
 import { CHANNELS } from "../shared/ipc-contract";
+import { drainColdStartUrls } from "./deep-link";
 import { DEV_URL } from "./dev-env";
 import { openExternal } from "./external-open";
 import { isAppNavigation } from "./navigation";
@@ -32,4 +33,7 @@ export function registerIpcHandlers(): void {
 	});
 	ipcMain.handle(CHANNELS.windowClose, (event) => senderWindow(event).close());
 	ipcMain.handle(CHANNELS.windowIsMaximized, (event) => senderWindow(event).isMaximized());
+	ipcMain.handle(CHANNELS.deepLinkGetCurrent, (event) =>
+		drainColdStartUrls(senderWindow(event).webContents),
+	);
 }

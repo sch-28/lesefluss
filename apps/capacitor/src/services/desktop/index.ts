@@ -1,7 +1,13 @@
 import type { DesktopBridge, WindowFrame } from "./bridge";
 import { electronBridge } from "./electron-bridge";
 
-export type { DesktopBridge, DesktopDb, WindowControls, WindowFrame } from "./bridge";
+export type {
+	DesktopBridge,
+	DesktopDb,
+	DesktopDeepLink,
+	WindowControls,
+	WindowFrame,
+} from "./bridge";
 
 /** The desktop app's preload exposes the bridge object (apps/desktop), never a flag. */
 export const HAS_DESKTOP_BRIDGE =

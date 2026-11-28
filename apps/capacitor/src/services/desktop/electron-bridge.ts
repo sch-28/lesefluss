@@ -15,6 +15,7 @@ export function electronBridge(): DesktopBridge {
 		openExternal: shell.openExternal,
 		window: shell.window,
 		db: shell.db,
+		deepLink: shell.deepLink,
 	};
 	return bridge;
 }

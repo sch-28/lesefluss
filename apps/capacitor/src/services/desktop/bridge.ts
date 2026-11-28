@@ -24,9 +24,21 @@ export type DesktopDb = {
 	): Promise<Record<string, unknown>[] | undefined>;
 };
 
+/** lesefluss:// links handed to the app by the shell (LESE-126.3). */
+/**
+ * Subscribe with onOpenUrl before the first getCurrent: the shell holds links until
+ * getCurrent, then sends each later one to the subscribers there are.
+ */
+export type DesktopDeepLink = {
+	/** The links that started the app or arrived while it loaded; empty after the first call. */
+	getCurrent(): Promise<string[]>;
+	onOpenUrl(handler: (urls: string[]) => void): () => void;
+};
+
 export type DesktopBridge = {
 	platform: "linux" | "windows";
 	db: DesktopDb;
+	deepLink: DesktopDeepLink;
 	openExternal(url: string): Promise<void>;
 	window: WindowControls;
 };
