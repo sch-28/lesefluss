@@ -1,7 +1,7 @@
 import { bookStatus, displayAuthor } from "@lesefluss/core";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
 import type { MembershipOrder } from "../../services/db/queries/collections";
-import type { Book, CollectionBook } from "../../services/db/schema";
+import type { Book, CollectionBook, CollectionEntry } from "../../services/db/schema";
 
 export type OrderedRow = {
 	book: Book;
@@ -120,6 +120,47 @@ export function missingLabel(runs: readonly [number, number][], heldCount: numbe
 			: `${formatSeriesNumber(first)}${last === first + 1 ? ", " : "–"}${formatSeriesNumber(last)}`,
 	);
 	return `missing ${parts.join(", ")}`;
+}
+
+/**
+ * A place no book in the library holds: an entry the user kept for a book, or
+ * a whole #N in a series that nothing holds. Both render as one kind of row.
+ */
+export type MissingSlot =
+	| { kind: "entry"; entry: CollectionEntry; index: number | null }
+	| { kind: "gap"; index: number };
+
+/**
+ * The entries, and in a series each #N gap that no book or entry fills, in
+ * #N order with unnumbered entries last. Gaps follow `missingLabel`'s rule:
+ * more gaps than numbered places held means the numbers are not one run, so none show.
+ */
+export function missingSlots(
+	rows: readonly Pick<OrderedRow, "shownIndex">[],
+	entries: readonly CollectionEntry[],
+	isSeries = false,
+): MissingSlot[] {
+	const slots: MissingSlot[] = entries.map((entry) => ({
+		kind: "entry",
+		entry,
+		index: entry.seriesIndex,
+	}));
+	if (isSeries) {
+		const held = [...rows, ...entries.map((e) => ({ shownIndex: e.seriesIndex }))];
+		const runs = missingRuns(held);
+		const count = runs.reduce((sum, [first, last]) => sum + last - first + 1, 0);
+		const numbered = new Set(held.flatMap(({ shownIndex: n }) => (n !== null && n > 0 ? [n] : [])));
+		if (count <= numbered.size) {
+			for (const [first, last] of runs) {
+				for (let index = first; index <= last; index++) slots.push({ kind: "gap", index });
+			}
+		}
+	}
+	const rank = (slot: MissingSlot) => slot.index ?? Number.POSITIVE_INFINITY;
+	return slots
+		.map((slot, i) => ({ slot, i }))
+		.sort((a, b) => rank(a.slot) - rank(b.slot) || a.i - b.i)
+		.map(({ slot }) => slot);
 }
 
 /** The series' author when every book that names one names the same. */

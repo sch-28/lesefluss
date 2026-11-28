@@ -13,8 +13,10 @@ import {
 	type Collection,
 	type CollectionBook,
 	collectionBooks,
+	collectionEntries,
 	collections,
 } from "../schema";
+import { tombstoneEntriesOfCollection } from "./collection-entries";
 
 // 9 bound columns per collection row stays under SQLite's 999 parameters.
 const CHUNK_SIZE = 100;
@@ -188,13 +190,14 @@ export async function moveCollection(
 	}
 }
 
-/** Tombstones the collection and its memberships. The books stay in the library. */
+/** Tombstones the collection, its memberships and its entries. The books stay in the library. */
 export async function deleteCollection(id: string, now = serverNow()): Promise<void> {
 	await db.update(collections).set({ deleted: true, updatedAt: now }).where(eq(collections.id, id));
 	await db
 		.update(collectionBooks)
 		.set({ deleted: true, updatedAt: now })
 		.where(and(eq(collectionBooks.collectionId, id), eq(collectionBooks.deleted, false)));
+	await tombstoneEntriesOfCollection(id, now);
 }
 
 /**
@@ -320,7 +323,7 @@ async function tombstoneMemberships(
 }
 
 /**
- * Tombstones each of these series collections that no live book is left in.
+ * Tombstones each of these series collections that no live book or entry is left in.
  * The tombstone drops `seriesKey`, which tells it from the reader's Delete
  * series: the reconcile forms the series again from later imports, and the
  * members' own tombstones keep the books taken out of it out.
@@ -340,6 +343,7 @@ export async function deleteEmptiedSeries(
 					eq(collections.deleted, false),
 					isNotNull(collections.seriesKey),
 					sql`NOT EXISTS (SELECT 1 FROM ${collectionBooks} WHERE ${collectionBooks.collectionId} = ${collections.id} AND ${liveMember})`,
+					sql`NOT EXISTS (SELECT 1 FROM ${collectionEntries} WHERE ${collectionEntries.collectionId} = ${collections.id} AND ${collectionEntries.deleted} = 0)`,
 				),
 			);
 	}

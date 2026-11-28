@@ -41,7 +41,7 @@ import {
 import type { OriginalsBackend } from "../originals/paths";
 import { buildPageMapFor } from "../page-maps";
 import { queryClient } from "../query-client";
-import { applyImportSeriesChoice, scheduleSeriesReconcile } from "../series-collections";
+import { applyImportSeriesChoice, scheduleCollectionReconcile } from "../series-collections";
 import { errorMessage, reportEvent } from "../telemetry";
 import { storeBookImages } from "./store-images";
 import type { ImportExtras, ImportOverrides, ImportSeriesChoice, StoredOriginal } from "./types";
@@ -235,7 +235,14 @@ export async function commitBook(
 			reportEvent("collection_write_error", { message: errorMessage(err) });
 		}
 	}
-	if (payload.seriesName) await scheduleSeriesReconcile();
+	if (payload.seriesName) await scheduleCollectionReconcile();
+	// A text book's fingerprint lands with its original, after the background work.
+	void backgroundWork
+		.catch(() => {})
+		.then(async () => {
+			if (await queries.hasLiveCollectionEntries()) await scheduleCollectionReconcile();
+		})
+		.catch((err) => log.warn("book-import", "collection entry link failed:", err));
 
 	const stored = await queries.getBook(id);
 	if (!stored) throw new Error(`commitBook: ${id} disappeared after insert`);

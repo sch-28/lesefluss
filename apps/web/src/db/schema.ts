@@ -400,6 +400,28 @@ export const syncCollectionBooks = pgTable(
 	(t) => [primaryKey({ columns: [t.userId, t.collectionId, t.bookId] })],
 );
 
+/** Places held for books the library does not have; see `SyncCollectionEntrySchema`. */
+export const syncCollectionEntries = pgTable(
+	"sync_collection_entries",
+	{
+		userId: text("user_id").notNull(),
+		entryId: text("entry_id").notNull(),
+		collectionId: text("collection_id").notNull(),
+		title: text("title").notNull(),
+		author: text("author"),
+		bookSeriesName: text("book_series_name"),
+		bookSeriesNumber: doublePrecision("book_series_number"),
+		seriesIndex: doublePrecision("series_index"),
+		position: doublePrecision("position"),
+		sourceSha256: text("source_sha256"),
+		linkedBookId: text("linked_book_id"),
+		deleted: boolean("deleted").notNull().default(false),
+		createdAt: timestamp("created_at").notNull(),
+		updatedAt: timestamp("updated_at").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.entryId] })],
+);
+
 export type SyncBook = typeof syncBooks.$inferSelect;
 export type NewSyncBook = typeof syncBooks.$inferInsert;
 export type SyncSeries = typeof syncSeries.$inferSelect;
@@ -491,6 +513,7 @@ export type NewSyncSpeedTest = typeof syncSpeedTests.$inferInsert;
 
 export type NewSyncCollection = typeof syncCollections.$inferInsert;
 export type NewSyncCollectionBook = typeof syncCollectionBooks.$inferInsert;
+export type NewSyncCollectionEntry = typeof syncCollectionEntries.$inferInsert;
 
 /**
  * telemetry_events: anonymized diagnostics from clients (no account required).

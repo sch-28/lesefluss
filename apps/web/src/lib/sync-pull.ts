@@ -15,6 +15,7 @@ import {
 	SYNCED_SETTING_KEYS,
 	type SyncCollection,
 	type SyncCollectionBook,
+	type SyncCollectionEntry,
 	type SyncGlossaryEntry,
 	type SyncPulledBookmark,
 	type SyncPulledHighlight,
@@ -36,6 +37,7 @@ import {
 	syncBookmarks,
 	syncBooks,
 	syncCollectionBooks,
+	syncCollectionEntries,
 	syncCollections,
 	syncGlossaryEntries,
 	syncHighlights,
@@ -330,6 +332,10 @@ async function readUserSyncData(
 		.select()
 		.from(syncCollectionBooks)
 		.where(eq(syncCollectionBooks.userId, userId));
+	const collectionEntryRows = await tx
+		.select()
+		.from(syncCollectionEntries)
+		.where(eq(syncCollectionEntries.userId, userId));
 	const smartShelfRows = await tx
 		.select()
 		.from(syncSmartShelves)
@@ -616,6 +622,23 @@ async function readUserSyncData(
 				position: m.position,
 				deleted: m.deleted,
 				updatedAt: toMs(m.updatedAt),
+			}),
+		),
+		collectionEntries: collectionEntryRows.map(
+			(e): SyncCollectionEntry => ({
+				entryId: e.entryId,
+				collectionId: e.collectionId,
+				title: e.title,
+				author: e.author,
+				bookSeriesName: e.bookSeriesName,
+				bookSeriesNumber: e.bookSeriesNumber,
+				seriesIndex: e.seriesIndex,
+				position: e.position,
+				sourceSha256: e.sourceSha256,
+				linkedBookId: e.linkedBookId,
+				deleted: e.deleted,
+				createdAt: toMs(e.createdAt),
+				updatedAt: toMs(e.updatedAt),
 			}),
 		),
 		smartShelves: smartShelfRows.map(

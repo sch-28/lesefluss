@@ -7,6 +7,7 @@ import {
 import type { SeriesPlan } from "../pages/library/book-edit-form";
 import { log } from "../utils/log";
 import type { ImportSeriesChoice } from "./book-import/types";
+import { linkCollectionEntries } from "./collection-entries";
 import { collectionKeys } from "./db/hooks/query-keys";
 import { queries } from "./db/queries";
 import { type ImportSeriesState, isEmptiedSeries } from "./db/queries/collections";
@@ -247,31 +248,38 @@ export async function moveBooksToSeries(
 	await queries.addBooksToCollection(collectionId, [...numbers.keys()], now, numbers);
 }
 
-export async function reconcileSeriesCollections(): Promise<number> {
+/** Entries link first, so a book an entry held a place for takes that place rather than the series' next. */
+export async function reconcileCollections(): Promise<number> {
+	const linked = await linkCollectionEntries().catch((err) => {
+		log.warn("db", "collection entry link failed:", err);
+		return 0;
+	});
 	const [books, rows] = await Promise.all([
 		queries.getSeriesHintBooks(),
 		queries.getSeriesReconcileRows(),
 	]);
 	const plan = planSeriesReconcile({ books, ...rows, now: serverNow() });
 	const inserted = plan.collections.length + plan.memberships.length;
-	if (inserted === 0) return 0;
-	await queries.insertMissingCollectionRows(plan.collections, plan.memberships);
-	log(
-		"db",
-		`series reconcile: ${plan.collections.length} collection(s), ${plan.memberships.length} membership(s)`,
-	);
+	if (inserted + linked === 0) return 0;
+	if (inserted > 0) {
+		await queries.insertMissingCollectionRows(plan.collections, plan.memberships);
+		log(
+			"db",
+			`series reconcile: ${plan.collections.length} collection(s), ${plan.memberships.length} membership(s)`,
+		);
+	}
 	await queryClient.invalidateQueries({ queryKey: collectionKeys.all });
 	// Lazy: sync imports this module, and the import path must not load sync's window hooks.
 	const { scheduleSyncPush } = await import("./sync");
 	scheduleSyncPush();
-	return inserted;
+	return inserted + linked;
 }
 
 let running: Promise<void> | null = null;
 let again = false;
 
 /** Single-flight: a call during a run queues exactly one more run, so no change is missed. */
-export function scheduleSeriesReconcile(): Promise<void> {
+export function scheduleCollectionReconcile(): Promise<void> {
 	if (running) {
 		again = true;
 		return running;
@@ -280,7 +288,7 @@ export function scheduleSeriesReconcile(): Promise<void> {
 		try {
 			do {
 				again = false;
-				await reconcileSeriesCollections().catch((err) =>
+				await reconcileCollections().catch((err) =>
 					log.warn("db", "series reconcile failed:", err),
 				);
 			} while (again);
@@ -297,5 +305,5 @@ let started = false;
 export function startSeriesReconcile(): void {
 	if (started) return;
 	started = true;
-	void scheduleSeriesReconcile();
+	void scheduleCollectionReconcile();
 }

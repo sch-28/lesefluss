@@ -1,7 +1,7 @@
-import type { SyncCollection, SyncCollectionBook } from "@lesefluss/core";
+import type { SyncCollection, SyncCollectionBook, SyncCollectionEntry } from "@lesefluss/core";
 import { type SQL, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
-import { syncCollectionBooks, syncCollections } from "~/db/schema";
+import { syncCollectionBooks, syncCollectionEntries, syncCollections } from "~/db/schema";
 
 // Keeps each statement well under Postgres's 65535 bind parameters.
 const CHUNK = 1000;
@@ -113,6 +113,54 @@ async function upsertMembershipRows(
 			},
 			setWhere: sql`excluded.updated_at > sync_collection_books.updated_at`,
 		});
+}
+
+/** Every field is sent by every client that sends entries, so the whole row is replaced. */
+export async function upsertSyncCollectionEntries(
+	exec: DbExecutor,
+	userId: string,
+	entries: SyncCollectionEntry[],
+): Promise<void> {
+	for (const rows of chunks(newestPerKey(entries, (e) => e.entryId))) {
+		await exec
+			.insert(syncCollectionEntries)
+			.values(
+				rows.map((e) => ({
+					userId,
+					entryId: e.entryId,
+					collectionId: e.collectionId,
+					title: e.title,
+					author: e.author ?? null,
+					bookSeriesName: e.bookSeriesName ?? null,
+					bookSeriesNumber: e.bookSeriesNumber ?? null,
+					seriesIndex: e.seriesIndex ?? null,
+					position: e.position ?? null,
+					sourceSha256: e.sourceSha256 ?? null,
+					linkedBookId: e.linkedBookId ?? null,
+					deleted: e.deleted,
+					createdAt: new Date(e.createdAt),
+					updatedAt: new Date(e.updatedAt),
+				})),
+			)
+			.onConflictDoUpdate({
+				target: [syncCollectionEntries.userId, syncCollectionEntries.entryId],
+				set: {
+					collectionId: sql`excluded.collection_id`,
+					title: sql`excluded.title`,
+					author: sql`excluded.author`,
+					bookSeriesName: sql`excluded.book_series_name`,
+					bookSeriesNumber: sql`excluded.book_series_number`,
+					seriesIndex: sql`excluded.series_index`,
+					position: sql`excluded.position`,
+					sourceSha256: sql`excluded.source_sha256`,
+					linkedBookId: sql`excluded.linked_book_id`,
+					deleted: sql`excluded.deleted`,
+					createdAt: sql`excluded.created_at`,
+					updatedAt: sql`excluded.updated_at`,
+				},
+				setWhere: sql`excluded.updated_at > sync_collection_entries.updated_at`,
+			});
+	}
 }
 
 /** One statement may not upsert the same key twice, so duplicates in a push collapse to the newest. */

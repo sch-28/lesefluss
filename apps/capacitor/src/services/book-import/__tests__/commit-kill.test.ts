@@ -59,7 +59,7 @@ vi.mock("../../originals", () => ({
 }));
 vi.mock("../../series-collections", () => ({
 	applyImportSeriesChoice: vi.fn(async () => {}),
-	scheduleSeriesReconcile: vi.fn(async () => {}),
+	scheduleCollectionReconcile: vi.fn(async () => {}),
 }));
 vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }));
 vi.mock("../store-images", () => ({ storeBookImages: vi.fn(async () => 0) }));

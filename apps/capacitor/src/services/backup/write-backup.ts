@@ -8,7 +8,11 @@ import type { Book, Settings } from "../db/schema";
 import { sha256OfRanges } from "../originals";
 import { type ByteSource, sha256OfBytes } from "../originals/paths";
 import { bookmarkToSync } from "../sync/bookmark-sync";
-import { collectionBookToSync, collectionToSync } from "../sync/collection-sync";
+import {
+	collectionBookToSync,
+	collectionEntryToSync,
+	collectionToSync,
+} from "../sync/collection-sync";
 import {
 	bookToSync,
 	entryToSync,
@@ -27,8 +31,11 @@ import { MAX_BACKUP_BYTES, originalCap, ownBuffer } from "./limits";
 import { pageLabeller } from "./page-labels";
 
 export const BACKUP_FORMAT = "lesefluss-backup";
-/** 2 added markup and the content-addressed `blobs/` and `originals/` (LESE-85.12). */
-export const BACKUP_VERSION = 2;
+/**
+ * 2 added markup and the content-addressed `blobs/` and `originals/` (LESE-85.12);
+ * 3 added collection entries, which an app reading 2 would drop unseen.
+ */
+export const BACKUP_VERSION = 3;
 
 /** Kept free under MAX_BACKUP_BYTES for the rows and the manifest written after the originals. */
 const BACKUP_TAIL_BYTES = 64 * 1024 * 1024;
@@ -120,6 +127,7 @@ export async function writeBackup(
 		smartShelves,
 		wishlist,
 		speedTests,
+		collectionEntries,
 	] = await Promise.all([
 		queries.getAllBooks(),
 		queries.getSettings(),
@@ -134,6 +142,7 @@ export async function writeBackup(
 		queries.getAllSmartShelvesForSync(),
 		queries.getAllWishlistForSync(),
 		queries.getSpeedTests(),
+		queries.getAllCollectionEntriesForSync(),
 	]);
 	signal?.throwIfAborted();
 	const pages = pageLabeller(books);
@@ -150,6 +159,7 @@ export async function writeBackup(
 			.map((b) => pages.bookmark(b)),
 		collections: collections.map(collectionToSync).filter(isLive),
 		collectionBooks: collectionBooks.map(collectionBookToSync).filter(isLive),
+		collectionEntries: collectionEntries.map(collectionEntryToSync).filter(isLive),
 		smartShelves: smartShelves.map(smartShelfToSync).filter(isLive),
 		wishlist: wishlist.map(wishlistItemToSync).filter(isLive),
 		speedTests: speedTests.map(speedTestToSync),

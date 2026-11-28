@@ -31,11 +31,11 @@ import { requestReminderSync } from "../goal-reminders";
 import { reportMissedPosition } from "../position-revisions";
 import { queryClient } from "../query-client";
 import { notifySessionsDeleted } from "../reading-sessions/deleted";
-import { scheduleSeriesReconcile } from "../series-collections";
+import { scheduleCollectionReconcile } from "../series-collections";
 import { errorMessage, reportEvent } from "../telemetry";
 import { buildBookMergeUpdate, positionPastText } from "./book-merge";
 import { buildBookmarkMerge } from "./bookmark-sync";
-import { buildCollectionMerge } from "./collection-sync";
+import { buildCollectionEntryMerge, buildCollectionMerge } from "./collection-sync";
 import type { MergedLists } from "./merged-lists";
 import { takeInRevisions, withoutBooks } from "./revision-intake";
 import { markServerSettingsAdopted, setSessionTombstoneWatermark } from "./session";
@@ -872,6 +872,20 @@ export async function applySnapshot(
 		}
 		if (merge.collections.length > 0 || merge.collectionBooks.length > 0) changed = true;
 	}
+	if (data.collectionEntries) {
+		const merge = buildCollectionEntryMerge(
+			await queries.getAllCollectionEntriesForSync(),
+			data.collectionEntries,
+		);
+		if (merge.rejected > 0) {
+			log("sync", `pull: skipped ${merge.rejected} malformed collection entry row(s)`);
+		}
+		if (merge.entries.length > 0) {
+			await queries.upsertCollectionEntries(merge.entries);
+			counts.otherRestored += merge.entries.length;
+			changed = true;
+		}
+	}
 	// Absent from an older server: leave local shelves alone.
 	if (data.smartShelves) {
 		const merge = buildSmartShelfMerge(
@@ -913,5 +927,5 @@ export function invalidateMergedData(): void {
 	// Not left to the invalidation alone: a query nobody is watching emits nothing more.
 	requestReminderSync();
 	// Pulled hints or collections can complete a series this device had only one book of.
-	void scheduleSeriesReconcile();
+	void scheduleCollectionReconcile();
 }

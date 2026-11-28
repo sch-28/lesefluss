@@ -437,6 +437,38 @@ export const SyncCollectionBookSchema = z.object({
 	updatedAt: epochMs(),
 });
 
+export const COLLECTION_ENTRY_TITLE_MAX = 500;
+export const COLLECTION_ENTRY_AUTHOR_MAX = 200;
+export const COLLECTION_ENTRIES_PUSH_MAX = 5000;
+
+/**
+ * A place in a collection held for a book the library does not have. It turns
+ * into a membership when a matching book arrives, by `sourceSha256` first,
+ * else by series and number; the entry is then tombstoned with `linkedBookId`.
+ * `bookSeriesName` and `bookSeriesNumber` are the book's own series, for the match;
+ * `seriesIndex` and `position` are its place, as on a membership.
+ */
+export const SyncCollectionEntrySchema = z.object({
+	// Hex like every id the app mints; an entry id never names a book or collection.
+	entryId: z.string().regex(/^[0-9a-f]{8,32}$/),
+	collectionId: z.string().min(1).max(64),
+	title: z.string().trim().min(1).max(COLLECTION_ENTRY_TITLE_MAX),
+	author: z.string().max(COLLECTION_ENTRY_AUTHOR_MAX).nullable().optional(),
+	bookSeriesName: z.string().max(BOOK_SERIES_NAME_MAX).nullable().optional(),
+	bookSeriesNumber: z.number().nonnegative().max(BOOK_SERIES_INDEX_MAX).nullable().optional(),
+	seriesIndex: z.number().nonnegative().max(BOOK_SERIES_INDEX_MAX).nullable().optional(),
+	position: z.number().finite().nullable().optional(),
+	sourceSha256: z.string().regex(SHA256_HEX).nullable().optional(),
+	linkedBookId: z
+		.string()
+		.regex(/^[0-9a-f]{8}$/)
+		.nullable()
+		.optional(),
+	deleted: z.boolean(),
+	createdAt: epochMs(),
+	updatedAt: epochMs(),
+});
+
 export const SMART_SHELF_NAME_MAX = 100;
 export const SMART_SHELVES_PUSH_MAX = 500;
 export const SMART_SHELF_CONDITIONS_MAX = 16_384;
@@ -537,6 +569,8 @@ export const SyncPayloadSchema = z.object({
 	// No default, as with goals: an omitted array never means "no collections".
 	collections: z.array(SyncCollectionSchema).max(COLLECTIONS_PUSH_MAX).optional(),
 	collectionBooks: z.array(SyncCollectionBookSchema).max(COLLECTION_BOOKS_PUSH_MAX).optional(),
+	// Only to a server with COLLECTION_ENTRIES_CAPABILITY; an older one would drop it unseen.
+	collectionEntries: z.array(SyncCollectionEntrySchema).max(COLLECTION_ENTRIES_PUSH_MAX).optional(),
 	smartShelves: z.array(SyncSmartShelfSchema).max(SMART_SHELVES_PUSH_MAX).optional(),
 	// No default, as with goals: an omitted array never means "no bookmarks".
 	bookmarks: z.array(SyncBookmarkSchema).max(BOOKMARKS_PUSH_MAX).optional(),
@@ -657,6 +691,7 @@ export const DeletedSessionIdsSchema = z.array(z.string()).catch([]);
 export type SyncReadingGoal = z.infer<typeof SyncReadingGoalSchema>;
 export type SyncCollection = z.infer<typeof SyncCollectionSchema>;
 export type SyncCollectionBook = z.infer<typeof SyncCollectionBookSchema>;
+export type SyncCollectionEntry = z.infer<typeof SyncCollectionEntrySchema>;
 export type SyncSmartShelf = z.infer<typeof SyncSmartShelfSchema>;
 export type SyncBookmark = z.infer<typeof SyncBookmarkSchema>;
 export type SyncWishlistItem = z.infer<typeof SyncWishlistItemSchema>;
@@ -718,6 +753,8 @@ export type SyncResponse = {
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	collections?: SyncCollection[];
 	collectionBooks?: SyncCollectionBook[];
+	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
+	collectionEntries?: SyncCollectionEntry[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */
 	smartShelves?: SyncSmartShelf[];
 	/** Optional so a client pointed at an older server can do without it. Tombstones included. */

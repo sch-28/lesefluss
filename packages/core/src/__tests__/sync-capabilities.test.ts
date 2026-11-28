@@ -7,6 +7,7 @@ import {
 	formatSyncCapabilities,
 	parseHaveRevs,
 	parseSyncCapabilities,
+	serverTakesCollectionEntries,
 	serverTakesPageBooks,
 } from "../sync-capabilities";
 
@@ -138,6 +139,12 @@ describe("page books", () => {
 		expect(serverTakesPageBooks(undefined)).toBe(false);
 		expect(serverTakesPageBooks(["book-revisions"])).toBe(false);
 		expect(serverTakesPageBooks(CLIENT_SYNC_CAPABILITIES)).toBe(true);
+	});
+
+	it("collection entries go only to a server that takes them", () => {
+		expect(serverTakesCollectionEntries(undefined)).toBe(false);
+		expect(serverTakesCollectionEntries(["page-books"])).toBe(false);
+		expect(serverTakesCollectionEntries(CLIENT_SYNC_CAPABILITIES)).toBe(true);
 	});
 
 	const entry = {

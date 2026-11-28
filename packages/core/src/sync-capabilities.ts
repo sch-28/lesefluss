@@ -13,7 +13,8 @@ export type SyncCapability =
 	| `tokenizer:v${number}`
 	| typeof BOOK_REVISIONS_CAPABILITY
 	| typeof BOOK_FORMAT_CAPABILITY
-	| typeof PAGE_BOOKS_CAPABILITY;
+	| typeof PAGE_BOOKS_CAPABILITY
+	| typeof COLLECTION_ENTRIES_CAPABILITY;
 
 /**
  * Reads a book past its first content revision: replaces its text when a newer
@@ -34,12 +35,19 @@ export const BOOK_FORMAT_CAPABILITY = "book-format:v1";
  */
 export const PAGE_BOOKS_CAPABILITY = "page-books:v1";
 
+/**
+ * Stores and sends `collectionEntries`. A client pushes them only to a server
+ * that lists it, so an older server never accepts a push it would drop them from.
+ */
+export const COLLECTION_ENTRIES_CAPABILITY = "collection-entries:v1";
+
 /** What this build reads; sent on every sync request. */
 export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...SUPPORTED_TOKENIZER_VERSIONS.filter((v) => v > 1).map((v) => `tokenizer:v${v}` as const),
 	BOOK_REVISIONS_CAPABILITY,
 	BOOK_FORMAT_CAPABILITY,
 	PAGE_BOOKS_CAPABILITY,
+	COLLECTION_ENTRIES_CAPABILITY,
 ];
 
 /** What this server's sync understands; sent in every pull answer as `serverCapabilities`. */
@@ -57,6 +65,12 @@ export function serverKeepsRevisions(serverCapabilities: readonly string[] | und
 /** Whether a pull answer comes from a server that stores page books as such. */
 export function serverTakesPageBooks(serverCapabilities: readonly string[] | undefined): boolean {
 	return serverCapabilities?.includes(PAGE_BOOKS_CAPABILITY) ?? false;
+}
+
+export function serverTakesCollectionEntries(
+	serverCapabilities: readonly string[] | undefined,
+): boolean {
+	return serverCapabilities?.includes(COLLECTION_ENTRIES_CAPABILITY) ?? false;
 }
 
 const MAX_HEADER_CHARS = 2000;

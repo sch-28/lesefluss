@@ -7,6 +7,7 @@ import {
 	normalizeSeriesKey,
 	type SyncCollection,
 	type SyncCollectionBook,
+	type SyncCollectionEntry,
 	type SyncPayload,
 	type SyncResponse,
 	seriesCollectionId,
@@ -15,7 +16,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { db } from "~/db";
 import { user } from "~/db/auth-schema";
-import { syncCollectionBooks, syncCollections } from "~/db/schema";
+import { syncCollectionBooks, syncCollectionEntries, syncCollections } from "~/db/schema";
 import { Route as SyncRoute } from "~/routes/api/sync";
 
 vi.mock("~/lib/mailer", () => ({ sendMail: vi.fn(async () => {}) }));
@@ -40,6 +41,7 @@ describe.skipIf(!hasDb)("sync route collections (integration)", () => {
 		vi.unstubAllEnvs();
 		await db.delete(syncCollections).where(eq(syncCollections.userId, userId));
 		await db.delete(syncCollectionBooks).where(eq(syncCollectionBooks.userId, userId));
+		await db.delete(syncCollectionEntries).where(eq(syncCollectionEntries.userId, userId));
 		await db.delete(user).where(eq(user.id, userId));
 	});
 
@@ -136,5 +138,46 @@ describe.skipIf(!hasDb)("sync route collections (integration)", () => {
 		});
 		const pulled = data.collectionBooks?.filter((m) => m.collectionId === series.collectionId);
 		expect(pulled?.sort((a, b) => a.bookId.localeCompare(b.bookId))).toEqual(volumes);
+	});
+
+	const entry = (overrides: Partial<SyncCollectionEntry> = {}): SyncCollectionEntry => ({
+		entryId: "e000000000000001",
+		collectionId: "c1",
+		title: "Hyperion",
+		author: "Dan Simmons",
+		bookSeriesName: "Hyperion Cantos",
+		bookSeriesNumber: 1,
+		seriesIndex: 4,
+		position: 0.5,
+		sourceSha256: "a".repeat(64),
+		linkedBookId: null,
+		deleted: false,
+		createdAt: 4_000,
+		updatedAt: 4_000,
+		...overrides,
+	});
+
+	test("a missing entry round-trips every field, and an older copy does not overwrite it", async () => {
+		expect((await push({ collectionEntries: [entry()] })).ok).toBe(true);
+		expect((await pull()).collectionEntries).toEqual([entry()]);
+
+		expect(
+			(await push({ collectionEntries: [entry({ title: "Stale", updatedAt: 3_000 })] })).ok,
+		).toBe(true);
+		expect((await push({})).ok).toBe(true);
+		expect((await pull()).collectionEntries).toEqual([entry()]);
+	});
+
+	test("the link-up tombstone wins and names the book", async () => {
+		const linked = entry({ deleted: true, linkedBookId: "eeeeeeee", updatedAt: 5_000 });
+		expect((await push({ collectionEntries: [linked] })).ok).toBe(true);
+		expect((await pull()).collectionEntries).toEqual([linked]);
+	});
+
+	test("a malformed entry is refused", async () => {
+		const res = await push({
+			collectionEntries: [entry({ entryId: "e000000000000002", title: "", updatedAt: 6_000 })],
+		});
+		expect(res.status).toBe(400);
 	});
 });

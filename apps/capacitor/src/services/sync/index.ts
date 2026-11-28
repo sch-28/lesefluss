@@ -39,6 +39,7 @@ import {
 	type SyncSeries,
 	type SyncSettings,
 	serverKeepsRevisions,
+	serverTakesCollectionEntries,
 	serverTakesPageBooks,
 	unitOf,
 } from "@lesefluss/core";
@@ -72,7 +73,7 @@ import { SYNC_URL } from "./auth-client";
 import { scheduleBlobUpload } from "./blobs";
 import { pushableBookmarks } from "./bookmark-sync";
 import { type NotBackedUpBook, reportBooksNotBackedUp } from "./cloud-storage";
-import { pushableCollections } from "./collection-sync";
+import { pushableCollectionEntries, pushableCollections } from "./collection-sync";
 import {
 	forgetReported,
 	getQuotaBlock,
@@ -672,6 +673,13 @@ export function _setServerTakesPageBooksForTests(value: boolean): void {
 	_serverTakesPageBooks = value;
 }
 
+/** As `_serverTakesPageBooks`: an older server would take the push and drop the entries. */
+let _serverTakesCollectionEntries = false;
+
+export function _setServerTakesCollectionEntriesForTests(value: boolean): void {
+	_serverTakesCollectionEntries = value;
+}
+
 /**
  * A server without the capability would store a page book's pages as words,
  * and an entry it would refuse fails the whole push: either stays on this
@@ -862,6 +870,7 @@ export async function pullSync(): Promise<Set<string>> {
 			throw new ServerOlderError();
 		}
 		_serverTakesPageBooks = serverTakesPageBooks(data.serverCapabilities);
+		_serverTakesCollectionEntries = serverTakesCollectionEntries(data.serverCapabilities);
 		// Older servers send no serverTime; the offset then stays as it was.
 		if (typeof data.serverTime === "number") {
 			const sample = { serverTime: data.serverTime, sentAt, receivedAt };
@@ -1205,6 +1214,7 @@ async function push(
 			bookmarkRows,
 			wishlistRows,
 			speedTestRows,
+			collectionEntryRows,
 		] = await Promise.all([
 			queries.getBooksForSync(),
 			queries.getSettings(),
@@ -1219,6 +1229,7 @@ async function push(
 			queries.getAllBookmarksForSync(),
 			queries.getAllWishlistForSync(),
 			queries.getSpeedTests(),
+			queries.getAllCollectionEntriesForSync(),
 		]);
 
 		// Pristine pending chapter rows carry zero user data and are excluded from the
@@ -1290,6 +1301,13 @@ async function push(
 			log("sync", `push: dropped ${collectionsForPush.rejected} malformed collection row(s)`);
 		}
 
+		const entriesForPush = _serverTakesCollectionEntries
+			? pushableCollectionEntries(collectionEntryRows)
+			: null;
+		if (entriesForPush && entriesForPush.rejected > 0) {
+			log("sync", `push: dropped ${entriesForPush.rejected} malformed collection entry row(s)`);
+		}
+
 		const shelvesForPush = pushableSmartShelves(smartShelfRows);
 		if (shelvesForPush.rejected > 0) {
 			log("sync", `push: dropped ${shelvesForPush.rejected} malformed smart shelf row(s)`);
@@ -1331,6 +1349,7 @@ async function push(
 			readingGoals: goalsForPush.pushable,
 			collections: collectionsForPush.collections,
 			collectionBooks: collectionsForPush.collectionBooks,
+			collectionEntries: entriesForPush?.collectionEntries,
 			smartShelves: shelvesForPush.shelves,
 			bookmarks: bookmarksForPush.bookmarks,
 			wishlist: wishlistForPush.wishlist,

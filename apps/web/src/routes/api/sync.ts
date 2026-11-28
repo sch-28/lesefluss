@@ -37,7 +37,11 @@ import { admitMarkup, confineCopyImages } from "~/lib/sync-book-markup";
 import { upsertSyncBooks, withFirstSittings } from "~/lib/sync-book-upsert";
 import { tombstoneBookmarksOfDeletedBooks, upsertSyncBookmarks } from "~/lib/sync-bookmark-upsert";
 import { withheldBookIds } from "~/lib/sync-capability-gate";
-import { upsertSyncCollectionBooks, upsertSyncCollections } from "~/lib/sync-collection-upsert";
+import {
+	upsertSyncCollectionBooks,
+	upsertSyncCollectionEntries,
+	upsertSyncCollections,
+} from "~/lib/sync-collection-upsert";
 import { upsertSyncGoals } from "~/lib/sync-goal-upsert";
 import { answerPull, enforceSyncRateLimit } from "~/lib/sync-pull";
 import { upsertSyncSettings } from "~/lib/sync-settings-upsert";
@@ -505,6 +509,9 @@ export const Route = createFileRoute("/api/sync")({
 					}
 					if (payload.collectionBooks) {
 						await upsertSyncCollectionBooks(tx, userId, payload.collectionBooks);
+					}
+					if (payload.collectionEntries) {
+						await upsertSyncCollectionEntries(tx, userId, payload.collectionEntries);
 					}
 					if (payload.smartShelves) {
 						await upsertSyncSmartShelves(tx, userId, payload.smartShelves);

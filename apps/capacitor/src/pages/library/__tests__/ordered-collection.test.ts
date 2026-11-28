@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { CollectionEntry } from "../../../services/db/schema";
 import { makeBook } from "../../../test/book-fixture";
 import {
 	dropIndex,
 	missingLabel,
 	missingRuns,
+	missingSlots,
 	moveItem,
 	nextInSeries,
 	type OrderedRow,
@@ -161,5 +163,51 @@ describe("missingRuns and missingLabel", () => {
 	it("says nothing when the gaps outnumber the books, as with year-numbered anthologies", () => {
 		expect(label(2019, 2020)).toBeNull();
 		expect(label(1, 5, 41)).toBeNull();
+	});
+});
+
+describe("missingSlots", () => {
+	const entry = (id: string, seriesIndex: number | null): CollectionEntry => ({
+		id,
+		collectionId: "c1",
+		title: id,
+		author: null,
+		bookSeriesName: null,
+		bookSeriesNumber: null,
+		seriesIndex,
+		position: null,
+		sourceSha256: null,
+		linkedBookId: null,
+		deleted: false,
+		createdAt: 1,
+		updatedAt: 1,
+	});
+	const shape = (slots: ReturnType<typeof missingSlots>) =>
+		slots.map((s) => (s.kind === "entry" ? `${s.entry.id}@${s.index}` : `#${s.index}`));
+
+	it("shows entries and series gaps as one list, an entry filling its gap", () => {
+		const rows = [row("a", 1), row("b", 5)];
+		expect(shape(missingSlots(rows, [entry("x", 3), entry("y", null)], true))).toEqual([
+			"#2",
+			"x@3",
+			"#4",
+			"y@null",
+		]);
+	});
+
+	it("names no gaps outside a series, or when the numbers are not one run", () => {
+		expect(shape(missingSlots([row("a", 1), row("b", 3)], [entry("x", 9)]))).toEqual(["x@9"]);
+		expect(shape(missingSlots([row("a", 1), row("b", 40)], [], true))).toEqual([]);
+	});
+
+	it("counts only numbered places against the gaps", () => {
+		const unnumbered = ["p", "q", "r", "s", "t"].map((id) => entry(id, null));
+		expect(shape(missingSlots([row("a", 1), row("b", 6)], unnumbered, true))).toEqual([
+			"p@null",
+			"q@null",
+			"r@null",
+			"s@null",
+			"t@null",
+		]);
 	});
 });

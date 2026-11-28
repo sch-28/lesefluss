@@ -700,6 +700,30 @@ export const collectionBooks = sqliteTable(
 );
 
 /**
+ * A place in a collection for a book the library does not have (`SyncCollectionEntrySchema`).
+ * Tombstoned with `linkedBookId` once a matching book takes its place.
+ */
+export const collectionEntries = sqliteTable(
+	"collection_entries",
+	{
+		id: text("id").primaryKey(),
+		collectionId: text("collection_id").notNull(),
+		title: text("title").notNull(),
+		author: text("author"),
+		bookSeriesName: text("book_series_name"),
+		bookSeriesNumber: real("book_series_number"),
+		seriesIndex: real("series_index"),
+		position: real("position"),
+		sourceSha256: text("source_sha256"),
+		linkedBookId: text("linked_book_id"),
+		deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+		createdAt: integer("created_at").notNull(),
+		updatedAt: integer("updated_at").notNull(),
+	},
+	(t) => [index("collection_entries_collection_idx").on(t.collectionId)],
+);
+
+/**
  * Saved filters. `conditions` is a condition tree as JSON (pages/library/condition-tree.ts),
  * kept as text so a tree from a newer client is stored and pushed back unchanged.
  * Tombstoned on delete like collections.
@@ -720,5 +744,6 @@ export const smartShelves = sqliteTable("smart_shelves", {
 export type SmartShelf = typeof smartShelves.$inferSelect;
 export type Collection = typeof collections.$inferSelect;
 export type CollectionBook = typeof collectionBooks.$inferSelect;
+export type CollectionEntry = typeof collectionEntries.$inferSelect;
 export type BookPageMap = typeof bookPageMaps.$inferSelect;
 export type OriginalUpload = typeof originalUploads.$inferSelect;

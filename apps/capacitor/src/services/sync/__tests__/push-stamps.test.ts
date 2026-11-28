@@ -64,6 +64,7 @@ vi.mock("../../db/queries", () => ({
 		getAllGoalsForSync: vi.fn(async () => []),
 		getAllCollectionsForSync: vi.fn(async () => []),
 		getAllCollectionBooksForSync: vi.fn(async () => []),
+		getAllCollectionEntriesForSync: vi.fn(async () => []),
 		getAllSmartShelvesForSync: vi.fn(async () => []),
 		getAllBookmarksForSync: vi.fn(async () => []),
 		getAllWishlistForSync: vi.fn(async () => []),
@@ -86,10 +87,11 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 import { decideExternalPosition } from "../../../pages/reader/external-position";
 import { AuthedFetchError, authedFetch } from "../../authed-fetch";
 import { bookKeys } from "../../db/hooks/query-keys";
+import { queries } from "../../db/queries";
 import type { Book } from "../../db/schema";
 import { isOwnRevision, onLoweredRevision } from "../../position-revisions";
 import { queryClient } from "../../query-client";
-import { pushSync } from "../index";
+import { _setServerTakesCollectionEntriesForTests, pushSync } from "../index";
 import { recordServerTime } from "../server-clock";
 
 // A clock compared with the server's already, so a push does not pull first.
@@ -250,7 +252,7 @@ describe("push from a correct clock, or to an older server", () => {
 		await pushSync(new Set(["b1"]));
 		const [, init] = vi.mocked(authedFetch).mock.calls[0];
 		expect(new Headers(init?.headers).get(SYNC_CAPABILITIES_HEADER)).toBe(
-			"tokenizer:v2,book-revisions,book-format:v1,page-books:v1",
+			"tokenizer:v2,book-revisions,book-format:v1,page-books:v1,collection-entries:v1",
 		);
 	});
 
@@ -266,6 +268,49 @@ describe("push from a correct clock, or to an older server", () => {
 		await pushSync(new Set(["b1"]));
 		expect(adoptBookStamps).not.toHaveBeenCalled();
 		expect(adoptSettingsStamp).not.toHaveBeenCalled();
+	});
+});
+
+describe("push of missing collection entries", () => {
+	const pushedEntries = async () => {
+		vi.mocked(authedFetch).mockClear();
+		vi.mocked(queries.getAllCollectionEntriesForSync).mockResolvedValueOnce([
+			{
+				id: "e000000000000001",
+				collectionId: "c1",
+				title: "Dune",
+				author: null,
+				bookSeriesName: null,
+				bookSeriesNumber: null,
+				seriesIndex: 2,
+				position: null,
+				sourceSha256: null,
+				linkedBookId: null,
+				deleted: false,
+				createdAt: 1,
+				updatedAt: 1,
+			},
+		]);
+		answer.current = () => new Response(null, { status: 204 });
+		await pushSync(new Set(["b1"]));
+		const [, init] = vi.mocked(authedFetch).mock.calls[0];
+		return JSON.parse(String(init?.body)).collectionEntries;
+	};
+
+	it("sends none to a server that does not say it takes them", async () => {
+		_setServerTakesCollectionEntriesForTests(false);
+		expect(await pushedEntries()).toBeUndefined();
+	});
+
+	it("sends them to one that does", async () => {
+		_setServerTakesCollectionEntriesForTests(true);
+		try {
+			expect(await pushedEntries()).toEqual([
+				expect.objectContaining({ entryId: "e000000000000001", seriesIndex: 2 }),
+			]);
+		} finally {
+			_setServerTakesCollectionEntriesForTests(false);
+		}
 	});
 });
 

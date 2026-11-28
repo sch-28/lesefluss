@@ -16,12 +16,8 @@ vi.mock("../../query-client", () => ({ queryClient: { invalidateQueries: vi.fn()
 afterAll(close);
 
 const collections = await import("../queries/collections");
-const {
-	applyBookSeriesPlan,
-	applyImportSeriesChoice,
-	moveBooksToSeries,
-	reconcileSeriesCollections,
-} = await import("../../series-collections");
+const { applyBookSeriesPlan, applyImportSeriesChoice, moveBooksToSeries, reconcileCollections } =
+	await import("../../series-collections");
 const { scheduleSyncPush } = await import("../../sync");
 
 const DUNE = seriesCollectionId("dune");
@@ -61,7 +57,7 @@ describe("series reconcile against the database", () => {
 		insertBook("cccccccc", { series_name: "Dune", added_at: 30, deleted: 1 });
 		insertBook("dddddddd", { series_name: "Dune", added_at: 40, series_id: "serial01" });
 
-		expect(await reconcileSeriesCollections()).toBe(3);
+		expect(await reconcileCollections()).toBe(3);
 		expect(scheduleSyncPush).toHaveBeenCalledOnce();
 		const listed = await collections.getCollections();
 		expect(listed).toEqual([
@@ -80,20 +76,20 @@ describe("series reconcile against the database", () => {
 			["bbbbbbbb", 2],
 		]);
 
-		expect(await reconcileSeriesCollections()).toBe(0);
+		expect(await reconcileCollections()).toBe(0);
 	});
 
 	it("does not re-add a removed book or refill a deleted series", async () => {
 		insertBook("aaaaaaaa", { series_name: "Dune", added_at: 10 });
 		insertBook("bbbbbbbb", { series_name: "Dune", added_at: 20 });
-		await reconcileSeriesCollections();
+		await reconcileCollections();
 		await collections.removeBooksFromCollection(DUNE, ["bbbbbbbb"], 1_000);
-		expect(await reconcileSeriesCollections()).toBe(0);
+		expect(await reconcileCollections()).toBe(0);
 		expect(await collections.getCollectionBookIds(DUNE)).toEqual(["aaaaaaaa"]);
 
 		await collections.deleteCollection(DUNE, 2_000);
 		insertBook("cccccccc", { series_name: "Dune", added_at: 3_000 });
-		expect(await reconcileSeriesCollections()).toBe(0);
+		expect(await reconcileCollections()).toBe(0);
 		expect((await seriesRows()).collections).toEqual([
 			expect.objectContaining({ id: DUNE, deleted: true }),
 		]);
@@ -115,7 +111,7 @@ describe("series reconcile against the database", () => {
 				updatedAt: 500,
 			},
 		]);
-		await reconcileSeriesCollections();
+		await reconcileCollections();
 		expect((await collections.getCollections())[0]?.name).toBe("Renamed elsewhere");
 		expect((await collections.getCollectionBookIds(DUNE)).sort()).toEqual(["aaaaaaaa", "bbbbbbbb"]);
 	});
@@ -210,7 +206,7 @@ describe("the Add book page's series choice", () => {
 				index: 1,
 			},
 		);
-		await reconcileSeriesCollections();
+		await reconcileCollections();
 		expect(await collections.getCollections()).toEqual([]);
 		expect(await collections.getImportSeriesState("dune")).toEqual({
 			collection: null,
@@ -219,7 +215,7 @@ describe("the Add book page's series choice", () => {
 
 		insertBook("bbbbbbbb", { series_name: "Dune", series_index: 2, added_at: 20 });
 		await applyImportSeriesChoice("bbbbbbbb", hint, { kind: "detected", index: 2 });
-		await reconcileSeriesCollections();
+		await reconcileCollections();
 		expect(await members(DUNE)).toEqual([
 			["aaaaaaaa", 1],
 			["bbbbbbbb", 2],
@@ -233,7 +229,7 @@ describe("the Add book page's series choice", () => {
 		insertBook("aaaaaaaa", { series_name: "Dune", series_index: 1, added_at: 10 });
 		insertBook("bbbbbbbb", { series_name: "Dune", series_index: 2, added_at: 20 });
 		await applyImportSeriesChoice("bbbbbbbb", hint, { kind: "detected", index: 5 });
-		await reconcileSeriesCollections();
+		await reconcileCollections();
 		expect(await members(DUNE)).toEqual([
 			["aaaaaaaa", 1],
 			["bbbbbbbb", 5],
@@ -244,7 +240,7 @@ describe("the Add book page's series choice", () => {
 		insertBook("aaaaaaaa", { series_name: "Dune", series_index: 1, added_at: 10 });
 		insertBook("bbbbbbbb", { series_name: "Dune", series_index: 2, added_at: 20 });
 		await applyImportSeriesChoice("bbbbbbbb", hint, { kind: "none" });
-		await reconcileSeriesCollections();
+		await reconcileCollections();
 		expect(await collections.getCollections()).toEqual([]);
 		expect(await tombstoned("bbbbbbbb")).toBe(true);
 		expect((await collections.getImportSeriesState("dune")).others).toEqual([
@@ -252,8 +248,8 @@ describe("the Add book page's series choice", () => {
 		]);
 
 		insertBook("cccccccc", { series_name: "Dune", series_index: 3, added_at: 30 });
-		await reconcileSeriesCollections();
-		await reconcileSeriesCollections();
+		await reconcileCollections();
+		await reconcileCollections();
 		expect(await collections.getCollectionBookIds(DUNE)).toEqual(["aaaaaaaa", "cccccccc"]);
 		expect(await tombstoned("bbbbbbbb")).toBe(true);
 	});
@@ -261,7 +257,7 @@ describe("the Add book page's series choice", () => {
 	it("another collection takes the book instead of the file's series", async () => {
 		const shelf = await collections.createCollection("Favourites", 100);
 		insertBook("aaaaaaaa", { series_name: "Dune", series_index: 1, added_at: 10 });
-		await reconcileSeriesCollections();
+		await reconcileCollections();
 		insertBook("bbbbbbbb", { series_name: "Dune", series_index: 2, added_at: 20 });
 		await applyImportSeriesChoice(
 			"bbbbbbbb",
@@ -269,7 +265,7 @@ describe("the Add book page's series choice", () => {
 			{ kind: "collection", collectionId: shelf.id, index: 2 },
 			200,
 		);
-		await reconcileSeriesCollections();
+		await reconcileCollections();
 		expect(await members(shelf.id)).toEqual([["bbbbbbbb", null]]);
 		expect(await tombstoned("bbbbbbbb")).toBe(true);
 		expect(await collections.getCollectionBookIds(DUNE)).toEqual([]);
@@ -287,7 +283,7 @@ describe("the Add book page's series choice", () => {
 	it("reports a deleted series as such", async () => {
 		insertBook("aaaaaaaa", { series_name: "Dune", added_at: 10 });
 		insertBook("bbbbbbbb", { series_name: "Dune", added_at: 20 });
-		await reconcileSeriesCollections();
+		await reconcileCollections();
 		await collections.deleteCollection(DUNE, 1_000);
 		expect((await collections.getImportSeriesState("dune")).collection).toMatchObject({
 			deleted: true,
@@ -313,7 +309,7 @@ describe("the book edit page's series field", () => {
 		});
 
 		insertBook("bbbbbbbb", { series_name: "Dune Saga", series_index: 2, added_at: 20 });
-		await reconcileSeriesCollections();
+		await reconcileCollections();
 		expect(await collections.getCollectionBookIds(DUNE_SAGA)).toEqual(["aaaaaaaa", "bbbbbbbb"]);
 	});
 
@@ -325,7 +321,7 @@ describe("the book edit page's series field", () => {
 		});
 		insertBook("bbbbbbbb", { series_name: "Dune", series_index: 2, added_at: 20 });
 		insertBook("cccccccc", { series_name: "Dune", series_index: 3, added_at: 30 });
-		await reconcileSeriesCollections();
+		await reconcileCollections();
 		expect(await collections.getCollectionBookIds(DUNE)).toEqual(["bbbbbbbb", "cccccccc"]);
 		expect((await inDune("aaaaaaaa"))?.deleted).toBe(true);
 		expect(await collections.getCollectionBookIds(DUNE_SAGA)).toEqual(["aaaaaaaa"]);

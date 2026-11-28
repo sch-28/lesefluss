@@ -74,6 +74,16 @@ import {
 	writeReaderPosition,
 } from "./books";
 import {
+	addCollectionEntry,
+	applyEntryLinks,
+	getAllCollectionEntriesForSync,
+	getCollectionEntries,
+	getEntryLinkRows,
+	hasLiveCollectionEntries,
+	removeCollectionEntry,
+	upsertCollectionEntries,
+} from "./collection-entries";
+import {
 	addBooksToCollection,
 	createCollection,
 	createCollectionWithBooks,
@@ -378,6 +388,14 @@ export const queries = {
 	getAllCollectionBooksForSync,
 	upsertCollections,
 	upsertCollectionBooks,
+	addCollectionEntry,
+	removeCollectionEntry,
+	getCollectionEntries,
+	getAllCollectionEntriesForSync,
+	upsertCollectionEntries,
+	getEntryLinkRows,
+	hasLiveCollectionEntries,
+	applyEntryLinks,
 	setCollectionOrdered,
 	setCollectionView,
 	setMembershipOrder,
