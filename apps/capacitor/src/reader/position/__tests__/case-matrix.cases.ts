@@ -260,6 +260,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		session("I16:"),
 		{ test: PAIRED, title: "I16, N17:" },
 		{ test: HERE, title: "M8, I16: " },
+		{ spec: PLAYBACK, title: "I16: an RSVP stop with a paired device further ahead" },
 		device,
 	],
 	I16b: session("I16b:"),

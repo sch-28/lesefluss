@@ -3,16 +3,20 @@ import type { PositionController } from "../position/controller";
 
 export const FOLLOW_TOAST_MS = 10_000;
 
-/** The one toast a position from another device shows; its action takes the reader to `word`. */
+/** The one toast a position from another device shows; its action takes the reader to `word`, as a browse jump with Back when `asJump`. */
 export function offerPosition(
 	controller: PositionController,
 	message: string,
 	label: string,
 	word: number,
+	asJump = false,
 ) {
 	toast.info(message, {
 		id: "external-position",
 		duration: FOLLOW_TOAST_MS,
-		action: { label, onClick: () => controller.navigate(word, "jump") },
+		action: {
+			label,
+			onClick: () => (asJump ? controller.jump(word) : controller.navigate(word, "jump")),
+		},
 	});
 }

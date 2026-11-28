@@ -1,4 +1,7 @@
 import { BOOK_FORMAT_VERSION, type BookMarkup, textOffset, WordIndex } from "@lesefluss/core";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { Toaster } from "../../../components/toast";
 import type { SaveSource } from "../../../test-hooks/reader";
 import { BookRenderer } from "../../book-renderer";
 import {
@@ -14,6 +17,8 @@ import { createOverlays } from "../../overlays/overlays";
 import { createPositionController } from "../../position/controller";
 import type { SaveWriter } from "../../position/save-writer";
 import { chaptersOf } from "../../shell/book-outline";
+import { deferredWhileBusy } from "../../shell/device-deferral";
+import { createExternalFollow } from "../../shell/external-follow";
 import { createVoiceBridge } from "../../shell/playback-bridges";
 import { createReaderApi } from "../../shell/reader-api";
 import { createRsvpBridge } from "../../shell/rsvp-bridge";
@@ -276,6 +281,30 @@ const playback = {
 	voiceMoves,
 };
 
+/** `follow`: a paired device's position as the session decides it, with the toast it offers. */
+function pairedDevice() {
+	const toasts = document.createElement("div");
+	document.body.append(toasts);
+	createRoot(toasts).render(createElement(Toaster, { dark: false }));
+	const stamps = {
+		isFromElsewhereOnDevice: () => false,
+		isOthers: () => true,
+		lastWord: () => null,
+	};
+	const follow = createExternalFollow({
+		wordCount: model.wordChars.length,
+		seenRev: 0,
+		durableWord: start,
+		controller,
+		writer,
+		isShown: () => true,
+		stamps,
+	});
+	const deferred = deferredWhileBusy(controller, follow, () => false, stamps);
+	return { device: (word: number, rev: number) => deferred.device(word, rev) };
+}
+const paired = params.has("follow") ? pairedDevice() : null;
+
 const selections: (WordSelection | null)[] = [];
 if (params.has("input")) {
 	attachInput(host, layout, {
@@ -315,6 +344,7 @@ Object.assign(window, {
 		overlays,
 		selections,
 		playback,
+		paired,
 		/** A reader settings change: new CSS on the host, then the relayout the shell does. */
 		typography(change: Partial<Typography>) {
 			typography = { ...typography, ...change };

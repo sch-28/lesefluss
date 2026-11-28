@@ -51,6 +51,10 @@ export function createExternalFollow(options: {
 			isPlaybackSaveNewest = false;
 			controller.adopt(word);
 		},
+		offerDevice(word) {
+			if (word <= controller.word() || !isShown()) return;
+			offerPosition(controller, "Newer position from another device", "Go there", word, true);
+		},
 		consider(row, isInDb, canOffer = true) {
 			if (!row) return;
 			const theirs = clampWord(row.wordPosition, wordCount);
