@@ -13,6 +13,7 @@ function open({ word = 0, pageCount = 3, isOffered = true } = {}) {
 		save: (w) => void saves.push(w),
 		flush: () => Promise.resolve(true),
 		adopt() {},
+		skipped() {},
 		lowered: () => false,
 		dispose: () => Promise.resolve(),
 	};

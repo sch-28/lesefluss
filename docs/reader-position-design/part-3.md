@@ -304,6 +304,8 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | N10t | RSVP on screen and paused after playing: a newer position from another device | the reader stays on RSVP's screen: a pull it follows (adopted with Undo, or Go there after RSVP playing wrote its own word over the device's) shows as RSVP's paused word and saves as that move, never as RSVP's own word | U, E | seen | LESE-309 |
 | N10u | A row from another device waiting for the reader's gesture, which a later save of the reader's then lands over | not followed once the gesture ends: the DB holds the reader's word, nothing is adopted or offered | U | seen | LESE-314 |
 | N10v | A write of the reader's landing after a position no newer than the row it replaced was adopted while it was on its way | the row holds the write's word: a later move to the adopted word is written, never skipped as already saved | U | seen | LESE-314 |
+| N10w | A row a pull skipped for the newer one in the DB (the reader's own write, landed or in flight) is kept over a move of the reader's, or lands on the reader's word before a failed save of it was written again | the skipped row changes nothing in the DB: the move or the failed save is still written, never counted as saved | U | seen | LESE-317 |
+| N10x | A write of the reader's landing after a row newer than its stamp was adopted while it was on its way, then a failed save after it | the retry builds on the adopted row's revision: it lands, never comes back stale and dropped | U | seen | LESE-317 |
 | N11 | Discussion marker inserted after a save | zero writes | Ex | exp | 206.9 |
 | N12 | Glossary avatars / goal divider | zero writes | Ex | ? | 206.9 |
 | N13 | WordIndex identity change mid-RSVP | no rewind, no write | E | exp | 206.12 |

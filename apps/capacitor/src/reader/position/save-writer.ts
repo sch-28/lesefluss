@@ -63,6 +63,8 @@ export type SaveWriter = {
 	flush(): Promise<boolean>;
 	/** The row now holds `word` at `rev` (adopted from sync or a device). */
 	adopt(word: number, rev: number): void;
+	/** A pull left a row at `rev` out for the DB's newer one: the DB's word stands, later saves stamp above `rev`. */
+	skipped(rev: number): void;
 	/**
 	 * A push lowered the row's revision `from` to `to` (the server's clamped
 	 * stamp). Follows only while the writes still build on `from`: true then.
@@ -150,7 +152,7 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 	const finish = (save: Started, result: PositionWriteOutcome) => {
 		inFlight = null;
 		if (result.kind === "written") {
-			lastLanded = save.stamp;
+			lastLanded = Math.max(lastLanded, save.stamp);
 			persisted.landed(save.token, save.word, save.over);
 			options.onWritten?.(save.word, save.source, save.over);
 		} else if (result.kind === "failed") {
@@ -210,6 +212,10 @@ export function createSaveWriter(options: SaveWriterOptions): SaveWriter {
 			baseRev = Math.max(baseRev, rev);
 			lastLanded = Math.max(lastLanded, rev);
 			failed = null;
+		},
+		skipped(rev) {
+			baseRev = Math.max(baseRev, rev);
+			lastLanded = Math.max(lastLanded, rev);
 		},
 		lowered(from, to) {
 			const revs = followLoweredRevision({ base: baseRev, decided: to, lastLanded }, from, to);

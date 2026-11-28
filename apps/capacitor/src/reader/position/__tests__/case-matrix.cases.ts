@@ -317,6 +317,11 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	N26t: session("N26t:"),
 	N10u: session("N10u:"),
 	N10v: { test: SAVE_WRITER, title: "N10v:" },
+	N10w: [
+		{ test: SAVE_WRITER, title: "N10w:" },
+		{ test: SESSION, title: "N10w:" },
+	],
+	N10x: { test: SAVE_WRITER, title: "N10x:" },
 	N10l: session("N10l, N10o:"),
 	N10o: session("N10l, N10o:"),
 	N10n: { test: SESSION, title: "N10n:" },

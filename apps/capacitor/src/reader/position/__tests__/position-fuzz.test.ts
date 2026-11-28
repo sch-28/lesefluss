@@ -33,6 +33,8 @@ const REACHED = [
 	"toast Go there",
 	"toast Undo",
 	"stale save",
+	"skipped row",
+	"skipped row, write in flight",
 ];
 
 const kindOf = (seed: number): Kind => (seed % 3 === 0 ? "pages" : "scroll");

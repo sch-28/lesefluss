@@ -86,13 +86,13 @@ export function createExternalFollow(options: {
 			);
 			if (decision === "ignore") return;
 			seenRev = Math.max(seenRev, row.updatedAt);
+			if (!isInDb) writer.skipped(row.updatedAt);
 			if (decision === "advance") {
-				if (theirs === ours) hold(theirs, row.updatedAt);
+				if (isInDb && theirs === ours) hold(theirs, row.updatedAt);
 				return;
 			}
 			const isOffered = canOffer && !isFromElsewhere;
-			// What the DB holds now, at the row's revision: a save after this builds on it.
-			hold(isInDb ? theirs : ours, row.updatedAt);
+			if (isInDb) hold(theirs, row.updatedAt);
 			if (decision === "keep") {
 				undo = null;
 				writer.save(ours, "kept-local");

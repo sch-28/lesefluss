@@ -26,6 +26,8 @@ export const RULES = {
 
 export type Kept = { word: number; offsetPx: number };
 export type Move = { word: number; source: SaveSource };
+/** A row from sync; `isInDb` false when the pull skipped it for the newer row in the DB. */
+export type Row = { word: number; rev: number; isInDb: boolean };
 export type Toast = { label: "Undo" | "Go there"; word: number; asJump: boolean; until: number };
 
 /** The world as the screen shows it, never the controller. */
@@ -181,7 +183,9 @@ export class PositionModel {
 	seenRev: number;
 	durable: number;
 	undo: { word: number; until: number } | null = null;
-	pull: { word: number; rev: number } | null = null;
+	pull: Row | null = null;
+	/** The newest landed save was RSVP's or the voice's, and the reader has not followed a position since. */
+	isPlaybackSaveNewest = false;
 	device: { word: number; rev: number; byPlayback: boolean } | null = null;
 	toast: Toast | null = null;
 	/** What the DB should end up holding once every write landed. */
@@ -515,19 +519,20 @@ export class PositionModel {
 		this.toast = { label, word, asJump, until: this.g.now() + RULES.toastMs };
 	}
 	/** The DB now holds the reader's word, written over the row at `over`: a row waiting at or below it is gone. */
-	written(word: number, over: number) {
+	written(word: number, over: number, source: SaveSource) {
 		this.durable = word;
+		this.isPlaybackSaveNewest = source === "rsvp" || source === "read-aloud";
 		if (this.pull && this.pull.rev <= over) {
 			this.pull = null;
 			this.expectedDb = this.announced;
 		}
 	}
-	consider(row: { word: number; rev: number }) {
+	consider(row: Row) {
 		if (this.device && row.rev > this.device.rev) this.device = null;
 		if (!this.inGesture() && !this.isSettling()) return this.decide(row, true);
 		if (!this.pull || row.rev >= this.pull.rev) this.pull = row;
 	}
-	private decide(row: { word: number; rev: number }, canOffer: boolean) {
+	private decide(row: Row, canOffer: boolean) {
 		const theirs = this.clamp(row.word);
 		const ours = this.pos();
 		const decision = decideExternalPosition(
@@ -539,17 +544,19 @@ export class PositionModel {
 				hasLocalMove: ours !== this.durable,
 				isRsvpPlaying: this.owner.kind === "rsvp" && this.g.rsvpPlaying(),
 				isReadAloudPlaying: this.playback() === "voice",
-				isSkippedForPlaybackSave: false,
+				isSkippedForPlaybackSave: !row.isInDb && this.isPlaybackSaveNewest,
 			},
 		);
 		if (decision === "ignore") return;
 		this.seenRev = Math.max(this.seenRev, row.rev);
-		this.orOwnPosition = false;
+		// A skipped row leaves the DB as it is: what it holds stays what the reader last saved.
 		if (decision === "advance") {
-			if (theirs === ours) this.durable = theirs;
+			if (row.isInDb) this.orOwnPosition = false;
+			if (row.isInDb && theirs === ours) this.durable = theirs;
 			return;
 		}
-		this.durable = theirs;
+		this.orOwnPosition = false;
+		if (row.isInDb) this.durable = theirs;
 		if (decision === "keep") {
 			this.undo = null;
 			this.expectedDb = ours;
@@ -558,6 +565,7 @@ export class PositionModel {
 		}
 		const back = this.undo && this.undo.until > this.g.now() ? this.undo.word : ours;
 		this.undo = { word: back, until: this.g.now() + RULES.toastMs };
+		this.isPlaybackSaveNewest = false;
 		this.adopt(theirs);
 		this.expectedDb = theirs;
 		if (!canOffer || !this.g.isShown() || this.browse !== null) return;
@@ -585,7 +593,10 @@ export class PositionModel {
 		this.device = null;
 		if (byPlayback) {
 			if (word > this.pos() && this.g.isShown()) this.offer("Go there", word, true);
-		} else if (word >= this.pos()) this.adopt(word);
+		} else if (word >= this.pos()) {
+			this.isPlaybackSaveNewest = false;
+			this.adopt(word);
+		}
 	}
 	toastClick() {
 		const toast = this.liveToast();

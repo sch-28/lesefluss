@@ -91,6 +91,7 @@ function controllerArm(clock: { t: number }) {
 		save: (word: number, _source: SaveSource) => void saves.push(word),
 		flush: async () => true,
 		adopt() {},
+		skipped() {},
 		lowered: () => false,
 		dispose: async () => {},
 	};

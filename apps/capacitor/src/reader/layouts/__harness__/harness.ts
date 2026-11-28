@@ -191,6 +191,7 @@ const writer: SaveWriter = {
 	save: (word, source) => saves.push({ word, source }),
 	flush: async () => true,
 	adopt() {},
+	skipped() {},
 	lowered: () => false,
 	dispose: async () => {},
 };

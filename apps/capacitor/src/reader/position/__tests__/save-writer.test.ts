@@ -73,19 +73,41 @@ describe("save writer (ac-2)", () => {
 		expect(writes.words()).toEqual([101, 300]);
 	});
 
-	// Known, pre-existing at 97f029e1: the reader moves to 102 while 101's write is in flight; a row
-	// sync skipped (the DB still holds ours), newer than what 101 replaced but older than its stamp,
-	// is kept-local (external-follow `hold(ours, rev)` → adopt(102, rev), then save(102) queues);
-	// 101 lands, and 102 counts as written already, so the DB keeps 101.
-	it.fails("N10w: a move kept over a skipped row while the last write is in flight is still written", async () => {
+	it("N10w: a move kept over a skipped row while the last write is in flight is still written", async () => {
 		const { writer, writes } = testWriter();
 		writer.save(101, "settle");
 		const { stamp, input } = writes.calls[0];
-		writer.adopt(102, (input.baseRev + stamp) / 2);
+		writer.skipped((input.baseRev + stamp) / 2);
 		writer.save(102, "kept-local");
 		writes.calls[0].settle({ kind: "written" });
 		await tick();
 		expect(writes.words()).toEqual([101, 102]);
+	});
+
+	it("a row a pull skipped leaves the word to write and builds the next write above its revision", () => {
+		const { writer, writes } = testWriter();
+		writer.skipped(20_000);
+		writer.save(100, "settle");
+		expect(writes.calls).toHaveLength(0);
+		writer.save(101, "settle");
+		expect(writes.calls[0].input.baseRev).toBe(20_000);
+	});
+
+	it("N10x: a failed save after a write that landed under a row adopted on its way is retried over that row", async () => {
+		const { writer, writes } = testWriter();
+		writer.save(101, "settle");
+		const adoptedRev = writes.calls[0].stamp + 500;
+		writer.adopt(300, adoptedRev);
+		writes.calls[0].settle({ kind: "written" });
+		await tick();
+		writer.save(102, "jump");
+		writes.calls[1].settle({ kind: "failed" });
+		await tick();
+		const flushed = writer.flush();
+		expect(writes.words()).toEqual([101, 102, 102]);
+		expect(writes.calls[2].input.baseRev).toBe(adoptedRev);
+		writes.calls[2].settle({ kind: "written" });
+		expect(await flushed).toBe(true);
 	});
 
 	it("flushes the queued tail and resolves only once it landed", async () => {

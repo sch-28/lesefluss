@@ -20,6 +20,7 @@ function spyWriter() {
 		save: (word, source) => void saves.push({ word, source }),
 		flush: () => Promise.resolve(true),
 		adopt() {},
+		skipped() {},
 		lowered: () => false,
 		dispose: () => Promise.resolve(),
 	};

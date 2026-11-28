@@ -42,6 +42,7 @@ const SCROLL_OPS = {
 	voiceSkip: 1,
 	voiceStop: 1,
 	pull: 3,
+	skipped: 2,
 	device: 2,
 	land: 8,
 	toastClick: 2,
@@ -69,6 +70,7 @@ const PAGE_OPS = {
 	voiceSkip: 1,
 	voiceStop: 1,
 	pull: 4,
+	skipped: 2,
 	device: 3,
 	land: 8,
 	toastClick: 2,
@@ -89,6 +91,13 @@ const MACROS: Record<Kind, ((rng: Rng) => Step[])[]> = {
 			s("release"),
 			s("wait", rng, 60),
 			s("pull", rng),
+		],
+		// A move, and another while its write is in flight, kept over a row a pull skipped (N10w).
+		(rng) => [
+			s("navigate", rng),
+			s("navigate", rng),
+			s("skipped", rng, rng.int(500, 999)),
+			s("land"),
 		],
 		// Leaving mid-drag.
 		(rng) => [s("press"), s("drag", rng), s("leave"), s("remount")],
@@ -137,6 +146,7 @@ const MACROS: Record<Kind, ((rng: Rng) => Step[])[]> = {
 		(rng) => [s("jumpAside", rng), s("device", rng), s("turn", rng), s("readHere")],
 		(rng) => [s("turn", rng, undefined, 700), s("device", rng), s("wait", rng)],
 		(rng) => [s("turn", rng, undefined, 700), s("relayout", rng), s("pull", rng)],
+		(rng) => [s("turn", rng), s("turn", rng), s("skipped", rng, rng.int(500, 999)), s("land")],
 		// RSVP paused, a pull and its Undo.
 		(rng) => [s("rsvpEnter"), s("rsvpToggle"), s("pull", rng), s("toastClick")],
 		// The voice paused, Go there, then Back.

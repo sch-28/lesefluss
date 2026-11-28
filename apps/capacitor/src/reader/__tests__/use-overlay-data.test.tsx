@@ -59,6 +59,7 @@ describe("useOverlayData goal word (LESE-238)", () => {
 		save: () => {},
 		flush: async () => true,
 		adopt: () => {},
+		skipped: () => {},
 		lowered: () => false,
 		dispose: async () => {},
 	};

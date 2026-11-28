@@ -726,6 +726,57 @@ describe("reader session", () => {
 		held.leave();
 	});
 
+	it("N10w: a move kept over a row a pull skipped while the last write is in flight is still written", async () => {
+		const held = open();
+		let land = () => {};
+		io.held = new Promise((resolve) => {
+			land = () => resolve({ kind: "written" });
+		});
+		held.session.controller.navigate(101, "jump");
+		held.session.controller.navigate(102, "jump");
+		const first = io.writes[0];
+		reportMissedPosition(book.id, {
+			wordPosition: 300,
+			updatedAt: (first.baseRev + stampOf(first)) / 2,
+		});
+		io.held = null;
+		land();
+		await settled();
+		expect(held.session.controller.word()).toBe(102);
+		expect(written()).toEqual([101, 102]);
+		held.leave();
+	});
+
+	/** A landed save of 90, then a failed one of 101: the DB holds 90, newer than the row it skips. */
+	const failAfterLanded = async () => {
+		const held = open();
+		held.session.controller.navigate(90, "jump");
+		await settled();
+		const skippable = (book.updatedAt + stampOf(io.writes[0])) / 2;
+		io.held = Promise.resolve({ kind: "failed" });
+		held.session.controller.navigate(101, "jump");
+		await settled();
+		io.held = null;
+		return { held, skippable };
+	};
+
+	it("N10w: a failed save kept over a row a pull skipped is still written", async () => {
+		const { held, skippable } = await failAfterLanded();
+		reportMissedPosition(book.id, { wordPosition: 300, updatedAt: skippable });
+		await settled();
+		expect(held.session.controller.word()).toBe(101);
+		expect(written()).toEqual([90, 101, 101]);
+		held.leave();
+	});
+
+	it("N10w: a skipped row on the reader's unsaved word does not count that word as saved", async () => {
+		const { held, skippable } = await failAfterLanded();
+		reportMissedPosition(book.id, { wordPosition: 101, updatedAt: skippable });
+		await held.session.controller.flush();
+		expect(written()).toEqual([90, 101, 101]);
+		held.leave();
+	});
+
 	it("follows a lowered revision of its own write: the next write builds on the clamped stamp", async () => {
 		const held = open();
 		held.session.controller.navigate(250, "jump");

@@ -187,7 +187,7 @@ export async function runWorld(
 		onWritten(word, source, over) {
 			follow.written(word, source, over);
 			// The DB's own record of what the write replaced, so a wrong `over` from the writer shows.
-			model.written(word, replacedRev);
+			model.written(word, replacedRev, source);
 		},
 		onStale(row) {
 			note("stale save");
@@ -195,7 +195,7 @@ export async function runWorld(
 			if (row && row.updatedAt > model.seenRev && row.updatedAt > noticedRev)
 				model.expectedDb = row.wordPosition;
 			if (row) noticedRev = Math.max(noticedRev, row.updatedAt);
-			if (row) model.consider({ word: row.wordPosition, rev: row.updatedAt });
+			if (row) model.consider({ word: row.wordPosition, rev: row.updatedAt, isInDb: true });
 			follow.consider(row, true);
 		},
 		handOff: () => {},
@@ -568,8 +568,32 @@ export async function runWorld(
 			noticedRev = row.updatedAt;
 			model.expectedDb = row.wordPosition;
 			model.orOwnPosition = false;
-			model.consider({ word: row.wordPosition, rev: row.updatedAt });
+			model.consider({ word: row.wordPosition, rev: row.updatedAt, isInDb: true });
 			follow.consider(row, true);
+		},
+		/**
+		 * A row a pull left out of the DB, whose own row is newer. With `a >= 500` it comes between the
+		 * write in flight reaching the DB and its outcome reaching the writer, which then lands.
+		 */
+		skipped(a, b) {
+			const call =
+				a >= 500 && pending[0] && db.rev <= pending[0].input.baseRev ? pending.shift() : null;
+			const over = db.rev;
+			if (call) db = { word: call.input.word, rev: call.stamp };
+			const low = model.seenRev + 1;
+			const high = db.rev - 1;
+			if (high >= low) {
+				note(call ? "skipped row, write in flight" : "skipped row");
+				const row = {
+					wordPosition: wordAt(b),
+					updatedAt: low + Math.floor(((a % 500) / 499) * (high - low)),
+				};
+				model.consider({ word: row.wordPosition, rev: row.updatedAt, isInDb: false });
+				follow.consider(row, false);
+			}
+			if (!call) return;
+			replacedRev = over;
+			call.settle({ kind: "written" });
 		},
 		device(a) {
 			const word = wordAt(a);
