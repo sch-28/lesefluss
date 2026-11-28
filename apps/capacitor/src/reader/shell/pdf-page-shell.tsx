@@ -7,6 +7,7 @@ import { pageAnchorOf, setPageAnchor } from "@/services/reader-view";
 import type { PageRenderer } from "../pages/page-renderer";
 import { PageView } from "../pages/page-view";
 import { createPageZoom } from "../pages/page-zoom-store";
+import { usePageEndOffer } from "./collection-next";
 import { linkedPages, type ShownPage } from "./layout-views/page-positions";
 import { attachPagesView, type PagesView } from "./layout-views/pages";
 import { PageChrome } from "./page-chrome";
@@ -70,6 +71,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 	);
 	const [shown, setShown] = useState<ShownPage | null>(null);
 	const [view, setView] = useState<PagesView | null>(null);
+	const { pastEnd, ui: endOffer } = usePageEndOffer(book, view);
 	const { renderer, onLink, confirm } = useShownPages(file, book, view?.jumpTo ?? null);
 	useEffect(() => {
 		if (!controller || !positions) return;
@@ -77,13 +79,14 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 			onShow: setShown,
 			onLocal: (anchor) => setPageAnchor(book.id, anchor),
 			resumeAt: pageAnchorOf(book.id),
+			pastEnd,
 		});
 		setView(attached);
 		return () => {
 			attached.detach();
 			setView(null);
 		};
-	}, [controller, positions, book.id]);
+	}, [controller, positions, book.id, pastEnd]);
 	const start = shown && positions?.startOf(shown.page);
 	const here = useMemo(
 		() =>
@@ -114,6 +117,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 					renderer={renderer}
 					index={shown.page}
 					onTurn={view.turnTo}
+					onPastEnd={view.isPastEndOffered() ? () => view.step(1) : undefined}
 					onMiddleTap={() => view.cue("toggle")}
 					onReadAsText={readAsText}
 					isEink={isEinkMode}
@@ -124,6 +128,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 					onLink={onLink}
 				/>
 			)}
+			{endOffer(false)}
 			{confirm}
 		</PageChrome>
 	);

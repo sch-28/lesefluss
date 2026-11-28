@@ -13,16 +13,29 @@ const CHUNK = 1000;
  *
  * A client from before series collections omits `ordered` and `seriesKey`, and
  * one from before shelf views omits `view`, one from before card collections
- * omits `display` and `description`; its rows win by stamp but leave the
+ * omits `display` and `description`, one from before collection pictures
+ * omits `coverBookId` and `coverImage`; its rows win by stamp but leave the
  * stored values of those fields alone.
  */
 export async function upsertSyncCollections(
 	exec: DbExecutor,
 	userId: string,
 	collections: SyncCollection[],
+	coverRoomBytes = Number.POSITIVE_INFINITY,
 ): Promise<void> {
-	const newest = newestPerKey(collections, (c) => c.collectionId);
-	const groups = groupByPresent(newest, ["ordered", "seriesKey", "view", "display", "description"]);
+	const newest = admitCoverImages(
+		newestPerKey(collections, (c) => c.collectionId),
+		coverRoomBytes,
+	);
+	const groups = groupByPresent(newest, [
+		"ordered",
+		"seriesKey",
+		"view",
+		"display",
+		"description",
+		"coverBookId",
+		"coverImage",
+	]);
 	for (const [present, group] of groups) {
 		const optional: Record<string, SQL> = {};
 		if (present.has("ordered")) optional.ordered = sql`excluded.ordered`;
@@ -30,8 +43,31 @@ export async function upsertSyncCollections(
 		if (present.has("view")) optional.view = sql`excluded.view`;
 		if (present.has("display")) optional.display = sql`excluded.display`;
 		if (present.has("description")) optional.description = sql`excluded.description`;
+		if (present.has("coverBookId")) optional.coverBookId = sql`excluded.cover_book_id`;
+		// A deleted collection keeps no picture, whichever client deleted it.
+		optional.coverImage = present.has("coverImage")
+			? sql`CASE WHEN excluded.deleted THEN NULL ELSE excluded.cover_image END`
+			: sql`CASE WHEN excluded.deleted THEN NULL ELSE sync_collections.cover_image END`;
 		for (const rows of chunks(group)) await upsertCollectionRows(exec, userId, rows, optional);
 	}
+}
+
+/**
+ * Custom pictures in push order while they fit `roomBytes` of the content
+ * quota. One that does not fit is left out of the push (undefined), so the
+ * stored picture stays.
+ */
+export function admitCoverImages(
+	collections: readonly SyncCollection[],
+	roomBytes: number,
+): SyncCollection[] {
+	let room = roomBytes;
+	return collections.map((c) => {
+		if (!c.coverImage || c.deleted) return c;
+		if (c.coverImage.length > room) return { ...c, coverImage: undefined };
+		room -= c.coverImage.length;
+		return c;
+	});
 }
 
 async function upsertCollectionRows(
@@ -53,6 +89,8 @@ async function upsertCollectionRows(
 				view: c.view,
 				display: c.display,
 				description: c.description,
+				coverBookId: c.coverBookId,
+				coverImage: c.deleted ? null : c.coverImage,
 				deleted: c.deleted,
 				createdAt: new Date(c.createdAt),
 				updatedAt: new Date(c.updatedAt),

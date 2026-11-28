@@ -36,9 +36,10 @@ import {
  * Combined into one hook because they're always rendered together in the
  * library grid - avoids two separate loading states.
  */
-function useBooks() {
+function useBooks({ enabled = true }: { enabled?: boolean } = {}) {
 	return useQuery({
 		queryKey: bookKeys.all,
+		enabled,
 		queryFn: async () => {
 			const [books, covers] = await Promise.all([queries.getBooks(), queries.getBookCovers()]);
 			return { books, covers };

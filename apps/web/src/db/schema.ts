@@ -383,6 +383,8 @@ export const syncCollections = pgTable(
 		view: text("view"),
 		display: text("display"),
 		description: text("description"),
+		coverBookId: text("cover_book_id"),
+		coverImage: text("cover_image"),
 		deleted: boolean("deleted").notNull().default(false),
 		createdAt: timestamp("created_at").notNull(),
 		updatedAt: timestamp("updated_at").notNull(),

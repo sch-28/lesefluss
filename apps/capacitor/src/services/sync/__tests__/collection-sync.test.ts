@@ -13,6 +13,8 @@ function collection(overrides: Partial<Collection> = {}): Collection {
 		view: null,
 		display: null,
 		description: null,
+		coverBookId: null,
+		coverImage: null,
 		deleted: false,
 		createdAt: 1_000,
 		updatedAt: 1_000,
@@ -240,5 +242,43 @@ describe("collection pull merge", () => {
 		);
 		expect(merge.collections).toEqual(local.collections);
 		expect(merge.collectionBooks).toEqual(local.collectionBooks);
+	});
+
+	it("a picture round-trips, and a server without pictures keeps the local one", () => {
+		const coverImage = `data:image/png;base64,${btoa("\x89PNG\r\n\x1a\n")}`;
+		const payload = SyncPayloadSchema.parse({
+			books: [],
+			settings: null,
+			highlights: [],
+			...pushableCollections({
+				collections: [collection({ coverImage, coverBookId: "aaaaaaaa" })],
+				collectionBooks: [],
+			}),
+		});
+		const pulled = buildCollectionMerge(
+			{ collections: [collection({ updatedAt: 1 })], collectionBooks: [] },
+			{ collections: payload.collections ?? [], collectionBooks: [] },
+		);
+		expect(pulled.collections).toEqual([collection({ coverImage, coverBookId: "aaaaaaaa" })]);
+
+		const merge = buildCollectionMerge(
+			{ collections: [collection({ coverImage, coverBookId: "aaaaaaaa" })], collectionBooks: [] },
+			{
+				collections: [syncCollection(collection({ name: "Renamed", updatedAt: 2_000 }))],
+				collectionBooks: [],
+			},
+		);
+		expect(merge.collections).toEqual([
+			collection({ name: "Renamed", coverImage, coverBookId: "aaaaaaaa", updatedAt: 2_000 }),
+		]);
+	});
+
+	it("a pulled SVG picture is rejected instead of stored", () => {
+		const svg = `data:image/svg+xml;base64,${btoa("<svg onload=alert(1)>")}`;
+		const merge = buildCollectionMerge(
+			{ collections: [], collectionBooks: [] },
+			{ collections: [{ ...syncCollection(collection()), coverImage: svg }], collectionBooks: [] },
+		);
+		expect(merge).toMatchObject({ collections: [], rejected: 1 });
 	});
 });

@@ -366,7 +366,7 @@ describe("a web serial's chapters on the new reader", () => {
 		};
 		const book = { id: "chapter-1", ...chapter } as never;
 		function Footer() {
-			return useChapterNav(book, layoutView as never, session as never).footer;
+			return useChapterNav(book, layoutView as never, session as never, true).footer;
 		}
 		view = await render(<Footer />);
 		for (let i = 0; i < 5; i++) await flush();
@@ -401,7 +401,7 @@ describe("a web serial's chapters on the new reader", () => {
 		const book = { id: "chapter-1", ...chapter } as never;
 		let nav!: ReturnType<typeof useChapterNav>;
 		function Footer() {
-			nav = useChapterNav(book, layoutView as never, session as never);
+			nav = useChapterNav(book, layoutView as never, session as never, true);
 			return nav.footer;
 		}
 		let found!: (next: { id: string; chapterIndex: number }) => void;
@@ -449,7 +449,7 @@ describe("a web serial's chapters on the new reader", () => {
 		};
 		const book = { id: "chapter-1", ...chapter } as never;
 		function Footer() {
-			return useChapterNav(book, layoutView as never, session as never).footer;
+			return useChapterNav(book, layoutView as never, session as never, true).footer;
 		}
 		view = await render(<Footer />);
 		for (let i = 0; i < 5; i++) await flush();

@@ -42,7 +42,7 @@ vi.mock("../../../services/db/hooks", () => ({
 					makeBook({ id: "b2", title: "Emma", addedAt: 2 }),
 					makeBook({ id: "b3", title: "Ulysses", addedAt: 1 }),
 				],
-				covers: new Map(),
+				covers: new Map([["b2", "data:image/png;base64,AAAA"]]),
 			},
 			isPending: false,
 		}),
@@ -372,6 +372,41 @@ describe("CollectionBooksPage", () => {
 		expect(call.edit.display).toBeUndefined();
 		expect(call.edit.description).toBeUndefined();
 		expect(toastSuccess).not.toHaveBeenCalled();
+	});
+
+	it("picks a member's cover as the collection's picture and saves it", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		expect(button("Covers of the first books").getAttribute("aria-pressed")).toBe("true");
+		await click(button("Cover of Emma"));
+		expect(button("Cover of Emma").getAttribute("aria-pressed")).toBe("true");
+		await click(button("Save"));
+		expect(editCollection).toHaveBeenCalledWith({
+			id: "c1",
+			edit: expect.objectContaining({ cover: { kind: "book", bookId: "b2" } }),
+		});
+	});
+
+	it("a save that leaves the picture alone sends no cover", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		await type("collection-name", "Old books");
+		await click(button("Save"));
+		const [call] = editCollection.mock.calls[0] as [{ edit: Record<string, unknown> }];
+		expect(call.edit.cover).toBeUndefined();
+	});
+
+	it("an uploaded SVG is refused with a reason and changes nothing", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		const input = document.querySelector(
+			'[data-testid="collection-cover-file"]',
+		) as HTMLInputElement;
+		const svg = new File(["<svg onload=alert(1)/>"], "cover.png", { type: "image/png" });
+		await act(async () => {
+			Object.defineProperty(input, "files", { value: [svg], configurable: true });
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+		await flush();
+		expect(body()).toContain("Use a JPEG, PNG, WebP or GIF image.");
+		expect(button("Covers of the first books").getAttribute("aria-pressed")).toBe("true");
 	});
 
 	it("names the typed name in Import new files while a rename is unsaved", async () => {

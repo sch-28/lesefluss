@@ -59,6 +59,11 @@ export type PagesViewOptions = {
 	onLocal?: (anchor: PageAnchor | null) => void;
 	/** That place from the last visit, shown instead of the saved word's page while the word is the same. */
 	resumeAt?: PageAnchor | null;
+	/**
+	 * A page after the last one, which a turn on past the last page opens while `isOffered` and any
+	 * turn back or move closes. It is no position: nothing saves on it.
+	 */
+	pastEnd?: { isOffered: () => boolean; onChange: (isOn: boolean) => void };
 };
 
 /**

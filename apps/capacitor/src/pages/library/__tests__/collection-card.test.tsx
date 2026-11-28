@@ -54,4 +54,21 @@ describe("CollectionCard", () => {
 		expect(onMenu).toHaveBeenCalledTimes(1);
 		expect(onOpen).not.toHaveBeenCalled();
 	});
+
+	it("shows the collection's picture alone instead of stacked covers", async () => {
+		view = await render(
+			<CollectionCard
+				name="Discworld"
+				books={books}
+				finished={0}
+				covers={new Map([["a", "data:image/png;base64,A"]])}
+				picture="data:image/webp;base64,P"
+				surface="grid"
+				onOpen={() => {}}
+				onMenu={() => {}}
+			/>,
+		);
+		const srcs = [...view.container.querySelectorAll("img")].map((i) => i.getAttribute("src"));
+		expect(srcs).toEqual(["data:image/webp;base64,P"]);
+	});
 });

@@ -17,6 +17,8 @@ type Props = {
 	books: readonly Book[];
 	finished: number;
 	covers: ReadonlyMap<string, string>;
+	/** The collection's own picture; replaces the stacked covers. */
+	picture?: string | null;
 	surface: CardSurface;
 	onOpen: () => void;
 	onMenu: () => void;
@@ -28,6 +30,7 @@ const CollectionCard: React.FC<Props> = ({
 	books,
 	finished,
 	covers,
+	picture = null,
 	surface,
 	onOpen,
 	onMenu,
@@ -37,7 +40,7 @@ const CollectionCard: React.FC<Props> = ({
 	const detailsId = `${id}-details`;
 	const details = `${bookCount(books.length)} · ${finished} / ${books.length} read`;
 	const isGrid = surface === "grid";
-	const stack = books.slice(0, 3);
+	const stack = picture ? [] : books.slice(0, 3);
 
 	return (
 		<div className="group relative">
@@ -77,7 +80,7 @@ const CollectionCard: React.FC<Props> = ({
 						))}
 					<div className="absolute inset-0 overflow-hidden rounded-sm border border-border bg-muted">
 						<CoverImage
-							src={stack[0] ? (covers.get(stack[0].id) ?? null) : null}
+							src={picture ?? (stack[0] ? (covers.get(stack[0].id) ?? null) : null)}
 							alt=""
 							fallback={<TintedCover title={stack[0]?.title ?? name} />}
 						/>

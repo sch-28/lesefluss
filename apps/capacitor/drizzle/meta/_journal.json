@@ -596,6 +596,13 @@
       "when": 1786579200000,
       "tag": "0084_series_volume",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "6",
+      "when": 1787961600000,
+      "tag": "0100_collection_cover",
+      "breakpoints": true
     }
   ]
 }

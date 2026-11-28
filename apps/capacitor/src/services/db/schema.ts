@@ -706,6 +706,10 @@ export const collections = sqliteTable("collections", {
 	 *  value from a newer build, is a shelf; the raw value is kept so it syncs back unchanged. */
 	display: text("display"),
 	description: text("description"),
+	/** The member whose cover is the picture; ignored once it leaves the collection. */
+	coverBookId: text("cover_book_id"),
+	/** A custom picture, re-encoded as a data URL; wins over `coverBookId`. */
+	coverImage: text("cover_image"),
 	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
 	createdAt: integer("created_at").notNull(),
 	updatedAt: integer("updated_at").notNull(),

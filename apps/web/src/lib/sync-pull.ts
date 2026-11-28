@@ -619,6 +619,8 @@ async function readUserSyncData(
 				view: c.view,
 				display: c.display,
 				description: c.description,
+				coverBookId: c.coverBookId,
+				coverImage: c.coverImage,
 				deleted: c.deleted,
 				createdAt: toMs(c.createdAt),
 				updatedAt: toMs(c.updatedAt),

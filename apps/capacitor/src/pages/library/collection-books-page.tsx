@@ -30,10 +30,15 @@ import { NotFound } from "../../components/app-shell/not-found";
 import { BookSelection, type QuickFilter } from "../../components/collections/book-selection";
 import { ReservedCard } from "../../components/reserved-card";
 import { queryHooks } from "../../services/db/hooks";
-import { type CollectionWithCount, isCardCollection } from "../../services/db/queries/collections";
+import {
+	type CollectionCover,
+	type CollectionWithCount,
+	isCardCollection,
+} from "../../services/db/queries/collections";
 import type { Book } from "../../services/db/schema";
 import { textareaClass } from "./book-edit-fields";
 import { BookEditLayout, UnsavedMark, useIsWideLayout } from "./book-edit-layout";
+import { CollectionCoverPicker } from "./collection-cover-picker";
 import { announceDisplay, displayTarget } from "./collection-display-toast";
 import { useReadingListImport } from "./use-reading-list-import";
 
@@ -159,6 +164,8 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 	const storedDisplay: Display = collection && isCardCollection(collection) ? "card" : "shelf";
 	const [display, setDisplay] = useState<Display>(storedDisplay);
 	const [description, setDescription] = useState(collection?.description ?? "");
+	const storedCover = storedCollectionCover(collection);
+	const [cover, setCover] = useState<CollectionCover | null>(storedCover);
 	// A series is always numbered.
 	const ordered = keepOrder || asSeries;
 	const [selected, setSelected] = useState<Set<string>>(() =>
@@ -187,11 +194,21 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 	const displayChanged = mode.kind === "edit" && display !== storedDisplay;
 	const descriptionChanged =
 		mode.kind === "edit" && description.trim() !== (collection?.description ?? "");
+	const coverChanged = mode.kind === "edit" && !sameCover(cover, storedCover);
+	const coverBooks = useMemo(
+		() => library.filter((b) => selected.has(b.id) && covers?.has(b.id)),
+		[library, selected, covers],
+	);
 	const pickCount = added.length + removed.length;
 	const isDirty =
 		mode.kind === "create"
 			? trimmed !== "" || selected.size > 0 || keepOrder || asSeries !== opensAsSeries
-			: pickCount > 0 || nameChanged || orderChanged || displayChanged || descriptionChanged;
+			: pickCount > 0 ||
+				nameChanged ||
+				orderChanged ||
+				displayChanged ||
+				descriptionChanged ||
+				coverChanged;
 	const canSave =
 		mode.kind === "add"
 			? selected.size > 0
@@ -264,6 +281,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 					ordered: orderChanged ? ordered : undefined,
 					display: displayChanged ? (display === "card" ? "card" : null) : undefined,
 					description: descriptionChanged ? description : undefined,
+					cover: coverChanged ? cover : undefined,
 					add: added,
 					remove: removed,
 				},
@@ -334,7 +352,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 	const onlyPicks =
 		mode.kind === "create"
 			? trimmed === "" && !keepOrder && asSeries === opensAsSeries
-			: !nameChanged && !orderChanged && !displayChanged && !descriptionChanged;
+			: !nameChanged && !orderChanged && !displayChanged && !descriptionChanged && !coverChanged;
 	const picksPending = mode.kind === "edit" ? pickCount : selected.size;
 
 	return (
@@ -421,6 +439,12 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 										onChange={(e) => setDescription(e.target.value)}
 									/>
 								</div>
+								<CollectionCoverPicker
+									value={cover}
+									onChange={setCover}
+									books={coverBooks}
+									covers={covers ?? EMPTY_COVERS}
+								/>
 							</>
 						)}
 						{mode.kind === "create" && !isNewSeries && (
@@ -529,3 +553,20 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 };
 
 export default CollectionBooksPage;
+
+const EMPTY_COVERS: ReadonlyMap<string, string> = new Map();
+
+function storedCollectionCover(
+	collection: Pick<CollectionWithCount, "coverBookId" | "coverImage"> | null,
+): CollectionCover | null {
+	if (collection?.coverImage) return { kind: "image", image: collection.coverImage };
+	if (collection?.coverBookId) return { kind: "book", bookId: collection.coverBookId };
+	return null;
+}
+
+function sameCover(a: CollectionCover | null, b: CollectionCover | null): boolean {
+	if (a === null || b === null) return a === b;
+	if (a.kind === "book" && b.kind === "book") return a.bookId === b.bookId;
+	if (a.kind === "image" && b.kind === "image") return a.image === b.image;
+	return false;
+}

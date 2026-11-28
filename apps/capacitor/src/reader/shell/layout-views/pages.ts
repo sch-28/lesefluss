@@ -4,25 +4,27 @@ import { barCues } from "../bar-cues";
 import { localPage } from "./local-page";
 import { type PagePositions, type PagesViewOptions, shownPage } from "./page-positions";
 import { pagesApi } from "./pages-api";
+import { pastEndPage } from "./past-end";
 
 export type PagesView = ReturnType<typeof attachPagesView>;
 /** What the chrome drives: a page view's or a strip's. */
-export type PageNav = Omit<PagesView, "setSpreads">;
+export type PageNav = Omit<PagesView, "setSpreads" | "isPastEndOffered">;
 
 /** The page view's side of the controller: only `turnTo` onto a linked page, the user's turn, reports. */
 export function attachPagesView(
 	controller: PositionController,
 	positions: PagePositions,
-	{ onShow, ...keeping }: PagesViewOptions,
+	{ onShow, pastEnd, ...keeping }: PagesViewOptions,
 ) {
 	const clamp = (index: number) => Math.min(positions.pageCount - 1, Math.max(0, index));
 	let current = 0;
 	let spreads: SpreadPlan | null = null;
 	const local = localPage(controller, () => current, keeping);
+	const past = pastEndPage({ onShow, pastEnd }, positions.pageCount);
 	const startHere = () => (local.isOn() ? null : positions.startOf(current));
 	const show = (page: number, sought: number | null) => {
 		current = page;
-		onShow(shownPage(positions, page, sought, controller.kept().word));
+		past.show(shownPage(positions, page, sought, controller.kept().word));
 	};
 	const view: PositionView = {
 		sample: () => {
@@ -39,7 +41,7 @@ export function attachPagesView(
 	const cues = barCues();
 	const turnTo = (index: number): void => {
 		const to = clamp(index);
-		if (to === current) return;
+		if (past.takesTurn(index, to, current)) return;
 		local.turned(to, positions.startOf(to) === null);
 		show(to, null);
 		cues.cue("hide");
@@ -49,7 +51,7 @@ export function attachPagesView(
 	// returns and Read here saves no word the reader is not on, only the page beside the saved one.
 	const jumpTo = (index: number) => {
 		const to = clamp(index);
-		if (to === current) return;
+		if (to === current) return past.close();
 		const start = positions.startOf(to);
 		if (start !== null) return controller.jump(start);
 		if (!controller.jumpAside()) return turnTo(to);
@@ -62,7 +64,7 @@ export function attachPagesView(
 		api: pagesApi(controller, positions, jumpTo, () => startHere() ?? controller.word()),
 		turnTo,
 		jumpTo,
-		step: (by: 1 | -1): void => turnTo(spreads ? spreads.step(current, by) : current + by),
+		...past.nav(() => ({ current, spreads }), turnTo),
 		/** Double page's spreads, which a step turns by; null for one page at a time. Saves nothing. */
 		setSpreads: (plan: SpreadPlan | null): void => {
 			spreads = plan;

@@ -2,6 +2,7 @@ import {
 	COLLECTION_DESCRIPTION_MAX,
 	COLLECTION_NAME_MAX,
 	type CollectionDisplay,
+	isCollectionCoverImage,
 	normalizeSeriesKey,
 	SERIES_ID_PREFIX,
 	seriesCollectionId,
@@ -21,8 +22,8 @@ import {
 } from "../schema";
 import { tombstoneEntriesOfCollection } from "./collection-entries";
 
-// 11 bound columns per collection row stays under SQLite's 999 parameters.
-const CHUNK_SIZE = 90;
+// 13 bound columns per collection row stays under SQLite's 999 parameters.
+const CHUNK_SIZE = 76;
 // Below this gap a midpoint stops being distinct from its neighbours.
 const MIN_SORT_GAP = 1e-9;
 
@@ -56,6 +57,8 @@ export async function getCollections(): Promise<CollectionWithCount[]> {
 			view: collections.view,
 			display: collections.display,
 			description: collections.description,
+			coverBookId: collections.coverBookId,
+			coverImage: collections.coverImage,
 			deleted: collections.deleted,
 			createdAt: collections.createdAt,
 			updatedAt: collections.updatedAt,
@@ -85,6 +88,8 @@ export async function createCollection(name: string, now = serverNow()): Promise
 		view: null,
 		display: null,
 		description: null,
+		coverBookId: null,
+		coverImage: null,
 		deleted: false,
 		createdAt: now,
 		updatedAt: now,
@@ -120,6 +125,8 @@ export async function createSeriesCollection(name: string, now = serverNow()): P
 		view: existing?.view ?? null,
 		display: existing?.display ?? null,
 		description: existing?.description ?? null,
+		coverBookId: existing?.coverBookId ?? null,
+		coverImage: existing?.coverImage ?? null,
 		deleted: false,
 		createdAt: existing?.createdAt ?? now,
 		updatedAt: now,
@@ -213,7 +220,10 @@ export async function moveCollection(
 
 /** Tombstones the collection, its memberships and its entries. The books stay in the library. */
 export async function deleteCollection(id: string, now = serverNow()): Promise<void> {
-	await db.update(collections).set({ deleted: true, updatedAt: now }).where(eq(collections.id, id));
+	await db
+		.update(collections)
+		.set({ deleted: true, coverImage: null, updatedAt: now })
+		.where(eq(collections.id, id));
 	await db
 		.update(collectionBooks)
 		.set({ deleted: true, updatedAt: now })
@@ -357,7 +367,7 @@ export async function deleteEmptiedSeries(
 	for (let i = 0; i < unique.length; i += CHUNK_SIZE) {
 		await db
 			.update(collections)
-			.set({ deleted: true, seriesKey: null, updatedAt: now })
+			.set({ deleted: true, seriesKey: null, coverBookId: null, coverImage: null, updatedAt: now })
 			.where(
 				and(
 					inArray(collections.id, unique.slice(i, i + CHUNK_SIZE)),
@@ -446,11 +456,33 @@ export async function createCollectionWithBooks(
 	return { ...row, ordered };
 }
 
+export type CollectionCover = { kind: "book"; bookId: string } | { kind: "image"; image: string };
+
+export async function setCollectionCover(
+	id: string,
+	cover: CollectionCover | null,
+	now = serverNow(),
+): Promise<void> {
+	if (cover?.kind === "image" && !isCollectionCoverImage(cover.image)) {
+		throw new Error("Not a collection cover image");
+	}
+	await db
+		.update(collections)
+		.set({
+			coverBookId: cover?.kind === "book" ? cover.bookId : null,
+			coverImage: cover?.kind === "image" ? cover.image : null,
+			updatedAt: now,
+		})
+		.where(eq(collections.id, id));
+}
+
 export type CollectionEdit = {
 	name?: string;
 	ordered?: boolean;
 	display?: CollectionDisplay | null;
 	description?: string | null;
+	/** Null goes back to the default fan of member covers. */
+	cover?: CollectionCover | null;
 	add?: readonly string[];
 	remove?: readonly string[];
 };
@@ -474,6 +506,7 @@ export async function editCollection(
 		const description = edit.description?.trim().slice(0, COLLECTION_DESCRIPTION_MAX) || null;
 		await db.update(collections).set({ description, updatedAt: now }).where(eq(collections.id, id));
 	}
+	if (edit.cover !== undefined) await setCollectionCover(id, edit.cover, now);
 	if (edit.remove?.length) await tombstoneMemberships(id, edit.remove, now);
 	if (edit.ordered && !wasOrdered) await numberUnnumberedMembers(id, now);
 	if (edit.add?.length) await appendBooksToCollection(id, edit.add, now);
@@ -851,6 +884,8 @@ export async function upsertCollections(rows: Collection[]): Promise<void> {
 					view: sql`excluded.view`,
 					display: sql`excluded.display`,
 					description: sql`excluded.description`,
+					coverBookId: sql`excluded.cover_book_id`,
+					coverImage: sql`excluded.cover_image`,
 					deleted: sql`excluded.deleted`,
 					createdAt: sql`excluded.created_at`,
 					updatedAt: sql`excluded.updated_at`,

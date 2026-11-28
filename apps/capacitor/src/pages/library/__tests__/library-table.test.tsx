@@ -119,6 +119,8 @@ describe("LibraryTable", () => {
 					view: null,
 					display: "card",
 					description: null,
+					coverBookId: null,
+					coverImage: null,
 					deleted: false,
 					createdAt: 1,
 					updatedAt: 1,

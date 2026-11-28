@@ -29,6 +29,8 @@ type Props = {
 	index: number;
 	/** The user asked for page `to`; the view shows it once `index` follows. */
 	onTurn: (to: number) => void;
+	/** A turn on from the last page; while set, the last page's next control stays on. */
+	onPastEnd?: () => void;
 	onMiddleTap: () => void;
 	/** Null for a book without text. */
 	onReadAsText: (() => void) | null;
@@ -53,8 +55,8 @@ type Props = {
  * spread `index` is on; a turn goes to the page the next spread stores.
  */
 export function PageView(props: Props) {
-	const { renderer, index, onTurn, onMiddleTap, onReadAsText, isEink, here = null } = props;
-	const { zoom, fit, look, direction = "ltr", spreads = null, onPlan, onLink } = props;
+	const { renderer, index, onTurn, onPastEnd, onMiddleTap, onReadAsText, isEink } = props;
+	const { here = null, zoom, fit, look, direction = "ltr", spreads = null, onPlan, onLink } = props;
 	const host = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
 	const links = linkLayerOf(renderer, onLink, stage);
@@ -75,6 +77,7 @@ export function PageView(props: Props) {
 	const turn = (by: 1 | -1) => {
 		const to = stepTo(by);
 		if (to !== index) onTurn(to);
+		else if (by > 0) onPastEnd?.();
 	};
 	const onAction = (action: PageAction) => {
 		if (action.kind === "turn") turn(action.by);
@@ -143,7 +146,7 @@ export function PageView(props: Props) {
 			<TurnButton
 				side="next"
 				isLeft={!ltr}
-				disabled={stepTo(1) === index}
+				disabled={stepTo(1) === index && !onPastEnd}
 				onClick={() => turn(1)}
 			/>
 		</div>

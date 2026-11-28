@@ -137,6 +137,16 @@ describe("CollectionDetail", () => {
 		expect(ids).toEqual(["b", "a"]);
 	});
 
+	it("a custom picture replaces the cover fan in the hero", async () => {
+		const picture = "data:image/webp;base64,UklGRgAAAABXRUJQ";
+		state.collection = collection({ coverImage: picture, coverBookId: null });
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		expect(view.container.querySelector("[data-testid=collection-fan]")).toBeNull();
+		const hero = view.container.querySelector("[data-testid=collection-picture]");
+		expect(hero?.querySelector("img")?.getAttribute("src")).toBe(picture);
+	});
+
 	it("Show in library opens the library filtered to the collection, as the shelf chip does", async () => {
 		view = await render(<CollectionDetail id="c1" />);
 		await flush();
@@ -178,6 +188,31 @@ describe("CollectionDetail", () => {
 			b.textContent?.startsWith("Continue"),
 		);
 		expect(cont?.textContent).toContain("Men at Arms");
+	});
+
+	it("opens a book of an ordered collection with the collection, an unordered one without (LESE-268.2)", async () => {
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		const cont = [...document.body.querySelectorAll("button")].find((b) =>
+			b.textContent?.startsWith("Continue"),
+		);
+		await act(async () => cont?.click());
+		expect(navigate).toHaveBeenLastCalledWith(
+			expect.objectContaining({ to: "/tabs/reader/$id", search: { collection: "c1" } }),
+		);
+		view.unmount();
+		navigate.mockClear();
+		state.collection = collection({ ordered: false });
+		state.books = [makeBook({ id: "a", title: "Guards! Guards!", lastRead: 10 })];
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		const again = [...document.body.querySelectorAll("button")].find((b) =>
+			b.textContent?.startsWith("Continue"),
+		);
+		await act(async () => again?.click());
+		expect(navigate).toHaveBeenCalledWith(
+			expect.objectContaining({ to: "/tabs/reader/$id", search: {} }),
+		);
 	});
 
 	it("an unordered collection never read offers Add books", async () => {

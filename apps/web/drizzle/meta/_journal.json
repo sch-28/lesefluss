@@ -526,6 +526,13 @@
       "when": 1786320000000,
       "tag": "0074_series_volume",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1787702400000,
+      "tag": "0090_collection_cover",
+      "breakpoints": true
     }
   ]
 }

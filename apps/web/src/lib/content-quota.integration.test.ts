@@ -8,11 +8,12 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { db } from "~/db";
 import { user } from "~/db/auth-schema";
-import { syncBookCopy, syncBooks, syncSettings } from "~/db/schema";
+import { syncBookCopy, syncBooks, syncCollections, syncSettings } from "~/db/schema";
 import { Route as SyncRoute } from "~/routes/api/sync";
 import { handleArticleImportRequest } from "./article-import";
 import { contentUsage, jsonbTextBytes } from "./content-quota";
 import { copyBookForUser } from "./social/copy-book";
+import { upsertSyncCollections } from "./sync-collection-upsert";
 
 vi.mock("~/lib/mailer", () => ({ sendMail: vi.fn(async () => {}) }));
 // The handlers are called directly with a user; auth would need OAuth env to even load.
@@ -49,6 +50,7 @@ describe.skipIf(!hasDb)("content quota (integration)", () => {
 		await db.delete(syncBookCopy).where(inArray(syncBookCopy.userId, all));
 		await db.delete(syncBooks).where(inArray(syncBooks.userId, all));
 		await db.delete(syncSettings).where(inArray(syncSettings.userId, all));
+		await db.delete(syncCollections).where(inArray(syncCollections.userId, all));
 	});
 
 	afterAll(async () => {
@@ -340,5 +342,16 @@ describe.skipIf(!hasDb)("content quota (integration)", () => {
 		expect((await row(owner, styled)).markupBytes).toBe(
 			jsonbTextBytes(JSON.stringify(markup(300))),
 		);
+	});
+
+	test("a live collection's picture counts, and stops counting once the collection is deleted", async () => {
+		const picture = `data:image/png;base64,${btoa("\x89PNG\r\n\x1a\n")}`;
+		const row = { collectionId: "c1", name: "Shelf", sortOrder: 1, createdAt: 1 };
+		await upsertSyncCollections(db, owner, [
+			{ ...row, deleted: false, updatedAt: 1, coverImage: picture },
+		]);
+		expect(await contentUsage(db, owner)).toBe(picture.length);
+		await upsertSyncCollections(db, owner, [{ ...row, deleted: true, updatedAt: 2 }]);
+		expect(await contentUsage(db, owner)).toBe(0);
 	});
 });

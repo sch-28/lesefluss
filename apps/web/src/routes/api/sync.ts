@@ -506,7 +506,12 @@ export const Route = createFileRoute("/api/sync")({
 					}
 					// Absent from clients that pre-date collections: nothing to merge.
 					if (payload.collections) {
-						await upsertSyncCollections(tx, userId, payload.collections);
+						await upsertSyncCollections(
+							tx,
+							userId,
+							payload.collections,
+							Math.max(0, fitted.quota.quotaBytes - fitted.quota.usedBytes),
+						);
 					}
 					if (payload.collectionBooks) {
 						await upsertSyncCollectionBooks(tx, userId, payload.collectionBooks);

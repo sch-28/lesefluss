@@ -8,9 +8,11 @@ import {
 	lastReadRow,
 	missingLabel,
 	missingRuns,
+	missingSlotName,
 	missingSlots,
 	movableSlots,
 	moveItem,
+	nextInOrder,
 	nextInSeries,
 	numberedSlots,
 	type OrderedRow,
@@ -307,5 +309,50 @@ describe("collection page slots", () => {
 	it("counts entries without a book in the read total", () => {
 		const done = { ...row("a", 1), book: makeBook({ id: "a", status: "finished" }) };
 		expect(readLabel([done, row("b", 2)], 3)).toBe("1 / 5 read");
+	});
+});
+
+describe("next in order", () => {
+	const entry = (id: string, seriesIndex: number | null): CollectionEntry => ({
+		id,
+		collectionId: "c1",
+		title: `Entry ${id}`,
+		author: null,
+		bookSeriesName: null,
+		bookSeriesNumber: null,
+		bookSeriesVolume: null,
+		seriesIndex,
+		position: null,
+		sourceSha256: null,
+		linkedBookId: null,
+		deleted: false,
+		createdAt: 1,
+		updatedAt: 1,
+	});
+	const nextId = (result: ReturnType<typeof nextInOrder>) =>
+		result?.kind === "book" ? result.slot.row.book.id : result?.kind;
+
+	it("offers the book after this one", () => {
+		const slots = collectionSlots([row("a", 1), row("b", 2), row("c", 3)], []);
+		expect(nextId(nextInOrder(slots, "a"))).toBe("b");
+		expect(nextInOrder(slots, "b")).toMatchObject({ kind: "book", skipped: [] });
+	});
+
+	it("skips entries without a book and series gaps, naming them", () => {
+		const slots = collectionSlots([row("a", 1), row("d", 4)], [entry("e", 2)], true);
+		const next = nextInOrder(slots, "a");
+		expect(nextId(next)).toBe("d");
+		expect(next?.skipped.map(missingSlotName)).toEqual(["#2 Entry e", "#3"]);
+	});
+
+	it("ends after the last book, with the missing ones after it", () => {
+		const slots = collectionSlots([row("a", 1)], [entry("e", 2), entry("u", null)]);
+		const end = nextInOrder(slots, "a");
+		expect(end?.kind).toBe("end");
+		expect(end?.skipped.map(missingSlotName)).toEqual(["#2 Entry e", "Entry u"]);
+	});
+
+	it("has nothing for a book outside the order", () => {
+		expect(nextInOrder(collectionSlots([row("a", 1)], []), "z")).toBeNull();
 	});
 });

@@ -86,6 +86,8 @@ export function planSeriesReconcile(input: {
 				view: null,
 				display: null,
 				description: null,
+				coverBookId: null,
+				coverImage: null,
 				deleted: false,
 				createdAt: created,
 				updatedAt: tombstone ? tombstone.updatedAt + 1 : AUTO_STAMP,

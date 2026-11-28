@@ -100,7 +100,7 @@ export function RenderedBook({
 	const mini = useQuickRsvp(session, props, playback, () => sittingRef.current?.markActivity());
 	const anchors = useBookAnchors(session, hostRef);
 	const zoom = useBookTaps(hostRef, anchors.onAnchor, !!playback.rsvp);
-	const chapter = useChapterNav(props.book, view, session);
+	const chapter = useChapterNav(props.book, view, session, !playback.rsvp);
 	useVolumeKeys(appearance.volumeKeys, view, playback);
 	const mode = playback.rsvp ? "rsvp" : paginationStyle;
 	const sitting = useReadingSession({

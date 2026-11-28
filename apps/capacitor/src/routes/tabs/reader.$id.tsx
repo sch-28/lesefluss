@@ -9,18 +9,26 @@ import { queries } from "@/services/db/queries";
 import type { Book } from "@/services/db/schema";
 import { isPageBook } from "@/services/page-books";
 import { queryClient } from "@/services/query-client";
+import { ReaderCollectionContext, readerCollectionParam } from "@/services/reader-collection";
 import { useBookReader } from "@/services/use-book-reader";
 
 // Lazy so that, with the labs setting off, nothing of the new reader loads on the reading path.
 const LabsReaderShell = lazy(() => import("@/reader/shell/labs-reader-shell"));
 
-/** `mode: "rsvp"` opens the book in RSVP whatever the default reader mode. */
-export type ReaderSearch = { mode?: "rsvp" };
+/**
+ * `mode: "rsvp"` opens the book in RSVP whatever the default reader mode;
+ * `collection` is the ordered collection it was opened from, whose next book the end of the book offers.
+ */
+export type ReaderSearch = { mode?: "rsvp"; collection?: string };
 
 export const Route = createFileRoute("/tabs/reader/$id")({
-	validateSearch: (search: Record<string, unknown>): ReaderSearch => ({
-		...(search.mode === "rsvp" ? { mode: "rsvp" as const } : {}),
-	}),
+	validateSearch: (search: Record<string, unknown>): ReaderSearch => {
+		const collection = readerCollectionParam(search.collection);
+		return {
+			...(search.mode === "rsvp" ? { mode: "rsvp" as const } : {}),
+			...(collection ? { collection } : {}),
+		};
+	},
 	// Warm book + content + word-index queries before BookReader mounts so the
 	// component renders against a populated React Query cache. Router preloads
 	// on hover/touchstart (defaultPreload: "intent"), so the prefetches run
@@ -57,7 +65,7 @@ export const Route = createFileRoute("/tabs/reader/$id")({
 
 function ReaderRoute() {
 	const { id } = Route.useParams();
-	const { mode } = Route.useSearch();
+	const { mode, collection } = Route.useSearch();
 	const navigate = Route.useNavigate();
 	const reader = useBookReader(id);
 	useReaderWindow();
@@ -66,7 +74,11 @@ function ReaderRoute() {
 	}, [mode, reader, navigate]);
 	if (reader === null) return <div className="min-h-screen bg-background" />;
 	if (reader === "new") {
-		return <LabsReader key={id} id={id} isRsvpStart={mode === "rsvp"} />;
+		return (
+			<ReaderCollectionContext.Provider value={collection}>
+				<LabsReader key={id} id={id} isRsvpStart={mode === "rsvp"} />
+			</ReaderCollectionContext.Provider>
+		);
 	}
 	// Keyed: a serial chapter switch must not reuse the previous chapter's
 	// position refs, browse state or flushes.
@@ -75,7 +87,7 @@ function ReaderRoute() {
 
 // One-shot: a later back or reload onto this entry must not force RSVP again.
 const clearMode = (navigate: ReturnType<typeof Route.useNavigate>) =>
-	void navigate({ search: {}, replace: true });
+	void navigate({ search: ({ collection }) => (collection ? { collection } : {}), replace: true });
 
 /** Inside the shell's Suspense, so `mode` is cleared only once the lazy shell has latched it. */
 function ClearModeOnCommit({ isRsvpStart }: { isRsvpStart: boolean }) {

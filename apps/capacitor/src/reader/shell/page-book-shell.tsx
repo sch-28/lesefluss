@@ -6,6 +6,7 @@ import type { SpreadPlan } from "../pages/layout/spread-plan";
 import { PagePlaceholder } from "../pages/page-placeholder";
 import { pageSourceFor } from "../pages/page-source";
 import { createPageZoom } from "../pages/page-zoom-store";
+import { usePageEndOffer } from "./collection-next";
 import { FilePages } from "./file-pages";
 import { type ShownPage, wholePages } from "./layout-views/page-positions";
 import { attachPagesView, type PagesView } from "./layout-views/pages";
@@ -42,19 +43,20 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 	const pageCount = session?.pages.pageCount ?? 0;
 	const controller = session?.controller;
 	const positions = useMemo(() => wholePages(pageCount), [pageCount]);
+	const { pastEnd, ui: endOffer } = usePageEndOffer(book, view);
 	usePageSitting(book.id, controller);
 	useEffect(() => {
 		if (!controller) return;
 		// A switch of layout attaches the other view at the kept place: nothing is saved.
 		const attached = isScroll
 			? attachStripView(controller, positions, { onShow: setShown })
-			: attachPagesView(controller, positions, { onShow: setShown });
+			: attachPagesView(controller, positions, { onShow: setShown, pastEnd });
 		setView(attached);
 		return () => {
 			attached.detach();
 			setView(null);
 		};
-	}, [controller, positions, isScroll]);
+	}, [controller, positions, isScroll, pastEnd]);
 	useEffect(() => {
 		if (view && "setSpreads" in view) view.setSpreads(spreads ? plan : null);
 	}, [view, plan, spreads]);
@@ -107,6 +109,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 						fileMissing={!filePath}
 					/>
 				)}
+				{endOffer(isScroll && shown?.page === pageCount - 1)}
 			</PageChrome>
 		</>
 	);

@@ -92,6 +92,8 @@ export async function createOrderedCollectionWithEntries(
 			view: null,
 			display: null,
 			description: null,
+			coverBookId: null,
+			coverImage: null,
 			deleted: false,
 			createdAt: now,
 			updatedAt: now,

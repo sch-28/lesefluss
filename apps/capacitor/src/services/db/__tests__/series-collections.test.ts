@@ -110,6 +110,8 @@ describe("series reconcile against the database", () => {
 				view: null,
 				display: null,
 				description: null,
+				coverBookId: null,
+				coverImage: null,
 				deleted: false,
 				createdAt: 5,
 				updatedAt: 500,

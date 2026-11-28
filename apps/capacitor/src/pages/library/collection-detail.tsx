@@ -38,6 +38,7 @@ import type { Book, CollectionEntry } from "../../services/db/schema";
 import { isFirstLoad } from "../../services/query-client";
 import { formatPercent } from "../../utils/format-percent";
 import { type DetailAction, DetailShell } from "../_shared/detail-shell";
+import { collectionCoverSrc } from "./collection-cover";
 import {
 	type CollectionSlot,
 	collectionSlots,
@@ -125,7 +126,11 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 
 	const openBook = (book: Book) => {
 		qc.setQueryData(bookKeys.detail(book.id), book);
-		navigate({ to: "/tabs/reader/$id", params: { id: book.id } });
+		navigate({
+			to: "/tabs/reader/$id",
+			params: { id: book.id },
+			search: isOrdered ? { collection: id } : {},
+		});
 	};
 	const openAddBooks = () => navigate({ to: "/tabs/library/collections/$id/add", params: { id } });
 	const openImport = () => navigate({ to: "/tabs/library/import" });
@@ -291,7 +296,17 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 	return (
 		<DetailShell
 			cover={null}
-			coverArt={<CoverFan books={rows.slice(0, 3).map((r) => r.book)} covers={covers} />}
+			coverArt={
+				<CoverFan
+					books={rows.slice(0, 3).map((r) => r.book)}
+					covers={covers}
+					picture={collectionCoverSrc(
+						collection,
+						rows.map((r) => r.book),
+						covers,
+					)}
+				/>
+			}
 			width="grid"
 			eyebrow={noun}
 			title={collection.name}
@@ -450,14 +465,27 @@ function slotTitle(slot: CollectionSlot): string {
 	return formatSeriesNumber(slot.index);
 }
 
-/** Up to three covers fanned in the hero's cover box, the first book on top. */
+/** The collection's picture, else up to three covers fanned in the hero's cover box, the first book on top. */
 function CoverFan({
 	books,
 	covers,
+	picture,
 }: {
 	books: readonly Book[];
 	covers: ReadonlyMap<string, string>;
+	picture: string | null;
 }) {
+	if (picture) {
+		return (
+			<div
+				className="relative mx-6 aspect-2/3 w-28 shrink-0 overflow-hidden rounded-md border border-border bg-muted shadow-sm"
+				aria-hidden
+				data-testid="collection-picture"
+			>
+				<CoverImage src={picture} alt="" fallback={null} />
+			</div>
+		);
+	}
 	const fan = books.length > 0 ? books : [null];
 	const tilt = ["-rotate-6 -translate-x-3", "rotate-6 translate-x-3", ""];
 	const order = fan.length === 1 ? [""] : fan.length === 2 ? tilt.slice(0, 2) : tilt;

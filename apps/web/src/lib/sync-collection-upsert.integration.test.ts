@@ -203,4 +203,52 @@ describe.skipIf(!hasDb)("sync collections upsert (integration)", () => {
 		]);
 		expect(await readCollection("c11")).toMatchObject({ display: null, description: null });
 	});
+
+	const PICTURE = `data:image/png;base64,${btoa("\x89PNG\r\n\x1a\n")}`;
+
+	test("a picture survives a push from a client without pictures, and a newer null clears it", async () => {
+		await upsertSyncCollections(db, userId, [
+			collection({
+				collectionId: "c12",
+				coverImage: PICTURE,
+				coverBookId: "0123abcd",
+				updatedAt: 1_000,
+			}),
+		]);
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c12", name: "Renamed", updatedAt: 2_000 }),
+		]);
+		expect(await readCollection("c12")).toMatchObject({
+			coverImage: PICTURE,
+			coverBookId: "0123abcd",
+		});
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c12", coverImage: null, coverBookId: null, updatedAt: 3_000 }),
+		]);
+		expect(await readCollection("c12")).toMatchObject({ coverImage: null, coverBookId: null });
+	});
+
+	test("a deleted collection keeps no picture, also when the delete comes from an old client", async () => {
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c13", coverImage: PICTURE, updatedAt: 1_000 }),
+		]);
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c13", deleted: true, updatedAt: 2_000 }),
+		]);
+		expect(await readCollection("c13")).toMatchObject({ deleted: true, coverImage: null });
+	});
+
+	test("a picture over the room left is not stored and the stored one stays", async () => {
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c14", coverImage: PICTURE, updatedAt: 1_000 }),
+		]);
+		const other = `data:image/png;base64,${btoa("\x89PNG\r\n\x1a\nother")}`;
+		await upsertSyncCollections(
+			db,
+			userId,
+			[collection({ collectionId: "c14", coverImage: other, updatedAt: 2_000 })],
+			4,
+		);
+		expect(await readCollection("c14")).toMatchObject({ coverImage: PICTURE });
+	});
 });

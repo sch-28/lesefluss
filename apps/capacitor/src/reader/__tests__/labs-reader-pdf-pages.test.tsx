@@ -22,6 +22,11 @@ const db = vi.hoisted(() => ({
 	getEntriesForBook: vi.fn(async () => []),
 	getBookmarksByBook: vi.fn(async () => []),
 	toggleBookmarkOnScreen: vi.fn(async () => {}),
+	getMembershipDetails: vi.fn(async () => new Map()),
+	getCollectionMembers: vi.fn(async () => [] as unknown[]),
+	getCollectionEntries: vi.fn(async () => []),
+	getBooks: vi.fn(async () => [] as unknown[]),
+	getBookCovers: vi.fn(async () => new Map()),
 }));
 const pdf = vi.hoisted(() => ({ open: vi.fn(), drawn: [] as number[] }));
 /** Each page starts 2000 words on from the last, unless a test unlinks some. */
@@ -72,6 +77,7 @@ vi.mock("@/services/db/queries/page-books", async (importOriginal) => ({
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useRouter: () => router,
+	useNavigate: () => router.navigate,
 }));
 vi.mock("@/contexts/book-sync-context", () => ({
 	useBookSync: () => ({
@@ -177,6 +183,9 @@ afterEach(() => {
 	maps.isOnDevice = true;
 	maps.isStored = true;
 	maps.built = null;
+	db.getMembershipDetails.mockResolvedValue(new Map());
+	db.getCollectionMembers.mockResolvedValue([]);
+	db.getBooks.mockResolvedValue([]);
 	localStorage.clear();
 	viewport.width = 400;
 	viewport.height = 600;
@@ -365,6 +374,76 @@ describe("a PDF's pages in the new reader", () => {
 		view = await openPdf("pdf-tiny");
 		expect(view.text()).toContain("This page can't be shown.");
 		expect(page(view)?.style.width).toBe("400px");
+	});
+
+	it("LESE-268.2: a tap, the Next page button or a key on the last page opens Next in the collection, saving nothing", async () => {
+		const ordered = { collectionId: "trilogy", name: "Trilogy", ordered: true, isSeries: false };
+		db.getMembershipDetails.mockResolvedValue(
+			new Map([["pdf-next", [{ ...ordered, isCard: false, number: null }]]]),
+		);
+		const member = (bookId: string, seriesIndex: number) => ({
+			collectionId: "trilogy",
+			bookId,
+			seriesIndex,
+			position: null,
+			deleted: false,
+			updatedAt: 1,
+		});
+		db.getCollectionMembers.mockResolvedValue([member("pdf-next", 1), member("sequel", 2)]);
+		db.getBooks.mockResolvedValue([
+			{ id: "pdf-next", title: "A Printed Report", seriesIndex: null },
+			{ id: "sequel", title: "The Second Report", seriesIndex: null },
+		]);
+		pdf.open.mockResolvedValue(fakePdf(3));
+		view = await openPdf("pdf-next", { wordPosition: 2 * WORDS_PER_PAGE + 5 });
+		const area = pageArea(view);
+		if (!area) throw new Error("no page view");
+		const offer = () => view?.container.querySelector("[data-testid=collection-next-page]");
+		const back = async () => {
+			await click(view?.getButton("Back to the last page") as HTMLButtonElement);
+			expect(offer()).toBeNull();
+			expect(area.dataset.page).toBe("3");
+		};
+		expect(area.dataset.page).toBe("3");
+		expect(offer()).toBeNull();
+		await click(view.getButton("Next page"));
+		expect(offer()?.textContent).toContain("Next in Trilogy");
+		expect(offer()?.textContent).toContain("The Second Report");
+		await back();
+		await tapAt(area, 280);
+		expect(offer()).not.toBeNull();
+		await back();
+		await keyUp("ArrowRight");
+		expect(offer()).not.toBeNull();
+		await back();
+		const gestureBack = async (gesture: (page: Element) => void) => {
+			await tapAt(area, 280);
+			const page = offer();
+			if (!page) throw new Error("no offer page");
+			await act(async () => gesture(page));
+			expect(offer()).toBeNull();
+			expect(area.dataset.page).toBe("3");
+		};
+		await gestureBack((page) => (page as HTMLElement).click());
+		const pointer = (type: string, clientX: number) =>
+			new PointerEvent(type, { bubbles: true, isPrimary: true, button: 0, pointerId: 1, clientX });
+		await gestureBack((page) => {
+			page.dispatchEvent(pointer("pointerdown", 40));
+			page.dispatchEvent(pointer("pointerup", 200));
+			(page as HTMLElement).click();
+		});
+		for (let i = 0; i < 20; i++) await flush();
+		nothingSaved();
+		expect(router.navigate).not.toHaveBeenCalled();
+	});
+
+	it("LESE-268.2: without an ordered collection the last page's Next page stays off", async () => {
+		pdf.open.mockResolvedValue(fakePdf(3));
+		view = await openPdf("pdf-last", { wordPosition: 2 * WORDS_PER_PAGE + 5 });
+		expect(pageArea(view)?.dataset.page).toBe("3");
+		expect(view.getButton("Next page").disabled).toBe(true);
+		await keyUp("ArrowRight");
+		expect(view.container.querySelector("[data-testid=collection-next-page]")).toBeNull();
 	});
 
 	it("a middle tap shows and hides the bars, and turns announce the page", async () => {

@@ -51,6 +51,7 @@ export function FileView(props: Props) {
 			renderer={renderer}
 			index={page}
 			onTurn={view.turnTo}
+			onPastEnd={view.isPastEndOffered() ? () => view.step(1) : undefined}
 			onMiddleTap={() => view.cue("toggle")}
 			onReadAsText={null}
 			isEink={isEinkMode}

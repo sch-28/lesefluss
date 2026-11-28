@@ -91,6 +91,8 @@ function collection(id: string, seriesKey: string | null = null): CollectionWith
 		view: null,
 		display: null,
 		description: null,
+		coverBookId: null,
+		coverImage: null,
 		deleted: false,
 		createdAt: 1,
 		updatedAt: 1,

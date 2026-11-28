@@ -25,6 +25,8 @@ function collection(over: Partial<CollectionWithCount>): CollectionWithCount {
 		view: null,
 		display: null,
 		description: null,
+		coverBookId: null,
+		coverImage: null,
 		deleted: false,
 		createdAt: 1,
 		updatedAt: 1,

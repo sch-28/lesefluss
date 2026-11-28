@@ -89,6 +89,7 @@ import {
 } from "./card-fields";
 import { cardHint, scopeCards } from "./card-scope";
 import CollectionCard from "./collection-card";
+import { collectionCoverSrc } from "./collection-cover";
 import { announceDisplay, displayTarget } from "./collection-display-toast";
 import CollectionShelfRow from "./collection-shelf-row";
 import { libraryCommands } from "./commands";
@@ -717,6 +718,7 @@ const Library: React.FC = () => {
 						books={item.books}
 						finished={item.finished}
 						covers={covers}
+						picture={collectionCoverSrc(collection, item.books, covers)}
 						surface={surface}
 						onOpen={() => openCollection(collection.id)}
 						onMenu={() => setCardMenuFor(collection.id)}

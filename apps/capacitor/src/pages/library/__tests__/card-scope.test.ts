@@ -16,6 +16,8 @@ const collection = (id: string, name: string, display: string | null): Collectio
 	view: null,
 	display,
 	description: null,
+	coverBookId: null,
+	coverImage: null,
 	deleted: false,
 	createdAt: 1,
 	updatedAt: 1,

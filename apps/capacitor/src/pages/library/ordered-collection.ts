@@ -289,3 +289,30 @@ export function readLabel(rows: readonly OrderedRow[], entryCount: number): stri
 	const { finished, total } = orderedSummary(rows);
 	return `${finished} / ${total + entryCount} read`;
 }
+
+export type NextInOrder =
+	| { kind: "book"; slot: Extract<CollectionSlot, { kind: "book" }>; skipped: MissingSlot[] }
+	| { kind: "end"; skipped: MissingSlot[] };
+
+/**
+ * What follows the book in an ordered collection's slots: the next book the
+ * library holds, with the entries and #N gaps passed on the way, or the end of
+ * the order. Null when the book is not one of the slots.
+ */
+export function nextInOrder(slots: readonly CollectionSlot[], bookId: string): NextInOrder | null {
+	const at = slots.findIndex((slot) => slot.kind === "book" && slot.row.book.id === bookId);
+	if (at < 0) return null;
+	const skipped: MissingSlot[] = [];
+	for (const slot of slots.slice(at + 1)) {
+		if (slot.kind === "book") return { kind: "book", slot, skipped };
+		skipped.push(slot);
+	}
+	return { kind: "end", skipped };
+}
+
+/** A missing place as the reader names it: "#3 Title", the title alone, or "#3". */
+export function missingSlotName(slot: MissingSlot): string {
+	const number = slot.index !== null ? formatSeriesNumber(slot.index) : null;
+	if (slot.kind === "gap") return number ?? "";
+	return number ? `${number} ${slot.entry.title}` : slot.entry.title;
+}

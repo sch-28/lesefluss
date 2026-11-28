@@ -4,6 +4,7 @@ import { ChapterButtons } from "@/pages/reader/chapter-buttons";
 import { NextChapterFooter } from "@/pages/reader/next-chapter-footer";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book } from "@/services/db/schema";
+import { useTextEndOffer } from "./collection-next";
 import type { ReaderSession } from "./reader-session";
 import type { LayoutView } from "./use-layout-view";
 
@@ -15,8 +16,14 @@ const MIN_CHAPTER_WORDS = 32;
  * its own position, and the reader moves on by opening the next one. Settling
  * on the last word or RSVP running out moves on by itself; at the end of the
  * chapter the reading bar offers previous and next, and the header always does.
+ * Any other book's end offers the next one in its ordered collection.
  */
-export function useChapterNav(book: Book, view: LayoutView | null, session: ReaderSession | null) {
+export function useChapterNav(
+	book: Book,
+	view: LayoutView | null,
+	session: ReaderSession | null,
+	isTextShown: boolean,
+) {
 	const controller = session?.controller;
 	const wordCount = session?.renderer.model.wordChars.length ?? 0;
 	const { tryAdvance, tryRetreat } = useChapterAutoAdvance(book);
@@ -26,6 +33,7 @@ export function useChapterNav(book: Book, view: LayoutView | null, session: Read
 	const hasNext = book.chapterIndex != null && total != null && book.chapterIndex < total - 1;
 	const [isAtEnd, setAtEnd] = useState(false);
 	const isSerial = book.seriesId != null;
+	const endOffer = useTextEndOffer(book, view, session, isTextShown);
 
 	useEffect(() => {
 		if (!isSerial || !view || !controller) return;
@@ -63,7 +71,9 @@ export function useChapterNav(book: Book, view: LayoutView | null, session: Read
 				onPrev={() => void tryRetreat()}
 			/>
 		</div>
-	) : null;
+	) : (
+		endOffer
+	);
 	const headerNav = isSerial ? (
 		<ChapterButtons
 			hasPrev={hasPrev}

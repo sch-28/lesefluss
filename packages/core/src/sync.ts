@@ -422,6 +422,31 @@ export const SHELF_VIEW_MAX = 2048;
 /** Optional on the wire like `ordered`: a push without it leaves the stored view alone. */
 const shelfView = () => z.string().min(2).max(SHELF_VIEW_MAX).nullable().optional();
 
+/**
+ * A custom collection picture as the client re-encoded it: a base64 WebP,
+ * JPEG or PNG data URL whose bytes start as its type says. Never SVG.
+ */
+export const COLLECTION_COVER_MAX_CHARS = 64_000;
+const COVER_DATA_URL = /^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export function isCollectionCoverImage(value: string): boolean {
+	if (value.length > COLLECTION_COVER_MAX_CHARS) return false;
+	const match = COVER_DATA_URL.exec(value);
+	if (!match) return false;
+	let head: string;
+	try {
+		head = atob(value.slice(value.indexOf(",") + 1, value.indexOf(",") + 17));
+	} catch {
+		return false;
+	}
+	if (match[1] === "png") return head.startsWith("\x89PNG");
+	if (match[1] === "jpeg") return head.startsWith("\xff\xd8\xff");
+	return head.startsWith("RIFF") && head.slice(8, 12) === "WEBP";
+}
+
+const collectionCoverImage = () =>
+	z.string().max(COLLECTION_COVER_MAX_CHARS).refine(isCollectionCoverImage, "Not a cover image");
+
 export const SyncCollectionSchema = z.object({
 	collectionId: z.string().min(1).max(64),
 	name: z.string().trim().min(1).max(COLLECTION_NAME_MAX),
@@ -434,6 +459,13 @@ export const SyncCollectionSchema = z.object({
 	 *  Any string, so a display a newer client adds does not fail an older client's pull; it reads as a shelf. */
 	display: z.string().min(1).max(32).nullable().optional(),
 	description: z.string().max(COLLECTION_DESCRIPTION_MAX).nullable().optional(),
+	/** The member whose cover is the collection's picture; optional like `display`. */
+	coverBookId: z
+		.string()
+		.regex(/^[0-9a-f]{8}$/)
+		.nullable()
+		.optional(),
+	coverImage: collectionCoverImage().nullable().optional(),
 	deleted: z.boolean(),
 	createdAt: epochMs(),
 	updatedAt: epochMs(),
