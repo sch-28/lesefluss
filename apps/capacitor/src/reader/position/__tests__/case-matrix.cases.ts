@@ -48,6 +48,7 @@ const ATTACH_INPUT = "src/reader/input/__tests__/attach-input.test.ts";
 const WORD_AT_POINT = "src/reader/input/__tests__/word-at-point.test.ts";
 const PAGE_MAPS = "src/services/page-maps/__tests__/page-maps.test.ts";
 const WORD_GESTURES = "src/pages/reader/__tests__/word-gestures.test.ts";
+const UNMADE = "src/reader/position/__tests__/unmade-settles.test.ts";
 const SAVE_WRITER = "src/reader/position/__tests__/save-writer.test.ts";
 const PAGE_BOOK_SYNC = "src/services/sync/__tests__/page-book-sync.test.ts";
 const PAGE_BOOK_PULL = "src/services/sync/__tests__/page-book-pull.test.ts";
@@ -247,6 +248,67 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	],
 	N10i: { test: STAMPS, title: "never moves a stamp below 0" },
 	N10k: { test: SESSION, title: "N10k:" },
+	N10r: {
+		spec: "e2e/position-external.spec.ts",
+		title: "a reader that moved again since its save keeps its position",
+	},
+	N10s: [
+		session("N10s:"),
+		{ spec: "e2e/position-external.spec.ts", title: "moving on after an adopt ends its Undo" },
+	],
+	N10t: [
+		{ test: UNMADE, title: "N10t:" },
+		{ test: "src/reader/__tests__/playback-bridges.test.ts", title: "N10t:" },
+		{ test: SESSION, title: "N10t:" },
+		{ spec: "e2e/position-external.spec.ts", title: "RSVP paused after playing" },
+		{ spec: "e2e/position-external.spec.ts", title: "a reader playing RSVP writes its own word" },
+	],
+	N23: [
+		{ test: UNMADE, title: "N23:" },
+		{ test: "src/reader/layouts/__tests__/scroll-input.test.ts", title: "N23:" },
+		{
+			spec: "e2e/position-end-of-book.spec.ts",
+			title: "a scroll that doesn't move the view near the end",
+		},
+		{
+			spec: "e2e/position-end-of-book.spec.ts",
+			title: "scrolling up and straight back to the end",
+		},
+		{
+			spec: "e2e/position-end-of-book.spec.ts",
+			title: "a 1px clamp followed by the keyboard opening near the end",
+		},
+	],
+	N24: [
+		{ test: UNMADE, title: "N24:" },
+		{ test: "src/reader/layouts/__tests__/scroll-input.test.ts", title: "N24:" },
+		{ test: "src/reader/__tests__/strip-view-position.test.ts", title: "N24:" },
+		{
+			spec: "e2e/position-settle-paragraph-start.spec.ts",
+			title: "scrolling away and settling back on the saved word saves nothing",
+		},
+		{
+			spec: "e2e/read-aloud-position.spec.ts",
+			title: "paused, a wheel and a leave before the scroll comes to rest",
+		},
+	],
+	N25: [
+		{ test: UNMADE, title: "N25:" },
+		{
+			spec: "e2e/read-aloud-position.spec.ts",
+			title: "playing, a scroll the reader didn't make keeps the view following the voice",
+		},
+	],
+	N26: [
+		{ test: UNMADE, title: "N26:" },
+		{ test: "src/reader/layouts/__tests__/page-move.test.ts", title: "N26:" },
+		{ test: "src/reader/shell/__tests__/view-moves.test.ts", title: "N26:" },
+		{
+			spec: "e2e/page-mode-turn-after-jump.spec.ts",
+			title: "a BLE position arriving while a turn is still sliding wins over the turn",
+		},
+	],
+	N26r: session("N26r:"),
 	N10l: session("N10l, N10o:"),
 	N10o: session("N10l, N10o:"),
 	N10n: { test: SESSION, title: "N10n:" },
@@ -260,6 +322,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ spec: PLAYBACK, title: "I16: an RSVP stop with a paired device further ahead" },
 		device,
 	],
+	I16v: session("I16v:"),
 	I16b: session("I16b:"),
 	I16c: { test: SESSION, title: "I16c:" },
 	I16d: { test: SESSION, title: "I16, I16d, N17:" },

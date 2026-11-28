@@ -32,13 +32,19 @@ export async function openPositionHarness(page: Page, params: Record<string, str
 	});
 }
 
-/** Waits until nothing scrolled for `quietMs`, no section is being placed, and two frames were drawn. */
+/**
+ * Waits until nothing scrolled for `quietMs`, the controller has no settle on its way, no section
+ * is being placed, and two frames were drawn. Input Playwright sent lands first: `mouse.wheel`
+ * resolves before its scroll.
+ */
 export async function rest(page: Page, quietMs = 600) {
 	await page.evaluate(async (quiet) => {
 		const w = window as unknown as HarnessWindow & { __lastScrollAt: number };
+		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 		const deadline = performance.now() + 60_000;
-		while (performance.now() - w.__lastScrollAt < quiet && performance.now() < deadline)
-			await new Promise((r) => setTimeout(r, 50));
+		const busy = () =>
+			performance.now() - w.__lastScrollAt < quiet || w.harness.controller.isSettling();
+		while (busy() && performance.now() < deadline) await new Promise((r) => setTimeout(r, 50));
 		await w.harness.layout.settled();
 		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 	}, quietMs);

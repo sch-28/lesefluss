@@ -19,9 +19,13 @@ async function dragWithoutLifting(page: Page, distance: number) {
 	const box = await reader.text(page).boundingBox();
 	if (!box) throw new Error("No reader view");
 	const x = box.x + box.width / 2;
-	const y = box.y + box.height * 0.85;
+	// Above the docked player: a drag that starts on its buttons scrolls nothing.
+	const player = await page.locator(".read-aloud-controls").boundingBox();
+	const y = Math.min(box.y + box.height * 0.85, (player?.y ?? Number.POSITIVE_INFINITY) - 8);
 	const cdp = await page.context().newCDPSession(page);
 	await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+	// Headless Chrome scrolls nothing for an emulated drag this close after a click (300 ms later it does).
+	await page.waitForTimeout(500);
 	await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
 	for (let step = 1; step <= 20; step++) {
 		await cdp.send("Input.dispatchTouchEvent", {
@@ -180,8 +184,7 @@ test("play after a move while paused reads from where the reader is", async ({ p
 	expect(await pause(page), "the voice started at the reader's word").toBe(read + 2);
 });
 
-// LESE-309: leaving mid-drag while the voice plays saves the spoken word.
-test.fixme("paused, a wheel and a leave before the scroll comes to rest reopen on the scrolled spot", async ({
+test("paused, a wheel and a leave before the scroll comes to rest reopen on the scrolled spot", async ({
 	page,
 }) => {
 	await openListening(page, "scroll");
@@ -465,8 +468,7 @@ test("paused while following the voice, a scroll the reader didn't make saves no
 	expect(await sessionStarts(page), "the same session carried on").toBe(starts);
 });
 
-// LESE-309: a scroll the user did not make detaches the view from the voice.
-test.fixme("playing, a scroll the reader didn't make keeps the view following the voice", async ({
+test("playing, a scroll the reader didn't make keeps the view following the voice", async ({
 	page,
 }) => {
 	await openListening(page, "scroll");

@@ -126,6 +126,35 @@ describe("scroll layout input", () => {
 		expect(sink.release, "a reused identifier is one finger").toHaveBeenCalledTimes(7);
 	});
 
+	it("N24: a scroll event where the last scroll ended moves nothing and continues no gesture", () => {
+		const { layout, sink, viewport } = mount();
+		destroy = () => layout.destroy();
+		viewport.scrollTop = 30;
+		viewport.dispatchEvent(new Event("scroll"));
+		viewport.dispatchEvent(new Event("scrollend"));
+		expect(sink.scroll).toHaveBeenCalledTimes(1);
+		viewport.dispatchEvent(new Event("scroll"));
+		expect(sink.scroll, "Chrome's trailing scroll at the rest is no scroll").toHaveBeenCalledTimes(
+			1,
+		);
+		viewport.scrollTop = 60;
+		viewport.dispatchEvent(new Event("scroll"));
+		expect(sink.scroll, "a scroll that moves is one").toHaveBeenCalledTimes(2);
+	});
+
+	it("N23: the view is at the end once its scroll top reaches the last screen", () => {
+		const { layout, viewport } = mount();
+		destroy = () => layout.destroy();
+		Object.defineProperties(viewport, {
+			scrollHeight: { value: 3000, configurable: true },
+			clientHeight: { value: 800, configurable: true },
+		});
+		viewport.scrollTop = 2100;
+		expect(layout.atEnd?.()).toBe(false);
+		viewport.scrollTop = 2200;
+		expect(layout.atEnd?.()).toBe(true);
+	});
+
 	it("I2p: without scrollend a scroll ends once it is quiet, once, and never under a finger", () => {
 		vi.useFakeTimers();
 		withoutScrollEnd(() => {
@@ -145,6 +174,7 @@ describe("scroll layout input", () => {
 			expect(sink.scrollEnd, "never twice for one scroll").toHaveBeenCalledTimes(1);
 
 			viewport.dispatchEvent(touch("touchstart", [1], [1]));
+			viewport.scrollTop = 40;
 			viewport.dispatchEvent(new Event("scroll"));
 			vi.advanceTimersByTime(1000);
 			expect(sink.scrollEnd, "a held finger's scroll is not over").toHaveBeenCalledTimes(1);

@@ -23,6 +23,13 @@ export type RsvpOwner = {
 	isCurrent(): boolean;
 };
 
+/** RSVP's own screen, for a move the reader commits to while it shows. */
+export type RsvpScreen = {
+	/** Shows `word`, paused, without a report back. */
+	show(word: number): void;
+	isPlaying(): boolean;
+};
+
 /**
  * Read aloud owns the position from `controller.voice()` until `stop()`,
  * paused included. A user scroll while it plays detaches the view (browse
@@ -44,7 +51,7 @@ export type MoveVoice = (word: number) => void;
 
 export type Owner =
 	| { kind: "view" }
-	| { kind: "rsvp"; token: number }
+	| { kind: "rsvp"; token: number; screen?: RsvpScreen }
 	| { kind: "voice"; token: number; playing: boolean; detached: boolean; moveVoice: MoveVoice };
 
 /** Telling skimming from reading by pace: the legacy reader's browse detectors, unchanged. */

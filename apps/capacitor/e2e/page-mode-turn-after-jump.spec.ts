@@ -143,8 +143,7 @@ test("a BLE device's live position moves the page without saving the page start,
 	await expectSavedAndReopensOn(page, turned);
 });
 
-// LESE-309 (beyond its five points): the sliding turn's settle still reaches the controller after the BLE position.
-test.fixme("a BLE position arriving while a turn is still sliding wins over the turn: nothing is saved or echoed", async ({
+test("a BLE position arriving while a turn is still sliding wins over the turn: nothing is saved or echoed", async ({
 	page,
 }) => {
 	await page.clock.install();

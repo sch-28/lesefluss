@@ -252,6 +252,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | I16b | BLE ahead of the DB but behind a queued local word | compares the gate/writer word | U, E | exp | 206.7 |
 | I16c | BLE ahead of a dirty local backward move (E4) | device wins silently | U | exp | 206.7 |
 | I16d | BLE-sourced write | no BLE push; no sync/db external derived | U | exp | 206.7 |
+| I16v | The voice paused or stopped with a device ahead held back while it spoke | never adopted on its own (LESE-301 d-1): the reader stays on the voice's word and "Newer position from another device · Go there" offers it; after a stop Go there is a jump with Back. This replaces I16's "the voice still adopts silently" | U | seen | LESE-309 |
 | I17 | User scroll or turn right after a jump, scroll + page | the view follows at once, nothing is saved, Back returns to the pre-jump word; the browsed word is adopted only by the browse detectors (reading-paced forward settles past the resume threshold, as legacy), Read from here, or an RSVP or Listen start (M7) | E | exp | 206.8 (scroll), 206.11 (page) |
 | I18 | Foreign scroll ≥ 0.5 vh | `foreign-scroll` commit + telemetry | E | exp | 206.8 |
 | I18b | Foreign scroll < 0.5 vh, then relayout | no save; the anchor follows; relayout aims at the foreign spot | Ex | exp | 206.8 |
@@ -298,6 +299,9 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | N10o | Second adopt within 10 s | replaces the toast; Undo → the position before the first adopt (D11) | U, E | exp | 206.7 |
 | N10p | Deferred external superseded by a local commit, different word | Go-there toast | U | exp | 206.7 |
 | N10q | Conflict while owner is RSVP / read-aloud | keep; no aim | U | exp | 206.7 |
+| N10r | A pull while the reader's own scroll since its save has not settled yet | kept, not adopted; Go there moves to the other device's word | E | seen | LESE-309 |
+| N10s | The reader moves on (any commit of theirs) after an adopt | its Undo toast is dismissed and ends; a scroll the reader did not make leaves it | U, E | seen | LESE-309 |
+| N10t | RSVP on screen and paused after playing: a newer position from another device | the reader stays on RSVP's screen: a pull it follows (adopted with Undo, or Go there after RSVP playing wrote its own word over the device's) shows as RSVP's paused word and saves as that move, never as RSVP's own word | U, E | seen | LESE-309 |
 | N11 | Discussion marker inserted after a save | zero writes | Ex | exp | 206.9 |
 | N12 | Glossary avatars / goal divider | zero writes | Ex | ? | 206.9 |
 | N13 | WordIndex identity change mid-RSVP | no rewind, no write | E | exp | 206.12 |
@@ -316,6 +320,11 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | N19c | Old tab save racing a steal (TOCTOU) | pending survives; reconciled via CAS | E | exp | 206.16 |
 | N20 | Relayout signal (including a first RO observation) suppresses foreign | no foreign commit within `AIM_SETTLE_MS` | U, Ex | exp | 206.8 |
 | N22 | `position_rev_regression` never fires in the suite (tombstones/inserts excluded) | – | E | exp | 206.5 |
+| N23 | End of the book: a clamp, the keyboard, or a move up and straight back that leaves the saved word visible below the top word | zero writes; the saved word stays (part 2 §7.1 end-of-book rule) | U, E | seen | LESE-309 |
+| N24 | Scroll mode: a move of 40 px and straight back within one scroll-end tail (`TAIL_MS`) | one gesture that moved nothing: zero writes | U, E | seen | LESE-309 |
+| N25 | The voice playing with the view following it: a scroll the reader did not make | the view stays with the voice; no foreign save, no browse | U, E | seen | LESE-309 |
+| N26 | Page mode: a device's position arriving while a turn's page still slides in (`TURN_MS`) | the device's position replaces the turn: the turn's page is never saved or echoed | U, E | seen | LESE-309 |
+| N26r | Page mode: a newer row from another device arriving while a turn's page still slides in | the row waits for the turn's settle like a gesture's (§11.2 rule 3): the turn is saved above it and the row is offered with Go there | U | seen | LESE-309 |
 
 ### Content edges
 | ID | Scenario | Expected | Test | Red | Owner |

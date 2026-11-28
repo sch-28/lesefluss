@@ -10,7 +10,7 @@ import {
 import { publishPositionSave, tapReaderSeed } from "../../test-hooks/reader";
 import { createGraceRegistry } from "../grace-registry";
 import { createPositionController, type PositionController } from "../position/controller";
-import { createSaveWriter } from "../position/save-writer";
+import { createSaveWriter, scheduleTimeout } from "../position/save-writer";
 import { deferredWhileBusy } from "./device-deferral";
 import { createExternalFollow } from "./external-follow";
 import { listenerSet } from "./listener-set";
@@ -93,6 +93,7 @@ function openSession(input: SessionInput<ViewKind>) {
 		writer,
 		now,
 		detectSkims,
+		schedule: scheduleTimeout,
 	});
 	const followNow = createExternalFollow({
 		wordCount,

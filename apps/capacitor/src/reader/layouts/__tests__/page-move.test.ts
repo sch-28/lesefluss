@@ -19,6 +19,13 @@ describe("the page strip's movement", () => {
 		expect(strip.style.transition).toBe("none");
 	});
 
+	it("N26: an animated turn reports how long its page slides in; an instant or scrolled move none", () => {
+		const { mover } = setup();
+		expect(mover.move(3, 10, 400, true)).toBeGreaterThan(0);
+		expect(mover.move(4, 10, 400, false)).toBe(0);
+		expect(mover.move(2, Math.ceil(TRANSFORM_LIMIT_PX / 400) + 1, 400, true)).toBe(0);
+	});
+
 	it("turns from the shown page: a transform-to-transform move never clears the transform or touches the scroll offset", () => {
 		const { clip, strip, mover } = setup();
 		mover.move(10, 20, 400, true);

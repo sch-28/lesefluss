@@ -4,11 +4,12 @@
  */
 export const TRANSFORM_LIMIT_PX = 20_000;
 
-const TURN_TRANSITION = "transform 200ms ease-out";
+const TURN_MS = 200;
+const TURN_TRANSITION = `transform ${TURN_MS}ms ease-out`;
 
 export type StripMover = {
-	/** Shows page `page` of a chunk `pages` pages of `stride` px wide. */
-	move(page: number, pages: number, stride: number, animate: boolean): void;
+	/** Shows page `page` of a chunk `pages` pages of `stride` px wide; returns how long it slides. */
+	move(page: number, pages: number, stride: number, animate: boolean): number;
 	reset(): void;
 };
 
@@ -39,13 +40,14 @@ export function createStripMover(strip: HTMLElement, clip: HTMLElement): StripMo
 				clip.style.overflow = "hidden";
 				clip.scrollLeft = page * stride;
 				isScrolled = true;
-				return;
+				return 0;
 			}
 			// Resetting between two transforms reads scrollLeft back through a layout
 			// flush with the transform cleared, so the turn would animate from page 0.
 			if (isScrolled) reset();
 			strip.style.transition = animate ? TURN_TRANSITION : "none";
 			strip.style.transform = `translateX(${-page * stride}px)`;
+			return animate ? TURN_MS : 0;
 		},
 		reset,
 	};

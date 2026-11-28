@@ -39,6 +39,21 @@ describe("RSVP bridge", () => {
 		expect(await c.landed()).toEqual([110, 118]);
 	});
 
+	it("N10t: a move shown on RSVP's screen saves as that move, not as RSVP's pause reporting it back", async () => {
+		const c = setup();
+		const sources: string[] = [];
+		c.controller.subscribe((_word, source) => sources.push(source));
+		const rsvp = createRsvpBridge(c.controller, undefined, {
+			show: (word) => rsvp.report(word, false),
+			isPlaying: () => false,
+		});
+		rsvp.enter();
+		c.controller.navigate(400, "jump");
+		expect(c.controller.word()).toBe(400);
+		expect(sources).toEqual(["jump"]);
+		expect(await c.landed()).toEqual([400]);
+	});
+
 	it("after a switch to the layout, RsvpView's unmount report of its old word changes nothing (trap 1)", async () => {
 		const c = setup();
 		const rsvp = createRsvpBridge(c.controller);

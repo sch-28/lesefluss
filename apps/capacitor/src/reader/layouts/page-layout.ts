@@ -188,10 +188,11 @@ export function createPageLayout(
 	function turn(direction: 1 | -1, quiet = false): boolean {
 		if (!placed) return false;
 		const target = page + direction;
+		let slideMs = 0;
 		if (target >= 0 && target < pages) {
 			page = target;
 			// The selection extends at once onto the new page, so it must not be mid-slide.
-			moveStrip(!quiet);
+			slideMs = moveStrip(!quiet);
 		} else {
 			const nextChunk = chunk + direction;
 			if (nextChunk >= 0 && nextChunk < placed.chunks.length) {
@@ -205,7 +206,7 @@ export function createPageLayout(
 			if (direction < 0) page = pages - 1;
 			moveStrip(false);
 		}
-		if (!quiet) sink?.turn();
+		if (!quiet) sink?.turn(slideMs);
 		return true;
 	}
 

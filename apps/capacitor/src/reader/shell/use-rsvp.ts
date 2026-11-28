@@ -15,13 +15,27 @@ export function useRsvp(
 	{ isAudioOn, hasChapters }: { isAudioOn: boolean; hasChapters: boolean },
 ) {
 	const handle = useRef<RsvpViewHandle | null>(null);
+	const isPlayingNow = useRef(false);
 	const { isOn: isVoiceOn, stop: stopVoice, pause: pauseVoice, toggle, status } = voice;
 	const bridge = useMemo(
-		() => (controller ? createRsvpBridge(controller, isVoiceOn) : null),
+		() =>
+			controller
+				? createRsvpBridge(controller, isVoiceOn, {
+						show: (word) => {
+							handle.current?.showWord(word);
+							handle.current?.pause();
+						},
+						isPlaying: () => isPlayingNow.current,
+					})
+				: null,
 		[controller, isVoiceOn],
 	);
 	const [word, setWord] = useState<number | null>(null);
-	const [isPlaying, setPlaying] = useState(false);
+	const [isPlaying, setPlayingState] = useState(false);
+	const setPlaying = useCallback((playing: boolean) => {
+		isPlayingNow.current = playing;
+		setPlayingState(playing);
+	}, []);
 	// A session outlives the reader by its grace period; it must not reopen under RSVP.
 	useEffect(() => () => bridge?.exit(), [bridge]);
 	useEffect(
@@ -49,7 +63,7 @@ export function useRsvp(
 		bridge?.exit();
 		setWord(null);
 		setPlaying(false);
-	}, [bridge, status, pauseVoice, isVoiceOn]);
+	}, [bridge, status, pauseVoice, isVoiceOn, setPlaying]);
 
 	const { setSleepTimer, speech, sleepTimer } = voice;
 	const controls = useMemo(
@@ -61,7 +75,7 @@ export function useRsvp(
 			word !== null && bridge
 				? { word, bridge, handle, setPlaying, exit, voice: controls, isAudioOn, hasChapters }
 				: null,
-		[word, bridge, exit, controls, isAudioOn, hasChapters],
+		[word, bridge, exit, controls, isAudioOn, hasChapters, setPlaying],
 	);
 	return { slot, isPlaying, enter, exit };
 }

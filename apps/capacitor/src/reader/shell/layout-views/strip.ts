@@ -81,9 +81,15 @@ export function attachStripView(
 		const { viewport } = handle;
 		const { sink } = moves;
 		let moving = false;
+		let restedTop: number | null = null;
 		const onScroll = () => {
-			if (handle.isOwnScroll()) return;
+			if (handle.isOwnScroll()) {
+				restedTop = null;
+				return;
+			}
 			handle.clearOwn();
+			if (viewport.scrollTop === restedTop) return;
+			restedTop = null;
 			turned = null;
 			moving = true;
 			sink.scroll();
@@ -95,6 +101,7 @@ export function attachStripView(
 			const own = handle.isOwnScroll() && !moving;
 			presses.scrollEnded(own);
 			handle.clearOwn();
+			restedTop = own ? null : viewport.scrollTop;
 			if (own) return void sink.rested();
 			moving = false;
 			sink.scrollEnd(viewport.scrollTop);

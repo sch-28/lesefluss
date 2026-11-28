@@ -40,8 +40,8 @@ export function useQuickRsvp(
 	const playbackRef = useRef(playback);
 	playbackRef.current = playback;
 
-	// The reader's RSVP holds the position and ignores a navigate, so a window
-	// that plays on takes the position from it and the reader leaves RSVP.
+	// The reader's RSVP owns the position, so a window that plays on takes the
+	// position from it and the reader leaves RSVP.
 	const save = useCallback(
 		(word: number) => {
 			unsavedShown.current = null;

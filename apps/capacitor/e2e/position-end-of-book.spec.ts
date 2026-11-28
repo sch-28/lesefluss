@@ -146,8 +146,7 @@ test("a page-sized figure after the last paragraph does not move the saved posit
 	await expectSavedAfterLeaving(page, title, word);
 });
 
-// LESE-309: a settle the user did not make near the end replaces the saved word.
-test.fixme("a scroll that doesn't move the view near the end of the book keeps the saved position", async ({
+test("a scroll that doesn't move the view near the end of the book keeps the saved position", async ({
 	page,
 }) => {
 	const title = await seedAndOpen(page, bigBookFixture(), "big.epub");
@@ -164,8 +163,7 @@ test.fixme("a scroll that doesn't move the view near the end of the book keeps t
 	await expectSavedAfterLeaving(page, title, saved);
 });
 
-// LESE-309: a settle the user did not make near the end replaces the saved word.
-test.fixme("a 1px clamp followed by the keyboard opening near the end keeps the saved position", async ({
+test("a 1px clamp followed by the keyboard opening near the end keeps the saved position", async ({
 	page,
 }) => {
 	const title = await seedAndOpen(page, bigBookFixture(), "big.epub");
@@ -189,7 +187,9 @@ test.fixme("a 1px clamp followed by the keyboard opening near the end keeps the 
 	await expectSavedAfterLeaving(page, title, saved);
 });
 
-// LESE-309: a settle the user did not make near the end replaces the saved word.
+// LESE-312: the full-page figure's max-height follows the view height, so on the new reader
+// the content grows with the view and the taller view clamps nothing. No scroll, no settle: the saved
+// word stays, but the settle this test waits for never comes.
 test.fixme("the keyboard closing near the end keeps the saved position", async ({ page }) => {
 	const title = await seedAndOpen(page, bigBookFixture(), "big.epub");
 	const saved = await saveAtLastParagraph(page);
@@ -208,10 +208,7 @@ test.fixme("the keyboard closing near the end keeps the saved position", async (
 	await expectSavedAfterLeaving(page, title, saved);
 });
 
-// LESE-309: a settle the user did not make near the end replaces the saved word.
-test.fixme("scrolling up and straight back to the end keeps the saved position", async ({
-	page,
-}) => {
+test("scrolling up and straight back to the end keeps the saved position", async ({ page }) => {
 	const title = await seedAndOpen(page, bigBookFixture(), "big.epub");
 	const saved = await saveAtLastParagraph(page);
 	await leaveReader(page);

@@ -118,6 +118,10 @@ export function createIntent(
 			aim = null;
 			return "aimed";
 		},
+		resume() {
+			openWindow();
+			moved = true;
+		},
 		aim(top) {
 			if (open) close();
 			aim = top;

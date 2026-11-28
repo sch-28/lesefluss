@@ -121,8 +121,7 @@ test("Undo goes back to where the reader was before the first of two adopts, and
 	expect((await savedRow(page, id)).wordPosition).toBe(start);
 });
 
-// LESE-309: the Undo toast stays after a real move.
-test.fixme("moving on after an adopt ends its Undo", async ({ page }) => {
+test("moving on after an adopt ends its Undo", async ({ page }) => {
 	const { id, start } = await openIdle(page);
 	await pullFromAnotherDevice(page, id, start + 400);
 	await expect(page.getByText(ADOPTED)).toBeVisible();
@@ -133,8 +132,7 @@ test.fixme("moving on after an adopt ends its Undo", async ({ page }) => {
 	await expect(page.getByText(ADOPTED)).toHaveCount(0);
 });
 
-// LESE-309: with RSVP paused the pull is kept, not adopted.
-test.fixme("RSVP paused after playing, the reader goes to the newer position", async ({ page }) => {
+test("RSVP paused after playing, the reader goes to the newer position", async ({ page }) => {
 	const { id, start } = await openIdle(page);
 	await reader.toggleRsvp(page);
 	await expect(page.locator(".rsvp-display")).toBeVisible({ timeout: 5000 });
@@ -180,8 +178,7 @@ test("a reader whose move has been saved goes to a newer position from another d
 	expect(await savedRow(page, id)).toMatchObject({ wordPosition: theirs, updatedAt: rev });
 });
 
-// LESE-309: a pull during an unsettled scroll is adopted.
-test.fixme("a reader that moved again since its save keeps its position, and Go there moves to the other device's", async ({
+test("a reader that moved again since its save keeps its position, and Go there moves to the other device's", async ({
 	page,
 }) => {
 	const { id, saved } = await openAndRead(page);
@@ -204,8 +201,7 @@ test.fixme("a reader that moved again since its save keeps its position, and Go 
 	await expectOnTop(page, theirs);
 });
 
-// LESE-309: Go there after RSVP does not move to the other device's word.
-test.fixme("a reader playing RSVP writes its own word over the other device's, and Go there moves to it", async ({
+test("a reader playing RSVP writes its own word over the other device's, and Go there moves to it", async ({
 	page,
 }) => {
 	const { id, start } = await openIdle(page);

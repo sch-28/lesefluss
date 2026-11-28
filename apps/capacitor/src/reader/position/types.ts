@@ -1,5 +1,5 @@
 import type { SaveSource } from "../../test-hooks/reader";
-import type { MoveVoice, ReadingStreak, RsvpOwner, VoiceOwner } from "./owners";
+import type { MoveVoice, ReadingStreak, RsvpOwner, RsvpScreen, VoiceOwner } from "./owners";
 
 /** The reader's word and where its line sits, in px from the viewport top. Only the word is saved;
  * `opening`: a jump shows its chapter's opening (§17 C2). */
@@ -15,6 +15,8 @@ export type PositionView = {
 	seek(kept: KeptWord): number | null;
 	/** The viewport's height in px. */
 	height(): number;
+	/** Scrolled as far down as it goes: the kept word cannot reach its offset (part 2 §7.1 end-of-book rule). */
+	atEnd?(): boolean;
 };
 
 export type PositionListener = (word: number, source: SaveSource) => void;
@@ -54,7 +56,7 @@ export type PositionController = {
 	scroll(): void;
 	scrollEnd(top: number): void;
 	/** The user turned a page: the new page's first word settles like the end of a scroll. */
-	turn(): void;
+	turn(slideMs?: number): void;
 	/** A move the reader commits to (a chapter picked): shows its word at the top and saves it. */
 	navigate(word: number, source: SaveSource): void;
 	/** A word tapped in scroll mode: saves it (browsing: only moves the browsed spot) and keeps its line where it is, no scroll (part 2 §7.2). */
@@ -67,17 +69,21 @@ export type PositionController = {
 	back(): void;
 	/** Ends browse at the view's word and saves it. */
 	readFromHere(): void;
-	rsvp(): RsvpOwner;
+	rsvp(screen?: RsvpScreen): RsvpOwner;
 	/** `follows`: whether the view follows the spoken word (Follow the voice); read per word. */
 	voice(moveVoice: MoveVoice, follows?: () => boolean): VoiceOwner;
 	/** Whose playback holds the position: RSVP while it is on screen, the voice while it speaks. */
 	playback(): "rsvp" | "voice" | null;
+	/** Whether that playback moves on by itself: RSVP or the voice playing, not paused. */
+	isPlaying(): boolean;
 	/** Fonts, size, column or content changed: re-show the view's anchor (the kept word, or where a small foreign scroll moved it), never re-sample it. */
 	relayout(): void;
 	/** A scroll of the layout's own came to rest; the layout does not report its end. */
 	rested(): void;
 	/** A finger is down or a user scroll has not ended yet. */
 	inGesture(): boolean;
+	/** A settle is still on its way: a scroll's end in its tail, or a turn while its page slides in. */
+	isSettling(): boolean;
 	/**
 	 * Calls `listener` once a gesture is over and its settle has saved: `flushed`
 	 * when a leave, a flush or a view swap ended it. Also after input that was no
@@ -105,6 +111,8 @@ export type Intent = {
 	key(): void;
 	scroll(): void;
 	scrollEnd(top: number): ScrollVerdict;
+	/** A scroll inside the tail of an ended user scroll: that scroll goes on. */
+	resume(): void;
 	/** The reader jumps to `top` (null: a word tap saves in place), cancelling open input; a scroll end there is its own, not the user's. */
 	aim(top: number | null): void;
 	/** The reader re-shows its word at `top` (a relayout, a read-aloud follow); wheel or key input on its way stays the user's navigation. */

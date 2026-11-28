@@ -2,9 +2,9 @@ import { isFinished } from "@lesefluss/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stripGeometry } from "../pages/strip-geometry";
 import { createStripHandle, EINK_OVERLAP } from "../pages/strip-handle";
-import { fakeClock } from "../position/__tests__/fakes";
+import { fakeClock, fakeTimers } from "../position/__tests__/fakes";
 import { createPositionController } from "../position/controller";
-import type { SaveWriter } from "../position/save-writer";
+import type { SaveWriter, Schedule } from "../position/save-writer";
 import { wholePages } from "../shell/layout-views/page-positions";
 import { attachPagesView } from "../shell/layout-views/pages";
 import { attachStripView } from "../shell/layout-views/strip";
@@ -63,7 +63,17 @@ function viewportOf(heights: readonly number[]) {
 	return el;
 }
 
-function open({ word = 0, heights = HEIGHTS, isEink = false } = {}) {
+function open({
+	word = 0,
+	heights = HEIGHTS,
+	isEink = false,
+	schedule,
+}: {
+	word?: number;
+	heights?: number[];
+	isEink?: boolean;
+	schedule?: Schedule;
+} = {}) {
 	const clock = fakeClock();
 	const { writer, saves } = spyWriter();
 	const pageCount = heights.length;
@@ -73,6 +83,7 @@ function open({ word = 0, heights = HEIGHTS, isEink = false } = {}) {
 		writer,
 		now: clock.now,
 		detectSkims: false,
+		schedule,
 	});
 	const shown = vi.fn();
 	const positions = wholePages(pageCount);
@@ -142,6 +153,40 @@ describe("the scroll strip on the position controller", () => {
 		viewport.dispatchEvent(new Event("scroll"));
 		viewport.dispatchEvent(new Event("scrollend"));
 		expect(saves).toEqual([{ word: 1300, source: "settle" }]);
+	});
+
+	it("N24: Chrome's trailing scroll event at a scroll's rest continues no gesture, so the rest still saves", () => {
+		const timers = fakeTimers();
+		const { controller, saves, userScroll, viewport } = open({ schedule: timers.schedule });
+		userScroll(1500);
+		viewport.dispatchEvent(new Event("scroll"));
+		timers.fireNext();
+		expect(saves).toEqual([{ word: 1250, source: "settle" }]);
+		expect(controller.inGesture()).toBe(false);
+
+		userScroll(2000);
+		timers.fireNext();
+		viewport.dispatchEvent(new Event("wheel"));
+		viewport.scrollTop = 2100;
+		viewport.dispatchEvent(new Event("scroll"));
+		expect(controller.inGesture(), "a scroll that moves continues the gesture").toBe(true);
+	});
+
+	it("N24: after the strip's own scroll a user move back onto the old rest still counts", () => {
+		const timers = fakeTimers();
+		const { controller, handle, saves, userScroll, viewport, clock } = open({
+			schedule: timers.schedule,
+		});
+		userScroll(1500);
+		timers.fireNext();
+		handle.scrollTo(2000);
+		viewport.dispatchEvent(new Event("scroll"));
+		clock.advance(16);
+		viewport.dispatchEvent(new Event("keydown"));
+		viewport.scrollTop = 1500;
+		viewport.dispatchEvent(new Event("scroll"));
+		expect(controller.inGesture()).toBe(true);
+		expect(saves).toHaveLength(1);
 	});
 
 	it("C9x: on a strip no taller than the screen a turn saves the page turned to, the last one finishing the book", () => {

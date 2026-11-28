@@ -91,8 +91,7 @@ test("a settle mid-paragraph saves the top word", async ({ page }) => {
 	await expectSettleSaves(page, before, expected);
 });
 
-// LESE-309: a move and back saves a word the view does not rest on.
-test.fixme("scrolling away and settling back on the saved word saves nothing", async ({ page }) => {
+test("scrolling away and settling back on the saved word saves nothing", async ({ page }) => {
 	await openBigBook(page);
 	const start = await paragraphStartWord(page, 3);
 	const before = await reader.saveCount(page);

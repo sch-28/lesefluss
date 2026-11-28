@@ -135,10 +135,11 @@ async function importBook(page: Page) {
 	return openReader(page);
 }
 
-/** Nothing scrolled for `quietMs` and two frames were drawn. */
+/** Nothing scrolled for `quietMs` and two frames were drawn; the wheel Playwright sent lands first. */
 async function rest(page: Page, quietMs = 700) {
 	await page.evaluate(async (quiet) => {
 		const w = window as unknown as LaneWindow;
+		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 		while (performance.now() - w.__lastScrollAt < quiet)
 			await new Promise((r) => setTimeout(r, 50));
 		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));

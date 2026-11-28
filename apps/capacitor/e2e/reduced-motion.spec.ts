@@ -108,7 +108,7 @@ test.describe("prefers-reduced-motion: reduce", () => {
 test.describe("prefers-reduced-motion: no-preference", () => {
 	test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
-	// LESE-309: the new reader jumps to a device's position in one step; a glide is position-follow work.
+	// LESE-312: the new reader shows a device's position in one step; a glide is new follow work.
 	test.fixme("a smooth jump (a BLE device's position) glides", async ({ page }) => {
 		await seedAndOpen(page);
 		const scrolls = await followDevicePositionScrolls(page);

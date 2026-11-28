@@ -94,7 +94,11 @@ export type HarnessWindow = Window & {
 		opened: Promise<number>;
 		// biome-ignore lint/suspicious/noExplicitAny: the harness API is the page's, typed in harness.ts
 		layout: any;
-		controller: { word(): number; kept(): { word: number; offsetPx: number } };
+		controller: {
+			word(): number;
+			kept(): { word: number; offsetPx: number };
+			isSettling(): boolean;
+		};
 		saves: { word: number; source: string }[];
 		relayouts: { count: number };
 		clock: { advance(ms: number): void };

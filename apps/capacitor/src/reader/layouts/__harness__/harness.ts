@@ -23,7 +23,7 @@ import { buildBookModel } from "../../model/book-model";
 import type { LegacyColumns } from "../../model/legacy-markup";
 import { createOverlays } from "../../overlays/overlays";
 import { createPositionController } from "../../position/controller";
-import type { SaveWriter } from "../../position/save-writer";
+import { type SaveWriter, scheduleTimeout } from "../../position/save-writer";
 import { chaptersOf } from "../../shell/book-outline";
 import { deferredWhileBusy } from "../../shell/device-deferral";
 import { createExternalFollow } from "../../shell/external-follow";
@@ -206,6 +206,7 @@ const controller = createPositionController({
 	wordCount: model.wordChars.length,
 	writer,
 	now: () => Date.now() + skipped,
+	schedule: scheduleTimeout,
 });
 const host = document.getElementById("host") as HTMLElement;
 /** The stylesheet's own defaults, so a spec that never sets typography lays out as before. */

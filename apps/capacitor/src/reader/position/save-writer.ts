@@ -21,7 +21,7 @@ const RETRY_DELAYS_MS = [500, 2000, 8000];
 const FLUSH_RETRIES = 2;
 const DISPOSE_WAIT_MS = 3000;
 
-const scheduleTimeout: Schedule = (run, ms) => {
+export const scheduleTimeout: Schedule = (run, ms) => {
 	const timer = setTimeout(run, ms);
 	return () => clearTimeout(timer);
 };
