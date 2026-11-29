@@ -2,7 +2,9 @@
 
 Read one book together and see where everyone is. Built on book sharing (`social-sharing.md`):
 a buddy read is bound to a content origin, so every member reads the same word stream and word
-positions compare exactly (ADR-0002, ADR-0004).
+positions compare exactly (ADR-0002, ADR-0004). A page book (comic, PDF) is the exception: its
+members read the same file, matched by `source_sha256`, and compare page positions
+(`page * 1000 + permille`) as they are.
 
 ## Tables (`apps/web/drizzle/0027_buddy_reads.sql`)
 
@@ -31,10 +33,21 @@ so sign-out clears it.
   is not a member. Members plus seat-holding invites (pending, under 30 days, inviter still a
   member) stay at or below 8. `isInviteVoid` is the single voiding rule used by accept and the
   inbox. `buddy-read-hooks.ts` cancels pending invites on unfriend and block.
-- Join: a live copy of the origin in the joiner's library is linked; otherwise the inviter must
-  not be suspended and the copy comes from the host's row, else any member's still-shareable row
-  (`copyBookForUser`, `via: "buddy_read"`). `finish_armed` starts true unless the linked book is
-  already past the finished threshold, so only a finish after joining counts.
+- Join: a live copy of the origin in the joiner's library is linked; in a page read, else the
+  joiner's own newest live page book with the same `source_sha256` (no copy). Otherwise the inviter
+  must not be suspended and the copy comes from the host's row, else any member's still-shareable
+  row (`copyBookForUser`, `via: "buddy_read"`). A page copy is made only from a member whose book
+  is the read's origin while the owner's file is shared (`sharedOriginalOf`); without one the join
+  fails with `needs_same_file`. `finish_armed` starts true unless the linked book is already at
+  its end (the finished threshold, or the last page of a page book), so only a finish after
+  joining counts.
+- Page files (`page-book-copy.ts`): a synced original is its owner's. A buddy-read copy may
+  download it (`originalReadableByCopy`) only while its holder is an active member with that copy
+  in a read on that origin, neither side blocks the other, the owner still keeps a live book of
+  the file (the origin, or the book a Keep one merged it into), none of the owner's books of the
+  file is taken down, and the owner is neither banned nor restricted from sharing. A copy never
+  stores the file in its own account. A member's Keep one merge moves the membership to the kept
+  book (`recordMergedInto` in `sync-book-upsert.ts`).
 - Reads: `listBuddyReads`, `getBuddyRead` (participants filtered by ban and blocks toward the
   viewer, relationship per participant, `approximate` when word counts differ, pending invites for
   the host), `getBuddyReadProgress` (read-only marker payload, other members only).
@@ -54,7 +67,7 @@ Routes: `POST /api/social/buddy-read`, `buddy-read-invite`, `buddy-read-invite-c
 - `services/social/buddy-reads.ts`: queries and mutations. Progress polls every 60 s only while
   the app is in the foreground and online; it never refetches on mount inside that window.
 - Book detail: "Start buddy read" (a sign-in explanation when signed out) and a card for the read
-  whose `originKey` matches the book.
+  whose `originKey` matches the book, or whose member book is this book (a same-file page book).
 - `pages/social/buddy-reads.tsx`, `buddy-read.tsx`: list and detail. The viewer's own row uses the
   local position; chapter titles come from the viewer's own chapters.
 - Inbox: invite rows with the visibility statement, Join and Decline; join triggers a sync so a

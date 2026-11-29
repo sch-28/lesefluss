@@ -100,6 +100,21 @@ Architecture passes should not re-propose:
 - Fuzzy position matching between independently imported books for buddy reading.
 - Content hashing as book identity for sharing (origin covers it).
 
+## Amendment: page books in buddy reads (LESE-268.4)
+
+A page book (comic, PDF) has no text in Postgres; its pages are the owner's synced original. In a
+buddy read only, two departures from the above:
+
+- A friend who already has the same file joins with their own book, matched by `source_sha256`
+  within the read. This is identity for joining one read, not for sharing; shares stay text-only.
+- A friend without it gets a copy row with no content that downloads the owner's synced original,
+  so that file is served to another account. It stays the owner's: the copy never stores it in its
+  own account, and the server serves it only to an active member's copy while neither side blocks
+  the other, the owner keeps a live book of the file, none of the owner's books of it is taken
+  down, and the owner is neither banned nor restricted from sharing (`originalReadableByCopy`).
+  A takedown therefore stops every friend's download at once, as the notice-and-takedown model
+  above requires.
+
 Reopen only if: legal advice says 1:1 sharing needs E2E, sharing volume makes takedown handling
 unmanageable, or we decide to advertise "we never see your books" as a product feature (then see
 the E2E option above).

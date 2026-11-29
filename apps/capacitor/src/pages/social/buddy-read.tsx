@@ -1,5 +1,5 @@
 import type { BuddyReadDetail, BuddyReadParticipant } from "@lesefluss/core";
-import { isOnPace, readingProgress } from "@lesefluss/core";
+import { isOnPace, progressPercent } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import { SocialAvatar } from "@lesefluss/ui/social-avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@lesefluss/ui/tabs";
@@ -211,10 +211,7 @@ function BuddyReadContent({ id, tab }: { id: string; tab: BuddyReadTab }) {
 
 	// Our own position is fresher on this device than whatever was last pushed.
 	const myPosition = myBook?.wordPosition ?? null;
-	const myPercent =
-		myBook && myBook.wordCount > 0
-			? readingProgress({ wordCount: myBook.wordCount, wordPosition: myBook.wordPosition })
-			: null;
+	const myPercent = myBook && myBook.wordCount > 0 ? progressPercent(myBook) : null;
 	const participants = detail.participants
 		.map((p) =>
 			p.isSelf && myBook

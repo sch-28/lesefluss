@@ -48,17 +48,19 @@ export type UploadView =
 
 /**
  * Only a page book whose file on this device is the one the server knows it by:
- * a converted CBR keeps a CBZ whose fingerprint is not the book's.
+ * a converted CBR keeps a CBZ whose fingerprint is not the book's. A copy's file
+ * is the friend's to sync, not this account's.
  */
 export function canSyncFile(
 	book: Pick<
 		Book,
-		"positionUnit" | "deleted" | "filePath" | "originalSha256" | "sourceSha256" | "size"
+		"positionUnit" | "deleted" | "filePath" | "originalSha256" | "sourceSha256" | "size" | "isCopy"
 	>,
 ): boolean {
 	return (
 		isPageBook(book) &&
 		!book.deleted &&
+		!book.isCopy &&
 		Boolean(book.filePath) &&
 		Boolean(book.sourceSha256) &&
 		book.originalSha256 === book.sourceSha256

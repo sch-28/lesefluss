@@ -6,6 +6,7 @@ import {
 	isFinished,
 	nextRating,
 	POSITIONS_PER_PAGE,
+	progressPercent,
 	RATING_MAX,
 	RATING_STARS,
 	ratingStars,
@@ -204,5 +205,29 @@ describe("displayAuthor", () => {
 	it("turns each name of a list around", () => {
 		expect(displayAuthor("Kaufman, Amie & Kristoff, Jay")).toBe("Amie Kaufman & Jay Kristoff");
 		expect(displayAuthor("Pratchett, Terry; Gaiman, Neil")).toBe("Terry Pratchett; Neil Gaiman");
+	});
+});
+
+describe("progressPercent", () => {
+	const pages = (count: number, page: number, permille = 0) => ({
+		positionUnit: "page",
+		wordCount: count * POSITIONS_PER_PAGE,
+		wordPosition: page * POSITIONS_PER_PAGE + permille,
+	});
+
+	it("reads a page book's last page as 100, even a short comic's", () => {
+		expect(progressPercent(pages(10, 9))).toBe(100);
+		expect(progressPercent(pages(3, 2, 400))).toBe(100);
+	});
+
+	it("decodes the page and the spot on it before the last page", () => {
+		expect(progressPercent(pages(10, 0))).toBe(0);
+		expect(progressPercent(pages(10, 4, 500))).toBe(45);
+		expect(progressPercent(pages(10, 8, 999))).toBe(90);
+	});
+
+	it("leaves words at plain division", () => {
+		expect(progressPercent({ wordCount: 1000, wordPosition: 960 })).toBe(96);
+		expect(progressPercent({ wordCount: 1000, wordPosition: 960, positionUnit: "word" })).toBe(96);
 	});
 });

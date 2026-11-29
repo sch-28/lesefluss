@@ -9,10 +9,12 @@ import {
 	type CreateBuddyReadBody,
 	FINISHED_PERCENT_THRESHOLD,
 	FRIEND_REQUEST_TTL_DAYS,
+	isFinished,
+	progressPercent,
 	type RelationshipState,
-	readingProgress,
+	unitOf,
 } from "@lesefluss/core";
-import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { type DbExecutor, db, type Tx } from "~/db";
 import {
 	type BuddyRead,
@@ -33,6 +35,7 @@ import { SocialError } from "./errors";
 import { lockUsers } from "./friends";
 import { memberGoalStatuses } from "./goal-status";
 import { createNotification, deleteNotificationsForSubject, markSubjectRead } from "./inbox";
+import { isPageBookRow, pageBookSource, sharedOriginalOf } from "./page-book-copy";
 import { revisionShiftsFor, viewerRevision } from "./pinned-revision";
 import {
 	areFriends,
@@ -63,6 +66,8 @@ type Member = {
 		wordCount: number | null;
 		updatedAt: Date;
 		contentRev: number;
+		positionUnit: string;
+		sourceSha256: string | null;
 	} | null;
 };
 
@@ -81,9 +86,19 @@ export type ReadState = {
 	hostId: string | null;
 };
 
-function percentOf(book: { wordPosition: number; wordCount: number | null } | null): number | null {
+type MemberPosition = { wordPosition: number; wordCount: number | null; positionUnit?: string };
+
+function percentOf(book: MemberPosition | null): number | null {
 	if (!book?.wordCount) return null;
-	return readingProgress({ wordCount: book.wordCount, wordPosition: book.wordPosition });
+	return progressPercent({ ...book, wordCount: book.wordCount });
+}
+
+/** A page book finishes on its last page (the 95 % rule never fires on a short comic); words at the threshold. */
+function hasReachedEnd(book: MemberPosition | null): boolean | null {
+	if (!book?.wordCount) return null;
+	if (unitOf(book) === "page") return isFinished({ ...book, wordCount: book.wordCount });
+	const percent = percentOf(book);
+	return percent !== null && percent >= FINISHED_PERCENT_THRESHOLD;
 }
 
 async function loadMembers(exec: DbExecutor, readId: string): Promise<Member[]> {
@@ -99,6 +114,8 @@ async function loadMembers(exec: DbExecutor, readId: string): Promise<Member[]> 
 			wordCount: syncBooks.wordCount,
 			updatedAt: syncBooks.updatedAt,
 			contentRev: syncBooks.contentRev,
+			positionUnit: syncBooks.positionUnit,
+			sourceSha256: syncBooks.sourceSha256,
 		})
 		.from(buddyReadMember)
 		.leftJoin(
@@ -119,12 +136,17 @@ async function loadMembers(exec: DbExecutor, readId: string): Promise<Member[]> 
 		finishArmed: r.finishArmed,
 		finishedAt: r.finishedAt,
 		book:
-			r.wordPosition !== null && r.updatedAt !== null && r.contentRev !== null
+			r.wordPosition !== null &&
+			r.updatedAt !== null &&
+			r.contentRev !== null &&
+			r.positionUnit !== null
 				? {
 						wordPosition: r.wordPosition,
 						wordCount: r.wordCount,
 						updatedAt: r.updatedAt,
 						contentRev: r.contentRev,
+						positionUnit: r.positionUnit,
+						sourceSha256: r.sourceSha256,
 					}
 				: null,
 	}));
@@ -199,9 +221,9 @@ async function settle(tx: Tx, read: BuddyRead, now: Date): Promise<ReadState | n
 	if (!state.takenDown && read.status === "in_progress") {
 		for (const member of state.current) {
 			if (member.finishedAt) continue;
-			const percent = percentOf(member.book);
-			if (percent === null) continue;
-			if (percent < FINISHED_PERCENT_THRESHOLD) {
+			const reachedEnd = hasReachedEnd(member.book);
+			if (reachedEnd === null) continue;
+			if (!reachedEnd) {
 				if (!member.finishArmed) {
 					await setMember(tx, read.id, member.userId, { finishArmed: true });
 					member.finishArmed = true;
@@ -341,16 +363,19 @@ async function inviteWithin(
 
 async function positionOf(tx: Tx, userId: string, bookId: string) {
 	const [row] = await tx
-		.select({ wordPosition: syncBooks.wordPosition, wordCount: syncBooks.wordCount })
+		.select({
+			wordPosition: syncBooks.wordPosition,
+			wordCount: syncBooks.wordCount,
+			positionUnit: syncBooks.positionUnit,
+		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
 	return row ?? null;
 }
 
-/** A member joining with a book they already finished must go below the threshold first. */
-function armedAtJoin(book: { wordPosition: number; wordCount: number | null } | null): boolean {
-	const percent = percentOf(book);
-	return percent === null || percent < FINISHED_PERCENT_THRESHOLD;
+/** A member joining with a book they already finished must go back from its end first. */
+function armedAtJoin(book: MemberPosition | null): boolean {
+	return hasReachedEnd(book) !== true;
 }
 
 export async function createBuddyRead(
@@ -362,7 +387,10 @@ export async function createBuddyRead(
 		// Serializes a double-tap: the running-read check below has no index behind it.
 		await lockUsers(tx, hostId);
 		if (await isSharingSuspended(hostId, now, tx)) throw new SocialError("suspended");
-		const source = await shareableSource(tx, hostId, body.bookId);
+		// A page book may start without a synced file: friends with the same file join with their own.
+		const source =
+			(await shareableSource(tx, hostId, body.bookId)) ??
+			(await pageBookSource(tx, hostId, body.bookId));
 		if (!source || (await isOriginTakenDown(source.originUserId, source.originBookId, tx))) {
 			throw new SocialError("not_shareable");
 		}
@@ -468,15 +496,48 @@ export async function isInviteVoid(
 	return !(await areFriends(exec, invite.inviterId, invite.inviteeId, now));
 }
 
-/** The book a joiner without their own copy receives: the host's, else any member's that is still shareable. */
-async function copySource(tx: Tx, state: ReadState) {
+/**
+ * The book a joiner without their own copy receives: the host's, else any
+ * member's that is still shareable. A page book qualifies only with the read's
+ * origin and its owner's file shared, so a same-file member's own book never
+ * passes for the origin.
+ */
+async function copySource(tx: Tx, state: ReadState, now: Date) {
 	const candidates = [...state.current].sort((a, b) =>
 		a.userId === state.hostId ? -1 : b.userId === state.hostId ? 1 : 0,
 	);
 	for (const member of candidates) {
 		if (await shareableSource(tx, member.userId, member.bookId)) return member;
+		const page = await pageBookSource(tx, member.userId, member.bookId);
+		if (
+			page &&
+			page.originUserId === state.read.originUserId &&
+			page.originBookId === state.read.originBookId &&
+			(await sharedOriginalOf(tx, page, page.sourceSha256, now))
+		) {
+			return member;
+		}
 	}
 	return null;
+}
+
+/** The fingerprint of a page read's file, from any member's book. */
+function pageReadSha256(state: ReadState): string | null {
+	for (const m of state.current) {
+		if (m.book?.positionUnit === "page" && m.book.sourceSha256) return m.book.sourceSha256;
+	}
+	return null;
+}
+
+/** The joiner's own live page book of the read's file, which joins in place of a copy. */
+async function sameFileBook(tx: Tx, userId: string, sha256: string): Promise<string | null> {
+	const [row] = await tx
+		.select({ bookId: syncBooks.bookId })
+		.from(syncBooks)
+		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.sourceSha256, sha256), isPageBookRow()))
+		.orderBy(desc(syncBooks.updatedAt), asc(syncBooks.bookId))
+		.limit(1);
+	return row?.bookId ?? null;
 }
 
 export async function respondToBuddyReadInvite(
@@ -522,13 +583,16 @@ export async function respondToBuddyReadInvite(
 				originUserId: state.read.originUserId,
 				originBookId: state.read.originBookId,
 			};
-			bookId = await liveCopyOf(tx, userId, origin);
+			const pageSha256 = pageReadSha256(state);
+			bookId =
+				(await liveCopyOf(tx, userId, origin)) ??
+				(pageSha256 ? await sameFileBook(tx, userId, pageSha256) : null);
 			if (!bookId) {
 				if (await isSharingSuspended(invite.inviterId, now, tx)) {
 					throw new SocialError("unavailable");
 				}
-				const source = await copySource(tx, state);
-				if (!source) throw new SocialError("unavailable");
+				const source = await copySource(tx, state, now);
+				if (!source) throw new SocialError(pageSha256 ? "needs_same_file" : "unavailable");
 				const copy = await copyBookForUser(tx, {
 					sourceUserId: source.userId,
 					sourceBookId: source.bookId,
@@ -856,7 +920,13 @@ async function positionOnViewerRevision(
 	clientRev: number | undefined,
 ): Promise<(m: Member) => number> {
 	const toViewer = await toViewerRevision(exec, state, viewerId, clientRev);
-	return (m) => (m.book ? toViewer(m.book.contentRev, m.book.wordPosition) : 0);
+	// Pages have no revisions to translate between.
+	return (m) =>
+		!m.book
+			? 0
+			: m.book.positionUnit === "page"
+				? m.book.wordPosition
+				: toViewer(m.book.contentRev, m.book.wordPosition);
 }
 
 /** Word counts that differ mean positions were tokenized differently and do not compare exactly. */

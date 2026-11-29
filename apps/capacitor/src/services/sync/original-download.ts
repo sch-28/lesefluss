@@ -60,8 +60,9 @@ type DownloadOptions = {
 
 /**
  * "Download" on a page book whose file this device lacks: the account's synced
- * copy is streamed to a part file, hashed whole off the UI thread, and lands on
- * the book only when it is the book's fingerprint. Throws `CANCELLED`,
+ * copy, or for a buddy-read copy the friend's file, is streamed to a part file,
+ * hashed whole off the UI thread, and lands on the book only when it is the
+ * book's fingerprint. Throws `CANCELLED`,
  * `PAGE_FILES_UNSUPPORTED` or a `DownloadStop`; the book, its place and any
  * file it has are never changed by a stop.
  */

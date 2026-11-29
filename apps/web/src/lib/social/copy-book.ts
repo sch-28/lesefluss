@@ -13,6 +13,7 @@ import {
 import { isUniqueViolation } from "~/lib/db-errors";
 import type { BookOrigin } from "~/lib/origin";
 import { SocialError } from "./errors";
+import { pageBookSource, sharedOriginalOf } from "./page-book-copy";
 
 export type CopyInput = {
 	sourceUserId: string;
@@ -113,15 +114,26 @@ async function reserveCopyQuota(tx: Tx, input: CopyInput): Promise<void> {
 	}
 }
 
+/** What a copy is made from: a text book, or for a buddy read a page book whose origin file a copy may read. */
+async function copySourceRow(tx: Tx, input: CopyInput, now: Date) {
+	const text = await shareableSource(tx, input.sourceUserId, input.sourceBookId);
+	if (text) return { ...text, positionUnit: "word" };
+	if (input.via !== "buddy_read") return null;
+	const page = await pageBookSource(tx, input.sourceUserId, input.sourceBookId);
+	if (!page || !(await sharedOriginalOf(tx, page, page.sourceSha256, now))) return null;
+	return page;
+}
+
 /**
  * Gives `recipientId` the source book as their own row, or links them to the
- * copy they already hold of the same origin. Content never leaves Postgres:
- * the row is written with INSERT ... SELECT. The copy record is what lets a
+ * copy they already hold of the same origin. Text content never leaves
+ * Postgres: the row is written with INSERT ... SELECT. A page copy holds no
+ * content and reads its owner's synced file (`originalReadableByCopy`). The copy record is what lets a
  * push after Clear cloud data keep the origin. Shared by shares and buddy reads.
  */
 export async function copyBookForUser(tx: Tx, input: CopyInput): Promise<CopyResult> {
 	const now = input.now ?? new Date();
-	const source = await shareableSource(tx, input.sourceUserId, input.sourceBookId);
+	const source = await copySourceRow(tx, input, now);
 	if (!source) throw new SocialError("unavailable");
 	// A sync pull would withhold the copy from this client: a row it never sees, on its quota.
 	if (input.capabilities && !canReceiveBook(source, input.capabilities)) {
@@ -141,20 +153,8 @@ export async function copyBookForUser(tx: Tx, input: CopyInput): Promise<CopyRes
 		try {
 			// A savepoint: a unique violation must not abort the caller's transaction.
 			rowCount = await tx.transaction(async (sp) => {
-				const result = await sp.execute(sql`
-				INSERT INTO ${syncBooks} (
-					user_id, book_id, origin_user_id, origin_book_id, title, author, file_size, word_count,
-					word_position, content, tokenizer_version, content_rev, text_rev, cover_image, chapters, link_ranges, markup, source, catalog_id,
-					description, language, deleted, chapter_status, added_at, updated_at, metadata_updated_at
-				)
-				SELECT ${input.recipientId}, ${bookId}, origin_user_id, origin_book_id, title, author, file_size, word_count,
-					0, content, tokenizer_version, content_rev, text_rev, cover_image, chapters, link_ranges, markup, source, catalog_id,
-					description, language, false, 'fetched', ${stamp}::timestamp, ${stamp}::timestamp, ${stamp}::timestamp
-				FROM ${syncBooks}
-				WHERE user_id = ${input.sourceUserId} AND book_id = ${input.sourceBookId}
-				  AND NOT deleted AND content IS NOT NULL AND series_id IS NULL AND position_unit = 'word'
-				ON CONFLICT (user_id, book_id) DO NOTHING
-			`);
+				const insert = source.positionUnit === "page" ? insertPageCopy : insertTextCopy;
+				const result = await sp.execute(insert(input, bookId, stamp));
 				return result.rowCount ?? 0;
 			});
 		} catch (err) {
@@ -167,7 +167,7 @@ export async function copyBookForUser(tx: Tx, input: CopyInput): Promise<CopyRes
 		}
 		if (rowCount === 0) {
 			// Either the 8-hex id collided (retry) or the source vanished meanwhile.
-			if (!(await shareableSource(tx, input.sourceUserId, input.sourceBookId))) {
+			if (!(await copySourceRow(tx, input, now))) {
 				throw new SocialError("unavailable");
 			}
 			continue;
@@ -183,4 +183,41 @@ export async function copyBookForUser(tx: Tx, input: CopyInput): Promise<CopyRes
 		return { bookId, created: true };
 	}
 	throw new Error("could not allocate a book id");
+}
+
+function insertTextCopy(input: CopyInput, bookId: string, stamp: string): SQL {
+	return sql`
+		INSERT INTO ${syncBooks} (
+			user_id, book_id, origin_user_id, origin_book_id, title, author, file_size, word_count,
+			word_position, content, tokenizer_version, content_rev, text_rev, cover_image, chapters, link_ranges, markup, source, catalog_id,
+			description, language, deleted, chapter_status, added_at, updated_at, metadata_updated_at
+		)
+		SELECT ${input.recipientId}, ${bookId}, origin_user_id, origin_book_id, title, author, file_size, word_count,
+			0, content, tokenizer_version, content_rev, text_rev, cover_image, chapters, link_ranges, markup, source, catalog_id,
+			description, language, false, 'fetched', ${stamp}::timestamp, ${stamp}::timestamp, ${stamp}::timestamp
+		FROM ${syncBooks}
+		WHERE user_id = ${input.sourceUserId} AND book_id = ${input.sourceBookId}
+		  AND NOT deleted AND content IS NOT NULL AND series_id IS NULL AND position_unit = 'word'
+		ON CONFLICT (user_id, book_id) DO NOTHING
+	`;
+}
+
+/** A page book's copy: its page count, file fingerprint and page options; it has no text. */
+function insertPageCopy(input: CopyInput, bookId: string, stamp: string): SQL {
+	return sql`
+		INSERT INTO ${syncBooks} (
+			user_id, book_id, origin_user_id, origin_book_id, title, author, file_size, word_count,
+			word_position, position_unit, source_sha256, original_format, page_options, tokenizer_version,
+			content_rev, text_rev, cover_image, chapters, source, catalog_id, description, language,
+			deleted, chapter_status, added_at, updated_at, metadata_updated_at
+		)
+		SELECT ${input.recipientId}, ${bookId}, origin_user_id, origin_book_id, title, author, file_size, word_count,
+			0, 'page', source_sha256, original_format, page_options, tokenizer_version,
+			content_rev, text_rev, cover_image, chapters, source, catalog_id, description, language,
+			false, 'fetched', ${stamp}::timestamp, ${stamp}::timestamp, ${stamp}::timestamp
+		FROM ${syncBooks}
+		WHERE user_id = ${input.sourceUserId} AND book_id = ${input.sourceBookId}
+		  AND NOT deleted AND position_unit = 'page' AND source_sha256 IS NOT NULL AND series_id IS NULL
+		ON CONFLICT (user_id, book_id) DO NOTHING
+	`;
 }

@@ -35,7 +35,7 @@ import { externalSourceUrl, getCatalogBook, getCoverUrl } from "../../services/c
 import { catalogKeys } from "../../services/catalog/query-keys";
 import { queryHooks } from "../../services/db/hooks";
 import { bookKeys, syncKeys } from "../../services/db/hooks/query-keys";
-import { useCloudStorage } from "../../services/db/hooks/use-cloud-storage";
+import { useCloudStorage, useSyncedFiles } from "../../services/db/hooks/use-cloud-storage";
 import { queries } from "../../services/db/queries";
 import { hasWords, isPageBook } from "../../services/page-books";
 import { usePdfPages } from "../../services/page-maps/use-pdf-pages";
@@ -51,8 +51,9 @@ import { useBookActions } from "./book-actions/use-book-actions";
 import {
 	BookBuddyRead,
 	BUDDY_READ_BLOCKER_TEXT,
+	buddyReadBlockerFor,
+	pageBuddyReadNote,
 	StartBuddyReadSheet,
-	shareBlockerFor,
 	useBookBuddyRead,
 } from "./book-buddy-read";
 import { BookChapters } from "./book-chapters";
@@ -131,9 +132,10 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 			model: speedModel,
 		});
 	}, [isCardOpen, book, bookSessions, allBooks, speedModel]);
-	// A page book has no words a friend's copy or a buddy read could follow.
+	// A share copies text, which a page book has none of; a buddy read follows its pages.
 	const canShare = isLoggedIn && SYNC_ENABLED && (!book || hasWords(book));
-	const buddyRead = useBookBuddyRead(book ?? { originKey: null }, canShare);
+	const canBuddyRead = isLoggedIn && SYNC_ENABLED;
+	const buddyRead = useBookBuddyRead(book ?? { id, originKey: null }, canBuddyRead);
 	const hasRunningBuddyRead = buddyRead?.status === "in_progress";
 	const { data: cloudStorage } = useCloudStorage(isLoggedIn && SYNC_ENABLED);
 	// Whether the server holds this book's text: sharing copies server-side, so a
@@ -144,6 +146,9 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 		enabled: canShare && isBuddyReadOpen,
 		staleTime: 0,
 	});
+	const syncedFiles = useSyncedFiles(
+		canBuddyRead && isBuddyReadOpen && !!book && !hasWords(book) && !book.isCopy,
+	);
 
 	// Everything below this line MUST stay above the `if (isPending)` /
 	// `if (!book)` early returns. Hooks called only on the loaded-book path
@@ -163,7 +168,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				? [{ label: "Share card", icon: ImageIcon, onSelect: () => setIsCardOpen(true) }]
 				: []),
 			// Shown signed out too: the sheet explains that reading together needs an account.
-			...(SYNC_ENABLED && !hasRunningBuddyRead && book && hasWords(book)
+			...(SYNC_ENABLED && !hasRunningBuddyRead && book
 				? [{ label: "Start buddy read", icon: Users, onSelect: () => setIsBuddyReadOpen(true) }]
 				: []),
 		],
@@ -268,7 +273,11 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	const pages = pdfPages && book.seriesId === null ? pdfPages.pageCount : bookPageCount(book);
 	const notBackedUpIds = new Set(cloudStorage?.notBackedUp.map((b) => b.id));
 	const isNotBackedUp = notBackedUpIds.has(book.id);
-	const shareBlocker = shareBlockerFor(book, serverContentIds, notBackedUpIds);
+	const buddyReadBlocker = buddyReadBlockerFor(book, serverContentIds, notBackedUpIds);
+	const buddyReadNote = pageBuddyReadNote(
+		book,
+		syncedFiles.data ? new Set(syncedFiles.data.files.map((f) => f.sha256)) : undefined,
+	);
 
 	// Same two steps the reader takes for an in-book jump: persist the position,
 	// then let the seed effect resume from it. A jump to a trailing chapter (an
@@ -423,7 +432,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				<GoalCard book={book} />
 				<BookStatsCard book={book} />
 				{canShare && <BookShares bookId={book.id} enabled={!book.seriesId} />}
-				{canShare && buddyRead && <BookBuddyRead read={buddyRead} book={book} />}
+				{canBuddyRead && buddyRead && <BookBuddyRead read={buddyRead} book={book} />}
 				<BookJourney book={book} />
 				<BookFileCard book={book} />
 				{SYNC_ENABLED && <FileSyncRow book={book} isLoggedIn={isLoggedIn} />}
@@ -466,7 +475,8 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				isLoggedIn={isLoggedIn}
 				bookId={book.id}
 				bookTitle={book.title}
-				blocker={shareBlocker ? BUDDY_READ_BLOCKER_TEXT[shareBlocker] : null}
+				blocker={buddyReadBlocker ? BUDDY_READ_BLOCKER_TEXT[buddyReadBlocker] : null}
+				note={buddyReadNote}
 			/>
 			{bookActions.overlays}
 		</>

@@ -57,6 +57,20 @@ export function hasWords(book: { positionUnit?: string | null }): boolean {
 	return unitOf(book) === "word";
 }
 
+/**
+ * Percent read in the book's own unit. A page book's position is the page and
+ * the spot on it; on its last page it reads 100, where plain division would
+ * leave a 10-page comic at 90.
+ */
+export function progressPercent(book: {
+	wordPosition: number;
+	wordCount: number;
+	positionUnit?: string | null;
+}): number {
+	if (unitOf(book) === "page" && isFinished(book)) return 100;
+	return readingProgress(book);
+}
+
 export function isFinishedPercent(percent: number): boolean {
 	return percent >= FINISHED_PERCENT_THRESHOLD;
 }

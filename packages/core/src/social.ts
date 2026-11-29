@@ -810,6 +810,8 @@ export function buddyReadErrorMessage(reason: string | undefined): string {
 			return "This invite is no longer available.";
 		case "suspended":
 			return "Sharing is suspended for your account. Check your inbox for details.";
+		case "needs_same_file":
+			return "This book's file isn't synced, so there's no copy to get. Add the same file to your library to join.";
 		default:
 			return socialActionErrorMessage(reason);
 	}

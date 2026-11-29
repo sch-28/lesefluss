@@ -490,8 +490,13 @@ describe("Sync this file: the upload", () => {
 			deleted: false,
 			filePath: "originals/x.cbz",
 			size: 1,
+			isCopy: false,
 		};
 		expect(upload.canSyncFile({ ...base, originalSha256: "a", sourceSha256: "a" })).toBe(true);
+		expect(
+			upload.canSyncFile({ ...base, isCopy: true, originalSha256: "a", sourceSha256: "a" }),
+			"LESE-268.4: a buddy-read copy's file stays the friend's",
+		).toBe(false);
 		expect(upload.canSyncFile({ ...base, originalSha256: "b", sourceSha256: "a" })).toBe(false);
 		expect(
 			upload.canSyncFile({ ...base, filePath: null, originalSha256: "a", sourceSha256: "a" }),

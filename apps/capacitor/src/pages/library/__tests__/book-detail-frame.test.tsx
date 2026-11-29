@@ -43,7 +43,8 @@ vi.mock("../book-buddy-read", () => ({
 	BookBuddyRead: () => null,
 	BUDDY_READ_BLOCKER_TEXT: {},
 	StartBuddyReadSheet: () => null,
-	shareBlockerFor: () => null,
+	buddyReadBlockerFor: () => null,
+	pageBuddyReadNote: () => null,
 	useBookBuddyRead: () => null,
 }));
 vi.mock("../../../contexts/book-sync-context", () => ({
@@ -61,6 +62,7 @@ vi.mock("../../../hooks/use-book-chapters", () => ({
 vi.mock("../../../hooks/use-book-device-actions", () => ({ useBookDeviceActions: () => [] }));
 vi.mock("../../../services/db/hooks/use-cloud-storage", () => ({
 	useCloudStorage: () => ({ data: undefined }),
+	useSyncedFiles: () => ({ data: undefined }),
 }));
 vi.mock("../../../services/db/queries", () => ({
 	queries: { getHighlightsByBook: async () => [] },

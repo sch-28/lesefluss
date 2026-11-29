@@ -21,6 +21,7 @@ import { type DbExecutor, db, type Tx } from "~/db";
 import { syncBooks, syncOriginalFiles } from "~/db/schema";
 import { contentQuotaBytes, contentUsage, lockContentQuota } from "~/lib/content-quota";
 import { checkLimit } from "~/lib/rate-limit";
+import { originalReadableByCopy } from "~/lib/social/page-book-copy";
 import {
 	compositeSha256,
 	getOriginalStore,
@@ -127,12 +128,18 @@ async function liveBookSha256(
 	exec: DbExecutor,
 	userId: string,
 	id: string,
+	{ originalOnly = false } = {},
 ): Promise<string | null> {
 	const [book] = await exec
 		.select({ sha256: syncBooks.sourceSha256 })
 		.from(syncBooks)
 		.where(
-			and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, id), eq(syncBooks.deleted, false)),
+			and(
+				eq(syncBooks.userId, userId),
+				eq(syncBooks.bookId, id),
+				eq(syncBooks.deleted, false),
+				originalOnly ? eq(syncBooks.originUserId, userId) : undefined,
+			),
 		)
 		.limit(1);
 	return book?.sha256 ?? null;
@@ -204,7 +211,9 @@ export async function reserveOriginal(
 	const parsed = reserveBody.safeParse(raw);
 	if (!parsed.success) return json({ error: "Invalid request" }, 400);
 	const { sha256, bytes, parts } = parsed.data;
-	if ((await liveBookSha256(db, userId, parsed.data.bookId)) !== sha256) return notFound();
+	// A friend's copy reads the friend's file under the friend's rules; keeping it here would outlive them.
+	const ownSha256 = await liveBookSha256(db, userId, parsed.data.bookId, { originalOnly: true });
+	if (ownSha256 !== sha256) return notFound();
 
 	const stale: OriginalRow[] = [];
 	const result = await db.transaction(async (tx): Promise<Response | OriginalRow> => {
@@ -492,7 +501,11 @@ export async function completeOriginal(
 	return json({ status: "stored" } satisfies OriginalCompleteResponse);
 }
 
-/** A short-lived URL for the file of one of the account's own live books; 404 alike for missing and forbidden. */
+/**
+ * A short-lived URL for the file of one of the account's live books: its own
+ * synced copy, else for a buddy-read copy the origin owner's (`originalReadableByCopy`).
+ * 404 alike for missing and forbidden.
+ */
 export async function downloadOriginal(
 	store: OriginalStore,
 	userId: string,
@@ -512,11 +525,12 @@ export async function downloadOriginal(
 				eq(syncOriginalFiles.state, "ready"),
 			),
 		);
-	if (!row) return notFound();
+	const readable = row ?? (await originalReadableByCopy(db, userId, parsed.data, new Date()));
+	if (!readable) return notFound();
 	const body: OriginalDownloadResponse = {
-		url: store.presignGet(row.objectKey, GET_URL_SECONDS),
-		bytes: row.bytes,
-		sha256: row.sha256,
+		url: store.presignGet(readable.objectKey, GET_URL_SECONDS),
+		bytes: readable.bytes,
+		sha256: readable.sha256,
 	};
 	return json(body);
 }

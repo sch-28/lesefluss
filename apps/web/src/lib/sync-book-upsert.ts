@@ -508,7 +508,7 @@ async function recordMergedInto(
 		(b) => b.deleted && b.mergedInto && stored.get(b.bookId)?.deleted === false,
 	);
 	for (const book of merged) {
-		await tx.execute(sql`
+		const recorded = await tx.execute(sql`
 			UPDATE sync_books AS d SET merged_into = k.book_id
 			FROM sync_books AS k
 			WHERE d.user_id = ${userId} AND d.book_id = ${book.bookId}
@@ -516,6 +516,11 @@ async function recordMergedInto(
 				AND k.user_id = d.user_id AND k.book_id = ${book.mergedInto}
 				AND k.book_id <> d.book_id AND NOT k.deleted AND k.position_unit = 'page'
 				AND k.source_sha256 = d.source_sha256 AND k.word_count IS NOT DISTINCT FROM d.word_count`);
+		if (!recorded.rowCount) continue;
+		// The kept book carries on the merged one's buddy reads; left behind on the tombstone they would end at settle.
+		await tx.execute(sql`
+			UPDATE buddy_read_member SET book_id = ${book.mergedInto}
+			WHERE user_id = ${userId} AND book_id = ${book.bookId} AND state = 'active'`);
 	}
 }
 

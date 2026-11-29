@@ -1047,7 +1047,8 @@ export const syncBlobUploads = pgTable(
  * sync_original_files - an account's copy of a book's original file at
  * `originals/<user_id>/<sha256>`. A pending row is a reservation: it counts
  * against the content quota until `expires_at`, and a ready row for as long as
- * it exists. Never shared between accounts.
+ * it exists. Only its owner reads it, and a buddy-read copy of the owner's
+ * page book under `originalReadableByCopy`.
  */
 export const syncOriginalFiles = pgTable(
 	"sync_original_files",

@@ -277,4 +277,48 @@ describe("downloading the synced copy", () => {
 		expect(view.queryButton("Try again")).toBeNull();
 		expect(view.queryButton("Add the file")).not.toBeNull();
 	});
+	describe("LESE-268.4: a buddy-read copy", () => {
+		const copy = makeBook({ ...book, isCopy: true });
+		const showCopy = () =>
+			render(<PagePlaceholder book={copy} position={1_000} pageCount={3} fileMissing />);
+
+		it("offers its friend's file to download, size unknown, signed in only", async () => {
+			const signedOut = await showCopy();
+			expect(signedOut.queryButton("Download")).toBeNull();
+			document.body.innerHTML = "";
+			sync.isLoggedIn = true;
+			const view = await showCopy();
+			expect(view.queryButton("Download")).not.toBeNull();
+			expect(view.queryButton("Add the file")).not.toBeNull();
+		});
+
+		it("downloads with the size the server names, and says when the friend's file is gone", async () => {
+			sync.isLoggedIn = true;
+			let report: (received: number, total: number) => void = () => {};
+			download.downloadOriginalFile.mockImplementation(
+				(_book, options: { onBytes: typeof report }) => {
+					report = options.onBytes;
+					return new Promise(() => {});
+				},
+			);
+			const view = await showCopy();
+			await click(view.getButton("Download"));
+			expect(view.container.querySelector("[role=status]")?.textContent).toBe("Downloading…");
+			report(72 * MB, 180 * MB);
+			await flush();
+			expect(view.container.querySelector("[role=status]")?.textContent).toBe(
+				"Downloading · 72 of 180 MB",
+			);
+
+			document.body.innerHTML = "";
+			download.downloadOriginalFile.mockRejectedValue(
+				new download.DownloadStop({ kind: "not-synced" }),
+			);
+			const gone = await showCopy();
+			await click(gone.getButton("Download"));
+			await flush();
+			expect(alert(gone)).toContain("Your friend's file isn't available");
+			expect(gone.queryButton("Try again")).toBeNull();
+		});
+	});
 });

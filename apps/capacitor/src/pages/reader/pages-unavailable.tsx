@@ -33,7 +33,7 @@ const REFUSED: Record<Exclude<AttachOutcome, "attached">, string> = {
 
 const unbroken = (bytes: number) => formatBytes(bytes).replace(" ", "\u00a0");
 
-function downloadMessage(failure: DownloadFailure): string {
+function downloadMessage(failure: DownloadFailure, isCopy: boolean): string {
 	switch (failure.kind) {
 		case "offline":
 			return "The connection is gone. Nothing was kept.";
@@ -46,19 +46,26 @@ function downloadMessage(failure: DownloadFailure): string {
 		case "mismatch":
 			return "The downloaded file isn't this book. Nothing was kept.";
 		case "not-synced":
-			return "This file isn't synced any more. Add it from this device instead.";
+			return isCopy
+				? "Your friend's file isn't available to download. Add the same file from this device instead."
+				: "This file isn't synced any more. Add it from this device instead.";
 		case "failed":
 			return "The download didn't finish. Nothing was kept.";
 	}
 }
 
+/** `total` is 0 until a buddy-read copy's download names its size. */
 function downloadStatus({ received, total }: { received: number; total: number }): string {
+	if (total === 0) return "Downloading…";
 	return received >= total
 		? "Checking the file…"
 		: `Downloading · ${formatBytePair(received, total)}`;
 }
 
-/** The size of the account's synced copy of this book's file (null when it has none); `pending` while a list is fetching, not while offline. */
+/**
+ * The size of the account's synced copy of this book's file (null when it has
+ * none); `pending` while a list is fetching, not while offline.
+ */
 function useSyncedCopyBytes(book: Book): { bytes: number | null; pending: boolean } {
 	const { isLoggedIn } = useSyncContext();
 	const enabled = isLoggedIn && !!book.sourceSha256 && canKeepOriginals();
@@ -77,6 +84,8 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 	const abort = useRef<AbortController | null>(null);
 	useEffect(() => () => abort.current?.abort(), []);
 	const { bytes: syncedBytes, pending: listPending } = useSyncedCopyBytes(book);
+	const { isLoggedIn } = useSyncContext();
+	const downloadBytes = syncedBytes ?? (book.isCopy && isLoggedIn && book.sourceSha256 ? 0 : null);
 	const isOnline = useIsOnline();
 	const focus = useKeepFocus<HTMLDivElement>(`${state.kind}:${listPending}`);
 
@@ -148,7 +157,7 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 			: state.kind === "failed"
 				? state.message
 				: state.kind === "download-failed" && (isOnline || state.failure.kind !== "offline")
-					? downloadMessage(state.failure)
+					? downloadMessage(state.failure, book.isCopy)
 					: null;
 	const canRetryDownload = state.kind !== "download-failed" || state.failure.kind !== "not-synced";
 
@@ -206,17 +215,19 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 				) : listPending ? null : (
 					// Held back while the lists load, so Add the file does not change its look when a Download joins it.
 					<div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:justify-center">
-						{syncedBytes !== null && canRetryDownload && (
-							<Button disabled={!isOnline} onClick={() => void download(syncedBytes)}>
+						{downloadBytes !== null && canRetryDownload && (
+							<Button disabled={!isOnline} onClick={() => void download(downloadBytes)}>
 								{!isOnline
 									? "Connect to download"
 									: state.kind === "download-failed"
 										? "Try again"
-										: `Download · ${formatBytes(syncedBytes)}`}
+										: downloadBytes === 0
+											? "Download"
+											: `Download · ${formatBytes(downloadBytes)}`}
 							</Button>
 						)}
 						<Button
-							variant={syncedBytes !== null && canRetryDownload ? "secondary" : "default"}
+							variant={downloadBytes !== null && canRetryDownload ? "secondary" : "default"}
 							onClick={() => void addFile()}
 						>
 							{state.kind === "refused" || state.kind === "failed"

@@ -28,7 +28,9 @@ live row with the same origin when there is one; otherwise `INSERT … SELECT` f
 size, word count; position 0; `added_at`, `updated_at`, `metadata_updated_at` = now) with a fresh
 8-hex id and one retry on a PK collision, inside a savepoint so a unique violation from a racing
 copy can be turned into a link. Writes the copy record. Throws `unavailable` when the source is
-gone, has no content or is a series chapter.
+gone, has no content or is a series chapter. Shares stay text-only; with `via: "buddy_read"` a page
+book is copied too (page count, `source_sha256`, format and page options, no content), and only
+while its owner's file is shared (`social-buddy-reads.md`).
 
 ## Shares (`lib/social/shares.ts`)
 
