@@ -57,7 +57,6 @@ vi.stubGlobal("localStorage", {
 });
 
 const { BookUpgradeCard, offersReimport } = await import("../book-upgrade-card");
-const { isNewReaderOn } = await import("../../../services/reader-labs");
 const { missingContentsOf, missingWordsOf, rebuildContents, reimportBook, retokenizeBook } =
 	await import("../../../services/book-upgrade");
 
@@ -92,8 +91,7 @@ beforeEach(() => {
 });
 
 describe("offersReimport", () => {
-	it("offers Upgrade book to the owner of an older import with its original kept, with the labs reader off", () => {
-		expect(isNewReaderOn()).toBe(false);
+	it("offers Upgrade book to the owner of an older import with its original kept", () => {
 		expect(offersReimport(legacy)).toBe(true);
 		expect(offersReimport({ ...legacy, importerVersion: null })).toBe(true);
 	});

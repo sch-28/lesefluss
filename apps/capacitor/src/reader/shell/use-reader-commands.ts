@@ -6,7 +6,6 @@ import { useAutoSaveSettings } from "@/hooks/use-auto-save-settings";
 import type { BookmarkRow } from "@/pages/reader/bookmark-list";
 import { readerActionCommands } from "@/pages/reader/commands";
 import type { Book, Chapter } from "@/services/db/schema";
-import { setReaderChoice } from "@/services/reader-flags";
 import { readerKeyCommandsFor } from "./key-commands";
 import { readAloudCommand } from "./read-aloud-command";
 import type { LayoutView } from "./use-layout-view";
@@ -62,13 +61,6 @@ export function useReaderCommands(input: ReaderCommandsInput) {
 			keys: ["r"],
 			when: () => input.isReady && !input.isSelecting,
 			run: playback.rsvp ? playback.exitRsvp : playback.enterRsvp,
-		},
-		{
-			id: "reader.classic",
-			title: "Read in classic reader",
-			keywords: ["legacy", "old reader"],
-			scope: "reader",
-			run: () => setReaderChoice(book.id, "legacy"),
 		},
 		...readerActionCommands({
 			hasContent: input.isReady,

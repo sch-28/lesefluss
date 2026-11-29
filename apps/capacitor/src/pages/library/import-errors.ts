@@ -56,7 +56,7 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 		color: "warning",
 	},
 	EPUB_STYLE_FAILED: {
-		msg: "Couldn't lay out this EPUB. Try again, or turn off the new reader in Labs",
+		msg: "Couldn't lay out this EPUB. Try again",
 		color: "warning",
 	},
 	IMPORT_TOO_LARGE: {

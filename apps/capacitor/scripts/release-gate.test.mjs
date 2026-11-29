@@ -352,13 +352,11 @@ describe("renderer metrics against thresholds", () => {
 		expect([...FRAMED_SPECS].sort()).toEqual(framed.sort());
 	});
 
-	it("runs every new-reader spec in the parallel e2e, each with the new reader switched on", () => {
+	it("runs every new-reader spec in the parallel e2e, none of them relying on the retired labs switch", () => {
 		const e2e = releaseParts("/tmp/r").find((p) => p.name === "e2e");
 		expect(e2e?.specs).toEqual(NEW_READER_SPECS);
 		for (const spec of NEW_READER_SPECS)
-			expect(readFileSync(join(APP_DIR, spec), "utf8"), spec).toContain(
-				'"lesefluss:labs-new-reader", ',
-			);
+			expect(readFileSync(join(APP_DIR, spec), "utf8"), spec).not.toContain("lesefluss:labs-");
 	});
 
 	it("runs every e2e spec in exactly one Playwright part, format fidelity also in its own", async () => {

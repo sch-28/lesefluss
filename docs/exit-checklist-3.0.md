@@ -66,7 +66,7 @@ Swipe page turn, RSVP keys and default mode, fullscreen, dictionary on second ta
 | Zoom, fit, rotate | no write | C9i | 262.5 |
 | Last page of a page book | finished; 95 % does not finish it | C9k | 262.7 |
 | Background, kill, renderer loss | the same page reopens; the restart writes nothing | C9q, C9r | the page-book line after the scanned-PDF line, 262.26 |
-| Classic reader routes (Labs off, per-book classic, remote legacy default) | a page book opens in page view | C9p | 262.28 |
+| Classic reader routes (Labs off, per-book classic, remote legacy default) | a page book opens in page view; a word book opens in the new reader at its saved word | C9p | 262.28, LESE-302.6 |
 | Sync between two 3.0 devices | the later turn wins | C9l | the staging lines (262.29) |
 | Older clients and servers | none sends or takes a page book; a word entry never moves one | C9m, C9n | the 2.x staging line |
 | Backup, restore, pull to a new device | pages, count, page and finished state kept | C9t | the page-book line |
@@ -171,7 +171,7 @@ Check:
 - [ ] Dev app: sign in with email on the staging account; the library pulls from staging. (ac-2)
 - [ ] Sign out, sign in with Google: the browser returns to "Lesefluss Dev" (no app chooser, the release app does not open) and the dev app is signed in. Same with Discord. (ac-2)
 - [ ] Device link (sign in on a computer with the code): the dev app is signed in against staging. (ac-2)
-- [ ] Open a book in the dev app: it opens in the new reader without the seven-tap unlock; Settings > Reader shows the Labs row on. (ac-3)
+- [ ] Open a book in the dev app: it opens in the new reader; Settings > Reader has no Labs row (LESE-302.6). (ac-3)
 - [ ] Share a web page to "Lesefluss Dev" and open an EPUB with it from a file manager: each lands in the dev app only. (ac-1)
 - [ ] The next release build (`build:aab`) still installs as `app.lesefluss`, named "Lesefluss", against production, labs locked. (ac-4)
 
@@ -287,7 +287,7 @@ Server before app: a 2.2 app is safe on a 3.0 server, a 3.0 app pauses on a 2.2 
 - [ ] Catalog `COVER_CACHE_DIR` points at a mounted volume; unset, covers are lost on every redeploy. (LESE-109)
 - [ ] `ARTICLE_BOOK_FORMAT` unset or off for 3.0: clients before 3.0 never receive book-format articles. Turn it on in a later release. (LESE-85.8)
 - [ ] Every server migration up to `0069_original_files` applied: the web container runs them on start, so the deploy is the migration. There is no down migration: if the deploy goes wrong, roll forward with a fix, never back to the 2.2 image. (LESE-85, LESE-85.5)
-- [ ] `READER_FLAGS` unset or a value that matches the schema in `packages/core/src/reader-flags.ts`; an invalid value falls back to the default with only a warning. `GET /api/reader-flags` answers with the value you set. Unset serves `readerDefault: "new"`, but the app fetches and obeys the flag only while the labs reader is on, so a release-build user who never unlocked labs keeps the classic reader whatever the server says; the flag can only send labs users back to classic (`readerFor` in `apps/capacitor/src/services/reader-flags.ts`). (LESE-92.11, LESE-260)
+- [ ] `READER_FLAGS` unset or a value that matches the schema in `packages/core/src/reader-flags.ts`; an invalid value falls back to the default with only a warning. `GET /api/reader-flags` answers with the value you set. Unset serves `readerDefault: "new"`. Since LESE-302.6 the app never fetches the flag and always opens the new reader, so its value changes nothing on a device; the route goes in LESE-302.8. (LESE-92.11, LESE-260)
 - [ ] `LESEFLUSS_LEGACY_MOBILE_TOKEN` unset. Unset keeps the released 2.2 app's browser sign-in (email in the browser, Google, Discord) working: 2.2 sends no PKCE challenge and gets a session token from a fresh session, behind the same confirm gate as 3.0; the server logs `mobile-callback: legacy token hand-over` for each one. Set it to `off` only once 2.2 is no longer in use; 2.2's in-app password and device-code sign-in do not use this path. (LESE-249)
 - [ ] Sign-in hand-over facts for the rollout (LESE-249): the server goes out before the app, because the 3.0 app refuses a callback that carries a token instead of a single-use code; a sign-in that did not start in the app's own browser tab (another web page sent the browser there) shows one confirm tap, "Sign in to the Lesefluss app?", and the app's own flows should not (a device check in the device checklist); an app installed on the phone that claims `lesefluss://` could still start its own sign-in; LESE-272 closes that with the App Link `/auth/app-callback`, so the website with that page deploys before any app build with LESE-272, and `PLAY_APP_SIGNING_SHA256` must be set in production or the Play build's sign-in cannot return (`adb shell pm get-app-links app.lesefluss` shows lesefluss.app verified).
 - [ ] better-auth advisories: decision recorded. (LESE-228)

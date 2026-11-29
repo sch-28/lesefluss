@@ -29,7 +29,6 @@ afterAll(close);
 const { commitChapter, commitSeries } = await import("../commit");
 const { deriveChapterMarkup } = await import("../chapter-markup");
 const { queries } = await import("../../db/queries");
-const { isNewReaderOn } = await import("../../reader-labs");
 
 const FILLER = [
 	"The road out of the valley climbed through the pines for most of the morning.",
@@ -77,8 +76,7 @@ async function fetchedChapter(): Promise<string> {
 }
 
 describe("a fetched web serial chapter", () => {
-	it("keeps its extracted v1 text and word count and is styled from its HTML, with the labs reader off", async () => {
-		expect(isNewReaderOn()).toBe(false);
+	it("keeps its extracted v1 text and word count and is styled from its HTML", async () => {
 		const id = await fetchedChapter();
 		const book = await queries.getBook(id);
 		const stored = await queries.getBookContent(id);

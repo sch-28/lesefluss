@@ -47,22 +47,18 @@ test("the /app policy allows no inline script and no plugins", async ({ page }) 
 	expect(await page.locator("script:not([src])").count()).toBe(0);
 });
 
-test("the app runs under its CSP: import, both readers, settings, explore, social", async ({
+test("the app runs under its CSP: import, the reader, settings, explore, social", async ({
 	page,
 }) => {
 	test.setTimeout(120_000);
 	await page.setViewportSize({ width: 1280, height: 900 });
 	const drain = await watchViolations(page);
 	await resetAppStorage(page);
-	await page.evaluate(() => {
-		localStorage.setItem("lesefluss:labs-unlocked", "1");
-		localStorage.setItem("lesefluss:labs-new-reader", "1");
-	});
 
 	await page.goto("/app/tabs/library");
 	await expect(page.getByText("No books yet")).toBeVisible();
 
-	// With the labs reader on, an EPUB is styled in the importer's blob: frame.
+	// An EPUB is styled in the importer's blob: frame.
 	const fixture = strayAnchorFixture();
 	const title = fixture.title ?? "Stray Anchor Test";
 	await page.getByRole("button", { name: "Add book" }).click();
@@ -80,13 +76,6 @@ test("the app runs under its CSP: import, both readers, settings, explore, socia
 	await book.first().click();
 	await page.waitForURL(/\/app\/tabs\/reader\//);
 	await expect(page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible();
-	const reader = page.url();
-	await page.evaluate(() => localStorage.removeItem("lesefluss:labs-new-reader"));
-	await drain();
-
-	await page.goto(reader);
-	await expect(page.locator("[data-testid=labs-reader-text]")).toHaveCount(0);
-	await expect(page.getByText(title).first()).toBeVisible();
 	await drain();
 
 	for (const path of [

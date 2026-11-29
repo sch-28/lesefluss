@@ -1,6 +1,6 @@
 import type React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { click, flush, type Rendered, render } from "../../test/render";
+import { flush, type Rendered, render } from "../../test/render";
 
 const search = vi.hoisted(() => ({ value: {} as { labs?: "1" } }));
 const navigate = vi.hoisted(() => vi.fn());
@@ -29,55 +29,41 @@ vi.mock("@/hooks/use-appearance-settings", () => ({
 		new Proxy({}, { get: (_, key) => (/^(set|adjust)/.test(String(key)) ? () => {} : 1) }),
 }));
 
-const { isNewReaderOn } = await import("@/services/reader-labs");
 const route = (await import("@/routes/tabs/settings/reader")).Route as unknown as {
-	options: { component: React.FC & { preload?: () => Promise<void> } };
+	options: { component: React.FC & { preload?: () => Promise<void> }; validateSearch?: unknown };
 };
 const ReaderSettings = route.options.component;
 // Route files are code-split, so the component is lazy: load it before rendering.
 await ReaderSettings.preload?.();
 
 let view: Rendered | undefined;
-const labsToggle = (r: Rendered) => r.container.querySelector<HTMLElement>("#labs-new-reader");
 
 beforeEach(() => {
 	localStorage.clear();
 	search.value = {};
 	navigate.mockClear();
-	vi.stubEnv("DEV", false);
 });
 afterEach(() => {
 	view?.unmount();
 	view = undefined;
-	vi.unstubAllEnvs();
 });
 
-describe("the Labs row in Settings > Reader", () => {
-	it("is hidden in a release build until the unlock link opened", async () => {
-		view = await render(<ReaderSettings />);
-		expect(view.text()).not.toContain("Labs");
-		expect(labsToggle(view)).toBeNull();
-	});
-
-	it("shows after the unlock link, off, and turns the new reader on for this device", async () => {
+describe("Settings > Reader after the flip (LESE-302.6)", () => {
+	it("has no Labs section and no reader switch, even from the old unlock link with the old keys stored", async () => {
+		localStorage.setItem("lesefluss:labs-unlocked", "1");
+		localStorage.setItem("lesefluss:labs-new-reader", "0");
 		search.value = { labs: "1" };
 		view = await render(<ReaderSettings />);
 		await flush();
-		expect(navigate).toHaveBeenCalledWith({ search: {}, replace: true });
-		const toggle = labsToggle(view);
-		expect(toggle?.getAttribute("aria-checked")).toBe("false");
-		expect(isNewReaderOn()).toBe(false);
-
-		if (toggle) await click(toggle);
-		expect(isNewReaderOn()).toBe(true);
-		expect(labsToggle(view)?.getAttribute("aria-checked")).toBe("true");
+		expect(route.options.validateSearch).toBeUndefined();
+		expect(view.text()).not.toContain("Labs");
+		expect(view.text()).not.toContain("New reader");
+		expect(view.container.querySelector("#labs-new-reader")).toBeNull();
+		expect(navigate).not.toHaveBeenCalled();
 	});
-});
 
-describe("Book formatting in Settings > Reader", () => {
-	it("shows with the labs reader off", async () => {
+	it("keeps Book formatting", async () => {
 		view = await render(<ReaderSettings />);
-		expect(isNewReaderOn()).toBe(false);
 		expect(view.container.querySelector('[aria-label="Book formatting"]')).not.toBeNull();
 	});
 });

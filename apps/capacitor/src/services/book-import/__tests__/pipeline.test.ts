@@ -3,7 +3,7 @@
 import { importTokenizerVersion } from "@lesefluss/book-import";
 import { ARTICLE_HTML } from "@lesefluss/book-import/test-fixtures/article";
 import { buildEpub } from "@lesefluss/book-import/test-fixtures/build-epub";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { importErrorMessage } from "../../../pages/library/import-errors";
 
 vi.mock("../commit", () => ({ commitBook: vi.fn() }));
@@ -13,7 +13,6 @@ const { assertReadable, importOptions, parse, parseAndCommit, pipelineOptions } 
 	"../pipeline"
 );
 const { commitBook } = await import("../commit");
-const { isNewReaderOn, setNewReaderOn, unlockLabs } = await import("../../reader-labs");
 
 const bytesOf = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
 
@@ -49,13 +48,7 @@ describe("assertReadable", () => {
 	});
 });
 
-beforeEach(() => {
-	unlockLabs();
-	setNewReaderOn(false);
-	expect(isNewReaderOn()).toBe(false);
-});
-
-describe("importOptions, whatever the labs setting", () => {
+describe("importOptions", () => {
 	it("opts local files into the book-format importer, styled in a frame", () => {
 		const options = importOptions();
 		expect(options.bookFormat?.createSectionHost).toBeTypeOf("function");
@@ -79,7 +72,7 @@ describe("importOptions, whatever the labs setting", () => {
 	});
 });
 
-describe("parse, whatever the labs setting", () => {
+describe("parse", () => {
 	const fixedLayout = (body = "<p>Panel.</p>") =>
 		buildEpub({
 			title: "Comic",

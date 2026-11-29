@@ -6,10 +6,7 @@ const db = vi.hoisted(() => ({
 	loadBookWordIndex: vi.fn(async () => null),
 }));
 vi.mock("@/services/db/queries", () => ({ queries: db }));
-vi.mock("@/pages/reader", () => ({ default: () => null }));
 vi.mock("@/pages/library/book-actions/use-book-actions", () => ({ useBookActions: () => ({}) }));
-vi.mock("@/services/use-book-reader", () => ({ useBookReader: () => null }));
-
 const { Route } = await import("@/routes/tabs/reader.$id");
 const { queryClient } = await import("@/services/query-client");
 const { bookKeys } = await import("@/services/db/hooks/query-keys");

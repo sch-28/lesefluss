@@ -1,6 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
 import {
-	BookOpen,
 	BookText,
 	ExternalLink,
 	Headphones,
@@ -14,8 +13,6 @@ import { ManageBookContext } from "@/contexts/manage-book-context";
 import { type ReaderMenuItem, ReaderMoreMenu } from "@/pages/reader/more-menu";
 import { externalSourceUrl } from "@/services/catalog/client";
 import { queryHooks } from "@/services/db/hooks";
-import { hasWords } from "@/services/page-books";
-import { setNewReaderOn } from "@/services/reader-labs";
 import { providerLabel } from "@/services/serial-scrapers";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
 import { openLink } from "@/utils/open-link";
@@ -24,7 +21,6 @@ import { wordMenuItems } from "./word-actions";
 
 const when = (condition: boolean, item: ReaderMenuItem) => (condition ? [item] : []);
 
-/** The classic reader's ⋯ with the same items, plus the way back to the classic reader. */
 export function ReaderMenu(props: HeaderProps) {
 	const { book, words, fold, fullscreen } = props;
 	const disabled = !props.isReady;
@@ -65,11 +61,6 @@ export function ReaderMenu(props: HeaderProps) {
 			icon: BookText,
 			onSelect: () => void router.navigate({ href: `/tabs/library/book/${book.id}` }),
 		},
-		...when(hasWords(book), {
-			label: "Use the classic reader",
-			icon: BookOpen,
-			onSelect: () => setNewReaderOn(false),
-		}),
 		...when(!!manageBook, {
 			label: "Manage book…",
 			icon: Settings2,

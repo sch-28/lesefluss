@@ -412,8 +412,6 @@ export function newReaderScreens(opts: {
 			const id = bookOf(ctx, spec.book ?? "prose");
 			await page.evaluate(
 				({ id, view }) => {
-					localStorage.setItem("lesefluss:labs-unlocked", "1");
-					localStorage.setItem("lesefluss:labs-new-reader", "1");
 					if (view) localStorage.setItem(`lesefluss:reader-view:${id}`, JSON.stringify({ view }));
 				},
 				{ id, view: spec.view },

@@ -4,8 +4,6 @@ import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { ReaderSkeleton } from "@/pages/reader/reader-skeleton";
 import type { useChapterGate } from "./chapter-gate";
 import { chromeColumn } from "./chrome-column";
-import { ClassicReaderButton } from "./classic-reader-button";
-import { SlowOpenEscape } from "./slow-open-escape";
 
 type StatusProps = {
 	chapter: ReturnType<typeof useChapterGate>;
@@ -15,7 +13,7 @@ type StatusProps = {
 
 /**
  * What the reader shows until the book can be laid out: while it opens, the
- * classic reader's skeleton in the text's place, so nothing moves when it lands.
+ * reader's skeleton in the text's place, so nothing moves when it lands.
  */
 export function LoadStatus({ chapter, isError, isEmpty }: StatusProps) {
 	const column = useLoadingColumn().textColumn;
@@ -29,18 +27,14 @@ export function LoadStatus({ chapter, isError, isEmpty }: StatusProps) {
 			>
 				<span className="sr-only">Opening the book</span>
 				<ReaderSkeleton />
-				<SlowOpenEscape />
 			</div>
 		);
 	return (
-		<>
-			{chapter.overlay ?? (
-				<p className="flex-1 px-4 py-6 text-muted-foreground text-sm" role="status">
-					{isError ? "This book's text could not be loaded." : "This book has no text to show."}
-				</p>
-			)}
-			<ClassicReaderButton />
-		</>
+		chapter.overlay ?? (
+			<p className="flex-1 px-4 py-6 text-muted-foreground text-sm" role="status">
+				{isError ? "This book's text could not be loaded." : "This book has no text to show."}
+			</p>
+		)
 	);
 }
 

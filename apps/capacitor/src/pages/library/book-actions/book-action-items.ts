@@ -8,7 +8,6 @@ export type BookActionId =
 	| "series"
 	| "collection"
 	| "edit"
-	| "reader"
 	| "share"
 	| "export"
 	| "reset"
@@ -27,7 +26,6 @@ const ORDER: readonly BookActionId[] = [
 	"series",
 	"collection",
 	"edit",
-	"reader",
 	"share",
 	"export",
 	"extras",
@@ -45,8 +43,6 @@ export function bookActionIds(options: {
 	canShare: boolean;
 	canSelect: boolean;
 	hasExtras: boolean;
-	/** The labs reader is on, so a book can be sent to either reader. */
-	canPickReader?: boolean;
 	/** Where Reset progress and Delete live in the book page's danger zone instead. */
 	omitsDestructive?: boolean;
 }): BookActionId[] {
@@ -55,7 +51,6 @@ export function bookActionIds(options: {
 		if (id === "share") return options.canShare;
 		if (id === "select") return options.canSelect;
 		if (id === "extras") return options.hasExtras;
-		if (id === "reader") return options.canPickReader === true;
 		return true;
 	});
 }

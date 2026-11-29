@@ -173,10 +173,6 @@ test("ac-2: quit from the tray mid-read, the last position is in the database af
 	launched = await launchApp([], undefined, KDE);
 	const page = await appWindow(launched.app);
 	await reachLibrary(page);
-	await page.evaluate(() => {
-		localStorage.setItem("lesefluss:labs-unlocked", "1");
-		localStorage.setItem("lesefluss:labs-new-reader", "1");
-	});
 	await page.reload();
 	await reachLibrary(page);
 

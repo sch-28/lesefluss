@@ -17,10 +17,6 @@ export async function importAndOpen(
 ): Promise<{ bookId: string; ms: number }> {
 	await resetStorage(page);
 	await page.goto("/tabs/library");
-	await page.evaluate(() => {
-		localStorage.setItem("lesefluss:labs-unlocked", "1");
-		localStorage.setItem("lesefluss:labs-new-reader", "1");
-	});
 	await page.getByRole("button", { name: "Add book" }).click();
 	const chooser = page.waitForEvent("filechooser");
 	await page

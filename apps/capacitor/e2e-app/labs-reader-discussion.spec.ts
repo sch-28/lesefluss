@@ -9,10 +9,6 @@ async function openOnNewReader(browser: Browser, user: UserKey, width = 390) {
 	});
 	const page = await context.newPage();
 	await page.goto("/app/tabs/library");
-	await page.evaluate(() => {
-		localStorage.setItem("lesefluss:labs-unlocked", "1");
-		localStorage.setItem("lesefluss:labs-new-reader", "1");
-	});
 	// The book arrives through the sync pull that follows sign-in.
 	await expect(page.locator(`[data-book-title="${LIVE_BOOK.title}"]`)).toHaveCount(1, {
 		timeout: 20_000,

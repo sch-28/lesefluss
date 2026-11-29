@@ -143,14 +143,7 @@ const READER_PATHS = [
 	routeFile("tabs/reader.$id.tsx"),
 	...pages("reader"),
 	`${SRC}/reader/**`,
-	...[
-		"reader-labs",
-		"reader-view",
-		"reader-flags",
-		"page-books",
-		"book-text-holds",
-		"use-book-reader",
-	].map((name) => `${SRC}/services/${name}.ts`),
+	...["reader-view", "page-books", "book-text-holds"].map((name) => `${SRC}/services/${name}.ts`),
 	...["dictionary", "tts", "page-maps", "originals", "serial-scrapers"].map(
 		(dir) => `${SRC}/services/${dir}/**`,
 	),

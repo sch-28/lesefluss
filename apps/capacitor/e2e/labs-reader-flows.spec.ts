@@ -155,10 +155,6 @@ async function importBook(page: Page) {
 		fileName: "flows.epub",
 		title: TITLE,
 	});
-	await page.evaluate(() => {
-		localStorage.setItem("lesefluss:labs-unlocked", "1");
-		localStorage.setItem("lesefluss:labs-new-reader", "1");
-	});
 	return openReader(page);
 }
 

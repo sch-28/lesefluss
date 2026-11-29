@@ -22,7 +22,7 @@ import { useDeepLinks } from "@/services/deep-links/use-deep-links";
 import { useEinkSuggestion } from "@/services/eink-suggestion/use-eink-suggestion";
 import { useGoalReminders } from "@/services/goal-reminders/use-goal-reminders";
 import { usePushNotifications } from "@/services/push/use-push-notifications";
-import { watchReaderFlags } from "@/services/reader-flags";
+import { clearRetiredReaderKeys } from "@/services/retired-reader-keys";
 import { checkForUpdate } from "@/services/update-check";
 import { IS_DESKTOP } from "@/utils/platform";
 
@@ -47,7 +47,7 @@ function RootLayout() {
 	useEffect(() => {
 		SplashScreen.hide().catch(() => {});
 		void checkForUpdate();
-		return watchReaderFlags();
+		clearRetiredReaderKeys();
 	}, []);
 
 	return (

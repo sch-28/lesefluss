@@ -229,8 +229,6 @@ const BUDGETS: Record<string, number> = {
 	"shell/chrome-frame.tsx": 45,
 	"shell/collection-next.tsx": 140,
 	"shell/collection-next-offer.tsx": 180,
-	"shell/classic-reader-button.tsx": 15,
-	"shell/slow-open-escape.tsx": 20,
 	"shell/external-follow.ts": 114,
 	"shell/external-follow-types.ts": 25,
 	"shell/focus-back.ts": 15,

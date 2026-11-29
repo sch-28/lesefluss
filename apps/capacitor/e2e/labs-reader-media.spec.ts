@@ -59,10 +59,6 @@ async function openOnNewReader(page: Page) {
 		images: [{ href: "images/map.png", base64: solidPng(320, 200), mediaType: "image/png" }],
 	});
 	await importEpubViaFilePicker(page, { buffer, fileName: "coast.epub", title });
-	await page.evaluate(() => {
-		localStorage.setItem("lesefluss:labs-unlocked", "1");
-		localStorage.setItem("lesefluss:labs-new-reader", "1");
-	});
 	await openBookFromLibrary(page, title);
 	await expect(page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible();
 	await expect(page.locator("[data-testid=labs-reader-text] .lf-link")).toBeVisible();

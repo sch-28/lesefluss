@@ -630,8 +630,8 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	],
 	C9p: [
 		{
-			test: "src/services/__tests__/reader-flags.test.tsx",
-			title: "opens in the new reader with labs off, a legacy choice and a legacy default alike",
+			test: "src/reader/__tests__/reader-flip.test.tsx",
+			title: "the reader flip (LESE-302.6)",
 		},
 		{
 			test: "src/reader/__tests__/labs-reader-pages.test.tsx",

@@ -18,10 +18,6 @@ async function openOnNewReader(page: Page) {
 		],
 	});
 	await importEpubViaFilePicker(page, { buffer, fileName: "harbour.epub", title: TITLE });
-	await page.evaluate(() => {
-		localStorage.setItem("lesefluss:labs-unlocked", "1");
-		localStorage.setItem("lesefluss:labs-new-reader", "1");
-	});
 	await openBookFromLibrary(page, TITLE);
 	await expect(page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible();
 }

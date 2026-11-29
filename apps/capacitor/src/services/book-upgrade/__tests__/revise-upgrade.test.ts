@@ -120,7 +120,6 @@ const { takeInBookRevision } = await import("../../db/queries/book-revision-inta
 const { pendingPositionKey } = await import("../../pending-position");
 const { pushRevision } = await import("../../sync");
 const { reportEvent } = await import("../../telemetry");
-const { isNewReaderOn } = await import("../../reader-labs");
 
 const PARAGRAPHS = [
 	"It was a bright cold day in April and the clocks were striking thirteen while the wind blew dust along the empty street outside the old station.",
@@ -280,8 +279,7 @@ describe("styling on open: the original's markup on the stored text", () => {
 		return upgradeOnOpen({ id, filePath: `books/${id}.epub` });
 	}
 
-	it("stores the markup as an identity revision with the labs reader off: same words, every anchor where it was, no device re-send", async () => {
-		expect(isNewReaderOn()).toBe(false);
+	it("stores the markup as an identity revision: same words, every anchor where it was, no device re-send", async () => {
 		server.syncs = true;
 		await seed("st1");
 		await recordDeviceBookRevision(DEVICE, "st1", 1);
@@ -456,7 +454,6 @@ describe("styling on open: the original's markup on the stored text", () => {
 		const content = await getBookContent("st5");
 		const book = await getBook("st5");
 		if (!content || !book) throw new Error("missing");
-		expect(isNewReaderOn()).toBe(false);
 		expect(wantsUpgradeOnOpen(book, { ...content, imageAnchors: SHOWN_IMAGE })).toBe(true);
 		// A fixed-layout EPUB of pictures is a page book: no words to upgrade.
 		const pageBook = { ...book, positionUnit: "page" as const };

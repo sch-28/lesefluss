@@ -39,10 +39,6 @@ const query = (page: Page, sql: string) =>
 
 async function openLibrary(page: Page): Promise<void> {
 	await reachLibrary(page);
-	await page.evaluate(() => {
-		localStorage.setItem("lesefluss:labs-unlocked", "1");
-		localStorage.setItem("lesefluss:labs-new-reader", "1");
-	});
 	await page.reload();
 	await reachLibrary(page);
 }

@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect } from "react";
 import { ManageBookContext } from "@/contexts/manage-book-context";
 import { useBookActions } from "@/pages/library/book-actions/use-book-actions";
-import BookReader from "@/pages/reader";
 import { useReaderWindow } from "@/pages/reader/use-reader-window";
 import { bookKeys } from "@/services/db/hooks/query-keys";
 import { queries } from "@/services/db/queries";
@@ -10,9 +9,7 @@ import type { Book } from "@/services/db/schema";
 import { isPageBook } from "@/services/page-books";
 import { queryClient } from "@/services/query-client";
 import { ReaderCollectionContext, readerCollectionParam } from "@/services/reader-collection";
-import { useBookReader } from "@/services/use-book-reader";
 
-// Lazy so that, with the labs setting off, nothing of the new reader loads on the reading path.
 const LabsReaderShell = lazy(() => import("@/reader/shell/labs-reader-shell"));
 
 /**
@@ -29,7 +26,7 @@ export const Route = createFileRoute("/tabs/reader/$id")({
 			...(collection ? { collection } : {}),
 		};
 	},
-	// Warm book + content + word-index queries before BookReader mounts so the
+	// Warm book + content + word-index queries before the reader mounts so the
 	// component renders against a populated React Query cache. Router preloads
 	// on hover/touchstart (defaultPreload: "intent"), so the prefetches run
 	// ahead of route activation. A page book has no text, so its content is
@@ -66,23 +63,13 @@ export const Route = createFileRoute("/tabs/reader/$id")({
 function ReaderRoute() {
 	const { id } = Route.useParams();
 	const { mode, collection } = Route.useSearch();
-	const navigate = Route.useNavigate();
-	const reader = useBookReader(id);
 	useReaderWindow();
-	useEffect(() => {
-		if (mode && reader !== null && reader !== "new") clearMode(navigate);
-	}, [mode, reader, navigate]);
-	if (reader === null) return <div className="min-h-screen bg-background" />;
-	if (reader === "new") {
-		return (
-			<ReaderCollectionContext.Provider value={collection}>
-				<LabsReader key={id} id={id} isRsvpStart={mode === "rsvp"} />
-			</ReaderCollectionContext.Provider>
-		);
-	}
-	// Keyed: a serial chapter switch must not reuse the previous chapter's
-	// position refs, browse state or flushes.
-	return <BookReader key={id} id={id} isRsvpStart={mode === "rsvp"} />;
+	// Keyed: a serial chapter switch must not reuse the previous chapter's session.
+	return (
+		<ReaderCollectionContext.Provider value={collection}>
+			<LabsReader key={id} id={id} isRsvpStart={mode === "rsvp"} />
+		</ReaderCollectionContext.Provider>
+	);
 }
 
 // One-shot: a later back or reload onto this entry must not force RSVP again.

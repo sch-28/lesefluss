@@ -59,7 +59,6 @@ export default defineConfig({
 	webServer: {
 		command: `pnpm dev --no-open --port ${PORT} --strictPort`,
 		port: PORT,
-		// The dev variant opens text books in the new reader unless a spec stores a choice (LESE-302).
 		env: { E2E_SERVER: "1", VITE_APP_VARIANT: "dev" },
 		// Reuse only on request (E2E_REUSE): whatever answers on the port would be
 		// taken for the app, even another project's server. A reused dev server also

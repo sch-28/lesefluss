@@ -111,10 +111,6 @@ async function openDevice(browser: Browser, user: UserKey, title: string, skewMs
 	if (skewMs) await context.addInitScript(skewClock, skewMs);
 	const page = await context.newPage();
 	await page.goto("/app/tabs/library");
-	await page.evaluate(() => {
-		localStorage.setItem("lesefluss:labs-unlocked", "1");
-		localStorage.setItem("lesefluss:labs-new-reader", "1");
-	});
 	await expect(page.locator(`[data-book-title="${title}"]`)).toHaveCount(1, { timeout: 20_000 });
 	await openBook(page, title);
 	await expect(page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible({

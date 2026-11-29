@@ -1,9 +1,8 @@
 import type React from "react";
-import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flush, type Rendered, render } from "../../test/render";
 
-const shellModule = vi.hoisted(() => ({ loaded: false, rendererLoaded: false }));
+const shellModule = vi.hoisted(() => ({ loaded: false }));
 const updateBook = vi.hoisted(() => vi.fn());
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -37,12 +36,7 @@ vi.mock("@/reader/shell/labs-reader-shell", async (importOriginal) => {
 	shellModule.loaded = true;
 	return importOriginal();
 });
-vi.mock("@/reader/book-renderer", async (importOriginal) => {
-	shellModule.rendererLoaded = true;
-	return importOriginal();
-});
 
-const { setNewReaderOn, unlockLabs } = await import("@/services/reader-labs");
 const route = (await import("@/routes/tabs/reader.$id")).Route as unknown as {
 	options: { component: React.FC & { preload?: () => Promise<void> } };
 };
@@ -82,40 +76,40 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-describe("the reader route's labs setting", () => {
-	it("opens the legacy reader and loads nothing of the new one while it is off", async () => {
-		const r = await renderRoute();
-		expect(legacyReader(r)?.getAttribute("data-book-id")).toBe("book-1");
-		expect(labsReader(r)).toBeNull();
-		expect(shellModule.loaded).toBe(false);
-		expect(shellModule.rendererLoaded).toBe(false);
-	});
-
-	it("keeps the legacy reader in a build where labs is locked, whatever the stored flag", async () => {
-		vi.stubEnv("DEV", false);
-		localStorage.setItem("lesefluss:labs-new-reader", "1");
-		const r = await renderRoute();
-		expect(legacyReader(r)).not.toBeNull();
-		expect(labsReader(r)).toBeNull();
-	});
-
+describe("the reader route (LESE-302.6)", () => {
 	it(
-		"opens the book in the new reader when on, and turning it off returns to the legacy reader",
+		"opens the new reader in a release build with no labs flag stored",
 		async () => {
 			vi.stubEnv("DEV", false);
-			unlockLabs();
-			setNewReaderOn(true);
 			const r = await renderRoute();
 			expect(labsReader(r)?.getAttribute("data-book-id")).toBe("book-1");
 			expect(legacyReader(r)).toBeNull();
-
-			await act(async () => setNewReaderOn(false));
-			await settled(r);
-			expect(legacyReader(r)?.getAttribute("data-book-id")).toBe("book-1");
-			expect(labsReader(r)).toBeNull();
-			// The legacy reader then seeds from the stored position, which the labs reader never wrote.
+			expect(shellModule.loaded).toBe(true);
 			expect(updateBook).not.toHaveBeenCalled();
 		},
-		2 * SETTLE_MS + 5_000,
+		SETTLE_MS + 5_000,
+	);
+
+	it(
+		"opens the new reader whatever the old labs, per-book and flag keys say",
+		async () => {
+			vi.stubEnv("DEV", false);
+			localStorage.setItem("lesefluss:labs-unlocked", "1");
+			localStorage.setItem("lesefluss:labs-new-reader", "0");
+			localStorage.setItem("lesefluss:reader-choice:book-1", "legacy");
+			localStorage.setItem(
+				"lesefluss:reader-flags",
+				JSON.stringify({
+					v: 1,
+					readerDefault: "legacy",
+					legacy: { contentHashes: [], originKeyPrefixes: [""] },
+				}),
+			);
+			const r = await renderRoute();
+			expect(labsReader(r)?.getAttribute("data-book-id")).toBe("book-1");
+			expect(legacyReader(r)).toBeNull();
+			expect(updateBook).not.toHaveBeenCalled();
+		},
+		SETTLE_MS + 5_000,
 	);
 });

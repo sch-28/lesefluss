@@ -90,7 +90,6 @@ const { UPGRADE_DELAY_MS } = await import("@/pages/reader/use-upgrade-on-open");
 const { allCommands } = await import("@/commands/registry");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 const { isBookTextHeld } = await import("@/services/book-text-holds");
-const { SLOW_OPEN_MS } = await import("../shell/slow-open-escape");
 
 const one = "Chapter one opens here.";
 const two = "Chapter two goes on.";
@@ -361,7 +360,7 @@ describe("the labs reader shell", () => {
 		db.getBookContent.mockResolvedValue({ bookId, content: "", markup: null });
 		view = await openReady();
 		expect(view.text()).toContain("This book has no text to show.");
-		expect(view.getButton("Use the classic reader")).toBeTruthy();
+		expect(view.queryButton("Use the classic reader")).toBeNull();
 	});
 
 	it("says the book is gone, with the way back to the library, as the classic reader does", async () => {
@@ -384,10 +383,19 @@ describe("the labs reader shell", () => {
 		expect(view.text()).not.toContain("Book not found");
 	});
 
-	it("opens on the reader's skeleton, not a Loading line, with the classic way out only when slow (LESE-275)", async () => {
-		const timers = vi.spyOn(globalThis, "setTimeout");
+	it("opens on the reader's skeleton, not a Loading line, with no way to the classic reader (LESE-275)", async () => {
 		db.getBookContent.mockReturnValue(new Promise(() => {}));
+		const timers = vi.spyOn(globalThis, "setTimeout");
 		view = await openReady();
+		// The retired slow-open escape showed its classic-reader button after 4 s.
+		const late = timers.mock.calls.filter(
+			([, delay]) => (delay ?? 0) >= 4000 && (delay ?? 0) <= 10_000,
+		);
+		timers.mockRestore();
+		await act(async () => {
+			for (const [run] of late) (run as () => void)();
+		});
+		await settle(view);
 		const status = [...view.container.querySelectorAll<HTMLElement>("[role=status]")].find(
 			(el) => el.textContent === "Opening the book",
 		);
@@ -397,10 +405,6 @@ describe("the labs reader shell", () => {
 		).toMatch(/^\d+px$/);
 		expect(view.text()).not.toContain("Loading");
 		expect(view.queryButton("Use the classic reader")).toBeNull();
-		const call = timers.mock.calls.filter(([, delay]) => delay === SLOW_OPEN_MS).at(-1);
-		await act(async () => (call?.[0] as () => void)());
-		expect(view.getButton("Use the classic reader")).toBeTruthy();
-		timers.mockRestore();
 	});
 
 	it("says the text failed to load, not that there is none, when the load fails", async () => {

@@ -8,7 +8,6 @@ import {
 	CheckSquare,
 	FileDown,
 	FolderPlus,
-	Glasses,
 	Layers,
 	type LucideIcon,
 	Pencil,
@@ -33,8 +32,6 @@ import { useCloudStorage } from "../../../services/db/hooks/use-cloud-storage";
 import type { Book } from "../../../services/db/schema";
 import { exportOriginal } from "../../../services/export/original";
 import { isPageBook } from "../../../services/page-books";
-import { otherReaderFor, setReaderChoice } from "../../../services/reader-flags";
-import { useNewReaderOn } from "../../../services/reader-labs";
 import { SYNC_ENABLED } from "../../../services/sync";
 import { getServerContentIds } from "../../../services/sync/server-content-cache";
 import { shareBlockerFor } from "../book-buddy-read";
@@ -101,7 +98,6 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 	const router = useRouter();
 	const { isLoggedIn } = useSyncContext();
 	const canShare = isLoggedIn && SYNC_ENABLED;
-	const canPickReader = useNewReaderOn();
 	const update = queryHooks.useUpdateBook();
 	const reset = queryHooks.useResetBookProgress();
 	const remove = queryHooks.useDeleteBook();
@@ -151,7 +147,6 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 			canShare,
 			canSelect: onSelect !== undefined,
 			hasExtras: surfaceExtras.length > 0,
-			canPickReader,
 			omitsDestructive: omitsDestructive(surface),
 		});
 		// The reader's ⋮ has its own Book details, so its sheet keeps "open" only as View series.
@@ -198,12 +193,6 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 					];
 				case "edit":
 					return [item(id, "Edit", Pencil, () => go(`/tabs/library/book/${book.id}/edit`))];
-				case "reader": {
-					if (isPageBook(book)) return [];
-					const other = otherReaderFor(book);
-					const label = other === "legacy" ? "Read in classic reader" : "Read in new reader";
-					return [item(id, label, Glasses, () => setReaderChoice(book.id, other))];
-				}
 				case "share":
 					if (isPageBook(book)) return [];
 					return [item(id, "Share", Share2, () => setShareBook(book))];

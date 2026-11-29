@@ -48,10 +48,6 @@ async function importPdf(page: Page) {
 	});
 	await page.getByRole("button", { name: "Add to library" }).click({ timeout: 20_000 });
 	await expect(page.locator(`[data-book-title="${TITLE}"]`)).toHaveCount(1, { timeout: 20_000 });
-	await page.evaluate(() => {
-		localStorage.setItem("lesefluss:labs-unlocked", "1");
-		localStorage.setItem("lesefluss:labs-new-reader", "1");
-	});
 	await openBookFromLibrary(page, TITLE);
 	const bookId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
 	return bookId;
