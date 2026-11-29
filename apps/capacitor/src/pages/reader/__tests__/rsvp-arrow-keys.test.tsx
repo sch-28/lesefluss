@@ -2,9 +2,10 @@ import { SETTING_CONSTRAINTS } from "@lesefluss/core";
 import { act, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCommandDispatcher } from "../../../commands/dispatcher";
+import { useRegisterCommands } from "../../../commands/registry";
 import { type Rendered, render } from "../../../test/render";
+import { readerKeyCommands } from "../commands";
 import RsvpView, { type RsvpAudio, type RsvpViewHandle } from "../rsvp-view";
-import { useKeyboardShortcuts } from "../use-keyboard-shortcuts";
 import type { ReaderViewHandle } from "../view-types";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -48,19 +49,19 @@ function Reader({ isAudioOn, ttsWpm }: { isAudioOn: boolean; ttsWpm: number }) {
 		onOpenSleepTimer: noop,
 	};
 	useCommandDispatcher();
-	useKeyboardShortcuts({
-		readerMode: "rsvp",
-		paginationStyle: "scroll",
-		isBlocked: false,
-		scrollViewRef,
-		rsvpViewRef,
-		handleRsvpToggle: noop,
-		exitRsvpToStandard: noop,
-		hasSelection: false,
-		cancelSelection: noop,
-		volumeKeys: { enabled: false, invert: false },
-		isReadingAloud: isAudioOn,
-	});
+	useRegisterCommands(
+		readerKeyCommands({
+			readerMode: "rsvp",
+			paginationStyle: "scroll",
+			isBlocked: false,
+			scrollViewRef,
+			rsvpViewRef,
+			handleRsvpToggle: noop,
+			exitRsvpToStandard: noop,
+			hasSelection: false,
+			cancelSelection: noop,
+		}),
+	);
 	return (
 		<RsvpView
 			ref={rsvpViewRef}

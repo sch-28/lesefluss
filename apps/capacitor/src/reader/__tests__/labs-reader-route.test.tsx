@@ -14,9 +14,6 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 		useNavigate: () => vi.fn(),
 	}),
 }));
-vi.mock("@/pages/reader", () => ({
-	default: ({ id }: { id: string }) => <div data-testid="legacy-reader" data-book-id={id} />,
-}));
 vi.mock("@/contexts/sync-context-value", () => ({ useSyncContext: () => ({ isLoggedIn: false }) }));
 vi.mock("@/contexts/theme-context", async (importOriginal) => ({
 	...(await importOriginal<object>()),
@@ -57,13 +54,12 @@ const SETTLE_MS = 15_000;
 
 async function settled(r: Rendered): Promise<void> {
 	const deadline = Date.now() + SETTLE_MS;
-	while (Date.now() < deadline && !legacyReader(r) && !labsReader(r)) {
+	while (Date.now() < deadline && !labsReader(r)) {
 		await flush();
 		await new Promise((resolve) => setTimeout(resolve, 10));
 	}
 }
 
-const legacyReader = (r: Rendered) => r.container.querySelector("[data-testid=legacy-reader]");
 const labsReader = (r: Rendered) => r.container.querySelector("[data-testid=labs-reader]");
 
 beforeEach(() => {
@@ -83,7 +79,6 @@ describe("the reader route (LESE-302.6)", () => {
 			vi.stubEnv("DEV", false);
 			const r = await renderRoute();
 			expect(labsReader(r)?.getAttribute("data-book-id")).toBe("book-1");
-			expect(legacyReader(r)).toBeNull();
 			expect(shellModule.loaded).toBe(true);
 			expect(updateBook).not.toHaveBeenCalled();
 		},
@@ -107,7 +102,6 @@ describe("the reader route (LESE-302.6)", () => {
 			);
 			const r = await renderRoute();
 			expect(labsReader(r)?.getAttribute("data-book-id")).toBe("book-1");
-			expect(legacyReader(r)).toBeNull();
 			expect(updateBook).not.toHaveBeenCalled();
 		},
 		SETTLE_MS + 5_000,

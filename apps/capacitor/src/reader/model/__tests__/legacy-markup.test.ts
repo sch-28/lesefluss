@@ -1,6 +1,5 @@
 import { WordIndex } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
-import { buildChapterHeadingMap } from "../../../pages/reader/chapter-headings";
 import { buildParagraphIndex, paragraphWordEntries } from "../../../pages/reader/paragraph-index";
 import { assertRenderInvariant } from "../../dom/render-invariant";
 import { renderSection } from "../../dom/render-section";
@@ -78,9 +77,7 @@ describe("legacy books in the book format", () => {
 	});
 
 	it("shows a TOC title where the legacy reader does, and only there", () => {
-		const legacyTitles = buildChapterHeadingMap(columns.chapters, legacy.paragraphs, startWords);
 		const titles = [...(model.titles ?? new Map())].map(([at, title]) => [paragraphAt(at), title]);
-		expect(titles).toEqual([...legacyTitles]);
 		expect(titles).toEqual([[5, "Ohne Überschrift"]]);
 	});
 

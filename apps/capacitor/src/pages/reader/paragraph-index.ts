@@ -2,9 +2,19 @@ import {
 	utf8ByteLength,
 	utf8ByteLengthOfCodePoint,
 	type WordIndex,
+	type WordPosition,
 	wordPos,
 } from "@lesefluss/core";
-import type { ParagraphWordEntry } from "./paragraph";
+
+/**
+ * One canonical word's slot in the paragraph text. `charStart`..`charEnd`
+ * covers the word plus any trailing whitespace before the next word.
+ */
+export interface ParagraphWordEntry {
+	charStart: number;
+	charEnd: number;
+	wordIndex: WordPosition;
+}
 
 export interface ParagraphIndex {
 	paragraphs: string[];

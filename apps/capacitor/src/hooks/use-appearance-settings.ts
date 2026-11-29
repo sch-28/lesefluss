@@ -194,10 +194,6 @@ export function textAlignVars(align: TextAlign): React.CSSProperties {
 /** Added spacing in em, shown as a share of the font size. */
 export const percentOfFont = (em: number) => `${Math.round(em * 100)}%`;
 
-/** Part of every layout key: a spacing change re-lays out the text like a font size change. */
-export const textSpacingKey = (spacing: TextSpacing) =>
-	`${spacing.letter}|${spacing.word}|${spacing.paragraph}`;
-
 /** Why the page animation control is off and disabled under OS reduce motion. */
 export const PAGE_TURN_REDUCE_MOTION_HINT = "Off while system reduce motion is on";
 

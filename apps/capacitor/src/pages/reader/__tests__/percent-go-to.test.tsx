@@ -85,14 +85,14 @@ describe("PercentGoTo", () => {
 	});
 });
 
-describe("Go to percent in both readers", () => {
-	// Neither reader page has a render harness; this keeps the wiring from being dropped.
-	it.each([
-		["the classic reader", "../index.tsx", "onGoTo: navigateToWord"],
-		["the new reader", "../../../reader/shell/reader-sheets.tsx", "onGoTo: goToWord"],
-	])("%s passes the percent jump as a browse jump", (_name, file, jump) => {
-		const source = readFileSync(resolve(__dirname, file), "utf8");
+describe("Go to percent in the reader", () => {
+	// The reader page has no render harness; this keeps the wiring from being dropped.
+	it("passes the percent jump as a browse jump", () => {
+		const source = readFileSync(
+			resolve(__dirname, "../../../reader/shell/reader-sheets.tsx"),
+			"utf8",
+		);
 		expect(source).toContain("goToPercent={{ wordCount: ");
-		expect(source).toContain(jump);
+		expect(source).toContain("onGoTo: goToWord");
 	});
 });

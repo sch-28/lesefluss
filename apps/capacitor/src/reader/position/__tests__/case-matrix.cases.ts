@@ -47,7 +47,6 @@ const SAMPLE_ANCHOR = "src/reader/layouts/__tests__/sample-anchor.test.ts";
 const ATTACH_INPUT = "src/reader/input/__tests__/attach-input.test.ts";
 const WORD_AT_POINT = "src/reader/input/__tests__/word-at-point.test.ts";
 const PAGE_MAPS = "src/services/page-maps/__tests__/page-maps.test.ts";
-const WORD_GESTURES = "src/pages/reader/__tests__/word-gestures.test.ts";
 const UNMADE = "src/reader/position/__tests__/unmade-settles.test.ts";
 const SAVE_WRITER = "src/reader/position/__tests__/save-writer.test.ts";
 const PAGE_BOOK_SYNC = "src/services/sync/__tests__/page-book-sync.test.ts";
@@ -127,7 +126,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	I2q: { test: "src/reader/layouts/__tests__/scroll-speed.test.ts", title: "I2q:" },
 	I5b: here("I5b", CONTROLLER),
 	I5c: [{ test: WORD_AT_POINT, title: "I5c:" }, input("I5c:")],
-	I5d: { test: WORD_GESTURES, title: "I5d:" },
+	I5d: { none: "the classic reader and its word gestures are deleted (LESE-302.7)" },
 	L11h: [here("L11h", WRITER), { test: SAVE_WRITER, title: "L11h:" }, session("L11h:")],
 	L5c: session("L5c:"),
 	I6c: [here("I6c", CONTROLLER), input("I6c:")],

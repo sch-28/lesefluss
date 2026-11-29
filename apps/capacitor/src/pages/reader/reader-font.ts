@@ -32,9 +32,3 @@ export async function loadReaderFont(family: string): Promise<void> {
 	await Promise.race([loads, timeout]);
 	clearTimeout(timer);
 }
-
-/** Whether a `loadingdone` event loaded a face of `face`'s family. */
-export function hasLoadedFace(event: Event, face: string): boolean {
-	const faces = (event as FontFaceSetLoadEvent).fontfaces ?? [];
-	return faces.some((f) => f.family.replace(/^["']|["']$/g, "") === face);
-}

@@ -17,7 +17,6 @@ import {
 	textAlignFor,
 	textAlignVars,
 	textSpacingFor,
-	textSpacingKey,
 	textSpacingVars,
 } from "../use-appearance-settings";
 
@@ -34,12 +33,6 @@ describe("textSpacingVars", () => {
 			"--reader-word-spacing": "0.15em",
 			"--reader-paragraph-spacing": "2em",
 		});
-	});
-
-	it.each(["letter", "word", "paragraph"] as const)("keys %s spacing into the layout", (kind) => {
-		expect(textSpacingKey(defaultSpacing)).not.toBe(
-			textSpacingKey({ ...defaultSpacing, [kind]: defaultSpacing[kind] + 0.04 }),
-		);
 	});
 });
 

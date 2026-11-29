@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hasLoadedFace, loadReaderFont } from "./reader-font";
+import { loadReaderFont } from "./reader-font";
 
 const realFonts = Object.getOwnPropertyDescriptor(document, "fonts");
 
@@ -54,20 +54,5 @@ describe("loadReaderFont", () => {
 		stubFonts(() => Promise.reject(new Error("offline")));
 
 		await expect(loadReaderFont("atkinson")).resolves.toBeUndefined();
-	});
-});
-
-describe("hasLoadedFace", () => {
-	const loaded = (...families: string[]) =>
-		Object.assign(new Event("loadingdone"), { fontfaces: families.map((family) => ({ family })) });
-
-	it("matches the reader's face, quoted or not", () => {
-		expect(hasLoadedFace(loaded('"OpenDyslexic"'), "OpenDyslexic")).toBe(true);
-		expect(hasLoadedFace(loaded("Atkinson Hyperlegible"), "Atkinson Hyperlegible")).toBe(true);
-	});
-
-	it("ignores other faces", () => {
-		expect(hasLoadedFace(loaded("Literata", "Geist Variable"), "OpenDyslexic")).toBe(false);
-		expect(hasLoadedFace(new Event("loadingdone"), "OpenDyslexic")).toBe(false);
 	});
 });

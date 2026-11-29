@@ -417,6 +417,42 @@ describe("reader module boundaries", () => {
 	});
 });
 
+const CLASSIC_READER = [
+	"pages/reader/index.tsx",
+	"pages/reader/scroll-view.tsx",
+	"pages/reader/page-view/index.tsx",
+	"pages/reader/paragraph.tsx",
+	"pages/reader/browse-bar.tsx",
+	"pages/reader/word-gestures.ts",
+	"pages/reader/use-browse-mode.ts",
+	"pages/reader/use-anchor-hold.ts",
+	"pages/reader/use-reader-back.ts",
+	"pages/mini/use-mini-takeover.ts",
+];
+
+describe("one reader", () => {
+	it("the classic reader's modules stay deleted (LESE-302.7)", () => {
+		expect(CLASSIC_READER.filter((file) => existsSync(join(src, file)))).toEqual([]);
+	});
+
+	it("every module under pages/reader is reachable from the app", () => {
+		const seen = new Set<string>();
+		const walk = (file: string) => {
+			if (seen.has(file)) return;
+			seen.add(file);
+			for (const spec of imports(file)) {
+				const target = resolveImport(file, spec);
+				if (target) walk(target);
+			}
+		};
+		walk(join(src, "main.tsx"));
+		const unreached = filesUnder(join(src, "pages/reader")).filter(
+			(f) => !isTest(f) && !seen.has(f),
+		);
+		expect(unreached.map((f) => relative(src, f))).toEqual([]);
+	});
+});
+
 describe("reader line budgets", () => {
 	it("every reader module has a budget", () => {
 		expect(readerFiles.map((f) => relative(reader, f)).sort()).toEqual(Object.keys(BUDGETS).sort());

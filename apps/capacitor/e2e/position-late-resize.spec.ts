@@ -1,9 +1,9 @@
 import { buildEpubBuffer } from "@lesefluss/book-import/test-fixtures/build-epub";
 import { expect, type Page } from "@playwright/test";
-import { isOnTopEdge } from "../src/pages/reader/top-edge";
 import { type FramedPage, test } from "./helpers/framed-page";
 import { DEEP_CHAPTER_LABEL, novelFixture, UNIFORM_NOVEL_TITLE } from "./helpers/novel-book";
 import { importEpubViaFilePicker, openBookFromLibrary, resetStorage } from "./helpers/seed";
+import { isOnTopEdge } from "./helpers/top-edge";
 import { reader } from "./page-objects/reader";
 
 /**

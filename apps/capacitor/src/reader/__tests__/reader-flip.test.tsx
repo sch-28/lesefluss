@@ -49,9 +49,6 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	useRouter: () => ({ navigate: vi.fn(), history: { back: vi.fn() } }),
 	useNavigate: () => vi.fn(),
 }));
-vi.mock("@/pages/reader", () => ({
-	default: () => <div data-testid="legacy-reader" />,
-}));
 vi.mock("@/hooks/use-media-query", async (importOriginal) => {
 	const original = await importOriginal<typeof import("@/hooks/use-media-query")>();
 	// Touch, so ⋯ opens its sheet: happy-dom matches (pointer: fine).
@@ -253,7 +250,6 @@ describe("the reader flip (LESE-302.6)", () => {
 		}
 		timers.mockRestore();
 
-		expect(r.container.querySelector("[data-testid=legacy-reader]")).toBeNull();
 		expect(r.container.querySelector("[data-testid=labs-reader-text]")).not.toBeNull();
 		const session = peekReaderSession(sessionKey(id, 1, text.length, content.markup?.length ?? 0));
 		expect(session?.controller.word()).toBe(shape.wordPosition);
