@@ -394,7 +394,7 @@ function bookOf(ctx: ShotContext, book: ReaderBook): string {
 	return bookId(ctx, book === "pdf" ? PDF_TITLE : "Moby Dick");
 }
 
-/** The new reader's screens, from the commit that brought each one. */
+/** The reader's screens, from the commit that brought each one. */
 export function newReaderScreens(opts: {
 	paths: string[];
 	settled: (page: Page) => Promise<void>;

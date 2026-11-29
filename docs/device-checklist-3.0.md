@@ -8,15 +8,15 @@ Tick a line only after you ran it on the device.
 
 ### Which build
 
-- Most lines: the dev build. `pnpm --dir apps/capacitor build:dev-app --server <origin> --install`. It installs as `app.lesefluss.dev` beside the release app, is a debug build (chrome://inspect attaches to its WebView), and opens every book in the new reader, as the release build does since LESE-302.6. In the adb commands below, use `app.lesefluss.dev` for it.
+- Most lines: the dev build. `pnpm --dir apps/capacitor build:dev-app --server <origin> --install`. It installs as `app.lesefluss.dev` beside the release app, is a debug build (chrome://inspect attaches to its WebView), and opens every book in the one reader, as the release build does. In the adb commands below, use `app.lesefluss.dev` for it.
 - `--install` runs a bare `adb install -r`, which fails with two devices attached. Then build without `--install` and run `adb -s <serial> install -r apps/capacitor/android/app/build/outputs/apk/debug/app-debug.apk` per device (`adb devices` lists the serials).
-- Release build only for: the update from 2.x (it must replace the installed `app.lesefluss` with the same signature), the R8 and Capacitor 8.5.3 line. Take it from the internal Play track: the AAB from `pnpm --dir apps/capacitor build:aab` does not install over adb. Since LESE-302.6 the release build has no Labs and opens every book in the new reader.
+- Release build only for: the update from 2.x (it must replace the installed `app.lesefluss` with the same signature), the R8 and Capacitor 8.5.3 line. Take it from the internal Play track: the AAB from `pnpm --dir apps/capacitor build:aab` does not install over adb. Every build opens every book in the one reader (LESE-302).
 - After `pnpm e2e:app`, run `pnpm --dir apps/capacitor run sync` before any `cap run`: e2e:app leaves a `/app/` web build in `dist` and a bare `cap run` installs a blank app.
 
 ### Which server
 
-- Without a server: build the dev build with `--server https://lesefluss.app` and stay signed out. The reader flag fetch falls back to the new reader, so every line that needs no account runs. With Diagnostics on, its telemetry lands in the production `telemetry_events` table.
-- With the 3.0 staging server: lines marked **(staging)** need an account on a 3.0 server: sign-in and sync, the remote reader flag, ESP32 sync, figures over R2, buddy markers. Build with `--server <staging origin>`; the server needs `LESEFLUSS_ALLOW_DEV_APP=true` or the dev build cannot sign in. Production (2.2) cannot take these: the dev app cannot sign in there and a 2.2 server has no R2 or reader flags.
+- Without a server: build the dev build with `--server https://lesefluss.app` and stay signed out: every line that needs no account runs. With Diagnostics on, its telemetry lands in the production `telemetry_events` table.
+- With the 3.0 staging server: lines marked **(staging)** need an account on a 3.0 server: sign-in and sync, ESP32 sync, figures over R2, buddy markers. Build with `--server <staging origin>`; the server needs `LESEFLUSS_ALLOW_DEV_APP=true` or the dev build cannot sign in. Production (2.2) cannot take these: the dev app cannot sign in there and a 2.2 server has no R2.
 
 ### Other
 
@@ -29,14 +29,14 @@ An Android emulator (Pixel profile, WebView 124, dev build against a local 3.0 s
 
 ### New since the last device pass
 
-Check these first, in the new reader, on the Pixel and the Boox.
+Check these first, on the Pixel and the Boox.
 
 - [ ] At rest the progress bar is a thin 3 px line over the text, no empty band under it; a tap on the text shows the full bar. Full strength in e-ink and high contrast. (LESE-245, LESE-247)
 - [ ] A tap on the resting line shows the bar only: no word under it is tapped, nothing is saved. (LESE-250)
 - [ ] A word tap saves that word without scrolling the text. (LESE-244) **Emulator: ok.**
-- [ ] While browsing (after a contents jump or a link), a tap on a word or beside the text saves nothing; Back still returns, Read from here saves. (LESE-250) **Emulator: ok for a contents jump saving nothing and Read from here saving, in the new reader** (a word tap while browsing not run). The classic reader saves a Contents jump at once, by design, and stays so (LESE-275).
+- [ ] While browsing (after a contents jump or a link), a tap on a word or beside the text saves nothing; Back still returns, Read from here saves. (LESE-250) **Emulator: ok for a contents jump saving nothing and Read from here saving** (a word tap while browsing not run).
 - [ ] Hold a finger on the text, let the app lose the touch end (notification shade pulled down mid-press), come back: the next scroll moves and saves normally, nothing sticks. (LESE-250)
-- [ ] A tap on a highlight opens its colours, note and delete; a glossary word opens its entry; the time left shows in the bar. (LESE-237) **Emulator: ok for the highlight tap, in both readers, and the time left** (glossary-word tap not run).
+- [ ] A tap on a highlight opens its colours, note and delete; a glossary word opens its entry; the time left shows in the bar. (LESE-237) **Emulator: ok for the highlight tap and the time left** (glossary-word tap not run).
 - [ ] The More menu holds what the header has no room for; RSVP has one play control. (LESE-236)
 - [ ] At large text the title hides in the header; the browse strip lies under the header, over no line of the first line's letters. (LESE-242, LESE-277)
 - [ ] Close a footnote popup and the image viewer: focus is back on the text (TalkBack reads from there). (LESE-242, LESE-246)
@@ -44,23 +44,23 @@ Check these first, in the new reader, on the Pixel and the Boox.
 - [ ] **(staging)** Switch sync off in Settings and on again: highlights and glossary entries are all still there, on this device and on the other one. (LESE-248) **Emulator: ok.** Local server, web /app as the other device.
 - [ ] `/link` on the website: a warning sentence, no tick box. (LESE-246)
 - [ ] Page layout: a swipe left or right turns the page; a swipe selects no text, and a slow drag or a long press after a short drag does not turn the page by accident. (LESE-252)
-- [ ] Settings > General, reader mode RSVP: a book opens in RSVP. With a keyboard (web, or a Bluetooth keyboard), the RSVP keys work as in the classic reader. (LESE-252)
+- [ ] Settings > General, reader mode RSVP: a book opens in RSVP. With a keyboard (web, or a Bluetooth keyboard), Space plays and pauses, the arrow keys step words. (LESE-252)
 - [ ] Fullscreen on, then leave it with its own button and with Android back: the bars come back, the word stays. (LESE-252)
 - [ ] Tap a word, tap it again: the second tap opens the dictionary. (LESE-252) **Emulator: ok.**
 - [ ] A web serial chapter: the previous and next chapter buttons open the neighbouring chapters. (LESE-252)
-- [ ] Read aloud in the new reader: skip back and forward, speed, sleep timer (minutes and end of chapter) and the voice choice each change what you hear on the device. (LESE-253)
+- [ ] Read aloud: skip back and forward, speed, sleep timer (minutes and end of chapter) and the voice choice each change what you hear on the device. (LESE-253)
 - [ ] RSVP with Listen on: play speaks the book and the RSVP word follows the voice; pause, then leave RSVP: the reader shows the last spoken word, and reopening the book keeps it. Listen off stops the voice. (LESE-261)
 - [ ] Read aloud paused, browse elsewhere, Listen from here: the voice starts reading there. (LESE-261)
 - [ ] A toast (e.g. "Your place is saved.") never covers the read-aloud controls or the progress bar. (LESE-255)
 - [ ] Rotate to landscape and back with a selection open and with the image viewer open: the selection bar and the viewer's close button stay inside the safe area (notch, gesture bar). (LESE-255)
-- [ ] The header buttons of the new reader are easy to hit (44 px targets), also at large system text. (LESE-255)
+- [ ] The reader's header buttons are easy to hit (44 px targets), also at large system text. (LESE-255)
 - [ ] A TXT of a few thousand lines with no blank lines between paragraphs: it opens, scrolls smoothly and pages without a stall. (LESE-256) **Emulator: ok.**
-- [ ] An old book whose chapter headings have no literal "# " in the text: the headings still show as headings, in both readers. (LESE-256)
+- [ ] An old book whose chapter headings have no literal "# " in the text: the headings still show as headings. (LESE-256)
 - [ ] Add book: tap Description with the keyboard up: the field sits above the keyboard and the bottom bar. Same on Edit book. (LESE-266) **Emulator: ok.**
-- [ ] Contents jump to a chapter that opens on a title image: the image is at the top, in both readers; in the new reader the jump saves nothing and Read from here saves the chapter's first word, the classic reader saves the jump at once by design (LESE-275). Read-aloud reaching that chapter keeps its word in view and does not scroll up to the image. (LESE-266, LESE-271) **Emulator: ok in the new reader; in the classic reader ok for opening at the chapter's first word** (a classic Contents jump not run on the emulator; e2e `contents-jump-title-image.spec.ts` covers it in Chrome).
-- [ ] Classic reader, highlight popover open, search and jump to a hit: the popover is closed after the jump. (LESE-266) **Emulator: ok.**
-- [ ] Classic reader, an EPUB made for Kindle (Morning Star): each image shows once, not twice in a row. (LESE-266) **Emulator: not run** (the emulator crashed on app launch); unit-tested only.
-- [ ] Import an EPUB whose part pages hold only an image (Morning Star), in both importers (labs reader on and off): Contents lists every part and every chapter the book's navigation names. Books imported before keep their old Contents. (LESE-266) **Emulator: not run** (the emulator crashed on app launch); unit-tested with fixtures in both importers.
+- [ ] Contents jump to a chapter that opens on a title image: the image is at the top; the jump saves nothing and Read from here saves the chapter's first word (LESE-275). Read-aloud reaching that chapter keeps its word in view and does not scroll up to the image. (LESE-266, LESE-271) **Emulator: ok.**
+- [ ] Highlight popover open, search and jump to a hit: the popover is closed after the jump. (LESE-266)
+- [ ] An EPUB made for Kindle (Morning Star): each image shows once, not twice in a row. (LESE-266) **Emulator: not run** (the emulator crashed on app launch); unit-tested only.
+- [ ] Import an EPUB whose part pages hold only an image (Morning Star): Contents lists every part and every chapter the book's navigation names. Books imported before keep their old Contents. (LESE-266) **Emulator: not run** (the emulator crashed on app launch); unit-tested with fixtures in both importers.
 - [ ] Read aloud, Stop: the media notification goes away and `adb shell dumpsys media_session` shows no PAUSED session. (LESE-266) **Emulator: ok** (STOPPED, inactive, no notification).
 - [ ] Start the app twice after the originals move: logcat shows no error about `files/books`. (LESE-266) **Emulator: ok.**
 
@@ -120,8 +120,8 @@ Page books, comics and file sync (LESE-264.8). Lines marked (3.1) ship with comi
 - [ ] Illustrated EPUB: images show, no layout shift when they load. (LESE-85.10)
 - [ ] Book styling on the Android WebView: alignment, indents, styles. (LESE-85.2)
 - [ ] (3.1) A fixed-layout EPUB with a picture page whose picture is missing shows the toast. (LESE-263.5)
-- [ ] (3.1) A fixed-layout manga EPUB of page pictures (labs on): imports with its title and cover, opens as pages in spine order, right to left when the package says so; long-press or drag on a page opens no image menu. (LESE-263.5)
-- [ ] (3.1) A fixed-layout EPUB with text pages (a children's book or cookbook, labs on): its text pages show as laid out with the book's own fonts and pictures, turn, zoom and pair like picture pages; a tap on a link in a page does nothing; with the network inspector open, opening the book loads nothing remote; a text page that names no viewport size says in its box that it can't be shown while the others still turn. (LESE-263.6)
+- [ ] (3.1) A fixed-layout manga EPUB of page pictures: imports with its title and cover, opens as pages in spine order, right to left when the package says so; long-press or drag on a page opens no image menu. (LESE-263.5)
+- [ ] (3.1) A fixed-layout EPUB with text pages (a children's book or cookbook): its text pages show as laid out with the book's own fonts and pictures, turn, zoom and pair like picture pages; a tap on a link in a page does nothing; with the network inspector open, opening the book loads nothing remote; a text page that names no viewport size says in its box that it can't be shown while the others still turn. (LESE-263.6)
 - [ ] (3.1) Double page on a tablet in landscape and on a 1280 px window: two pages side by side without a gap, the cover alone, a wide page alone; rotate to portrait: one page, the same page, nothing saved; Offset and Cover on its own re-pair without moving. (LESE-263.4)
 - [ ] Phone glyph fonts: symbols render, no tofu. (LESE-85.13)
 - [ ] "Add missing symbols" at 390 px width: fits. (LESE-109.6)
@@ -131,11 +131,11 @@ Page books, comics and file sync (LESE-264.8). Lines marked (3.1) ship with comi
 - [ ] Long-press a word: selection starts. (LESE-92.6) **Emulator: ok.**
 - [ ] Two-finger tap: toggles pause. (LESE-92.6)
 - [ ] Select in page mode: no jump to another column (readium #325). (LESE-92.6, LESE-134.3)
-- [ ] Selection in the new reader: Android's own menu (Copy / Share / Select all) does not show, as in the classic reader; only the app's selection bar shows, above the selection, or below it when the selection is at the top of the screen. Selecting saves or moves no position. A text field (search, note) keeps its own menu. (LESE-92.6, LESE-271)
+- [ ] Selection: Android's own menu (Copy / Share / Select all) does not show; only the app's selection bar shows, above the selection, or below it when the selection is at the top of the screen. Selecting saves or moves no position. A text field (search, note) keeps its own menu. (LESE-92.6, LESE-271)
 - [ ] Drag a selection handle past the page edge: the page turns and the selection extends. (LESE-92.6, LESE-92.18)
-- [ ] By hand on the Pixel, next to the classic reader: in the new reader a long press selects a word in its own tint with two handles; holding and moving extends word by word and never drags or scrolls the text; each handle grows or shrinks its end; a long press on a highlight selects it whole with the handles; the bar follows the selection and closes when it leaves the screen or the reader jumps; a note keeps the selection and opens the keyboard at once. Scroll and page layout. (LESE-274)
-- [ ] By hand on the Pixel, new reader next to the classic one (LESE-275): a slow open shows the reader's skeleton under the header, no "Loading" text and no jump when the text arrives; the header's icons sit as tight as the classic header's, each still 44px; the header's Listen only opens and closes read-aloud (closing ends it), play and pause are in the controls, which have no X (the classic controls keep theirs); the Aa menu has a gap under the header in both readers; RSVP controls sit where the classic reader puts them; no scrollbar in the scroll layout or in RSVP; two or three quick flings in a row keep their speed and never stop at the end of the mounted text; a toast while a sheet is open sits above the sheet; the Contents sheet's title, close and tabs have even gaps; the search field's border is whole in both readers; a glossary marker on a page's first word is whole at the left edge; a line-art image that the dark theme inverts opens inverted in the viewer, "Show original" shows it as in the book until the viewer closes, a photo has no such button; in landscape the text is the same size as in portrait at the same setting, as in the classic reader, and rotating keeps the word on screen.
-- [ ] By hand on the Pixel, new reader (LESE-277): browsing shows a strip under the header (Browsing · not saved, the saved percent, Read here) and no pill at the bottom; showing and hiding it moves no line, in scroll and page layout; in page layout at the smallest and largest text size, Compact and Airy, it touches no letter of the first line; both buttons are easy to hit over the strip's full height; the selection bar, a toast, the search bar and read-aloud never cover it or sit under it. Header back or Android back while browsing asks Save this place / Keep N% / Stay in the book, each does what it says; back outside browsing leaves at once; going to the home screen, swiping the app away or killing it while browsing asks nothing and reopens at the saved place. A minute of reading on at the browsed spot saves it, in both readers. The classic reader keeps its pill and asks nothing.
+- [ ] By hand on the Pixel: a long press selects a word in its own tint with two handles; holding and moving extends word by word and never drags or scrolls the text; each handle grows or shrinks its end; a long press on a highlight selects it whole with the handles; the bar follows the selection and closes when it leaves the screen or the reader jumps; a note keeps the selection and opens the keyboard at once. Scroll and page layout. (LESE-274)
+- [ ] By hand on the Pixel (LESE-275): a slow open shows the reader's skeleton under the header, no "Loading" text and no jump when the text arrives; the header's icons sit tight, each still 44px; the header's Listen only opens and closes read-aloud (closing ends it), play and pause are in the controls, which have no X; the Aa menu has a gap under the header; RSVP controls sit above the bottom edge, clear of the text; no scrollbar in the scroll layout or in RSVP; two or three quick flings in a row keep their speed and never stop at the end of the mounted text; a toast while a sheet is open sits above the sheet; the Contents sheet's title, close and tabs have even gaps; the search field's border is whole; a glossary marker on a page's first word is whole at the left edge; a line-art image that the dark theme inverts opens inverted in the viewer, "Show original" shows it as in the book until the viewer closes, a photo has no such button; in landscape the text is the same size as in portrait at the same setting, and rotating keeps the word on screen.
+- [ ] By hand on the Pixel (LESE-277): browsing shows a strip under the header (Browsing · not saved, the saved percent, Read here) and no pill at the bottom; showing and hiding it moves no line, in scroll and page layout; in page layout at the smallest and largest text size, Compact and Airy, it touches no letter of the first line; both buttons are easy to hit over the strip's full height; the selection bar, a toast, the search bar and read-aloud never cover it or sit under it. Header back or Android back while browsing asks Save this place / Keep N% / Stay in the book, each does what it says; back outside browsing leaves at once; going to the home screen, swiping the app away or killing it while browsing asks nothing and reopens at the saved place. A minute of reading on at the browsed spot saves it.
 - [ ] Long-press an image: no WebView freeze (WebView 148). (LESE-92.21)
 - [ ] Tap a footnote: the popup opens. (LESE-92.9)
 - [ ] Tap an internal link: browse jump, Back and Read from here work; a link tap never turns the page. (LESE-92.9)
@@ -146,7 +146,7 @@ Page books, comics and file sync (LESE-264.8). Lines marked (3.1) ship with comi
 
 ### Modes and back
 
-- [ ] Android back closes a selection, RSVP, read aloud, search and browse first, then leaves the reader. (LESE-92.7, LESE-92.14, LESE-92.15) **Emulator: ok.** In the new reader browse no longer ends on back: it asks Save this place / Keep N% / Stay in the book (LESE-277).
+- [ ] Android back closes a selection, RSVP, read aloud, search and browse first, then leaves the reader. (LESE-92.7, LESE-92.14, LESE-92.15) **Emulator: ok.** Browse does not end on back: it asks Save this place / Keep N% / Stay in the book (LESE-277).
 - [ ] Manual fullscreen on and off. (LESE-92.15)
 - [ ] Native read aloud: the view follows the spoken word. (LESE-92.7)
 - [ ] During read aloud, scroll by hand: it detaches, the position does not move. (LESE-92.7)
@@ -176,7 +176,7 @@ Page books, comics and file sync (LESE-264.8). Lines marked (3.1) ship with comi
 - [ ] A book imported before 3.0 keeps its position; Upgrade book keeps the word. (LESE-85.7, LESE-109)
 - [ ] "Your place is saved." shows, and the last-read book leads Home after leaving the reader. (LESE-134.7)
 - [ ] Settings at 200% system text: fits. (LESE-134.7)
-- [ ] **(staging)** Signed in, read book A in the new reader, open book B, swipe the app away mid-save; cold start and wait for the first sync without opening A: A's last word is on the server. The start writes A's entry before the first push (L19, LESE-231). (LESE-134.3)
+- [ ] **(staging)** Signed in, read book A, open book B, swipe the app away mid-save; cold start and wait for the first sync without opening A: A's last word is on the server. The start writes A's entry before the first push (L19, LESE-231). (LESE-134.3)
 
 ### Import, backup, upgrade
 
@@ -226,19 +226,17 @@ Page books, comics and file sync (LESE-264.8). Lines marked (3.1) ship with comi
 - [ ] Aa on a PDF with text shows "Show: Text | Pages" as the second row (TalkBack reads "Show", then "Text" or "Pages"), in both views; an EPUB has no Show row and keeps Spacing. Pick Pages, back to the library, reopen: pages, at the same place. Delete the stored file under `files/originals` and reopen: the book opens as text, Aa says "Show · pages need the PDF on this device" and the switch cannot be used. (LESE-262.4)
 - [ ] A PDF in page view on the Pixel: pinch a page to about 300 % and pan around it; it is blurry for a moment while pinching, then sharp at the same place on release; a drag pans and never turns. A double tap goes to 200 % and back. Tap forward through the zoomed page: it pans down, then to the next column, then turns. Rotate while zoomed: the same part of the page stays in view. Aa › Fit › Width, leave and reopen: still Width; back to Text and Pages: the book's place unchanged throughout (Stats and the library card). On the Boox a double tap does nothing. With a mouse (Chrome, 1280): the bar shows − 100% +, Ctrl + and Ctrl − zoom, Ctrl 0 goes back. (LESE-262.5)
 - [ ] A PDF in page view: drag the bar's slider: a bubble shows "12 / 200" and the page changes only on release, with the browse strip; Read here saves it, back returns to the saved page. With TalkBack, swipe up and down on the slider: one page each, read as "Page 12 of 200". Tap "12 / 200", type 150, Enter: page 150 with the browse strip; type 900: "This book has pages 1 to 200" and nothing moves. Slider to a later page, then type the number of a figure-only page: the figure shows with "Reading here won't move your place", no browse strip, and the saved place is unchanged. (LESE-262.6)
-- [ ] Import a scanned PDF with no text (emulator): it lands in the library with its cover; the import report says "Imported as pages: no text to read aloud or search" and never "No text was lost." Open it: page view, with no Text switch or Read as text; the book menu has no classic or new reader item. Turn ten pages slowly and quickly: each turn saves (the card reads "Page 11 of N"), no browse strip; a contents or slider jump browses as on any PDF. Kill the app mid-book and reopen: the same page. Read a minute or more: Stats shows the time with no words or speed. Turn onto the last page: the book moves to Finished. A book set to the classic reader before the update still opens in page view. (LESE-262.7, LESE-262.28)
+- [ ] Import a scanned PDF with no text (emulator): it lands in the library with its cover; the import report says "Imported as pages: no text to read aloud or search" and never "No text was lost." Open it: page view, with no Text switch or Read as text; the book menu has no reader choice. Turn ten pages slowly and quickly: each turn saves (the card reads "Page 11 of N"), no browse strip; a contents or slider jump browses as on any PDF. Kill the app mid-book and reopen: the same page. Read a minute or more: Stats shows the time with no words or speed. Turn onto the last page: the book moves to Finished. (LESE-262.7, LESE-262.28)
 - [ ] That scanned PDF on page 11: send the app to the background for a minute and bring it back, then turn to page 12 and kill the renderer as in the forced renderer loss above: both times the same page shows, the card reads the page you left, and Finished stays off. Back up the library and restore that backup on the same install: the book is still pages, on the same page, with the same page count. A PDF with text in page view gives the same results on its text place. (LESE-262.21: case matrix C9q, C9r, C9t)
 
-### Flags and social
+### Sign-in and social
 
 - [ ] **(3.1, Play-signed release build, website with `/auth/app-callback` deployed)** Sign in from the app in Chrome 137 or newer: an Auth Tab opens and the app is signed in on return, no page left in the browser. (LESE-272)
 - [ ] **(3.1, same build)** Sign in with a browser that has no Auth Tab (Firefox as default browser): the app is signed in on return, or the page "Returning to Lesefluss…" shows and one tap on Open Lesefluss signs it in; the browser's address bar shows no `#code=`. (LESE-272)
 
 - [ ] Release build: Settings > Reader has no Labs row, and seven taps on the version change nothing. (LESE-302.6)
-- [ ] **(staging)** Remote flag (`READER_FLAGS`) sends a book back: it opens in the legacy reader at the same word. (LESE-92.11)
-- [ ] Legacy reader on a book-format book: opens and reads. (LESE-92.24) **Emulator: ok.**
-- [ ] **(staging)** Signed in: buddy markers and the live board show in the new reader. (LESE-92.20) **Emulator: ok.**
-- [ ] **(staging)** Buddy-read discussion in the new reader, in scroll and page mode: ticks on the open progress bar open the thread; Tab and Shift+Tab reach the ticks. (LESE-254.1) **Emulator: ok.** Scroll mode, touch only.
+- [ ] **(staging)** Signed in: buddy markers and the live board show in the reader. (LESE-92.20) **Emulator: ok.**
+- [ ] **(staging)** Buddy-read discussion, in scroll and page mode: ticks on the open progress bar open the thread; Tab and Shift+Tab reach the ticks. (LESE-254.1) **Emulator: ok.** Scroll mode, touch only.
 - [ ] **(staging)** Comment markers on a narrow phone (360px), on a paragraph whose last line is full: the marker sits at the column's right edge below it, never over words, and the next paragraph moves down to make room, also with Compact spacing; a tap on it opens the block's thread and does not turn the page or move the position. (LESE-254.2, LESE-271)
 - [ ] **(staging)** TalkBack reaches the comment markers of the blocks on screen as "N comment(s), at …" buttons and opens the thread. (LESE-254.2)
 - [ ] **(staging)** Select a passage: Comment posts it to the thread; Highlight then Share shows Share at once and sends it. The position does not move. (LESE-254.3) **Emulator: ok.**
@@ -247,7 +245,7 @@ Page books, comics and file sync (LESE-264.8). Lines marked (3.1) ship with comi
 
 Note the WebView version (Settings > Diagnostics) on the line before you start.
 
-- [ ] Labs reader opens and reads at all on the device. (LESE-92.1)
+- [ ] The reader opens and reads at all on the device. (LESE-92.1)
 - [ ] Page mode: no page-turn animation on e-ink. (LESE-92.3)
 - [ ] A PDF's pages (Aa › Show › Pages): turns without animation or flash, the page stays black on white, never inverted. (LESE-262.1)
 - [ ] E-ink theme: the Layout choice (Scroll, Page) in Appearance reads right. (LESE-92.3)
@@ -278,7 +276,7 @@ Device sync goes through the account: every line here is **(staging)**.
 - [ ] Re-send after Upgrade book: maps to the same word. (LESE-109.4)
 - [ ] RSVP on the device with legacy `# ` headings: reads right. (LESE-109.6)
 - [ ] Device ahead of the phone: syncs like a reader move. (LESE-103.10)
-- [ ] Pair the ESP32, open the book in the new reader in scroll mode, then in page mode; read ahead on the device: the reader follows with no toast, and the device keeps its word, the page start is not pushed back (§17 I16). (LESE-227, LESE-134.3)
+- [ ] Pair the ESP32, open the book in scroll mode, then in page mode; read ahead on the device: the reader follows with no toast, and the device keeps its word, the page start is not pushed back (§17 I16). (LESE-227, LESE-134.3)
 
 ## Desktop Chrome on Windows
 
@@ -298,7 +296,7 @@ Known audit items with no device here. Listed so they are not lost; nothing to t
 
 ## Budgets
 
-Thresholds are pre-registered in LESE-80.1. A miss by 2x or more with no fix in the layout is a no-go and reopens ADR-0008; the flip waits (LESE-134.3).
+Thresholds are pre-registered in LESE-80.1. A miss by 2x or more with no fix in the layout is a no-go and reopens ADR-0008; the release waits (LESE-134.3).
 A metric not measured is written down as not measured.
 No script measures on a device. The release gate (`pnpm --dir apps/capacitor gate:release`) measures the same metrics in desktop Chromium at 1x and 4x CPU throttle; on the devices every number below is taken by hand.
 Attach chrome://inspect to the app's WebView (debug build, USB debugging on) for the console snippets.
@@ -400,14 +398,14 @@ The release gate's renderer-scroll-fling spec measures rAF frame gaps and long t
 
 The release gate measures none of these (desktop Chromium, no React shell, no real book shapes). Take each once, write the number next to it; a number with no threshold is a finding to compare, not a go or no-go on its own. Renderer memory is the PSS of the WebView renderer, as above.
 
-- [ ] Open a 1M-word EPUB in the new reader, scroll and page layout, tap to text: the time, the longest task and the PSS after open (against the 150 MB budget).
+- [ ] Open a 1M-word EPUB, scroll and page layout, tap to text: the time, the longest task and the PSS after open (against the 150 MB budget).
 - [ ] A TXT of about 100k words with one paragraph per line and no blank lines: open time, whether it renders, then a font change; in page layout, the chunk's page count and whether the line breaks show.
 - [ ] A fling across 3 or more section boundaries in a styled book with justify and hyphenation on: the frame times at each boundary.
 - [ ] Page layout into a chapter with 20 or more figures: the relayouts (Performance panel) and the jank right after the turn.
 - [ ] 50 page turns with the full app: the turn-to-paint p95 (snippet above) and the React commit time from the Profiler.
 - [ ] Read aloud for 10 minutes on the Pixel and the Boox: CPU, battery drain, and e-ink ghosting of the active underline.
 - [ ] The reader idle for 10 minutes on the Boox: CPU wake-ups (the 300 ms visible-words poll).
-- [ ] Legacy reader, first open of a 2.2-imported text-only EPUB after the update: the long tasks starting about 3 s after open.
+- [ ] First open of a 2.2-imported text-only EPUB after the update: the long tasks starting about 3 s after open.
 - [ ] Import an illustrated EPUB near the 64 MB image cap on a 2 to 3 GB phone: peak PSS, and whether the WebView is killed. Again for Upgrade book on a large EPUB.
 - [ ] An hour of paging through an illustrated book: renderer PSS every 10 minutes.
 - [ ] **(staging)** First sync on a fresh device of an account with 100 or more books: request size, time, client heap peak; on the server, `EXPLAIN ANALYZE` of `contentUsage` for that account.
@@ -446,7 +444,7 @@ Emulator numbers (WebView 124, 4 GB AVD) are in the spike report; the phone run 
 5. pdf.js on a 300 MB scanned PDF, 64 KB chunks, 200 random turns, reopen after 150 MB loaded: renderer peak under 300 MB (emulator, reopen every 20 pages: 248 MB; 446 MB without reopen). Page turn median under 300 ms (emulator 115 ms). Then open a 1 GB scan once: does it open, and what is the peak? (sets the PDF cap above 500 MB)
 6. Decode 50 pages of 2400x3400 with `resizeWidth` 1080 and 10 live: renderer peak under 200 MB (not run on the emulator; expected from 6.6 MB a page: 50 live 414 MB, 5 live full-size 303 MB). Note WebGL MAX_TEXTURE_SIZE (emulator 4096) and whether `<img>.decode()` of the 800x20000 strip throws EncodingError (flaky on the emulator).
 7. 500 MB stored CBZ, 50 random pages: open under 50 ms, renderer peak under 200 MB (emulator 6 ms, 135 MB). Repeat with a 1.5 GB zip64 CBZ: same peak expected (sets the CBZ cap; files of 2 GiB or more cannot be range-read through the local server).
-8. New reader (Settings > Labs), long-press a word: does Android's floating menu (Copy / Share / Select all) cover the app's selection bar? Emulator WV124: yes.
+8. In the reader, long-press a word: does Android's floating menu (Copy / Share / Select all) cover the app's selection bar? Emulator WV124: yes.
 9. Select a word, tap elsewhere: does a native toolbar stay until the next touch? Emulator WV124: no (gone after 0.4 s).
 10. Open a book, then kill the renderer: on a retail phone use a memory-heavy page from the harness (`kill -9` needs root; the renderer runs under an isolated uid). The app is back on its shell in about 3 s; a second death within 30 s closes it. Emulator 2.4 s. Note whether the book's position is unchanged after reopening it.
 11. Boox: repeat steps 1, 5 and 7 (the e-reader has less RAM); note where the renderer dies, if it does.

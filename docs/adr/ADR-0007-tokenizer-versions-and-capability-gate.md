@@ -38,7 +38,7 @@ missing from `V2_SYMBOL`.
 - A tokenizer change for an existing book is a [content revision](../../CONTEXT.md#content-revision)
   (ADR-0006) and goes through the same remap.
 - **New imports through the book-format importer are version 2 (LESE-85.7)**
-  (`IMPORT_TOKENIZER_VERSION`): the app's file and URL imports with the labs reader on, and the
+  (`IMPORT_TOKENIZER_VERSION`): the app's file and URL imports (since LESE-302 every one; pasted text stays legacy), and the
   articles the extension saves through the server once `ARTICLE_BOOK_FORMAT=on`. That server
   switch is off by default, so the server keeps writing the legacy importer's version 1 text until
   3.0 clients are out. The legacy importer stays on version 1

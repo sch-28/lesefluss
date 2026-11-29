@@ -126,7 +126,6 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	I2q: { test: "src/reader/layouts/__tests__/scroll-speed.test.ts", title: "I2q:" },
 	I5b: here("I5b", CONTROLLER),
 	I5c: [{ test: WORD_AT_POINT, title: "I5c:" }, input("I5c:")],
-	I5d: { none: "the classic reader and its word gestures are deleted (LESE-302.7)" },
 	L11h: [here("L11h", WRITER), { test: SAVE_WRITER, title: "L11h:" }, session("L11h:")],
 	L5c: session("L5c:"),
 	I6c: [here("I6c", CONTROLLER), input("I6c:")],
@@ -626,16 +625,6 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ test: PDF_PAGES, title: "C9o: a chapter on no linked page" },
 		{ test: PDF_SHELL, title: "C9o: Contents lists the text's chapters" },
 		{ test: PDF_SHELL, title: "C9o: without a page map" },
-	],
-	C9p: [
-		{
-			test: "src/reader/__tests__/reader-flip.test.tsx",
-			title: "the reader flip (LESE-302.6)",
-		},
-		{
-			test: "src/reader/__tests__/labs-reader-pages.test.tsx",
-			title: "offers no way to the classic reader in its menu",
-		},
 	],
 	C9q: [
 		{ test: "src/reader/__tests__/page-view-position.test.ts", title: "C9k: a page book's turns" },

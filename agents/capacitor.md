@@ -29,8 +29,8 @@ pnpm build          # Production build (native)
 - Application id `app.lesefluss.dev`, name "Lesefluss Dev", dark-blue launcher background (`android/app/src/dev/res`, added to the debug source set only with the Gradle property `-PleseflussDev`). Its own data, file provider authorities and share-sheet entry.
 - Sign-in returns on its own scheme `lesefluss-dev://auth-callback`, registered only in `android/app/src/dev/AndroidManifest.xml` (which replaces `src/debug`'s manifest under `-PleseflussDev`). The release app has no custom scheme: it returns through the App Link `https://lesefluss.app/auth/app-callback` (LESE-272, docs/deep-links.md), and `authCallbackParams` in `services/app-variant.ts` refuses `lesefluss://`. The installed application id, not the bundle marker, decides whether the app opens `/auth/mobile-callback?app=dev`, so a bundle packed by the other Gradle variant still gets its token back, which the server honours only with `LESEFLUSS_ALLOW_DEV_APP=true` (see agents/web.md); without it the page says the server does not sign in this build.
 - The sync server is the required `--server` flag, passed as `VITE_SYNC_URL` over whatever the env files name (Vite lets process env win); the script never reads or writes an env file.
-- The web build carries the marker `VITE_APP_VARIANT=dev` (`isDevBuild()`): labs unlocked and the new reader on by default (`services/reader-labs.ts`; turning it off stores `"0"`), the remote reader flag still sends books back to legacy. `google-services.json` has no Firebase client for the dev id: Gradle skips `processDebugGoogleServices` so the build passes, and `services/push` turns push off for the marker.
-- Release builds never see any of it: the release build type ignores `-PleseflussDev`, and `build:apk` / `build:aab` rebuild the web app without the marker. The script leaves the dev bundle in `dist/` and the synced Android assets, so any native build that skips the web build (Android Studio Run, `cap run`, a bare `./gradlew`) packs it under the release id (labs on, push off, staging server); run `pnpm run sync` first. Use `-PleseflussDev` only through `build:dev-app`: over a release bundle it leaves push on without a Firebase config.
+- The web build carries the marker `VITE_APP_VARIANT=dev` (`isDevBuild()`). `google-services.json` has no Firebase client for the dev id: Gradle skips `processDebugGoogleServices` so the build passes, and `services/push` turns push off for the marker.
+- Release builds never see any of it: the release build type ignores `-PleseflussDev`, and `build:apk` / `build:aab` rebuild the web app without the marker. The script leaves the dev bundle in `dist/` and the synced Android assets, so any native build that skips the web build (Android Studio Run, `cap run`, a bare `./gradlew`) packs it under the release id (push off, staging server); run `pnpm run sync` first. Use `-PleseflussDev` only through `build:dev-app`: over a release bundle it leaves push on without a Firebase config.
 - The dev app does not receive invite App Links: `https://lesefluss.app/invite/` only verifies for the release package in assetlinks, so the release app or the browser opens them.
 
 ## Web Embed Build
@@ -92,25 +92,19 @@ src/
       index.tsx           # Book grid, import FAB, long-press → action sheet, transfer progress modal
       book-card.tsx        # Individual book card (short tap → reader, long press → action sheet)
       transfer-modal/
-    reader/
-      index.tsx           # BookReader page - VList, scroll/tap/selection handlers, position sync, font size controls
-      paragraph.tsx       # React.memo paragraph component - word spans (no handlers), heading detection, highlight/selection rendering
-      word-gestures.ts    # Word taps and long presses from document-level listeners, routed by data-word (keeps paragraphs plain text to TalkBack)
+    reader/               # Pieces the reader (src/reader/) shares: RSVP, read aloud, sessions, sheets
       reader-announcer.tsx    # The reader's one polite live region (announce())
       selection-toolbar.tsx   # Floating two-step toolbar for selections and highlights (actions → colours/note/delete)
       toolbar-position.ts     # Pure toolbar placement: above the selection, else below, else pinned; clamped to screen
-      word-at-point.ts        # Word index under a viewport point (used by long-press drag, handle drag, mouse drag)
-      browse-controller.ts    # Browse-mode state machine (pure class; wrapped by use-browse-mode.ts)
-      use-browse-mode.ts      # Thin hook: one BrowseController per reader mount, anchor mirrored into state
       browse-detector.ts      # Pure detectors: too-fast scroll enters browse mode, resumed reading leaves it
-      browse-bar.tsx          # Browse-mode pill: Back to N% / Read from here
-      highlights-list-modal.tsx # Bottom-sheet listing all highlights for the book; tap to jump
+      annotations-sheet.tsx   # Contents, highlights and glossary tabs; tap to jump
     settings.tsx          # Settings hub - links to RSVP, Appearance, Device, Cloud Sync sub-pages, feedback
     settings/
       rsvp.tsx              # RSVP speed settings (uses useAutoSaveSettings)
       appearance.tsx        # Theme, font, reading time settings (uses useAutoSaveSettings)
       device.tsx            # ESP32 BLE connection, sync to/from device
       sync.tsx              # Cloud sync - sign in/up, sync now, sign out
+  reader/                 # The reader: model, dom, layouts, position, input, decorations, overlays, pages, shell (see Book Reader)
   components/
     desktop-sidebar.tsx    # Desktop/web sidebar nav (brand, Library, Settings links)
   hooks/
@@ -282,67 +276,27 @@ save.mutate({ wpm: 400 });
 - **Mutations handle invalidation** - every `useMutation` has an `onSuccess` that invalidates the right keys.
 - **Key hierarchy** - `bookKeys.all = ['books']` is a prefix of `bookKeys.detail(id) = ['books', id]`, so invalidating `bookKeys.all` cascades to all detail/content queries.
 - **Position saves in the Reader** use raw `queries.updateBook()` directly - fire-and-forget, high-frequency writes.
-- **Browse mode** (reader): `BrowseController` (`browse-controller.ts`, via `useBrowseMode`) owns it; `index.tsx` only wires call sites. Jumps (TOC, search, highlight, glossary, scrub), a too-fast manual scroll, or the toolbar Compass button freeze the saved position at an anchor (written once on entry if not already in the DB). While browsing `savePosition` only tracks the resting word (RSVP excepted) and the session is paused; "Read from here", or resumed reading (auto-commit with an Undo toast, the reading streak backfilled into a new sitting via `SessionTracker.backfill`, discarded on Undo; tapping Next chapter commits too), commits via `writePosition`. See CONTEXT.md "Browse mode".
+- **Browse mode** (reader): the position controller (`reader/position/`) owns it; a jump that only previews, or a too-fast manual scroll, saves nothing until reading resumes. The rules are `docs/reader-position-design/`; see CONTEXT.md "Browse mode".
 - **Non-React callers** (BLE contexts, bookImport.ts) use raw `queries.*` for writes; call `queryClient.invalidateQueries()` if UI refresh needed.
 - **`useIonViewWillEnter`** in Library calls `qc.invalidateQueries({ queryKey: bookKeys.all })` to refresh when navigating back from the reader.
 - **Settings pages** use `useAutoSaveSettings()` - optimistic cache update on every change, debounced DB write (300ms). Replaces the old draft-then-save pattern. `updateSetting(key, value)` for individual fields, `replaceAll(patch)` for bulk updates (e.g. loading from BLE). Flushes pending writes on unmount.
 
-## Book Reader (`src/pages/reader/`)
+## Book Reader (`src/reader/`)
 
-Full-screen virtualized scroll reader split across three files:
-- `index.tsx` - page shell, data loading, scroll/tap/selection handlers, position sync, progress bar, TOC/highlights modals, theme
-- `paragraph.tsx` - `React.memo` component for a single paragraph; word spans, heading detection, highlight/selection rendering. The spans carry no handlers: `word-gestures.ts` routes taps and long presses from document by `data-word`, and only a click after its own pointerdown is a tap (a TalkBack activation is not)
-- `selection-toolbar.tsx` - floating toolbar for a selection or a highlight; two steps (see Highlights & annotations)
-- `use-highlight-selection.ts` - selection state machine, handle drags, toolbar positioning (`toolbar-position.ts`), highlight saves
-- `highlights-list-modal.tsx` - bottom-sheet listing all book highlights ordered by position; tap to jump
-- `dictionary-modal.tsx` - bottom-sheet modal fetching definitions from the catalog service's own dictionary via react-query
+One reader opens every book: the route `/tabs/reader/$id` renders `reader/shell/labs-reader-shell.tsx`, which picks the text shell (`text-book-shell.tsx`), the page shell for a page book (`page-book-shell.tsx`) or the PDF page view (`pdf-page-shell.tsx`). The architecture is ADR-0008: an own renderer without virtualization, built around a DOM-free position controller.
+- `reader/model/`: the book model from the stored [book markup](../CONTEXT.md#book-markup); a book without markup is rebuilt from its text by `legacyMarkup()`.
+- `reader/dom/`: sections rendered once as plain DOM outside React (`render-section.ts`), typography and `reader.css`.
+- `reader/layouts/`: the scroll and page layouts behind one interface; they report only user navigation.
+- `reader/position/`: the position controller, its owners and the save writer. The rules and the case matrix are `docs/reader-position-design/` (part 3 is the matrix, pinned by `position/__tests__/case-matrix.cases.ts`).
+- `reader/decorations/`, `reader/overlays/`, `reader/input/`: highlights, search hits and the spoken word through the CSS Custom Highlight API; badges, the goal line and the reading ruler as overlays; taps, selection and swipes.
+- `reader/pages/`: page books (comics, scanned PDFs, fixed-layout EPUB).
+- `reader/shell/`: the React chrome (header, scrub bar, sheets, browse strip, RSVP and read-aloud bridges).
 
-Uses `virtua`'s `VList` for virtualisation (~20–30 paragraphs in the DOM at any time regardless of book size).
-
-### Which reader opens a book
-
-`useBookReader` (`services/use-book-reader.ts`) asks `readerFor` (`services/reader-flags.ts`), in this order:
-1. Labs reader off: the classic reader, whatever the server flag or the book's choice. `isNewReaderOn()` (`services/reader-labs.ts`) is true only with labs unlocked (seven taps, `import.meta.env.DEV` or the dev build) and the stored flag `"1"` (or nothing stored in the dev build).
-2. Labs on: the book's own choice ("Read in classic/new reader"), then the server's `GET /api/reader-flags` (`readerDefault` plus its legacy lists), then the new reader when no flag was ever fetched.
-
-The server flag is fetched only while labs is on, and it can only send books back to classic: `READER_FLAGS` unset serves `readerDefault: "new"`, which reaches only labs users. The default flip (LESE-92.25) is a code change in the app, not a server setting.
+`src/pages/reader/` keeps the pieces the shell shares: RSVP (`rsvp-view.tsx`, `use-rsvp-engine.ts`), read aloud (`use-read-aloud.ts`), sessions, the selection toolbar, the dictionary, glossary, search and the appearance popover.
 
 ### Position = UTF-8 byte offset
 
-All positions are **UTF-8 byte offsets** into the content string - the same number the ESP32 stores in `position.txt` and reports over BLE. This is critical: use `utf8ByteLength()` (exported from `Paragraph.tsx`, wraps `TextEncoder`) everywhere offsets are calculated. Never use JS `.length`, which counts UTF-16 code units and diverges for any non-ASCII character.
-
-### Data model
-
-Computed once in `useMemo([content])` in `index.tsx`:
-
-```ts
-paragraphs: string[]       // content.split("\n\n") - needed for VList item count
-paragraphOffsets: number[] // UTF-8 byte offset where each paragraph starts in content
-chapters: Chapter[]        // parsed from contentRow.chapters JSON; empty for TXT books
-```
-
-### Runtime operations
-
-| Operation | How | Cost |
-|-----------|-----|------|
-| Scroll end → save position | DOM span query for top-left visible word | O(n) visible spans |
-| Open → scroll to position | Binary search `paragraphOffsets` for `book.position` | O(log p) |
-| Word tap → save position | `tokenOffset` passed via `onWordTap` callback | O(1) |
-| Highlight active word | `tokenOffset === activeOffset` during render | O(1) per span |
-| Progress bar scrub | Binary search `paragraphOffsets` for target byte → `scrollToIndex` | O(log p) |
-| Chapter jump | Binary search `paragraphOffsets` for `chapter.startByte` → `scrollToIndex` | O(log p) |
-
-### Key patterns
-
-- **`VListHandle`** via `useRef<VListHandle>` - exposes `findItemIndex`, `scrollToIndex`, `getItemOffset`, `getItemSize`, `cache`
-- **`CacheSnapshot`** stored in a module-level `Map<bookId, CacheSnapshot>` on unmount; restored via `cache` prop on mount - pixel-accurate scroll restoration
-- **`onScrollEnd`** fires position save (no debounce timer needed): the viewport-top word. It keeps the last settled word (`settledWordRef`) when the view moved less than 4px since the last scroll end (layout clamp, soft keyboard), and at the very bottom, where a later saved word is still on screen but can never reach the top
-- **Scroll ticks** only know the paragraph, so they never replace a finer saved word in the same paragraph (or a later one at the very bottom); otherwise leaving mid-scroll would flush a paragraph-start rewind
-- **Two offset states:** `activeOffset` (word highlight, set to `-1` while scrolling) and `progressOffset` (progress bar, updated every scroll frame)
-- **Word tap - two-stage:** first tap highlights the word and saves position; second tap on the already-highlighted word opens the dictionary modal
-- **Heading paragraphs** (prefixed `# `) are not tappable
-- **Body images** (EPUB imports, see `book_images` above): `index.tsx` parses `contentRow.imageAnchors` and loads image metadata with `queryHooks.useBookImages`, then `buildFigureMap` (`reader-figures.ts`) keys each figure by the paragraph containing its anchor word's byte (`wordIndex.byteOfClamped` against `paragraphOffsets`; paragraph start words are floored, so comparing words would misplace an image before a `# ` heading); anchors at or past the word count become `trailingFigures`. Both views pass `figuresByParagraph` into `Paragraph`, which renders the figures above the inline chapter heading and the text (also for `# ` heading paragraphs); trailing figures render after the last paragraph (scroll) or in the last chunk (page). `ReaderFigure` loads one data URL via `bookKeys.image(bookId, key)` and renders nothing when the bytes are not stored. Figures carry no `data-word` spans, so position save, alignment and pagination ignore them. The figure carries `aspect-ratio` inline (4:3 when the size could not be sniffed at import) so the box is sized before load and the img only mounts once its data URL is known, `draggable={false}` (WebView long-press freeze), and CSS caps it under `--reader-page-height` in page mode with `break-inside: avoid`. Themes: sepia `mix-blend-mode: multiply`; dark inverts only `.reader-figure--line-art` (import-time flag) and screens it into the page.
-- **Routing** - `/reader/:id` is placed outside `IonTabs` in `App.tsx` so the tab bar is not rendered
+All positions are **UTF-8 byte offsets** into the content string - the same number the ESP32 stores in `position.txt` and reports over BLE. This is critical: use `utf8ByteLength()` (`@lesefluss/core`, wraps `TextEncoder`) everywhere offsets are calculated. Never use JS `.length`, which counts UTF-16 code units and diverges for any non-ASCII character.
 
 ### Reading themes
 
@@ -350,13 +304,9 @@ Four themes, stored in settings as `readerTheme` (synced): `dark` (default), `se
 
 The reader and its sheets carry `reader-theme-{name}`, which sets the `--reader-*` variables in `theme/monochrome.css`; app tokens for high contrast are `.dark.high-contrast` in `theme/variables.css`. Themes change colours only, never font weight, size or spacing: page mode's layout cache does not key on the theme, so a metric change would leave pagination stale. High contrast's extra cues (highlight underlines, the spoken word's underline, glossary rings) are box-shadows and text decorations for that reason. In high contrast, `focalLetterColorFor()` lightens the red and blue RSVP focal presets; the stored colour is unchanged.
 
-### Progress bar
+### Progress, contents and browse
 
-Fixed bar at the bottom of `IonContent`, positioned `calc(env(safe-area-inset-bottom) + 8px)` above the screen edge. Tap or drag (pointer capture) to scrub. Updates live during scrolling via `progressOffset`.
-
-### TOC / Chapter navigation
-
-`listOutline` toolbar button - only rendered when `chapters.length > 0` (EPUB imports only). Opens a sheet modal listing all chapters; tapping binary-searches `paragraphOffsets` for its `startByte` and scrolls there. On open, `ContentsList` marks the current chapter (`aria-current`) and scrolls it near the top of the half-height sheet, expanding the sheet to full height when the scroll clamps near the end of the list; serials pass `currentBookId` to `SeriesChapterList`, which does the same once per mount via `VList.scrollToIndex`.
+The scrub bar (`reader/shell/scrub-bar.tsx`) scrubs and jumps; `pages/reader/percent-go-to.tsx` jumps to a percent. Contents (`ContentsList`, from the book's outline) marks the current chapter (`aria-current`) and scrolls it near the top of the half-height sheet; serials use `SeriesChapterList`. A fast scroll or a jump that only previews enters browse, shown by the browse strip ("Browsing · not saved"), and nothing is saved while it shows (`docs/reader-position-design/`).
 
 ### Highlights & annotations
 
@@ -366,17 +316,17 @@ The floating toolbar has two steps:
 - **actions** (unsaved selection): Highlight, Note, Look up (single word only, disabled otherwise), Glossary, Comment (buddy read only). Highlight and Note save with the last-used colour (`localStorage` `lesefluss:highlight-color`); Note saves first so a note is never lost.
 - **styled** (saved highlight): colour swatches, Note, Share (buddy read only), Delete.
 
-Long-pressing a highlighted word (or tapping it a second time in scroll mode) selects the existing highlight in the styled step; dragging a handle then resizes it (committed on release). There is no close button: tapping outside dismisses, and a saved highlight stays saved. The Highlights tab of the annotations sheet lists all highlights; tap to jump.
+Tapping a saved highlight, or long-pressing it, selects it in the styled step; dragging a handle then resizes it (committed on release). There is no close button: tapping outside dismisses, and a saved highlight stays saved. The Highlights tab of the annotations sheet lists all highlights; tap to jump.
 
-- Offsets stored as UTF-8 byte word-start offsets (same as `data-offset` on word spans)
+- Offsets stored as UTF-8 byte word-start offsets
 - Overlapping highlights allowed; most-recently-created color wins visually
 - Deleting a book cascades to its highlights (`deleteHighlightsByBook` called in `deleteBook`)
-- `highlightsByParagraph: Map<index, HighlightRange[]>` memoized in the reader
-- Handles use `touch-action: none`; during a long-press drag `word-gestures.ts` blocks `touchmove` so the page doesn't scroll, and page mode ignores the drag instead of swiping
+- Highlights are drawn as CSS custom highlights (`reader/decorations/`), never as per-word elements
+- Handles use `touch-action: none`; during a long-press drag `reader/input/` blocks `touchmove` so the page doesn't scroll, and page mode ignores the drag instead of swiping
 
 ### Dictionary lookup
 
-Tap an already-highlighted word → opens a bottom-sheet with the definition from the catalog's `GET /dictionary` endpoint, backed by our own Wiktionary-derived data. Results cached permanently by react-query, keyed by word *and* book language.
+Tap the marked word a second time → opens a bottom-sheet with the definition from the catalog's `GET /dictionary` endpoint, backed by our own Wiktionary-derived data. Results cached permanently by react-query, keyed by word *and* book language.
 
 The word is sent with its original casing and no normalisation — the server owns the lookup-key rule, so there is one definition of it rather than two that can drift, and casing disambiguates German homographs ("Bäume" the trees vs "bäume" the verb).
 
@@ -386,7 +336,7 @@ Shows part of speech, up to 3 definitions per part of speech, and examples. Infl
 
 - **Native** (`android/.../TtsPlayer.java`, `TtsService.java`, `TtsPlugin.java`): `TtsPlayer` is a process singleton that owns the `TextToSpeech` queue, so play, pause, skip and the sleep timer keep working while the WebView's JS is frozen with the screen off. It tracks the spoken word inside the current sentence from `onRangeStart` and resumes mid-sentence by speaking `text.substring(offset)` with utterance id `"<segment>:<offset>"`. Audio focus loss and `ACTION_AUDIO_BECOMING_NOISY` pause it and rewind `ttsRewindWords` on the next play. `TtsService` is a `mediaPlayback` foreground service holding the MediaStyle notification (cover, chapter, prev/next sentence, stop); the `MediaSession` takes lock-screen, Bluetooth and car buttons. The manifest's `<queries>` entry for `TTS_SERVICE` is required on Android 11+.
 - **JS** (`src/services/tts/`): `segments.ts` slices the raw content (`WordIndex.charOf`) into sentence utterances with `Intl.Segmenter` (60-word cap, heading `#` markers blanked to keep offsets); `index.ts` (`ReadAloud`) sends 300 segments at a time (about half an hour) and answers `needMore`; `listen-sessions.ts` (`ListenRecorder`) turns the native playback log into `mode: "listen"` session rows (persisted through `services/reading-sessions`, shared with the reading tracker); `pace.ts` turns the WPM setting into the engine's rate multiplier, learning each voice's pace at rate 1 from what it speaks (per-device, localStorage); `voices.ts` holds per-language voice choices (`settings.tts_voices` JSON keyed by primary language).
-- **Reader** (`use-read-aloud.ts`, `read-aloud-controls.tsx`, `spoken-word.ts`): while active the voice owns the position (`readAloudRef` gates scroll ticks, settles, taps and jumps in `index.tsx`). The spoken word is marked with a CSS custom highlight (`::highlight(tts-word)`), never React state, and followed via `ReaderViewHandle.followWord`, which never reports a settle; any settle, touch scroll or wheel while active detaches following. In RSVP the voice drives `RsvpViewHandle.showWord`. Position saves are throttled to 2 s and flushed on pause/stop/unmount; the visual session tracker is off while read aloud is on, playing or paused.
+- **Reader** (`pages/reader/use-read-aloud.ts`, `read-aloud-controls.tsx`, `reader/shell/use-voice.ts`): while active the voice owns the position (an owner of the position controller). The spoken word is marked with a CSS custom highlight, never React state, and followed unless Follow the voice is off; in RSVP the voice drives `RsvpViewHandle.showWord`. Position saves are throttled to 2 s and flushed on pause/stop/unmount; the visual session tracker is off while read aloud is on, playing or paused.
 - **Settings**: `routes/tabs/settings/read-aloud.tsx` (device-local `tts_*` columns, migration `0042_read_aloud.sql`); speed is `tts_wpm`, never a raw multiplier.
 - **Rollout**: the server must accept `listen` sessions (web migration `0039_listen_session_mode.sql`) before an app that records them ships, or the whole sync push is rejected.
 
@@ -435,5 +385,5 @@ className={isActive ? "sidebar-item active" : "sidebar-item"}
 - BLE status badge between tabs on mobile (no dedicated connection page)
 - **Library:** book grid (3 cols), cover art, progress bar, "On device" badge; empty state; FAB to import; sync button in header (triggers cloud sync); short tap → reader; long press → action sheet; transfer progress modal
 - **Settings:** hub page linking to RSVP, Appearance, Device, Cloud Sync sub-pages, export, changelog, onboarding, and the website feedback form
-- **BookReader:** full-screen virtualized reader, word highlight, back button, dark/light theme toggle, progress bar, TOC navigation, dictionary lookup; position syncs bidirectionally with ESP32
+- **BookReader:** full-screen reader (see Book Reader above), word highlight, back button, dark/light theme toggle, progress bar, TOC navigation, dictionary lookup; position syncs bidirectionally with ESP32
 - **Toasts:** only through `components/toast.tsx`, shown bottom-center above every visible `[data-toast-clear]` element (`components/toast-offset.ts`); mark any new fixed bottom bar or button with `data-toast-clear`

@@ -1,6 +1,6 @@
 # 3.0 exit checklist
 
-What has to be true before 3.0 ships, and before the new reader becomes the default (LESE-92.25).
+What has to be true before 3.0 ships (LESE-92.25).
 Tick a line only with its evidence.
 Device items live in `docs/device-checklist-3.0.md`.
 
@@ -20,16 +20,16 @@ Each item is checked by the release gate, a device-checklist line or a step belo
 - [ ] Android WebView budgets met on the Pixel and the Boox: the result table of the device checklist, verdict go. (LESE-80.1, LESE-134.3)
 - [ ] Known 3.0 limit accepted: in the new page layout a figure-only page reopens on the page holding its anchor word, not on the figure page (rows C3p, C3p2, C3p3, C3q; no figure-page hint). (LESE-232)
 - [ ] Known 3.0 limit accepted: on the web app a frozen tab that holds the library cannot be taken over by "Use it here"; the user closes that tab, then the other tab opens the library (row N19b; no steal or fence). (LESE-246)
-- [ ] Module budgets (D4): reader `index.tsx` is composition only, no virtualization dependency.
+- [ ] Module budgets (D4): the reader shell is composition only, no virtualization dependency.
 - [ ] One week of dogfooding with zero position regressions, below. (LESE-134.4)
 - [ ] Telemetry error budget met: zero `reader_save_dropped` and `reader_restore_off` from the dogfooding devices, below. (LESE-92.17, LESE-134.4)
 - [ ] Integration tests run on a throwaway Postgres: green. `bash scripts/integration-pg.sh`, part of the full gate. (LESE-85, LESE-228, LESE-226)
 
 ### E1 carry-over table
 
-"must" means needed before the default flips.
+"must" means needed before 3.0 ships.
 
-| Feature | How on the new renderer | Flip |
+| Feature | How on the new renderer | 3.0 |
 |---|---|---|
 | Highlights (4 colours) + notes | Highlight API groups per colour; notes as before | must |
 | Glossary names: underline + avatar badge | underline via Highlight API; badges as overlay elements | must |
@@ -51,7 +51,7 @@ Each item is checked by the release gate, a device-checklist line or a step belo
 | Goal chip, buddy-read markers, live board, dictionary, scrub, wake lock, volume keys | outside the text | must |
 | Screen readers | real semantic DOM (headings, lists, tables); re-test | must |
 
-Swipe page turn, RSVP keys and default mode, fullscreen, dictionary on second tap and serial chapter buttons (LESE-252), the read-aloud controls (LESE-253), RSVP audio (LESE-261) and the buddy-read discussion (LESE-254) are built in the new reader; their device lines are in the device checklist.
+Swipe page turn, RSVP keys and default mode, fullscreen, dictionary on second tap and serial chapter buttons (LESE-252), the read-aloud controls (LESE-253), RSVP audio (LESE-261) and the buddy-read discussion (LESE-254) are built in the reader; their device lines are in the device checklist.
 
 ### Page books and PDF pages
 
@@ -66,7 +66,6 @@ Swipe page turn, RSVP keys and default mode, fullscreen, dictionary on second ta
 | Zoom, fit, rotate | no write | C9i | 262.5 |
 | Last page of a page book | finished; 95 % does not finish it | C9k | 262.7 |
 | Background, kill, renderer loss | the same page reopens; the restart writes nothing | C9q, C9r | the page-book line after the scanned-PDF line, 262.26 |
-| Classic reader routes (Labs off, per-book classic, remote legacy default) | a page book opens in page view; a word book opens in the new reader at its saved word | C9p | 262.28, LESE-302.6 |
 | Sync between two 3.0 devices | the later turn wins | C9l | the staging lines (262.29) |
 | Older clients and servers | none sends or takes a page book; a word entry never moves one | C9m, C9n | the 2.x staging line |
 | Backup, restore, pull to a new device | pages, count, page and finished state kept | C9t | the page-book line |
@@ -83,7 +82,7 @@ Moved to 3.1 with the comics and file-sync cut (LESE-263 decision of 2026-11-26)
 
 The rule (LESE-134.4):
 
-- Read daily with the labs reader on, on the Pixel and on the web.
+- Read daily, on the Pixel and on the web.
 - Diagnostics on on every Android device (Settings > Diagnostics). The web sends no telemetry, so on the web you report any wrong position yourself.
 - The clock starts at the last commit that touches position code.
 - It restarts on any position regression, and on any change to position code.
@@ -171,9 +170,9 @@ Check:
 - [ ] Dev app: sign in with email on the staging account; the library pulls from staging. (ac-2)
 - [ ] Sign out, sign in with Google: the browser returns to "Lesefluss Dev" (no app chooser, the release app does not open) and the dev app is signed in. Same with Discord. (ac-2)
 - [ ] Device link (sign in on a computer with the code): the dev app is signed in against staging. (ac-2)
-- [ ] Open a book in the dev app: it opens in the new reader; Settings > Reader has no Labs row (LESE-302.6). (ac-3)
+- [ ] Open a book in the dev app: it opens in the reader at its saved word. (ac-3)
 - [ ] Share a web page to "Lesefluss Dev" and open an EPUB with it from a file manager: each lands in the dev app only. (ac-1)
-- [ ] The next release build (`build:aab`) still installs as `app.lesefluss`, named "Lesefluss", against production, labs locked. (ac-4)
+- [ ] The next release build (`build:aab`) still installs as `app.lesefluss`, named "Lesefluss", against production. (ac-4)
 
 ## Day one: carry the week back
 
@@ -226,19 +225,14 @@ GROUP BY 1;
 - [ ] `owner_on_first = true`: 0 expected; each one is a copy a holder overwrote before LESE-229. Record the count on LESE-229.
 - [ ] `owner_on_first = false`: the owner moved on to a revision; these differ by design. Record the count.
 
-## Default flip
+## One reader
 
-LESE-92.25. Your decision, one of two variants; tick the one that ships:
-
-- [ ] **Flip in 3.0.0:** after the exit criteria and the dogfood week, before the release commit, so the gated build is the one that ships the flip. Every line below applies.
-- [ ] **The new reader stays in Labs for 3.0.0:** skip the lines below; the Play text and the What's new entry keep "in Labs" as they are, and the flip ships in a later release with this section.
+LESE-92.25, LESE-302. 3.0.0 ships one reader for every book.
 
 - [ ] Preconditions done: LESE-92.1 to 92.24, 103.3, 103.7, 103.8, 134.2; LESE-134.3 and 134.4 run; LESE-227. (LESE-92.25)
-- [ ] The new reader is the default; the labs setting is gone. (LESE-92.25)
-- [ ] With no remote flag, a book opens at its legacy word. (LESE-92.25)
-- [ ] Rollback works: set `READER_FLAGS={"v":1,"readerDefault":"legacy","legacy":{"contentHashes":[],"originKeyPrefixes":[]}}`, restart the server (read once at start), check `GET /api/reader-flags` echoes it; every book with words then opens in the legacy reader unless the user chose the new reader for it, while a page book (a PDF with no text) stays in the new reader's page view, on its saved page, because the legacy reader cannot show pages (the app caches the flag, max-age 300 s). Installing a build before 3.0 over a phone that ran 3.0 is not a rollback: that build refuses the newer local database (`SchemaTooNewError`) and offers "Update the app or reset local data". After a reset and a new sign-in it pulls the word books at their server positions and never receives a page book (no `page-books:v1`); a fresh install of it behaves the same, as the 2.x cross-check above. (LESE-92.25, LESE-92.11, LESE-262.28)
-- [ ] The legacy reader stays selectable for at least one minor release; its removal is LESE-224. (LESE-92.25)
-- [ ] Play text (`docs/play-store-notes-3.0.0.md`) and the What's new entry in `packages/core/src/changelog.ts` rewritten for the flip: neither says "in Labs" any more.
+- [ ] Every book opens in the reader at its saved word; a page book on its saved page. (LESE-92.25, LESE-302.6)
+- [ ] Installing a build before 3.0 over a phone that ran 3.0 is not a way back: that build refuses the newer local database (`SchemaTooNewError`) and offers "Update the app or reset local data". After a reset and a new sign-in it pulls the word books at their server positions and never receives a page book (no `page-books:v1`); a fresh install of it behaves the same, as the 2.x cross-check above. (LESE-92.25, LESE-262.28)
+- [ ] Play text (`docs/play-store-notes-3.0.0.md`) and the What's new entry in `packages/core/src/changelog.ts` describe the reader as the one reader, with no Labs. (LESE-302.10)
 
 ## Release commit
 
@@ -246,7 +240,7 @@ LESE-92.25. Your decision, one of two variants; tick the one that ships:
 - [ ] The build sends `book-format:v1` in its sync capabilities (`CLIENT_SYNC_CAPABILITIES`, packages/core). (LESE-85.1)
 - [ ] `scripts/release.sh <version>`: bumps VERSION_CODE and VERSION_NAME and the package versions. (LESE-134)
 - [ ] Changelog date set in `packages/core/src/changelog.ts` (no placeholder left). (LESE-134)
-- [ ] Play text in `docs/play-store-notes-3.0.0.md` matches what ships (the flip variant above). (LESE-134)
+- [ ] Play text in `docs/play-store-notes-3.0.0.md` matches what ships. (LESE-134)
 - [ ] Play data safety declaration still matches the telemetry (Diagnostics, optional).
 
 ## Release gate
@@ -287,7 +281,6 @@ Server before app: a 2.2 app is safe on a 3.0 server, a 3.0 app pauses on a 2.2 
 - [ ] Catalog `COVER_CACHE_DIR` points at a mounted volume; unset, covers are lost on every redeploy. (LESE-109)
 - [ ] `ARTICLE_BOOK_FORMAT` unset or off for 3.0: clients before 3.0 never receive book-format articles. Turn it on in a later release. (LESE-85.8)
 - [ ] Every server migration up to `0069_original_files` applied: the web container runs them on start, so the deploy is the migration. There is no down migration: if the deploy goes wrong, roll forward with a fix, never back to the 2.2 image. (LESE-85, LESE-85.5)
-- [ ] `READER_FLAGS` unset or a value that matches the schema in `packages/core/src/reader-flags.ts`; an invalid value falls back to the default with only a warning. `GET /api/reader-flags` answers with the value you set. Unset serves `readerDefault: "new"`. Since LESE-302.6 the app never fetches the flag and always opens the new reader, so its value changes nothing on a device; the route goes in LESE-302.8. (LESE-92.11, LESE-260)
 - [ ] `LESEFLUSS_LEGACY_MOBILE_TOKEN` unset. Unset keeps the released 2.2 app's browser sign-in (email in the browser, Google, Discord) working: 2.2 sends no PKCE challenge and gets a session token from a fresh session, behind the same confirm gate as 3.0; the server logs `mobile-callback: legacy token hand-over` for each one. Set it to `off` only once 2.2 is no longer in use; 2.2's in-app password and device-code sign-in do not use this path. (LESE-249)
 - [ ] Sign-in hand-over facts for the rollout (LESE-249): the server goes out before the app, because the 3.0 app refuses a callback that carries a token instead of a single-use code; a sign-in that did not start in the app's own browser tab (another web page sent the browser there) shows one confirm tap, "Sign in to the Lesefluss app?", and the app's own flows should not (a device check in the device checklist); an app installed on the phone that claims `lesefluss://` could still start its own sign-in; LESE-272 closes that with the App Link `/auth/app-callback`, so the website with that page deploys before any app build with LESE-272, and `PLAY_APP_SIGNING_SHA256` must be set in production or the Play build's sign-in cannot return (`adb shell pm get-app-links app.lesefluss` shows lesefluss.app verified).
 - [ ] better-auth advisories: decision recorded. (LESE-228)

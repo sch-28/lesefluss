@@ -19,7 +19,7 @@ import { oracleTopWord } from "./oracle";
 /**
  * RSVP and read aloud on the position harness (LESE-92.7), through the bridges
  * the shell drives them with. The views themselves (RsvpView, the TTS engine)
- * are the legacy ones and stay out: a spec reports words as they would.
+ * stay out: a spec reports words as they would.
  */
 const WORDS = 3000;
 const START = sectionStart(20, WORDS) + 2;

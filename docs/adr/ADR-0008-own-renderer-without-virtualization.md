@@ -44,8 +44,9 @@ virtualization. The E1 gate's renderer prototype (LESE-80.1, `docs/e1-gate-repor
   Highlight API. Only badges, the goal line and the reading ruler are overlay elements, placed from
   `rectsFor`.
 - **Module budgets:** `index.tsx` only composes; features use the interfaces, never layout internals.
-- It ships on `main` behind a labs flag until the 3.0 default flip. The legacy reader stays
-  selectable per book for one minor release (LESE-92.11).
+- It shipped behind a labs flag until 3.0. Update 2026-11 (LESE-302): it is the only reader;
+  the legacy reader, its labs switch and the remote reader flags are removed, with no per-book
+  way back.
 
 ## Reasons
 

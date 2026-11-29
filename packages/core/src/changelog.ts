@@ -71,12 +71,18 @@ export const changelog: ChangelogEntry[] = [
 	},
 	{
 		date: "2026-11-21",
-		title: "A new reader in Labs",
+		title: "The new reader",
 		tags: ["App"],
 		icon: "type",
 		changes: [
-			"A new reader is ready to try in Labs. It keeps a book's headings, italics, footnotes and images, and a footnote opens in a popup",
-			"With the new reader on, EPUB, Markdown and HTML files import with their headings, italics and images",
+			"Every book opens in the new reader. It keeps a book's headings, italics, footnotes, links and images: a footnote opens in a popup, a link takes you to its place in the book, and a tap on an image zooms it",
+			"EPUB, Markdown and HTML files import with their headings, italics and images",
+			"Search hits are marked in the text. After a jump, a strip under the header takes you back to your place or keeps the new one",
+			"Page view for PDFs, comics (CBZ, and CBR on Android) and fixed-layout EPUBs: zoom, double pages, vertical scroll for webtoons and right to left for manga",
+			"Copy from the selection bar, keep the screen on, a theme that follows your system, orientation lock, go to a percent, fullscreen and a brightness control",
+			"On Android, open a book file with Lesefluss from your file manager, or share it to Lesefluss from any app",
+			"Read aloud has its own controls with the sleep timer, RSVP keeps its sound, and in a buddy read, marks on the progress bar open the comments at their place",
+			"Update Lesefluss on every device you read on, so your books and your place keep syncing between them",
 		],
 	},
 	{
@@ -86,7 +92,7 @@ export const changelog: ChangelogEntry[] = [
 		icon: "library-big",
 		changes: [
 			"A scanned PDF without text imports as its own pages, to read page by page",
-			"With the new reader on, a PDF can switch between its text and its original pages in Aa, on the same place in the book",
+			"A PDF can switch between its text and its original pages under Show in Aa, on the same place in the book",
 			"The PDF stays on your device. On another device, add the same file and it opens at the page you reached",
 			"A backup also carries your page books' files, so a restore opens them right away",
 		],

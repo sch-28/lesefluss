@@ -383,19 +383,6 @@ export default defineShots<Page>({
 			paths: [routeFile("speed-test.tsx"), ...pages("speed-test")],
 			since: SINCE.speedTest,
 		}),
-		screen({
-			id: "reader",
-			area: "reader",
-			route: "/tabs/reader/$id",
-			url: (ctx) => `/tabs/reader/${bookId(ctx, "Moby Dick")}`,
-			paths: READER_PATHS,
-			wait: async (page) => {
-				await text("Time Traveller")(page);
-				if (await page.getByTestId("labs-reader").count())
-					throw new Error("the new reader opened, not the classic one");
-			},
-			dirty: true,
-		}),
 		...newReaderScreens({ paths: [...READER_PATHS, ...SHELL], settled }),
 	],
 	routes: {

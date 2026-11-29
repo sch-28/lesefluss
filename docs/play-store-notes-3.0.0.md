@@ -1,10 +1,11 @@
 # Play Store notes: 3.0.0
 
-New in 3.0:
-• Every book shows in Lesefluss's own clean typography, in the font and spacing you pick
-• Back up your whole library to one file and restore it on any device
-• Updated book texts keep your place and highlights on the same words
-• A new reader to try in Labs, with headings, italics, footnotes and images
-• Scanned PDFs open as pages; the new reader shows a PDF's own pages
-• PDFs stay on your device; the same file elsewhere opens at your page
-• Reading positions are saved more safely
+What's new:
+• A new reader for every book: headings, footnotes, links, images
+• Page view for PDFs, comics and fixed-layout EPUBs: zoom, double pages, webtoon scroll, right to left
+• Search hits in the text, and a way back after a jump
+• Copy, keep screen on, system theme, orientation lock, fullscreen, brightness
+• Open with and share to Lesefluss
+• Back up your library to one file, restore it anywhere
+• Updated texts keep your place and highlights
+Update Lesefluss on every device you read on.
