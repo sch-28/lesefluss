@@ -114,6 +114,7 @@ export async function runWorld(
 	let placed = false;
 	let shown = true;
 	let ownTop: number | null = null;
+	let seeks = 0;
 	let restedTop: number | null = null;
 	let cancelOwn: (() => void) | null = null;
 	const isOwn = () => ownTop !== null && Math.abs(geo.top - ownTop) < 1;
@@ -143,6 +144,7 @@ export async function runWorld(
 		height: () => geo.height,
 		atEnd: () => ground.atEnd(),
 		seek(kept) {
+			seeks++;
 			if (book.kind === "pages") {
 				geo.page = Math.min(pageOf(kept.word), lastPage());
 				return null;
@@ -519,8 +521,11 @@ export async function runWorld(
 		rsvpExit() {
 			if (!rsvp.isOn()) return;
 			// The view's seek back to RSVP's word comes before playback's end decides what waited for it.
+			const before = seeks;
 			rsvp.exit();
 			model.rsvpExit();
+			// That seek lands the word the model keeps only now (an adopted one).
+			if (seeks !== before) model.sought();
 			screen.playing = false;
 		},
 		voiceStart() {
@@ -539,8 +544,11 @@ export async function runWorld(
 		},
 		voicePause() {
 			if (tts.status !== "playing") return;
+			const before = seeks;
 			voice.pausing();
 			model.voicePause();
+			// As on RSVP's exit: a seek to a word adopted at the pause lands the model's new kept word.
+			if (seeks !== before) model.sought();
 			voice.status("paused", tts.cursor);
 			tts.status = "paused";
 			tts.pausedAt = model.pos();

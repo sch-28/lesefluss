@@ -491,6 +491,20 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			title: "holds for LESE-324's sequence",
 		},
 	],
+	I18e: [
+		{ test: CONTROLLER_TESTS, title: "I18e:" },
+		{
+			test: "src/reader/position/__tests__/position-fuzz.test.ts",
+			title: "holds for LESE-325's rewrap",
+		},
+	],
+	N24d: [
+		{ test: CONTROLLER_TESTS, title: "N24d:" },
+		{
+			test: "src/reader/position/__tests__/position-fuzz.test.ts",
+			title: "holds for LESE-325's own scroll",
+		},
+	],
 	L12: ruled(
 		"src/reader/__tests__/labs-reader-media.test.tsx",
 		"L12:",

@@ -4,7 +4,7 @@ import { countPosition, reportForeignScroll } from "../../services/telemetry/rea
 import { publishSettle, type SaveSource } from "../../test-hooks/reader";
 import { createChannel } from "./channel";
 import { isUnmoved, sampledWord } from "./content-check";
-import { foreignMovedPx, seekAndNote } from "./foreign-move";
+import { followShown, foreignDriftPx, seekAndNote } from "./foreign-move";
 import { afterThreeFrames } from "./input-frames";
 import { createIntent } from "./intent";
 import { createBrowseDetectors, type Owner, type ReadingStreak } from "./owners";
@@ -174,9 +174,9 @@ export function createPositionController(options: {
 		if (now() - relayoutAt < AIM_SETTLE_MS) return countPosition("relayout");
 		if (view.height() !== laidOutHeight) return countPosition("resize");
 		if (owner.kind === "voice" && owner.playing && !owner.detached) return countPosition("voice");
-		const moved = foreignMovedPx(view, kept);
+		const moved = Math.abs(foreignDriftPx(view, shown ?? kept));
 		if (moved < FOREIGN_MOVE_VH * view.height()) {
-			shown = to;
+			shown = followShown(view, shown ?? kept, to);
 			return countPosition("nearForeign");
 		}
 		if (isUnmoved(view, kept, to)) return;

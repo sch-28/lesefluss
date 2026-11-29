@@ -211,6 +211,7 @@ const BUDGETS: Record<string, number> = {
 	"position/intent.ts": 160,
 	"position/owners.ts": 72,
 	"position/save-writer.ts": 245,
+	"position/seek-baseline.ts": 15,
 	"position/settle-tail.ts": 46,
 	"position/types.ts": 132,
 	"shell/bar-cues.ts": 35,

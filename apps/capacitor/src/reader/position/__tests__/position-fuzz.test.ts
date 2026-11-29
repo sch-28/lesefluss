@@ -15,6 +15,7 @@ vi.mock("../../../components/toast", () => import("./fuzz/toast-mock"));
 // in the reader or in this harness (LESE-323: the fake view lacked scroll-layout's offsetInView).
 const FIXED_SEEDS = [
 	1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987, 1597, 910016900, 988874866,
+	1781531855,
 ];
 const FRESH_MS = Number(process.env.POSITION_FUZZ_MS ?? 40_000);
 const REPLAY = process.env.POSITION_FUZZ_SEED;
@@ -89,6 +90,55 @@ describe("the reading position under random sessions", () => {
 			{ op: "foreign", a: 501, b: 0 },
 		];
 		expect(await runWorld(session(988874866).book, steps)).toBeNull();
+	});
+
+	it("holds for LESE-325's own scroll: the keyboard and a relayout move the tapped word to the top, then a 2 px wheel nudge", async () => {
+		const steps: Step[] = [
+			{ op: "tap", a: 278, b: 387 },
+			{ op: "keyboard", a: 0, b: 0 },
+			{ op: "relayout", a: 0, b: 0 },
+			{ op: "wait", a: 600, b: 0 },
+			{ op: "nudge", a: 502, b: 0 },
+			{ op: "wait", a: 600, b: 0 },
+		];
+		expect(await runWorld(session(988874866).book, steps)).toBeNull();
+	});
+
+	it("holds for LESE-325's rewrap: a 3 px foreign scroll, a relayout that moves the tapped word away from the shown spot, two more 3 px", async () => {
+		const book: Book = {
+			kind: "scroll",
+			words: 2000,
+			start: 100,
+			perLine: 1,
+			lineHeight: 14,
+			pageWords: 200,
+		};
+		const steps: Step[] = [
+			{ op: "keyboard", a: 0, b: 0 },
+			{ op: "wait", a: 600, b: 0 },
+			{ op: "tap", a: 19, b: 0 },
+			{ op: "foreign", a: 501, b: 0 },
+			{ op: "relayout", a: 16, b: 0 },
+			{ op: "wait", a: 600, b: 0 },
+			{ op: "foreign", a: 501, b: 0 },
+			{ op: "wait", a: 600, b: 0 },
+			{ op: "foreign", a: 501, b: 0 },
+		];
+		expect(await runWorld(book, steps)).toBeNull();
+	});
+
+	it("holds for a device position adopted at a voice pause at the end of the book, then a 3 px drag (LESE-325)", async () => {
+		const steps: Step[] = [
+			{ op: "press", a: 0, b: 0 },
+			{ op: "device", a: 956, b: 671 },
+			{ op: "voiceStart", a: 0, b: 0 },
+			{ op: "release", a: 0, b: 0 },
+			{ op: "wait", a: 600, b: 0 },
+			{ op: "voicePause", a: 0, b: 0 },
+			{ op: "press", a: 0, b: 0 },
+			{ op: "drag", a: 498, b: 700 },
+		];
+		expect(await runWorld(session(1781531855).book, steps)).toBeNull();
 	});
 
 	// The invariants only mean something where the sessions reach the moves and offers they guard.

@@ -346,31 +346,193 @@ describe("position controller: foreign scrolls (part 2 §7.3)", () => {
 				[136, "foreign-scroll"],
 			]);
 		});
+
+		it("N24d: a 2 px user scroll after that seek saves nothing (LESE-325)", () => {
+			const book = keyboardBook();
+			seekToTop(book);
+			userScroll(book.c, book.c.state.scrollTop + 2);
+			expect(book.c.controller.word()).toBe(126);
+			expect(book.c.listener.mock.calls).toEqual([[126, "word-tap"]]);
+		});
+
+		it("N24d: a 2 px user scroll up after that seek keeps the tapped offset, so closing the keyboard shows the word where it was tapped", () => {
+			const book = keyboardBook();
+			seekToTop(book);
+			userScroll(book.c, book.c.state.scrollTop - 2);
+			expect(book.c.controller.kept()).toEqual({ word: 126, offsetPx: 520 });
+			book.c.state.height = 800;
+			book.relayoutAndRest();
+			expect(book.c.view.offsetOf(126)).toBe(520);
+			expect(book.c.listener.mock.calls).toEqual([[126, "word-tap"]]);
+		});
+
+		it("N24d: with the keyboard open and no seek, a 2 px user scroll still saves nothing", () => {
+			const book = keyboardBook();
+			expect(book.c.view.offsetOf(126), "covered at its kept offset").toBe(520);
+			userScroll(book.c, book.c.state.scrollTop + 2);
+			expect(book.c.listener.mock.calls).toEqual([[126, "word-tap"]]);
+		});
+
+		it("N24d: a user scroll of a line after that seek still saves where it rests", () => {
+			const book = keyboardBook();
+			seekToTop(book);
+			userScroll(book.c, book.c.state.scrollTop + 30);
+			expect(book.c.listener.mock.calls).toEqual([
+				[126, "word-tap"],
+				[127, "settle"],
+			]);
+		});
 	});
 
-	it("I18d: at the end of the book, where a jump's seek leaves the word low in the view, a 3 px foreign scroll saves nothing", () => {
-		const { writer } = testWriter({ persistedWord: 100 });
-		const controller = createPositionController({ word: 100, wordCount: 1000, writer });
-		const base = fakeView();
-		const maxTop = 1000 * 20 - base.state.height;
-		const view = {
-			...base.view,
-			seek(kept: { word: number; offsetPx: number }) {
-				const target = Math.min(maxTop, kept.word * 20 - kept.offsetPx);
-				if (target === base.state.scrollTop) return null;
-				base.state.scrollTop = target;
-				return target;
-			},
-			atEnd: () => base.state.scrollTop >= maxTop,
+	describe("I18e: a near foreign scroll, then a relayout that rewraps the kept word away from the spot it shows (LESE-325)", () => {
+		const rewrapBook = () => {
+			let t = 0;
+			const { writer, writes } = testWriter({ persistedWord: 100 });
+			const controller = createPositionController({
+				word: 100,
+				wordCount: 1000,
+				writer,
+				now: () => t,
+			});
+			const { view, state } = fakeView();
+			const listener = vi.fn();
+			controller.subscribe(listener);
+			controller.attach(view);
+			controller.tapWord(126);
+			expect(controller.kept()).toEqual({ word: 126, offsetPx: 520 });
+			foreign({ controller, state }, state.scrollTop + 3);
+			state.lineHeight = 40;
+			controller.relayout();
+			t += AIM_SETTLE_MS + 1;
+			expect(view.offsetOf(101), "the relayout re-shows the spot the scroll moved to").toBe(17);
+			expect(view.offsetOf(126), "the rewrap moved the kept word half a screen away").toBe(1017);
+			return { controller, writes, view, state, listener };
 		};
-		const listener = vi.fn();
-		controller.subscribe(listener);
-		controller.attach(view);
-		controller.navigate(990, "jump");
-		expect(view.offsetOf(990)).toBe(600);
-		foreign({ controller, state: base.state }, maxTop - 3);
-		expect(controller.word()).toBe(990);
-		expect(listener.mock.calls).toEqual([[990, "jump"]]);
+
+		it("I18e: a 3 px foreign scroll after that relayout saves nothing", () => {
+			const c = rewrapBook();
+			foreign(c, c.state.scrollTop + 3);
+			expect(c.controller.word()).toBe(126);
+			expect(c.listener.mock.calls).toEqual([[126, "word-tap"]]);
+		});
+
+		it("I18e: two more 3 px foreign scrolls after that relayout still save nothing", () => {
+			const c = rewrapBook();
+			foreign(c, c.state.scrollTop + 3);
+			foreign(c, c.state.scrollTop + 3);
+			expect(c.listener.mock.calls).toEqual([[126, "word-tap"]]);
+		});
+
+		it("I18e: near foreign scrolls after that relayout still add up to a far one", () => {
+			const c = rewrapBook();
+			foreign(c, c.state.scrollTop + 200);
+			expect(c.listener.mock.calls).toEqual([[126, "word-tap"]]);
+			foreign(c, c.state.scrollTop + 200);
+			expect(c.listener.mock.calls.at(-1)?.[1]).toBe("foreign-scroll");
+		});
+
+		it("I18e: a far foreign scroll after that relayout still saves where it rests", () => {
+			const c = rewrapBook();
+			foreign(c, c.state.scrollTop + 400);
+			expect(c.listener.mock.calls.at(-1)).toEqual([111, "foreign-scroll"]);
+		});
+
+		it("N24d: a user scroll under MOVE_PX after a relayout re-showed the foreign spot saves nothing", () => {
+			const c = rewrapBook();
+			c.controller.rested();
+			userScroll(c, c.state.scrollTop + 2);
+			expect(c.listener.mock.calls).toEqual([[126, "word-tap"]]);
+		});
+	});
+
+	describe("I18d: at the end of the book, where a jump's seek leaves the word low in the view", () => {
+		const endBook = () => {
+			let t = 0;
+			const { writer, writes } = testWriter({ persistedWord: 100 });
+			const controller = createPositionController({
+				word: 100,
+				wordCount: 1000,
+				writer,
+				now: () => t,
+			});
+			const { view: base, state } = fakeView();
+			const maxTop = () => 1000 * state.lineHeight - state.height;
+			const view = {
+				...base,
+				seek(kept: { word: number; offsetPx: number }) {
+					const target = Math.min(maxTop(), kept.word * state.lineHeight - kept.offsetPx);
+					if (target === state.scrollTop) return null;
+					state.scrollTop = target;
+					return target;
+				},
+				atEnd: () => state.scrollTop >= maxTop(),
+			};
+			const listener = vi.fn();
+			controller.subscribe(listener);
+			controller.attach(view);
+			controller.navigate(990, "jump");
+			expect(view.offsetOf(990)).toBe(600);
+			const wait = () => {
+				t += AIM_SETTLE_MS + 1;
+			};
+			return { controller, writes, view, state, listener, maxTop, wait };
+		};
+
+		it("I18d: a 3 px foreign scroll saves nothing", () => {
+			const c = endBook();
+			foreign(c, c.maxTop() - 3);
+			expect(c.controller.word()).toBe(990);
+			expect(c.listener.mock.calls).toEqual([[990, "jump"]]);
+		});
+
+		it("I18d: two 3 px foreign scrolls save nothing", () => {
+			const c = endBook();
+			foreign(c, c.maxTop() - 3);
+			foreign(c, c.maxTop() - 6);
+			expect(c.listener.mock.calls).toEqual([[990, "jump"]]);
+		});
+
+		it("N24d: a 2 px user scroll saves nothing (LESE-325)", () => {
+			const c = endBook();
+			c.controller.rested();
+			userScroll(c, c.maxTop() - 2);
+			expect(c.listener.mock.calls).toEqual([[990, "jump"]]);
+		});
+
+		it("N24d: a 2 px user scroll after a jump to a word the end already shows low saves nothing (LESE-325)", () => {
+			const c = endBook();
+			c.controller.navigate(995, "jump");
+			expect(c.view.offsetOf(995), "the view does not move").toBe(700);
+			c.controller.rested();
+			userScroll(c, c.maxTop() - 2);
+			expect(c.listener.mock.calls).toEqual([
+				[990, "jump"],
+				[995, "jump"],
+			]);
+		});
+
+		const reshownLow = () => {
+			const c = endBook();
+			foreign(c, c.maxTop() - 3);
+			c.state.lineHeight = 10;
+			c.controller.relayout();
+			c.wait();
+			expect(c.state.scrollTop, "the end clamps the shown spot's seek").toBe(c.maxTop());
+			return c;
+		};
+
+		it("I18e: a 3 px foreign scroll after a relayout whose seek of the shown spot the end clamped saves nothing (LESE-325)", () => {
+			const c = reshownLow();
+			foreign(c, c.state.scrollTop - 3);
+			expect(c.listener.mock.calls).toEqual([[990, "jump"]]);
+		});
+
+		it("N24d: a 2 px user scroll after a relayout whose seek of the shown spot the end clamped saves nothing (LESE-325)", () => {
+			const c = reshownLow();
+			c.controller.rested();
+			userScroll(c, c.state.scrollTop - 2);
+			expect(c.listener.mock.calls).toEqual([[990, "jump"]]);
+		});
 	});
 
 	it("I18: under RSVP a foreign scroll moves nothing", () => {

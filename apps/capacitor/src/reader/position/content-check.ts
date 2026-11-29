@@ -1,5 +1,6 @@
 import { clampWord } from "../../pages/reader/external-position";
 import { countPosition } from "../../services/telemetry/position-counts";
+import { baselinePx } from "./seek-baseline";
 import type { KeptWord, PositionView } from "./types";
 
 /** Part 2 §7.1 content check: a user scroll that left the shown word within this moved nothing. */
@@ -9,7 +10,7 @@ export const MOVE_PX = 4;
 export function isUnmoved(view: PositionView, anchor: KeptWord, to: KeptWord): boolean {
 	const offset = view.offsetOf(anchor.word);
 	if (offset === null) return false;
-	if (Math.abs(offset - anchor.offsetPx) < MOVE_PX) return true;
+	if (Math.abs(offset - baselinePx(anchor)) < MOVE_PX) return true;
 	const clamped = to.word < anchor.word && offset < view.height() && (view.atEnd?.() ?? false);
 	if (clamped) countPosition("endOfBook");
 	return clamped;
