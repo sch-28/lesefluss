@@ -36,8 +36,14 @@ export class ConnectorHttpError extends Error {
 	}
 }
 
+type NativeConnectorRequest = Omit<ConnectorRequest, "plainHttpHost"> & {
+	/** Names a host registered through confirmPlainHttp; the native side never takes a host from here. */
+	plainHttpGrant: string | null;
+};
+
 type ConnectorHttpPlugin = {
-	request(options: ConnectorRequest): Promise<ConnectorResponse>;
+	confirmPlainHttp(options: { address: string }): Promise<{ plainHttpGrant: string }>;
+	request(options: NativeConnectorRequest): Promise<ConnectorResponse>;
 };
 
 const native =
@@ -92,13 +98,26 @@ async function webRequest(req: ConnectorRequest): Promise<ConnectorResponse> {
 	};
 }
 
+const grantByHost = new Map<string, string>();
+
+async function plainHttpGrantFor(plugin: ConnectorHttpPlugin, host: string): Promise<string> {
+	const key = host.toLowerCase();
+	const known = grantByHost.get(key);
+	if (known) return known;
+	const { plainHttpGrant } = await plugin.confirmPlainHttp({ address: `http://${key}/` });
+	grantByHost.set(key, plainHttpGrant);
+	return plainHttpGrant;
+}
+
 export async function connectorRequest(req: ConnectorRequest): Promise<ConnectorResponse> {
 	if (!isSchemeAllowed(req.url, req.plainHttpHost)) {
 		throw new ConnectorHttpError("refused", "Only https addresses, or http you confirmed");
 	}
 	if (!native) return webRequest(req);
 	try {
-		return await native.request(req);
+		const { plainHttpHost, ...rest } = req;
+		const plainHttpGrant = plainHttpHost ? await plainHttpGrantFor(native, plainHttpHost) : null;
+		return await native.request({ ...rest, plainHttpGrant });
 	} catch (err) {
 		const code = (err as { code?: string }).code;
 		if (code === "REFUSED") throw new ConnectorHttpError("refused", "Request refused");

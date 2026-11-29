@@ -3,7 +3,9 @@ import type { BookPayload } from "@lesefluss/book-import";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NewBook } from "../../db/schema";
 
-vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => false } }));
+vi.mock("@capacitor/core", () => ({
+	Capacitor: { isNativePlatform: () => false, getPlatform: () => "web" },
+}));
 vi.mock("@capacitor/filesystem", () => ({ Directory: { Data: "DATA" }, Filesystem: {} }));
 
 /** What survives a kill: the rows and the stored files, plus where the kill lands. */

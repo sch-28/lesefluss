@@ -75,7 +75,7 @@ public class NetworkPathsTest {
         REVIEWED.put("app:ReaderWindowPlugin", "no request");
         REVIEWED.put("app:AuthTabPlugin", "https only, opened in the browser");
         REVIEWED.put("app:SecureStorePlugin", "no request");
-        REVIEWED.put("app:ConnectorHttpPlugin", "CleartextGuard.connectorMaySend");
+        REVIEWED.put("app:ConnectorHttpPlugin", "CleartextGuard.connectorMaySend, http only to a host registered through its confirmPlainHttp");
         REVIEWED.put("app:DisabledCapacitorHttp", "refuses every call");
     }
 
@@ -138,6 +138,23 @@ public class NetworkPathsTest {
         assertTrue(read(new File("src/main/AndroidManifest.xml")).contains("android:name=\".LeseflussApplication\""));
         String application = read(new File("src/main/java/app/lesefluss/LeseflussApplication.java"));
         assertTrue(application.contains("void attachBaseContext(") && application.contains("PlainHttpGuard.install();"));
+    }
+
+    @Test
+    public void theConnectorTakesItsPlainHttpHostOnlyFromWhatNativeCodeConfirmed() throws IOException {
+        String plugin = read(new File("src/main/java/app/lesefluss/ConnectorHttpPlugin.java"));
+        assertTrue(plugin.contains("confirmedHosts.hostOf(call.getString(\"plainHttpGrant\""));
+        assertFalse(plugin.contains("\"plainHttpHost\""));
+    }
+
+    @Test
+    public void theMainWebViewChecksPlainHttpBeforeAnyRequestGoesOut() throws IOException {
+        String client = read(new File("src/main/java/app/lesefluss/ImageProxyWebViewClient.java"));
+        int intercept = client.indexOf("public WebResourceResponse shouldInterceptRequest(");
+        int guard = client.indexOf("CleartextGuard.mainWebViewRefuses(", intercept);
+        assertTrue(intercept >= 0 && guard > intercept);
+        assertTrue(guard < client.indexOf("super.shouldInterceptRequest(", intercept));
+        assertTrue(guard < client.indexOf(".newCall(", intercept));
     }
 
     @Test

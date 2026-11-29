@@ -1,5 +1,8 @@
+import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
+import { secureClear, secureGet, secureRemove, secureSet } from "../connectors/secure-store";
 import { type DesktopSecrets, getDesktopBridge } from "../desktop";
+import { reportEvent } from "../telemetry";
 
 const SYNC_SECRETS = ["sync_token", "sync_auth_verifier", "sync_pending_sign_out"] as const;
 
@@ -21,9 +24,12 @@ export type SecretStore = {
 export const KEYRING_MISSING_MESSAGE =
 	"Can't keep your sign-in safe on this computer: no keyring found. Install GNOME Keyring or KWallet, restart Lesefluss, then sign in again.";
 
+export const DEVICE_STORE_FAILED_MESSAGE =
+	"Can't keep your sign-in safe on this device: its secure storage is not working. Restart Lesefluss, then sign in again.";
+
 export class SecretStorageUnavailableError extends Error {
-	constructor() {
-		super(KEYRING_MISSING_MESSAGE);
+	constructor(message = KEYRING_MISSING_MESSAGE) {
+		super(message);
 		this.name = "SecretStorageUnavailableError";
 	}
 }
@@ -50,8 +56,12 @@ function desktopStore(secrets: DesktopSecrets): SecretStore {
 	};
 }
 
-// Android keeps secrets in Preferences until LESE-270.1's Keystore-backed plugin
-// lands; the web build signs in with a cookie and never stores a token.
+async function removePreferenceSecrets(): Promise<void> {
+	const { keys } = await Preferences.keys();
+	for (const key of keys.filter(isSecretName)) await Preferences.remove({ key });
+}
+
+// The web build signs in with a cookie and never stores a token; a dev browser keeps it here.
 const preferencesStore: SecretStore = {
 	async get(key) {
 		return (await Preferences.get({ key })).value;
@@ -62,13 +72,90 @@ const preferencesStore: SecretStore = {
 	async remove(key) {
 		await Preferences.remove({ key });
 	},
-	async clear() {
-		const { keys } = await Preferences.keys();
-		for (const key of keys.filter(isSecretName)) await Preferences.remove({ key });
-	},
+	clear: () => removePreferenceSecrets(),
 };
+
+function failureReason(err: unknown): string {
+	const code = (err as { code?: unknown } | null)?.code;
+	if (typeof code === "string") return code;
+	return err instanceof Error ? err.name : "unknown";
+}
+
+/**
+ * Installs before the Keystore store kept these in Preferences. Each copy leaves
+ * Preferences only once the store reads it back; until then reads fall back to it,
+ * so a failed move never signs anyone out.
+ */
+async function moveLegacySecrets(): Promise<void> {
+	for (const key of SYNC_SECRETS) {
+		try {
+			const { value: plain } = await Preferences.get({ key });
+			if (plain === null) continue;
+			if ((await secureGet(key)) !== plain) {
+				await secureSet(key, plain);
+				if ((await secureGet(key)) !== plain)
+					throw Object.assign(new Error("read back differs"), { code: "READ_BACK_MISMATCH" });
+			}
+			await Preferences.remove({ key });
+		} catch (err) {
+			reportEvent("secret_store_move_failed", {
+				message: failureReason(err),
+				extra: { key },
+			});
+		}
+	}
+}
+
+/**
+ * Keystore-backed (SecureStorePlugin.java). Calls run one at a time so the move
+ * cannot write a token back that a sign-out just removed.
+ */
+function androidStore(): SecretStore {
+	let queue: Promise<unknown> = moveLegacySecrets();
+	const serial = <T>(step: () => Promise<T>): Promise<T> => {
+		const next = queue.then(step);
+		queue = next.catch(() => {});
+		return next;
+	};
+	return {
+		get: (key) =>
+			serial(async () => (await secureGet(key)) ?? (await Preferences.get({ key })).value),
+		set: (key, value) =>
+			serial(async () => {
+				try {
+					await secureSet(key, value);
+				} catch {
+					throw new SecretStorageUnavailableError(DEVICE_STORE_FAILED_MESSAGE);
+				}
+				await Preferences.remove({ key });
+			}),
+		remove: (key) =>
+			serial(async () => {
+				try {
+					await secureRemove(key);
+				} finally {
+					await Preferences.remove({ key });
+				}
+			}),
+		clear: () =>
+			serial(async () => {
+				try {
+					await secureClear();
+				} finally {
+					await removePreferenceSecrets();
+				}
+			}),
+	};
+}
+
+let android: SecretStore | null = null;
 
 export function getSecretStore(): SecretStore {
 	const bridge = getDesktopBridge();
-	return bridge ? desktopStore(bridge.secrets) : preferencesStore;
+	if (bridge) return desktopStore(bridge.secrets);
+	if (Capacitor.getPlatform() === "android") {
+		android ??= androidStore();
+		return android;
+	}
+	return preferencesStore;
 }

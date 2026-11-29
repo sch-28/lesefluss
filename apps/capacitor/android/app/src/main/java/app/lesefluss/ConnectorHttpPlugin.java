@@ -32,6 +32,7 @@ public class ConnectorHttpPlugin extends Plugin {
     private static final long MAX_BODY_BYTES = 2L * 1024 * 1024;
 
     private OkHttpClient client;
+    private final ConfirmedHosts confirmedHosts = new ConfirmedHosts();
 
     @Override
     public void load() {
@@ -43,11 +44,24 @@ public class ConnectorHttpPlugin extends Plugin {
                 .build();
     }
 
+    /** Registers the host of a plain-http address and returns the grant a request to it must carry. */
+    @PluginMethod
+    public void confirmPlainHttp(PluginCall call) {
+        String id = confirmedHosts.confirm(call.getString("address"));
+        if (id == null) {
+            call.reject("Not a plain-http address", "REFUSED");
+            return;
+        }
+        JSObject result = new JSObject();
+        result.put("plainHttpGrant", id);
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void request(PluginCall call) {
         String url = call.getString("url");
         String method = call.getString("method", "GET");
-        String plainHttpHost = call.getString("plainHttpHost", null);
+        String plainHttpHost = confirmedHosts.hostOf(call.getString("plainHttpGrant", null));
         if (!CleartextGuard.connectorMaySend(url, plainHttpHost)
                 || !("GET".equals(method) || "HEAD".equals(method))) {
             call.reject("Request refused", "REFUSED");

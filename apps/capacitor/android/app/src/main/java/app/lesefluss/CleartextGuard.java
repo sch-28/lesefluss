@@ -33,6 +33,24 @@ final class CleartextGuard {
         return scheme.equals("http") && plainHttpHost != null && uri.getHost().equalsIgnoreCase(plainHttpHost);
     }
 
+    /** The host of a plain-http address without credentials, or null when it is not one. */
+    static String confirmableHost(String address) {
+        URI uri = parse(address);
+        if (uri == null || uri.getHost() == null || uri.getRawUserInfo() != null) return null;
+        if (!"http".equalsIgnoreCase(uri.getScheme())) return null;
+        return uri.getHost().toLowerCase(Locale.ROOT);
+    }
+
+    /** The main WebView loads plain http only from the host the app itself is served from. */
+    static boolean mainWebViewRefuses(String url, String host, String... ownHosts) {
+        if (!isPlainHttp(url)) return false;
+        if (host == null) return true;
+        for (String own : ownHosts) {
+            if (own != null && host.equalsIgnoreCase(own)) return false;
+        }
+        return true;
+    }
+
     // Not java.net.URI: WebView hands over addresses it would refuse (a bare | or space in the query).
     private static String schemeOf(String url) {
         if (url == null) return null;

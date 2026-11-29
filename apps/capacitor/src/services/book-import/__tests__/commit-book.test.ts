@@ -7,7 +7,9 @@ import { emptyImportReport, parseImportReport } from "@lesefluss/book-import/imp
 import { parseBookMarkup } from "@lesefluss/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@capacitor/core", () => ({ Capacitor: { isNativePlatform: () => false } }));
+vi.mock("@capacitor/core", () => ({
+	Capacitor: { isNativePlatform: () => false, getPlatform: () => "web" },
+}));
 vi.mock("@capacitor/filesystem", () => ({ Directory: { Data: "DATA" }, Filesystem: {} }));
 vi.mock("../../db/queries", () => ({
 	queries: {
