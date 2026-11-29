@@ -48,6 +48,9 @@ export type WindowFrame =
 /** Passed to the preload on its command line, so the first render already knows the frame. */
 export const FRAME_ARG = "--lesefluss-frame=";
 
+/** The app's version on the preload's command line; the web build has no version of its own. */
+export const VERSION_ARG = "--lesefluss-version=";
+
 export function encodeFrame(frame: WindowFrame): string {
 	return frame.frame === "system" ? "system" : `custom:${frame.controls}`;
 }

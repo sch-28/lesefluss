@@ -12,6 +12,7 @@ export function electronBridge(): DesktopBridge {
 		.__LESEFLUSS_DESKTOP__;
 	bridge = {
 		platform: shell.platform,
+		version: shell.version,
 		openExternal: shell.openExternal,
 		window: shell.window,
 		db: shell.db,

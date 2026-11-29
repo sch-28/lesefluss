@@ -74,15 +74,15 @@ function PrivacyPage() {
 					or default collection of personal data.
 				</p>
 				<p className="mt-4">
-					The Android app can send anonymized diagnostics to our own server to help us find bugs
-					that would otherwise be invisible (for example, a reading position that silently fails to
-					save). This is off unless you turn it on under Settings &rarr; Diagnostics in the app, and
-					you can turn it off again any time; it then stops at once. These reports contain no
-					account or personal data: an error type and message, technical details of the failure
+					The Android and desktop apps can send anonymized diagnostics to our own server to help us
+					find bugs that would otherwise be invisible (for example, a reading position that silently
+					fails to save). This is off unless you turn it on under Settings &rarr; Diagnostics in the
+					app, and you can turn it off again any time; it then stops at once. These reports contain
+					no account or personal data: an error type and message, technical details of the failure
 					(such as a word index or the kind of database write), the app version, platform, a coarse
 					OS and WebView version, and a random session id that is regenerated every time the app
-					starts. They are never linked to an identity or used for tracking. The web app sends no
-					such diagnostics.
+					starts. They are never linked to an identity or used for tracking. The web app in a
+					browser sends no such diagnostics.
 				</p>
 			</section>
 

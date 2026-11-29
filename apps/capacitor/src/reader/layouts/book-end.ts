@@ -7,6 +7,10 @@ export function endPage(doc: Document) {
 	const el = doc.createElement("div");
 	el.className = "lf-pages-end";
 	el.hidden = true;
+	// An offer that goes away while open would leave an empty page over the last one.
+	new MutationObserver(() => {
+		if (el.childElementCount === 0) el.hidden = true;
+	}).observe(el, { childList: true });
 	return {
 		el,
 		isOpen: () => !el.hidden,

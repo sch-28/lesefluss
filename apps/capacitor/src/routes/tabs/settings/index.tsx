@@ -254,7 +254,7 @@ function SettingsLanding() {
 				)}
 
 				<SettingsSection title="Privacy">
-					{IS_WEB ? (
+					{IS_BROWSER ? (
 						<NavRow
 							icon={ShieldCheck}
 							title="Diagnostics"

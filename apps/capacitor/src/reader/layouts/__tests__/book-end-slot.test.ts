@@ -76,6 +76,40 @@ describe("the page after a text book's last page", () => {
 		expect(layout.end.hidden).toBe(true);
 		layout.destroy();
 	});
+
+	it.each([
+		"a",
+		"img",
+		"button",
+	])("leaves a click on an %s to it: no turn from its tap zone", (tag) => {
+		const { layout, sink } = pages();
+		const view = layout.end.closest(".lf-pages") as HTMLElement;
+		vi.spyOn(view, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 400));
+		const control = layout.end.appendChild(document.createElement(tag));
+		const inner = control.appendChild(document.createElement("span"));
+		const before = layout.where().page;
+		inner.dispatchEvent(new MouseEvent("click", { clientX: 290, clientY: 10, bubbles: true }));
+		expect(layout.where().page).toBe(before);
+		expect(sink.turn).not.toHaveBeenCalled();
+		layout.end.dispatchEvent(new MouseEvent("click", { clientX: 290, clientY: 10, bubbles: true }));
+		expect(sink.turn).toHaveBeenCalledOnce();
+		layout.destroy();
+	});
+
+	it("shuts when its offer goes away while it is open, leaving the last page on show", async () => {
+		const { layout, sink, toLastPage } = pages();
+		const offer = document.createElement("p");
+		layout.end.append(offer);
+		toLastPage();
+		const { page } = layout.where();
+		expect(layout.end.hidden).toBe(false);
+		offer.remove();
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(layout.end.hidden).toBe(true);
+		expect(layout.where().page).toBe(page);
+		expect(sink.turn).not.toHaveBeenCalled();
+		layout.destroy();
+	});
 });
 
 function scroll() {

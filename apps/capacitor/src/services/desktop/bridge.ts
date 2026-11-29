@@ -127,6 +127,8 @@ export type DesktopLifecycle = {
 
 export type DesktopBridge = {
 	platform: "linux" | "windows";
+	/** The shell's own version (App.getInfo has none on the web platform); absent from an older preload. */
+	version?: string;
 	db: DesktopDb;
 	secrets: DesktopSecrets;
 	deepLink: DesktopDeepLink;

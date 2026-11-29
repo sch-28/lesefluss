@@ -81,7 +81,7 @@ Desktop column: what the desktop app does today. "web path" means it shares the 
 | `main.tsx` `removeStoredWebBackups`, `IS_WEB_BUILD` service worker | none | clears stored web backups; SW only in the web build | clears stored web backups; no SW |
 | `utils/open-link.ts` | in-app browser / system | `window.open` | `window.open`, which the guard sends to the system browser |
 | `pages/reader/use-fullscreen.ts`, `services/reader-window.ts` | immersive / reader window | Fullscreen API | Fullscreen API (permission granted) |
-| `services/telemetry/index.ts`, `routes/tabs/settings/diagnostics.tsx` | on | off; "web app" copy | off and "web app" copy, as the web (getPlatform web) |
+| `services/telemetry/index.ts`, `routes/tabs/settings/diagnostics.tsx` | on | off; "web app" copy | the switch, off until turned on; platform "desktop", OS and version from the bridge |
 | `hooks/use-is-foreground.ts`, `services/goal-reminders`, `services/social/cache.ts`, `services/update-check`, `utils/reconnect.ts`, `services/sync/original-upload.ts` | App resume / Network plugin | visibility and online events | web path (visibility, online events); reminders off; the update check asks the main process (`updater:*`, see Packaging and updates) instead of the Play Store |
 | `services/haptics.ts`, `services/volume-keys`, `services/selection-menu`, `contexts/theme-context.tsx` status bar, `services/position-mirror.ts`, `services/renderer-recovery.ts`, `services/device-info`, `services/book-series-backfill.ts`, `services/launch-intent.ts`, `lib/bootstrap-capacitor.ts` | native | off | off (web path) |
 | `components/share-intent-handler.tsx` | share intents | Web Share Target / launch queue | web path; nothing feeds it on the desktop |

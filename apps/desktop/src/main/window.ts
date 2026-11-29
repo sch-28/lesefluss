@@ -1,6 +1,12 @@
 import path from "node:path";
 import { app, BrowserWindow, Menu } from "electron";
-import { CHANNELS, encodeFrame, FRAME_ARG, type WindowFrame } from "../shared/ipc-contract";
+import {
+	CHANNELS,
+	encodeFrame,
+	FRAME_ARG,
+	VERSION_ARG,
+	type WindowFrame,
+} from "../shared/ipc-contract";
 import { appIcon } from "./app-icon";
 import { attachDebugLogging } from "./debug";
 import { DEV_URL, isE2E } from "./dev-env";
@@ -39,7 +45,7 @@ export function createMainWindow(
 		nodeIntegration: false,
 		webviewTag: false,
 		spellcheck: false,
-		additionalArguments: [`${FRAME_ARG}${encodeFrame(frame)}`],
+		additionalArguments: [`${FRAME_ARG}${encodeFrame(frame)}`, `${VERSION_ARG}${app.getVersion()}`],
 	};
 	if (isE2E()) e2eRecordWebPreferences({ ...webPreferences });
 	const win = new BrowserWindow({

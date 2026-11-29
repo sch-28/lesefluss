@@ -195,6 +195,21 @@ describe("book input", () => {
 		expect(handlers.wordTap).toHaveBeenCalledWith(2);
 	});
 
+	it.each(["a", "img", "button"])("leaves a tap on an %s to it: no word tap and no tap", (tag) => {
+		const tap = vi.fn();
+		const { target, handlers } = setup({ tap });
+		const control = document.createElement(tag);
+		const inner = control.appendChild(document.createElement("span"));
+		target.append(control);
+		inner.dispatchEvent(pointer("pointerdown", at(12)));
+		inner.dispatchEvent(new MouseEvent("click", { clientX: at(12), clientY: 10, bubbles: true }));
+		expect(handlers.wordTap).not.toHaveBeenCalled();
+		expect(tap).not.toHaveBeenCalled();
+		target.dispatchEvent(pointer("pointerdown", at(12)));
+		target.dispatchEvent(new MouseEvent("click", { clientX: at(12), clientY: 10 }));
+		expect(tap).toHaveBeenCalledOnce();
+	});
+
 	it("a tap's word is the one under the press, though the click lands a few pixels on", () => {
 		const { target, handlers } = setup();
 		target.dispatchEvent(pointer("pointerdown", 103));

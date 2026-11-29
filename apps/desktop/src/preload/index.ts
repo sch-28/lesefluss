@@ -11,6 +11,7 @@ import {
 	type OriginalsImportProgress,
 	type TrayAction,
 	type UpdateCheckResult,
+	VERSION_ARG,
 	type WindowFrame,
 } from "../shared/ipc-contract";
 
@@ -66,6 +67,7 @@ const originalsCall = (call: OriginalsCall) => ipcRenderer.invoke(CHANNELS.origi
 const bridge = {
 	isDesktop: true as const,
 	platform: process.platform === "win32" ? ("windows" as const) : ("linux" as const),
+	version: process.argv.find((arg) => arg.startsWith(VERSION_ARG))?.slice(VERSION_ARG.length) ?? "",
 	openExternal(url: string): Promise<void> {
 		return ipcRenderer.invoke(CHANNELS.externalOpen, { url });
 	},

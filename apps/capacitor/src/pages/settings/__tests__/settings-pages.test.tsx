@@ -237,6 +237,15 @@ describe("Settings root", () => {
 		expect(card?.textContent).toContain("These need the Android app");
 	});
 
+	it("in the desktop app, offers the diagnostics switch where Android does, off", async () => {
+		platform.web = true;
+		platform.desktop = true;
+		view = await renderPage(settingsRoot);
+		const diagnostics = link("/tabs/settings/diagnostics");
+		expect(diagnostics?.textContent).toContain("Anonymous diagnostics");
+		expect(diagnostics?.textContent).toContain("Off");
+	});
+
 	it("on the web, shows which build it is in About and promises no reminders", async () => {
 		platform.web = true;
 		view = await renderPage(settingsRoot);
@@ -310,6 +319,20 @@ describe("Diagnostics page", () => {
 		expect(setTelemetryEnabled).not.toHaveBeenCalled();
 		await click(toggle as HTMLElement);
 		expect(setTelemetryEnabled).toHaveBeenCalledWith(true);
+	});
+
+	it("offers the switch in the desktop app, off, and none in a browser", async () => {
+		platform.web = true;
+		platform.desktop = true;
+		view = await renderPage(diagnosticsPage);
+		expect(view.container.querySelector("[role=switch]")?.getAttribute("aria-checked")).toBe(
+			"false",
+		);
+		view.unmount();
+		platform.desktop = false;
+		view = await renderPage(diagnosticsPage);
+		expect(view.container.querySelector("[role=switch]")).toBeNull();
+		expect(view.text()).toContain("The web app sends no diagnostics.");
 	});
 });
 

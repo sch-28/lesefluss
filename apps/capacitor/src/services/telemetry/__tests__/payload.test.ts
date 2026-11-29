@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@capacitor/app", () => ({ App: { getInfo: async () => ({ version: "1.6.0" }) } }));
+vi.mock("@capacitor/app", () => ({
+	App: {
+		getInfo: async () => {
+			if (platform === "web") throw new Error("Not implemented on web.");
+			return { version: "1.6.0" };
+		},
+	},
+}));
 let platform = "android";
 vi.mock("@capacitor/core", () => ({ Capacitor: { getPlatform: () => platform } }));
 vi.mock("../../sync/auth-client", () => ({
@@ -113,5 +120,48 @@ describe("telemetry consent", () => {
 		await settle();
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		expect(localStorage.getItem("lesefluss:telemetry-enabled")).toBe("false");
+	});
+});
+
+describe("telemetry in the desktop app", () => {
+	const ELECTRON_UA =
+		"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) lesefluss/3.1.0 Chrome/140.0.7339.41 Electron/38.0.0 Safari/537.36";
+
+	beforeEach(() => {
+		platform = "web";
+		(window as unknown as Record<string, unknown>).__LESEFLUSS_DESKTOP__ = {
+			platform: "linux",
+			version: "3.1.0",
+		};
+	});
+	afterEach(() => {
+		delete (window as unknown as Record<string, unknown>).__LESEFLUSS_DESKTOP__;
+	});
+
+	it("sends nothing on a fresh install or an update that never touched the setting", async () => {
+		localStorage.clear();
+		vi.stubGlobal("navigator", { userAgent: ELECTRON_UA });
+		const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+		vi.stubGlobal("fetch", fetchMock);
+		const { reportEvent, isTelemetryEnabled } = await import("../index");
+		expect(isTelemetryEnabled()).toBe(false);
+		expect(reportEvent("db_write_error")).toBe(false);
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("once turned on, sends the same event as Android, as the desktop platform", async () => {
+		const { body } = await sentBody(ELECTRON_UA);
+		expect(body).toMatchObject({
+			type: "db_write_error",
+			message: "disk full",
+			platform: "desktop",
+			version: "3.1.0",
+			os: "linux",
+			webview: "140.0.7339.41",
+		});
+		expect(Object.keys(body).sort()).toEqual(
+			["at", "message", "os", "platform", "sessionId", "type", "version", "webview"].sort(),
+		);
 	});
 });

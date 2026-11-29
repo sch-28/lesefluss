@@ -6,30 +6,11 @@ import type { DetailAction } from "../_shared/detail-shell";
 
 const WISHLIST_ERROR = "Couldn't update your wishlist";
 
-/**
- * Removes a title and offers Undo, which saves it again. The removing card is
- * gone by then, so Undo runs on the mutation, not on per-call callbacks.
- */
+/** No toast on success: adding the title again reverses it, so it gets no Undo (handbook ui_rules). */
 export function useRemoveFromWishlist() {
 	const toggle = queryHooks.useToggleWishlist();
 	const remove = (item: WishlistInput) =>
-		toggle.mutate(
-			{ saved: false, item },
-			{
-				onSuccess: () =>
-					toast.success(`Removed "${item.title}" from your wishlist`, {
-						action: {
-							label: "Undo",
-							onClick: () =>
-								toggle.mutate(
-									{ saved: true, item },
-									{ onError: () => toast.error(WISHLIST_ERROR) },
-								),
-						},
-					}),
-				onError: () => toast.error(WISHLIST_ERROR),
-			},
-		);
+		toggle.mutate({ saved: false, item }, { onError: () => toast.error(WISHLIST_ERROR) });
 	return { remove, isPending: toggle.isPending };
 }
 
