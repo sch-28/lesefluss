@@ -1456,10 +1456,7 @@ const Library: React.FC = () => {
 							if (!cardMenu) return;
 							const { id } = cardMenu;
 							setCollectionDisplay.mutate({ id, display: null });
-							announceDisplay(id, false, {
-								undo: () => setCollectionDisplay.mutate({ id, display: "card" }),
-								show: () => navigate(displayTarget(id, false)),
-							});
+							announceDisplay(id, false, () => navigate(displayTarget(id, false)));
 						},
 					},
 					{

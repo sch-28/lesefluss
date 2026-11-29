@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Book } from "@/services/db/schema";
 import type { SpreadPlan } from "../pages/layout/spread-plan";
 import { OPEN_FAILED_WHY } from "../pages/page-errors";
@@ -24,6 +25,8 @@ type Props = {
 	onPlan: (plan: SpreadPlan | null, widthPx: number | null) => void;
 	/** The pages as shown, rotated; null until the file is open. */
 	onPages: (renderer: PageRenderer | null) => void;
+	/** A block after the strip's last page. */
+	stripEnd?: ReactNode;
 };
 
 /** A page book's file on the device: one page at a time, or a strip of all of them to scroll. */
@@ -53,6 +56,7 @@ export function FilePages(props: Props) {
 				spreads={spreads}
 				onPlan={onPlan}
 				onLink={onLink}
+				stripEnd={props.stripEnd}
 			/>
 			{confirm}
 		</>

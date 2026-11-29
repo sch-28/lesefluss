@@ -44,7 +44,7 @@ export function attachStripView(
 	};
 	const sampleOf = (on: StripHandle): KeptWord => {
 		const top = on.viewport.scrollTop;
-		const maxTop = on.maxTop();
+		const maxTop = on.pagesMaxTop();
 		const atEnd = maxTop > 0 && top >= maxTop - 1;
 		const place = on.placeAtTop();
 		const word =

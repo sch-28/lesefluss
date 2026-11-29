@@ -2,8 +2,9 @@ import {
 	COLLECTION_ENTRIES_PUSH_MAX,
 	COLLECTION_ENTRY_TITLE_MAX,
 	COLLECTION_NAME_MAX,
+	SERIES_ID_PREFIX,
 } from "@lesefluss/core";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { randomHexId, randomSessionId } from "../../../utils/random-id";
 import { serverNow } from "../../sync/server-clock";
 import { db, writeTransaction } from "../index";
@@ -230,12 +231,24 @@ export type EntryLinkBook = {
 	seriesVolume: string | null;
 };
 
-/** What `planEntryLinks` reads: live entries, their collections and memberships (tombstones too), and the live books that are not chapters. */
+/** A book's row in a series collection, as Edit's series field or a formed file series wrote it. */
+export type SeriesPlace = {
+	bookId: string;
+	collectionId: string;
+	/** Null once the series is gone (deleted, or emptied by its last book). */
+	seriesKey: string | null;
+	seriesIndex: number | null;
+	/** The book was taken out of this series. */
+	deleted: boolean;
+};
+
+/** What `planEntryLinks` reads: live entries, their collections and memberships (tombstones too), the live books that are not chapters and every series place. */
 export async function getEntryLinkRows(): Promise<{
 	entries: CollectionEntry[];
 	collections: Collection[];
 	memberships: CollectionBook[];
 	books: EntryLinkBook[];
+	seriesPlaces: SeriesPlace[];
 }> {
 	const entries = await db
 		.select()
@@ -249,7 +262,8 @@ export async function getEntryLinkRows(): Promise<{
 			asc(collectionEntries.createdAt),
 			asc(collectionEntries.id),
 		);
-	if (entries.length === 0) return { entries, collections: [], memberships: [], books: [] };
+	if (entries.length === 0)
+		return { entries, collections: [], memberships: [], books: [], seriesPlaces: [] };
 	const ids = [...new Set(entries.map((e) => e.collectionId))];
 	const owning: Collection[] = [];
 	const memberships: CollectionBook[] = [];
@@ -274,7 +288,28 @@ export async function getEntryLinkRows(): Promise<{
 		})
 		.from(books)
 		.where(and(eq(books.deleted, false), isNull(books.seriesId)));
-	return { entries, collections: owning, memberships, books: liveBooks };
+	const seriesPlaces = await db
+		.select({
+			bookId: collectionBooks.bookId,
+			collectionId: collectionBooks.collectionId,
+			seriesKey: collections.seriesKey,
+			collectionDeleted: collections.deleted,
+			seriesIndex: collectionBooks.seriesIndex,
+			deleted: collectionBooks.deleted,
+		})
+		.from(collectionBooks)
+		.innerJoin(collections, eq(collections.id, collectionBooks.collectionId))
+		.where(like(collectionBooks.collectionId, `${SERIES_ID_PREFIX}%`));
+	return {
+		entries,
+		collections: owning,
+		memberships,
+		books: liveBooks,
+		seriesPlaces: seriesPlaces.map(({ collectionDeleted, ...place }) => ({
+			...place,
+			seriesKey: collectionDeleted ? null : place.seriesKey,
+		})),
+	};
 }
 
 export type EntryLink = {

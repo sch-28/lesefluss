@@ -1,12 +1,11 @@
 import { Button } from "@lesefluss/ui/button";
 import { FilterChip } from "@lesefluss/ui/filter-chip";
-import { IconButton } from "@lesefluss/ui/icon-button";
 import { cn } from "@lesefluss/ui/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronLeft, X } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import type React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { CARD } from "@/components/card";
 import { formatSeriesNumber } from "@/components/collections/series-numbering";
 import { type MissingSlot, missingSlotName } from "@/pages/library/ordered-collection";
@@ -14,48 +13,38 @@ import { bookKeys } from "@/services/db/hooks/query-keys";
 import type { Book } from "@/services/db/schema";
 import type { CollectionNext } from "./collection-next";
 
-/** The offer as a card over the end of the text or the strip, until the reader hides it or moves away. */
-export function CollectionNextCard({
-	offer,
-	isShown,
-}: {
-	offer: CollectionNext;
-	isShown: boolean;
-}) {
-	const [isHidden, setHidden] = useState(false);
-	useEffect(() => {
-		if (!isShown) setHidden(false);
-	}, [isShown]);
-	if (!isShown || isHidden) return null;
+/** The offer as a block after the last line of the text or the strip's last image: it covers nothing. */
+export function CollectionNextBlock({ offer }: { offer: CollectionNext }) {
 	return (
-		<div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--safe-bottom)+1rem)] z-30 flex justify-center px-4">
+		<div className="flex justify-center px-4 pt-6 pb-12">
 			<section
 				aria-label={offerTitle(offer)}
-				className={cn(CARD, "pointer-events-auto relative w-full max-w-sm pr-12 shadow-lg")}
+				className={cn(CARD, "w-full max-w-sm")}
 				data-testid="collection-next"
 			>
 				<OfferBody offer={offer} />
-				<IconButton
-					aria-label="Hide"
-					title="Hide"
-					className="absolute top-1 right-1 text-muted-foreground"
-					onClick={() => setHidden(true)}
-				>
-					<X />
-				</IconButton>
 			</section>
 		</div>
 	);
 }
 
+type PageProps = { offer: CollectionNext; onBack: () => void };
+
+/** The offer on the text's page after its last one; the page layout turns to it and back. */
+export function CollectionNextTextPage({ offer, onBack }: PageProps) {
+	return (
+		<section
+			aria-label={offerTitle(offer)}
+			className="flex flex-1 flex-col items-center justify-center gap-6 p-6"
+			data-testid="collection-next-page"
+		>
+			<OfferPageBody offer={offer} onBack={onBack} />
+		</section>
+	);
+}
+
 /** The offer as the page after a page book's last page. */
-export function CollectionNextPage({
-	offer,
-	onBack,
-}: {
-	offer: CollectionNext;
-	onBack: () => void;
-}) {
+export function CollectionNextPage({ offer, onBack }: PageProps) {
 	const downX = useRef<number | null>(null);
 	const isLeft = useRef(false);
 	// The page covers the page view, so it takes the view's gestures; nothing lies further on, so each turns back once.
@@ -83,16 +72,22 @@ export function CollectionNextPage({
 				if (e.deltaY < 0 || e.deltaX < 0) back();
 			}}
 		>
-			<div className="flex w-full max-w-sm flex-col">
-				<OfferBody offer={offer} />
-			</div>
-			<Button variant="ghost" onClick={back}>
-				<ChevronLeft />
-				Back to the last page
-			</Button>
+			<OfferPageBody offer={offer} onBack={back} />
 		</section>
 	);
 }
+
+const OfferPageBody: React.FC<PageProps> = ({ offer, onBack }) => (
+	<>
+		<div className="flex w-full max-w-sm flex-col">
+			<OfferBody offer={offer} />
+		</div>
+		<Button variant="ghost" onClick={onBack}>
+			<ChevronLeft />
+			Back to the last page
+		</Button>
+	</>
+);
 
 function offerTitle({ collection, next }: CollectionNext): string {
 	return next.kind === "book" ? `Next in ${collection.name}` : `End of ${collection.name}`;

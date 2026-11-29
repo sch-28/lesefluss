@@ -256,8 +256,31 @@
 }
 
 .lf-pages-clip {
+	position: relative;
 	height: 100%;
 	overflow: clip;
+}
+
+/* What follows the book: after the last line in scroll, as the page after the last one in pages. */
+.lf-scroll-end:empty {
+	display: none;
+}
+
+.lf-scroll-end {
+	box-sizing: border-box;
+	max-width: var(--lf-column, 40rem);
+	margin: 0 auto;
+	padding: 0 var(--lf-margin, 1rem) 3rem;
+}
+
+.lf-pages-end {
+	position: absolute;
+	inset: 0;
+	background: var(--reader-bg);
+}
+
+.lf-pages-end:not([hidden]) {
+	display: flex;
 }
 
 .lf-pages .lf-section {

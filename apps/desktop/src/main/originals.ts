@@ -15,11 +15,12 @@ import {
 	createOriginalsStore,
 	OriginalsError,
 	type OriginalsStore,
+	PART_MAX_BYTES,
 } from "./originals-store";
 import { APP_ORIGIN, ORIGINAL_SCHEME } from "./protocol";
 
-/** Above the app's largest page-file cap (PAGE_FILE_CAPS); the app's own limit is checked first. */
-const IMPORT_HARD_MAX_BYTES = 2 * 1024 ** 3;
+/** One per dropped or picked file in turn; a second covers an overlap, more would be a runaway page. */
+const MAX_RUNNING_IMPORTS = 2;
 /** Larger appends come in pieces from the app (services/originals/desktop.ts). */
 const APPEND_MAX_BYTES = 16 * 1024 * 1024;
 const IMPORT_ID = /^[A-Za-z0-9._-]{1,64}$/;
@@ -32,20 +33,20 @@ function originals(): OriginalsStore {
 	return store;
 }
 
-function allowedOrigins(): string[] {
-	if (!DEV_URL) return [APP_ORIGIN];
+function pageOrigin(): string {
+	if (!DEV_URL) return APP_ORIGIN;
 	try {
-		return [new URL(DEV_URL).origin, APP_ORIGIN];
+		return new URL(DEV_URL).origin;
 	} catch {
-		return [APP_ORIGIN];
+		return APP_ORIGIN;
 	}
 }
 
 export function installOriginalsProtocolHandler(): void {
-	const origins = allowedOrigins();
+	const origin = pageOrigin();
 	const onServed = isE2E() ? e2eRecordOriginalRequest : undefined;
 	protocol.handle(ORIGINAL_SCHEME, (request) =>
-		answerOriginal(originals(), request, { allowedOrigins: origins, onServed }),
+		answerOriginal(originals(), request, { pageOrigin: origin, onServed }),
 	);
 }
 
@@ -98,7 +99,7 @@ function importOf(payload: unknown): { path: string; id: string; maxBytes: numbe
 	return {
 		path: p.path,
 		id: p.id,
-		maxBytes: Math.min(p.maxBytes as number, IMPORT_HARD_MAX_BYTES),
+		maxBytes: Math.min(p.maxBytes as number, PART_MAX_BYTES),
 	};
 }
 
@@ -124,6 +125,8 @@ export function registerOriginalsHandlers(): void {
 			senderWindow(event);
 			const request = importOf(payload);
 			if (runningImports.has(request.id)) throw new Error("originals: import id in use");
+			if (runningImports.size >= MAX_RUNNING_IMPORTS)
+				throw new Error("originals: too many imports at once");
 			const controller = new AbortController();
 			runningImports.set(request.id, controller);
 			const sender = event.sender;

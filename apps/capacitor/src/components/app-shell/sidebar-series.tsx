@@ -98,7 +98,7 @@ export function SidebarSeries({ isCollapsed }: { isCollapsed: boolean }) {
 		!shown.some((e) => seriesEntryKey(e) === activeKey);
 
 	return (
-		<section aria-label="Series" className="mt-4 short:mt-2 flex min-h-8 flex-col">
+		<section aria-label="Series" className="mt-4 short:mt-2 flex min-h-8 cramped:shrink-0 flex-col">
 			<div className="flex shrink-0 items-center justify-between py-1 pr-3 pl-5">
 				<h2 className="m-0 font-medium text-sidebar-foreground/60 text-xs">Series</h2>
 				<button
@@ -113,7 +113,10 @@ export function SidebarSeries({ isCollapsed }: { isCollapsed: boolean }) {
 					<Plus className="size-4" />
 				</button>
 			</div>
-			<ul ref={listRef} className="m-0 min-h-0 list-none overflow-y-auto overflow-x-hidden p-0">
+			<ul
+				ref={listRef}
+				className="m-0 min-h-0 list-none cramped:overflow-visible overflow-y-auto overflow-x-hidden p-0"
+			>
 				{shown.map((e) => {
 					const collection = menuCollection(e);
 					return (

@@ -187,23 +187,20 @@ test("a 1px clamp followed by the keyboard opening near the end keeps the saved 
 	await expectSavedAfterLeaving(page, title, saved);
 });
 
-// LESE-313: the saved word stays, but the settle this test waits for never comes: the full-page
-// figure's max-height follows the view height, so the taller view clamps nothing, and a text-only
-// book has no settle after the resize either, the new reader re-seeks the kept word.
-test.fixme("the keyboard closing near the end keeps the saved position", async ({ page }) => {
+// No settle is awaited: the taller view may clamp nothing (a full-page figure's max-height follows
+// the view height), and the new reader re-seeks the kept word without one (LESE-313).
+test("the keyboard closing near the end keeps the saved position", async ({ page }) => {
 	const title = await seedAndOpen(page, bigBookFixture(), "big.epub");
 	const saved = await saveAtLastParagraph(page);
 	await leaveReader(page);
 
-	// Reopen with the keyboard "open" (a shorter viewport), then close it: the
-	// taller viewport lowers the maximum scroll and clamps the scroller by far
-	// more than a pixel, so the view really moves, yet stays at the bottom.
 	const viewport = page.viewportSize();
 	if (!viewport) throw new Error("No viewport size");
 	await page.setViewportSize({ width: viewport.width, height: viewport.height - 300 });
 	await openSettled(page, title);
 	await endHoldAtBottom(page);
-	await reader.expectSettledWithoutSave(page, () => page.setViewportSize(viewport));
+	await page.setViewportSize(viewport);
+	await reader.waitPositionQuiet(page);
 
 	await expectSavedAfterLeaving(page, title, saved);
 });

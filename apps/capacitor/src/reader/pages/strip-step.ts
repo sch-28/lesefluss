@@ -1,3 +1,6 @@
+/** On e-ink a screen step keeps this much of the last screen in view. */
+export const EINK_OVERLAP = 0.1;
+
 /**
  * Screen steps over a scrolling viewport. A smooth step goes on from where the
  * last one is headed, as a smooth scroll from the current top would cut it short.

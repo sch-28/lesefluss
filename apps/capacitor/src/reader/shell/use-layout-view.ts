@@ -27,6 +27,8 @@ export type LayoutView = {
 	onBarCue: BarCues["onBarCue"];
 	/** The page layout's screens in a span of words; null in scroll. */
 	pagesIn: PageLayout["pagesIn"] | null;
+	/** What follows the book goes here: a block after its last line, or in pages the page after its last. */
+	end: HTMLElement | null;
 };
 
 export type LayoutOptions = {

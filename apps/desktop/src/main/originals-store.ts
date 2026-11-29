@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, type Hash, randomBytes } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -8,8 +8,9 @@ import { pipeline } from "node:stream/promises";
 // The desktop originals store (LESE-126.6): book files under userData/originals,
 // named as the app names them (apps/capacitor/src/services/originals/paths.ts).
 // Every name must match one of the two patterns, so no request can leave the
-// folder. importFile's source path comes from the preload (webUtils.getPathForFile),
-// never from the page.
+// folder, and a part takes a stored name only when its SHA-256 is that name's, so
+// the page cannot put other bytes under a book's name. importFile's source path
+// comes from the preload (webUtils.getPathForFile), never from the page.
 
 const STORED_NAME = /^[0-9a-f]{64}\.[a-z0-9]{1,8}$/;
 const PART_NAME = /^incoming-[a-z0-9]{1,40}\.part$/;
@@ -39,6 +40,9 @@ export type ImportOptions = {
 
 export type ImportedPart = { part: string; sha256: string; size: number };
 
+/** Above the app's largest page-file cap (PAGE_FILE_CAPS); the app's own limit is checked first. */
+export const PART_MAX_BYTES = 2 * 1024 ** 3;
+
 const PROGRESS_INTERVAL_MS = 100;
 const COPY_CHUNK_BYTES = 1024 * 1024;
 
@@ -56,12 +60,26 @@ function codeOf(err: unknown, signal?: AbortSignal): ImportCode {
 
 export type OriginalsStore = ReturnType<typeof createOriginalsStore>;
 
-export function createOriginalsStore(root: string) {
+export function createOriginalsStore(root: string, { partMaxBytes = PART_MAX_BYTES } = {}) {
 	const fileOf = (name: unknown): string => {
 		if (!isStoreName(name)) throw new OriginalsError("BAD_NAME");
 		return path.join(root, name);
 	};
 	const ensureRoot = () => fs.mkdir(root, { recursive: true });
+	/** Hashes of the parts this process wrote; a part from before a restart is hashed on commit. */
+	const partHashes = new Map<string, Hash | string>();
+	const partQueues = new Map<string, Promise<unknown>>();
+
+	/** One write or rename of a part at a time, so its cached hash always describes its bytes. */
+	function onePartAtATime<T>(part: string, run: () => Promise<T>): Promise<T> {
+		const next = (partQueues.get(part) ?? Promise.resolve()).catch(() => {}).then(run);
+		partQueues.set(part, next);
+		const forget = () => {
+			if (partQueues.get(part) === next) partQueues.delete(part);
+		};
+		next.then(forget, forget);
+		return next;
+	}
 
 	/** Size of a regular file under `name`, null when there is none; a link never counts. */
 	async function sizeOf(name: string): Promise<number | null> {
@@ -78,27 +96,57 @@ export function createOriginalsStore(root: string) {
 		await ensureRoot();
 		const part = newPartName();
 		await fs.writeFile(fileOf(part), new Uint8Array(0), { flag: "wx" });
+		partHashes.set(part, createHash("sha256"));
 		return part;
 	}
 
 	async function append(part: string, bytes: Uint8Array): Promise<void> {
 		if (!isPartName(part)) throw new OriginalsError("BAD_NAME");
+		return onePartAtATime(part, () => appendNow(part, bytes));
+	}
+
+	async function appendNow(part: string, bytes: Uint8Array): Promise<void> {
 		// "r+" refuses a part that begin did not make, so append never creates files.
 		const handle = await fs.open(fileOf(part), "r+");
 		try {
 			const { size } = await handle.stat();
+			if (size + bytes.byteLength > partMaxBytes) throw new OriginalsError("FILE_TOO_LARGE");
+			const hash = partHashes.get(part);
+			// A write that fails part-way leaves a part no hash describes: hash the file on commit.
+			partHashes.delete(part);
 			await handle.write(bytes, 0, bytes.byteLength, size);
+			if (typeof hash === "object") partHashes.set(part, hash.update(bytes));
 		} finally {
 			await handle.close();
 		}
 	}
 
+	async function hashOfFile(file: string): Promise<string> {
+		const hash = createHash("sha256");
+		for await (const chunk of createReadStream(file, { highWaterMark: COPY_CHUNK_BYTES }))
+			hash.update(chunk as Buffer);
+		return hash.digest("hex");
+	}
+
+	/** Gives a part its stored name; the name's hash must be the part's, so a same name holds the same bytes. */
 	async function rename(from: string, to: string): Promise<void> {
-		if (!isStoredName(to)) throw new OriginalsError("BAD_NAME");
+		if (!isPartName(from) || !isStoredName(to)) throw new OriginalsError("BAD_NAME");
+		return onePartAtATime(from, () => renameNow(from, to));
+	}
+
+	async function renameNow(from: string, to: string): Promise<void> {
+		const known = partHashes.get(from);
+		partHashes.delete(from);
+		const sha256 =
+			typeof known === "string"
+				? known
+				: (known?.digest("hex") ?? (await hashOfFile(fileOf(from))));
+		if (!to.startsWith(`${sha256}.`)) throw new OriginalsError("BAD_NAME");
 		await fs.rename(fileOf(from), fileOf(to));
 	}
 
 	async function remove(name: string): Promise<void> {
+		partHashes.delete(name);
 		await fs.rm(fileOf(name), { force: true });
 	}
 
@@ -144,7 +192,9 @@ export function createOriginalsStore(root: string) {
 			throw new OriginalsError(codeOf(err, signal));
 		}
 		onBytes?.(size);
-		return { part, sha256: hash.digest("hex"), size };
+		const sha256 = hash.digest("hex");
+		partHashes.set(part, sha256);
+		return { part, sha256, size };
 	}
 
 	return {
@@ -225,38 +275,33 @@ export type OriginalRequestRecord = {
 };
 
 export type AnswerOptions = {
-	/** Origins whose page may read the answer (CORS); the first is the app's page. */
-	allowedOrigins: readonly string[];
+	/** The app page's origin, the only one CORS lets read the answer. */
+	pageOrigin: string;
 	onServed?: (record: OriginalRequestRecord) => void;
 };
 
 /**
  * The answer to `original://local/<name>`: a stored file, by ranges (206) or
- * whole (200), only to the app's own origin.
+ * whole (200), readable only by the app's page. Electron hands protocol.handle
+ * no Origin, so the answer cannot check one: it names the app's page, and
+ * Chromium's CORS check keeps any other origin from reading it.
  */
 export async function answerOriginal(
 	store: Pick<OriginalsStore, "root">,
 	request: Request,
-	{ allowedOrigins, onServed }: AnswerOptions,
+	{ pageOrigin, onServed }: AnswerOptions,
 ): Promise<Response> {
-	// Electron hands protocol.handle no Origin, even for a cross-origin fetch. The
-	// answer then names the app's page, so Chromium's CORS check keeps any other
-	// origin from reading it.
-	const origin = request.headers.get("Origin") ?? allowedOrigins[0];
-	const isAllowed = origin !== undefined && allowedOrigins.includes(origin);
-	const headers = new Headers({ "X-Content-Type-Options": "nosniff", Vary: "Origin" });
-	if (isAllowed) {
-		headers.set("Access-Control-Allow-Origin", origin);
-		headers.set("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges");
-	}
+	const headers = new Headers({
+		"X-Content-Type-Options": "nosniff",
+		"Access-Control-Allow-Origin": pageOrigin,
+		"Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges",
+	});
 	const refuse = (status: number) => new Response(null, { status, headers });
 	if (request.method === "OPTIONS") {
-		if (!isAllowed) return refuse(403);
 		headers.set("Access-Control-Allow-Methods", "GET, HEAD");
 		headers.set("Access-Control-Allow-Headers", "Range");
 		return refuse(204);
 	}
-	if (!isAllowed) return refuse(403);
 	if (request.method !== "GET" && request.method !== "HEAD") return refuse(405);
 	const url = new URL(request.url);
 	const name = url.pathname.slice(1);

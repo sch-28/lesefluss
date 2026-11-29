@@ -50,10 +50,7 @@ export function useReadingListImport(
 				label: "Show as one card",
 				onClick: () => {
 					setDisplay.mutate({ id, display: "card" });
-					announceDisplay(id, true, {
-						undo: () => setDisplay.mutate({ id, display: null }),
-						show: () => navigate(displayTarget(id, true)),
-					});
+					announceDisplay(id, true, () => navigate(displayTarget(id, true)));
 				},
 			},
 		});

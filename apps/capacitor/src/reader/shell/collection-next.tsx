@@ -1,4 +1,5 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
 	collectionSlots,
 	type NextInOrder,
@@ -13,9 +14,12 @@ import {
 	rememberCollection,
 	rememberedCollection,
 } from "@/services/reader-collection";
-import { CollectionNextCard, CollectionNextPage } from "./collection-next-offer";
+import {
+	CollectionNextBlock,
+	CollectionNextPage,
+	CollectionNextTextPage,
+} from "./collection-next-offer";
 import type { PageNav } from "./layout-views/pages";
-import type { ReaderSession } from "./reader-session";
 import type { LayoutView } from "./use-layout-view";
 
 export type CollectionNext = {
@@ -68,47 +72,24 @@ export function useCollectionNext(book: Book): CollectionNext | null {
 	};
 }
 
-/** Whether the text view shows the book's last word; only watched while `isOn`. */
-export function useIsAtBookEnd(
-	view: LayoutView | null,
-	session: ReaderSession | null,
-	isOn: boolean,
-): boolean {
-	const [isAtEnd, setAtEnd] = useState(false);
-	const controller = session?.controller;
-	const wordCount = session?.renderer.model.wordChars.length ?? 0;
-	useEffect(() => {
-		if (!isOn || !view || !controller || wordCount === 0) {
-			setAtEnd(false);
-			return;
-		}
-		const check = () => setAtEnd((view.api.visibleWords()?.last ?? -1) >= wordCount - 1);
-		check();
-		const stopMoves = view.onMoved(check);
-		const stopSaves = controller.subscribe(check);
-		return () => {
-			stopMoves();
-			stopSaves();
-		};
-	}, [isOn, view, controller, wordCount]);
-	return isAtEnd;
-}
-
-/** The text view's offer: a card once the book's last word shows, while the text does. */
-export function useTextEndOffer(
-	book: Book,
-	view: LayoutView | null,
-	session: ReaderSession | null,
-	isTextShown: boolean,
-) {
+/**
+ * The text view's offer, in the view's end slot: in scroll a block after the last line, in pages
+ * the page after the last one. It is an offer only: being shown saves nothing.
+ */
+export function useTextEndOffer(book: Book, view: LayoutView | null, isTextShown: boolean) {
 	const offer = useCollectionNext(book);
-	const isAtEnd = useIsAtBookEnd(view, session, isTextShown && offer !== null);
-	return offer && isTextShown ? <CollectionNextCard offer={offer} isShown={isAtEnd} /> : null;
+	if (!offer || !isTextShown || !view?.end) return null;
+	const content = view.pagesIn ? (
+		<CollectionNextTextPage offer={offer} onBack={() => view.step(-1)} />
+	) : (
+		<CollectionNextBlock offer={offer} />
+	);
+	return createPortal(content, view.end);
 }
 
 /**
  * A page view's offer: `pastEnd` for the view to open the page after the last
- * one, and `ui`, that page or, on the scroll strip's last page, a card.
+ * one, `ui` for that page, and `stripEnd`, the block after the scroll strip's last image.
  */
 export function usePageEndOffer(book: Book, view: PageNav | null) {
 	const offer = useCollectionNext(book);
@@ -125,12 +106,10 @@ export function usePageEndOffer(book: Book, view: PageNav | null) {
 		}),
 		[],
 	);
-	const ui = (isStripEnd: boolean) => {
-		if (!offer) return null;
-		if (isStripEnd) return <CollectionNextCard offer={offer} isShown />;
-		return view && pastEndOf === view ? (
+	const ui: ReactNode =
+		offer && view && pastEndOf === view ? (
 			<CollectionNextPage offer={offer} onBack={() => view.step(-1)} />
 		) : null;
-	};
-	return { pastEnd, ui };
+	const stripEnd: ReactNode = offer ? <CollectionNextBlock offer={offer} /> : null;
+	return { pastEnd, ui, stripEnd };
 }

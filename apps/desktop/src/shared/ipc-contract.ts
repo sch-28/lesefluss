@@ -157,12 +157,13 @@ export type DesktopSettings = {
 	useSystemTitleBar: boolean;
 };
 
-export const DEFAULT_TOGGLE_HOTKEY = "Control+Alt+L";
+/** Only what the Hyprland bind line suggests; no shortcut is set until the user sets one. */
+export const SUGGESTED_TOGGLE_HOTKEY = "Control+Alt+L";
 
 export const DEFAULT_DESKTOP_SETTINGS: DesktopSettings = {
 	runInBackground: true,
 	launchOnLogin: false,
-	toggleHotkey: DEFAULT_TOGGLE_HOTKEY,
+	toggleHotkey: "",
 	useSystemTitleBar: false,
 };
 

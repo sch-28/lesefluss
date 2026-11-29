@@ -37,8 +37,8 @@ vi.mock("@/services/db/hooks", () => {
 	};
 });
 
-const { useCollectionNext, useIsAtBookEnd } = await import("../collection-next");
-const { CollectionNextCard, CollectionNextPage } = await import("../collection-next-offer");
+const { useCollectionNext, useTextEndOffer } = await import("../collection-next");
+const { CollectionNextBlock, CollectionNextPage } = await import("../collection-next-offer");
 
 const detail = (collectionId: string, name: string, ordered = true): MembershipDetail => ({
 	collectionId,
@@ -73,9 +73,9 @@ const entry = (collectionId: string, id: string, seriesIndex: number): Collectio
 	updatedAt: 1,
 });
 
-function Offer({ book, isShown = true }: { book: Book; isShown?: boolean }) {
+function Offer({ book }: { book: Book }) {
 	const offer = useCollectionNext(book);
-	return offer ? <CollectionNextCard offer={offer} isShown={isShown} /> : <p>no offer</p>;
+	return offer ? <CollectionNextBlock offer={offer} /> : <p>no offer</p>;
 }
 function OfferPage({ book, onBack }: { book: Book; onBack: () => void }) {
 	const offer = useCollectionNext(book);
@@ -176,23 +176,6 @@ describe("next in the collection at the end of a book (LESE-268.2)", () => {
 		).toBe(true);
 	});
 
-	it("the card hides until the reader leaves the end", async () => {
-		await show(<Offer book={a} />, "death");
-		await act(async () => button("Hide")?.click());
-		expect(view?.container.querySelector("[data-testid=collection-next]")).toBeNull();
-		await view?.rerender(
-			<ReaderCollectionContext.Provider value="death">
-				<Offer book={a} isShown={false} />
-			</ReaderCollectionContext.Provider>,
-		);
-		await view?.rerender(
-			<ReaderCollectionContext.Provider value="death">
-				<Offer book={a} isShown />
-			</ReaderCollectionContext.Provider>,
-		);
-		expect(view?.container.querySelector("[data-testid=collection-next]")).not.toBeNull();
-	});
-
 	it("the page after the last page goes back on request", async () => {
 		const onBack = vi.fn();
 		await show(<OfferPage book={a} onBack={onBack} />, "death");
@@ -204,39 +187,35 @@ describe("next in the collection at the end of a book (LESE-268.2)", () => {
 });
 
 describe("the end of a text book", () => {
-	function fakes(wordCount: number) {
-		let last = 0;
-		const moved = new Set<() => void>();
-		const view = {
-			api: { visibleWords: () => ({ first: 0, last }) },
-			onMoved: (fn: () => void) => {
-				moved.add(fn);
-				return () => moved.delete(fn);
-			},
-		};
-		const session = {
-			controller: { subscribe: () => () => {} },
-			renderer: { model: { wordChars: new Array(wordCount) } },
-		};
-		const moveTo = (word: number) => {
-			last = word;
-			for (const fn of moved) fn();
-		};
-		return { view, session, moveTo };
-	}
-	function AtEnd({ f, isOn }: { f: ReturnType<typeof fakes>; isOn: boolean }) {
-		const isAtEnd = useIsAtBookEnd(f.view as never, f.session as never, isOn);
-		return <p>{isAtEnd ? "end" : "not end"}</p>;
+	function TextEnd({
+		view: shown,
+	}: {
+		view: { pagesIn: unknown; end: HTMLElement; step: () => void };
+	}) {
+		return <>{useTextEndOffer(a, shown as never, true)}</>;
 	}
 
-	it("is at the end once the last word shows, and only while watched", async () => {
-		const f = fakes(100);
-		view = await render(<AtEnd f={f} isOn />);
-		expect(view.text()).toBe("not end");
-		await act(async () => f.moveTo(99));
-		expect(view.text()).toBe("end");
-		await view.rerender(<AtEnd f={f} isOn={false} />);
-		expect(view.text()).toBe("not end");
+	it("puts the offer in the view's end slot: a block in scroll, nothing over the text", async () => {
+		const end = document.createElement("div");
+		document.body.append(end);
+		await show(<TextEnd view={{ pagesIn: null, end, step: vi.fn() }} />, "death");
+		expect(end.querySelector("[data-testid=collection-next]")).not.toBeNull();
+		expect(end.querySelector("[data-testid=collection-next-page]")).toBeNull();
+		expect(view?.container.querySelector("[data-testid=collection-next]")).toBeNull();
+		expect(document.body.innerHTML).not.toContain("fixed");
+		end.remove();
+	});
+
+	it("in pages it is the page after the last one, whose Back turns the view back", async () => {
+		const end = document.createElement("div");
+		document.body.append(end);
+		const step = vi.fn();
+		await show(<TextEnd view={{ pagesIn: () => null, end, step }} />, "death");
+		expect(end.querySelector("[data-testid=collection-next-page]")).not.toBeNull();
+		await act(async () => button("Back to the last page")?.click());
+		expect(step).toHaveBeenCalledWith(-1);
+		expect(navigate).not.toHaveBeenCalled();
+		end.remove();
 	});
 });
 

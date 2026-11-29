@@ -1,7 +1,8 @@
 import { isFinished } from "@lesefluss/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stripGeometry } from "../pages/strip-geometry";
-import { createStripHandle, EINK_OVERLAP } from "../pages/strip-handle";
+import { createStripHandle } from "../pages/strip-handle";
+import { EINK_OVERLAP } from "../pages/strip-step";
 import { fakeClock, fakeTimers } from "../position/__tests__/fakes";
 import { createPositionController } from "../position/controller";
 import type { SaveWriter, Schedule } from "../position/save-writer";
@@ -29,9 +30,9 @@ function spyWriter() {
  * A scroll box of the strip's height with a viewport of 800 px; happy-dom lays nothing out.
  * A smooth scroll gets halfway at once and lands at its end with the next scrollend.
  */
-function viewportOf(heights: readonly number[]) {
+function viewportOf(heights: readonly number[], below = 0) {
 	const el = document.createElement("div");
-	const total = heights.reduce((sum, h) => sum + h, 0);
+	const total = heights.reduce((sum, h) => sum + h, 0) + below;
 	let top = 0;
 	Object.defineProperties(el, {
 		clientHeight: { get: () => VIEWPORT },
@@ -69,11 +70,14 @@ function open({
 	heights = HEIGHTS,
 	isEink = false,
 	schedule,
+	below = 0,
 }: {
 	word?: number;
 	heights?: number[];
 	isEink?: boolean;
 	schedule?: Schedule;
+	/** The height of a block after the pages. */
+	below?: number;
 } = {}) {
 	const clock = fakeClock();
 	const { writer, saves } = spyWriter();
@@ -89,7 +93,7 @@ function open({
 	const shown = vi.fn();
 	const positions = wholePages(pageCount);
 	const view = attachStripView(controller, positions, { onShow: (page) => shown(page.position) });
-	const viewport = viewportOf(heights);
+	const viewport = viewportOf(heights, below);
 	const geometry = stripGeometry(heights);
 	const handle = createStripHandle(
 		viewport,
@@ -197,6 +201,19 @@ describe("the scroll strip on the position controller", () => {
 		clock.advance(1000);
 		view.turnTo(0);
 		expect(saves.at(-1)).toEqual({ word: 0, source: "settle" });
+	});
+
+	it("C9y: with a block after the pages, a reopen or a turn to the last page stops where the pages end", () => {
+		const { view, viewport, saves, userScroll } = open({
+			word: 3000,
+			heights: [1000, 2000, 600, 100],
+			below: 400,
+		});
+		expect(viewport.scrollTop).toBe(2900);
+		userScroll(0);
+		view.turnTo(3);
+		expect(viewport.scrollTop).toBe(2900);
+		expect(saves.at(-1)).toEqual({ word: 3000, source: "settle" });
 	});
 
 	it("C9y: opens at the saved page and permille, at any width", () => {

@@ -40,6 +40,13 @@ vi.mock("../session", async (importOriginal) => ({
 	isSyncReady: vi.fn(async () => false),
 }));
 vi.mock("../auth-client", () => ({ SYNC_URL: "https://lesefluss.test", syncAuthClient: null }));
+const connectorStore = vi.hoisted(() => ({ clear: vi.fn(), remove: vi.fn() }));
+vi.mock("../../connectors/secure-store", () => ({
+	secureClear: connectorStore.clear,
+	secureRemove: connectorStore.remove,
+	secureGet: vi.fn(async () => null),
+	secureSet: vi.fn(async () => {}),
+}));
 vi.mock("../../push", () => ({
 	unregisterPush: vi.fn(async () => {}),
 	clearDeliveredPushes: vi.fn(async () => {}),
@@ -140,6 +147,17 @@ describe("sign-in on the desktop", () => {
 		await retryPendingSignOut();
 		expect(secrets.get("sync_pending_sign_out")).toBe(JSON.stringify(["a"]));
 		expect(preferences.has("sync_pending_sign_out")).toBe(false);
+	});
+
+	it("keeps own-storage passwords through a sign-out, in both stores that hold them", async () => {
+		secrets.set("sync_token", "tok-live");
+		secrets.set("connector-secret:nas", "pw");
+		answer({ "/api/auth/sign-out": () => new Response(null, { status: 200 }) });
+		await signOut();
+		expect(secrets.has("sync_token")).toBe(false);
+		expect(secrets.get("connector-secret:nas")).toBe("pw");
+		expect(connectorStore.clear).not.toHaveBeenCalled();
+		expect(connectorStore.remove).not.toHaveBeenCalled();
 	});
 
 	it("ends the session at once when the keyring can no longer keep its sign-out", async () => {

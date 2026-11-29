@@ -2,6 +2,7 @@ import type { ReaderColumns, ReaderTextWidth } from "@lesefluss/core";
 import type { BookRenderer } from "../book-renderer";
 import { sectionOfWord } from "../model/book-model";
 import type { KeptWord } from "../position/controller";
+import { endPage } from "./book-end";
 import { type YieldToBrowser, yieldToBrowser } from "./idle";
 import { relayoutOnImageDecode } from "./image-relayout";
 import {
@@ -25,6 +26,7 @@ import {
 import { measuredGeometry, type PageGeometry, pageCountOf, tapZone } from "./page-geometry";
 import { createStripMover } from "./page-move";
 import { chunkScreens, pagesInSpan, type SpanPages } from "./page-screens";
+import { wheelTurns } from "./page-wheel";
 
 export type PageLayoutOptions = {
 	/** The reader's side margin in px; several columns widen it. */
@@ -37,6 +39,8 @@ export type PageLayoutOptions = {
 };
 
 export type PageLayout = ReaderLayout & {
+	/** The page after the book's last one: see `endPage`. */
+	end: HTMLElement;
 	/** Forward or back one page; false at either end of the book. A `quiet` turn (a selection drag's) tells the sink nothing, so it saves and browses nothing. */
 	turn(direction: 1 | -1, quiet?: boolean): boolean;
 	setAnimate(animate: boolean): void;
@@ -48,9 +52,6 @@ export type PageLayout = ReaderLayout & {
 
 const FORWARD_KEYS = new Set(["ArrowRight", "PageDown", " "]);
 const BACK_KEYS = new Set(["ArrowLeft", "PageUp"]);
-/** A trackpad sends a stream of small deltas per swipe: one turn per gesture, not per event. */
-const WHEEL_TURN_PX = 40;
-const WHEEL_REST_MS = 250;
 
 type Placed = MountedSection & { chunks: Chunk[] };
 
@@ -81,7 +82,8 @@ export function createPageLayout(
 	view.setAttribute("role", "group");
 	const clip = doc.createElement("div");
 	clip.className = "lf-pages-clip";
-	clip.append(strip);
+	const end = endPage(doc);
+	clip.append(strip, end.el);
 	view.append(clip);
 	const mover = createStripMover(strip, clip);
 
@@ -173,6 +175,7 @@ export function createPageLayout(
 	};
 
 	function goToWord(kept: KeptWord): number | null {
+		end.close();
 		const atBookStart = !kept.word && !kept.offsetPx;
 		const section = placeSection(atBookStart ? 0 : sectionOfWord(model, kept.word).index);
 		const k = Math.max(
@@ -187,6 +190,10 @@ export function createPageLayout(
 
 	function turn(direction: 1 | -1, quiet = false): boolean {
 		if (!placed) return false;
+		if (end.isOpen()) {
+			if (direction < 0) end.close();
+			return direction < 0;
+		}
 		const target = page + direction;
 		let slideMs = 0;
 		if (target >= 0 && target < pages) {
@@ -199,7 +206,10 @@ export function createPageLayout(
 				showChunk(nextChunk);
 			} else {
 				const nextSection = placed.index + direction;
-				if (nextSection < 0 || nextSection >= model.sections.length) return false;
+				if (nextSection < 0 || nextSection >= model.sections.length) {
+					if (direction > 0 && !quiet) end.openIfFilled();
+					return false;
+				}
 				const section = placeSection(nextSection);
 				showChunk(direction > 0 ? 0 : section.chunks.length - 1);
 			}
@@ -225,27 +235,12 @@ export function createPageLayout(
 	};
 
 	const onClick = (event: MouseEvent) => {
-		if ((event.target as Element | null)?.closest("a, img")) return;
+		if ((event.target as Element | null)?.closest("a, img, button")) return;
 		const zone = tapZone(view.getBoundingClientRect(), event.clientX);
 		if (zone) turn(zone);
 	};
 
-	let wheelSum = 0;
-	let wheelAt = Number.NEGATIVE_INFINITY;
-	let wheelTurned = false;
-	const onWheel = (event: WheelEvent) => {
-		event.preventDefault();
-		const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
-		if (event.timeStamp - wheelAt > WHEEL_REST_MS) {
-			wheelSum = 0;
-			wheelTurned = false;
-		}
-		wheelAt = event.timeStamp;
-		wheelSum += delta;
-		if (wheelTurned || Math.abs(wheelSum) < WHEEL_TURN_PX) return;
-		wheelTurned = true;
-		turn(wheelSum > 0 ? 1 : -1);
-	};
+	const onWheel = wheelTurns(turn);
 
 	const resize = new ResizeObserver(() => relayout());
 	const onFontsLoaded = () => relayout();
@@ -285,6 +280,7 @@ export function createPageLayout(
 		},
 		onSectionsChange: sections.subscribe,
 		relayout,
+		end: end.el,
 		turn,
 		setAnimate(next) {
 			animate = next;

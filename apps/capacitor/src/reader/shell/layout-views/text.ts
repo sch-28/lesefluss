@@ -1,6 +1,7 @@
 import { createDecorations } from "../../decorations/decorations";
 import { attachInput } from "../../input/attach-input";
 import { positionViewOf } from "../../layouts/layout";
+import { scrollEnd } from "../../layouts/scroll-end";
 import { createOverlays } from "../../overlays/overlays";
 import { barCues, barTap } from "../bar-cues";
 import { createReaderApi } from "../reader-api";
@@ -22,8 +23,9 @@ export function buildTextView(
 ): { view: LayoutView; destroy: () => void } {
 	const { renderer, controller } = session;
 	const { paginationStyle } = on;
-	const { page, layout } = textLayout(session, on);
+	const { page, scroll, layout } = textLayout(session, on);
 	layout.render(host);
+	const end = scrollEnd(scroll, host, renderer.model.sections.length);
 	// Keys page the book only while its view has the focus.
 	const viewport = host.querySelector<HTMLElement>("[tabindex]");
 	viewport?.focus({ preventScroll: true });
@@ -33,7 +35,8 @@ export function buildTextView(
 	const stopNavigate = layout.onUserNavigate(moves.sink);
 	const quiet = quietMoves(moves);
 	const { step, edgeScroll, hasFocus } = viewportMoves(page, viewport, moves.sink);
-	const detach = controller.attach(quiet.ofView(positionViewOf(layout)));
+	const base = positionViewOf(layout);
+	const detach = controller.attach(quiet.ofView(end ? end.view(base) : base));
 	const stopWatching = watchReaderView(host, layout, session, paginationStyle);
 	const readerApi = createReaderApi(layout, controller, paginationStyle);
 	const overlays = createOverlays(renderer.root, layout);
@@ -58,7 +61,7 @@ export function buildTextView(
 	const { onBarCue } = cues;
 	const view = { api, decorations, overlays, input, rectsFor, step, hasFocus, onMoved, onBarCue };
 	return {
-		view: { ...view, pagesIn: page?.pagesIn ?? null },
+		view: { ...view, pagesIn: page?.pagesIn ?? null, end: page?.end ?? end?.el ?? null },
 		destroy() {
 			input.stop();
 			stopTabFocus();
@@ -69,6 +72,7 @@ export function buildTextView(
 			stopNavigate();
 			stopWatching();
 			detach();
+			end?.destroy();
 			layout.destroy();
 		},
 	};

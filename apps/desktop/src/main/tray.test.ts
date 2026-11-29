@@ -47,13 +47,14 @@ describe("trayMenuItems", () => {
 });
 
 describe("isTrayAvailable", () => {
-	it("is missing only on GNOME without a StatusNotifier host", () => {
-		expect(isTrayAvailable({ platform: "linux", desktop: "GNOME", hasWatcher: false })).toBe(false);
-		expect(isTrayAvailable({ platform: "linux", desktop: "ubuntu:GNOME", hasWatcher: null })).toBe(
-			false,
-		);
-		expect(isTrayAvailable({ platform: "linux", desktop: "GNOME", hasWatcher: true })).toBe(true);
-		expect(isTrayAvailable({ platform: "linux", desktop: "KDE", hasWatcher: null })).toBe(true);
-		expect(isTrayAvailable({ platform: "win32", desktop: undefined, hasWatcher: null })).toBe(true);
+	it("on Linux only with a StatusNotifier host, whatever the desktop; unknown counts as none", () => {
+		expect(isTrayAvailable({ platform: "linux", hasWatcher: true })).toBe(true);
+		expect(isTrayAvailable({ platform: "linux", hasWatcher: false })).toBe(false);
+		expect(isTrayAvailable({ platform: "linux", hasWatcher: null })).toBe(false);
+	});
+
+	it("always elsewhere", () => {
+		expect(isTrayAvailable({ platform: "win32", hasWatcher: null })).toBe(true);
+		expect(isTrayAvailable({ platform: "darwin", hasWatcher: null })).toBe(true);
 	});
 });

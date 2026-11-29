@@ -45,6 +45,10 @@ import {
 } from "../services/sync";
 import { AuthTab, type AuthTabResult } from "../services/sync/auth-tab";
 import { onAuthTabResult } from "../services/sync/browser-sign-in";
+import {
+	keptCollectionCoverMessage,
+	onCollectionCoversKept,
+} from "../services/sync/collection-cover-refusal";
 import { resumeOriginalUploads } from "../services/sync/original-upload";
 import { SIGN_IN_FAILED_MESSAGE } from "../services/sync/sign-in-copy";
 import { watchWebForeground } from "../services/sync/web-foreground-sync";
@@ -457,6 +461,13 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 	useEffect(
 		() =>
 			onBooksNotBackedUp((books) => toast.warning(notBackedUpMessage(books), CLOUD_STORAGE_TOAST)),
+		[],
+	);
+	useEffect(
+		() =>
+			onCollectionCoversKept((kept) =>
+				toast.warning(keptCollectionCoverMessage(kept), CLOUD_STORAGE_TOAST),
+			),
 		[],
 	);
 

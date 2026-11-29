@@ -131,3 +131,33 @@ describe("the scroll strip as pages' sizes land", () => {
 		expect(onMount).toHaveBeenCalledTimes(1);
 	});
 });
+
+describe("the block after the strip's last page", () => {
+	it("scrolls past the pages, while the place at the top stays where the pages end", async () => {
+		const { renderer, land } = rendererOf([1000, 1000], 0);
+		let strip: StripHandle | null = null;
+		await render(
+			<PageStrip
+				renderer={renderer}
+				startPage={0}
+				isEink={false}
+				onMount={(handle) => {
+					strip = handle;
+					return () => {};
+				}}
+				onMiddleTap={() => {}}
+				onStep={() => {}}
+				end={<div data-testid="strip-end" style={{ height: 3000 }} />}
+			/>,
+		);
+		await land();
+		const handle = strip as unknown as StripHandle;
+		expect(handle.viewport.lastElementChild?.getAttribute("data-testid")).toBe("strip-end");
+		expect(handle.maxTop()).toBe(2200);
+		expect(handle.pagesMaxTop()).toBe(1200);
+		expect(handle.scrollTo(2200), "the strip's own scroll stops where the pages end").toBe(1200);
+		const atPagesEnd = handle.placeAtTop();
+		handle.viewport.scrollTop = 2200;
+		expect(handle.placeAtTop()).toEqual(atPagesEnd);
+	});
+});

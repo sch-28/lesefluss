@@ -27,7 +27,7 @@ vi.mock("../../query-client", () => ({ queryClient: { invalidateQueries: vi.fn()
 afterAll(close);
 
 const { importReadingList } = await import("../../reading-list-import");
-const { reconcileCollections } = await import("../../series-collections");
+const { applyBookSeriesPlan, reconcileCollections } = await import("../../series-collections");
 const { queries } = await import("../queries");
 
 function insertBook(id: string, overrides: Record<string, SQLInputValue> = {}) {
@@ -120,6 +120,48 @@ describe("importReadingList", () => {
 		expect(members.map((m) => [m.bookId, m.seriesIndex])).toEqual([["saga2", 2]]);
 		expect((await queries.getCollectionEntries(result.collectionId)).map((e) => e.title)).toEqual([
 			"Saga #1",
+		]);
+	});
+
+	it("links a book whose series and number were set by hand, with no series in its file", async () => {
+		insertBook("saga2");
+		const result = await importReadingList(
+			cbl('<Book Series="Saga" Number="1"/><Book Series="Saga" Number="2"/>'),
+			"saga.cbl",
+		);
+		expect(result.inLibrary).toBe(0);
+		await applyBookSeriesPlan("saga2", {
+			remove: null,
+			add: { kind: "new", name: "Saga", index: 2 },
+		});
+		await reconcileCollections();
+		const members = await queries.getCollectionMembers(result.collectionId);
+		expect(members.map((m) => [m.bookId, m.seriesIndex])).toEqual([["saga2", 2]]);
+	});
+
+	it("links by the number set by hand over the file's, and by the series the book was moved to", async () => {
+		insertBook("renumbered", { series_name: "Saga", series_index: 9 });
+		insertBook("other", { series_name: "Saga", series_index: 1, added_at: 1 });
+		await reconcileCollections();
+		await applyBookSeriesPlan("renumbered", {
+			remove: null,
+			add: { kind: "collection", collectionId: seriesCollectionId("saga"), index: 3 },
+		});
+		await applyBookSeriesPlan("other", {
+			remove: seriesCollectionId("saga"),
+			add: { kind: "new", name: "Paper Girls", index: 1 },
+		});
+		const result = await importReadingList(
+			cbl(
+				'<Book Series="Saga" Number="9"/><Book Series="Saga" Number="3"/>' +
+					'<Book Series="Saga" Number="1"/><Book Series="Paper Girls" Number="1"/>',
+			),
+			"mixed.cbl",
+		);
+		const members = await queries.getCollectionMembers(result.collectionId);
+		expect(members.map((m) => [m.bookId, m.seriesIndex])).toEqual([
+			["renumbered", 2],
+			["other", 4],
 		]);
 	});
 

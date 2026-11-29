@@ -170,6 +170,18 @@ describe("settles the reader did not make save nothing (LESE-309)", () => {
 		expect(c.writes.calls).toHaveLength(0);
 	});
 
+	it("N23: at the end of the book, a scroll the reader did not make that leaves the saved word visible below the top word saves nothing", () => {
+		const end = { maxTop: 1700 };
+		const c = setup(100, endOfBook(end));
+		c.controller.rested();
+		end.maxTop = 1600;
+		c.state.scrollTop = 1600;
+		c.controller.scroll();
+		c.controller.scrollEnd(1600);
+		expect(c.controller.word()).toBe(100);
+		expect(c.writes.calls).toHaveLength(0);
+	});
+
 	it("N23: a forward scroll to the end of the book saves the word it rests on", () => {
 		const c = setup(100, endOfBook({ maxTop: 2500 }));
 		c.controller.rested();

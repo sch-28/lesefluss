@@ -505,8 +505,9 @@ export const Route = createFileRoute("/api/sync")({
 						await upsertSyncGoals(tx, userId, anchors.readingGoals);
 					}
 					// Absent from clients that pre-date collections: nothing to merge.
+					let refusedCovers: string[] = [];
 					if (payload.collections) {
-						await upsertSyncCollections(
+						refusedCovers = await upsertSyncCollections(
 							tx,
 							userId,
 							payload.collections,
@@ -566,6 +567,7 @@ export const Route = createFileRoute("/api/sync")({
 								.filter((r) => r.fromRev !== r.rev)
 								.map((r) => ({ bookId: r.bookId, contentRev: r.rev })),
 						}),
+						...(refusedCovers.length > 0 && { refusedCollectionCoverIds: refusedCovers }),
 						...(revisions.refused.size > 0 && {
 							refusedRevisions: [...revisions.refused].map(([bookId, reason]) => ({
 								bookId,
@@ -582,6 +584,7 @@ export const Route = createFileRoute("/api/sync")({
 					stamps.stalePositionBookIds !== undefined ||
 					stamps.rejectedPositionBookIds !== undefined ||
 					stamps.refusedRevisions !== undefined ||
+					stamps.refusedCollectionCoverIds !== undefined ||
 					stamps.admittedRevisions !== undefined;
 
 				try {

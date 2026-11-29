@@ -96,6 +96,44 @@ describe("the store", () => {
 		);
 	});
 
+	it("gives a part only the stored name of its own SHA-256, also after a restart", async () => {
+		const bytes = new TextEncoder().encode("a comic");
+		const part = await store.begin();
+		await store.append(part, bytes);
+		await expect(store.commit(part, `${"a".repeat(64)}.cbz`)).rejects.toThrow("BAD_NAME");
+		expect((await store.list()).map((f) => f.name)).toEqual([part]);
+
+		const later = await store.begin();
+		await store.append(later, bytes);
+		const restarted = createOriginalsStore(store.root);
+		await expect(restarted.commit(later, `${"c".repeat(64)}.cbz`)).rejects.toThrow("BAD_NAME");
+		await restarted.commit(later, `${sha(bytes)}.cbz`);
+		expect(await restarted.has(`${sha(bytes)}.cbz`, bytes.byteLength)).toBe(true);
+	});
+
+	it("hashes appends sent together in the order they reach the part", async () => {
+		const enc = new TextEncoder();
+		const part = await store.begin();
+		const chunks = ["one ", "two ", "three"].map((c) => enc.encode(c));
+		const committed = Promise.all(chunks.map((c) => store.append(part, c))).then(() =>
+			store.commit(part, `${sha(enc.encode("one two three"))}.cbz`),
+		);
+		await expect(committed).resolves.toBeUndefined();
+	});
+
+	it("never renames a stored file, only a part", async () => {
+		const name = await storeFile(new TextEncoder().encode("x"));
+		await expect(store.rename(name, name)).rejects.toThrow("BAD_NAME");
+	});
+
+	it("refuses an append that would grow a part past the cap", async () => {
+		const capped = createOriginalsStore(store.root, { partMaxBytes: 4 });
+		const part = await capped.begin();
+		await capped.append(part, new Uint8Array(3));
+		await expect(capped.append(part, new Uint8Array(2))).rejects.toThrow("FILE_TOO_LARGE");
+		await capped.append(part, new Uint8Array(1));
+	});
+
 	it("never appends to a part begin did not make", async () => {
 		await expect(store.append("incoming-made-up.part", new Uint8Array(1))).rejects.toThrow();
 		expect(await store.list()).toEqual([]);
@@ -176,7 +214,7 @@ describe("answerOriginal", () => {
 	};
 	const records: OriginalRequestRecord[] = [];
 	const answer = (req: Request) =>
-		answerOriginal(store, req, { allowedOrigins: [APP], onServed: (r) => records.push(r) });
+		answerOriginal(store, req, { pageOrigin: APP, onServed: (r) => records.push(r) });
 
 	beforeEach(() => {
 		records.length = 0;
@@ -209,7 +247,7 @@ describe("answerOriginal", () => {
 		expect(res.headers.get("Content-Range")).toBe("bytes */10");
 	});
 
-	it("serves nothing outside the store, no parts and nothing to another origin", async () => {
+	it("serves nothing outside the store and no parts", async () => {
 		const name = await storeFile(new Uint8Array(10));
 		const part = await store.begin();
 		for (const url of [
@@ -221,31 +259,21 @@ describe("answerOriginal", () => {
 			`original://local/sub/${name}`,
 		])
 			expect((await answer(request(url))).status, url).toBe(404);
-		expect(
-			(await answer(request(`original://local/${name}`, { origin: "https://evil.example" })))
-				.status,
-		).toBe(403);
 		expect((await answer(request(`original://local/${name}`, { method: "POST" }))).status).toBe(
 			405,
 		);
 	});
 
-	it("names the app's page when Electron passes no Origin", async () => {
+	it("names only the app's page, whatever Origin the request names", async () => {
 		const name = await storeFile(new Uint8Array(10));
-		const res = await answer(
-			request(`original://local/${name}`, { origin: null, range: "bytes=0-1" }),
-		);
-		expect(res.status).toBe(206);
-		expect(res.headers.get("Access-Control-Allow-Origin")).toBe(APP);
-	});
-
-	it("answers the CORS preflight only for the app", async () => {
-		const ok = await answer(request("original://local/x", { method: "OPTIONS" }));
-		expect(ok.status).toBe(204);
-		expect(ok.headers.get("Access-Control-Allow-Headers")).toBe("Range");
-		const refused = await answer(
-			request("original://local/x", { method: "OPTIONS", origin: "https://evil.example" }),
-		);
-		expect(refused.status).toBe(403);
+		for (const origin of [null, "https://evil.example"]) {
+			const res = await answer(request(`original://local/${name}`, { origin, range: "bytes=0-1" }));
+			expect(res.status).toBe(206);
+			expect(res.headers.get("Access-Control-Allow-Origin")).toBe(APP);
+		}
+		const preflight = await answer(request("original://local/x", { method: "OPTIONS" }));
+		expect(preflight.status).toBe(204);
+		expect(preflight.headers.get("Access-Control-Allow-Headers")).toBe("Range");
+		expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe(APP);
 	});
 });

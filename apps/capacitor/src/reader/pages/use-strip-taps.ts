@@ -24,6 +24,7 @@ export function useStripTaps(
 			const from = start.current;
 			start.current = null;
 			if (!from || !event.isPrimary) return;
+			if (event.target instanceof Element && event.target.closest("button")) return;
 			const end = { x: event.clientX, y: event.clientY };
 			const dy = end.y - from.y;
 			if (isEink && Math.abs(dy) >= SWIPE_MIN_PX && Math.abs(dy) > 2 * Math.abs(end.x - from.x))

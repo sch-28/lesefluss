@@ -183,7 +183,7 @@ export function attachInput(
 			clearSelection();
 			return swallow(event);
 		}
-		if ((event.target as Element | null)?.closest("a, img")) return;
+		if ((event.target as Element | null)?.closest("a, img, button")) return;
 		if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > MOVE_PX) return;
 		// The press's own point: a click's coordinates are rounded, and in a gap the rounding can cross to the next word.
 		const word = wordAtPoint(sections, down.x, down.y);

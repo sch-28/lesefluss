@@ -128,7 +128,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 					onLink={onLink}
 				/>
 			)}
-			{endOffer(false)}
+			{endOffer}
 			{confirm}
 		</PageChrome>
 	);

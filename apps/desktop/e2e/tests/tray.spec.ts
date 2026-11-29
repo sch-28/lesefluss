@@ -1,4 +1,5 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { type ElectronApplication, expect, type Page, test } from "@playwright/test";
 import { appWindow, closeApp, type LaunchedApp, launchApp, reachLibrary } from "../helpers/launch";
@@ -101,6 +102,20 @@ const dbCall = (page: Page, op: string, sql: string, params: unknown[] = []) =>
 const query = (page: Page, sql: string, params: unknown[] = []) =>
 	dbCall(page, "query", sql, params);
 
+/** A profile whose user has set the shortcut: a fresh install has none (LESE-316). */
+async function profileWithShortcut(): Promise<string> {
+	const dir = await mkdtemp(path.join(os.tmpdir(), "lesefluss-desktop-e2e-"));
+	await writeFile(path.join(dir, "prefs.json"), JSON.stringify({ toggleHotkey: "Control+Alt+L" }));
+	return dir;
+}
+
+const shortcutOf = (app: ElectronApplication) =>
+	app.evaluate(
+		() =>
+			(globalThis as typeof globalThis & { __LESEFLUSS_E2E__: TrayState }).__LESEFLUSS_E2E__
+				.pressHotkey !== null,
+	);
+
 let launched: LaunchedApp | undefined;
 test.afterEach(async () => {
 	await closeApp(launched);
@@ -108,7 +123,7 @@ test.afterEach(async () => {
 });
 
 test("ac-1: closed with run in background on, the app stays in the tray; the shortcut and --toggle show and hide it", async () => {
-	launched = await launchApp([], undefined, KDE);
+	launched = await launchApp([], await profileWithShortcut(), KDE);
 	const { app } = launched;
 	const page = await appWindow(app);
 	await reachLibrary(page);
@@ -269,7 +284,10 @@ test("ac-2: a quit waits for the page to finish saving", async () => {
 });
 
 test("ac-3: a shortcut another app holds, Settings › Desktop says so and shows the command to bind", async () => {
-	launched = await launchApp([], undefined, { ...KDE, LESEFLUSS_E2E_HOTKEY: "taken" });
+	launched = await launchApp([], await profileWithShortcut(), {
+		...KDE,
+		LESEFLUSS_E2E_HOTKEY: "taken",
+	});
 	const page = await appWindow(launched.app);
 	await reachLibrary(page);
 	await page
@@ -286,7 +304,7 @@ test("ac-3: a shortcut another app holds, Settings › Desktop says so and shows
 });
 
 test("ac-3: on Hyprland, Settings › Desktop shows the bind line for hyprland.conf", async () => {
-	launched = await launchApp([], undefined, { XDG_CURRENT_DESKTOP: "Hyprland" });
+	launched = await launchApp([], await profileWithShortcut(), { XDG_CURRENT_DESKTOP: "Hyprland" });
 	const page = await appWindow(launched.app);
 	await reachLibrary(page);
 	await page.evaluate(() => {
@@ -299,16 +317,18 @@ test("ac-3: on Hyprland, Settings › Desktop shows the bind line for hyprland.c
 	await expect(
 		page.getByText("bind = CTRL ALT, L, exec, lesefluss --toggle", { exact: true }),
 	).toBeVisible();
-	const grabbed = await launched.app.evaluate(
-		() =>
-			(globalThis as typeof globalThis & { __LESEFLUSS_E2E__: TrayState }).__LESEFLUSS_E2E__
-				.pressHotkey !== null,
-	);
-	expect(grabbed).toBe(false);
+	expect(await shortcutOf(launched.app)).toBe(false);
+});
+
+test("ac-1 (LESE-316): a fresh install registers no shortcut until the user sets one", async () => {
+	launched = await launchApp([], undefined, KDE);
+	const page = await appWindow(launched.app);
+	await reachLibrary(page);
+	expect(await shortcutOf(launched.app)).toBe(false);
 });
 
 test("Settings › Desktop: a new shortcut is recorded and start on login writes the autostart entry", async () => {
-	launched = await launchApp([], undefined, KDE);
+	launched = await launchApp([], await profileWithShortcut(), KDE);
 	const { app, userDataDir } = launched;
 	const page = await appWindow(app);
 	await reachLibrary(page);

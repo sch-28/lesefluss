@@ -106,7 +106,7 @@ A close with no window counts as foreign when:
 
 Relayout signals are layoutKey, container resize, img `load`, `fonts.loadingdone`, and the item ResizeObserver, **including first observations** of newly mounted items [L6].
 
-- Anchor displaced by ≥ `FOREIGN_MOVE_VH` × viewport height, or unmounted: `commit(topVisibleWord, "foreign-scroll", viewProducer)`, plus telemetry.
+- Anchor displaced by ≥ `FOREIGN_MOVE_VH` × viewport height, or unmounted: `commit(topVisibleWord, "foreign-scroll", viewProducer)`, plus telemetry. At the end of the book, a foreign scroll that leaves the anchor visible below the top word commits nothing, as the §7.1 end-of-book rule does for the user's (a block after the text shrinking clamps the scroll, LESE-316).
 - Smaller: the **view anchor follows** `{topVisibleWord, offset}` with no commit (E1), so a later relayout aims at the spot TalkBack moved to.
 - The device check (206.8) records how TalkBack scroll actions arrive (touch events vs programmatic scrolls) before the threshold is final.
 

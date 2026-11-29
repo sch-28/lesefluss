@@ -4,17 +4,15 @@ import { stripInset } from "../browse-strip-inset";
 import type { ReaderSession } from "../reader-session";
 import type { LayoutOptions } from "../use-layout-view";
 
-/** The layout a text view lays its book out in; `page` is null in scroll. */
+/** The layout a text view lays its book out in; `page` is null in scroll, `scroll` in pages. */
 export function textLayout(
 	{ renderer, controller }: ReaderSession,
 	{ paginationStyle, pageTurnAnimation, margin, columns }: LayoutOptions,
 ) {
-	const page =
-		paginationStyle === "page"
-			? createPageLayout(renderer, { margin, columns, animate: pageTurnAnimation })
-			: null;
-	return {
-		page,
-		layout: page ?? createScrollLayout(renderer, { jumpInsetPx: stripInset(controller) }),
-	};
+	if (paginationStyle === "page") {
+		const page = createPageLayout(renderer, { margin, columns, animate: pageTurnAnimation });
+		return { page, scroll: null, layout: page };
+	}
+	const scroll = createScrollLayout(renderer, { jumpInsetPx: stripInset(controller) });
+	return { page: null, scroll, layout: scroll };
 }

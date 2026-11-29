@@ -295,10 +295,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 		if (displayChanged) {
 			const id = mode.id;
 			const isCard = display === "card";
-			announceDisplay(id, isCard, {
-				undo: () => edit.mutate({ id, edit: { display: isCard ? null : "card" } }),
-				show: () => void router.navigate(displayTarget(id, isCard)),
-			});
+			announceDisplay(id, isCard, () => void router.navigate(displayTarget(id, isCard)));
 		}
 	};
 

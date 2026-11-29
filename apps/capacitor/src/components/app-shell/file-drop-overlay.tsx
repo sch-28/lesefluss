@@ -1,14 +1,10 @@
-import { BOOK_FILE_EXTENSIONS } from "@lesefluss/book-import";
 import { cn } from "@lesefluss/ui/utils";
 import { FileDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useFileDrop } from "../../contexts/file-drop-context";
+import { IMPORT_FORMATS_LINE } from "../../services/book-import/formats";
 import { IS_DESKTOP } from "../../utils/platform";
 import { carries, FILES_DRAG_TYPE } from "../collections/drag-data";
-
-const FORMATS = BOOK_FILE_EXTENSIONS.filter((ext) => ext !== "htm")
-	.map((ext) => ext.toUpperCase())
-	.join(", ");
 
 /**
  * Shows while files are dragged over the desktop window and takes them over the
@@ -71,7 +67,7 @@ export function FileDropOverlay() {
 			<div className="pointer-events-none flex flex-col items-center gap-3 rounded-xl border-2 border-primary border-dashed px-10 py-8 text-center">
 				<FileDown className="size-8 text-primary" aria-hidden />
 				<p className="m-0 font-medium text-foreground text-lg">Drop to import</p>
-				<p className="m-0 text-muted-foreground text-sm">{FORMATS}</p>
+				<p className="m-0 text-muted-foreground text-sm">{IMPORT_FORMATS_LINE}</p>
 			</div>
 		</div>
 	);

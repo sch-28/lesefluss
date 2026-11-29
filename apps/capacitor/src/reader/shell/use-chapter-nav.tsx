@@ -33,7 +33,7 @@ export function useChapterNav(
 	const hasNext = book.chapterIndex != null && total != null && book.chapterIndex < total - 1;
 	const [isAtEnd, setAtEnd] = useState(false);
 	const isSerial = book.seriesId != null;
-	const endOffer = useTextEndOffer(book, view, session, isTextShown);
+	const endOffer = useTextEndOffer(book, view, isTextShown);
 
 	useEffect(() => {
 		if (!isSerial || !view || !controller) return;

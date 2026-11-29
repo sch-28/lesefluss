@@ -5,7 +5,11 @@ import type { SeriesPlan } from "../../../pages/library/book-edit-form";
 import { log } from "../../../utils/log";
 import { pickReadingListFile } from "../../book-import/sources/file-picker";
 import { importReadingList } from "../../reading-list-import";
-import { applyBookSeriesPlan, moveBooksToSeries } from "../../series-collections";
+import {
+	applyBookSeriesPlan,
+	moveBooksToSeries,
+	scheduleCollectionReconcile,
+} from "../../series-collections";
 import { scheduleSyncPush } from "../../sync";
 import { errorMessage, reportEvent } from "../../telemetry";
 import { queries } from "../queries";
@@ -89,9 +93,11 @@ function useImportSeriesState(seriesKey: string | null) {
 }
 
 function useSaveBookSeries() {
-	return useCollectionMutation((vars: { bookId: string; plan: SeriesPlan }) =>
-		applyBookSeriesPlan(vars.bookId, vars.plan),
-	);
+	return useCollectionMutation(async (vars: { bookId: string; plan: SeriesPlan }) => {
+		await applyBookSeriesPlan(vars.bookId, vars.plan);
+		// A series set by hand links a reading list's entry as a file's series does.
+		void scheduleCollectionReconcile();
+	});
 }
 
 // LESE-125.19 was a silent no-op on Android that never reproduced on web; the
@@ -210,6 +216,7 @@ function useAddNumberedBooks() {
 			const collectionId = await resolveNumberedTarget(vars.target);
 			if (vars.isSeries) {
 				await moveBooksToSeries(collectionId, vars.numbers);
+				void scheduleCollectionReconcile();
 			} else {
 				await queries.addBooksToCollection(
 					collectionId,

@@ -1,4 +1,3 @@
-import { Capacitor } from "@capacitor/core";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@lesefluss/ui/drawer";
 import {
 	ClipboardList,
@@ -12,6 +11,7 @@ import type React from "react";
 import { ActionSheet } from "../../components/action-sheet";
 import { FINE_POINTER_QUERY, useMediaQuery } from "../../hooks/use-media-query";
 import { batchPickerKind } from "../../services/book-import";
+import { IMPORT_FORMATS_LINE } from "../../services/book-import/formats";
 import { BATCH_IMPORT_COPY } from "./batch-import/copy";
 
 interface ImportSheetProps {
@@ -36,8 +36,7 @@ const SOURCES: Source[] = [
 		key: "file",
 		icon: FileText,
 		title: "Import file",
-		// Only the Android app converts a CBR, so only it names one.
-		subtitle: `TXT, EPUB, HTML, PDF, ${Capacitor.getPlatform() === "android" ? "CBZ, CBR" : "CBZ"}, Markdown`,
+		subtitle: IMPORT_FORMATS_LINE,
 	},
 	{
 		key: "folder",

@@ -25,6 +25,7 @@ type Props = {
 	spreads: SpreadOptions | null;
 	onPlan: (plan: SpreadPlan | null, widthPx: number | null) => void;
 	onLink?: (target: PageLinkTarget) => void;
+	stripEnd?: Parameters<typeof PageStrip>[0]["end"];
 };
 
 /** A page book's open pages, one at a time or as a strip to scroll, as its view asks. */
@@ -45,6 +46,7 @@ export function FileView(props: Props) {
 			onMiddleTap={() => view.cue("toggle")}
 			onStep={view.step}
 			onLink={onLink}
+			end={props.stripEnd}
 		/>
 	) : (
 		<PageView

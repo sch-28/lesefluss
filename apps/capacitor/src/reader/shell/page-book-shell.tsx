@@ -31,19 +31,16 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 	const [shownPlan, setShownPlan] = useState<{ plan: SpreadPlan | null; widthPx: number | null }>();
 	const plan = shownPlan?.plan ?? null;
 	const options = pageOptionsOf(book);
-	const spreads = useMemo(
-		() =>
-			layout === "double"
-				? { coverAlone: options.coverAlone, offset: options.offset ?? false }
-				: null,
-		[layout, options.coverAlone, options.offset],
-	);
+	const spreads = useMemo(() => {
+		if (layout !== "double") return null;
+		return { coverAlone: options.coverAlone, offset: options.offset ?? false };
+	}, [layout, options.coverAlone, options.offset]);
 	const { shownPages, hint, onPages, outline } = useFileHints(session?.pages);
 	const direction = useDirectionHint(book, hint);
 	const pageCount = session?.pages.pageCount ?? 0;
 	const controller = session?.controller;
 	const positions = useMemo(() => wholePages(pageCount), [pageCount]);
-	const { pastEnd, ui: endOffer } = usePageEndOffer(book, view);
+	const { pastEnd, ui: endOffer, stripEnd } = usePageEndOffer(book, view);
 	usePageSitting(book.id, controller);
 	useEffect(() => {
 		if (!controller) return;
@@ -100,6 +97,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 						spreads={spreads}
 						onPlan={onPlan}
 						onPages={onPages}
+						stripEnd={stripEnd}
 					/>
 				) : (
 					<PagePlaceholder
@@ -109,7 +107,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 						fileMissing={!filePath}
 					/>
 				)}
-				{endOffer(isScroll && shown?.page === pageCount - 1)}
+				{endOffer}
 			</PageChrome>
 		</>
 	);

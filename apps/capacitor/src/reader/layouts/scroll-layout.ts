@@ -28,6 +28,7 @@ export type ScrollLayoutOptions = {
 };
 
 export type ScrollLayout = ReaderLayout & {
+	sample(top?: number): KeptWord | null;
 	mountedSections(): number[];
 	/** Resolves once no section is being built or placed. */
 	settled(): Promise<void>;
@@ -335,9 +336,7 @@ export function createScrollLayout(
 	}
 
 	return {
-		render(host) {
-			host.append(viewport);
-		},
+		render: (host) => host.append(viewport),
 		goToWord,
 		sample,
 		height,

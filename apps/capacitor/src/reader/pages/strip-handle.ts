@@ -1,15 +1,16 @@
 import { isMotionReduced } from "@lesefluss/ui/use-prefers-reduced-motion";
 import { placeAt, type StripGeometry, type StripPlace, yOf } from "./strip-geometry";
-import { createScreenSteps } from "./strip-step";
+import { createScreenSteps, EINK_OVERLAP } from "./strip-step";
 
 /** A mounted scroll strip as its layout view drives it. */
 export type StripHandle = {
 	viewport: HTMLElement;
-	/** The place at the viewport's top. */
+	/** The place at the viewport's top, as if scrolled no further than the pages go (a block after them scrolls on). */
 	placeAtTop(): StripPlace;
 	yOf(place: StripPlace): number;
 	maxTop(): number;
-	/** Scrolls there as the strip's own scroll, which the layout view reports as no user's; returns the top it reached. */
+	pagesMaxTop(): number;
+	/** Scrolls there, no further than the pages go, as the strip's own scroll, which the layout view reports as no user's; returns the top it reached. */
 	scrollTo(top: number): number;
 	/** The top as of the last scroll: a strip that just got shorter has its scrollTop clamped already. */
 	lastTop(): number;
@@ -21,9 +22,6 @@ export type StripHandle = {
 	screen(by: 1 | -1): void;
 };
 
-/** On e-ink a screen step keeps this much of the last screen in view. */
-export const EINK_OVERLAP = 0.1;
-
 export function createStripHandle(
 	viewport: HTMLElement,
 	geometry: () => StripGeometry,
@@ -32,14 +30,16 @@ export function createStripHandle(
 	let ownTop: number | null = null;
 	let last = viewport.scrollTop;
 	const maxTop = () => Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+	const pagesMaxTop = () => Math.min(maxTop(), geometry().total - viewport.clientHeight);
 	const steps = createScreenSteps(viewport, maxTop);
 	return {
 		viewport,
-		placeAtTop: () => placeAt(geometry(), viewport.scrollTop),
+		placeAtTop: () => placeAt(geometry(), Math.min(viewport.scrollTop, pagesMaxTop())),
 		yOf: (place) => yOf(geometry(), place),
 		maxTop,
+		pagesMaxTop,
 		scrollTo(top) {
-			viewport.scrollTop = Math.min(Math.max(top, 0), maxTop());
+			viewport.scrollTop = Math.max(Math.min(top, pagesMaxTop()), 0);
 			ownTop = viewport.scrollTop;
 			last = ownTop;
 			return ownTop;

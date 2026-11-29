@@ -740,6 +740,12 @@ export const SyncPushStampsSchema = z.object({
 		.array(z.object({ bookId: z.string(), reason: z.string() }))
 		.max(50_000)
 		.optional(),
+	/**
+	 * Collections whose pushed picture did not fit the content quota: the rest
+	 * of the row is stored, the stored picture stays. Absent from a server that
+	 * pre-dates the field.
+	 */
+	refusedCollectionCoverIds: z.array(z.string()).max(50_000).optional(),
 });
 
 // ---------------------------------------------------------------------------

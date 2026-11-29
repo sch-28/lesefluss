@@ -243,12 +243,27 @@ describe.skipIf(!hasDb)("sync collections upsert (integration)", () => {
 			collection({ collectionId: "c14", coverImage: PICTURE, updatedAt: 1_000 }),
 		]);
 		const other = `data:image/png;base64,${btoa("\x89PNG\r\n\x1a\nother")}`;
-		await upsertSyncCollections(
+		const refused = await upsertSyncCollections(
 			db,
 			userId,
 			[collection({ collectionId: "c14", coverImage: other, updatedAt: 2_000 })],
 			4,
 		);
+		expect(refused).toEqual(["c14"]);
 		expect(await readCollection("c14")).toMatchObject({ coverImage: PICTURE });
+	});
+
+	test("a full account still takes the picture it already stores", async () => {
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c15", coverImage: PICTURE, updatedAt: 1_000 }),
+		]);
+		const refused = await upsertSyncCollections(
+			db,
+			userId,
+			[collection({ collectionId: "c15", coverImage: PICTURE, updatedAt: 2_000 })],
+			0,
+		);
+		expect(refused).toEqual([]);
+		expect(await readCollection("c15")).toMatchObject({ coverImage: PICTURE });
 	});
 });

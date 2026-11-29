@@ -1,5 +1,5 @@
 import type { SyncCollection, SyncCollectionBook, SyncCollectionEntry } from "@lesefluss/core";
-import { type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
 import { syncCollectionBooks, syncCollectionEntries, syncCollections } from "~/db/schema";
 
@@ -16,16 +16,20 @@ const CHUNK = 1000;
  * omits `display` and `description`, one from before collection pictures
  * omits `coverBookId` and `coverImage`; its rows win by stamp but leave the
  * stored values of those fields alone.
+ *
+ * Returns the collections whose new picture did not fit `coverRoomBytes`.
  */
 export async function upsertSyncCollections(
 	exec: DbExecutor,
 	userId: string,
 	collections: SyncCollection[],
 	coverRoomBytes = Number.POSITIVE_INFINITY,
-): Promise<void> {
-	const newest = admitCoverImages(
-		newestPerKey(collections, (c) => c.collectionId),
+): Promise<string[]> {
+	const pushed = newestPerKey(collections, (c) => c.collectionId);
+	const { admitted: newest, refused } = admitCoverImages(
+		pushed,
 		coverRoomBytes,
+		Number.isFinite(coverRoomBytes) ? await storedCoverBytes(exec, userId, pushed) : new Map(),
 	);
 	const groups = groupByPresent(newest, [
 		"ordered",
@@ -50,24 +54,59 @@ export async function upsertSyncCollections(
 			: sql`CASE WHEN excluded.deleted THEN NULL ELSE sync_collections.cover_image END`;
 		for (const rows of chunks(group)) await upsertCollectionRows(exec, userId, rows, optional);
 	}
+	return refused;
+}
+
+async function storedCoverBytes(
+	exec: DbExecutor,
+	userId: string,
+	collections: readonly SyncCollection[],
+): Promise<Map<string, number>> {
+	const ids = collections.filter((c) => c.coverImage && !c.deleted).map((c) => c.collectionId);
+	const stored = new Map<string, number>();
+	for (const part of chunks(ids)) {
+		const rows = await exec
+			.select({
+				collectionId: syncCollections.collectionId,
+				bytes: sql<number>`octet_length(${syncCollections.coverImage})`,
+			})
+			.from(syncCollections)
+			.where(
+				and(
+					eq(syncCollections.userId, userId),
+					inArray(syncCollections.collectionId, part),
+					isNotNull(syncCollections.coverImage),
+				),
+			);
+		for (const row of rows) stored.set(row.collectionId, Number(row.bytes));
+	}
+	return stored;
 }
 
 /**
- * Custom pictures in push order while they fit `roomBytes` of the content
- * quota. One that does not fit is left out of the push (undefined), so the
- * stored picture stays.
+ * Custom pictures in push order while their growth over the stored picture
+ * (`storedBytes`) fits `roomBytes` of the content quota, which already counts
+ * the stored one. One that does not fit is left out of the push (undefined),
+ * so the stored picture stays, and is named in `refused`.
  */
 export function admitCoverImages(
 	collections: readonly SyncCollection[],
 	roomBytes: number,
-): SyncCollection[] {
+	storedBytes: ReadonlyMap<string, number> = new Map(),
+): { admitted: SyncCollection[]; refused: string[] } {
 	let room = roomBytes;
-	return collections.map((c) => {
+	const refused: string[] = [];
+	const admitted = collections.map((c) => {
 		if (!c.coverImage || c.deleted) return c;
-		if (c.coverImage.length > room) return { ...c, coverImage: undefined };
-		room -= c.coverImage.length;
+		const growth = c.coverImage.length - (storedBytes.get(c.collectionId) ?? 0);
+		if (growth > room) {
+			refused.push(c.collectionId);
+			return { ...c, coverImage: undefined };
+		}
+		room -= Math.max(0, growth);
 		return c;
 	});
+	return { admitted, refused };
 }
 
 async function upsertCollectionRows(

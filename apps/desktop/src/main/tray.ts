@@ -3,11 +3,9 @@ import { Menu, type MenuItemConstructorOptions, Tray } from "electron";
 import { appIcon } from "./app-icon";
 import { scrubbedEnv } from "./appimage-env";
 import { e2eTray } from "./e2e-hooks";
-import { isDesktop } from "./window-frame";
 
-// Best effort on Linux: the icon needs a StatusNotifier host in the panel. Nothing
-// depends on it: the shortcut, `lesefluss --toggle` and starting the app again
-// always bring the window back.
+// On Linux the icon needs a StatusNotifier host in the panel. Without one, closing the
+// window quits; `lesefluss --toggle` and starting the app again bring back a hidden window.
 
 const MAX_TITLE = 40;
 
@@ -47,17 +45,15 @@ export function trayMenuItems(opts: {
 }
 
 /**
- * GNOME shows no tray icon without the AppIndicator extension, which owns the
- * StatusNotifierWatcher name; there closing the window has to quit. Other desktops
- * draw a tray or an XEmbed fallback, so they are taken at their word.
+ * On Linux an icon shows only where a StatusNotifier host owns the watcher name (KDE,
+ * GNOME with the AppIndicator extension, a bar that hosts one); Hyprland or sway without
+ * one, and a bus that cannot be asked, count as no tray, so closing the window quits.
  */
 export function isTrayAvailable(opts: {
 	platform: NodeJS.Platform;
-	desktop: string | undefined;
 	hasWatcher: boolean | null;
 }): boolean {
-	if (opts.platform !== "linux") return true;
-	return !isDesktop(opts.desktop, "gnome") || opts.hasWatcher === true;
+	return opts.platform !== "linux" || opts.hasWatcher === true;
 }
 
 const WATCHER_TIMEOUT_MS = 1_000;
@@ -83,12 +79,10 @@ export function hasStatusNotifierWatcher(): Promise<boolean | null> {
 }
 
 export async function detectTrayAvailable(): Promise<boolean> {
-	const desktop = process.env.XDG_CURRENT_DESKTOP;
-	const asksBus = process.platform === "linux" && isDesktop(desktop, "gnome");
+	const isLinux = process.platform === "linux";
 	return isTrayAvailable({
 		platform: process.platform,
-		desktop,
-		hasWatcher: asksBus ? await hasStatusNotifierWatcher() : null,
+		hasWatcher: isLinux ? await hasStatusNotifierWatcher() : null,
 	});
 }
 

@@ -6,19 +6,17 @@ vi.mock("../../../components/toast", () => ({ toast: { success } }));
 const { announceDisplay, displayTarget } = await import("../collection-display-toast");
 
 describe("announceDisplay", () => {
-	it("offers Undo and Show on the display toast", () => {
-		const undo = vi.fn();
+	it("offers Show and no Undo on the display toast: switching back is the same toggle", () => {
 		const show = vi.fn();
-		announceDisplay("c1", true, { undo, show });
-		const [, options] = success.mock.calls[0];
-		expect(options).toMatchObject({
-			id: "collection-display-c1",
-			action: { label: "Undo" },
-			secondAction: { label: "Show" },
-		});
-		options.secondAction.onClick();
+		announceDisplay("c1", true, show);
+		const [message, options] = success.mock.calls[0];
+		expect(message).toBe(
+			"Shown as one card. Its books left the library list; search still finds them.",
+		);
+		expect(options).toMatchObject({ id: "collection-display-c1", action: { label: "Show" } });
+		expect(options.secondAction).toBeUndefined();
+		options.action.onClick();
 		expect(show).toHaveBeenCalledOnce();
-		expect(undo).not.toHaveBeenCalled();
 	});
 
 	it("shows a card at the library root and a shelf as its filter", () => {

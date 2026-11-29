@@ -336,7 +336,7 @@ describe("CollectionBooksPage", () => {
 		});
 	});
 
-	it("shows a collection as one card with a description, then toasts with Undo", async () => {
+	it("shows a collection as one card with a description, then toasts with Show and no Undo", async () => {
 		await open("/tabs/library/collections/c1/edit");
 		await click(button("As one card"));
 		expect(body()).toContain("its books leave the library list and stay findable by search");
@@ -359,9 +359,8 @@ describe("CollectionBooksPage", () => {
 			{ action: { label: string; onClick: () => void } },
 		];
 		expect(message).toContain("Shown as one card");
-		expect(options.action.label).toBe("Undo");
-		options.action.onClick();
-		expect(editMutate).toHaveBeenCalledWith({ id: "c1", edit: { display: null } });
+		expect(options.action.label).toBe("Show");
+		expect(options).not.toHaveProperty("secondAction");
 	});
 
 	it("a save that leaves the display alone sends no display and raises no toast", async () => {

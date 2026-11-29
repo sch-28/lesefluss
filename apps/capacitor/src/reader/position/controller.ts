@@ -165,9 +165,8 @@ export function createPositionController(options: {
 		// Today's browse mode counts the skim's own settle towards resuming.
 		resumeIfReading(from, to.word);
 	};
-
 	const sampled = () => sampledWord(view, wordCount);
-	/** Part 2 §7.3: a far one is saved; a near one looks like layout drift, so only the view anchor follows it (E1); a voice the view follows owns the position, its next word brings the view back. */
+	/** Part 2 §7.3: a far one is saved, unless at the end of the book it leaves the kept word in view as §7.1 does; a near one looks like layout drift, so only the view anchor follows it (E1); a voice the view follows owns the position, its next word brings the view back. */
 	const foreignSettled = () => {
 		const to = sampled();
 		if (!view || !to || owner.kind === "rsvp") return;
@@ -180,6 +179,7 @@ export function createPositionController(options: {
 			shown = to;
 			return countPosition("nearForeign");
 		}
+		if (isUnmoved(view, kept, to)) return;
 		reportForeignScroll(moved / view.height());
 		if (owner.kind !== "view" || browse) return viewSettled(to);
 		keep(to);

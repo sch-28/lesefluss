@@ -1,5 +1,5 @@
 import { app, globalShortcut } from "electron";
-import { DEFAULT_TOGGLE_HOTKEY, type HotkeyStatus } from "../shared/ipc-contract";
+import { type HotkeyStatus, SUGGESTED_TOGGLE_HOTKEY } from "../shared/ipc-contract";
 import { hyprlandBindLine } from "./accelerator";
 import { ownAppImage } from "./deep-link";
 import { e2eHotkey } from "./e2e-hooks";
@@ -34,7 +34,7 @@ export function hotkeyStatus(accelerator: string, registered: boolean, env: Env)
 		return {
 			accelerator,
 			state: accelerator ? "unsupported" : "off",
-			bindLine: hyprlandBindLine(accelerator || DEFAULT_TOGGLE_HOTKEY, env.command),
+			bindLine: hyprlandBindLine(accelerator || SUGGESTED_TOGGLE_HOTKEY, env.command),
 			bindTarget: "hyprland",
 		};
 	}

@@ -5,7 +5,7 @@ import { gestureOf, TAP_SLOP_PX } from "./page-zones";
 import { type Direction, doubleTapZoom, panBy, zoomAt } from "./page-zoom";
 import type { PageZoomStore } from "./page-zoom-store";
 
-/** A tap waits this long for a second one before it acts; e-ink has no double tap and no wait. */
+/** A middle tap waits this long for a second one before it acts; e-ink has no double tap and no wait. */
 export const DOUBLE_TAP_MS = 250;
 const DOUBLE_TAP_PX = 30;
 /** px per ms: slower releases just stop. */
@@ -110,13 +110,13 @@ export function usePagePointers({
 		// A tap with no action only stopped a glide; it follows no link either.
 		if (action.kind !== "none" && link?.(at)) return;
 		if (first) {
-			const frame = zoom.frame();
-			if (Math.hypot(first.at.x - at.x, first.at.y - at.y) <= DOUBLE_TAP_PX && frame)
+			const frame = action.kind === "bars" && zoom.frame();
+			if (frame && Math.hypot(first.at.x - at.x, first.at.y - at.y) <= DOUBLE_TAP_PX)
 				return void zoom.set(doubleTapZoom(zoom.get(), frame, local(at)));
 			act.current(first.action);
 		}
 		if (action.kind === "none") return;
-		if (isEink) return void act.current(action);
+		if (isEink || action.kind !== "bars") return void act.current(action);
 		const timer = setTimeout(() => {
 			pending.current = null;
 			act.current(action);

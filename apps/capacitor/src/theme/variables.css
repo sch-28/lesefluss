@@ -19,6 +19,8 @@
 
 /* A short laptop window (1280x720, 1262x606): the desktop sidebar packs its chrome tighter. */
 @custom-variant short (@media (max-height: 760px));
+/* A phone in landscape (360-530 px high): too little height for each sidebar list to scroll on its own. */
+@custom-variant cramped (@media (max-height: 600px));
 @custom-variant high-contrast (&:is(.high-contrast *));
 
 /* Reading-goal and status colours, chosen per theme for contrast against its background.

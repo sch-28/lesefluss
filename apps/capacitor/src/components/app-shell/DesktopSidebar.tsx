@@ -107,7 +107,8 @@ export function DesktopSidebar() {
 				})}
 			</ul>
 			{/* Only the lists scroll, so the main nav never leaves the screen; the fade marks the cut.
-			    Each section's list scrolls on its own, so every heading and its + stay in view. */}
+			    Each section's list scrolls on its own, so every heading and its + stay in view; a phone in
+			    landscape has no room for that, so there the lists scroll as one. */}
 			<div
 				data-testid="sidebar-lists"
 				className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pt-3 pb-6 short:pb-3 [mask-image:linear-gradient(to_bottom,transparent,black_0.75rem,black_calc(100%-1.5rem),transparent)]"

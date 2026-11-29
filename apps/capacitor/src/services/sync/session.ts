@@ -13,6 +13,7 @@ import { getSecretStore, SecretStorageUnavailableError } from "../secure-store";
 import { clearSocialQueries } from "../social/cache";
 import { SYNC_URL } from "./auth-client";
 import { clearUploadedBlobs } from "./blobs";
+import { clearReportedCollectionCovers } from "./collection-cover-refusal";
 import { clearContentQuota, clearQuotaBlock } from "./content-quota";
 import { clearLocalRevisionsReady } from "./local-revisions";
 import { clearMergedLists } from "./merged-lists";
@@ -121,6 +122,7 @@ export async function clearAccountScopedState(): Promise<void> {
 	await clearMergedLists();
 	await clearUploadedBlobs();
 	await clearQuotaBlock();
+	await clearReportedCollectionCovers();
 	await clearContentQuota();
 	await clearWithheldBooks();
 	// Loaded late: the upload module reaches back into this one through authedFetch.

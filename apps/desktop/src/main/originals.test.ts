@@ -113,6 +113,16 @@ describe("originals IPC", () => {
 		expect(sent.at(-1)).toEqual({ id: "one", bytes: 3 * 1024 * 1024 });
 	});
 
+	it("runs at most two imports at once", async () => {
+		state.chunkDelayMs = 5;
+		const request = (id: string) =>
+			call("originals:import", { path: source, id, maxBytes: 10 * 1024 ** 2 });
+		const running = [request("a"), request("b")];
+		await expect(async () => request("c")).rejects.toThrow("too many imports");
+		await Promise.all(running);
+		await expect(request("c")).resolves.toMatchObject({ size: 3 * 1024 * 1024 });
+	});
+
 	it("cancels the running import by its id and keeps no part", async () => {
 		state.chunkDelayMs = 20;
 		const running = call("originals:import", { path: source, id: "two", maxBytes: 10 * 1024 ** 2 });

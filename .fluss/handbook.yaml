@@ -79,6 +79,11 @@ solutions:
       - Content that expands below the fold (a form opened in place, a disclosure) scrolls itself
         into view.
 
+      **Undo** (the user's rule, LESE-316): an Undo toast only follows an action that doing the
+      opposite cannot reverse: deleting, removing, discarding, stopping a file's sync, or the app
+      moving the reading position. A plain edit or a toggle (shelf or card, a setting) gets no
+      Undo; its toast may still say what happened and offer Show.
+
       **Discoverability:** every create or manage action for a kind of thing is reachable from
       where that thing is listed.
 

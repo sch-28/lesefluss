@@ -296,6 +296,7 @@ export class PositionModel {
 			this.shown = to;
 			return;
 		}
+		if (this.unmoved(this.kept, to)) return;
 		if (this.owner.kind !== "view" || this.browse) return this.viewSettled(to);
 		this.keep(to);
 		this.commit("foreign-scroll");

@@ -7,13 +7,21 @@ vi.mock("./ipc", () => ({ senderWindow: () => null }));
 const { parseDesktopSettings, parseSettingsPatch } = await import("./desktop-settings");
 
 describe("parseDesktopSettings", () => {
-	it("defaults: run in background on, start on login off, Ctrl+Alt+L", () => {
+	it("defaults: run in background on, start on login off, no shortcut", () => {
 		expect(parseDesktopSettings({})).toEqual(DEFAULT_DESKTOP_SETTINGS);
 		expect(DEFAULT_DESKTOP_SETTINGS).toMatchObject({
 			runInBackground: true,
 			launchOnLogin: false,
-			toggleHotkey: "Control+Alt+L",
+			toggleHotkey: "",
 		});
+	});
+
+	it("an install from before keeps a shortcut the user chose and loses the old default", () => {
+		expect(parseDesktopSettings({ toggleHotkey: "Control+Alt+L" }).toggleHotkey).toBe(
+			"Control+Alt+L",
+		);
+		expect(parseDesktopSettings({ toggleHotkey: "Alt+Shift+K" }).toggleHotkey).toBe("Alt+Shift+K");
+		expect(parseDesktopSettings({ runInBackground: false }).toggleHotkey).toBe("");
 	});
 
 	it("keeps what is stored, and an empty shortcut as off", () => {

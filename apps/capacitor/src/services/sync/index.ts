@@ -75,6 +75,7 @@ import { SYNC_URL } from "./auth-client";
 import { scheduleBlobUpload } from "./blobs";
 import { pushableBookmarks } from "./bookmark-sync";
 import { type NotBackedUpBook, reportBooksNotBackedUp } from "./cloud-storage";
+import { reportRefusedCollectionCovers } from "./collection-cover-refusal";
 import { pushableCollectionEntries, pushableCollections } from "./collection-sync";
 import { pushableConnectors } from "./connector-sync";
 import {
@@ -1432,6 +1433,10 @@ async function push(
 				log.error("sync", "push: could not adopt the server's stamps", err),
 			);
 		}
+		await reportRefusedCollectionCovers(
+			stamps?.refusedCollectionCoverIds ?? [],
+			collectionRows,
+		).catch((err) => log.error("sync", "push: could not report refused collection pictures", err));
 		if (quotaRejection) {
 			for (const id of quotaRejection.rejectedContentBookIds) uploadedContentIds.delete(id);
 			const unreported = new Set(await recordQuotaRejection(quotaRejection));

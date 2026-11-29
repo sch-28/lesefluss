@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PageLinkTarget } from "./page-content";
 import { PageFrame } from "./page-frame";
 import { pageLabel } from "./page-label";
@@ -35,6 +35,7 @@ type Props = {
 	look?: PageLook;
 	/** A tap on one of a page's links; without it links are not shown. */
 	onLink?: (target: PageLinkTarget) => void;
+	end?: ReactNode;
 };
 
 /**
@@ -83,11 +84,7 @@ export function PageStrip(props: Props) {
 	}, [geometry, handle]);
 	useLayoutEffect(() => (handle ? onMount(handle) : undefined), [handle, onMount]);
 
-	const [range, setRange] = useState<Range>({
-		first: opening,
-		last: opening,
-		middle: opening,
-	});
+	const [range, setRange] = useState<Range>({ first: opening, last: opening, middle: opening });
 	const readRange = useCallback(() => {
 		const el = host.current;
 		const shown = laidOut.current;
@@ -148,6 +145,7 @@ export function PageStrip(props: Props) {
 					))}
 				</div>
 			)}
+			{geometry && props.end}
 		</div>
 	);
 }

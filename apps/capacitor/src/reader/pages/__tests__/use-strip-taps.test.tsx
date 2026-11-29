@@ -8,7 +8,11 @@ function Strip(props: {
 	onTapAt: (at: { x: number; y: number }) => boolean;
 }) {
 	const handlers = useStripTaps(false, props.onMiddleTap, () => {}, props.onTapAt);
-	return <div data-testid="strip" {...handlers} />;
+	return (
+		<div data-testid="strip" {...handlers}>
+			<button type="button">Read next</button>
+		</div>
+	);
 }
 
 let view: Rendered | undefined;
@@ -43,5 +47,14 @@ describe("a tap in the scroll strip", () => {
 		onTapAt.mockClear();
 		await tapAt(el, 20, 200);
 		expect(onTapAt).not.toHaveBeenCalled();
+	});
+
+	it("leaves a tap on a button in it to the button", async () => {
+		const onMiddleTap = vi.fn();
+		const onTapAt = vi.fn(() => false);
+		view = await render(<Strip onMiddleTap={onMiddleTap} onTapAt={onTapAt} />);
+		await tapAt(view.container.querySelector("button") as HTMLElement, 300);
+		expect(onTapAt).not.toHaveBeenCalled();
+		expect(onMiddleTap).not.toHaveBeenCalled();
 	});
 });

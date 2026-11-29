@@ -232,7 +232,7 @@ const tapAt = async (area: HTMLElement, x: number) => {
 					clientY: 100,
 				}),
 			);
-		// A tap acts once no second tap came: it might have been a double tap's first.
+		// A middle tap acts once no second tap came: it might have been a double tap's first.
 		await new Promise((resolve) => setTimeout(resolve, DOUBLE_TAP_MS + 20));
 	});
 };

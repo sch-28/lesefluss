@@ -2,20 +2,21 @@ import { act, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Rendered, render } from "../../../test/render";
 import type { PageAction } from "../page-gestures";
-import { createPageZoom } from "../page-zoom-store";
+import { createPageZoom, type PageZoomStore } from "../page-zoom-store";
 import { DOUBLE_TAP_MS, usePagePointers } from "../use-page-pointers";
 
 function Page({
 	onAction,
 	tick,
 	onTapAt,
+	zoom,
 }: {
 	onAction: (action: PageAction) => void;
 	tick: number;
 	onTapAt?: (at: { x: number; y: number }) => boolean;
+	zoom: PageZoomStore;
 }) {
 	const host = useRef<HTMLDivElement>(null);
-	const zoom = useRef(createPageZoom()).current;
 	const handlers = usePagePointers({
 		host,
 		stage: host,
@@ -51,11 +52,16 @@ async function tapAt(el: HTMLElement, x: number) {
 	});
 }
 
+const PAGE = { width: 400, height: 600 };
+let zoom: PageZoomStore;
+
 async function openPage(
 	onAction: (action: PageAction) => void,
 	onTapAt?: (at: { x: number; y: number }) => boolean,
 ) {
-	view = await render(<Page onAction={onAction} tick={0} onTapAt={onTapAt} />);
+	zoom = createPageZoom();
+	zoom.setFrame({ base: PAGE, box: PAGE });
+	view = await render(<Page onAction={onAction} tick={0} onTapAt={onTapAt} zoom={zoom} />);
 	const el = view.container.querySelector<HTMLElement>("[data-testid=page]");
 	if (!el) throw new Error("no page");
 	el.setPointerCapture = () => {};
@@ -63,27 +69,70 @@ async function openPage(
 	return el;
 }
 
-describe("a tap on the page", () => {
+const MIDDLE = 200;
+const FORWARD = 380;
+const BACK = 20;
+
+describe("a tap in a turn zone", () => {
+	it("turns at once, so ten quick taps turn ten pages and zoom nothing", async () => {
+		const onAction = vi.fn();
+		const el = await openPage(onAction);
+		for (let i = 0; i < 10; i++) await tapAt(el, FORWARD);
+		expect(onAction).toHaveBeenCalledTimes(10);
+		expect(onAction).toHaveBeenLastCalledWith({ kind: "turn", by: 1 });
+		await wait(DOUBLE_TAP_MS + 20);
+		expect(onAction).toHaveBeenCalledTimes(10);
+		expect(zoom.get().zoom).toBe(1);
+	});
+
+	it("quick taps back turn back each time", async () => {
+		const onAction = vi.fn();
+		const el = await openPage(onAction);
+		await tapAt(el, BACK);
+		await tapAt(el, BACK);
+		expect(onAction.mock.calls).toEqual([[{ kind: "turn", by: -1 }], [{ kind: "turn", by: -1 }]]);
+	});
+});
+
+describe("a tap in the middle", () => {
+	it("toggles the bars once no second tap came", async () => {
+		const onAction = vi.fn();
+		const el = await openPage(onAction);
+		await tapAt(el, MIDDLE);
+		expect(onAction).not.toHaveBeenCalled();
+		await wait(DOUBLE_TAP_MS + 20);
+		expect(onAction).toHaveBeenCalledWith({ kind: "bars" });
+	});
+
+	it("twice quickly zooms instead of toggling the bars", async () => {
+		const onAction = vi.fn();
+		const el = await openPage(onAction);
+		await tapAt(el, MIDDLE);
+		await tapAt(el, MIDDLE);
+		await wait(DOUBLE_TAP_MS + 20);
+		expect(onAction).not.toHaveBeenCalled();
+		expect(zoom.get().zoom).toBe(2);
+	});
+
 	it("still acts when the page re-renders while it waits for a second tap", async () => {
 		const onAction = vi.fn();
 		const el = await openPage(onAction);
-		await tapAt(el, 380);
-		await view?.rerender(<Page onAction={onAction} tick={1} />);
+		await tapAt(el, MIDDLE);
+		await view?.rerender(<Page onAction={onAction} tick={1} zoom={zoom} />);
 		await wait(DOUBLE_TAP_MS + 20);
 		expect(onAction).toHaveBeenCalledTimes(1);
 		await wait(1000);
-		await tapAt(el, 380);
+		await tapAt(el, MIDDLE);
 		await wait(DOUBLE_TAP_MS + 20);
 		expect(onAction).toHaveBeenCalledTimes(2);
 	});
 
-	it("a second quick tap elsewhere lets both act", async () => {
+	it("followed quickly by a turn-zone tap lets both act", async () => {
 		const onAction = vi.fn();
 		const el = await openPage(onAction);
-		await tapAt(el, 380);
-		await tapAt(el, 20);
-		await wait(DOUBLE_TAP_MS + 20);
-		expect(onAction).toHaveBeenCalledTimes(2);
+		await tapAt(el, MIDDLE);
+		await tapAt(el, FORWARD);
+		expect(onAction.mock.calls).toEqual([[{ kind: "bars" }], [{ kind: "turn", by: 1 }]]);
 	});
 });
 
@@ -94,20 +143,19 @@ describe("a tap on a link", () => {
 		const onAction = vi.fn();
 		const onTapAt = vi.fn(onLinkAt);
 		const el = await openPage(onAction, onTapAt);
-		await tapAt(el, 20);
-		expect(onTapAt).toHaveBeenCalledWith({ x: 20, y: 300 });
+		await tapAt(el, BACK);
+		expect(onTapAt).toHaveBeenCalledWith({ x: BACK, y: 300 });
 		await wait(DOUBLE_TAP_MS + 20);
 		expect(onAction).not.toHaveBeenCalled();
-		await tapAt(el, 380);
-		await wait(DOUBLE_TAP_MS + 20);
+		await tapAt(el, FORWARD);
 		expect(onAction).toHaveBeenCalledTimes(1);
 	});
 
-	it("drops a tap still waiting for a second one, so nothing turns after the jump", async () => {
+	it("drops a tap still waiting for a second one, so the bars do not toggle after the jump", async () => {
 		const onAction = vi.fn();
 		const el = await openPage(onAction, onLinkAt);
-		await tapAt(el, 380);
-		await tapAt(el, 20);
+		await tapAt(el, MIDDLE);
+		await tapAt(el, BACK);
 		await wait(DOUBLE_TAP_MS + 20);
 		expect(onAction).not.toHaveBeenCalled();
 	});
