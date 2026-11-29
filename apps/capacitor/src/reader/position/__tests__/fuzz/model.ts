@@ -170,6 +170,7 @@ type Pending = { scrolled: boolean; to?: Kept; cancel: () => void };
 export class PositionModel {
 	kept: Kept;
 	shown: Kept | null = null;
+	landedPx: number | null = null;
 	browse: Browse | null = null;
 	owner: Owner = { kind: "view" };
 	win: Windows;
@@ -213,6 +214,11 @@ export class PositionModel {
 	private keep(to: Kept) {
 		this.kept = to;
 		this.shown = null;
+		this.landedPx = null;
+	}
+	/** The reader's own seek placed the view; a view too short for the kept offset put the word elsewhere. */
+	sought() {
+		if (!this.shown) this.landedPx = this.g.offsetOf(this.kept.word);
 	}
 	private isAside = () => this.browse !== null && this.browse.anchor === this.kept;
 
@@ -291,7 +297,9 @@ export class PositionModel {
 		if (this.owner.kind === "voice" && this.owner.playing && !this.detachedVoice()) return;
 		const offset = this.g.offsetOf(this.kept.word);
 		const moved =
-			offset === null ? Number.POSITIVE_INFINITY : Math.abs(offset - this.kept.offsetPx);
+			offset === null
+				? Number.POSITIVE_INFINITY
+				: Math.abs(offset - (this.landedPx ?? this.kept.offsetPx));
 		if (offset !== null && moved < RULES.foreignMoveVh * this.g.height()) {
 			this.shown = to;
 			return;

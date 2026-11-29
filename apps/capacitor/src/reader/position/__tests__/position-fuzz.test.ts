@@ -80,6 +80,17 @@ describe("the reading position under random sessions", () => {
 		expect(await failureOf(seed)).toBeNull();
 	});
 
+	it("holds for LESE-324's sequence: the keyboard and a relayout move the tapped word to the top, then a 3 px foreign scroll", async () => {
+		const steps: Step[] = [
+			{ op: "tap", a: 278, b: 387 },
+			{ op: "keyboard", a: 0, b: 0 },
+			{ op: "relayout", a: 0, b: 0 },
+			{ op: "wait", a: 600, b: 0 },
+			{ op: "foreign", a: 501, b: 0 },
+		];
+		expect(await runWorld(session(988874866).book, steps)).toBeNull();
+	});
+
 	// The invariants only mean something where the sessions reach the moves and offers they guard.
 	it("reaches every kind of move, offer and stale save", async () => {
 		const seen = new Map<string, number>();

@@ -484,6 +484,13 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ test: CONTROLLER_TESTS, title: "I18b:" },
 		{ spec: FOREIGN, title: "I18b: a focus that scrolls under half a screen" },
 	],
+	I18d: [
+		{ test: CONTROLLER_TESTS, title: "I18d:" },
+		{
+			test: "src/reader/position/__tests__/position-fuzz.test.ts",
+			title: "holds for LESE-324's sequence",
+		},
+	],
 	L12: ruled(
 		"src/reader/__tests__/labs-reader-media.test.tsx",
 		"L12:",

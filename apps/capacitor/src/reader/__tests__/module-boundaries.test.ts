@@ -206,6 +206,7 @@ const BUDGETS: Record<string, number> = {
 	"position/controller.ts": 503,
 	"position/channel.ts": 15,
 	"position/content-check.ts": 25,
+	"position/foreign-move.ts": 20,
 	"position/input-frames.ts": 15,
 	"position/intent.ts": 160,
 	"position/owners.ts": 72,

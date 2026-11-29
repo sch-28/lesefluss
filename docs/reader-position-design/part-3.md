@@ -256,6 +256,7 @@ Every E spec ends with an exact assertion on the save log (source and word).
 | I18 | Foreign scroll ≥ 0.5 vh | `foreign-scroll` commit + telemetry | E | exp | 206.8 |
 | I18b | Foreign scroll < 0.5 vh, then relayout | no save; the anchor follows; relayout aims at the foreign spot | Ex | exp | 206.8 |
 | I18c | TalkBack scroll actions | per the device findings | D manual | ? | 206.8 |
+| I18d | Foreign scroll < 0.5 vh after a seek that could not keep the kept offset (the keyboard and a relayout move a tapped word to the top; a jump near the end of the book leaves its word low) | no save, as I18b: the distance counts from where that seek put the word | U | exp | LESE-324 |
 | I19 | Paused read-aloud (sleep / focus), then the reader scrolls | saved under view | E | exp | 206.15 |
 | I20 | Detach while playing | browse held at the voice, following | U, E | exp | 206.15 |
 | I21 | Every row of §10.3 | U row per transition | U | exp | 206.15 |

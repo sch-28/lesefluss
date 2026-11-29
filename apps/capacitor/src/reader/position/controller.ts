@@ -4,6 +4,7 @@ import { countPosition, reportForeignScroll } from "../../services/telemetry/rea
 import { publishSettle, type SaveSource } from "../../test-hooks/reader";
 import { createChannel } from "./channel";
 import { isUnmoved, sampledWord } from "./content-check";
+import { foreignMovedPx, seekAndNote } from "./foreign-move";
 import { afterThreeFrames } from "./input-frames";
 import { createIntent } from "./intent";
 import { createBrowseDetectors, type Owner, type ReadingStreak } from "./owners";
@@ -113,7 +114,7 @@ export function createPositionController(options: {
 	/** `keepInput` for the reader's own re-show, so wheel or key input on its way stays the user's. */
 	const seek = (keepInput = false) => {
 		if (!view) return;
-		const target = view.seek(shown ?? kept);
+		const target = seekAndNote(view, shown ?? kept);
 		if (target === null) return;
 		(keepInput ? intent.reaim : intent.aim)(target);
 	};
@@ -173,9 +174,8 @@ export function createPositionController(options: {
 		if (now() - relayoutAt < AIM_SETTLE_MS) return countPosition("relayout");
 		if (view.height() !== laidOutHeight) return countPosition("resize");
 		if (owner.kind === "voice" && owner.playing && !owner.detached) return countPosition("voice");
-		const offset = view.offsetOf(kept.word);
-		const moved = offset === null ? Number.POSITIVE_INFINITY : Math.abs(offset - kept.offsetPx);
-		if (offset !== null && moved < FOREIGN_MOVE_VH * view.height()) {
+		const moved = foreignMovedPx(view, kept);
+		if (moved < FOREIGN_MOVE_VH * view.height()) {
 			shown = to;
 			return countPosition("nearForeign");
 		}
