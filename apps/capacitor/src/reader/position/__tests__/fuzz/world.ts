@@ -147,7 +147,9 @@ export async function runWorld(
 				geo.page = Math.min(pageOf(kept.word), lastPage());
 				return null;
 			}
-			const target = clampTop(yOf(kept.word) - kept.offsetPx);
+			// As scroll-layout's offsetInView: an offset kept for a taller view would hide the word, so it goes to the top.
+			const fits = kept.offsetPx > -geo.lineHeight && kept.offsetPx + geo.lineHeight <= geo.height;
+			const target = clampTop(yOf(kept.word) - (fits ? kept.offsetPx : 0));
 			if (Math.abs(target - geo.top) < 0.5) return null;
 			geo.top = target;
 			ownTop = target;

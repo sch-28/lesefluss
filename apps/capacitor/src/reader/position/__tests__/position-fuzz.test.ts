@@ -11,8 +11,11 @@ vi.mock("../../../components/toast", () => import("./fuzz/toast-mock"));
  * the reader last chose. A failure prints its seed and the shortest sequence that still fails;
  * `POSITION_FUZZ_SEED=<seed>` replays it, `POSITION_FUZZ_MS=<ms>` runs fresh seeds for longer.
  */
-// After the Fibonacci seeds, seeds that once caught a defect the rest only reach by chance (N10u).
-const FIXED_SEEDS = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987, 1597, 910016900];
+// After the Fibonacci seeds, seeds that once caught a defect the rest only reach by chance (N10u),
+// in the reader or in this harness (LESE-323: the fake view lacked scroll-layout's offsetInView).
+const FIXED_SEEDS = [
+	1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987, 1597, 910016900, 988874866,
+];
 const FRESH_MS = Number(process.env.POSITION_FUZZ_MS ?? 40_000);
 const REPLAY = process.env.POSITION_FUZZ_SEED;
 const STEPS = 60;
