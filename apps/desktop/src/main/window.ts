@@ -98,10 +98,26 @@ export function createMainWindow(
 		if (mainWindow === win) mainWindow = null;
 	});
 
+	reloadAfterCrash(win);
 	attachDebugLogging(win);
 	void win.loadURL(DEV_URL ?? `${APP_ORIGIN}/`);
 	mainWindow = win;
 	return win;
+}
+
+const CRASH_RELOAD_PAUSE_MS = 10_000;
+
+// A closed window only hides to the tray, so a page left dead would stay blank until
+// Quit. A page that dies again right away stays down rather than loop.
+function reloadAfterCrash(win: BrowserWindow): void {
+	let lastReload = 0;
+	win.webContents.on("render-process-gone", (_event, details) => {
+		if (details.reason === "clean-exit" || win.isDestroyed()) return;
+		const now = Date.now();
+		if (now - lastReload < CRASH_RELOAD_PAUSE_MS) return;
+		lastReload = now;
+		win.webContents.reload();
+	});
 }
 
 export function getMainWindow(): BrowserWindow | null {

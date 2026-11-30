@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { isDbCall } from "../shared/ipc-contract";
-import { SqliteHost } from "./sqlite-host";
+import { confineToOwnFile, SqliteHost } from "./sqlite-host";
 
 let dir = "";
 let host: SqliteHost | null = null;
@@ -91,6 +91,41 @@ describe("SqliteHost", () => {
 		expect(existsSync(`${file}-wal`)).toBe(false);
 		expect(existsSync(`${file}-shm`)).toBe(false);
 		expect(() => h.call({ op: "query", sql: "SELECT 1" })).toThrow("Database not open");
+	});
+
+	// The test runner's Node may predate the authorizer; e2e/tests/database.spec.ts runs it in Electron.
+	const hasAuthorizer =
+		"setAuthorizer" in
+		(process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite")).DatabaseSync
+			.prototype;
+	it.skipIf(!hasAuthorizer)("refuses SQL that reaches another file", () => {
+		const { host: h } = openHost();
+		const other = path.join(dir, "other.db");
+		expect(() => h.call({ op: "execute", sql: `ATTACH '${other}' AS other` })).toThrow();
+		expect(() => h.call({ op: "execute", sql: `VACUUM INTO '${other}'` })).toThrow();
+		expect(existsSync(other)).toBe(false);
+	});
+});
+
+describe("confineToOwnFile", () => {
+	const codes = { SQLITE_OK: 0, SQLITE_DENY: 1, SQLITE_ATTACH: 24, SQLITE_DETACH: 25 };
+	const SQLITE_INSERT = 18;
+
+	it("denies ATTACH and DETACH and allows everything else", () => {
+		let authorize: ((action: number) => number) | undefined;
+		confineToOwnFile(
+			{ setAuthorizer: (fn: (action: number) => number) => (authorize = fn) },
+			codes,
+		);
+		expect(authorize?.(codes.SQLITE_ATTACH)).toBe(codes.SQLITE_DENY);
+		expect(authorize?.(codes.SQLITE_DETACH)).toBe(codes.SQLITE_DENY);
+		expect(authorize?.(SQLITE_INSERT)).toBe(codes.SQLITE_OK);
+	});
+
+	it("refuses to open in Electron when SQLite has no authorizer", () => {
+		expect(() => confineToOwnFile({}, codes, true)).toThrow("no authorizer");
+		expect(() => confineToOwnFile({ setAuthorizer() {} }, {}, true)).toThrow("no authorizer");
+		expect(() => confineToOwnFile({}, codes, false)).not.toThrow();
 	});
 });
 
