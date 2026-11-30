@@ -125,7 +125,7 @@ export function PageStrip(props: Props) {
 			}}
 			className={`relative min-h-0 flex-1 select-none ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"}`}
 			style={{ overflowAnchor: "none" }}
-			data-testid="labs-reader-strip"
+			data-testid="reader-strip"
 			data-page={range.first + 1}
 			onDragStart={(event) => event.preventDefault()}
 			{...taps}

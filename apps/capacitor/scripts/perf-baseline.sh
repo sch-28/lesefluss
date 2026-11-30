@@ -19,14 +19,8 @@ shift || true
 PATHS=("$@")
 if [ ${#PATHS[@]} -eq 0 ]; then
 	PATHS=(
-		src/pages/reader/word-gestures.ts
 		src/pages/reader/reader-announcer.tsx
-		src/pages/reader/paragraph.tsx
 		src/pages/reader/goal-divider.tsx
-		src/pages/reader/scroll-view.tsx
-		src/pages/reader/index.tsx
-		src/pages/reader/page-view/index.tsx
-		src/pages/reader/page-view/chunk-content.tsx
 	)
 fi
 

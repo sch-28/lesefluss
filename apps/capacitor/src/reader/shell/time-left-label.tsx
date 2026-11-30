@@ -18,7 +18,7 @@ export function timeLeftLabel(
 	return {
 		book: left.book > 0 && <> · {formatReadingTime(left.book)} left</>,
 		chapter: left.chapter !== null && (
-			<span className="reader-progress-chapter-time" data-testid="labs-chapter-time">
+			<span className="reader-progress-chapter-time" data-testid="reader-chapter-time">
 				{chapters[index].title} · {formatReadingTime(left.chapter)} left
 			</span>
 		),

@@ -35,6 +35,8 @@ const SINCE = {
 	smartShelves: "7a9ce4b2",
 	goalsAndStats: "3bfec482",
 	speedAndDiagnostics: "3b775e98",
+	collectionPage: "f72ee32c",
+	storage: "d834cab6",
 };
 
 const IPHONE_SAFARI_UA =
@@ -247,6 +249,15 @@ export default defineShots<Page>({
 			since: SINCE.collections,
 		}),
 		screen({
+			id: "collection",
+			area: "library",
+			route: "/tabs/library/collections/$id/",
+			url: fixed(`/tabs/library/collections/${COLLECTION_ID}`),
+			paths: [routeFile("tabs/library/collections.$id.index.tsx"), ...pages("library")],
+			since: SINCE.collectionPage,
+			wait: text("Gothic and strange"),
+		}),
+		screen({
 			id: "collection-add",
 			area: "library",
 			route: "/tabs/library/collections/$id/add",
@@ -357,6 +368,7 @@ export default defineShots<Page>({
 		settings("sync", "Cloud sync"),
 		settings("social", /Social/),
 		settings("export", "Backup & export"),
+		settings("storage", "Your storage", SINCE.storage),
 		settings("diagnostics", /Diagnostics/, SINCE.speedAndDiagnostics),
 		settings("licenses", "Open source licenses"),
 		screen({

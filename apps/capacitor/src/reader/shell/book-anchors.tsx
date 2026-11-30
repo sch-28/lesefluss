@@ -57,7 +57,7 @@ export function useBookAnchors(
 		<Dialog open={!!note} onOpenChange={(open) => !open && setNote(null)}>
 			<DialogContent
 				className="max-h-[70dvh] overflow-auto"
-				data-testid="labs-footnote"
+				data-testid="reader-footnote"
 				aria-describedby={undefined}
 				onCloseAutoFocus={(event) => {
 					focusBack(event, hostRef.current, focusedBefore.current);

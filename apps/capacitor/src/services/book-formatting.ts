@@ -2,10 +2,7 @@ import { useSyncExternalStore } from "react";
 
 export type BookFormatting = "full" | "reduced" | "off";
 
-/**
- * Device-local like the labs reader it belongs to: it touches only that
- * reader, so a synced column would be a migration for a setting still in labs.
- */
+/** Device-local: a synced column would need a migration. */
 const KEY = "lesefluss:book-formatting";
 const VALUES: readonly BookFormatting[] = ["full", "reduced", "off"];
 const listeners = new Set<() => void>();

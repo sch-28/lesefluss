@@ -17,7 +17,7 @@ async function mouseDragRange(
 	await page.mouse.up();
 }
 
-const TEXT_HOST = "[data-testid=labs-reader-text]";
+const TEXT_HOST = "[data-testid=reader-text]";
 
 async function scrollContainer(page: Page): Promise<ElementHandle<HTMLElement>> {
 	const handle = await page.waitForSelector(`${TEXT_HOST} .lf-scroll`);
@@ -774,15 +774,6 @@ export const reader = {
 			.toBe(0);
 	},
 
-	/**
-	 * Waits until the scroll reader's anchor hold is over, so scroll ends reach the
-	 * settle path. Unset (no reader mounted yet) counts as idle; an unmount releases
-	 * the hold, so a phase never carries over to the next book.
-	 */
-	waitHoldIdle: async (page: Page) => {
-		await page.waitForFunction(() => (window.__lesefluss_e2e_hold ?? "idle") === "idle");
-	},
-
 	/** Monotonic count of position saves observed so far (0 before any save). */
 	saveCount: async (page: Page): Promise<number> =>
 		page.evaluate(() => window.__lesefluss_e2e_save?.count ?? 0),
@@ -900,19 +891,17 @@ export const reader = {
 
 	/** Locator for the expanded progress scrubber; the resting line is always shown. */
 	progressBar: (page: Page): Locator =>
-		page.getByTestId("labs-scrub-bar").and(page.locator(":not(.reader-progress-bar--resting)")),
-
-	showProgressBar: async (page: Page) => reader.showLabsBar(page),
+		page.getByTestId("reader-scrub-bar").and(page.locator(":not(.reader-progress-bar--resting)")),
 
 	/**
 	 * The new reader's bar, which rests as a line until a tap on the book: a tap on blank
 	 * space in scroll, so no word is saved, and in the middle third in page, so no page turns.
 	 */
-	showLabsBar: async (page: Page) => {
-		const bar = page.getByTestId("labs-scrub-bar");
+	showProgressBar: async (page: Page) => {
+		const bar = page.getByTestId("reader-scrub-bar");
 		if (!(await bar.evaluate((el) => el.classList.contains("reader-progress-bar--resting"))))
 			return;
-		const host = page.locator("[data-testid=labs-reader-text][data-layout]");
+		const host = page.locator("[data-testid=reader-text][data-layout]");
 		const view = host.locator("[tabindex]").first();
 		const box = await view.boundingBox();
 		if (!box) throw new Error("no reader view");

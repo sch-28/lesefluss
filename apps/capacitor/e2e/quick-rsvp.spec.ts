@@ -104,7 +104,7 @@ test("the menu's Quick RSVP · on closes the window", async ({ page }) => {
 });
 
 // The new reader's RSVP takes over a playing window instead of leaving it playing:
-// src/reader/__tests__/labs-reader-social.test.tsx, "the reader's RSVP taking over from a playing window".
+// src/reader/__tests__/reader-social.test.tsx, "the reader's RSVP taking over from a playing window".
 test("a device move reaches it while paused", async ({ page }) => {
 	const { bookId, start } = await openReaderAtLaterWord(page);
 	const { popup, mini } = await openQuickRsvp(page);

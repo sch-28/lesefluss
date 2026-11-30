@@ -99,7 +99,7 @@ vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({
 	...(await import("../../test/overlay-mocks")).drawerModule,
 }));
 
-const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { default: ReaderShell } = await import("../shell/reader-shell");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 const { allCommands } = await import("@/commands/registry");
 const { useChapterNav } = await import("../shell/use-chapter-nav");
@@ -166,7 +166,7 @@ afterEach(() => {
 });
 
 async function openReady(): Promise<Rendered> {
-	const r = await render(<LabsReaderShell id={bookId} />);
+	const r = await render(<ReaderShell id={bookId} />);
 	for (let i = 0; i < 25; i++) await flush();
 	return r;
 }
@@ -222,14 +222,14 @@ describe("links and figures on the new reader", () => {
 		const img = view.container.querySelector<HTMLImageElement>("img.lf-image");
 		expect(img?.src).toMatch(/^data:image/);
 		await click(img as HTMLImageElement);
-		const zoom = document.querySelector("[data-testid=labs-image-zoom]");
+		const zoom = document.querySelector("[data-testid=reader-image-zoom]");
 		expect(zoom?.querySelector("img")?.getAttribute("src")).toBe(img?.src);
 		expect(zoom?.querySelector("img")?.getAttribute("draggable")).toBe("false");
 		await act(async () => {
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		});
 		await flush();
-		expect(document.querySelector("[data-testid=labs-image-zoom]")).toBeNull();
+		expect(document.querySelector("[data-testid=reader-image-zoom]")).toBeNull();
 		expect(controller()?.word()).toBe(startWord);
 		expect(saved()).toBe(0);
 	});
@@ -239,7 +239,7 @@ describe("the image viewer's close (LESE-255)", () => {
 	it("is a 44px dark-backed button outside the image's scroll, and closes the viewer", async () => {
 		view = await openReady();
 		await click(view.container.querySelector<HTMLImageElement>("img.lf-image") as HTMLImageElement);
-		const zoom = document.querySelector("[data-testid=labs-image-zoom]");
+		const zoom = document.querySelector("[data-testid=reader-image-zoom]");
 		const closes = [...(zoom?.querySelectorAll("button") ?? [])].filter(
 			(b) => b.textContent === "Close",
 		);
@@ -252,18 +252,18 @@ describe("the image viewer's close (LESE-255)", () => {
 		expect(zoom?.querySelector(".overflow-auto")?.contains(close)).toBe(false);
 		await click(close);
 		await flush();
-		expect(document.querySelector("[data-testid=labs-image-zoom]")).toBeNull();
+		expect(document.querySelector("[data-testid=reader-image-zoom]")).toBeNull();
 		expect(controller()?.word()).toBe(startWord);
 	});
 });
 
 describe("the image viewer and the page's inverted line art (LESE-275)", () => {
 	const zoomedImg = () =>
-		document.querySelector<HTMLImageElement>("[data-testid=labs-image-zoom] img");
+		document.querySelector<HTMLImageElement>("[data-testid=reader-image-zoom] img");
 	const zoomButton = (name: string) =>
-		[...document.querySelectorAll<HTMLButtonElement>("[data-testid=labs-image-zoom] button")].find(
-			(b) => b.getAttribute("aria-label") === name,
-		);
+		[
+			...document.querySelectorAll<HTMLButtonElement>("[data-testid=reader-image-zoom] button"),
+		].find((b) => b.getAttribute("aria-label") === name);
 
 	it("opens an image the page inverts as it looks there, and switches to the original per viewing", async () => {
 		view = await openReady();
@@ -496,7 +496,7 @@ describe("a web serial's chapters on the new reader", () => {
 	it("shows the locked chapter's notice instead of an empty reader", async () => {
 		seed({ ...chapter, chapterStatus: "locked" });
 		view = await openReady();
-		expect(view.container.querySelector("[data-testid=labs-reader-text]")).toBeNull();
+		expect(view.container.querySelector("[data-testid=reader-text]")).toBeNull();
 		expect(view.container.textContent).toMatch(/paywall/i);
 	});
 });

@@ -18,7 +18,7 @@ async function wordBoxes(page: Page): Promise<string> {
 	await reader.pageModeVisibleWords(page);
 	return page.evaluate(() => {
 		const words = window.__e2eWords;
-		const frame = document.querySelector("[data-testid=labs-reader-text]")?.getBoundingClientRect();
+		const frame = document.querySelector("[data-testid=reader-text]")?.getBoundingClientRect();
 		if (!words || !frame) throw new Error("reader not rendered");
 		const shown = document.querySelector(".lf-scroll") ? null : words.pageWords();
 		const inFrame: number[] = shown ?? [];
@@ -49,7 +49,7 @@ async function bandCoversWord(page: Page, word: number): Promise<boolean> {
 		const b = bandEl.getBoundingClientRect();
 		const clip = (
 			document.querySelector(".lf-pages-clip") ??
-			document.querySelector("[data-testid=labs-reader-text]")
+			document.querySelector("[data-testid=reader-text]")
 		)?.getBoundingClientRect();
 		if (!clip) return false;
 		const rects = fragments.filter((r) => {
@@ -128,7 +128,7 @@ test("taps and long presses reach the words under the ruler", async ({ page }) =
 	await expect.poll(() => bandCoversWord(page, word)).toBe(true);
 	const hit = await page.evaluate(({ x, y }) => {
 		const el = document.elementFromPoint(x, y);
-		return el?.closest("[data-testid=labs-reader-text]") && !el.closest("[data-nc]");
+		return el?.closest("[data-testid=reader-text]") && !el.closest("[data-nc]");
 	}, at);
 	expect(hit, "the point under the band hits the text, not the ruler").toBe(true);
 

@@ -41,7 +41,7 @@ test("a long press on a word still starts a selection", async ({ page }) => {
 
 test("book text reaches screen readers as paragraphs, not one node per word", async ({ page }) => {
 	await openBook(page);
-	const paragraph = "[data-testid=labs-reader-text] .lf-section p";
+	const paragraph = "[data-testid=reader-text] .lf-section p";
 	await expect(reader.text(page).locator(".lf-section p span"), "no element per word").toHaveCount(
 		0,
 	);
@@ -126,7 +126,7 @@ test("page mode: focus on text pages ahead neither scrolls the page nor saves", 
 	const ahead = await page.evaluate(
 		(last) => {
 			const paragraphs = document.querySelectorAll<HTMLElement>(
-				"[data-testid=labs-reader-text] .lf-chunk:not([hidden]) p",
+				"[data-testid=reader-text] .lf-chunk:not([hidden]) p",
 			);
 			const p = [...paragraphs].find((el) => (window.__e2eWords?.firstIn(el) ?? -1) > last + 400);
 			p?.setAttribute("data-e2e-ahead", "");
@@ -163,7 +163,7 @@ test("paused RSVP stays within the screen, its word and controls in view", async
 	await openBook(page);
 	await reader.toggleRsvp(page);
 	await expect(page.locator(".rsvp-display--paused")).toBeVisible();
-	const view = await page.getByTestId("labs-rsvp").boundingBox();
+	const view = await page.getByTestId("reader-rsvp").boundingBox();
 	if (!view) throw new Error("No reader view");
 	expect(view.y + view.height, "the reader view ends within the screen").toBeLessThanOrEqual(800);
 	await expect(page.locator(".rsvp-focal")).toBeInViewport();

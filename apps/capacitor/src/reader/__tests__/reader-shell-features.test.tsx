@@ -96,7 +96,7 @@ vi.mock("@lesefluss/ui/drawer", async (importOriginal) => ({
 	...(await import("../../test/overlay-mocks")).drawerModule,
 }));
 
-const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { default: ReaderShell } = await import("../shell/reader-shell");
 const { allCommands } = await import("@/commands/registry");
 const { dispatchCommandKey } = await import("@/commands/dispatcher");
 const { readerColumnWidthPx } = await import("@/pages/reader/column-width");
@@ -147,7 +147,7 @@ afterEach(() => {
 });
 
 async function openReady(): Promise<Rendered> {
-	const r = await render(<LabsReaderShell id={bookId} />);
+	const r = await render(<ReaderShell id={bookId} />);
 	for (let i = 0; i < 25; i++) await flush();
 	return r;
 }
@@ -203,7 +203,7 @@ describe("the new reader's features", () => {
 		expect(label?.querySelector("span")?.textContent).toBe(
 			`6% · ${formatReadingTime(left.book)} left`,
 		);
-		expect(view.container.querySelector("[data-testid=labs-chapter-time]")?.textContent).toBe(
+		expect(view.container.querySelector("[data-testid=reader-chapter-time]")?.textContent).toBe(
 			`One · ${formatReadingTime(left.chapter ?? 0)} left`,
 		);
 	});
@@ -265,7 +265,7 @@ describe("the new reader's features", () => {
 		try {
 			view = await openReady();
 			const columnPx = `${readerColumnWidthPx(appearance.fontSize, appearance.margin)}px`;
-			const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
+			const bar = view.container.querySelector<HTMLElement>("[data-testid=reader-scrub-bar]");
 			expect(
 				bar
 					?.closest<HTMLElement>("[style*='--reader-column']")
@@ -322,7 +322,7 @@ describe("the new reader's features", () => {
 		readerWidth.px = 1280;
 		try {
 			view = await openReady();
-			const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
+			const bar = view.container.querySelector<HTMLElement>("[data-testid=reader-scrub-bar]");
 			expect(
 				bar
 					?.closest<HTMLElement>("[style*='--reader-column']")
@@ -368,7 +368,7 @@ describe("the new reader's features", () => {
 				},
 			]) {
 				change();
-				await view.rerender(<LabsReaderShell id={bookId} />);
+				await view.rerender(<ReaderShell id={bookId} />);
 				for (let i = 0; i < 10; i++) await flush();
 			}
 			expect(db.updateBook).not.toHaveBeenCalled();
@@ -422,7 +422,7 @@ describe("the new reader's features", () => {
 	it("keeps the search toolbar and the bar in the flow while hits show, so no hit hides under them (LESE-247)", async () => {
 		view = await openReady();
 		const room = () =>
-			view?.container.querySelector("[data-testid=labs-scrub-bar]")?.closest(".reader-nav-room");
+			view?.container.querySelector("[data-testid=reader-scrub-bar]")?.closest(".reader-nav-room");
 		expect(room()).not.toBeNull();
 		await act(async () => command("reader.search")?.run());
 		await flush();
@@ -430,7 +430,7 @@ describe("the new reader's features", () => {
 		await click((document.querySelectorAll("li button") as NodeListOf<HTMLButtonElement>)[1]);
 		expect(hitStatus(view)).toContain("Hit 2 of 4");
 		expect(room(), "the text ends above the toolbar").toBeNull();
-		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]");
+		const bar = view.container.querySelector("[data-testid=reader-scrub-bar]");
 		expect(
 			bar?.classList.contains("reader-progress-bar--resting"),
 			"in the flow it stays open, so showing it reflows nothing",
@@ -463,7 +463,7 @@ describe("the new reader's features", () => {
 
 	it("a pointer drag on the progress bar previews its target and, released, jumps there without saving", async () => {
 		view = await openReady();
-		const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
+		const bar = view.container.querySelector<HTMLElement>("[data-testid=reader-scrub-bar]");
 		if (!bar) throw new Error("no progress bar");
 		bar.getBoundingClientRect = () => ({ left: 0, width: 100, top: 0, height: 20 }) as DOMRect;
 		bar.setPointerCapture = () => {};

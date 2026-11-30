@@ -115,7 +115,7 @@ vi.mock("@/pages/mini/use-mini-follow", () => ({
 }));
 
 const { IS_READ_ALOUD_SUPPORTED } = await import("@/services/tts");
-const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { default: ReaderShell } = await import("../shell/reader-shell");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 
 const one = "Chapter one opens here.";
@@ -183,7 +183,7 @@ async function boundary(word: string) {
 describe("browser read aloud on the new reader", () => {
 	it("speaks through Web Speech, follows the spoken word and saves the last one spoken", async () => {
 		expect(IS_READ_ALOUD_SUPPORTED).toBe(true);
-		view = await settle(await render(<LabsReaderShell id={bookId} />));
+		view = await settle(await render(<ReaderShell id={bookId} />));
 		await click(view.getButton("Listen"));
 		await settle(view);
 		expect(speech.spoken.length).toBeGreaterThan(0);
@@ -207,7 +207,7 @@ describe("browser read aloud on the new reader", () => {
 
 	it("taking over from a playing Quick RSVP window, the voice starts at the window's newest word", async () => {
 		mini.state = { isAttached: true, isPlaying: true };
-		view = await settle(await render(<LabsReaderShell id={bookId} />));
+		view = await settle(await render(<ReaderShell id={bookId} />));
 		await act(async () => {
 			mini.options?.onSave(1 as never, true as never);
 			mini.options?.onShown(5 as never);
@@ -223,7 +223,7 @@ describe("browser read aloud on the new reader", () => {
 
 	it("resumed after a Quick RSVP window played on, the voice reads on from the window's newest word", async () => {
 		mini.state = { isAttached: true, isPlaying: false };
-		view = await settle(await render(<LabsReaderShell id={bookId} />));
+		view = await settle(await render(<ReaderShell id={bookId} />));
 		await click(view.getButton("Listen"));
 		await settle(view);
 		await act(async () => speech.spoken[0].onstart?.());

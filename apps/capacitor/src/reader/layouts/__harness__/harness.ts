@@ -300,7 +300,7 @@ function overlay() {
 }
 const overlays = params.has("overlays") ? overlay() : null;
 
-/** RSVP and read aloud as the shell drives them, so a spec plays them without the legacy views. */
+/** RSVP and read aloud as the shell drives them, so a spec plays them without the views. */
 const voiceMoves: number[] = [];
 const playback = {
 	rsvp: createRsvpBridge(controller),

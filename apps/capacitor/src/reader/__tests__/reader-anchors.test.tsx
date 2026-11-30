@@ -85,7 +85,7 @@ vi.mock("../layouts/scroll-layout", async (importOriginal) => {
 	};
 });
 
-const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { default: ReaderShell } = await import("../shell/reader-shell");
 const { consumeBackPress } = await import("@lesefluss/ui/overlay-back");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 
@@ -159,7 +159,7 @@ afterEach(() => {
 });
 
 async function openReady(): Promise<Rendered> {
-	const r = await render(<LabsReaderShell id={bookId} />);
+	const r = await render(<ReaderShell id={bookId} />);
 	for (let i = 0; i < 25; i++) await flush();
 	return r;
 }
@@ -177,7 +177,7 @@ describe("footnotes and in-book links on the new reader", () => {
 	it("opens a tapped footnote reference's note over the text and moves nothing", async () => {
 		view = await openReady();
 		await click(anchor(view, "a.lf-footnote-ref[data-footnote-ref=n1]"));
-		const popup = document.querySelector("[data-testid=labs-footnote]");
+		const popup = document.querySelector("[data-testid=reader-footnote]");
 		expect(popup?.textContent).toContain("Note 1");
 		expect(popup?.textContent).toContain(note);
 		expect(controller()?.word()).toBe(startWord);
@@ -186,7 +186,7 @@ describe("footnotes and in-book links on the new reader", () => {
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		});
 		await flush();
-		expect(document.querySelector("[data-testid=labs-footnote]")).toBeNull();
+		expect(document.querySelector("[data-testid=reader-footnote]")).toBeNull();
 		expect(controller()?.word()).toBe(startWord);
 		expect(saved()).toBe(0);
 		expect(openLink).not.toHaveBeenCalled();
@@ -216,7 +216,7 @@ describe("footnotes and in-book links on the new reader", () => {
 		expect(strip.getAttribute("aria-label")).toBe("Browsing, position not saved");
 		expect(strip.textContent).toContain("Browsing · not saved");
 		expect(view.getButton("Read here, save this place").textContent).toBe("Read here");
-		const text = view.container.querySelector("[data-testid=labs-reader-text]") as HTMLElement;
+		const text = view.container.querySelector("[data-testid=reader-text]") as HTMLElement;
 		expect(text.contains(strip), "not in the text's flow").toBe(false);
 		expect(
 			strip.parentElement?.classList.contains("h-0"),
@@ -226,7 +226,7 @@ describe("footnotes and in-book links on the new reader", () => {
 		expect(header.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(strip.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 		expect(view.container.querySelector(".reader-browse-bar"), "no bottom pill").toBeNull();
-		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]") as HTMLElement;
+		const bar = view.container.querySelector("[data-testid=reader-scrub-bar]") as HTMLElement;
 		const below = [...view.container.querySelectorAll("button")].filter(
 			(b) => bar.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING && !bar.contains(b),
 		);
@@ -284,7 +284,7 @@ describe("book-text links by keyboard and by an assistive click (LESE-92.10)", (
 	it("Enter on a focused footnote reference opens its note, and saves nothing", async () => {
 		view = await openReady();
 		await enter(anchor(view, "a.lf-footnote-ref[data-footnote-ref=n1]"));
-		expect(document.querySelector("[data-testid=labs-footnote]")?.textContent).toContain(note);
+		expect(document.querySelector("[data-testid=reader-footnote]")?.textContent).toContain(note);
 		expect(controller()?.word()).toBe(startWord);
 		expect(saved()).toBe(0);
 	});
@@ -293,13 +293,13 @@ describe("book-text links by keyboard and by an assistive click (LESE-92.10)", (
 		view = await openReady();
 		const ref = anchor(view, "a.lf-footnote-ref[data-footnote-ref=n1]");
 		await enter(ref);
-		const popup = document.querySelector("[data-testid=labs-footnote]");
+		const popup = document.querySelector("[data-testid=reader-footnote]");
 		expect(popup?.contains(document.activeElement)).toBe(true);
 		await act(async () => {
 			document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 		});
 		for (let i = 0; i < 5; i++) await flush();
-		expect(document.querySelector("[data-testid=labs-footnote]")).toBeNull();
+		expect(document.querySelector("[data-testid=reader-footnote]")).toBeNull();
 		expect(document.activeElement).toBe(ref);
 		expect(saved()).toBe(0);
 	});

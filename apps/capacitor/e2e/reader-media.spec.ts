@@ -60,8 +60,8 @@ async function openOnNewReader(page: Page) {
 	});
 	await importEpubViaFilePicker(page, { buffer, fileName: "coast.epub", title });
 	await openBookFromLibrary(page, title);
-	await expect(page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible();
-	await expect(page.locator("[data-testid=labs-reader-text] .lf-link")).toBeVisible();
+	await expect(page.locator("[data-testid=reader-text][data-layout]")).toBeVisible();
+	await expect(page.locator("[data-testid=reader-text] .lf-link")).toBeVisible();
 }
 
 /** What a test can tell of the reading position from outside: the saved row, the save requests and the scroll. */
@@ -71,7 +71,7 @@ async function positionMark(page: Page) {
 		word: row?.wordPosition ?? null,
 		saves: await reader.saveRequestCount(page),
 		top: await page
-			.locator("[data-testid=labs-reader-text] [tabindex]")
+			.locator("[data-testid=reader-text] [tabindex]")
 			.first()
 			.evaluate((el) => el.scrollTop),
 	};
@@ -104,7 +104,7 @@ test("a lookup opens the dictionary for the word, and closing it leaves the posi
 	const before = await positionMark(page);
 	// The reader keeps its own selection (LESE-274): a platform range alone opens no toolbar.
 	const box = await page.evaluate(() => {
-		const host = document.querySelector("[data-testid=labs-reader-text]");
+		const host = document.querySelector("[data-testid=reader-text]");
 		const walker = document.createTreeWalker(host as Node, NodeFilter.SHOW_TEXT);
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 			const at = node.textContent?.indexOf("lighthouse") ?? -1;
@@ -134,7 +134,7 @@ test("an external link opens outside the reader and saves no position", async ({
 	await openOnNewReader(page);
 	const before = await positionMark(page);
 	const popup = page.waitForEvent("popup").catch(() => null);
-	await page.locator("[data-testid=labs-reader-text] a.lf-link").click();
+	await page.locator("[data-testid=reader-text] a.lf-link").click();
 	await reader.waitForLinkOpen(page, `${HREF}`);
 	await (await popup)?.close();
 	await page.waitForTimeout(600);
@@ -146,20 +146,20 @@ test("a figure tap opens it full screen, and closing comes back to the same word
 	page,
 }) => {
 	await openOnNewReader(page);
-	const figure = page.locator("[data-testid=labs-reader-text] img.lf-image");
+	const figure = page.locator("[data-testid=reader-text] img.lf-image");
 	await expect(figure).toHaveAttribute("draggable", "false");
 	expect(
 		await figure.evaluate((img) => [img.getAttribute("width"), img.getAttribute("height")]),
 	).toEqual(["320", "200"]);
 	const before = await positionMark(page);
 	await figure.click();
-	const zoom = page.getByTestId("labs-image-zoom");
+	const zoom = page.getByTestId("reader-image-zoom");
 	await expect(zoom).toBeVisible();
 	await expect(zoom.locator("img")).toHaveAttribute("draggable", "false");
 	await page.keyboard.press("Escape");
 	await expect(zoom).toHaveCount(0);
 	await expect(
-		page.locator("[data-testid=labs-reader-text] [tabindex]").first(),
+		page.locator("[data-testid=reader-text] [tabindex]").first(),
 		"keys page the book again: the focus is back on it (LESE-242)",
 	).toBeFocused();
 	await page.waitForTimeout(600);

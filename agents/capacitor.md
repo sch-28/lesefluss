@@ -283,7 +283,7 @@ save.mutate({ wpm: 400 });
 
 ## Book Reader (`src/reader/`)
 
-One reader opens every book: the route `/tabs/reader/$id` renders `reader/shell/labs-reader-shell.tsx`, which picks the text shell (`text-book-shell.tsx`), the page shell for a page book (`page-book-shell.tsx`) or the PDF page view (`pdf-page-shell.tsx`). The architecture is ADR-0008: an own renderer without virtualization, built around a DOM-free position controller.
+One reader opens every book: the route `/tabs/reader/$id` renders `reader/shell/reader-shell.tsx`, which picks the text shell (`text-book-shell.tsx`), the page shell for a page book (`page-book-shell.tsx`) or the PDF page view (`pdf-page-shell.tsx`). The architecture is ADR-0008: an own renderer without virtualization, built around a DOM-free position controller.
 - `reader/model/`: the book model from the stored [book markup](../CONTEXT.md#book-markup); a book without markup is rebuilt from its text by `legacyMarkup()`.
 - `reader/dom/`: sections rendered once as plain DOM outside React (`render-section.ts`), typography and `reader.css`.
 - `reader/layouts/`: the scroll and page layouts behind one interface; they report only user navigation.

@@ -22,7 +22,7 @@ export type SelectionDiscussion = {
 type Thread = { items: DiscussionItem[] | null; close(): void };
 
 /**
- * The classic thread, composer and share sheets, held here rather than in the
+ * The thread, composer and share sheets, held here rather than in the
  * selection toolbar, which unmounts as the selection ends. Closing one gives
  * the focus back to the text.
  */

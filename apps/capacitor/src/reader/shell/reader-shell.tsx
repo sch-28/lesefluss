@@ -17,8 +17,7 @@ import "../dom/reader.css";
 
 const NOT_YET = { isReady: false, overlay: null };
 
-/** The labs reader's entry point; it saves the position the legacy reader opens at. */
-export default function LabsReaderShell({
+export default function ReaderShell({
 	id,
 	isRsvpStart = false,
 }: {
@@ -50,7 +49,7 @@ export default function LabsReaderShell({
 	return (
 		<div
 			className={`reader-theme-${theme} flex h-dvh flex-col bg-background`}
-			data-testid="labs-reader"
+			data-testid="reader-shell"
 			data-book-id={id}
 		>
 			{book && isPageBook(book) ? (

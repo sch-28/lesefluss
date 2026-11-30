@@ -29,7 +29,7 @@ vi.mock("@/services/db/queries", () => ({
 		getBook: async (id: string) => ({ id, title: "Book", wordPosition: 0, seriesId: null }),
 	},
 }));
-vi.mock("@/reader/shell/labs-reader-shell", async (importOriginal) => {
+vi.mock("@/reader/shell/reader-shell", async (importOriginal) => {
 	shellModule.loaded = true;
 	return importOriginal();
 });
@@ -54,13 +54,13 @@ const SETTLE_MS = 15_000;
 
 async function settled(r: Rendered): Promise<void> {
 	const deadline = Date.now() + SETTLE_MS;
-	while (Date.now() < deadline && !labsReader(r)) {
+	while (Date.now() < deadline && !readerShell(r)) {
 		await flush();
 		await new Promise((resolve) => setTimeout(resolve, 10));
 	}
 }
 
-const labsReader = (r: Rendered) => r.container.querySelector("[data-testid=labs-reader]");
+const readerShell = (r: Rendered) => r.container.querySelector("[data-testid=reader-shell]");
 
 beforeEach(() => {
 	localStorage.clear();
@@ -78,7 +78,7 @@ describe("the reader route (LESE-302.6)", () => {
 		async () => {
 			vi.stubEnv("DEV", false);
 			const r = await renderRoute();
-			expect(labsReader(r)?.getAttribute("data-book-id")).toBe("book-1");
+			expect(readerShell(r)?.getAttribute("data-book-id")).toBe("book-1");
 			expect(shellModule.loaded).toBe(true);
 			expect(updateBook).not.toHaveBeenCalled();
 		},
@@ -101,7 +101,7 @@ describe("the reader route (LESE-302.6)", () => {
 				}),
 			);
 			const r = await renderRoute();
-			expect(labsReader(r)?.getAttribute("data-book-id")).toBe("book-1");
+			expect(readerShell(r)?.getAttribute("data-book-id")).toBe("book-1");
 			expect(updateBook).not.toHaveBeenCalled();
 		},
 		SETTLE_MS + 5_000,

@@ -56,7 +56,7 @@ export async function installBookWords(page: Page, bookId: string): Promise<void
 
 function install({ bookId, text, starts }: { bookId: string; text: string; starts: number[] }) {
 	type Section = { el: HTMLElement; nodes: Text[]; ends: number[]; base: number; length: number };
-	const host = () => document.querySelector<HTMLElement>("[data-testid=labs-reader-text]");
+	const host = () => document.querySelector<HTMLElement>("[data-testid=reader-text]");
 
 	const sections = (): Section[] =>
 		[...(host()?.querySelectorAll<HTMLElement>(".lf-section") ?? [])].map((el) => {

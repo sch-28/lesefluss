@@ -52,7 +52,6 @@ type E2EWindow = {
 	__lesefluss_e2e_saveFinished?: number;
 	__lesefluss_e2e_settles?: number;
 	__lesefluss_e2e_syncPushRequests?: number;
-	__lesefluss_e2e_hold?: E2EHoldPhase;
 	__lesefluss_e2e_session?: E2ESessionHook;
 	__lesefluss_e2e_session_ticks?: number;
 	__lesefluss_e2e_link_open?: E2ELinkOpenHook;
@@ -99,13 +98,6 @@ export function publishSettle(): void {
 	if (typeof window === "undefined") return;
 	const e = w();
 	e.__lesefluss_e2e_settles = (e.__lesefluss_e2e_settles ?? 0) + 1;
-}
-
-export type E2EHoldPhase = "idle" | "settling" | "holding";
-
-/** The scroll reader's anchor hold: while not idle, scroll ends save nothing. */
-export function publishHoldPhase(phase: E2EHoldPhase): void {
-	w().__lesefluss_e2e_hold = phase;
 }
 
 export function publishSessionPersist(bookId: string, kind: "checkpoint" | "flush"): void {

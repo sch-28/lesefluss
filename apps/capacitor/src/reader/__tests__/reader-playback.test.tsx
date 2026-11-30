@@ -201,7 +201,7 @@ vi.mock("@/pages/reader/use-read-aloud", async () => {
 				status,
 				spokenWordRef,
 				toggle: React.useCallback(() => {
-					// The legacy hook reads the start word before it calls onBeforeStart.
+					// The read-aloud hook reads the start word before it calls onBeforeStart.
 					readAloud.startWord = readAloud.options?.getStartWord() ?? -1;
 					readAloud.options?.onBeforeStart();
 					setStatus((was) => (was === "playing" ? "paused" : "playing"));
@@ -223,7 +223,7 @@ vi.mock("@/pages/reader/use-read-aloud", async () => {
 	};
 });
 
-const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { default: ReaderShell } = await import("../shell/reader-shell");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 const { allCommands } = await import("@/commands/registry");
 const { dispatchCommandKey } = await import("@/commands/dispatcher");
@@ -281,7 +281,7 @@ async function settle(r: Rendered) {
 	for (let i = 0; i < 20; i++) await flush();
 	return r;
 }
-const openReady = async () => settle(await render(<LabsReaderShell id={bookId} />));
+const openReady = async () => settle(await render(<ReaderShell id={bookId} />));
 const controller = () =>
 	peekReaderSession(sessionKey(bookId, 1, text.length, markup.length))?.controller;
 const savedWords = () =>
@@ -289,7 +289,7 @@ const savedWords = () =>
 		([, row]) => row.wordPosition,
 	);
 const twoFingerTap = (r: Rendered) => {
-	const host = r.container.querySelector("[data-testid=labs-reader-text]") as HTMLElement;
+	const host = r.container.querySelector("[data-testid=reader-text]") as HTMLElement;
 	const fingers = [
 		{ identifier: 0, clientX: 20, clientY: 10 },
 		{ identifier: 1, clientX: 120, clientY: 10 },
@@ -308,7 +308,7 @@ const during = async (r: Rendered, run: () => unknown) => {
 	await settle(r);
 };
 
-describe("RSVP on the labs reader", () => {
+describe("RSVP on the reader", () => {
 	it("opens in RSVP when the default reader mode is RSVP, as the classic reader does", async () => {
 		db.getSettings.mockResolvedValue({
 			readerFontFamily: "sans",
@@ -327,23 +327,23 @@ describe("RSVP on the labs reader", () => {
 	});
 
 	it("opens in RSVP from ?mode=rsvp with the default mode standard", async () => {
-		view = await settle(await render(<LabsReaderShell id={bookId} isRsvpStart />));
+		view = await settle(await render(<ReaderShell id={bookId} isRsvpStart />));
 		expect(controller()?.playback()).toBe("rsvp");
 		expect(savedWords()).toEqual([]);
 	});
 
 	it("keeps a ?mode=rsvp the route clears before the reader is up, and takes one on a reader already open", async () => {
-		const r = await render(<LabsReaderShell id={bookId} isRsvpStart />);
+		const r = await render(<ReaderShell id={bookId} isRsvpStart />);
 		view = r;
-		await r.rerender(<LabsReaderShell id={bookId} />);
+		await r.rerender(<ReaderShell id={bookId} />);
 		await settle(r);
 		expect(controller()?.playback()).toBe("rsvp");
 		r.unmount();
 
 		view = await openReady();
 		expect(controller()?.playback()).toBeNull();
-		await view.rerender(<LabsReaderShell id={bookId} isRsvpStart />);
-		await view.rerender(<LabsReaderShell id={bookId} />);
+		await view.rerender(<ReaderShell id={bookId} isRsvpStart />);
+		await view.rerender(<ReaderShell id={bookId} />);
 		await settle(view);
 		expect(controller()?.playback()).toBe("rsvp");
 	});
@@ -359,7 +359,7 @@ describe("RSVP on the labs reader", () => {
 			get: () => element,
 		});
 		try {
-			view = await settle(await render(<LabsReaderShell id={bookId} isRsvpStart />));
+			view = await settle(await render(<ReaderShell id={bookId} isRsvpStart />));
 			await during(view, () => change(document.documentElement));
 			expect(rsvpView.calls).toEqual([]);
 			await during(view, () => change(null));
@@ -396,7 +396,7 @@ describe("RSVP on the labs reader", () => {
 		await click(view.getButton("Switch to RSVP reader"));
 		expect(rsvpView.initialWord).toBe(5);
 		expect(controller()?.playback()).toBe("rsvp");
-		expect(view.container.querySelector("[data-testid=labs-reader-text]")?.className).toContain(
+		expect(view.container.querySelector("[data-testid=reader-text]")?.className).toContain(
 			"invisible",
 		);
 
@@ -450,7 +450,7 @@ describe("RSVP on the labs reader", () => {
 			}),
 		);
 		view = await openReady();
-		expect(view.container.querySelector("[data-testid=labs-reader-text]")).toBeNull();
+		expect(view.container.querySelector("[data-testid=reader-text]")).toBeNull();
 		expect(allCommands().find((c) => c.id === "reader.rsvp-toggle")).toBeUndefined();
 		expect(controller()).toBeUndefined();
 		expect(savedWords()).toEqual([]);
@@ -537,7 +537,7 @@ describe("book repair on open (LESE-302.1)", () => {
 	});
 });
 
-describe("read aloud on the labs reader", () => {
+describe("read aloud on the reader", () => {
 	it("a spoken word re-renders only what shows the position, not the reader's frame (LESE-258)", async () => {
 		view = await openReady();
 		await click(view.getButton("Listen"));
@@ -569,11 +569,9 @@ describe("read aloud on the labs reader", () => {
 		view = await openReady();
 		await click(view.getButton("Listen"));
 		const pause = view.getButton("Pause listening");
-		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]");
+		const bar = view.container.querySelector("[data-testid=reader-scrub-bar]");
 		expect(pause.closest(".bottom-full")?.parentElement).toBe(bar?.parentElement);
-		expect(view.container.querySelector("[data-testid=labs-reader-text]")?.contains(pause)).toBe(
-			false,
-		);
+		expect(view.container.querySelector("[data-testid=reader-text]")?.contains(pause)).toBe(false);
 	});
 
 	it("Listen while browsing reads from the word in view, not from where the browse began", async () => {

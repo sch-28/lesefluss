@@ -41,7 +41,7 @@ type Input = {
 };
 
 /**
- * The classic reader's additions to the progress bar: the buddy read's markers
+ * The progress bar's additions: the buddy read's markers
  * and who reads it now, the time left's pace, the live wpm and the goal chip.
  */
 export function useProgressExtras({ book, controller, goal, mode, isListening, ...input }: Input) {

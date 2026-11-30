@@ -36,7 +36,7 @@ export function webLinkAt({ markup, wordChars }: BookModel, word: number): strin
 }
 
 /**
- * The legacy RSVP view on the book's canonical words; its reports go to the
+ * The RSVP view on the book's canonical words; its reports go to the
  * controller's RSVP owner. Memoized with stable props: a save re-renders the
  * reader, and that render must not reach the word on screen.
  */
@@ -57,7 +57,7 @@ export const RsvpMode = memo(function RsvpMode({ rsvp, onFinished, ...props }: P
 	}, [handle]);
 
 	return (
-		<div className="lf-rsvp absolute inset-0" data-testid="labs-rsvp">
+		<div className="lf-rsvp absolute inset-0" data-testid="reader-rsvp">
 			<RsvpView
 				ref={handle}
 				content={props.text}

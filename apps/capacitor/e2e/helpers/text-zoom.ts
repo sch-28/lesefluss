@@ -95,7 +95,7 @@ export async function emulateTextZoom(page: Page, factor: number): Promise<void>
 /** Computed root and reading-text font sizes, for specs to check the zoom took. */
 export function zoomedSizes(page: Page): Promise<{ root: string; readingText: string | null }> {
 	return page.evaluate(() => {
-		const word = document.querySelector("[data-testid=labs-reader-text] .lf-section p");
+		const word = document.querySelector("[data-testid=reader-text] .lf-section p");
 		return {
 			root: getComputedStyle(document.documentElement).fontSize,
 			readingText: word ? getComputedStyle(word).fontSize : null,

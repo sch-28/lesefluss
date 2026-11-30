@@ -31,7 +31,7 @@ type Props = {
 const noop = () => {};
 
 /**
- * The classic reader's progress bar. A drag shows its target and, on release,
+ * The reader's progress bar. A drag shows its target and, on release,
  * jumps there as a preview; in RSVP the word is RSVP's at once, as RSVP's own
  * steps are.
  */

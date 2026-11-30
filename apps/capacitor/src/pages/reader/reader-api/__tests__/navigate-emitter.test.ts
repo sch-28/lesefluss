@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createNavigateEmitter } from "../legacy-adapter";
+import { createNavigateEmitter } from "../navigate-emitter";
 
 describe("navigate emitter", () => {
 	it("notifies user-intent saves only, until unsubscribed", () => {

@@ -27,7 +27,7 @@ async function openOnNewReader(page: Page) {
 	});
 	await importEpubViaFilePicker(page, { buffer, fileName: "harbour.epub", title });
 	await openBookFromLibrary(page, title);
-	await expect(page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible();
+	await expect(page.locator("[data-testid=reader-text][data-layout]")).toBeVisible();
 }
 
 async function positionMark(page: Page) {
@@ -38,7 +38,7 @@ async function positionMark(page: Page) {
 /** Selects `word` with a mouse drag across it, the reader's own selection (LESE-274); returns its box's centre and edges. */
 async function selectWord(page: Page, word: string) {
 	const box = await page.evaluate((word) => {
-		const host = document.querySelector("[data-testid=labs-reader-text]");
+		const host = document.querySelector("[data-testid=reader-text]");
 		const walker = document.createTreeWalker(host as Node, NodeFilter.SHOW_TEXT);
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 			const at = node.textContent?.search(new RegExp(`\\b${word}\\b`)) ?? -1;
@@ -62,7 +62,7 @@ async function selectWord(page: Page, word: string) {
 /** Ends the selection as Escape on the book does. */
 const clearSelection = (page: Page) =>
 	page
-		.locator("[data-testid=labs-reader-text]")
+		.locator("[data-testid=reader-text]")
 		.dispatchEvent("keydown", { key: "Escape", bubbles: true });
 
 async function highlight(page: Page, word: string) {
@@ -155,7 +155,7 @@ test("N9: the selection toolbar, the dictionary and a note sheet open and close 
 
 /** The first `alphaN` word shown in the right third of the page: a tap there turns forward. */
 const rightZoneWord = (page: Page) =>
-	page.locator("[data-testid=labs-reader-text]").evaluate((host) => {
+	page.locator("[data-testid=reader-text]").evaluate((host) => {
 		const zone = host.getBoundingClientRect();
 		const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -182,7 +182,7 @@ test("in the page layout a highlight in the right tap zone opens its actions ins
 	// The selecting drag below is a real mouse drag, which an open popover would catch.
 	await reader.setPaginationStyle(page, "page");
 	await expect(page.locator(".appearance-popover-content")).toBeHidden();
-	const text = page.locator("[data-testid=labs-reader-text][data-layout=page]");
+	const text = page.locator("[data-testid=reader-text][data-layout=page]");
 	await expect(text).toBeVisible();
 	const word = await rightZoneWord(page);
 	const at = await highlight(page, word);
@@ -203,7 +203,7 @@ test("a glossary entry added from a selection shows its badge at once, and a bad
 	const entry = page.getByRole("dialog").filter({ hasText: "Glossary entry" });
 	await expect(entry).toBeVisible();
 	await expect(entry.getByRole("button", { name: "lighthouse" })).toBeVisible();
-	const badge = page.locator("[data-testid=labs-reader-text] .lf-badge");
+	const badge = page.locator("[data-testid=reader-text] .lf-badge");
 	await expect(badge).toHaveCount(1);
 	await page.keyboard.press("Escape");
 	await expect(entry).toHaveCount(0);
@@ -235,14 +235,14 @@ test("the footer shows the book's and the chapter's time left by the classic rea
 	await expect(footer.locator(".reader-bottom-band-end")).toHaveText(
 		`0% · ${formatReadingTime(left.book)} left`,
 	);
-	await expect(page.getByTestId("labs-chapter-time")).toHaveText(
+	await expect(page.getByTestId("reader-chapter-time")).toHaveText(
 		`One · ${formatReadingTime(left.chapter ?? 0)} left`,
 	);
 });
 
 /** Selects the first `alphaN` word on a line starting at or below half the viewport; returns the selection's and the toolbar's box. */
 async function selectMiddleWord(page: Page) {
-	const word = await page.locator("[data-testid=labs-reader-text]").evaluate((host) => {
+	const word = await page.locator("[data-testid=reader-text]").evaluate((host) => {
 		const floor = window.innerHeight / 2;
 		const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {

@@ -12,7 +12,7 @@ export function ImageZoom({ image, onClose, onCloseAutoFocus }: Props) {
 		<Dialog open={!!image} onOpenChange={(open) => open || onClose()}>
 			<DialogContent
 				className="block h-dvh max-h-none w-screen max-w-none overflow-hidden rounded-none border-0 bg-black p-0 text-white sm:max-w-none"
-				data-testid="labs-image-zoom"
+				data-testid="reader-image-zoom"
 				aria-describedby={undefined}
 				onCloseAutoFocus={onCloseAutoFocus}
 				showCloseButton={false}

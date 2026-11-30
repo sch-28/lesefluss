@@ -89,7 +89,7 @@ async function pickView(page: Page, name: "Text" | "Pages") {
 	await page.keyboard.press("Escape");
 }
 
-const pageView = (page: Page) => page.getByTestId("labs-reader-pages");
+const pageView = (page: Page) => page.getByTestId("reader-pages");
 const shownPage = (page: Page) => page.getByTestId("page-view-page");
 
 test("C9: a PDF opens on its pages, and writes no position on open or resize; C9d: a turn saves its page's first word", async ({
@@ -131,7 +131,7 @@ test("C9b: Text, Pages and back to Text, twice, leaves the saved row and its ses
 	page,
 }) => {
 	const bookId = await importPdf(page);
-	await expect(page.getByTestId("labs-reader-text")).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByTestId("reader-text")).toBeVisible({ timeout: 20_000 });
 	await expect.poll(() => mapRow(page, bookId), { timeout: 20_000 }).not.toBeNull();
 	const before = await storedRow(page, bookId);
 	const requests = await saveRequests(page);
@@ -139,11 +139,11 @@ test("C9b: Text, Pages and back to Text, twice, leaves the saved row and its ses
 		await pickView(page, "Pages");
 		await expect(shownPage(page)).toHaveAttribute("data-status", "drawn", { timeout: 20_000 });
 		await pickView(page, "Text");
-		await expect(page.getByTestId("labs-reader-text")).toBeVisible({ timeout: 20_000 });
+		await expect(page.getByTestId("reader-text")).toBeVisible({ timeout: 20_000 });
 	}
 	expect(await saveRequests(page)).toBe(requests);
 	await page.getByRole("button", { name: /back/i }).first().click();
-	await expect(page.getByTestId("labs-reader")).toHaveCount(0);
+	await expect(page.getByTestId("reader-shell")).toHaveCount(0);
 	expect(await storedRow(page, bookId)).toBe(before);
 });
 
@@ -151,7 +151,7 @@ test("pages picked in Aa reopen from the library as pages, and a book left in te
 	page,
 }) => {
 	const bookId = await importPdf(page);
-	await expect(page.getByTestId("labs-reader-text")).toBeVisible({ timeout: 20_000 });
+	await expect(page.getByTestId("reader-text")).toBeVisible({ timeout: 20_000 });
 	await expect(pageView(page)).toHaveCount(0);
 	await pickView(page, "Pages");
 	await expect(shownPage(page)).toHaveAttribute("data-status", "drawn", { timeout: 20_000 });

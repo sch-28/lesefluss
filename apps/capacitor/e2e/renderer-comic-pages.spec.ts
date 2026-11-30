@@ -103,14 +103,14 @@ function within(metric: Metric, fixture: PageBookFixture, label: string, value: 
 }
 
 const stripPage = async (page: Page) =>
-	Number(await page.getByTestId("labs-reader-strip").getAttribute("data-page"));
+	Number(await page.getByTestId("reader-strip").getAttribute("data-page"));
 
 /**
  * Wheel scrolls over the strip for FLING_MS, turning at either end, then back to
  * its middle, where it keeps the most pages; the deepest page reached is returned.
  */
 async function fling(page: Page, pageCount: number): Promise<number> {
-	const strip = page.getByTestId("labs-reader-strip");
+	const strip = page.getByTestId("reader-strip");
 	const box = await strip.boundingBox();
 	if (!box) throw new Error("no strip to fling");
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

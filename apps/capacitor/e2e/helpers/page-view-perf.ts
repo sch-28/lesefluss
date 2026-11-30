@@ -5,7 +5,7 @@ import { resetStorage } from "./seed";
 type PerfWindow = Window & { __firstDrawnAt?: number };
 
 /**
- * Imports a file through the library's picker with the new reader on, opens it;
+ * Imports a file through the library's picker, opens it;
  * the import's time from the pick. A page book opens in page view, and a drawn
  * page there means its original is stored: a smaller file's original is kept
  * after its card shows, and a reload before that leaves the book without it.

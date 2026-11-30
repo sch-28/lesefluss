@@ -113,7 +113,7 @@ vi.mock("../pages/pdf-pages", async (importOriginal) => ({
 }));
 vi.mock("../pages/pdf-page-leads", () => ({ readPdfPageLeads: async () => ["lead"] }));
 
-const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { default: ReaderShell } = await import("../shell/reader-shell");
 const { PagesOpenFailure } = await import("../pages/page-errors");
 
 const WORDS_PER_PAGE = 2000;
@@ -209,7 +209,7 @@ async function openPdf(
 		contentRev: 1,
 		seriesId: null,
 	});
-	const r = await render(<LabsReaderShell id={id} />);
+	const r = await render(<ReaderShell id={id} />);
 	for (let i = 0; i < 20; i++) await flush();
 	return r;
 }
@@ -217,7 +217,7 @@ async function openPdf(
 const page = (r: Rendered) =>
 	r.container.querySelector<HTMLElement>("[data-testid=page-view-page]");
 const pageArea = (r: Rendered) =>
-	r.container.querySelector<HTMLElement>("[data-testid=labs-reader-pages]");
+	r.container.querySelector<HTMLElement>("[data-testid=reader-pages]");
 const tapAt = async (area: HTMLElement, x: number) => {
 	area.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 600 }) as DOMRect;
 	await act(async () => {

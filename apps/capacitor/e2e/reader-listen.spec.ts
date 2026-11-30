@@ -22,7 +22,7 @@ async function openOnNewReader(page: Page) {
 	});
 	await importEpubViaFilePicker(page, { buffer, fileName: "listen.epub", title: TITLE });
 	await openBookFromLibrary(page, TITLE);
-	await expect(page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible();
+	await expect(page.locator("[data-testid=reader-text][data-layout]")).toBeVisible();
 	await reader.waitPositionQuiet(page);
 }
 
@@ -66,14 +66,14 @@ test.describe("the new reader's listen controls (LESE-253)", () => {
 			"the pause saves a word of the sentence the voice is in",
 		).toBe(start);
 
-		const bar = await box(page.getByTestId("labs-scrub-bar"));
+		const bar = await box(page.getByTestId("reader-scrub-bar"));
 		const row = await box(controls);
 		expect(row.y + row.height, "the controls end above the progress bar").toBeLessThanOrEqual(
 			bar.y + 1,
 		);
 	});
 
-	test("open the classic sleep timer and voice sheets", async ({ page }) => {
+	test("open the sleep timer and voice sheets", async ({ page }) => {
 		await openOnNewReader(page);
 		await page.getByRole("button", { name: "Listen", exact: true }).click();
 		const controls = page.locator(".read-aloud-controls");

@@ -103,7 +103,7 @@ test("scrolling away and settling back on the saved word saves nothing", async (
 	// wheels with round trips between can take longer than the debounce.
 	await reader.expectSettledWithoutSave(page, () =>
 		page.evaluate(async () => {
-			const list = document.querySelector("[data-testid=labs-reader-text] .lf-scroll");
+			const list = document.querySelector("[data-testid=reader-text] .lf-scroll");
 			if (!list) throw new Error("No reader scroller");
 			const resting = list.scrollTop;
 			list.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 }));

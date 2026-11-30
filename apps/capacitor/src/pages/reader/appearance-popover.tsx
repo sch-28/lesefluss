@@ -131,7 +131,7 @@ const AppearancePopover: React.FC<Props> = ({
 				// A Layout pick rebuilds the book's view, which takes the focus for its keys:
 				// that focus must not dismiss the popover mid-choice.
 				onFocusOutside={(e) => {
-					if ((e.target as Element | null)?.closest?.("[data-testid='labs-reader-text']"))
+					if ((e.target as Element | null)?.closest?.("[data-testid='reader-text']"))
 						e.preventDefault();
 				}}
 				align="end"

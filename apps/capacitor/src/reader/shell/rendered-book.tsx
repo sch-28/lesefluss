@@ -153,7 +153,7 @@ export function RenderedBook({
 					<div
 						ref={hostRef}
 						className={playback.rsvp ? "invisible min-h-0 flex-1" : "min-h-0 flex-1"}
-						data-testid="labs-reader-text"
+						data-testid="reader-text"
 						data-layout={api ? paginationStyle : undefined}
 						data-browsing={browsing || undefined}
 						data-active-underline={appearance.showActiveWordUnderline ? undefined : "off"}

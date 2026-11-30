@@ -10,7 +10,7 @@ import { charStarts, installOracle, oracleTopWord } from "./oracle";
 
 /**
  * The lifecycle lane of the position harness (LESE-103.8): the new reader in
- * the app shell (labs flag on) on the web build's SQLite in OPFS. Expected
+ * the app shell on the web build's SQLite in OPFS. Expected
  * words come from the oracle over the book's stored text, read back from the
  * database, never from the reader.
  */
@@ -98,7 +98,7 @@ function wordOfLabel(text: string, label: string) {
 	return index;
 }
 
-const readerText = (page: Page) => page.locator("[data-testid=labs-reader-text][data-layout]");
+const readerText = (page: Page) => page.locator("[data-testid=reader-text][data-layout]");
 
 /** Opens the book from the library on the new reader, with the oracle on the stored text. */
 async function openReader(page: Page) {
@@ -157,7 +157,7 @@ async function readOn(page: Page, bookId: string, deltaY = 700) {
 /** Back to the library: the reader unmounts and its leave flushes. */
 async function leave(page: Page) {
 	await page.goBack();
-	await expect(page.locator("[data-testid=labs-reader]")).toHaveCount(0);
+	await expect(page.locator("[data-testid=reader-shell]")).toHaveCount(0);
 }
 
 /**
@@ -400,11 +400,11 @@ test.describe("position harness, lifecycle lane", () => {
 			.map((_, i) => i)
 			.filter((i) => i === 0 || text.slice(starts[i - 1], starts[i]).includes("\n"));
 		await page.waitForTimeout(500);
-		await reader.showLabsBar(page);
+		await reader.showProgressBar(page);
 		const row = await dbRow(page, bookId);
 		const requests = await saveRequests(page);
 
-		const bar = page.getByTestId("labs-scrub-bar");
+		const bar = page.getByTestId("reader-scrub-bar");
 		const box = await bar.boundingBox();
 		if (!box) throw new Error("no scrub bar");
 		const y = box.y + box.height / 2;
@@ -435,7 +435,7 @@ test.describe("position harness, lifecycle lane", () => {
 		const text = await storedText(page, bookId);
 		const start = await readOn(page, bookId);
 		await page.getByRole("button", { name: "Switch to RSVP reader" }).click();
-		await expect(page.getByTestId("labs-rsvp")).toBeVisible();
+		await expect(page.getByTestId("reader-rsvp")).toBeVisible();
 		await page.evaluate(() => {
 			const w = window as unknown as { __rsvpShown: string | null };
 			w.__rsvpShown = null;
@@ -452,7 +452,10 @@ test.describe("position harness, lifecycle lane", () => {
 				characterData: true,
 			});
 		});
-		await page.getByTestId("labs-rsvp").getByRole("button", { name: "Play", exact: true }).click();
+		await page
+			.getByTestId("reader-rsvp")
+			.getByRole("button", { name: "Play", exact: true })
+			.click();
 		await page.waitForTimeout(3500);
 		const pushes = await syncPushRequests(page);
 		await leave(page);

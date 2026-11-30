@@ -124,7 +124,7 @@ async function dividerLayout(page: Page) {
 }
 
 async function toLastPage(page: Page) {
-	await reader.showLabsBar(page);
+	await reader.showProgressBar(page);
 	await reader.progressBar(page).getByRole("slider", { name: "Reading progress" }).press("End");
 	if (await reader.browseBar(page).isVisible()) await reader.readFromHere(page);
 	await expect(page.getByTestId("goal-divider")).toBeAttached();

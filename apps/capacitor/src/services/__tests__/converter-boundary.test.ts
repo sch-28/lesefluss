@@ -48,7 +48,7 @@ function staticGraph(entry: string): Set<string> {
 	return seen;
 }
 
-/** The new importer and the chapter styling: loaded only on a labs path, by `import()`. */
+/** The new importer and the chapter styling: loaded only by `import()`. */
 const LAZY = [
 	join(bookImport, "src/convert/chapter.ts"),
 	join(bookImport, "src/convert/convert.ts"),

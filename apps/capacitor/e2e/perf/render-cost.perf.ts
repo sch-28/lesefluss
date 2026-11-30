@@ -40,8 +40,8 @@ const cost = (before: Record<string, number>, after: Record<string, number>, pha
 async function waitRevealed(page: Page, mode: "scroll" | "page") {
 	const selector =
 		mode === "scroll"
-			? "[data-testid=labs-reader-text] .lf-scroll .lf-section, .reader-scroll-content"
-			: "[data-testid=labs-reader-text] .lf-pages .lf-section, .page-view";
+			? "[data-testid=reader-text] .lf-scroll .lf-section, .reader-scroll-content"
+			: "[data-testid=reader-text] .lf-pages .lf-section, .page-view";
 	await page.waitForFunction(
 		(sel) => {
 			const el = document.querySelector(sel);

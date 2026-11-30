@@ -17,8 +17,8 @@ test("setting defaultReaderMode = rsvp opens new books in RSVP", async ({ page }
 	await openBookFromLibrary(page, title);
 	await expect(page.locator(".rsvp-display")).toBeVisible({ timeout: 5000 });
 	// The text view is not shown under RSVP: nothing of the book is drawn as text.
-	await expect(page.getByTestId("labs-rsvp")).toBeVisible();
-	await expect(page.locator("[data-testid=labs-reader-text] .lf-section:visible")).toHaveCount(0);
+	await expect(page.getByTestId("reader-rsvp")).toBeVisible();
+	await expect(page.locator("[data-testid=reader-text] .lf-section:visible")).toHaveCount(0);
 });
 
 test("?mode=rsvp opens a book in RSVP while the default is the standard reader", async ({

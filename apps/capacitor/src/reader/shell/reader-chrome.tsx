@@ -10,7 +10,7 @@ import type { GlossaryInput } from "./glossary-entry-sheet";
 import type { BookOutline } from "./outline";
 import { PlaybackControls } from "./playback-controls";
 import type { ProgressExtras } from "./progress-label";
-import { useLabsReaderBack } from "./reader-back";
+import { useReaderBack } from "./reader-back";
 import { ReaderHeader } from "./reader-header";
 import { ReaderNav } from "./reader-nav";
 import type { ReaderSession } from "./reader-session";
@@ -117,7 +117,7 @@ export function ReaderChrome({
 		view,
 		closeSearch: search.hits ? search.close : null,
 	});
-	useLabsReaderBack(
+	useReaderBack(
 		{
 			isSelecting: selection.isOn,
 			hasSearchHits: !!search.hits,

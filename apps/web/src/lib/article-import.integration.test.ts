@@ -39,7 +39,7 @@ const syncHandlers = (SyncRoute.options.server as unknown as { handlers: Record<
 const DEVICE_3_0 = { "X-Sync-Capabilities": "tokenizer:v2,book-format:v1,book-revisions" };
 const PAGE_URL = "https://example.com/river";
 
-/** What the app's URL import makes of the page with the labs reader on: its DOM, its importer. */
+/** What the app's URL import makes of the page: its DOM, its importer. */
 async function importInApp(html: string) {
 	const window = new Window({
 		settings: {

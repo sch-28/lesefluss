@@ -25,9 +25,7 @@ const IDLE_MS = 3000;
 async function growParagraph(page: Page, where: "above" | "cut", px: number): Promise<void> {
 	const grown = await page.evaluate(
 		({ where, px }) => {
-			const container = document.querySelector<HTMLElement>(
-				"[data-testid=labs-reader-text] .lf-scroll",
-			);
+			const container = document.querySelector<HTMLElement>("[data-testid=reader-text] .lf-scroll");
 			const items = container?.querySelectorAll<HTMLElement>(
 				".lf-section :is(p, h1, h2, h3, h4, h5, h6)",
 			);

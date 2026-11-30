@@ -26,7 +26,7 @@ async function openAtMaxSpacing(page: Page) {
 	await expect
 		.poll(() =>
 			page.evaluate(() => {
-				const p = document.querySelector("[data-testid=labs-reader-text] p");
+				const p = document.querySelector("[data-testid=reader-text] p");
 				return p ? getComputedStyle(p).letterSpacing : "";
 			}),
 		)
@@ -118,7 +118,7 @@ test("Reset spacing puts all three back to their defaults in one go", async ({ p
 	await expect
 		.poll(() =>
 			page.evaluate(() => {
-				const p = document.querySelector("[data-testid=labs-reader-text] p");
+				const p = document.querySelector("[data-testid=reader-text] p");
 				return p ? getComputedStyle(p).letterSpacing : "";
 			}),
 		)

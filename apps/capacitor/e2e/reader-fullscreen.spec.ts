@@ -10,7 +10,7 @@ import { reader } from "./page-objects/reader";
  * with the exit never also leaves RSVP.
  */
 
-const bar = (page: Page) => page.getByTestId("labs-reader").locator("header");
+const bar = (page: Page) => page.getByTestId("reader-shell").locator("header");
 const isFullscreen = (page: Page) => page.evaluate(() => document.fullscreenElement != null);
 
 async function pressKey(page: Page, key: string) {

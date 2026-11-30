@@ -26,13 +26,13 @@ export const FRAMED_SPECS = [
 ];
 
 /**
- * The new reader's app-level specs (labs flag on). They run in the parallel e2e;
+ * The new reader's app-level specs. They run in the parallel e2e;
  * the release gate refuses that part when a filter drops one of them.
  */
 export const NEW_READER_SPECS = [
-	"e2e/labs-reader-annotations.spec.ts",
-	"e2e/labs-reader-chrome-fit.spec.ts",
-	"e2e/labs-reader-flows.spec.ts",
-	"e2e/labs-reader-listen.spec.ts",
-	"e2e/labs-reader-media.spec.ts",
+	"e2e/reader-annotations.spec.ts",
+	"e2e/reader-chrome-fit.spec.ts",
+	"e2e/reader-flows.spec.ts",
+	"e2e/reader-listen.spec.ts",
+	"e2e/reader-media.spec.ts",
 ];

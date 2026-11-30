@@ -113,7 +113,7 @@ async function openDevice(browser: Browser, user: UserKey, title: string, skewMs
 	await page.goto("/app/tabs/library");
 	await expect(page.locator(`[data-book-title="${title}"]`)).toHaveCount(1, { timeout: 20_000 });
 	await openBook(page, title);
-	await expect(page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible({
+	await expect(page.locator("[data-testid=reader-text][data-layout]")).toBeVisible({
 		timeout: 20_000,
 	});
 	// The open's own settle, so the test reads the position the book opened at.
@@ -123,7 +123,7 @@ async function openDevice(browser: Browser, user: UserKey, title: string, skewMs
 
 function paragraphsInView(page: Page) {
 	return page.evaluate(() => {
-		const host = document.querySelector("[data-testid=labs-reader-text]");
+		const host = document.querySelector("[data-testid=reader-text]");
 		if (!host) return [];
 		const seen = new Set<number>();
 		const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
@@ -164,7 +164,7 @@ async function expectAtTop(page: Page, word: number) {
 
 /** Reads on: a few wheel turns over the text, then the rest the reader saves on. */
 async function readOn(page: Page) {
-	const box = await page.locator("[data-testid=labs-reader-text]").boundingBox();
+	const box = await page.locator("[data-testid=reader-text]").boundingBox();
 	if (!box) throw new Error("No reader text");
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 	for (let i = 0; i < 4; i++) {
@@ -219,7 +219,7 @@ test.describe("reading position across devices", () => {
 		await expectAtTop(first.page, mine.wordPosition);
 
 		await first.page.reload();
-		await expect(first.page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible({
+		await expect(first.page.locator("[data-testid=reader-text][data-layout]")).toBeVisible({
 			timeout: 20_000,
 		});
 		await expectAtTop(first.page, mine.wordPosition);
@@ -262,7 +262,7 @@ test.describe("reading position across devices", () => {
 		// Offline for the reopen, so the word on screen is the one this device kept, not the server's copy.
 		await fast.page.route("**/api/sync**", (route) => route.abort());
 		await fast.page.reload();
-		await expect(fast.page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible({
+		await expect(fast.page.locator("[data-testid=reader-text][data-layout]")).toBeVisible({
 			timeout: 20_000,
 		});
 		await expectAtTop(fast.page, ahead.wordPosition);

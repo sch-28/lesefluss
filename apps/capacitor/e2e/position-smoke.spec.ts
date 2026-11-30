@@ -39,7 +39,7 @@ const expectWordInView = (page: Page, word: number) =>
 
 const firstParagraphLines = (page: Page) =>
 	page.evaluate(() => {
-		const p = document.querySelector("[data-testid=labs-reader-text] .lf-section p");
+		const p = document.querySelector("[data-testid=reader-text] .lf-section p");
 		if (!p) return 0;
 		const range = document.createRange();
 		range.selectNodeContents(p);

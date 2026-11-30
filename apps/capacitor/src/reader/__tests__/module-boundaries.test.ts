@@ -79,7 +79,7 @@ const ALLOWED: Record<string, readonly string[]> = {
 	],
 	pages: [],
 };
-const ENTRY = join(reader, "shell/labs-reader-shell.tsx");
+const ENTRY = join(reader, "shell/reader-shell.tsx");
 
 function violations(files: readonly string[], importsOf = imports): string[] {
 	const found: string[] = [];
@@ -243,7 +243,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/device-deferral.ts": 48,
 	"shell/discussion-places.tsx": 95,
 	"shell/gesture-deferral.ts": 30,
-	"shell/labs-reader-shell.tsx": 240,
+	"shell/reader-shell.tsx": 240,
 	"shell/layout-views/page-positions.ts": 90,
 	"shell/layout-views/past-end.ts": 50,
 	"shell/layout-views/local-page.ts": 45,
@@ -390,7 +390,7 @@ describe("reader module boundaries", () => {
 		expect(check(feature, "../../reader/layouts/scroll-layout")).toHaveLength(1);
 		expect(check(feature, "@/reader/dom/render-section")).toHaveLength(1);
 		expect(check(feature, "@/reader/position/controller")).toHaveLength(1);
-		expect(check(feature, "@/reader/shell/labs-reader-shell")).toEqual([]);
+		expect(check(feature, "@/reader/shell/reader-shell")).toEqual([]);
 		expect(check(join(reader, "position/controller.ts"), "../layouts/layout")).toHaveLength(1);
 		expect(check(join(reader, "dom/render-section.ts"), "../shell/reader-api")).toHaveLength(1);
 	});

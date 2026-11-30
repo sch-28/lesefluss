@@ -43,7 +43,7 @@ export function FilePages(props: Props) {
 				These pages can't be shown. {OPEN_FAILED_WHY[opened.reason]}
 			</p>
 		);
-	if (!renderer) return <div className="flex-1" data-testid="labs-reader-pages" />;
+	if (!renderer) return <div className="flex-1" data-testid="reader-pages" />;
 	return (
 		<>
 			<FileView

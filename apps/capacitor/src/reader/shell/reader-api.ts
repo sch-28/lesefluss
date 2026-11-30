@@ -1,4 +1,4 @@
-import { createNavigateEmitter } from "../../pages/reader/reader-api/legacy-adapter";
+import { createNavigateEmitter } from "../../pages/reader/reader-api/navigate-emitter";
 import type { ReaderApi } from "../../pages/reader/reader-api/types";
 import type { ReaderLayout } from "../layouts/layout";
 import type { PositionController } from "../position/controller";

@@ -8,14 +8,14 @@ import { reader } from "./page-objects/reader";
 
 const paragraphAlign = (page: Page) =>
 	page.evaluate(() => {
-		const p = document.querySelector("[data-testid=labs-reader-text] p");
+		const p = document.querySelector("[data-testid=reader-text] p");
 		return p ? getComputedStyle(p).textAlign : "";
 	});
 
 /** How the first paragraph wraps: its alignment, hyphenation and the language it hyphenates in. */
 const paragraphText = (page: Page) =>
 	page.evaluate(() => {
-		const p = document.querySelector("[data-testid=labs-reader-text] p");
+		const p = document.querySelector("[data-testid=reader-text] p");
 		if (!p) return null;
 		const style = getComputedStyle(p);
 		return {
@@ -135,9 +135,7 @@ const findSplitWord = async (page: Page) => {
 		const words = window.__e2eWords;
 		const onScreen = (r: DOMRect) =>
 			r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
-		const line = document
-			.querySelector("[data-testid=labs-reader-text] p")
-			?.getBoundingClientRect();
+		const line = document.querySelector("[data-testid=reader-text] p")?.getBoundingClientRect();
 		for (const word of words?.pageWords() ?? []) {
 			const rects = words?.fragments(word) ?? [];
 			const [head, tail] = [rects[0], rects[rects.length - 1]];

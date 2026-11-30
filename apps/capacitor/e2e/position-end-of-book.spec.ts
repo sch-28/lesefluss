@@ -49,7 +49,7 @@ async function seedAndOpen(page: Page, fixture: EpubFixture, fileName: string): 
 /** Move the reader's scroller by `dy` px without a user gesture, as a layout clamp does. */
 async function shiftScroller(page: Page, dy: number): Promise<void> {
 	await page.evaluate((delta) => {
-		const el = document.querySelector<HTMLElement>("[data-testid=labs-reader-text] .lf-scroll");
+		const el = document.querySelector<HTMLElement>("[data-testid=reader-text] .lf-scroll");
 		if (!el) throw new Error("No scrollable reader container");
 		const before = el.scrollTop;
 		el.scrollTop += delta;
@@ -59,7 +59,7 @@ async function shiftScroller(page: Page, dy: number): Promise<void> {
 
 async function readerScrollerAtEnd(page: Page): Promise<boolean> {
 	return page.evaluate(() => {
-		const el = document.querySelector<HTMLElement>("[data-testid=labs-reader-text] .lf-scroll");
+		const el = document.querySelector<HTMLElement>("[data-testid=reader-text] .lf-scroll");
 		return !!el && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
 	});
 }
@@ -119,7 +119,6 @@ async function expectSavedAfterLeaving(page: Page, title: string, word: number):
 async function endHoldAtBottom(page: Page) {
 	expect(await readerScrollerAtEnd(page)).toBe(true);
 	await reader.wheel(page, 1);
-	await reader.waitHoldIdle(page);
 }
 
 /** Runs `clamp`, then checks the settle rule ran for it and decided not to save. */
@@ -217,7 +216,7 @@ test("scrolling up and straight back to the end keeps the saved position", async
 	// wheels with round trips between can take longer than the debounce.
 	await reader.expectSettledWithoutSave(page, () =>
 		page.evaluate(async () => {
-			const list = document.querySelector("[data-testid=labs-reader-text] .lf-scroll");
+			const list = document.querySelector("[data-testid=reader-text] .lf-scroll");
 			if (!list) throw new Error("No reader scroller");
 			list.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -600 }));
 			list.scrollTop -= 600;

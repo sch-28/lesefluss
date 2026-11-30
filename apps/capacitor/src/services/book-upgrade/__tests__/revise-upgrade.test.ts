@@ -449,7 +449,7 @@ describe("styling on open: the original's markup on the stored text", () => {
 
 	const SHOWN_IMAGE = JSON.stringify([{ word: 0, key: "/k", alt: "" }]);
 
-	it("is wanted with the labs reader off, and leaves the next open to retry when the account is full", async () => {
+	it("is wanted, and leaves the next open to retry when the account is full", async () => {
 		await seed("st5");
 		const content = await getBookContent("st5");
 		const book = await getBook("st5");

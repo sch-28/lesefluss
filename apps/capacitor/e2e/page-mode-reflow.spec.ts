@@ -33,7 +33,7 @@ async function openFivePagesIn(page: Page) {
 function isFigureOnPage(page: Page): Promise<boolean> {
 	return page.evaluate((alt) => {
 		const clip = document.querySelector(".lf-pages-clip")?.getBoundingClientRect();
-		const img = document.querySelector(`[data-testid=labs-reader-text] img[alt="${alt}"]`);
+		const img = document.querySelector(`[data-testid=reader-text] img[alt="${alt}"]`);
 		if (!clip || !img || img.closest("[hidden]")) return false;
 		const box = img.getBoundingClientRect();
 		const x = box.left + box.width / 2;

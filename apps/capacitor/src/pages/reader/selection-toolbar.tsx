@@ -18,7 +18,7 @@ import {
 import React from "react";
 import { toast } from "../../components/toast";
 
-export const HIGHLIGHT_COLORS = ["yellow", "blue", "orange", "pink"] as const;
+const HIGHLIGHT_COLORS = ["yellow", "blue", "orange", "pink"] as const;
 export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
 
 export const HIGHLIGHT_COLOR_STYLE: Record<HighlightColor, string> = {

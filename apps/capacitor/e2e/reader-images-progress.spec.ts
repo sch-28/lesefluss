@@ -20,7 +20,7 @@ const MAX_PAGE_TURNS = 60;
 
 /** bigBookFixture() puts Figure <n> right before "Paragraph <n>". */
 const paragraph = (page: Page, n: number): Locator =>
-	page.locator("[data-testid=labs-reader-text] p", { hasText: `Paragraph ${n} contains` });
+	page.locator("[data-testid=reader-text] p", { hasText: `Paragraph ${n} contains` });
 
 /** Page down until `target` is drawn. */
 async function scrollUntilAttached(page: Page, target: Locator) {
@@ -144,7 +144,7 @@ test("a search jump to the paragraph after a page-sized figure lands on it in sc
 	await reader.expectLoaded(page);
 
 	await searchAndJump(page, AFTER_TALL_FIGURE);
-	const target = page.locator("[data-testid=labs-reader-text] p", { hasText: AFTER_TALL_FIGURE });
+	const target = page.locator("[data-testid=reader-text] p", { hasText: AFTER_TALL_FIGURE });
 	await expect(target).toBeInViewport({ timeout: 5000 });
 	const targetWord = await reader.firstWordPositionIn(target);
 	expect(await reader.lastSavedWord(page)).toBe(targetWord);
@@ -160,7 +160,7 @@ test("a search jump to the paragraph after a page-sized figure lands on it in pa
 	await openBigBookInPageMode(page);
 	await searchAndJump(page, AFTER_TALL_FIGURE);
 	const targetWord = await reader.firstWordPositionIn(
-		page.locator("[data-testid=labs-reader-text] p", { hasText: AFTER_TALL_FIGURE }),
+		page.locator("[data-testid=reader-text] p", { hasText: AFTER_TALL_FIGURE }),
 	);
 	await reader.expectWordVisibleInPage(page, targetWord);
 	expect(await reader.lastSavedWord(page)).toBe(targetWord);

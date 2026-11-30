@@ -24,7 +24,7 @@ test("high contrast paints white on black with its yellow accent and highlight u
 
 	await expect(page.locator("html")).toHaveClass(/\bdark\b/);
 	const painted = await page.evaluate(() => {
-		const p = document.querySelector<HTMLElement>("[data-testid=labs-reader-text] p");
+		const p = document.querySelector<HTMLElement>("[data-testid=reader-text] p");
 		const readerRoot = document.querySelector(".reader-theme-high-contrast");
 		if (!p || !readerRoot) throw new Error("reader not rendered");
 		// The rule under test, read off the highlight's style: no word need be highlighted through the UI.

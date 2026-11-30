@@ -67,9 +67,7 @@ async function reloadMidScroll(page: Page, { background }: { background: boolean
 	await page.evaluate((background) => {
 		const count = () => String(window.__lesefluss_e2e_saveRequests ?? 0);
 		window.addEventListener("pagehide", () => sessionStorage.setItem("after-flush", count()));
-		const scroller = document.querySelector<HTMLElement>(
-			"[data-testid=labs-reader-text] .lf-scroll",
-		);
+		const scroller = document.querySelector<HTMLElement>("[data-testid=reader-text] .lf-scroll");
 		if (!scroller) throw new Error("No reader scroller");
 		const start = scroller.scrollTop;
 		const check = () => {

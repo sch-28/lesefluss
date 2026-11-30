@@ -93,11 +93,9 @@ export class ReadingRuler {
 	private nodes: RulerNodes | null = null;
 	private word: number | null = null;
 	private lines = 1;
-	private columns: RulerColumns | null = null;
 	private suspended = false;
 	/** What is on screen, so a word on the same line writes nothing. */
 	private shown: RulerBand | null = null;
-	private pageClip: { top: number; bottom: number } | null = null;
 
 	attach(view: HTMLElement | null, nodes: RulerNodes | null): void {
 		this.view = view;
@@ -110,14 +108,6 @@ export class ReadingRuler {
 		if (lines === this.lines) return;
 		this.lines = lines;
 		this.place();
-	}
-
-	/** Page mode's column grid; null in scroll mode. */
-	setColumns(columns: RulerColumns | null): void {
-		const c = this.columns;
-		if (c?.stride === columns?.stride && c?.width === columns?.width) return;
-		this.columns = columns;
-		this.relayout();
 	}
 
 	show(word: number | null): void {
@@ -161,19 +151,14 @@ export class ReadingRuler {
 		const parts = [nodes.band, nodes.dimAbove, nodes.dimBelow];
 		// Appearing, it is put in place: sliding in from where it last was (or 0,0) reads as motion.
 		if (appearing) for (const part of parts) part.style.transition = "none";
-		// Scroll mode dims the margins too; a spread dims only the marked page, not the facing one or the footer.
-		const page = this.columns ? this.pageClip : null;
-		const dim = page
-			? { left: band.left, width: band.width, top: page.top, bottom: page.bottom }
-			: { left: 0, width: view.clientWidth, top: band.top - view.clientHeight, bottom: null };
+		const dim = { left: 0, width: view.clientWidth, top: band.top - view.clientHeight };
 		const bandBottom = band.top + band.height;
 		nodes.band.style.height = `${band.height}px`;
 		nodes.band.style.width = `${band.width}px`;
 		nodes.dimAbove.style.width = `${dim.width}px`;
 		nodes.dimBelow.style.width = `${dim.width}px`;
-		nodes.dimAbove.style.height = page ? `${Math.max(0, band.top - dim.top)}px` : "";
-		nodes.dimBelow.style.height =
-			dim.bottom === null ? "" : `${Math.max(0, dim.bottom - bandBottom)}px`;
+		nodes.dimAbove.style.height = "";
+		nodes.dimBelow.style.height = "";
 		nodes.band.style.transform = `translate(${band.left}px, ${band.top}px)`;
 		nodes.dimAbove.style.transform = `translate(${dim.left}px, ${dim.top}px)`;
 		nodes.dimBelow.style.transform = `translate(${dim.left}px, ${bandBottom}px)`;
@@ -193,24 +178,12 @@ export class ReadingRuler {
 			top: r.top - origin.top,
 			bottom: r.bottom - origin.top,
 		});
-		const pageClip = view.querySelector(".page-clip");
-		const clip = rel((pageClip ?? view).getBoundingClientRect());
-		this.pageClip = pageClip
-			? { top: Math.round(clip.top), bottom: Math.round(clip.bottom) }
-			: null;
-		// Scroll mode's column is the text block; page mode's comes from `columns`.
-		const column = pageClip
-			? clip
-			: rel((el.closest(".reader-paragraph, .reader-heading") ?? el).getBoundingClientRect());
-		const rects = [...el.getClientRects()].map((r) => ({ ...rel(r), height: r.height }));
-		const band = rulerBand(
-			rects,
-			clip,
-			column,
-			lineHeightOf(el),
-			this.lines,
-			pageClip ? this.columns : null,
+		const clip = rel(view.getBoundingClientRect());
+		const column = rel(
+			(el.closest(".reader-paragraph, .reader-heading") ?? el).getBoundingClientRect(),
 		);
+		const rects = [...el.getClientRects()].map((r) => ({ ...rel(r), height: r.height }));
+		const band = rulerBand(rects, clip, column, lineHeightOf(el), this.lines);
 		if (!band) return null;
 		// Edges rounded, not sizes: a rounded height drifts a pixel from the lines it covers.
 		const top = Math.round(band.top);

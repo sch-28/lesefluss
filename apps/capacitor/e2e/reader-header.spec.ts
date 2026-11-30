@@ -3,7 +3,7 @@ import { CHAPTER_NOVEL_TITLE, seedChapterNovel } from "./helpers/chapter-novel";
 import { openBookFromLibrary } from "./helpers/seed";
 import { reader } from "./page-objects/reader";
 
-const header = (page: Page) => page.getByTestId("labs-reader").locator("header");
+const header = (page: Page) => page.getByTestId("reader-shell").locator("header");
 
 test.beforeEach(async ({ page }) => {
 	await page.setViewportSize({ width: 1920, height: 1080 });
@@ -30,7 +30,7 @@ test("on desktop the header and the progress bar span the window over a narrower
 }) => {
 	const column = await boxOf(page.locator(".lf-section"));
 	expect(column.width).toBeLessThan(1920 / 2);
-	for (const bar of [header(page), page.getByTestId("labs-scrub-bar")]) {
+	for (const bar of [header(page), page.getByTestId("reader-scrub-bar")]) {
 		const box = await boxOf(bar);
 		expect([Math.round(box.x), Math.round(box.width)]).toEqual([0, 1920]);
 	}
@@ -97,7 +97,7 @@ for (const size of [
 		await reader.blurFocusedControl(page);
 		await reader.pageModeFirstVisibleWord(page);
 
-		await reader.showLabsBar(page);
+		await reader.showProgressBar(page);
 		const head = await boxOf(header(page));
 		const footer = await boxOf(reader.progressBar(page));
 		for (const box of [head, footer]) {

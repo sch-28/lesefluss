@@ -34,7 +34,7 @@ type ReaderSpec = {
 const NEW_READER = "58b5e2c8";
 const PDF_PAGES_AND_SHOW_ROW = "70ed7eab";
 const TIMEOUT = 15_000;
-const TEXT_HOST = "[data-testid=labs-reader-text][data-layout]";
+const TEXT_HOST = "[data-testid=reader-text][data-layout]";
 const WORD = "geometry";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
@@ -77,7 +77,7 @@ async function tightestPages(page: Page): Promise<void> {
 		.click();
 	await page.keyboard.press("Escape");
 	await popover.waitFor({ state: "detached", timeout: TIMEOUT });
-	await visible(page, "[data-testid=labs-reader-text][data-layout=page]");
+	await visible(page, "[data-testid=reader-text][data-layout=page]");
 }
 
 async function browseToChapter(page: Page): Promise<void> {
@@ -128,7 +128,7 @@ async function showBar(page: Page): Promise<void> {
 	const isPage = (await host.getAttribute("data-layout")) === "page";
 	await page.mouse.click(isPage ? box.x + box.width / 2 : box.x + 4, box.y + box.height / 2);
 	await page
-		.locator("[data-testid=labs-scrub-bar]:not(.reader-progress-bar--resting)")
+		.locator("[data-testid=reader-scrub-bar]:not(.reader-progress-bar--resting)")
 		.waitFor({ timeout: TIMEOUT });
 }
 
@@ -182,7 +182,7 @@ async function pagesOpened(page: Page): Promise<void> {
 	// Chromium blends the half-transparent disabled turn button one colour step apart from load to
 	// load; its own layer blends it the same way every time.
 	await page.addStyleTag({
-		content: "[data-testid=labs-reader-pages] button:disabled { will-change: opacity; }",
+		content: "[data-testid=reader-pages] button:disabled { will-change: opacity; }",
 	});
 }
 
@@ -311,7 +311,7 @@ const SPECS: ReaderSpec[] = [
 				.locator(".appearance-popover-content")
 				.waitFor({ state: "detached", timeout: TIMEOUT });
 			await page
-				.locator("[data-testid=labs-reader-text][data-layout=page]")
+				.locator("[data-testid=reader-text][data-layout=page]")
 				.getByText("Time Traveller")
 				.first()
 				.waitFor({ timeout: TIMEOUT });
@@ -419,7 +419,7 @@ export function newReaderScreens(opts: {
 			await page.addInitScript({ content: NAME_SHIM });
 			await spec.prepare?.(page);
 			await page.goto(new URL(`/tabs/reader/${id}`, ctx.baseUrl).href);
-			await page.getByTestId("labs-reader").waitFor({ timeout: TIMEOUT });
+			await page.getByTestId("reader-shell").waitFor({ timeout: TIMEOUT });
 			await (spec.opened ?? textOpened)(page);
 			await opts.settled(page);
 			await spec.act?.(page);

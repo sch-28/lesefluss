@@ -14,7 +14,7 @@ async function openOnNewReader(browser: Browser, user: UserKey, width = 390) {
 		timeout: 20_000,
 	});
 	await openBook(page, LIVE_BOOK.title);
-	await expect(page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible({
+	await expect(page.locator("[data-testid=reader-text][data-layout]")).toBeVisible({
 		timeout: 20_000,
 	});
 	return { context, page };
@@ -23,7 +23,7 @@ async function openOnNewReader(browser: Browser, user: UserKey, width = 390) {
 /** Selects `phrase` with a mouse drag from its first to its last letter, the reader's own selection (LESE-274). */
 async function selectPhrase(page: Page, phrase: string) {
 	const ends = await page.evaluate((phrase) => {
-		const host = document.querySelector("[data-testid=labs-reader-text]");
+		const host = document.querySelector("[data-testid=reader-text]");
 		const walker = document.createTreeWalker(host as Node, NodeFilter.SHOW_TEXT);
 		const letter = (node: Node, at: number) => {
 			const range = document.createRange();
@@ -68,7 +68,7 @@ async function readingPlace(page: Page) {
 	return page.evaluate(() => ({
 		scroll: document.querySelector(".lf-scroll")?.scrollTop ?? null,
 		progress: document
-			.querySelector("[data-testid=labs-scrub-bar] [role=slider]")
+			.querySelector("[data-testid=reader-scrub-bar] [role=slider]")
 			?.getAttribute("aria-valuenow"),
 	}));
 }
@@ -122,12 +122,12 @@ test("a comment on a selection in the new reader reaches the other member's tick
 
 	// The saved position too: reopened, the book opens where it was.
 	await dee.page.reload();
-	await expect(dee.page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible({
+	await expect(dee.page.locator("[data-testid=reader-text][data-layout]")).toBeVisible({
 		timeout: 20_000,
 	});
 	await expect.poll(() => readingPlace(dee.page)).toEqual(before);
-	await dee.page.locator("[data-testid=labs-reader-text]").click({ position: { x: 195, y: 400 } });
-	await expect(dee.page.locator("[data-testid=labs-scrub-bar]")).not.toHaveClass(
+	await dee.page.locator("[data-testid=reader-text]").click({ position: { x: 195, y: 400 } });
+	await expect(dee.page.locator("[data-testid=reader-scrub-bar]")).not.toHaveClass(
 		/reader-progress-bar--resting/,
 	);
 	await expect(dee.page.locator(".reader-discussion-ticks")).toHaveCSS("opacity", "1", {

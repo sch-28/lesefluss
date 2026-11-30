@@ -40,7 +40,7 @@ const isFaceLoaded = (page: Page, family: string, weight = "400") =>
 
 const fontOfText = (page: Page) =>
 	page.evaluate(() => {
-		const p = document.querySelector("[data-testid=labs-reader-text] p");
+		const p = document.querySelector("[data-testid=reader-text] p");
 		return p ? `${getComputedStyle(p).fontFamily}|${getComputedStyle(p).fontWeight}` : "";
 	});
 

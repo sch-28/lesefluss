@@ -6,7 +6,7 @@ import { PHONE } from "./position/fixtures";
 import { charStarts, installOracle, oracleTopWord } from "./position/oracle";
 
 /**
- * The new reader's everyday flows in the real app shell (labs flag on), checked
+ * The new reader's everyday flows in the real app shell, checked
  * against the database row, where the position lanes drive the layout harness.
  */
 test.use({ viewport: PHONE });
@@ -96,7 +96,7 @@ function labelOfWord(text: string, word: number) {
 /** Whether the word reading `label` is painted inside the window. */
 const isOnScreen = (page: Page, label: string) =>
 	page.evaluate((label) => {
-		const host = document.querySelector("[data-testid=labs-reader-text]");
+		const host = document.querySelector("[data-testid=reader-text]");
 		const walker = document.createTreeWalker(host as Node, NodeFilter.SHOW_TEXT);
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 			const at = node.textContent?.search(new RegExp(`\\b${label}\\b`)) ?? -1;
@@ -112,7 +112,7 @@ const isOnScreen = (page: Page, label: string) =>
 		return false;
 	}, label);
 
-const readerText = (page: Page) => page.locator("[data-testid=labs-reader-text][data-layout]");
+const readerText = (page: Page) => page.locator("[data-testid=reader-text][data-layout]");
 
 async function rest(page: Page, quietMs = 700) {
 	await page.evaluate(async (quiet) => {
@@ -243,7 +243,7 @@ async function rsvpShownWord(page: Page) {
 
 async function playRsvpAndPause(page: Page, ms: number) {
 	await page.getByRole("button", { name: "Switch to RSVP reader" }).click();
-	const rsvp = page.getByTestId("labs-rsvp");
+	const rsvp = page.getByTestId("reader-rsvp");
 	await expect(rsvp).toBeVisible();
 	await rsvp.getByRole("button", { name: "Play", exact: true }).click();
 	await page.waitForTimeout(ms);
@@ -344,7 +344,7 @@ test.describe("new reader flows", () => {
 		await expect.poll(() => dbWord(page, bookId)).toBe(shown);
 
 		await page.getByRole("button", { name: "Switch to standard reader" }).click();
-		await expect(page.getByTestId("labs-rsvp")).toHaveCount(0);
+		await expect(page.getByTestId("reader-rsvp")).toHaveCount(0);
 		await rest(page);
 		await expectNearTop(page, shown, "the standard view opens on RSVP's word");
 		await page.waitForTimeout(1500);
@@ -492,7 +492,7 @@ test.describe("new reader flows", () => {
 		expect(await dbWord(page, bookId)).toBe(remote);
 
 		await page.getByRole("button", { name: "Switch to RSVP reader" }).click();
-		const rsvp = page.getByTestId("labs-rsvp");
+		const rsvp = page.getByTestId("reader-rsvp");
 		await rsvp.getByRole("button", { name: "Play", exact: true }).click();
 		await expect.poll(() => rsvpShownWord(page)).toMatch(/^q\d+$/);
 		const ahead = wordOfLabel(text, `q${CHAPTER_WORDS * 5}`);
@@ -553,7 +553,7 @@ test.describe("new reader flows", () => {
 		});
 		const { bookId, text } = await importBook(page);
 		await page.getByRole("button", { name: "Switch to RSVP reader" }).click();
-		const rsvp = page.getByTestId("labs-rsvp");
+		const rsvp = page.getByTestId("reader-rsvp");
 		const listen = rsvp
 			.locator(".rsvp-wpm-stepper")
 			.getByRole("button", { name: "Listen", exact: true });
@@ -589,7 +589,7 @@ test.describe("new reader flows", () => {
 		const tts = <T>(read: (t: NonNullable<Window["__lesefluss_e2e_tts"]>) => T) =>
 			page.evaluate(`(${read})(window.__lesefluss_e2e_tts)`) as Promise<T>;
 		await page.getByRole("button", { name: "Switch to RSVP reader" }).click();
-		const rsvp = page.getByTestId("labs-rsvp");
+		const rsvp = page.getByTestId("reader-rsvp");
 		const listen = rsvp
 			.locator(".rsvp-wpm-stepper")
 			.getByRole("button", { name: "Listen", exact: true });
@@ -626,7 +626,7 @@ test.describe("new reader flows", () => {
 		});
 		const { bookId, text } = await importBook(page);
 		await page.getByRole("button", { name: "Switch to RSVP reader" }).click();
-		const rsvp = page.getByTestId("labs-rsvp");
+		const rsvp = page.getByTestId("reader-rsvp");
 		await rsvp
 			.locator(".rsvp-wpm-stepper")
 			.getByRole("button", { name: "Listen", exact: true })

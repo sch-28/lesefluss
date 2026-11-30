@@ -10,7 +10,7 @@ import { isPageBook } from "@/services/page-books";
 import { queryClient } from "@/services/query-client";
 import { ReaderCollectionContext, readerCollectionParam } from "@/services/reader-collection";
 
-const LabsReaderShell = lazy(() => import("@/reader/shell/labs-reader-shell"));
+const ReaderShell = lazy(() => import("@/reader/shell/reader-shell"));
 
 /**
  * `mode: "rsvp"` opens the book in RSVP whatever the default reader mode;
@@ -67,7 +67,7 @@ function ReaderRoute() {
 	// Keyed: a serial chapter switch must not reuse the previous chapter's session.
 	return (
 		<ReaderCollectionContext.Provider value={collection}>
-			<LabsReader key={id} id={id} isRsvpStart={mode === "rsvp"} />
+			<ReaderBody key={id} id={id} isRsvpStart={mode === "rsvp"} />
 		</ReaderCollectionContext.Provider>
 	);
 }
@@ -85,12 +85,12 @@ function ClearModeOnCommit({ isRsvpStart }: { isRsvpStart: boolean }) {
 	return null;
 }
 
-function LabsReader({ id, isRsvpStart }: { id: string; isRsvpStart: boolean }) {
+function ReaderBody({ id, isRsvpStart }: { id: string; isRsvpStart: boolean }) {
 	const bookActions = useBookActions({ surface: "reader" });
 	return (
 		<ManageBookContext.Provider value={bookActions.open}>
 			<Suspense fallback={<div className="min-h-screen bg-background" />}>
-				<LabsReaderShell id={id} isRsvpStart={isRsvpStart} />
+				<ReaderShell id={id} isRsvpStart={isRsvpStart} />
 				<ClearModeOnCommit isRsvpStart={isRsvpStart} />
 			</Suspense>
 			{bookActions.overlays}

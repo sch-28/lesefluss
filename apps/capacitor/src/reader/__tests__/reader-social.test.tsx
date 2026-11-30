@@ -248,7 +248,7 @@ vi.mock("@/hooks/use-media-query", async (importOriginal) => {
 	};
 });
 
-const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { default: ReaderShell } = await import("../shell/reader-shell");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
 const { allCommands } = await import("@/commands/registry");
 
@@ -319,7 +319,7 @@ afterEach(() => {
 });
 
 async function openReady(): Promise<Rendered> {
-	const r = await render(<LabsReaderShell id={bookId} />);
+	const r = await render(<ReaderShell id={bookId} />);
 	for (let i = 0; i < 25; i++) await flush();
 	return r;
 }
@@ -598,7 +598,7 @@ describe("the buddy read's discussion on the new reader", () => {
 
 	it("ac-1: the open bar shows a tick with its count at each place, kept for Tab on the resting line", async () => {
 		view = await openReady();
-		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]");
+		const bar = view.container.querySelector("[data-testid=reader-scrub-bar]");
 		expect(bar?.classList.contains("reader-progress-bar--resting")).toBe(true);
 		expect(
 			bar?.querySelectorAll(".reader-discussion-tick"),
@@ -650,7 +650,7 @@ describe("the buddy read's discussion on the new reader", () => {
 		});
 		expect(document.querySelector("[role=dialog]")).toBeNull();
 		for (let i = 0; i < 3; i++) await flush();
-		const host = view.container.querySelector("[data-testid=labs-reader-text]");
+		const host = view.container.querySelector("[data-testid=reader-text]");
 		expect(document.activeElement).toBe(host?.querySelector("[tabindex]"));
 		await run(() => window.dispatchEvent(new Event("pagehide")));
 		expect(controller()?.word(), "the focus lands without a scroll").toBe(3);
@@ -740,7 +740,7 @@ describe("the buddy read's discussion on the new reader", () => {
 		const sheet = document.querySelector<HTMLElement>("[role=dialog]");
 		expect(sheet?.textContent).toContain("later words");
 		expect(sheet?.textContent).not.toContain("first words");
-		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]");
+		const bar = view.container.querySelector("[data-testid=reader-scrub-bar]");
 		expect(bar?.classList.contains("reader-progress-bar--resting"), "no bar cue").toBe(true);
 		await run(() => window.dispatchEvent(new Event("pagehide")));
 		expect(controller()?.word()).toBe(3);

@@ -75,7 +75,7 @@ test("the app runs under its CSP: import, the reader, settings, explore, social"
 
 	await book.first().click();
 	await page.waitForURL(/\/app\/tabs\/reader\//);
-	await expect(page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible();
+	await expect(page.locator("[data-testid=reader-text][data-layout]")).toBeVisible();
 	await drain();
 
 	for (const path of [

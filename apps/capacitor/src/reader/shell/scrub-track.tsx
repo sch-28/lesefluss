@@ -76,7 +76,7 @@ export function ScrubFrame({ isWide, isResting, pointer, track, label, chapter }
 				isResting && "reader-progress-bar--resting",
 			)}
 			style={{ position: "relative", width: "100%" }}
-			data-testid="labs-scrub-bar"
+			data-testid="reader-scrub-bar"
 			data-toast-clear={isResting ? undefined : ""}
 		>
 			{isWide ? (

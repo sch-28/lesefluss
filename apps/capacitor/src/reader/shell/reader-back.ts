@@ -23,7 +23,7 @@ export function backStep(s: BackState): BackStep | null {
 	return null;
 }
 
-export function useLabsReaderBack(state: BackState, leave: Record<BackStep, () => void>) {
+export function useReaderBack(state: BackState, leave: Record<BackStep, () => void>) {
 	const step = backStep(state);
 	useBackHandler(step !== null, () => {
 		if (step) leave[step]();

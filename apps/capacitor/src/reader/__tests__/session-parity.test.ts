@@ -38,8 +38,8 @@ function trackerArm(clock: { t: number }, getPosition: () => number) {
 	return { tracker, rows, session };
 }
 
-/** Today's reader: a BrowseController fed from settles, saving each settle outside browse. */
-function legacyArm(clock: { t: number }) {
+/** A BrowseController fed from settles, saving each settle outside browse. */
+function browseArm(clock: { t: number }) {
 	const state = { last: START, persisted: START };
 	const saves: number[] = [];
 	let undo: (() => void) | null = null;
@@ -138,7 +138,7 @@ function controllerArm(clock: { t: number }) {
 	};
 }
 
-type Arm = ReturnType<typeof legacyArm> | ReturnType<typeof controllerArm>;
+type Arm = ReturnType<typeof browseArm> | ReturnType<typeof controllerArm>;
 type Step = { wait: number; act: (arm: Arm) => void };
 
 function drive(steps: readonly Step[]) {
@@ -157,7 +157,7 @@ function drive(steps: readonly Step[]) {
 		arm.tracker.finalize();
 		return { rows: arm.rows, saves: arm.saves };
 	};
-	return { legacy: run(legacyArm), controller: run(controllerArm) };
+	return { browse: run(browseArm), controller: run(controllerArm) };
 }
 
 const read = (from: number, pages: number, wordsPerPage = 120, wait = 30_000): Step[] =>
@@ -169,49 +169,49 @@ const read = (from: number, pages: number, wordsPerPage = 120, wait = 30_000): S
 const skimTo = (to: number): Step => ({ wait: 500, act: (a) => a.settle(to) });
 
 describe("session tracker fed by the controller", () => {
-	it("records the same sittings and read spans as the legacy reader across a skim, resumed reading and its undo", () => {
-		const { legacy, controller } = drive([
+	it("records the same sittings and read spans as the BrowseController across a skim, resumed reading and its undo", () => {
+		const { browse, controller } = drive([
 			...read(START, 4),
 			skimTo(40_000),
 			...read(40_000, 6),
 			{ wait: 1_000, act: (a) => a.undo() },
 			...read(START + 480, 3),
 		]);
-		expect(controller.rows).toEqual(legacy.rows);
-		expect(legacy.rows.map((r) => r.kind)).toContain("removed");
-		expect(controller.saves).toEqual(legacy.saves);
+		expect(controller.rows).toEqual(browse.rows);
+		expect(browse.rows.map((r) => r.kind)).toContain("removed");
+		expect(controller.saves).toEqual(browse.saves);
 	});
 
 	it("records the same sittings for a search jump, then Read from here", () => {
-		const { legacy, controller } = drive([
+		const { browse, controller } = drive([
 			...read(START, 3),
 			{ wait: 2_000, act: (a) => a.jump(60_000) },
 			{ wait: 4_000, act: (a) => a.readFromHere() },
 			...read(60_000, 3),
 		]);
-		expect(controller.rows).toEqual(legacy.rows);
+		expect(controller.rows).toEqual(browse.rows);
 	});
 
 	it("records the same sittings for a skim and Back", () => {
-		const { legacy, controller } = drive([
+		const { browse, controller } = drive([
 			...read(START, 3),
 			skimTo(30_000),
 			{ wait: 3_000, act: (a) => a.back() },
 			...read(START + 360, 3),
 		]);
-		expect(controller.rows).toEqual(legacy.rows);
+		expect(controller.rows).toEqual(browse.rows);
 	});
 });
 
 describe("browse leaves the saved position alone (ac-2)", () => {
 	it("a jump saves nothing until the reader reads there", () => {
-		const { legacy, controller } = drive([
+		const { browse, controller } = drive([
 			...read(START, 2),
 			{ wait: 2_000, act: (a) => a.jump(60_000) },
 			{ wait: 1_000, act: (a) => a.settle(60_050) },
 		]);
 		expect(controller.saves).toEqual([START + 120, START + 240]);
-		expect(controller.saves).toEqual(legacy.saves);
+		expect(controller.saves).toEqual(browse.saves);
 
 		const resumed = drive([
 			...read(START, 2),
@@ -219,6 +219,6 @@ describe("browse leaves the saved position alone (ac-2)", () => {
 			...read(60_000, 6),
 		]);
 		expect(resumed.controller.saves.at(-1)).toBeGreaterThan(60_000);
-		expect(resumed.controller.saves).toEqual(resumed.legacy.saves);
+		expect(resumed.controller.saves).toEqual(resumed.browse.saves);
 	});
 });

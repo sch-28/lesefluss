@@ -275,7 +275,7 @@ describe("AppearancePopover", () => {
 	it("stays open when a Layout pick's rebuild hands the focus to the book's view (LESE-296)", async () => {
 		const onOpenChange = vi.fn();
 		const book = document.createElement("div");
-		book.dataset.testid = "labs-reader-text";
+		book.dataset.testid = "reader-text";
 		book.tabIndex = -1;
 		document.body.append(book);
 		view = await render(

@@ -85,7 +85,7 @@ vi.mock("@/services/db/queries/page-books", async (importOriginal) => ({
 	keepPageDirectionHint: hint.keep,
 }));
 
-const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { default: ReaderShell } = await import("../shell/reader-shell");
 const { setPageLayout } = await import("@/services/page-layout");
 
 let view: Rendered | undefined;
@@ -130,7 +130,7 @@ async function openPageBook(
 		pageOptionsUpdatedAt: 0,
 		...row,
 	});
-	const r = await render(<LabsReaderShell id={id} />);
+	const r = await render(<ReaderShell id={id} />);
 	for (let i = 0; i < 20; i++) await flush();
 	return r;
 }
@@ -138,18 +138,18 @@ async function openPageBook(
 const placeholder = (r: Rendered) =>
 	r.container.querySelector("[data-testid=page-placeholder-label]")?.textContent;
 
-describe("a book of pages in the labs reader", () => {
+describe("a book of pages in the reader", () => {
 	it("opens with its header, progress bar and page view, and loads no book text", async () => {
 		view = await openPageBook("scan-open");
 		expect(view.container.querySelector("h1")?.textContent).toBe("A Scanned Atlas");
 		expect(placeholder(view)).toBe("Your place, page 2 of 3, is kept.");
-		expect(view.container.querySelector("[data-testid=labs-reader-pages]")?.textContent).toContain(
+		expect(view.container.querySelector("[data-testid=reader-pages]")?.textContent).toContain(
 			"This file isn't on this device",
 		);
 		const slider = view.container.querySelector("[role=slider][aria-label='Page']");
 		expect(slider?.getAttribute("aria-valuenow")).toBe("2");
 		expect(slider?.getAttribute("aria-valuetext")).toBe("Page 2 of 3");
-		expect(view.container.querySelector("[data-testid=labs-reader-text]")).toBeNull();
+		expect(view.container.querySelector("[data-testid=reader-text]")).toBeNull();
 		expect(db.getBookContent).not.toHaveBeenCalled();
 		expect(db.loadBookWordIndex).not.toHaveBeenCalled();
 	});
@@ -266,14 +266,14 @@ describe("a book of pages in the labs reader", () => {
 	it("C9z: Scroll shows the strip and Single the page again, on the same page, with no write", async () => {
 		setPageLayout("strip-switch", "scroll");
 		view = await openPageBook("strip-switch", comic);
-		expect(view.container.querySelector("[data-testid=labs-reader-strip]")).not.toBeNull();
+		expect(view.container.querySelector("[data-testid=reader-strip]")).not.toBeNull();
 		const slider = () => view?.container.querySelector("[role=slider][aria-label='Page']");
 		expect(slider()?.getAttribute("aria-valuenow")).toBe("2");
 		await act(async () => setPageLayout("strip-switch", "single"));
 		for (let i = 0; i < 5; i++) await flush();
-		expect(view.container.querySelector("[data-testid=labs-reader-strip]")).toBeNull();
+		expect(view.container.querySelector("[data-testid=reader-strip]")).toBeNull();
 		expect(
-			view.container.querySelector("[data-testid=labs-reader-pages]")?.getAttribute("data-page"),
+			view.container.querySelector("[data-testid=reader-pages]")?.getAttribute("data-page"),
 		).toBe("2");
 		expect(slider()?.getAttribute("aria-valuenow")).toBe("2");
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
@@ -315,7 +315,7 @@ describe("a book of pages in the labs reader", () => {
 			view = await openPageBook("double-switch", comic, {
 				renderer: { size: () => portrait, measure: async () => portrait },
 			});
-			const host = () => view?.container.querySelector("[data-testid=labs-reader-pages]");
+			const host = () => view?.container.querySelector("[data-testid=reader-pages]");
 			const shown = () => [host()?.getAttribute("data-page"), host()?.getAttribute("data-spread")];
 			expect(shown()).toEqual(["2", null]);
 			await act(async () => setPageLayout("double-switch", "double"));

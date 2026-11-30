@@ -60,7 +60,7 @@ test("a search jump to the paragraph after a mid-chapter plate lands on the hit"
 	const phrase = "Chapter 2 resumes";
 	await page.getByPlaceholder("Search in book…").fill(phrase);
 	await page.locator("ul li button", { hasText: phrase }).first().click();
-	const hit = page.locator("[data-testid=labs-reader-text] p", {
+	const hit = page.locator("[data-testid=reader-text] p", {
 		hasText: "Chapter 2 resumes after the plate.",
 	});
 	const plate = page.locator('img.lf-image[alt="Plate 2"]');

@@ -28,8 +28,8 @@ const JUMPS = "e2e/position/jumps.spec.ts";
 const HERE = "src/reader/position/__tests__/case-matrix.test.ts";
 const SESSION = "src/reader/__tests__/reader-session.test.ts";
 const PDF_PAGES = "src/reader/__tests__/pdf-page-view-position.test.ts";
-const PDF_SHELL = "src/reader/__tests__/labs-reader-pdf-pages.test.tsx";
-const PDF_PAGES_SPEC = "e2e/labs-reader-pdf-pages.spec.ts";
+const PDF_SHELL = "src/reader/__tests__/reader-pdf-pages.test.tsx";
+const PDF_PAGES_SPEC = "e2e/reader-pdf-pages.spec.ts";
 const INIT = "src/services/db/__tests__/init-reset.test.ts";
 const RECONCILE = "src/services/db/__tests__/start-reconcile.test.ts";
 const PROPERTIES = "src/reader/position/__tests__/properties.test.ts";
@@ -135,21 +135,17 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ test: "src/pages/reader/__tests__/browse-controller.test.ts", title: "I12d:" },
 	],
 	I12e: [
-		{ test: "src/reader/__tests__/labs-reader-anchors.test.tsx", title: "I12e:" },
+		{ test: "src/reader/__tests__/reader-anchors.test.tsx", title: "I12e:" },
 		{ lane: "device", ticket: "LESE-277" },
 	],
 	N20: [here("N20", CONTROLLER), { spec: FOREIGN, title: "N20:" }],
 	N1b: ["here", scroll("N5: a font reflow during a fling")],
 	N1c: {
-		test: "src/reader/__tests__/labs-reader-features.test.tsx",
+		test: "src/reader/__tests__/reader-shell-features.test.tsx",
 		title: "relays out on a Columns or Text width change and saves nothing",
 	},
 	N3b: pageJump("N3b: a resize across the Auto threshold"),
-	I5: [
-		"here",
-		input("I5:"),
-		{ test: "src/reader/__tests__/labs-reader-shell.test.tsx", title: "I5:" },
-	],
+	I5: ["here", input("I5:"), { test: "src/reader/__tests__/reader-shell.test.tsx", title: "I5:" }],
 	I6: [
 		{ spec: JUMPS, title: "J3:" },
 		{ spec: JUMPS, title: "I6:" },
@@ -212,7 +208,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	N10: [
 		session("N10, N10c, N10j:"),
 		{ spec: "e2e/position-external.spec.ts", title: "N10:" },
-		{ spec: "e2e/labs-reader-flows.spec.ts", title: "N10:" },
+		{ spec: "e2e/reader-flows.spec.ts", title: "N10:" },
 		{ spec: "e2e-app/position-sync.spec.ts", title: "N10:" },
 	],
 	N10c: session(
@@ -414,7 +410,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		pageJump("I3c: in page mode a turn right after a Go there landing"),
 	],
 	M2: ruled(
-		"src/reader/__tests__/labs-reader-playback.test.tsx",
+		"src/reader/__tests__/reader-playback.test.tsx",
 		"M2:",
 		"reader-chrome's goToWord leaves RSVP and calls api.goToWord, which browses from the old word; the layout only seeks to the kept word and reports nothing that saves without a user settle",
 	),
@@ -438,14 +434,14 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		"the engine keeps its stream on a new WordIndex object of the same words inside its word-stream effect; RSVP has no scroll layout while playing and its paused scrub moves only on scroll events, which a refetch does not cause",
 	),
 	N13b: ruled(
-		"src/reader/__tests__/labs-reader-shell.test.tsx",
+		"src/reader/__tests__/reader-shell.test.tsx",
 		"N13b:",
 		"no swap reaches an open reader: sync intake defers a held book and takes the new revision with its remapped row once the last hold goes (revision-intake.ts), and the book upgrade refuses a held book; the unit proves the new reader holds, the classic reader held before",
 	),
-	N13d: { test: "src/reader/__tests__/labs-reader-playback.test.tsx", title: "N13d:" },
+	N13d: { test: "src/reader/__tests__/reader-playback.test.tsx", title: "N13d:" },
 	N14: [
 		{ spec: "e2e/rsvp-band-layout.spec.ts", title: "N14:" },
-		{ spec: "e2e/labs-reader-flows.spec.ts", title: "N14:" },
+		{ spec: "e2e/reader-flows.spec.ts", title: "N14:" },
 	],
 	C3r: { test: SAMPLE_ANCHOR, title: "C3r:" },
 	L19d: ruled(RECONCILE, "L19d:", STARTUP),
@@ -506,12 +502,12 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		},
 	],
 	L12: ruled(
-		"src/reader/__tests__/labs-reader-media.test.tsx",
+		"src/reader/__tests__/reader-media.test.tsx",
 		"L12:",
 		"the two chapters are separate book rows and separate sessions (the session key carries the book id): the left one saves by its settle, the opened one seeds from its own row; no layout or scroll of one can write the other's row",
 	),
 	I11: ruled(
-		"src/reader/__tests__/labs-reader-media.test.tsx",
+		"src/reader/__tests__/reader-media.test.tsx",
 		"I11:",
 		"moving on is decided by useChapterAutoAdvance's guards alone; settles and RSVP's end only ask it to advance, so no layout or scroll event can add a second navigation",
 	),
@@ -528,12 +524,12 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	I4b: [{ test: SCROLL_INPUT, title: "I4b:" }, mouse("I4b:")],
 	I4c: [{ test: SCROLL_INPUT, title: "I4c:" }, mouse("I4c:"), device],
 	I4d: [{ test: SCROLL_INPUT, title: "I4d:" }, mouse("I4d:")],
-	N9: [input("N9:"), { spec: "e2e/labs-reader-annotations.spec.ts", title: "N9:" }],
+	N9: [input("N9:"), { spec: "e2e/reader-annotations.spec.ts", title: "N9:" }],
 	N9b: [
 		{ test: ATTACH_INPUT, title: "LESE-274: hold and move extends word by word" },
 		{ test: ATTACH_INPUT, title: "LESE-274: once long-pressed, the finger's move cannot scroll" },
 		{ test: ATTACH_INPUT, title: "LESE-274: a handle's drag moves that end only" },
-		{ spec: "e2e/labs-reader-annotations.spec.ts", title: "N9:" },
+		{ spec: "e2e/reader-annotations.spec.ts", title: "N9:" },
 	],
 	N9c: [
 		{ test: ATTACH_INPUT, title: "LESE-274: a handle held at the edge turns too" },
@@ -747,7 +743,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	C9z: [
 		{ test: STRIP_VIEW, title: "C9z: Single, Scroll and Single again" },
 		{
-			test: "src/reader/__tests__/labs-reader-pages.test.tsx",
+			test: "src/reader/__tests__/reader-pages.test.tsx",
 			title: "C9z: Scroll shows the strip",
 		},
 	],
@@ -769,11 +765,11 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			title: "C10c: the reader's own pick outranks",
 		},
 		{
-			test: "src/reader/__tests__/labs-reader-pages.test.tsx",
+			test: "src/reader/__tests__/reader-pages.test.tsx",
 			title: "C10c: a manga opens right to left",
 		},
 		{
-			test: "src/reader/__tests__/labs-reader-pages.test.tsx",
+			test: "src/reader/__tests__/reader-pages.test.tsx",
 			title: "C10c: a direction chosen for the book",
 		},
 	],
@@ -788,7 +784,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	C10e: [
 		{ test: "src/reader/__tests__/page-view-position.test.ts", title: "C10e: turning double page" },
 		{
-			test: "src/reader/__tests__/labs-reader-pages.test.tsx",
+			test: "src/reader/__tests__/reader-pages.test.tsx",
 			title: "C10e: Double pairs the page",
 		},
 	],

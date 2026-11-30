@@ -19,7 +19,7 @@ async function openOnNewReader(page: Page) {
 	});
 	await importEpubViaFilePicker(page, { buffer, fileName: "harbour.epub", title: TITLE });
 	await openBookFromLibrary(page, TITLE);
-	await expect(page.locator("[data-testid=labs-reader-text][data-layout]")).toBeVisible();
+	await expect(page.locator("[data-testid=reader-text][data-layout]")).toBeVisible();
 }
 
 for (const width of [360, 390]) {
@@ -59,9 +59,7 @@ for (const { spacing, step } of [
 			.getByRole("radio", { name: "Page", exact: true })
 			.click();
 		await page.keyboard.press("Escape");
-		const view = page
-			.locator("[data-testid=labs-reader-text][data-layout=page] [tabindex]")
-			.first();
+		const view = page.locator("[data-testid=reader-text][data-layout=page] [tabindex]").first();
 		await expect(view).toBeVisible();
 		await reader.waitPositionQuiet(page, 1000);
 
@@ -85,8 +83,8 @@ for (const { spacing, step } of [
 			});
 
 		// A scrub jump is the new reader's way into browse.
-		await reader.showLabsBar(page);
-		const bar = page.getByTestId("labs-scrub-bar");
+		await reader.showProgressBar(page);
+		const bar = page.getByTestId("reader-scrub-bar");
 		const barBox = await bar.boundingBox();
 		if (!barBox) throw new Error("no scrub bar");
 		const y = barBox.y + barBox.height / 2;
@@ -118,10 +116,10 @@ for (const { spacing, step } of [
 
 test.describe("the progress bar at rest on a phone (LESE-245)", () => {
 	test.use({ viewport: { width: 390, height: 800 } });
-	const bar = (page: Page) => page.getByTestId("labs-scrub-bar");
+	const bar = (page: Page) => page.getByTestId("reader-scrub-bar");
 	const resting = /reader-progress-bar--resting/;
 	const textView = (page: Page) =>
-		page.locator("[data-testid=labs-reader-text][data-layout] [tabindex]").first();
+		page.locator("[data-testid=reader-text][data-layout] [tabindex]").first();
 	const textFlow = (page: Page) =>
 		textView(page).evaluate((el) => {
 			const word = el.querySelector("span[data-word], [data-word]") ?? el;
@@ -151,7 +149,7 @@ test.describe("the progress bar at rest on a phone (LESE-245)", () => {
 			barHeight: 3,
 		});
 		const flow = await textFlow(page);
-		await reader.showLabsBar(page);
+		await reader.showProgressBar(page);
 		expect(await labelShown(page)).toBe(true);
 		expect((await textToBar(page)).gap, "the shown bar lies over the last lines").toBeLessThan(-40);
 		expect(await textFlow(page), "the text stays where it was").toEqual(flow);
@@ -206,22 +204,22 @@ test.describe("the progress bar at rest on a phone (LESE-245)", () => {
 			.getByRole("radio", { name: "Page", exact: true })
 			.click();
 		await page.keyboard.press("Escape");
-		await expect(page.locator("[data-testid=labs-reader-text][data-layout=page]")).toBeVisible();
+		await expect(page.locator("[data-testid=reader-text][data-layout=page]")).toBeVisible();
 		await reader.waitPositionQuiet(page, 1000);
 		await expect(bar(page)).toHaveClass(resting);
 		const flow = await textFlow(page);
-		await reader.showLabsBar(page);
+		await reader.showProgressBar(page);
 		expect(await textFlow(page), "the page stays as it was").toEqual(flow);
 		const box = await textView(page).boundingBox();
 		if (!box) throw new Error("no reader view");
 		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 		await expect(bar(page)).toHaveClass(resting);
 		expect(await textFlow(page), "hiding it moves nothing either").toEqual(flow);
-		await reader.showLabsBar(page);
+		await reader.showProgressBar(page);
 		await page.mouse.click(box.x + box.width - 10, box.y + box.height / 2);
 		await expect(bar(page)).toHaveClass(resting);
 
-		await reader.showLabsBar(page);
+		await reader.showProgressBar(page);
 		const barBox = await bar(page).boundingBox();
 		if (!barBox) throw new Error("no scrub bar");
 		const y = barBox.y + barBox.height / 2;
@@ -262,13 +260,11 @@ for (const [width, zoom, layout] of [
 					.getByRole("radio", { name: "Page", exact: true })
 					.click();
 				await page.keyboard.press("Escape");
-				await expect(
-					page.locator("[data-testid=labs-reader-text][data-layout=page]"),
-				).toBeVisible();
+				await expect(page.locator("[data-testid=reader-text][data-layout=page]")).toBeVisible();
 			}
 			await reader.waitPositionQuiet(page, 1000);
-			const bar = page.getByTestId("labs-scrub-bar");
-			const view = page.locator("[data-testid=labs-reader-text][data-layout] [tabindex]").first();
+			const bar = page.getByTestId("reader-scrub-bar");
+			const view = page.locator("[data-testid=reader-text][data-layout] [tabindex]").first();
 			const measure = async () => {
 				const [text, line] = [await view.boundingBox(), await bar.boundingBox()];
 				if (!text || !line) throw new Error("no reader view or bar");
@@ -282,7 +278,7 @@ for (const [width, zoom, layout] of [
 			const rest = await measure();
 			expect(rest.lineHeight).toBe(3);
 			expect(rest.lineTop, "no empty band under the text").toBe(rest.text[0] + rest.text[1]);
-			await reader.showLabsBar(page);
+			await reader.showProgressBar(page);
 			const shown = await measure();
 			expect(shown.lineTop).toBeLessThan(rest.lineTop - 40);
 			expect([shown.text, shown.flow], "the bar covers the last lines and moves nothing").toEqual([

@@ -69,7 +69,7 @@ const CHANGES: Change[] = [
 /** The computed style of a rendered word, to prove a change really reached the text. */
 async function wordStyle(page: Page): Promise<string> {
 	return page.evaluate(() => {
-		const para = document.querySelector("[data-testid=labs-reader-text] .lf-section p");
+		const para = document.querySelector("[data-testid=reader-text] .lf-section p");
 		if (!para) return "";
 		const style = getComputedStyle(para);
 		return `${style.fontSize}|${style.fontFamily}`;
@@ -99,7 +99,7 @@ async function layoutOf(page: Page, word: number): Promise<string> {
 		if (!r) return "unmounted";
 		const words = window.__e2eWords;
 		const block = [
-			...document.querySelectorAll<HTMLElement>("[data-testid=labs-reader-text] .lf-section p"),
+			...document.querySelectorAll<HTMLElement>("[data-testid=reader-text] .lf-section p"),
 		].find(
 			(p) =>
 				(words?.firstIn(p) ?? Number.POSITIVE_INFINITY) <= word && (words?.lastIn(p) ?? -1) >= word,
@@ -298,7 +298,7 @@ async function paragraphStartOf(page: Page, word: number): Promise<number | null
 	return page.evaluate((word) => {
 		const words = window.__e2eWords;
 		const para = [
-			...document.querySelectorAll<HTMLElement>("[data-testid=labs-reader-text] .lf-section p"),
+			...document.querySelectorAll<HTMLElement>("[data-testid=reader-text] .lf-section p"),
 		].find(
 			(p) =>
 				(words?.firstIn(p) ?? Number.POSITIVE_INFINITY) <= word && (words?.lastIn(p) ?? -1) >= word,

@@ -60,7 +60,7 @@ export function PageBar(props: Props) {
 		<div
 			className={`reader-progress-bar reader-progress-bar--window lf-scrub-bar ${isResting ? "reader-progress-bar--resting" : ""}`}
 			style={{ position: "relative", width: "100%" }}
-			data-testid="labs-page-bar"
+			data-testid="reader-page-bar"
 			data-toast-clear={isResting ? undefined : ""}
 		>
 			<div className="reader-page-bar-row">

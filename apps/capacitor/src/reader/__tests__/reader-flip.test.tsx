@@ -250,7 +250,7 @@ describe("the reader flip (LESE-302.6)", () => {
 		}
 		timers.mockRestore();
 
-		expect(r.container.querySelector("[data-testid=labs-reader-text]")).not.toBeNull();
+		expect(r.container.querySelector("[data-testid=reader-text]")).not.toBeNull();
 		const session = peekReaderSession(sessionKey(id, 1, text.length, content.markup?.length ?? 0));
 		expect(session?.controller.word()).toBe(shape.wordPosition);
 		expect(r.container.querySelector(".lf-section")?.textContent).toContain(

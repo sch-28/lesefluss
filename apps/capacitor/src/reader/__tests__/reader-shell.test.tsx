@@ -85,7 +85,7 @@ vi.mock("@/services/book-upgrade", async (importOriginal) => ({
 	upgradeOnOpen: upgrade.run,
 }));
 
-const { default: LabsReaderShell } = await import("../shell/labs-reader-shell");
+const { default: ReaderShell } = await import("../shell/reader-shell");
 const { UPGRADE_DELAY_MS } = await import("@/pages/reader/use-upgrade-on-open");
 const { allCommands } = await import("@/commands/registry");
 const { peekReaderSession, sessionKey } = await import("../shell/reader-session");
@@ -154,17 +154,17 @@ const selectWords = async (r: Rendered, start: number, end: number) => {
 const sectionEl = (r: Rendered) => r.container.querySelector<HTMLElement>(".lf-section");
 
 async function openReady(): Promise<Rendered> {
-	const r = await settle(await render(<LabsReaderShell id={bookId} />));
+	const r = await settle(await render(<ReaderShell id={bookId} />));
 	font.resolve();
 	return settle(r);
 }
 
 const layoutOf = (r: Rendered) =>
-	r.container.querySelector<HTMLElement>("[data-testid=labs-reader-text]")?.dataset.layout;
+	r.container.querySelector<HTMLElement>("[data-testid=reader-text]")?.dataset.layout;
 
-describe("the labs reader shell", () => {
+describe("the reader shell", () => {
 	it("waits for the reader font, then shows the section holding the stored word", async () => {
-		const r = await settle(await render(<LabsReaderShell id={bookId} />));
+		const r = await settle(await render(<ReaderShell id={bookId} />));
 		view = r;
 		expect(font.load).toHaveBeenCalledWith("sans");
 		expect(sectionEl(r)).toBeNull();
@@ -208,7 +208,7 @@ describe("the labs reader shell", () => {
 		const node = sectionEl(first);
 		first.unmount();
 
-		view = await settle(await render(<LabsReaderShell id={bookId} />));
+		view = await settle(await render(<ReaderShell id={bookId} />));
 		font.resolve();
 		await settle(view);
 		expect(sectionEl(view)).toBe(node);
@@ -235,7 +235,7 @@ describe("the labs reader shell", () => {
 		const first = await openReady();
 		const node = sectionEl(first);
 
-		view = await settle(await render(<LabsReaderShell id={bookId} />));
+		view = await settle(await render(<ReaderShell id={bookId} />));
 		font.resolve();
 		await settle(view);
 		first.unmount();
@@ -454,7 +454,7 @@ describe("a second tap on the same word", () => {
 describe("the 'underline active word' setting", () => {
 	it("turns the word underline off on the text, as on the classic reader", async () => {
 		view = await openReady();
-		const host = () => view?.container.querySelector<HTMLElement>("[data-testid=labs-reader-text]");
+		const host = () => view?.container.querySelector<HTMLElement>("[data-testid=reader-text]");
 		expect(host()?.dataset.activeUnderline).toBeUndefined();
 		view.unmount();
 		appearance.showActiveWordUnderline = false;
@@ -466,14 +466,14 @@ describe("the 'underline active word' setting", () => {
 describe("the progress bar", () => {
 	const isResting = (r: Rendered) =>
 		r.container
-			.querySelector("[data-testid=labs-scrub-bar]")
+			.querySelector("[data-testid=reader-scrub-bar]")
 			?.classList.contains("reader-progress-bar--resting");
 	const tap = (x: number) => act(() => input.handlers.at(-1)?.tap?.(x));
 
 	it("LESE-245: rests as a line until a tap on the book, a word tap too, shows it in scroll mode", async () => {
 		view = await openReady();
 		expect(isResting(view)).toBe(true);
-		const bar = view.container.querySelector("[data-testid=labs-scrub-bar]");
+		const bar = view.container.querySelector("[data-testid=reader-scrub-bar]");
 		expect(
 			bar?.getAttribute("aria-hidden"),
 			"a screen reader still reads the bar at rest",
@@ -497,10 +497,10 @@ describe("the progress bar", () => {
 	it("LESE-247: lies over the text, which keeps the room down to the line whether the bar shows or not", async () => {
 		view = await openReady();
 		const layout = () => {
-			const bar = view?.container.querySelector("[data-testid=labs-scrub-bar]");
+			const bar = view?.container.querySelector("[data-testid=reader-scrub-bar]");
 			const room = bar?.closest(".reader-nav-room");
 			return {
-				textInRoom: !!room?.querySelector("[data-testid=labs-reader-text]"),
+				textInRoom: !!room?.querySelector("[data-testid=reader-text]"),
 				overlay: bar?.closest(".absolute.bottom-0")?.parentElement === room,
 				roomClass: room?.className,
 			};
@@ -539,7 +539,7 @@ describe("the progress bar", () => {
 		expect(isResting(view)).toBe(false);
 		tap(150);
 		expect(isResting(view)).toBe(true);
-		const bar = view.container.querySelector<HTMLElement>("[data-testid=labs-scrub-bar]");
+		const bar = view.container.querySelector<HTMLElement>("[data-testid=reader-scrub-bar]");
 		if (!bar) throw new Error("no progress bar");
 		bar.setPointerCapture = () => {};
 		for (const type of ["pointerdown", "pointerup"])

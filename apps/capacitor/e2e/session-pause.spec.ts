@@ -14,7 +14,7 @@ import { reader } from "./page-objects/reader";
 async function twoFingerTap(page: Page) {
 	await reader.expectLoaded(page);
 	await page.evaluate(() => {
-		const el = document.querySelector("[data-testid=labs-reader-text]");
+		const el = document.querySelector("[data-testid=reader-text]");
 		if (!el) throw new Error("reader text not found");
 		const rect = el.getBoundingClientRect();
 		const mkTouch = (identifier: number, dx: number) =>

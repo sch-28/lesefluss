@@ -556,7 +556,7 @@ for (const turn of ["next tap", "ArrowRight", "prev tap", "ArrowLeft"] as const)
 		await turnPage(page, turn);
 		const wasSliding = await page.evaluate(() => {
 			const wrapper = document.querySelector<HTMLElement>(
-				"[data-testid=labs-reader-text] .lf-pages-clip > *",
+				"[data-testid=reader-text] .lf-pages-clip > *",
 			);
 			const sliding = (wrapper?.getAnimations().length ?? 0) > 0;
 			window.__lesefluss_e2e_tts?.speak(1);
