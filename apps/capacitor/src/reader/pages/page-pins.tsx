@@ -1,7 +1,7 @@
 import type { PageRotation } from "@lesefluss/core";
-import { MessageSquare } from "lucide-react";
 import type { RefObject } from "react";
 import type { LinkLayer } from "./page-links";
+import { DraftMark, PinMark } from "./page-pin-marks";
 import { rotatedRect } from "./rotated-renderer";
 import { dropClickAfterTap, tapLinkAt } from "./tap-link";
 
@@ -15,6 +15,8 @@ export type PinLayerInput = {
 	onOpen: (id: string) => void;
 	/** Set while the reader picks a spot: the next tap on a page lands there instead of turning it. */
 	onPlace: ((spot: PinSpot) => void) | null;
+	/** The spot a comment is being written for, marked until it is posted or dropped. */
+	draft?: PinSpot | null;
 	rotation: PageRotation;
 	/** A strip hears of every page on screen, not only the one at its top; an empty list once it is gone. */
 	onShownPages?: (pages: readonly number[]) => void;
@@ -59,20 +61,6 @@ export function spotAt(
 	return null;
 }
 
-/** The pointed corner sits on the spot; the pin grows into the page's larger half, so no edge clips it. */
-function pinCornerClass(at: { x: number; y: number }): string {
-	const growsUp = at.y >= 0.5;
-	const growsLeft = at.x > 0.5;
-	const corner = growsUp
-		? growsLeft
-			? "rounded-br-sm"
-			: "rounded-bl-sm"
-		: growsLeft
-			? "rounded-tr-sm"
-			: "rounded-tl-sm";
-	return `${growsUp ? "-translate-y-full" : ""} ${growsLeft ? "-translate-x-full" : ""} ${corner}`;
-}
-
 /**
  * Comment pins over a view's pages inside `host`, as buttons that take no
  * pointer: a tap reaches them through the view's own tap handling, as a link
@@ -84,7 +72,7 @@ export function pinLayerOf(
 	host: RefObject<HTMLElement | null>,
 ): LinkLayer | null {
 	if (!input) return null;
-	const { pins, onOpen, onPlace, rotation } = input;
+	const { pins, onOpen, onPlace, draft, rotation } = input;
 	return {
 		tapAt: (at) => {
 			if (!onPlace) return tapLinkAt(host.current, at, PIN_SELECTOR);
@@ -105,28 +93,18 @@ export function pinLayerOf(
 						onClick={() => onPlace({ page: index, x: 0.5, y: 0.5 })}
 					/>
 				)}
+				{draft?.page === index && <DraftMark at={shownSpot(draft, rotation)} />}
 				{pins
 					.filter((pin) => pin.page === index)
-					.map((pin) => {
-						const at = shownSpot(pin, rotation);
-						return (
-							<button
-								key={pin.id}
-								type="button"
-								data-page-pin=""
-								aria-label={pin.label}
-								className={`pointer-events-none absolute flex items-center gap-1 rounded-full bg-primary px-2 py-1 font-semibold text-2xs text-primary-foreground leading-none shadow-md outline-none focus-visible:ring-2 focus-visible:ring-ring ${pinCornerClass(at)}`}
-								style={{
-									left: `${at.x * 100}%`,
-									top: `${at.y * 100}%`,
-								}}
-								onClick={() => onOpen(pin.id)}
-							>
-								<MessageSquare aria-hidden className="size-3" />
-								{pin.count}
-							</button>
-						);
-					})}
+					.map((pin) => (
+						<PinMark
+							key={pin.id}
+							at={shownSpot(pin, rotation)}
+							count={pin.count}
+							label={pin.label}
+							onOpen={() => onOpen(pin.id)}
+						/>
+					))}
 			</>
 		),
 	};

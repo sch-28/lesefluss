@@ -48,16 +48,13 @@ export function skippedNote(track: Pick<CollectionRead, "skipped" | "skippedCoun
 	return `${listOf(names)} ${plural ? "are" : "is"} missing for both of you and ${plural ? "are" : "is"} skipped. Nobody waits: either of you can read ahead.`;
 }
 
-/**
- * Spreads the list over the track: a reader sits in the middle of their place,
- * at the end once through, at the start while they hold none of it.
- */
+/** The share of the list read before the reader's place: empty before the first, full once through. */
 export function trackPercent(
 	member: Pick<CollectionReadMember, "current" | "finishedCount">,
 	entryCount: number,
 ): number {
 	if (!member.current || entryCount <= 0) return member.finishedCount > 0 ? 100 : 0;
-	return ((member.current.index + 0.5) / entryCount) * 100;
+	return (member.current.index / entryCount) * 100;
 }
 
 function trackLabel(member: CollectionReadMember): string {
@@ -68,6 +65,16 @@ function trackLabel(member: CollectionReadMember): string {
 
 /** BuddyTrack keeps labels apart only for riders this far apart; closer ones share the reader's label. */
 const LABEL_GAP_PERCENT = 18;
+/** Riders closer than this would cover each other's avatar. */
+const AVATAR_GAP_PERCENT = 6;
+const NUDGE_PX = 16;
+
+function nudgeOf(friend: number, self: number): number {
+	const diff = friend - self;
+	if (Math.abs(diff) >= AVATAR_GAP_PERCENT) return 0;
+	const awayFromSelf = diff !== 0 ? Math.sign(diff) : self < 50 ? 1 : -1;
+	return awayFromSelf * NUDGE_PX;
+}
 
 export function ridersOf(
 	members: readonly CollectionReadMember[],
@@ -90,7 +97,7 @@ export function ridersOf(
 		r === self
 			? { ...r, label: [self, ...close].map((c) => c.label).join(", ") }
 			: close.includes(r)
-				? { ...r, label: undefined }
+				? { ...r, label: undefined, nudgePx: nudgeOf(r.percent, self.percent) }
 				: r,
 	);
 }
@@ -153,6 +160,7 @@ function AskCard({ item }: { item: CollectionReadItem }) {
 				{isAsked && (
 					<Button
 						size="sm"
+						variant="secondary"
 						disabled={set.isPending}
 						onClick={() => answer("join", `You read this list with ${name} now.`)}
 					>
@@ -322,7 +330,13 @@ function NextPlace({
 		<div className="flex flex-col gap-3">
 			<p className="m-0 text-sm">{text[next.state]}</p>
 			{action && (
-				<Button size="sm" className="self-start" disabled={isBusy} onClick={action.onClick}>
+				<Button
+					size="sm"
+					variant="outline"
+					className="self-start"
+					disabled={isBusy}
+					onClick={action.onClick}
+				>
 					{action.label}
 				</Button>
 			)}

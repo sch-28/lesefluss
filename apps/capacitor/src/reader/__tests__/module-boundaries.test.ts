@@ -188,6 +188,7 @@ const BUDGETS: Record<string, number> = {
 	"pages/page-content.ts": 12,
 	"pages/page-links.tsx": 75,
 	"pages/page-pins.tsx": 134,
+	"pages/page-pin-marks.tsx": 60,
 	"pages/page-loading.tsx": 15,
 	"pages/tap-link.ts": 63,
 	"pages/rotated-renderer.ts": 130,

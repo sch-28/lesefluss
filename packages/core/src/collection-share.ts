@@ -91,7 +91,17 @@ export type ReceivedCollectionShare = {
 export type CollectionShares = {
 	sent: SentCollectionShare[];
 	received: ReceivedCollectionShare[];
+	/** Whether the user already confirmed they may share; absent from an older server. */
+	rightsConfirmed?: boolean;
+	/**
+	 * Shares to the user taken down before any accept of theirs landed, from the
+	 * last `COLLECTION_SHARE_REMOVED_RECENT_DAYS`: a copy written by an accept
+	 * whose answer was lost goes with them.
+	 */
+	removedBeforeAccept?: string[];
 };
+
+export const COLLECTION_SHARE_REMOVED_RECENT_DAYS = 30;
 
 export type CollectionShareItemState = "pending" | "accepted" | "declined" | "unavailable";
 

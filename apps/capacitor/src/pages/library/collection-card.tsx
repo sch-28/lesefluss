@@ -13,6 +13,8 @@ import { useLongPress } from "./use-long-press";
 
 type Props = {
 	name: string;
+	/** "from Anna" on a copy of a friend's list. */
+	owner?: string;
 	/** Its books in the library; the first three make the stacked covers. */
 	books: readonly Book[];
 	finished: number;
@@ -27,6 +29,7 @@ type Props = {
 /** A card collection in the library: one card for all its books, opening the collection page. */
 const CollectionCard: React.FC<Props> = ({
 	name,
+	owner,
 	books,
 	finished,
 	covers,
@@ -38,7 +41,9 @@ const CollectionCard: React.FC<Props> = ({
 	const handlers = useLongPress({ onTap: onOpen, onMenu });
 	const id = useId();
 	const detailsId = `${id}-details`;
-	const details = `${bookCount(books.length)} · ${finished} / ${books.length} read`;
+	const details = [bookCount(books.length), `${finished} / ${books.length} read`, owner]
+		.filter(Boolean)
+		.join(" · ");
 	const isGrid = surface === "grid";
 	const stack = picture ? [] : books.slice(0, 3);
 

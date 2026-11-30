@@ -28,6 +28,9 @@ vi.mock("../../../contexts/book-sync-context", () => ({
 vi.mock("../../../contexts/sync-context", () => ({
 	useSyncContext: () => ({ isLoggedIn: false, isSyncing: false, syncNow: () => {} }),
 }));
+vi.mock("../../../services/social/collection-shares", () => ({
+	useSharedCopyOwners: () => new Map(),
+}));
 vi.mock("../../../hooks/use-book-device-actions", () => ({ useBookDeviceActions: () => [] }));
 vi.mock("../use-library-imports", () => ({
 	useLibraryImports: () => ({ isImporting: false, pasteTextOpen: false, progress: null }),

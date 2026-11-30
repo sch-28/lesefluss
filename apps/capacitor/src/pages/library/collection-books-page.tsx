@@ -271,7 +271,13 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 					series: asSeries,
 				});
 				isLeavingRef.current = true;
-				void showCollection(row.id);
+				if (ordered && !asSeries) {
+					void router.navigate({
+						to: "/tabs/library/collections/$id",
+						params: { id: row.id },
+						replace: true,
+					});
+				} else void showCollection(row.id);
 				return;
 			}
 			await edit.mutateAsync({

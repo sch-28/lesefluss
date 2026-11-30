@@ -34,7 +34,9 @@ vi.mock("../buddy-track", () => ({
 	),
 }));
 
-const { CollectionReadCards, skippedNote } = await import("../collection-read-card");
+const { CollectionReadCards, ridersOf, skippedNote, trackPercent } = await import(
+	"../collection-read-card"
+);
 
 const me = { userId: "me", name: "Jan", handle: "jan", avatarUrl: null };
 const anna = { userId: "anna", name: "Anna", handle: "anna", avatarUrl: null };
@@ -105,7 +107,7 @@ describe("reading a shared list together", () => {
 		view = await show("active");
 		expect(view.text()).toContain("Reading together with Anna");
 		expect(view.container.querySelector('[data-testid="riders"]')?.textContent).toBe(
-			"You · #12, Anna · #9@57@43",
+			"You · #12, Anna · #9@55@40",
 		);
 		expect(view.text()).toContain(
 			"You and Anna both finished #11 X-Men #1. #12 X-Men #2 is next. You are already in it; Anna can join any time.",
@@ -214,6 +216,52 @@ describe("reading a shared list together", () => {
 		expect(view.queryButton("Read together")).toBeNull();
 		await click("Take back");
 		expect(state.set.mock.calls[2]?.[0]).toEqual({ shareId: "s1", action: "leave" });
+	});
+
+	it("fills the track with what was read: empty before the first entry, full once through", () => {
+		expect(trackPercent({ current: place(0, "A"), finishedCount: 0 }, 1)).toBe(0);
+		expect(trackPercent({ current: place(0, "A"), finishedCount: 0 }, 4)).toBe(0);
+		expect(trackPercent({ current: place(2, "C"), finishedCount: 2 }, 4)).toBe(50);
+		expect(trackPercent({ current: null, finishedCount: 1 }, 1)).toBe(100);
+		expect(trackPercent({ current: null, finishedCount: 0 }, 1)).toBe(0);
+	});
+
+	it("moves the friend's avatar beside the reader's when both are on one entry", () => {
+		const both = (selfAt: number, friendAt: number, entryCount: number) =>
+			ridersOf(
+				[
+					{
+						identity: me,
+						isSelf: true,
+						current: place(selfAt, "A"),
+						finishedCount: selfAt,
+						viewerBookId: null,
+					},
+					{
+						identity: anna,
+						isSelf: false,
+						current: place(friendAt, "A"),
+						finishedCount: friendAt,
+						viewerBookId: null,
+					},
+				],
+				entryCount,
+			);
+		const [selfAtStart, friendAtStart] = both(0, 0, 1);
+		expect(selfAtStart?.nudgePx).toBeUndefined();
+		expect(friendAtStart?.nudgePx).toBeGreaterThanOrEqual(16);
+		expect(selfAtStart?.label).toBe("You · #1, Anna · #1");
+		expect(both(9, 9, 10)[1]?.nudgePx).toBeLessThanOrEqual(-16);
+		expect(both(5, 4, 10)[1]?.nudgePx).toBe(0);
+	});
+
+	it("keeps one primary button on the card: the next place's action is not primary", async () => {
+		view = await show("active");
+		expect(view.getButton("Start #12 together").dataset.variant).toBe("outline");
+		expect(view.container.querySelector('[data-variant="default"]')).toBeNull();
+		view.unmount();
+		view = await show("invited_by_them");
+		expect(view.container.querySelector('[data-variant="default"]')).toBeNull();
 	});
 
 	it("names the first skipped places and counts the rest", () => {

@@ -446,6 +446,8 @@ export type InboxSubject =
 			entryCount: number;
 			/** The recipient's own collection holding the list, once accepted. */
 			copyCollectionId?: string | null;
+			/** The sender also asked to read the list together. */
+			readTogether?: true;
 	  };
 
 export type InboxItem = {

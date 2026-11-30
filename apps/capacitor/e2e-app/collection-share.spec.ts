@@ -88,19 +88,17 @@ test("a shared ordered collection arrives as a list: own files linked, the rest 
 	}
 
 	const first = await shareWithDee(cy.page, /^Share with Dee$/);
-	await first.send.click();
-	const consent = first.sheet.getByRole("checkbox");
-	// The first share of an account asks for the consent; later ones have it on record.
-	const isAsked = await consent
-		.waitFor({ state: "visible", timeout: 5_000 })
-		.then(() => true)
-		.catch(() => false);
-	if (isAsked) {
+	// The first share of an account asks for the consent up front; later ones have it on record.
+	const consent = first.sheet.getByTestId("share-collection-consent").getByRole("checkbox");
+	if (await consent.isVisible()) {
 		await expect(first.send).toBeDisabled();
+		await expect(first.sheet.getByTestId("share-collection-missing")).toHaveText(
+			"Confirm that you may share this list.",
+		);
 		await shoot(cy.page, "2-share-sheet-consent-390");
 		await consent.check();
-		await first.send.click();
 	}
+	await first.send.click();
 	await expect(first.sheet).toBeHidden();
 
 	await dee.page.goto("/app/tabs/social/inbox");

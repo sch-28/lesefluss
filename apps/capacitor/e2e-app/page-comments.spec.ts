@@ -163,10 +163,14 @@ test("a comment on a spot of a page reaches the other member once she reaches th
 	const composer = cy.page.getByRole("dialog", { name: "Comment on page 3" });
 	await expect(composer).toBeVisible();
 	await expect(drawnPage(cy.page, 3)).toBeAttached();
+	const draft = cy.page.locator("[data-page-pin-draft]");
+	await expect(draft).toHaveCount(1);
+	await shoot(cy.page, "2b-draft-marker-390");
 	await composer.getByPlaceholder("Your comment").fill(COMMENT);
 	await composer.getByRole("button", { name: "Post" }).click();
 	await expect(cy.page.getByText("Comment posted.")).toBeVisible();
 	await expect(composer).toHaveCount(0);
+	await expect(draft).toHaveCount(0);
 	await expect(button).toBeFocused();
 	const pin = cy.page.locator("[data-page-pin]");
 	await expect(pin).toHaveCount(1, { timeout: 15_000 });

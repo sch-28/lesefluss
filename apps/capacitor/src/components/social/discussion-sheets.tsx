@@ -276,6 +276,7 @@ export function PageCommentComposerSheet({
 						submitLabel="Post"
 						isPending={post.isPending}
 						disabled={!isOnline}
+						onCancel={onClose}
 						onSubmit={(body, done) => {
 							if (!spot) return;
 							post.mutate(

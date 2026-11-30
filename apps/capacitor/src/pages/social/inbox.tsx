@@ -32,7 +32,7 @@ import { formatAgo } from "@/utils/date-utils";
 import { formatCount } from "@/utils/format-number";
 import { OfflineNotice, SocialGate, Spinner, StaleNotice } from "./social-gate";
 
-function describe(item: InboxItem): string {
+export function inboxItemText(item: InboxItem): string {
 	if (!isNotificationType(item.type)) return "did something new. Update the app to see it.";
 	switch (item.type) {
 		case "statement_of_reasons":
@@ -63,17 +63,22 @@ function describe(item: InboxItem): string {
 				default:
 					return "shared a book with you. It's no longer available.";
 			}
-		case "collection_share_received":
+		case "collection_share_received": {
+			const shared =
+				item.subject?.kind === "collection_share" && item.subject.readTogether
+					? "shared a list of books with you and asks to read it together."
+					: "shared a list of books with you.";
 			switch (item.subject?.kind === "collection_share" ? item.subject.state : "unavailable") {
 				case "accepted":
-					return "shared a list of books with you. It's in your library.";
+					return `${shared} It's in your library.`;
 				case "declined":
-					return "shared a list of books with you. You declined.";
+					return `${shared} You declined.`;
 				case "pending":
-					return "shared a list of books with you.";
+					return shared;
 				default:
-					return "shared a list of books with you. It's no longer available.";
+					return `${shared} It's no longer available.`;
 			}
+		}
 		case "collection_share_updated":
 			return item.subject?.kind === "collection_share" && item.subject.state === "accepted"
 				? "sent an update of a list they shared with you. Apply it on the collection's page."
@@ -334,7 +339,7 @@ function InboxRow({
 						) : (
 							"\n"
 						)}
-						{describe(item)}
+						{inboxItemText(item)}
 					</p>
 					<p className="mt-0.5 text-muted-foreground text-xs">{formatAgo(item.createdAt)}</p>
 				</button>

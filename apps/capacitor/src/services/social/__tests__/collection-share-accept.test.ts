@@ -58,6 +58,7 @@ const {
 	linkSharedCopies,
 	listCollectionShares,
 	scheduleSharedCopyLinks,
+	sharedCopyOwners,
 } = await import("../collection-shares");
 
 type Answer = () => Promise<unknown>;
@@ -219,11 +220,11 @@ describe("listing shares", () => {
 		await expect(acceptCollectionShare(shareId)).rejects.toBeInstanceOf(TypeError);
 		return mocks.write.mock.calls.at(-1)?.[0] as string;
 	};
-	const listing = (received: unknown[], read: () => unknown) =>
+	const listing = (received: unknown[], read: () => unknown, removedBeforeAccept?: string[]) =>
 		mocks.authedFetch.mockImplementation(async (path: string, init?: { method?: string }) => {
 			if (init?.method === "POST") return { json: async () => ({ ok: true }) };
 			if (path.includes("?id=")) return { json: async () => read() };
-			return { json: async () => ({ sent: [], received }) };
+			return { json: async () => ({ sent: [], received, removedBeforeAccept }) };
 		});
 
 	const reads = () =>
@@ -234,6 +235,24 @@ describe("listing shares", () => {
 		listing([{ shareId: "t1", state: "removed", copyCollectionId: copyId }], () => ({}));
 		await listCollectionShares();
 		expect(mocks.deleteCollection).toHaveBeenCalledWith(copyId);
+	});
+
+	it("removes a copy whose accept never landed once the share is taken down, and a retry writes none", async () => {
+		const copyId = await lostAccept("t6");
+		const refused = () => {
+			throw new AuthedFetchError(409, "", { error: "unavailable" });
+		};
+		listing([], refused, ["t6"]);
+		const before = reads();
+		await listCollectionShares();
+		expect(mocks.deleteCollection).toHaveBeenCalledWith(copyId);
+		expect(reads()).toBe(before);
+		const writes = mocks.write.mock.calls.length;
+		await expect(acceptCollectionShare("t6")).rejects.toBeInstanceOf(AuthedFetchError);
+		expect(mocks.write.mock.calls.length).toBe(writes);
+		mocks.deleteCollection.mockClear();
+		await listCollectionShares();
+		expect(mocks.deleteCollection).not.toHaveBeenCalled();
 	});
 
 	it("keeps a copy as the reader's own list once the share is withdrawn before the accept landed", async () => {
@@ -401,5 +420,27 @@ describe("linking a shared copy's missing places", () => {
 		expect(mocks.authedFetch.mock.calls.filter(([path]) => String(path).includes("?id="))).toEqual(
 			[],
 		);
+	});
+});
+
+describe("whose list a copy is", () => {
+	it("names the sender of each copy the reader holds, and no copy that is gone", () => {
+		const received = (copyCollectionId: string, state: string, name: string | null) => ({
+			copyCollectionId,
+			state,
+			sender: name ? { userId: name, name, handle: name, avatarUrl: null } : null,
+		});
+		const owners = sharedCopyOwners({
+			sent: [],
+			received: [
+				received("c1", "accepted", "Anna"),
+				received("c2", "accepted", null),
+				received("c3", "removed", "Ben"),
+			],
+		} as never);
+		expect([...owners]).toEqual([
+			["c1", "from Anna"],
+			["c2", "from a friend"],
+		]);
 	});
 });

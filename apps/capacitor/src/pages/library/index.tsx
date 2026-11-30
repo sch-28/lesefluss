@@ -66,6 +66,7 @@ import { isCardCollection, type MembershipDetail } from "../../services/db/queri
 import type { Book, Series } from "../../services/db/schema";
 import { hasWords } from "../../services/page-books";
 import { isFirstLoad } from "../../services/query-client";
+import { useSharedCopyOwners } from "../../services/social/collection-shares";
 import { IS_WEB_BUILD } from "../../services/sync";
 import { IS_BROWSER, IS_WEB } from "../../utils/platform";
 import { isLeavingReader } from "../reader/leave-invalidation";
@@ -183,6 +184,7 @@ const Library: React.FC = () => {
 	const membershipsQuery = queryHooks.useCollectionMemberships();
 	const speedModelQuery = queryHooks.useStatsSpeedModel();
 	const seriesMembershipsQuery = queryHooks.useSeriesMemberships();
+	const copyOwners = useSharedCopyOwners();
 	const membershipDetailsQuery = queryHooks.useMembershipDetails();
 	const activeCollection = collectionsQuery.data?.find((c) => c.id === collectionId);
 	const isOrderedView = !!activeCollection?.ordered;
@@ -721,6 +723,7 @@ const Library: React.FC = () => {
 				>
 					<CollectionCard
 						name={collection.name}
+						owner={copyOwners.get(collection.id)}
 						books={item.books}
 						finished={item.finished}
 						covers={covers}
