@@ -11,6 +11,7 @@ const PAGE_FAIL_MESSAGE = {
 	damaged: "This page can't be shown: it's damaged in the file.",
 	encrypted: "This page can't be shown: the file is protected with a password.",
 	"no-canvas": "This page can't be shown: this device can't draw pages.",
+	missing: "This page can't be shown: the catalog doesn't have it.",
 } as const;
 
 /** Why one page did not draw: `device`/`connection` when its bytes did not come, `page` when a retry may pass, the rest the file's or device's own. */
@@ -28,12 +29,11 @@ const PAGE_FAIL_OF_CODE = new Map<string, PageFailReason>([
 	["COMIC_DAMAGED", "damaged"],
 	["COMIC_ENCRYPTED", "encrypted"],
 	["COMIC_PAGE_NO_CANVAS", "no-canvas"],
+	["PAGE_NOT_IN_STREAM", "missing"],
 ]);
 
+const codeOf = (err: Error) => err.message.replace(/^SOURCE_(?!NO_RANGES$)\w+$/, "SOURCE");
 export const pageFailReasonOf = (err: unknown): PageFailReason =>
-	(err instanceof Error &&
-		PAGE_FAIL_OF_CODE.get(err.message.replace(/^SOURCE_(?!NO_RANGES$)\w+$/, "SOURCE"))) ||
-	"page";
-
+	(err instanceof Error && PAGE_FAIL_OF_CODE.get(codeOf(err))) || "page";
 export const pageFailMessage = (reason: PageFailReason) => PAGE_FAIL_MESSAGE[reason];
 export const pageFailRetries = (r: PageFailReason) => ["device", "connection", "page"].includes(r);

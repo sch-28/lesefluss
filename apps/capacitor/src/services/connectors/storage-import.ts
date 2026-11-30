@@ -33,6 +33,7 @@ import {
 	type StorageFile,
 	type StorageSource,
 	sourceError,
+	sourceIdentityOf,
 	syncablePath,
 } from "./storage-source";
 
@@ -196,7 +197,12 @@ export async function importRemoteFiles({
 	onProgress,
 	onFileProgress,
 }: RemoteBatchOptions): Promise<RemoteImportResult> {
-	const known = await getBookIdsBySource(source.connectorId);
+	const known = new Map(
+		[...(await getBookIdsBySource(source.connectorId))].map(([path, id]) => [
+			sourceIdentityOf(path),
+			id,
+		]),
+	);
 	const bookIdByKey = new Map<string, string>();
 	let alreadyHad = 0;
 	const brokenOff = new Set<string>();
@@ -208,7 +214,7 @@ export async function importRemoteFiles({
 		onProgress,
 		isCancelled: () => !!signal?.aborted,
 		run: async (file) => {
-			const knownId = known.get(syncablePath(file.sourcePath) ?? "");
+			const knownId = known.get(sourceIdentityOf(syncablePath(file.sourcePath) ?? ""));
 			if (knownId) {
 				bookIdByKey.set(file.key, knownId);
 				alreadyHad += 1;

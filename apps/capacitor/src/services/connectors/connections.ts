@@ -10,10 +10,12 @@ import { checkS3Fields, testS3 } from "./s3";
 import {
 	deleteConnectorConfig,
 	hasConnectorConfig,
+	keysRememberedHere,
 	saveConnectorConfig,
 	secretsOf,
 } from "./secrets";
 import type { ConnectorConfig, DraftProblem, TestResult } from "./types";
+import { browserProblem, IN_BROWSER, testS3InBrowser } from "./web-connections";
 
 export function addressOf(config: ConnectorConfig): string {
 	return config.kind === "s3" ? config.endpoint : config.catalogUrl;
@@ -26,7 +28,11 @@ export function isPlainHttp(config: ConnectorConfig): boolean {
 }
 
 /** What keeps the draft from being tested or saved, or null. */
-export function draftProblem(config: ConnectorConfig): DraftProblem | null {
+export function draftProblem(config: ConnectorConfig, inBrowser = IN_BROWSER): DraftProblem | null {
+	if (inBrowser) {
+		const problem = browserProblem(config);
+		if (problem) return problem;
+	}
 	if (config.kind === "s3") {
 		const problem = checkS3Fields(config);
 		if (problem) return problem;
@@ -45,7 +51,8 @@ export function draftProblem(config: ConnectorConfig): DraftProblem | null {
 export async function testConnection(config: ConnectorConfig): Promise<TestResult> {
 	const problem = draftProblem(config);
 	if (problem) return { ok: false, ...problem };
-	return config.kind === "s3" ? testS3(config) : testOpds(config);
+	if (config.kind === "opds") return testOpds(config);
+	return IN_BROWSER ? testS3InBrowser(config) : testS3(config);
 }
 
 function displayHost(config: ConnectorConfig): string {
@@ -73,12 +80,13 @@ export function connectionLabel(label: string, config: ConnectorConfig): string 
 /**
  * Keys go to the secure store first, so a row never says "connected" for a
  * setup that is not there. `existingId` sets up on this device a connection
- * another device added.
+ * another device added. `remember`: on the web build, keep the keys past the tab.
  */
 export async function saveConnection(input: {
 	config: ConnectorConfig;
 	label: string;
 	existingId?: string;
+	remember?: boolean;
 }): Promise<ConnectorRow> {
 	const problem = draftProblem(input.config);
 	if (problem) throw new Error(problem.detail);
@@ -103,19 +111,31 @@ export async function saveConnection(input: {
 		createdAt: existing?.createdAt ?? now,
 		updatedAt: now,
 	};
-	await saveConnectorConfig(id, input.config);
+	await saveConnectorConfig(id, input.config, { remember: input.remember });
 	await queries.putConnector(row);
 	return row;
 }
 
-export type Connection = ConnectorRow & { connectedHere: boolean };
+export type Connection = ConnectorRow & { connectedHere: boolean; keysRemembered: boolean };
 
 /** "Connected here" means this device's secure store holds the setup; a synced row alone does not. */
 export async function listConnections(): Promise<Connection[]> {
 	const rows = await queries.getConnectors();
 	return Promise.all(
-		rows.map(async (row) => ({ ...row, connectedHere: await hasConnectorConfig(row.id) })),
+		rows.map(async (row) => {
+			const connectedHere = await hasConnectorConfig(row.id);
+			return {
+				...row,
+				connectedHere,
+				keysRemembered: connectedHere && (await keysRememberedHere(row.id)),
+			};
+		}),
 	);
+}
+
+/** Drops this device's keys only: the connection stays, "not connected here", on every device. */
+export async function forgetConnectionKeys(id: string): Promise<void> {
+	await deleteConnectorConfig(id);
 }
 
 /** Forgets the keys on this device and removes the connection everywhere; the user's storage is never touched. */

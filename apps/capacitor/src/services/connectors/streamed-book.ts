@@ -7,6 +7,7 @@ import type { Book } from "../db/schema";
 import { platformBackend, releaseOriginal } from "../originals";
 import type { ByteSource } from "../originals/paths";
 import { freeBytes } from "../originals/stream";
+import { pageCountOf } from "../page-books";
 import { queryClient } from "../query-client";
 import { extensionOf } from "./formats";
 import { openStreamedFile, probeFile, type StreamFormat } from "./remote-file";
@@ -16,12 +17,18 @@ import {
 	importCapOf,
 	storageSourceFor,
 } from "./storage-import";
-import { type StorageFile, type StorageSource, sourceError } from "./storage-source";
+import {
+	type PageStream,
+	type StorageFile,
+	type StorageSource,
+	sourceError,
+} from "./storage-source";
 
 type SourcedBook = Pick<
 	Book,
 	"id" | "title" | "positionUnit" | "sourceConnectorId" | "sourcePath" | "deleted"
->;
+> &
+	Partial<Pick<Book, "originalFormat" | "fileFormat">>;
 
 /** A page book with a place in the user's storage. */
 export const hasStoragePlace = (book: SourcedBook) =>
@@ -40,10 +47,23 @@ export function storageReachOf(
 	return isHere ? "here" : "not-here";
 }
 
-/** The book's file in the user's storage, as `source` names it. */
+/**
+ * The book's file in the user's storage, as `source` names it. A catalog's
+ * file is named by the book, with the format the book was imported as: an
+ * EPUB packed without its `mimetype` first is told from a comic by its name.
+ */
 export function storageFileOf(source: StorageSource, book: SourcedBook): StorageFile {
 	const path = book.sourcePath ?? "";
-	const name = source.kind === "s3" ? (path.split("/").pop() ?? path) : book.title;
+	const known = knownFormatOf({
+		originalFormat: book.originalFormat ?? null,
+		fileFormat: book.fileFormat ?? "txt",
+	});
+	const name =
+		source.kind === "s3"
+			? (path.split("/").pop() ?? path)
+			: known
+				? `${book.title}.${known}`
+				: book.title;
 	const file = source.fileAt(path, name);
 	if (!file) throw sourceError("SOURCE_NOT_FOUND");
 	return file;
@@ -56,6 +76,29 @@ const knownFormatOf = (book: Pick<Book, "originalFormat" | "fileFormat">) =>
 /** What streaming needs of the open book: its page count and format decide whether a full read proves its fingerprint. */
 type StreamedBook = SourcedBook & Pick<Book, "wordCount" | "originalFormat" | "fileFormat">;
 
+type Opened =
+	| { format: StreamFormat; bytes: ByteSource; pages?: never }
+	| { format: "pse"; pages: PageStream; bytes?: never };
+
+/** A whole file that cannot be read in parts is read page by page instead, where the catalog serves its pages. */
+async function openFileOrPages(
+	source: StorageSource,
+	book: StreamedBook,
+	onFingerprint: (sha: string) => void,
+): Promise<Opened> {
+	try {
+		return await openStreamedFile(source, storageFileOf(source, book), { onFingerprint });
+	} catch (err) {
+		const code = err instanceof Error ? err.message : "";
+		const pages =
+			code === "STREAM_KEEP_OFFLINE" || code === "SOURCE_NO_RANGES"
+				? source.pageStream?.(book.sourcePath ?? "")
+				: null;
+		if (!pages) throw err;
+		return { format: "pse", pages };
+	}
+}
+
 /**
  * A page book's file read from the user's storage as its pages need it,
  * shaped like the reader's `PagesFile`. The first open reads the file's
@@ -64,7 +107,7 @@ type StreamedBook = SourcedBook & Pick<Book, "wordCount" | "originalFormat" | "f
  * not have, once the whole file was read and its pages were the book's.
  */
 export function streamedBookFile(book: StreamedBook) {
-	let opening: Promise<{ format: StreamFormat; bytes: ByteSource }> | null = null;
+	let opening: Promise<Opened> | null = null;
 	let isMatched = false;
 	let proven: string | null = null;
 	const knownFormat = knownFormatOf(book);
@@ -79,13 +122,10 @@ export function streamedBookFile(book: StreamedBook) {
 	const open = () => {
 		opening ??= (async () => {
 			const source = await storageSourceFor(book.sourceConnectorId ?? "");
-			const streamed = await openStreamedFile(source, storageFileOf(source, book), {
-				onFingerprint: (sha) => {
-					proven = sha;
-					land();
-				},
+			return openFileOrPages(source, book, (sha) => {
+				proven = sha;
+				land();
 			});
-			return streamed;
 		})();
 		opening.catch(() => {
 			opening = null;
@@ -95,7 +135,16 @@ export function streamedBookFile(book: StreamedBook) {
 	return {
 		key: `stream:${book.sourceConnectorId}:${book.sourcePath}`,
 		format: async () => (await open()).format,
-		open: async () => (await open()).bytes,
+		open: async () => {
+			const { bytes } = await open();
+			if (!bytes) throw new Error("STREAM_KEEP_OFFLINE");
+			return bytes;
+		},
+		openPageStream: async () => {
+			const { pages } = await open();
+			if (!pages) throw new Error("STREAM_KEEP_OFFLINE");
+			return { stream: pages, pageCount: pageCountOf(book) };
+		},
 		hold: () => () => {},
 		matched: () => {
 			void open().then(({ format }) => {

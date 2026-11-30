@@ -47,7 +47,8 @@ export function reportPageViewFailed(
 		| "page"
 		| "no-size"
 		| "not-image"
-		| "no-canvas",
+		| "no-canvas"
+		| "missing",
 ): void {
 	reportInfo(READER_EVENTS.pageViewFailed, { reason });
 }

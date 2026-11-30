@@ -96,6 +96,18 @@ export type StorageSource = {
 	folderAt(path: string): string | null;
 	/** Bytes of a file at `href`: a 200 or 206 answer as sent, else its reason thrown. */
 	readBytes(href: string, options: ReadBytesOptions): Promise<BytesAnswer>;
+	/** The file's pages one by one, when the source serves them so (OPDS-PSE); else absent or null. */
+	pageStream?(sourcePath: string): PageStream | null;
+};
+
+/**
+ * Pages served one by one. `count` is the source's word, so a page past it, or
+ * past the book's own count, is never asked for. `readPage` rejects an answer
+ * past the import limits or that is not a picture.
+ */
+export type PageStream = {
+	count: number;
+	readPage(index: number, signal?: AbortSignal): Promise<Uint8Array>;
 };
 
 export type ReadBytesOptions = Pick<BytesRequest, "range" | "maxBytes" | "signal">;
@@ -103,6 +115,14 @@ export type ReadBytesOptions = Pick<BytesRequest, "range" | "maxBytes" | "signal
 /** The sync schema refuses an address or an overlong path, and one refused row would fail the whole push. */
 export function syncablePath(path: string): string | null {
 	return path && !path.includes("://") && path.length <= BOOK_SOURCE_PATH_MAX ? path : null;
+}
+
+/**
+ * The part of a source path that names the file: a catalog's page stream
+ * rides along in it (`#pse=`) and may change without the file changing.
+ */
+export function sourceIdentityOf(path: string): string {
+	return path.replace(/#pse=[^#]*$/, "");
 }
 
 /** Listings past these sizes are cut, never read on. */

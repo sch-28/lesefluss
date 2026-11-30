@@ -4,7 +4,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@lesefluss/ui/f
 import { Input, InputHitArea } from "@lesefluss/ui/input";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { cn } from "@lesefluss/ui/utils";
-import { CircleAlert, CircleCheck, Loader2, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, Copy, Loader2, TriangleAlert } from "lucide-react";
 import type React from "react";
 import { useId, useRef, useState } from "react";
 import {
@@ -20,6 +20,12 @@ import {
 	type TestFailurePart,
 	type TestResult,
 } from "../../services/connectors/types";
+import {
+	browserProblem,
+	corsRuleFor,
+	IN_BROWSER,
+	WEB_PROVIDERS_IN_WORDS,
+} from "../../services/connectors/web-connections";
 import { queryHooks } from "../../services/db/hooks";
 import { ToggleRow } from "../app-shell/toggle-row";
 import { SheetOrDialog } from "../sheet-or-dialog";
@@ -128,6 +134,7 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 	const [error, setError] = useState<string | null>(null);
 	const [showAdvanced, setShowAdvanced] = useState(false);
 	const [showKeyHelp, setShowKeyHelp] = useState(false);
+	const [remember, setRemember] = useState(false);
 	const save = queryHooks.useSaveConnection();
 
 	// A test answer belongs to the draft it was run on.
@@ -147,6 +154,8 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 
 	const config = configOf(draft);
 	const plainHttp = isPlainHttp(config);
+	const endpointError =
+		IN_BROWSER && draft.endpoint.trim() ? browserProblem(config)?.detail : undefined;
 
 	const runTest = async () => {
 		setTesting(true);
@@ -167,7 +176,7 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 			return;
 		}
 		save.mutate(
-			{ config, label: draft.label, existingId: existing?.id },
+			{ config, label: draft.label, existingId: existing?.id, remember },
 			{
 				onSuccess: (row) => {
 					toast.success(`${row.label} saved`);
@@ -181,13 +190,15 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col">
 			<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-				<SegmentedControl
-					aria-label="Connection type"
-					value={draft.kind}
-					onValueChange={(kind) => set("kind", kind)}
-					options={KIND_OPTIONS}
-					disabled={Boolean(existing)}
-				/>
+				{!IN_BROWSER && (
+					<SegmentedControl
+						aria-label="Connection type"
+						value={draft.kind}
+						onValueChange={(kind) => set("kind", kind)}
+						options={KIND_OPTIONS}
+						disabled={Boolean(existing)}
+					/>
+				)}
 
 				{draft.kind === "s3" ? (
 					<>
@@ -198,6 +209,8 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 							placeholder="https://<account>.r2.cloudflarestorage.com"
 							inputMode="url"
 							onChange={(v) => set("endpoint", v)}
+							error={endpointError}
+							description={IN_BROWSER ? WEB_PROVIDERS_IN_WORDS : undefined}
 						/>
 						<div className="flex gap-3">
 							<TextField
@@ -228,8 +241,20 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 							value={draft.secretAccessKey}
 							onChange={(v) => set("secretAccessKey", v)}
 						/>
-						<div className="rounded-lg bg-muted/50 px-3 py-2 text-muted-foreground text-xs">
-							Use a read-only key for this bucket only.{" "}
+						<div
+							className={cn(
+								"rounded-lg px-3 py-2 text-xs",
+								IN_BROWSER
+									? "border border-warning/40 bg-warning/10 text-foreground"
+									: "bg-muted/50 text-muted-foreground",
+							)}
+						>
+							{IN_BROWSER && (
+								<TriangleAlert className="mr-1 inline size-3.5 align-[-2px] text-warning" />
+							)}
+							{IN_BROWSER
+								? "Use a read-only key for this bucket only: in a browser, a key is easier to steal than in the app."
+								: "Use a read-only key for this bucket only."}{" "}
 							<button
 								type="button"
 								className="font-medium text-foreground underline underline-offset-2"
@@ -243,10 +268,31 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 									<li>R2: an API token with Object Read only, for this bucket.</li>
 									<li>B2: an application key with Read Only access to this bucket.</li>
 									<li>Wasabi: a user whose policy allows only reading and listing this bucket.</li>
-									<li>MinIO: an access key with the readonly policy, limited to this bucket.</li>
+									<li>
+										AWS: an IAM user allowed only s3:GetObject and s3:ListBucket on this bucket.
+									</li>
+									{!IN_BROWSER && (
+										<li>MinIO: an access key with the readonly policy, limited to this bucket.</li>
+									)}
 								</ul>
 							)}
 						</div>
+						{IN_BROWSER && <CorsRule />}
+						{IN_BROWSER && (
+							<div className="-mx-4">
+								<ToggleRow
+									id={`${id}-remember`}
+									title="Remember keys on this browser"
+									subtitle={
+										remember
+											? "Kept until you forget them in Your storage"
+											: "Forgotten when this tab closes"
+									}
+									checked={remember}
+									onCheckedChange={setRemember}
+								/>
+							</div>
+						)}
 					</>
 				) : (
 					<>
@@ -359,6 +405,31 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 	);
 };
 
+/** The bucket must let this site read it before the browser shows the app any answer. */
+const CorsRule: React.FC = () => {
+	const rule = corsRuleFor(window.location.origin);
+	const copy = () =>
+		navigator.clipboard.writeText(rule).then(
+			() => toast.success("CORS rule copied"),
+			() => toast.error("Could not copy; select the rule instead"),
+		);
+	return (
+		<div className="flex flex-col gap-2">
+			<div className="flex items-center justify-between gap-2">
+				<span className="font-medium text-sm">Bucket CORS rule</span>
+				<Button variant="ghost" size="sm" onClick={copy}>
+					<Copy /> Copy
+				</Button>
+			</div>
+			<p className="m-0 text-muted-foreground text-xs">
+				Add this to the bucket&apos;s CORS settings so this site may read it. On B2, the rule&apos;s
+				allowed operations are s3_get and s3_head.
+			</p>
+			<pre className="m-0 max-h-48 overflow-auto rounded-lg bg-muted/50 p-3 text-xs">{rule}</pre>
+		</div>
+	);
+};
+
 const TestOutcome: React.FC<{ result: TestResult }> = ({ result }) => (
 	<p
 		role="status"
@@ -383,8 +454,9 @@ const TextField: React.FC<{
 	inputMode?: "url" | "text";
 	maxLength?: number;
 	description?: string;
+	error?: string;
 	className?: string;
-}> = ({ id, label, value, onChange, type = "text", description, className, ...rest }) => (
+}> = ({ id, label, value, onChange, type = "text", description, error, className, ...rest }) => (
 	<Field className={className}>
 		<FieldLabel htmlFor={id}>{label}</FieldLabel>
 		<InputHitArea>
@@ -397,9 +469,14 @@ const TextField: React.FC<{
 				autoComplete={type === "password" ? "new-password" : "off"}
 				spellCheck={false}
 				onChange={(e) => onChange(e.target.value)}
+				aria-invalid={error ? true : undefined}
 				{...rest}
 			/>
 		</InputHitArea>
-		{description && <FieldDescription>{description}</FieldDescription>}
+		{error ? (
+			<FieldError>{error}</FieldError>
+		) : (
+			description && <FieldDescription>{description}</FieldDescription>
+		)}
 	</Field>
 );

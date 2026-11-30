@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { listConnections, removeConnection, saveConnection } from "../../connectors/connections";
+import {
+	forgetConnectionKeys,
+	listConnections,
+	removeConnection,
+	saveConnection,
+} from "../../connectors/connections";
 import type { ConnectorConfig } from "../../connectors/types";
 import { scheduleSyncPush } from "../../sync";
 import { connectorKeys } from "./query-keys";
@@ -11,8 +16,12 @@ function useConnections() {
 function useSaveConnection() {
 	const qc = useQueryClient();
 	return useMutation({
-		mutationFn: (input: { config: ConnectorConfig; label: string; existingId?: string }) =>
-			saveConnection(input),
+		mutationFn: (input: {
+			config: ConnectorConfig;
+			label: string;
+			existingId?: string;
+			remember?: boolean;
+		}) => saveConnection(input),
 		onSuccess: () => {
 			scheduleSyncPush();
 			return qc.invalidateQueries({ queryKey: connectorKeys.all });
@@ -31,4 +40,17 @@ function useRemoveConnection() {
 	});
 }
 
-export const connectorHooks = { useConnections, useSaveConnection, useRemoveConnection };
+function useForgetConnectionKeys() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: (id: string) => forgetConnectionKeys(id),
+		onSuccess: () => qc.invalidateQueries({ queryKey: connectorKeys.all }),
+	});
+}
+
+export const connectorHooks = {
+	useConnections,
+	useSaveConnection,
+	useRemoveConnection,
+	useForgetConnectionKeys,
+};

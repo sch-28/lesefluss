@@ -37,7 +37,9 @@ describe("a saved connection", () => {
 		expect(row).toMatchObject({ kind: "opds", label: "nas.local:8080", plainHttp: true });
 		expect(JSON.stringify(row)).not.toMatch(/hunter2|"jan"|\/opds|http:/);
 		expect(await loadConnectorConfig(row.id)).toEqual(config);
-		expect(await listConnections()).toEqual([{ ...row, connectedHere: true }]);
+		expect(await listConnections()).toEqual([
+			{ ...row, connectedHere: true, keysRemembered: true },
+		]);
 	});
 
 	it("shows as not connected here when another device added it", async () => {
@@ -71,5 +73,18 @@ describe("a saved connection", () => {
 			saveConnection({ config: { ...config, plainHttpConfirmed: false }, label: "" }),
 		).rejects.toThrow(/plain http/);
 		expect(rows.size).toBe(0);
+	});
+});
+
+describe("forgetting a connection's keys", () => {
+	it("drops this device's keys and keeps the connection everywhere", async () => {
+		const { forgetConnectionKeys } = await import("../connections");
+		const row = await saveConnection({ config, label: "NAS" });
+		await forgetConnectionKeys(row.id);
+		expect(await secureGet(`connector:${row.id}`)).toBeNull();
+		expect(rows.get(row.id)?.deleted).toBe(false);
+		expect(await listConnections()).toEqual([
+			{ ...row, connectedHere: false, keysRemembered: false },
+		]);
 	});
 });

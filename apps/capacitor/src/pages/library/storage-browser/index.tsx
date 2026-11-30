@@ -12,7 +12,7 @@ import { PageBody } from "@/components/page-body";
 import { PageContainer } from "@/components/page-container";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { CONNECTOR_KIND_LABEL, type Connection } from "@/services/connectors/connections";
-import type { StorageFile } from "@/services/connectors/storage-source";
+import { type StorageFile, sourceIdentityOf } from "@/services/connectors/storage-source";
 import { queryHooks } from "@/services/db/hooks";
 import { formatBytes } from "@/utils/format-bytes";
 import { type ImportSummary, useStorageBrowser } from "./use-storage-browser";
@@ -207,7 +207,7 @@ function Browser({ connection }: { connection: Connection }) {
 									key={entry.key}
 									file={entry}
 									checked={browser.picked.has(entry.key)}
-									inLibrary={browser.inLibrary.has(entry.sourcePath)}
+									inLibrary={browser.inLibrary.has(sourceIdentityOf(entry.sourcePath))}
 									disabled={!!browser.run}
 									onToggle={() => browser.toggle(entry)}
 								/>

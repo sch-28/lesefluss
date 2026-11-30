@@ -1,4 +1,5 @@
 import type { FileAway } from "@/pages/reader/pages-unavailable";
+import type { PageStream } from "@/services/connectors/storage-source";
 import { openOriginal } from "@/services/originals";
 import { holdOriginal } from "@/services/originals/locks";
 import type { ByteSource } from "@/services/originals/paths";
@@ -19,6 +20,8 @@ export type PagesFile = {
 	matched?(): void;
 	/** Set when a failed open may pass on a fresh try. */
 	retry?(): void;
+	/** A file read page by page (format `pse`): its pages, and the book's page count they are shown as. */
+	openPageStream?(): Promise<{ stream: PageStream; pageCount: number }>;
 };
 
 /** Where a page book's pages come from: `pages` to draw them, `away` to say why they can't be, neither while that is found out. */

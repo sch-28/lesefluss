@@ -12,7 +12,8 @@ import { PageBody } from "@/components/page-body";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { toast } from "@/components/toast";
 import { CONNECTOR_KIND_LABEL, type Connection } from "@/services/connectors/connections";
-import { SECURE_STORE_AVAILABLE } from "@/services/connectors/secure-store";
+import { KEYS_STAY_IN_TAB, SECURE_STORE_AVAILABLE } from "@/services/connectors/secure-store";
+import { IN_BROWSER, WEB_PROVIDERS_IN_WORDS } from "@/services/connectors/web-connections";
 import { queryHooks } from "@/services/db/hooks";
 
 export const Route = createFileRoute("/tabs/settings/storage")({
@@ -27,6 +28,7 @@ function StorageSettings() {
 	const enabled = settings?.useOwnStorage ?? false;
 	const { data: connections } = queryHooks.useConnections();
 	const remove = queryHooks.useRemoveConnection();
+	const forget = queryHooks.useForgetConnectionKeys();
 	const [sheet, setSheet] = useState<SheetState>({ open: false });
 	const [removing, setRemoving] = useState<Connection | null>(null);
 
@@ -53,6 +55,13 @@ function StorageSettings() {
 					/>
 				</SettingsSection>
 
+				{IN_BROWSER && (
+					<p className="m-0 px-4 text-muted-foreground text-sm">
+						In the browser, you can connect S3 storage at {WEB_PROVIDERS_IN_WORDS}. OPDS catalogs
+						and other hosts connect in the Android app.
+					</p>
+				)}
+
 				{!SECURE_STORE_AVAILABLE && (
 					<p className="m-0 px-4 text-muted-foreground text-sm">
 						Connections are set up in the Android app. Keys stay on the device that set them up, so
@@ -71,6 +80,12 @@ function StorageSettings() {
 								connection={c}
 								onSetUp={() => setSheet({ open: true, existing: c })}
 								onRemove={() => setRemoving(c)}
+								onForget={() =>
+									forget.mutate(c.id, {
+										onSuccess: () => toast.success(`Keys for ${c.label} forgotten on this browser`),
+										onError: () => toast.error(`Could not forget the keys for ${c.label}`),
+									})
+								}
 							/>
 						))}
 						{SECURE_STORE_AVAILABLE && (
@@ -115,12 +130,14 @@ function ConnectionRow({
 	connection: c,
 	onSetUp,
 	onRemove,
+	onForget,
 }: {
 	connection: Connection;
 	onSetUp: () => void;
 	onRemove: () => void;
+	onForget: () => void;
 }) {
-	const canSetUp = !c.connectedHere && SECURE_STORE_AVAILABLE;
+	const canSetUp = !c.connectedHere && SECURE_STORE_AVAILABLE && (!IN_BROWSER || c.kind === "s3");
 	return (
 		<div className={cn(LIST_ROW, "pr-1")} data-testid="connection-row">
 			<div className="min-w-0 flex-1">
@@ -130,9 +147,14 @@ function ConnectionRow({
 					{c.plainHttp && " · unencrypted"}
 				</div>
 				<div className={cn(LIST_ROW_SUB, c.connectedHere ? "text-success" : undefined)}>
-					{c.connectedHere ? "Connected on this device" : "Not connected here"}
+					{connectedText(c)}
 				</div>
 			</div>
+			{KEYS_STAY_IN_TAB && c.connectedHere && (
+				<Button variant="ghost" size="sm" onClick={onForget}>
+					Forget keys
+				</Button>
+			)}
 			{canSetUp && (
 				<Button variant="ghost" size="sm" onClick={onSetUp}>
 					Set up
@@ -143,4 +165,12 @@ function ConnectionRow({
 			</Button>
 		</div>
 	);
+}
+
+function connectedText(c: Connection): string {
+	if (!c.connectedHere) return "Not connected here";
+	if (!KEYS_STAY_IN_TAB) return "Connected on this device";
+	return c.keysRemembered
+		? "Connected · keys remembered on this browser"
+		: "Connected · keys kept until this tab closes";
 }

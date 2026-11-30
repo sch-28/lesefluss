@@ -15,6 +15,7 @@ import {
 	type StorageEntry,
 	type StorageFile,
 	type StorageSource,
+	sourceIdentityOf,
 } from "@/services/connectors/storage-source";
 import { bookKeys, collectionKeys } from "@/services/db/hooks/query-keys";
 import { getBookIdsBySource } from "@/services/db/queries/books";
@@ -85,7 +86,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 
 	const refreshLibrary = useCallback(async () => {
 		const known = await getBookIdsBySource(connectionId);
-		setInLibrary(new Set(known.keys()));
+		setInLibrary(new Set([...known.keys()].map(sourceIdentityOf)));
 	}, [connectionId]);
 
 	const load = useCallback(async (src: StorageSource, crumb: Crumb, from: string | null) => {

@@ -28,27 +28,97 @@ function memoryStore(): SecureStorePlugin {
 }
 
 const IS_ANDROID = Capacitor.getPlatform() === "android";
+const IS_WEB_BUILD = import.meta.env.VITE_WEB_BUILD === "true";
+
+/** The web build keeps keys for the tab only, unless the user chose to remember them on this browser. */
+export const KEYS_STAY_IN_TAB = IS_WEB_BUILD && !IS_ANDROID;
+
+const WEB_PREFIX = "lesefluss-key:";
+
+type StorageArea = Pick<Storage, "getItem" | "setItem" | "removeItem" | "key" | "length">;
+
+/** Storage can be blocked or throw (a private window, site data off): then nothing is kept past the tab. */
+function areaOf(get: () => Storage): StorageArea | null {
+	try {
+		return get();
+	} catch {
+		return null;
+	}
+}
 
 /**
- * Android keeps values encrypted under a Keystore key (SecureStorePlugin.java).
- * The web build has no store a key would be safe in, so it has none.
+ * The tab's keys in sessionStorage, which the browser drops with the tab;
+ * remembered ones in localStorage too. A page that can run script can read
+ * either, which is why the form nudges toward a read-only key.
  */
-export const SECURE_STORE_AVAILABLE =
-	IS_ANDROID || (import.meta.env.DEV && import.meta.env.VITE_WEB_BUILD !== "true");
+export function webStore(
+	tab: StorageArea | null = areaOf(() => sessionStorage),
+	kept: StorageArea | null = areaOf(() => localStorage),
+): SecureStorePlugin & {
+	setRemembered(key: string, value: string, remember: boolean): Promise<void>;
+	isRemembered(key: string): Promise<boolean>;
+} {
+	const fallback = memoryStore();
+	const at = (key: string) => `${WEB_PREFIX}${key}`;
+	const keysIn = (area: StorageArea) =>
+		Array.from({ length: area.length }, (_, i) => area.key(i)).filter(
+			(name): name is string => !!name?.startsWith(WEB_PREFIX),
+		);
+	const setRemembered = async (key: string, value: string, remember: boolean) => {
+		if (tab) tab.setItem(at(key), value);
+		else await fallback.set({ key, value });
+		if (remember && kept) kept.setItem(at(key), value);
+		else kept?.removeItem(at(key));
+	};
+	return {
+		set: ({ key, value }) => setRemembered(key, value, false),
+		setRemembered,
+		isRemembered: async (key) => kept?.getItem(at(key)) != null,
+		get: async ({ key }) => ({
+			value: tab?.getItem(at(key)) ?? kept?.getItem(at(key)) ?? (await fallback.get({ key })).value,
+		}),
+		remove: async ({ key }) => {
+			tab?.removeItem(at(key));
+			kept?.removeItem(at(key));
+			await fallback.remove({ key });
+		},
+		clear: async () => {
+			for (const area of [tab, kept]) {
+				if (area) for (const name of keysIn(area)) area.removeItem(name);
+			}
+			await fallback.clear();
+		},
+	};
+}
 
+/** Whether connections can keep their keys here at all. */
+export const SECURE_STORE_AVAILABLE = IS_ANDROID || IS_WEB_BUILD || import.meta.env.DEV;
+
+const web = KEYS_STAY_IN_TAB ? webStore() : null;
+
+// Android keeps values encrypted under a Keystore key (SecureStorePlugin.java).
 const store: SecureStorePlugin | null = IS_ANDROID
 	? registerPlugin<SecureStorePlugin>("SecureStore")
-	: SECURE_STORE_AVAILABLE
-		? memoryStore()
-		: null;
+	: (web ?? (SECURE_STORE_AVAILABLE ? memoryStore() : null));
 
 function requireStore(): SecureStorePlugin {
 	if (!store) throw new Error("No secure storage on this device");
 	return store;
 }
 
-export async function secureSet(key: string, value: string): Promise<void> {
+/** `remember` matters on the web build only: there the keys outlive the tab only when it is set. */
+export async function secureSet(
+	key: string,
+	value: string,
+	{ remember = false }: { remember?: boolean } = {},
+): Promise<void> {
+	if (web) return web.setRemembered(key, value, remember);
 	await requireStore().set({ key, value });
+}
+
+/** Whether the key outlives the tab on the web build; always true elsewhere. */
+export async function secureRemembered(key: string): Promise<boolean> {
+	return web ? web.isRemembered(key) : true;
 }
 
 export async function secureGet(key: string): Promise<string | null> {

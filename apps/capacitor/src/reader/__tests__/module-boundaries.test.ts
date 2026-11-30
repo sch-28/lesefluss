@@ -169,6 +169,7 @@ const BUDGETS: Record<string, number> = {
 	"pages/page-label.ts": 13,
 	"pages/page-placeholder.tsx": 20,
 	"pages/pages-file.ts": 40,
+	"pages/stream-pages.ts": 140,
 	"pages/source-errors.ts": 30,
 	"pages/page-renderer.ts": 44,
 	"pages/page-source.ts": 25,

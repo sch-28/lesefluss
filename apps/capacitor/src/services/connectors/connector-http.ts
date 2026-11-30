@@ -132,6 +132,29 @@ async function webRequest(req: ConnectorRequest): Promise<ConnectorResponse> {
 	};
 }
 
+/**
+ * Whether the browser gets any answer from `url` when it need not read it: a
+ * GET without credentials or headers, whose opaque answer is never looked at.
+ * After a request the browser hid, true means CORS hid it, false that the host
+ * did not answer. Never on Android, which has no CORS.
+ */
+export async function reachableIgnoringCors(url: string): Promise<boolean> {
+	if (native || !isSchemeAllowed(url, null)) return false;
+	try {
+		await fetch(url, {
+			method: "GET",
+			mode: "no-cors",
+			credentials: "omit",
+			cache: "no-store",
+			// The Fetch spec fails any no-cors request whose redirect mode is not "follow".
+			redirect: "follow",
+		});
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 const grantByHost = new Map<string, string>();
 
 async function plainHttpGrantFor(plugin: ConnectorHttpPlugin, host: string): Promise<string> {

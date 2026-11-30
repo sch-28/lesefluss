@@ -1,3 +1,5 @@
+import { pageImageOf } from "@lesefluss/book-import/comic/page-image";
+import { ZIP_LIMITS } from "@lesefluss/book-import/comic/zip";
 import { MIN_SECRET_LENGTH } from "../../utils/redact";
 import { plainHttpHostOf } from "./address";
 import { connectorDownload, connectorReadBytes, connectorRequest } from "./connector-http";
@@ -8,6 +10,7 @@ import {
 	childrenNamed,
 	childText,
 	MAX_ENTRIES_PER_PAGE,
+	type PageStream,
 	parseUntrustedXml,
 	type SourceErrorCode,
 	type StorageEntry,
@@ -37,6 +40,12 @@ const NOT_SUBSECTION = new Set([
 /** Earlier wins when an entry offers several. */
 const PREFERRED_EXTENSIONS = ["epub", "pdf", "cbz", "cbr", "md", "txt", "html"];
 const ATOM_ACCEPT = "application/atom+xml, application/xml;q=0.9";
+const PSE_NS = "http://vaemendis.net/opds-pse/ns";
+const PSE_STREAM = "http://vaemendis.net/opds-pse/stream";
+/** The page width asked of a catalog that scales pages: a large screen's, never the original's. */
+const PSE_MAX_WIDTH = 2560;
+const PAGE_NUMBER = "{pageNumber}";
+const MAX_WIDTH = "{maxWidth}";
 
 /**
  * Feeds, search and files are read only from the catalog's own origin: the
@@ -80,31 +89,111 @@ function holdsSecret(text: string, config: OpdsConfig): boolean {
  * and the entry id. Under the catalog address it is relative to that address,
  * so a Kavita API key in it stays out; elsewhere it starts with `/` from the
  * server's root. Empty before the `#` when a secret would still be in it.
- * `opdsHrefOf` turns it back into the file's address.
+ * `opdsHrefOf` turns it back into the file's address. A page stream that
+ * holds no secret follows as `#pse=<count>.<encoded template>`, which
+ * `pseOfSourcePath` reads back and `sourceIdentityOf` leaves out.
  */
-export function opdsSourcePath(entryId: string, fileUrl: string, config: OpdsConfig): string {
-	const catalog = catalogBase(config);
-	const url = new URL(fileUrl);
-	let path = fileUrl.startsWith(`${catalog}/`)
-		? fileUrl.slice(catalog.length + 1)
-		: url.pathname + url.search;
+export function opdsSourcePath(
+	entryId: string,
+	fileUrl: string,
+	config: OpdsConfig,
+	pse: PseLink | null = null,
+): string {
+	let path = catalogPathOf(fileUrl, config);
 	if (holdsSecret(path, config)) path = "";
 	// Encoded so an id that is itself a URL still makes a path sync takes.
 	const full = `${path}#${encodeURIComponent(entryId)}`;
-	return holdsSecret(full, config) ? "" : full;
+	if (holdsSecret(full, config)) return "";
+	const withPse = pse ? `${full}#pse=${pse.count}.${encodeURIComponent(pse.template)}` : full;
+	return pse && !holdsSecret(withPse, config) && syncablePath(withPse) ? withPse : full;
 }
 
-/** The file's address again, or null when its path had to be left out. */
-export function opdsHrefOf(sourcePath: string, config: OpdsConfig): string | null {
-	const hash = sourcePath.indexOf("#");
-	const path = hash < 0 ? sourcePath : sourcePath.slice(0, hash);
-	if (!path) return null;
+function catalogPathOf(url: string, config: OpdsConfig): string {
+	const catalog = catalogBase(config);
+	const parsed = new URL(url);
+	return url.startsWith(`${catalog}/`)
+		? url.slice(catalog.length + 1)
+		: parsed.pathname + parsed.search;
+}
+
+/** A path `catalogPathOf` made, as an address in the catalog again. */
+function catalogUrlOf(path: string, config: OpdsConfig): string | null {
 	const catalog = catalogBase(config);
 	return resolveInCatalog(
 		path.startsWith("/") ? path : `${catalog}/${path}`,
 		catalog,
 		config.catalogUrl,
 	);
+}
+
+/** The file's address again, or null when its path had to be left out. */
+export function opdsHrefOf(sourcePath: string, config: OpdsConfig): string | null {
+	const hash = sourcePath.indexOf("#");
+	const path = hash < 0 ? sourcePath : sourcePath.slice(0, hash);
+	return path ? catalogUrlOf(path, config) : null;
+}
+
+/** A comic's OPDS-PSE page stream: its page count and its page address template, as a catalog path. */
+export type PseLink = { count: number; template: string };
+
+const SENTINEL_PAGE = "lfpsepage";
+const SENTINEL_WIDTH = "lfpsewidth";
+
+const occurrences = (text: string, part: string) => text.split(part).length - 1;
+
+/**
+ * The page template's own checks: `{pageNumber}` once, `{maxWidth}` at most
+ * once, no other placeholder. The count and every page are the catalog's
+ * word, so a count past what an archive may hold is refused too.
+ */
+function isPseShape(count: number, template: string): boolean {
+	return (
+		Number.isInteger(count) &&
+		count >= 1 &&
+		count <= ZIP_LIMITS.entries &&
+		occurrences(template, PAGE_NUMBER) === 1 &&
+		occurrences(template, MAX_WIDTH) <= 1 &&
+		!/[{}]/.test(template.replace(PAGE_NUMBER, "").replace(MAX_WIDTH, ""))
+	);
+}
+
+/** The entry's PSE link as a catalog path, or null when it has none fit to follow. */
+export function pseLinkOf(
+	entry: Element,
+	resolve: (href: string | null) => string | null,
+	config: OpdsConfig,
+): PseLink | null {
+	const link = childrenNamed(entry, "link").find((node) => node.getAttribute("rel") === PSE_STREAM);
+	const href = link?.getAttribute("href");
+	// Every catalog seen names the namespace `pse`; a parser without namespaces sees only that name.
+	const count = Number(
+		link?.getAttributeNS(PSE_NS, "count") ?? link?.getAttribute("pse:count") ?? Number.NaN,
+	);
+	if (!href || !isPseShape(count, href)) return null;
+	if (href.includes(SENTINEL_PAGE) || href.includes(SENTINEL_WIDTH)) return null;
+	// URL resolution would percent-encode the braces, so they wait as plain words.
+	const resolved = resolve(
+		href.replace(PAGE_NUMBER, SENTINEL_PAGE).replace(MAX_WIDTH, SENTINEL_WIDTH),
+	);
+	if (!resolved || occurrences(resolved, SENTINEL_PAGE) !== 1) return null;
+	const template = catalogPathOf(resolved, config)
+		.replace(SENTINEL_PAGE, PAGE_NUMBER)
+		.replace(SENTINEL_WIDTH, MAX_WIDTH);
+	return isPseShape(count, template) && !holdsSecret(template, config) ? { count, template } : null;
+}
+
+/** The PSE link a `sourcePath` carries, checked again: it came through sync. */
+export function pseOfSourcePath(sourcePath: string): PseLink | null {
+	const match = /#pse=(\d{1,5})\.([^#]+)$/.exec(sourcePath);
+	if (!match) return null;
+	let template: string;
+	try {
+		template = decodeURIComponent(match[2]);
+	} catch {
+		return null;
+	}
+	const count = Number(match[1]);
+	return isPseShape(count, template) ? { count, template } : null;
 }
 
 const catalogBase = (config: OpdsConfig) => config.catalogUrl.trim().replace(/\/+$/, "");
@@ -165,7 +254,9 @@ export function parseOpdsFeed(
 		const links = linksOf(entry);
 		const acquisitions = links.filter((l) => l.rel === ACQUISITION || l.rel === OPEN_ACCESS);
 		if (acquisitions.length > 0) {
-			entries.push(fileEntry(id, title, acquisitions, resolve, config));
+			entries.push(
+				fileEntry(id, title, acquisitions, resolve, config, pseLinkOf(entry, resolve, config)),
+			);
 			continue;
 		}
 		const sub = links.find((l) => isAtom(l.type) && !NOT_SUBSECTION.has(l.rel));
@@ -186,6 +277,7 @@ function fileEntry(
 	acquisitions: Link[],
 	resolve: (href: string | null) => string | null,
 	config: OpdsConfig,
+	pse: PseLink | null,
 ): StorageFile {
 	const offered = acquisitions
 		.map((link) => ({ link, ext: extensionForMime(link.type) }))
@@ -214,7 +306,7 @@ function fileEntry(
 		size: link.length,
 		mimeType: link.type.split(";")[0],
 		href,
-		sourcePath: opdsSourcePath(id, href, config),
+		sourcePath: opdsSourcePath(id, href, config, pse),
 	};
 }
 
@@ -356,6 +448,39 @@ export function opdsSource(connectorId: string, config: OpdsConfig): StorageSour
 		fileAt(sourcePath, name) {
 			const href = opdsHrefOf(sourcePath, config);
 			return href ? { kind: "file", key: sourcePath, name, size: null, sourcePath, href } : null;
+		},
+		pageStream(sourcePath): PageStream | null {
+			const pse = pseOfSourcePath(sourcePath);
+			if (!pse) return null;
+			return {
+				count: pse.count,
+				async readPage(index, signal) {
+					if (!Number.isInteger(index) || index < 0 || index >= pse.count)
+						throw new Error("PAGE_NOT_IN_STREAM");
+					const filled = pse.template
+						.replace(PAGE_NUMBER, String(index))
+						.replace(MAX_WIDTH, String(PSE_MAX_WIDTH));
+					const url = catalogUrlOf(filled, config);
+					if (!url) throw sourceError("SOURCE_REFUSED");
+					let answer: Awaited<ReturnType<typeof connectorReadBytes>>;
+					try {
+						answer = await connectorReadBytes({
+							url: inCatalog(url),
+							headers: { ...headers, accept: "image/*" },
+							plainHttpHost,
+							range: null,
+							maxBytes: ZIP_LIMITS.entryBytes,
+							signal,
+						});
+					} catch (err) {
+						throw sourceErrorOf(err);
+					}
+					if (answer.status !== 200) throw fail(answer.status);
+					if (answer.overflow) throw new Error("COMIC_PAGE_TOO_LARGE");
+					if (!pageImageOf(answer.bytes)) throw new Error("COMIC_PAGE_NOT_IMAGE");
+					return answer.bytes;
+				},
+			};
 		},
 		async readBytes(href, { range, maxBytes, signal }) {
 			let answer: Awaited<ReturnType<typeof connectorReadBytes>>;

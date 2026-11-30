@@ -1,5 +1,5 @@
 import { registerSecret } from "../../utils/redact";
-import { secureGet, secureRemove, secureSet } from "./secure-store";
+import { secureGet, secureRemembered, secureRemove, secureSet } from "./secure-store";
 import { type ConnectorConfig, ConnectorConfigSchema } from "./types";
 
 const keyOf = (connectorId: string) => `connector:${connectorId}`;
@@ -27,10 +27,15 @@ export function secretsOf(config: ConnectorConfig): string[] {
 export async function saveConnectorConfig(
 	connectorId: string,
 	config: ConnectorConfig,
+	{ remember = false }: { remember?: boolean } = {},
 ): Promise<void> {
 	const parsed = ConnectorConfigSchema.parse(config);
 	for (const secret of secretsOf(parsed)) registerSecret(secret);
-	await secureSet(keyOf(connectorId), JSON.stringify(parsed));
+	await secureSet(keyOf(connectorId), JSON.stringify(parsed), { remember });
+}
+
+export function keysRememberedHere(connectorId: string): Promise<boolean> {
+	return secureRemembered(keyOf(connectorId));
 }
 
 /** Null when this device has no setup for the connection, or what it holds no longer parses. */

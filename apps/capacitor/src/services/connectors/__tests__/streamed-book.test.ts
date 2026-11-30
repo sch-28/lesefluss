@@ -260,3 +260,73 @@ describe("a book streamed from the user's storage", () => {
 		expect(db.setPageBookFingerprint).not.toHaveBeenCalled();
 	});
 });
+
+describe("a comic the storage sends only whole (LESE-270.8)", () => {
+	const comic = makeBook({ ...book, originalFormat: "cbz", sourcePath: "books/2#b2#pse=4.p" });
+	const withPages = source as typeof source & { pageStream?: (path: string) => unknown };
+
+	it("is read page by page when the catalog serves its pages, as the book's page count", async () => {
+		state.whole = true;
+		const pages = { count: 4, readPage: vi.fn() };
+		withPages.pageStream = vi.fn(() => pages);
+		try {
+			const file = streamedBookFile(comic);
+			expect(await file.format()).toBe("pse");
+			expect(await file.openPageStream()).toEqual({ stream: pages, pageCount: 3 });
+			expect(withPages.pageStream).toHaveBeenCalledWith("books/2#b2#pse=4.p");
+			await expect(file.open()).rejects.toThrow("STREAM_KEEP_OFFLINE");
+			file.matched?.();
+			await settle();
+			expect(db.setPageBookFingerprint).not.toHaveBeenCalled();
+		} finally {
+			withPages.pageStream = undefined;
+		}
+	});
+
+	it("reads a file that streams by range as itself, even when the catalog serves its pages", async () => {
+		state.whole = false;
+		withPages.pageStream = vi.fn(() => ({ count: 4, readPage: vi.fn() }));
+		try {
+			expect(await streamedBookFile(comic).format()).not.toBe("pse");
+			expect(withPages.pageStream).not.toHaveBeenCalled();
+		} finally {
+			withPages.pageStream = undefined;
+		}
+	});
+
+	it("says Keep offline when the catalog serves no pages", async () => {
+		state.whole = true;
+		withPages.pageStream = vi.fn(() => null);
+		try {
+			await expect(streamedBookFile(comic).format()).rejects.toThrow("SOURCE_NO_RANGES");
+		} finally {
+			withPages.pageStream = undefined;
+		}
+		await expect(streamedBookFile(comic).format()).rejects.toThrow("SOURCE_NO_RANGES");
+	});
+});
+
+describe("a catalog's file is named as the book was imported", () => {
+	const fileAt = (sourcePath: string, name: string) => ({
+		kind: "file" as const,
+		key: sourcePath,
+		name,
+		size: null,
+		sourcePath,
+		href: sourcePath,
+	});
+	const catalog = { ...source, kind: "opds" as const, fileAt };
+
+	it("so an EPUB without its mimetype first is not taken for a comic (ac-4)", async () => {
+		const { storageFileOf } = await import("../streamed-book");
+		const { sniffFormat } = await import("../remote-file");
+		const epubBook = makeBook({ ...book, title: "Dune", originalFormat: "epub" });
+		const file = storageFileOf(catalog as never, epubBook);
+		expect(file.name).toBe("Dune.epub");
+		const zipWithoutMimetype = new TextEncoder().encode("PK\x03\x04....META-INF/container.xml");
+		expect(sniffFormat(zipWithoutMimetype, file.name)).toBe("epub");
+		expect(sniffFormat(zipWithoutMimetype, "Dune")).toBe("cbz");
+		const pulled = makeBook({ ...book, title: "Dune", originalFormat: null, fileFormat: "txt" });
+		expect(storageFileOf(catalog as never, pulled).name).toBe("Dune");
+	});
+});

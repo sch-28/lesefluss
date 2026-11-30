@@ -17,7 +17,7 @@ import {
 	type RemoteImportFailure,
 	storageSourceFor,
 } from "./storage-import";
-import { type StorageFile, sourceError, syncablePath } from "./storage-source";
+import { type StorageFile, sourceError, sourceIdentityOf, syncablePath } from "./storage-source";
 
 /** How a watched folder's last check went on this device. */
 export type WatchStatus =
@@ -89,11 +89,11 @@ async function checkNow(only: string | undefined): Promise<WatchSummary> {
 			const location = source.folderAt(path);
 			if (location === null) throw sourceError("SOURCE_NOT_FOUND");
 			const files = await listAllFiles(source, location);
-			const seen = await getSourcePathsSeen(connectorId);
+			const seen = await seenIdentitiesOf(connectorId);
 			// A file without a path that syncs could not be told apart next time, so it is left to a manual import.
 			const fresh = files.filter((file) => {
 				const filePath = syncablePath(file.sourcePath);
-				return !file.unavailable && filePath !== null && !seen.has(filePath);
+				return !file.unavailable && filePath !== null && !seen.has(sourceIdentityOf(filePath));
 			});
 			if (fresh.length === 0) {
 				setStatus(collection.id, { kind: "checked", added: 0, failed: 0 });
@@ -179,14 +179,18 @@ async function passOver(
 	const retried = new Set(
 		failures.filter((f) => !FAILS_FOR_GOOD.has(f.reason)).map((f) => f.file.key),
 	);
-	const seen = await getSourcePathsSeen(connectorId);
+	const seen = await seenIdentitiesOf(connectorId);
 	const pairs = fresh.flatMap((file) => {
 		const sourcePath = syncablePath(file.sourcePath);
-		return sourcePath && !seen.has(sourcePath) && !retried.has(file.key)
+		return sourcePath && !seen.has(sourceIdentityOf(sourcePath)) && !retried.has(file.key)
 			? [{ connectorId, sourcePath }]
 			: [];
 	});
 	await rememberSkippedSources(pairs);
+}
+
+async function seenIdentitiesOf(connectorId: string): Promise<Set<string>> {
+	return new Set([...(await getSourcePathsSeen(connectorId))].map(sourceIdentityOf));
 }
 
 let startedOnOpen = false;

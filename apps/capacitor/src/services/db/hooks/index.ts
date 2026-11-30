@@ -238,6 +238,7 @@ export const queryHooks = {
 	useConnections: connectorHooks.useConnections,
 	useSaveConnection: connectorHooks.useSaveConnection,
 	useRemoveConnection: connectorHooks.useRemoveConnection,
+	useForgetConnectionKeys: connectorHooks.useForgetConnectionKeys,
 
 	// ── Smart shelves ─────────────────────────────────────────────────────
 	useSmartShelfRows: smartShelfHooks.useSmartShelfRows,

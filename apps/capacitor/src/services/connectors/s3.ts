@@ -1,9 +1,11 @@
 import { checkAddress, plainHttpHostOf } from "./address";
 import {
+	ConnectorHttpError,
 	type ConnectorResponse,
 	connectorRequest,
 	describeHttpError,
 	describeRedirect,
+	reachableIgnoringCors,
 } from "./connector-http";
 import { canonicalQuery, EMPTY_PAYLOAD_SHA256, signV4 } from "./sigv4";
 import type { DraftProblem, S3Config, TestResult } from "./types";
@@ -108,7 +110,15 @@ export function describeS3Answer(res: ConnectorResponse, config: S3Config): Test
 	return { ok: false, part: "response", detail: `Unexpected answer (${res.status})` };
 }
 
-export async function testS3(config: S3Config, now = new Date()): Promise<TestResult> {
+/**
+ * `inBrowser`: a request the browser hid is told apart as a CORS rule or an
+ * unreachable host by asking again without reading the answer.
+ */
+export async function testS3(
+	config: S3Config,
+	now = new Date(),
+	inBrowser = false,
+): Promise<TestResult> {
 	const problem = checkS3Fields(config);
 	if (problem) return { ok: false, ...problem };
 	const url = listUrl(config);
@@ -133,6 +143,20 @@ export async function testS3(config: S3Config, now = new Date()): Promise<TestRe
 		});
 		return describeS3Answer(res, config);
 	} catch (err) {
-		return describeHttpError(err, new URL(url).host);
+		const host = new URL(url).host;
+		if (inBrowser && err instanceof ConnectorHttpError && err.kind === "cors") {
+			return (await reachableIgnoringCors(url))
+				? {
+						ok: false,
+						part: "cors",
+						detail: `${host} answers, but its CORS rule does not let this site read it. Add the rule shown above to the bucket.`,
+					}
+				: {
+						ok: false,
+						part: "address",
+						detail: `No answer from ${host}; check the endpoint and bucket`,
+					};
+		}
+		return describeHttpError(err, host);
 	}
 }

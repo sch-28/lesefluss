@@ -219,6 +219,23 @@ describe("watching a folder (LESE-270.6)", () => {
 		expect(state.imported.flatMap((run) => run.paths)).toEqual(["comics/part-7/4.cbz"]);
 	});
 
+	it("knows a catalog file again when its page stream changed, was added or is gone (LESE-270.8)", async () => {
+		insertBook("old", "books/1/file#book-1");
+		insertBook("streamed", "books/2/file#book-2#pse=10.%2Fp%2F%7BpageNumber%7D");
+		insertBook("deleted", "books/3/file#book-3#pse=4.%2Fp%2F%7BpageNumber%7D");
+		await deleteBook("deleted");
+		state.files = [
+			"books/1/file#book-1#pse=8.%2Fp%2F%7BpageNumber%7D",
+			"books/2/file#book-2#pse=12.%2Fq%2F%7BpageNumber%7D",
+			"books/3/file#book-3",
+			"books/4/file#book-4#pse=2.%2Fp%2F%7BpageNumber%7D",
+		];
+		await watch();
+		expect(state.imported.flatMap((run) => run.paths)).toEqual([
+			"books/4/file#book-4#pse=2.%2Fp%2F%7BpageNumber%7D",
+		]);
+	});
+
 	it("downloads a file that is a copy of a book here, or can't be imported, only once; a network failure is tried again", async () => {
 		state.files = [
 			"comics/part-7/copy.cbz",

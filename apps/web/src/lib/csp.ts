@@ -1,0 +1,55 @@
+// By path: vite.config.ts imports this file, and Vite leaves a workspace package to Node, which loads no .ts.
+import { WEB_S3_CONNECT_SRC } from "../../../../packages/core/src/web-storage-hosts";
+
+export type CspOrigins = {
+	umamiUrl: string;
+	betterAuthUrl: string;
+	catalogUrl: string;
+	sentryOrigin: string;
+};
+
+// BETTER_AUTH_URL is same-origin in prod (covered by 'self') but differs in dev
+// (e.g. http://localhost:3000 while the page is loaded from another host) - listing
+// it keeps auth calls allowed in both environments.
+// The website's server-rendered pages carry inline scripts; /app runs none
+// (its boot scripts are files), so its policy drops 'unsafe-inline'. /app needs
+// wasm-unsafe-eval for SQLite WASM (its database worker gets the same header)
+// and unsafe-eval for the sql.js fallback. The book importer styles each EPUB
+// section in a blob: frame, which carries its own stricter policy. Reader word
+// lookups go to the catalog origin, which is already in connect-src below.
+function buildCsp(
+	origins: CspOrigins,
+	scriptSrc: string,
+	connectExtra: readonly string[] = [],
+	extraDirectives: string[] = [],
+) {
+	const { umamiUrl, betterAuthUrl, catalogUrl, sentryOrigin } = origins;
+	const connectSrc = ["'self'", umamiUrl, betterAuthUrl, catalogUrl, sentryOrigin, ...connectExtra];
+	return [
+		"default-src 'self'",
+		`script-src 'self'${scriptSrc}${umamiUrl ? ` ${umamiUrl}` : ""}`,
+		"style-src 'self' 'unsafe-inline'",
+		`img-src 'self' data: blob:${catalogUrl ? ` ${catalogUrl}` : ""}`,
+		"font-src 'self' data:",
+		"media-src 'self'",
+		`connect-src ${connectSrc.filter(Boolean).join(" ")}`,
+		"frame-ancestors 'none'",
+		"base-uri 'self'",
+		"form-action 'self'",
+		...extraDirectives,
+	].join("; ");
+}
+
+export const siteCsp = (origins: CspOrigins) => buildCsp(origins, " 'unsafe-inline'");
+
+/**
+ * Synced book images move through presigned URLs on the R2 bucket's own host,
+ * and the user's own S3 storage is read straight from the browser: only the
+ * fixed providers, never `https:` as a whole (LESE-270.7).
+ */
+export const appCsp = (origins: CspOrigins) =>
+	buildCsp(origins, " 'wasm-unsafe-eval' 'unsafe-eval'", WEB_S3_CONNECT_SRC, [
+		"worker-src 'self'",
+		"frame-src 'self' blob:",
+		"object-src 'none'",
+	]);

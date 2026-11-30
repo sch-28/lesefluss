@@ -258,6 +258,20 @@ describe("importing a folder", () => {
 		});
 	});
 
+	it("does not import a catalog file again when its page stream changed (LESE-270.8)", async () => {
+		const fetch = stubBucket({ "2.cbz": 100 });
+		pipeline.getBookIdsBySource.mockResolvedValue(
+			new Map([["2.cbz#e#pse=3.%2Fp%2F%7BpageNumber%7D", "had-2"]]),
+		);
+		const result = await importRemoteFiles({
+			source: s3Source("c1", config),
+			files: [{ ...file("2.cbz"), sourcePath: "2.cbz#e#pse=5.%2Fq%2F%7BpageNumber%7D" }],
+			describeError: importErrorMessage,
+		});
+		expect(result).toMatchObject({ imported: 0, alreadyHad: 1 });
+		expect(fetch).not.toHaveBeenCalled();
+	});
+
 	it("does not import a file again: by its path without a download, by its bytes after one", async () => {
 		const fetch = stubBucket({ "1.cbz": 100, "2.cbz": 100, "3.cbz": 100 });
 		pipeline.getBookIdsBySource.mockResolvedValue(new Map([["2.cbz", "had-2"]]));
