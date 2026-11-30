@@ -21,6 +21,8 @@ const STREAM_CAPS: Record<StreamFormat, number> = {
 	epub: TEXT_IMPORT_MAX_BYTES,
 };
 
+const FINGERPRINT_MAX_BYTES = Math.max(...Object.values(STREAM_CAPS), PAGE_FILE_CAPS.cbz);
+
 const RANGE = /^bytes (\d+)-(\d+)\/(\d+)$/i;
 
 /**
@@ -194,4 +196,39 @@ export async function openStreamedFile(
 			readAhead: STREAM_READ_AHEAD,
 		}),
 	};
+}
+
+/**
+ * The sha256 of a file in the user's storage, read in order in ranged parts.
+ * `SOURCE_NO_RANGES` when the storage only sends whole files, and
+ * `IMPORT_TOO_LARGE` for a size past every import limit, so a storage that
+ * reports a huge size can't keep the check reading forever.
+ */
+export async function fingerprintRemoteFile(
+	source: StorageSource,
+	file: StorageFile,
+	{
+		signal,
+		onBytes,
+	}: { signal?: AbortSignal; onBytes?: (read: number, total: number) => void } = {},
+): Promise<{ sha256: string; total: number }> {
+	const { head, total } = await probeFile(source, file, signal);
+	if (total > FINGERPRINT_MAX_BYTES) throw new Error("IMPORT_TOO_LARGE");
+	const hasher = createSha256();
+	hasher.update(head);
+	let read = head.byteLength;
+	onBytes?.(read, total);
+	while (read < total) {
+		if (signal?.aborted) throw new Error("CANCELLED");
+		const length = Math.min(CHUNK_BYTES, total - read);
+		const answer = await source.readBytes(file.href, {
+			range: { offset: read, length },
+			maxBytes: length,
+			signal,
+		});
+		hasher.update(checkedRange(answer, read, length, total).bytes);
+		read += length;
+		onBytes?.(read, total);
+	}
+	return { sha256: hasher.hex(), total };
 }

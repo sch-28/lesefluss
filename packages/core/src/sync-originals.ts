@@ -84,5 +84,9 @@ export type OriginalListResponse = {
 	files: { sha256: string; bytes: number; title: string }[];
 };
 
-/** Stop syncing: the server copy goes, the books and every device's local file stay. */
-export type OriginalRemoveRequest = { sha256: string };
+/**
+ * Stop syncing: the server copy goes, the books and every device's local file stay.
+ * `onlyPending` drops only a reservation: a stored file stays and the answer is 409 with `stored: true`.
+ * A server that predates it ignores the field.
+ */
+export type OriginalRemoveRequest = { sha256: string; onlyPending?: boolean };

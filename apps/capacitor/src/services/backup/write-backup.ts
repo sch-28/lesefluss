@@ -157,7 +157,7 @@ export async function writeBackup(
 			.map(bookmarkToSync)
 			.filter(isLive)
 			.map((b) => pages.bookmark(b)),
-		collections: collections.map(collectionToSync).filter(isLive),
+		collections: collections.map((c) => collectionToSync(c)).filter(isLive),
 		collectionBooks: collectionBooks.map(collectionBookToSync).filter(isLive),
 		collectionEntries: collectionEntries.map(collectionEntryToSync).filter(isLive),
 		smartShelves: smartShelves.map(smartShelfToSync).filter(isLive),

@@ -40,7 +40,8 @@ export function storageReachOf(
 	return isHere ? "here" : "not-here";
 }
 
-function fileOf(source: StorageSource, book: SourcedBook): StorageFile {
+/** The book's file in the user's storage, as `source` names it. */
+export function storageFileOf(source: StorageSource, book: SourcedBook): StorageFile {
 	const path = book.sourcePath ?? "";
 	const name = source.kind === "s3" ? (path.split("/").pop() ?? path) : book.title;
 	const file = source.fileAt(path, name);
@@ -78,7 +79,7 @@ export function streamedBookFile(book: StreamedBook) {
 	const open = () => {
 		opening ??= (async () => {
 			const source = await storageSourceFor(book.sourceConnectorId ?? "");
-			const streamed = await openStreamedFile(source, fileOf(source, book), {
+			const streamed = await openStreamedFile(source, storageFileOf(source, book), {
 				onFingerprint: (sha) => {
 					proven = sha;
 					land();
@@ -124,7 +125,7 @@ export async function keepBookOffline(
 ): Promise<AttachOutcome> {
 	if (!hasStoragePlace(book)) throw sourceError("SOURCE_NOT_FOUND");
 	const source = await storageSourceFor(book.sourceConnectorId ?? "");
-	const file = fileOf(source, book);
+	const file = storageFileOf(source, book);
 	// A storage that sends no parts still has its file kept: then its size and the book's format must do.
 	const probed = await probeFile(source, file, signal).catch((err: unknown) => {
 		if (err instanceof Error && err.message === "SOURCE_NO_RANGES") return null;

@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { BOOK_SOURCE_PATH_MAX, PAGE_FILE_CAPS, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
+import { PAGE_FILE_CAPS, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 import { runSequential, type SequentialProgress } from "../batch/run-sequential";
 import { commitStagedImport, parsePickedFile, type StagedImport } from "../book-import";
 import {
@@ -13,9 +13,12 @@ import { readNativeFile, readWebFile } from "../book-import/sources/read-file";
 import { adoptBookSource, getBookIdsBySource } from "../db/queries/books";
 import {
 	appendBooksToCollection,
+	type CollectionFolder,
 	createCollectionWithBooks,
+	getCollectionByFolder,
 	getCollections,
 	normalizeCollectionName,
+	setCollectionFolder,
 } from "../db/queries/collections";
 import { platformBackend } from "../originals";
 import { convertCbrNative, copyFile, copyNative, freeBytes } from "../originals/stream";
@@ -30,6 +33,7 @@ import {
 	type StorageFile,
 	type StorageSource,
 	sourceError,
+	syncablePath,
 } from "./storage-source";
 
 /** The download's share of the progress bar; the parse fills the rest. */
@@ -168,6 +172,8 @@ export type RemoteBatchOptions = {
 	files: StorageFile[];
 	/** One ordered collection of these files, in this order. */
 	collectionName?: string;
+	/** The folder they were listed from (`StorageSource.folderPath`): its collection is found by it. */
+	folderPath?: string | null;
 	describeError: (err: unknown) => string;
 	signal?: AbortSignal;
 	onProgress?: (progress: SequentialProgress) => void;
@@ -184,6 +190,7 @@ export async function importRemoteFiles({
 	source,
 	files,
 	collectionName,
+	folderPath,
 	describeError,
 	signal,
 	onProgress,
@@ -244,7 +251,8 @@ export async function importRemoteFiles({
 	const bookIds = files.flatMap((f) => bookIdByKey.get(f.key) ?? []);
 	let collectionId: string | null = null;
 	if (collectionName && bookIds.length > 0) {
-		collectionId = await intoOrderedCollection(collectionName, bookIds);
+		const folder = folderPath ? { connectorId: source.connectorId, path: folderPath } : null;
+		collectionId = await intoOrderedCollection(collectionName, bookIds, folder);
 	}
 	return {
 		imported: run.succeeded - alreadyHad,
@@ -258,18 +266,30 @@ export async function importRemoteFiles({
 	};
 }
 
-/** A folder imported again fills the ordered collection its first import made instead of making a second. */
-async function intoOrderedCollection(name: string, bookIds: string[]): Promise<string> {
+/**
+ * A folder imported again fills the ordered collection its first import made
+ * instead of making a second: found by the folder, so a renamed one still is.
+ * One made before collections remembered their folder is found by its name
+ * and remembers it from then on.
+ */
+export async function intoOrderedCollection(
+	name: string,
+	bookIds: string[],
+	folder: CollectionFolder | null,
+): Promise<string> {
+	const byFolder = folder ? await getCollectionByFolder(folder) : null;
 	const wanted = normalizeCollectionName(name);
-	const existing = (await getCollections()).find(
-		(c) => c.ordered && !c.seriesKey && c.name === wanted,
-	);
-	if (!existing) return (await createCollectionWithBooks(name, bookIds, { ordered: true })).id;
-	await appendBooksToCollection(existing.id, bookIds);
+	const existing =
+		byFolder ??
+		(await getCollections()).find(
+			(c) => c.ordered && !c.seriesKey && c.name === wanted && !(folder && c.sourcePath),
+		);
+	if (!existing) {
+		const created = await createCollectionWithBooks(name, bookIds, { ordered: true });
+		if (folder) await setCollectionFolder(created.id, folder);
+		return created.id;
+	}
+	if (folder && !existing.sourcePath) await setCollectionFolder(existing.id, folder);
+	if (bookIds.length > 0) await appendBooksToCollection(existing.id, bookIds);
 	return existing.id;
-}
-
-/** The sync schema refuses an address or an overlong path, and one refused book would fail the whole push. */
-export function syncablePath(path: string): string | null {
-	return path && !path.includes("://") && path.length <= BOOK_SOURCE_PATH_MAX ? path : null;
 }

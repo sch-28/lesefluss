@@ -67,6 +67,13 @@ export const CONNECTOR_ID_PATTERN = /^[0-9a-f]{8,32}$/;
 
 /** Longest `sourcePath`: an S3 key is at most 1024 bytes, an OPDS entry id plus its link a little more. */
 export const BOOK_SOURCE_PATH_MAX = 2048;
+
+/** A place inside a storage connection, never an address, which could carry a key. */
+const storagePath = () =>
+	z
+		.string()
+		.max(BOOK_SOURCE_PATH_MAX)
+		.refine((path) => !path.includes("://"), "A path, not an address");
 /** Longest series volume ("1963", "2"); ComicRack's own values are a year or a short number. */
 export const BOOK_SERIES_VOLUME_MAX = 20;
 
@@ -94,12 +101,7 @@ export const SyncBookFieldsSchema = z.object({
 	// Where in the user's own storage the book came from: the connection id and a
 	// place inside it, never an address, which could carry a key. Optional for 2.2 clients.
 	sourceConnectorId: z.string().regex(CONNECTOR_ID_PATTERN).nullable().optional(),
-	sourcePath: z
-		.string()
-		.max(BOOK_SOURCE_PATH_MAX)
-		.refine((path) => !path.includes("://"), "A path, not an address")
-		.nullable()
-		.optional(),
+	sourcePath: storagePath().nullable().optional(),
 	// Optional so clients that pre-date the field still validate; absent means
 	// "unknown", not "never finished".
 	finishedAt: z.number().int().nonnegative().nullable().optional(),
@@ -486,6 +488,14 @@ export const SyncCollectionSchema = z.object({
 		.nullable()
 		.optional(),
 	coverImage: collectionCoverImage().nullable().optional(),
+	/**
+	 * The folder in the user's storage this collection was made from, found
+	 * again by it, and whether new files there join it. Sent only to a server
+	 * with FOLDER_WATCH_CAPABILITY; absent keeps what is stored.
+	 */
+	sourceConnectorId: z.string().regex(CONNECTOR_ID_PATTERN).nullable().optional(),
+	sourcePath: storagePath().nullable().optional(),
+	watched: z.boolean().optional(),
 	deleted: z.boolean(),
 	createdAt: epochMs(),
 	updatedAt: epochMs(),

@@ -420,6 +420,8 @@ export default defineShots<Page>({
 			"/tabs/social/buddy-read/$id": NEEDS_ACCOUNT,
 			"/tabs/social/buddy-read-discussion/$id": NEEDS_ACCOUNT,
 			"/tabs/social/invite/$token": "needs an invite the sync server issued",
+			"/tabs/library/storage":
+				"browses a saved S3/OPDS connection; the capture has no connection and no outside network (e2e/storage-location-watch.spec.ts covers it against a mock S3)",
 			"/tabs/social/profile/$userId": NEEDS_ACCOUNT,
 		},
 	},

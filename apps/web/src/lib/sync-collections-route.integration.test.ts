@@ -106,6 +106,9 @@ describe.skipIf(!hasDb)("sync route collections (integration)", () => {
 				description: null,
 				coverBookId: null,
 				coverImage: null,
+				sourceConnectorId: null,
+				sourcePath: null,
+				watched: false,
 			},
 		]);
 		expect(data.collectionBooks?.map((m) => m.bookId).sort()).toEqual(["aaaaaaaa", "bbbbbbbb"]);
@@ -150,6 +153,9 @@ describe.skipIf(!hasDb)("sync route collections (integration)", () => {
 			description: null,
 			coverBookId: null,
 			coverImage: null,
+			sourceConnectorId: null,
+			sourcePath: null,
+			watched: false,
 		});
 		const pulled = data.collectionBooks?.filter((m) => m.collectionId === series.collectionId);
 		expect(pulled?.sort((a, b) => a.bookId.localeCompare(b.bookId))).toEqual(volumes);
@@ -195,5 +201,26 @@ describe.skipIf(!hasDb)("sync route collections (integration)", () => {
 			collectionEntries: [entry({ entryId: "e000000000000002", title: "", updatedAt: 6_000 })],
 		});
 		expect(res.status).toBe(400);
+	});
+
+	test("a watched folder round-trips without any address, and an older app keeps it (LESE-270.6)", async () => {
+		const folder = { sourceConnectorId: "c0ffee01", sourcePath: "comics/part-7/", watched: true };
+		const watched: SyncCollection = { ...shelf, collectionId: "w1", ...folder };
+		expect((await push({ collections: [watched] })).ok).toBe(true);
+		expect((await pull()).collections?.find((c) => c.collectionId === "w1")).toMatchObject(folder);
+		const older: SyncCollection = {
+			...shelf,
+			collectionId: "w1",
+			name: "Renamed",
+			updatedAt: 2_000,
+		};
+		expect((await push({ collections: [older] })).ok).toBe(true);
+		const pulled = (await pull()).collections?.find((c) => c.collectionId === "w1");
+		expect(pulled).toMatchObject({ ...folder, name: "Renamed" });
+		expect(JSON.stringify(pulled)).not.toContain("://");
+		const address = { ...watched, sourcePath: "https://k:s@s3.example.com/b/", updatedAt: 3_000 };
+		expect((await push({ collections: [address] })).ok).toBe(false);
+		expect((await pull()).collections?.find((c) => c.collectionId === "w1")).toMatchObject(folder);
+		await push({ collections: [{ ...watched, deleted: true, updatedAt: 4_000 }] });
 	});
 });

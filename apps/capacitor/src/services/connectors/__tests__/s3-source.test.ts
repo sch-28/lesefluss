@@ -135,3 +135,20 @@ describe("an S3 source", () => {
 		await expect(s3Source("c1", config).list("marvel/")).rejects.toThrow("SOURCE_LOGIN_REJECTED");
 	});
 });
+
+describe("a watched S3 folder (LESE-270.6)", () => {
+	const source = s3Source("c1", config);
+
+	it("keeps a folder inside the prefix as a path and finds it again", () => {
+		expect(source.folderPath("marvel/annuals/")).toBe("marvel/annuals/");
+		expect(source.folderAt("marvel/annuals/")).toBe("marvel/annuals/");
+	});
+
+	it("keeps no path for the root, a folder outside the prefix or one with dot segments", () => {
+		expect(source.folderPath("marvel/")).toBeNull();
+		expect(source.folderPath("other/")).toBeNull();
+		expect(source.folderPath("marvel/../")).toBeNull();
+		expect(source.folderAt("other/")).toBeNull();
+		expect(source.folderAt("marvel/../dc/")).toBeNull();
+	});
+});

@@ -785,6 +785,26 @@ describe.skipIf(!hasDb)("synced original files (integration)", () => {
 		expect(await rows(owner)).toEqual([]);
 	});
 
+	test("a remove meant for a reservation drops it, and never a stored file (LESE-270.5)", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const open = file(`pend-${run}`, 100);
+		const stored = file(`pends-${run}`, 100);
+		await insertBook(owner, "pend1", open.sha256);
+		await insertBook(owner, "pend2", stored.sha256);
+		await reserveFor(owner, "pend1", open);
+		await upload(owner, "pend2", stored);
+
+		const kept = await remove(owner, { sha256: stored.sha256, onlyPending: true });
+		expect(kept.status).toBe(409);
+		expect(await kept.json()).toMatchObject({ stored: true });
+		expect((await list(owner)).body.files.map((x) => x.sha256)).toEqual([stored.sha256]);
+		expect(mem.objects.has(originalKey(owner, stored.sha256))).toBe(true);
+
+		expect((await remove(owner, { sha256: open.sha256, onlyPending: true })).status).toBe(204);
+		expect(mem.uploads.size).toBe(0);
+		expect((await rows(owner)).map((r) => r.sha256)).toEqual([stored.sha256]);
+	});
+
 	test("a store that refuses Stop syncing keeps the file listed", async () => {
 		_setOriginalStoreForTests(mem.store);
 		const f = file(`stopf-${run}`, 100);

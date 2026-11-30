@@ -16,6 +16,7 @@ import {
 	type StorageSource,
 	sourceError,
 	sourceErrorOf,
+	syncablePath,
 } from "./storage-source";
 import type { OpdsConfig } from "./types";
 
@@ -338,6 +339,19 @@ export function opdsSource(connectorId: string, config: OpdsConfig): StorageSour
 			}
 			if (!answer.ok) throw fail(answer.status);
 			return answer.file;
+		},
+		folderPath(location) {
+			const url = resolveInCatalog(location, catalogUrl, catalogUrl);
+			if (!url || url === catalogUrl) return null;
+			const catalog = catalogBase(config);
+			const parsed = new URL(url);
+			const path = url.startsWith(`${catalog}/`)
+				? url.slice(catalog.length + 1)
+				: parsed.pathname + parsed.search;
+			return holdsSecret(path, config) ? null : syncablePath(path);
+		},
+		folderAt(path) {
+			return path.includes("#") ? null : opdsHrefOf(path, config);
 		},
 		fileAt(sourcePath, name) {
 			const href = opdsHrefOf(sourcePath, config);

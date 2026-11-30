@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { BytesAnswer } from "../connector-http";
-import { checkedRange, openStreamedFile, sniffFormat } from "../remote-file";
+import { checkedRange, fingerprintRemoteFile, openStreamedFile, sniffFormat } from "../remote-file";
 import type { ReadBytesOptions, StorageFile, StorageSource } from "../storage-source";
 
 const MB = 1024 * 1024;
@@ -115,6 +115,12 @@ describe("a file streamed from the user's storage", () => {
 	it("refuses a file past the import limit before reading past its first part", async () => {
 		const { source, asked } = storage(pdf(64 * 1024), { claimedTotal: 600 * MB });
 		await expect(openStreamedFile(source, FILE)).rejects.toThrow("IMPORT_TOO_LARGE");
+		expect(asked).toHaveLength(1);
+	});
+
+	it("never checks a file whose size is past every import limit (LESE-270.5)", async () => {
+		const { source, asked } = storage(pdf(64 * 1024), { claimedTotal: 50_000 * MB });
+		await expect(fingerprintRemoteFile(source, FILE)).rejects.toThrow("IMPORT_TOO_LARGE");
 		expect(asked).toHaveLength(1);
 	});
 

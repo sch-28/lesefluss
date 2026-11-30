@@ -59,6 +59,7 @@ import {
 } from "./ordered-collection";
 import { useCollectionSharing } from "./use-collection-sharing";
 import { useLibraryItems } from "./use-library-items";
+import { WatchedFolderNote } from "./watched-folder-note";
 
 type EntriesView = "covers" | "list";
 const ENTRIES_VIEW_KEY = "collection-page-view";
@@ -347,6 +348,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 			description={{ text: collection.description }}
 		>
 			{sharing.updateBanner}
+			<WatchedFolderNote collection={collection} />
 			<CollectionReadCards
 				items={sharing.together}
 				onOpenBook={openBookById}

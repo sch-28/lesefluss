@@ -8,6 +8,7 @@ import { Card } from "@/components/card";
 import { LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { useToast } from "@/components/toast";
 import { useKeepFocus } from "@/hooks/use-keep-focus";
+import { hasStoragePlace } from "@/services/connectors/streamed-book";
 import { syncKeys } from "@/services/db/hooks/query-keys";
 import {
 	useCloudStorage,
@@ -33,7 +34,7 @@ import { formatBytePair, formatBytes } from "@/utils/format-bytes";
 import { formatPercent } from "@/utils/format-percent";
 import { type FileSyncState, fileSyncState } from "./file-sync-state";
 
-function useUploadView(bookId: string) {
+export function useUploadView(bookId: string) {
 	useEffect(() => {
 		void loadOriginalUploads();
 	}, []);
@@ -41,22 +42,22 @@ function useUploadView(bookId: string) {
 	return useSyncExternalStore(subscribeUploads, view, view);
 }
 
-/** "Sync this file" in Book details: a page book's own file, offered to the account's other devices. */
-export function FileSyncRow({ book, isLoggedIn }: { book: Book; isLoggedIn: boolean }) {
-	const eligible = canSyncFile(book);
+/**
+ * A book's own file against the account's synced copies, for Sync this file
+ * and File location alike. `asksServer` off reads nothing from the server.
+ */
+export function useFileSyncState(book: Book, isLoggedIn: boolean, asksServer: boolean) {
 	const view = useUploadView(book.id);
 	const isOnline = useIsOnline();
-	const { data: cloud } = useCloudStorage(isLoggedIn && eligible);
-	const syncedFiles = useSyncedFiles(isLoggedIn && eligible);
+	const { data: cloud } = useCloudStorage(asksServer);
+	const syncedFiles = useSyncedFiles(asksServer);
 	const listed = syncedFiles.data;
-	const stop = useStopSyncingFile();
-	const { showToast } = useToast();
-	const [isBusy, setIsBusy] = useState(false);
+	const hasFileHere = canSyncFile(book);
 	const filePath = book.filePath ?? "";
 	const { data: fileBytes, isError: fileUnreadable } = useQuery({
 		queryKey: syncKeys.originalBytes(filePath),
 		queryFn: () => originalFileBytes(filePath),
-		enabled: isLoggedIn && eligible,
+		enabled: asksServer && hasFileHere,
 		staleTime: Number.POSITIVE_INFINITY,
 		retry: false,
 	});
@@ -67,18 +68,32 @@ export function FileSyncRow({ book, isLoggedIn }: { book: Book; isLoggedIn: bool
 	useEffect(() => {
 		if (listedAfterStore) dropStoredView(book.id);
 	}, [listedAfterStore, book.id]);
-	if (!eligible) return null;
-
 	const space = listed ?? cloud?.quota ?? null;
 	const state = fileSyncState({
 		isLoggedIn,
 		isOnline,
-		bytes: fileUnreadable ? "unreadable" : (fileBytes ?? null),
+		bytes: !hasFileHere ? null : fileUnreadable ? "unreadable" : (fileBytes ?? null),
 		view,
 		syncedBytes: files ? (entry?.bytes ?? false) : null,
 		listFailed: syncedFiles.isError || (!isOnline && !listed),
 		space: space ? { usedBytes: space.usedBytes, quotaBytes: space.quotaBytes } : null,
 	});
+	return { state, isOnline, hasFileHere, isListed: files !== null, isStored: !!entry, syncedFiles };
+}
+
+/**
+ * "Sync this file" in Book details: a page book's own file, offered to the
+ * account's other devices. A book from the user's storage has File location
+ * in its place.
+ */
+export function FileSyncRow({ book, isLoggedIn }: { book: Book; isLoggedIn: boolean }) {
+	const eligible = canSyncFile(book) && !hasStoragePlace(book);
+	const { state, syncedFiles } = useFileSyncState(book, isLoggedIn, isLoggedIn && eligible);
+	const stop = useStopSyncingFile();
+	const { showToast } = useToast();
+	const [isBusy, setIsBusy] = useState(false);
+	if (!eligible) return null;
+
 	// biome-ignore lint/style/noNonNullAssertion: canSyncFile checked it.
 	const sha256 = book.sourceSha256!;
 
@@ -131,7 +146,7 @@ const canSwitch = (state: FileSyncState) =>
 const isOn = (state: FileSyncState) =>
 	canSwitch(state) && state.kind !== "off" && state.kind !== "refused";
 
-function title(state: FileSyncState): string {
+export function syncTitle(state: FileSyncState): string {
 	switch (state.kind) {
 		case "preparing":
 			return `Preparing · ${formatPercent(state.share * 100)}`;
@@ -170,7 +185,7 @@ export function SyncRowBody({
 	onTurnOff: () => void;
 }) {
 	const switchId = useId();
-	const label = title(state);
+	const label = syncTitle(state);
 	const focus = useKeepFocus<HTMLDivElement>(`${state.kind}:${disabled}`);
 	// Preparing shows its percent in the title only, so the bar fills once, with the upload.
 	const progress =
@@ -240,7 +255,7 @@ export function SyncRowBody({
 	);
 }
 
-function SyncRowSub({ state }: { state: FileSyncState }) {
+export function SyncRowSub({ state }: { state: FileSyncState }) {
 	switch (state.kind) {
 		case "signed-out":
 			return (

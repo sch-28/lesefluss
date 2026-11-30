@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { opdsSource } from "../opds-source";
-import { openStreamedFile } from "../remote-file";
+import { fingerprintRemoteFile, openStreamedFile } from "../remote-file";
 import { s3Source } from "../s3-source";
 import type { StorageFile } from "../storage-source";
 
@@ -19,6 +19,7 @@ vi.mock("../secrets", async (importOriginal) => ({
 }));
 
 const { keepBookOffline } = await import("../streamed-book");
+const { listAllFiles } = await import("../storage-import");
 
 const S3_CONFIG = {
 	kind: "s3" as const,
@@ -125,7 +126,18 @@ describe("connectors only ever read", () => {
 			...STREAMED_BOOK,
 			sourceConnectorId: "c1",
 		} as Parameters<typeof keepBookOffline>[0]).catch(() => {});
-		expect(methods.length).toBeGreaterThanOrEqual(9);
+		// File location's check and a watched folder's look (LESE-270.5, 270.6).
+		await fingerprintRemoteFile(s3, file).catch(() => {});
+		await fingerprintRemoteFile(opds, { ...file, href: "https://komga.example/opds/f" }).catch(
+			() => {},
+		);
+		const s3Folder = s3.folderAt("comics/");
+		const opdsFolder = opds.folderAt("/opds/series/1");
+		expect(s3Folder).not.toBeNull();
+		expect(opdsFolder).not.toBeNull();
+		await listAllFiles(s3, s3Folder ?? "").catch(() => {});
+		await listAllFiles(opds, opdsFolder ?? "").catch(() => {});
+		expect(methods.length).toBeGreaterThanOrEqual(13);
 		expect(new Set(methods)).toEqual(new Set(["GET", "HEAD"]));
 	});
 

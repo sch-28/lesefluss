@@ -51,6 +51,7 @@ import {
 	books,
 	type Chapter,
 	deviceBookRevisions,
+	droppedSources,
 	glossaryEntries,
 	highlights,
 	type ImageAnchor,
@@ -158,6 +159,62 @@ export async function getBookByCatalogId(catalogId: string): Promise<Book | null
 		.from(books)
 		.where(and(eq(books.catalogId, catalogId), eq(books.deleted, false)));
 	return rows[0] ?? null;
+}
+
+/**
+ * Every path of one connection this library has had a book for or skips
+ * (deleted books, files linked to another book): a watched folder adds only
+ * files beyond these.
+ */
+export async function getSourcePathsSeen(sourceConnectorId: string): Promise<Set<string>> {
+	const [rows, dropped] = await Promise.all([
+		db
+			.select({ sourcePath: books.sourcePath })
+			.from(books)
+			.where(eq(books.sourceConnectorId, sourceConnectorId)),
+		db
+			.select({ sourcePath: droppedSources.sourcePath })
+			.from(droppedSources)
+			.where(eq(droppedSources.connectorId, sourceConnectorId)),
+	]);
+	return new Set([...rows, ...dropped].flatMap((r) => (r.sourcePath ? [r.sourcePath] : [])));
+}
+
+export type SourcePair = { connectorId: string; sourcePath: string };
+
+/** Old Android SQLite binds at most 999 parameters per statement; two per row. */
+const SKIPPED_PER_INSERT = 400;
+
+/**
+ * Paths a watched folder skips from now on: a book deleted anywhere, or a file
+ * that links to no book of its own here.
+ */
+export async function rememberSkippedSources(pairs: readonly SourcePair[]): Promise<void> {
+	for (let i = 0; i < pairs.length; i += SKIPPED_PER_INSERT) {
+		await db
+			.insert(droppedSources)
+			.values(pairs.slice(i, i + SKIPPED_PER_INSERT).map((p) => ({ ...p })))
+			.onConflictDoNothing();
+	}
+}
+
+/** Never fails the delete: without it a watched folder may only add the file again. */
+async function rememberDroppedSource(id: string): Promise<void> {
+	try {
+		await insertDroppedSource(id);
+	} catch {}
+}
+
+async function insertDroppedSource(id: string): Promise<void> {
+	const [row] = await db
+		.select({ connectorId: books.sourceConnectorId, sourcePath: books.sourcePath })
+		.from(books)
+		.where(eq(books.id, id));
+	if (!row?.connectorId || !row.sourcePath) return;
+	await db
+		.insert(droppedSources)
+		.values({ connectorId: row.connectorId, sourcePath: row.sourcePath })
+		.onConflictDoNothing();
 }
 
 /** The live books imported from one connection, by the path inside it: an import of the same path again is a copy. */
@@ -1283,6 +1340,7 @@ export async function deleteBook(id: string, mergedInto: string | null = null): 
 		.update(books)
 		.set({ deleted: true, isActive: false, mergedInto, updatedAt: serverNow() })
 		.where(eq(books.id, id));
+	await rememberDroppedSource(id);
 	clearPendingPosition(id);
 	await deleteSeriesEmptiedByBook(id);
 	// Cascade book-scoped glossary entries; global ones (bookId IS NULL) survive
@@ -1342,6 +1400,7 @@ export async function deleteOrphanedContentRows(): Promise<number> {
  * didn't originate the delete and therefore still have the local rows.
  */
 export async function hardDeleteBook(id: string): Promise<void> {
+	await rememberDroppedSource(id);
 	await db.delete(glossaryEntries).where(eq(glossaryEntries.bookId, id));
 	await db.delete(highlights).where(eq(highlights.bookId, id));
 	await db.delete(bookContent).where(eq(bookContent.bookId, id));

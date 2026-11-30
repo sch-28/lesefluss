@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SyncBookSchema } from "../sync";
+import { SyncBookSchema, SyncCollectionSchema } from "../sync";
 
 const book = {
 	bookId: "deadbeef",
@@ -36,6 +36,43 @@ describe("a book's storage source on the wire", () => {
 		}
 		expect(
 			SyncBookSchema.safeParse({ ...book, sourceConnectorId: "https://komga.example" }).success,
+		).toBe(false);
+	});
+});
+
+describe("a watched folder on the wire (LESE-270.6)", () => {
+	const collection = {
+		collectionId: "c1",
+		name: "part-7",
+		sortOrder: 0,
+		deleted: false,
+		createdAt: 1_000,
+		updatedAt: 1_000,
+	};
+
+	it("is optional, and a connection id, a folder path and the watch are accepted", () => {
+		expect(SyncCollectionSchema.safeParse(collection).success).toBe(true);
+		expect(
+			SyncCollectionSchema.safeParse({
+				...collection,
+				sourceConnectorId: "0a1b2c3d",
+				sourcePath: "comics/part-7/",
+				watched: true,
+			}).success,
+		).toBe(true);
+	});
+
+	it("never carries an address or a connection id that is not one", () => {
+		for (const sourcePath of ["https://k:s@s3.example.com/b/part-7/", "s3://b/part-7/"]) {
+			expect(
+				SyncCollectionSchema.safeParse({ ...collection, sourceConnectorId: "0a1b2c3d", sourcePath })
+					.success,
+				sourcePath,
+			).toBe(false);
+		}
+		expect(
+			SyncCollectionSchema.safeParse({ ...collection, sourceConnectorId: "https://komga.example" })
+				.success,
 		).toBe(false);
 	});
 });

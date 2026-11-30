@@ -23,7 +23,8 @@ import { log } from "@/utils/log";
 import { redactLocator } from "@/utils/redact";
 import { importErrorMessage } from "../import-errors";
 
-export type Crumb = { location: string; title: string };
+/** `isSearch`: a search's results, which no collection remembers as a folder. */
+export type Crumb = { location: string; title: string; isSearch?: boolean };
 
 export type ImportRun = {
 	progress: SequentialProgress;
@@ -157,7 +158,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 				toast.warning("This catalog has no search");
 				return;
 			}
-			goTo([...trail.slice(0, 1), { location, title: `Search: ${query.trim()}` }]);
+			goTo([...trail.slice(0, 1), { location, title: `Search: ${query.trim()}`, isSearch: true }]);
 		} catch (err) {
 			logFailure("search failed", err);
 			toast.warning(importErrorMessage(err));
@@ -245,13 +246,15 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 			endRun();
 			return;
 		}
-		await importBatch(files, here.title || connectionLabel, controller);
+		const folderPath = here.isSearch ? null : source.folderPath(here.location);
+		await importBatch(files, here.title || connectionLabel, controller, folderPath);
 	};
 
 	const importBatch = async (
 		files: StorageFile[],
 		collectionName?: string,
 		controller = startRun(),
+		folderPath: string | null = null,
 	) => {
 		if (!source) return;
 		try {
@@ -259,6 +262,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 				source,
 				files,
 				collectionName,
+				folderPath,
 				describeError: (err) => {
 					logFailure("import failed", err);
 					return importErrorMessage(err);
@@ -278,9 +282,12 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 		}
 	};
 
+	const here = trail[trail.length - 1];
 	return {
 		source,
 		trail,
+		/** The open folder's place, when a collection can watch it. */
+		folderPath: source && here && !here.isSearch ? source.folderPath(here.location) : null,
 		entries,
 		hasMore: cursor !== null,
 		loading,

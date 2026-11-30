@@ -71,6 +71,7 @@ import { BookShares } from "./book-shares";
 import { BookStatsCard } from "./book-stats-card";
 import { BookUpgradeCard } from "./book-upgrade-card";
 import { pagesFact } from "./card-fields";
+import { FileLocationRow } from "./file-location-row";
 import { FileSyncRow } from "./file-sync-row";
 import { KeepOfflineRow } from "./keep-offline-row";
 import { openReaderLabel } from "./open-reader-label";
@@ -450,6 +451,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				<BookFileCard book={book} />
 				<KeepOfflineRow book={book} />
 				{SYNC_ENABLED && <FileSyncRow book={book} isLoggedIn={isLoggedIn} />}
+				<FileLocationRow book={book} isLoggedIn={isLoggedIn} />
 				<BookChapters
 					chapters={chapters}
 					wordCount={book.wordCount}

@@ -22,8 +22,8 @@ import {
 } from "../schema";
 import { tombstoneEntriesOfCollection } from "./collection-entries";
 
-// 13 bound columns per collection row stays under SQLite's 999 parameters.
-const CHUNK_SIZE = 76;
+// 16 bound columns per collection row stays under SQLite's 999 parameters.
+const CHUNK_SIZE = 62;
 // Below this gap a midpoint stops being distinct from its neighbours.
 const MIN_SORT_GAP = 1e-9;
 
@@ -59,6 +59,9 @@ export async function getCollections(): Promise<CollectionWithCount[]> {
 			description: collections.description,
 			coverBookId: collections.coverBookId,
 			coverImage: collections.coverImage,
+			sourceConnectorId: collections.sourceConnectorId,
+			sourcePath: collections.sourcePath,
+			watched: collections.watched,
 			deleted: collections.deleted,
 			createdAt: collections.createdAt,
 			updatedAt: collections.updatedAt,
@@ -90,6 +93,9 @@ export async function createCollection(name: string, now = serverNow()): Promise
 		description: null,
 		coverBookId: null,
 		coverImage: null,
+		sourceConnectorId: null,
+		sourcePath: null,
+		watched: false,
 		deleted: false,
 		createdAt: now,
 		updatedAt: now,
@@ -127,6 +133,9 @@ export async function createSeriesCollection(name: string, now = serverNow()): P
 		description: existing?.description ?? null,
 		coverBookId: existing?.coverBookId ?? null,
 		coverImage: existing?.coverImage ?? null,
+		sourceConnectorId: existing?.sourceConnectorId ?? null,
+		sourcePath: existing?.sourcePath ?? null,
+		watched: existing?.watched ?? false,
 		deleted: false,
 		createdAt: existing?.createdAt ?? now,
 		updatedAt: now,
@@ -886,6 +895,9 @@ export async function upsertCollections(rows: Collection[]): Promise<void> {
 					description: sql`excluded.description`,
 					coverBookId: sql`excluded.cover_book_id`,
 					coverImage: sql`excluded.cover_image`,
+					sourceConnectorId: sql`excluded.source_connector_id`,
+					sourcePath: sql`excluded.source_path`,
+					watched: sql`excluded.watched`,
 					deleted: sql`excluded.deleted`,
 					createdAt: sql`excluded.created_at`,
 					updatedAt: sql`excluded.updated_at`,
@@ -911,4 +923,61 @@ export async function upsertCollectionBooks(rows: CollectionBook[]): Promise<voi
 				where: sql`${collectionBooks.updatedAt} < excluded.updated_at`,
 			});
 	}
+}
+
+/** A folder in the user's storage: its connection and its path inside it. */
+export type CollectionFolder = { connectorId: string; path: string };
+
+/** The live collection made from this folder, found by the folder whatever it is called now. */
+export async function getCollectionByFolder(folder: CollectionFolder): Promise<Collection | null> {
+	const [row] = await db
+		.select()
+		.from(collections)
+		.where(
+			and(
+				eq(collections.deleted, false),
+				eq(collections.sourceConnectorId, folder.connectorId),
+				eq(collections.sourcePath, folder.path),
+			),
+		)
+		.orderBy(asc(collections.createdAt), asc(collections.id))
+		.limit(1);
+	return row ?? null;
+}
+
+export async function setCollectionFolder(
+	id: string,
+	folder: CollectionFolder,
+	now = serverNow(),
+): Promise<void> {
+	await db
+		.update(collections)
+		.set({ sourceConnectorId: folder.connectorId, sourcePath: folder.path, updatedAt: now })
+		.where(eq(collections.id, id));
+}
+
+export async function setCollectionWatched(
+	id: string,
+	watched: boolean,
+	now = serverNow(),
+): Promise<void> {
+	await db
+		.update(collections)
+		.set({ watched, updatedAt: now })
+		.where(and(eq(collections.id, id), isNotNull(collections.sourcePath)));
+}
+
+export async function getWatchedCollections(): Promise<Collection[]> {
+	return db
+		.select()
+		.from(collections)
+		.where(
+			and(
+				eq(collections.deleted, false),
+				eq(collections.watched, true),
+				isNotNull(collections.sourceConnectorId),
+				isNotNull(collections.sourcePath),
+			),
+		)
+		.orderBy(asc(collections.sortOrder), asc(collections.id));
 }

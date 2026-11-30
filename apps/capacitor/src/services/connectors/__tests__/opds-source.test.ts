@@ -6,8 +6,8 @@ import {
 	parseOpdsFeed,
 	resolveInCatalog,
 } from "../opds-source";
-import { syncablePath } from "../storage-import";
 import type { StorageFile } from "../storage-source";
+import { syncablePath } from "../storage-source";
 import type { OpdsConfig } from "../types";
 
 const komga: OpdsConfig = {
@@ -246,5 +246,24 @@ describe("an OPDS source", () => {
 			"SOURCE_REFUSED",
 		);
 		expect(fetch).not.toHaveBeenCalled();
+	});
+});
+
+describe("a watched OPDS folder (LESE-270.6)", () => {
+	it("keeps a feed as a catalog path and finds it again", () => {
+		const source = opdsSource("c1", komga);
+		const path = source.folderPath("https://komga.example/opds/v1.2/series/7");
+		expect(path).not.toBeNull();
+		expect(path).not.toContain("komga.example");
+		expect(source.folderAt(path as string)).toBe("https://komga.example/opds/v1.2/series/7");
+	});
+
+	it("keeps no path for the catalog root, and never the API key in a kept path", () => {
+		expect(opdsSource("c1", komga).folderPath(komga.catalogUrl)).toBeNull();
+		const source = opdsSource("c1", kavita);
+		const path = source.folderPath(`https://kavita.example/api/opds/${KAVITA_KEY}/series/3`);
+		expect(path).not.toBeNull();
+		expect(path).not.toContain(KAVITA_KEY);
+		expect(source.folderAt(path as string)).toContain(`${KAVITA_KEY}/series/3`);
 	});
 });

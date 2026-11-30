@@ -16,6 +16,7 @@ import {
 	type StorageSource,
 	sourceError,
 	sourceErrorOf,
+	syncablePath,
 } from "./storage-source";
 import type { S3Config } from "./types";
 
@@ -209,6 +210,13 @@ export function s3Source(
 			}
 			if (!answer.ok) throw sourceError(s3ErrorCode(answer.status, answer.body));
 			return answer.file;
+		},
+		folderPath(location) {
+			if (location === root || !location.startsWith(root) || hasDotSegment(location)) return null;
+			return syncablePath(location);
+		},
+		folderAt(path) {
+			return path.startsWith(root) && !hasDotSegment(path) ? path : null;
 		},
 		fileAt(sourcePath, name) {
 			if (!sourcePath.startsWith(root) || hasDotSegment(sourcePath)) return null;

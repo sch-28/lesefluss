@@ -392,6 +392,10 @@ export const syncCollections = pgTable(
 		description: text("description"),
 		coverBookId: text("cover_book_id"),
 		coverImage: text("cover_image"),
+		/** The storage folder it was made from: a connection id and a path in it, never an address. */
+		sourceConnectorId: text("source_connector_id"),
+		sourcePath: text("source_path"),
+		watched: boolean("watched").notNull().default(false),
 		deleted: boolean("deleted").notNull().default(false),
 		createdAt: timestamp("created_at").notNull(),
 		updatedAt: timestamp("updated_at").notNull(),

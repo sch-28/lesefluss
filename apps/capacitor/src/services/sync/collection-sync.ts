@@ -11,7 +11,11 @@ import {
 } from "@lesefluss/core";
 import type { Collection, CollectionBook, CollectionEntry } from "../db/schema";
 
-export function collectionToSync(c: Collection): SyncCollection {
+/** `withFolder` only for a server that stores a collection's storage folder (FOLDER_WATCH_CAPABILITY). */
+export function collectionToSync(
+	c: Collection,
+	{ withFolder = false }: { withFolder?: boolean } = {},
+): SyncCollection {
 	return {
 		collectionId: c.id,
 		name: c.name,
@@ -23,6 +27,9 @@ export function collectionToSync(c: Collection): SyncCollection {
 		description: c.description,
 		coverBookId: c.coverBookId,
 		coverImage: c.coverImage,
+		...(withFolder
+			? { sourceConnectorId: c.sourceConnectorId, sourcePath: c.sourcePath, watched: c.watched }
+			: {}),
 		deleted: c.deleted,
 		createdAt: c.createdAt,
 		updatedAt: c.updatedAt,
@@ -111,7 +118,8 @@ export function pushableCollectionEntries(local: readonly CollectionEntry[]) {
  * Newest-wins per row, tombstones kept: the server rows that beat the local
  * copy, ready to upsert. Pure so the merge rules can be tested without a database.
  * A field the server omits (a server older than series collections, shelf
- * views, card collections or collection pictures) keeps the local value.
+ * views, card collections, collection pictures or folder watches) keeps the
+ * local value.
  */
 export function buildCollectionMerge(
 	local: { collections: Collection[]; collectionBooks: CollectionBook[] },
@@ -140,6 +148,7 @@ export function buildCollectionMerge(
 			description: c.description !== undefined ? c.description : (mine?.description ?? null),
 			coverBookId: c.coverBookId !== undefined ? c.coverBookId : (mine?.coverBookId ?? null),
 			coverImage: c.coverImage !== undefined ? c.coverImage : (mine?.coverImage ?? null),
+			...folderOf(c, mine),
 			deleted: c.deleted,
 			createdAt: c.createdAt,
 			updatedAt: c.updatedAt,
@@ -171,13 +180,36 @@ export function buildCollectionMerge(
 	return { collections, collectionBooks, rejected };
 }
 
+/** A path means nothing without its connection: kept as a pair, or neither. */
+function folderOf(
+	c: SyncCollection,
+	mine: Collection | undefined,
+): Pick<Collection, "sourceConnectorId" | "sourcePath" | "watched"> {
+	if (c.sourceConnectorId === undefined && c.sourcePath === undefined && c.watched === undefined) {
+		return {
+			sourceConnectorId: mine?.sourceConnectorId ?? null,
+			sourcePath: mine?.sourcePath ?? null,
+			watched: mine?.watched ?? false,
+		};
+	}
+	const isPaired = !!c.sourceConnectorId && !!c.sourcePath;
+	return {
+		sourceConnectorId: isPaired ? (c.sourceConnectorId ?? null) : null,
+		sourcePath: isPaired ? (c.sourcePath ?? null) : null,
+		watched: isPaired && !!c.watched,
+	};
+}
+
 /** Same reasoning as `pushableGoals`: one bad row would 400 the whole push. */
-export function pushableCollections(local: {
-	collections: Collection[];
-	collectionBooks: CollectionBook[];
-}) {
+export function pushableCollections(
+	local: {
+		collections: Collection[];
+		collectionBooks: CollectionBook[];
+	},
+	{ withFolders = false }: { withFolders?: boolean } = {},
+) {
 	const collections = local.collections
-		.map(collectionToSync)
+		.map((c) => collectionToSync(c, { withFolder: withFolders }))
 		.filter((row) => SyncCollectionSchema.safeParse(row).success);
 	const collectionBooks = local.collectionBooks
 		.map(collectionBookToSync)

@@ -16,6 +16,7 @@ import { toast } from "../components/toast";
 import { authCallbackParams } from "../services/app-variant";
 import { abandonBackup } from "../services/backup";
 import { startSeriesBackfill } from "../services/book-series-backfill";
+import { checkWatchedFoldersOnOpen, watchSummaryToast } from "../services/connectors/folder-watch";
 import { getLaunchUrls, onAppUrlOpen, onResume } from "../services/platform/app-events";
 import { syncPushRegistration } from "../services/push";
 import { startSeriesReconcile } from "../services/series-collections";
@@ -354,6 +355,11 @@ export const SyncProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 		if (!isSessionResolved || isSyncing) return;
 		startSeriesReconcile();
 		startSeriesBackfill();
+		// After the first sync, so a file another device just added is known by then.
+		checkWatchedFoldersOnOpen((summary) => {
+			const said = watchSummaryToast(summary);
+			if (said) toast[said.kind](said.message);
+		});
 	}, [isSessionResolved, isSyncing]);
 	useResumeSync(setLastSynced);
 	useWebResumeSync(isLoggedIn, setLastSynced);

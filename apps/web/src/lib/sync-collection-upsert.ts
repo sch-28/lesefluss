@@ -14,8 +14,10 @@ const CHUNK = 1000;
  * A client from before series collections omits `ordered` and `seriesKey`, and
  * one from before shelf views omits `view`, one from before card collections
  * omits `display` and `description`, one from before collection pictures
- * omits `coverBookId` and `coverImage`; its rows win by stamp but leave the
- * stored values of those fields alone.
+ * omits `coverBookId` and `coverImage`, one from before folder watches (or
+ * pointed at a server without them) omits `sourceConnectorId`, `sourcePath`
+ * and `watched`; its rows win by stamp but leave the stored values of those
+ * fields alone.
  *
  * Returns the collections whose new picture did not fit `coverRoomBytes`.
  */
@@ -39,6 +41,9 @@ export async function upsertSyncCollections(
 		"description",
 		"coverBookId",
 		"coverImage",
+		"sourceConnectorId",
+		"sourcePath",
+		"watched",
 	]);
 	for (const [present, group] of groups) {
 		const optional: Record<string, SQL> = {};
@@ -48,6 +53,11 @@ export async function upsertSyncCollections(
 		if (present.has("display")) optional.display = sql`excluded.display`;
 		if (present.has("description")) optional.description = sql`excluded.description`;
 		if (present.has("coverBookId")) optional.coverBookId = sql`excluded.cover_book_id`;
+		if (present.has("sourceConnectorId") || present.has("sourcePath")) {
+			optional.sourceConnectorId = sql`excluded.source_connector_id`;
+			optional.sourcePath = sql`excluded.source_path`;
+		}
+		if (present.has("watched")) optional.watched = sql`excluded.watched`;
 		// A deleted collection keeps no picture, whichever client deleted it.
 		optional.coverImage = present.has("coverImage")
 			? sql`CASE WHEN excluded.deleted THEN NULL ELSE excluded.cover_image END`
@@ -109,6 +119,17 @@ export function admitCoverImages(
 	return { admitted, refused };
 }
 
+/** A path means nothing without its connection: stored as a pair, or neither. */
+function folderOf(c: SyncCollection) {
+	const paired = !!c.sourceConnectorId && !!c.sourcePath;
+	const sent = c.sourceConnectorId !== undefined || c.sourcePath !== undefined;
+	return {
+		sourceConnectorId: sent ? (paired ? c.sourceConnectorId : null) : undefined,
+		sourcePath: sent ? (paired ? c.sourcePath : null) : undefined,
+		watched: c.watched === undefined ? undefined : paired && c.watched,
+	};
+}
+
 async function upsertCollectionRows(
 	exec: DbExecutor,
 	userId: string,
@@ -130,6 +151,7 @@ async function upsertCollectionRows(
 				description: c.description,
 				coverBookId: c.coverBookId,
 				coverImage: c.deleted ? null : c.coverImage,
+				...folderOf(c),
 				deleted: c.deleted,
 				createdAt: new Date(c.createdAt),
 				updatedAt: new Date(c.updatedAt),

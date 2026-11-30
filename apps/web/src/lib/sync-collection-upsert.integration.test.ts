@@ -266,4 +266,34 @@ describe.skipIf(!hasDb)("sync collections upsert (integration)", () => {
 		expect(refused).toEqual([]);
 		expect(await readCollection("c15")).toMatchObject({ coverImage: PICTURE });
 	});
+
+	test("a folder is stored as a pair or not at all, watched only with one, and kept when omitted", async () => {
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c16", sourceConnectorId: "c0ffee01", watched: true }),
+		]);
+		expect(await readCollection("c16")).toMatchObject({
+			sourceConnectorId: null,
+			sourcePath: null,
+			watched: false,
+		});
+		const folder = { sourceConnectorId: "c0ffee01", sourcePath: "comics/part-7/", watched: true };
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c16", ...folder, updatedAt: 2_000_000 }),
+		]);
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c16", name: "Renamed", updatedAt: 3_000_000 }),
+		]);
+		expect(await readCollection("c16")).toMatchObject({ ...folder, name: "Renamed" });
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c16", ...folder, watched: false, updatedAt: 4_000_000 }),
+		]);
+		expect(await readCollection("c16")).toMatchObject({ ...folder, watched: false });
+		await upsertSyncCollections(db, userId, [
+			collection({ collectionId: "c16", sourcePath: "comics/other/", updatedAt: 5_000_000 }),
+		]);
+		expect(await readCollection("c16")).toMatchObject({
+			sourceConnectorId: null,
+			sourcePath: null,
+		});
+	});
 });

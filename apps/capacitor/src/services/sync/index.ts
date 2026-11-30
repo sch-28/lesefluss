@@ -41,6 +41,7 @@ import {
 	serverKeepsRevisions,
 	serverTakesCollectionEntries,
 	serverTakesConnectors,
+	serverTakesFolderWatch,
 	serverTakesPageBooks,
 	unitOf,
 } from "@lesefluss/core";
@@ -702,6 +703,13 @@ export function _setServerTakesConnectorsForTests(value: boolean): void {
 	_serverTakesConnectors = value;
 }
 
+/** As `_serverTakesCollectionEntries`. */
+let _serverTakesFolderWatch = false;
+
+export function _setServerTakesFolderWatchForTests(value: boolean): void {
+	_serverTakesFolderWatch = value;
+}
+
 /**
  * A server without the capability would store a page book's pages as words,
  * and an entry it would refuse fails the whole push: either stays on this
@@ -894,6 +902,7 @@ export async function pullSync(): Promise<Set<string>> {
 		_serverTakesPageBooks = serverTakesPageBooks(data.serverCapabilities);
 		_serverTakesCollectionEntries = serverTakesCollectionEntries(data.serverCapabilities);
 		_serverTakesConnectors = serverTakesConnectors(data.serverCapabilities);
+		_serverTakesFolderWatch = serverTakesFolderWatch(data.serverCapabilities);
 		// Older servers send no serverTime; the offset then stays as it was.
 		if (typeof data.serverTime === "number") {
 			const sample = { serverTime: data.serverTime, sentAt, receivedAt };
@@ -1318,10 +1327,10 @@ async function push(
 			log("sync", `push: dropped ${goalsForPush.rejected} malformed goal(s)`);
 		}
 
-		const collectionsForPush = pushableCollections({
-			collections: collectionRows,
-			collectionBooks: collectionBookRows,
-		});
+		const collectionsForPush = pushableCollections(
+			{ collections: collectionRows, collectionBooks: collectionBookRows },
+			{ withFolders: _serverTakesFolderWatch },
+		);
 		if (collectionsForPush.rejected > 0) {
 			log("sync", `push: dropped ${collectionsForPush.rejected} malformed collection row(s)`);
 		}

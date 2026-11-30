@@ -16,6 +16,7 @@ import type { StorageFile } from "@/services/connectors/storage-source";
 import { queryHooks } from "@/services/db/hooks";
 import { formatBytes } from "@/utils/format-bytes";
 import { type ImportSummary, useStorageBrowser } from "./use-storage-browser";
+import { WatchFolderCard } from "./watch-folder-card";
 
 /** Reserves the list's room while a folder loads, so the bar below does not jump. */
 const LOADING_HEIGHT = "min-h-[50vh]";
@@ -148,6 +149,15 @@ function Browser({ connection }: { connection: Connection }) {
 						</span>
 					))}
 				</nav>
+
+				{browser.folderPath && !browser.summary && (
+					<WatchFolderCard
+						connectionId={connection.id}
+						folderPath={browser.folderPath}
+						folderName={browser.trail[browser.trail.length - 1]?.title ?? ""}
+						disabled={!!browser.run}
+					/>
+				)}
 
 				{browser.summary ? (
 					<Summary summary={browser.summary} onDone={browser.dismissSummary} />

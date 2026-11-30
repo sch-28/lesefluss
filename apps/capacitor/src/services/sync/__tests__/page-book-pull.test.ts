@@ -51,7 +51,9 @@ vi.mock("../../db/queries/page-books", async (importOriginal) => {
 
 const { applySnapshot } = await import("../apply-snapshot");
 const { queries } = await import("../../db/queries");
-const { getBook, getBookContent, updateBook } = await import("../../db/queries/books");
+const { getBook, getBookContent, getSourcePathsSeen, updateBook } = await import(
+	"../../db/queries/books"
+);
 const { addBookmark, getBookmarksByBook } = await import("../../db/queries/bookmarks");
 
 afterAll(() => testDb.close());
@@ -329,5 +331,37 @@ describe("a page book another device merged away", () => {
 
 		expect(await getBook("drop0001")).toBeUndefined();
 		expect((await getBook("keep0001"))?.wordPosition).toBe(3_000);
+	});
+});
+
+describe("a book from a watched folder deleted on another device (LESE-270.6)", () => {
+	it("is remembered as skipped even when this device never had it", async () => {
+		const tombstone = {
+			bookId: "c0ffee70",
+			title: "Gone",
+			author: null,
+			fileSize: 0,
+			wordCount: 0,
+			wordPosition: 0,
+			deleted: true,
+			sourceConnectorId: "c0ffee01",
+			sourcePath: "comics/part-7/gone.cbz",
+			updatedAt: 9_000,
+		};
+		const snapshot = {
+			books: [tombstone],
+			settings: null,
+			highlights: [],
+			glossaryEntries: [],
+			series: [],
+			readingSessions: [],
+			serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
+			contentBookIds: [],
+		} as unknown as SyncResponse;
+
+		await applySnapshot(snapshot, [], { source: "sync", isFirstPull: false });
+
+		expect(await getBook("c0ffee70")).toBeFalsy();
+		expect(await getSourcePathsSeen("c0ffee01")).toEqual(new Set(["comics/part-7/gone.cbz"]));
 	});
 });

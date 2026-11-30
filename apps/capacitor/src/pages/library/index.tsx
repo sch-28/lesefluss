@@ -59,6 +59,7 @@ import { useBookDeviceActions } from "../../hooks/use-book-device-actions";
 import { useLocalDayNow } from "../../hooks/use-local-day";
 import { useMediaQuery, WIDE_QUERY } from "../../hooks/use-media-query";
 import { usePersistentString } from "../../hooks/use-persistent-string";
+import { checkWatchedFolders, watchSummaryToast } from "../../services/connectors/folder-watch";
 import { queryHooks } from "../../services/db/hooks";
 import { bookImportMutationKey, bookKeys, serialKeys } from "../../services/db/hooks/query-keys";
 import type { BulkAction } from "../../services/db/hooks/use-bulk-books";
@@ -367,12 +368,23 @@ const Library: React.FC = () => {
 		imports.importFromUrl(url, { onSuccess: () => setUrlModalOpen(false) });
 	};
 
+	const hasWatchedFolders = !!collectionsQuery.data?.some((c) => c.watched);
+	const [isCheckingFolders, setIsCheckingFolders] = useState(false);
 	const handleRefresh = async () => {
 		await Promise.all([
 			isConnected ? syncPosition() : undefined,
 			isLoggedIn ? syncNow() : undefined,
 		]);
 		qc.invalidateQueries({ queryKey: bookKeys.all });
+		// After the sync, so a file another device just added is known by then.
+		if (!hasWatchedFolders) return;
+		setIsCheckingFolders(true);
+		try {
+			const said = watchSummaryToast(await checkWatchedFolders());
+			if (said) toast[said.kind](said.message);
+		} finally {
+			setIsCheckingFolders(false);
+		}
 	};
 
 	const openUploadModal = (book: Book) => {
@@ -675,7 +687,7 @@ const Library: React.FC = () => {
 		);
 	}
 
-	const showSync = isConnected || isLoggedIn;
+	const showSync = isConnected || isLoggedIn || hasWatchedFolders;
 	const cardMenu = cardMenuFor ? collectionsById.get(cardMenuFor) : undefined;
 
 	function openCollection(id: string) {
@@ -1048,12 +1060,16 @@ const Library: React.FC = () => {
 							{!IS_WEB && <BLEIndicator />}
 							{showSync && (
 								<HeaderAction
-									disabled={isSyncing || isTransferring}
+									disabled={isSyncing || isTransferring || isCheckingFolders}
 									onClick={handleRefresh}
 									aria-label="Sync"
 									title="Sync"
 								>
-									{isSyncing ? <Loader2 className="animate-spin" /> : <RefreshCcw />}
+									{isSyncing || isCheckingFolders ? (
+										<Loader2 className="animate-spin" />
+									) : (
+										<RefreshCcw />
+									)}
 								</HeaderAction>
 							)}
 						</div>

@@ -617,6 +617,13 @@
       "when": 1788134400000,
       "tag": "0102_finished_state",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "6",
+      "when": 1788220800000,
+      "tag": "0103_collection_folder_watch",
+      "breakpoints": true
     }
   ]
 }

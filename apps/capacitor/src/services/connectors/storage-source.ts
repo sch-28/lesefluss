@@ -1,4 +1,5 @@
 import { declaresDoctypeOrEntity, nestsTooDeepOrUnclosed } from "@lesefluss/book-import";
+import { BOOK_SOURCE_PATH_MAX } from "@lesefluss/core";
 import {
 	type BytesAnswer,
 	type BytesRequest,
@@ -86,11 +87,23 @@ export type StorageSource = {
 	download(file: StorageFile, options: DownloadOptions): Promise<DownloadedFile>;
 	/** The file a book's `sourcePath` names, or null when that path cannot be read back here. */
 	fileAt(sourcePath: string, name: string): StorageFile | null;
+	/**
+	 * A folder's place inside the connection, fit to sync (no address, nothing
+	 * that unlocks it), or null for the connection's own top or a place that
+	 * cannot be kept. `folderAt` turns it back into a location for `list`.
+	 */
+	folderPath(location: string): string | null;
+	folderAt(path: string): string | null;
 	/** Bytes of a file at `href`: a 200 or 206 answer as sent, else its reason thrown. */
 	readBytes(href: string, options: ReadBytesOptions): Promise<BytesAnswer>;
 };
 
 export type ReadBytesOptions = Pick<BytesRequest, "range" | "maxBytes" | "signal">;
+
+/** The sync schema refuses an address or an overlong path, and one refused row would fail the whole push. */
+export function syncablePath(path: string): string | null {
+	return path && !path.includes("://") && path.length <= BOOK_SOURCE_PATH_MAX ? path : null;
+}
 
 /** Listings past these sizes are cut, never read on. */
 export const MAX_ENTRIES_PER_PAGE = 1000;

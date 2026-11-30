@@ -16,6 +16,7 @@ export type SyncCapability =
 	| typeof PAGE_BOOKS_CAPABILITY
 	| typeof COLLECTION_ENTRIES_CAPABILITY
 	| typeof CONNECTORS_CAPABILITY
+	| typeof FOLDER_WATCH_CAPABILITY
 	| typeof PAGE_COMMENTS_CAPABILITY;
 
 /**
@@ -50,6 +51,12 @@ export const COLLECTION_ENTRIES_CAPABILITY = "collection-entries:v1";
 export const CONNECTORS_CAPABILITY = "connectors:v1";
 
 /**
+ * Stores and sends a collection's storage folder and its watch. A client
+ * sends those fields only to a server that lists it.
+ */
+export const FOLDER_WATCH_CAPABILITY = "folder-watch:v1";
+
+/**
  * Reads a buddy-read comment pinned to a spot on a page (`anchorKind` "page").
  * A client without it is never sent one, not even as a count: it would place
  * the comment as a word range.
@@ -64,6 +71,7 @@ export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	PAGE_BOOKS_CAPABILITY,
 	COLLECTION_ENTRIES_CAPABILITY,
 	CONNECTORS_CAPABILITY,
+	FOLDER_WATCH_CAPABILITY,
 	PAGE_COMMENTS_CAPABILITY,
 ];
 
@@ -92,6 +100,10 @@ export function serverTakesCollectionEntries(
 
 export function serverTakesConnectors(serverCapabilities: readonly string[] | undefined): boolean {
 	return serverCapabilities?.includes(CONNECTORS_CAPABILITY) ?? false;
+}
+
+export function serverTakesFolderWatch(serverCapabilities: readonly string[] | undefined): boolean {
+	return serverCapabilities?.includes(FOLDER_WATCH_CAPABILITY) ?? false;
 }
 
 const MAX_HEADER_CHARS = 2000;

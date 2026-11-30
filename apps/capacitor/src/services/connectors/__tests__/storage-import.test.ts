@@ -59,8 +59,9 @@ import { PAGE_FILE_CAPS, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 import { importErrorMessage } from "../../../pages/library/import-errors";
 import { opdsSource, opdsSourcePath } from "../opds-source";
 import { s3Source } from "../s3-source";
-import { importRemoteFiles, listAllFiles, stageRemoteFile, syncablePath } from "../storage-import";
+import { importRemoteFiles, listAllFiles, stageRemoteFile } from "../storage-import";
 import type { StorageFile, StorageSource } from "../storage-source";
+import { syncablePath } from "../storage-source";
 import type { OpdsConfig, S3Config } from "../types";
 
 const config: S3Config = {

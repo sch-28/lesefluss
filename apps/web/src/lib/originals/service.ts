@@ -607,9 +607,13 @@ export async function listOriginals(userId: string): Promise<Response> {
 	return json(body);
 }
 
-const removeBody = z.object({ sha256: sha256Hex });
+const removeBody = z.object({ sha256: sha256Hex, onlyPending: z.boolean().optional() });
 
-/** Stop syncing one of the account's files, stored or still uploading. Books, positions and local files are untouched. */
+/**
+ * Stop syncing one of the account's files, stored or still uploading. Books, positions and local files are untouched.
+ * With `onlyPending`, a file that is already stored stays and the answer is 409 `{ stored: true }`: decided under
+ * the file's lock, so an upload finishing meanwhile is never removed by a request meant for its reservation.
+ */
 export async function removeOriginal(
 	store: OriginalStore,
 	userId: string,
@@ -628,8 +632,14 @@ export async function removeOriginal(
 			and(eq(syncOriginalFiles.userId, userId), eq(syncOriginalFiles.sha256, parsed.data.sha256)),
 		);
 	if (!row) return notFound();
+	const stillRemovable = parsed.data.onlyPending
+		? and(eq(syncOriginalFiles.id, row.id), eq(syncOriginalFiles.state, "pending"))
+		: eq(syncOriginalFiles.id, row.id);
 	try {
-		if (!(await removeWithObject(store, row))) {
+		if (!(await removeWithObject(store, row, stillRemovable))) {
+			if (parsed.data.onlyPending && (await isStored(row.id))) {
+				return json({ error: "This file is stored", stored: true }, 409);
+			}
 			return json({ error: "This file is being removed" }, 409);
 		}
 	} catch (error) {
@@ -637,6 +647,14 @@ export async function removeOriginal(
 		return json({ error: "The file could not be removed. Try again." }, 502);
 	}
 	return new Response(null, { status: 204, headers: NO_STORE });
+}
+
+async function isStored(id: string): Promise<boolean> {
+	const [current] = await db
+		.select({ state: syncOriginalFiles.state })
+		.from(syncOriginalFiles)
+		.where(eq(syncOriginalFiles.id, id));
+	return current?.state === "ready";
 }
 
 const SWEEP_BATCH = 500;

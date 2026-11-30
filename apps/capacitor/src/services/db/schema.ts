@@ -679,6 +679,20 @@ export const connectors = sqliteTable("connectors", {
 export type ConnectorRow = typeof connectors.$inferSelect;
 
 /**
+ * Files in the user's storage a watched folder skips: a book deleted here or
+ * pulled as deleted (also when this device never had it), or a file that
+ * linked to another book. Device-local, never synced.
+ */
+export const droppedSources = sqliteTable(
+	"dropped_sources",
+	{
+		connectorId: text("connector_id").notNull(),
+		sourcePath: text("source_path").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.connectorId, t.sourcePath] })],
+);
+
+/**
  * One speed test result. `rsvpWpm` is null when the test ended after its read
  * round. Never tombstoned locally: "Delete reading stats" tombstones them on the
  * server and drops the local rows.
@@ -717,6 +731,11 @@ export const collections = sqliteTable("collections", {
 	coverBookId: text("cover_book_id"),
 	/** A custom picture, re-encoded as a data URL; wins over `coverBookId`. */
 	coverImage: text("cover_image"),
+	/** The storage folder it was made from, as a pair; found again by it, not by its name. */
+	sourceConnectorId: text("source_connector_id"),
+	sourcePath: text("source_path"),
+	/** New files in that folder join it when the app opens or the library Sync button is tapped. */
+	watched: integer("watched", { mode: "boolean" }).notNull().default(false),
 	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
 	createdAt: integer("created_at").notNull(),
 	updatedAt: integer("updated_at").notNull(),

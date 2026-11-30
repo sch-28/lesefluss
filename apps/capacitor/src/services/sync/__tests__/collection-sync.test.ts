@@ -15,6 +15,9 @@ function collection(overrides: Partial<Collection> = {}): Collection {
 		description: null,
 		coverBookId: null,
 		coverImage: null,
+		sourceConnectorId: null,
+		sourcePath: null,
+		watched: false,
 		deleted: false,
 		createdAt: 1_000,
 		updatedAt: 1_000,
@@ -280,5 +283,85 @@ describe("collection pull merge", () => {
 			{ collections: [{ ...syncCollection(collection()), coverImage: svg }], collectionBooks: [] },
 		);
 		expect(merge).toMatchObject({ collections: [], rejected: 1 });
+	});
+});
+
+describe("a watched folder's collection (LESE-270.6)", () => {
+	const folder = { sourceConnectorId: "c0ffee01", sourcePath: "comics/part-7/", watched: true };
+
+	it("round-trips its folder and watch to a server that takes them, never to one that doesn't", () => {
+		const local = { collections: [collection(folder)], collectionBooks: [] };
+		expect(pushableCollections(local).collections[0]).not.toHaveProperty("sourcePath");
+		const payload = SyncPayloadSchema.parse({
+			books: [],
+			settings: null,
+			highlights: [],
+			...pushableCollections(local, { withFolders: true }),
+		});
+		expect(payload.collections?.[0]).toMatchObject(folder);
+		const pulled = buildCollectionMerge(
+			{ collections: [collection({ updatedAt: 1 })], collectionBooks: [] },
+			{ collections: payload.collections ?? [], collectionBooks: [] },
+		);
+		expect(pulled.collections).toEqual([collection(folder)]);
+	});
+
+	it("a server without the fields keeps the local folder and watch", () => {
+		const merge = buildCollectionMerge(
+			{ collections: [collection(folder)], collectionBooks: [] },
+			{
+				collections: [syncCollection(collection({ name: "Renamed", updatedAt: 2_000 }))],
+				collectionBooks: [],
+			},
+		);
+		expect(merge.collections).toEqual([
+			collection({ ...folder, name: "Renamed", updatedAt: 2_000 }),
+		]);
+	});
+
+	it("an unwatch from another device lands, the folder stays", () => {
+		const merge = buildCollectionMerge(
+			{ collections: [collection(folder)], collectionBooks: [] },
+			{
+				collections: [
+					{ ...syncCollection(collection({ updatedAt: 2_000 })), ...folder, watched: false },
+				],
+				collectionBooks: [],
+			},
+		);
+		expect(merge.collections).toEqual([
+			collection({ ...folder, watched: false, updatedAt: 2_000 }),
+		]);
+	});
+
+	it("never takes half a folder, nor an address as its path", () => {
+		const half = buildCollectionMerge(
+			{ collections: [], collectionBooks: [] },
+			{
+				collections: [
+					{ ...syncCollection(collection()), sourceConnectorId: "c0ffee01", watched: true },
+				],
+				collectionBooks: [],
+			},
+		);
+		expect(half.collections[0]).toMatchObject({
+			sourceConnectorId: null,
+			sourcePath: null,
+			watched: false,
+		});
+		const address = buildCollectionMerge(
+			{ collections: [], collectionBooks: [] },
+			{
+				collections: [
+					{
+						...syncCollection(collection()),
+						...folder,
+						sourcePath: "https://k:s@s3.example.com/b/",
+					},
+				],
+				collectionBooks: [],
+			},
+		);
+		expect(address.rejected).toBe(1);
 	});
 });

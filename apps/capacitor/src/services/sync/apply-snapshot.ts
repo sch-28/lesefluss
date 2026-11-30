@@ -14,6 +14,7 @@ import {
 	wordPos,
 } from "@lesefluss/core";
 import { log } from "../../utils/log";
+import { redactLocator } from "../../utils/redact";
 import { deleteConnectorConfig } from "../connectors/secrets";
 import { normalizeIncomingCover } from "../covers/shrink-legacy-covers";
 import {
@@ -25,6 +26,7 @@ import {
 	statsKeys,
 } from "../db/hooks/query-keys";
 import { queries } from "../db/queries";
+import { rememberSkippedSources, type SourcePair } from "../db/queries/books";
 import { handOverOriginalUpload } from "../db/queries/original-uploads";
 import { carryPageBookInto, isMergeable } from "../db/queries/page-books";
 import type { Book, ReadingGoal, ReadingSession, Settings } from "../db/schema";
@@ -420,6 +422,7 @@ export async function applySnapshot(
 	const newChapterRows: Book[] = [];
 	// Deleted after the loop, once the book they were merged into is in place.
 	const mergedAway: { id: string; into: string }[] = [];
+	const deletedSources: SourcePair[] = [];
 
 	for (const [i, serverBook] of data.books.entries()) {
 		backup?.onBook?.(i, data.books.length);
@@ -427,6 +430,12 @@ export async function applySnapshot(
 
 		// Server tombstone: hard-delete locally if present, then move on (no content needed).
 		if (serverBook.deleted) {
+			if (!backup && serverBook.sourceConnectorId && serverBook.sourcePath) {
+				deletedSources.push({
+					connectorId: serverBook.sourceConnectorId,
+					sourcePath: serverBook.sourcePath,
+				});
+			}
 			if (local && !backup && serverBook.mergedInto && !local.deleted) {
 				mergedAway.push({ id: serverBook.bookId, into: serverBook.mergedInto });
 				localBookMap.delete(serverBook.bookId);
@@ -609,6 +618,9 @@ export async function applySnapshot(
 		await deleteMergedAway(mergedAway);
 		changed = true;
 	}
+	await rememberSkippedSources(deletedSources).catch((err) =>
+		log.warn("sync", "pull: could not remember deleted sources", redactLocator(errorMessage(err))),
+	);
 
 	// --- Merge settings ---
 	const localSettings = await queries.getSettings();

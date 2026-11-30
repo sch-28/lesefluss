@@ -9,7 +9,7 @@ const saveSyncedFiles = vi.fn();
 vi.mock("../content-quota", () => ({ saveSyncedFiles }));
 
 const { AuthedFetchError, REQUEST_TIMEOUT_MS } = await import("../../authed-fetch");
-const { getSyncedFiles, stopSyncingFile } = await import("../synced-files");
+const { dropReservation, getSyncedFiles, stopSyncingFile } = await import("../synced-files");
 
 afterEach(() => {
 	authedFetch.mockReset();
@@ -62,5 +62,20 @@ describe("synced files", () => {
 		await expect(stopSyncingFile("d".repeat(64))).resolves.toBeUndefined();
 		authedFetch.mockRejectedValueOnce(new AuthedFetchError(502, "", null));
 		await expect(stopSyncingFile("d".repeat(64))).rejects.toThrow("502");
+	});
+
+	it("drops only a reservation: a file the server stored meanwhile is reported, not removed", async () => {
+		authedFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+		await expect(dropReservation("d".repeat(64))).resolves.toBe("dropped");
+		expect(authedFetch).toHaveBeenCalledWith("/api/sync/originals/remove", {
+			method: "POST",
+			body: JSON.stringify({ sha256: "d".repeat(64), onlyPending: true }),
+		});
+		authedFetch.mockRejectedValueOnce(
+			new AuthedFetchError(409, "", { error: "This file is stored", stored: true }),
+		);
+		await expect(dropReservation("d".repeat(64))).resolves.toBe("stored");
+		authedFetch.mockRejectedValueOnce(new AuthedFetchError(502, "", null));
+		await expect(dropReservation("d".repeat(64))).rejects.toThrow("502");
 	});
 });
