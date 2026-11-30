@@ -33,6 +33,7 @@ import {
 	buddyReadSharedHighlight,
 	socialAvatar,
 	socialBlock,
+	socialCollectionShare,
 	socialFriendRequest,
 	socialFriendship,
 	socialNotification,
@@ -42,6 +43,7 @@ import {
 import { enqueuePush } from "~/lib/push/outbox";
 import { isUuid } from "~/lib/uuid";
 import { buddyReadInviteSubjectsFor } from "./buddy-read-items";
+import { collectionShareSubjectsFor } from "./collection-share-items";
 import { avatarUrlFor } from "./profile";
 import { shareSubjectsFor } from "./share-items";
 
@@ -161,6 +163,18 @@ function liveShareItem(): SQL {
 	)`;
 }
 
+/** Collection-share items live while the share is open or was declined. */
+function liveCollectionShareItem(): SQL {
+	return sql`(
+		${socialNotification.type} NOT IN ('collection_share_received', 'collection_share_updated')
+		OR EXISTS (
+			SELECT 1 FROM ${socialCollectionShare}
+			WHERE ${socialCollectionShare.id}::text = ${socialNotification.subjectId}
+			  AND ${socialCollectionShare.status} NOT IN ('revoked', 'taken_down')
+		)
+	)`;
+}
+
 /**
  * Buddy-read items live with their subject: an invite until it is cancelled or
  * its read is deleted, a joined or finished item while the recipient is still
@@ -212,6 +226,7 @@ async function purgeExpired(exec: DbExecutor, userId: string, now: Date): Promis
 					expiredCondition(now),
 					not(liveRequestItem(now)),
 					not(liveShareItem()),
+					not(liveCollectionShareItem()),
 					not(liveBuddyReadItem()),
 					not(liveDiscussionItem()),
 				),
@@ -238,6 +253,7 @@ function visibleItems(userId: string, now: Date): SQL {
 		sql`NOT (${expiredCondition(now)})`,
 		liveRequestItem(now),
 		liveShareItem(),
+		liveCollectionShareItem(),
 		liveBuddyReadItem(),
 		liveDiscussionItem(),
 		or(
@@ -372,6 +388,15 @@ export async function listInbox(
 		page.filter((r) => r.type === "share_received").map((r) => r.subjectId),
 		now,
 	);
+	const collectionShareSubjects = await collectionShareSubjectsFor(
+		db,
+		page
+			.filter(
+				(r) => r.type === "collection_share_received" || r.type === "collection_share_updated",
+			)
+			.map((r) => r.subjectId),
+		now,
+	);
 	const inviteSubjects = await buddyReadInviteSubjectsFor(
 		db,
 		userId,
@@ -394,6 +419,11 @@ export async function listInbox(
 			};
 		} else if (row.type === "share_received") {
 			subject = shareSubjects.get(row.subjectId) ?? null;
+		} else if (
+			row.type === "collection_share_received" ||
+			row.type === "collection_share_updated"
+		) {
+			subject = collectionShareSubjects.get(row.subjectId) ?? null;
 		} else if (row.type === "buddy_read_invite") {
 			subject = inviteSubjects.get(row.subjectId) ?? null;
 		} else if (row.type === "buddy_read_reply" || row.type === "buddy_read_reaction") {
@@ -516,6 +546,11 @@ function awaitingAnswer(now: Date): SQL {
 			SELECT 1 FROM ${socialShare}
 			WHERE ${socialShare.id}::text = ${socialNotification.subjectId}
 			  AND ${socialShare.status} = 'pending'
+		))
+		OR (${socialNotification.type} = 'collection_share_received' AND EXISTS (
+			SELECT 1 FROM ${socialCollectionShare}
+			WHERE ${socialCollectionShare.id}::text = ${socialNotification.subjectId}
+			  AND ${socialCollectionShare.status} = 'pending'
 		))
 		OR (${socialNotification.type} = 'buddy_read_invite' AND EXISTS (
 			SELECT 1 FROM ${buddyReadInvite}

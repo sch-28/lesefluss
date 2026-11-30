@@ -56,6 +56,7 @@ import {
 	renumberSlots,
 	seriesAuthor,
 } from "./ordered-collection";
+import { useCollectionSharing } from "./use-collection-sharing";
 import { useLibraryItems } from "./use-library-items";
 
 type EntriesView = "covers" | "list";
@@ -117,6 +118,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 	const slots: readonly CollectionSlot[] = optimistic ?? stored;
 	const movable = useMemo(() => movableSlots(slots), [slots]);
 	const shown = isReordering ? movable : slots;
+	const sharing = useCollectionSharing(collection, slots);
 
 	const isLoading =
 		isLibraryLoading ||
@@ -308,7 +310,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 				/>
 			}
 			width="grid"
-			eyebrow={noun}
+			eyebrow={sharing.sharedBy ?? noun}
 			title={collection.name}
 			author={seriesAuthor(rows)}
 			statsLine={
@@ -328,6 +330,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 			primaryAction={primaryAction}
 			secondaryActions={secondaryActions}
 			headerActions={[
+				...(sharing.headerAction ? [sharing.headerAction] : []),
 				{
 					label: "Edit collection",
 					icon: Pencil,
@@ -336,6 +339,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 			]}
 			description={{ text: collection.description }}
 		>
+			{sharing.updateBanner}
 			<section className="mt-6" data-testid="collection-entries">
 				<SectionHeader
 					title="Entries"
@@ -455,6 +459,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 				title={menuFor ? slotTitle(menuFor) : undefined}
 				items={menuFor ? menuItems(menuFor) : []}
 			/>
+			{sharing.sheet}
 		</DetailShell>
 	);
 };

@@ -37,4 +37,8 @@ export const NOTICE_TARGET_LABELS: Record<NoticeTargetType, { label: string; hin
 		label: "A highlight shared in a buddy read",
 		hint: "The author's handle and the book title; use the report button in the app for the exact highlight",
 	},
+	shared_collection: {
+		label: "A shared list of books",
+		hint: "The sender's handle and the list's name; use the report button in the app for the exact list",
+	},
 };

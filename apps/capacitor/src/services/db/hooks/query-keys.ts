@@ -304,6 +304,9 @@ export const socialKeys = {
 	/** Open shares of one of the user's own books. */
 	sharesForBook: (bookId: string) => ["social", "shares-for-book", bookId] as const,
 
+	/** Collection lists the user shared, and the copies they hold from friends. */
+	collectionShares: ["social", "collection-shares"] as const,
+
 	/** Another user's profile as the viewer may see it; the preview flag is part of the key. */
 	profileView: (userId: string, asFriend: boolean) =>
 		["social", "profile-view", userId, asFriend] as const,

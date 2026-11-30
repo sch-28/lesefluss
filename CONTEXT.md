@@ -220,6 +220,16 @@ non-friends, suspended senders, local-only, unsynced, deleted or series books an
 origins. An accept from an app that cannot read the book's revision is refused with an update
 hint, and nothing is copied.
 
+### Collection share
+
+An ordered collection sent to one accepted friend as a list (`social_collection_share`): its name
+and, per place, title, number, order and a digest of the file keyed for this one share. No files,
+pictures or storage links. The app calls it a **shared list**; it is not a
+**reading list** (a `.cbl` import). Accepting writes the friend's own ordered collection
+on their device: places whose file they own link to that book, the rest stay without a book.
+Sharing again sends an update the friend applies; a decline is never shown to the sender. The
+copy is the friend's: stopping the share leaves it, only a [takedown](#takedown) removes it.
+
 ### Share card
 
 An image of a sitting, a finished book or the Speed tab's year (cover, title, terse stats, the
@@ -425,7 +435,7 @@ stood beside it behind a Labs switch; both are gone.
 
 ### Notice
 
-A report (DSA Art. 16) that a profile or a shared book is illegal or breaks the terms, filed in the
+A report (DSA Art. 16) that a profile, a shared book or a [shared list](#collection-share) is illegal or breaks the terms, filed in the
 app by a signed-in user or on the public `/report` form by anyone. Stored in `social_notice` with a
 text snapshot of the target at report time, the notifier (account, or typed name and email), the
 reason and explanation, and later the decision. Every notice is decided by an admin: rejected, or
@@ -438,7 +448,9 @@ The removal of a synced book because of a notice: the row is tombstoned like an 
 `social_takedown` record is written for the `(user, book)`. The sync push drops any book with a
 record, so a device that was offline cannot bring it back, even after the tombstone itself was
 cleaned up. Scope `copy` removes the reported copy; scope `origin` (book sharing) removes every
-copy of a source book and blocks sharing it again.
+copy of a source book and blocks sharing it again. A takedown of a
+[collection share](#collection-share) (`take_down_collection`) tombstones every friend's copy of
+that sender's collection and bars sharing it again.
 
 ### Sharing suspension
 

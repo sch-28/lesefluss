@@ -3,7 +3,7 @@ import { isNotificationType } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import { SocialAvatar } from "@lesefluss/ui/social-avatar";
 import { Link, useRouter } from "@tanstack/react-router";
-import { Flag, Inbox, ShieldCheck } from "lucide-react";
+import { Flag, Inbox, ListOrdered, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { Section } from "@/components/app-shell/section";
@@ -20,6 +20,11 @@ import {
 	useRespondToBuddyReadInvite,
 } from "@/services/social/buddy-reads";
 import { useIsOnline } from "@/services/social/cache";
+import {
+	collectionShareFailureMessage,
+	useAcceptCollectionShare,
+	useDeclineCollectionShare,
+} from "@/services/social/collection-shares";
 import { socialErrorMessage, useRespondToRequest } from "@/services/social/friends";
 import { useInbox, useMarkAllRead, useMarkRead } from "@/services/social/inbox";
 import { shareFailureMessage, useRespondToShare } from "@/services/social/shares";
@@ -58,6 +63,21 @@ function describe(item: InboxItem): string {
 				default:
 					return "shared a book with you. It's no longer available.";
 			}
+		case "collection_share_received":
+			switch (item.subject?.kind === "collection_share" ? item.subject.state : "unavailable") {
+				case "accepted":
+					return "shared a list of books with you. It's in your library.";
+				case "declined":
+					return "shared a list of books with you. You declined.";
+				case "pending":
+					return "shared a list of books with you.";
+				default:
+					return "shared a list of books with you. It's no longer available.";
+			}
+		case "collection_share_updated":
+			return item.subject?.kind === "collection_share" && item.subject.state === "accepted"
+				? "sent an update of a list they shared with you. Apply it on the collection's page."
+				: "sent an update of a list they shared with you. It's no longer available.";
 		case "share_accepted":
 			return "accepted the book you shared.";
 		case "share_removed":
@@ -111,6 +131,23 @@ function ShareBookCard({ book }: { book: ShareItemBook }) {
 
 type BuddyReadInviteSubject = Extract<InboxSubject, { kind: "buddy_read_invite" }>;
 
+function SharedListCard({ name, entryCount }: { name: string; entryCount: number }) {
+	return (
+		<div className="mt-2 flex items-center gap-3 rounded-md border border-border p-2">
+			<span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+				<ListOrdered className="size-5" />
+			</span>
+			<span className="min-w-0 flex-1">
+				<span className="block truncate font-medium text-foreground text-sm">{name}</span>
+				<span className="block text-muted-foreground text-xs">
+					{formatCount(entryCount)} {entryCount === 1 ? "title" : "titles"} · no files, only the
+					list
+				</span>
+			</span>
+		</div>
+	);
+}
+
 function BuddyReadInviteCard({ invite }: { invite: BuddyReadInviteSubject }) {
 	const others = invite.participants.filter((p) => p.userId !== invite.host?.userId);
 	return (
@@ -156,6 +193,8 @@ function InboxRow({
 	const respond = useRespondToRequest();
 	const respondShare = useRespondToShare();
 	const respondBuddyRead = useRespondToBuddyReadInvite();
+	const acceptList = useAcceptCollectionShare();
+	const declineList = useDeclineCollectionShare();
 	const { syncNow } = useSyncContext();
 	const router = useRouter();
 	const buddyInvite = item.subject?.kind === "buddy_read_invite" ? item.subject : null;
@@ -163,6 +202,8 @@ function InboxRow({
 	const canAct = item.subject?.kind === "friend_request" && item.subject.state === "pending";
 	const share = item.subject?.kind === "share" ? item.subject : null;
 	const canActShare = share?.state === "pending";
+	const list = item.subject?.kind === "collection_share" ? item.subject : null;
+	const isListBusy = acceptList.isPending || declineList.isPending;
 	// Only friends have a profile to open; a request's sender is not one yet.
 	const hasProfile =
 		item.actor !== null &&
@@ -170,6 +211,8 @@ function InboxRow({
 			item.type === "friend_joined_via_invite" ||
 			item.type === "share_accepted" ||
 			item.type === "share_received" ||
+			item.type === "collection_share_received" ||
+			item.type === "collection_share_updated" ||
 			(item.subject?.kind === "friend_request" && item.subject.state === "accepted") ||
 			(item.subject?.kind === "buddy_read_invite" && item.subject.state === "accepted"));
 	const actorName = item.actor?.name ?? "Lesefluss";
@@ -194,6 +237,28 @@ function InboxRow({
 				},
 			},
 		);
+	};
+
+	const onListError = (err: unknown) => {
+		if (isAlreadyResolved(err)) markRead.mutate(item.id);
+		else toast.error(collectionShareFailureMessage(err));
+	};
+	const addList = () => {
+		if (!list) return;
+		acceptList.mutate(list.shareId, {
+			onSuccess: (collectionId) => {
+				markRead.mutate(item.id);
+				router.navigate({ to: "/tabs/library/collections/$id", params: { id: collectionId } });
+			},
+			onError: onListError,
+		});
+	};
+	const declineListShare = () => {
+		if (!list) return;
+		declineList.mutate(list.shareId, {
+			onSuccess: () => markRead.mutate(item.id),
+			onError: onListError,
+		});
 	};
 
 	const actBuddyRead = (action: "accept" | "decline") => {
@@ -274,6 +339,62 @@ function InboxRow({
 					<p className="mt-0.5 text-muted-foreground text-xs">{formatAgo(item.createdAt)}</p>
 				</button>
 				{share && <ShareBookCard book={share.book} />}
+				{list && list.state !== "unavailable" && (
+					<SharedListCard name={list.name} entryCount={list.entryCount} />
+				)}
+				{list && item.actor && list.state !== "unavailable" && (
+					<div className="mt-2 flex gap-2">
+						{list.state === "pending" && item.type === "collection_share_received" && (
+							<>
+								<Button size="sm" disabled={isOffline || isListBusy} onClick={addList}>
+									{acceptList.isPending ? "Adding…" : "Add to library"}
+								</Button>
+								<Button
+									size="sm"
+									variant="ghost"
+									disabled={isOffline || isListBusy}
+									onClick={declineListShare}
+								>
+									Decline
+								</Button>
+							</>
+						)}
+						{list.state === "accepted" && list.copyCollectionId && (
+							<Button
+								size="sm"
+								variant="outline"
+								onClick={() => {
+									if (!item.readAt) markRead.mutate(item.id);
+									router.navigate({
+										to: "/tabs/library/collections/$id",
+										params: { id: list.copyCollectionId ?? "" },
+									});
+								}}
+							>
+								Open collection
+							</Button>
+						)}
+						{list.state !== "declined" && (
+							<Button
+								size="sm"
+								variant="ghost"
+								aria-label="Report"
+								disabled={isListBusy}
+								onClick={() =>
+									item.actor &&
+									onReport({
+										type: "shared_collection",
+										userId: item.actor.userId,
+										name: item.actor.name,
+										subjectId: list.shareId,
+									})
+								}
+							>
+								<Flag className="size-4" />
+							</Button>
+						)}
+					</div>
+				)}
 				{buddyInvite?.state === "pending" && <BuddyReadInviteCard invite={buddyInvite} />}
 				{buddyInvite?.state === "pending" && (
 					<div className="mt-2 flex gap-2">

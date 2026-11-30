@@ -1,5 +1,6 @@
 import {
 	type BookMarkup,
+	type CollectionShareEntry,
 	type ConnectorKind,
 	type EqualRun,
 	FEED_EVENT_TYPES,
@@ -1124,6 +1125,77 @@ export const socialShareConsent = pgTable("social_share_consent", {
 		.references(() => user.id, { onDelete: "cascade" }),
 	confirmedAt: timestamp("confirmed_at").notNull().defaultNow(),
 });
+
+export const COLLECTION_SHARE_STATUSES = [
+	"pending",
+	"accepted",
+	"declined",
+	/** Declined, then withdrawn by the sender: gone for both, the decline's cooldown still counts. */
+	"closed",
+	"revoked",
+	"taken_down",
+] as const;
+export type CollectionShareStatus = (typeof COLLECTION_SHARE_STATUSES)[number];
+
+/**
+ * An ordered collection shared as a list: one row per sender, recipient and
+ * collection, rewritten in place when the sender shares again. It holds titles,
+ * numbers, the order and keyed digests only, never a file, picture or locator.
+ */
+export const socialCollectionShare = pgTable(
+	"social_collection_share",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		senderId: text("sender_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		recipientId: text("recipient_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		/** The sender's collection; names the share, nothing is read from it. */
+		collectionId: text("collection_id").notNull(),
+		name: text("name").notNull(),
+		status: text("status", { enum: COLLECTION_SHARE_STATUSES }).notNull().default("pending"),
+		version: integer("version").notNull().default(1),
+		/**
+		 * Keys this share's `matchKey` digests; made here, read only by the
+		 * recipient. Null with `entries` once the share is over.
+		 */
+		matchKey: text("match_key"),
+		entries: jsonb("entries").$type<CollectionShareEntry[]>(),
+		entryCount: integer("entry_count").notNull().default(0),
+		/** The version the recipient's copy holds. */
+		appliedVersion: integer("applied_version"),
+		/** The recipient's own collection that holds the copy. */
+		copyCollectionId: text("copy_collection_id"),
+		/** Copies of earlier rounds of this share (stopped, then shared and accepted again); a takedown removes them too. */
+		formerCopyIds: jsonb("former_copy_ids").$type<string[]>().notNull().default([]),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+		updatedAt: timestamp("updated_at").notNull().defaultNow(),
+		resolvedAt: timestamp("resolved_at"),
+	},
+	(t) => [
+		uniqueIndex("social_collection_share_pair_idx").on(t.senderId, t.recipientId, t.collectionId),
+		index("social_collection_share_recipient_idx").on(t.recipientId, t.status),
+	],
+);
+export type SocialCollectionShare = typeof socialCollectionShare.$inferSelect;
+
+/**
+ * A collection its owner may never share again. No foreign keys: it has to
+ * outlive the share rows, which go with either account.
+ */
+export const socialCollectionTakedown = pgTable(
+	"social_collection_takedown",
+	{
+		id: uuid("id").defaultRandom().primaryKey(),
+		senderId: text("sender_id").notNull(),
+		collectionId: text("collection_id").notNull(),
+		noticeId: uuid("notice_id"),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+	},
+	(t) => [uniqueIndex("social_collection_takedown_idx").on(t.senderId, t.collectionId)],
+);
 
 export const BUDDY_READ_STATUSES = ["in_progress", "finished"] as const;
 export const BUDDY_READ_MEMBER_STATES = ["active", "left", "removed"] as const;

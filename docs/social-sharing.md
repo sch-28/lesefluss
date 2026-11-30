@@ -56,3 +56,17 @@ write `social_takedown` rows carrying the origin, so `isOriginTakenDown` refuses
 revoke pending shares of the removed content and give every other affected owner a neutral
 `share_removed` item. In-app reports of a shared book go through the share id and require that
 the reporter received that share.
+
+## Collection shares (`lib/social/collection-shares.ts`)
+
+An ordered collection goes to a friend as a list, never as files: per place a title, a number and a match key, in order, plus the collection's name. No file, no picture (not the collection's, not a cover), no storage or connector locator, no file name.
+
+- **Match key.** The sender's device sends each place's file hash; the server never stores it. It mints a random 32-byte key per share row and stores only `HMAC-SHA256(key, hash)` per place (`collectionShareMatcher` in core). The key is in `social_collection_share.match_key`; the only API that returns it is `GET /api/social/collection-share?id=` for the recipient. The sender never gets it back. The recipient's device runs the same digest over its own books' `source_sha256` and links the ones that match. Two shares of one file have unrelated digests, so shares cannot be joined on them, nor a share with any other table.
+- **Snapshot.** A share is immutable until the sender shares the same collection with the same friend again: that replaces the stored list and bumps `version`. The friend's copy changes only on "Apply update" (`applied_version` trails `version`).
+- **The friend's copy** is a normal ordered collection on their account: a matched place is a membership of their own book, the rest are missing entries without a hash. The server keeps only the copy's collection id, to remove it on a takedown.
+- **Refused** like a book share: no consent on record (`social_share_consent`), not friends, a block either way, sharing suspended, the daily cap. Bounds: `COLLECTION_SHARE_ENTRIES_MAX` places, the sync limits for name and title.
+- **Ends.** The sender revokes; unfriending or a block ends it (`collection-share-hooks.ts`); a `shared_collection` notice decided with `take_down_collection` takes down every share of that collection by that sender, clears the stored lists and keys, and tombstones each friend's copy in the sync tables, also of a share the sender stopped before the decision and of earlier rounds (`former_copy_ids`). A taken-down share cannot be applied or shared again.
+- **The takedown record has no foreign keys.** `social_collection_takedown` (sender, collection) is what bars sharing again; it outlives the share rows, which go with either account. The notice snapshot keeps the collection id, so a takedown still reaches the other friends when the reporter's share row is gone.
+- **Leaving.** When the friend deletes the copy, the app answers the share with `leave` the next time it lists its shares: the share is kept like a decline, updates stop, and the sender is not told.
+- **An update writes into the copy's entry rows** instead of adding new ones: tombstoned entries count against the library's entry cap for good.
+- **A decline stays the friend's secret.** The sender sees a declined share as unanswered; sharing it again within the share TTL answers like an update and does not ask the friend again.

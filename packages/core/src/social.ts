@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FIRST_CONTENT_REV, MAX_CONTENT_REV } from "./book-revisions";
 import { FINISHED_PERCENT_THRESHOLD } from "./books";
+import type { CollectionShareItemState } from "./collection-share";
 import type { Milestones } from "./milestones";
 
 export const HANDLE_MIN_LENGTH = 3;
@@ -316,6 +317,10 @@ export const SOCIAL_API = {
 	shareRevoke: "/api/social/share-revoke",
 	shareRespond: "/api/social/share-respond",
 	sharesForBook: "/api/social/shares-for-book",
+	collectionShare: "/api/social/collection-share",
+	collectionShares: "/api/social/collection-shares",
+	collectionShareRespond: "/api/social/collection-share-respond",
+	collectionShareRevoke: "/api/social/collection-share-revoke",
 	buddyReadCreate: "/api/social/buddy-read",
 	buddyReadInvite: "/api/social/buddy-read-invite",
 	buddyReadInviteCancel: "/api/social/buddy-read-invite-cancel",
@@ -393,6 +398,8 @@ export const NOTIFICATION_TYPES = [
 	"buddy_read_finished",
 	"buddy_read_reply",
 	"buddy_read_reaction",
+	"collection_share_received",
+	"collection_share_updated",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -428,7 +435,16 @@ export type InboxSubject =
 			host: SocialIdentity | null;
 			participants: SocialIdentity[];
 	  }
-	| { kind: "buddy_read_discussion"; buddyReadId: string; title: string };
+	| { kind: "buddy_read_discussion"; buddyReadId: string; title: string }
+	| {
+			kind: "collection_share";
+			shareId: string;
+			state: CollectionShareItemState;
+			name: string;
+			entryCount: number;
+			/** The recipient's own collection holding the list, once accepted. */
+			copyCollectionId?: string | null;
+	  };
 
 export type InboxItem = {
 	id: string;
@@ -570,6 +586,7 @@ export const NOTICE_TARGET_TYPES = [
 	"shared_book",
 	"buddy_read_comment",
 	"buddy_read_highlight",
+	"shared_collection",
 ] as const;
 export type NoticeTargetType = (typeof NOTICE_TARGET_TYPES)[number];
 
@@ -586,7 +603,8 @@ export const ReportBodySchema = z.object({
 	targetUserId: z.string().min(1).max(100),
 	/**
 	 * Per target type: for `shared_book`, the id of the share the reporter received;
-	 * for `buddy_read_comment` the comment id, for `buddy_read_highlight` the shared-highlight id.
+	 * for `buddy_read_comment` the comment id, for `buddy_read_highlight` the shared-highlight id,
+	 * for `shared_collection` the id of the collection share the reporter received.
 	 */
 	subjectId: z.string().min(1).max(100).optional(),
 	reason: z.enum(NOTICE_REASONS),

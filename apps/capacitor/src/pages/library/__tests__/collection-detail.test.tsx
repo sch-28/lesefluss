@@ -32,6 +32,14 @@ vi.mock("../../../services/db/hooks", () => {
 		},
 	};
 });
+vi.mock("../use-collection-sharing", () => ({
+	useCollectionSharing: () => ({
+		headerAction: null,
+		sharedBy: null,
+		updateBanner: null,
+		sheet: null,
+	}),
+}));
 vi.mock("../use-library-items", () => ({
 	useLibraryItems: () => ({ books: state.books, covers: new Map(), isLoading: false }),
 }));

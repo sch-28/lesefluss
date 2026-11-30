@@ -6,6 +6,7 @@ import {
 	buddyRead,
 	buddyReadComment,
 	buddyReadSharedHighlight,
+	socialCollectionShare,
 	socialProfile,
 	socialShare,
 	syncBooks,
@@ -31,6 +32,7 @@ export type NoticeActionKind =
 	| "remove_avatar"
 	| "reset_handle"
 	| "take_down_book"
+	| "take_down_collection"
 	| "remove_comment"
 	| "remove_highlight_share"
 	| "suspend_sharing"
@@ -362,9 +364,69 @@ const buddyReadHighlightTarget: NoticeTarget = {
 	actions: ["reject", "remove_highlight_share", "suspend_sharing", "ban"],
 };
 
+async function collectionShareRow(exec: DbExecutor, shareId: string) {
+	if (!isUuid(shareId)) return null;
+	const [row] = await exec
+		.select()
+		.from(socialCollectionShare)
+		.where(eq(socialCollectionShare.id, shareId));
+	return row ?? null;
+}
+
+function titlesOf(share: { entries: { title: string }[] | null }): string | null {
+	if (!share.entries) return null;
+	return share.entries
+		.map((e) => e.title)
+		.join("\n")
+		.slice(0, EXCERPT_CHARS);
+}
+
+const sharedCollectionTarget: NoticeTarget = {
+	// Reported through the share the reporter received and can still see.
+	resolveById: async (exec, targetUserId, shareId, reporterId) => {
+		const share = shareId ? await collectionShareRow(exec, shareId) : null;
+		if (
+			!share ||
+			share.senderId !== targetUserId ||
+			share.recipientId !== reporterId ||
+			(share.status !== "pending" && share.status !== "accepted")
+		) {
+			return null;
+		}
+		return {
+			targetUserId,
+			targetRef: share.id,
+			snapshot: {
+				ownerHandle: await handleOf(exec, targetUserId),
+				name: share.name,
+				titles: titlesOf(share),
+				collectionId: share.collectionId,
+			},
+		};
+	},
+	// Only its recipient ever sees a shared list.
+	resolveByLocation: async () => null,
+	context: async (exec, notice) => {
+		const share = await collectionShareRow(exec, notice.targetRef);
+		return {
+			title: share?.name ?? "Shared list",
+			fields: [
+				{
+					label: "State",
+					value: !share ? "deleted" : share.status === "taken_down" ? "removed" : share.status,
+				},
+				{ label: "Entries", value: share ? String(share.entryCount) : null },
+				{ label: "Current titles", value: share ? titlesOf(share) : null },
+			],
+		};
+	},
+	actions: ["reject", "take_down_collection", "suspend_sharing", "ban"],
+};
+
 export const NOTICE_TARGETS: Record<NoticeTargetType, NoticeTarget> = {
 	profile: profileTarget,
 	shared_book: sharedBookTarget,
 	buddy_read_comment: buddyReadCommentTarget,
 	buddy_read_highlight: buddyReadHighlightTarget,
+	shared_collection: sharedCollectionTarget,
 };
