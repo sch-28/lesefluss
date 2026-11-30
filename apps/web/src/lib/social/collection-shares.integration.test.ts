@@ -563,7 +563,10 @@ describe.skipIf(!hasDb)("collection sharing (integration)", () => {
 			release = resolve;
 		});
 		let landed: string | undefined;
+		let holderPid: number | undefined;
 		const first = db.transaction(async (tx) => {
+			const pid = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+			holderPid = pid.rows[0]?.pid;
 			const [row] = await tx
 				.insert(socialCollectionShare)
 				.values({
@@ -578,10 +581,12 @@ describe.skipIf(!hasDb)("collection sharing (integration)", () => {
 		});
 		await vi.waitFor(() => expect(landed).toBeDefined());
 		const second = shareCollection(bob, body);
+		// Other test files run against the same database at the same time, so any lock
+		// wait is not enough: only a session blocked by this transaction is the second share.
 		await vi.waitFor(
 			async () => {
 				const waiting = await db.execute(
-					sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`,
+					sql`select 1 from pg_stat_activity where ${holderPid}::int = any(pg_blocking_pids(pid))`,
 				);
 				expect(waiting.rows.length).toBeGreaterThan(0);
 			},

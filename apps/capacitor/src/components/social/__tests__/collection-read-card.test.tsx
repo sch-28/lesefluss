@@ -249,10 +249,32 @@ describe("reading a shared list together", () => {
 			);
 		const [selfAtStart, friendAtStart] = both(0, 0, 1);
 		expect(selfAtStart?.nudgePx).toBeUndefined();
-		expect(friendAtStart?.nudgePx).toBeGreaterThanOrEqual(16);
+		expect(friendAtStart?.nudgePx, "a whole avatar beside the reader").toBe(36);
 		expect(selfAtStart?.label).toBe("You · #1, Anna · #1");
-		expect(both(9, 9, 10)[1]?.nudgePx).toBeLessThanOrEqual(-16);
+		expect(both(9, 9, 10)[1]?.nudgePx).toBe(-36);
 		expect(both(5, 4, 10)[1]?.nudgePx).toBe(0);
+
+		const [selfNearStart, friendAtTrackStart] = both(1, 0, 20);
+		expect(friendAtTrackStart?.nudgePx, "never pushed off the track's start").toBe(0);
+		expect(selfNearStart?.nudgePx).toBe(36);
+		const [selfInside, friendNearStart] = both(3, 2, 20);
+		expect(friendNearStart?.nudgePx, "a whole avatar outwards would pass the padding").toBe(0);
+		expect(selfInside?.nudgePx).toBe(36);
+		const [selfNearEnd, friendAtTrackEnd] = ridersOf(
+			[
+				{
+					identity: me,
+					isSelf: true,
+					current: place(19, "A"),
+					finishedCount: 19,
+					viewerBookId: null,
+				},
+				{ identity: anna, isSelf: false, current: null, finishedCount: 20, viewerBookId: null },
+			],
+			20,
+		);
+		expect(friendAtTrackEnd?.nudgePx, "never pushed off the track's end").toBe(0);
+		expect(selfNearEnd?.nudgePx).toBe(-36);
 	});
 
 	it("keeps one primary button on the card: the next place's action is not primary", async () => {

@@ -35,7 +35,7 @@ export async function openImagePages(
 		const opened = await open(source).catch((err) => {
 			throw new PagesOpenFailure(pagesOpenErrorOf(err));
 		});
-		return comicRenderer(opened, release);
+		return comicRenderer(opened, release, file.isStreamed === true);
 	} catch (err) {
 		release();
 		throw err;
@@ -45,6 +45,7 @@ export async function openImagePages(
 function comicRenderer(
 	{ comic, direction, spreadHints, textPages, outline }: OpenedImages,
 	release: () => void,
+	isStreamed: boolean,
 ): PageRenderer {
 	const pageCount = comic.pages.length;
 	const sizes: (PageSize | null)[] = new Array(pageCount).fill(null);
@@ -72,6 +73,7 @@ function comicRenderer(
 		...(outline && outline.length > 0 && { outline }),
 		...(comic.coverIndex !== null && { coverIndex: comic.coverIndex }),
 		doublePages: comic.doublePages,
+		...(isStreamed && { isStreamed }),
 		size: (index) => sizes[index] ?? textPages?.sizes.get(index) ?? null,
 		measure,
 		draw: (index, scale, signal) =>

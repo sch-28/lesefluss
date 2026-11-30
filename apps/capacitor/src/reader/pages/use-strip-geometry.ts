@@ -3,6 +3,7 @@ import type { PageRenderer } from "./page-renderer";
 import type { ZoomFrame } from "./page-zoom";
 import type { PageZoomStore } from "./page-zoom-store";
 import { stripGeometry } from "./strip-geometry";
+import type { StripRange } from "./use-strip-range";
 import { useStripSizes } from "./use-strip-sizes";
 import { useStripZoomLevel } from "./use-strip-zoom";
 
@@ -11,15 +12,17 @@ export const STRIP_MAX_WIDTH = 800;
 
 /**
  * The strip's pages laid out at its fit width times the zoom. A page not measured yet
- * stands at the opening page's shape.
+ * stands at the opening page's shape; `near` is where the strip is, for a streamed
+ * file that measures only the pages there.
  */
 export function useStripGeometry(
 	renderer: PageRenderer,
 	opening: number,
+	near: StripRange,
 	box: { width: number; height: number } | null,
 	zoom: PageZoomStore,
 ) {
-	const sizes = useStripSizes(renderer, opening);
+	const sizes = useStripSizes(renderer, near);
 	const level = useStripZoomLevel(zoom);
 	const fitWidth = box ? Math.min(box.width, STRIP_MAX_WIDTH) : 0;
 	const width = fitWidth * level;

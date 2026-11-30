@@ -14,12 +14,16 @@ import {
 	socialBlock,
 	socialCollectionReadEntry,
 	socialCollectionShare,
+	socialCollectionTakedown,
 	socialHandle,
+	socialNotice,
 	socialNotification,
 	socialRestriction,
 	socialShareConsent,
 	syncBooks,
 } from "~/db/schema";
+import { decideNotice } from "~/lib/moderation/decide";
+import { createNotice } from "~/lib/moderation/notices";
 import { suspendSharing } from "~/lib/moderation/restrictions";
 import { leaveBuddyRead, removeBuddyReadMember, respondToBuddyReadInvite } from "./buddy-reads";
 import { getCollectionRead, setCollectionRead, startCollectionReadEntry } from "./collection-reads";
@@ -158,6 +162,35 @@ describe.skipIf(!hasDb)("collection buddy reads (integration)", () => {
 		return () => db.delete(socialRestriction).where(eq(socialRestriction.id, restriction.id));
 	}
 	const notFound = { code: "not_found" };
+	const ban = { ban: vi.fn(async () => {}), unban: vi.fn(async () => {}) };
+	async function readTogetherOf(shareId: string) {
+		const [row] = await db
+			.select({
+				by: socialCollectionShare.readTogetherBy,
+				at: socialCollectionShare.readTogetherAt,
+			})
+			.from(socialCollectionShare)
+			.where(eq(socialCollectionShare.id, shareId));
+		return row;
+	}
+	/** One place both read, and one the other started that the sender was only asked to. */
+	async function twoPlaces(sender: string, recipient: string) {
+		const list = await together(sender, recipient, ["ab", "ab"]);
+		const joined = await startCollectionReadEntry(sender, {
+			shareId: list.shareId,
+			index: 0,
+			version: list.version,
+		});
+		const [invite] = await pendingInvites(joined.buddyReadId);
+		await respondToBuddyReadInvite(recipient, invite?.id ?? "", "accept");
+		const asked = await startCollectionReadEntry(recipient, {
+			shareId: list.shareId,
+			index: 1,
+			version: list.version,
+		});
+		expect(await pendingInvites(asked.buddyReadId)).toHaveLength(1);
+		return { ...list, joined: joined.buddyReadId, asked: asked.buddyReadId };
+	}
 
 	beforeAll(async () => {
 		process.env.BETTER_AUTH_SECRET ??= "test-secret";
@@ -188,6 +221,10 @@ describe.skipIf(!hasDb)("collection buddy reads (integration)", () => {
 		await db.delete(buddyRead).where(inArray(buddyRead.originUserId, all));
 		await db.delete(socialNotification).where(inArray(socialNotification.recipientId, all));
 		await db.delete(socialRestriction).where(inArray(socialRestriction.userId, all));
+		await db.delete(socialNotice).where(inArray(socialNotice.targetUserId, all));
+		await db
+			.delete(socialCollectionTakedown)
+			.where(inArray(socialCollectionTakedown.senderId, all));
 		await db.delete(socialBlock).where(inArray(socialBlock.blockerId, all));
 		await db.delete(socialShareConsent).where(inArray(socialShareConsent.userId, all));
 		await db.delete(socialHandle).where(inArray(socialHandle.userId, all));
@@ -684,6 +721,56 @@ describe.skipIf(!hasDb)("collection buddy reads (integration)", () => {
 			await lift();
 		}
 		await expect(getCollectionRead(erin, shareId)).resolves.toMatchObject({ shareId });
+	});
+
+	test("a takedown of the list during a read ends it for both and leaves no place tied to it (LESE-331)", async () => {
+		const { shareId, version, joined, asked } = await twoPlaces(alice, bob);
+		const { id } = await createNotice(bob, {
+			targetType: "shared_collection",
+			targetUserId: alice,
+			subjectId: shareId,
+			reason: "illegal",
+			text: "This list is not okay.",
+		});
+		await decideNotice({ noticeId: id, adminId: "admin", action: "take_down_collection" }, { ban });
+
+		expect(await readTogetherOf(shareId)).toEqual({ by: null, at: null });
+		expect(await links(shareId)).toHaveLength(0);
+		expect(await pendingInvites(asked)).toHaveLength(0);
+		for (const who of [alice, bob]) {
+			await expect(getCollectionRead(who, shareId)).rejects.toMatchObject(notFound);
+			await expect(
+				startCollectionReadEntry(who, { shareId, index: 0, version }),
+			).rejects.toMatchObject(notFound);
+		}
+		// Each place is read in the members' own books, which the takedown of a list leaves alone.
+		expect(await activeMembers(joined)).toEqual([alice, bob].sort());
+		expect(await activeMembers(asked)).toEqual([bob]);
+	});
+
+	test("a restriction of a member ends the read for both, and lifting it does not bring it back (LESE-331)", async () => {
+		const { shareId, version, asked } = await twoPlaces(alice, erin);
+		const { id } = await createNotice(alice, {
+			targetType: "profile",
+			targetUserId: erin,
+			reason: "spam",
+			text: "Sends junk shares.",
+		});
+		await decideNotice(
+			{ noticeId: id, adminId: "admin", action: "suspend_sharing", duration: "7d", now },
+			{ ban },
+		);
+
+		expect(await readTogetherOf(shareId)).toEqual({ by: null, at: null });
+		expect(await links(shareId)).toHaveLength(0);
+		expect(await pendingInvites(asked)).toHaveLength(0);
+		await db.delete(socialRestriction).where(eq(socialRestriction.userId, erin));
+		for (const who of [alice, erin]) {
+			await expect(getCollectionRead(who, shareId)).rejects.toMatchObject(notFound);
+			await expect(
+				startCollectionReadEntry(who, { shareId, index: 0, version }),
+			).rejects.toMatchObject(notFound);
+		}
 	});
 
 	test("a removed friend sees nothing and keeps no tie to the list", async () => {

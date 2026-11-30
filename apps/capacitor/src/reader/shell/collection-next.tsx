@@ -16,7 +16,8 @@ import {
 } from "@/services/reader-collection";
 import type { PositionController } from "../position/types";
 import { BookEndBlock, BookEndPage, BookEndTextPage } from "./book-end";
-import { type BookFinish, useBookFinish, useFinishOnLastPage } from "./book-finish";
+import { type BookFinish, useBookFinish } from "./book-finish";
+import { useFinishOnLastPage } from "./finish-on-end";
 import type { PagePositions } from "./layout-views/page-positions";
 import type { PageNav } from "./layout-views/pages";
 import type { LayoutView } from "./use-layout-view";

@@ -134,6 +134,7 @@ const touch = (type: string, touches: number[], changed: number[]) => {
 /** A strip as PageStrip lays it out again at each zoom, the zoom's scroll its own. */
 function openZoomable(word: number, schedule?: Schedule) {
 	let heights = HEIGHTS;
+	let scale = 1;
 	const clock = fakeClock();
 	const { writer, saves } = spyWriter();
 	const controller = createPositionController({
@@ -150,6 +151,7 @@ function openZoomable(word: number, schedule?: Schedule) {
 		viewport,
 		() => stripGeometry(heights),
 		() => false,
+		() => scale,
 	);
 	view.mount(handle);
 	const settle = () => {
@@ -164,6 +166,7 @@ function openZoomable(word: number, schedule?: Schedule) {
 		settle,
 		zoom: {
 			to(zoom: number, top: number) {
+				scale = zoom;
 				heights = HEIGHTS.map((h) => h * zoom);
 				handle.scrollTo(top);
 			},
@@ -421,6 +424,37 @@ describe("the scroll strip on the position controller", () => {
 		expect(saves).toEqual([{ word: 1250, source: "settle" }]);
 		userScroll(3400);
 		expect(saves.at(-1)).toEqual({ word: 1350, source: "settle" });
+	});
+
+	it("C10g: a place kept while zoomed comes back to the same spot at fit, over several zoom cycles (LESE-331)", () => {
+		const timers = fakeTimers();
+		const { controller, view, viewport, zoom } = openZoomable(0, timers.schedule);
+		const cycle = (top: number) => {
+			zoom.to(2, top);
+			view.refit();
+			viewport.dispatchEvent(new Event("scroll"));
+			viewport.dispatchEvent(new Event("scrollend"));
+			viewport.dispatchEvent(new Event("wheel"));
+			viewport.scrollTop = top + 7;
+			viewport.dispatchEvent(new Event("scroll"));
+			viewport.dispatchEvent(new Event("scrollend"));
+			while (timers.fireNext() !== undefined);
+			const kept = controller.word();
+			zoom.to(1, viewport.scrollTop / 2);
+			view.refit();
+			viewport.dispatchEvent(new Event("scroll"));
+			viewport.dispatchEvent(new Event("scrollend"));
+			while (timers.fireNext() !== undefined);
+			return { kept, fitTop: viewport.scrollTop };
+		};
+		const first = cycle(3000);
+		// Page 1 is 4000 px at zoom 2: 3007 is 3 px past word 1251, which is 1.5 px at fit.
+		expect(first.kept).toBe(1251);
+		expect(first.fitTop).toBeCloseTo(1503.5, 5);
+		for (let i = 0; i < 4; i++) {
+			const again = cycle(first.fitTop * 2 - 7);
+			expect(again.fitTop, `cycle ${i + 2}`).toBeCloseTo(first.fitTop, 5);
+		}
 	});
 
 	it("before the strip is laid out, turns and steps do nothing and nothing is written", () => {

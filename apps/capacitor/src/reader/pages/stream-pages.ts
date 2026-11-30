@@ -92,6 +92,7 @@ export function streamRenderer(
 
 	return {
 		pageCount,
+		isStreamed: true,
 		size: (index) => sizes[index] ?? null,
 		async measure(index) {
 			const known = sizes[index];

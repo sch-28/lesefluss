@@ -186,6 +186,40 @@ export async function closeCollectionRead(
 }
 
 /**
+ * A member restricted from sharing: every list they read together, or were asked
+ * to, ends as if its share had ended, so lifting the restriction does not bring it back.
+ */
+export async function closeCollectionReadsOf(tx: Tx, userId: string, now: Date): Promise<void> {
+	const shares = await tx
+		.select({
+			id: socialCollectionShare.id,
+			senderId: socialCollectionShare.senderId,
+			recipientId: socialCollectionShare.recipientId,
+		})
+		.from(socialCollectionShare)
+		.where(
+			and(
+				or(
+					eq(socialCollectionShare.senderId, userId),
+					eq(socialCollectionShare.recipientId, userId),
+				),
+				or(
+					isNotNull(socialCollectionShare.readTogetherBy),
+					isNotNull(socialCollectionShare.readTogetherAt),
+				),
+			),
+		)
+		.orderBy(asc(socialCollectionShare.id));
+	// Every partner in one sorted pass: locking pair by pair would take them out of order.
+	await lockUsers(tx, ...shares.flatMap((s) => [s.senderId, s.recipientId]));
+	for (const { id } of shares) {
+		const share = await lockShareOfParty(tx, userId, id);
+		if (share.readTogetherBy || share.readTogetherAt)
+			await closeCollectionRead(tx, share, null, now);
+	}
+}
+
+/**
  * Asks the other side to read the list together, agrees to it, or ends it.
  * Leaving works on any share the caller is part of, so nobody is held in one.
  */

@@ -743,6 +743,14 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			test: "src/reader/pages/__tests__/page-strip.test.tsx",
 			title: "C9y: keeps the place when the strip gets shorter",
 		},
+		{
+			test: "src/reader/pages/__tests__/page-strip.test.tsx",
+			title: "C9y: requests only the pages near the screen",
+		},
+		{
+			test: "src/reader/pages/__tests__/page-strip.test.tsx",
+			title: "C9y: a jump far into the comic requests the pages there",
+		},
 	],
 	C9z: [
 		{ test: STRIP_VIEW, title: "C9z: Single, Scroll and Single again" },
@@ -797,6 +805,16 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ test: STRIP_VIEW, title: "C10f: a pinch in and back out to fit" },
 		{ test: STRIP_VIEW, title: "C10f: Ctrl + wheel zooms and arms no wheel input" },
 		{ spec: "e2e/position/strip-zoom.spec.ts", title: "C10f: a pinch in, a pan and a pinch out" },
+		{
+			test: "src/reader/pages/__tests__/page-strip.test.tsx",
+			title: "C10f: a second finger put down after a one-finger scroll began",
+		},
 	],
-	C10g: { test: STRIP_VIEW, title: "C10g: zoomed, a vertical scroll" },
+	C10g: [
+		{ test: STRIP_VIEW, title: "C10g: zoomed, a vertical scroll" },
+		{
+			test: STRIP_VIEW,
+			title: "C10g: a place kept while zoomed comes back to the same spot at fit",
+		},
+	],
 };

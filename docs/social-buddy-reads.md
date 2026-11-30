@@ -148,9 +148,10 @@ Two friends read a shared list (`social-sharing.md`, Collection shares) together
   (`missing`, `unread`, `reading`, `finished`: the book's stored finish), the furthest place both
   finished, the next place either has, and the places neither has (skipped). A book a member read
   a place's finished buddy read in counts for that place.
-- Ends: leaving the list read, the friend leaving the shared list, a revoke, unfriending, a block
-  or a takedown of the share (`closeCollectionRead`). Pending invites between the two are
-  cancelled; a leaver also leaves the places' reads they did not start; reads they started stay
-  as plain buddy reads.
+- Ends: leaving the list read, the friend leaving the shared list, a revoke, unfriending, a block,
+  a takedown of the share (`closeCollectionRead`) or a moderation suspension of either member's
+  sharing (`closeCollectionReadsOf`; lifting it does not bring the read back). Pending invites
+  between the two are cancelled; a leaver also leaves the places' reads they did not start; reads
+  they started stay as plain buddy reads, and without a leaver every place's read stays.
 - A book already finished: its place shows as finished on the track, and a place's buddy read
   takes it like any finished book (see Join: a re-read finishes it, no unmarking).

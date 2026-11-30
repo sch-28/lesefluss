@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { isFinished, POSITIONS_PER_PAGE, wordPos } from "@lesefluss/core";
+import { bookStatus, isFinished, POSITIONS_PER_PAGE, wordPos } from "@lesefluss/core";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "./test-db";
 
@@ -83,6 +83,20 @@ describe("finished is stored, never derived from the place (LESE-327)", () => {
 		expect(book?.finishedAt).toBeNull();
 		expect(book?.status).toBeNull();
 		expect(book?.finishedUpdatedAt).toBeGreaterThan(before);
+	});
+
+	it("a book on a stored Reading shows Finished once finished and Reading again after Mark as not finished (LESE-331)", async () => {
+		insertBook("b1", 1000);
+		await readTo("b1", 400);
+		await updateBook("b1", { status: "reading", firstSittingAt: 900 });
+		const shown = async () => {
+			const book = await getBook("b1");
+			return book && bookStatus(book);
+		};
+		await markBookFinished("b1", 4000);
+		expect(await shown()).toBe("finished");
+		await markBookNotFinished("b1");
+		expect(await shown()).toBe("reading");
 	});
 
 	it("each mark lands above the last revision, even within one millisecond", async () => {

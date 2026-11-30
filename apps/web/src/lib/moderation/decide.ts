@@ -12,6 +12,7 @@ import {
 	socialProfile,
 } from "~/db/schema";
 import { removeComment } from "~/lib/social/buddy-read-discussion";
+import { closeCollectionReadsOf } from "~/lib/social/collection-reads";
 import { takeDownCollectionShare } from "~/lib/social/collection-shares";
 import { forceResetHandleWithin } from "~/lib/social/handle";
 import { createNotification } from "~/lib/social/inbox";
@@ -202,6 +203,7 @@ async function applyAction(
 				createdBy: input.adminId,
 				now,
 			});
+			await closeCollectionReadsOf(tx, targetUserId, now);
 			return statementText({
 				what: "We suspended sharing for your account: you cannot share books or lists, start buddy reads or share highlights. Reading and sync continue.",
 				duration: formatUntil(until),
@@ -235,6 +237,7 @@ async function autoSuspend(tx: Tx, notice: SocialNotice, now: Date): Promise<str
 		createdBy: "auto",
 		now,
 	});
+	await closeCollectionReadsOf(tx, targetUserId, now);
 	return statementText({
 		what: "In addition, we suspended sharing for your account: you cannot share books or lists, start buddy reads or share highlights.",
 		duration: "Until we have reviewed your account",

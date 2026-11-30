@@ -43,10 +43,12 @@ export function attachStripView(
 			fraction: Math.min(Math.max(permille, 0), POSITIONS_PER_PAGE - 1) / POSITIONS_PER_PAGE,
 		};
 	};
+	// In px at fit, so a place kept while zoomed lands at the same spot back at fit (C10g).
+	const offsetAt = (on: StripHandle, word: number) =>
+		(on.yOf(placeOf(word)) - on.viewport.scrollTop) / on.zoomLevel();
 	const sampleOf = (on: StripHandle): KeptWord => {
 		const top = on.viewport.scrollTop;
-		const maxTop = on.pagesMaxTop();
-		const atEnd = maxTop > 0 && top >= maxTop - 1;
+		const atEnd = on.pagesMaxTop() > 0 && top >= on.pagesMaxTop() - 1;
 		const place = on.placeAtTop();
 		const word =
 			turned && Math.abs(top - turned.top) < 1
@@ -55,7 +57,7 @@ export function attachStripView(
 					? last * POSITIONS_PER_PAGE
 					: place.page * POSITIONS_PER_PAGE +
 						Math.min(POSITIONS_PER_PAGE - 1, Math.floor(place.fraction * POSITIONS_PER_PAGE));
-		return { word, offsetPx: on.yOf(placeOf(word)) - top };
+		return { word, offsetPx: offsetAt(on, word) };
 	};
 	const showTop = (always: boolean) => {
 		if (!strip) return;
@@ -65,10 +67,10 @@ export function attachStripView(
 	};
 	const view: PositionView = {
 		sample: () => (strip ? sampleOf(strip) : null),
-		offsetOf: (word) => (strip ? strip.yOf(placeOf(word)) - strip.viewport.scrollTop : null),
+		offsetOf: (word) => (strip ? offsetAt(strip, word) : null),
 		seek(kept) {
 			if (!strip) return null;
-			const top = strip.scrollTo(strip.yOf(placeOf(kept.word)) - kept.offsetPx);
+			const top = strip.scrollTo(strip.yOf(placeOf(kept.word)) - kept.offsetPx * strip.zoomLevel());
 			show(placeOf(kept.word).page, kept.word);
 			return top;
 		},
@@ -148,9 +150,7 @@ export function attachStripView(
 		if (to !== current) controller.jump(to * POSITIONS_PER_PAGE);
 	};
 	return {
-		api: pagesApi(controller, positions, jumpTo, () =>
-			strip ? sampleOf(strip).word : controller.word(),
-		),
+		api: pagesApi(controller, positions, jumpTo, () => view.sample()?.word ?? controller.word()),
 		turnTo,
 		jumpTo,
 		/** One screen on or back, the way Page Down scrolls; the scroll and its end arrive like the user's. */

@@ -284,7 +284,8 @@ may still delete it. On a [page book](#page-book) a comment is pinned to a spot 
 Two friends reading a [shared list](#collection-share) together (`read_together_at` on the share).
 Each place is read in its own [buddy read](#buddy-read), tied to the list; a track shows where each
 of the two is and the next place they meet at. It is advisory: it never holds the faster reader back.
-It ends when either leaves it, the share ends, or the two are no longer friends.
+It ends when either leaves it, the share ends, the two are no longer friends, or either gets a
+[sharing suspension](#sharing-suspension).
 
 ### Shared highlight
 
@@ -477,7 +478,8 @@ that sender's collection and bars sharing it again.
 
 A restriction (`social_restriction`, kind `sharing_suspended`) that stops a user from
 sharing books, starting buddy reads or sharing highlights, for 7 days, 30 days or until lifted.
-Reading, sync and existing friendships continue and friends never learn of it. Imposed by an admin
+Reading, sync and existing friendships continue and friends are never told of it, though a
+[collection read](#collection-read) with them ends. Imposed by an admin
 on a notice, or automatically when three notices against the user were upheld within 180 days.
 Expiry is a timestamp comparison at read time (`isSharingSuspended`); no job lifts anything. Every
 restriction comes with a statement of reasons (DSA Art. 17) by email and inbox item.
