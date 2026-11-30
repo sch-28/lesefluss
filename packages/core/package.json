@@ -9,6 +9,7 @@
 			"default": "./src/index.ts"
 		},
 		"./auth-handoff": "./src/auth-handoff.ts",
+		"./connectors": "./src/connectors/index.ts",
 		"./engine-support": "./src/engine-support.ts"
 	},
 	"scripts": {

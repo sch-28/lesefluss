@@ -125,6 +125,49 @@ export type DesktopLifecycle = {
 	onFlushRequest(handler: () => Promise<void>): () => void;
 };
 
+/** Mirrors ConnectorOpen in apps/desktop/src/shared/ipc-contract.ts. */
+export type DesktopConnectorOpen = {
+	/** Chosen by the page, so a cancel can reach the request before it is answered. */
+	stream: string;
+	/** A saved connection by id, or the draft a connection test runs on. */
+	connection: { id: string } | { draft: unknown };
+	url: string;
+	method: "GET" | "HEAD";
+	/** Sets how many bytes `maxBytes` may be: a listing, a range or page, or a whole file. */
+	kind: "text" | "bytes" | "file";
+	accept: string | null;
+	range: { offset: number; length: number } | null;
+	maxBytes: number;
+};
+
+/** The answer's head; its body, when it has one, is read with `read`. */
+export type DesktopConnectorHead = {
+	status: number;
+	contentType: string | null;
+	contentLength: string | null;
+	contentRange: string | null;
+	location: string | null;
+	hasBody: boolean;
+};
+
+/**
+ * The user's storage, reached from the main process (LESE-126.9). Main keeps
+ * each connection's keys in the keyring and signs every request itself; the
+ * page sees a connection without its credentials. Errors name E_NO_KEYRING,
+ * E_CONNECTOR_CONFIG, E_CONNECTOR_REFUSED or E_CONNECTOR_NETWORK.
+ */
+export type DesktopConnectors = {
+	save(id: string, config: unknown): Promise<void>;
+	/** The connection without its keys or password; null when this computer has none. */
+	get(id: string): Promise<unknown | null>;
+	remove(id: string): Promise<void>;
+	clear(): Promise<void>;
+	open(call: DesktopConnectorOpen): Promise<DesktopConnectorHead>;
+	/** The next chunk of the body, null at its end. Main reads on only when asked. */
+	read(stream: string): Promise<Uint8Array | null>;
+	cancel(stream: string): Promise<void>;
+};
+
 export type DesktopBridge = {
 	platform: "linux" | "windows";
 	/** The shell's own version (App.getInfo has none on the web platform); absent from an older preload. */
@@ -133,6 +176,7 @@ export type DesktopBridge = {
 	secrets: DesktopSecrets;
 	deepLink: DesktopDeepLink;
 	originals: DesktopOriginals;
+	connectors: DesktopConnectors;
 	updater: DesktopUpdater;
 	settings: DesktopSettingsApi;
 	tray: DesktopTray;

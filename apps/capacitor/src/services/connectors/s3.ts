@@ -1,4 +1,11 @@
-import { checkAddress, plainHttpHostOf } from "./address";
+import {
+	canonicalQuery,
+	checkAddress,
+	EMPTY_PAYLOAD_SHA256,
+	normalizePrefix,
+	plainHttpHostOf,
+	signV4,
+} from "@lesefluss/core/connectors";
 import {
 	ConnectorHttpError,
 	type ConnectorResponse,
@@ -7,18 +14,11 @@ import {
 	describeRedirect,
 	reachableIgnoringCors,
 } from "./connector-http";
-import { canonicalQuery, EMPTY_PAYLOAD_SHA256, signV4 } from "./sigv4";
 import type { DraftProblem, S3Config, TestResult } from "./types";
 
 // S3's own naming rules; R2, B2, Wasabi and MinIO keep to them.
 const BUCKET = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
 const REGION = /^[a-z0-9-]{1,32}$/;
-
-/** "", "comics", "/comics/marvel" -> "", "comics/", "comics/marvel/". */
-export function normalizePrefix(raw: string): string {
-	const trimmed = raw.trim().replace(/^\/+/, "").replace(/\/+$/, "");
-	return trimmed ? `${trimmed}/` : "";
-}
 
 export function checkS3Fields(config: S3Config): DraftProblem | null {
 	const address = checkAddress(config.endpoint);
@@ -140,6 +140,7 @@ export async function testS3(
 			method: "GET",
 			headers,
 			plainHttpHost: plainHttpHostOf(config),
+			connection: { draft: config },
 		});
 		return describeS3Answer(res, config);
 	} catch (err) {

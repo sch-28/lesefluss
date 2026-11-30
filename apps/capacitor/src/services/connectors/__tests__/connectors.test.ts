@@ -1,10 +1,10 @@
+import { checkAddress, normalizePrefix, plainHttpHostOf } from "@lesefluss/core/connectors";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { redactAddresses, redactDeep, redactLocator, registerSecret } from "../../../utils/redact";
-import { checkAddress, plainHttpHostOf } from "../address";
 import { connectionLabel, draftProblem, isPlainHttp } from "../connections";
 import { ConnectorHttpError, connectorRequest, isSchemeAllowed } from "../connector-http";
 import { testOpds } from "../opds";
-import { describeS3Answer, listUrl, normalizePrefix, testS3 } from "../s3";
+import { describeS3Answer, listUrl, testS3 } from "../s3";
 import { secretsOf } from "../secrets";
 import type { OpdsConfig, S3Config } from "../types";
 
@@ -59,6 +59,7 @@ describe("addresses", () => {
 				url: "http://a.example",
 				method: "GET",
 				headers: {},
+				connection: { id: "c1" },
 				plainHttpHost: null,
 			}),
 		).rejects.toBeInstanceOf(ConnectorHttpError);

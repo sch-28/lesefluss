@@ -27,7 +27,11 @@ const ENC_PREFIX = "enc:v1:";
  * nothing is ever written without the keyring: a value that is not ciphertext is
  * never stored and never read back.
  */
-export function createSecretStore(file: string, cipher: Cipher): SecretStore {
+export function createSecretStore(
+	file: string,
+	cipher: Cipher,
+	isKey: (key: unknown) => key is string = isSecretKey,
+): SecretStore {
 	const temp = `${file}.tmp`;
 	let cache: Record<string, string> | null = null;
 	let writes: Promise<void> = Promise.resolve();
@@ -64,7 +68,7 @@ export function createSecretStore(file: string, cipher: Cipher): SecretStore {
 	}
 
 	function assertKey(key: string): void {
-		if (!isSecretKey(key)) throw new Error("secrets: not a secret key");
+		if (!isKey(key)) throw new Error("secrets: not a secret key");
 	}
 
 	return {

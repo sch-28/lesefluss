@@ -19,6 +19,7 @@ export function electronBridge(): DesktopBridge {
 		secrets: shell.secrets,
 		deepLink: shell.deepLink,
 		originals: shell.originals,
+		connectors: shell.connectors,
 		updater: shell.updater,
 		settings: shell.settings,
 		tray: shell.tray,

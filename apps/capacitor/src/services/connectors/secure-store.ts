@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { getDesktopBridge } from "../desktop";
 
 type SecureStorePlugin = {
 	set(options: { key: string; value: string }): Promise<void>;
@@ -91,15 +92,18 @@ export function webStore(
 	};
 }
 
-/** Whether connections can keep their keys here at all. */
-export const SECURE_STORE_AVAILABLE = IS_ANDROID || IS_WEB_BUILD || import.meta.env.DEV;
+const IS_DESKTOP = getDesktopBridge() !== null;
+
+/** Whether connections can keep their keys here at all; on the desktop the shell keeps them (connectors/secrets). */
+export const SECURE_STORE_AVAILABLE =
+	IS_ANDROID || IS_WEB_BUILD || IS_DESKTOP || import.meta.env.DEV;
 
 const web = KEYS_STAY_IN_TAB ? webStore() : null;
 
 // Android keeps values encrypted under a Keystore key (SecureStorePlugin.java).
 const store: SecureStorePlugin | null = IS_ANDROID
 	? registerPlugin<SecureStorePlugin>("SecureStore")
-	: (web ?? (SECURE_STORE_AVAILABLE ? memoryStore() : null));
+	: (web ?? (import.meta.env.DEV && !IS_DESKTOP ? memoryStore() : null));
 
 function requireStore(): SecureStorePlugin {
 	if (!store) throw new Error("No secure storage on this device");
@@ -133,6 +137,7 @@ export async function secureRemove(key: string): Promise<void> {
 }
 
 export async function secureClear(): Promise<void> {
+	await getDesktopBridge()?.connectors?.clear();
 	if (!store) return;
 	await store.clear();
 }

@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { canonicalQuery, EMPTY_PAYLOAD_SHA256, signV4 } from "../sigv4";
+import { canonicalQuery, EMPTY_PAYLOAD_SHA256, signV4 } from "../connectors/sigv4";
 
 const signatureOf = (headers: Record<string, string>) =>
 	/Signature=([0-9a-f]{64})$/.exec(headers.authorization ?? "")?.[1];

@@ -1,10 +1,9 @@
 import { pageImageOf } from "@lesefluss/book-import/comic/page-image";
 import { ZIP_LIMITS } from "@lesefluss/book-import/comic/zip";
+import { basicAuth, plainHttpHostOf } from "@lesefluss/core/connectors";
 import { MIN_SECRET_LENGTH } from "../../utils/redact";
-import { plainHttpHostOf } from "./address";
 import { connectorDownload, connectorReadBytes, connectorRequest } from "./connector-http";
 import { CBR_ANDROID_ONLY, canConvertCbr, extensionForMime } from "./formats";
-import { basicAuth } from "./opds";
 import { secretsOf } from "./secrets";
 import {
 	childrenNamed,
@@ -339,6 +338,7 @@ export function opdsErrorCode(status: number, hasLogin: boolean): SourceErrorCod
 export function opdsSource(connectorId: string, config: OpdsConfig): StorageSource {
 	const catalogUrl = new URL(config.catalogUrl.trim()).href;
 	const plainHttpHost = plainHttpHostOf(config);
+	const connection = { id: connectorId };
 	const headers: Record<string, string> = config.username
 		? { authorization: basicAuth(config.username, config.password) }
 		: {};
@@ -357,6 +357,7 @@ export function opdsSource(connectorId: string, config: OpdsConfig): StorageSour
 				method: "GET",
 				headers: { ...headers, accept: ATOM_ACCEPT },
 				plainHttpHost,
+				connection,
 			});
 		} catch (err) {
 			throw sourceErrorOf(err);
@@ -407,6 +408,7 @@ export function opdsSource(connectorId: string, config: OpdsConfig): StorageSour
 					method: "HEAD",
 					headers,
 					plainHttpHost,
+					connection,
 				});
 				if (res.status !== 200) return null;
 				const length = Number(res.headers.contentLength);
@@ -422,6 +424,7 @@ export function opdsSource(connectorId: string, config: OpdsConfig): StorageSour
 					url: inCatalog(file.href),
 					headers,
 					plainHttpHost,
+					connection,
 					maxBytes,
 					signal,
 					onBytes,
@@ -468,6 +471,7 @@ export function opdsSource(connectorId: string, config: OpdsConfig): StorageSour
 							url: inCatalog(url),
 							headers: { ...headers, accept: "image/*" },
 							plainHttpHost,
+							connection,
 							range: null,
 							maxBytes: ZIP_LIMITS.entryBytes,
 							signal,
@@ -489,6 +493,7 @@ export function opdsSource(connectorId: string, config: OpdsConfig): StorageSour
 					url: inCatalog(href),
 					headers,
 					plainHttpHost,
+					connection,
 					range,
 					maxBytes,
 					signal,

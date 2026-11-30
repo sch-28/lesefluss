@@ -1,6 +1,7 @@
 import { app, ipcMain, screen } from "electron";
 import { CHANNELS, type TrayAction } from "../shared/ipc-contract";
 import { applyLaunchOnLogin, wasStartedHidden } from "./autostart";
+import { registerConnectorHandlers } from "./connectors";
 import { closeDb, registerDbHandlers, watchForAbandonedTransactions } from "./db-host";
 import {
 	createLinkThrottle,
@@ -133,6 +134,7 @@ if (!app.requestSingleInstanceLock()) {
 			registerOriginalsHandlers();
 			registerDbHandlers();
 			registerSecretHandlers();
+			registerConnectorHandlers();
 			registerUpdaterHandlers();
 			// Tests must not make a throwaway build the system's lesefluss:// handler.
 			if (!isE2E()) registerDeepLinkScheme();

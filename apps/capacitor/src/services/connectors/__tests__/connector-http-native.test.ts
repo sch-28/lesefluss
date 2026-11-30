@@ -49,6 +49,7 @@ describe("connector requests on Android", () => {
 			url: "http://nas.local:8080/opds",
 			method: "GET",
 			headers: {},
+			connection: { id: "c1" },
 			plainHttpHost: "NAS.local",
 		});
 		expect(plugin.confirmPlainHttp).toHaveBeenCalledWith({ address: "http://nas.local/" });
@@ -65,6 +66,7 @@ describe("connector requests on Android", () => {
 			url: "http://nas.local:8080/opds/next",
 			method: "GET",
 			headers: {},
+			connection: { id: "c1" },
 			plainHttpHost: "nas.local",
 		});
 		expect(plugin.confirmPlainHttp).toHaveBeenCalledTimes(1);
@@ -75,6 +77,7 @@ describe("connector requests on Android", () => {
 			url: "https://s3.example.com/bucket",
 			method: "HEAD",
 			headers: {},
+			connection: { id: "c1" },
 			plainHttpHost: null,
 		});
 		expect(plugin.confirmPlainHttp).not.toHaveBeenCalled();
@@ -86,6 +89,7 @@ describe("connector downloads on Android", () => {
 	const req = {
 		url: "https://s3.example.com/b/a.epub",
 		headers: {},
+		connection: { id: "c1" },
 		plainHttpHost: null,
 		maxBytes: 1000,
 	};
@@ -146,6 +150,7 @@ describe("connector downloads on Android", () => {
 		const answer = await connectorReadBytes({
 			url: "https://s3.example.com/b/a.pdf",
 			headers: {},
+			connection: { id: "c1" },
 			plainHttpHost: null,
 			range: { offset: 10, length: 5 },
 			maxBytes: 5,
@@ -168,6 +173,7 @@ describe("connector downloads on Android", () => {
 		const req = {
 			url: "https://s3.example.com/b/a.pdf",
 			headers: {},
+			connection: { id: "c1" },
 			plainHttpHost: null,
 			range: { offset: 0, length: 1 },
 			maxBytes: 1,

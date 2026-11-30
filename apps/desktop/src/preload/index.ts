@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import {
 	CHANNELS,
+	type ConnectorHead,
+	type ConnectorOpen,
 	type DbOp,
 	type DesktopSettings,
 	type DesktopStatus,
@@ -152,6 +154,32 @@ const bridge = {
 		/** Save a stored file where the user picks in a save dialog. */
 		exportFile(name: string, fileName: string): Promise<"exported" | "dismissed"> {
 			return ipcRenderer.invoke(CHANNELS.originalsExport, { name, fileName });
+		},
+	},
+	/** The user's storage (LESE-126.9): main keeps each connection's keys and signs every request. */
+	connectors: {
+		/** Rejects with E_NO_KEYRING when the computer has no keyring to encrypt with. */
+		save(id: string, config: unknown): Promise<void> {
+			return ipcRenderer.invoke(CHANNELS.connectorsSave, { id, config });
+		},
+		/** The connection without its keys or password; null when this computer has none. */
+		get(id: string): Promise<unknown | null> {
+			return ipcRenderer.invoke(CHANNELS.connectorsGet, { id });
+		},
+		remove(id: string): Promise<void> {
+			return ipcRenderer.invoke(CHANNELS.connectorsRemove, { id });
+		},
+		clear(): Promise<void> {
+			return ipcRenderer.invoke(CHANNELS.connectorsClear);
+		},
+		open(call: ConnectorOpen): Promise<ConnectorHead> {
+			return ipcRenderer.invoke(CHANNELS.connectorsOpen, call);
+		},
+		read(stream: string): Promise<Uint8Array | null> {
+			return ipcRenderer.invoke(CHANNELS.connectorsRead, { stream });
+		},
+		cancel(stream: string): Promise<void> {
+			return ipcRenderer.invoke(CHANNELS.connectorsCancel, { stream });
 		},
 	},
 	/** Updates from the GitHub releases (LESE-126.7); an AppImage installs only with a valid signature. */

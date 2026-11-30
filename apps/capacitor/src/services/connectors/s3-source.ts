@@ -1,8 +1,13 @@
-import { plainHttpHostOf } from "./address";
+import {
+	canonicalQuery,
+	EMPTY_PAYLOAD_SHA256,
+	normalizePrefix,
+	plainHttpHostOf,
+	signV4,
+	uriEncode,
+} from "@lesefluss/core/connectors";
 import { connectorDownload, connectorReadBytes, connectorRequest } from "./connector-http";
 import { isBookFileName, platformReason } from "./formats";
-import { normalizePrefix } from "./s3";
-import { canonicalQuery, EMPTY_PAYLOAD_SHA256, signV4, uriEncode } from "./sigv4";
 import {
 	childrenNamed,
 	childText,
@@ -132,19 +137,23 @@ export function s3Source(
 ): StorageSource {
 	const root = normalizePrefix(config.prefix);
 	const plainHttpHost = plainHttpHostOf(config);
-	const sign = (method: "GET" | "HEAD", url: string) =>
-		signV4(
-			method,
-			url,
-			{ "x-amz-content-sha256": EMPTY_PAYLOAD_SHA256 },
-			{
-				accessKeyId: config.accessKeyId.trim(),
-				secretAccessKey: config.secretAccessKey,
-				region: config.region,
-				service: "s3",
-			},
-			now(),
-		);
+	const connection = { id: connectorId };
+	// A config without keys is one the desktop shell holds the keys of, and signs for.
+	const sign = async (method: "GET" | "HEAD", url: string) =>
+		!config.secretAccessKey
+			? { "x-amz-content-sha256": EMPTY_PAYLOAD_SHA256 }
+			: signV4(
+					method,
+					url,
+					{ "x-amz-content-sha256": EMPTY_PAYLOAD_SHA256 },
+					{
+						accessKeyId: config.accessKeyId.trim(),
+						secretAccessKey: config.secretAccessKey,
+						region: config.region,
+						service: "s3",
+					},
+					now(),
+				);
 	// The connection's folder is as far up as browsing goes.
 	const assertInside = (key: string) => {
 		if (!key.startsWith(root) || hasDotSegment(key)) throw sourceError("SOURCE_REFUSED");
@@ -165,6 +174,7 @@ export function s3Source(
 					method: "GET",
 					headers: await sign("GET", url),
 					plainHttpHost,
+					connection,
 				});
 			} catch (err) {
 				throw sourceErrorOf(err);
@@ -184,6 +194,7 @@ export function s3Source(
 					method: "HEAD",
 					headers: await sign("HEAD", url),
 					plainHttpHost,
+					connection,
 				});
 				if (res.status !== 200) throw sourceError(s3ErrorCode(res.status, ""));
 				const length = Number(res.headers.contentLength);
@@ -201,6 +212,7 @@ export function s3Source(
 					url,
 					headers: await sign("GET", url),
 					plainHttpHost,
+					connection,
 					maxBytes,
 					signal,
 					onBytes,
@@ -231,6 +243,7 @@ export function s3Source(
 					url,
 					headers: await sign("GET", url),
 					plainHttpHost,
+					connection,
 					range,
 					maxBytes,
 					signal,

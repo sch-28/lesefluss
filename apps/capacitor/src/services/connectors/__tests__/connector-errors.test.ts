@@ -128,6 +128,7 @@ describe("web downloads", () => {
 			connectorDownload({
 				url: "https://a.example/f",
 				headers: {},
+				connection: { id: "c1" },
 				plainHttpHost: null,
 				maxBytes: 1000,
 			}),
@@ -140,6 +141,7 @@ describe("web downloads", () => {
 		const answer = await connectorDownload({
 			url: "https://a.example/f",
 			headers: {},
+			connection: { id: "c1" },
 			plainHttpHost: null,
 			maxBytes: 1000,
 		});
@@ -155,7 +157,13 @@ describe("web downloads", () => {
 		vi.stubGlobal("fetch", fetch);
 		for (const url of ["http://a.example/f", "file:///etc/passwd", "komga://x"]) {
 			await expect(
-				connectorDownload({ url, headers: {}, plainHttpHost: null, maxBytes: 10 }),
+				connectorDownload({
+					url,
+					headers: {},
+					connection: { id: "c1" },
+					plainHttpHost: null,
+					maxBytes: 10,
+				}),
 			).rejects.toMatchObject({
 				kind: "refused",
 			});

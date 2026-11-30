@@ -1,4 +1,4 @@
-import type { ConnectorConfig } from "./types";
+import type { ConnectorConfig } from "./config";
 
 export type AddressCheck =
 	| { ok: true; url: URL; plainHttp: boolean }

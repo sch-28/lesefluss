@@ -3,6 +3,9 @@ import { electronBridge } from "./electron-bridge";
 
 export type {
 	DesktopBridge,
+	DesktopConnectorHead,
+	DesktopConnectorOpen,
+	DesktopConnectors,
 	DesktopDb,
 	DesktopDeepLink,
 	DesktopLifecycle,

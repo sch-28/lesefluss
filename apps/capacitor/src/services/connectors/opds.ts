@@ -1,11 +1,6 @@
-import { checkAddress, plainHttpHostOf } from "./address";
+import { basicAuth, checkAddress, plainHttpHostOf } from "@lesefluss/core/connectors";
 import { connectorRequest, describeHttpError, describeRedirect } from "./connector-http";
 import type { OpdsConfig, TestResult } from "./types";
-
-export function basicAuth(username: string, password: string): string {
-	const bytes = new TextEncoder().encode(`${username}:${password}`);
-	return `Basic ${btoa(String.fromCharCode(...bytes))}`;
-}
 
 function catalogTitle(body: string): string | null {
 	const atom = /<feed[\s>][\s\S]*?<title[^>]*>([^<]{1,200})<\/title>/.exec(body)?.[1];
@@ -41,6 +36,7 @@ export async function testOpds(config: OpdsConfig): Promise<TestResult> {
 			method: "GET",
 			headers,
 			plainHttpHost: plainHttpHostOf(config),
+			connection: { draft: config },
 		});
 		const redirect = describeRedirect(res, address.url.href);
 		if (redirect) return redirect;

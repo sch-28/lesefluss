@@ -1,10 +1,10 @@
 import { CONNECTOR_LABEL_MAX, type ConnectorKind, isConnectorDisplayHost } from "@lesefluss/core";
+import { checkAddress, displayHostOf } from "@lesefluss/core/connectors";
 import { randomSessionId } from "../../utils/random-id";
 import { MIN_SECRET_LENGTH, redactLocator } from "../../utils/redact";
 import { queries } from "../db/queries";
 import type { ConnectorRow } from "../db/schema";
 import { serverNow } from "../sync/server-clock";
-import { checkAddress, displayHostOf } from "./address";
 import { testOpds } from "./opds";
 import { checkS3Fields, testS3 } from "./s3";
 import {

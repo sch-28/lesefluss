@@ -31,6 +31,13 @@ export const CHANNELS = {
 	flushDone: "app:flush-done",
 	trayAction: "tray:action",
 	trayContinueBook: "tray:continue-book",
+	connectorsSave: "connectors:save",
+	connectorsGet: "connectors:get",
+	connectorsRemove: "connectors:remove",
+	connectorsClear: "connectors:clear",
+	connectorsOpen: "connectors:open",
+	connectorsRead: "connectors:read",
+	connectorsCancel: "connectors:cancel",
 } as const;
 
 /**
@@ -187,3 +194,32 @@ export type DesktopStatus = { tray: boolean; hotkey: HotkeyStatus };
 
 /** CHANNELS.trayAction: what the tray asks the page to open. */
 export type TrayAction = "continue" | "settings";
+
+/**
+ * CHANNELS.connectorsOpen (LESE-126.9): one request to the user's storage. The
+ * page names the connection and the URL; main checks the URL against that
+ * connection and adds its keys, so the page never sends or holds credentials.
+ */
+export type ConnectorOpen = {
+	/** Chosen by the page, so a cancel can reach the request before it is answered. */
+	stream: string;
+	/** A saved connection by id, or the draft a connection test runs on. */
+	connection: { id: string } | { draft: unknown };
+	url: string;
+	method: "GET" | "HEAD";
+	/** Sets how many bytes `maxBytes` may be: a listing, a range or page, or a whole file. */
+	kind: "text" | "bytes" | "file";
+	accept: string | null;
+	range: { offset: number; length: number } | null;
+	maxBytes: number;
+};
+
+/** The answer to CHANNELS.connectorsOpen; the body follows by CHANNELS.connectorsRead. */
+export type ConnectorHead = {
+	status: number;
+	contentType: string | null;
+	contentLength: string | null;
+	contentRange: string | null;
+	location: string | null;
+	hasBody: boolean;
+};

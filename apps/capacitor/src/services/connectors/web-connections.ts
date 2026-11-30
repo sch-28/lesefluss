@@ -1,6 +1,6 @@
 import { WEB_S3_PROVIDERS, webS3ProviderOf } from "@lesefluss/core";
-import { checkAddress } from "./address";
-import { normalizePrefix, testS3 } from "./s3";
+import { checkAddress, normalizePrefix } from "@lesefluss/core/connectors";
+import { testS3 } from "./s3";
 import { s3Source } from "./s3-source";
 import type { ConnectorConfig, DraftProblem, S3Config, TestResult } from "./types";
 

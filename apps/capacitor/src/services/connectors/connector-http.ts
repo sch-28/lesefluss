@@ -1,10 +1,20 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import type { TestResult } from "./types";
+import { MAX_BODY_CHARS, MAX_READ_BYTES, MAX_TEXT_BYTES } from "@lesefluss/core/connectors";
+import { type DesktopConnectors, getDesktopBridge } from "../desktop";
+import type { ConnectorConfig, TestResult } from "./types";
 
 /** The only methods a connector ever sends: it reads the user's storage and never changes it. */
 export type ConnectorMethod = "GET" | "HEAD";
 
+/**
+ * The saved connection a request is for, or the draft a test runs on. Only the
+ * desktop shell reads it: it signs the request with that connection's keys,
+ * which the page never holds there.
+ */
+export type ConnectionRef = { id: string } | { draft: ConnectorConfig };
+
 export type ConnectorRequest = {
+	connection: ConnectionRef;
 	url: string;
 	method: ConnectorMethod;
 	headers: Record<string, string>;
@@ -36,7 +46,7 @@ export class ConnectorHttpError extends Error {
 	}
 }
 
-type NativeConnectorRequest = Omit<ConnectorRequest, "plainHttpHost"> & {
+type NativeConnectorRequest = Omit<ConnectorRequest, "plainHttpHost" | "connection"> & {
 	/** Names a host registered through confirmPlainHttp; the native side never takes a host from here. */
 	plainHttpGrant: string | null;
 };
@@ -102,23 +112,130 @@ export function isSchemeAllowed(url: string, plainHttpHost: string | null): bool
 	);
 }
 
-// Bodies a test reads are an XML listing or a catalog page.
-const MAX_BODY_CHARS = 1_000_000;
+type Exchange = {
+	method: ConnectorMethod;
+	kind: "text" | "bytes" | "file";
+	range: { offset: number; length: number } | null;
+	maxBytes: number;
+	signal?: AbortSignal;
+};
 
-async function webRequest(req: ConnectorRequest): Promise<ConnectorResponse> {
-	let res: Response;
+type Fetcher = (
+	req: Pick<ConnectorRequest, "url" | "headers" | "connection">,
+	exchange: Exchange,
+) => Promise<Response>;
+
+async function browserFetch(
+	req: Pick<ConnectorRequest, "url" | "headers">,
+	{ method, range, signal }: Exchange,
+) {
 	try {
-		res = await fetch(req.url, {
-			method: req.method,
-			headers: req.headers,
+		return await fetch(req.url, {
+			method,
+			headers: range
+				? { ...req.headers, range: `bytes=${range.offset}-${range.offset + range.length - 1}` }
+				: req.headers,
 			credentials: "omit",
 			cache: "no-store",
 			redirect: "error",
+			signal,
 		});
 	} catch {
+		if (signal?.aborted) throw new Error("CANCELLED");
 		// fetch tells a blocked CORS answer and an unreachable host apart for no one.
 		throw new ConnectorHttpError("cors", "No answer the browser may read");
 	}
+}
+
+const NULL_BODY_STATUS = new Set([101, 103, 204, 205, 304]);
+
+function shellError(err: unknown, signal?: AbortSignal): Error {
+	if (signal?.aborted) return new Error("CANCELLED");
+	// An error crosses IPC as "Error invoking remote method '…': Error: E_CONNECTOR_REFUSED".
+	if (err instanceof Error && err.message.includes("E_CONNECTOR_REFUSED"))
+		return new ConnectorHttpError("refused", "Request refused");
+	return new ConnectorHttpError("network", "No answer from the server");
+}
+
+let streamSeq = 0;
+
+/**
+ * The desktop shell's answer as a Response, so the browser's reading code reads
+ * it too. The body is pulled a chunk at a time: main reads on only when asked.
+ */
+function shellFetcher(shell: DesktopConnectors): Fetcher {
+	return async (req, { method, kind, range, maxBytes, signal }) => {
+		const stream = `cx-${Date.now()}-${++streamSeq}`;
+		const cancel = () => void shell.cancel(stream).catch(() => {});
+		signal?.addEventListener("abort", cancel, { once: true });
+		const done = () => signal?.removeEventListener("abort", cancel);
+		let head: Awaited<ReturnType<DesktopConnectors["open"]>>;
+		try {
+			head = await shell.open({
+				stream,
+				connection: req.connection,
+				url: req.url,
+				method,
+				kind,
+				accept: req.headers.accept ?? null,
+				range,
+				maxBytes,
+			});
+		} catch (err) {
+			done();
+			throw shellError(err, signal);
+		}
+		const headers = new Headers();
+		if (head.contentType) headers.set("content-type", head.contentType);
+		if (head.contentLength) headers.set("content-length", head.contentLength);
+		if (head.contentRange) headers.set("content-range", head.contentRange);
+		if (head.location) headers.set("location", head.location);
+		if (!head.hasBody || NULL_BODY_STATUS.has(head.status)) {
+			done();
+			if (head.hasBody) cancel();
+			return new Response(null, { status: head.status, headers });
+		}
+		const body = new ReadableStream<Uint8Array>(
+			{
+				async pull(controller) {
+					let chunk: Uint8Array | null;
+					try {
+						chunk = await shell.read(stream);
+					} catch (err) {
+						done();
+						controller.error(shellError(err, signal));
+						return;
+					}
+					if (chunk) controller.enqueue(chunk);
+					else {
+						done();
+						controller.close();
+					}
+				},
+				cancel() {
+					done();
+					cancel();
+				},
+			},
+			{ highWaterMark: 0 },
+		);
+		return new Response(body, { status: head.status, headers });
+	};
+}
+
+/** Android has its own plugin; the desktop shell and the browser both answer with a Response. */
+function fetcher(): Fetcher {
+	const shell = getDesktopBridge()?.connectors;
+	return shell ? shellFetcher(shell) : browserFetch;
+}
+
+async function fetchRequest(fetch: Fetcher, req: ConnectorRequest): Promise<ConnectorResponse> {
+	const res = await fetch(req, {
+		method: req.method,
+		kind: "text",
+		range: null,
+		maxBytes: MAX_TEXT_BYTES,
+	});
 	const text = req.method === "HEAD" ? "" : await res.text();
 	return {
 		status: res.status,
@@ -139,7 +256,7 @@ async function webRequest(req: ConnectorRequest): Promise<ConnectorResponse> {
  * did not answer. Never on Android, which has no CORS.
  */
 export async function reachableIgnoringCors(url: string): Promise<boolean> {
-	if (native || !isSchemeAllowed(url, null)) return false;
+	if (native || getDesktopBridge() || !isSchemeAllowed(url, null)) return false;
 	try {
 		await fetch(url, {
 			method: "GET",
@@ -170,9 +287,9 @@ export async function connectorRequest(req: ConnectorRequest): Promise<Connector
 	if (!isSchemeAllowed(req.url, req.plainHttpHost)) {
 		throw new ConnectorHttpError("refused", "Only https addresses, or http you confirmed");
 	}
-	if (!native) return webRequest(req);
+	if (!native) return fetchRequest(fetcher(), req);
 	try {
-		const { plainHttpHost, ...rest } = req;
+		const { plainHttpHost, connection: _, ...rest } = req;
 		const plainHttpGrant = plainHttpHost ? await plainHttpGrantFor(native, plainHttpHost) : null;
 		return await native.request({ ...rest, plainHttpGrant });
 	} catch (err) {
@@ -247,7 +364,7 @@ export async function connectorDownload(req: DownloadRequest): Promise<DownloadA
 		throw new ConnectorHttpError("refused", "Only https addresses, or http you confirmed");
 	}
 	if (req.signal?.aborted) throw new Error("CANCELLED");
-	return native ? nativeDownload(native, req) : webDownload(req);
+	return native ? nativeDownload(native, req) : fetchDownload(fetcher(), req);
 }
 
 let downloadSeq = 0;
@@ -300,21 +417,15 @@ async function nativeDownload(
 	}
 }
 
-async function webDownload(req: DownloadRequest): Promise<DownloadAnswer> {
-	let res: Response;
-	try {
-		res = await fetch(req.url, {
-			method: "GET",
-			headers: req.headers,
-			credentials: "omit",
-			cache: "no-store",
-			redirect: "error",
-			signal: req.signal,
-		});
-	} catch {
-		if (req.signal?.aborted) throw new Error("CANCELLED");
-		throw new ConnectorHttpError("cors", "No answer the browser may read");
-	}
+async function fetchDownload(fetch: Fetcher, req: DownloadRequest): Promise<DownloadAnswer> {
+	const res = await fetch(req, {
+		method: "GET",
+		kind: "file",
+		range: null,
+		// One byte past the cap, so a longer file is seen to be too large.
+		maxBytes: req.maxBytes + 1,
+		signal: req.signal,
+	});
 	if (!res.ok) {
 		const text = await res.text().catch(() => "");
 		return { ok: false, status: res.status, body: text.slice(0, ERROR_BODY_CHARS) };
@@ -378,9 +489,6 @@ export type BytesAnswer = {
 	body: string;
 };
 
-/** The most bytes one read may ask for: a page of a comic, or a range a PDF reader wants. */
-export const MAX_READ_BYTES = 64 * 1024 * 1024;
-
 /**
  * GET a range of a file, or a small file whole, into memory. Throws
  * `Error("CANCELLED")` on abort and `ConnectorHttpError` when no answer came.
@@ -399,7 +507,7 @@ export async function connectorReadBytes(req: BytesRequest): Promise<BytesAnswer
 		throw new ConnectorHttpError("refused", "Read refused");
 	}
 	if (req.signal?.aborted) throw new Error("CANCELLED");
-	return native ? nativeReadBytes(native, req) : webReadBytes(req);
+	return native ? nativeReadBytes(native, req) : fetchReadBytes(fetcher(), req);
 }
 
 function decodeBase64(data: string): Uint8Array {
@@ -441,24 +549,16 @@ async function nativeReadBytes(
 	}
 }
 
-async function webReadBytes(req: BytesRequest): Promise<BytesAnswer> {
+async function fetchReadBytes(fetch: Fetcher, req: BytesRequest): Promise<BytesAnswer> {
 	const { range } = req;
-	let res: Response;
-	try {
-		res = await fetch(req.url, {
-			method: "GET",
-			headers: range
-				? { ...req.headers, range: `bytes=${range.offset}-${range.offset + range.length - 1}` }
-				: req.headers,
-			credentials: "omit",
-			cache: "no-store",
-			redirect: "error",
-			signal: req.signal,
-		});
-	} catch {
-		if (req.signal?.aborted) throw new Error("CANCELLED");
-		throw new ConnectorHttpError("cors", "No answer the browser may read");
-	}
+	const res = await fetch(req, {
+		method: "GET",
+		kind: "bytes",
+		range,
+		// One byte past the cap, so `overflow` still tells a longer answer apart.
+		maxBytes: req.maxBytes + 1,
+		signal: req.signal,
+	});
 	const contentRange = res.headers.get("content-range");
 	if (!res.ok || (range && res.status === 200)) {
 		let body = "";

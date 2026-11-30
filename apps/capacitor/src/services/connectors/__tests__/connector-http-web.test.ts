@@ -26,6 +26,7 @@ const read = (maxBytes: number, range: { offset: number; length: number } | null
 	connectorReadBytes({
 		url: "https://s3.test/b/a.cbz",
 		headers: {},
+		connection: { id: "c1" },
 		plainHttpHost: null,
 		range,
 		maxBytes,
