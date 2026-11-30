@@ -2,6 +2,7 @@ import { act } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { render } from "@/test/render";
 import type { PageRenderer, PageSize } from "../page-renderer";
+import { createPageZoom } from "../page-zoom-store";
 import type { StripHandle } from "../strip-handle";
 
 vi.mock("../use-box", () => ({ useBox: () => ({ width: 400, height: 800 }) }));
@@ -88,6 +89,8 @@ describe("the scroll strip as pages' sizes land", () => {
 				}}
 				onMiddleTap={() => {}}
 				onStep={() => {}}
+				zoom={createPageZoom()}
+				onFit={() => {}}
 			/>,
 		);
 		return { handle: strip as unknown as StripHandle, land };
@@ -117,6 +120,8 @@ describe("the scroll strip as pages' sizes land", () => {
 				onMount={onMount}
 				onMiddleTap={() => {}}
 				onStep={() => {}}
+				zoom={createPageZoom()}
+				onFit={() => {}}
 			/>,
 		);
 		expect(onMount).toHaveBeenCalledTimes(1);
@@ -147,6 +152,8 @@ describe("the block after the strip's last page", () => {
 				}}
 				onMiddleTap={() => {}}
 				onStep={() => {}}
+				zoom={createPageZoom()}
+				onFit={() => {}}
 				end={<div data-testid="strip-end" style={{ height: 3000 }} />}
 			/>,
 		);
@@ -178,6 +185,8 @@ describe("the pages on screen, for page comments", () => {
 				}}
 				onMiddleTap={() => {}}
 				onStep={() => {}}
+				zoom={createPageZoom()}
+				onFit={() => {}}
 				pins={{ pins: [], onOpen: () => {}, onPlace: null, rotation: 0, onShownPages }}
 			/>,
 		);
@@ -193,5 +202,103 @@ describe("the pages on screen, for page comments", () => {
 
 		view.unmount();
 		expect(onShownPages).toHaveBeenLastCalledWith([]);
+	});
+});
+
+describe("the scroll strip zoomed", () => {
+	it("lays the pages out wider at the zoom, opens and closes at fit, and calls onFit only on the way back to fit", async () => {
+		const { renderer, land } = rendererOf([1000, 1000, 1000], 0);
+		const zoom = createPageZoom();
+		zoom.zoomTo(3);
+		const onFit = vi.fn();
+		let strip: StripHandle | null = null;
+		const view = await render(
+			<PageStrip
+				renderer={renderer}
+				startPage={0}
+				isEink={false}
+				onMount={(handle) => {
+					strip = handle;
+					return () => {};
+				}}
+				onMiddleTap={() => {}}
+				onStep={() => {}}
+				zoom={zoom}
+				onFit={onFit}
+			/>,
+		);
+		await land();
+		const handle = strip as unknown as StripHandle;
+		const pages = () => handle.viewport.firstElementChild as HTMLElement;
+		expect(zoom.get().zoom, "a strip opens at fit").toBe(1);
+		expect(pages().style.width).toBe("400px");
+		expect(handle.viewport.style.overflowX).toBe("hidden");
+
+		await act(async () => zoom.zoomTo(2, { x: 200, y: 400 }));
+		expect(pages().style.width).toBe("800px");
+		expect(pages().style.height).toBe("6000px");
+		expect(handle.viewport.style.overflowX).toBe("auto");
+		expect(handle.viewport.scrollLeft).toBe(200);
+		expect(handle.viewport.scrollTop, "the point under the fingers stays there").toBe(400);
+		expect(handle.isOwnScroll(), "the zoom's scroll is the strip's own").toBe(true);
+		expect(onFit).not.toHaveBeenCalled();
+
+		await act(async () => zoom.reset());
+		expect(pages().style.width).toBe("400px");
+		expect(onFit).toHaveBeenCalledTimes(1);
+
+		await act(async () => zoom.zoomTo(2));
+		view.unmount();
+		expect(zoom.get().zoom, "and closes at fit").toBe(1);
+	});
+	it("two fingers: at fit a move without spreading moves nothing, a spread zooms, and every move of the pair is held from the browser", async () => {
+		const { renderer, land } = rendererOf([1000, 1000, 1000], 0);
+		const zoom = createPageZoom();
+		let strip: StripHandle | null = null;
+		await render(
+			<PageStrip
+				renderer={renderer}
+				startPage={0}
+				isEink={false}
+				onMount={(handle) => {
+					strip = handle;
+					return () => {};
+				}}
+				onMiddleTap={() => {}}
+				onStep={() => {}}
+				zoom={zoom}
+				onFit={() => {}}
+			/>,
+		);
+		await land();
+		const viewport = (strip as unknown as StripHandle).viewport;
+		viewport.scrollTop = 300;
+		const touch = (type: string, fingers: [number, number][]) => {
+			const event = new Event(type, { bubbles: true, cancelable: true });
+			const touches = fingers.map(([x, y]) => ({ clientX: x, clientY: y }));
+			Object.defineProperty(event, "touches", { value: touches });
+			act(() => void viewport.dispatchEvent(event));
+			return event;
+		};
+		touch("touchstart", [
+			[100, 400],
+			[300, 400],
+		]);
+		const slid = touch("touchmove", [
+			[100, 300],
+			[300, 300],
+		]);
+		expect(slid.defaultPrevented, "the browser does not scroll it either").toBe(true);
+		expect(zoom.get().zoom).toBe(1);
+		expect(viewport.scrollTop, "no scroll that no re-aim would follow").toBe(300);
+
+		const spread = touch("touchmove", [
+			[0, 300],
+			[400, 300],
+		]);
+		expect(spread.defaultPrevented).toBe(true);
+		expect(zoom.get().zoom).toBe(2);
+		touch("touchend", []);
+		expect(touch("touchmove", [[200, 200]]).defaultPrevented, "one finger scrolls").toBe(false);
 	});
 });

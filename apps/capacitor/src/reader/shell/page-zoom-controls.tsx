@@ -1,11 +1,11 @@
 import { IconButton } from "@lesefluss/ui/icon-button";
 import { Minus, Plus } from "lucide-react";
 import { ZOOM_MAX, ZOOM_MIN, zoomPercent } from "../pages/page-zoom";
-import { type PageZoomStore, usePageZoom } from "../pages/page-zoom-store";
+import { type PageZoomStore, usePageZoomLevel } from "../pages/page-zoom-store";
 
 /** − 100% + for a mouse and a trackpad; touch zooms with two fingers. */
 export function PageZoomControls({ zoom }: { zoom: PageZoomStore }) {
-	const { zoom: at } = usePageZoom(zoom);
+	const at = usePageZoomLevel(zoom);
 	const percent = zoomPercent(at);
 	return (
 		<span className="pointer-fine:flex hidden items-center" data-testid="page-zoom-controls">

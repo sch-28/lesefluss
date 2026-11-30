@@ -12,7 +12,7 @@ import { PageLoading } from "./page-loading";
 import type { PageLook } from "./page-look";
 import { type PinLayerInput, pinLayerOf } from "./page-pins";
 import type { PageRenderer } from "./page-renderer";
-import { atStart, type Direction, FIT_ZOOM, offsetOf } from "./page-zoom";
+import { atStart, type Direction, FIT_ZOOM, offsetOf, SHARPEN_MS } from "./page-zoom";
 import { type PageZoomStore, usePageZoom } from "./page-zoom-store";
 import { TurnButton } from "./turn-button";
 import { useBox } from "./use-box";
@@ -21,9 +21,6 @@ import { usePageDraw } from "./use-page-draw";
 import { usePagePointers } from "./use-page-pointers";
 import { useSettled } from "./use-settled";
 import { type SpreadOptions, useShownSpread } from "./use-spreads";
-
-/** A zoom is drawn sharp once it has rested this long; meanwhile the last bitmap stretches. */
-const SHARPEN_MS = 150;
 
 type Props = {
 	renderer: PageRenderer;

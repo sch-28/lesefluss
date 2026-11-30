@@ -56,6 +56,10 @@ export function usePageZoom(store: PageZoomStore): PageZoom {
 	return useSyncExternalStore(store.subscribe, store.get);
 }
 
+/** The zoom alone: a pan, or the strip's scroll kept in the store, renders nothing. */
+export const usePageZoomLevel = (store: PageZoomStore): number =>
+	useSyncExternalStore(store.subscribe, () => store.get().zoom);
+
 export type ZoomKey = "in" | "out" | "reset";
 
 /** Ctrl or Cmd with +, − or 0, the browser's own zoom keys; null for anything else. */

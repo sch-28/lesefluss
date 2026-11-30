@@ -162,9 +162,9 @@ export function createRenderScheduler(
 
 	return {
 		showPages,
-		/** Keeps `current` and its neighbours, each drawn at `scaleFor(its size)`. */
-		show(current: number, scaleFor: (size: PageSize) => number) {
-			const [, ...around] = nearestFirst(current, renderer.pageCount, keepRadius);
+		/** Keeps `current` and its neighbours, `radius` either side, each drawn at `scaleFor(its size)`. */
+		show(current: number, scaleFor: (size: PageSize) => number, radius = keepRadius) {
+			const [, ...around] = nearestFirst(current, renderer.pageCount, radius);
 			showPages([current], around, scaleFor);
 		},
 		state(index: number): PageState {

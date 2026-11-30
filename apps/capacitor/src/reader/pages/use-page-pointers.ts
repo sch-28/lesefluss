@@ -2,12 +2,13 @@ import { isMotionReduced } from "@lesefluss/ui/use-prefers-reduced-motion";
 import { type PointerEvent, type RefObject, useEffect, useRef } from "react";
 import { edgesOf, gestureToAction, type PageAction, type PressContext } from "./page-gestures";
 import { gestureOf, TAP_SLOP_PX } from "./page-zones";
-import { type Direction, doubleTapZoom, panBy, zoomAt } from "./page-zoom";
+import { type Direction, doubleTapZoom, panBy } from "./page-zoom";
+import { type Pinch, pinchOf, pinchStep, wheelZoom } from "./page-zoom-gestures";
 import type { PageZoomStore } from "./page-zoom-store";
 
 /** A middle tap waits this long for a second one before it acts; e-ink has no double tap and no wait. */
 export const DOUBLE_TAP_MS = 250;
-const DOUBLE_TAP_PX = 30;
+export const DOUBLE_TAP_PX = 30;
 /** px per ms: slower releases just stop. */
 const FLING_MIN = 0.3;
 const FLING_STOP = 0.02;
@@ -59,7 +60,7 @@ export function usePagePointers({
 }) {
 	const pointers = useRef(new Map<number, Point>());
 	const press = useRef<Press | null>(null);
-	const pinch = useRef<{ distance: number; mid: Point } | null>(null);
+	const pinch = useRef<Pinch | null>(null);
 	const fling = useRef<number | null>(null);
 	const pending = useRef<{
 		at: Point;
@@ -75,10 +76,7 @@ export function usePagePointers({
 	};
 	const twoFingers = () => {
 		const [a, b] = [...pointers.current.values()];
-		return {
-			distance: Math.hypot(a.x - b.x, a.y - b.y),
-			mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-		};
+		return pinchOf(a, b);
 	};
 	const stopFling = () => {
 		if (fling.current === null) return false;
@@ -140,7 +138,7 @@ export function usePagePointers({
 			if (!frame) return;
 			const state = zoom.get();
 			const next = event.ctrlKey
-				? zoomAt(state, frame, state.zoom * Math.exp(-event.deltaY / 200), local(pointOf(event)))
+				? wheelZoom(state, frame, event.deltaY, local(pointOf(event)))
 				: panBy(state, frame, { x: event.deltaX, y: event.deltaY });
 			zoom.set(next);
 			if (zoom.get() !== state || event.ctrlKey) event.preventDefault();
@@ -196,11 +194,7 @@ export function usePagePointers({
 			if (!frame) return;
 			if (pinch.current) {
 				const next = twoFingers();
-				const was = pinch.current;
-				const state = zoom.get();
-				const scale = was.distance > 0 ? next.distance / was.distance : 1;
-				const zoomed = zoomAt(state, frame, state.zoom * scale, local(next.mid));
-				zoom.set(panBy(zoomed, frame, { x: was.mid.x - next.mid.x, y: was.mid.y - next.mid.y }));
+				zoom.set(pinchStep(zoom.get(), frame, pinch.current, next, local(next.mid)));
 				pinch.current = next;
 				return;
 			}

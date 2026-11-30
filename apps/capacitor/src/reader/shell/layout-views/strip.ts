@@ -7,6 +7,7 @@ import { barCues } from "../bar-cues";
 import { viewMoves } from "../view-moves";
 import { type PagePositions, type PagesViewOptions, shownPage } from "./page-positions";
 import { pagesApi } from "./pages-api";
+import { stripZoomInput } from "./strip-zoom-input";
 
 export type StripView = ReturnType<typeof attachStripView>;
 
@@ -14,7 +15,7 @@ export type StripView = ReturnType<typeof attachStripView>;
  * The scroll strip's side of the controller. The place at the top of the screen is the
  * position, page * 1000 + permille, as for text (part 3 §16); scrolled to the end, the
  * reader is on the last page even when it is shorter than the screen. Scrolling is
- * reading: it settles as the user's at rest.
+ * reading: it settles as the user's at rest. A zoom's pan is not (stripZoomInput).
  */
 export function attachStripView(
 	controller: PositionController,
@@ -82,7 +83,9 @@ export function attachStripView(
 		const { sink } = moves;
 		let moving = false;
 		let restedTop: number | null = null;
+		const zoomInput = stripZoomInput(viewport, sink);
 		const onScroll = () => {
+			if (zoomInput.isPan()) return;
 			if (handle.isOwnScroll()) {
 				restedTop = null;
 				return;
@@ -100,6 +103,7 @@ export function attachStripView(
 			// A size landing during the user's scroll ends on the strip's own top; the user's scroll still settles.
 			const own = handle.isOwnScroll() && !moving;
 			presses.scrollEnded(own);
+			if (!moving && zoomInput.endsPan()) return;
 			handle.clearOwn();
 			restedTop = own ? null : viewport.scrollTop;
 			if (own) return void sink.rested();
@@ -113,12 +117,8 @@ export function attachStripView(
 			isScrolling: () => moving,
 			endScroll: onScrollEnd,
 		});
-		const onWheel = () => sink.wheel();
-		const onKey = () => sink.key();
 		viewport.addEventListener("scroll", onScroll, { passive: true });
 		viewport.addEventListener("scrollend", onScrollEnd);
-		viewport.addEventListener("wheel", onWheel, { passive: true });
-		viewport.addEventListener("keydown", onKey);
 		const detach = controller.attach(view);
 		const done = () => {
 			if (unmount !== done) return;
@@ -127,8 +127,7 @@ export function attachStripView(
 			presses.destroy();
 			viewport.removeEventListener("scroll", onScroll);
 			viewport.removeEventListener("scrollend", onScrollEnd);
-			viewport.removeEventListener("wheel", onWheel);
-			viewport.removeEventListener("keydown", onKey);
+			zoomInput.destroy();
 			strip = null;
 		};
 		unmount = done;
@@ -163,6 +162,7 @@ export function attachStripView(
 		cue: cues.cue,
 		onBarCue: cues.onBarCue,
 		mount,
+		refit: () => moves.sink.relayout(),
 		detach: () => unmount?.(),
 	};
 }

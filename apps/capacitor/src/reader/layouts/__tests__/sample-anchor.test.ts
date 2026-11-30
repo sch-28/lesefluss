@@ -247,6 +247,34 @@ describe("the word a layout samples below content that has no words", () => {
 		expect(layout.goToWord({ ...jump }), "a new jump reads the inset again").toBeNull();
 	});
 
+	it("I6d: a jump re-aimed by the layout of a reopen into the held session keeps the inset it landed with", () => {
+		const text = "one two three\n\nfour five six";
+		const tops = { "one two three": -320, "title Two": 0, "four five six": 40 };
+		const legacy = {
+			chapters: [{ title: "Two", startWord: 3 }] as LegacyColumns["chapters"],
+			links: [],
+			images: [],
+		};
+		let inset = 24;
+		const jump = { word: 3, offsetPx: 0, opening: true as const };
+		const aimIn = (layout: ReturnType<typeof scrollLayoutOver>["layout"]) => {
+			const viewport = document.querySelector(".lf-scroll") as HTMLElement;
+			Object.defineProperty(viewport, "scrollHeight", { value: 5000 });
+			viewport.scrollTop = 1000;
+			return layout.goToWord(jump);
+		};
+		const first = scrollLayoutOver(text, null, tops, legacy, { jumpInsetPx: () => inset });
+		expect(aimIn(first.layout), "the jump lands below the strip").toBe(976);
+		first.layout.destroy();
+		document.body.replaceChildren();
+		vi.restoreAllMocks();
+
+		inset = 0;
+		const reopened = scrollLayoutOver(text, null, tops, legacy, { jumpInsetPx: () => inset });
+		destroy = () => reopened.layout.destroy();
+		expect(aimIn(reopened.layout), "the held jump's re-aim after the reopen").toBe(976);
+	});
+
 	it("C2: a Contents jump to a chapter that opens on a title image shows the image at the view top, not its first line", () => {
 		const t = new TextBuilder();
 		const before = t.add("one two three");

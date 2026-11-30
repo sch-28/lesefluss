@@ -44,8 +44,7 @@ type Props = {
 	pages?: PageRenderer | null;
 	/** Where the shown page's bookmark is found; a page book's page by default. */
 	bookmarkSpan?: PageSpan | null;
-	/** Null where the view has no zoom: the scroll strip. */
-	zoom: PageZoomStore | null;
+	zoom: PageZoomStore;
 	direction?: Direction;
 	/** The spread shown, when double page shows two. */
 	spread?: Spread | null;

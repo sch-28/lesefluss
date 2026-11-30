@@ -788,4 +788,11 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 			title: "C10e: Double pairs the page",
 		},
 	],
+	C10f: [
+		{ test: STRIP_VIEW, title: "C10f: a sideways pan of a zoomed strip" },
+		{ test: STRIP_VIEW, title: "C10f: a pinch in and back out to fit" },
+		{ test: STRIP_VIEW, title: "C10f: Ctrl + wheel zooms and arms no wheel input" },
+		{ spec: "e2e/position/strip-zoom.spec.ts", title: "C10f: a pinch in, a pan and a pinch out" },
+	],
+	C10g: { test: STRIP_VIEW, title: "C10g: zoomed, a vertical scroll" },
 };
