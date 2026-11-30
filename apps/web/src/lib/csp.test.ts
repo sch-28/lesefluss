@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { WEB_S3_CONNECT_SRC } from "../../../../packages/core/src/web-storage-hosts";
 import { appCsp, siteCsp } from "./csp";
 
 const ORIGINS = {
@@ -22,11 +23,24 @@ describe("content security policy", () => {
 			"https://umami.example",
 			"https://catalog.lesefluss.app",
 			"https://o1.ingest.sentry.io",
-			"https://*.r2.cloudflarestorage.com",
-			"https://*.backblazeb2.com",
-			"https://*.wasabisys.com",
-			"https://*.amazonaws.com",
+			...WEB_S3_CONNECT_SRC,
 		]);
+		expect(connectSrcOf(appCsp(ORIGINS))).toEqual(
+			expect.arrayContaining([
+				"https://*.r2.cloudflarestorage.com",
+				"https://*.backblazeb2.com",
+				"https://*.wasabisys.com",
+				"https://*.s3.eu-west-1.amazonaws.com",
+			]),
+		);
+	});
+
+	it("opens AWS for S3 only, never every AWS service", () => {
+		const aws = (connectSrcOf(appCsp(ORIGINS)) ?? []).filter((s) => s.endsWith("amazonaws.com"));
+		expect(aws).not.toContain("https://*.amazonaws.com");
+		for (const source of aws) {
+			expect(source).toMatch(/^https:\/\/(\*\.)?s3\.(dualstack\.)?([a-z0-9-]+\.)?amazonaws\.com$/);
+		}
 	});
 
 	it("never opens connect-src to a scheme or to every host", () => {

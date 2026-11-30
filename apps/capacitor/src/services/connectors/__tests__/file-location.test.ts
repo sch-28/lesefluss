@@ -15,21 +15,25 @@ const state = vi.hoisted(() => ({
 	onServer: [] as string[],
 	storedMeanwhile: false,
 	dropped: [] as string[],
+	isConnected: true,
 }));
 
 vi.mock("../secrets", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../secrets")>()),
-	loadConnectorConfig: async () => ({
-		kind: "s3" as const,
-		endpoint: "https://s3.example.com",
-		region: "auto",
-		bucket: "b",
-		prefix: "",
-		pathStyle: true,
-		accessKeyId: "AKIDEXAMPLE",
-		secretAccessKey: "secretsecretsecret",
-		plainHttpConfirmed: false,
-	}),
+	loadConnectorConfig: async () =>
+		state.isConnected
+			? {
+					kind: "s3" as const,
+					endpoint: "https://s3.example.com",
+					region: "auto",
+					bucket: "b",
+					prefix: "",
+					pathStyle: true,
+					accessKeyId: "AKIDEXAMPLE",
+					secretAccessKey: "secretsecretsecret",
+					plainHttpConfirmed: false,
+				}
+			: null,
 }));
 vi.mock("../../db/queries/books", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../db/queries/books")>()),
@@ -68,6 +72,7 @@ beforeEach(() => {
 	state.onServer = [];
 	state.storedMeanwhile = false;
 	state.dropped = [];
+	state.isConnected = true;
 	state.book = {
 		id: "b1",
 		title: "A",
@@ -111,6 +116,14 @@ describe("File location (LESE-270.5)", () => {
 		expect(state.forgotten).toEqual(["b1"]);
 		expect(state.stopped).toEqual([sha(FILE)]);
 		expect(new Set(methods)).toEqual(new Set(["GET"]));
+	});
+
+	it("keeps the synced copy on a device without the connection: it can't check the file (d-1)", async () => {
+		state.isConnected = false;
+		await expect(moveToYourStorage("b1")).rejects.toThrow("SOURCE_NOT_SET_UP");
+		expect(state.stopped).toEqual([]);
+		expect(state.forgotten).toEqual([]);
+		expect(methods).toEqual([]);
 	});
 
 	it("keeps the synced copy when the file in your storage changed", async () => {

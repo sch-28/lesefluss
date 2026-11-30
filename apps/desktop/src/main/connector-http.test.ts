@@ -7,6 +7,7 @@ import {
 	createConnectorHttp,
 	draftUrlAllowed,
 	E_CONNECTOR_NETWORK,
+	scrubErrorBody,
 	urlAllowed,
 } from "./connector-http";
 import {
@@ -313,6 +314,42 @@ describe("requests from the page", () => {
 		);
 		const chunk = await http.read(1, "err");
 		expect(chunk?.length).toBe(xml.length);
+	});
+
+	it("keeps the access key id and the signing input of an S3 error answer in main", async () => {
+		const xml = new TextEncoder().encode(
+			"<Error><Code>SignatureDoesNotMatch</Code><Message>The signature does not match</Message>" +
+				"<AWSAccessKeyId>AKIDSTORED</AWSAccessKeyId><StringToSign>AWS4-HMAC-SHA256\n20261130</StringToSign>" +
+				"<SignatureProvided>abc</SignatureProvided><CanonicalRequest>GET\n/b/a.cbz</CanonicalRequest></Error>",
+		);
+		const { http } = setup({ c1: s3 }, () => answer(403, [xml]).response);
+		const head = await http.open(1, call({ stream: "err", url: OBJECT }));
+		const body = new TextDecoder().decode((await http.read(1, "err")) ?? new Uint8Array());
+		expect(body).toBe(
+			"<Error><Code>SignatureDoesNotMatch</Code><Message>The signature does not match</Message></Error>",
+		);
+		expect(head.contentLength).toBe(String(body.length));
+		expect(await http.read(1, "err")).toBeNull();
+	});
+
+	it("keeps a signing echo split across reads or cut at the size cap in main", async () => {
+		const encode = (text: string) => new TextEncoder().encode(text);
+		const { http } = setup(
+			{ c1: s3 },
+			() =>
+				answer(403, [
+					encode("<Error><Code>AccessDenied</Code><AWSAccessKey"),
+					encode("Id>AKIDSTORED</AWSAccessKeyId></Error>"),
+				]).response,
+		);
+		await http.open(1, call({ stream: "err", url: OBJECT }));
+		expect(new TextDecoder().decode((await http.read(1, "err")) ?? new Uint8Array())).toBe(
+			"<Error><Code>AccessDenied</Code></Error>",
+		);
+		const cut = scrubErrorBody(
+			encode("<Error><Code>x</Code><StringToSign>AWS4-HMAC-SHA256\nAKIDSTORED"),
+		);
+		expect(new TextDecoder().decode(cut)).toBe("<Error><Code>x</Code>");
 	});
 
 	it("hands a redirect back as it is and never follows it", async () => {

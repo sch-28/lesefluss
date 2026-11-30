@@ -220,6 +220,45 @@ async function headersFor(call: Call, url: URL, config: ConnectorConfig, now: Da
 	return headers;
 }
 
+/**
+ * S3 echoes the signing input in a SignatureDoesNotMatch answer, the access
+ * key id among it, which the page never holds on the desktop. Code and
+ * Message stay: they are how the page tells keys from permission.
+ */
+const SIGNING_TAGS =
+	"AWSAccessKeyId|StringToSign|StringToSignBytes|CanonicalRequest|CanonicalRequestBytes|SignatureProvided";
+const SIGNING_ECHO = new RegExp(`<(${SIGNING_TAGS})>[\\s\\S]*?<\\/\\1>`, "g");
+// A body cut at the size cap can end inside an echo that never closes.
+const CUT_SIGNING_ECHO = new RegExp(`<(${SIGNING_TAGS})>[\\s\\S]*$`);
+
+export function scrubErrorBody(bytes: Uint8Array): Uint8Array {
+	const text = new TextDecoder().decode(bytes);
+	const scrubbed = text.replace(SIGNING_ECHO, "").replace(CUT_SIGNING_ECHO, "");
+	return scrubbed === text ? bytes : new TextEncoder().encode(scrubbed);
+}
+
+async function scrubbedErrorBody(
+	reader: ReadableStreamDefaultReader<Uint8Array>,
+	read: () => Promise<ReadableStreamReadResult<Uint8Array>>,
+): Promise<Uint8Array> {
+	const parts: Uint8Array[] = [];
+	let size = 0;
+	while (size < ERROR_BODY_BYTES) {
+		const { done, value } = await read();
+		if (done) break;
+		parts.push(value);
+		size += value.byteLength;
+	}
+	void reader.cancel().catch(() => {});
+	const whole = new Uint8Array(size);
+	let at = 0;
+	for (const part of parts) {
+		whole.set(part, at);
+		at += part.byteLength;
+	}
+	return scrubErrorBody(whole.subarray(0, ERROR_BODY_BYTES));
+}
+
 type OpenStream = {
 	owner: number;
 	abort: AbortController;
@@ -318,9 +357,22 @@ export function createConnectorHttp({ config, fetch, now = () => new Date() }: C
 					throw new Error(E_CONNECTOR_NETWORK);
 				}
 				const body = call.method === "HEAD" ? null : res.body;
-				if (body) {
+				let errorLength: string | null = null;
+				if (body && !res.ok) {
+					const reader = body.getReader();
+					const scrubbed = await scrubbedErrorBody(reader, () =>
+						withTimeout(open, IDLE_TIMEOUT_MS, reader.read()),
+					);
+					errorLength = String(scrubbed.byteLength);
+					open.reader = new ReadableStream<Uint8Array>({
+						start(controller) {
+							controller.enqueue(scrubbed);
+							controller.close();
+						},
+					}).getReader();
+					open.left = Math.max(open.left, ERROR_BODY_BYTES);
+				} else if (body) {
 					open.reader = body.getReader();
-					if (!res.ok) open.left = Math.max(open.left, ERROR_BODY_BYTES);
 				} else {
 					void res.body?.cancel().catch(() => {});
 					close(key);
@@ -328,7 +380,7 @@ export function createConnectorHttp({ config, fetch, now = () => new Date() }: C
 				return {
 					status: res.status,
 					contentType: res.headers.get("content-type"),
-					contentLength: res.headers.get("content-length"),
+					contentLength: errorLength ?? res.headers.get("content-length"),
 					contentRange: res.headers.get("content-range"),
 					location: res.headers.get("location"),
 					hasBody: body !== null,

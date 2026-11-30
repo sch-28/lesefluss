@@ -284,6 +284,24 @@ describe("restoring a backup", () => {
 		expect((await queries.getSettings()).wpm).toBe(520);
 	});
 
+	it("brings a collection's watched folder back (LESE-270.6)", async () => {
+		const from = useLibrary();
+		from.raw.exec(
+			"INSERT INTO collections (id, name, sort_order, source_connector_id, source_path, watched, created_at, updated_at) VALUES ('c2', 'Comics', 1, 'c0ffee01', 'comics/', 1, 1, 1)",
+		);
+		from.raw.exec(
+			"INSERT INTO connectors (id, kind, label, display_host, plain_http, created_at, updated_at) VALUES ('c0ffee01', 's3', 'My bucket', 's3.example.com', 0, 1, 1)",
+		);
+		const file = await exportBackup();
+		useLibrary();
+		await restore(file);
+		expect(await queries.getAllCollectionsForSync()).toMatchObject([
+			{ id: "c2", sourceConnectorId: "c0ffee01", sourcePath: "comics/", watched: true },
+		]);
+		// The connection comes back to be set up again; its keys never were in the backup.
+		expect(await queries.getConnectors()).toMatchObject([{ id: "c0ffee01", label: "My bucket" }]);
+	});
+
 	it("brings a page book back as pages, its count and place intact", async () => {
 		useLibrary();
 		await addBookWithContent(

@@ -58,7 +58,7 @@ function StorageSettings() {
 				{IN_BROWSER && (
 					<p className="m-0 px-4 text-muted-foreground text-sm">
 						In the browser, you can connect S3 storage at {WEB_PROVIDERS_IN_WORDS}. OPDS catalogs
-						and other hosts connect in the Android app.
+						and other hosts connect in the Android and desktop apps.
 					</p>
 				)}
 

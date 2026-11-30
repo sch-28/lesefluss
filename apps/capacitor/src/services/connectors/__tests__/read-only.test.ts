@@ -66,6 +66,20 @@ describe("connectors only ever read", () => {
 		}
 	});
 
+	it("name no writing method in the desktop's transport or the shared signing either", () => {
+		const repo = join(__dirname, "../../../../../..");
+		const files = [
+			"apps/desktop/src/main/connector-http.ts",
+			"apps/desktop/src/main/connectors.ts",
+			...readdirSync(join(repo, "packages/core/src/connectors"))
+				.filter((f) => f.endsWith(".ts"))
+				.map((f) => `packages/core/src/connectors/${f}`),
+		];
+		for (const file of files) {
+			expect(WRITE_METHODS.test(readFileSync(join(repo, file), "utf8")), file).toBe(false);
+		}
+	});
+
 	it("send no request body and name no writing method in the Android plugin", () => {
 		const java = readFileSync(PLUGIN, "utf8");
 		// OkHttp sends POST, PUT or PATCH only with a RequestBody, which the plugin never makes.

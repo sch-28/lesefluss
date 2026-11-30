@@ -20,7 +20,8 @@ export function browserProblem(config: ConnectorConfig): DraftProblem | null {
 	if (config.kind !== "s3") {
 		return {
 			part: "address",
-			detail: "OPDS catalogs connect in the Android app. In the browser, only S3 storage works.",
+			detail:
+				"OPDS catalogs connect in the Android and desktop apps. In the browser, only S3 storage works.",
 		};
 	}
 	const address = checkAddress(config.endpoint);
@@ -31,7 +32,7 @@ export function browserProblem(config: ConnectorConfig): DraftProblem | null {
 	if (!webS3ProviderOf(address.url.hostname) || address.url.port !== "") {
 		return {
 			part: "address",
-			detail: `The browser may only reach ${PROVIDER_NAMES}. This host works in the Android app.`,
+			detail: `The browser may only reach ${PROVIDER_NAMES}. This host works in the Android and desktop apps.`,
 		};
 	}
 	return null;
@@ -74,6 +75,12 @@ export async function testS3InBrowser(config: S3Config): Promise<TestResult> {
 	try {
 		const page = await source.list(normalizePrefix(config.prefix));
 		href = page.entries.find((entry) => entry.kind === "file")?.href ?? null;
+		// A library kept in folders only: the ranged read still needs one file to test against.
+		const folder = page.entries.find((entry) => entry.kind === "folder");
+		if (!href && folder) {
+			const inner = await source.list(folder.location);
+			href = inner.entries.find((entry) => entry.kind === "file")?.href ?? null;
+		}
 	} catch {
 		return listed;
 	}

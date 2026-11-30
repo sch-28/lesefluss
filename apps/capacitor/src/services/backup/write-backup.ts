@@ -13,6 +13,7 @@ import {
 	collectionEntryToSync,
 	collectionToSync,
 } from "../sync/collection-sync";
+import { connectorToSync } from "../sync/connector-sync";
 import {
 	bookToSync,
 	entryToSync,
@@ -128,6 +129,7 @@ export async function writeBackup(
 		wishlist,
 		speedTests,
 		collectionEntries,
+		connectors,
 	] = await Promise.all([
 		queries.getAllBooks(),
 		queries.getSettings(),
@@ -143,6 +145,7 @@ export async function writeBackup(
 		queries.getAllWishlistForSync(),
 		queries.getSpeedTests(),
 		queries.getAllCollectionEntriesForSync(),
+		queries.getAllConnectorsForSync(),
 	]);
 	signal?.throwIfAborted();
 	const pages = pageLabeller(books);
@@ -157,7 +160,9 @@ export async function writeBackup(
 			.map(bookmarkToSync)
 			.filter(isLive)
 			.map((b) => pages.bookmark(b)),
-		collections: collections.map((c) => collectionToSync(c)).filter(isLive),
+		// A watched folder and a streamed book point at their connection: its row (never a key) comes along.
+		connectors: connectors.map(connectorToSync).filter(isLive),
+		collections: collections.map((c) => collectionToSync(c, { withFolder: true })).filter(isLive),
 		collectionBooks: collectionBooks.map(collectionBookToSync).filter(isLive),
 		collectionEntries: collectionEntries.map(collectionEntryToSync).filter(isLive),
 		smartShelves: smartShelves.map(smartShelfToSync).filter(isLive),

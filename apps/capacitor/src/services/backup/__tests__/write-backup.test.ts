@@ -122,6 +122,9 @@ async function seed() {
 		INSERT INTO wishlist (id, kind, ref, title, created_at, updated_at) VALUES ('w1', 'catalog', 'gutenberg:1', 'Wish', 1, 1);
 		INSERT INTO speed_tests (id, reading_wpm, passage_id, created_at, updated_at) VALUES ('t1', 250, 'p1', 1, 1);
 		INSERT INTO collections (id, name, sort_order, created_at, updated_at) VALUES ('c1', 'Shelf', 0, 1, 1);
+		INSERT INTO collections (id, name, sort_order, source_connector_id, source_path, watched, created_at, updated_at) VALUES ('c2', 'Comics', 1, 'c0ffee01', 'comics/', 1, 1, 1);
+		INSERT INTO connectors (id, kind, label, display_host, plain_http, created_at, updated_at) VALUES ('c0ffee01', 's3', 'My bucket', 's3.example.com', 0, 1, 1);
+		INSERT INTO connectors (id, kind, label, display_host, plain_http, deleted, created_at, updated_at) VALUES ('c0ffee02', 'opds', 'Gone', 'komga.example', 0, 1, 1, 1);
 		INSERT INTO collection_books (collection_id, book_id, updated_at) VALUES ('c1', 'b1b1b1b1', 1);
 		INSERT INTO collection_entries (id, collection_id, title, series_index, created_at, updated_at) VALUES ('e000000000000001', 'c1', 'Missing', 2, 1, 1);
 		INSERT INTO collection_entries (id, collection_id, title, linked_book_id, deleted, created_at, updated_at) VALUES ('e000000000000002', 'c1', 'Linked', 'b1b1b1b1', 1, 1, 1);
@@ -183,7 +186,7 @@ describe("writeBackup", () => {
 		expect((await data("bookmarks")).map((r) => r.bookmarkId)).toEqual(["bm1"]);
 		expect(await data("wishlist")).toHaveLength(1);
 		expect(await data("speedTests")).toHaveLength(1);
-		expect(await data("collections")).toHaveLength(1);
+		expect(await data("collections")).toHaveLength(2);
 		expect(await data("collectionBooks")).toHaveLength(1);
 		expect(await data("collectionEntries")).toMatchObject([
 			{ entryId: "e000000000000001", title: "Missing", seriesIndex: 2 },
@@ -198,6 +201,36 @@ describe("writeBackup", () => {
 		expect(settings.localOnly).not.toHaveProperty("wpm");
 		expect(settings.localOnly).not.toHaveProperty("id");
 		expect(read.file("data/devices.json")).toBeNull();
+	});
+
+	it("keeps a collection's watched folder as its connection id and path only (LESE-270.6)", async () => {
+		const comics = (await data("collections")).find((c) => c.collectionId === "c2");
+		expect(comics).toMatchObject({
+			sourceConnectorId: "c0ffee01",
+			sourcePath: "comics/",
+			watched: true,
+		});
+		expect(
+			Object.keys(comics ?? {}).filter((key) =>
+				/secret|accessKey|password|endpoint|url/i.test(key),
+			),
+		).toEqual([]);
+	});
+
+	it("keeps the folder's connection as its label and host, never a key, so a restore can set it up again", async () => {
+		const connectors = await data("connectors");
+		expect(connectors).toEqual([
+			expect.objectContaining({
+				connectorId: "c0ffee01",
+				label: "My bucket",
+				displayHost: "s3.example.com",
+			}),
+		]);
+		expect(
+			Object.keys(connectors[0] ?? {}).filter((key) =>
+				/secret|accessKey|password|endpoint|url|bucket/i.test(key),
+			),
+		).toEqual([]);
 	});
 
 	it("writes each book's content verbatim, its images and its original by hash", async () => {

@@ -863,7 +863,7 @@ export async function applySnapshot(
 		if (merge.deletes.length > 0 && !backup) await queries.hardDeleteWishlist(merge.deletes);
 		if (merge.upserts.length > 0 || (merge.deletes.length > 0 && !backup)) changed = true;
 	}
-	// Absent from an older server and from every backup: leave local connections alone.
+	// Absent from an older server and an older backup: leave local connections alone.
 	if (data.connectors) {
 		const merge = buildConnectorMerge(await queries.getAllConnectorsForSync(), data.connectors);
 		if (merge.rejected > 0) {

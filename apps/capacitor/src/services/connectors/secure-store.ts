@@ -92,6 +92,40 @@ export function webStore(
 	};
 }
 
+const ENDED_AT = "lesefluss-keys-page-ended-at";
+/** A reload starts again within this; a tab reopened later, duplicated or restored after a crash starts without the tab's keys. */
+export const RELOAD_GRACE_MS = 30_000;
+
+/**
+ * sessionStorage outlives the tab: "reopen closed tab" restores it and a
+ * duplicated tab copies it. A page leaving stamps the time; the next page
+ * load keeps the tab's keys only after a stamp within RELOAD_GRACE_MS, or
+ * when the browser discarded the tab to save memory. Remembered keys stay.
+ */
+export function dropKeysOfEndedTab(
+	tab: StorageArea,
+	{ now, wasDiscarded }: { now: number; wasDiscarded: boolean },
+): void {
+	const endedAt = Number(tab.getItem(ENDED_AT));
+	tab.removeItem(ENDED_AT);
+	if (wasDiscarded || (endedAt > 0 && now - endedAt <= RELOAD_GRACE_MS)) return;
+	const names = Array.from({ length: tab.length }, (_, i) => tab.key(i)).filter(
+		(name): name is string => !!name?.startsWith(WEB_PREFIX),
+	);
+	for (const name of names) tab.removeItem(name);
+}
+
+function guardTabKeys(tab: StorageArea): void {
+	dropKeysOfEndedTab(tab, {
+		now: Date.now(),
+		wasDiscarded: (document as { wasDiscarded?: boolean }).wasDiscarded === true,
+	});
+	window.addEventListener("pagehide", () => tab.setItem(ENDED_AT, String(Date.now())));
+	window.addEventListener("pageshow", (event) => {
+		if (event.persisted) tab.removeItem(ENDED_AT);
+	});
+}
+
 const IS_DESKTOP = getDesktopBridge() !== null;
 
 /** Whether connections can keep their keys here at all; on the desktop the shell keeps them (connectors/secrets). */
@@ -99,6 +133,10 @@ export const SECURE_STORE_AVAILABLE =
 	IS_ANDROID || IS_WEB_BUILD || IS_DESKTOP || import.meta.env.DEV;
 
 const web = KEYS_STAY_IN_TAB ? webStore() : null;
+if (KEYS_STAY_IN_TAB) {
+	const tab = areaOf(() => sessionStorage);
+	if (tab) guardTabKeys(tab);
+}
 
 // Android keeps values encrypted under a Keystore key (SecureStorePlugin.java).
 const store: SecureStorePlugin | null = IS_ANDROID

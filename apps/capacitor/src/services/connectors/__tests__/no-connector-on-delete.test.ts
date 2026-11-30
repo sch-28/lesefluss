@@ -50,6 +50,8 @@ vi.mock("../secrets", async (importOriginal) => ({
 const { removeBook } = await import("../../book-import/commit");
 const { stopSyncingFile } = await import("../../sync/synced-files");
 const { deleteAccount } = await import("../../sync/index");
+const { deleteCollection } = await import("../../db/queries/collections");
+const { removeConnection } = await import("../connections");
 
 const fetchSpy = vi.fn(async () => new Response(null, { status: 500 }));
 
@@ -89,6 +91,24 @@ describe("leaving Lesefluss sends nothing to the user's storage (LESE-270.5)", (
 		await stopSyncingFile("aa");
 		expect(serverCalls).toEqual(["/api/sync/originals/remove"]);
 		expectNoConnectorRequest();
+	});
+
+	it("deleting a watched folder's collection asks no connector", async () => {
+		raw.exec("DELETE FROM collections");
+		raw.exec(
+			"INSERT INTO collections (id, name, sort_order, source_connector_id, source_path, watched, created_at, updated_at) VALUES ('c2', 'Comics', 1, 'c0ffee01', 'comics/', 1, 1, 1)",
+		);
+		await deleteCollection("c2");
+		expect(raw.prepare("SELECT deleted FROM collections WHERE id = 'c2'").get()).toEqual({
+			deleted: 1,
+		});
+		expectNoConnectorRequest();
+	});
+
+	it("removing a connection forgets it here and asks the storage nothing", async () => {
+		await removeConnection("c0ffee01");
+		expectNoConnectorRequest();
+		expect(serverCalls).toEqual([]);
 	});
 
 	it("account delete asks only the Lesefluss server", async () => {

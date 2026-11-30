@@ -485,6 +485,28 @@ display host) syncs; the address and keys live only in the device's secure store
 device shows it as "not connected here" until set up there. Lesefluss only reads a connection,
 with GET and HEAD.
 
+### Streamed book
+
+A page book imported from a connection without a copy on the device: the reader fetches the
+file's parts by range as pages need them (`services/connectors/streamed-book.ts`), or page by page
+from an OPDS catalog that offers page streaming. The book keeps its connection id, its path in
+the storage and its fingerprint; on a device without the connection it reads as "not connected
+here".
+
+### Keep offline
+
+A streamed book's whole file downloaded once and attached to the book like a picked file, on
+this device only (`keepBookOffline`). The download must match the book's fingerprint, or its
+pages for a book without one. Turning it off drops the device copy; the file in the user's
+storage is never touched either way.
+
+### Watched folder
+
+A collection tied to a folder in a connection (`source_connector_id`, `source_path`, `watched`).
+Each device with the connection lists the folder and imports what is new; a path or a
+fingerprint already in the library is skipped. The pair syncs and is kept in backups, never a
+key.
+
 ### Chunked column
 
 A large TEXT column in `book_content` (`content`, `wordIndex`) read and written in

@@ -14,6 +14,7 @@ import {
 	SyncCollectionBookSchema,
 	SyncCollectionEntrySchema,
 	SyncCollectionSchema,
+	SyncConnectorSchema,
 	SyncGlossaryEntrySchema,
 	SyncHighlightSchema,
 	SyncReadingGoalSchema,
@@ -381,6 +382,7 @@ export async function openBackup(blob: Blob): Promise<OpenedBackup> {
 		smartShelves: await rows(SyncSmartShelfSchema, "smartShelves"),
 		wishlist: await rows(SyncWishlistItemSchema, "wishlist"),
 		speedTests: await rows(SyncSpeedTestSchema, "speedTests"),
+		connectors: await rows(SyncConnectorSchema, "connectors"),
 	};
 
 	// A damaged book costs that book, not the rest of the restore.

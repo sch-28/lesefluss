@@ -63,7 +63,7 @@ describe("a connection saved in the web app (LESE-270.7)", () => {
 		vi.stubGlobal("fetch", fetch);
 		expect(await testConnection({ ...s3, endpoint: "https://minio.example" })).toMatchObject({
 			ok: false,
-			detail: /Android app/,
+			detail: /Android and desktop apps/,
 		});
 		expect(fetch).not.toHaveBeenCalled();
 		vi.unstubAllGlobals();

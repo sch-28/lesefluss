@@ -90,16 +90,16 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	},
 	FORMAT_UNSUPPORTED: { msg: "This format can't be imported", color: "warning" },
 	SOURCE_NOT_SET_UP: {
-		msg: "This connection isn't set up on this device. Add its keys in Settings, Storage",
+		msg: "This connection isn't set up on this device. Add its keys in Settings → Your storage",
 		color: "warning",
 	},
 	SOURCE_UNREACHABLE: { msg: "Couldn't reach your storage. Nothing was saved", color: "warning" },
 	SOURCE_LOGIN_NEEDED: {
-		msg: "This catalog needs a name and password. Add them in Settings, Storage",
+		msg: "This catalog needs a name and password. Add them in Settings → Your storage",
 		color: "warning",
 	},
 	SOURCE_LOGIN_REJECTED: {
-		msg: "Your storage turned down the login. Check it in Settings, Storage",
+		msg: "Your storage turned down the login. Check it in Settings → Your storage",
 		color: "warning",
 	},
 	SOURCE_NO_PERMISSION: { msg: "This login may not read that file", color: "warning" },
