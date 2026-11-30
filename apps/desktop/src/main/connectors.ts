@@ -1,8 +1,10 @@
+import { lookup } from "node:dns/promises";
 import path from "node:path";
 import { app, ipcMain, type WebContents } from "electron";
 import { withoutCredentials } from "../../../../packages/core/src/connectors";
 import { CHANNELS } from "../shared/ipc-contract";
-import { createConnectorHttp } from "./connector-http";
+import { createCheckedFetch } from "./connector-fetch";
+import { createConnectorHttp, isLinkLocalAddress } from "./connector-http";
 import { type ConnectorStore, createConnectorStore, isConnectorKey } from "./connector-store";
 import { DEV_URL } from "./dev-env";
 import { e2eKeyring } from "./e2e-hooks";
@@ -31,7 +33,9 @@ const idOf = (payload: unknown) => (payload as { id?: unknown } | null)?.id;
 export function registerConnectorHandlers(): void {
 	const http = createConnectorHttp({
 		config: (id) => connectorStore().get(id),
-		fetch: globalThis.fetch,
+		fetch: createCheckedFetch((address) => !isLinkLocalAddress(address)),
+		lookup: async (hostname) =>
+			(await lookup(hostname, { all: true, verbatim: true })).map((entry) => entry.address),
 	});
 	const watched = new Set<number>();
 	const ownerOf = (sender: WebContents) => {

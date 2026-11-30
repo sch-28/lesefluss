@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { appWindow, closeApp, type LaunchedApp, launchApp } from "../helpers/launch";
@@ -12,9 +13,12 @@ const LISTING = `<?xml version="1.0" encoding="UTF-8"?>
 
 type Seen = { url: string; authorization: string; range: string };
 
-/** A stand-in S3 on the loopback, over plain http, as a NAS would be. */
-async function mockS3(port: number): Promise<{ server: Server; seen: Seen[] }> {
+type MockS3 = { server: Server; seen: Seen[]; port: number; redirectTo: number };
+
+/** A stand-in S3 on the loopback, over plain http, as a NAS would be, on a free port. */
+async function mockS3(): Promise<MockS3> {
 	const seen: Seen[] = [];
+	const mock = { seen, port: 0, redirectTo: 0 } as MockS3;
 	const server = createServer((req: IncomingMessage, res) => {
 		seen.push({
 			url: req.url ?? "",
@@ -32,11 +36,15 @@ async function mockS3(port: number): Promise<{ server: Server; seen: Seen[] }> {
 				.writeHead(206, { "content-range": `bytes ${start}-${end}/${FILE.length}` })
 				.end(FILE.subarray(start, end + 1));
 		} else if (url.pathname === "/books/comics/moved.cbz") {
-			res.writeHead(302, { location: `http://127.0.0.1:${port + 1}/books/comics/a.cbz` }).end();
+			res
+				.writeHead(302, { location: `http://127.0.0.1:${mock.redirectTo}/books/comics/a.cbz` })
+				.end();
 		} else res.writeHead(404).end();
 	});
-	await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
-	return { server, seen };
+	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+	mock.server = server;
+	mock.port = (server.address() as AddressInfo).port;
+	return mock;
 }
 
 const CONFIG = (port: number) => ({
@@ -100,10 +108,11 @@ test.afterEach(async () => {
 });
 
 test("the shell reaches a saved S3 connection, signs in main, and refuses everything else", async () => {
-	const port = 3556;
-	const s3 = await mockS3(port);
-	const other = await mockS3(port + 1);
+	const s3 = await mockS3();
+	const other = await mockS3();
+	s3.redirectTo = other.port;
 	servers = [s3.server, other.server];
+	const port = s3.port;
 	launched = await launchApp();
 	const page = await appWindow(launched.app);
 
@@ -151,7 +160,7 @@ test("the shell reaches a saved S3 connection, signs in main, and refuses everyt
 	expect(moved.status).toBe(302);
 
 	for (const url of [
-		`http://127.0.0.1:${port + 1}/books/comics/a.cbz`,
+		`http://127.0.0.1:${other.port}/books/comics/a.cbz`,
 		`http://localhost:${port}/books/comics/a.cbz`,
 		`http://127.0.0.1:${port}/books/private/a.cbz`,
 		`http://u:p@127.0.0.1:${port}/books/comics/a.cbz`,
@@ -168,4 +177,63 @@ test("the shell reaches a saved S3 connection, signs in main, and refuses everyt
 
 	expect(s3.seen).toHaveLength(3);
 	expect(other.seen).toHaveLength(0);
+});
+
+test("keys stay with their address: moving a connection without new keys leaves it to be set up again", async () => {
+	const s3 = await mockS3();
+	const other = await mockS3();
+	servers = [s3.server, other.server];
+	launched = await launchApp();
+	const page = await appWindow(launched.app);
+
+	const after = await page.evaluate(
+		async ([config, moved]) => {
+			const shell = (window as unknown as { __LESEFLUSS_DESKTOP__: Bridge }).__LESEFLUSS_DESKTOP__;
+			await shell.connectors.save("e2e1", config);
+			await shell.connectors.save("e2e1", config);
+			const sameAddress = await shell.connectors.get("e2e1");
+			const save = await shell.connectors
+				.save("e2e1", moved)
+				.then(() => "saved")
+				.catch((err: Error) => err.message);
+			return { sameAddress, save, held: await shell.connectors.get("e2e1") };
+		},
+		[CONFIG(s3.port), { ...CONFIG(other.port), accessKeyId: "", secretAccessKey: "" }] as const,
+	);
+	expect(after.sameAddress).toMatchObject({ endpoint: `http://127.0.0.1:${s3.port}` });
+	expect(after.save).toContain("E_CONNECTOR_CONFIG");
+	expect(after.held).toBeNull();
+	expect(readFileSync(path.join(launched.userDataDir, "connectors.json"), "utf8")).not.toContain(
+		SECRET,
+	);
+
+	for (const port of [s3.port, other.port]) {
+		const refused = await request(page, {
+			stream: `after-move-${port}`,
+			url: `http://127.0.0.1:${port}/books?list-type=2&prefix=comics%2F`,
+		});
+		expect(refused.error).toContain("E_CONNECTOR_REFUSED");
+	}
+	expect(s3.seen).toHaveLength(0);
+	expect(other.seen).toHaveLength(0);
+});
+
+test("a connection saved by host name is resolved and reached through main's checked lookup", async () => {
+	const s3 = await mockS3();
+	servers = [s3.server];
+	launched = await launchApp();
+	const page = await appWindow(launched.app);
+	const byName = { ...CONFIG(s3.port), endpoint: `http://localhost:${s3.port}` };
+	await page.evaluate(async (config) => {
+		const shell = (window as unknown as { __LESEFLUSS_DESKTOP__: Bridge }).__LESEFLUSS_DESKTOP__;
+		await shell.connectors.save("e2e1", config);
+	}, byName);
+
+	const listing = await request(page, {
+		stream: "by-name",
+		url: `http://localhost:${s3.port}/books?list-type=2&prefix=comics%2F`,
+	});
+	expect(listing.error).toBeNull();
+	expect(new TextDecoder().decode(new Uint8Array(listing.bytes))).toContain("comics/a.cbz");
+	expect(s3.seen).toHaveLength(1);
 });

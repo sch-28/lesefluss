@@ -22,7 +22,7 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	PDF_TOO_LARGE: { msg: "This PDF is too large to open", color: "warning" },
 	COMIC_TOO_LARGE: { msg: "This comic is too large to open", color: "warning" },
 	REMOTE_TOO_LARGE_HERE: {
-		msg: "Files this large import from your storage in the Android app only",
+		msg: "Files this large import from your storage in the Android and desktop apps only",
 		color: "warning",
 	},
 	COMIC_ENCRYPTED: { msg: "Password-protected comics aren't supported", color: "warning" },

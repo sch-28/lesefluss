@@ -33,8 +33,28 @@ export function parseConnectorConfig(value: unknown): ConnectorConfig | null {
 	return config;
 }
 
+/** Where a connection's requests go: scheme, host and port, with an S3 bucket's own host. */
+function requestOrigin(value: unknown): string | null {
+	if (!value || typeof value !== "object") return null;
+	const { kind, endpoint, catalogUrl, bucket, pathStyle } = value as Record<string, unknown>;
+	const raw = kind === "s3" ? endpoint : kind === "opds" ? catalogUrl : null;
+	if (typeof raw !== "string") return null;
+	try {
+		const url = new URL(raw.trim());
+		const virtualHost = kind === "s3" && pathStyle === false && typeof bucket === "string";
+		return `${url.protocol}//${virtualHost ? `${bucket}.` : ""}${url.host}`.toLowerCase();
+	} catch {
+		return null;
+	}
+}
+
 export type ConnectorStore = {
-	/** Rejects with E_NO_KEYRING when the computer has no keyring to encrypt with. */
+	/**
+	 * Rejects with E_NO_KEYRING when the computer has no keyring to encrypt with.
+	 * Keys belong to the address they were entered for: a save that moves the
+	 * connection to another scheme, host or port drops the stored config first,
+	 * so a refused save leaves the connection to be set up again.
+	 */
 	save(id: unknown, config: unknown): Promise<void>;
 	get(id: unknown): Promise<ConnectorConfig | null>;
 	remove(id: unknown): Promise<void>;
@@ -49,6 +69,15 @@ export function createConnectorStore(secrets: SecretStore): ConnectorStore {
 	return {
 		async save(id, value) {
 			const key = keyOf(id);
+			const stored = await secrets.get(key);
+			if (stored !== null) {
+				let storedOrigin: string | null = null;
+				try {
+					storedOrigin = requestOrigin(JSON.parse(stored));
+				} catch {}
+				const origin = requestOrigin(value);
+				if (!origin || origin !== storedOrigin) await secrets.remove(key);
+			}
 			const config = parseConnectorConfig(value);
 			if (!config) throw new Error(E_CONNECTOR_CONFIG);
 			await secrets.set(key, JSON.stringify(config));
