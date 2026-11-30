@@ -9,8 +9,10 @@ import {
 	type CreateBuddyReadBody,
 	FRIEND_REQUEST_TTL_DAYS,
 	isFinished,
+	isLegacyFinishedPosition,
 	progressPercent,
 	type RelationshipState,
+	unitOf,
 } from "@lesefluss/core";
 import { and, asc, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { type DbExecutor, db, type Tx } from "~/db";
@@ -214,12 +216,12 @@ export async function settle(tx: Tx, read: BuddyRead, now: Date): Promise<ReadSt
 	if (!state.takenDown && read.status === "in_progress") {
 		for (const member of state.current) {
 			if (member.finishedAt || !member.book) continue;
-			if (!isFinished(member.book)) {
+			if (!hasReachedReadEnd(member, member.book)) {
 				if (!member.finishArmed) {
 					await setMember(tx, read.id, member.userId, { finishArmed: true });
 					member.finishArmed = true;
 				}
-			} else if (member.finishArmed) {
+			} else if (member.finishArmed || finishedSinceJoining(member, member.book)) {
 				await setMember(tx, read.id, member.userId, { finishedAt: now });
 				member.finishedAt = now;
 				for (const other of state.current) {
@@ -361,10 +363,24 @@ async function finishOf(tx: Tx, userId: string, bookId: string) {
 }
 
 /**
- * A member finishes the read when their book becomes finished (core
- * `isFinished`) while armed. One joining with a book already finished is armed
- * only once it is marked not finished, so an old finish never counts for the read.
+ * A finish stored before joining is a re-read: the book stays finished, so its end is
+ * the old position rule and the re-reader never has to mark it not finished.
  */
+function hasReachedReadEnd(member: Member, book: NonNullable<Member["book"]>): boolean {
+	if (!book.finishedAt) return false;
+	if (finishedSinceJoining(member, book)) return true;
+	return isLegacyFinishedPosition(book.wordPosition, book.wordCount ?? 0, unitOf(book));
+}
+
+/**
+ * Counts even while unarmed: a re-reader who unmarks and marks again between two pushes
+ * leaves the server no position away from the end to arm on.
+ */
+function finishedSinceJoining(member: Member, book: NonNullable<Member["book"]>): boolean {
+	return book.finishedAt != null && book.finishedAt >= member.joinedAt;
+}
+
+/** One joining with a book already finished is armed only once they move back from its end. */
 function armedAtJoin(book: { finishedAt: Date | null } | null): boolean {
 	return !book || !isFinished(book);
 }

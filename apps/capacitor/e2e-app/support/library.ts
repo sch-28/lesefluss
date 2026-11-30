@@ -27,6 +27,19 @@ export async function importFixtureBook(page: Page): Promise<string> {
 	return title;
 }
 
+/**
+ * Confirms the import dialog. The users are shared by every spec of a run, so a file
+ * another spec imported already syncs in; the dialog then offers nothing to add.
+ */
+export async function addToLibrary(page: Page, title: string) {
+	const add = page.getByRole("button", { name: "Add to library" });
+	const book = page.locator(`[data-book-title="${title}"]`);
+	await expect(async () => {
+		if ((await add.isVisible()) && (await add.isEnabled())) await add.click();
+		await expect(book).toHaveCount(1, { timeout: 2_000 });
+	}).toPass({ timeout: 60_000 });
+}
+
 export async function openBook(page: Page, title: string) {
 	await page.locator(`[data-book-title="${title}"]`).first().click();
 	await page.waitForURL(/\/app\/tabs\/reader\//);

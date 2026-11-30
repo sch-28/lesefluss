@@ -5,6 +5,7 @@ import {
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { smallComic } from "../e2e/helpers/page-book-fixtures";
 import { authFile, type UserKey } from "./support/app";
+import { addToLibrary } from "./support/library";
 
 /**
  * LESE-268.5: an ordered collection shared as a list. Dee owns one of Cy's two
@@ -32,8 +33,7 @@ async function importFile(page: Page, title: string, file: Parameters<Page["setI
 		.or(page.getByRole("button", { name: /^Import file/ }))
 		.click();
 	await (await chooser).setFiles(file);
-	await page.getByRole("button", { name: "Add to library" }).click({ timeout: 60_000 });
-	await expect(page.locator(`[data-book-title="${title}"]`)).toHaveCount(1, { timeout: 60_000 });
+	await addToLibrary(page, title);
 }
 
 const shoot = (page: Page, name: string) =>

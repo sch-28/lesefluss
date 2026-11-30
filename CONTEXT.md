@@ -20,6 +20,8 @@ The set of books on a given surface. The app has a library (in its local SQLite 
 
 - **Library filter**: what narrows the app's library view, together with the search text. Per **facet** (status, tag, author, series, collection, rating, progress, time left, added, last read) it holds the values a book must carry one of (*included*) and the values it must carry none of (*excluded*); tags can instead require *all* included values, which falls back to *any* once no tag is included. A **Length** range in words (inclusive at both ends) sits beside the facets. Ratings file under whole stars (3.5 counts as 4); dates and progress are buckets. Shown as removable chips, also typed as search tokens (`tag:`, `in:`, `words:<50k`). Kept on the device and in the library URL (`f`), not synced. The model lives in `pages/library/filter-model.ts`.
 - **Collection**: a named group of books the reader makes by hand. A book can be in several. An *ordered* collection keeps a number (#N) per book and lists by it. Synced; a removed book or deleted collection is a tombstone.
+- **Collection page**: a collection's own page in the serial layout: its picture (a member's cover, a fan of up to three, or a custom image), "n / total read", Continue, description and its books and collection entries in one numbered order with read state. The shelf chip stays a library filter, not this page.
+- **Collection display**: how a collection shows in the library: as a *shelf* (the default for every collection, auto-formed ones too) or as one *card* that opens its collection page while its books leave the library list (they stay in search, shelves and other cards). Card is only ever the reader's choice. _Avoid_: hidden.
 - **Series collection**: an ordered collection with a series key. It forms by itself once two books name the same series in their files, or when the reader makes a new series. Later books of that series join it, unless the reader took the book out of it (a dismissal, which no import or sync undoes). Group by Series and the #N cover badge read only series collections.
 - **Collection entry**: a place in a collection for a book the library does not have (`collection_entries`); "missing entry" in the UI. It has a title, the book's own series, number and volume (`bookSeriesName`, `bookSeriesNumber`, `bookSeriesVolume`), an optional file fingerprint, and its place (#N or position) as a membership has. When a matching book is in the library (same file fingerprint, else same series and number, and the same volume where both name one), it takes the entry's place once and the entry becomes a tombstone that names the book. Synced and kept in backups. _Avoid_: placeholder, missing book.
 - **Reading list**: a ComicRack `.cbl` file naming issues by series, number and volume in a reading order. Importing one makes a new ordered collection with one collection entry per issue; issues the library has take their place at once, the rest link up when they arrive or when a book is put in that series with that number, however it got its series (its file or Edit).
@@ -259,7 +261,7 @@ other's percent, chapter, words ahead or behind (hidden as approximate when word
 and last active time, with no friendship needed, unless a block or ban hides one from the other.
 Co-members may send each other friend requests. The host is the stored host while they count,
 else the earliest-joined member; the read is deleted with its last member. A member finishes the
-first time their book is [finished](#finished) after joining unfinished; the read finishes when every member has, and then stays listed read-only.
+first time their book is [finished](#finished) after joining; one who joined with the book already finished re-reads it, and finishes on reading back to its end (the old position rule), never having to mark it not finished. The read finishes when every member has, and then stays listed read-only. A [page book](#page-book) is read together either in a copy that reads the owner's synced file, or with the same file of one's own (same `source_sha256`).
 
 The host may set a **deadline** (`buddy_read.target_date`), which every member sees. A member can adopt it as their own [reading goal](#reading-goal) (deadline mode) on their copy; adopting is a one-tap copy, never automatic, and a later change of the deadline leaves adopted goals as they are. The goal belongs to the member's book, so leaving the read keeps it. A deadline that has passed can no longer be adopted. The deadline shows in one place, the read's Deadline section, with the group pace beside it until the member adopts it; from then on their own goal says how they are doing.
 
@@ -274,7 +276,15 @@ host's [content revision](#content-revision) at creation (`buddy_read.content_re
 anchors and furthest positions are stored in that revision, and members on another one see them
 translated onto their own. Deleting a comment that
 has replies leaves a removed placeholder. Comments of members who left stay; a comment's author
-may still delete it.
+may still delete it. On a [page book](#page-book) a comment is pinned to a spot on a page
+(x and y as fractions of the page, never a crop of it) and unlocks once the member reaches that page.
+
+### Collection read
+
+Two friends reading a [shared list](#collection-share) together (`read_together_at` on the share).
+Each place is read in its own [buddy read](#buddy-read), tied to the list; a track shows where each
+of the two is and the next place they meet at. It is advisory: it never holds the faster reader back.
+It ends when either leaves it, the share ends, or the two are no longer friends.
 
 ### Shared highlight
 

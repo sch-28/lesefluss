@@ -242,7 +242,7 @@ describe.skipIf(!hasDb)("page book buddy reads (integration)", () => {
 		expect(detail.approximate).toBe(false);
 	});
 
-	test("the last page shown finishes a member; a book finished before joining is marked not finished first", async () => {
+	test("the last page shown finishes a member; one who joined with the comic finished re-reads it to the last page", async () => {
 		// The place alone finishes nothing on the server: the member's app stores the finish.
 		await setPosition(quin, quinBook, PAGES - 1_000);
 		expect((await member(quin))?.finishedAt).toBeNull();
@@ -253,13 +253,14 @@ describe.skipIf(!hasDb)("page book buddy reads (integration)", () => {
 				?.percent,
 		).toBe(100);
 
-		// Rosa joined with the comic already finished: her old finish never counts for the read.
+		// Rosa joined with the comic already finished: her old finish never counts for the read,
+		// paging back and reading to the last page again does, and she never unmarks it.
 		expect((await member(rosa))?.finishedAt).toBeNull();
-		await setPosition(rosa, "bb000001", 3_000);
 		await setPosition(rosa, "bb000001", 9_000);
 		expect((await member(rosa))?.finishedAt).toBeNull();
-		await setFinished(rosa, "bb000001", false);
-		await setFinished(rosa, "bb000001", true);
+		await setPosition(rosa, "bb000001", 3_000);
+		expect((await member(rosa))?.finishedAt).toBeNull();
+		await setPosition(rosa, "bb000001", 9_000);
 		expect((await member(rosa))?.finishedAt).not.toBeNull();
 
 		await setPosition(pia, "aa000001", 8_999);
