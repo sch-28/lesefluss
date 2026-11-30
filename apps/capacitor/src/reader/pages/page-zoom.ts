@@ -4,6 +4,8 @@ export const ZOOM_MIN = 1;
 export const ZOOM_MAX = 5;
 export const ZOOM_STEP = 0.25;
 export const DOUBLE_TAP_ZOOM = 2;
+/** A zoom is drawn sharp once it has rested this long; meanwhile the last bitmap stretches. */
+export const SHARPEN_MS = 150;
 /** A forward tap on a zoomed page moves this much of the view on, so a line at the edge shows twice. */
 const TAP_PAN = 0.9;
 const EDGE_PX = 1;

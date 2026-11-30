@@ -19,12 +19,15 @@ export function openingAbove(section: MountedSection, word: number): Element | n
 	return before && block.contains(before.startContainer) ? null : title;
 }
 
+/** Per jump, not per layout: a reopen into the held session lays the book out anew. */
+const insets = new WeakMap<KeptWord, number>();
+
 /**
  * The inset of each jump, read at its first aim and kept for its re-aims: a relayout after the
- * chrome over the view left (Read here ends the browse strip) must not move the text by its height.
+ * chrome over the view left (Read here ends the browse strip), or a reopen into the held session,
+ * must not move the text by its height.
  */
 export function insetPerJump(read?: () => number): (kept: KeptWord) => number {
-	const insets = new WeakMap<KeptWord, number>();
 	return (kept) => {
 		if (!kept.opening) return 0;
 		if (!insets.has(kept)) insets.set(kept, read?.() ?? 0);

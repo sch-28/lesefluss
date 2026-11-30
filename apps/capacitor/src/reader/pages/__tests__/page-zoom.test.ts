@@ -12,14 +12,42 @@ import {
 	panOf,
 	stepZoom,
 	tapStep,
+	withPan,
 	type ZoomFrame,
 	zoomAt,
 	zoomPercent,
 } from "../page-zoom";
+import { pinchOf, pinchStep, wheelZoom } from "../page-zoom-gestures";
 
 const frame: ZoomFrame = { base: { width: 300, height: 400 }, box: { width: 300, height: 500 } };
 
 describe("page zoom", () => {
+	it("a pinch zooms as the fingers spread, keeps the point between them under them, and pans as they move", () => {
+		const strip: ZoomFrame = {
+			base: { width: 400, height: 4000 },
+			box: { width: 400, height: 800 },
+		};
+		const from = withPan(1, strip, { x: 0, y: 1000 });
+		const was = pinchOf({ x: 150, y: 400 }, { x: 250, y: 400 });
+		const spread = pinchOf({ x: 100, y: 400 }, { x: 300, y: 400 });
+		const zoomed = pinchStep(from, strip, was, spread, spread.mid);
+		expect(zoomed.zoom).toBe(2);
+		expect(panOf(zoomed, strip)).toEqual({ x: 200, y: 2400 });
+		const moved = pinchOf({ x: 100, y: 300 }, { x: 300, y: 300 });
+		const panned = pinchStep(zoomed, strip, spread, moved, moved.mid);
+		expect(panned.zoom).toBe(2);
+		expect(panOf(panned, strip)).toEqual({ x: 200, y: 2500 });
+	});
+
+	it("Ctrl + wheel zooms in on a wheel up and out on a wheel down, at the pointer, within 100 % and 500 %", () => {
+		const at = { x: 150, y: 250 };
+		const zoomedIn = wheelZoom(FIT_ZOOM, frame, -100, at);
+		expect(zoomedIn.zoom).toBeCloseTo(Math.exp(0.5));
+		expect(wheelZoom(zoomedIn, frame, 100, at).zoom).toBeCloseTo(1);
+		expect(wheelZoom(FIT_ZOOM, frame, 400, at).zoom).toBe(1);
+		expect(wheelZoom(FIT_ZOOM, frame, -2000, at).zoom).toBe(5);
+	});
+
 	it("steps on the 25 % grid between 100 % and 500 %", () => {
 		expect(stepZoom(1, 1)).toBe(1.25);
 		expect(stepZoom(1.1, 1)).toBe(1.25);

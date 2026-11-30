@@ -120,6 +120,64 @@ afterEach(() => {
 	document.body.innerHTML = "";
 });
 
+/** `touches`: the identifiers of every finger on the screen after the event; `changed`: the event's own. */
+const touch = (type: string, touches: number[], changed: number[]) => {
+	const list = (ids: number[]) => ids.map((identifier) => ({ identifier }));
+	const event = new Event(type);
+	Object.defineProperties(event, {
+		touches: { value: list(touches) },
+		changedTouches: { value: list(changed) },
+	});
+	return event;
+};
+
+/** A strip as PageStrip lays it out again at each zoom, the zoom's scroll its own. */
+function openZoomable(word: number, schedule?: Schedule) {
+	let heights = HEIGHTS;
+	const clock = fakeClock();
+	const { writer, saves } = spyWriter();
+	const controller = createPositionController({
+		word,
+		wordCount: HEIGHTS.length * 1000,
+		writer,
+		now: clock.now,
+		detectSkims: false,
+		schedule,
+	});
+	const view = attachStripView(controller, wholePages(HEIGHTS.length), { onShow: () => {} });
+	const viewport = viewportOf(HEIGHTS.map((h) => h * 5));
+	const handle = createStripHandle(
+		viewport,
+		() => stripGeometry(heights),
+		() => false,
+	);
+	view.mount(handle);
+	const settle = () => {
+		viewport.dispatchEvent(new Event("scroll"));
+		viewport.dispatchEvent(new Event("scrollend"));
+	};
+	return {
+		controller,
+		view,
+		viewport,
+		saves,
+		settle,
+		zoom: {
+			to(zoom: number, top: number) {
+				heights = HEIGHTS.map((h) => h * zoom);
+				handle.scrollTo(top);
+			},
+		},
+		userScroll(top: number, left = viewport.scrollLeft) {
+			clock.advance(16);
+			viewport.dispatchEvent(new Event("wheel"));
+			viewport.scrollTop = top;
+			viewport.scrollLeft = left;
+			settle();
+		},
+	};
+}
+
 describe("the scroll strip on the position controller", () => {
 	it("C9x: a scroll at rest saves the top's page and permille as a settle, and never browses", () => {
 		const { controller, saves, shown, userScroll } = open();
@@ -304,6 +362,65 @@ describe("the scroll strip on the position controller", () => {
 		view.turnTo(0);
 		expect(viewport.scrollTop).toBe(0);
 		expect(saves).toEqual([{ word: 0, source: "settle" }]);
+	});
+
+	it("C10f: a sideways pan of a zoomed strip, a finger down and up, saves, settles and moves nothing", () => {
+		const timers = fakeTimers();
+		const { controller, viewport, saves, zoom, settle } = openZoomable(1250, timers.schedule);
+		zoom.to(2, 2600);
+		settle();
+		viewport.dispatchEvent(touch("touchstart", [0], [0]));
+		for (const left of [40, 120, 200]) {
+			viewport.scrollLeft = left;
+			viewport.dispatchEvent(new Event("scroll"));
+		}
+		viewport.dispatchEvent(touch("touchend", [], [0]));
+		viewport.dispatchEvent(new Event("scrollend"));
+		expect(controller.isSettling(), "no settle starts").toBe(false);
+		while (timers.fireNext() !== undefined);
+		expect(viewport.scrollTop).toBe(2600);
+		expect(saves).toEqual([]);
+		expect(controller.word()).toBe(1250);
+		expect(controller.inGesture()).toBe(false);
+	});
+
+	it("C10f: a pinch in and back out to fit with no vertical scroll puts the kept place on top again and writes nothing", () => {
+		const timers = fakeTimers();
+		const { controller, view, viewport, saves, zoom } = openZoomable(1250, timers.schedule);
+		const fitTop = viewport.scrollTop;
+		viewport.dispatchEvent(touch("touchstart", [0, 1], [0, 1]));
+		zoom.to(2, 2600);
+		viewport.dispatchEvent(new Event("scroll"));
+		zoom.to(1, 1700);
+		viewport.dispatchEvent(new Event("scroll"));
+		view.refit();
+		expect(viewport.scrollTop, "the re-aim waits for the fingers").toBe(1700);
+		viewport.dispatchEvent(touch("touchend", [], [0, 1]));
+		viewport.dispatchEvent(new Event("scrollend"));
+		while (timers.fireNext() !== undefined);
+		expect(viewport.scrollTop).toBe(fitTop);
+		expect(saves).toEqual([]);
+		expect(controller.word()).toBe(1250);
+	});
+
+	it("C10f: Ctrl + wheel zooms and arms no wheel input: a sideways scroll after the zoom's own scroll writes nothing", () => {
+		const { viewport, saves, zoom, settle } = openZoomable(1250);
+		viewport.dispatchEvent(new WheelEvent("wheel", { ctrlKey: true, deltaY: -100 }));
+		zoom.to(1.25, 1900);
+		settle();
+		viewport.scrollLeft = 60;
+		settle();
+		expect(viewport.scrollTop).toBe(1900);
+		expect(saves).toEqual([]);
+	});
+
+	it("C10g: zoomed, a vertical scroll, with or without a sideways part, saves the top place at rest", () => {
+		const { saves, zoom, userScroll } = openZoomable(0);
+		zoom.to(2, 0);
+		userScroll(3000, 150);
+		expect(saves).toEqual([{ word: 1250, source: "settle" }]);
+		userScroll(3400);
+		expect(saves.at(-1)).toEqual({ word: 1350, source: "settle" });
 	});
 
 	it("before the strip is laid out, turns and steps do nothing and nothing is written", () => {

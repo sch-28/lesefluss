@@ -16,8 +16,7 @@ type Props = React.PropsWithChildren<{
 	pageCount: number;
 	/** The page the user browsed away from, marked on the track. */
 	anchorPage: number | null;
-	/** Null where pages do not zoom (the scroll strip). */
-	zoom: PageZoomStore | null;
+	zoom: PageZoomStore;
 	/** Right to left, the track fills and steps from the right. */
 	isRtl?: boolean;
 	spread?: Spread | null;
@@ -112,10 +111,10 @@ export function PageBar(props: Props) {
 					</div>
 				</div>
 				<div className="reader-progress-label w-full">
-					<div className="grid w-full grid-cols-[1fr_auto_1fr] items-center">
+					<div className="grid w-full grid-cols-[1fr_auto_1fr] items-center justify-items-end">
 						<span className="justify-self-start">{props.children}</span>
 						<PageGoTo page={page} pageCount={pageCount} onGoTo={view.jumpTo} spread={spread} />
-						<span className="justify-self-end">{zoom && <PageZoomControls zoom={zoom} />}</span>
+						<PageZoomControls zoom={zoom} />
 					</div>
 				</div>
 			</div>

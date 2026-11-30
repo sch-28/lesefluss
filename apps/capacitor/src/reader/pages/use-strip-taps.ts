@@ -7,7 +7,7 @@ import { pageZone, SWIPE_MIN_PX, TAP_SLOP_PX } from "./page-zones";
  */
 export function useStripTaps(
 	isEink: boolean,
-	onMiddleTap: () => void,
+	onMiddleTap: (at: { x: number; y: number }) => void,
 	onStep: (by: 1 | -1) => void,
 	/** A tap the caller acts on itself (a link); true when it did. */
 	onTapAt?: (at: { x: number; y: number }) => boolean,
@@ -32,7 +32,7 @@ export function useStripTaps(
 			if (Math.hypot(end.x - from.x, dy) > TAP_SLOP_PX) return;
 			if (onTapAt?.(end)) return;
 			const zone = isEink ? pageZone(event.currentTarget.getBoundingClientRect(), end.x) : 0;
-			if (zone === 0) onMiddleTap();
+			if (zone === 0) onMiddleTap(end);
 			else onStep(zone);
 		},
 	};

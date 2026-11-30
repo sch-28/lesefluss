@@ -37,38 +37,37 @@ export function FileView(props: Props) {
 	const fit = usePageFit(book.id);
 	const look = usePageLook(book);
 	const pins = props.pins ? { ...props.pins, rotation } : null;
+	const shared = {
+		renderer,
+		isEink: isEinkMode,
+		look,
+		zoom,
+		onLink,
+		pins,
+		onMiddleTap: () => view.cue("toggle"),
+	};
 	return "mount" in view ? (
 		<PageStrip
 			// A turn changes every page's height; the strip opens again at the shown page.
 			key={rotation}
-			renderer={renderer}
+			{...shared}
 			startPage={page}
-			isEink={isEinkMode}
-			look={look}
 			onMount={view.mount}
-			onMiddleTap={() => view.cue("toggle")}
 			onStep={view.step}
-			onLink={onLink}
-			pins={pins}
 			end={props.stripEnd}
+			onFit={view.refit}
 		/>
 	) : (
 		<PageView
-			renderer={renderer}
+			{...shared}
 			index={page}
 			onTurn={view.turnTo}
 			onPastEnd={view.isPastEndOffered() ? () => view.step(1) : undefined}
-			onMiddleTap={() => view.cue("toggle")}
 			onReadAsText={null}
-			isEink={isEinkMode}
-			look={look}
-			zoom={zoom}
 			fit={fit}
 			direction={direction}
 			spreads={spreads}
 			onPlan={onPlan}
-			onLink={onLink}
-			pins={pins}
 		/>
 	);
 }

@@ -88,7 +88,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 				pageOf={positions.pageOf}
 				pageCount={pageCount}
 				pages={shownPages}
-				zoom={isScroll ? null : zoom}
+				zoom={zoom}
 				direction={isScroll ? "ltr" : direction}
 				spread={spread}
 				spreadWidthPx={spreads && plan && !isScroll ? shownPlan?.widthPx : null}

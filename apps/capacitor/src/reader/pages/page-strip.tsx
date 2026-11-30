@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { PageLinkTarget } from "./page-content";
 import { PageFrame } from "./page-frame";
 import { pageLabel } from "./page-label";
@@ -7,21 +7,23 @@ import { PageLoading } from "./page-loading";
 import { ORIGINAL_LOOK, type PageLook } from "./page-look";
 import { type PinLayerInput, pinLayerOf } from "./page-pins";
 import type { PageRenderer } from "./page-renderer";
+import { SHARPEN_MS, ZOOM_MIN } from "./page-zoom";
+import type { PageZoomStore } from "./page-zoom-store";
 import type { PageState } from "./render-scheduler";
 import { placeAt, type StripGeometry, stripGeometry, yOf } from "./strip-geometry";
 import { createStripHandle, type StripHandle } from "./strip-handle";
 import { useBox } from "./use-box";
+import { useDoubleTap } from "./use-double-tap";
 import { useLate } from "./use-late";
+import { useSettled } from "./use-settled";
 import { useStripScheduler } from "./use-strip-draw";
-import { useStripSizes } from "./use-strip-sizes";
+import { useStripGeometry } from "./use-strip-geometry";
+import { useStripRange } from "./use-strip-range";
 import { useStripTaps } from "./use-strip-taps";
+import { useStripZoom } from "./use-strip-zoom";
 
-/** A webtoon this wide reads well on a desktop; wider only blows its pixels up. */
-export const STRIP_MAX_WIDTH = 800;
 const PENDING: PageState = { status: "pending" };
 const NO_GEOMETRY = stripGeometry([]);
-
-type Range = { first: number; last: number; middle: number };
 
 type Props = {
 	renderer: PageRenderer;
@@ -38,6 +40,10 @@ type Props = {
 	onLink?: (target: PageLinkTarget) => void;
 	pins?: PinLayerInput | null;
 	end?: ReactNode;
+	/** The page view's zoom, here view state only: never the reading place. */
+	zoom: PageZoomStore;
+	/** Back at fit after a zoom: the reading place goes back on top. */
+	onFit: () => void;
 };
 
 /**
@@ -47,7 +53,8 @@ type Props = {
  * screen are drawn.
  */
 export function PageStrip(props: Props) {
-	const { renderer, startPage, isEink, onMount, onMiddleTap, onStep, look = ORIGINAL_LOOK } = props;
+	const { renderer, startPage, isEink, onMount, onMiddleTap, onStep, zoom, onFit } = props;
+	const look = props.look ?? ORIGINAL_LOOK;
 	const host = useRef<HTMLDivElement>(null);
 	const links = linkLayerOf(renderer, props.onLink, host);
 	const pins = pinLayerOf(props.pins, host);
@@ -58,23 +65,21 @@ export function PageStrip(props: Props) {
 	einkRef.current = isEink;
 	const box = useBox(host);
 	const [opening] = useState(startPage);
-	const sizes = useStripSizes(renderer, opening);
-	const width = box ? Math.min(box.width, STRIP_MAX_WIDTH) : 0;
-	const shape = sizes[opening] ?? sizes.find((size) => size !== null) ?? null;
-	const geometry = useMemo(() => {
-		if (!shape || width <= 0) return null;
-		const estimate = (width * shape.height) / shape.width;
-		return stripGeometry(
-			sizes.map((size) => (size ? (width * size.height) / size.width : estimate)),
-		);
-	}, [sizes, shape, width]);
-
+	const { pageCount, level, fitWidth, width, geometry, frame } = useStripGeometry(
+		renderer,
+		opening,
+		box,
+		zoom,
+	);
 	const laidOut = useRef<StripGeometry | null>(null);
 	const [handle, setHandle] = useState<StripHandle | null>(null);
+	const stripZoom = useStripZoom(host, handle, zoom, frame, level);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new zoom always brings a new geometry
 	useLayoutEffect(() => {
 		const was = laidOut.current;
 		laidOut.current = geometry;
 		if (!geometry || !host.current) return;
+		const isNewZoom = stripZoom.onLayout(onFit);
 		if (!handle)
 			return setHandle(
 				createStripHandle(
@@ -83,28 +88,14 @@ export function PageStrip(props: Props) {
 					() => einkRef.current,
 				),
 			);
-		if (!was || was === geometry) return;
+		if (isNewZoom || !was || was === geometry) return;
 		const top = handle.lastTop();
 		const kept = yOf(geometry, placeAt(was, top));
 		if (Math.abs(kept - handle.viewport.scrollTop) >= 0.5) handle.scrollTo(kept);
 	}, [geometry, handle]);
 	useLayoutEffect(() => (handle ? onMount(handle) : undefined), [handle, onMount]);
 
-	const [range, setRange] = useState<Range>({ first: opening, last: opening, middle: opening });
-	const readRange = useCallback(() => {
-		const el = host.current;
-		const shown = laidOut.current;
-		if (!el || !shown) return;
-		const at = (y: number) => placeAt(shown, y).page;
-		const next = {
-			first: at(el.scrollTop),
-			last: at(el.scrollTop + Math.max(0, el.clientHeight - 1)),
-			middle: at(el.scrollTop + el.clientHeight / 2),
-		};
-		setRange((was) =>
-			was.first === next.first && was.last === next.last && was.middle === next.middle ? was : next,
-		);
-	}, []);
+	const [range, readRange] = useStripRange(host, laidOut, opening);
 	useLayoutEffect(() => {
 		if (geometry && handle) readRange();
 	}, [geometry, handle, readRange]);
@@ -116,22 +107,29 @@ export function PageStrip(props: Props) {
 	}, [onShownPages, geometry, range.first, range.last]);
 	useLayoutEffect(() => (onShownPages ? () => onShownPages([]) : undefined), [onShownPages]);
 
-	const scheduler = useStripScheduler(renderer, range.middle, width);
-	const taps = useStripTaps(isEink, onMiddleTap, onStep, tapAt);
+	const scheduler = useStripScheduler(renderer, range, fitWidth, useSettled(level, SHARPEN_MS));
+	const middleTap = useDoubleTap(onMiddleTap, isEink ? undefined : stripZoom.onDoubleTap);
+	const taps = useStripTaps(isEink, middleTap, onStep, tapAt);
 	const isMeasuring = useLate(geometry === null);
 	const pages: number[] = [];
 	if (geometry)
-		for (let i = Math.max(0, range.first - 1); i <= Math.min(sizes.length - 1, range.last + 1); i++)
+		for (let i = Math.max(0, range.first - 1); i <= Math.min(pageCount - 1, range.last + 1); i++)
 			pages.push(i);
 	return (
 		<div
 			ref={host}
 			onScroll={() => {
 				handle?.noteScroll();
+				stripZoom.onScroll();
 				readRange();
 			}}
 			className={`relative min-h-0 flex-1 select-none ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"}`}
-			style={{ overflowAnchor: "none" }}
+			style={{
+				overflowAnchor: "none",
+				overflowX: level > ZOOM_MIN ? "auto" : "hidden",
+				touchAction: "pan-x pan-y",
+			}}
+			data-zoom={Math.round(level * 100)}
 			data-testid="reader-strip"
 			data-page={range.first + 1}
 			onDragStart={(event) => event.preventDefault()}
