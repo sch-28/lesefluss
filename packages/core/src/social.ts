@@ -321,6 +321,8 @@ export const SOCIAL_API = {
 	collectionShares: "/api/social/collection-shares",
 	collectionShareRespond: "/api/social/collection-share-respond",
 	collectionShareRevoke: "/api/social/collection-share-revoke",
+	collectionRead: "/api/social/collection-read",
+	collectionReadStart: "/api/social/collection-read-start",
 	buddyReadCreate: "/api/social/buddy-read",
 	buddyReadInvite: "/api/social/buddy-read-invite",
 	buddyReadInviteCancel: "/api/social/buddy-read-invite-cancel",

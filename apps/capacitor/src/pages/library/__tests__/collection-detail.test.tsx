@@ -38,6 +38,8 @@ vi.mock("../use-collection-sharing", () => ({
 		sharedBy: null,
 		updateBanner: null,
 		sheet: null,
+		together: [],
+		togetherActions: [],
 	}),
 }));
 vi.mock("../use-library-items", () => ({

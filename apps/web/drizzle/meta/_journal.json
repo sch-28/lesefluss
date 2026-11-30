@@ -540,6 +540,13 @@
       "when": 1787788800000,
       "tag": "0091_collection_share",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1787875200000,
+      "tag": "0092_collection_read",
+      "breakpoints": true
     }
   ]
 }

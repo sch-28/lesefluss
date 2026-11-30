@@ -72,6 +72,8 @@ import { Route as ApiSocialBuddyReadReactionRemoveRouteImport } from './routes/a
 import { Route as ApiSocialBuddyReadRemoveMemberRouteImport } from './routes/api/social/buddy-read-remove-member'
 import { Route as ApiSocialBuddyReadTargetDateRouteImport } from './routes/api/social/buddy-read-target-date'
 import { Route as ApiSocialBuddyReadsRouteImport } from './routes/api/social/buddy-reads'
+import { Route as ApiSocialCollectionReadRouteImport } from './routes/api/social/collection-read'
+import { Route as ApiSocialCollectionReadStartRouteImport } from './routes/api/social/collection-read-start'
 import { Route as ApiSocialCollectionShareRouteImport } from './routes/api/social/collection-share'
 import { Route as ApiSocialCollectionShareRespondRouteImport } from './routes/api/social/collection-share-respond'
 import { Route as ApiSocialCollectionShareRevokeRouteImport } from './routes/api/social/collection-share-revoke'
@@ -455,6 +457,17 @@ const ApiSocialBuddyReadsRoute = ApiSocialBuddyReadsRouteImport.update({
   path: '/api/social/buddy-reads',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiSocialCollectionReadRoute = ApiSocialCollectionReadRouteImport.update({
+  id: '/api/social/collection-read',
+  path: '/api/social/collection-read',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialCollectionReadStartRoute =
+  ApiSocialCollectionReadStartRouteImport.update({
+    id: '/api/social/collection-read-start',
+    path: '/api/social/collection-read-start',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiSocialCollectionShareRoute =
   ApiSocialCollectionShareRouteImport.update({
     id: '/api/social/collection-share',
@@ -762,6 +775,8 @@ export interface FileRoutesByFullPath {
   '/api/social/buddy-read-remove-member': typeof ApiSocialBuddyReadRemoveMemberRoute
   '/api/social/buddy-read-target-date': typeof ApiSocialBuddyReadTargetDateRoute
   '/api/social/buddy-reads': typeof ApiSocialBuddyReadsRoute
+  '/api/social/collection-read': typeof ApiSocialCollectionReadRoute
+  '/api/social/collection-read-start': typeof ApiSocialCollectionReadStartRoute
   '/api/social/collection-share': typeof ApiSocialCollectionShareRoute
   '/api/social/collection-share-respond': typeof ApiSocialCollectionShareRespondRoute
   '/api/social/collection-share-revoke': typeof ApiSocialCollectionShareRevokeRoute
@@ -873,6 +888,8 @@ export interface FileRoutesByTo {
   '/api/social/buddy-read-remove-member': typeof ApiSocialBuddyReadRemoveMemberRoute
   '/api/social/buddy-read-target-date': typeof ApiSocialBuddyReadTargetDateRoute
   '/api/social/buddy-reads': typeof ApiSocialBuddyReadsRoute
+  '/api/social/collection-read': typeof ApiSocialCollectionReadRoute
+  '/api/social/collection-read-start': typeof ApiSocialCollectionReadStartRoute
   '/api/social/collection-share': typeof ApiSocialCollectionShareRoute
   '/api/social/collection-share-respond': typeof ApiSocialCollectionShareRespondRoute
   '/api/social/collection-share-revoke': typeof ApiSocialCollectionShareRevokeRoute
@@ -986,6 +1003,8 @@ export interface FileRoutesById {
   '/api/social/buddy-read-remove-member': typeof ApiSocialBuddyReadRemoveMemberRoute
   '/api/social/buddy-read-target-date': typeof ApiSocialBuddyReadTargetDateRoute
   '/api/social/buddy-reads': typeof ApiSocialBuddyReadsRoute
+  '/api/social/collection-read': typeof ApiSocialCollectionReadRoute
+  '/api/social/collection-read-start': typeof ApiSocialCollectionReadStartRoute
   '/api/social/collection-share': typeof ApiSocialCollectionShareRoute
   '/api/social/collection-share-respond': typeof ApiSocialCollectionShareRespondRoute
   '/api/social/collection-share-revoke': typeof ApiSocialCollectionShareRevokeRoute
@@ -1099,6 +1118,8 @@ export interface FileRouteTypes {
     | '/api/social/buddy-read-remove-member'
     | '/api/social/buddy-read-target-date'
     | '/api/social/buddy-reads'
+    | '/api/social/collection-read'
+    | '/api/social/collection-read-start'
     | '/api/social/collection-share'
     | '/api/social/collection-share-respond'
     | '/api/social/collection-share-revoke'
@@ -1210,6 +1231,8 @@ export interface FileRouteTypes {
     | '/api/social/buddy-read-remove-member'
     | '/api/social/buddy-read-target-date'
     | '/api/social/buddy-reads'
+    | '/api/social/collection-read'
+    | '/api/social/collection-read-start'
     | '/api/social/collection-share'
     | '/api/social/collection-share-respond'
     | '/api/social/collection-share-revoke'
@@ -1322,6 +1345,8 @@ export interface FileRouteTypes {
     | '/api/social/buddy-read-remove-member'
     | '/api/social/buddy-read-target-date'
     | '/api/social/buddy-reads'
+    | '/api/social/collection-read'
+    | '/api/social/collection-read-start'
     | '/api/social/collection-share'
     | '/api/social/collection-share-respond'
     | '/api/social/collection-share-revoke'
@@ -1434,6 +1459,8 @@ export interface RootRouteChildren {
   ApiSocialBuddyReadRemoveMemberRoute: typeof ApiSocialBuddyReadRemoveMemberRoute
   ApiSocialBuddyReadTargetDateRoute: typeof ApiSocialBuddyReadTargetDateRoute
   ApiSocialBuddyReadsRoute: typeof ApiSocialBuddyReadsRoute
+  ApiSocialCollectionReadRoute: typeof ApiSocialCollectionReadRoute
+  ApiSocialCollectionReadStartRoute: typeof ApiSocialCollectionReadStartRoute
   ApiSocialCollectionShareRoute: typeof ApiSocialCollectionShareRoute
   ApiSocialCollectionShareRespondRoute: typeof ApiSocialCollectionShareRespondRoute
   ApiSocialCollectionShareRevokeRoute: typeof ApiSocialCollectionShareRevokeRoute
@@ -1913,6 +1940,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSocialBuddyReadsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/social/collection-read': {
+      id: '/api/social/collection-read'
+      path: '/api/social/collection-read'
+      fullPath: '/api/social/collection-read'
+      preLoaderRoute: typeof ApiSocialCollectionReadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/social/collection-read-start': {
+      id: '/api/social/collection-read-start'
+      path: '/api/social/collection-read-start'
+      fullPath: '/api/social/collection-read-start'
+      preLoaderRoute: typeof ApiSocialCollectionReadStartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/social/collection-share': {
       id: '/api/social/collection-share'
       path: '/api/social/collection-share'
@@ -2359,6 +2400,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSocialBuddyReadRemoveMemberRoute: ApiSocialBuddyReadRemoveMemberRoute,
   ApiSocialBuddyReadTargetDateRoute: ApiSocialBuddyReadTargetDateRoute,
   ApiSocialBuddyReadsRoute: ApiSocialBuddyReadsRoute,
+  ApiSocialCollectionReadRoute: ApiSocialCollectionReadRoute,
+  ApiSocialCollectionReadStartRoute: ApiSocialCollectionReadStartRoute,
   ApiSocialCollectionShareRoute: ApiSocialCollectionShareRoute,
   ApiSocialCollectionShareRespondRoute: ApiSocialCollectionShareRespondRoute,
   ApiSocialCollectionShareRevokeRoute: ApiSocialCollectionShareRevokeRoute,

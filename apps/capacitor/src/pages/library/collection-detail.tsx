@@ -29,6 +29,7 @@ import { formatSeriesNumber } from "../../components/collections/series-numberin
 import CoverImage from "../../components/cover-image";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "../../components/list-row";
 import { SectionHeader } from "../../components/section-header";
+import { CollectionReadCards } from "../../components/social/collection-read-card";
 import { TintedCover } from "../../components/tinted-cover";
 import { useMediaQuery } from "../../hooks/use-media-query";
 import { usePersistentString } from "../../hooks/use-persistent-string";
@@ -134,6 +135,11 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 			search: isOrdered ? { collection: id } : {},
 		});
 	};
+	const openBookById = (bookId: string) => {
+		const book = booksById.get(bookId);
+		if (book) openBook(book);
+		else navigate({ to: "/tabs/reader/$id", params: { id: bookId }, search: { collection: id } });
+	};
 	const openAddBooks = () => navigate({ to: "/tabs/library/collections/$id/add", params: { id } });
 	const openImport = () => navigate({ to: "/tabs/library/import" });
 
@@ -201,6 +207,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 		...(primaryAction.label === "Add books"
 			? []
 			: [{ label: "Add books", icon: Plus, onClick: openAddBooks }]),
+		...sharing.togetherActions,
 	];
 
 	const menuItems = (slot: CollectionSlot): ActionSheetItem[] => {
@@ -340,6 +347,13 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 			description={{ text: collection.description }}
 		>
 			{sharing.updateBanner}
+			<CollectionReadCards
+				items={sharing.together}
+				onOpenBook={openBookById}
+				onOpenBuddyRead={(buddyReadId) =>
+					navigate({ to: "/tabs/social/buddy-read/$id", params: { id: buddyReadId } })
+				}
+			/>
 			<section className="mt-6" data-testid="collection-entries">
 				<SectionHeader
 					title="Entries"

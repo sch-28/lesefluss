@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CollectionReadState } from "./collection-read";
 import type { SocialIdentity } from "./social";
 import { socialActionErrorMessage } from "./social";
 import { COLLECTION_ENTRY_TITLE_MAX, COLLECTION_NAME_MAX } from "./sync";
@@ -22,6 +23,8 @@ export const CollectionShareBodySchema = z.object({
 	entries: z.array(sentEntry).min(1).max(COLLECTION_SHARE_ENTRIES_MAX),
 	/** The first share needs this true; afterwards it is ignored. */
 	confirmRights: z.boolean().optional(),
+	/** Also invites the friend to read the list together (a collection buddy read). */
+	readTogether: z.boolean().optional(),
 });
 export type CollectionShareBody = z.infer<typeof CollectionShareBodySchema>;
 
@@ -65,6 +68,8 @@ export type SentCollectionShare = {
 	state: SentCollectionShareState;
 	version: number;
 	updatedAt: number;
+	/** Absent while nobody asked to read the list together. */
+	together?: CollectionReadState;
 };
 
 /** `removed`: taken down after a notice; the device deletes its copy. */
@@ -78,6 +83,7 @@ export type ReceivedCollectionShare = {
 	updatedAt: number;
 	/** True when the sender shared again and the copy is still the older list. */
 	updateAvailable: boolean;
+	together?: CollectionReadState;
 };
 
 export type CollectionShares = {

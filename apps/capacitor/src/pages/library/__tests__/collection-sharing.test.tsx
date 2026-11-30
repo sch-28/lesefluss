@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
 	revoke: vi.fn(),
 	apply: vi.fn(),
 	remove: vi.fn(),
+	setTogether: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -51,6 +52,12 @@ const sharesMock = vi.hoisted(() => () => ({
 vi.mock("@/services/social/collection-shares", sharesMock);
 vi.mock("../../../services/social/collection-shares", sharesMock);
 
+const readsMock = vi.hoisted(() => () => ({
+	collectionReadFailureMessage: () => "failed",
+	useSetCollectionRead: () => ({ mutate: state.setTogether, isPending: false }),
+}));
+vi.mock("../../../services/social/collection-reads", readsMock);
+
 const { useCollectionSharing } = await import("../use-collection-sharing");
 
 const anna = { userId: "anna", name: "Anna", handle: "anna", avatarUrl: null };
@@ -72,6 +79,14 @@ function Page({ ordered = true }: { ordered?: boolean }) {
 	const sharing = useCollectionSharing({ id: "c1", name: "City Watch", ordered }, slots);
 	return (
 		<div>
+			{sharing.togetherActions.map((a) => (
+				<button key={a.label} type="button" onClick={a.onClick}>
+					{a.label}
+				</button>
+			))}
+			<p data-testid="together">
+				{sharing.together.map((t) => `${t.friend?.name}:${t.state}`).join(",")}
+			</p>
 			{sharing.headerAction && (
 				<button type="button" onClick={sharing.headerAction.onClick}>
 					{sharing.headerAction.label}
@@ -96,7 +111,9 @@ describe("sharing on a collection's page", () => {
 		state.isLoggedIn = true;
 		state.shares = { sent: [], received: [] };
 		state.friends = [anna];
-		for (const fn of [state.share, state.revoke, state.apply, state.remove]) fn.mockReset();
+		for (const fn of [state.share, state.revoke, state.apply, state.remove, state.setTogether]) {
+			fn.mockReset();
+		}
 	});
 	afterEach(() => view?.unmount());
 
@@ -138,11 +155,92 @@ describe("sharing on a collection's page", () => {
 		await act(async () => state.share.mock.calls[0]?.[1].onError({ reason: "consent_required" }));
 		expect(view.text()).toContain("I may share this list");
 		expect(view.getButton("Share with Anna").disabled).toBe(true);
-		await act(async () => {
-			(view.container.querySelector('input[type="checkbox"]') as HTMLInputElement).click();
-		});
+		const consent = [...view.container.querySelectorAll("label")].find((l) =>
+			l.textContent?.includes("I may share this list"),
+		);
+		await act(async () => consent?.querySelector("input")?.click());
 		await click("Share with Anna");
 		expect(state.share.mock.calls[1]?.[0]).toMatchObject({ confirmRights: true });
+	});
+
+	it("Read together on an unshared list opens the sheet with the ask ticked", async () => {
+		view = await render(<Page />);
+		await click("Read together");
+		const ask = view.container.querySelector(
+			'[data-testid="share-collection-together"] input',
+		) as HTMLInputElement;
+		expect(ask.checked).toBe(true);
+		await pickAnna();
+		await click("Share with Anna");
+		expect(state.share.mock.calls[0]?.[0]).toMatchObject({ readTogether: true });
+	});
+
+	it("a plain share sends no ask", async () => {
+		view = await render(<Page />);
+		await click("Share collection");
+		await pickAnna();
+		await click("Share with Anna");
+		expect(state.share.mock.calls[0]?.[0].readTogether).toBeUndefined();
+	});
+
+	it("asks the friend who holds the list, and shows a running read instead of the ask", async () => {
+		state.shares.sent = [
+			{ shareId: "s1", collectionId: "c1", recipient: anna, state: "accepted", version: 1 },
+		];
+		view = await render(<Page />);
+		await click("Read together");
+		expect(state.setTogether.mock.calls[0]?.[0]).toEqual({ shareId: "s1", action: "invite" });
+		view.unmount();
+
+		state.shares.sent = [
+			{
+				shareId: "s1",
+				collectionId: "c1",
+				recipient: anna,
+				state: "accepted",
+				version: 1,
+				together: "active",
+			},
+		];
+		view = await render(<Page />);
+		expect(view.queryButton("Read together")).toBeNull();
+		expect(view.container.querySelector('[data-testid="together"]')?.textContent).toBe(
+			"Anna:active",
+		);
+		await click("Share collection");
+		await pickAnna();
+		expect(view.container.querySelector('[data-testid="share-collection-together"]')).toBeNull();
+	});
+
+	it("on a friend's copy, Read together asks its sender", async () => {
+		state.shares.received = [
+			{
+				shareId: "s9",
+				sender: anna,
+				state: "accepted",
+				copyCollectionId: "c1",
+				updatedAt: 1,
+				updateAvailable: false,
+			},
+		];
+		view = await render(<Page />);
+		await click("Read together");
+		expect(state.setTogether.mock.calls[0]?.[0]).toEqual({ shareId: "s9", action: "invite" });
+	});
+
+	it("offers no ask on a copy whose sender can no longer share it", async () => {
+		state.shares.received = [
+			{
+				shareId: "s9",
+				sender: null,
+				state: "accepted",
+				copyCollectionId: "c1",
+				updatedAt: 1,
+				updateAvailable: false,
+			},
+		];
+		view = await render(<Page />);
+		expect(view.queryButton("Read together")).toBeNull();
 	});
 
 	it("shows a refusal in the sheet", async () => {

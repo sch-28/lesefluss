@@ -17,6 +17,7 @@ export type SocialErrorCode =
 	| "unavailable"
 	| "full"
 	| "already_member"
+	| "partner_busy"
 	| "not_host"
 	| "invalid_anchor"
 	| "highlight_not_synced"
@@ -46,6 +47,7 @@ const STATUS_BY_CODE: Record<SocialErrorCode, number> = {
 	unavailable: 410,
 	full: 409,
 	already_member: 409,
+	partner_busy: 409,
 	not_host: 403,
 	invalid_anchor: 400,
 	highlight_not_synced: 409,

@@ -31,12 +31,15 @@ export function ShareCollectionSheet({
 	collectionId,
 	collectionName,
 	slots,
+	asksToReadTogether = false,
 }: {
 	isOpen: boolean;
 	onClose: () => void;
 	collectionId: string;
 	collectionName: string;
 	slots: readonly CollectionSlot[];
+	/** Opened from "Read together": the ask starts ticked. */
+	asksToReadTogether?: boolean;
 }) {
 	const entries = useMemo(() => sharedEntriesOf(slots), [slots]);
 	const relationships = useRelationships(isOpen && entries !== null);
@@ -46,6 +49,7 @@ export function ShareCollectionSheet({
 	const [recipient, setRecipient] = useState<SocialIdentity | null>(null);
 	const [needsConsent, setNeedsConsent] = useState(false);
 	const [confirmRights, setConfirmRights] = useState(false);
+	const [readTogether, setReadTogether] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a fresh open starts clean
@@ -54,6 +58,7 @@ export function ShareCollectionSheet({
 		setRecipient(null);
 		setNeedsConsent(false);
 		setConfirmRights(false);
+		setReadTogether(asksToReadTogether);
 		setError(null);
 	}, [isOpen, collectionId]);
 
@@ -67,6 +72,7 @@ export function ShareCollectionSheet({
 	const isBusy = share.isPending || revoke.isPending;
 	const canSubmit = recipient !== null && !isBusy && (!needsConsent || confirmRights);
 	const who = recipient?.name ?? "Your friend";
+	const canAskTogether = !existing?.together;
 
 	const submit = () => {
 		if (!recipient || !entries) return;
@@ -78,6 +84,7 @@ export function ShareCollectionSheet({
 				name: collectionName,
 				entries,
 				confirmRights: needsConsent ? confirmRights : undefined,
+				readTogether: canAskTogether && readTogether ? true : undefined,
 			},
 			{
 				onSuccess: () => {
@@ -191,6 +198,27 @@ export function ShareCollectionSheet({
 									);
 								})}
 							</fieldset>
+							{canAskTogether && (
+								<label
+									className="flex items-start gap-3 rounded-md border border-border p-3 text-sm"
+									data-testid="share-collection-together"
+								>
+									<input
+										type="checkbox"
+										checked={readTogether}
+										onChange={(e) => setReadTogether(e.target.checked)}
+										disabled={isBusy}
+										className="mt-0.5"
+									/>
+									<span>
+										<span className="font-medium">Read it together</span>
+										<span className="mt-1 block text-muted-foreground text-xs">
+											{who} is asked to read the list with you. Each of you sees where the other is,
+											and nobody waits for anybody.
+										</span>
+									</span>
+								</label>
+							)}
 							{needsConsent && (
 								<label className="flex items-start gap-3 rounded-md border border-border p-3 text-sm">
 									<input

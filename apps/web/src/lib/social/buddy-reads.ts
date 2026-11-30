@@ -94,7 +94,7 @@ function percentOf(book: MemberPosition | null): number | null {
 }
 
 /** A page book finishes on its last page (the 95 % rule never fires on a short comic); words at the threshold. */
-function hasReachedEnd(book: MemberPosition | null): boolean | null {
+export function hasReachedEnd(book: MemberPosition | null): boolean | null {
 	if (!book?.wordCount) return null;
 	if (unitOf(book) === "page") return isFinished({ ...book, wordCount: book.wordCount });
 	const percent = percentOf(book);
@@ -188,7 +188,7 @@ export async function loadState(exec: DbExecutor, read: BuddyRead, now: Date): P
 	};
 }
 
-async function lockRead(tx: Tx, readId: string): Promise<BuddyRead | null> {
+export async function lockRead(tx: Tx, readId: string): Promise<BuddyRead | null> {
 	const [read] = await tx.select().from(buddyRead).where(eq(buddyRead.id, readId)).for("update");
 	return read ?? null;
 }
@@ -198,7 +198,7 @@ async function lockRead(tx: Tx, readId: string): Promise<BuddyRead | null> {
  * left, finishes are recorded, an empty read is deleted and a read whose every
  * member finished becomes finished. Returns null when the read is gone.
  */
-async function settle(tx: Tx, read: BuddyRead, now: Date): Promise<ReadState | null> {
+export async function settle(tx: Tx, read: BuddyRead, now: Date): Promise<ReadState | null> {
 	let state = await loadState(tx, read, now);
 	if (state.gone.length > 0) {
 		await tx
@@ -307,7 +307,7 @@ async function seatHoldingInvites(exec: DbExecutor, state: ReadState, now: Date)
 	return (await pendingInvites(exec, state.read.id, now)).filter((i) => members.has(i.inviterId));
 }
 
-async function inviteWithin(
+export async function inviteWithin(
 	tx: Tx,
 	state: ReadState,
 	inviterId: string,
@@ -383,58 +383,65 @@ export async function createBuddyRead(
 	body: CreateBuddyReadBody,
 	now = new Date(),
 ): Promise<{ buddyReadId: string }> {
-	return db.transaction(async (tx) => {
-		// Serializes a double-tap: the running-read check below has no index behind it.
-		await lockUsers(tx, hostId);
-		if (await isSharingSuspended(hostId, now, tx)) throw new SocialError("suspended");
-		// A page book may start without a synced file: friends with the same file join with their own.
-		const source =
-			(await shareableSource(tx, hostId, body.bookId)) ??
-			(await pageBookSource(tx, hostId, body.bookId));
-		if (!source || (await isOriginTakenDown(source.originUserId, source.originBookId, tx))) {
-			throw new SocialError("not_shareable");
-		}
-		const [running] = await tx
-			.select({ id: buddyRead.id })
-			.from(buddyRead)
-			.innerJoin(buddyReadMember, eq(buddyReadMember.buddyReadId, buddyRead.id))
-			.where(
-				and(
-					eq(buddyRead.originUserId, source.originUserId),
-					eq(buddyRead.originBookId, source.originBookId),
-					eq(buddyRead.status, "in_progress"),
-					eq(buddyReadMember.userId, hostId),
-					eq(buddyReadMember.state, "active"),
-				),
-			)
-			.limit(1);
-		if (running) throw new SocialError("already_member");
+	return db.transaction((tx) => createBuddyReadWithin(tx, hostId, body, now));
+}
 
-		const [read] = await tx
-			.insert(buddyRead)
-			.values({
-				originUserId: source.originUserId,
-				originBookId: source.originBookId,
-				hostId,
-				title: source.title,
-				author: source.author,
-				contentRev: source.contentRev,
-				createdAt: now,
-			})
-			.returning();
-		if (!read) throw new Error("buddy read insert returned nothing");
-		const book = await positionOf(tx, hostId, body.bookId);
-		await tx.insert(buddyReadMember).values({
-			buddyReadId: read.id,
-			userId: hostId,
-			bookId: body.bookId,
-			joinedAt: now,
-			finishArmed: armedAtJoin(book),
-		});
-		const state = await loadState(tx, read, now);
-		await inviteWithin(tx, state, hostId, body.inviteeIds, now);
-		return { buddyReadId: read.id };
+export async function createBuddyReadWithin(
+	tx: Tx,
+	hostId: string,
+	body: CreateBuddyReadBody,
+	now: Date,
+): Promise<{ buddyReadId: string }> {
+	// Serializes a double-tap: the running-read check below has no index behind it.
+	await lockUsers(tx, hostId);
+	if (await isSharingSuspended(hostId, now, tx)) throw new SocialError("suspended");
+	// A page book may start without a synced file: friends with the same file join with their own.
+	const source =
+		(await shareableSource(tx, hostId, body.bookId)) ??
+		(await pageBookSource(tx, hostId, body.bookId));
+	if (!source || (await isOriginTakenDown(source.originUserId, source.originBookId, tx))) {
+		throw new SocialError("not_shareable");
+	}
+	const [running] = await tx
+		.select({ id: buddyRead.id })
+		.from(buddyRead)
+		.innerJoin(buddyReadMember, eq(buddyReadMember.buddyReadId, buddyRead.id))
+		.where(
+			and(
+				eq(buddyRead.originUserId, source.originUserId),
+				eq(buddyRead.originBookId, source.originBookId),
+				eq(buddyRead.status, "in_progress"),
+				eq(buddyReadMember.userId, hostId),
+				eq(buddyReadMember.state, "active"),
+			),
+		)
+		.limit(1);
+	if (running) throw new SocialError("already_member");
+
+	const [read] = await tx
+		.insert(buddyRead)
+		.values({
+			originUserId: source.originUserId,
+			originBookId: source.originBookId,
+			hostId,
+			title: source.title,
+			author: source.author,
+			contentRev: source.contentRev,
+			createdAt: now,
+		})
+		.returning();
+	if (!read) throw new Error("buddy read insert returned nothing");
+	const book = await positionOf(tx, hostId, body.bookId);
+	await tx.insert(buddyReadMember).values({
+		buddyReadId: read.id,
+		userId: hostId,
+		bookId: body.bookId,
+		joinedAt: now,
+		finishArmed: armedAtJoin(book),
 	});
+	const state = await loadState(tx, read, now);
+	await inviteWithin(tx, state, hostId, body.inviteeIds, now);
+	return { buddyReadId: read.id };
 }
 
 function refuseChanges(state: ReadState): void {
@@ -641,7 +648,7 @@ export async function respondToBuddyReadInvite(
 	});
 }
 
-async function endMembership(
+export async function endMembership(
 	tx: Tx,
 	state: ReadState,
 	userId: string,

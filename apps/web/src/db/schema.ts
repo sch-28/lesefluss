@@ -1170,6 +1170,17 @@ export const socialCollectionShare = pgTable(
 		copyCollectionId: text("copy_collection_id"),
 		/** Copies of earlier rounds of this share (stopped, then shared and accepted again); a takedown removes them too. */
 		formerCopyIds: jsonb("former_copy_ids").$type<string[]>().notNull().default([]),
+		/**
+		 * The list as the recipient last applied it; reading together runs on this,
+		 * so an update the recipient has not taken in reveals nothing of their books.
+		 */
+		appliedList: jsonb("applied_list").$type<{
+			version: number;
+			entries: CollectionShareEntry[];
+		}>(),
+		/** Who asked to read the list together; the read runs once `readTogetherAt` is set. */
+		readTogetherBy: text("read_together_by"),
+		readTogetherAt: timestamp("read_together_at"),
 		createdAt: timestamp("created_at").notNull().defaultNow(),
 		updatedAt: timestamp("updated_at").notNull().defaultNow(),
 		resolvedAt: timestamp("resolved_at"),
@@ -1258,6 +1269,32 @@ export const buddyReadMember = pgTable(
 	],
 );
 export type BuddyReadMember = typeof buddyReadMember.$inferSelect;
+
+/**
+ * A buddy read started from a place of a list two friends read together.
+ * `match_key` is that place's digest in the share, which survives a re-share
+ * that moves the place.
+ */
+export const socialCollectionReadEntry = pgTable(
+	"social_collection_read_entry",
+	{
+		buddyReadId: uuid("buddy_read_id")
+			.notNull()
+			.references(() => buddyRead.id, { onDelete: "cascade" }),
+		shareId: uuid("share_id")
+			.notNull()
+			.references(() => socialCollectionShare.id, { onDelete: "cascade" }),
+		matchKey: text("match_key").notNull(),
+		/** No foreign key: only compared with the member who leaves the list read. */
+		startedBy: text("started_by").notNull(),
+		createdAt: timestamp("created_at").notNull().defaultNow(),
+	},
+	// A sender reading one list with several friends shares a place's buddy read between their shares.
+	(t) => [
+		primaryKey({ columns: [t.shareId, t.buddyReadId] }),
+		index("social_collection_read_entry_read_idx").on(t.buddyReadId),
+	],
+);
 
 export const buddyReadInvite = pgTable(
 	"buddy_read_invite",

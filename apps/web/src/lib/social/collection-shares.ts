@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
+	type CollectionReadState,
 	type CollectionShareBody,
 	type CollectionShareEntry,
 	type CollectionShareRespondBody,
@@ -21,6 +22,7 @@ import {
 	syncCollections,
 } from "~/db/schema";
 import { isSharingSuspended } from "~/lib/moderation/restrictions";
+import { closeCollectionRead, collectionReadStateFor } from "./collection-reads";
 import { canReceiveCollectionShare as canReceive } from "./collection-share-items";
 import { SocialError } from "./errors";
 import { createNotification, deleteNotificationsForSubject, markSubjectRead } from "./inbox";
@@ -130,7 +132,12 @@ export async function shareCollection(
 			const version = existing.version + 1;
 			await tx
 				.update(socialCollectionShare)
-				.set({ status: "declined", version, updatedAt: now })
+				.set({
+					status: "declined",
+					version,
+					updatedAt: now,
+					...(body.readTogether ? { readTogetherBy: senderId } : {}),
+				})
 				.where(eq(socialCollectionShare.id, existing.id));
 			return { shareId: existing.id, version };
 		}
@@ -152,6 +159,7 @@ export async function shareCollection(
 					recipientId: body.recipientId,
 					collectionId: body.collectionId,
 					...list,
+					readTogetherBy: body.readTogether ? senderId : null,
 					createdAt: now,
 				})
 				.returning({ id: socialCollectionShare.id });
@@ -160,16 +168,26 @@ export async function shareCollection(
 			return { shareId: share.id, version: 1 };
 		}
 		const version = existing.version + 1;
+		const asks = body.readTogether && !existing.readTogetherAt;
+		const theyAsked =
+			existing.status === "accepted" && existing.readTogetherBy === body.recipientId;
 		await tx
 			.update(socialCollectionShare)
 			.set(
 				isUpdate
-					? { ...list, version }
+					? {
+							...list,
+							version,
+							...(asks ? (theyAsked ? { readTogetherAt: now } : { readTogetherBy: senderId }) : {}),
+						}
 					: {
 							...list,
 							version,
+							readTogetherBy: body.readTogether ? senderId : null,
+							readTogetherAt: null,
 							status: "pending",
 							appliedVersion: null,
+							appliedList: null,
 							copyCollectionId: null,
 							formerCopyIds: copyIdsOf(existing).slice(-FORMER_COPIES_MAX),
 							resolvedAt: null,
@@ -186,6 +204,11 @@ export async function shareCollection(
 }
 
 const FORMER_COPIES_MAX = 20;
+
+/** Only the current version's entries are kept, so an older one applied leaves no list to read on. */
+function appliedListOf(share: SocialCollectionShare, version: number) {
+	return version === share.version && share.entries ? { version, entries: share.entries } : null;
+}
 
 function copyIdsOf(share: SocialCollectionShare): string[] {
 	return [
@@ -214,6 +237,12 @@ async function notifyRecipient(
 		},
 		now,
 	);
+}
+
+function togetherField(together: CollectionReadState | undefined): {
+	together?: CollectionReadState;
+} {
+	return together ? { together } : {};
 }
 
 /** The sender's open shares and the copies the user holds from others. */
@@ -254,6 +283,7 @@ export async function listCollectionShares(
 				state: row.status === "accepted" ? "accepted" : "pending",
 				version: row.version,
 				updatedAt: row.updatedAt.getTime(),
+				...togetherField(await collectionReadStateFor(db, row, userId, now)),
 			});
 			continue;
 		}
@@ -267,6 +297,7 @@ export async function listCollectionShares(
 			copyCollectionId: row.copyCollectionId,
 			updatedAt: row.updatedAt.getTime(),
 			updateAvailable: open && row.version > (row.appliedVersion ?? 0),
+			...togetherField(open ? await collectionReadStateFor(db, row, userId, now) : undefined),
 		});
 	}
 	return out;
@@ -331,7 +362,13 @@ export async function respondToCollectionShare(
 			if (share.status !== "pending") throw new SocialError("unavailable");
 			await tx
 				.update(socialCollectionShare)
-				.set({ status: "declined", matchKey: null, entries: null, resolvedAt: now })
+				.set({
+					status: "declined",
+					matchKey: null,
+					entries: null,
+					appliedList: null,
+					resolvedAt: now,
+				})
 				.where(eq(socialCollectionShare.id, share.id));
 			await markSubjectRead(tx, "collection_share_received", share.id, now);
 			return;
@@ -345,12 +382,14 @@ export async function respondToCollectionShare(
 					status: "declined",
 					matchKey: null,
 					entries: null,
+					appliedList: null,
 					copyCollectionId: null,
 					formerCopyIds: copyIdsOf(share).slice(-FORMER_COPIES_MAX),
 					resolvedAt: now,
 				})
 				.where(eq(socialCollectionShare.id, share.id));
 			await deleteShareNotifications(tx, share.id);
+			await closeCollectionRead(tx, share, recipientId, now);
 			return;
 		}
 		// An accept whose answer was lost comes again with the same copy.
@@ -371,6 +410,7 @@ export async function respondToCollectionShare(
 				.set({
 					status: "accepted",
 					appliedVersion: body.version,
+					appliedList: appliedListOf(share, body.version),
 					copyCollectionId: body.copyCollectionId,
 					resolvedAt: now,
 				})
@@ -380,7 +420,12 @@ export async function respondToCollectionShare(
 		}
 		await tx
 			.update(socialCollectionShare)
-			.set({ appliedVersion: Math.max(body.version, share.appliedVersion ?? 0) })
+			.set({
+				appliedVersion: Math.max(body.version, share.appliedVersion ?? 0),
+				...(body.version === share.version
+					? { appliedList: appliedListOf(share, body.version) }
+					: {}),
+			})
 			.where(eq(socialCollectionShare.id, share.id));
 		if (body.version === share.version) {
 			await markSubjectRead(tx, "collection_share_updated", share.id, now);
@@ -392,13 +437,18 @@ async function endShares(
 	tx: Tx,
 	where: SQL | undefined,
 	now: Date,
+	/** The side that ended it, when one did: they also leave the buddy reads the other started. */
+	leaverId: string | null,
 ): Promise<SocialCollectionShare[]> {
 	const ended = await tx
 		.update(socialCollectionShare)
-		.set({ status: "revoked", matchKey: null, entries: null, resolvedAt: now })
+		.set({ status: "revoked", matchKey: null, entries: null, appliedList: null, resolvedAt: now })
 		.where(and(inArray(socialCollectionShare.status, ["pending", "accepted"]), where))
 		.returning();
-	for (const share of ended) await deleteShareNotifications(tx, share.id);
+	for (const share of ended) {
+		await deleteShareNotifications(tx, share.id);
+		await closeCollectionRead(tx, share, leaverId, now);
+	}
 	return ended;
 }
 
@@ -427,7 +477,7 @@ export async function revokeCollectionShare(
 				.where(eq(socialCollectionShare.id, shareId));
 			return;
 		}
-		const ended = await endShares(tx, eq(socialCollectionShare.id, shareId), now);
+		const ended = await endShares(tx, eq(socialCollectionShare.id, shareId), now, senderId);
 		if (ended.length === 0) throw new SocialError("not_found");
 	});
 }
@@ -438,7 +488,7 @@ export async function endCollectionSharesBetween(tx: Tx, a: string, b: string, n
 		and(eq(socialCollectionShare.senderId, a), eq(socialCollectionShare.recipientId, b)),
 		and(eq(socialCollectionShare.senderId, b), eq(socialCollectionShare.recipientId, a)),
 	);
-	await endShares(tx, between, now);
+	await endShares(tx, between, now, null);
 	// A declined share shows to its sender as unanswered, so it has to leave their list with the rest.
 	await tx
 		.update(socialCollectionShare)
@@ -524,9 +574,16 @@ export async function takeDownCollectionShare(
 	for (const share of shares) {
 		await tx
 			.update(socialCollectionShare)
-			.set({ status: "taken_down", matchKey: null, entries: null, resolvedAt: now })
+			.set({
+				status: "taken_down",
+				matchKey: null,
+				entries: null,
+				appliedList: null,
+				resolvedAt: now,
+			})
 			.where(eq(socialCollectionShare.id, share.id));
 		await deleteShareNotifications(tx, share.id);
+		await closeCollectionRead(tx, share, null, now);
 		const copies = copyIdsOf(share);
 		if (copies.length === 0) continue;
 		for (const copyId of copies) await tombstoneCopy(tx, share.recipientId, copyId, now);
