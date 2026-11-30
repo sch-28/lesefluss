@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { PAGE_FILE_CAPS, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
+import { IS_DESKTOP } from "../../utils/platform";
 import { runSequential, type SequentialProgress } from "../batch/run-sequential";
 import { commitStagedImport, parsePickedFile, type StagedImport } from "../book-import";
 import {
@@ -48,8 +49,8 @@ export async function storageSourceFor(connectorId: string): Promise<StorageSour
 
 /** The most bytes the import takes of a file with this name: the page-file cap for a PDF or comic, else the text limit. */
 export function importCapOf(name: string): number {
-	// Off Android a download is held in memory whole, so only files the size of a text import are fetched.
-	if (!Capacitor.isNativePlatform()) return TEXT_IMPORT_MAX_BYTES;
+	// A browser tab holds a download in memory whole, so it fetches only files the size of a text import.
+	if (!Capacitor.isNativePlatform() && !IS_DESKTOP) return TEXT_IMPORT_MAX_BYTES;
 	const ext = extensionOf(name);
 	if (ext === "pdf") return PAGE_FILE_CAPS.pdf;
 	if (ext === "cbz" || ext === "cbr") return PAGE_FILE_CAPS.cbz;

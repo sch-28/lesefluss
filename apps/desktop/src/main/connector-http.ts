@@ -101,12 +101,25 @@ export function urlAllowed(raw: string, config: ConnectorConfig): URL | null {
 
 /** Cloud metadata services live here; no storage or catalog does. */
 function isLinkLocal(hostname: string): boolean {
+	return isLinkLocalAddress(hostname.replace(/^\[(.*)\]$/, "$1"));
+}
+
+/** An address as `dns.lookup` gives it: link-local, or AWS's IPv6 metadata service. */
+export function isLinkLocalAddress(address: string): boolean {
+	const ip = address.toLowerCase();
 	return (
-		/^169\.254\./.test(hostname) ||
-		/^\[fe[89ab][0-9a-f]:/i.test(hostname) ||
-		/^\[::ffff:a9fe:/i.test(hostname)
+		/^169\.254\./.test(ip) ||
+		/^fe[89ab][0-9a-f]:/.test(ip) ||
+		/^::ffff:169\.254\./.test(ip) ||
+		/^::ffff:a9fe:/.test(ip) ||
+		/^fd00:ec2::254$/.test(ip)
 	);
 }
+
+const IP_LITERAL = /^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-f:.]+\])$/i;
+
+/** Every address the host resolves to; a name that leads to link-local is refused. */
+export type HostLookup = (hostname: string) => Promise<string[]>;
 
 /**
  * Test connection runs before anything is saved, on the address the user typed.
@@ -271,6 +284,12 @@ type OpenStream = {
 export type ConnectorHttpDeps = {
 	config(id: string): Promise<ConnectorConfig | null>;
 	fetch: typeof fetch;
+	/**
+	 * Checked before each request, so a name that points at a metadata service is
+	 * refused as such. A DNS answer that changes before the connection is made is
+	 * `fetch`'s to refuse (`createCheckedFetch`).
+	 */
+	lookup: HostLookup;
 	now?: () => Date;
 };
 
@@ -278,7 +297,12 @@ export type ConnectorHttpDeps = {
  * The desktop's requests to the user's storage (LESE-126.9). Every error is a
  * bare code: a URL, a key or a server's answer never leaves in a message.
  */
-export function createConnectorHttp({ config, fetch, now = () => new Date() }: ConnectorHttpDeps) {
+export function createConnectorHttp({
+	config,
+	fetch,
+	lookup,
+	now = () => new Date(),
+}: ConnectorHttpDeps) {
 	const streams = new Map<string, OpenStream>();
 	const keyOf = (owner: number, stream: string) => `${owner}:${stream}`;
 	const countOf = (owner: number) =>
@@ -305,6 +329,17 @@ export function createConnectorHttp({ config, fetch, now = () => new Date() }: C
 		} finally {
 			clearTimeout(timer);
 		}
+	}
+
+	async function refuseLinkLocalName(open: OpenStream, url: URL) {
+		if (IP_LITERAL.test(url.hostname)) return;
+		let addresses: string[];
+		try {
+			addresses = await withTimeout(open, ANSWER_TIMEOUT_MS, lookup(url.hostname));
+		} catch {
+			throw new Error(E_CONNECTOR_NETWORK);
+		}
+		if (addresses.some(isLinkLocalAddress)) throw new Error(E_CONNECTOR_REFUSED);
 	}
 
 	async function resolve(call: Call): Promise<ConnectorConfig> {
@@ -334,6 +369,7 @@ export function createConnectorHttp({ config, fetch, now = () => new Date() }: C
 				const url =
 					"draft" in call.connection ? draftUrlAllowed(call.url, conf) : urlAllowed(call.url, conf);
 				if (!url) throw new Error(E_CONNECTOR_REFUSED);
+				await refuseLinkLocalName(open, url);
 				const headers = await headersFor(call, url, conf, now());
 				let res: Response;
 				try {

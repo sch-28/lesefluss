@@ -132,6 +132,26 @@ describe("requests on the desktop go through the shell", () => {
 		expect(calls.cancel).toHaveLength(1);
 	});
 
+	it("keeps every byte, in order, of a download larger than one Blob part", async () => {
+		const MB = 1024 * 1024;
+		const chunks = Array.from({ length: 5 }, (_, i) => new Uint8Array(9 * MB).fill(i + 1));
+		fakeShell(chunks);
+		const got = await connectorDownload({
+			connection: { id: "c1" },
+			url: "https://s3.example.com/books/a.cbz",
+			headers: {},
+			plainHttpHost: null,
+			maxBytes: 45 * MB,
+		});
+		if (!got.ok || !got.file.blob) throw new Error("no file");
+		const bytes = new Uint8Array(await got.file.blob.arrayBuffer());
+		expect(bytes.byteLength).toBe(45 * MB);
+		for (let i = 0; i < 5; i++) {
+			expect(bytes[i * 9 * MB]).toBe(i + 1);
+			expect(bytes[(i + 1) * 9 * MB - 1]).toBe(i + 1);
+		}
+	});
+
 	it("cancels the shell's request when the reader is aborted", async () => {
 		const { calls, connectors } = fakeShell([]);
 		const abort = new AbortController();

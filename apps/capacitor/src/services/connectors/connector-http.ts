@@ -417,6 +417,8 @@ async function nativeDownload(
 	}
 }
 
+const BLOB_PART_BYTES = 32 * 1024 * 1024;
+
 async function fetchDownload(fetch: Fetcher, req: DownloadRequest): Promise<DownloadAnswer> {
 	const res = await fetch(req, {
 		method: "GET",
@@ -436,7 +438,9 @@ async function fetchDownload(fetch: Fetcher, req: DownloadRequest): Promise<Down
 		throw new Error("FILE_TOO_LARGE");
 	}
 	const reader = res.body?.getReader();
-	const chunks: Uint8Array[] = [];
+	const parts: Blob[] = [];
+	let chunks: Uint8Array[] = [];
+	let pending = 0;
 	let size = 0;
 	try {
 		while (reader) {
@@ -448,6 +452,13 @@ async function fetchDownload(fetch: Fetcher, req: DownloadRequest): Promise<Down
 				throw new Error("FILE_TOO_LARGE");
 			}
 			chunks.push(value);
+			pending += value.byteLength;
+			// The desktop takes comics up to 1.5 GB this way; a Blob part can leave the page's heap, a chunk array cannot.
+			if (pending >= BLOB_PART_BYTES) {
+				parts.push(new Blob(chunks as BlobPart[]));
+				chunks = [];
+				pending = 0;
+			}
 			req.onBytes?.(size);
 		}
 	} catch (err) {
@@ -462,7 +473,10 @@ async function fetchDownload(fetch: Fetcher, req: DownloadRequest): Promise<Down
 			size,
 			contentType,
 			nativePath: null,
-			blob: new Blob(chunks as BlobPart[], contentType ? { type: contentType } : {}),
+			blob: new Blob(
+				[...parts, ...(chunks as BlobPart[])],
+				contentType ? { type: contentType } : {},
+			),
 			discard: async () => {},
 		},
 	};

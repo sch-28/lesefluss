@@ -14,6 +14,7 @@ const pipeline = vi.hoisted(() => ({
 	backend: vi.fn((): object | null => ({})),
 	free: vi.fn((): number | null => null),
 	native: vi.fn(() => false),
+	desktop: vi.fn(() => false),
 	appendBooksToCollection: vi.fn(async (_id: string, _ids: readonly string[]) => {}),
 	getCollections: vi.fn(
 		async (): Promise<
@@ -27,6 +28,16 @@ vi.mock("@capacitor/core", async (original) => {
 	return {
 		...real,
 		Capacitor: { ...real.Capacitor, isNativePlatform: () => pipeline.native() },
+	};
+});
+
+vi.mock("../../../utils/platform", async (original) => {
+	const real = await original<typeof import("../../../utils/platform")>();
+	return {
+		...real,
+		get IS_DESKTOP() {
+			return pipeline.desktop();
+		},
 	};
 });
 
@@ -59,7 +70,7 @@ import { PAGE_FILE_CAPS, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 import { importErrorMessage } from "../../../pages/library/import-errors";
 import { opdsSource, opdsSourcePath } from "../opds-source";
 import { s3Source } from "../s3-source";
-import { importRemoteFiles, listAllFiles, stageRemoteFile } from "../storage-import";
+import { importCapOf, importRemoteFiles, listAllFiles, stageRemoteFile } from "../storage-import";
 import type { StorageFile, StorageSource } from "../storage-source";
 import { syncablePath } from "../storage-source";
 import type { OpdsConfig, S3Config } from "../types";
@@ -109,6 +120,7 @@ beforeEach(() => {
 	pipeline.backend.mockReturnValue({});
 	pipeline.free.mockReturnValue(null);
 	pipeline.native.mockReturnValue(false);
+	pipeline.desktop.mockReturnValue(false);
 	pipeline.getCollections.mockResolvedValue([]);
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -155,6 +167,36 @@ describe("importing one remote file", () => {
 			stageRemoteFile(s3Source("c1", config), file("big.pdf", TEXT_IMPORT_MAX_BYTES + 1)),
 		).rejects.toThrow("REMOTE_TOO_LARGE_HERE");
 		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it("takes on the desktop what Android takes: PDFs and comics up to their page-file caps", async () => {
+		pipeline.desktop.mockReturnValue(true);
+		expect(importCapOf("a.pdf")).toBe(PAGE_FILE_CAPS.pdf);
+		expect(importCapOf("a.cbz")).toBe(PAGE_FILE_CAPS.cbz);
+		expect(importCapOf("a.cbr")).toBe(PAGE_FILE_CAPS.cbz);
+		expect(importCapOf("a.epub")).toBe(TEXT_IMPORT_MAX_BYTES);
+		const fetch = stubBucket({});
+		// No store here, so a file under the cap stops at the store check, past the size check.
+		pipeline.backend.mockReturnValue(null);
+		const source = s3Source("c1", config);
+		await expect(stageRemoteFile(source, file("at.pdf", PAGE_FILE_CAPS.pdf))).rejects.toThrow(
+			"PAGE_FILES_UNSUPPORTED",
+		);
+		await expect(stageRemoteFile(source, file("over.pdf", PAGE_FILE_CAPS.pdf + 1))).rejects.toThrow(
+			"PDF_TOO_LARGE",
+		);
+		await expect(stageRemoteFile(source, file("at.cbz", PAGE_FILE_CAPS.cbz))).rejects.toThrow(
+			"PAGE_FILES_UNSUPPORTED",
+		);
+		await expect(stageRemoteFile(source, file("over.cbz", PAGE_FILE_CAPS.cbz + 1))).rejects.toThrow(
+			"COMIC_TOO_LARGE",
+		);
+		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it("keeps a browser tab at the text import limit", () => {
+		expect(importCapOf("a.pdf")).toBe(TEXT_IMPORT_MAX_BYTES);
+		expect(importCapOf("a.cbz")).toBe(TEXT_IMPORT_MAX_BYTES);
 	});
 
 	it("refuses a file it would store before downloading it when there is no store or no room", async () => {

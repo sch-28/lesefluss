@@ -3,10 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConnectorConfig } from "../../../../packages/core/src/connectors";
+import { createCheckedFetch } from "./connector-fetch";
 import {
 	createConnectorHttp,
 	draftUrlAllowed,
 	E_CONNECTOR_NETWORK,
+	isLinkLocalAddress,
 	scrubErrorBody,
 	urlAllowed,
 } from "./connector-http";
@@ -47,6 +49,14 @@ const plainOpds: ConnectorConfig = {
 	plainHttpConfirmed: true,
 };
 
+const PUBLIC_ADDRESS = "203.0.113.10";
+const resolvesTo: Record<string, string[]> = {};
+const lookup = vi.fn(async (hostname: string) => resolvesTo[hostname] ?? [PUBLIC_ADDRESS]);
+afterEach(() => {
+	for (const host of Object.keys(resolvesTo)) delete resolvesTo[host];
+	lookup.mockClear();
+});
+
 const LIST = "https://s3.example.com/books?list-type=2&prefix=comics%2F";
 const OBJECT = "https://s3.example.com/books/comics/a.cbz";
 const DRAFT_LIST = "https://s3.example.com/books?list-type=2&max-keys=1&prefix=comics%2F";
@@ -73,6 +83,7 @@ function setup(configs: Record<string, ConnectorConfig>, respond?: () => Respons
 	const http = createConnectorHttp({
 		config: async (id) => configs[id] ?? null,
 		fetch: fetch as unknown as typeof globalThis.fetch,
+		lookup,
 		now: () => new Date("2026-11-30T12:00:00Z"),
 	});
 	return { http, fetch };
@@ -149,6 +160,8 @@ describe("which URLs main signs for a connection", () => {
 		expect(urlAllowed("http://[fe80::1]/books/comics/a", local("http://[fe80::1]"))).toBeNull();
 		const mapped = "http://[::ffff:169.254.169.254]";
 		expect(urlAllowed(`${mapped}/books/comics/a`, local(mapped))).toBeNull();
+		const awsV6 = "https://[fd00:ec2::254]";
+		expect(urlAllowed(`${awsV6}/books/comics/a`, local(awsV6))).toBeNull();
 	});
 
 	it("refuses an S3 connection over plain http without the confirmed warning", () => {
@@ -449,6 +462,7 @@ describe("cancel", () => {
 		const http = createConnectorHttp({
 			config: async () => s3,
 			fetch: fetch as unknown as typeof globalThis.fetch,
+			lookup,
 		});
 		const pending = http.open(1, call({ stream: "slow" }));
 		await vi.waitFor(() => expect(signal).toBeDefined());
@@ -484,6 +498,7 @@ describe("cancel", () => {
 			const http = createConnectorHttp({
 				config: async () => opds,
 				fetch: fetch as unknown as typeof globalThis.fetch,
+				lookup,
 			});
 			const pending = http
 				.open(1, call({ url: "https://komga.example.com/opds" }))
@@ -495,6 +510,73 @@ describe("cancel", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+});
+
+describe("names that resolve to link-local addresses", () => {
+	it.each([
+		["169.254.169.254"],
+		["fe80::1"],
+		["FE80::a:b"],
+		["::ffff:169.254.169.254"],
+		["fd00:ec2::254"],
+	])("refuses a saved host that resolves to %s, before any request", async (address) => {
+		resolvesTo["s3.example.com"] = [PUBLIC_ADDRESS, address];
+		const { http, fetch } = setup({ c1: s3 });
+		await refused(http.open(1, call()));
+		expect(fetch).not.toHaveBeenCalled();
+		expect(http.openCount()).toBe(0);
+	});
+
+	it("refuses a draft whose name resolves to a metadata address", async () => {
+		resolvesTo["s3.example.com"] = ["169.254.169.254"];
+		const { http, fetch } = setup({});
+		await refused(http.open(1, call({ connection: { draft: s3 }, url: DRAFT_LIST })));
+		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it("refuses a name that turns link-local between the check and the connection", async () => {
+		const atConnect = vi.fn(async () => [{ address: "169.254.169.254", family: 4 }]);
+		const http = createConnectorHttp({
+			config: async () => plainOpds,
+			fetch: createCheckedFetch((address) => !isLinkLocalAddress(address), atConnect),
+			lookup,
+		});
+		await expect(http.open(1, call({ url: "http://nas.local:8080/opds" }))).rejects.toThrow(
+			E_CONNECTOR_NETWORK,
+		);
+		expect(lookup).toHaveBeenCalledWith("nas.local");
+		expect(atConnect).toHaveBeenCalledWith("nas.local", expect.any(Number));
+		expect(http.openCount()).toBe(0);
+	});
+
+	it.each([
+		["192.168.1.20"],
+		["10.0.0.5"],
+		["172.16.4.4"],
+		["fd12:3456::1"],
+		["127.0.0.1"],
+	])("keeps private and local addresses like %s reachable", async (address) => {
+		resolvesTo["nas.local"] = [address];
+		const { http, fetch } = setup({ c1: plainOpds });
+		await http.open(1, call({ url: "http://nas.local:8080/opds" }));
+		expect(lookup).toHaveBeenCalledWith("nas.local");
+		expect(fetch).toHaveBeenCalledOnce();
+	});
+
+	it("looks up names only, not addresses written as such", async () => {
+		const lan = { ...plainOpds, catalogUrl: "http://192.168.1.20:8080/opds" };
+		const { http, fetch } = setup({ c1: lan });
+		await http.open(1, call({ url: "http://192.168.1.20:8080/opds" }));
+		expect(lookup).not.toHaveBeenCalled();
+		expect(fetch).toHaveBeenCalledOnce();
+	});
+
+	it("answers a failed lookup as a network error", async () => {
+		const { http, fetch } = setup({ c1: s3 });
+		lookup.mockRejectedValueOnce(new Error("ENOTFOUND s3.example.com"));
+		await expect(http.open(1, call())).rejects.toThrow(new Error(E_CONNECTOR_NETWORK));
+		expect(fetch).not.toHaveBeenCalled();
 	});
 });
 
