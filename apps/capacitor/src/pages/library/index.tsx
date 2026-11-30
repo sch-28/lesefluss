@@ -217,6 +217,7 @@ const Library: React.FC = () => {
 		(!!shelfId && smart.isLoading);
 
 	const imports = useLibraryImports(collectionId);
+	const usesOwnStorage = queryHooks.useSettings().data?.useOwnStorage ?? false;
 	const readingList = useReadingListImport();
 	const deleteSeriesMutation = queryHooks.useDeleteSeries();
 
@@ -1352,6 +1353,7 @@ const Library: React.FC = () => {
 				onPickClipboard={imports.importFromClipboard}
 				onPickUrl={() => setUrlModalOpen(true)}
 				onPickReadingList={readingList.importReadingList}
+				onPickStorage={usesOwnStorage ? () => navigate({ to: "/tabs/library/storage" }) : undefined}
 			/>
 
 			{batchImportOpen && (

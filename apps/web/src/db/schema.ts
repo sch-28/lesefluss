@@ -67,6 +67,8 @@ export const syncBooks = pgTable(
 		source: text("source"), // 'gutenberg' | 'standard_ebooks' | 'url' | 'serial' | null
 		catalogId: text("catalog_id"), // e.g. 'gutenberg:1342'
 		sourceUrl: text("source_url"), // original URL for source='url' imports
+		sourceConnectorId: text("source_connector_id"),
+		sourcePath: text("source_path"),
 		finishedAt: timestamp("finished_at"), // first crossing of the finished threshold
 		// Start of the first real sitting, which is what puts a book on Reading
 		// (bookStatus() in @lesefluss/core). Earliest wins on merge.

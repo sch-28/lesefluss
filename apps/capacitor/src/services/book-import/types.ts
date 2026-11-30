@@ -8,6 +8,9 @@ export type ImportExtras = {
 	source?: string | null;
 	catalogId?: string | null;
 	sourceUrl?: string | null;
+	/** A book from the user's own storage: the connection and the file's path inside it. */
+	sourceConnectorId?: string;
+	sourcePath?: string;
 	/** BCP 47 tag from the originating service, verbatim. */
 	language?: string | null;
 };

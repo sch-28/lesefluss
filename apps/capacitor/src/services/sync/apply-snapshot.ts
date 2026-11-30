@@ -221,6 +221,8 @@ export function buildBookRowFromServer(
 		source: serverBook.source ?? null,
 		catalogId: serverBook.catalogId ?? null,
 		sourceUrl: serverBook.sourceUrl ?? null,
+		sourceConnectorId: serverBook.sourcePath ? (serverBook.sourceConnectorId ?? null) : null,
+		sourcePath: serverBook.sourceConnectorId ? (serverBook.sourcePath ?? null) : null,
 		deleted: false,
 		seriesId: serverBook.seriesId ?? null,
 		chapterIndex: serverBook.chapterIndex ?? null,

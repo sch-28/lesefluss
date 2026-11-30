@@ -547,6 +547,13 @@
       "when": 1787875200000,
       "tag": "0092_collection_read",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1787961600000,
+      "tag": "0093_book_source_connector",
+      "breakpoints": true
     }
   ]
 }

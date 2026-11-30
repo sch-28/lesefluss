@@ -593,6 +593,9 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 		source: book.source,
 		catalogId: book.catalogId,
 		sourceUrl: book.sourceUrl,
+		...(book.sourceConnectorId && book.sourcePath
+			? { sourceConnectorId: book.sourceConnectorId, sourcePath: book.sourcePath }
+			: {}),
 		seriesId: book.seriesId,
 		chapterIndex: book.chapterIndex,
 		chapterSourceUrl: book.chapterSourceUrl,

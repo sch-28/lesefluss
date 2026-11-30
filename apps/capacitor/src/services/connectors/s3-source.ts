@@ -1,0 +1,214 @@
+import { plainHttpHostOf } from "./address";
+import { connectorDownload, connectorRequest } from "./connector-http";
+import { isBookFileName, platformReason } from "./formats";
+import { normalizePrefix } from "./s3";
+import { canonicalQuery, EMPTY_PAYLOAD_SHA256, signV4, uriEncode } from "./sigv4";
+import {
+	childrenNamed,
+	childText,
+	MAX_ENTRIES_PER_PAGE,
+	naturalOrder,
+	parseUntrustedXml,
+	type SourceErrorCode,
+	type StorageEntry,
+	type StorageFile,
+	type StoragePage,
+	type StorageSource,
+	sourceError,
+	sourceErrorOf,
+} from "./storage-source";
+import type { S3Config } from "./types";
+
+function bucketBase(config: S3Config): string {
+	const endpoint = new URL(config.endpoint.trim());
+	return config.pathStyle
+		? `${endpoint.protocol}//${endpoint.host}/${config.bucket}`
+		: `${endpoint.protocol}//${config.bucket}.${endpoint.host}`;
+}
+
+/** One folder level under `prefix`: sub-folders as CommonPrefixes, files as Contents. */
+export function listFolderUrl(config: S3Config, prefix: string, token: string | null): string {
+	const query = canonicalQuery({
+		"list-type": "2",
+		delimiter: "/",
+		"max-keys": String(MAX_ENTRIES_PER_PAGE),
+		...(prefix ? { prefix } : {}),
+		...(token ? { "continuation-token": token } : {}),
+	});
+	return config.pathStyle ? `${bucketBase(config)}?${query}` : `${bucketBase(config)}/?${query}`;
+}
+
+export function objectUrl(config: S3Config, key: string): string {
+	return `${bucketBase(config)}/${key.split("/").map(uriEncode).join("/")}`;
+}
+
+export type S3Listing = {
+	folders: string[];
+	files: { key: string; size: number }[];
+	next: string | null;
+};
+
+/** A URL resolves "." and ".." segments, so such a key would reach an object outside the folder. */
+function hasDotSegment(key: string): boolean {
+	return key.split("/").some((segment) => segment === "." || segment === "..");
+}
+
+/**
+ * A ListObjectsV2 answer, keeping only what lies directly under `prefix`: a
+ * server that names other keys gets them ignored, not shown.
+ */
+export function parseListObjects(body: string, truncated: boolean, prefix: string): S3Listing {
+	const root = parseUntrustedXml(body, truncated, "ListBucketResult").documentElement;
+	const folders = childrenNamed(root, "CommonPrefixes")
+		.map((node) => childText(node, "Prefix") ?? "")
+		.filter((p) => p.startsWith(prefix) && p.length > prefix.length && p.endsWith("/"))
+		.filter((p) => !p.slice(prefix.length, -1).includes("/"))
+		.filter((p) => !hasDotSegment(p));
+	const files = childrenNamed(root, "Contents")
+		.map((node) => ({ key: childText(node, "Key") ?? "", size: Number(childText(node, "Size")) }))
+		.filter(({ key }) => key.startsWith(prefix) && key.length > prefix.length)
+		.filter(({ key }) => !key.slice(prefix.length).includes("/"))
+		.filter(({ key }) => !hasDotSegment(key))
+		.map(({ key, size }) => ({ key, size: Number.isFinite(size) && size >= 0 ? size : 0 }));
+	const more = childText(root, "IsTruncated") === "true";
+	const next = more ? childText(root, "NextContinuationToken") : null;
+	return {
+		folders: folders.slice(0, MAX_ENTRIES_PER_PAGE),
+		files: files.slice(0, MAX_ENTRIES_PER_PAGE),
+		next: next || null,
+	};
+}
+
+/** An S3 error answer as the reason a reader sees. */
+export function s3ErrorCode(status: number, body: string): SourceErrorCode {
+	const code = /<Code>([^<]{1,64})<\/Code>/.exec(body)?.[1];
+	switch (code) {
+		case "InvalidAccessKeyId":
+		case "SignatureDoesNotMatch":
+		case "RequestTimeTooSkewed":
+			return "SOURCE_LOGIN_REJECTED";
+		case "AccessDenied":
+			return "SOURCE_NO_PERMISSION";
+		case "NoSuchBucket":
+		case "NoSuchKey":
+			return "SOURCE_NOT_FOUND";
+	}
+	if (status === 401) return "SOURCE_LOGIN_REJECTED";
+	if (status === 403) return "SOURCE_NO_PERMISSION";
+	if (status === 404) return "SOURCE_NOT_FOUND";
+	return status >= 500 ? "SOURCE_UNREACHABLE" : "SOURCE_BAD_ANSWER";
+}
+
+const nameOf = (key: string) => key.replace(/\/$/, "").split("/").pop() ?? key;
+
+function toPage(listing: S3Listing, prefix: string): StoragePage {
+	const folders: StorageEntry[] = listing.folders
+		.sort(naturalOrder)
+		.map((p) => ({ kind: "folder", key: p, name: nameOf(p), location: p }));
+	const files: StorageFile[] = listing.files
+		.filter(({ key }) => isBookFileName(key))
+		.sort((a, b) => naturalOrder(a.key, b.key))
+		.map(({ key, size }) => ({
+			kind: "file",
+			key,
+			name: nameOf(key),
+			size,
+			sourcePath: key,
+			href: key,
+			unavailable: platformReason(key),
+		}));
+	return {
+		title: prefix ? nameOf(prefix) : "",
+		entries: [...folders, ...files],
+		cursor: listing.next,
+	};
+}
+
+export function s3Source(
+	connectorId: string,
+	config: S3Config,
+	now = () => new Date(),
+): StorageSource {
+	const root = normalizePrefix(config.prefix);
+	const plainHttpHost = plainHttpHostOf(config);
+	const sign = (method: "GET" | "HEAD", url: string) =>
+		signV4(
+			method,
+			url,
+			{ "x-amz-content-sha256": EMPTY_PAYLOAD_SHA256 },
+			{
+				accessKeyId: config.accessKeyId.trim(),
+				secretAccessKey: config.secretAccessKey,
+				region: config.region,
+				service: "s3",
+			},
+			now(),
+		);
+	// The connection's folder is as far up as browsing goes.
+	const assertInside = (key: string) => {
+		if (!key.startsWith(root) || hasDotSegment(key)) throw sourceError("SOURCE_REFUSED");
+	};
+
+	return {
+		connectorId,
+		kind: "s3",
+		root,
+		sortsByName: true,
+		async list(location, cursor) {
+			assertInside(location);
+			const url = listFolderUrl(config, location, cursor ?? null);
+			let res: Awaited<ReturnType<typeof connectorRequest>>;
+			try {
+				res = await connectorRequest({
+					url,
+					method: "GET",
+					headers: await sign("GET", url),
+					plainHttpHost,
+				});
+			} catch (err) {
+				throw sourceErrorOf(err);
+			}
+			if (res.status !== 200) throw sourceError(s3ErrorCode(res.status, res.body));
+			return toPage(parseListObjects(res.body, res.truncated, location), location);
+		},
+		async searchLocation() {
+			return null;
+		},
+		async sizeOf(file) {
+			assertInside(file.href);
+			const url = objectUrl(config, file.href);
+			try {
+				const res = await connectorRequest({
+					url,
+					method: "HEAD",
+					headers: await sign("HEAD", url),
+					plainHttpHost,
+				});
+				if (res.status !== 200) throw sourceError(s3ErrorCode(res.status, ""));
+				const length = Number(res.headers.contentLength);
+				return res.headers.contentLength !== null && Number.isFinite(length) ? length : null;
+			} catch (err) {
+				throw sourceErrorOf(err);
+			}
+		},
+		async download(file, { maxBytes, signal, onBytes }) {
+			assertInside(file.href);
+			const url = objectUrl(config, file.href);
+			let answer: Awaited<ReturnType<typeof connectorDownload>>;
+			try {
+				answer = await connectorDownload({
+					url,
+					headers: await sign("GET", url),
+					plainHttpHost,
+					maxBytes,
+					signal,
+					onBytes,
+				});
+			} catch (err) {
+				throw sourceErrorOf(err);
+			}
+			if (!answer.ok) throw sourceError(s3ErrorCode(answer.status, answer.body));
+			return answer.file;
+		},
+	};
+}

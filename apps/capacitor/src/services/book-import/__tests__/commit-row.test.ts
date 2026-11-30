@@ -1,4 +1,5 @@
 import type { BookPayload } from "@lesefluss/book-import";
+import { BOOK_SOURCE_PATH_MAX } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import { buildImportedBookRow } from "../commit";
 import type { ImportOverrides } from "../types";
@@ -206,5 +207,24 @@ describe("buildImportedBookRow language precedence", () => {
 		const fromFile = { ...payload, seriesName: "Foundation", seriesIndex: 2 };
 		const row = buildImportedBookRow(fromFile, {}, makeOverrides(), stamps);
 		expect(row).toMatchObject({ seriesName: "Foundation", seriesIndex: 2, seriesUpdatedAt: 1000 });
+	});
+});
+
+describe("the storage place an imported book remembers", () => {
+	const row = (sourceConnectorId?: string, sourcePath?: string) =>
+		buildImportedBookRow(payload, { sourceConnectorId, sourcePath }, undefined, stamps);
+
+	it("keeps the pair sync accepts", () => {
+		expect(row("c0ffee01", "comics/1.cbz")).toMatchObject({
+			sourceConnectorId: "c0ffee01",
+			sourcePath: "comics/1.cbz",
+		});
+	});
+
+	it("drops a path sync would refuse, and half a pair", () => {
+		const none = { sourceConnectorId: null, sourcePath: null };
+		expect(row("c0ffee01", "a".repeat(BOOK_SOURCE_PATH_MAX + 1))).toMatchObject(none);
+		expect(row("c0ffee01")).toMatchObject(none);
+		expect(row(undefined, "comics/1.cbz")).toMatchObject(none);
 	});
 });

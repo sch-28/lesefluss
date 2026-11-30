@@ -125,6 +125,28 @@ describe("bookToSync", () => {
 	});
 });
 
+describe("the storage place a book came from", () => {
+	it("is pushed only as a whole pair", () => {
+		expect(
+			bookToSync(makeBook({ sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" })),
+		).toMatchObject({ sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" });
+		const half = bookToSync(makeBook({ sourceConnectorId: "c0ffee01", sourcePath: null }));
+		expect(half).not.toHaveProperty("sourceConnectorId");
+		expect(half).not.toHaveProperty("sourcePath");
+	});
+
+	it("is taken from the server only as a whole pair", () => {
+		const server = { ...bookToSync(makeBook()), sourceConnectorId: "c0ffee01" };
+		expect(buildBookRowFromServer(server, "fetched")).toMatchObject({
+			sourceConnectorId: null,
+			sourcePath: null,
+		});
+		expect(
+			buildBookRowFromServer({ ...server, sourcePath: "comics/1.cbz" }, "fetched"),
+		).toMatchObject({ sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" });
+	});
+});
+
 describe("shouldPushBook", () => {
 	it("excludes pristine pending chapter rows", () => {
 		const ch = makeBook({

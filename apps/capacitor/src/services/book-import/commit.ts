@@ -11,6 +11,7 @@ import {
 	utf8ByteLength,
 } from "@lesefluss/book-import";
 import {
+	BOOK_SOURCE_PATH_MAX,
 	DEFAULT_PAGE_OPTIONS,
 	type PageOptions,
 	POSITIONS_PER_PAGE,
@@ -125,7 +126,16 @@ export function buildImportedBookRow(
 		// Capped to what SyncBookSchema accepts: one over-long redirect target
 		// would otherwise fail the whole push payload, not just this book.
 		sourceUrl: extras.sourceUrl?.slice(0, 2000) ?? null,
+		...connectorSource(extras),
 	};
+}
+
+/** Both or neither, and only what sync takes: an over-long path would fail the whole push. */
+function connectorSource(extras: ImportExtras): Pick<NewBook, "sourceConnectorId" | "sourcePath"> {
+	const { sourceConnectorId, sourcePath } = extras;
+	return sourceConnectorId && sourcePath && sourcePath.length <= BOOK_SOURCE_PATH_MAX
+		? { sourceConnectorId, sourcePath }
+		: { sourceConnectorId: null, sourcePath: null };
 }
 
 /**

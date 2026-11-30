@@ -15,6 +15,8 @@ function makeLocal(overrides: Partial<Book> = {}): Book {
 		originalFormat: null,
 		positionUnit: "word",
 		sourceSha256: null,
+		sourceConnectorId: null,
+		sourcePath: null,
 		mergedInto: null,
 		pageOptions: null,
 		pageOptionsUpdatedAt: 0,
@@ -409,5 +411,21 @@ describe("a server position past the end of the text", () => {
 				makeServer({ updatedAt: 2000, wordPosition: 5000, wordCount: null }),
 			),
 		).toMatchObject({ wordPosition: 5000 });
+	});
+});
+
+describe("the storage place a book came from, on merge", () => {
+	const pair = { sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" };
+
+	it("fills a book that has none, as a pair", () => {
+		expect(buildBookMergeUpdate(makeLocal(), makeServer(pair))).toMatchObject(pair);
+		expect(
+			buildBookMergeUpdate(makeLocal(), makeServer({ sourceConnectorId: "c0ffee01" })),
+		).toBeNull();
+	});
+
+	it("never re-points a book that has one", () => {
+		const local = makeLocal({ sourceConnectorId: "c0ffee02", sourcePath: "old/1.cbz" });
+		expect(buildBookMergeUpdate(local, makeServer(pair))).toBeNull();
 	});
 });

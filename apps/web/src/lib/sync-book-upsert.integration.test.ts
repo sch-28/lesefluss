@@ -225,6 +225,19 @@ describe.skipIf(!hasDb)("sync_books upsert (integration)", () => {
 		expect(row.wordPosition).toBe(4200);
 	});
 
+	test("the storage place a book came from is kept as first pushed, and only as a pair", async () => {
+		const bookId = "5007ce00";
+		await push(makeBook({ bookId, sourceConnectorId: "c0ffee01" }));
+		expect(await read(bookId)).toMatchObject({ sourceConnectorId: null, sourcePath: null });
+		await push(makeBook({ bookId, sourceConnectorId: "c0ffee01", sourcePath: "comics/1.cbz" }));
+		await push(makeBook({ bookId, sourceConnectorId: "c0ffee02", sourcePath: "other/1.cbz" }));
+		await push(makeLegacyBook({ bookId, updatedAt: 3_000_000 }));
+		expect(await read(bookId)).toMatchObject({
+			sourceConnectorId: "c0ffee01",
+			sourcePath: "comics/1.cbz",
+		});
+	});
+
 	test("the first sitting keeps the earliest value, and a push without it keeps what is stored", async () => {
 		const bookId = "f1757000";
 		await push(makeBook({ bookId, firstSittingAt: 5_000 }));

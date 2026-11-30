@@ -8,6 +8,17 @@ const plugin = vi.hoisted(() => ({
 		truncated: false,
 		headers: { contentType: null, contentLength: null, location: null },
 	})),
+	download: vi.fn(
+		async (_: Record<string, unknown>): Promise<Record<string, unknown>> => ({
+			status: 200,
+			contentType: "application/epub+zip",
+			path: "/cache/connector-downloads/x",
+			size: 5,
+		}),
+	),
+	cancelDownload: vi.fn(async (_: { id: string }) => {}),
+	discard: vi.fn(async (_: { path: string }) => {}),
+	addListener: vi.fn(async () => ({ remove: async () => {} })),
 }));
 
 vi.mock("@capacitor/core", () => ({
@@ -15,11 +26,14 @@ vi.mock("@capacitor/core", () => ({
 	registerPlugin: () => plugin,
 }));
 
-import { connectorRequest } from "../connector-http";
+import { connectorDownload, connectorRequest } from "../connector-http";
 
 beforeEach(() => {
 	plugin.confirmPlainHttp.mockClear();
 	plugin.request.mockClear();
+	plugin.download.mockClear();
+	plugin.cancelDownload.mockClear();
+	plugin.discard.mockClear();
 });
 
 describe("connector requests on Android", () => {
@@ -58,5 +72,66 @@ describe("connector requests on Android", () => {
 		});
 		expect(plugin.confirmPlainHttp).not.toHaveBeenCalled();
 		expect(plugin.request.mock.calls[0][0]).toMatchObject({ plainHttpGrant: null });
+	});
+});
+
+describe("connector downloads on Android", () => {
+	const req = {
+		url: "https://s3.example.com/b/a.epub",
+		headers: {},
+		plainHttpHost: null,
+		maxBytes: 1000,
+	};
+
+	it("hand native code the cap and drop the cached copy on discard", async () => {
+		const answer = await connectorDownload(req);
+		expect(plugin.download.mock.calls[0][0]).toMatchObject({
+			url: req.url,
+			maxBytes: 1000,
+			plainHttpGrant: null,
+		});
+		if (!answer.ok) throw new Error("expected a file");
+		expect(answer.file).toMatchObject({
+			nativePath: "/cache/connector-downloads/x",
+			size: 5,
+			blob: null,
+		});
+		await answer.file.discard();
+		expect(plugin.discard).toHaveBeenCalledWith({ path: "/cache/connector-downloads/x" });
+	});
+
+	it("pass an error answer on without a file", async () => {
+		plugin.download.mockResolvedValueOnce({
+			status: 403,
+			contentType: null,
+			path: null,
+			body: "<Error/>",
+		});
+		await expect(connectorDownload(req)).resolves.toEqual({
+			ok: false,
+			status: 403,
+			body: "<Error/>",
+		});
+	});
+
+	it("name a file past the cap as too large, and a stop as cancelled", async () => {
+		plugin.download.mockRejectedValueOnce(Object.assign(new Error("x"), { code: "TOO_LARGE" }));
+		await expect(connectorDownload(req)).rejects.toThrow("FILE_TOO_LARGE");
+
+		const controller = new AbortController();
+		plugin.download.mockImplementationOnce(async () => {
+			controller.abort();
+			throw Object.assign(new Error("x"), { code: "CANCELLED" });
+		});
+		await expect(connectorDownload({ ...req, signal: controller.signal })).rejects.toThrow(
+			"CANCELLED",
+		);
+		expect(plugin.cancelDownload).toHaveBeenCalledTimes(1);
+	});
+
+	it("say nothing of the address when the network fails", async () => {
+		plugin.download.mockRejectedValueOnce(new Error(`failed ${req.url}`));
+		const err = await connectorDownload(req).catch((e: Error) => e);
+		expect((err as Error).message).not.toContain("s3.example.com");
 	});
 });

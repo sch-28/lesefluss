@@ -63,6 +63,10 @@ export function isSyncEligible(book: { size: number; deleted?: boolean | null })
 export const BOOK_SERIES_NAME_MAX = 200;
 /** Highest book-level series number. */
 export const BOOK_SERIES_INDEX_MAX = 100_000;
+export const CONNECTOR_ID_PATTERN = /^[0-9a-f]{8,32}$/;
+
+/** Longest `sourcePath`: an S3 key is at most 1024 bytes, an OPDS entry id plus its link a little more. */
+export const BOOK_SOURCE_PATH_MAX = 2048;
 /** Longest series volume ("1963", "2"); ComicRack's own values are a year or a short number. */
 export const BOOK_SERIES_VOLUME_MAX = 20;
 
@@ -87,6 +91,15 @@ export const SyncBookFieldsSchema = z.object({
 	source: z.string().max(50).nullable().optional(), // 'gutenberg' | 'standard_ebooks' | 'url' | null
 	catalogId: z.string().max(200).nullable().optional(), // e.g. 'gutenberg:1342'
 	sourceUrl: z.string().max(2000).nullable().optional(), // original URL for source='url' imports
+	// Where in the user's own storage the book came from: the connection id and a
+	// place inside it, never an address, which could carry a key. Optional for 2.2 clients.
+	sourceConnectorId: z.string().regex(CONNECTOR_ID_PATTERN).nullable().optional(),
+	sourcePath: z
+		.string()
+		.max(BOOK_SOURCE_PATH_MAX)
+		.refine((path) => !path.includes("://"), "A path, not an address")
+		.nullable()
+		.optional(),
 	// Optional so clients that pre-date the field still validate; absent means
 	// "unknown", not "never finished".
 	finishedAt: z.number().int().nonnegative().nullable().optional(),
@@ -592,7 +605,7 @@ const CONNECTOR_DISPLAY_HOST = /^(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9.-]{0,252}))
  * stay on the device that set it up; this row only lets other devices list it.
  */
 export const SyncConnectorSchema = z.object({
-	connectorId: z.string().regex(/^[0-9a-f]{8,32}$/),
+	connectorId: z.string().regex(CONNECTOR_ID_PATTERN),
 	kind: z.enum(CONNECTOR_KINDS),
 	label: z.string().trim().min(1).max(CONNECTOR_LABEL_MAX),
 	displayHost: z.string().max(260).regex(CONNECTOR_DISPLAY_HOST),

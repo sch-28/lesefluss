@@ -3,6 +3,7 @@ import {
 	ClipboardList,
 	FileText,
 	FolderOpen,
+	HardDrive,
 	Link as LinkIcon,
 	ListOrdered,
 	type LucideIcon,
@@ -22,10 +23,12 @@ interface ImportSheetProps {
 	onPickClipboard: () => void;
 	onPickUrl: () => void;
 	onPickReadingList: () => void;
+	/** Shown only when the reader uses their own storage. */
+	onPickStorage?: () => void;
 }
 
 type Source = {
-	key: "file" | "folder" | "clipboard" | "url" | "readingList";
+	key: "file" | "folder" | "clipboard" | "url" | "readingList" | "storage";
 	icon: LucideIcon;
 	title: string;
 	subtitle: string;
@@ -64,6 +67,13 @@ const SOURCES: Source[] = [
 	},
 ];
 
+const STORAGE_SOURCE: Source = {
+	key: "storage",
+	icon: HardDrive,
+	title: "From your storage",
+	subtitle: "A file, or a folder as a collection",
+};
+
 const ImportSheet: React.FC<ImportSheetProps> = ({
 	isOpen,
 	onClose,
@@ -72,6 +82,7 @@ const ImportSheet: React.FC<ImportSheetProps> = ({
 	onPickClipboard,
 	onPickUrl,
 	onPickReadingList,
+	onPickStorage,
 }) => {
 	const handlers: Record<Source["key"], () => void> = {
 		file: onPickFile,
@@ -79,7 +90,9 @@ const ImportSheet: React.FC<ImportSheetProps> = ({
 		clipboard: onPickClipboard,
 		url: onPickUrl,
 		readingList: onPickReadingList,
+		storage: onPickStorage ?? (() => {}),
 	};
+	const sources = onPickStorage ? [...SOURCES, STORAGE_SOURCE] : SOURCES;
 
 	const handlePick = (key: Source["key"]) => {
 		onClose();
@@ -95,7 +108,7 @@ const ImportSheet: React.FC<ImportSheetProps> = ({
 					if (!open) onClose();
 				}}
 				title="Add a book"
-				items={SOURCES.map((s) => ({
+				items={sources.map((s) => ({
 					label: s.title,
 					hint: s.subtitle,
 					icon: s.icon,
@@ -117,7 +130,7 @@ const ImportSheet: React.FC<ImportSheetProps> = ({
 					<DrawerTitle>Add a book</DrawerTitle>
 				</DrawerHeader>
 				<div className="flex flex-col px-2 pb-2">
-					{SOURCES.map((s) => {
+					{sources.map((s) => {
 						const Icon = s.icon;
 						return (
 							<button

@@ -41,9 +41,27 @@ type NativeConnectorRequest = Omit<ConnectorRequest, "plainHttpHost"> & {
 	plainHttpGrant: string | null;
 };
 
+type NativeDownloadAnswer = {
+	status: number;
+	contentType: string | null;
+	/** Set on a 2xx answer only. */
+	path?: string | null;
+	size?: number;
+	body?: string;
+};
+
 type ConnectorHttpPlugin = {
 	confirmPlainHttp(options: { address: string }): Promise<{ plainHttpGrant: string }>;
 	request(options: NativeConnectorRequest): Promise<ConnectorResponse>;
+	download(
+		options: Omit<NativeConnectorRequest, "method"> & { id: string; maxBytes: number },
+	): Promise<NativeDownloadAnswer>;
+	cancelDownload(options: { id: string }): Promise<void>;
+	discard(options: { path: string }): Promise<void>;
+	addListener(
+		event: "downloadProgress",
+		listener: (data: { id: string; bytes: number }) => void,
+	): Promise<{ remove: () => Promise<void> }>;
 };
 
 const native =
@@ -155,4 +173,147 @@ export function describeHttpError(err: unknown, host: string): TestResult {
 		return { ok: false, part: "address", detail: "This address may not be used" };
 	}
 	return { ok: false, part: "address", detail: `Could not reach ${host}` };
+}
+
+export type DownloadRequest = Omit<ConnectorRequest, "method"> & {
+	/** Refused past this many bytes: by the declared length before a byte is kept, then while reading. */
+	maxBytes: number;
+	signal?: AbortSignal;
+	onBytes?: (bytes: number) => void;
+};
+
+/** A downloaded file: a private cache path on Android, a Blob elsewhere. `discard` drops it. */
+export type DownloadedFile = {
+	size: number;
+	contentType: string | null;
+	nativePath: string | null;
+	blob: Blob | null;
+	discard: () => Promise<void>;
+};
+
+/** A non-2xx answer: no file was kept, only the start of the body to read the error from. */
+export type DownloadFailure = { status: number; body: string };
+
+export type DownloadAnswer = { ok: true; file: DownloadedFile } | ({ ok: false } & DownloadFailure);
+
+const ERROR_BODY_CHARS = 64 * 1024;
+
+/**
+ * GET a file into memory or the cache. Throws `Error("FILE_TOO_LARGE")` past
+ * `maxBytes`, `Error("CANCELLED")` on abort, `ConnectorHttpError` when no
+ * answer came.
+ */
+export async function connectorDownload(req: DownloadRequest): Promise<DownloadAnswer> {
+	if (!isSchemeAllowed(req.url, req.plainHttpHost)) {
+		throw new ConnectorHttpError("refused", "Only https addresses, or http you confirmed");
+	}
+	if (req.signal?.aborted) throw new Error("CANCELLED");
+	return native ? nativeDownload(native, req) : webDownload(req);
+}
+
+let downloadSeq = 0;
+
+async function nativeDownload(
+	plugin: ConnectorHttpPlugin,
+	req: DownloadRequest,
+): Promise<DownloadAnswer> {
+	const id = `dl-${Date.now()}-${++downloadSeq}`;
+	const onAbort = () => void plugin.cancelDownload({ id }).catch(() => {});
+	req.signal?.addEventListener("abort", onAbort, { once: true });
+	const listener = req.onBytes
+		? await plugin.addListener("downloadProgress", (data) => {
+				if (data.id === id) req.onBytes?.(data.bytes);
+			})
+		: null;
+	try {
+		const plainHttpGrant = req.plainHttpHost
+			? await plainHttpGrantFor(plugin, req.plainHttpHost)
+			: null;
+		if (req.signal?.aborted) throw new Error("CANCELLED");
+		const answer = await plugin.download({
+			url: req.url,
+			headers: req.headers,
+			plainHttpGrant,
+			id,
+			maxBytes: req.maxBytes,
+		});
+		if (!answer.path) return { ok: false, status: answer.status, body: answer.body ?? "" };
+		const path = answer.path;
+		return {
+			ok: true,
+			file: {
+				size: answer.size ?? 0,
+				contentType: answer.contentType,
+				nativePath: path,
+				blob: null,
+				discard: () => plugin.discard({ path }).catch(() => {}),
+			},
+		};
+	} catch (err) {
+		const code = (err as { code?: string }).code;
+		if (code === "TOO_LARGE") throw new Error("FILE_TOO_LARGE");
+		if (code === "CANCELLED" || req.signal?.aborted) throw new Error("CANCELLED");
+		if (code === "REFUSED") throw new ConnectorHttpError("refused", "Request refused");
+		throw new ConnectorHttpError("network", "No answer from the server");
+	} finally {
+		req.signal?.removeEventListener("abort", onAbort);
+		void listener?.remove();
+	}
+}
+
+async function webDownload(req: DownloadRequest): Promise<DownloadAnswer> {
+	let res: Response;
+	try {
+		res = await fetch(req.url, {
+			method: "GET",
+			headers: req.headers,
+			credentials: "omit",
+			cache: "no-store",
+			redirect: "error",
+			signal: req.signal,
+		});
+	} catch {
+		if (req.signal?.aborted) throw new Error("CANCELLED");
+		throw new ConnectorHttpError("cors", "No answer the browser may read");
+	}
+	if (!res.ok) {
+		const text = await res.text().catch(() => "");
+		return { ok: false, status: res.status, body: text.slice(0, ERROR_BODY_CHARS) };
+	}
+	const declared = Number(res.headers.get("content-length"));
+	if (Number.isFinite(declared) && declared > req.maxBytes) {
+		await res.body?.cancel().catch(() => {});
+		throw new Error("FILE_TOO_LARGE");
+	}
+	const reader = res.body?.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	try {
+		while (reader) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			size += value.byteLength;
+			if (size > req.maxBytes) {
+				await reader.cancel().catch(() => {});
+				throw new Error("FILE_TOO_LARGE");
+			}
+			chunks.push(value);
+			req.onBytes?.(size);
+		}
+	} catch (err) {
+		if (req.signal?.aborted) throw new Error("CANCELLED");
+		if (err instanceof Error && err.message === "FILE_TOO_LARGE") throw err;
+		throw new ConnectorHttpError("network", "The download broke off");
+	}
+	const contentType = res.headers.get("content-type");
+	return {
+		ok: true,
+		file: {
+			size,
+			contentType,
+			nativePath: null,
+			blob: new Blob(chunks as BlobPart[], contentType ? { type: contentType } : {}),
+			discard: async () => {},
+		},
+	};
 }

@@ -64,6 +64,8 @@ export function bookInsertValues(
 		source: book.source ?? null,
 		catalogId: book.catalogId ?? null,
 		sourceUrl: book.sourceUrl ?? null,
+		sourceConnectorId: book.sourcePath ? (book.sourceConnectorId ?? null) : null,
+		sourcePath: book.sourceConnectorId ? (book.sourcePath ?? null) : null,
 		finishedAt: book.finishedAt != null ? new Date(book.finishedAt) : null,
 		firstSittingAt: book.firstSittingAt != null ? new Date(book.firstSittingAt) : null,
 		addedAt: book.addedAt != null ? new Date(book.addedAt) : null,
@@ -345,6 +347,9 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 	source: sql`COALESCE(excluded.source, sync_books.source)`,
 	catalogId: sql`COALESCE(excluded.catalog_id, sync_books.catalog_id)`,
 	sourceUrl: sql`COALESCE(excluded.source_url, sync_books.source_url)`,
+	// Set once, as a pair: a later push never re-points a book at another file.
+	sourceConnectorId: sql`COALESCE(sync_books.source_connector_id, excluded.source_connector_id)`,
+	sourcePath: sql`CASE WHEN sync_books.source_connector_id IS NULL THEN excluded.source_path ELSE sync_books.source_path END`,
 	// Sticky: a finish already recorded is never unset by a client that
 	// does not know the field, or by one that has not backfilled yet.
 	finishedAt: sql.raw(

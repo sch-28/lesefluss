@@ -1,0 +1,119 @@
+import { declaresDoctypeOrEntity, nestsTooDeepOrUnclosed } from "@lesefluss/book-import";
+import { ConnectorHttpError, type DownloadedFile } from "./connector-http";
+
+/**
+ * Why a listing or a download from the user's own storage failed. Thrown as
+ * `Error(code)`, so the import's error table names them like any other.
+ */
+export type SourceErrorCode =
+	| "SOURCE_NOT_SET_UP"
+	| "SOURCE_UNREACHABLE"
+	| "SOURCE_LOGIN_NEEDED"
+	| "SOURCE_LOGIN_REJECTED"
+	| "SOURCE_NO_PERMISSION"
+	| "SOURCE_NOT_FOUND"
+	| "SOURCE_BAD_ANSWER"
+	| "SOURCE_REFUSED";
+
+export const sourceError = (code: SourceErrorCode) => new Error(code);
+
+/** What a transport failure means to the reader: never sent, or no answer. */
+export function sourceErrorOf(err: unknown): Error {
+	if (err instanceof ConnectorHttpError) {
+		return sourceError(err.kind === "refused" ? "SOURCE_REFUSED" : "SOURCE_UNREACHABLE");
+	}
+	return err instanceof Error ? err : sourceError("SOURCE_UNREACHABLE");
+}
+
+export type StorageFolder = {
+	kind: "folder";
+	/** Stable within one listing, for React keys and selection. */
+	key: string;
+	name: string;
+	/** Opaque to the browser; handed back to `list`. */
+	location: string;
+};
+
+export type StorageFile = {
+	kind: "file";
+	key: string;
+	name: string;
+	/** Bytes, when the listing says; checked against the import limits again before the download. */
+	size: number | null;
+	mimeType?: string;
+	/** What the book records as `sourcePath`: an S3 key, or an OPDS entry id and file path. */
+	sourcePath: string;
+	/** Set when the file cannot be imported, with the reason a reader sees. */
+	unavailable?: string;
+	/** Source-specific: how to fetch it. */
+	href: string;
+};
+
+export type StorageEntry = StorageFolder | StorageFile;
+
+export type StoragePage = {
+	title: string;
+	entries: StorageEntry[];
+	/** Hand back to `list` for the next page; null on the last one. */
+	cursor: string | null;
+};
+
+export type DownloadOptions = {
+	maxBytes: number;
+	signal?: AbortSignal;
+	onBytes?: (bytes: number) => void;
+};
+
+/** One connection, browsed and read the same way whether it is S3 or an OPDS catalog. */
+export type StorageSource = {
+	connectorId: string;
+	kind: "s3" | "opds";
+	/** Where browsing starts. */
+	root: string;
+	/** A bucket lists by key, so its files are put in name order; a catalog's own order is kept. */
+	sortsByName: boolean;
+	list(location: string, cursor?: string | null): Promise<StoragePage>;
+	/** Null when this source has no search. */
+	searchLocation(query: string): Promise<string | null>;
+	/** The file's size when the listing did not say; null when the server will not say either. */
+	sizeOf(file: StorageFile): Promise<number | null>;
+	download(file: StorageFile, options: DownloadOptions): Promise<DownloadedFile>;
+};
+
+/** Listings past these sizes are cut, never read on. */
+export const MAX_ENTRIES_PER_PAGE = 1000;
+export const MAX_PAGES = 50;
+const MAX_XML_DEPTH = 32;
+
+/**
+ * Parse an XML answer from the user's server: no DOCTYPE or ENTITY, a bounded
+ * nesting depth, no cut-off body, the expected root.
+ */
+export function parseUntrustedXml(body: string, truncated: boolean, rootName: string): Document {
+	if (truncated || declaresDoctypeOrEntity(body) || nestsTooDeepOrUnclosed(body, MAX_XML_DEPTH)) {
+		throw sourceError("SOURCE_BAD_ANSWER");
+	}
+	let doc: Document;
+	try {
+		doc = new DOMParser().parseFromString(body, "application/xml");
+	} catch {
+		throw sourceError("SOURCE_BAD_ANSWER");
+	}
+	const root = doc.documentElement;
+	if (!root || root.localName !== rootName || doc.getElementsByTagName("parsererror").length) {
+		throw sourceError("SOURCE_BAD_ANSWER");
+	}
+	return doc;
+}
+
+export function childrenNamed(parent: Element, name: string): Element[] {
+	return Array.from(parent.children).filter((child) => child.localName === name);
+}
+
+export function childText(parent: Element, name: string): string | null {
+	return childrenNamed(parent, name)[0]?.textContent ?? null;
+}
+
+/** "Vol 10" after "Vol 9", case ignored. */
+export const naturalOrder = (a: string, b: string) =>
+	a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });

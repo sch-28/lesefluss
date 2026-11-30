@@ -45,6 +45,8 @@ export type BookMergeUpdate = Partial<
 		| "originalFormat"
 		| "pageOptions"
 		| "pageOptionsUpdatedAt"
+		| "sourceConnectorId"
+		| "sourcePath"
 	>
 >;
 
@@ -65,6 +67,11 @@ function pageBookMergeUpdate(local: Book, serverBook: SyncBook): BookMergeUpdate
 	if (!local.sourceSha256 && serverBook.sourceSha256) update.sourceSha256 = serverBook.sourceSha256;
 	if (!local.originalFormat && serverBook.originalFormat) {
 		update.originalFormat = serverBook.originalFormat;
+	}
+	// Set once at import, as a pair: a path means nothing under another connection.
+	if (!local.sourceConnectorId && serverBook.sourceConnectorId && serverBook.sourcePath) {
+		update.sourceConnectorId = serverBook.sourceConnectorId;
+		update.sourcePath = serverBook.sourcePath;
 	}
 	if (
 		serverBook.pageOptionsUpdatedAt != null &&

@@ -16,4 +16,5 @@ export * from "./utils/image-analysis";
 export * from "./utils/import-limits";
 export * from "./utils/raw-input";
 export * from "./utils/title-heuristic";
+export * from "./utils/untrusted-xml";
 export * from "./utils/url-guards";

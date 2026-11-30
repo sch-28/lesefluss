@@ -1,0 +1,305 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "@/components/toast";
+import { useImportStaging } from "@/contexts/import-staging-context";
+import { NO_PROGRESS, type SequentialProgress } from "@/services/batch/run-sequential";
+import {
+	importRemoteFiles,
+	listAllFiles,
+	type RemoteImportResult,
+	stageRemoteFile,
+	storageSourceFor,
+} from "@/services/connectors/storage-import";
+import {
+	naturalOrder,
+	type StorageEntry,
+	type StorageFile,
+	type StorageSource,
+} from "@/services/connectors/storage-source";
+import { bookKeys, collectionKeys } from "@/services/db/hooks/query-keys";
+import { getBookIdsBySource } from "@/services/db/queries/books";
+import { scheduleSyncPush } from "@/services/sync";
+import { log } from "@/utils/log";
+import { redactLocator } from "@/utils/redact";
+import { importErrorMessage } from "../import-errors";
+
+export type Crumb = { location: string; title: string };
+
+export type ImportRun = {
+	progress: SequentialProgress;
+	filePct: number;
+	cancel: () => void;
+};
+
+export type ImportSummary = RemoteImportResult & { total: number };
+
+function errorCode(err: unknown): string {
+	return err instanceof Error ? err.message : String(err);
+}
+
+/** Only the code: a message of an unknown error may still carry an address. */
+function logFailure(what: string, err: unknown) {
+	log.warn("storage", what, redactLocator(errorCode(err)).slice(0, 120));
+}
+
+/** Name-sorted sources sort each page alone, so a further page is merged back into name order. */
+function mergePage(
+	prev: StorageEntry[],
+	next: StorageEntry[],
+	sortsByName: boolean,
+): StorageEntry[] {
+	const seen = new Set(prev.map((e) => e.key));
+	const merged = [...prev, ...next.filter((e) => !seen.has(e.key))];
+	if (!sortsByName) return merged;
+	const byName = (a: StorageEntry, b: StorageEntry) => naturalOrder(a.name, b.name);
+	return [
+		...merged.filter((e) => e.kind === "folder").sort(byName),
+		...merged.filter((e) => e.kind === "file").sort(byName),
+	];
+}
+
+/**
+ * Where the browser is: its trail of folders or feeds, the entries of the
+ * current one, the picked files and the import that runs. The trail stays in
+ * memory, never in the route, so a catalog address never lands in history.
+ */
+export function useStorageBrowser(connectionId: string, connectionLabel: string) {
+	const qc = useQueryClient();
+	const { stage } = useImportStaging();
+	const [source, setSource] = useState<StorageSource | null>(null);
+	const [trail, setTrail] = useState<Crumb[]>([]);
+	const [entries, setEntries] = useState<StorageEntry[]>([]);
+	const [cursor, setCursor] = useState<string | null>(null);
+	const [loading, setLoading] = useState(true);
+	const [error, setError] = useState<string | null>(null);
+	const [picked, setPicked] = useState<Set<string>>(new Set());
+	const [inLibrary, setInLibrary] = useState<Set<string>>(new Set());
+	const [run, setRun] = useState<ImportRun | null>(null);
+	const [summary, setSummary] = useState<ImportSummary | null>(null);
+	const listing = useRef(0);
+	const [opening, setOpening] = useState(0);
+	const activeRun = useRef<AbortController | null>(null);
+
+	useEffect(() => () => activeRun.current?.abort(), []);
+
+	const refreshLibrary = useCallback(async () => {
+		const known = await getBookIdsBySource(connectionId);
+		setInLibrary(new Set(known.keys()));
+	}, [connectionId]);
+
+	const load = useCallback(async (src: StorageSource, crumb: Crumb, from: string | null) => {
+		const ticket = ++listing.current;
+		setLoading(true);
+		setError(null);
+		try {
+			const page = await src.list(crumb.location, from);
+			if (ticket !== listing.current) return;
+			setEntries((prev) => (from ? mergePage(prev, page.entries, src.sortsByName) : page.entries));
+			setCursor(page.cursor);
+		} catch (err) {
+			if (ticket !== listing.current) return;
+			logFailure("list failed", err);
+			setError(importErrorMessage(err));
+			// A failed next page keeps its cursor, so Load more tries it again.
+			if (!from) {
+				setEntries([]);
+				setCursor(null);
+			}
+		} finally {
+			if (ticket === listing.current) setLoading(false);
+		}
+	}, []);
+
+	useEffect(() => {
+		let alive = true;
+		setError(null);
+		setLoading(true);
+		setSource(null);
+		setTrail([]);
+		setEntries([]);
+		setPicked(new Set());
+		storageSourceFor(connectionId)
+			.then((src) => {
+				if (!alive) return;
+				const root = { location: src.root, title: connectionLabel };
+				setSource(src);
+				setTrail([root]);
+				void load(src, root, null);
+			})
+			.catch((err) => {
+				if (!alive) return;
+				logFailure("open failed", err);
+				setError(importErrorMessage(err));
+				setLoading(false);
+			});
+		void refreshLibrary();
+		return () => {
+			alive = false;
+		};
+	}, [connectionId, connectionLabel, load, refreshLibrary, opening]);
+
+	const goTo = (next: Crumb[]) => {
+		if (!source || run) return;
+		setTrail(next);
+		setPicked(new Set());
+		setSummary(null);
+		void load(source, next[next.length - 1], null);
+	};
+
+	const open = (crumb: Crumb) => goTo([...trail, crumb]);
+	const goUpTo = (index: number) => goTo(trail.slice(0, index + 1));
+
+	const search = async (query: string) => {
+		if (!source || !query.trim()) return;
+		try {
+			const location = await source.searchLocation(query.trim());
+			if (!location) {
+				toast.warning("This catalog has no search");
+				return;
+			}
+			goTo([...trail.slice(0, 1), { location, title: `Search: ${query.trim()}` }]);
+		} catch (err) {
+			logFailure("search failed", err);
+			toast.warning(importErrorMessage(err));
+		}
+	};
+
+	const loadMore = () => {
+		if (source && cursor && !loading) void load(source, trail[trail.length - 1], cursor);
+	};
+
+	const toggle = (file: StorageFile) =>
+		setPicked((prev) => {
+			const next = new Set(prev);
+			if (next.has(file.key)) next.delete(file.key);
+			else next.add(file.key);
+			return next;
+		});
+
+	const afterImport = () => {
+		qc.invalidateQueries({ queryKey: bookKeys.all });
+		qc.invalidateQueries({ queryKey: bookKeys.covers });
+		qc.invalidateQueries({ queryKey: collectionKeys.all });
+		scheduleSyncPush();
+		void refreshLibrary();
+	};
+
+	const endRun = () => {
+		activeRun.current = null;
+		setRun(null);
+	};
+
+	const startRun = () => {
+		const controller = new AbortController();
+		activeRun.current = controller;
+		setSummary(null);
+		setRun({ progress: NO_PROGRESS, filePct: 0, cancel: () => controller.abort() });
+		return controller;
+	};
+
+	/** One file goes to the Add-book page like a picked one; several are added straight away. */
+	const importPicked = async () => {
+		if (!source || run) return;
+		const files = entries.filter(
+			(e): e is StorageFile => e.kind === "file" && picked.has(e.key) && !e.unavailable,
+		);
+		if (files.length === 0) return;
+		if (files.length === 1) {
+			const controller = startRun();
+			setRun((r) => r && { ...r, progress: { done: 0, total: 1, current: files[0].name } });
+			try {
+				const staged = await stageRemoteFile(source, files[0], {
+					signal: controller.signal,
+					onProgress: (pct) => setRun((r) => r && { ...r, filePct: pct }),
+				});
+				setPicked(new Set());
+				stage(staged);
+			} catch (err) {
+				if (!controller.signal.aborted && errorCode(err) !== "CANCELLED") {
+					logFailure("import failed", err);
+					toast.warning(importErrorMessage(err));
+				}
+			} finally {
+				endRun();
+			}
+			return;
+		}
+		await importBatch(files);
+	};
+
+	/** Every file of the current folder or feed, as one ordered collection named after it. */
+	const importAllAsCollection = async () => {
+		if (!source || run) return;
+		const here = trail[trail.length - 1];
+		const controller = startRun();
+		let files: StorageFile[];
+		try {
+			files = await listAllFiles(source, here.location);
+		} catch (err) {
+			logFailure("list failed", err);
+			toast.warning(importErrorMessage(err));
+			endRun();
+			return;
+		}
+		if (controller.signal.aborted) {
+			endRun();
+			return;
+		}
+		await importBatch(files, here.title || connectionLabel, controller);
+	};
+
+	const importBatch = async (
+		files: StorageFile[],
+		collectionName?: string,
+		controller = startRun(),
+	) => {
+		if (!source) return;
+		try {
+			const result = await importRemoteFiles({
+				source,
+				files,
+				collectionName,
+				describeError: (err) => {
+					logFailure("import failed", err);
+					return importErrorMessage(err);
+				},
+				signal: controller.signal,
+				onProgress: (progress) => setRun((r) => r && { ...r, progress, filePct: 0 }),
+				onFileProgress: (pct) => setRun((r) => r && { ...r, filePct: pct }),
+			});
+			setSummary({ ...result, total: files.length });
+			setPicked(new Set());
+		} catch (err) {
+			logFailure("batch failed", err);
+			toast.warning(importErrorMessage(err));
+		} finally {
+			endRun();
+			afterImport();
+		}
+	};
+
+	return {
+		source,
+		trail,
+		entries,
+		hasMore: cursor !== null,
+		loading,
+		error,
+		picked,
+		inLibrary,
+		run,
+		summary,
+		dismissSummary: () => setSummary(null),
+		open,
+		goUpTo,
+		search,
+		loadMore,
+		toggle,
+		retry: () =>
+			source && trail.length > 0
+				? void load(source, trail[trail.length - 1], null)
+				: setOpening((n) => n + 1),
+		importPicked,
+		importAllAsCollection,
+	};
+}

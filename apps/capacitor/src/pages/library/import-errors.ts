@@ -21,6 +21,10 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	PDF_DAMAGED_TOO_LARGE: { msg: "This PDF is damaged and too large to open", color: "warning" },
 	PDF_TOO_LARGE: { msg: "This PDF is too large to open", color: "warning" },
 	COMIC_TOO_LARGE: { msg: "This comic is too large to open", color: "warning" },
+	REMOTE_TOO_LARGE_HERE: {
+		msg: "Files this large import from your storage in the Android app only",
+		color: "warning",
+	},
 	COMIC_ENCRYPTED: { msg: "Password-protected comics aren't supported", color: "warning" },
 	COMIC_DAMAGED: { msg: "This comic is damaged and can't be opened", color: "warning" },
 	COMIC_UNSUPPORTED: {
@@ -84,6 +88,24 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 		msg: "Importing this file took too long and was stopped. Nothing was saved",
 		color: "warning",
 	},
+	FORMAT_UNSUPPORTED: { msg: "This format can't be imported", color: "warning" },
+	SOURCE_NOT_SET_UP: {
+		msg: "This connection isn't set up on this device. Add its keys in Settings, Storage",
+		color: "warning",
+	},
+	SOURCE_UNREACHABLE: { msg: "Couldn't reach your storage. Nothing was saved", color: "warning" },
+	SOURCE_LOGIN_NEEDED: {
+		msg: "This catalog needs a name and password. Add them in Settings, Storage",
+		color: "warning",
+	},
+	SOURCE_LOGIN_REJECTED: {
+		msg: "Your storage turned down the login. Check it in Settings, Storage",
+		color: "warning",
+	},
+	SOURCE_NO_PERMISSION: { msg: "This login may not read that file", color: "warning" },
+	SOURCE_NOT_FOUND: { msg: "This file is no longer there", color: "warning" },
+	SOURCE_BAD_ANSWER: { msg: "Your storage sent an answer that can't be read", color: "warning" },
+	SOURCE_REFUSED: { msg: "This address may not be used", color: "warning" },
 };
 
 /**

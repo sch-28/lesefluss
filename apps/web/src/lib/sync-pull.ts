@@ -252,6 +252,8 @@ async function readUserSyncData(
 		source: syncBooks.source,
 		catalogId: syncBooks.catalogId,
 		sourceUrl: syncBooks.sourceUrl,
+		sourceConnectorId: syncBooks.sourceConnectorId,
+		sourcePath: syncBooks.sourcePath,
 		finishedAt: syncBooks.finishedAt,
 		firstSittingAt: syncBooks.firstSittingAt,
 		addedAt: syncBooks.addedAt,
@@ -464,6 +466,9 @@ async function readUserSyncData(
 				source: b.source,
 				catalogId: b.catalogId,
 				sourceUrl: b.sourceUrl,
+				...(b.sourceConnectorId && b.sourcePath
+					? { sourceConnectorId: b.sourceConnectorId, sourcePath: b.sourcePath }
+					: {}),
 				finishedAt: b.finishedAt ? toMs(b.finishedAt) : null,
 				firstSittingAt: b.firstSittingAt ? toMs(b.firstSittingAt) : null,
 				addedAt: b.addedAt ? toMs(b.addedAt) : null,

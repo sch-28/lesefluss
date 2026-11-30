@@ -163,6 +163,15 @@ export async function getBookByCatalogId(catalogId: string): Promise<Book | null
 	return rows[0] ?? null;
 }
 
+/** The live books imported from one connection, by the path inside it: an import of the same path again is a copy. */
+export async function getBookIdsBySource(sourceConnectorId: string): Promise<Map<string, string>> {
+	const rows = await db
+		.select({ id: books.id, sourcePath: books.sourcePath })
+		.from(books)
+		.where(and(eq(books.sourceConnectorId, sourceConnectorId), eq(books.deleted, false)));
+	return new Map(rows.flatMap((r) => (r.sourcePath ? [[r.sourcePath, r.id] as const] : [])));
+}
+
 /**
  * Fetch book content (plain text, cover, chapters) by book id.
  * Returns undefined if the book or its content doesn't exist.
@@ -837,6 +846,8 @@ export async function applyBookMerge(
 		originalFormat,
 		pageOptions,
 		pageOptionsUpdatedAt,
+		sourceConnectorId,
+		sourcePath,
 		...unrouted
 	} = update;
 	// A column added to BookMergeUpdate must be routed above, under its stamp.
@@ -852,6 +863,8 @@ export async function applyBookMerge(
 		originalFormat,
 		pageOptions,
 		pageOptionsUpdatedAt,
+		sourceConnectorId,
+		sourcePath,
 	});
 	let skippedPosition: PositionRow | null = null;
 	if (wordPosition !== undefined && updatedAt !== undefined) {
@@ -911,15 +924,41 @@ export async function applyBookMerge(
 	return { unrouted: skipped, skippedPosition };
 }
 
+/** A book found by its contents takes the storage place it was found at, unless it already has one. */
+export async function adoptBookSource(
+	id: string,
+	sourceConnectorId: string,
+	sourcePath: string,
+): Promise<void> {
+	await updateBook(id, { sourceConnectorId, sourcePath }, undefined, {
+		isDeviceLocal: true,
+		onlyIf: isNull(books.sourceConnectorId),
+	});
+}
+
 /** Each guarded in SQL by the rule `pageBookMergeUpdate` decided it on. */
 async function applyPageBookMerge(
 	id: string,
 	update: Pick<
 		BookMergeUpdate,
-		"positionUnit" | "sourceSha256" | "originalFormat" | "pageOptions" | "pageOptionsUpdatedAt"
+		| "positionUnit"
+		| "sourceSha256"
+		| "originalFormat"
+		| "pageOptions"
+		| "pageOptionsUpdatedAt"
+		| "sourceConnectorId"
+		| "sourcePath"
 	>,
 ): Promise<void> {
 	const local = { isDeviceLocal: true };
+	if (update.sourceConnectorId && update.sourcePath) {
+		await updateBook(
+			id,
+			{ sourceConnectorId: update.sourceConnectorId, sourcePath: update.sourcePath },
+			undefined,
+			{ ...local, onlyIf: isNull(books.sourceConnectorId) },
+		);
+	}
 	if (update.positionUnit === "page") {
 		await updateBook(id, { positionUnit: "page" }, undefined, {
 			...local,
