@@ -273,6 +273,24 @@ function useResetBookProgress() {
 	});
 }
 
+/** Mark as finished / Mark as not finished; each undoes the other. */
+function useSetBookFinished() {
+	const qc = useQueryClient();
+	return useMutation({
+		mutationFn: async ({ id, isFinished }: { id: string; isFinished: boolean }) => {
+			if (isFinished) await queries.markBookFinished(id);
+			else await queries.markBookNotFinished(id);
+		},
+		onSuccess: (_data, { id }) => {
+			qc.invalidateQueries({ queryKey: bookKeys.detail(id), exact: true });
+			qc.invalidateQueries({ queryKey: bookKeys.all });
+			qc.invalidateQueries({ queryKey: statsKeys.all });
+			scheduleSyncPush();
+		},
+		onError: () => toast.error("Couldn't save your changes"),
+	});
+}
+
 /**
  * Delete a book (disk file + both DB rows).
  *
@@ -326,4 +344,5 @@ export const bookHooks = {
 	useSetPageOptions,
 	useDeleteBook,
 	useResetBookProgress,
+	useSetBookFinished,
 };

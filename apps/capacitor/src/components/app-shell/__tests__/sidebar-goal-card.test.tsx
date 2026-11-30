@@ -66,7 +66,7 @@ describe("SidebarGoalCard", () => {
 
 	it("shows the streak and continues the book when it can't take a goal", async () => {
 		const open = vi.fn();
-		continueReading = { book: book({ wordPosition: wordPos(1000) }), open };
+		continueReading = { book: book({ wordPosition: wordPos(1000), finishedAt: 1 }), open };
 		rendered = await render(<SidebarGoalCard isCollapsed={false} />);
 		expect(rendered.text()).toBe("12-day streak");
 		rendered.getButton("Continue Dune").click();

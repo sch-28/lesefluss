@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
 	bookStatus,
 	displayAuthor,
-	FINISHED_PERCENT_THRESHOLD,
 	isFinished,
+	isLegacyFinishedPosition,
+	isOnLastPage,
 	nextRating,
 	POSITIONS_PER_PAGE,
 	progressPercent,
@@ -20,13 +21,18 @@ describe("bookStatus", () => {
 	it("derives from progress when no status is stored", () => {
 		expect(bookStatus({ wordCount: 100, wordPosition: 0, ...SAT })).toBe("want");
 		expect(bookStatus({ wordCount: 100, wordPosition: 50, ...SAT })).toBe("reading");
-		expect(
-			bookStatus({
-				wordCount: 100,
-				wordPosition: FINISHED_PERCENT_THRESHOLD,
-				firstSittingAt: null,
-			}),
-		).toBe("finished");
+		expect(bookStatus({ wordCount: 100, wordPosition: 50, finishedAt: 7, ...SAT })).toBe(
+			"finished",
+		);
+	});
+
+	it("never derives Finished from the position, however near the end", () => {
+		expect(bookStatus({ wordCount: 100, wordPosition: 96, ...SAT })).toBe("reading");
+		expect(bookStatus({ wordCount: 100, wordPosition: 100, finishedAt: null, ...SAT })).toBe(
+			"reading",
+		);
+		const lastPage = { wordCount: 3000, wordPosition: 2000, positionUnit: "page", ...SAT };
+		expect(bookStatus(lastPage)).toBe("reading");
 	});
 
 	it("keeps a book with a saved position but no real sitting on Want to read", () => {
@@ -79,28 +85,34 @@ describe("bookStatus", () => {
 	});
 });
 
-describe("a page book's finished rule", () => {
-	const pages = (pageCount: number, wordPosition: number) => ({
-		wordCount: pageCount * POSITIONS_PER_PAGE,
-		wordPosition,
-		positionUnit: "page" as const,
-		...SAT,
+describe("isFinished", () => {
+	it("is the stored finish and nothing else", () => {
+		expect(isFinished({ finishedAt: 1 })).toBe(true);
+		expect(isFinished({ finishedAt: new Date(1) })).toBe(true);
+		expect(isFinished({ finishedAt: null })).toBe(false);
+		expect(isFinished({})).toBe(false);
 	});
+});
 
-	it.each([2, 300])("finishes a %i-page book on its last page, and not a page before", (n) => {
+describe("isLegacyFinishedPosition", () => {
+	it("keeps the old 95 % rule for words and the last page for page books", () => {
+		expect(isLegacyFinishedPosition(285_000, 300_000)).toBe(true);
+		expect(isLegacyFinishedPosition(284_999, 300_000)).toBe(false);
+		expect(isLegacyFinishedPosition(285_000, 300_000, "page")).toBe(false);
+		expect(isLegacyFinishedPosition(299_000, 300_000, "page")).toBe(true);
+		expect(isLegacyFinishedPosition(0, 0)).toBe(false);
+	});
+});
+
+describe("a page book's last page", () => {
+	it.each([1, 2, 300])("is the last page of a %i-page book, and not a page before", (n) => {
+		const count = n * POSITIONS_PER_PAGE;
 		const last = (n - 1) * POSITIONS_PER_PAGE;
-		expect(isFinished(pages(n, last - 1))).toBe(false);
-		expect(bookStatus(pages(n, last - 1))).toBe("reading");
-		expect(isFinished(pages(n, last))).toBe(true);
-		expect(bookStatus(pages(n, last))).toBe("finished");
-	});
-
-	it("keeps the 95 % rule for a book of words", () => {
-		expect(isFinished({ wordCount: 300_000, wordPosition: 285_000 })).toBe(true);
-		expect(isFinished({ wordCount: 300_000, wordPosition: 285_000, positionUnit: "word" })).toBe(
-			true,
+		expect(isOnLastPage(last, count)).toBe(true);
+		expect(isOnLastPage(last - 1, count)).toBe(false);
+		expect(progressPercent({ wordCount: count, wordPosition: last, positionUnit: "page" })).toBe(
+			100,
 		);
-		expect(isFinished({ ...pages(300, 285_000) })).toBe(false);
 	});
 });
 

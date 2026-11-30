@@ -1,6 +1,7 @@
 import {
 	CHAPTER_TOKENIZER_VERSION,
 	FIRST_CONTENT_REV,
+	isLegacyFinishedPosition,
 	REAL_SITTING_MS,
 	type SyncBook,
 	type SyncPushStamps,
@@ -66,7 +67,10 @@ export function bookInsertValues(
 		sourceUrl: book.sourceUrl ?? null,
 		sourceConnectorId: book.sourcePath ? (book.sourceConnectorId ?? null) : null,
 		sourcePath: book.sourceConnectorId ? (book.sourcePath ?? null) : null,
-		finishedAt: book.finishedAt != null ? new Date(book.finishedAt) : null,
+		finishedAt: pushedFinishedAt(book, now),
+		finishedUpdatedAt: book.finishedUpdatedAt
+			? new Date(Math.min(book.finishedUpdatedAt, now))
+			: null,
 		firstSittingAt: book.firstSittingAt != null ? new Date(book.firstSittingAt) : null,
 		addedAt: book.addedAt != null ? new Date(book.addedAt) : null,
 		seriesId: book.seriesId ?? null,
@@ -99,6 +103,25 @@ export function bookInsertValues(
 		pageOptionsUpdatedAt:
 			book.pageOptionsUpdatedAt != null ? new Date(Math.min(book.pageOptionsUpdatedAt, now)) : null,
 	};
+}
+
+/**
+ * The pushed finish, within when it can have happened: not after now, not before
+ * the book entered the library. A client that pre-dates the stored finish
+ * (no `finishedUpdatedAt`) still finishes its books by position, so the server
+ * applies that legacy rule for it.
+ */
+function pushedFinishedAt(book: SyncBook, now: number): Date | null {
+	const isLegacyClient = book.finishedUpdatedAt === undefined;
+	const at =
+		book.finishedAt ??
+		(isLegacyClient &&
+		!book.deleted &&
+		isLegacyFinishedPosition(book.wordPosition, book.wordCount ?? 0, book.positionUnit ?? "word")
+			? now
+			: null);
+	if (at == null) return null;
+	return new Date(Math.min(Math.max(at, book.addedAt ?? 0), now));
 }
 
 /** Conflict target for the books upsert. */
@@ -165,6 +188,11 @@ const CONTENT_REV_NOT_OLDER = "excluded.content_rev >= sync_books.content_rev";
 
 const PAGE_OPTIONS_NEWER =
 	"excluded.page_options_updated_at IS NOT NULL AND (sync_books.page_options_updated_at IS NULL OR excluded.page_options_updated_at > sync_books.page_options_updated_at)";
+
+const FINISH_REVISION_NEWER =
+	"COALESCE(excluded.finished_updated_at, 'epoch'::timestamp) > COALESCE(sync_books.finished_updated_at, 'epoch'::timestamp)";
+const FINISH_REVISION_EQUAL =
+	"COALESCE(excluded.finished_updated_at, 'epoch'::timestamp) = COALESCE(sync_books.finished_updated_at, 'epoch'::timestamp)";
 
 const SERIES_REVISION_NEWER =
 	"COALESCE(excluded.series_updated_at, 'epoch'::timestamp) > COALESCE(sync_books.series_updated_at, 'epoch'::timestamp)";
@@ -350,10 +378,14 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 	// Set once, as a pair: a later push never re-points a book at another file.
 	sourceConnectorId: sql`COALESCE(sync_books.source_connector_id, excluded.source_connector_id)`,
 	sourcePath: sql`CASE WHEN sync_books.source_connector_id IS NULL THEN excluded.source_path ELSE sync_books.source_path END`,
-	// Sticky: a finish already recorded is never unset by a client that
-	// does not know the field, or by one that has not backfilled yet.
+	// A newer finish revision wins, a cleared finish included. A push without
+	// one (a client that pre-dates it, or a book never marked) only fills a
+	// missing finish, so it can never undo a newer Mark as not finished.
 	finishedAt: sql.raw(
-		`CASE WHEN ${SAME_UNIT} THEN COALESCE(sync_books.finished_at, excluded.finished_at) ELSE sync_books.finished_at END`,
+		`CASE WHEN NOT (${SAME_UNIT}) THEN sync_books.finished_at WHEN ${FINISH_REVISION_NEWER} THEN excluded.finished_at WHEN ${FINISH_REVISION_EQUAL} THEN COALESCE(sync_books.finished_at, excluded.finished_at) ELSE sync_books.finished_at END`,
+	),
+	finishedUpdatedAt: sql.raw(
+		`CASE WHEN ${SAME_UNIT} THEN GREATEST(excluded.finished_updated_at, sync_books.finished_updated_at) ELSE sync_books.finished_updated_at END`,
 	),
 	firstSittingAt: sql`LEAST(sync_books.first_sitting_at, excluded.first_sitting_at)`,
 	// Earliest wins rather than last-write-wins: an add date is a fact about the

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { isFinished } from "@lesefluss/core";
+import { isOnLastPage } from "@lesefluss/core";
 import { describe, expect, it, vi } from "vitest";
 import { planSpreads, spreadPlan } from "../pages/layout/spread-plan";
 import { fakeClock } from "../position/__tests__/fakes";
@@ -101,9 +101,8 @@ describe("the page view on the position controller", () => {
 		}
 		expect(controller.browseAnchor()).toBeNull();
 		expect(saves).toEqual([1000, 2000, 3000].map((word) => ({ word, source: "settle" })));
-		const book = { wordCount: pageCount * 1000, positionUnit: "page" as const };
-		expect(isFinished({ ...book, wordPosition: saves[1].word })).toBe(false);
-		expect(isFinished({ ...book, wordPosition: saves[2].word })).toBe(true);
+		expect(isOnLastPage(saves[1].word, pageCount * 1000)).toBe(false);
+		expect(isOnLastPage(saves[2].word, pageCount * 1000)).toBe(true);
 	});
 
 	it("turns cue the progress bar away", () => {
@@ -135,7 +134,7 @@ describe("double page on the position controller", () => {
 		expect(saves.map((save) => save.word)).toEqual([1000, 3000]);
 		view.step(1);
 		expect(saves.at(-1)).toEqual({ word: 5000, source: "settle" });
-		expect(isFinished({ wordPosition: 5000, wordCount: 6000, positionUnit: "page" })).toBe(true);
+		expect(isOnLastPage(5000, 6000)).toBe(true);
 		view.step(-1);
 		expect(saves.at(-1)?.word).toBe(3000);
 	});

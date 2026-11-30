@@ -222,3 +222,29 @@ describe("browse leaves the saved position alone (ac-2)", () => {
 		expect(resumed.controller.saves).toEqual(resumed.browse.saves);
 	});
 });
+
+describe("a fling to the end, then close (LESE-327 ac-9)", () => {
+	it("leaves the sitting's words, speed, end spot and the saved place where reading stopped", () => {
+		const near = WORDS - 6_000;
+		const stopped = near + 4 * 120;
+		const { browse, controller } = drive([
+			...read(START, 1),
+			{ wait: 1_000, act: (a) => a.jump(near) },
+			{ wait: 1_000, act: (a) => a.readFromHere() },
+			...read(near, 4),
+			skimTo(WORDS - 50),
+		]);
+		const last = controller.rows.at(-1);
+		expect(last).toMatchObject({
+			kind: "flush",
+			wordsRead: 480,
+			endWord: stopped,
+			furthestWord: stopped,
+		});
+		expect(last?.wpmAvg).toBeGreaterThan(200);
+		expect(last?.wpmAvg).toBeLessThan(260);
+		expect(controller.saves.at(-1)).toBe(stopped);
+		expect(controller.rows).toEqual(browse.rows);
+		expect(controller.saves).toEqual(browse.saves);
+	});
+});

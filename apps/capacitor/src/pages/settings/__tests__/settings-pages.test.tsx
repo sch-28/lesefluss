@@ -397,7 +397,7 @@ describe("Goals page", () => {
 	it("adds a goal for a book picked from the ones that can still take one", async () => {
 		state.books = [
 			book("a"),
-			book("b", { wordPosition: 90_000 }),
+			book("b", { wordPosition: 90_000, finishedAt: 1 }),
 			book("c"),
 			book("d", { wordCount: 0 }),
 		];
@@ -417,7 +417,7 @@ describe("Goals page", () => {
 	});
 
 	it("disables Add goal and says why once every book being read has a goal", async () => {
-		state.books = [book("a"), book("b", { wordPosition: 90_000 })];
+		state.books = [book("a"), book("b", { wordPosition: 90_000, finishedAt: 1 })];
 		state.plans = [{ goal: { id: "g1", bookId: "a" }, plan: { kind: "plan", isComplete: true } }];
 		view = await renderPage(goalsPage);
 		const add = view.container.querySelector<HTMLButtonElement>("[data-testid=add-goal]");

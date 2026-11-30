@@ -84,7 +84,8 @@ describe("adoptState", () => {
 
 	it("is not offered without a local copy, for a finished book or an unknown length", () => {
 		expect(state({ book: null })).toBe("unavailable");
-		expect(state({ book: makeBook({ wordPosition: wordPos(990) }) })).toBe("unavailable");
+		expect(state({ book: makeBook({ finishedAt: 1 }) })).toBe("unavailable");
+		expect(state({ book: makeBook({ wordPosition: wordPos(990) }) })).toBe("adopt");
 		expect(state({ book: makeBook({ wordCount: 0 }) })).toBe("unavailable");
 	});
 

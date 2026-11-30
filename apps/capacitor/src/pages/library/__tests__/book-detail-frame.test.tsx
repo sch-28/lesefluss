@@ -197,9 +197,7 @@ describe("BookDetail loading frame", () => {
 		);
 		finale?.click();
 		await flush();
-		expect(chapterJump.writeOutsidePosition).toHaveBeenCalledWith(expect.anything(), "b1", 940, {
-			stampsFinished: false,
-		});
+		expect(chapterJump.writeOutsidePosition).toHaveBeenCalledWith(expect.anything(), "b1", 940);
 		expect(chapterJump.navigate).toHaveBeenCalledWith({
 			to: "/tabs/reader/$id",
 			params: { id: "b1" },

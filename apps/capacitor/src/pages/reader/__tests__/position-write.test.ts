@@ -293,16 +293,14 @@ describe("a position chosen outside the reader", () => {
 		spy.mockRestore();
 	});
 
-	it("does not finish the book on a jump to its last chapter, when told so", async () => {
-		await writeOutsidePosition(new QueryClient(), "b1", 999, { stampsFinished: false });
+	it("never finishes the book, even on its last word: finishing is the reader's and the user's", async () => {
+		await writeOutsidePosition(new QueryClient(), "b1", 999);
 		expect(row().word_position).toBe(999);
 		expect(finishedAt()).toBeNull();
 	});
 
 	it("I9: a chapter jump stores the chapter's word above the row it read, never finished, and loses to a row written after that read", async () => {
-		const jumped = await writeOutsidePosition(new QueryClient(), "b1", 999, {
-			stampsFinished: false,
-		});
+		const jumped = await writeOutsidePosition(new QueryClient(), "b1", 999);
 		const stamp = jumped.kind === "written" ? jumped.stamp : 0;
 		expect(row()).toMatchObject({ word_position: 999, updated_at: stamp });
 		expect(stamp).toBeGreaterThan(1000);
@@ -311,16 +309,9 @@ describe("a position chosen outside the reader", () => {
 		const read = await queries.getBook("b1");
 		raw.exec(`UPDATE books SET word_position = 400, updated_at = ${stamp + 1} WHERE id = 'b1'`);
 		const spy = vi.spyOn(queries, "getBook").mockResolvedValueOnce(read as never);
-		expect(
-			await writeOutsidePosition(new QueryClient(), "b1", 50, { stampsFinished: false }),
-		).toEqual({ kind: "stale" });
+		expect(await writeOutsidePosition(new QueryClient(), "b1", 50)).toEqual({ kind: "stale" });
 		expect(row().word_position).toBe(400);
 		spy.mockRestore();
-	});
-
-	it("finishes the book when a device read to its end", async () => {
-		await writeOutsidePosition(new QueryClient(), "b1", 999);
-		expect(finishedAt()).not.toBeNull();
 	});
 
 	it("reports a missing book", async () => {

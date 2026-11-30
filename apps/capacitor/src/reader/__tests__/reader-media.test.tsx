@@ -7,6 +7,8 @@ import { block, markupOf } from "../dom/__tests__/fixture";
 
 const db = vi.hoisted(() => ({
 	updateBook: vi.fn(),
+	markBookFinished: vi.fn(async () => true),
+	markBookNotFinished: vi.fn(async () => {}),
 	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
 	getBook: vi.fn(),
 	getBookContent: vi.fn(),

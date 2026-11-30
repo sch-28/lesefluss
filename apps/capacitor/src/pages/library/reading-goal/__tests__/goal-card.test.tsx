@@ -43,7 +43,9 @@ describe("GoalCard", () => {
 		view = await render(<GoalCard book={makeBook({ seriesId: "s" })} />);
 		expect(view.text()).toBe("");
 		view.unmount();
-		view = await render(<GoalCard book={makeBook({ wordPosition: wordPos(980) })} />);
+		view = await render(
+			<GoalCard book={makeBook({ wordPosition: wordPos(980), finishedAt: 5 })} />,
+		);
 		expect(view.text()).toBe("");
 	});
 

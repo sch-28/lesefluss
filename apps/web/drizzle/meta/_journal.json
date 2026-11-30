@@ -554,6 +554,13 @@
       "when": 1787961600000,
       "tag": "0093_book_source_connector",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1788048000000,
+      "tag": "0094_finished_state",
+      "breakpoints": true
     }
   ]
 }

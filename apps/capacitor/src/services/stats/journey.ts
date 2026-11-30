@@ -42,9 +42,8 @@ export function buildJourney(input: JourneyInput): Journey {
 	// should not stretch the span it took to read.
 	//
 	// A finish before the first sitting is reachable rather than hypothetical:
-	// `backfillFinishedAt` falls back to `addedAt` for a book with no local
-	// sessions, so a library restored from the server can carry a finish date from
-	// before any local session exists. Measuring to it would report a week of
+	// Mark as finished on an unread book, or migration 0102 falling back to
+	// `addedAt`, gives a finish date from before any local session. Measuring to it would report a week of
 	// reading as one day, and would order the milestones backwards.
 	const hasUsableFinish =
 		input.finishedAt != null &&

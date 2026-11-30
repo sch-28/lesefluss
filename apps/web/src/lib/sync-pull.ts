@@ -255,6 +255,7 @@ async function readUserSyncData(
 		sourceConnectorId: syncBooks.sourceConnectorId,
 		sourcePath: syncBooks.sourcePath,
 		finishedAt: syncBooks.finishedAt,
+		finishedUpdatedAt: syncBooks.finishedUpdatedAt,
 		firstSittingAt: syncBooks.firstSittingAt,
 		addedAt: syncBooks.addedAt,
 		tokenizerVersion: syncBooks.tokenizerVersion,
@@ -470,6 +471,7 @@ async function readUserSyncData(
 					? { sourceConnectorId: b.sourceConnectorId, sourcePath: b.sourcePath }
 					: {}),
 				finishedAt: b.finishedAt ? toMs(b.finishedAt) : null,
+				finishedUpdatedAt: b.finishedUpdatedAt ? toMs(b.finishedUpdatedAt) : null,
 				firstSittingAt: b.firstSittingAt ? toMs(b.firstSittingAt) : null,
 				addedAt: b.addedAt ? toMs(b.addedAt) : null,
 				tokenizerVersion: tombstoneOfWithheld ? undefined : b.tokenizerVersion,

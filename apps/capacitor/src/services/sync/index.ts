@@ -622,6 +622,7 @@ export function bookToSync(book: Book, contentData?: BookContent | null): SyncBo
 					}
 				: {}),
 		finishedAt: book.finishedAt,
+		finishedUpdatedAt: book.finishedUpdatedAt,
 		addedAt: book.addedAt,
 		firstSittingAt: book.firstSittingAt,
 		tokenizerVersion: book.tokenizerVersion,

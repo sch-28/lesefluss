@@ -3,7 +3,7 @@ import {
 	dayNumberOf,
 	goalAheadBehind,
 	goalPlanLine,
-	isFinishedPosition,
+	isFinished,
 } from "@lesefluss/core";
 import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
@@ -60,6 +60,7 @@ export async function memberGoalStatuses(
 				dailyPercent: syncReadingGoals.dailyPercent,
 			},
 			wordPosition: syncBooks.wordPosition,
+			finishedAt: syncBooks.finishedAt,
 			wordCount: syncBooks.wordCount,
 		})
 		.from(syncReadingGoals)
@@ -99,7 +100,7 @@ export async function memberGoalStatuses(
 		const zone = zones.get(row.userId);
 		if (out.has(row.userId) || !zone || !row.wordCount) continue;
 		// A finished book completes the goal on the member's next read; until it syncs it still looks active.
-		if (isFinishedPosition(row.wordPosition, row.wordCount)) continue;
+		if (isFinished(row)) continue;
 		const today = dayNumberOf(dayOf(now, zone) ?? "");
 		if (today === null) continue;
 		const line = goalPlanLine(row.goal, row.wordCount);

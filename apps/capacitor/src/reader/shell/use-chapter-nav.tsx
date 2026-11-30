@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useChapterAutoAdvance } from "@/pages/reader/chapter-auto-advance";
 import { ChapterButtons } from "@/pages/reader/chapter-buttons";
 import { NextChapterFooter } from "@/pages/reader/next-chapter-footer";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book } from "@/services/db/schema";
-import { useTextEndOffer } from "./collection-next";
+import { useBookFinish, useFinishOnReadEnd } from "./book-finish";
+import { useTextEnd } from "./collection-next";
 import type { ReaderSession } from "./reader-session";
 import type { LayoutView } from "./use-layout-view";
 
@@ -16,7 +17,7 @@ const MIN_CHAPTER_WORDS = 32;
  * its own position, and the reader moves on by opening the next one. Settling
  * on the last word or RSVP running out moves on by itself; at the end of the
  * chapter the reading bar offers previous and next, and the header always does.
- * Any other book's end offers the next one in its ordered collection.
+ * Any other book's end offers Mark as finished and the next one in its ordered collection.
  */
 export function useChapterNav(
 	book: Book,
@@ -33,7 +34,9 @@ export function useChapterNav(
 	const hasNext = book.chapterIndex != null && total != null && book.chapterIndex < total - 1;
 	const [isAtEnd, setAtEnd] = useState(false);
 	const isSerial = book.seriesId != null;
-	const endOffer = useTextEndOffer(book, view, isTextShown);
+	const finish = useBookFinish(book.id, book.finishedAt);
+	useFinishOnReadEnd(finish, controller, view, wordCount);
+	const endOffer = useTextEnd(book, view, isTextShown, finish);
 
 	useEffect(() => {
 		if (!isSerial || !view || !controller) return;
@@ -82,5 +85,10 @@ export function useChapterNav(
 			onNext={next}
 		/>
 	) : null;
-	return { footer, headerNav, onRsvpFinished: tryAdvance };
+	const { byReading } = finish;
+	const onRsvpFinished = useCallback(() => {
+		byReading();
+		return tryAdvance();
+	}, [byReading, tryAdvance]);
+	return { footer, headerNav, onRsvpFinished };
 }

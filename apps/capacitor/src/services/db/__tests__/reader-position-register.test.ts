@@ -129,7 +129,7 @@ describe("writeReaderPosition", () => {
 		expect(result).toMatchObject({ isWritten: false, row: null });
 	});
 
-	it("marks the book finished the first time the position crosses the end", async () => {
+	it("never finishes the book on its own, even on the last word", async () => {
 		await writeReaderPosition("b1", {
 			wordPosition: wordPos(999),
 			lastRead: 2000,
@@ -139,7 +139,7 @@ describe("writeReaderPosition", () => {
 		const { finished_at } = raw.prepare("SELECT finished_at FROM books WHERE id = 'b1'").get() as {
 			finished_at: number | null;
 		};
-		expect(finished_at).toBe(2000);
+		expect(finished_at).toBeNull();
 	});
 
 	it("a pull and a reader write in either order end with the newest revision", async () => {

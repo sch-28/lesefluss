@@ -21,6 +21,7 @@ vi.mock("../../../../services/db/hooks", () => {
 		queryHooks: {
 			useUpdateBook: mutation,
 			useResetBookProgress: mutation,
+			useSetBookFinished: mutation,
 			useDeleteBook: mutation,
 			useSeriesMemberships: () => ({ data: new Set() }),
 		},

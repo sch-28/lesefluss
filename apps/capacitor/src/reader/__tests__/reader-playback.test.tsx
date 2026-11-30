@@ -14,6 +14,8 @@ type ReadAloudOptions = {
 
 const db = vi.hoisted(() => ({
 	updateBook: vi.fn(),
+	markBookFinished: vi.fn(async () => true),
+	markBookNotFinished: vi.fn(async () => {}),
 	getBook: vi.fn(),
 	getBookContent: vi.fn(),
 	loadBookWordIndex: vi.fn(),
@@ -231,6 +233,10 @@ const { dispatchCommandKey } = await import("@/commands/dispatcher");
 const one = "Chapter one opens here.";
 const two = "Chapter two goes on.";
 const text = `${one}\n\n${two}`;
+/** Word 7 is this book's last: reading it finishes the book once (LESE-327), a render these tests do not count. */
+async function finishedBefore() {
+	db.getBook.mockResolvedValue({ ...(await db.getBook()), finishedAt: 1 });
+}
 const markup = serializeBookMarkup(
 	markupOf({
 		blocks: [
@@ -431,6 +437,7 @@ describe("RSVP on the reader", () => {
 	});
 
 	it("a cadence save re-renders the reader but never the view showing the words (trap 2)", async () => {
+		await finishedBefore();
 		view = await openReady();
 		await click(view.getButton("Switch to RSVP reader"));
 		const renders = rsvpView.renders;
@@ -539,6 +546,7 @@ describe("book repair on open (LESE-302.1)", () => {
 
 describe("read aloud on the reader", () => {
 	it("a spoken word re-renders only what shows the position, not the reader's frame (LESE-258)", async () => {
+		await finishedBefore();
 		view = await openReady();
 		await click(view.getButton("Listen"));
 		const before = sittingIsReading.renders;

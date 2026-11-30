@@ -45,6 +45,7 @@ function book(id: string, overrides: Partial<Book> = {}) {
 		deleted: false,
 		wordPosition: wordPos(0),
 		wordCount: 1000,
+		finishedAt: null,
 		...overrides,
 	};
 }
@@ -114,10 +115,19 @@ describe("createGoal", () => {
 		).rejects.toThrow();
 	});
 
-	it("refuses a book that already counts as finished", async () => {
+	it("starts on a book near its end that is not finished", async () => {
+		const goal = await goals.createGoal(
+			book("aaaaaaaa", { wordPosition: wordPos(990) }),
+			{ mode: "pace", dailyPercent: 1 },
+			NOW,
+		);
+		expect(goal.status).toBe("active");
+	});
+
+	it("refuses a finished book", async () => {
 		await expect(
 			goals.createGoal(
-				book("aaaaaaaa", { wordPosition: wordPos(950) }),
+				book("aaaaaaaa", { finishedAt: NOW - 1 }),
 				{ mode: "pace", dailyPercent: 1 },
 				NOW,
 			),
@@ -136,7 +146,7 @@ describe("goal lifecycle", () => {
 		await goals.updateGoal(goal.id, { targetDate: "2026-03-20" }, NOW + 1);
 		expect((await goals.getActiveGoal("aaaaaaaa"))?.targetDate).toBe("2026-03-20");
 
-		await updateBook("aaaaaaaa", { wordPosition: wordPos(960) });
+		await updateBook("aaaaaaaa", { finishedAt: NOW + 2 });
 		await goals.completeFinishedGoals(NOW + 2);
 		expect(await goals.getActiveGoal("aaaaaaaa")).toBeNull();
 		expect((await goals.getGoalsForBook("aaaaaaaa"))[0]).toMatchObject({
@@ -194,7 +204,7 @@ describe("reminders", () => {
 		);
 		expect((await goals.getGoalsWithReminders()).map((g) => g.id)).toEqual([first.id]);
 
-		await updateBook("aaaaaaaa", { wordPosition: wordPos(960) });
+		await updateBook("aaaaaaaa", { finishedAt: NOW + 1 });
 		await goals.completeFinishedGoals(NOW + 1);
 		expect(await goals.getGoalsWithReminders()).toEqual([]);
 
@@ -217,13 +227,13 @@ describe("reminders", () => {
 });
 
 describe("completeFinishedGoals", () => {
-	it("completes the active goal once the book crosses the finished threshold", async () => {
+	it("completes the active goal once the book is finished, never on its position", async () => {
 		const goal = await goals.createGoal(book("aaaaaaaa"), { mode: "pace", dailyPercent: 1 }, NOW);
-		await updateBook("aaaaaaaa", { wordPosition: wordPos(949) });
+		await updateBook("aaaaaaaa", { wordPosition: wordPos(999) });
 		await goals.completeFinishedGoals(NOW + 1);
 		expect((await goals.getActiveGoal("aaaaaaaa"))?.id).toBe(goal.id);
 
-		await updateBook("aaaaaaaa", { wordPosition: wordPos(950) });
+		await updateBook("aaaaaaaa", { finishedAt: NOW + 2 });
 		await goals.completeFinishedGoals(NOW + 2);
 		expect((await goals.getGoalsForBook("aaaaaaaa"))[0]).toMatchObject({
 			status: "completed",
@@ -231,9 +241,9 @@ describe("completeFinishedGoals", () => {
 		});
 	});
 
-	it("agrees with the plan's finished rule at the threshold", async () => {
+	it("agrees with the plan: a position near the end is not finished", async () => {
 		const goal = await goals.createGoal(book("aaaaaaaa"), { mode: "pace", dailyPercent: 1 }, NOW);
-		await updateBook("aaaaaaaa", { wordPosition: wordPos(945) });
+		await updateBook("aaaaaaaa", { wordPosition: wordPos(960) });
 		const result = await goals.getReadingGoalPlan("aaaaaaaa", NOW + 1);
 		expect(result?.goal.id).toBe(goal.id);
 		expect(result?.plan.isComplete).toBe(false);
@@ -293,7 +303,7 @@ describe("book deletion", () => {
 describe("getReadingGoalPlan", () => {
 	it("keeps showing a goal the book completed, but not one replaced or removed", async () => {
 		const goal = await goals.createGoal(book("aaaaaaaa"), { mode: "pace", dailyPercent: 1 }, NOW);
-		await updateBook("aaaaaaaa", { wordPosition: wordPos(960) });
+		await updateBook("aaaaaaaa", { finishedAt: NOW });
 		const done = await goals.getReadingGoalPlan("aaaaaaaa", NOW + 1);
 		expect(done?.goal).toMatchObject({ id: goal.id, status: "completed" });
 		expect(done?.plan.isComplete).toBe(true);
@@ -304,24 +314,24 @@ describe("getReadingGoalPlan", () => {
 
 	it("stops showing a completed goal once the book is no longer finished", async () => {
 		await goals.createGoal(book("aaaaaaaa"), { mode: "pace", dailyPercent: 1 }, NOW);
-		await updateBook("aaaaaaaa", { wordPosition: wordPos(960) });
+		await updateBook("aaaaaaaa", { finishedAt: NOW });
 		expect((await goals.getReadingGoalPlan("aaaaaaaa", NOW + 1))?.goal.status).toBe("completed");
 
-		await updateBook("aaaaaaaa", { wordPosition: wordPos(400) });
+		await updateBook("aaaaaaaa", { finishedAt: null });
 		expect(await goals.getReadingGoalPlan("aaaaaaaa", NOW + 2)).toBeNull();
 	});
 
 	it("never brings back an older completed goal after a later one is removed", async () => {
 		await goals.createGoal(book("aaaaaaaa"), { mode: "pace", dailyPercent: 1 }, NOW);
-		await updateBook("aaaaaaaa", { wordPosition: wordPos(960) });
+		await updateBook("aaaaaaaa", { finishedAt: NOW });
 		await goals.completeFinishedGoals(NOW + 1);
-		await updateBook("aaaaaaaa", { wordPosition: wordPos(100) });
+		await updateBook("aaaaaaaa", { wordPosition: wordPos(100), finishedAt: null });
 		const later = await goals.createGoal(
 			book("aaaaaaaa", { wordPosition: wordPos(100) }),
 			{ mode: "pace", dailyPercent: 1 },
 			NOW + 2,
 		);
-		await updateBook("aaaaaaaa", { wordPosition: wordPos(960) });
+		await updateBook("aaaaaaaa", { finishedAt: NOW + 2 });
 		await goals.deleteGoal(later.id, NOW + 3);
 		expect(await goals.getReadingGoalPlan("aaaaaaaa", NOW + 4)).toBeNull();
 	});

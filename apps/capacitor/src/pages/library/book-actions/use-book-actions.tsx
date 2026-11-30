@@ -99,6 +99,7 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 	const { isLoggedIn } = useSyncContext();
 	const canShare = isLoggedIn && SYNC_ENABLED;
 	const update = queryHooks.useUpdateBook();
+	const setFinished = queryHooks.useSetBookFinished();
 	const reset = queryHooks.useResetBookProgress();
 	const remove = queryHooks.useDeleteBook();
 	const [menuBook, setMenuBook] = useState<Book | null>(null);
@@ -165,7 +166,11 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 							icon: BookMarked,
 							stored: isBookStatus(book.status) ? book.status : null,
 							automatic: bookStatus({ ...book, status: null }),
-							onPick: (status) => update.mutate({ id: book.id, values: { status } }),
+							// Finished is the stored finish, so it counts for goals, feed and stats too.
+							onPick: (status) =>
+								status === "finished"
+									? setFinished.mutate({ id: book.id, isFinished: true })
+									: update.mutate({ id: book.id, values: { status } }),
 						},
 					];
 				case "rate":

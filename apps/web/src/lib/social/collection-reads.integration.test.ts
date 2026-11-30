@@ -114,6 +114,13 @@ describe.skipIf(!hasDb)("collection buddy reads (integration)", () => {
 			.set({ wordPosition })
 			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
 	}
+	/** The last page shown: the app stores the finish with the place. */
+	async function readToEnd(userId: string, bookId: string) {
+		await db
+			.update(syncBooks)
+			.set({ wordPosition: LAST_PAGE, finishedAt: new Date() })
+			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
+	}
 	async function activeMembers(buddyReadId: string) {
 		const rows = await db
 			.select({ userId: buddyReadMember.userId })
@@ -278,9 +285,9 @@ describe.skipIf(!hasDb)("collection buddy reads (integration)", () => {
 	test("both see where each is; the next place is advice and holds nobody back", async () => {
 		// Place 4 has no file on either side; place 5 only the sender's.
 		const { shareId, bookOf } = await together(alice, bob, ["ab", "ab", "ab", "-", "a"]);
-		await setPosition(alice, bookOf(alice, 0), LAST_PAGE);
-		await setPosition(bob, bookOf(bob, 0), LAST_PAGE);
-		await setPosition(alice, bookOf(alice, 1), LAST_PAGE);
+		await readToEnd(alice, bookOf(alice, 0));
+		await readToEnd(bob, bookOf(bob, 0));
+		await readToEnd(alice, bookOf(alice, 1));
 		await setPosition(alice, bookOf(alice, 2), 3000);
 
 		const mine = await getCollectionRead(alice, shareId);
@@ -310,9 +317,9 @@ describe.skipIf(!hasDb)("collection buddy reads (integration)", () => {
 		expect(theirs.next).toMatchObject({ state: "start", mine: "unread", theirs: "finished" });
 
 		// Both finish 2 and 3: the place only the sender has is next, and only she can start it.
-		await setPosition(bob, bookOf(bob, 1), LAST_PAGE);
-		await setPosition(alice, bookOf(alice, 2), LAST_PAGE);
-		await setPosition(bob, bookOf(bob, 2), LAST_PAGE);
+		await readToEnd(bob, bookOf(bob, 1));
+		await readToEnd(alice, bookOf(alice, 2));
+		await readToEnd(bob, bookOf(bob, 2));
 		const late = await getCollectionRead(bob, shareId);
 		expect(late.lastShared).toMatchObject({ index: 2 });
 		expect(late.skipped.map((p) => p.index)).toEqual([3]);
@@ -437,6 +444,7 @@ describe.skipIf(!hasDb)("collection buddy reads (integration)", () => {
 			content: null,
 			wordCount: PAGES,
 			wordPosition: LAST_PAGE,
+			finishedAt: now,
 			positionUnit: "page",
 			sourceSha256: null,
 			originalFormat: "cbz",
@@ -446,7 +454,7 @@ describe.skipIf(!hasDb)("collection buddy reads (integration)", () => {
 			.update(buddyReadMember)
 			.set({ bookId: copyId })
 			.where(and(eq(buddyReadMember.buddyReadId, buddyReadId), eq(buddyReadMember.userId, bob)));
-		await setPosition(alice, bookOf(alice, 0), LAST_PAGE);
+		await readToEnd(alice, bookOf(alice, 0));
 		await db.update(buddyRead).set({ status: "finished" }).where(eq(buddyRead.id, buddyReadId));
 
 		const track = await getCollectionRead(alice, shareId);

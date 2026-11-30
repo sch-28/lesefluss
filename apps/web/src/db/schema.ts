@@ -69,7 +69,11 @@ export const syncBooks = pgTable(
 		sourceUrl: text("source_url"), // original URL for source='url' imports
 		sourceConnectorId: text("source_connector_id"),
 		sourcePath: text("source_path"),
-		finishedAt: timestamp("finished_at"), // first crossing of the finished threshold
+		// When the book was finished (isFinished in @lesefluss/core); only a newer
+		// `finished_updated_at` replaces or clears it. See sync-book-upsert.ts.
+		finishedAt: timestamp("finished_at"),
+		// Null on rows no client has sent a finish revision for.
+		finishedUpdatedAt: timestamp("finished_updated_at"),
 		// Start of the first real sitting, which is what puts a book on Reading
 		// (bookStatus() in @lesefluss/core). Earliest wins on merge.
 		firstSittingAt: timestamp("first_sitting_at"),

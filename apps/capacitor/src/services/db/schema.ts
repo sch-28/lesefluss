@@ -180,9 +180,13 @@ export const books = sqliteTable("books", {
 	isActive: integer("is_active", { mode: "boolean" }).notNull().default(false), // true = this book is currently on the ESP32 (at most one row at a time)
 	addedAt: integer("added_at").notNull(),
 	lastRead: integer("last_read"),
-	/** When the book first crossed the finished threshold. Distinct from
+	/** When the book was finished (core `isFinished`): set by reading to its end
+	 *  or Mark as finished, cleared only by Mark as not finished. Distinct from
 	 *  `lastRead`, which moves every time the book is reopened. */
 	finishedAt: integer("finished_at"),
+	/** Revision of `finishedAt`, epoch ms; 0 until the reader finishes or marks it.
+	 *  The newer revision wins on sync, a cleared finish included. */
+	finishedUpdatedAt: integer("finished_updated_at").notNull().default(0),
 	/** Start of the first real sitting (`REAL_SITTING_MS`), which is what puts a
 	 *  book on Reading; a scroll that only saves a position leaves it null. Only
 	 *  ever set, earliest wins across devices. */

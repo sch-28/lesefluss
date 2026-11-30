@@ -226,6 +226,25 @@ function seedLibrary(raw: DatabaseSync) {
 	raw.exec("COMMIT");
 }
 
+type Row = Record<string, unknown>;
+
+/**
+ * Migration 0102 (LESE-327) is the one row change: a book the old 95 % rule
+ * called finished keeps that finish, dated no earlier than it was added.
+ */
+function withLegacyFinishes(before: Record<string, Row[]>, after: Record<string, Row[]>) {
+	const books = before.books.map((row, i) => {
+		const count = Number(row.word_count);
+		const wasFinished = count > 0 && Number(row.word_position) * 100 >= count * 95;
+		if (row.finished_at !== null || !wasFinished) return row;
+		const stamped = after.books[i]?.finished_at;
+		expect(Number(stamped)).toBeGreaterThanOrEqual(Number(row.added_at));
+		return { ...row, finished_at: stamped };
+	});
+	expect(books.filter((r, i) => r !== before.books[i]).length).toBeGreaterThan(0);
+	return { ...before, books };
+}
+
 /** Every row of every 2.2 table, in the 2.2 columns only. */
 function snapshot(raw: DatabaseSync, tables: Map<string, string[]>) {
 	return Object.fromEntries(
@@ -257,7 +276,7 @@ function tablesOf(raw: DatabaseSync): Map<string, string[]> {
 }
 
 describe("a 2.2 database opened by 3.0", () => {
-	it("applies every migration since 2.2 once and changes no row a 2.2 install holds", {
+	it("applies every migration since 2.2 once and changes no row a 2.2 install holds, but for its old finishes", {
 		timeout: 60_000,
 	}, async () => {
 		const raw = database22();
@@ -274,7 +293,8 @@ describe("a 2.2 database opened by 3.0", () => {
 			.all()
 			.map((r) => r.tag);
 		expect(applied).toEqual(journal.entries.map((e) => e.tag));
-		expect(snapshot(raw, tables22)).toEqual(before);
+		const after = snapshot(raw, tables22);
+		expect(after).toEqual(withLegacyFinishes(before, after));
 
 		expect(
 			raw
@@ -332,6 +352,6 @@ describe("a 2.2 database opened by 3.0", () => {
 		expect(raw.prepare("SELECT count(*) AS n FROM __drizzle_migrations").get()?.n).toBe(
 			journal.entries.length,
 		);
-		expect(snapshot(raw, tables22)).toEqual(before);
+		expect(snapshot(raw, tables22)).toEqual(after);
 	});
 });

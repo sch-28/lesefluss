@@ -7,12 +7,10 @@ import {
 	type BuddyReadProgress,
 	type BuddyReadSummary,
 	type CreateBuddyReadBody,
-	FINISHED_PERCENT_THRESHOLD,
 	FRIEND_REQUEST_TTL_DAYS,
 	isFinished,
 	progressPercent,
 	type RelationshipState,
-	unitOf,
 } from "@lesefluss/core";
 import { and, asc, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { type DbExecutor, db, type Tx } from "~/db";
@@ -68,6 +66,7 @@ type Member = {
 		contentRev: number;
 		positionUnit: string;
 		sourceSha256: string | null;
+		finishedAt: Date | null;
 	} | null;
 };
 
@@ -93,14 +92,6 @@ function percentOf(book: MemberPosition | null): number | null {
 	return progressPercent({ ...book, wordCount: book.wordCount });
 }
 
-/** A page book finishes on its last page (the 95 % rule never fires on a short comic); words at the threshold. */
-export function hasReachedEnd(book: MemberPosition | null): boolean | null {
-	if (!book?.wordCount) return null;
-	if (unitOf(book) === "page") return isFinished({ ...book, wordCount: book.wordCount });
-	const percent = percentOf(book);
-	return percent !== null && percent >= FINISHED_PERCENT_THRESHOLD;
-}
-
 async function loadMembers(exec: DbExecutor, readId: string): Promise<Member[]> {
 	const rows = await exec
 		.select({
@@ -116,6 +107,7 @@ async function loadMembers(exec: DbExecutor, readId: string): Promise<Member[]> 
 			contentRev: syncBooks.contentRev,
 			positionUnit: syncBooks.positionUnit,
 			sourceSha256: syncBooks.sourceSha256,
+			bookFinishedAt: syncBooks.finishedAt,
 		})
 		.from(buddyReadMember)
 		.leftJoin(
@@ -147,6 +139,7 @@ async function loadMembers(exec: DbExecutor, readId: string): Promise<Member[]> 
 						contentRev: r.contentRev,
 						positionUnit: r.positionUnit,
 						sourceSha256: r.sourceSha256,
+						finishedAt: r.bookFinishedAt,
 					}
 				: null,
 	}));
@@ -220,10 +213,8 @@ export async function settle(tx: Tx, read: BuddyRead, now: Date): Promise<ReadSt
 	}
 	if (!state.takenDown && read.status === "in_progress") {
 		for (const member of state.current) {
-			if (member.finishedAt) continue;
-			const reachedEnd = hasReachedEnd(member.book);
-			if (reachedEnd === null) continue;
-			if (!reachedEnd) {
+			if (member.finishedAt || !member.book) continue;
+			if (!isFinished(member.book)) {
 				if (!member.finishArmed) {
 					await setMember(tx, read.id, member.userId, { finishArmed: true });
 					member.finishArmed = true;
@@ -361,21 +352,21 @@ export async function inviteWithin(
 	}
 }
 
-async function positionOf(tx: Tx, userId: string, bookId: string) {
+async function finishOf(tx: Tx, userId: string, bookId: string) {
 	const [row] = await tx
-		.select({
-			wordPosition: syncBooks.wordPosition,
-			wordCount: syncBooks.wordCount,
-			positionUnit: syncBooks.positionUnit,
-		})
+		.select({ finishedAt: syncBooks.finishedAt })
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
 	return row ?? null;
 }
 
-/** A member joining with a book they already finished must go back from its end first. */
-function armedAtJoin(book: MemberPosition | null): boolean {
-	return hasReachedEnd(book) !== true;
+/**
+ * A member finishes the read when their book becomes finished (core
+ * `isFinished`) while armed. One joining with a book already finished is armed
+ * only once it is marked not finished, so an old finish never counts for the read.
+ */
+function armedAtJoin(book: { finishedAt: Date | null } | null): boolean {
+	return !book || !isFinished(book);
 }
 
 export async function createBuddyRead(
@@ -431,7 +422,7 @@ export async function createBuddyReadWithin(
 		})
 		.returning();
 	if (!read) throw new Error("buddy read insert returned nothing");
-	const book = await positionOf(tx, hostId, body.bookId);
+	const book = await finishOf(tx, hostId, body.bookId);
 	await tx.insert(buddyReadMember).values({
 		buddyReadId: read.id,
 		userId: hostId,
@@ -610,7 +601,7 @@ export async function respondToBuddyReadInvite(
 				});
 				bookId = copy.bookId;
 			}
-			const book = await positionOf(tx, userId, bookId);
+			const book = await finishOf(tx, userId, bookId);
 			const joined = {
 				bookId,
 				state: "active" as const,

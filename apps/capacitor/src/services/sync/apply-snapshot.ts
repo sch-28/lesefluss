@@ -34,7 +34,7 @@ import { queryClient } from "../query-client";
 import { notifySessionsDeleted } from "../reading-sessions/deleted";
 import { scheduleCollectionReconcile } from "../series-collections";
 import { errorMessage, reportEvent } from "../telemetry";
-import { buildBookMergeUpdate, positionPastText } from "./book-merge";
+import { buildBookMergeUpdate, finishToAdopt, positionPastText } from "./book-merge";
 import { buildBookmarkMerge } from "./bookmark-sync";
 import { buildCollectionEntryMerge, buildCollectionMerge } from "./collection-sync";
 import { buildConnectorMerge } from "./connector-sync";
@@ -201,6 +201,7 @@ export function buildBookRowFromServer(
 		metadataUpdatedAt: serverBook.metadataUpdatedAt ?? serverBook.updatedAt,
 		lastRead: seededLastRead(serverBook),
 		finishedAt: serverBook.finishedAt ?? null,
+		finishedUpdatedAt: serverBook.finishedUpdatedAt ?? 0,
 		firstSittingAt: serverBook.firstSittingAt ?? null,
 		tokenizerVersion: serverBook.tokenizerVersion ?? 1,
 		contentRev: serverBook.contentRev ?? FIRST_CONTENT_REV,
@@ -521,21 +522,14 @@ export async function applySnapshot(
 
 		if (backup?.completeBook && !serverBook.seriesId) await backup.completeBook(local);
 
-		// Independent of the updatedAt gate: a finish recorded on another device
-		// is a fact this one lacks, and it does not move the reading position.
-		// The server already holds it, so claiming a newer revision here would
-		// only shadow whatever else it has for us.
-		if (serverBook.finishedAt != null && local.finishedAt == null) {
-			await queries.updateBook(
-				serverBook.bookId,
-				{ finishedAt: serverBook.finishedAt },
-				Date.now(),
-				{ isDeviceLocal: true },
-			);
+		// The server already holds this finish, so it claims no revision of its own.
+		const finish = finishToAdopt(local, serverBook);
+		if (finish) {
+			await queries.updateBook(serverBook.bookId, finish, Date.now(), { isDeviceLocal: true });
 			changed = true;
 		}
 
-		// Same as the finish above: a fact, merged earliest-wins on its own.
+		// A fact like the finish above, merged earliest-wins on its own.
 		if (
 			serverBook.firstSittingAt != null &&
 			(local.firstSittingAt == null || serverBook.firstSittingAt < local.firstSittingAt)

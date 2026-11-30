@@ -49,7 +49,12 @@ function visibleIds(books: Book[], filterBy: FilterBy, sortBy: SortBy = "recent"
 describe("filtering by derived status", () => {
 	const unstarted = makeBook({ id: "aaaaaaaa", wordPosition: wordPos(0) });
 	const partway = makeBook({ id: "bbbbbbbb", wordPosition: wordPos(500), firstSittingAt: 1 });
-	const atTheEnd = makeBook({ id: "cccccccc", wordPosition: wordPos(990) });
+	const atTheEnd = makeBook({ id: "cccccccc", wordPosition: wordPos(990), finishedAt: 5 });
+	const nearTheEnd = makeBook({
+		id: "eeeeeeee",
+		wordPosition: wordPos(990),
+		firstSittingAt: 1,
+	});
 	const glanced = makeBook({ id: "dddddddd", wordPosition: wordPos(500), firstSittingAt: null });
 	const all = [unstarted, partway, atTheEnd];
 
@@ -66,8 +71,13 @@ describe("filtering by derived status", () => {
 		expect(visibleIds([glanced, partway], "reading")).toEqual(["bbbbbbbb"]);
 	});
 
-	it("puts a book past the threshold on the finished shelf", () => {
+	it("puts a finished book on the finished shelf", () => {
 		expect(visibleIds(all, "finished")).toEqual(["cccccccc"]);
+	});
+
+	it("keeps a book at 99 % without its end read on the reading shelf (LESE-327)", () => {
+		expect(visibleIds([nearTheEnd], "finished")).toEqual([]);
+		expect(visibleIds([nearTheEnd], "reading")).toEqual(["eeeeeeee"]);
 	});
 
 	it("shows everything under all", () => {
@@ -80,10 +90,13 @@ describe("filtering by derived status", () => {
 });
 
 describe("an explicit status outranks the reading position", () => {
-	// The whole point of the column: reading on past the threshold does not
-	// un-drop a book the reader gave up on.
 	it("keeps a dropped book dropped after it is read to the end", () => {
-		const dropped = makeBook({ id: "aaaaaaaa", wordPosition: wordPos(1000), status: "dropped" });
+		const dropped = makeBook({
+			id: "aaaaaaaa",
+			wordPosition: wordPos(1000),
+			finishedAt: 5,
+			status: "dropped",
+		});
 		expect(visibleIds([dropped], "dropped")).toEqual(["aaaaaaaa"]);
 		expect(visibleIds([dropped], "finished")).toEqual([]);
 	});

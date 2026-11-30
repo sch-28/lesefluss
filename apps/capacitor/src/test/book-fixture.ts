@@ -33,6 +33,7 @@ export function makeBook(overrides: Partial<Book> = {}): Book {
 		seriesUpdatedAt: 0,
 		lastRead: null,
 		finishedAt: null,
+		finishedUpdatedAt: 0,
 		firstSittingAt: null,
 		description: null,
 		language: null,

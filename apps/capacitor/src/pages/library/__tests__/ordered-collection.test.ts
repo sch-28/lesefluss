@@ -80,7 +80,7 @@ describe("ordered collection", () => {
 
 	it("summarises the books, finished and reading", () => {
 		const rows: OrderedRow[] = [
-			{ ...row("a", 1), book: makeBook({ id: "a", wordPosition: 1000 as never }) },
+			{ ...row("a", 1), book: makeBook({ id: "a", wordPosition: 1000 as never, finishedAt: 5 }) },
 			{
 				...row("b", 2),
 				book: makeBook({ id: "b", wordPosition: 400 as never, firstSittingAt: 1 }),

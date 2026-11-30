@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
 		updateBook: vi.fn(async () => {}),
 		setActiveBook: vi.fn(async () => {}),
 		markFirstSitting: vi.fn(async () => {}),
+		markBookFinished: vi.fn(async () => false),
 		getDeviceRev: vi.fn(async () => null),
 		recordDeviceBookRevision: vi.fn(async () => {}),
 	},
@@ -48,6 +49,7 @@ vi.mock("../../services/devices", () => ({
 vi.mock("../../services/db/queries", () => ({ queries: mocks.queries }));
 vi.mock("../../pages/reader/position-write", () => ({
 	writeOutsidePosition: mocks.writeOutsidePosition,
+	requestSyncPush: vi.fn(),
 }));
 vi.mock("../../utils/log", () => ({
 	log: Object.assign(vi.fn(), { warn: mocks.warn }),

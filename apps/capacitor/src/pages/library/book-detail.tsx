@@ -3,6 +3,7 @@ import {
 	BOOK_STATUS_LABELS,
 	bookPace,
 	bookStatus,
+	isFinished as isBookFinished,
 	isSyncEligible,
 	parseBookTags,
 	wordPos,
@@ -11,7 +12,9 @@ import { RatingStars } from "@lesefluss/ui/rating-stars";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import {
+	BookCheck,
 	BookOpen,
+	BookX,
 	Cpu,
 	Image as ImageIcon,
 	MoreHorizontal,
@@ -115,7 +118,8 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	const [isTransferOpen, setIsTransferOpen] = useState(false);
 	const [isBuddyReadOpen, setIsBuddyReadOpen] = useState(false);
 	const [isCardOpen, setIsCardOpen] = useState(false);
-	const isFinished = book ? bookStatus(book) === "finished" && book.finishedAt !== null : false;
+	const isFinished = book ? isBookFinished(book) : false;
+	const setFinished = queryHooks.useSetBookFinished();
 	const { data: bookSessions } = queryHooks.useBookReadingSessions(isCardOpen ? id : "");
 	const finishedCard = useMemo(() => {
 		if (!isCardOpen || !book || book.finishedAt === null || !bookSessions) return null;
@@ -163,7 +167,18 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	const bookActions = useBookActions({
 		surface: "detail",
 		onDeleted: () => router.navigate({ to: "/tabs/library", replace: true }),
-		extras: () => [
+		extras: (b) => [
+			isBookFinished(b)
+				? {
+						label: "Mark as not finished",
+						icon: BookX,
+						onSelect: () => setFinished.mutate({ id: b.id, isFinished: false }),
+					}
+				: {
+						label: "Mark as finished",
+						icon: BookCheck,
+						onSelect: () => setFinished.mutate({ id: b.id, isFinished: true }),
+					},
 			...(isFinished
 				? [{ label: "Share card", icon: ImageIcon, onSelect: () => setIsCardOpen(true) }]
 				: []),
@@ -280,15 +295,12 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	);
 
 	// Same two steps the reader takes for an in-book jump: persist the position,
-	// then let the seed effect resume from it. A jump to a trailing chapter (an
-	// epilogue, acknowledgements) must not finish an unread book for good.
+	// then let the seed effect resume from it.
 	const handleChapterJump = async (startWord: number) => {
 		if (jumpInFlightRef.current) return;
 		jumpInFlightRef.current = true;
 		try {
-			await writeOutsidePosition(queryClient, book.id, wordPos(startWord), {
-				stampsFinished: false,
-			});
+			await writeOutsidePosition(queryClient, book.id, wordPos(startWord));
 			// `exact` matters: bookKeys.detail is a prefix of the content and
 			// word-index keys, so a broad invalidation re-reads the whole book text
 			// before navigating.

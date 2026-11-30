@@ -1,99 +1,20 @@
 import { Button } from "@lesefluss/ui/button";
 import { FilterChip } from "@lesefluss/ui/filter-chip";
-import { cn } from "@lesefluss/ui/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
 import type React from "react";
-import { useRef } from "react";
-import { CARD } from "@/components/card";
 import { formatSeriesNumber } from "@/components/collections/series-numbering";
 import { type MissingSlot, missingSlotName } from "@/pages/library/ordered-collection";
 import { bookKeys } from "@/services/db/hooks/query-keys";
 import type { Book } from "@/services/db/schema";
 import type { CollectionNext } from "./collection-next";
 
-/** The offer as a block after the last line of the text or the strip's last image: it covers nothing. */
-export function CollectionNextBlock({ offer }: { offer: CollectionNext }) {
-	return (
-		<div className="flex justify-center px-4 pt-6 pb-12">
-			<section
-				aria-label={offerTitle(offer)}
-				className={cn(CARD, "w-full max-w-sm")}
-				data-testid="collection-next"
-			>
-				<OfferBody offer={offer} />
-			</section>
-		</div>
-	);
-}
-
-type PageProps = { offer: CollectionNext; onBack: () => void };
-
-/** The offer on the text's page after its last one; the page layout turns to it and back. */
-export function CollectionNextTextPage({ offer, onBack }: PageProps) {
-	return (
-		<section
-			aria-label={offerTitle(offer)}
-			className="flex flex-1 flex-col items-center justify-center gap-6 p-6"
-			data-testid="collection-next-page"
-		>
-			<OfferPageBody offer={offer} onBack={onBack} />
-		</section>
-	);
-}
-
-/** The offer as the page after a page book's last page. */
-export function CollectionNextPage({ offer, onBack }: PageProps) {
-	const downX = useRef<number | null>(null);
-	const isLeft = useRef(false);
-	// The page covers the page view, so it takes the view's gestures; nothing lies further on, so each turns back once.
-	const back = () => {
-		if (isLeft.current) return;
-		isLeft.current = true;
-		onBack();
-	};
-	return (
-		<section
-			aria-label={offerTitle(offer)}
-			className="absolute inset-0 flex flex-col items-center justify-center gap-6 bg-background p-6"
-			data-testid="collection-next-page"
-			onClick={(e) => {
-				if (e.target === e.currentTarget) back();
-			}}
-			onPointerDown={(e) => {
-				downX.current = e.clientX;
-			}}
-			onPointerUp={(e) => {
-				if (downX.current !== null && Math.abs(e.clientX - downX.current) >= SWIPE_PX) back();
-				downX.current = null;
-			}}
-			onWheel={(e) => {
-				if (e.deltaY < 0 || e.deltaX < 0) back();
-			}}
-		>
-			<OfferPageBody offer={offer} onBack={back} />
-		</section>
-	);
-}
-
-const OfferPageBody: React.FC<PageProps> = ({ offer, onBack }) => (
-	<>
-		<div className="flex w-full max-w-sm flex-col">
-			<OfferBody offer={offer} />
-		</div>
-		<Button variant="ghost" onClick={onBack}>
-			<ChevronLeft />
-			Back to the last page
-		</Button>
-	</>
-);
-
-function offerTitle({ collection, next }: CollectionNext): string {
+export function offerTitle({ collection, next }: CollectionNext): string {
 	return next.kind === "book" ? `Next in ${collection.name}` : `End of ${collection.name}`;
 }
 
-const OfferBody: React.FC<{ offer: CollectionNext }> = ({ offer }) => {
+/** The next book of the ordered collection the book was read in, or that collection's end. */
+export const OfferBody: React.FC<{ offer: CollectionNext }> = ({ offer }) => {
 	const navigate = useNavigate();
 	const qc = useQueryClient();
 	const { collection, next, others, switchTo } = offer;
@@ -112,7 +33,7 @@ const OfferBody: React.FC<{ offer: CollectionNext }> = ({ offer }) => {
 			params: { id: collection.collectionId },
 		});
 	return (
-		<div className="flex flex-col gap-2">
+		<div className="flex flex-col gap-2" data-testid="collection-next">
 			<p className="m-0 text-muted-foreground text-xs">{offerTitle(offer)}</p>
 			{next.skipped.length > 0 && (
 				<p className="m-0 text-sm" data-testid="collection-next-missing">
@@ -161,7 +82,6 @@ const OfferBody: React.FC<{ offer: CollectionNext }> = ({ offer }) => {
 	);
 };
 
-const SWIPE_PX = 40;
 const SHOWN_MISSING = 2;
 
 function missingSentence(skipped: readonly MissingSlot[]): string {

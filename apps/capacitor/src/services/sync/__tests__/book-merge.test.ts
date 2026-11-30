@@ -1,7 +1,7 @@
 import { type SyncBook, SyncBookSchema, wordPos } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import type { Book } from "../../db/schema";
-import { buildBookMergeUpdate } from "../book-merge";
+import { buildBookMergeUpdate, finishToAdopt } from "../book-merge";
 import { lastReadBackfill, seededLastRead } from "../index";
 
 function makeLocal(overrides: Partial<Book> = {}): Book {
@@ -36,6 +36,7 @@ function makeLocal(overrides: Partial<Book> = {}): Book {
 		seriesUpdatedAt: 0,
 		lastRead: null,
 		finishedAt: null,
+		finishedUpdatedAt: 0,
 		firstSittingAt: null,
 		description: "Local description",
 		language: "en",
@@ -427,5 +428,42 @@ describe("the storage place a book came from, on merge", () => {
 	it("never re-points a book that has one", () => {
 		const local = makeLocal({ sourceConnectorId: "c0ffee02", sourcePath: "old/1.cbz" });
 		expect(buildBookMergeUpdate(local, makeServer(pair))).toBeNull();
+	});
+});
+
+describe("finishToAdopt (LESE-327)", () => {
+	const local = (finishedAt: number | null, finishedUpdatedAt: number) => ({
+		finishedAt,
+		finishedUpdatedAt,
+	});
+
+	it("takes another device's newer finish, and its newer Mark as not finished", () => {
+		expect(finishToAdopt(local(null, 100), { finishedAt: 500, finishedUpdatedAt: 200 })).toEqual({
+			finishedAt: 500,
+			finishedUpdatedAt: 200,
+		});
+		expect(finishToAdopt(local(500, 200), { finishedAt: null, finishedUpdatedAt: 300 })).toEqual({
+			finishedAt: null,
+			finishedUpdatedAt: 300,
+		});
+	});
+
+	it("ignores an older revision, a finish or an undo", () => {
+		expect(finishToAdopt(local(null, 300), { finishedAt: 500, finishedUpdatedAt: 200 })).toBeNull();
+		expect(finishToAdopt(local(500, 300), { finishedAt: null, finishedUpdatedAt: 200 })).toBeNull();
+	});
+
+	it("at an equal revision only fills a finish this device lacks", () => {
+		expect(finishToAdopt(local(null, 0), { finishedAt: 500, finishedUpdatedAt: 0 })).toEqual({
+			finishedAt: 500,
+			finishedUpdatedAt: 0,
+		});
+		expect(finishToAdopt(local(500, 200), { finishedAt: null, finishedUpdatedAt: 200 })).toBeNull();
+		expect(finishToAdopt(local(500, 200), { finishedAt: 500, finishedUpdatedAt: 200 })).toBeNull();
+	});
+
+	it("reads a server without the finish revision as revision 0", () => {
+		expect(finishToAdopt(local(null, 0), {})).toBeNull();
+		expect(finishToAdopt(local(500, 200), {})).toBeNull();
 	});
 });

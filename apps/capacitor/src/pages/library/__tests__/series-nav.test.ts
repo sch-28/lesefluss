@@ -73,7 +73,13 @@ describe("buildSeriesEntries", () => {
 	it("orders by last read, unread series last by name", () => {
 		const books = [
 			makeBook({ id: "a", lastRead: 100, author: "Herbert" }),
-			makeBook({ id: "b", lastRead: 300, author: "Herbert", wordPosition: wordPos(1000) }),
+			makeBook({
+				id: "b",
+				lastRead: 300,
+				author: "Herbert",
+				wordPosition: wordPos(1000),
+				finishedAt: 300,
+			}),
 		];
 		const entries = buildSeriesEntries(
 			sources({

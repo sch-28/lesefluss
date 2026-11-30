@@ -3,7 +3,6 @@ import {
 	type BookStatus,
 	bookPace,
 	bookStatus,
-	isFinished,
 	parseBookTags,
 	readingProgress,
 	type SpeedModel,
@@ -11,7 +10,7 @@ import {
 import type { CollectionWithCount } from "../../services/db/queries/collections";
 import type { SeriesActivity } from "../../services/db/queries/series";
 import type { Book, Series } from "../../services/db/schema";
-import { hasWords, isPageBook } from "../../services/page-books";
+import { hasWords } from "../../services/page-books";
 import { estimateMinutesLeft } from "../../utils/reading-time";
 import { type FacetValues, facetValuesOf, type LibraryFilter, matchesFilter } from "./filter-model";
 import type { SeriesMemberships } from "./group-by";
@@ -94,14 +93,6 @@ export function sortDirection(sortBy: SortBy, reversed: boolean): SortDir {
 
 export const isSortBy = (value: string): value is SortBy =>
 	(SORT_OPTIONS as readonly string[]).includes(value);
-
-const FINISHED_TAIL_WORDS = 5;
-
-export function isBookFinished(book: Book): boolean {
-	if (book.wordCount <= 0) return false;
-	if (isPageBook(book)) return isFinished(book);
-	return book.wordPosition >= book.wordCount - FINISHED_TAIL_WORDS;
-}
 
 /**
  * Series progress as a 0..100 number, parallel to `readingProgress` for books.

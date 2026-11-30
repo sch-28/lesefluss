@@ -1,4 +1,4 @@
-import { isFinished } from "@lesefluss/core";
+import { isOnLastPage } from "@lesefluss/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { stripGeometry } from "../pages/strip-geometry";
 import { createStripHandle } from "../pages/strip-handle";
@@ -135,10 +135,9 @@ describe("the scroll strip on the position controller", () => {
 		const { saves, userScroll } = open({ heights: [1000, 2000, 600, 100] });
 		userScroll(2900);
 		expect(saves).toEqual([{ word: 3000, source: "settle" }]);
-		const book = { wordCount: 4000, positionUnit: "page" as const };
-		expect(isFinished({ ...book, wordPosition: 3000 })).toBe(true);
+		expect(isOnLastPage(3000, 4000)).toBe(true);
 		userScroll(2000);
-		expect(isFinished({ ...book, wordPosition: saves.at(-1)?.word ?? 0 })).toBe(false);
+		expect(isOnLastPage(saves.at(-1)?.word ?? 0, 4000)).toBe(false);
 	});
 
 	it("C9x: the strip's own scroll, a size landing or a seek, writes nothing", () => {

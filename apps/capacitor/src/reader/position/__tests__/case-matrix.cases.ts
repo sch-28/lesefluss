@@ -190,7 +190,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	L20: [
 		{
 			test: REGISTER,
-			title: "marks the book finished the first time the position crosses the end",
+			title: "never finishes the book on its own, even on the last word",
 		},
 		device,
 	],
@@ -614,8 +614,8 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	C9k: [
 		{ test: "src/reader/__tests__/page-view-position.test.ts", title: "C9k: a page book's turns" },
 		{
-			test: "src/services/db/__tests__/page-book-finished.test.ts",
-			title: "a page book's finished rule",
+			test: "src/reader/shell/__tests__/book-finish.test.tsx",
+			title: "a page book finishes on its last page, a one-page book on open",
 		},
 	],
 	C9l: [

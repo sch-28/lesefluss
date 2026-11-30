@@ -14,7 +14,7 @@ import { createDriver, type DbDriver, deleteStoreWithoutDriver } from "./driver"
 import { type TrackedDriver, trackCalls } from "./driver/track-calls";
 import type { Ownership } from "./driver/web/ownership";
 import { runMigrations } from "./migrations";
-import { backfillAddedAt, backfillFinishedAt } from "./queries/books";
+import { backfillAddedAt } from "./queries/books";
 import { reconcilePendingPositions } from "./reconcile-positions";
 
 let _driver: DbDriver | null = null;
@@ -94,11 +94,9 @@ export async function initDb(options: InitDbOptions = {}): Promise<void> {
 		await driver.open();
 		await runMigrations(driver);
 		_ready = driver;
-		// Idempotent, and only touches rows that are wrong, so both are cheap on
-		// every start after the first. Books finished before `finished_at` existed
-		// would otherwise never appear in a period's finished count.
+		// Idempotent, and only touches rows that are wrong, so it is cheap on every
+		// start after the first.
 		await backfillAddedAt();
-		await backfillFinishedAt();
 		// Without them a pulled own row may be taken for another device's, which the
 		// reader survives; a start that fails here would leave no app at all.
 		await loadOwnRevisions().catch((err) =>

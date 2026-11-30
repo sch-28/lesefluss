@@ -58,6 +58,7 @@ export function canStartGoal(book: {
 	wordCount: number;
 	wordPosition: number;
 	positionUnit?: string | null;
+	finishedAt: number | null;
 }): boolean {
 	return canHaveGoal(book) && book.wordCount > 0 && !isFinished(book);
 }
@@ -343,7 +344,7 @@ export function liveToday(
 	if (plan.dailyMinutes != null) {
 		// Minutes come from saved sittings only, so they lag the live word by up to a heartbeat.
 		const isMet =
-			plan.isComplete || plan.isTodayMet || isDayMet(plan.dayStartWord, furthest, 0, wordCount);
+			plan.isComplete || plan.isTodayMet || isDayMet(plan.dayStartWord, furthest, 0, false);
 		return {
 			progressWords,
 			progressPercent,
@@ -356,7 +357,7 @@ export function liveToday(
 			minutesNeeded: plan.dailyMinutes,
 		};
 	}
-	const isMet = plan.isComplete || isDayMet(plan.dayStartWord, furthest, target, wordCount);
+	const isMet = plan.isComplete || isDayMet(plan.dayStartWord, furthest, target, false);
 	return {
 		progressWords,
 		progressPercent,

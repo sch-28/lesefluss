@@ -21,10 +21,11 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { writeOutsidePosition } from "../pages/reader/position-write";
+import { requestSyncPush, writeOutsidePosition } from "../pages/reader/position-write";
 import { ble } from "../services/ble";
 import { createBleAdapter } from "../services/ble-transport";
 import { holdBookText } from "../services/book-text-holds";
+import { bookKeys } from "../services/db/hooks/query-keys";
 import { queries } from "../services/db/queries";
 import type { Book } from "../services/db/schema";
 import { MULTI_BOOK_DESCRIPTOR_ID, multiBookDescriptor } from "../services/devices";
@@ -208,6 +209,14 @@ export const BookSyncProvider: React.FC<Props> = ({ children }) => {
 			notifyDevicePosition(bookId, word, write.stamp);
 			// The device records no sessions, so its progress is the only sign of a real sitting.
 			await queries.markFirstSitting(bookId, write.readAt);
+			// The device shows one word at a time, as RSVP does: its last word is the end read.
+			const book = await queries.getBook(bookId);
+			if (book && book.wordCount > 0 && word >= book.wordCount - 1) {
+				if (await queries.markBookFinished(bookId, write.readAt)) {
+					void queryClient.invalidateQueries({ queryKey: bookKeys.all, exact: true });
+					requestSyncPush();
+				}
+			}
 		},
 		[notifyDevicePosition],
 	);

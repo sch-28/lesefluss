@@ -106,6 +106,14 @@ describe.skipIf(!hasDb)("page book buddy reads (integration)", () => {
 			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
 		await settleBuddyReads(userId, [bookId]);
 	}
+	/** What the member's app stores on the last page shown, or Mark as (not) finished. */
+	async function setFinished(userId: string, bookId: string, isFinished: boolean) {
+		await db
+			.update(syncBooks)
+			.set({ finishedAt: isFinished ? new Date() : null })
+			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
+		await settleBuddyReads(userId, [bookId]);
+	}
 	async function member(userId: string) {
 		const [row] = await db
 			.select()
@@ -143,14 +151,15 @@ describe.skipIf(!hasDb)("page book buddy reads (integration)", () => {
 			await db.transaction((tx) => createFriendship(tx, pia, friend, now));
 		}
 		await db.transaction((tx) => createFriendship(tx, uma, quin, now));
-		await db
-			.insert(syncBooks)
-			.values([
-				pageRow(pia, "aa000001", {}),
-				pageRow(rosa, "bb000001", { wordPosition: 9_000 }),
-				pageRow(sven, "cc000001", {}),
-				pageRow(uma, "dd000001", { sourceSha256: OTHER_SHA }),
-			]);
+		await db.insert(syncBooks).values([
+			pageRow(pia, "aa000001", {}),
+			pageRow(rosa, "bb000001", {
+				wordPosition: 9_000,
+				finishedAt: new Date(now.getTime() - 60_000),
+			}),
+			pageRow(sven, "cc000001", {}),
+			pageRow(uma, "dd000001", { sourceSha256: OTHER_SHA }),
+		]);
 		await db
 			.insert(syncOriginalFiles)
 			.values([
@@ -233,23 +242,26 @@ describe.skipIf(!hasDb)("page book buddy reads (integration)", () => {
 		expect(detail.approximate).toBe(false);
 	});
 
-	test("reaching the last page finishes a member; a book read before joining must go back first", async () => {
+	test("the last page shown finishes a member; a book finished before joining is marked not finished first", async () => {
+		// The place alone finishes nothing on the server: the member's app stores the finish.
 		await setPosition(quin, quinBook, PAGES - 1_000);
+		expect((await member(quin))?.finishedAt).toBeNull();
+		await setFinished(quin, quinBook, true);
 		expect((await member(quin))?.finishedAt).not.toBeNull();
 		expect(
 			(await getBuddyRead(pia, readId)).participants.find((p) => p.identity.userId === quin)
 				?.percent,
 		).toBe(100);
 
-		// Rosa joined on page 10 of 10, already at the end: not finished until she goes back and returns.
-		expect((await member(rosa))?.finishedAt).toBeNull();
-		await setPosition(rosa, "bb000001", 9_500);
+		// Rosa joined with the comic already finished: her old finish never counts for the read.
 		expect((await member(rosa))?.finishedAt).toBeNull();
 		await setPosition(rosa, "bb000001", 3_000);
 		await setPosition(rosa, "bb000001", 9_000);
+		expect((await member(rosa))?.finishedAt).toBeNull();
+		await setFinished(rosa, "bb000001", false);
+		await setFinished(rosa, "bb000001", true);
 		expect((await member(rosa))?.finishedAt).not.toBeNull();
 
-		// Page 9 of 10 is 90 % but not the end.
 		await setPosition(pia, "aa000001", 8_999);
 		expect((await member(pia))?.finishedAt).toBeNull();
 	});

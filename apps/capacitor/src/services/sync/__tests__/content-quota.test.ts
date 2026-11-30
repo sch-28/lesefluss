@@ -117,6 +117,7 @@ function makeBook(id: string): Book {
 		addedAt: 0,
 		lastRead: null,
 		finishedAt: null,
+		finishedUpdatedAt: 0,
 		firstSittingAt: null,
 		source: null,
 		catalogId: null,

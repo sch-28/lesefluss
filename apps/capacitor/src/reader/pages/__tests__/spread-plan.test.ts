@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { isFinishedPosition, POSITIONS_PER_PAGE } from "@lesefluss/core";
+import { isOnLastPage, POSITIONS_PER_PAGE } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import {
 	hasRoomForTwo,
@@ -121,10 +121,10 @@ describe("spreadPlan", () => {
 		expect(spreads.step(5, 1)).toBe(6);
 	});
 
-	it("turning onto the last spread finishes the book under the last-page rule", () => {
+	it("turning onto the last spread reaches the last page", () => {
 		const count = 7 * POSITIONS_PER_PAGE;
-		expect(isFinishedPosition(spreads.step(4, 1) * POSITIONS_PER_PAGE, count, "page")).toBe(true);
-		expect(isFinishedPosition(spreads.step(2, 1) * POSITIONS_PER_PAGE, count, "page")).toBe(false);
+		expect(isOnLastPage(spreads.step(4, 1) * POSITIONS_PER_PAGE, count)).toBe(true);
+		expect(isOnLastPage(spreads.step(2, 1) * POSITIONS_PER_PAGE, count)).toBe(false);
 	});
 });
 

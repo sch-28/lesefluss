@@ -38,9 +38,8 @@ so sign-out clears it.
   must not be suspended and the copy comes from the host's row, else any member's still-shareable
   row (`copyBookForUser`, `via: "buddy_read"`). A page copy is made only from a member whose book
   is the read's origin while the owner's file is shared (`sharedOriginalOf`); without one the join
-  fails with `needs_same_file`. `finish_armed` starts true unless the linked book is already at
-  its end (the finished threshold, or the last page of a page book), so only a finish after
-  joining counts.
+  fails with `needs_same_file`. `finish_armed` starts true unless the linked book is already
+  finished (its stored `finished_at`), so only a finish after joining counts.
 - Page files (`page-book-copy.ts`): a synced original is its owner's. A buddy-read copy may
   download it (`originalReadableByCopy`) only while its holder is an active member with that copy
   in a read on that origin, neither side blocks the other, the owner still keeps a live book of

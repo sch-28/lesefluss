@@ -7,7 +7,7 @@ import { pageAnchorOf, setPageAnchor } from "@/services/reader-view";
 import type { PageRenderer } from "../pages/page-renderer";
 import { PageView } from "../pages/page-view";
 import { createPageZoom } from "../pages/page-zoom-store";
-import { usePageEndOffer } from "./collection-next";
+import { usePageEnd } from "./collection-next";
 import { linkedPages, type ShownPage } from "./layout-views/page-positions";
 import { attachPagesView, type PagesView } from "./layout-views/pages";
 import { PageChrome } from "./page-chrome";
@@ -71,7 +71,7 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 	);
 	const [shown, setShown] = useState<ShownPage | null>(null);
 	const [view, setView] = useState<PagesView | null>(null);
-	const { pastEnd, ui: endOffer } = usePageEndOffer(book, view);
+	const { pastEnd, ui: endOffer } = usePageEnd(book, view, controller, map ? positions : null);
 	const { renderer, onLink, confirm } = useShownPages(file, book, view?.jumpTo ?? null);
 	useEffect(() => {
 		if (!controller || !positions) return;

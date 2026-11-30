@@ -103,6 +103,13 @@ export const SyncBookFieldsSchema = z.object({
 	// Optional so clients that pre-date the field still validate; absent means
 	// "unknown", not "never finished".
 	finishedAt: z.number().int().nonnegative().nullable().optional(),
+	/**
+	 * Revision of `finishedAt`, Unix ms: when the reader finished the book or
+	 * marked it (not) finished. A newer revision wins, a null `finishedAt` with
+	 * it included. Absent marks a client that pre-dates the stored finish: the
+	 * server then finishes its book by the legacy position rule.
+	 */
+	finishedUpdatedAt: z.number().int().nonnegative().nullable().optional(),
 	// When the book entered the reader's library. Travels so a restored library
 	// keeps its real add dates instead of inheriting the pushing device's clock.
 	// Optional for the same reason as `finishedAt`: absent means the client has

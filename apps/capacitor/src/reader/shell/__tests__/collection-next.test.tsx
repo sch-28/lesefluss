@@ -37,8 +37,10 @@ vi.mock("@/services/db/hooks", () => {
 	};
 });
 
-const { useCollectionNext, useTextEndOffer } = await import("../collection-next");
-const { CollectionNextBlock, CollectionNextPage } = await import("../collection-next-offer");
+const { useCollectionNext, useTextEnd } = await import("../collection-next");
+const { BookEndBlock, BookEndPage } = await import("../book-end");
+
+const finish = { isFinished: false, set: vi.fn(), byReading: vi.fn() };
 
 const detail = (collectionId: string, name: string, ordered = true): MembershipDetail => ({
 	collectionId,
@@ -75,11 +77,11 @@ const entry = (collectionId: string, id: string, seriesIndex: number): Collectio
 
 function Offer({ book }: { book: Book }) {
 	const offer = useCollectionNext(book);
-	return offer ? <CollectionNextBlock offer={offer} /> : <p>no offer</p>;
+	return offer ? <BookEndBlock end={{ finish, offer }} /> : <p>no offer</p>;
 }
 function OfferPage({ book, onBack }: { book: Book; onBack: () => void }) {
 	const offer = useCollectionNext(book);
-	return offer ? <CollectionNextPage offer={offer} onBack={onBack} /> : null;
+	return offer ? <BookEndPage end={{ finish, offer }} onBack={onBack} /> : null;
 }
 
 const a = makeBook({ id: "a", title: "Mort" });
@@ -100,6 +102,7 @@ const button = (name: string) =>
 
 beforeEach(() => {
 	localStorage.clear();
+	finish.set.mockClear();
 	navigate.mockClear();
 	state.booksEnabled = [];
 	state.books = [a, b, c];
@@ -179,7 +182,7 @@ describe("next in the collection at the end of a book (LESE-268.2)", () => {
 	it("the page after the last page goes back on request", async () => {
 		const onBack = vi.fn();
 		await show(<OfferPage book={a} onBack={onBack} />, "death");
-		expect(view?.container.querySelector("[data-testid=collection-next-page]")).not.toBeNull();
+		expect(view?.container.querySelector("[data-testid=book-end-page]")).not.toBeNull();
 		await act(async () => button("Back to the last page")?.click());
 		expect(onBack).toHaveBeenCalledOnce();
 		expect(navigate).not.toHaveBeenCalled();
@@ -192,16 +195,18 @@ describe("the end of a text book", () => {
 	}: {
 		view: { pagesIn: unknown; end: HTMLElement; step: () => void };
 	}) {
-		return <>{useTextEndOffer(a, shown as never, true)}</>;
+		return <>{useTextEnd(a, shown as never, true, finish)}</>;
 	}
 
-	it("puts the offer in the view's end slot: a block in scroll, nothing over the text", async () => {
+	it("puts the end in the view's end slot: a block in scroll, nothing over the text", async () => {
 		const end = document.createElement("div");
 		document.body.append(end);
 		await show(<TextEnd view={{ pagesIn: null, end, step: vi.fn() }} />, "death");
-		expect(end.querySelector("[data-testid=collection-next]")).not.toBeNull();
-		expect(end.querySelector("[data-testid=collection-next-page]")).toBeNull();
-		expect(view?.container.querySelector("[data-testid=collection-next]")).toBeNull();
+		expect(
+			end.querySelector("[data-testid=book-end] [data-testid=collection-next]"),
+		).not.toBeNull();
+		expect(end.querySelector("[data-testid=book-end-page]")).toBeNull();
+		expect(view?.container.querySelector("[data-testid=book-end]")).toBeNull();
 		expect(document.body.innerHTML).not.toContain("fixed");
 		end.remove();
 	});
@@ -211,10 +216,42 @@ describe("the end of a text book", () => {
 		document.body.append(end);
 		const step = vi.fn();
 		await show(<TextEnd view={{ pagesIn: () => null, end, step }} />, "death");
-		expect(end.querySelector("[data-testid=collection-next-page]")).not.toBeNull();
+		expect(end.querySelector("[data-testid=book-end-page]")).not.toBeNull();
 		await act(async () => button("Back to the last page")?.click());
 		expect(step).toHaveBeenCalledWith(-1);
 		expect(navigate).not.toHaveBeenCalled();
+		end.remove();
+	});
+
+	it("outside a collection still ends with Mark as finished, and a finished book offers the undo (LESE-327)", async () => {
+		state.details = new Map();
+		const end = document.createElement("div");
+		document.body.append(end);
+		await show(<TextEnd view={{ pagesIn: null, end, step: vi.fn() }} />);
+		expect(end.querySelector("[data-testid=collection-next]")).toBeNull();
+		await act(async () => button("Mark as finished")?.click());
+		expect(finish.set).toHaveBeenCalledWith(true);
+		view?.unmount();
+
+		finish.isFinished = true;
+		await show(<TextEnd view={{ pagesIn: null, end, step: vi.fn() }} />);
+		expect(end.textContent).toContain("Finished");
+		await act(async () => button("Mark as not finished")?.click());
+		expect(finish.set).toHaveBeenCalledWith(false);
+		finish.isFinished = false;
+		end.remove();
+	});
+
+	it("a serial's chapter has no end of its own", async () => {
+		const end = document.createElement("div");
+		document.body.append(end);
+		function SerialEnd() {
+			return (
+				<>{useTextEnd({ ...a, seriesId: "s1" }, { pagesIn: null, end } as never, true, finish)}</>
+			);
+		}
+		await show(<SerialEnd />, "death");
+		expect(end.childElementCount).toBe(0);
 		end.remove();
 	});
 });

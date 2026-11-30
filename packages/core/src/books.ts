@@ -1,7 +1,7 @@
 /**
- * Percent of a book read before it counts as finished. Books rarely end at
- * 100%: back matter, acknowledgements and licence text sit past the last of the
- * prose, so a reader who has finished reading often stops short of the end.
+ * Percent of a book read that counted as finished before the finish was stored
+ * (see `isLegacyFinishedPosition`), and the share that is on pace once a goal's
+ * date has come.
  */
 export const FINISHED_PERCENT_THRESHOLD = 95;
 
@@ -25,27 +25,33 @@ export function isPositionUnit(value: unknown): value is PositionUnit {
 }
 
 /**
- * The finished rule, unrounded. Mirrors `isFinishedSql` in the app's queries.
- * Words: 95 %, since back matter sits past the prose. Pages: the last page
- * reached, because a 300-page scan at 95 % would be 15 pages short of the end.
+ * The one finished rule, for app and server: a book is finished when it holds a
+ * finish time. That time is set once, by reaching the real end while reading or
+ * by Mark as finished, and only Mark as not finished clears it; a position never
+ * decides it, so a book at 96 % is not finished and a reread does not un-finish one.
  */
-export function isFinishedPosition(
+export function isFinished(book: { finishedAt?: number | Date | null }): boolean {
+	return book.finishedAt != null;
+}
+
+/**
+ * The finished rule before LESE-327, by position alone: 95 % of the words, or a
+ * page book's last page. Only for books whose finish was never stored: the
+ * one-time backfill and a client too old to send a finish of its own.
+ */
+export function isLegacyFinishedPosition(
 	wordPosition: number,
 	wordCount: number,
 	unit: PositionUnit = "word",
 ): boolean {
 	if (wordCount <= 0) return false;
-	if (unit === "page") return wordPosition >= wordCount - POSITIONS_PER_PAGE;
+	if (unit === "page") return isOnLastPage(wordPosition, wordCount);
 	return wordPosition * 100 >= wordCount * FINISHED_PERCENT_THRESHOLD;
 }
 
-/** `isFinishedPosition` on a book row; a row without a unit counts words. */
-export function isFinished(book: {
-	wordPosition: number;
-	wordCount: number;
-	positionUnit?: string | null;
-}): boolean {
-	return isFinishedPosition(book.wordPosition, book.wordCount, unitOf(book));
+/** A page book's position on its last page (a one-page book's only page included). */
+export function isOnLastPage(position: number, count: number): boolean {
+	return count > 0 && position >= count - POSITIONS_PER_PAGE;
 }
 
 export function unitOf(book: { positionUnit?: string | null }): PositionUnit {
@@ -67,12 +73,8 @@ export function progressPercent(book: {
 	wordCount: number;
 	positionUnit?: string | null;
 }): number {
-	if (unitOf(book) === "page" && isFinished(book)) return 100;
+	if (unitOf(book) === "page" && isOnLastPage(book.wordPosition, book.wordCount)) return 100;
 	return readingProgress(book);
-}
-
-export function isFinishedPercent(percent: number): boolean {
-	return percent >= FINISHED_PERCENT_THRESHOLD;
 }
 
 /**
@@ -157,9 +159,8 @@ export const REAL_SITTING_MS = 60_000;
  * from reading progress otherwise.
  *
  * A stored status holds until the reader changes it or a real sitting moves it
- * on (see `statusAfterRealSitting`). Without one, a book that ever crossed the
- * finished threshold (`finishedAt`) stays finished, so a reread does not
- * un-finish it. Derived "reading" needs a real sitting (`firstSittingAt`): a
+ * on (see `statusAfterRealSitting`). Without one, a finished book (`isFinished`)
+ * is Finished whatever its position. Derived "reading" needs a real sitting (`firstSittingAt`): a
  * short scroll saves a position but leaves the book where it was. The position
  * must still be past the start, so Reset progress takes a book off the shelf.
  * `firstSittingAt` is a required key so no caller can forget to load it.
@@ -173,9 +174,7 @@ export function bookStatus(book: {
 	firstSittingAt: number | Date | null | undefined;
 }): BookStatus {
 	if (isBookStatus(book.status)) return book.status;
-	const reachedEnd =
-		unitOf(book) === "page" ? isFinished(book) : isFinishedPercent(readingProgress(book));
-	if (book.finishedAt != null || reachedEnd) return "finished";
+	if (isFinished(book)) return "finished";
 	return hasRealProgress(book) ? "reading" : "want";
 }
 

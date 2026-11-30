@@ -7,9 +7,7 @@ import type {
 import type { OpfSeries } from "@lesefluss/book-import/parsers/opf-series";
 import {
 	byteRangeToWordRange,
-	FINISHED_PERCENT_THRESHOLD,
 	MAX_SYNCED_CONTENT_BYTES,
-	POSITIONS_PER_PAGE,
 	type SerializedWordIndex,
 	tokenizerVersionOf,
 	WordIndex,
@@ -34,7 +32,6 @@ import {
 	type SQLWrapper,
 	sql,
 } from "drizzle-orm";
-import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import { log } from "../../../utils/log";
 import { clearPendingPosition } from "../../pending-position";
 import type { BookMergeUpdate } from "../../sync/book-merge";
@@ -622,12 +619,9 @@ export function hasRealProgressSql(): SQL {
 	return sql`(${books.firstSittingAt} IS NOT NULL AND ${books.wordPosition} > 0)`;
 }
 
-/** The finished rule in SQL, for a book row at `position`. Same rule as core `isFinishedPosition`. */
-export function isFinishedSql(position: SQLWrapper | number = books.wordPosition): SQL {
-	return sql`(${books.wordCount} > 0 AND CASE ${books.positionUnit}
-		WHEN 'page' THEN ${position} >= ${books.wordCount} - ${POSITIONS_PER_PAGE}
-		ELSE ${position} * 100 >= ${books.wordCount} * ${FINISHED_PERCENT_THRESHOLD}
-	END)`;
+/** Core `isFinished` in SQL. */
+export function isFinishedSql(): SQL {
+	return isNotNull(books.finishedAt);
 }
 
 /**
@@ -653,7 +647,7 @@ export async function updateBook(
 	 *  replays changes made on another device at another time, and stamping
 	 *  those with wall clock would date an old finish to today. */
 	occurredAt: number = serverNow(),
-	options: { isDeviceLocal?: boolean; onlyIf?: SQL; stampsFinished?: boolean } = {},
+	options: { isDeviceLocal?: boolean; onlyIf?: SQL } = {},
 ): Promise<void> {
 	const stamped: Partial<Omit<NewBook, "id">> = { ...data };
 	// `updated_at` is the reading position's revision and nothing else: released
@@ -672,36 +666,24 @@ export async function updateBook(
 	if (!options.isDeviceLocal && editsSeries && data.seriesUpdatedAt === undefined) {
 		stamped.seriesUpdatedAt = occurredAt;
 	}
-	// Stamp the first crossing of the finished threshold as the position moves.
-	// Done in SQL rather than read-then-write because position saves are frequent
-	// and every statement is a bridge round-trip. `finished_at` is only ever set,
-	// never cleared: reopening a finished book does not unfinish it, which is the
-	// whole reason the column exists.
-	const patch: SQLiteUpdateSetSource<typeof books> =
-		data.wordPosition !== undefined &&
-		data.finishedAt === undefined &&
-		options.stampsFinished !== false
-			? {
-					...stamped,
-					finishedAt: sql`CASE
-						WHEN ${books.finishedAt} IS NULL AND ${isFinishedSql(data.wordPosition)}
-						THEN ${occurredAt}
-						ELSE ${books.finishedAt}
-					END`,
-				}
-			: stamped;
+	if (
+		!options.isDeviceLocal &&
+		data.finishedAt !== undefined &&
+		data.finishedUpdatedAt === undefined
+	) {
+		stamped.finishedUpdatedAt = occurredAt;
+	}
 	await db
 		.update(books)
-		.set(patch)
+		.set(stamped)
 		.where(options.onlyIf ? and(eq(books.id, id), options.onlyIf) : eq(books.id, id));
 }
 
 /**
- * Back to the first word. `finished_at` is kept: it is never cleared, and the
- * sync pull would restore it anyway, so a finished book goes to Automatic and
- * stays Finished. Any other book goes to Want to read: its first-sitting marker
- * cannot be cleared either (it merges earliest-wins), and on Automatic a mere
- * glance would put it back on Reading. The next real sitting lifts Want to read
+ * Back to the first word. `finished_at` is kept, since only Mark as not finished
+ * clears it, so a finished book goes to Automatic and stays Finished. Any other
+ * book goes to Want to read: its first-sitting marker cannot be cleared (it
+ * merges earliest-wins), and on Automatic a mere glance would put it back on Reading. The next real sitting lifts Want to read
  * (`statusAfterRealSitting`). The revision lands above the row's own, so an
  * open reader adopts the start instead of saving its old word over it.
  */
@@ -717,7 +699,6 @@ export async function resetBookProgress(id: string): Promise<void> {
 		{
 			wordPosition: wordPos(0),
 			status: row.finishedAt == null ? "want" : null,
-			finishedAt: row.finishedAt,
 			updatedAt: Math.max(now, row.updatedAt + 1),
 		},
 		now,
@@ -725,9 +706,46 @@ export async function resetBookProgress(id: string): Promise<void> {
 }
 
 /**
+ * Finishes a book at `at`, by reading to its end or by Mark as finished. A book
+ * already finished keeps its first finish. A stored Want to read, Reading or
+ * Dropped goes back to automatic, which now reads Finished. Returns whether it
+ * finished the book.
+ */
+export async function markBookFinished(id: string, at: number = serverNow()): Promise<boolean> {
+	const book = await getBook(id);
+	if (!book) return false;
+	const liftsStatus = book.status != null && book.status !== "finished";
+	if (book.finishedAt != null) {
+		if (liftsStatus) await updateBook(id, { status: null });
+		return false;
+	}
+	await updateBook(id, {
+		finishedAt: at,
+		finishedUpdatedAt: nextFinishRevision(book),
+		...(liftsStatus ? { status: null } : {}),
+	});
+	return true;
+}
+
+/** Mark as not finished: the book leaves Finished until it is finished again. */
+export async function markBookNotFinished(id: string): Promise<void> {
+	const book = await getBook(id);
+	if (!book || (book.finishedAt == null && book.status !== "finished")) return;
+	await updateBook(id, {
+		finishedAt: null,
+		finishedUpdatedAt: nextFinishRevision(book),
+		...(book.status === "finished" ? { status: null } : {}),
+	});
+}
+
+/** Above the row's own: at an equal revision sync keeps a stored finish, which would lose an undo. */
+function nextFinishRevision(book: Book): number {
+	return Math.max(serverNow(), book.finishedUpdatedAt + 1);
+}
+
+/**
  * Records a real sitting that started at `at`, keeping an earlier one. Claims
- * no revision, like the `finishedAt` catch-up: the marker merges earliest-wins
- * on its own, and every push carries it.
+ * no revision: the marker merges earliest-wins on its own, and every push carries it.
  */
 export async function markFirstSitting(id: string, at: number): Promise<void> {
 	await db
@@ -771,8 +789,6 @@ export async function writeReaderPosition(
 		contentRev: number;
 		/** The revision stamped when the reader was there, for a save written later. */
 		stamp?: number;
-		/** False for a jump that is not reading there, so a trailing chapter does not finish the book. */
-		stampsFinished?: boolean;
 	},
 ): Promise<{ isWritten: boolean; row: PositionRow | null; stamp: number }> {
 	const stamp = Math.max(
@@ -790,7 +806,6 @@ export async function writeReaderPosition(
 				// revision, unless that revision kept the text.
 				inArray(books.contentRev, revisionsWithSameText(id, write.contentRev)),
 			),
-			stampsFinished: write.stampsFinished,
 		},
 	);
 	const [row] = await db
@@ -1095,39 +1110,6 @@ export async function backfillAddedAt(): Promise<void> {
 		.update(books)
 		.set({ addedAt: firstSession })
 		.where(sql`${firstSession} IS NOT NULL AND ${firstSession} < ${books.addedAt}`);
-}
-
-/**
- * Give books finished before the column existed a date, from the last time they
- * were read. Imprecise for a book reopened after finishing, but every device
- * derives the same answer from inputs that already sync, so they agree without
- * the backfill itself having to propagate.
- *
- * Prefers the last session over `added_at` because `backfillAddedAt` moves the
- * add date back to the first sitting, and a finish dated to the day reading
- * started is worse than no answer. `added_at` remains the last resort for a
- * restored library whose sessions never made it across.
- *
- * Idempotent: only ever fills nulls.
- */
-export async function backfillFinishedAt(): Promise<void> {
-	await db
-		.update(books)
-		.set({
-			finishedAt: sql`COALESCE(${books.lastRead},
-				(SELECT MAX(${readingSessions.endedAt}) FROM ${readingSessions}
-					WHERE ${readingSessions.bookId} = ${books.id}),
-				${books.addedAt})`,
-		})
-		.where(
-			and(
-				isNull(books.finishedAt),
-				// Chapter rows are excluded from the finished count, so stamping them
-				// is write amplification on exactly the libraries with most rows.
-				isNull(books.seriesId),
-				isFinishedSql(),
-			),
-		);
 }
 
 /**

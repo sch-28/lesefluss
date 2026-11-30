@@ -54,7 +54,7 @@ export async function getAllGoalsForSync(): Promise<ReadingGoal[]> {
  * resolve) rather than none.
  */
 export async function createGoal(
-	book: Pick<Book, "id" | "seriesId" | "deleted" | "wordPosition" | "wordCount"> & {
+	book: Pick<Book, "id" | "seriesId" | "deleted" | "wordPosition" | "wordCount" | "finishedAt"> & {
 		positionUnit?: string | null;
 	},
 	spec: NewGoalSpec,
@@ -138,10 +138,9 @@ export async function restoreGoal(goal: ReadingGoal, now: number = Date.now()): 
 }
 
 /**
- * Complete every active goal whose book crossed the finished threshold, the
- * same rule that stamps `books.finished_at`. One statement for the whole
+ * Complete every active goal whose book is finished (core `isFinished`). One statement for the whole
  * library, so it is cheap to run on every goal read and after a sync pull,
- * which together cover positions written by the reader, a BLE device and sync.
+ * which together cover finishes written by the reader, Mark as finished and sync.
  */
 export async function completeFinishedGoals(now: number = Date.now()): Promise<void> {
 	await db

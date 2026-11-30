@@ -71,7 +71,6 @@ vi.mock("../reconcile-positions", () => ({
 }));
 vi.mock("../queries/books", () => ({
 	backfillAddedAt: async () => {},
-	backfillFinishedAt: async () => {},
 }));
 
 const { db, initDb, onDbMoved, resetAppData } = await import("../index");

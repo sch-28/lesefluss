@@ -91,6 +91,17 @@ describe("bookToSync", () => {
 		expect(out.updatedAt).toBe(3000);
 	});
 
+	it("carries the finish with its revision, a cleared one included (LESE-327)", () => {
+		expect(bookToSync(makeBook({ finishedAt: 4000, finishedUpdatedAt: 4100 }))).toMatchObject({
+			finishedAt: 4000,
+			finishedUpdatedAt: 4100,
+		});
+		expect(bookToSync(makeBook({ finishedAt: null, finishedUpdatedAt: 5000 }))).toMatchObject({
+			finishedAt: null,
+			finishedUpdatedAt: 5000,
+		});
+	});
+
 	it("carries the add date, so a restore does not have to invent one", () => {
 		const out = bookToSync(makeBook({ addedAt: 1000, updatedAt: 3000 }));
 		expect(out.addedAt).toBe(1000);

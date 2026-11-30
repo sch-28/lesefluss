@@ -99,15 +99,23 @@ describe("setup conversions", () => {
 		expect(seedFromGoal(makeGoal(), plan)).toEqual({ lock: "date", days: 10 });
 	});
 
-	it("offers a new goal only for a book with a length and something left to read", () => {
-		expect(canStartGoal({ seriesId: null, wordCount: WORDS, wordPosition: 0 })).toBe(true);
-		expect(canStartGoal({ seriesId: "s", wordCount: WORDS, wordPosition: 0 })).toBe(false);
-		expect(canStartGoal({ seriesId: null, wordCount: 0, wordPosition: 0 })).toBe(false);
-		expect(canStartGoal({ seriesId: null, wordCount: WORDS, wordPosition: 950 })).toBe(false);
+	it("offers a new goal only for a book with a length that is not finished", () => {
+		const book = { seriesId: null, wordCount: WORDS, wordPosition: 0, finishedAt: null };
+		expect(canStartGoal(book)).toBe(true);
+		expect(canStartGoal({ ...book, seriesId: "s" })).toBe(false);
+		expect(canStartGoal({ ...book, wordCount: 0 })).toBe(false);
+		expect(canStartGoal({ ...book, wordPosition: WORDS - 1 })).toBe(true);
+		expect(canStartGoal({ ...book, finishedAt: 1 })).toBe(false);
 	});
 
 	it("never offers a goal for a page book, which has no words to plan", () => {
-		const comic = { seriesId: null, positionUnit: "page", wordCount: 200_000, wordPosition: 0 };
+		const comic = {
+			seriesId: null,
+			positionUnit: "page",
+			wordCount: 200_000,
+			wordPosition: 0,
+			finishedAt: null,
+		};
 		expect(canHaveGoal(comic)).toBe(false);
 		expect(goalCandidates([{ id: "c", ...comic }], [])).toEqual([]);
 	});

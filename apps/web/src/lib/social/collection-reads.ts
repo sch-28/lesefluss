@@ -10,6 +10,7 @@ import {
 	type CollectionShareEntry,
 	collectionReadTrack,
 	collectionShareMatcher,
+	isFinished,
 	SHA256_HEX,
 } from "@lesefluss/core";
 import { and, asc, desc, eq, gt, inArray, isNotNull, or } from "drizzle-orm";
@@ -27,7 +28,6 @@ import { isSharingSuspended } from "~/lib/moderation/restrictions";
 import {
 	createBuddyReadWithin,
 	endMembership,
-	hasReachedEnd,
 	inviteExpiryCutoff,
 	inviteWithin,
 	lockRead,
@@ -235,7 +235,7 @@ const heldBookColumns = {
 
 function entryStateOf(book: HeldBook | undefined): CollectionReadEntryState {
 	if (!book) return "missing";
-	if (book.finishedAt || hasReachedEnd(book)) return "finished";
+	if (isFinished(book)) return "finished";
 	return book.wordPosition > 0 ? "reading" : "unread";
 }
 

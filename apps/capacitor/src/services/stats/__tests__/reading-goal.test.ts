@@ -326,15 +326,14 @@ describe("ahead and behind", () => {
 });
 
 describe("completion", () => {
-	it("uses the unrounded finished rule, the same one the database applies", () => {
+	it("completes on the stored finish, never on the position alone", () => {
 		const goal = deadlineGoal("2026-03-10");
-		const at945 = plan(input(goal, { book: { wordCount: WORDS, wordPosition: wordPos(945) } }));
-		const at949 = plan(input(goal, { book: { wordCount: WORDS, wordPosition: wordPos(949) } }));
-		expect(at945.isComplete).toBe(false);
-		expect(at949.isComplete).toBe(false);
-		expect(
-			plan(input(goal, { book: { wordCount: WORDS, wordPosition: wordPos(950) } })).isComplete,
-		).toBe(true);
+		const book = (wordPosition: number, finishedAt: number | null = null) => ({
+			book: { wordCount: WORDS, wordPosition: wordPos(wordPosition), finishedAt },
+		});
+		expect(plan(input(goal, book(960))).isComplete).toBe(false);
+		expect(plan(input(goal, book(WORDS))).isComplete).toBe(false);
+		expect(plan(input(goal, book(400, at("2026-03-01", "11:00")))).isComplete).toBe(true);
 	});
 
 	it("credits the day the book is finished even short of a 100% target", () => {
@@ -346,7 +345,11 @@ describe("completion", () => {
 					session("2026-03-09", "20:00", 0, 900),
 					session("2026-03-10", "20:00", 900, 960),
 				],
-				book: { wordCount: WORDS, wordPosition: wordPos(960) },
+				book: {
+					wordCount: WORDS,
+					wordPosition: wordPos(960),
+					finishedAt: at("2026-03-10", "20:00"),
+				},
 			}),
 		);
 		expect(p.dailyTarget.words).toBe(100);
@@ -366,19 +369,23 @@ describe("completion", () => {
 					session("2026-03-01", "20:00", 0, 400),
 					session("2026-03-02", "20:00", 400, 960),
 				],
-				book: { wordCount: WORDS, wordPosition: wordPos(960) },
+				book: {
+					wordCount: WORDS,
+					wordPosition: wordPos(960),
+					finishedAt: at("2026-03-02", "20:00"),
+				},
 			}),
 		);
 		// 03-01 missed (400 of 500), 03-02 finished; 03-03 onward has nothing left.
 		expect(p.daysTargetMet).toBe(1);
 	});
 
-	it("is complete once the position crosses the finished threshold", () => {
+	it("is complete once the book is finished", () => {
 		const goal = deadlineGoal("2026-03-10");
 		const p = plan(
 			input(goal, {
 				sessions: [session("2026-03-01", "11:00", 0, 960)],
-				book: { wordCount: WORDS, wordPosition: 960 },
+				book: { wordCount: WORDS, wordPosition: 960, finishedAt: at("2026-03-01", "11:00") },
 			}),
 		);
 		expect(p.isComplete).toBe(true);
@@ -386,8 +393,13 @@ describe("completion", () => {
 		expect(p.projectedFinishDate).toBe("2026-03-01");
 	});
 
-	it("is complete from the start for a book already past the target", () => {
-		const p = plan(input(deadlineGoal("2026-03-10", at("2026-03-01", "10:00"), WORDS)));
+	it("is complete from the start for a book already finished", () => {
+		const goal = deadlineGoal("2026-03-10", at("2026-03-01", "10:00"), WORDS);
+		const p = plan(
+			input(goal, {
+				book: { wordCount: WORDS, wordPosition: WORDS, finishedAt: at("2026-03-01", "10:00") },
+			}),
+		);
 		expect(p.isComplete).toBe(true);
 		expect(p.dailyTarget.words).toBe(0);
 		expect(p.isTodayMet).toBe(true);

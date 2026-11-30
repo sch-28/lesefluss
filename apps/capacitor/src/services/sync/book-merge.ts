@@ -17,6 +17,26 @@ export function positionPastText(local: Book, serverBook: SyncBook): boolean {
 	return wordCount > 0 && serverBook.wordPosition > wordCount;
 }
 
+/**
+ * The server's finish when this device should take it, else null. Independent
+ * of the position revision: a finish (or its undo) does not move the place. A
+ * newer finish revision wins, a cleared finish included; at the same revision a
+ * finish this device lacks is still a fact.
+ */
+export function finishToAdopt(
+	local: Pick<Book, "finishedAt" | "finishedUpdatedAt">,
+	serverBook: Pick<SyncBook, "finishedAt" | "finishedUpdatedAt">,
+): { finishedAt: number | null; finishedUpdatedAt: number } | null {
+	const finishedAt = serverBook.finishedAt ?? null;
+	const finishedUpdatedAt = serverBook.finishedUpdatedAt ?? 0;
+	const isNewer = finishedUpdatedAt > local.finishedUpdatedAt;
+	const fillsMissing =
+		finishedUpdatedAt === local.finishedUpdatedAt && finishedAt != null && local.finishedAt == null;
+	if (!isNewer && !fillsMissing) return null;
+	if (finishedAt === local.finishedAt && finishedUpdatedAt === local.finishedUpdatedAt) return null;
+	return { finishedAt, finishedUpdatedAt };
+}
+
 /** Every column a merge can write; `applyBookMerge` guards each by its own stamp. */
 export type BookMergeUpdate = Partial<
 	Pick<

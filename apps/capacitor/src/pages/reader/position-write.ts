@@ -70,7 +70,6 @@ export type PositionWriteInput = {
 	readAt?: number;
 	/** The revision the reader's own save stamped at `readAt`, when it is known. */
 	readStamp?: number;
-	stampsFinished?: boolean;
 	/** A word a connected device read: the open reader has to follow it, not take it for its own save. */
 	fromDevice?: boolean;
 };
@@ -91,7 +90,6 @@ export function writeBookPosition(
 		contentRev,
 		readAt,
 		readStamp,
-		stampsFinished,
 		fromDevice,
 	}: PositionWriteInput,
 ): PositionWrite {
@@ -151,7 +149,6 @@ export function writeBookPosition(
 				baseRev,
 				contentRev,
 				stamp,
-				stampsFinished,
 			});
 		} catch {
 			// The adapter already reported db_write_error; the user learns it didn't save.
@@ -193,7 +190,7 @@ export async function writeOutsidePosition(
 	qc: QueryClient,
 	bookId: string,
 	word: number,
-	{ stampsFinished, fromDevice }: Pick<PositionWriteInput, "stampsFinished" | "fromDevice"> = {},
+	{ fromDevice }: Pick<PositionWriteInput, "fromDevice"> = {},
 ): Promise<OutsidePositionWrite> {
 	const book = await queries.getBook(bookId);
 	if (!book) return { kind: "missing" };
@@ -206,7 +203,6 @@ export async function writeOutsidePosition(
 		baseRev: book.updatedAt,
 		contentRev: book.contentRev,
 		readAt,
-		stampsFinished,
 		fromDevice,
 	});
 	const result = await outcome;

@@ -9,6 +9,8 @@ import { DOUBLE_TAP_MS } from "../pages/use-page-pointers";
 
 const db = vi.hoisted(() => ({
 	updateBook: vi.fn(),
+	markBookFinished: vi.fn(async () => true),
+	markBookNotFinished: vi.fn(async () => {}),
 	setPageOptions: vi.fn(async () => {}),
 	writeReaderPosition: vi.fn(async () => ({ isWritten: true })),
 	getBook: vi.fn(),
@@ -247,6 +249,7 @@ const savedWords = () =>
 const nothingSaved = () => {
 	expect(db.writeReaderPosition).not.toHaveBeenCalled();
 	expect(db.updateBook).not.toHaveBeenCalled();
+	expect(db.markBookFinished).not.toHaveBeenCalled();
 };
 
 describe("a PDF's pages in the new reader", () => {
@@ -398,7 +401,7 @@ describe("a PDF's pages in the new reader", () => {
 		view = await openPdf("pdf-next", { wordPosition: 2 * WORDS_PER_PAGE + 5 });
 		const area = pageArea(view);
 		if (!area) throw new Error("no page view");
-		const offer = () => view?.container.querySelector("[data-testid=collection-next-page]");
+		const offer = () => view?.container.querySelector("[data-testid=book-end-page]");
 		const back = async () => {
 			await click(view?.getButton("Back to the last page") as HTMLButtonElement);
 			expect(offer()).toBeNull();
@@ -437,13 +440,17 @@ describe("a PDF's pages in the new reader", () => {
 		expect(router.navigate).not.toHaveBeenCalled();
 	});
 
-	it("LESE-268.2: without an ordered collection the last page's Next page stays off", async () => {
+	it("LESE-327: without an ordered collection the page after the last offers Mark as finished, opening there finishes nothing", async () => {
 		pdf.open.mockResolvedValue(fakePdf(3));
 		view = await openPdf("pdf-last", { wordPosition: 2 * WORDS_PER_PAGE + 5 });
 		expect(pageArea(view)?.dataset.page).toBe("3");
-		expect(view.getButton("Next page").disabled).toBe(true);
 		await keyUp("ArrowRight");
-		expect(view.container.querySelector("[data-testid=collection-next-page]")).toBeNull();
+		const end = view.container.querySelector("[data-testid=book-end-page]");
+		expect(end?.textContent).toContain("End of the book");
+		expect(end?.querySelector("[data-testid=collection-next]")).toBeNull();
+		expect(view.queryButton("Mark as finished")).not.toBeNull();
+		for (let i = 0; i < 5; i++) await flush();
+		nothingSaved();
 	});
 
 	it("a middle tap shows and hides the bars, and turns announce the page", async () => {
