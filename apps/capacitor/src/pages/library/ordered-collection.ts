@@ -197,8 +197,9 @@ export type CollectionSlot = { kind: "book"; row: OrderedRow; index: number | nu
 
 /**
  * The collection page's one sequence: books, entries without a book and, in a
- * series, the numbers no one holds, in #N order. At an equal #N a book comes
- * before an entry; unnumbered ones keep their own order at the end.
+ * series, the numbers no one holds, in #N order. At an equal or no #N a manual
+ * position decides (a shared copy's books and entries share one, the sender's
+ * order); without one a book comes before an entry; unnumbered ones go last.
  */
 export function collectionSlots(
 	rows: readonly OrderedRow[],
@@ -211,9 +212,15 @@ export function collectionSlots(
 		index: row.shownIndex,
 	}));
 	const rank = (slot: CollectionSlot) => slot.index ?? Number.POSITIVE_INFINITY;
+	const placed = (slot: CollectionSlot) =>
+		(slot.kind === "book"
+			? slot.row.position
+			: slot.kind === "entry"
+				? slot.entry.position
+				: null) ?? Number.POSITIVE_INFINITY;
 	return [...books, ...missingSlots(rows, entries, isSeries)]
 		.map((slot, i) => ({ slot, i }))
-		.sort((a, b) => rank(a.slot) - rank(b.slot) || a.i - b.i)
+		.sort((a, b) => rank(a.slot) - rank(b.slot) || placed(a.slot) - placed(b.slot) || a.i - b.i)
 		.map(({ slot }) => slot);
 }
 

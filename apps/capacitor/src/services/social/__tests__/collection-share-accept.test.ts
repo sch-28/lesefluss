@@ -11,6 +11,11 @@ const mocks = vi.hoisted(() => ({
 	hashes: vi.fn(),
 	deleteCollection: vi.fn(async () => {}),
 	deletedIds: vi.fn(async (_ids: readonly string[]): Promise<string[]> => []),
+	liveIds: vi.fn(async (_ids: readonly string[]): Promise<string[]> => []),
+	gaps: vi.fn(),
+	applyEntryLinks: vi.fn(async (_links: unknown) => {}),
+	token: vi.fn(async (): Promise<string | null> => "token"),
+	prefs: new Map<string, string>(),
 	AuthedFetchError: class extends Error {
 		constructor(
 			readonly status: number,
@@ -28,19 +33,36 @@ vi.mock("../../authed-fetch", () => ({
 vi.mock("../../db/queries/shared-collection-copy", () => ({
 	getBookFileHashes: mocks.hashes,
 	getDeletedCollectionIds: mocks.deletedIds,
+	getLiveCollectionIds: mocks.liveIds,
+	getSharedCopyGaps: mocks.gaps,
 	writeSharedCollectionCopy: mocks.write,
 }));
 vi.mock("../../db/queries/collections", () => ({ deleteCollection: mocks.deleteCollection }));
+vi.mock("../../db/queries/collection-entries", () => ({ applyEntryLinks: mocks.applyEntryLinks }));
+vi.mock("../../query-client", () => ({ queryClient: { invalidateQueries: vi.fn() } }));
 vi.mock("../../sync", () => ({ scheduleSyncPush: vi.fn() }));
+vi.mock("../../sync/session", () => ({ getToken: mocks.token, IS_WEB_BUILD: false }));
+vi.mock("@capacitor/preferences", () => ({
+	Preferences: {
+		get: async ({ key }: { key: string }) => ({ value: mocks.prefs.get(key) ?? null }),
+		set: async ({ key, value }: { key: string; value: string }) => {
+			mocks.prefs.set(key, value);
+		},
+	},
+}));
 
 const { AuthedFetchError } = mocks;
-const { acceptCollectionShare, applyCollectionShareUpdate, listCollectionShares } = await import(
-	"../collection-shares"
-);
+const {
+	acceptCollectionShare,
+	applyCollectionShareUpdate,
+	linkSharedCopies,
+	listCollectionShares,
+	scheduleSharedCopyLinks,
+} = await import("../collection-shares");
 
 type Answer = () => Promise<unknown>;
 /** The server's list on GET; `respond` answers the POST. */
-async function server(respond: Answer) {
+async function server(respond: Answer, extra: { formerCopyIds?: string[] } = {}) {
 	const digest = await collectionShareMatcher(KEY);
 	const snapshot = {
 		shareId: "s1",
@@ -51,6 +73,7 @@ async function server(respond: Answer) {
 			{ title: "Guards! Guards!", number: 1, matchKey: await digest(SHA) },
 			{ title: "Men at Arms", number: 2, matchKey: null },
 		],
+		...extra,
 	};
 	mocks.authedFetch.mockImplementation(async (_path: string, init?: { method?: string }) =>
 		init?.method === "POST" ? { json: respond } : { json: async () => snapshot },
@@ -72,9 +95,13 @@ beforeEach(() => {
 		mocks.hashes,
 		mocks.deleteCollection,
 		mocks.deletedIds,
+		mocks.liveIds,
+		mocks.gaps,
+		mocks.applyEntryLinks,
 	]) {
 		mock.mockClear();
 	}
+	mocks.prefs.clear();
 	mocks.hashes.mockResolvedValue([{ id: "mine", sourceSha256: SHA }]);
 });
 
@@ -113,6 +140,45 @@ describe("accepting a shared list", () => {
 		expect(await acceptCollectionShare("s2")).toBe(kept);
 	});
 
+	it("keeps the copy's id across a restart, so the retry accepts that copy", async () => {
+		await server(async () => {
+			throw new TypeError("Failed to fetch");
+		});
+		await expect(acceptCollectionShare("s5")).rejects.toBeInstanceOf(TypeError);
+		const kept = mocks.write.mock.calls[0]?.[0];
+
+		vi.resetModules();
+		const restarted = await import("../collection-shares");
+		await server(async () => ({ ok: true }));
+		expect(await restarted.acceptCollectionShare("s5")).toBe(kept);
+		expect(posted().at(-1)).toMatchObject({ action: "accept", copyCollectionId: kept });
+		expect(new Set(mocks.write.mock.calls.map(([id]) => id))).toEqual(new Set([kept]));
+	});
+
+	it("writes a list shared again after a stop into the reader's copy from before", async () => {
+		await server(async () => ({ ok: true }), { formerCopyIds: ["older", "before", "gone"] });
+		mocks.liveIds.mockResolvedValueOnce(["older", "before"]);
+		expect(await acceptCollectionShare("s6")).toBe("before");
+		expect(mocks.liveIds).toHaveBeenCalledWith(["older", "before", "gone"]);
+		expect(mocks.write).toHaveBeenCalledWith("before", "City Watch", places);
+	});
+
+	it("starts a new copy when no copy from before is left, and never deletes one on a refusal", async () => {
+		await server(async () => ({ ok: true }), { formerCopyIds: ["gone"] });
+		const copyId = await acceptCollectionShare("s7");
+		expect(copyId).not.toBe("gone");
+
+		await server(
+			async () => {
+				throw new AuthedFetchError(409, "", { error: "unavailable" });
+			},
+			{ formerCopyIds: ["before"] },
+		);
+		mocks.liveIds.mockResolvedValueOnce(["before"]);
+		await expect(acceptCollectionShare("s8")).rejects.toBeInstanceOf(AuthedFetchError);
+		expect(mocks.deleteCollection).not.toHaveBeenCalled();
+	});
+
 	it("starts a new copy when the kept one was deleted before the retry", async () => {
 		await server(async () => {
 			throw new TypeError("Failed to fetch");
@@ -146,6 +212,91 @@ describe("applying an update", () => {
 });
 
 describe("listing shares", () => {
+	const lostAccept = async (shareId: string) => {
+		await server(async () => {
+			throw new TypeError("Failed to fetch");
+		});
+		await expect(acceptCollectionShare(shareId)).rejects.toBeInstanceOf(TypeError);
+		return mocks.write.mock.calls.at(-1)?.[0] as string;
+	};
+	const listing = (received: unknown[], read: () => unknown) =>
+		mocks.authedFetch.mockImplementation(async (path: string, init?: { method?: string }) => {
+			if (init?.method === "POST") return { json: async () => ({ ok: true }) };
+			if (path.includes("?id=")) return { json: async () => read() };
+			return { json: async () => ({ sent: [], received }) };
+		});
+
+	const reads = () =>
+		mocks.authedFetch.mock.calls.filter(([path]) => String(path).includes("?id=")).length;
+
+	it("removes a copy whose accept did land once the share is taken down", async () => {
+		const copyId = await lostAccept("t1");
+		listing([{ shareId: "t1", state: "removed", copyCollectionId: copyId }], () => ({}));
+		await listCollectionShares();
+		expect(mocks.deleteCollection).toHaveBeenCalledWith(copyId);
+	});
+
+	it("keeps a copy as the reader's own list once the share is withdrawn before the accept landed", async () => {
+		await lostAccept("t3");
+		listing([], () => {
+			throw new AuthedFetchError(409, "", { error: "unavailable" });
+		});
+		await listCollectionShares();
+		const before = reads();
+		await listCollectionShares();
+		expect(reads()).toBe(before);
+		expect(mocks.deleteCollection).not.toHaveBeenCalled();
+	});
+
+	it("keeps the copy and asks again after a rate limit or a sign-out", async () => {
+		await lostAccept("t4");
+		listing([], () => {
+			throw new AuthedFetchError(429, "", { error: "rate_limited" });
+		});
+		await listCollectionShares();
+		listing([], () => {
+			throw new Error("Not authenticated");
+		});
+		await listCollectionShares();
+		const before = reads();
+		await listCollectionShares();
+		expect(reads()).toBe(before + 1);
+		expect(mocks.deleteCollection).not.toHaveBeenCalled();
+	});
+
+	it("never holds a copy from before a stop as unconfirmed, so a takedown cannot remove it", async () => {
+		await server(
+			async () => {
+				throw new TypeError("Failed to fetch");
+			},
+			{ formerCopyIds: ["before"] },
+		);
+		mocks.liveIds.mockResolvedValueOnce(["before"]);
+		await expect(acceptCollectionShare("t5")).rejects.toBeInstanceOf(TypeError);
+		listing([], () => {
+			throw new AuthedFetchError(409, "", { error: "unavailable" });
+		});
+		await listCollectionShares();
+		expect(reads()).toBe(1);
+		expect(mocks.deleteCollection).not.toHaveBeenCalled();
+	});
+
+	it("forgets the copy once the server lists its accept, and keeps it while offline", async () => {
+		const copyId = await lostAccept("t2");
+		listing([], () => {
+			throw new TypeError("Failed to fetch");
+		});
+		await listCollectionShares();
+		listing([{ shareId: "t2", state: "accepted", copyCollectionId: copyId }], () => {
+			throw new AuthedFetchError(409, "", { error: "unavailable" });
+		});
+		await listCollectionShares();
+		const before = reads();
+		await listCollectionShares();
+		expect(reads()).toBe(before);
+		expect(mocks.deleteCollection).not.toHaveBeenCalled();
+	});
+
 	it("leaves the share of a copy the reader deleted and drops it from the list", async () => {
 		const received = [
 			{ shareId: "kept", state: "accepted", copyCollectionId: "c1" },
@@ -161,5 +312,94 @@ describe("listing shares", () => {
 		expect(mocks.deletedIds).toHaveBeenCalledWith(["c1", "c2"]);
 		expect(posted()).toEqual([{ shareId: "gone", action: "leave" }]);
 		expect(shares.received.map((r) => r.shareId)).toEqual(["kept", "down"]);
+	});
+});
+
+describe("linking a shared copy's missing places", () => {
+	const copy = "copy-1";
+	async function serve(state = "accepted") {
+		const digest = await collectionShareMatcher(KEY);
+		const snapshot = {
+			shareId: "s1",
+			name: "City Watch",
+			version: 3,
+			key: KEY,
+			entries: [
+				{ title: "Guards! Guards!", number: 1, matchKey: null },
+				{ title: "Men at Arms", number: 2, matchKey: await digest(SHA) },
+			],
+		};
+		const list = {
+			sent: [],
+			received: [{ shareId: "s1", state, copyCollectionId: copy, sender: { id: "u2" } }],
+		};
+		mocks.authedFetch.mockImplementation(async (path: string) => ({
+			json: async () => (path.includes("?id=") ? snapshot : list),
+		}));
+	}
+	const gap = (id: string, title: string, position: number) => ({
+		id,
+		title,
+		seriesIndex: position + 1,
+		position,
+	});
+
+	it("links the entry at the list's place to a book imported since, as a member of the copy", async () => {
+		await serve();
+		mocks.gaps.mockResolvedValue({
+			entries: [gap("e1", "Guards! Guards!", 0), gap("e2", "Men at Arms", 1)],
+			memberIds: [],
+		});
+		expect(await linkSharedCopies()).toBe(1);
+		expect(mocks.applyEntryLinks).toHaveBeenCalledWith([
+			{
+				entryId: "e2",
+				collectionId: copy,
+				bookId: "mine",
+				join: true,
+				seriesIndex: 2,
+				position: 1,
+			},
+		]);
+	});
+
+	it("links nothing where the copy's entry there is another title, or the book is in the copy already", async () => {
+		await serve();
+		mocks.gaps.mockResolvedValue({ entries: [gap("e2", "Feet of Clay", 1)], memberIds: [] });
+		expect(await linkSharedCopies()).toBe(0);
+		mocks.gaps.mockResolvedValue({ entries: [gap("e2", "Men at Arms", 1)], memberIds: ["mine"] });
+		expect(await linkSharedCopies()).toBe(0);
+		expect(mocks.applyEntryLinks).not.toHaveBeenCalled();
+	});
+
+	it("asks the server nothing while signed out", async () => {
+		await serve();
+		mocks.token.mockResolvedValueOnce(null);
+		expect(await linkSharedCopies()).toBe(0);
+		expect(mocks.authedFetch).not.toHaveBeenCalled();
+	});
+
+	it("runs once after a batch of imports", async () => {
+		vi.useFakeTimers();
+		try {
+			await serve();
+			mocks.gaps.mockResolvedValue({ entries: [], memberIds: [] });
+			for (let i = 0; i < 5; i++) scheduleSharedCopyLinks(1000);
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(mocks.authedFetch).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("leaves a share not accepted, or a copy with no missing place, unread", async () => {
+		await serve("pending");
+		expect(await linkSharedCopies()).toBe(0);
+		await serve();
+		mocks.gaps.mockResolvedValue({ entries: [], memberIds: [] });
+		expect(await linkSharedCopies()).toBe(0);
+		expect(mocks.authedFetch.mock.calls.filter(([path]) => String(path).includes("?id="))).toEqual(
+			[],
+		);
 	});
 });

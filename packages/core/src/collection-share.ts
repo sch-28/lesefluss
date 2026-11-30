@@ -57,6 +57,8 @@ export type CollectionShareSnapshot = {
 	/** Keys the `matchKey` digests of this one share; hex. */
 	key: string;
 	entries: CollectionShareEntry[];
+	/** The recipient's copies from earlier rounds of this share, oldest first; absent when there are none. */
+	formerCopyIds?: string[];
 };
 
 /** A decline stays the recipient's secret: the sender sees it as still pending. */

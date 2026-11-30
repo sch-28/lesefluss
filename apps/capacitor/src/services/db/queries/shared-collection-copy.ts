@@ -40,6 +40,48 @@ export async function getDeletedCollectionIds(ids: readonly string[]): Promise<s
 	return rows.map((r) => r.id);
 }
 
+/** Which of these collections are in the library on this device. */
+export async function getLiveCollectionIds(ids: readonly string[]): Promise<string[]> {
+	if (ids.length === 0) return [];
+	const rows = await db
+		.select({ id: collections.id })
+		.from(collections)
+		.where(and(inArray(collections.id, [...ids]), eq(collections.deleted, false)));
+	return rows.map((r) => r.id);
+}
+
+/** The copy's places still without a book, and the books already in it. */
+export async function getSharedCopyGaps(collectionId: string): Promise<{
+	entries: { id: string; title: string; seriesIndex: number | null; position: number | null }[];
+	memberIds: string[];
+}> {
+	const [entries, members] = await Promise.all([
+		db
+			.select({
+				id: collectionEntries.id,
+				title: collectionEntries.title,
+				seriesIndex: collectionEntries.seriesIndex,
+				position: collectionEntries.position,
+			})
+			.from(collectionEntries)
+			.innerJoin(collections, eq(collections.id, collectionEntries.collectionId))
+			.where(
+				and(
+					eq(collectionEntries.collectionId, collectionId),
+					eq(collectionEntries.deleted, false),
+					eq(collections.deleted, false),
+				),
+			),
+		db
+			.select({ bookId: collectionBooks.bookId })
+			.from(collectionBooks)
+			.where(
+				and(eq(collectionBooks.collectionId, collectionId), eq(collectionBooks.deleted, false)),
+			),
+	]);
+	return { entries, memberIds: members.map((m) => m.bookId) };
+}
+
 /**
  * Writes a shared list as the ordered collection `collectionId`, in one
  * transaction. A new collection takes `name`; an existing one keeps its name and

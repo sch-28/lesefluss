@@ -161,3 +161,37 @@ describe("the block after the strip's last page", () => {
 		expect(handle.placeAtTop()).toEqual(atPagesEnd);
 	});
 });
+
+describe("the pages on screen, for page comments", () => {
+	it("names every page with a pixel on screen, not the one just below, and none once gone", async () => {
+		const { renderer, land } = rendererOf([400, 400, 300, 1000, 500], 0);
+		let strip: StripHandle | null = null;
+		const onShownPages = vi.fn();
+		const view = await render(
+			<PageStrip
+				renderer={renderer}
+				startPage={0}
+				isEink={false}
+				onMount={(handle) => {
+					strip = handle;
+					return () => {};
+				}}
+				onMiddleTap={() => {}}
+				onStep={() => {}}
+				pins={{ pins: [], onOpen: () => {}, onPlace: null, rotation: 0, onShownPages }}
+			/>,
+		);
+		await land();
+		expect(onShownPages).toHaveBeenLastCalledWith([0, 1]);
+
+		const handle = strip as unknown as StripHandle;
+		await act(async () => {
+			handle.viewport.scrollTop = 500;
+			handle.viewport.dispatchEvent(new Event("scroll"));
+		});
+		expect(onShownPages).toHaveBeenLastCalledWith([1, 2, 3]);
+
+		view.unmount();
+		expect(onShownPages).toHaveBeenLastCalledWith([]);
+	});
+});

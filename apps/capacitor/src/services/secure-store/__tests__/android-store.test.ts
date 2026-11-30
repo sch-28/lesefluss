@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const preferences = new Map<string, string>();
 const keystore = new Map<string, string>();
-const keystoreState = vi.hoisted(() => ({ failSet: false, unreadable: false }));
+const keystoreState = vi.hoisted(() => ({ failSet: false, unreadable: false, failRemove: false }));
 const reported = vi.hoisted(() => [] as { type: string; opts: unknown }[]);
 
 vi.mock("@capacitor/core", () => ({ Capacitor: { getPlatform: () => "android" } }));
@@ -24,7 +24,11 @@ vi.mock("../../connectors/secure-store", () => ({
 			throw Object.assign(new Error("Could not store the entry"), { code: "STORE_FAILED" });
 		keystore.set(key, value);
 	},
-	secureRemove: async (key: string) => void keystore.delete(key),
+	secureRemove: async (key: string) => {
+		if (keystoreState.failRemove)
+			throw Object.assign(new Error("Could not delete the entry"), { code: "DELETE_FAILED" });
+		keystore.delete(key);
+	},
 	secureClear: async () => keystore.clear(),
 }));
 vi.mock("../../desktop", () => ({ getDesktopBridge: () => null }));
@@ -49,6 +53,7 @@ beforeEach(() => {
 	keystore.clear();
 	keystoreState.failSet = false;
 	keystoreState.unreadable = false;
+	keystoreState.failRemove = false;
 	reported.length = 0;
 });
 
@@ -135,6 +140,38 @@ describe("secret store on Android", () => {
 		expect(keystore.has("sync_token")).toBe(false);
 		expect(preferences.has("sync_token")).toBe(false);
 		expect(await store.get("sync_token")).toBeNull();
+	});
+
+	it("signs out when the Keystore delete fails, reports it without the token and deletes the leftover on the next start", async () => {
+		const store = await startApp();
+		await store.set("sync_token", TOKEN);
+		keystoreState.failRemove = true;
+		await expect(store.remove("sync_token")).resolves.toBeUndefined();
+		expect(await store.get("sync_token")).toBeNull();
+		expect(reported.map((r) => r.type)).toEqual(["secret_store_remove_failed"]);
+		expect(JSON.stringify(reported)).toContain("DELETE_FAILED");
+		expect(JSON.stringify(reported)).not.toContain(TOKEN.slice(0, 8));
+		expect(keystore.get("sync_token")).toBe(TOKEN);
+
+		const stillFailing = await startApp();
+		expect(await stillFailing.get("sync_token")).toBeNull();
+
+		keystoreState.failRemove = false;
+		const later = await startApp();
+		expect(await later.get("sync_token")).toBeNull();
+		expect(keystore.has("sync_token")).toBe(false);
+		expect(preferences.has("secret_store_leftovers")).toBe(false);
+	});
+
+	it("keeps a new sign-in after a failed delete of the old one", async () => {
+		const store = await startApp();
+		await store.set("sync_token", "old-token");
+		keystoreState.failRemove = true;
+		await store.remove("sync_token");
+		await store.set("sync_token", TOKEN);
+		expect(await store.get("sync_token")).toBe(TOKEN);
+		const later = await startApp();
+		expect(await later.get("sync_token")).toBe(TOKEN);
 	});
 
 	it("refuses a new sign-in it cannot store safely instead of keeping it in Preferences", async () => {

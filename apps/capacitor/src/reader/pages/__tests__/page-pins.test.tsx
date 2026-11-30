@@ -76,6 +76,22 @@ describe("the pin layer", () => {
 		expect(pin.className).toContain("pointer-events-none");
 	});
 
+	it("grows a pin away from the page edge its spot is near, its pointed corner on the spot", async () => {
+		const at = (x: number, y: number) => ({ id: `${x}-${y}`, page: 0, x, y, count: 1, label: "C" });
+		const { container } = await mount({
+			pins: [at(0.1, 0.9), at(0.97, 0.9), at(0.1, 0.02), at(0.97, 0.02)],
+		});
+		const classes = [...container.querySelectorAll<HTMLElement>("[data-page-pin]")].map((pin) =>
+			pin.className.split(/\s+/).filter((c) => c.includes("translate") || c.endsWith("-sm")),
+		);
+		expect(classes).toEqual([
+			["-translate-y-full", "rounded-bl-sm"],
+			["-translate-y-full", "-translate-x-full", "rounded-br-sm"],
+			["rounded-tl-sm"],
+			["-translate-x-full", "rounded-tr-sm"],
+		]);
+	});
+
 	it("opens a pin's thread on a tap near it, and leaves other taps to the view", async () => {
 		const onOpen = vi.fn();
 		const { layer, container } = await mount({

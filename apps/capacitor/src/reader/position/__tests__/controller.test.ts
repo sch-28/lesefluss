@@ -535,6 +535,51 @@ describe("position controller: foreign scrolls (part 2 §7.3)", () => {
 		});
 	});
 
+	describe("N24d: a jump whose seek leaves the word below its kept offset (strip inset, chapter opening above)", () => {
+		const INSET = 48;
+		const lowSeekBook = (opening?: true) => {
+			const c = setup();
+			const seek = c.view.seek;
+			c.view.seek = (kept) => {
+				const below = kept.opening ? INSET * 2 : INSET;
+				return seek({ ...kept, offsetPx: kept.offsetPx + below });
+			};
+			// A chapter jump keeps the opening flag; the public type hides navigate's inner arguments.
+			const navigate = c.controller.navigate as (
+				word: number,
+				source: "jump",
+				offsetPx?: number,
+				opening?: true,
+			) => void;
+			navigate(500, "jump", undefined, opening);
+			expect(c.view.offsetOf(500)).toBe(opening ? INSET * 2 : INSET);
+			c.controller.rested();
+			return c;
+		};
+
+		it("N24d: a 2 px user scroll after a jump under the strip inset saves nothing (LESE-325)", () => {
+			const c = lowSeekBook();
+			userScroll(c, c.state.scrollTop + 2);
+			expect(c.controller.kept()).toEqual({ word: 500, offsetPx: 0 });
+			expect(c.listener.mock.calls).toEqual([[500, "jump"]]);
+		});
+
+		it("N24d: a user scroll of nearly the inset's size after that jump keeps where the word rests (LESE-325)", () => {
+			const c = lowSeekBook();
+			expect(c.controller.kept()).toEqual({ word: 500, offsetPx: 0 });
+			userScroll(c, c.state.scrollTop + INSET - 2);
+			expect(c.view.offsetOf(500)).toBe(2);
+			expect(c.controller.kept()).toEqual({ word: 500, offsetPx: 2 });
+		});
+
+		it("N24d: a 2 px user scroll after a jump to a chapter opening shown above the word saves nothing (LESE-325)", () => {
+			const c = lowSeekBook(true);
+			userScroll(c, c.state.scrollTop + 2);
+			expect(c.controller.kept()).toEqual({ word: 500, offsetPx: 0, opening: true });
+			expect(c.listener.mock.calls).toEqual([[500, "jump"]]);
+		});
+	});
+
 	it("I18: under RSVP a foreign scroll moves nothing", () => {
 		const c = setup();
 		c.controller.rsvp();

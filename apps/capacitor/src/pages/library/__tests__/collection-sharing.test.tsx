@@ -262,7 +262,41 @@ describe("sharing on a collection's page", () => {
 		await pickAnna();
 		expect(view.queryButton("Send update to Anna")).not.toBeNull();
 		await click("Stop sharing with Anna");
+		expect(state.revoke).not.toHaveBeenCalled();
+		const dialog = () => document.querySelector<HTMLElement>("[role=alertdialog]");
+		expect(dialog()?.textContent).toContain("Stop sharing with Anna?");
+		expect(dialog()?.textContent).toContain("Anna keeps their copy of the list as it is now");
+		const confirm = [...(dialog()?.querySelectorAll("button") ?? [])].find(
+			(b) => b.textContent?.trim() === "Stop sharing",
+		);
+		await act(async () => confirm?.click());
 		expect(state.revoke.mock.calls[0]?.[0]).toBe("s1");
+	});
+
+	it("names a withdrawn offer and an ended read in the stop confirmation, and Cancel sends nothing", async () => {
+		state.shares.sent = [
+			{
+				shareId: "s2",
+				collectionId: "c1",
+				recipient: anna,
+				state: "pending",
+				version: 1,
+				together: { state: "asked" },
+			},
+		];
+		view = await render(<Page />);
+		await click("Share collection");
+		await pickAnna();
+		await click("Stop sharing with Anna");
+		const dialog = document.querySelector<HTMLElement>("[role=alertdialog]");
+		expect(dialog?.textContent).toContain("The offer is withdrawn");
+		expect(dialog?.textContent).toContain("Reading it together ends too.");
+		const cancel = [...(dialog?.querySelectorAll("button") ?? [])].find(
+			(b) => b.textContent?.trim() === "Cancel",
+		);
+		await act(async () => cancel?.click());
+		expect(document.querySelector("[role=alertdialog]")).toBeNull();
+		expect(state.revoke).not.toHaveBeenCalled();
 	});
 
 	it("a friend's copy names its sender, offers the update and cannot be shared on", async () => {

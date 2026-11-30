@@ -26,11 +26,13 @@ vi.mock("../../series-collections", () => ({
 vi.mock("../../telemetry", () => ({ reportEvent: vi.fn(), errorMessage: String }));
 vi.mock("../store-images", () => ({ storeBookImages: vi.fn(async () => 0) }));
 vi.mock("../../page-maps", () => ({ buildPageMapFor: vi.fn(async () => null) }));
+vi.mock("../../social/collection-shares", () => ({ scheduleSharedCopyLinks: vi.fn() }));
 
 const { commitBook, recordOriginal } = await import("../commit");
 const { queryClient } = await import("../../query-client");
 const { queries } = await import("../../db/queries");
 const { storeBookImages } = await import("../store-images");
+const { scheduleSharedCopyLinks } = await import("../../social/collection-shares");
 const { applyImportSeriesChoice, scheduleCollectionReconcile } = await import(
 	"../../series-collections"
 );
@@ -59,7 +61,8 @@ describe("commitBook", () => {
 		expect(applyImportSeriesChoice).not.toHaveBeenCalled();
 	});
 
-	it("links missing collection entries once the background work has stored the fingerprint", async () => {
+	it("links missing collection entries and shared copies once the background work has stored the fingerprint", async () => {
+		vi.mocked(scheduleSharedCopyLinks).mockClear();
 		let release = () => {};
 		vi.mocked(storeBookImages).mockImplementationOnce(
 			() => new Promise<number>((resolve) => (release = () => resolve(1))),
@@ -78,7 +81,8 @@ describe("commitBook", () => {
 		expect(queries.hasLiveCollectionEntries).not.toHaveBeenCalled();
 		expect(scheduleCollectionReconcile).not.toHaveBeenCalled();
 		release();
-		await vi.waitFor(() => expect(scheduleCollectionReconcile).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() => expect(scheduleSharedCopyLinks).toHaveBeenCalledTimes(1));
+		expect(scheduleCollectionReconcile).toHaveBeenCalledTimes(1);
 	});
 
 	it("skips the link-up when there are no entries", async () => {

@@ -26,6 +26,7 @@ import {
 } from "~/db/schema";
 import { decideNotice } from "~/lib/moderation/decide";
 import { createNotice } from "~/lib/moderation/notices";
+import { composePush } from "~/lib/push/compose";
 import { Route as DiscussionRoute } from "~/routes/api/social/buddy-read-discussion";
 import { addReaction, getDiscussion, postComment, replyToComment } from "./buddy-read-discussion";
 import { createBuddyRead, respondToBuddyReadInvite } from "./buddy-reads";
@@ -248,6 +249,58 @@ describe.skipIf(!hasDb)("page comments (integration)", () => {
 		await expect(addReaction(rosa, { commentId, emoji: "👍" })).rejects.toMatchObject({
 			code: "not_found",
 		});
+	});
+
+	test("a reply push previews a page comment's reply only once the recipient reached its page", async () => {
+		await setPosition(rosa, "pg000002", 4_000);
+		const { commentId: rosaComment } = await postComment(rosa, {
+			buddyReadId: readId,
+			anchor: { kind: "page", page: 7, x: 0.5, y: 0.5 },
+			body: "Waiting here",
+		});
+		await replyToComment(pia, { parentId: rosaComment, body: "Secret of page seven" });
+		// Only a recipient with a push token gets an outbox row; this is the row the drain would hand over.
+		const row = {
+			id: randomUUID(),
+			dedupeKey: `reply:${rosaComment}`,
+			recipientId: rosa,
+			actorId: pia,
+			type: "buddy_read_reply",
+			subjectId: rosaComment,
+			createdAt: new Date(),
+			sendAfter: new Date(),
+		};
+		const early = await composePush(db, row, new Date());
+		expect(early?.body).toBe("Replied to your comment");
+		expect(JSON.stringify(early)).not.toContain("Secret");
+
+		await setPosition(rosa, "pg000002", 7_000);
+		expect((await composePush(db, row, new Date()))?.body).toBe("Secret of page seven");
+	});
+
+	test("a page comment cannot be reported, so its text never reaches a notice, by a member who has not reached its page", async () => {
+		const [lastPage] = await db
+			.select({ id: buddyReadComment.id })
+			.from(buddyReadComment)
+			.where(
+				and(eq(buddyReadComment.buddyReadId, readId), eq(buddyReadComment.body, "The last page")),
+			);
+		if (!lastPage) throw new Error("no page 9 comment");
+		await setPosition(rosa, "pg000002", 7_000);
+		const report = () =>
+			createNotice(rosa, {
+				targetType: "buddy_read_comment",
+				targetUserId: pia,
+				subjectId: lastPage.id,
+				reason: "harassment",
+				text: "Reported before reaching it.",
+			});
+		await expect(report()).rejects.toMatchObject({ code: "not_found" });
+		const notices = await db
+			.select({ snapshot: socialNotice.targetSnapshot })
+			.from(socialNotice)
+			.where(eq(socialNotice.targetUserId, pia));
+		expect(JSON.stringify(notices)).not.toContain("The last page");
 	});
 
 	test("a reported page comment is taken down as a text one is, and a book takedown closes the discussion", async () => {

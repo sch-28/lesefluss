@@ -67,7 +67,7 @@ export const reachedWordOf = (word: number, throughPage: number | undefined) =>
 type Input = {
 	book: Book;
 	session: Pick<ReaderSession, "onWritten"> | null;
-	/** The pages on screen, both of a double page; empty while none is. */
+	/** The pages on screen, both of a double page; empty while none is. A strip adds the rest of its pages on screen through the pins. */
 	shownPages: readonly number[];
 };
 
@@ -91,7 +91,8 @@ export function usePageDiscussion({ book, session, shownPages }: Input) {
 	const running = useBookBuddyRead(book, isLoggedIn);
 	const buddyReadId = running?.id ?? null;
 	const isOnline = useIsOnline();
-	const throughPage = throughPageOf(shownPages);
+	const [stripPages, setStripPages] = useState<readonly number[]>([]);
+	const throughPage = throughPageOf([...shownPages, ...stripPages]);
 	const query = useDiscussion(buddyReadId, {
 		poll: useIsForeground() && isOnline,
 		shownThroughPage: throughPage,
@@ -135,6 +136,7 @@ export function usePageDiscussion({ book, session, shownPages }: Input) {
 		pins: pinList,
 		onOpen: setThreadId,
 		onPlace: isPlacing ? place : null,
+		onShownPages: setStripPages,
 	};
 	const hidden = query.data?.hiddenAhead ?? 0;
 	const ahead = aheadLine(query.data?.ahead);

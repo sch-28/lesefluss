@@ -21,6 +21,7 @@ import {
 	syncCollectionEntries,
 	syncCollections,
 } from "~/db/schema";
+import { isUniqueViolation } from "~/lib/db-errors";
 import { isSharingSuspended } from "~/lib/moderation/restrictions";
 import { closeCollectionRead, collectionReadStateFor } from "./collection-reads";
 import { canReceiveCollectionShare as canReceive } from "./collection-share-items";
@@ -81,6 +82,31 @@ export async function shareCollection(
 	senderId: string,
 	body: CollectionShareBody,
 	now = new Date(),
+): Promise<{ shareId: string; version: number }> {
+	try {
+		return await writeShare(senderId, body, now);
+	} catch (err) {
+		// A first share of the same list to the same friend committed while this one ran.
+		if (!isUniqueViolation(err)) throw err;
+		const [raced] = await db
+			.select({ shareId: socialCollectionShare.id, version: socialCollectionShare.version })
+			.from(socialCollectionShare)
+			.where(
+				and(
+					eq(socialCollectionShare.senderId, senderId),
+					eq(socialCollectionShare.recipientId, body.recipientId),
+					eq(socialCollectionShare.collectionId, body.collectionId),
+				),
+			);
+		if (!raced) throw err;
+		return raced;
+	}
+}
+
+function writeShare(
+	senderId: string,
+	body: CollectionShareBody,
+	now: Date,
 ): Promise<{ shareId: string; version: number }> {
 	return db.transaction(async (tx) => {
 		if (!(await areFriends(tx, senderId, body.recipientId, now))) {
@@ -333,6 +359,7 @@ export async function readCollectionShare(
 		version: share.version,
 		key: share.matchKey,
 		entries: share.entries.map((e) => ({ title: e.title, number: e.number, matchKey: e.matchKey })),
+		...(share.formerCopyIds.length > 0 ? { formerCopyIds: share.formerCopyIds } : {}),
 	};
 }
 

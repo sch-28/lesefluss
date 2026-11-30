@@ -328,6 +328,8 @@ describe("Diagnostics page", () => {
 		expect(view.container.querySelector("[role=switch]")?.getAttribute("aria-checked")).toBe(
 			"false",
 		);
+		expect(view.text()).not.toContain("WebView");
+		expect(view.text()).toContain("Chromium version");
 		view.unmount();
 		platform.desktop = false;
 		view = await renderPage(diagnosticsPage);

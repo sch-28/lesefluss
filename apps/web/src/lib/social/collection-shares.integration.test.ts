@@ -10,7 +10,7 @@ import {
 	collectionShareMatcher,
 	SHARE_DAILY_LIMIT,
 } from "@lesefluss/core";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { db } from "~/db";
 import { user } from "~/db/auth-schema";
@@ -395,6 +395,8 @@ describe.skipIf(!hasDb)("collection sharing (integration)", () => {
 			copyCollectionId: null,
 			formerCopyIds: ["copy-round-1"],
 		});
+		// The friend's app writes the new round into this copy, so a re-share leaves one copy.
+		expect((await readCollectionShare(bob, shareId)).formerCopyIds).toEqual(["copy-round-1"]);
 		await respondToCollectionShare(bob, {
 			shareId,
 			action: "accept",
@@ -552,6 +554,52 @@ describe.skipIf(!hasDb)("collection sharing (integration)", () => {
 		await expect(
 			respondToCollectionShare(alice, { shareId, action: "leave" }),
 		).rejects.toMatchObject({ code: "unavailable" });
+	});
+
+	test("a first share that loses the race to another first share of the same list answers with that share", async () => {
+		const body = list(alice);
+		let release = () => {};
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let landed: string | undefined;
+		const first = db.transaction(async (tx) => {
+			const [row] = await tx
+				.insert(socialCollectionShare)
+				.values({
+					senderId: bob,
+					recipientId: alice,
+					collectionId: body.collectionId,
+					name: body.name,
+				})
+				.returning({ id: socialCollectionShare.id });
+			landed = row?.id;
+			await held;
+		});
+		await vi.waitFor(() => expect(landed).toBeDefined());
+		const second = shareCollection(bob, body);
+		await vi.waitFor(
+			async () => {
+				const waiting = await db.execute(
+					sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`,
+				);
+				expect(waiting.rows.length).toBeGreaterThan(0);
+			},
+			{ timeout: 5000 },
+		);
+		release();
+		await first;
+		expect(await second).toEqual({ shareId: landed, version: 1 });
+		const rows = await db
+			.select({ id: socialCollectionShare.id })
+			.from(socialCollectionShare)
+			.where(
+				and(
+					eq(socialCollectionShare.senderId, bob),
+					eq(socialCollectionShare.collectionId, body.collectionId),
+				),
+			);
+		expect(rows).toEqual([{ id: landed }]);
 	});
 
 	test("a takedown holds when the reported share and later every share row is gone", async () => {

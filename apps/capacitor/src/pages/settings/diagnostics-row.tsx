@@ -12,10 +12,13 @@ function viewportLine(): string | null {
 	return `viewport ${window.innerWidth}x${window.innerHeight} · screen ${window.screen.width}x${window.screen.height} · dpr ${window.devicePixelRatio}`;
 }
 
+// Electron's renderer is Chromium, not an Android WebView.
+const ENGINE_NAMES: Record<string, string> = { web: "Browser", desktop: "Chromium" };
+
 // Display only: telemetry keeps sending the raw values. App.getInfo has no version on web.
 function engineLabel(device: DeviceDiagnostics): string | null {
 	if (!device.webview) return null;
-	return `${device.platform === "web" ? "Browser" : "WebView"} ${device.webview}`;
+	return `${ENGINE_NAMES[device.platform] ?? "WebView"} ${device.webview}`;
 }
 
 function versionLabel(device: DeviceDiagnostics): string | null {

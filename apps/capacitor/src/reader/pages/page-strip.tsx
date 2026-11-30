@@ -98,7 +98,7 @@ export function PageStrip(props: Props) {
 		const at = (y: number) => placeAt(shown, y).page;
 		const next = {
 			first: at(el.scrollTop),
-			last: at(el.scrollTop + el.clientHeight),
+			last: at(el.scrollTop + Math.max(0, el.clientHeight - 1)),
 			middle: at(el.scrollTop + el.clientHeight / 2),
 		};
 		setRange((was) =>
@@ -108,6 +108,13 @@ export function PageStrip(props: Props) {
 	useLayoutEffect(() => {
 		if (geometry && handle) readRange();
 	}, [geometry, handle, readRange]);
+
+	const onShownPages = props.pins?.onShownPages;
+	useLayoutEffect(() => {
+		if (!onShownPages || !geometry) return;
+		onShownPages(Array.from({ length: range.last - range.first + 1 }, (_, i) => range.first + i));
+	}, [onShownPages, geometry, range.first, range.last]);
+	useLayoutEffect(() => (onShownPages ? () => onShownPages([]) : undefined), [onShownPages]);
 
 	const scheduler = useStripScheduler(renderer, range.middle, width);
 	const taps = useStripTaps(isEink, onMiddleTap, onStep, tapAt);

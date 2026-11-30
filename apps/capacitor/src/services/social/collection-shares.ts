@@ -1,21 +1,32 @@
+import { Preferences } from "@capacitor/preferences";
 import type {
 	CollectionShareBody,
 	CollectionShareRespondBody,
 	CollectionShareSnapshot,
 	CollectionShares,
 } from "@lesefluss/core";
-import { collectionShareErrorMessage, SOCIAL_API } from "@lesefluss/core";
+import {
+	COLLECTION_ENTRY_TITLE_MAX,
+	collectionShareErrorMessage,
+	SOCIAL_API,
+} from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { log } from "../../utils/log";
 import { randomHexId } from "../../utils/random-id";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
 import { collectionKeys, socialKeys } from "../db/hooks/query-keys";
+import { applyEntryLinks, type EntryLink } from "../db/queries/collection-entries";
 import { deleteCollection } from "../db/queries/collections";
 import {
 	getBookFileHashes,
 	getDeletedCollectionIds,
+	getLiveCollectionIds,
+	getSharedCopyGaps,
 	writeSharedCollectionCopy,
 } from "../db/queries/shared-collection-copy";
+import { queryClient } from "../query-client";
 import { scheduleSyncPush } from "../sync";
+import { getToken, IS_WEB_BUILD } from "../sync/session";
 import { socialQueryDefaults } from "./cache";
 import { resolveSharedPlaces } from "./collection-share-copy";
 import { shareErrorReason } from "./shares";
@@ -52,24 +63,60 @@ export function collectionShareFailureMessage(err: unknown): string {
 	return collectionShareErrorMessage(shareErrorReason(err));
 }
 
-/** Copies kept after an accept whose answer never arrived, so a retry writes into the same collection. */
-const unconfirmedCopies = new Map<string, string>();
+/**
+ * New copies kept after an accept whose answer never arrived, by share, so a
+ * retry writes into the same collection, after a restart too: the server learns
+ * the copy's id only from the accept. A copy from before a stop is not kept
+ * here: the retry finds it again among the share's former copies.
+ */
+const UNCONFIRMED_COPIES_KEY = "collection_share_unconfirmed_copies";
+
+async function loadUnconfirmedCopies(): Promise<Record<string, string>> {
+	const { value } = await Preferences.get({ key: UNCONFIRMED_COPIES_KEY });
+	try {
+		const parsed = JSON.parse(value ?? "{}") as unknown;
+		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+		return Object.fromEntries(
+			Object.entries(parsed).filter((e): e is [string, string] => typeof e[1] === "string"),
+		);
+	} catch {
+		return {};
+	}
+}
+
+async function setUnconfirmedCopy(shareId: string, copyCollectionId: string | null): Promise<void> {
+	const copies = await loadUnconfirmedCopies();
+	if (copyCollectionId) copies[shareId] = copyCollectionId;
+	else delete copies[shareId];
+	await Preferences.set({ key: UNCONFIRMED_COPIES_KEY, value: JSON.stringify(copies) });
+}
+
+export async function clearUnconfirmedCopies(): Promise<void> {
+	await Preferences.remove({ key: UNCONFIRMED_COPIES_KEY });
+}
 
 /**
  * Adds a shared list to the library as the reader's own ordered collection. The
  * copy is written first and taken back if the server refuses, so an accepted
  * share always has its collection. A lost answer or a server error keeps the
- * copy: the server may have accepted.
+ * copy: the server may have accepted. A list shared again after a stop writes
+ * into the reader's copy from before, while it is still in the library.
  */
 export async function acceptCollectionShare(shareId: string): Promise<string> {
 	const snapshot = await collectionSharesClient.read(shareId);
 	const places = await resolveSharedPlaces(snapshot, await getBookFileHashes());
-	let copyCollectionId = unconfirmedCopies.get(shareId) ?? randomHexId();
+	const unconfirmed = (await loadUnconfirmedCopies())[shareId];
+	const formerIds = snapshot.formerCopyIds ?? [];
+	const live = new Set(await getLiveCollectionIds(formerIds));
+	const former = [...formerIds].reverse().find((id) => live.has(id));
+	let copyCollectionId = unconfirmed ?? former ?? randomHexId();
+	const isFresh = !unconfirmed && !former;
 	try {
 		await writeSharedCollectionCopy(copyCollectionId, snapshot.name, places);
 	} catch (err) {
 		// The reader deleted the kept copy in between: start a new one.
-		if (!unconfirmedCopies.delete(shareId)) throw err;
+		if (isFresh) throw err;
+		if (unconfirmed) await setUnconfirmedCopy(shareId, null);
 		copyCollectionId = randomHexId();
 		await writeSharedCollectionCopy(copyCollectionId, snapshot.name, places);
 	}
@@ -82,14 +129,15 @@ export async function acceptCollectionShare(shareId: string): Promise<string> {
 		});
 	} catch (err) {
 		if (err instanceof AuthedFetchError && err.status < 500) {
-			unconfirmedCopies.delete(shareId);
-			await deleteCollection(copyCollectionId);
-		} else {
-			unconfirmedCopies.set(shareId, copyCollectionId);
+			await setUnconfirmedCopy(shareId, null);
+			// A copy from before the stop is the reader's own list and stays.
+			if (copyCollectionId !== former) await deleteCollection(copyCollectionId);
+		} else if (copyCollectionId !== former) {
+			await setUnconfirmedCopy(shareId, copyCollectionId);
 		}
 		throw err;
 	}
-	unconfirmedCopies.delete(shareId);
+	await setUnconfirmedCopy(shareId, null);
 	return copyCollectionId;
 }
 
@@ -105,11 +153,95 @@ export async function applyCollectionShareUpdate(
 }
 
 /**
+ * Links the missing places of the reader's shared copies to books the library
+ * has gained since: the server holds the list's keyed digests, so each copy's
+ * list is read again. A place is the entry at the list's position with the
+ * list's title there, so a copy behind the sender's newer list links nothing
+ * that moved. The number of places linked.
+ */
+export async function linkSharedCopies(): Promise<number> {
+	if (typeof navigator !== "undefined" && navigator.onLine === false) return 0;
+	if (!IS_WEB_BUILD && !(await getToken())) return 0;
+	const { received } = await collectionSharesClient.list();
+	const ownBooks = await getBookFileHashes();
+	if (ownBooks.length === 0) return 0;
+	const links: EntryLink[] = [];
+	for (const share of received) {
+		// A share whose sender is hidden is closed: its read always refuses.
+		if (share.state !== "accepted" || !share.sender) continue;
+		const gaps = await getSharedCopyGaps(share.copyCollectionId);
+		if (gaps.entries.length === 0) continue;
+		const snapshot = await collectionSharesClient.read(share.shareId).catch(() => null);
+		if (!snapshot) continue;
+		const places = await resolveSharedPlaces(snapshot, ownBooks);
+		const taken = new Set(gaps.memberIds);
+		for (const entry of gaps.entries) {
+			const place = entry.position === null ? undefined : places[entry.position];
+			if (
+				!place?.bookId ||
+				taken.has(place.bookId) ||
+				place.title.trim().slice(0, COLLECTION_ENTRY_TITLE_MAX) !== entry.title
+			)
+				continue;
+			taken.add(place.bookId);
+			links.push({
+				entryId: entry.id,
+				collectionId: share.copyCollectionId,
+				bookId: place.bookId,
+				join: true,
+				seriesIndex: entry.seriesIndex,
+				position: entry.position,
+			});
+		}
+	}
+	if (links.length === 0) return 0;
+	await applyEntryLinks(links);
+	await queryClient.invalidateQueries({ queryKey: collectionKeys.all });
+	scheduleSyncPush();
+	return links.length;
+}
+
+let linkTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** One run after a batch of imports: each run reads the list of every copy with a gap, and reads are rate limited. */
+export function scheduleSharedCopyLinks(delayMs = 5_000): void {
+	if (linkTimer) clearTimeout(linkTimer);
+	linkTimer = setTimeout(() => {
+		linkTimer = null;
+		linkSharedCopies().catch((err) => log.warn("social", "shared copy link failed:", err));
+	}, delayMs);
+}
+
+/**
+ * An unconfirmed copy is done with once the server lists the accept, and goes
+ * with a takedown. A share the server no longer offers otherwise (withdrawn
+ * before the accept landed) leaves the copy as the reader's own list.
+ */
+async function settleUnconfirmedCopies(shares: CollectionShares): Promise<void> {
+	const copies = Object.entries(await loadUnconfirmedCopies());
+	for (const [shareId, copyCollectionId] of copies) {
+		const listed = shares.received.find((r) => r.shareId === shareId);
+		if (listed?.state === "removed") await deleteCollection(copyCollectionId);
+		if (listed) {
+			await setUnconfirmedCopy(shareId, null);
+			continue;
+		}
+		try {
+			await collectionSharesClient.read(shareId);
+		} catch (err) {
+			if (err instanceof AuthedFetchError && err.status < 500 && err.status !== 429)
+				await setUnconfirmedCopy(shareId, null);
+		}
+	}
+}
+
+/**
  * The reader's shares. A copy the reader deleted, here or on another device,
  * leaves its share on the way, so the sender's updates stop coming.
  */
 export async function listCollectionShares(): Promise<CollectionShares> {
 	const shares = await collectionSharesClient.list();
+	await settleUnconfirmedCopies(shares);
 	const held = shares.received.filter((r) => r.state === "accepted");
 	const deleted = new Set(await getDeletedCollectionIds(held.map((r) => r.copyCollectionId)));
 	const left = held.filter((r) => deleted.has(r.copyCollectionId));

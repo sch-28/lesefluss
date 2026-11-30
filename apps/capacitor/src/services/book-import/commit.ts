@@ -241,7 +241,11 @@ export async function commitBook(
 	void backgroundWork
 		.catch(() => {})
 		.then(async () => {
-			if (await queries.hasLiveCollectionEntries()) await scheduleCollectionReconcile();
+			if (!(await queries.hasLiveCollectionEntries())) return;
+			await scheduleCollectionReconcile();
+			// Lazy: the social client loads sync, which the import path must not.
+			const { scheduleSharedCopyLinks } = await import("../social/collection-shares");
+			scheduleSharedCopyLinks();
 		})
 		.catch((err) => log.warn("book-import", "collection entry link failed:", err));
 

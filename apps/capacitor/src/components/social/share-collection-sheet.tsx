@@ -1,4 +1,8 @@
-import { COLLECTION_SHARE_ENTRIES_MAX, type SocialIdentity } from "@lesefluss/core";
+import {
+	COLLECTION_SHARE_ENTRIES_MAX,
+	type SentCollectionShare,
+	type SocialIdentity,
+} from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import {
 	Drawer,
@@ -11,6 +15,7 @@ import { SocialAvatar } from "@lesefluss/ui/social-avatar";
 import { Link } from "@tanstack/react-router";
 import { Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { toast } from "@/components/toast";
 import type { CollectionSlot } from "@/pages/library/ordered-collection";
 import { sharedEntriesOf } from "@/services/social/collection-share-copy";
@@ -23,6 +28,15 @@ import {
 import { useRelationships } from "@/services/social/friends";
 import { shareErrorReason } from "@/services/social/shares";
 import { formatCount } from "@/utils/format-number";
+
+function stopSharingConsequence(share: SentCollectionShare): string {
+	const name = share.recipient.name;
+	const copy =
+		share.state === "accepted"
+			? `${name} keeps their copy of the list as it is now, but gets no more updates from you. If you share it again and ${name} accepts, that copy is updated.`
+			: `The offer is withdrawn; ${name} can no longer add the list.`;
+	return share.together ? `${copy} Reading it together ends too.` : copy;
+}
 
 /** Shares an ordered collection as a list with one friend, or sends them its newer state. */
 export function ShareCollectionSheet({
@@ -51,6 +65,7 @@ export function ShareCollectionSheet({
 	const [confirmRights, setConfirmRights] = useState(false);
 	const [readTogether, setReadTogether] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [isConfirmingStop, setIsConfirmingStop] = useState(false);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a fresh open starts clean
 	useEffect(() => {
@@ -60,6 +75,7 @@ export function ShareCollectionSheet({
 		setConfirmRights(false);
 		setReadTogether(asksToReadTogether);
 		setError(null);
+		setIsConfirmingStop(false);
 	}, [isOpen, collectionId]);
 
 	const friends = relationships.data?.friends ?? [];
@@ -241,7 +257,7 @@ export function ShareCollectionSheet({
 									size="sm"
 									className="self-start"
 									disabled={isBusy}
-									onClick={stopSharing}
+									onClick={() => setIsConfirmingStop(true)}
 								>
 									{revoke.isPending ? "Stopping…" : `Stop sharing with ${existing.recipient.name}`}
 								</Button>
@@ -273,6 +289,17 @@ export function ShareCollectionSheet({
 					)}
 				</DrawerFooter>
 			</DrawerContent>
+			{existing && (
+				<ConfirmDialog
+					open={isConfirmingStop}
+					onOpenChange={setIsConfirmingStop}
+					title={`Stop sharing with ${existing.recipient.name}?`}
+					description={stopSharingConsequence(existing)}
+					confirmLabel="Stop sharing"
+					destructive
+					onConfirm={stopSharing}
+				/>
+			)}
 		</Drawer>
 	);
 }

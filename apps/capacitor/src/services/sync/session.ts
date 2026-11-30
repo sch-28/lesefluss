@@ -127,6 +127,7 @@ export async function clearAccountScopedState(): Promise<void> {
 	await clearWithheldBooks();
 	// Loaded late: the upload module reaches back into this one through authedFetch.
 	await (await import("./original-upload")).clearOriginalUploads();
+	await (await import("../social/collection-shares")).clearUnconfirmedCopies();
 	await clearServerOlder();
 	await resetSessionPushWatermark();
 	await Preferences.remove({ key: SESSION_TOMBSTONES_KEY });

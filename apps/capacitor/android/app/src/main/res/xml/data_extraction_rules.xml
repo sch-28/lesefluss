@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+; backup_rules.xml covers older versions. The secure store's
+     Keystore key never leaves the device, so its files are useless elsewhere. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="." />
+        <exclude domain="file" path="secure-store/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="secure-store/" />
+    </device-transfer>
+</data-extraction-rules>

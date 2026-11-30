@@ -36,6 +36,14 @@ describe("DiagnosticsRow", () => {
 		expect(text).not.toContain("unknown OS");
 	});
 
+	it("names Electron's Chromium on desktop, never a WebView", async () => {
+		const v = await show({ version: "3.1.0", platform: "desktop", os: "linux", webview: "142.0" });
+		const text = v.text();
+		expect(text).toContain("v3.1.0 · Chromium 142.0");
+		expect(text).toContain("desktop · linux · Chromium 142.0");
+		expect(text).not.toContain("WebView");
+	});
+
 	it("keeps version, OS and WebView on the phone", async () => {
 		const v = await show({
 			version: "2.2.0",

@@ -18,6 +18,20 @@ import { authFile, BASE_URL, USERS, type UserKey } from "./support/app";
 const COMIC = smallComic();
 const COMMENT = "Look at the left panel.";
 const SPOT = { x: 0.3, y: 0.4 };
+const EDGE_SPOT = { x: 0.98, y: 0.01 };
+
+async function expectPinsOnPage(page: Page, index: number) {
+	const box = await drawnPage(page, index).boundingBox();
+	if (!box) throw new Error(`page ${index} not laid out`);
+	for (const pin of await page.locator("[data-page-pin]").all()) {
+		const at = await pin.boundingBox();
+		if (!at) throw new Error("pin not laid out");
+		expect(at.x).toBeGreaterThanOrEqual(box.x - 1);
+		expect(at.y).toBeGreaterThanOrEqual(box.y - 1);
+		expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width + 1);
+		expect(at.y + at.height).toBeLessThanOrEqual(box.y + box.height + 1);
+	}
+}
 
 /** Sends what the app sends, so the server takes the caller for a 3.0 app that reads page books. */
 function apiFor(user: UserKey): Promise<APIRequestContext> {
@@ -159,9 +173,9 @@ test("a comment on a spot of a page reaches the other member once she reaches th
 	const at = await pin.boundingBox();
 	const page3 = await drawnPage(cy.page, 3).boundingBox();
 	if (!at || !page3) throw new Error("pin not laid out");
-	// The pin's tail, its bottom left corner, is on the tapped spot.
+	// The pin's tail, its top left corner on the page's upper half, is on the tapped spot.
 	expect(Math.abs(at.x - (page3.x + page3.width * SPOT.x))).toBeLessThan(3);
-	expect(Math.abs(at.y + at.height - (page3.y + page3.height * SPOT.y))).toBeLessThan(3);
+	expect(Math.abs(at.y - (page3.y + page3.height * SPOT.y))).toBeLessThan(3);
 	await shoot(cy.page, "3-pin-390");
 	await cy.context.close();
 
@@ -193,10 +207,25 @@ test("a comment on a spot of a page reaches the other member once she reaches th
 	await dee.page.keyboard.press("Escape");
 	await expect(thread).toHaveCount(0);
 
+	const corner = await drawnPage(dee.page, 3).boundingBox();
+	if (!corner) throw new Error("page 3 not laid out");
+	await (await commentButton(dee.page)).click();
+	await dee.page.mouse.click(
+		corner.x + corner.width * EDGE_SPOT.x,
+		corner.y + corner.height * EDGE_SPOT.y,
+	);
+	const edgeComposer = dee.page.getByRole("dialog", { name: "Comment on page 3" });
+	await edgeComposer.getByPlaceholder("Your comment").fill("In the corner");
+	await edgeComposer.getByRole("button", { name: "Post" }).click();
+	await expect(dee.page.locator("[data-page-pin]")).toHaveCount(2, { timeout: 15_000 });
+	await expectPinsOnPage(dee.page, 3);
+	await shoot(dee.page, "7-edge-pin-390");
+
 	await dee.page.setViewportSize({ width: 1280, height: 800 });
-	await expect(dee.page.locator("[data-page-pin]")).toHaveCount(1);
+	await expect(dee.page.locator("[data-page-pin]")).toHaveCount(2);
 	await commentButton(dee.page);
-	await shoot(dee.page, "7-pin-1280");
+	await expectPinsOnPage(dee.page, 3);
+	await shoot(dee.page, "8-pin-1280");
 	await dee.context.close();
 	await cyApi.dispose();
 	await deeApi.dispose();

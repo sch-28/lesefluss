@@ -106,12 +106,49 @@ async function moveLegacySecrets(): Promise<void> {
 	}
 }
 
+/** Key names (never values) whose Keystore delete failed; they read as gone until removed. */
+const LEFTOVERS_KEY = "secret_store_leftovers";
+
+async function loadLeftovers(): Promise<Set<string>> {
+	try {
+		const { value } = await Preferences.get({ key: LEFTOVERS_KEY });
+		const keys: unknown = value ? JSON.parse(value) : [];
+		return new Set(Array.isArray(keys) ? keys.filter((k) => typeof k === "string") : []);
+	} catch {
+		return new Set();
+	}
+}
+
+async function saveLeftovers(leftovers: Set<string>): Promise<void> {
+	if (leftovers.size === 0) await Preferences.remove({ key: LEFTOVERS_KEY });
+	else await Preferences.set({ key: LEFTOVERS_KEY, value: JSON.stringify([...leftovers]) });
+}
+
+async function removeLeftovers(leftovers: Set<string>): Promise<void> {
+	for (const key of [...leftovers]) {
+		try {
+			await secureRemove(key as SecretKey);
+			leftovers.delete(key);
+		} catch (err) {
+			reportEvent("secret_store_remove_failed", { message: failureReason(err), extra: { key } });
+		}
+	}
+	await saveLeftovers(leftovers);
+}
+
 /**
  * Keystore-backed (SecureStorePlugin.java). Calls run one at a time so the move
- * cannot write a token back that a sign-out just removed.
+ * cannot write a token back that a sign-out just removed. A failed delete never
+ * stops a sign-out: the key reads as gone and the next start deletes it.
  */
 function androidStore(): SecretStore {
-	let queue: Promise<unknown> = moveLegacySecrets();
+	let leftovers = new Set<string>();
+	let queue: Promise<unknown> = moveLegacySecrets().then(async () => {
+		leftovers = await loadLeftovers();
+		await removeLeftovers(leftovers).catch((err) =>
+			reportEvent("secret_store_remove_failed", { message: failureReason(err) }),
+		);
+	});
 	const serial = <T>(step: () => Promise<T>): Promise<T> => {
 		const next = queue.then(step);
 		queue = next.catch(() => {});
@@ -119,7 +156,10 @@ function androidStore(): SecretStore {
 	};
 	return {
 		get: (key) =>
-			serial(async () => (await secureGet(key)) ?? (await Preferences.get({ key })).value),
+			serial(async () => {
+				if (leftovers.has(key)) return null;
+				return (await secureGet(key)) ?? (await Preferences.get({ key })).value;
+			}),
 		set: (key, value) =>
 			serial(async () => {
 				try {
@@ -128,11 +168,19 @@ function androidStore(): SecretStore {
 					throw new SecretStorageUnavailableError(DEVICE_STORE_FAILED_MESSAGE);
 				}
 				await Preferences.remove({ key });
+				if (leftovers.delete(key)) await saveLeftovers(leftovers);
 			}),
 		remove: (key) =>
 			serial(async () => {
 				try {
 					await secureRemove(key);
+				} catch (err) {
+					leftovers.add(key);
+					await saveLeftovers(leftovers);
+					reportEvent("secret_store_remove_failed", {
+						message: failureReason(err),
+						extra: { key },
+					});
 				} finally {
 					await Preferences.remove({ key });
 				}

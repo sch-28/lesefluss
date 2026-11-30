@@ -176,7 +176,11 @@ describe("missingRuns and missingLabel", () => {
 });
 
 describe("missingSlots", () => {
-	const entry = (id: string, seriesIndex: number | null): CollectionEntry => ({
+	const entry = (
+		id: string,
+		seriesIndex: number | null,
+		position: number | null = null,
+	): CollectionEntry => ({
 		id,
 		collectionId: "c1",
 		title: id,
@@ -185,7 +189,7 @@ describe("missingSlots", () => {
 		bookSeriesNumber: null,
 		bookSeriesVolume: null,
 		seriesIndex,
-		position: null,
+		position,
 		sourceSha256: null,
 		linkedBookId: null,
 		deleted: false,
@@ -223,7 +227,11 @@ describe("missingSlots", () => {
 });
 
 describe("collection page slots", () => {
-	const entry = (id: string, seriesIndex: number | null): CollectionEntry => ({
+	const entry = (
+		id: string,
+		seriesIndex: number | null,
+		position: number | null = null,
+	): CollectionEntry => ({
 		id,
 		collectionId: "c1",
 		title: id,
@@ -232,7 +240,7 @@ describe("collection page slots", () => {
 		bookSeriesNumber: null,
 		bookSeriesVolume: null,
 		seriesIndex,
-		position: null,
+		position,
 		sourceSha256: null,
 		linkedBookId: null,
 		deleted: false,
@@ -259,6 +267,14 @@ describe("collection page slots", () => {
 
 	it("puts a book before an entry at the same #N", () => {
 		expect(shape(collectionSlots([row("a", 2)], [entry("x", 2)]))).toEqual(["a@2", "x@2"]);
+	});
+
+	it("keeps a shared copy's order where numbers tie or are missing: no book jumps ahead of an entry it followed", () => {
+		const slots = collectionSlots(
+			[row("b1", 1, 1), row("b2", null, 2), row("b3", null, 4)],
+			[entry("e0", 1, 0), entry("e3", null, 3)],
+		);
+		expect(shape(slots)).toEqual(["e0@1", "b1@1", "b2@null", "e3@null", "b3@null"]);
 	});
 
 	it("renumbers books and entries together, writing only the changed numbers", () => {
@@ -313,7 +329,11 @@ describe("collection page slots", () => {
 });
 
 describe("next in order", () => {
-	const entry = (id: string, seriesIndex: number | null): CollectionEntry => ({
+	const entry = (
+		id: string,
+		seriesIndex: number | null,
+		position: number | null = null,
+	): CollectionEntry => ({
 		id,
 		collectionId: "c1",
 		title: `Entry ${id}`,
@@ -322,7 +342,7 @@ describe("next in order", () => {
 		bookSeriesNumber: null,
 		bookSeriesVolume: null,
 		seriesIndex,
-		position: null,
+		position,
 		sourceSha256: null,
 		linkedBookId: null,
 		deleted: false,

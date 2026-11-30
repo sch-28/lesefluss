@@ -16,6 +16,8 @@ export type PinLayerInput = {
 	/** Set while the reader picks a spot: the next tap on a page lands there instead of turning it. */
 	onPlace: ((spot: PinSpot) => void) | null;
 	rotation: PageRotation;
+	/** A strip hears of every page on screen, not only the one at its top; an empty list once it is gone. */
+	onShownPages?: (pages: readonly number[]) => void;
 };
 
 const PIN_SELECTOR = "[data-page-pin]";
@@ -55,6 +57,20 @@ export function spotAt(
 		return { page: Number(surface.dataset.pinSurface), ...keptSpot(shown, rotation) };
 	}
 	return null;
+}
+
+/** The pointed corner sits on the spot; the pin grows into the page's larger half, so no edge clips it. */
+function pinCornerClass(at: { x: number; y: number }): string {
+	const growsUp = at.y >= 0.5;
+	const growsLeft = at.x > 0.5;
+	const corner = growsUp
+		? growsLeft
+			? "rounded-br-sm"
+			: "rounded-bl-sm"
+		: growsLeft
+			? "rounded-tr-sm"
+			: "rounded-tl-sm";
+	return `${growsUp ? "-translate-y-full" : ""} ${growsLeft ? "-translate-x-full" : ""} ${corner}`;
 }
 
 /**
@@ -99,7 +115,7 @@ export function pinLayerOf(
 								type="button"
 								data-page-pin=""
 								aria-label={pin.label}
-								className="pointer-events-none absolute flex -translate-y-full items-center gap-1 rounded-full rounded-bl-sm bg-primary px-2 py-1 font-semibold text-2xs text-primary-foreground leading-none shadow-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+								className={`pointer-events-none absolute flex items-center gap-1 rounded-full bg-primary px-2 py-1 font-semibold text-2xs text-primary-foreground leading-none shadow-md outline-none focus-visible:ring-2 focus-visible:ring-ring ${pinCornerClass(at)}`}
 								style={{
 									left: `${at.x * 100}%`,
 									top: `${at.y * 100}%`,
