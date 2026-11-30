@@ -446,6 +446,14 @@ images, and opens every book. A book without markup (the legacy importer's, or o
 markup) is read through `legacyMarkup()`, rebuilt from its text. Until LESE-302 a classic reader
 stood beside it behind a Labs switch; both are gone.
 
+From a 600 px wide window the reader has **Columns** (Auto, 1, 2, 3) and **Text width** (Narrow,
+Medium, Wide, Full) in Aa's Layout view; both are device-local and never sync. Columns apply to the
+page layout only: Auto shows as many columns (up to three) as fit at a readable width, a fixed
+count drops columns that would get too narrow. Text width caps each column, and the scroll
+layout's one column. `readerGeometry` is the one rule; below 600 px a phone keeps one column.
+The header and the bottom band span the window. Changing either setting keeps the word on screen
+and saves nothing (N1c).
+
 ### Notice
 
 A report (DSA Art. 16) that a profile, a shared book or a [shared list](#collection-share) is illegal or breaks the terms, filed in the

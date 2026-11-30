@@ -5,8 +5,9 @@ import { openBookFromLibrary, seedFixture } from "./helpers/seed";
 import { reader } from "./page-objects/reader";
 
 /**
- * From a 900px wide reader, page mode shows a two-page spread: a turn moves by
- * the whole spread, and crossing the breakpoint repaginates like a rotation.
+ * From a 992px wide reader, page mode's Auto columns show two pages side by
+ * side: a turn moves by the whole spread, and crossing the breakpoint
+ * repaginates like a rotation.
  *
  * A spread turns about 400 words of this fixture. Quick turns past 2000 words
  * are browsing by design (browse-detector.ts), after which settles stop saving,

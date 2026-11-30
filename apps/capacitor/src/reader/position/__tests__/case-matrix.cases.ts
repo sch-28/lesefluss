@@ -140,10 +140,14 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	],
 	N20: [here("N20", CONTROLLER), { spec: FOREIGN, title: "N20:" }],
 	N1b: ["here", scroll("N5: a font reflow during a fling")],
-	N1c: {
-		test: "src/reader/__tests__/reader-shell-features.test.tsx",
-		title: "relays out on a Columns or Text width change and saves nothing",
-	},
+	N1c: [
+		{
+			test: "src/reader/__tests__/reader-shell-features.test.tsx",
+			title: "relays out on a Columns or Text width change and saves nothing",
+		},
+		{ spec: "e2e/reader-wide-layout.spec.ts", title: "N1c: page layout at " },
+		{ spec: "e2e/reader-wide-layout.spec.ts", title: "N1c: scroll layout at " },
+	],
 	N3b: pageJump("N3b: a resize across the Auto threshold"),
 	I5: ["here", input("I5:"), { test: "src/reader/__tests__/reader-shell.test.tsx", title: "I5:" }],
 	I6: [

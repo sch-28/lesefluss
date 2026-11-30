@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { openBookFromLibrary, seedStrayAnchorBook } from "./helpers/seed";
 import { reader } from "./page-objects/reader";
 
-// A phone-width reader: these cover single-page mechanics, and the spread starts at 900px.
+// A phone-width reader: these cover single-page mechanics, below the 600px wide layout.
 test.use({ viewport: { width: 420, height: 800 } });
 
 test("setting defaultReaderMode = rsvp opens new books in RSVP", async ({ page }) => {

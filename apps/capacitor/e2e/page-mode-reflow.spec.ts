@@ -15,10 +15,10 @@ import { reader } from "./page-objects/reader";
  */
 
 const PORTRAIT = { width: 420, height: 900 };
-// A phone in landscape stays below the 900px spread breakpoint: one page.
+// A phone in landscape stays below Auto's two-column breakpoint: one page.
 const LANDSCAPE = { width: 860, height: 420 };
-// The narrowest window that shows a two-page spread.
-const SPREAD_LANDSCAPE = { width: 900, height: 420 };
+// Just above Auto's two-column threshold (992 px, readerGeometry, LESE-296).
+const SPREAD_LANDSCAPE = { width: 1000, height: 420 };
 const FIGURE_ALT = `Figure ${FULL_PAGE_FIGURE_BEFORE}`;
 
 async function openFivePagesIn(page: Page) {
@@ -134,6 +134,13 @@ test("on a page-sized figure, a rotation and a font step never land on an earlie
 
 	await reader.expectNoSaveDuring(page, async () => {
 		await page.setViewportSize(SPREAD_LANDSCAPE);
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() => document.querySelector<HTMLElement>(".lf-pages-clip .lf-chunk")?.style.columnCount,
+				),
+			)
+			.toBe("2");
 		await expectNotBefore(page, afterFigure);
 		await page.setViewportSize(PORTRAIT);
 		await expectNotBefore(page, afterFigure);

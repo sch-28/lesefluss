@@ -1,6 +1,6 @@
 import type React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type Rendered, render } from "../../test/render";
+import { click, type Rendered, render } from "../../test/render";
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	...(await importOriginal<object>()),
@@ -20,10 +20,24 @@ vi.mock("@/components/rsvp-pickers", () => ({
 	PAGINATION_STYLE_OPTIONS: [],
 }));
 vi.mock("@/components/settings/text-spacing-rows", () => ({ TextSpacingRows: () => null }));
+const appearance = vi.hoisted(() => ({
+	values: {} as Record<string, unknown>,
+	calls: [] as [string, unknown][],
+}));
 vi.mock("@/hooks/use-appearance-settings", () => ({
 	PAGE_TURN_REDUCE_MOTION_HINT: "",
 	useAppearanceSettings: () =>
-		new Proxy({}, { get: (_, key) => (/^(set|adjust)/.test(String(key)) ? () => {} : 1) }),
+		new Proxy(
+			{},
+			{
+				get: (_, key) => {
+					const name = String(key);
+					if (/^(set|adjust)/.test(name))
+						return (value: unknown) => appearance.calls.push([name, value]);
+					return name in appearance.values ? appearance.values[name] : 1;
+				},
+			},
+		),
 }));
 
 const brightness = vi.hoisted(() => ({ props: null as { livePreview?: boolean } | null }));
@@ -49,6 +63,8 @@ afterEach(() => {
 	view?.unmount();
 	view = undefined;
 	brightness.props = null;
+	appearance.values = {};
+	appearance.calls = [];
 });
 
 describe("Settings > Reader > Screen in the Android app (LESE-287)", () => {
@@ -57,5 +73,35 @@ describe("Settings > Reader > Screen in the Android app (LESE-287)", () => {
 		expect(view.text()).toContain("Brightness while reading");
 		expect(view.container.querySelector("[data-testid=brightness-control]")).not.toBeNull();
 		expect(brightness.props?.livePreview).toBe(false);
+	});
+});
+
+describe("Settings > Reader > Layout (LESE-296)", () => {
+	const segment = (group: string, label: string) => {
+		const root = view?.container.querySelector(`[aria-label="${group}"]`);
+		const item = [...(root?.querySelectorAll("button") ?? [])].find((b) => b.textContent === label);
+		if (!item) throw new Error(`no ${label} in ${group}`);
+		return item;
+	};
+
+	it("shows the stored Columns and Text width and writes a pick through the same setters as Aa", async () => {
+		appearance.values = { paginationStyle: "page", columns: "2", textWidth: "wide" };
+		view = await render(<ReaderSettings />);
+		expect(segment("Columns", "2").getAttribute("data-state")).toBe("on");
+		expect(segment("Text width", "Wide").getAttribute("data-state")).toBe("on");
+		expect(segment("Columns", "Auto").getAttribute("data-state")).toBe("off");
+
+		await click(segment("Columns", "3"));
+		await click(segment("Text width", "Narrow"));
+		expect(appearance.calls).toEqual([
+			["setColumns", "3"],
+			["setTextWidth", "narrow"],
+		]);
+	});
+
+	it("says Columns are for the page layout while the book scrolls", async () => {
+		appearance.values = { paginationStyle: "scroll", columns: "auto", textWidth: "medium" };
+		view = await render(<ReaderSettings />);
+		expect(view.text()).toContain("Columns are for the page layout");
 	});
 });
