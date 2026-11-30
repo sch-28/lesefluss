@@ -9,6 +9,7 @@ import {
 } from "@playwright/test";
 import { smallComic } from "../e2e/helpers/page-book-fixtures";
 import { authFile, BASE_URL, USERS, type UserKey } from "./support/app";
+import { addToLibrary } from "./support/library";
 
 /**
  * LESE-268.10: a comment pinned to a spot on a page of a page book, from the
@@ -59,10 +60,7 @@ async function importComic(page: Page) {
 		.or(page.getByRole("button", { name: /^Import file/ }))
 		.click();
 	await (await chooser).setFiles(COMIC.path);
-	await page.getByRole("button", { name: "Add to library" }).click({ timeout: 60_000 });
-	await expect(page.locator(`[data-book-title="${COMIC.title}"]`)).toHaveCount(1, {
-		timeout: 60_000,
-	});
+	await addToLibrary(page, COMIC.title);
 }
 
 /** The comic's id on the server, once the app's push has put it there. */
@@ -129,6 +127,13 @@ test("a comment on a spot of a page reaches the other member once she reaches th
 	const deeApi = await apiFor("dee");
 	const bookId = await syncedComicId(cyApi);
 	await syncedComicId(deeApi);
+	// collection-read.spec.ts leaves cy and dee in a running read of this comic; a member gets one per book.
+	for (const api of [cyApi, deeApi]) {
+		const running = (await (await api.get("/api/social/buddy-reads")).json()) as { id: string }[];
+		for (const { id } of running) {
+			await api.post("/api/social/buddy-read-leave", { data: { buddyReadId: id } });
+		}
+	}
 	const { buddyReadId } = (await (
 		await cyApi.post("/api/social/buddy-read", { data: { bookId, inviteeIds: [USERS.dee.id] } })
 	).json()) as { buddyReadId: string };

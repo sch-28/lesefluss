@@ -364,16 +364,12 @@ describe.skipIf(!hasDb)("buddy reads (integration)", () => {
 		expect((await getBuddyRead(bob, r1)).targetDate).toBeNull();
 	});
 
-	test("a book finished before joining does not count; a finish after joining sticks and notifies", async () => {
+	test("a book finished before joining counts once it is read to its end again, without unmarking", async () => {
 		await settleBuddyReads(dave, ["dddd1111"]);
-		expect((await member(r1, dave))?.finishedAt).toBeNull();
+		expect(await member(r1, dave)).toMatchObject({ finishArmed: false, finishedAt: null });
 		await setPosition(dave, "dddd1111", 50);
-		expect((await member(r1, dave))?.finishArmed).toBe(false);
-		await setFinished(dave, "dddd1111", false);
-		expect((await member(r1, dave))?.finishArmed).toBe(true);
+		expect(await member(r1, dave)).toMatchObject({ finishArmed: true, finishedAt: null });
 		await setPosition(dave, "dddd1111", 97);
-		expect((await member(r1, dave))?.finishedAt).toBeNull();
-		await setFinished(dave, "dddd1111", true);
 		const finishedAt = (await member(r1, dave))?.finishedAt;
 		expect(finishedAt).not.toBeNull();
 		for (const other of [alice, bob, erin]) {
@@ -433,13 +429,18 @@ describe.skipIf(!hasDb)("buddy reads (integration)", () => {
 		expect(await inviteFor(r1, frank)).toBeUndefined();
 		await inviteToBuddyRead(alice, r1, [frank]);
 		await joinByInvite(r1, frank);
-		// A rejoin starts over: the earlier finish is gone, and a book already
-		// finished must be marked not finished before it can count again.
+		// A rejoin starts over: the earlier finish is gone and does not count again.
 		expect(await member(r1, frank)).toMatchObject({
 			state: "active",
 			finishedAt: null,
 			finishArmed: false,
 		});
+		await setPosition(frank, bookId ?? "", 99);
+		expect(await member(r1, frank)).toMatchObject({ finishArmed: false, finishedAt: null });
+		// Unmarked and marked again within one push: the server never sees him away from the end.
+		await setFinished(frank, bookId ?? "", true);
+		expect(await member(r1, frank)).toMatchObject({ finishArmed: false });
+		expect((await member(r1, frank))?.finishedAt).not.toBeNull();
 	});
 
 	test("the host cannot act on a member hidden by a block", async () => {

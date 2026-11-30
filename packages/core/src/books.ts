@@ -36,8 +36,9 @@ export function isFinished(book: { finishedAt?: number | Date | null }): boolean
 
 /**
  * The finished rule before LESE-327, by position alone: 95 % of the words, or a
- * page book's last page. Only for books whose finish was never stored: the
- * one-time backfill and a client too old to send a finish of its own.
+ * page book's last page. For books whose finish was never stored (the one-time
+ * backfill, a client too old to send a finish of its own), and as the end of a
+ * buddy-read re-read, whose stored finish predates joining.
  */
 export function isLegacyFinishedPosition(
 	wordPosition: number,

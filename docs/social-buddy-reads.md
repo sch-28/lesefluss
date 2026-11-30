@@ -39,7 +39,14 @@ so sign-out clears it.
   row (`copyBookForUser`, `via: "buddy_read"`). A page copy is made only from a member whose book
   is the read's origin while the owner's file is shared (`sharedOriginalOf`); without one the join
   fails with `needs_same_file`. `finish_armed` starts true unless the linked book is already
-  finished (its stored `finished_at`), so only a finish after joining counts.
+  finished (its stored `finished_at`), so only a finish after joining counts. A `finished_at`
+  from after joining finishes a member, armed or not. For a book finished before joining (a
+  re-read, which keeps its finish) the end is its position by the old rule
+  (`isLegacyFinishedPosition`), and it counts once armed: a re-reader is armed when a push shows
+  them away from the end, so they never have to mark the book not finished. A re-read done
+  between two pushes (offline, or faster than the push debounce) shows the server no position
+  away from the end; such a re-reader finishes only by Mark as not finished and then Mark as
+  finished (an accepted limit).
 - Page files (`page-book-copy.ts`): a synced original is its owner's. A buddy-read copy may
   download it (`originalReadableByCopy`) only while its holder is an active member with that copy
   in a read on that origin, neither side blocks the other, the owner still keeps a live book of
@@ -123,3 +130,27 @@ Routes: `POST /api/social/buddy-read`, `buddy-read-invite`, `buddy-read-invite-c
   webtoon strip, and take a tap as page links do; outside the mode no input changes. The thread and
   the composer are the reader's discussion sheets; the Discussion screen groups pins by page.
 - Left out on page books: highlights and reactions (the server refuses a reaction on a page comment).
+
+## Collection reads (LESE-268.11)
+
+Two friends read a shared list (`social-sharing.md`, Collection shares) together, place by place.
+
+- State on the share row: `read_together_by` asks, `read_together_at` is set when the other agrees
+  (`setCollectionRead`: `invite`, `join`, `leave`). Only an open share counts (`isOpen`: accepted,
+  friends, no block, neither side restricted from sharing); every other case answers `not_found`.
+  The two read the version the friend applied, never one they have not taken in.
+- Each place is read in a plain per-book buddy read, tied to the list by
+  `social_collection_read_entry` (share, buddy read, the place's match key, who started it), so a
+  re-share that moves a place keeps its read. `startCollectionReadEntry` joins or re-asks for a
+  running read of the place, else starts one with the caller's own book of that match key and
+  invites the other. It never waits for the other and holds nobody back.
+- The track (`getCollectionRead`, `collectionReadTrack` in core): each side's state per place
+  (`missing`, `unread`, `reading`, `finished`: the book's stored finish), the furthest place both
+  finished, the next place either has, and the places neither has (skipped). A book a member read
+  a place's finished buddy read in counts for that place.
+- Ends: leaving the list read, the friend leaving the shared list, a revoke, unfriending, a block
+  or a takedown of the share (`closeCollectionRead`). Pending invites between the two are
+  cancelled; a leaver also leaves the places' reads they did not start; reads they started stay
+  as plain buddy reads.
+- A book already finished: its place shows as finished on the track, and a place's buddy read
+  takes it like any finished book (see Join: a re-read finishes it, no unmarking).
