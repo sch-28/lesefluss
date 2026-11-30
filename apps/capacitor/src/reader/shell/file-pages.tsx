@@ -27,6 +27,7 @@ type Props = {
 	onPages: (renderer: PageRenderer | null) => void;
 	/** A block after the strip's last page. */
 	stripEnd?: ReactNode;
+	pins?: Parameters<typeof FileView>[0]["pins"];
 };
 
 /** A page book's file on the device: one page at a time, or a strip of all of them to scroll. */
@@ -57,6 +58,7 @@ export function FilePages(props: Props) {
 				onPlan={onPlan}
 				onLink={onLink}
 				stripEnd={props.stripEnd}
+				pins={props.pins}
 			/>
 			{confirm}
 		</>

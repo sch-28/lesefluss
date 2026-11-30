@@ -825,6 +825,10 @@ export type BuddyReaction = (typeof BUDDY_REACTIONS)[number];
 
 const wordField = z.number().int().nonnegative();
 const charField = z.number().int().nonnegative().max(10_000);
+/** A spot on a page as a fraction of its width or height, never pixels. */
+const pinField = z.number().finite().min(0).max(1);
+/** Far above any real book; keeps `page * POSITIONS_PER_PAGE` an int column value. */
+const MAX_PAGE_INDEX = 1_000_000;
 
 export const DiscussionAnchorSchema = z.discriminatedUnion("kind", [
 	z.object({
@@ -835,6 +839,12 @@ export const DiscussionAnchorSchema = z.discriminatedUnion("kind", [
 		endCharInWord: charField.default(0),
 	}),
 	z.object({ kind: z.literal("chapter"), startWord: wordField }),
+	z.object({
+		kind: z.literal("page"),
+		page: z.number().int().nonnegative().max(MAX_PAGE_INDEX),
+		x: pinField,
+		y: pinField,
+	}),
 ]);
 export type DiscussionAnchor = z.infer<typeof DiscussionAnchorSchema>;
 
@@ -898,7 +908,7 @@ export type DiscussionReply = DiscussionItemBase & {
 
 export type DiscussionComment = DiscussionItemBase & {
 	kind: "comment";
-	anchorKind: "range" | "chapter";
+	anchorKind: "range" | "chapter" | "page";
 	startCharInWord: number;
 	endCharInWord: number;
 	body: string | null;
@@ -906,7 +916,11 @@ export type DiscussionComment = DiscussionItemBase & {
 	/** Deleted by its author or taken down, kept because it has replies. */
 	removed: boolean;
 	replies: DiscussionReply[];
+	/** Where a page comment sits; only for `anchorKind` "page". */
+	pin?: DiscussionPin;
 };
+
+export type DiscussionPin = { page: number; x: number; y: number };
 
 export type DiscussionHighlight = DiscussionItemBase & {
 	kind: "highlight";
@@ -926,6 +940,8 @@ export type DiscussionPage = {
 	furthestWord: number;
 	showEverything: boolean;
 	shareAllHighlights: boolean;
+	/** Authors of the hidden items with how far each has read, furthest first; absent from older servers. */
+	ahead?: { author: SocialIdentity; furthestWord: number }[];
 };
 
 export function discussionErrorMessage(reason: string | undefined): string {

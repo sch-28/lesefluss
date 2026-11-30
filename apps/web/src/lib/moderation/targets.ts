@@ -248,6 +248,7 @@ const buddyReadCommentTarget: NoticeTarget = {
 		const visible = await isVisibleToViewer(exec, comment.buddyReadId, reporterId, {
 			authorId: comment.authorId,
 			startWord: comment.startWord,
+			isPage: comment.anchorKind === "page",
 		});
 		if (!visible) return null;
 		return {

@@ -38,6 +38,15 @@ export function largeComic(): PageBookFixture {
 	});
 }
 
+/** Six small pages, for flows on a page book rather than its speed. */
+export function smallComic(): PageBookFixture {
+	const pages = 6;
+	return cached("small-comic.cbz", "small-comic", pages, (zip) => {
+		for (let page = 0; page < pages; page++)
+			zip.add(`pages/${String(page + 1).padStart(3, "0")}.png`, png(600, 900, page));
+	});
+}
+
 /** A webtoon: 80 strips of 800 x 3200 that read as one, for the Scroll layout. */
 export function webtoon(): PageBookFixture {
 	const pages = 80;

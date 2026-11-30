@@ -6,7 +6,10 @@ import {
 	type DiscussionHighlight,
 	type DiscussionItem,
 	type DiscussionPage,
+	type DiscussionPin,
 	type DiscussionReply,
+	PAGE_COMMENTS_CAPABILITY,
+	POSITIONS_PER_PAGE,
 	type ReactionSummary,
 	shiftedRange,
 } from "@lesefluss/core";
@@ -32,6 +35,8 @@ import { loadState, type ReadState, visibleTo } from "./buddy-reads";
 import {
 	canSeeAuthor,
 	type GatedAnchor,
+	type GateViewer,
+	gatedAnchorOf,
 	isUnlockedFor,
 	pinnedAnchor,
 	refreshFurthestWord,
@@ -59,7 +64,10 @@ async function openAsMember(
 	return { state, me };
 }
 
-/** A range must lie inside the member's copy; a chapter anchor must be a chapter start in it. */
+/**
+ * A range must lie inside the member's copy; a chapter anchor must be a chapter
+ * start in it. A page anchor must be one of a page book's pages.
+ */
 async function validateAnchor(
 	exec: DbExecutor,
 	userId: string,
@@ -67,10 +75,20 @@ async function validateAnchor(
 	anchor: DiscussionAnchor,
 ): Promise<void> {
 	const [book] = await exec
-		.select({ wordCount: syncBooks.wordCount, chapters: syncBooks.chapters })
+		.select({
+			wordCount: syncBooks.wordCount,
+			chapters: syncBooks.chapters,
+			positionUnit: syncBooks.positionUnit,
+		})
 		.from(syncBooks)
 		.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
 	if (!book || book.wordCount === null) throw new SocialError("invalid_anchor");
+	if (anchor.kind === "page") {
+		const pages = book.wordCount / POSITIONS_PER_PAGE;
+		if (book.positionUnit !== "page" || anchor.page >= pages)
+			throw new SocialError("invalid_anchor");
+		return;
+	}
 	if (anchor.kind === "range") {
 		const inside = anchor.startWord <= anchor.endWord && anchor.endWord < book.wordCount;
 		if (!inside) throw new SocialError("invalid_anchor");
@@ -90,8 +108,15 @@ async function validateAnchor(
 	if (!starts.includes(anchor.startWord)) throw new SocialError("invalid_anchor");
 }
 
-function gatedAnchorOf(c: BuddyReadComment): GatedAnchor {
-	return { authorId: c.authorId, startWord: c.startWord };
+/** A pin is kept in the char columns at this scale: a page has no chars, and no migration is needed. */
+const PIN_SCALE = 10_000;
+
+function pinOf(c: BuddyReadComment): DiscussionPin {
+	return {
+		page: Math.floor(c.startWord / POSITIONS_PER_PAGE),
+		x: c.startCharInWord / PIN_SCALE,
+		y: c.endCharInWord / PIN_SCALE,
+	};
 }
 
 /**
@@ -155,13 +180,7 @@ export async function postComment(
 		if (!viewer) throw new SocialError("not_found");
 		await validateAnchor(tx, userId, me.bookId, input.anchor);
 		const a = input.anchor;
-		const shifts = await revisionShiftsFor(tx, viewer.read, [viewer.contentRev]);
-		const toPinned = shifts(viewer.contentRev, viewer.read.contentRev);
-		const point = toPinned(a.startWord).position;
-		const placed =
-			a.kind === "range"
-				? shiftedRange(toPinned, a)
-				: { startWord: point, startCharInWord: 0, endWord: point, endCharInWord: 0 };
+		const placed = a.kind === "page" ? pagePlace(a) : await textPlace(tx, viewer, a);
 		const [row] = await tx
 			.insert(buddyReadComment)
 			.values({
@@ -179,6 +198,29 @@ export async function postComment(
 		if (!row) throw new Error("comment insert returned nothing");
 		return { commentId: row.id };
 	});
+}
+
+function pagePlace(a: Extract<DiscussionAnchor, { kind: "page" }>) {
+	const start = a.page * POSITIONS_PER_PAGE;
+	return {
+		startWord: start,
+		startCharInWord: Math.round(a.x * PIN_SCALE),
+		endWord: start,
+		endCharInWord: Math.round(a.y * PIN_SCALE),
+	};
+}
+
+/** A text anchor in the read's pinned revision; a page book has no revisions to translate. */
+async function textPlace(
+	tx: Tx,
+	viewer: GateViewer,
+	a: Exclude<DiscussionAnchor, { kind: "page" }>,
+) {
+	const shifts = await revisionShiftsFor(tx, viewer.read, [viewer.contentRev]);
+	const toPinned = shifts(viewer.contentRev, viewer.read.contentRev);
+	if (a.kind === "range") return shiftedRange(toPinned, a);
+	const point = toPinned(a.startWord).position;
+	return { startWord: point, startCharInWord: 0, endWord: point, endCharInWord: 0 };
 }
 
 async function loadComment(exec: DbExecutor, commentId: string): Promise<BuddyReadComment> {
@@ -492,6 +534,8 @@ export async function addReaction(
 ): Promise<void> {
 	await db.transaction(async (tx) => {
 		const target = await resolveTarget(tx, input, now);
+		// Page books' discussion leaves reactions out; the app shows none on a page comment.
+		if (target.anchor.isPage) throw new SocialError("not_found");
 		await requireVisibleTarget(tx, userId, target, now);
 		const inserted = await tx
 			.insert(buddyReadReaction)
@@ -632,10 +676,18 @@ export async function getDiscussion(
 	buddyReadId: string,
 	now = new Date(),
 	clientRev?: number,
+	client: { capabilities?: ReadonlySet<string>; shownThroughPage?: number } = {},
 ): Promise<DiscussionPage> {
+	const readsPages = client.capabilities?.has(PAGE_COMMENTS_CAPABILITY) ?? false;
 	return db.transaction(async (tx) => {
 		const { state } = await openAsMember(tx, viewerId, buddyReadId, now);
-		const viewer = await refreshFurthestWord(tx, buddyReadId, viewerId, clientRev);
+		const viewer = await refreshFurthestWord(
+			tx,
+			buddyReadId,
+			viewerId,
+			clientRev,
+			readsPages ? client.shownThroughPage : undefined,
+		);
 		if (!viewer) throw new SocialError("not_found");
 		await materializeShareAll(tx, state, now);
 		const [myFlags] = await tx
@@ -717,7 +769,9 @@ export async function getDiscussion(
 			return u ? identityOf(u) : null;
 		};
 
-		const topLevel = comments.filter((c) => c.parentId === null && c.kind === "comment");
+		const topLevel = comments.filter(
+			(c) => c.parentId === null && c.kind === "comment" && (readsPages || c.anchorKind !== "page"),
+		);
 		const repliesByParent = new Map<string, BuddyReadComment[]>();
 		for (const c of comments) {
 			if (!c.parentId) continue;
@@ -729,8 +783,10 @@ export async function getDiscussion(
 
 		let hiddenAhead = 0;
 		let nextUnlockWord: number | null = null;
+		const hiddenAuthors = new Set<string>();
 		const hide = (anchor: GatedAnchor) => {
 			hiddenAhead += 1;
+			if (anchor.authorId) hiddenAuthors.add(anchor.authorId);
 			const at = unlockWordOf(anchor);
 			if (nextUnlockWord === null || at < nextUnlockWord) nextUnlockWord = at;
 		};
@@ -794,7 +850,10 @@ export async function getDiscussion(
 			hiddenReactors,
 		);
 
-		const toReply = (r: BuddyReadComment, seen = shiftedRange(toViewer, r)): DiscussionReply => ({
+		const toReply = (
+			r: BuddyReadComment,
+			seen: { startWord: number; endWord: number } = shiftedRange(toViewer, r),
+		): DiscussionReply => ({
 			id: r.id,
 			author: r.body === null ? null : identity(r.authorId),
 			isOwn: r.authorId === viewerId,
@@ -808,16 +867,18 @@ export async function getDiscussion(
 		});
 		const items: DiscussionItem[] = [
 			...visibleComments.map((c): DiscussionComment => {
-				const seen = shiftedRange(toViewer, c);
+				const isPage = c.anchorKind === "page";
+				const seen = isPage ? c : shiftedRange(toViewer, c);
 				return {
 					...toReply(c, seen),
 					kind: "comment",
 					anchorKind: c.anchorKind,
-					startCharInWord: seen.startCharInWord,
-					endCharInWord: seen.endCharInWord,
+					startCharInWord: isPage ? 0 : seen.startCharInWord,
+					endCharInWord: isPage ? 0 : seen.endCharInWord,
+					...(isPage && { pin: pinOf(c) }),
 					replies: (repliesByParent.get(c.id) ?? [])
 						.filter((r) => r.body !== null)
-						.map((r) => toReply(r)),
+						.map((r) => toReply(r, isPage ? r : undefined)),
 				};
 			}),
 			...visibleShares.map(
@@ -845,8 +906,40 @@ export async function getDiscussion(
 			furthestWord: toViewer(viewer.furthestWord).position,
 			showEverything: viewer.showEverything,
 			shareAllHighlights: myFlags?.shareAll ?? false,
+			ahead: await aheadOf(tx, state, hiddenAuthors, identity, toViewer),
 		};
 	});
+}
+
+/** Each hidden item's author with how far they have read, the furthest first. */
+async function aheadOf(
+	tx: Tx,
+	state: ReadState,
+	authorIds: Set<string>,
+	identity: (id: string) => ReturnType<typeof identityOf> | null,
+	toViewer: (word: number) => { position: number },
+): Promise<NonNullable<DiscussionPage["ahead"]>> {
+	if (authorIds.size === 0) return [];
+	const rows = await tx
+		.select({ userId: buddyReadMember.userId, furthestWord: buddyReadMember.furthestWord })
+		.from(buddyReadMember)
+		.where(
+			and(
+				eq(buddyReadMember.buddyReadId, state.read.id),
+				eq(buddyReadMember.state, "active"),
+				inArray(buddyReadMember.userId, [...authorIds]),
+			),
+		);
+	return rows
+		.flatMap((r) => {
+			const author = identity(r.userId);
+			// A page book has no revisions, so its synced position needs no shift to compare.
+			const book = state.current.find((m) => m.userId === r.userId)?.book;
+			const now = book?.positionUnit === "page" ? book.wordPosition : 0;
+			const furthest = toViewer(Math.max(r.furthestWord, now)).position;
+			return author ? [{ author, furthestWord: furthest }] : [];
+		})
+		.sort((a, b) => b.furthestWord - a.furthestWord);
 }
 
 /**

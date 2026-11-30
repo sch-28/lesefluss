@@ -10,6 +10,7 @@ import { pageLabel } from "./page-label";
 import { linkLayerOf } from "./page-links";
 import { PageLoading } from "./page-loading";
 import type { PageLook } from "./page-look";
+import { type PinLayerInput, pinLayerOf } from "./page-pins";
 import type { PageRenderer } from "./page-renderer";
 import { atStart, type Direction, FIT_ZOOM, offsetOf } from "./page-zoom";
 import { type PageZoomStore, usePageZoom } from "./page-zoom-store";
@@ -47,6 +48,7 @@ type Props = {
 	onPlan?: (plan: SpreadPlan | null, widthPx: number | null) => void;
 	/** A tap on one of the page's links; without it links are not shown. */
 	onLink?: (target: PageLinkTarget) => void;
+	pins?: PinLayerInput | null;
 };
 
 /**
@@ -60,6 +62,7 @@ export function PageView(props: Props) {
 	const host = useRef<HTMLDivElement>(null);
 	const stage = useRef<HTMLDivElement>(null);
 	const links = linkLayerOf(renderer, onLink, stage);
+	const pins = pinLayerOf(props.pins, stage);
 	const box = useBox(host);
 	const zoomed = usePageZoom(zoom);
 	const sharpAt = useSettled(zoomed.zoom, SHARPEN_MS);
@@ -84,7 +87,9 @@ export function PageView(props: Props) {
 		else if (action.kind === "bars") onMiddleTap();
 		else if (action.kind === "move") zoom.set(action.to);
 	};
-	const onTapAt = links?.tapAt;
+	const onTapAt = pins
+		? (at: { x: number; y: number }) => pins.tapAt(at) || (links?.tapAt(at) ?? false)
+		: links?.tapAt;
 	const pointers = usePagePointers({ host, stage, zoom, direction, isEink, onAction, onTapAt });
 	// A page wider than the view at fit (Height, Original) opens at the side a reader starts from.
 	// A new fit, direction or turn of the pages starts the page at its fit again.
@@ -123,13 +128,14 @@ export function PageView(props: Props) {
 								look={look}
 								onRetry={() => retry(part.index)}
 								onReadAsText={onReadAsText}
-								hasControls={!!links}
+								hasControls={!!links || !!pins}
 								overlay={
 									<>
 										{here && part.index === index && (
 											<HereMark renderer={renderer} index={index} here={here} />
 										)}
 										{links?.over(part.index)}
+										{pins?.over(part.index)}
 									</>
 								}
 							/>

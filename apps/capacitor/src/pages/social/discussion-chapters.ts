@@ -24,6 +24,11 @@ export function discussionChapterIndex(item: DiscussionItem, chapters: ShownChap
 	return currentChapterIndex(chapters, item.startWord);
 }
 
+/** A page comment's group: its page, numbered as the reader shows it; null for the rest. */
+export function discussionPageTitle(item: DiscussionItem): string | null {
+	return item.kind === "comment" && item.pin ? `Page ${item.pin.page + 1}` : null;
+}
+
 /**
  * The chapters a comment can be about. The value is the chapter's stored start:
  * the server only accepts a chapter anchor that is one of its copy's starts, and

@@ -236,3 +236,63 @@ export function ShareHighlightSheet({
 		</Drawer>
 	);
 }
+
+/** The composer for a comment pinned to a spot on a page of a page book. */
+export function PageCommentComposerSheet({
+	buddyReadId,
+	spot,
+	onClose,
+	theme,
+	onCloseAutoFocus,
+}: {
+	buddyReadId: string;
+	/** The page and its spot in fractions of the unturned page. */
+	spot: { page: number; x: number; y: number } | null;
+	onClose: () => void;
+	theme?: string;
+	onCloseAutoFocus?: (event: Event) => void;
+}) {
+	const isOnline = useIsOnline();
+	const post = usePostComment(buddyReadId);
+	return (
+		<Drawer
+			open={spot !== null}
+			dismissible={!post.isPending}
+			onOpenChange={(open) => !open && onClose()}
+		>
+			<DrawerContent
+				className={theme ? `reader-theme-${theme}` : undefined}
+				onCloseAutoFocus={onCloseAutoFocus}
+			>
+				<DrawerHeader>
+					<DrawerTitle>Comment on page {(spot?.page ?? 0) + 1}</DrawerTitle>
+				</DrawerHeader>
+				<div className="px-4 pb-6">
+					<p className="mt-0 mb-0 text-muted-foreground text-xs">
+						Others in the buddy read see it on this spot once they reach this page.
+					</p>
+					<CommentDraft
+						placeholder={isOnline ? "Your comment" : "You're offline."}
+						submitLabel="Post"
+						isPending={post.isPending}
+						disabled={!isOnline}
+						onSubmit={(body, done) => {
+							if (!spot) return;
+							post.mutate(
+								{ buddyReadId, anchor: { kind: "page", ...spot }, body },
+								{
+									onSuccess: () => {
+										done();
+										toast.success("Comment posted.");
+										onClose();
+									},
+									onError: (err) => toast.error(discussionFailureMessage(err)),
+								},
+							);
+						}}
+					/>
+				</div>
+			</DrawerContent>
+		</Drawer>
+	);
+}

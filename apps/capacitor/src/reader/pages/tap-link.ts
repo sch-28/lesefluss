@@ -10,10 +10,14 @@ const TRAILING_CLICK_MS = 600;
  * Follows the link under a tap at `at` (client px) inside `host`, or the nearest
  * one within reach of a small link; false when the tap hit none.
  */
-export function tapLinkAt(host: HTMLElement | null, at: { x: number; y: number }): boolean {
+export function tapLinkAt(
+	host: HTMLElement | null,
+	at: { x: number; y: number },
+	selector = LINK_SELECTOR,
+): boolean {
 	if (!host) return false;
 	let nearest: { link: HTMLElement; distance: number } | null = null;
-	for (const link of host.querySelectorAll<HTMLElement>(LINK_SELECTOR)) {
+	for (const link of host.querySelectorAll<HTMLElement>(selector)) {
 		const box = link.getBoundingClientRect();
 		const dx = Math.max(box.left - at.x, 0, at.x - box.right);
 		const dy = Math.max(box.top - at.y, 0, at.y - box.bottom);
@@ -27,6 +31,12 @@ export function tapLinkAt(host: HTMLElement | null, at: { x: number; y: number }
 	nearest.link.click();
 	dropTrailingClick();
 	return true;
+}
+
+/** For a tap taken on pointerup by other means than a link: the same touch's click must not count. */
+export function dropClickAfterTap() {
+	stopDropping?.();
+	dropTrailingClick();
 }
 
 /**

@@ -4,6 +4,7 @@ import type { Book } from "@/services/db/schema";
 import { usePageFit } from "@/services/page-fit";
 import type { SpreadPlan } from "../pages/layout/spread-plan";
 import type { PageLinkTarget } from "../pages/page-content";
+import type { PinLayerInput } from "../pages/page-pins";
 import type { PageRenderer } from "../pages/page-renderer";
 import { PageStrip } from "../pages/page-strip";
 import { PageView } from "../pages/page-view";
@@ -26,6 +27,7 @@ type Props = {
 	onPlan: (plan: SpreadPlan | null, widthPx: number | null) => void;
 	onLink?: (target: PageLinkTarget) => void;
 	stripEnd?: Parameters<typeof PageStrip>[0]["end"];
+	pins?: Omit<PinLayerInput, "rotation"> | null;
 };
 
 /** A page book's open pages, one at a time or as a strip to scroll, as its view asks. */
@@ -34,6 +36,7 @@ export function FileView(props: Props) {
 	const { isEinkMode } = useTheme();
 	const fit = usePageFit(book.id);
 	const look = usePageLook(book);
+	const pins = props.pins ? { ...props.pins, rotation } : null;
 	return "mount" in view ? (
 		<PageStrip
 			// A turn changes every page's height; the strip opens again at the shown page.
@@ -46,6 +49,7 @@ export function FileView(props: Props) {
 			onMiddleTap={() => view.cue("toggle")}
 			onStep={view.step}
 			onLink={onLink}
+			pins={pins}
 			end={props.stripEnd}
 		/>
 	) : (
@@ -64,6 +68,7 @@ export function FileView(props: Props) {
 			spreads={spreads}
 			onPlan={onPlan}
 			onLink={onLink}
+			pins={pins}
 		/>
 	);
 }

@@ -13,6 +13,7 @@ import { attachPagesView, type PagesView } from "./layout-views/pages";
 import { attachStripView, type StripView } from "./layout-views/strip";
 import { LoadingHeader } from "./load-status";
 import { PageChrome } from "./page-chrome";
+import { usePageDiscussion } from "./page-discussion";
 import { useFileHints } from "./use-file-hints";
 import { useHeldSession } from "./use-held-session";
 import { pageOptionsOf, useDirectionHint } from "./use-page-options";
@@ -41,6 +42,12 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 	const controller = session?.controller;
 	const positions = useMemo(() => wholePages(pageCount), [pageCount]);
 	const { pastEnd, ui: endOffer, stripEnd } = usePageEndOffer(book, view);
+	const spread = spreads && plan && shown ? plan.spreadOf(shown.page) : null;
+	const shownPagesList = useMemo(
+		() => (spread ?? (shown ? [shown.page] : [])) as number[],
+		[spread, shown],
+	);
+	const discussion = usePageDiscussion({ book, session, shownPages: shownPagesList });
 	usePageSitting(book.id, controller);
 	useEffect(() => {
 		if (!controller) return;
@@ -83,8 +90,9 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 				pages={shownPages}
 				zoom={isScroll ? null : zoom}
 				direction={isScroll ? "ltr" : direction}
-				spread={spreads && plan && shown ? plan.spreadOf(shown.page) : null}
+				spread={spread}
 				spreadWidthPx={spreads && plan && !isScroll ? shownPlan?.widthPx : null}
+				pageComment={filePath ? discussion.header : null}
 			>
 				{filePath && view && shown ? (
 					<FilePages
@@ -98,6 +106,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 						onPlan={onPlan}
 						onPages={onPages}
 						stripEnd={stripEnd}
+						pins={discussion.pins}
 					/>
 				) : (
 					<PagePlaceholder
@@ -108,6 +117,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 					/>
 				)}
 				{endOffer}
+				{filePath && discussion.ui}
 			</PageChrome>
 		</>
 	);

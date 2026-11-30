@@ -18,7 +18,7 @@ import { pageBookmarkCommand } from "./page-bookmark-command";
 import { PageContents } from "./page-contents";
 import { usePageReaderBack } from "./page-reader-back";
 import { PageThumbnails } from "./page-thumbnails";
-import { ReaderHeader } from "./reader-header";
+import { type HeaderProps, ReaderHeader } from "./reader-header";
 import { usePageStatusLine } from "./status-line/status-slot";
 import { useBrowseChrome } from "./use-browse-chrome";
 import { useBrowsing } from "./use-browsing";
@@ -51,6 +51,7 @@ type Props = {
 	spread?: Spread | null;
 	/** The spread's width at fit: the header and bar widen to it. */
 	spreadWidthPx?: number | null;
+	pageComment?: HeaderProps["pageComment"];
 	children: ReactNode;
 };
 
@@ -74,6 +75,7 @@ export function PageChrome({
 	direction = "ltr",
 	spread = null,
 	spreadWidthPx = null,
+	pageComment = null,
 	children,
 }: Props) {
 	const appearance = useAppearanceSettings();
@@ -108,6 +110,7 @@ export function PageChrome({
 						words={null}
 						onContents={hasSheet ? () => sheets.open("annotations") : null}
 						pageBookmark={bookmarks}
+						pageComment={pageComment}
 						appearance={sheets.appearance}
 						fullscreen={fullscreen}
 						seriesNav={null}

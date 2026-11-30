@@ -1,11 +1,28 @@
+import { POSITIONS_PER_PAGE } from "@lesefluss/core";
 import { and, eq, max, sql } from "drizzle-orm";
 import type { DbExecutor } from "~/db";
 import { buddyRead, buddyReadMember, syncBooks, syncReadingSessions } from "~/db/schema";
 import { type PinnedRead, revisionShiftsFor, viewerRevision } from "./pinned-revision";
 import { hasBlockEitherWay, isSociallyVisible, loadSocialUsers } from "./relationship";
 
-/** `startWord` is in the read's pinned revision unless `contentRev` names another. */
-export type GatedAnchor = { authorId: string | null; startWord: number; contentRev?: number };
+/**
+ * `startWord` is in the read's pinned revision unless `contentRev` names another.
+ * A page anchor's `startWord` is its page's first position.
+ */
+export type GatedAnchor = {
+	authorId: string | null;
+	startWord: number;
+	contentRev?: number;
+	isPage?: boolean;
+};
+
+export function gatedAnchorOf(c: {
+	authorId: string | null;
+	startWord: number;
+	anchorKind: string;
+}): GatedAnchor {
+	return { authorId: c.authorId, startWord: c.startWord, isPage: c.anchorKind === "page" };
+}
 
 /**
  * `furthestWord` is in the read's pinned revision; `contentRev` is the one the
@@ -35,9 +52,9 @@ export function isUnlockedFor(viewer: GateViewer, item: GatedAnchor): boolean {
 	return unlockWordOf(item) <= viewer.furthestWord;
 }
 
-/** The furthest position at which the item unlocks. */
+/** The furthest position at which the item unlocks; a page item at its own page, with no lookahead. */
 export function unlockWordOf(item: GatedAnchor): number {
-	return item.startWord - UNLOCK_LOOKAHEAD_WORDS;
+	return item.isPage ? item.startWord : item.startWord - UNLOCK_LOOKAHEAD_WORDS;
 }
 
 /**
@@ -48,12 +65,18 @@ export function unlockWordOf(item: GatedAnchor): number {
  *
  * `clientRev` is the revision the calling client holds (see `requestClientRev`);
  * left out, the viewer is taken to hold the row's.
+ *
+ * `shownThroughPage` is the last page a page-book client shows: the second page
+ * of a double page, which the saved position (its first page) does not reach.
+ * It is heeded one page past the synced progress at most, so request input can
+ * never unlock further than a turn the member could make anyway.
  */
 export async function refreshFurthestWord(
 	exec: DbExecutor,
 	buddyReadId: string,
 	userId: string,
 	clientRev?: number,
+	shownThroughPage?: number,
 ): Promise<GateViewer | null> {
 	const [member] = await exec
 		.select({
@@ -75,7 +98,11 @@ export async function refreshFurthestWord(
 		);
 	if (!member) return null;
 	const [position] = await exec
-		.select({ wordPosition: syncBooks.wordPosition, contentRev: syncBooks.contentRev })
+		.select({
+			wordPosition: syncBooks.wordPosition,
+			contentRev: syncBooks.contentRev,
+			positionUnit: syncBooks.positionUnit,
+		})
 		.from(syncBooks)
 		.where(
 			and(
@@ -103,11 +130,15 @@ export async function refreshFurthestWord(
 	};
 	const shifts = await revisionShiftsFor(exec, read, [position.contentRev]);
 	const toPinned = shifts(position.contentRev, read.contentRev);
-	const furthestWord = Math.max(
-		member.furthestWord,
+	const synced = Math.max(
 		toPinned(position.wordPosition).position,
 		sessions?.endWord == null ? 0 : toPinned(sessions.endWord).position,
 	);
+	const shown =
+		position.positionUnit === "page" && shownThroughPage !== undefined
+			? Math.min(shownThroughPage, Math.floor(synced / POSITIONS_PER_PAGE) + 1) * POSITIONS_PER_PAGE
+			: 0;
+	const furthestWord = Math.max(member.furthestWord, synced, shown);
 	if (furthestWord > member.furthestWord) {
 		await exec
 			.update(buddyReadMember)
@@ -135,6 +166,7 @@ export async function pinnedAnchor(
 	return {
 		authorId: anchor.authorId,
 		startWord: shifts(rev, read.contentRev)(anchor.startWord).position,
+		isPage: anchor.isPage,
 	};
 }
 

@@ -23,7 +23,11 @@ import {
 import { useBuddyRead } from "@/services/social/buddy-reads";
 import { useIsOnline } from "@/services/social/cache";
 import { CommentTargetPicker } from "./comment-target-picker";
-import { chapterAnchorOptions, discussionChapterIndex } from "./discussion-chapters";
+import {
+	chapterAnchorOptions,
+	discussionChapterIndex,
+	discussionPageTitle,
+} from "./discussion-chapters";
 import { OfflineNotice, Spinner, StaleNotice } from "./social-gate";
 
 type Confirm = { title: string; description: string; confirmLabel: string; run: () => void };
@@ -53,9 +57,10 @@ export function DiscussionPanel({ id }: { id: string }) {
 		const out: { title: string | null; items: DiscussionItem[] }[] = [];
 		for (const item of discussion.data?.items ?? []) {
 			const title =
-				chapters.length > 0
+				discussionPageTitle(item) ??
+				(chapters.length > 0
 					? (chapters[discussionChapterIndex(item, chapters)]?.title ?? null)
-					: null;
+					: null);
 			const last = out[out.length - 1];
 			if (last && last.title === title) last.items.push(item);
 			else out.push({ title, items: [item] });

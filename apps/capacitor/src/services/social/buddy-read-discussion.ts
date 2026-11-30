@@ -31,10 +31,11 @@ export const discussionClient = {
 	 * `contentRev` is the revision of the viewer's copy, which every word in the
 	 * page counts in; left out, the server takes the viewer to hold its own row's.
 	 */
-	get: async (buddyReadId: string, contentRev?: number) => {
+	get: async (buddyReadId: string, contentRev?: number, shownThroughPage?: number) => {
 		const rev = contentRev === undefined ? "" : `&rev=${contentRev}`;
+		const through = shownThroughPage === undefined ? "" : `&through=${shownThroughPage}`;
 		const res = await authedFetch(
-			`${SOCIAL_API.buddyReadDiscussion}?id=${encodeURIComponent(buddyReadId)}${rev}`,
+			`${SOCIAL_API.buddyReadDiscussion}?id=${encodeURIComponent(buddyReadId)}${rev}${through}`,
 			{ headers: capabilityHeaders() },
 		);
 		return res.json() as Promise<DiscussionPage>;
@@ -43,8 +44,8 @@ export const discussionClient = {
 		buddyReadId: string;
 		anchor: DiscussionAnchor;
 		body: string;
-		/** The revision of the viewer's copy the anchor counts words in. */
-		contentRev: number;
+		/** The revision of the viewer's copy the anchor counts words in; a page anchor counts none. */
+		contentRev?: number;
 	}) => postJson<{ commentId: string }>(SOCIAL_API.buddyReadComment, body),
 	reply: (body: { parentId: string; body: string }) =>
 		postJson<{ commentId: string }>(SOCIAL_API.buddyReadCommentReply, body),
@@ -84,11 +85,13 @@ export function discussionFailureMessage(err: unknown): string {
 
 export function useDiscussion(
 	buddyReadId: string | null,
-	options: { poll?: boolean; contentRev?: number } = {},
+	/** `shownThroughPage`: a page book's last shown page, read at each fetch without one of its own. */
+	options: { poll?: boolean; contentRev?: number; shownThroughPage?: number } = {},
 ) {
 	return useQuery({
 		queryKey: [...socialKeys.buddyReadDiscussion(buddyReadId ?? ""), options.contentRev ?? null],
-		queryFn: () => discussionClient.get(buddyReadId ?? "", options.contentRev),
+		queryFn: () =>
+			discussionClient.get(buddyReadId ?? "", options.contentRev, options.shownThroughPage),
 		enabled: buddyReadId !== null,
 		...socialQueryDefaults,
 		refetchInterval: options.poll ? 60_000 : false,

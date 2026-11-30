@@ -1213,7 +1213,8 @@ export const buddyReadInvite = pgTable(
 );
 export type BuddyReadInvite = typeof buddyReadInvite.$inferSelect;
 
-export const DISCUSSION_ANCHOR_KINDS = ["range", "chapter"] as const;
+/** A "page" comment keeps its pin's x and y, in 1/10000ths, in the char columns. */
+export const DISCUSSION_ANCHOR_KINDS = ["range", "chapter", "page"] as const;
 
 /** A comment in a buddy read. Replies copy their parent's anchor, so gating never needs the parent. */
 export const buddyReadComment = pgTable(

@@ -74,12 +74,15 @@ function Reactions({
 	buddyReadId,
 	disabled,
 	trailing,
+	canReact = true,
 }: {
 	reactions: ReactionSummary[];
 	target: ReactionTarget;
 	buddyReadId: string;
 	disabled: boolean;
 	trailing?: React.ReactNode;
+	/** A page comment takes no reactions; its row keeps only `trailing`. */
+	canReact?: boolean;
 }) {
 	const react = useReact(buddyReadId);
 	const [isPicking, setIsPicking] = useState(false);
@@ -88,6 +91,7 @@ function Reactions({
 			{ ...target, emoji, remove: mine },
 			{ onError: (err) => toast.error(discussionFailureMessage(err)) },
 		);
+	if (!canReact) return trailing ? <div className="mt-2 flex justify-end">{trailing}</div> : null;
 	return (
 		<div className="mt-2 flex flex-wrap items-center gap-2">
 			{reactions.map((r) => (
@@ -207,11 +211,13 @@ function ReplyRow({
 	buddyReadId,
 	isOffline,
 	onMenu,
+	canReact,
 }: {
 	reply: DiscussionReply;
 	buddyReadId: string;
 	isOffline: boolean;
 	onMenu: () => void;
+	canReact: boolean;
 }) {
 	if (reply.removed) {
 		return (
@@ -237,6 +243,7 @@ function ReplyRow({
 				reactions={reply.reactions}
 				target={{ commentId: reply.id }}
 				buddyReadId={buddyReadId}
+				canReact={canReact}
 				disabled={isOffline}
 			/>
 		</div>
@@ -296,6 +303,7 @@ export function DiscussionItemCard({ item, buddyReadId, isOffline, onReport }: P
 
 	const isHighlight = item.kind === "highlight";
 	const removed = item.kind === "comment" && item.removed;
+	const canReact = !(item.kind === "comment" && item.anchorKind === "page");
 	return (
 		<article className="px-4 py-3">
 			{removed ? (
@@ -349,6 +357,7 @@ export function DiscussionItemCard({ item, buddyReadId, isOffline, onReport }: P
 					reactions={item.reactions}
 					target={isHighlight ? { sharedHighlightId: item.id } : { commentId: item.id }}
 					buddyReadId={buddyReadId}
+					canReact={canReact}
 					disabled={isOffline}
 					trailing={
 						item.kind === "comment" &&
@@ -393,6 +402,7 @@ export function DiscussionItemCard({ item, buddyReadId, isOffline, onReport }: P
 							buddyReadId={buddyReadId}
 							isOffline={isOffline}
 							onMenu={() => menuFor(r, false)}
+							canReact={canReact}
 						/>
 					),
 				)}

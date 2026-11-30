@@ -8,6 +8,7 @@ import {
 } from "@/pages/reader/header-width";
 import { LeaveFullscreenButton } from "@/pages/reader/leave-fullscreen-button";
 import type { Book } from "@/services/db/schema";
+import type { PageCommentControl } from "./page-comment-button";
 import { ReaderHeaderActions } from "./reader-header-actions";
 import { ReaderMenu } from "./reader-menu";
 import type { WordControls } from "./word-actions";
@@ -22,6 +23,8 @@ export type HeaderProps = {
 	onContents: (() => void) | null;
 	/** A page book's ribbon, which marks the page shown; null in every other view. */
 	pageBookmark?: { isOnScreen: boolean; toggle: (() => void) | null } | null;
+	/** A page book in a buddy read: picks a spot on the shown page to comment on. */
+	pageComment?: PageCommentControl | null;
 	/** Listen and Bookmark move into ⋯ on a narrow row, the RSVP switch too when the title would have no room. */
 	fold: { isNarrow: boolean; isTight: boolean };
 	isWide?: boolean;

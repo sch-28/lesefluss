@@ -100,3 +100,27 @@ Routes: `POST /api/social/buddy-read`, `buddy-read-invite`, `buddy-read-invite-c
   page mode, ticks under the progress bar in every mode, a thread sheet, "Comment" in the selection
   toolbar and "Share to the buddy read" in the highlight modal. The discussion polls every 60 s while
   the reader is in the foreground and online.
+
+## Page comments (LESE-268.10)
+
+- A page book's discussion pins a comment to a spot on a page: anchor `{kind: "page", page, x, y}`
+  with x and y in 0..1 of the unturned page, so a member who turned her copy sees it on the same
+  spot. Stored without a migration: `anchor_kind` `page`, `start_word` = `end_word` = `page * 1000`,
+  x and y in 1/10000ths in `start_char_in_word` / `end_char_in_word`. The page must be one of the
+  book's pages; page anchors skip revision translation. Replies copy the spot.
+- Gate in pages: a page comment unlocks at its own page, with no lookahead. A double page counts as
+  both its pages: the reader sends `through=<last shown page>` with the GET, heeded only for a page
+  book and clamped to one page past the synced position (never past it from the member's own
+  `furthest_word`, so repeated asks cannot walk forward); what it unlocks is kept in `furthest_word`.
+- A comment on an unreached page is never sent; the answer carries `hiddenAhead` and `ahead` (the
+  members ahead, with their furthest position), which the reader shows as a card: "N comments on
+  later pages", then "Anna is on page 18. Comments show on each page once you reach it."
+- Capability `page-comments:v1`: an app without it is sent no page comment at all, not even in
+  `hiddenAhead`, so an older build never shows one as a text comment.
+- App: a Comment button in the page reader's header arms the next tap on a page as the spot ("Tap a
+  spot on the page to comment · Cancel", Escape cancels); while armed, each page also offers a
+  "Comment on the middle of page N" button for the keyboard and screen readers. Pins are buttons
+  over the page in fractions, so they stay on their spot under zoom, double page, rtl and the
+  webtoon strip, and take a tap as page links do; outside the mode no input changes. The thread and
+  the composer are the reader's discussion sheets; the Discussion screen groups pins by page.
+- Left out on page books: highlights and reactions (the server refuses a reaction on a page comment).

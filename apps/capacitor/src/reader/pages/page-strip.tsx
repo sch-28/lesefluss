@@ -5,6 +5,7 @@ import { pageLabel } from "./page-label";
 import { linkLayerOf } from "./page-links";
 import { PageLoading } from "./page-loading";
 import { ORIGINAL_LOOK, type PageLook } from "./page-look";
+import { type PinLayerInput, pinLayerOf } from "./page-pins";
 import type { PageRenderer } from "./page-renderer";
 import type { PageState } from "./render-scheduler";
 import { placeAt, type StripGeometry, stripGeometry, yOf } from "./strip-geometry";
@@ -35,6 +36,7 @@ type Props = {
 	look?: PageLook;
 	/** A tap on one of a page's links; without it links are not shown. */
 	onLink?: (target: PageLinkTarget) => void;
+	pins?: PinLayerInput | null;
 	end?: ReactNode;
 };
 
@@ -48,6 +50,10 @@ export function PageStrip(props: Props) {
 	const { renderer, startPage, isEink, onMount, onMiddleTap, onStep, look = ORIGINAL_LOOK } = props;
 	const host = useRef<HTMLDivElement>(null);
 	const links = linkLayerOf(renderer, props.onLink, host);
+	const pins = pinLayerOf(props.pins, host);
+	const tapAt = pins
+		? (at: { x: number; y: number }) => pins.tapAt(at) || (links?.tapAt(at) ?? false)
+		: links?.tapAt;
 	const einkRef = useRef(isEink);
 	einkRef.current = isEink;
 	const box = useBox(host);
@@ -104,7 +110,7 @@ export function PageStrip(props: Props) {
 	}, [geometry, handle, readRange]);
 
 	const scheduler = useStripScheduler(renderer, range.middle, width);
-	const taps = useStripTaps(isEink, onMiddleTap, onStep, links?.tapAt);
+	const taps = useStripTaps(isEink, onMiddleTap, onStep, tapAt);
 	const isMeasuring = useLate(geometry === null);
 	const pages: number[] = [];
 	if (geometry)
@@ -138,8 +144,13 @@ export function PageStrip(props: Props) {
 								look={look}
 								onRetry={() => scheduler?.retry(index)}
 								onReadAsText={null}
-								hasControls={!!links}
-								overlay={links?.over(index)}
+								hasControls={!!links || !!pins}
+								overlay={
+									<>
+										{links?.over(index)}
+										{pins?.over(index)}
+									</>
+								}
 							/>
 						</div>
 					))}
