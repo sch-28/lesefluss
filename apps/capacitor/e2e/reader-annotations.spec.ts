@@ -217,7 +217,7 @@ test("a glossary entry added from a selection shows its badge at once, and a bad
 	await expect(badge).toHaveCount(0);
 });
 
-test("the footer shows the book's and the chapter's time left by the classic reader's formula, and a bookmark tick keeps its height", async ({
+test("the footer shows the book's and the chapter's time left, and a bookmark tick keeps its height", async ({
 	page,
 }) => {
 	const footer = page.locator(".reader-progress-bar:not(.reader-progress-bar--collapsed)");
@@ -278,7 +278,7 @@ test.describe("at a phone width with an Android user agent", () => {
 		viewport: { width: 412, height: 867 },
 	});
 
-	test("the selection toolbar sits above the selection as in the classic reader, and saves no position", async ({
+	test("the selection toolbar sits above the selection, and saves no position", async ({
 		page,
 	}) => {
 		await openOnNewReader(page);

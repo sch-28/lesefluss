@@ -11,7 +11,7 @@ function wordText({ text, wordChars }: BookModel, word: number): string {
 }
 
 /**
- * The classic reader's word taps: a tap saves the word and underlines it, a
+ * Word taps: a tap saves the word and underlines it, a
  * second tap on the same word looks it up, while listening too. Browsing, a
  * tap only moves the browsed spot, so it never looks anything up.
  */

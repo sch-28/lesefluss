@@ -184,7 +184,7 @@ describe("the reader shell", () => {
 		expect(isBookTextHeld(bookId)).toBe(false);
 	});
 
-	it("runs the upgrade steps a while after an old-format book opens, as the classic reader does", async () => {
+	it("runs the upgrade steps a while after an old-format book opens", async () => {
 		upgrade.wants.mockReturnValue(true);
 		const timers = vi.spyOn(globalThis, "setTimeout");
 		view = await openReady();
@@ -315,7 +315,7 @@ describe("the reader shell", () => {
 		}
 	});
 
-	it("keeps the palette's RSVP switch off while words are selected, as the classic reader does", async () => {
+	it("keeps the palette's RSVP switch off while words are selected", async () => {
 		view = await openReady();
 		const toggle = () => allCommands().find((c) => c.id === "reader.rsvp-toggle");
 		expect(toggle()?.when?.()).toBe(true);
@@ -363,7 +363,7 @@ describe("the reader shell", () => {
 		expect(view.queryButton("Use the classic reader")).toBeNull();
 	});
 
-	it("says the book is gone, with the way back to the library, as the classic reader does", async () => {
+	it("says the book is gone, with the way back to the library", async () => {
 		db.getBook.mockResolvedValue(undefined);
 		view = await openReady();
 		expect(view.text()).toContain("Book not found");
@@ -452,7 +452,7 @@ describe("a second tap on the same word", () => {
 });
 
 describe("the 'underline active word' setting", () => {
-	it("turns the word underline off on the text, as on the classic reader", async () => {
+	it("turns the word underline off on the text", async () => {
 		view = await openReady();
 		const host = () => view?.container.querySelector<HTMLElement>("[data-testid=reader-text]");
 		expect(host()?.dataset.activeUnderline).toBeUndefined();
@@ -489,9 +489,7 @@ describe("the progress bar", () => {
 			true,
 		);
 		tap(5);
-		expect(isResting(view), "a second scroll tap keeps it shown, as in the classic reader").toBe(
-			false,
-		);
+		expect(isResting(view), "a second scroll tap keeps it shown").toBe(false);
 	});
 
 	it("LESE-247: lies over the text, which keeps the room down to the line whether the bar shows or not", async () => {

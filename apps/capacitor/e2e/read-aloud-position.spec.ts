@@ -202,7 +202,7 @@ test("paused, a wheel and a leave before the scroll comes to rest reopen on the 
 	// Real input, then gone before the settle: the flush carries the position. A headless
 	// wheel ends its scroll in the same frame, so a finger that never lifts holds it open.
 	await dragWithoutLifting(page, 600);
-	// Read before the leave: the leave's own flush counts as a settle on the new reader.
+	// Read before the leave: the leave's own flush counts as a settle.
 	expect(await reader.settleCount(page), "left before a settle").toBe(settles);
 	const id = await reader.leaveFlushed(page);
 
@@ -212,7 +212,7 @@ test("paused, a wheel and a leave before the scroll comes to rest reopen on the 
 	await expect.poll(() => reader.scrollModeTopWord(page), { timeout: 10_000 }).toBe(saved);
 });
 
-// The new reader's resume while detached plays on from the spoken word and leaves the view where the reader looks (VoiceOwner.resume).
+// The reader's resume while detached plays on from the spoken word and leaves the view where the reader looks (VoiceOwner.resume).
 test("paused after looking away while it played, the spoken word is saved and the view browses; play from the player carries on with the voice and saves again", async ({
 	page,
 }) => {
@@ -314,7 +314,7 @@ test("paused by the system after a glance away, a system resume carries on with 
 	const saves = await readAloudSaves(page);
 	await bySystem(page, false);
 	await expect(notFollowing(page)).toBeVisible();
-	// The new reader writes the system pause's word a moment after the pause.
+	// The reader writes the system pause's word a moment after the pause.
 	await expect.poll(() => readAloudSaves(page)).toBeGreaterThan(saves);
 	const spokenAtPause = await reader.lastSavedWord(page);
 	const starts = await sessionStarts(page);

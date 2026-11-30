@@ -210,7 +210,7 @@ export function createBookImageLoader(
 	return { load, release };
 }
 
-/** A blob image as a data URL, for the legacy reader; else the `book_images` row. */
+/** A blob image as a data URL; else the `book_images` row. */
 export async function bookImageDataUrl(
 	bookId: string,
 	key: string,

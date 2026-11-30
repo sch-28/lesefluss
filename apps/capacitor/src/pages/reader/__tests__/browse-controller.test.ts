@@ -162,7 +162,7 @@ describe("BrowseController", () => {
 		expect(env.session.discard).toHaveBeenCalledOnce();
 	});
 
-	it("I12d: the classic reader adopts the browsed spot after one minute of reading, not before", () => {
+	it("I12d: the controller adopts the browsed spot after one minute of reading, not before", () => {
 		const env = setup();
 		env.controller.enterForJump(5_000);
 		env.state.lastWord = 5_000;

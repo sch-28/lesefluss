@@ -26,7 +26,7 @@ export const FRAMED_SPECS = [
 ];
 
 /**
- * The new reader's app-level specs. They run in the parallel e2e;
+ * The reader's app-level specs. They run in the parallel e2e;
  * the release gate refuses that part when a filter drops one of them.
  */
 export const NEW_READER_SPECS = [

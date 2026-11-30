@@ -177,7 +177,7 @@ const controller = () =>
 	peekReaderSession(sessionKey(bookId, 1, text.length, markup.length))?.controller;
 const saved = () => db.updateBook.mock.calls.length + db.writeReaderPosition.mock.calls.length;
 
-describe("links and figures on the new reader", () => {
+describe("links and figures", () => {
 	it("looks a selected word up and closing the dictionary leaves the position as it was", async () => {
 		view = await openReady();
 		const outroWord = 21 + caption.split(" ").length;
@@ -293,7 +293,7 @@ describe("the image viewer and the page's inverted line art (LESE-275)", () => {
 	});
 });
 
-describe("a web serial's chapters on the new reader", () => {
+describe("a web serial's chapters", () => {
 	const chapter = { seriesId: "series-1", chapterIndex: 0, chapterStatus: "fetched" };
 
 	it("opens the next chapter once reading settles on the last word", async () => {
@@ -465,7 +465,7 @@ describe("a web serial's chapters on the new reader", () => {
 		expect(row?.hasAttribute("inert")).toBe(false);
 	});
 
-	it("the header offers previous and next chapter after Back, as on the classic reader", async () => {
+	it("the header offers previous and next chapter after Back", async () => {
 		seed(chapter);
 		view = await openReady();
 		expect(
@@ -503,8 +503,8 @@ describe("a web serial's chapters on the new reader", () => {
 	});
 });
 
-describe("the screen while reading on the new reader", () => {
-	it("stays awake in RSVP as on the classic reader and is let go on leaving it and the book", async () => {
+describe("the screen while reading", () => {
+	it("stays awake in RSVP and is let go on leaving it and the book", async () => {
 		const release = vi.fn(async () => {});
 		const request = vi.fn(async () => ({ release }));
 		Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request } });

@@ -1,7 +1,6 @@
 import type { PageOptions } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "../../../components/toast";
-import { bookImageDataUrl } from "../../blobs";
 import type { PickedFileOptions, StagedImport } from "../../book-import";
 import {
 	parseBookFromClipboard,
@@ -110,21 +109,6 @@ function useBookImages(id: string) {
 		queryFn: () => queries.getBookImages(id),
 		enabled: !!id,
 		staleTime: Number.POSITIVE_INFINITY,
-	});
-}
-
-/** How long an unmounted figure's base64 stays cached: long enough to scroll
- *  back, short enough that an illustrated book does not pin its whole image
- *  budget in memory. */
-const IMAGE_DATA_GC_MS = 60_000;
-
-/** One body image as a data URL; null when the bytes are not stored on this device. */
-function useBookImageData(bookId: string, key: string) {
-	return useQuery({
-		queryKey: bookKeys.image(bookId, key),
-		queryFn: () => bookImageDataUrl(bookId, key),
-		staleTime: Number.POSITIVE_INFINITY,
-		gcTime: IMAGE_DATA_GC_MS,
 	});
 }
 
@@ -331,7 +315,6 @@ export const bookHooks = {
 	useBookContent,
 	useStoredChapters,
 	useBookImages,
-	useBookImageData,
 	useBookWordIndex,
 	useLibraryCatalogIds,
 	useImportBook,

@@ -3,7 +3,7 @@ import { apiAs, authFile, postJson, type UserKey } from "./support/app";
 import { openBook } from "./support/library";
 
 /**
- * A reading position crossing devices through the real server, on the new reader (§17 N10,
+ * A reading position crossing devices through the real server (§17 N10,
  * N10h): what the dev suite fakes with its remote-position hook, here end to end.
  */
 

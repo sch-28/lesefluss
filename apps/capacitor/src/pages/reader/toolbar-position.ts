@@ -71,7 +71,7 @@ export function placeToolbar(toolbar: HTMLElement, startRect: WordRect, endRect:
 	toolbar.style.left = `${left}px`;
 }
 
-/** The new reader's browse strip stays uncovered: the toolbar goes below the selection instead. */
+/** The reader's browse strip stays uncovered: the toolbar goes below the selection instead. */
 function browseStripBottom() {
 	return document.querySelector("[data-browse-strip]")?.getBoundingClientRect().bottom ?? 0;
 }

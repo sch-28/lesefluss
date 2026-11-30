@@ -6,7 +6,7 @@ import { dismissPosition, FOLLOW_TOAST_MS, offerPosition } from "./follow-toast"
 import { offerNewerPosition } from "./go-there";
 import type { SessionStamps } from "./session-stamps";
 
-/** The legacy reader's rule for a position from another device, over the controller and its writer. */
+/** The rule for a position from another device, over the controller and its writer. */
 export function createExternalFollow(options: {
 	wordCount: number;
 	seenRev: number;
@@ -16,7 +16,7 @@ export function createExternalFollow(options: {
 	/** False once the reader left: the session outlives it by the grace period, its toasts must not. */
 	isShown: () => boolean;
 	stamps: SessionStamps;
-	/** The Quick RSVP window plays this book: it counts as RSVP playing, as on the legacy reader. */
+	/** The Quick RSVP window plays this book: it counts as RSVP playing. */
 	isPlayingElsewhere?: () => boolean;
 	now?: () => number;
 }): ExternalFollow {

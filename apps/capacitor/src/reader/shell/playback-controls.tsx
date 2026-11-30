@@ -16,7 +16,7 @@ type Props = {
 	api: ReaderApi | null;
 };
 
-/** The classic reader's listen controls without its close (the header's Listen closes), docked above the progress bar and search toolbar so they cover neither. */
+/** The listen controls without a close (the header's Listen closes), docked above the progress bar and search toolbar so they cover neither. */
 export function PlaybackControls(props: Props) {
 	const { voice, language, hasChapters, controller, browsing, api } = props;
 	const { updateSetting } = useAutoSaveSettings();

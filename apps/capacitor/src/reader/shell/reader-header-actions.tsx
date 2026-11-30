@@ -14,7 +14,7 @@ import { SpreadRows } from "./spread-option-rows";
 import { useViewRow } from "./view-row";
 import { WordActions } from "./word-actions";
 
-/** The classic reader's header icons; a view without words keeps only Aa. */
+/** The header icons; a view without words keeps only Aa. */
 export function ReaderHeaderActions({
 	book,
 	isReady,

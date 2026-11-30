@@ -298,8 +298,8 @@
 	opacity: 0.4;
 }
 
-/* The new reader's bar lies over the text, which ends at this room: showing the bar
- * covers the last lines and moves nothing, as the classic reader's does. */
+/* The reader's bar lies over the text, which ends at this room: showing the bar
+ * covers the last lines and moves nothing. */
 .reader-nav-room {
 	--reader-status-h: 1.25rem;
 	padding-bottom: calc(3px + var(--safe-bottom));
@@ -781,7 +781,7 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 	white-space: nowrap;
 }
 
-/* Its box is the new reader's nav, so it sits on the bar's top edge, resting or shown. */
+/* Its box is the reader's nav, so it sits on the bar's top edge, resting or shown. */
 .read-aloud-controls.read-aloud-controls--docked {
 	bottom: 12px;
 }
@@ -1544,7 +1544,7 @@ body.theme-sepia .cover-image-shimmer {
 	height: 0;
 }
 
-/* The new reader's bar sits in the flow: the row always renders and takes back
+/* The reader's bar sits in the flow: the row always renders and takes back
  * its bar gap, so a bookmark or browse anchor never changes the footer height. */
 .reader-browse-anchor-row--flush {
 	top: -6px;
@@ -1745,7 +1745,7 @@ body.theme-sepia .cover-image-shimmer {
 	inset: -10px;
 }
 
-/* The new reader's ticks: 44px, reaching down over the label rather than up over the slider. */
+/* The reader's ticks: 44px, reaching down over the label rather than up over the slider. */
 .lf-scrub-bar .reader-discussion-tick::before {
 	inset: -4px -19px -34px;
 }

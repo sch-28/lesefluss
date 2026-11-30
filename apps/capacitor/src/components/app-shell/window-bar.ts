@@ -1,6 +1,6 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
 
-// Headers that are the window's title bar themselves (the new reader's, PageHeader
+// Headers that are the window's title bar themselves (the reader's, PageHeader
 // isWindowBar): while one is mounted the app's own bar steps aside.
 let windowBarHeaders = 0;
 const listeners = new Set<() => void>();

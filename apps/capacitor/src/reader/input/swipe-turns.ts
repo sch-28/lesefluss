@@ -3,7 +3,7 @@ import { NO_FOLLOW_SWIPE_COMMIT_PX, swipeAxis, swipeTurn } from "@/pages/reader/
 type Drag = { id: number; x: number; y: number; axis: "horizontal" | null };
 
 /**
- * The classic page view's swipe without finger-follow: one finger, locked to
+ * The page swipe without finger-follow: one finger, locked to
  * the horizontal axis at the tap slop, turns a page on release past a short
  * flick. A vertical drag is dropped, a second finger before the lock discards
  * the gesture (a pinch), and a finger whose long press selected a word extends

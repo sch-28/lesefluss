@@ -11,8 +11,7 @@ export type SessionSink = BrowseSession & {
 export type NotifyResumed = (word: number, undo: () => void) => void;
 
 /**
- * Feeds the reading sitting from the controller's events, the same calls the
- * legacy reader's BrowseController makes from its settles: a browse rewinds
+ * Feeds the reading sitting from the controller's events: a browse rewinds
  * the sitting to the anchor, reading from a new spot ends it, and reading that
  * resumed at the browsed spot is backfilled, with an Undo that discards it.
  */
@@ -22,7 +21,7 @@ export function feedSession(
 	notifyResumed: NotifyResumed,
 ): () => void {
 	let generation = 0;
-	// Only the reader's own settles are reading activity, as in the legacy reader; a jump or an Undo is not.
+	// Only the reader's own settles are reading activity; a jump or an Undo is not.
 	const stopMoves = controller.subscribe((_word, source) => {
 		if (source === "settle") sink.markActivity();
 	});

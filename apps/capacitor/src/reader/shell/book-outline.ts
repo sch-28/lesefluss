@@ -32,7 +32,7 @@ export function lastIndexAtOrBefore(words: readonly number[], word: number): num
 	return Math.max(0, lo - 1);
 }
 
-/** The bookmark list's rows, as the classic reader shows them. */
+/** The bookmark list's rows. */
 export function bookmarkRows(
 	bookmarks: readonly Bookmark[],
 	chapters: readonly Chapter[],

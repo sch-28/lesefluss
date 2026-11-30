@@ -70,7 +70,6 @@ export const queryHooks = {
 	/** Deserialized WordIndex for the book (ADR-0002). */
 	useBookWordIndex: bookHooks.useBookWordIndex,
 	useBookImages: bookHooks.useBookImages,
-	useBookImageData: bookHooks.useBookImageData,
 
 	/** catalogId → local book id for every catalog book in the library. */
 	useLibraryCatalogIds: bookHooks.useLibraryCatalogIds,

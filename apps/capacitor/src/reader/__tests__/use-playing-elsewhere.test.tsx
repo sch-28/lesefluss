@@ -8,7 +8,7 @@ function Probe(props: { session: ReaderSession; isPlayingNow: () => boolean; isP
 	return null;
 }
 
-describe("the Quick RSVP window's playing state on the new reader", () => {
+describe("the Quick RSVP window's playing state", () => {
 	it("I16: registers the window's live state with the session again each time it starts or stops playing, and leaving unregisters it", async () => {
 		const unregister = vi.fn();
 		const setIsPlayingElsewhere = vi.fn(() => unregister);

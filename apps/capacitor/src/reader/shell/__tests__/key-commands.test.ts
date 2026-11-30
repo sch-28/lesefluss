@@ -30,7 +30,7 @@ function setup({ focused = false, rsvp = false, page = false, selecting = false 
 	return { view, rsvpHandle, input, commands, press };
 }
 
-describe("the classic reader's keys on the new reader", () => {
+describe("the reader's keys", () => {
 	it("pages and scrolls from anywhere but the book's view, which takes its own keys", () => {
 		const scroll = setup();
 		expect(scroll.press("ArrowDown")).toBe(true);

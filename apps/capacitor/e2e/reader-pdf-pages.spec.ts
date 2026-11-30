@@ -4,7 +4,7 @@ import { openBookFromLibrary, resetStorage } from "./helpers/seed";
 import { PHONE } from "./position/fixtures";
 
 /**
- * A PDF's original pages in the new reader, picked in Aa: real pdf.js on a real
+ * A PDF's original pages in the reader, picked in Aa: real pdf.js on a real
  * file, linked to the book's words, and only a turn writes the position.
  */
 test.use({ viewport: PHONE });

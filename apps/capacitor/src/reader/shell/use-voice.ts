@@ -26,7 +26,7 @@ type Options = {
 export type Voice = ReturnType<typeof useVoice>;
 
 /**
- * Read aloud as the legacy reader runs it, with the controller's voice owner holding the position:
+ * Read aloud, with the controller's voice owner holding the position:
  * it saves the spoken word, follows it on screen unless Follow the voice is off, and detaches on a
  * user scroll or turn. The hook itself never detaches, so its own save and detach callbacks stay
  * unused.

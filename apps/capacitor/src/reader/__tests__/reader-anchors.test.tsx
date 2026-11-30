@@ -173,7 +173,7 @@ const anchor = (r: Rendered, selector: string) => {
 	return el;
 };
 
-describe("footnotes and in-book links on the new reader", () => {
+describe("footnotes and in-book links", () => {
 	it("opens a tapped footnote reference's note over the text and moves nothing", async () => {
 		view = await openReady();
 		await click(anchor(view, "a.lf-footnote-ref[data-footnote-ref=n1]"));

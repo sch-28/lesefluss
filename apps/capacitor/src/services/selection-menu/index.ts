@@ -28,7 +28,7 @@ function onPointerDown(event: Event) {
 
 /**
  * While mounted, Android's own Copy/Share menu stays off over a native selection of the book in
- * `hostRef`, as the classic reader has none there; a focused text field keeps it. Counted by
+ * `hostRef`, as the reader draws its own; a focused text field keeps it. Counted by
  * host, so a reader that remounts during a route transition never switches it back on under the
  * new one.
  */

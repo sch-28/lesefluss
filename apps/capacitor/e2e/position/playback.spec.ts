@@ -112,7 +112,7 @@ async function expectLineAtTop(page: Page, word: number, label: string) {
 	).toBeLessThan(6);
 }
 
-test.describe("playback on the new reader", () => {
+test.describe("playback", () => {
 	test.use({ viewport: PHONE, hasTouch: true });
 
 	test("P1: RSVP back to the scroll layout shows and keeps RSVP's word", async ({ page }) => {

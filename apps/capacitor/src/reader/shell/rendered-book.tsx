@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from "react";
 import { useTheme } from "@/contexts/theme-context";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { useElementWidth } from "@/hooks/use-element-width";
-import { ReaderApiContext } from "@/pages/reader/reader-api/context";
 import { useReadingSession } from "@/pages/reader/use-reading-session";
 import type { ShownSelection, WordSelection } from "../input/selection";
 import { useBookAnchors } from "./book-anchors";
@@ -128,72 +127,70 @@ export function RenderedBook({
 	});
 	tapRef.current = (tap) => discussion.tap(tap) || taps.tap(tap);
 	return (
-		<ReaderApiContext.Provider value={api}>
-			<ReaderChrome
-				book={props.book}
-				outline={outline}
-				session={session}
-				hostRef={hostRef}
-				view={view}
-				playback={playback}
-				browsing={browsing}
-				selection={{ isOn: !!selected, clear: () => view?.input.clearSelection() }}
-				appearance={appearance}
-				readerWidth={readerWidth}
-				progress={progress}
-				quickRsvp={mini}
-				footer={chapter.footer}
-				seriesNav={chapter.headerNav}
-				glossary={taps.glossary}
-				searchRef={searchRef}
-			>
-				<MiniBanner mini={mini} />
-				<ListenHint mode={mode} />
-				<div className="relative flex min-h-0 flex-1 flex-col">
-					<div
-						ref={hostRef}
-						className={playback.rsvp ? "invisible min-h-0 flex-1" : "min-h-0 flex-1"}
-						data-testid="reader-text"
-						data-layout={api ? paginationStyle : undefined}
-						data-browsing={browsing || undefined}
-						data-active-underline={appearance.showActiveWordUnderline ? undefined : "off"}
-						data-voice={playback.voice.status !== "off" || undefined}
-					/>
-					{wordTaps.dictionary}
-					{playback.rsvp && (
-						<RsvpMode
-							text={props.text}
-							wordIndex={props.wordIndex}
-							tokenizerVersion={props.book.tokenizerVersion}
-							language={props.book.language}
-							rsvp={playback.rsvp}
-							fontSize={fontSize}
-							isSessionPaused={pause.paused}
-							textAlign={appearance.textAlign}
-							model={session?.renderer.model}
-							onLookup={wordTaps.lookup}
-							onFinished={chapter.onRsvpFinished}
-						/>
-					)}
-				</div>
-				{zoom}
-				{anchors.popup}
-				{discussion.ui}
-				{pause.overlay}
-				{selected && view && session && (
-					<SelectionBar
-						key={selected.id}
-						book={props.book}
-						model={session.renderer.model}
-						selection={selected}
-						view={view}
-						hostRef={hostRef}
-						onAddToGlossary={taps.glossary.editor.findOrCreate}
-						dictionary={{ theme, onSearch: (word) => searchRef.current(word) }}
-						{...discussion.selection}
+		<ReaderChrome
+			book={props.book}
+			outline={outline}
+			session={session}
+			hostRef={hostRef}
+			view={view}
+			playback={playback}
+			browsing={browsing}
+			selection={{ isOn: !!selected, clear: () => view?.input.clearSelection() }}
+			appearance={appearance}
+			readerWidth={readerWidth}
+			progress={progress}
+			quickRsvp={mini}
+			footer={chapter.footer}
+			seriesNav={chapter.headerNav}
+			glossary={taps.glossary}
+			searchRef={searchRef}
+		>
+			<MiniBanner mini={mini} />
+			<ListenHint mode={mode} />
+			<div className="relative flex min-h-0 flex-1 flex-col">
+				<div
+					ref={hostRef}
+					className={playback.rsvp ? "invisible min-h-0 flex-1" : "min-h-0 flex-1"}
+					data-testid="reader-text"
+					data-layout={api ? paginationStyle : undefined}
+					data-browsing={browsing || undefined}
+					data-active-underline={appearance.showActiveWordUnderline ? undefined : "off"}
+					data-voice={playback.voice.status !== "off" || undefined}
+				/>
+				{wordTaps.dictionary}
+				{playback.rsvp && (
+					<RsvpMode
+						text={props.text}
+						wordIndex={props.wordIndex}
+						tokenizerVersion={props.book.tokenizerVersion}
+						language={props.book.language}
+						rsvp={playback.rsvp}
+						fontSize={fontSize}
+						isSessionPaused={pause.paused}
+						textAlign={appearance.textAlign}
+						model={session?.renderer.model}
+						onLookup={wordTaps.lookup}
+						onFinished={chapter.onRsvpFinished}
 					/>
 				)}
-			</ReaderChrome>
-		</ReaderApiContext.Provider>
+			</div>
+			{zoom}
+			{anchors.popup}
+			{discussion.ui}
+			{pause.overlay}
+			{selected && view && session && (
+				<SelectionBar
+					key={selected.id}
+					book={props.book}
+					model={session.renderer.model}
+					selection={selected}
+					view={view}
+					hostRef={hostRef}
+					onAddToGlossary={taps.glossary.editor.findOrCreate}
+					dictionary={{ theme, onSearch: (word) => searchRef.current(word) }}
+					{...discussion.selection}
+				/>
+			)}
+		</ReaderChrome>
 	);
 }

@@ -44,7 +44,7 @@ test.describe("on a phone", () => {
 		await reader.dismissSelection(page);
 		const box = await reader.boxOfWord(page, highlighted);
 		if (!box) throw new Error("the highlighted word is not drawn");
-		// One tap on a highlight opens its actions on the new reader.
+		// One tap on a highlight opens its actions.
 		await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 		await expect(reader.selectionToolbar(page)).toBeVisible();
 
@@ -63,7 +63,7 @@ test.describe("on a phone", () => {
 		// The toolbar hides while the search sheet is open and comes back on close
 		// unless the jump ended the selection, so its absence needs a settled frame.
 		await page.waitForTimeout(500);
-		// The search hit bar is a toolbar of its own on the new reader.
+		// The search hit bar is a toolbar of its own.
 		await expect(page.locator(".selection-toolbar")).toHaveCount(0);
 	});
 });

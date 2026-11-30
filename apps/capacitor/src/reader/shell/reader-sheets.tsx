@@ -26,7 +26,7 @@ type Props = {
 	hostRef: { readonly current: HTMLElement | null };
 };
 
-/** The classic reader's search and its contents and annotations sheet, over the new reader. */
+/** The search and the contents and annotations sheet, over the book. */
 export function ReaderSheets(props: Props) {
 	const { book, sheets, setSheets, goToWord } = props;
 	const { theme } = useTheme();

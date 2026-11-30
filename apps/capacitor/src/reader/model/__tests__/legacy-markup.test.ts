@@ -57,7 +57,7 @@ const model = buildBookModel(text, null, index, columns);
 const blockAt = (char: number) => model.markup.blocks.find((b) => b.start <= char && char < b.end);
 
 describe("legacy books in the book format", () => {
-	it("puts every word in the paragraph the legacy reader shows it in, at the same characters", () => {
+	it("puts every word in the paragraph the 2.x reader showed it in, at the same characters", () => {
 		entries.forEach((words, p) => {
 			for (const { wordIndex, charStart } of words) {
 				const char = model.wordChars[wordIndex];
@@ -76,7 +76,7 @@ describe("legacy books in the book format", () => {
 		expect(model.hidden?.map((h) => text.slice(h.start, h.end))).toEqual(["# ", "## "]);
 	});
 
-	it("shows a TOC title where the legacy reader does, and only there", () => {
+	it("shows a TOC title where the 2.x reader did, and only there", () => {
 		const titles = [...(model.titles ?? new Map())].map(([at, title]) => [paragraphAt(at), title]);
 		expect(titles).toEqual([[5, "Ohne Überschrift"]]);
 	});

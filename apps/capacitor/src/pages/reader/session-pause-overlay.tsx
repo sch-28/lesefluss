@@ -1,7 +1,7 @@
 /**
  * Full-area overlay shown while the reading session is manually paused
  * (two-finger tap). It covers the active view and the progress bar, which in
- * the new reader lies over the text after it in the DOM, hence the z-index;
+ * the reader lies over the text after it in the DOM, hence the z-index;
  * the header above the container stays usable.
  *
  * Activation is ignored for a grace period after mount: the browser may

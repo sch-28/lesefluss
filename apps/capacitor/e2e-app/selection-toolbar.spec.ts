@@ -17,8 +17,8 @@ test("a margin click dismisses the toolbar; a resize moves it with the selection
 	await openBook(page, title);
 
 	const toolbar = await select(page);
-	const word = await reader.wordSpan(page, "opening").boundingBox();
-	const view = await page.getByTestId("reader-view").boundingBox();
+	const word = await reader.wordBox(page, "opening");
+	const view = await reader.text(page).boundingBox();
 	if (!word || !view) throw new Error("Reader not laid out");
 	await page.mouse.click(view.x + 3, word.y + word.height / 2);
 	await expect(toolbar).toHaveCount(0);
@@ -30,7 +30,7 @@ test("a margin click dismisses the toolbar; a resize moves it with the selection
 	await expect
 		.poll(async () => {
 			const bar = await toolbar.boundingBox();
-			const start = await reader.wordSpan(page, "opening").boundingBox();
+			const start = await reader.wordBox(page, "opening").catch(() => null);
 			if (!bar || !start) return "not laid out";
 			if (bar.x < 0 || bar.x + bar.width > 420) return `outside the viewport at x=${bar.x}`;
 			const gap = Math.min(Math.abs(bar.y + bar.height - start.y), Math.abs(bar.y - start.y));

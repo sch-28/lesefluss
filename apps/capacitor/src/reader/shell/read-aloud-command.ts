@@ -12,7 +12,7 @@ export function toggleRsvpAudio({ isAudioOn, voice, handle }: RsvpSlot, update: 
 	update("rsvpAudio", !isAudioOn);
 }
 
-/** `l` and the palette's listen entries: in RSVP they turn RSVP audio on or off, as on the classic reader. */
+/** `l` and the palette's listen entries: in RSVP they turn RSVP audio on or off. */
 export function readAloudCommand(
 	{ voice, rsvp }: Pick<Playback, "voice" | "rsvp">,
 	{ isReady, backToVoice }: { isReady: boolean; backToVoice: (() => void) | null },

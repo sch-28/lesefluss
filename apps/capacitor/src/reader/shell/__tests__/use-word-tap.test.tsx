@@ -92,7 +92,7 @@ const tapNow = (word: number) =>
 	});
 const lookedUp = () => rendered?.container.querySelector("[data-testid=dictionary]")?.textContent;
 
-describe("word taps on the new reader, as on the classic reader", () => {
+describe("word taps", () => {
 	it("a tap saves and underlines the word; a second tap looks it up without punctuation and saves nothing", async () => {
 		const f = fakes();
 		await mount(f);
@@ -106,7 +106,7 @@ describe("word taps on the new reader, as on the classic reader", () => {
 		expect(lookedUp()).toBe("quick");
 	});
 
-	it("the dictionary adds the word to the glossary or searches the book for it, and closes, as on the classic reader", async () => {
+	it("the dictionary adds the word to the glossary or searches the book for it, and closes", async () => {
 		const f = fakes();
 		await mount(f);
 		const press = (name: string) =>

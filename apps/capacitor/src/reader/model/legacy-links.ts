@@ -1,7 +1,7 @@
 import { type Mark, textOffset } from "@lesefluss/core";
 import type { LinkRange } from "../../services/db/schema";
 
-/** The legacy reader's bare URL, trimmed of trailing punctuation as `useLinkDecorations` trims it. */
+/** The 2.x reader's bare URL, trimmed of trailing punctuation as it trimmed it. */
 const BARE_URL = /(?<!\S)https?:\/\/\S+/gi;
 const TRAILING_PUNCT = /[.,;:!?)\]}>'"]+$/;
 
@@ -11,7 +11,7 @@ const wordEnd = (text: string, from: number) => {
 };
 
 /**
- * The links the legacy reader shows: the stored word ranges, whole words, and
+ * The links the 2.x reader showed: the stored word ranges, whole words, and
  * every bare http(s) URL in the text that no stored link overlaps.
  */
 export function legacyLinks(

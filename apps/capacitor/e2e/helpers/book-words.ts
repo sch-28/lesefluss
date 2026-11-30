@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { charStarts } from "../position/oracle";
 
 /**
- * Word positions in the new reader, which draws plain text nodes: the stored
+ * Word positions in the reader, which draws plain text nodes: the stored
  * book text, run through the reference tokenizer, gives each word's character
  * offset, and each rendered section's text is a run of that text (its `data-c`
  * says where), so a text node offset maps to a word and back.

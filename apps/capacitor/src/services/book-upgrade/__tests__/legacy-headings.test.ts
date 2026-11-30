@@ -52,7 +52,7 @@ describe("styling a 2.x book with `# ` heading lines", () => {
 		expect(withLegacyHeadings(markup, TEXT)).toBe(markup);
 	});
 
-	it("shows no `# ` marker in the new reader, and both lines as headings, the text unchanged", () => {
+	it("shows no `# ` marker in the reader, and both lines as headings, the text unchanged", () => {
 		const markup = withLegacyHeadings(projected(), TEXT);
 		const index = WordIndex.build(TEXT, 2);
 		const model = buildBookModel(TEXT, serializeBookMarkup(markup), index);

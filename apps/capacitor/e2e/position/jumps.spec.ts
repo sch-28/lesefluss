@@ -13,7 +13,7 @@ import {
 import { oracleTopWord } from "./oracle";
 
 /**
- * Search, contents and scrub jumps on the new reader (LESE-92.14): each is a
+ * Search, contents and scrub jumps (LESE-92.14): each is a
  * jump preview through the reader interface, so the saved word stays the one
  * read before the jump until the user reads on at the target.
  */
@@ -108,7 +108,7 @@ const isOnScreen = (page: Page, word: number) =>
 		return false;
 	}, word);
 
-test.describe("jumps on the new reader", () => {
+test.describe("jumps", () => {
 	test.use({ viewport: PHONE, hasTouch: true });
 
 	test("J1: a search jump and a step to the next hit save nothing; reopened, the reader is at the pre-jump word", async ({

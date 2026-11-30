@@ -22,7 +22,7 @@ export function barCues(): BarCues {
 	};
 }
 
-/** As in the classic reader: in scroll any tap shows the bar, a word tap too; in page only the middle third toggles it. */
+/** In scroll any tap shows the bar, a word tap too; in page only the middle third toggles it. */
 export const barTap = (cues: BarCues, view: HTMLElement | null, isPage: boolean) => (x: number) => {
 	if (!isPage) cues.cue("show");
 	else if (view && tapZone(view.getBoundingClientRect(), x) === 0) cues.cue("toggle");

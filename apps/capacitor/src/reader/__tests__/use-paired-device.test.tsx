@@ -54,7 +54,7 @@ afterEach(() => {
 	vi.clearAllMocks();
 });
 
-describe("the paired BLE device on the new reader", () => {
+describe("the paired BLE device", () => {
 	it("I16, N17: a device move for this book reaches the session, one for another book does not, and leaving stops both", async () => {
 		const { session, followDevice } = fakeSession();
 		view = await render(<Probe session={session} />);

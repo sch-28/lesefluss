@@ -82,7 +82,7 @@ describe("book outline", () => {
 	});
 });
 
-describe("Android back on the new reader", () => {
+describe("Android back", () => {
 	const none: BackState = {
 		isSelecting: false,
 		hasSearchHits: false,

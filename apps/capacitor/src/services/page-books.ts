@@ -17,7 +17,7 @@ export const isReadInPages = (
 		sitting.wordsRead === 0 &&
 		sitting.wpmAvg === null);
 
-/** Only a book with words can open in the classic reader, RSVP or read aloud. */
+/** Only a book with words can open as text, in RSVP or in read aloud. */
 export const hasWords = (book: { positionUnit?: string | null }) => !isPageBook(book);
 
 export const pageCountOf = (book: { wordCount: number }) =>

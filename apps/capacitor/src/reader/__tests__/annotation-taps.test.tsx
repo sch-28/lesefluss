@@ -156,7 +156,7 @@ describe("the selection bar's glossary action", () => {
 		r.unmount();
 	});
 
-	it("offers the looked-up word to the glossary from the dictionary, as the classic reader does", async () => {
+	it("offers the looked-up word to the glossary from the dictionary", async () => {
 		const text = "alpha beta gamma delta";
 		const model = modelOf(
 			text,

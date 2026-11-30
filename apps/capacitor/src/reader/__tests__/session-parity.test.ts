@@ -84,7 +84,7 @@ function browseArm(clock: { t: number }) {
 	};
 }
 
-/** The new reader: the controller's events feed the same tracker. */
+/** The reader: the controller's events feed the same tracker. */
 function controllerArm(clock: { t: number }) {
 	const saves: number[] = [];
 	const writer: SaveWriter = {

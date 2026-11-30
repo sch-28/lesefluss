@@ -276,7 +276,7 @@ describe("voice bridge", () => {
 		expect(c.moveVoice).not.toHaveBeenCalled();
 	});
 
-	it("LESE-253: once the reader moved while paused, a skip moves only the voice, as in the classic reader", async () => {
+	it("LESE-253: once the reader moved while paused, a skip moves only the voice", async () => {
 		const c = voiceSetup();
 		c.voice.starting();
 		c.voice.status("playing", null);

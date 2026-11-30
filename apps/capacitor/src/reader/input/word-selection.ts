@@ -26,7 +26,7 @@ export type WordSelector = {
 };
 
 /**
- * The reader's own word selection, as on the classic reader: a fixed end and
+ * The reader's own word selection: a fixed end and
  * a moving one, both whole words. Nothing here touches the DOM selection.
  */
 export function createWordSelector(on: {

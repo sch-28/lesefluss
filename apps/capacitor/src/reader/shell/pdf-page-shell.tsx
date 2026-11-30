@@ -28,7 +28,7 @@ type PdfBook = Book & { filePath: string };
 
 const firstPage = () => 0;
 
-/** A PDF's original pages in the new reader, on the same saved position as its text. */
+/** A PDF's original pages in the reader, on the same saved position as its text. */
 export function PdfPageShell({ book }: { book: PdfBook }) {
 	const opened = useBookPages(useMemo(() => keptFile(book.filePath), [book.filePath]));
 	return (

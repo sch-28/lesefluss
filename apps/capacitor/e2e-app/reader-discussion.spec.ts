@@ -73,7 +73,7 @@ async function readingPlace(page: Page) {
 	}));
 }
 
-test("a comment on a selection in the new reader reaches the other member's ticks, marker and thread", async ({
+test("a comment on a selection in the reader reaches the other member's ticks, marker and thread", async ({
 	browser,
 }) => {
 	const cy = await openOnNewReader(browser, "cy");

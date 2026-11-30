@@ -55,7 +55,7 @@ async function mount(setup: Setup) {
 	return { step, stepWpm, press: (key: "up" | "down") => native.handler?.(key) };
 }
 
-describe("the volume keys on the new reader", () => {
+describe("the volume keys", () => {
 	it("takes the keys from the volume while enabled and gives them back on leaving", async () => {
 		await mount({});
 		expect(native.enabled).toEqual([true]);
@@ -77,7 +77,7 @@ describe("the volume keys on the new reader", () => {
 		expect(inverted.step.mock.calls).toEqual([[-1]]);
 	});
 
-	it("changes the speed in RSVP, as the classic reader does", async () => {
+	it("changes the speed in RSVP", async () => {
 		const { step, stepWpm, press } = await mount({ rsvp: true });
 		press("up");
 		press("down");

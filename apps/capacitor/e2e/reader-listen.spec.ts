@@ -35,7 +35,7 @@ async function box(locator: Locator) {
 	return b;
 }
 
-test.describe("the new reader's listen controls (LESE-253)", () => {
+test.describe("the reader's listen controls (LESE-253)", () => {
 	test("skip a sentence each way, the pause saves where the voice is, and they sit clear of the progress bar", async ({
 		page,
 	}) => {

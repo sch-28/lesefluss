@@ -26,11 +26,11 @@ export function PageHeader({
 	isWindowBar = false,
 }: {
 	title?: string;
-	/** Too narrow a row for a readable title: screen readers still get it, as in the classic reader. */
+	/** Too narrow a row for a readable title: screen readers still get it. */
 	isTitleHidden?: boolean;
 	/** The page's content width, so back, title and actions line up with the content column. */
 	width: PageWidth;
-	/** The reader's icon row: the classic reader's tight spacing, so six 44px icons leave the title room. */
+	/** The reader's icon row: tight spacing, so six 44px icons leave the title room. */
 	isPacked?: boolean;
 	/** A narrower content column than `width`, e.g. a reader's text column at its font size. */
 	columnWidth?: string;
@@ -97,7 +97,7 @@ export function PageHeader({
 	);
 }
 
-// ui-rules-allow: off-grid-spacing -- the classic reader's packed icon row (LESE-275)
+// ui-rules-allow: off-grid-spacing -- the reader's packed icon row (LESE-275)
 const PACKED_ROW = "flex h-12 items-center gap-0.5 px-1";
 
 export const HEADER_SHELL =

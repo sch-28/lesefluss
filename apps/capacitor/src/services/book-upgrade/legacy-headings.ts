@@ -4,7 +4,7 @@ const HEADING_LINE = /^(#{1,6}) /;
 
 /**
  * The old importer's `# ` heading lines of a 2.x text as headings over the
- * line's words, as the legacy reader shows them: a paragraph (text between
+ * line's words, as the 2.x reader showed them: a paragraph (text between
  * blank lines) starting with `#` to `######` and a space.
  */
 export function legacyHeadingLines(text: string): Heading[] {
@@ -31,7 +31,7 @@ export function legacyHeadingLines(text: string): Heading[] {
 /**
  * Adds a heading for each `# ` line no projected heading touches: the old
  * importer wrote some (a TOC title over an image, a `<p class="title">`) that
- * the original's markup has no heading for, and without one the new reader
+ * the original's markup has no heading for, and without one the reader
  * shows the line as text. The text itself is not touched.
  */
 export function withLegacyHeadings(markup: BookMarkup, text: string): BookMarkup {

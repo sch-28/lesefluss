@@ -11,7 +11,7 @@ import { useVoice } from "./use-voice";
 
 export type Playback = ReturnType<typeof usePlayback>;
 
-/** RSVP and read aloud on the new reader. */
+/** RSVP and read aloud. */
 export function usePlayback(
 	controller: PositionController | undefined,
 	{ book, text, wordIndex, content }: RenderedBookProps,

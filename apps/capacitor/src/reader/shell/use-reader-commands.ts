@@ -29,14 +29,14 @@ export type ReaderCommandsInput = {
 	fullscreen: { isOn: boolean; toggle: () => void; exit: () => void } | null;
 	isSelecting: boolean;
 	clearSelection: () => void;
-	/** A sheet, the appearance popover or a selection takes the keys, as on the classic reader. */
+	/** A sheet, the appearance popover or a selection takes the keys. */
 	isBlocked: boolean;
 	view: LayoutView | null;
 	/** Set while the search hit bar shows. */
 	closeSearch: (() => void) | null;
 };
 
-/** The classic reader's palette actions, acting on the new reader. */
+/** The reader's palette actions. */
 export function useReaderCommands(input: ReaderCommandsInput) {
 	const router = useRouter();
 	const { appearance, playback, book } = input;

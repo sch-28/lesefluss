@@ -14,7 +14,7 @@ import type { LayoutView } from "./use-layout-view";
 const MIN_CHAPTER_WORDS = 32;
 
 /**
- * A web serial's chapters, as on the classic reader: each is its own book with
+ * A web serial's chapters: each is its own book with
  * its own position, and the reader moves on by opening the next one. Settling
  * on the last word or RSVP running out moves on by itself; at the end of the
  * chapter the reading bar offers previous and next, and the header always does.
@@ -46,7 +46,7 @@ export function useChapterNav(
 		const stopMoves = view.onMoved(check);
 		const stopSaves = controller.subscribe((word, source) => {
 			check();
-			// As on the classic reader: reading on settles there; a tap on the last word does not leave.
+			// Reading on settles there; a tap on the last word does not leave.
 			if (source !== "settle" || controller.browseAnchor() !== null) return;
 			if (wordCount > MIN_CHAPTER_WORDS && word >= wordCount - 1) void tryAdvance();
 		});

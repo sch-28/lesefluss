@@ -18,7 +18,7 @@ export type LegacyColumns = {
 	images: readonly ImageAnchor[];
 };
 
-/** The legacy reader's heading line: `#` to `######` and one space, as `getHeadingLevel` reads it. */
+/** The 2.x reader's heading line: `#` to `######` and one space. */
 const HEADING_LINE = /^(#{1,6}) /;
 
 /** `[body, bodyEnd)` is the shown text: past the `# ` marker, trimmed. */
@@ -33,7 +33,7 @@ type Paragraph = {
 };
 
 /**
- * The legacy reader's paragraphs: the text split at every "\n\n", as
+ * The 2.x reader's paragraphs: the text split at every "\n\n", as
  * `buildParagraphIndex` splits it, each with its first word and heading level.
  */
 function paragraphsOf(text: string, wordChars: Int32Array): Paragraph[] {
@@ -94,7 +94,7 @@ export type LegacyMarkup = {
  * A book without markup in the book format: a paragraph per legacy paragraph,
  * `#` lines as headings whose marker stays in the text but is hidden (the
  * render invariant keeps the DOM text equal to the book's), and the chapters,
- * links and images of the legacy columns at the words the legacy reader puts
+ * links and images of the legacy columns at the words the 2.x reader put
  * them.
  */
 export function legacyMarkup(

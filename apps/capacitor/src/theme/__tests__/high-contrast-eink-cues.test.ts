@@ -35,7 +35,7 @@ function contrast(a: string, b: string): number {
 	return (hi + 0.05) / (lo + 0.05);
 }
 
-describe("new reader highlights carry a cue besides their fill (LESE-242)", () => {
+describe("reader highlights carry a cue besides their fill (LESE-242)", () => {
 	it.each([
 		["high contrast", ".reader-theme-high-contrast"],
 		["e-ink", "html.eink"],

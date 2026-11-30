@@ -91,7 +91,7 @@ async function watch(
 	return { host, stop, clock };
 }
 
-describe("the new reader's diagnostics (LESE-92.17)", () => {
+describe("the reader's diagnostics (LESE-92.17)", () => {
 	it("reports a restore that landed off screen, with by how many words, and the open time (ac-1)", async () => {
 		const { clock } = await watch(fakeSession(150), layoutShowing(200, 260));
 		clock.t += 42;

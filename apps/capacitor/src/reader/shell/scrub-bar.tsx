@@ -21,7 +21,7 @@ type Props = {
 	api: ReaderApi | null;
 	rsvp: RsvpSlot | null;
 	extras: ProgressExtras;
-	/** Collapsed to its line, as the classic reader's at rest; a tap or drag on it still works. */
+	/** Collapsed to its line at rest; a tap or drag on it still works. */
 	isResting: boolean;
 	/** A window of `WIDE_MIN_PX` or more: the bar spans it as a `BottomBand`. */
 	isWide?: boolean;

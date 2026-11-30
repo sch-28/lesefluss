@@ -26,7 +26,7 @@ type Props = {
 	onFinished(): void;
 };
 
-/** The web link over `word`; the classic RSVP context opens a tapped one. */
+/** The web link over `word`; RsvpView's context opens a tapped one. */
 export function webLinkAt({ markup, wordChars }: BookModel, word: number): string | undefined {
 	const char = wordChars[word];
 	for (const mark of markup.marks) {

@@ -180,7 +180,7 @@ async function boundary(word: string) {
 	await settle(view as Rendered);
 }
 
-describe("browser read aloud on the new reader", () => {
+describe("browser read aloud", () => {
 	it("speaks through Web Speech, follows the spoken word and saves the last one spoken", async () => {
 		expect(IS_READ_ALOUD_SUPPORTED).toBe(true);
 		view = await settle(await render(<ReaderShell id={bookId} />));

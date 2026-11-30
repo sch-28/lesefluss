@@ -187,7 +187,7 @@ test("a 1px clamp followed by the keyboard opening near the end keeps the saved 
 });
 
 // No settle is awaited: the taller view may clamp nothing (a full-page figure's max-height follows
-// the view height), and the new reader re-seeks the kept word without one (LESE-313).
+// the view height), and the reader re-seeks the kept word without one (LESE-313).
 test("the keyboard closing near the end keeps the saved position", async ({ page }) => {
 	const title = await seedAndOpen(page, bigBookFixture(), "big.epub");
 	const saved = await saveAtLastParagraph(page);

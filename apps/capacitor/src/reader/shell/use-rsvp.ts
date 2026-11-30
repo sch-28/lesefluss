@@ -5,7 +5,7 @@ import { createRsvpBridge } from "./rsvp-bridge";
 import type { Voice } from "./use-voice";
 
 /**
- * RSVP on the new reader. It stops the voice, unless RSVP audio is on: then
+ * RSVP. It stops the voice, unless RSVP audio is on: then
  * the voice paces RSVP's words and holds the position while it is on.
  */
 export function useRsvp(
@@ -56,7 +56,7 @@ export function useRsvp(
 
 	// The pause reports the word on screen, which the owner saves, before the
 	// owner goes: RsvpView's unmount report after that is its old word. A voice
-	// pauses instead, as on the classic reader; RSVP shows its word and reports nothing.
+	// pauses instead; RSVP shows its word and reports nothing.
 	const exit = useCallback(() => {
 		if (status === "playing") pauseVoice();
 		else if (!isVoiceOn()) handle.current?.pause();

@@ -32,13 +32,13 @@ export type HeaderProps = {
 
 type Props = Omit<HeaderProps, "fold"> & {
 	columnPx: number;
-	/** A web serial's previous and next chapter, after Back as on the classic reader. */
+	/** A web serial's previous and next chapter, after Back. */
 	seriesNav: ReactNode;
 	onBack: () => void;
 };
 
 /**
- * The classic reader's header row on the text column. Measured in rem, so large system text folds
+ * The header row on the text column. Measured in rem, so large system text folds
  * icons into ⋯ and, with no room left, hides the title; on touch the ⋯ sheet's header still names the book.
  */
 export function ReaderHeader({ columnPx, seriesNav, onBack, ...props }: Props) {

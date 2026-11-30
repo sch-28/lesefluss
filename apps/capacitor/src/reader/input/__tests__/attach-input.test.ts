@@ -430,7 +430,7 @@ describe("swipe turns (page layout)", () => {
 		expect(words()).toEqual({ start: 1, end: 2 });
 	});
 
-	it("a swipe clears a selection it starts on, as on the classic page view", () => {
+	it("a swipe clears a selection it starts on", () => {
 		const swipe = vi.fn();
 		const { target, handlers, input } = setup({ swipe });
 		input.select({ start: 1, end: 1 });

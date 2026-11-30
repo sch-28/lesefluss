@@ -121,7 +121,7 @@ async function stepUpAppearance(page: Page, label: string): Promise<void> {
 }
 
 /**
- * Reader page object for the new reader, which draws plain text: words are
+ * Reader page object. The reader draws plain text: words are
  * found through the stored text (helpers/book-words.ts), never through a
  * per-word element. Hides the aria-labels, the selection gesture and the
  * appearance popover behind a domain-shaped interface.
@@ -137,7 +137,7 @@ export const reader = {
 		await expect(page.locator(`${TEXT_HOST} .lf-section`).first()).toBeAttached();
 	},
 
-	/** A drawn heading of the book (any level: the new reader keeps the book's own). */
+	/** A drawn heading of the book (any level: the reader keeps the book's own). */
 	heading: (page: Page, text: string | RegExp): Locator =>
 		page.locator(`${TEXT_HOST} :is(h1, h2, h3, h4, h5, h6)`, { hasText: text }),
 
@@ -894,7 +894,7 @@ export const reader = {
 		page.getByTestId("reader-scrub-bar").and(page.locator(":not(.reader-progress-bar--resting)")),
 
 	/**
-	 * The new reader's bar, which rests as a line until a tap on the book: a tap on blank
+	 * The reader's bar, which rests as a line until a tap on the book: a tap on blank
 	 * space in scroll, so no word is saved, and in the middle third in page, so no page turns.
 	 */
 	showProgressBar: async (page: Page) => {

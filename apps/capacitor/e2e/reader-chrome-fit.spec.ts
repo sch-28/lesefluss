@@ -82,7 +82,7 @@ for (const { spacing, step } of [
 				};
 			});
 
-		// A scrub jump is the new reader's way into browse.
+		// A scrub jump is the reader's way into browse.
 		await reader.showProgressBar(page);
 		const bar = page.getByTestId("reader-scrub-bar");
 		const barBox = await bar.boundingBox();

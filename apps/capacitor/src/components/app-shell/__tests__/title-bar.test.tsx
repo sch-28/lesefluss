@@ -118,7 +118,7 @@ describe("a header that is the window's title bar (the reader, mockup B)", () =>
 		expect(document.documentElement.classList.contains(TITLE_BAR_CLASS)).toBe(false);
 	});
 
-	it("brings the app's bar back once that header is gone (the classic reader, other pages)", async () => {
+	it("brings the app's bar back once that header is gone (other pages)", async () => {
 		rendered = await render(
 			<>
 				<TitleBar />

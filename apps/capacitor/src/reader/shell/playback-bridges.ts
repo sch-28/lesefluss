@@ -7,7 +7,7 @@ export type VoiceBridge = {
 	/** Read aloud is about to speak: a first start takes the position, a restart plays on. */
 	starting(): void;
 	spoken(word: number): void;
-	/** A sentence skip: paused and unmoved, the word it lands on is the reader's own move, as in the classic reader. */
+	/** A sentence skip: paused and unmoved, the word it lands on is the reader's own move. */
 	skipping(): void;
 	/** The pause is on its way: the voice holds the spoken word and no longer moves on a jump. */
 	pausing(): void;
@@ -76,7 +76,7 @@ export function createVoiceBridge(
 	};
 }
 
-/** The classic reader's Read from here: the voice reads on from the browsed spot, paused or not. */
+/** Read from here: the voice reads on from the browsed spot, paused or not. */
 export function readFromHere(
 	controller: PositionController | undefined,
 	voice: { status: VoiceStatus; toggle(): unknown },

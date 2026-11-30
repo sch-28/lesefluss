@@ -337,7 +337,7 @@ const run = async (fn: () => unknown) => {
 };
 const chip = (r: Rendered) => r.container.querySelector<HTMLElement>("[data-testid=goal-chip]");
 
-describe("the daily goal on the new reader", () => {
+describe("the daily goal", () => {
 	it("counts the goal from the reader's word and asks for the reminder sync once today is met", async () => {
 		view = await openReady();
 		expect(chip(view)?.textContent).toBe("Today 3");
@@ -351,7 +351,7 @@ describe("the daily goal on the new reader", () => {
 	});
 });
 
-describe("buddy reads on the new reader", () => {
+describe("buddy reads", () => {
 	it.each([
 		"scroll",
 		"page",
@@ -398,8 +398,8 @@ describe("buddy reads on the new reader", () => {
 	});
 });
 
-describe("the live wpm on the new reader", () => {
-	it("shows the sitting's rate, as the classic reader does", async () => {
+describe("the live wpm", () => {
+	it("shows the sitting's rate", async () => {
 		view = await openReady();
 		expect(view.container.querySelector(".reader-progress-live-wpm")?.textContent).toBe(
 			"312 wpm now",
@@ -407,7 +407,7 @@ describe("the live wpm on the new reader", () => {
 	});
 });
 
-describe("Quick RSVP on the new reader", () => {
+describe("Quick RSVP", () => {
 	it("opens from the palette at the kept word", async () => {
 		view = await openReady();
 		const command = allCommands().find((c) => c.id === "reader.mini");
@@ -584,7 +584,7 @@ const openBar = async (r: Rendered) => {
 	return [...r.container.querySelectorAll<HTMLButtonElement>(".reader-discussion-tick")];
 };
 
-describe("the buddy read's discussion on the new reader", () => {
+describe("the buddy read's discussion", () => {
 	beforeEach(() => {
 		discussion.use.mockReturnValue({
 			data: {
@@ -782,7 +782,7 @@ describe("the buddy read's discussion on the new reader", () => {
 	});
 });
 
-describe("Comment and Share from the new reader's selection in a buddy read (LESE-254.3)", () => {
+describe("Comment and Share from the reader's selection in a buddy read (LESE-254.3)", () => {
 	const savedHighlight = {
 		id: "hl-1",
 		startWord: 0,

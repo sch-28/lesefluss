@@ -20,11 +20,11 @@ import { MarkersAtMyWord } from "./markers-at-my-word";
 
 export type ProgressExtras = {
 	label: ReactNode;
-	/** Collapsed to the classic reader's dots while the bar rests on the text. */
+	/** Collapsed to dots while the bar rests on the text. */
 	markers: (isCollapsed: boolean) => ReactNode;
 	/** The pace the time left is estimated at; null when the reader shows none. */
 	timeLeftWpm: number | null;
-	/** On the open bar, as the classic reader's ticks; at rest only while one holds the focus. */
+	/** On the open bar, as ticks; at rest only while one holds the focus. */
 	ticks: ReactNode;
 };
 

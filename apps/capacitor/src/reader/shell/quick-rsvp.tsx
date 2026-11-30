@@ -19,7 +19,7 @@ import type { RenderedBookProps } from "./use-reader-session";
 export type QuickRsvp = MiniFollow & { wpm: number; open: () => void };
 
 /**
- * The Quick RSVP window on the new reader. The window reports and the
+ * The Quick RSVP window. The window reports and the
  * controller saves, as a move the reader commits to; a word the window showed
  * after its last save is saved when the reader leaves or the page hides.
  */
@@ -151,12 +151,12 @@ export function useQuickRsvp(
 	return { ...mini, open, wpm: settings.wpm };
 }
 
-/** In flow above the text, as on the classic reader: it must not cover the chapter heading. */
+/** In flow above the text: it must not cover the chapter heading. */
 export function MiniBanner({ mini }: { mini: QuickRsvp }) {
 	if (!mini.isAttached) return null;
 	return (
 		<div
-			className="flex shrink-0 items-center justify-center gap-2.5 whitespace-nowrap border-border border-b bg-card px-3 py-1.5 text-sm" // ui-rules-allow: off-grid-spacing -- the classic reader's banner, kept as it is (LESE-215)
+			className="flex shrink-0 items-center justify-center gap-2.5 whitespace-nowrap border-border border-b bg-card px-3 py-1.5 text-sm" // ui-rules-allow: off-grid-spacing -- the banner's spacing, kept as it is (LESE-215)
 			data-testid="mini-banner"
 		>
 			{mini.isPlaying ? (

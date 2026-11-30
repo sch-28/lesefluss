@@ -85,8 +85,8 @@ const mount = (
 	).then((r) => ({ r, controller }));
 };
 
-describe("the new reader's listen controls (LESE-253)", () => {
-	it("are the classic ones without the close: sentence skips and pause reach the voice (LESE-275)", async () => {
+describe("the reader's listen controls (LESE-253)", () => {
+	it("have no close: sentence skips and pause reach the voice (LESE-275)", async () => {
 		const v = voice();
 		({ r: view } = await mount(v));
 		await click(view.getButton("Previous sentence"));
@@ -101,14 +101,14 @@ describe("the new reader's listen controls (LESE-253)", () => {
 		).toBe(true);
 	});
 
-	it("step the voice speed in the classic steps and save it as the voice's wpm", async () => {
+	it("step the voice speed and save it as the voice's wpm", async () => {
 		({ r: view } = await mount(voice()));
 		await click(view.getButton("Increase voice speed"));
 		expect(settings.update).toHaveBeenCalledWith("ttsWpm", expect.any(Number));
 		expect(settings.update.mock.calls[0][1]).toBeGreaterThan(180);
 	});
 
-	it("open the sleep timer with the classic choices, end of chapter only in a book with chapters", async () => {
+	it("open the sleep timer with its fixed choices, end of chapter only in a book with chapters", async () => {
 		const v = voice();
 		({ r: view } = await mount(v));
 		await click(view.getButton("Sleep timer"));
@@ -184,7 +184,7 @@ describe("the new reader's listen controls (LESE-253)", () => {
 		).not.toBeNull();
 	});
 
-	it("LESE-261: Listen from here while paused reads on from the browsed spot, as in the classic reader", async () => {
+	it("LESE-261: Listen from here while paused reads on from the browsed spot", async () => {
 		const v = voice({ status: "paused" });
 		const { r, controller } = await mount(v, { browsing: true });
 		view = r;

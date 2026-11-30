@@ -4,7 +4,7 @@ import { chapterIndexAt } from "@/pages/reader/use-scrub-progress";
 import type { Book, Chapter } from "@/services/db/schema";
 import { formatReadingTime } from "@/utils/reading-time";
 
-/** The classic reader's time left: after the percent for the book, on a line below for the chapter. */
+/** The time left: after the percent for the book, on a line below for the chapter. */
 export function timeLeftLabel(
 	book: Book,
 	chapters: readonly Chapter[],

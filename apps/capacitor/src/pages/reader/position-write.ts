@@ -172,11 +172,6 @@ export function writeBookPosition(
 	return { stamp, outcome };
 }
 
-export type SaveOptions = { scheduleSync?: boolean } & Pick<
-	PositionWriteInput,
-	"readAt" | "readStamp"
->;
-
 export type OutsidePositionWrite =
 	| { kind: "written"; stamp: number; readAt: number }
 	| { kind: "unchanged" | "stale" | "failed" | "missing" };

@@ -6,7 +6,7 @@ import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
 import { toggleRsvpAudio } from "./read-aloud-command";
 import type { RsvpSlot } from "./use-rsvp";
 
-/** The classic RSVP's listen controls: its toggle, play, speed, voice and sleep timer drive the voice. */
+/** RSVP's listen controls: its toggle, play, speed, voice and sleep timer drive the voice. */
 export function useRsvpAudio(rsvp: RsvpSlot, language: string | null) {
 	const { voice, isAudioOn } = rsvp;
 	const { speech, sleepTimer } = voice;

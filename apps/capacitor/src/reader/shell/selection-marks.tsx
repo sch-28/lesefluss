@@ -9,7 +9,7 @@ const HANDLE_H_HALF = 22;
 
 export type MarksView = Pick<LayoutView, "rectsFor" | "decorations" | "input" | "onMoved">;
 
-/** The selection's words without those a highlight already tints, as the classic reader paints it. */
+/** The selection's words without those a highlight already tints. */
 export function selectionSpans(
 	words: WordSelection,
 	highlights: readonly Pick<Highlight, "startWord" | "endWord">[],

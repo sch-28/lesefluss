@@ -12,7 +12,7 @@ export function openBookLink(href: string) {
 type OnAnchor = (anchor: HTMLAnchorElement) => void;
 
 /**
- * A web link opens outside the reader, as on the classic reader, an in-book
+ * A web link opens outside the reader, an in-book
  * anchor goes to `onAnchor`, a figure opens full screen. The layouts and the
  * input skip taps on links and images, so none of them turns a page.
  */

@@ -13,7 +13,7 @@ const wordItself = (word: number) => word;
 /**
  * Today's goal for the overlay layer's line and the progress label, and the
  * glossary badges. The goal follows the saved position (the browse anchor
- * while browsing), as in the classic reader.
+ * while browsing).
  */
 export function useOverlayData(
 	overlays: Overlays | null,
@@ -41,7 +41,7 @@ export function useOverlayData(
 		wasMet.current = isMet;
 	}, [loaded, isMet]);
 	const isTodayMet = goal.goalToday?.isMet ?? false;
-	// Each move while today is met, as the classic reader's saves do; the sync is debounced.
+	// Each move while today is met; the sync is debounced.
 	useEffect(() => {
 		if (!isTodayMet || !controller) return;
 		requestReminderSync();

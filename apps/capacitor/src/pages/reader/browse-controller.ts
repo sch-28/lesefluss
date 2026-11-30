@@ -24,8 +24,9 @@ export type BrowseControllerOpts = {
 };
 
 /**
- * Browse mode's state machine, framework-free so it is unit-testable
- * (`useBrowseMode` wraps it). While browsing, the anchor is the committed
+ * Browse mode's state machine, framework-free so it is unit-testable. No
+ * production caller since LESE-302; kept as the oracle of session-parity.test.ts.
+ * While browsing, the anchor is the committed
  * position: the view may move, but nothing is persisted until the user goes
  * back, reads from the new spot, or settles into reading there.
  */

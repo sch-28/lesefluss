@@ -6,7 +6,7 @@ import { PHONE } from "./position/fixtures";
 import { charStarts, installOracle, oracleTopWord } from "./position/oracle";
 
 /**
- * The new reader's everyday flows in the real app shell, checked
+ * The reader's everyday flows in the real app shell, checked
  * against the database row, where the position lanes drive the layout harness.
  */
 test.use({ viewport: PHONE });
@@ -254,7 +254,7 @@ async function playRsvpAndPause(page: Page, ms: number) {
 	return shown;
 }
 
-test.describe("new reader flows", () => {
+test.describe("reader flows", () => {
 	test("a contents jump browses: Back returns and saves nothing, Read from here saves the chapter", async ({
 		page,
 	}) => {

@@ -58,7 +58,7 @@ const NO_API: ReaderApi = {
 	onUserNavigate: () => () => {},
 };
 
-/** The classic reader's header, search, contents, bookmarks, progress bar and palette actions on the new reader. */
+/** The header, search, contents, bookmarks, progress bar and palette actions around the book. */
 export function ReaderChrome({
 	book,
 	outline,
@@ -74,7 +74,7 @@ export function ReaderChrome({
 	const controller = session?.controller;
 	const api = view?.api ?? null;
 	const { rsvp, voice, exitRsvp } = playback;
-	// A jump from RSVP lands in the layout as a preview, as the classic reader's does.
+	// A jump from RSVP lands in the layout as a preview.
 	const goToWord = useCallback(
 		(word: number) => {
 			if (rsvp) exitRsvp();

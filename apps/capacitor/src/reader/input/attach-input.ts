@@ -19,7 +19,7 @@ export type InputHandlers = {
 	tap?(x: number): void;
 	/** The selection changed, or went away. */
 	selection(selection: ShownSelection | null): void;
-	/** The saved highlight on this word: a long press there selects it, as on the classic reader. */
+	/** The saved highlight on this word: a long press there selects it. */
 	highlightAt?(word: number): WordSelection | null;
 	/** Page layout: a turn while a selection drag holds at the edge, saving no position; false at the book's ends. */
 	edgeTurn?(direction: 1 | -1): boolean;

@@ -50,7 +50,7 @@ interface Props {
 	pageOptions?: React.ReactNode;
 	/** Page view's colours, contrast and brightness: a row in More page options opens them. */
 	pageLook?: { label: string; summary: string; rows: React.ReactNode } | null;
-	/** The new reader on a wide window: Layout opens a view with Scroll/Page, Columns and Text width. */
+	/** The reader on a wide window: Layout opens a view with Scroll/Page, Columns and Text width. */
 	hasLayoutView?: boolean;
 }
 

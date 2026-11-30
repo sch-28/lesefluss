@@ -24,7 +24,7 @@ type Props = GlossaryInput & {
 	onCloseAutoFocus: (event: Event) => void;
 };
 
-/** The classic reader's glossary entry drawer; a mention jump lands as a preview. */
+/** The glossary entry drawer; a mention jump lands as a preview. */
 export function GlossaryEntrySheet({
 	editor,
 	paragraphs,

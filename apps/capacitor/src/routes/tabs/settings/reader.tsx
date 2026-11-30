@@ -318,8 +318,8 @@ function BookFormattingRow() {
 			<div className="flex flex-col">
 				<span className="text-foreground text-sm">Book formatting</span>
 				<span className="text-muted-foreground text-xs">
-					The book's own alignment, indents and styles in the new reader. Your font and size always
-					stay. On this device only.
+					The book's own alignment, indents and styles. Your font and size always stay. On this
+					device only.
 				</span>
 			</div>
 			<SegmentedControl

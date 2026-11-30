@@ -245,7 +245,7 @@ describe("renderSection", () => {
 		expect(sized).toEqual(["640", "480"]);
 	});
 
-	it("draws an image a Kindle EPUB repeats at one place once, as the classic reader does (LESE-255)", () => {
+	it("draws an image a Kindle EPUB repeats at one place once (LESE-255)", () => {
 		const t = new TextBuilder();
 		const first = t.add("Before.");
 		const model = modelOf(
@@ -264,7 +264,7 @@ describe("renderSection", () => {
 		expect(el.querySelectorAll("img")).toHaveLength(3);
 	});
 
-	it("marks line art, so the dark themes invert it as the classic reader does (LESE-255)", () => {
+	it("marks line art, so the dark themes invert it (LESE-255)", () => {
 		const t = new TextBuilder();
 		const first = t.add("Before.");
 		const model = modelOf(

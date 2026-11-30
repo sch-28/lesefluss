@@ -7,7 +7,7 @@ import type { LayoutView } from "./use-layout-view";
 import type { Playback } from "./use-playback";
 
 /**
- * The volume keys as on the classic reader: speed in RSVP, a page in page mode,
+ * The volume keys: speed in RSVP, a page in page mode,
  * and here a screen in scroll mode too. Read aloud keeps them for its volume.
  */
 export function useVolumeKeys(

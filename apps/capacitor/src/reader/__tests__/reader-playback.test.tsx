@@ -315,7 +315,7 @@ const during = async (r: Rendered, run: () => unknown) => {
 };
 
 describe("RSVP on the reader", () => {
-	it("opens in RSVP when the default reader mode is RSVP, as the classic reader does", async () => {
+	it("opens in RSVP when the default reader mode is RSVP", async () => {
 		db.getSettings.mockResolvedValue({
 			readerFontFamily: "sans",
 			readerFontSize: 18,
@@ -379,7 +379,7 @@ describe("RSVP on the reader", () => {
 		}
 	});
 
-	it("the classic reader's RSVP keys drive RSVP: Space plays, arrows step, Escape leaves", async () => {
+	it("the RSVP keys drive RSVP: Space plays, arrows step, Escape leaves", async () => {
 		view = await openReady();
 		const press = (key: string) =>
 			during(view as Rendered, () =>
@@ -416,17 +416,14 @@ describe("RSVP on the reader", () => {
 		expect(savedWords()).toEqual([1]);
 	});
 
-	it("the palette switches to RSVP and back, as on the classic reader", async () => {
+	it("the palette switches to RSVP and back", async () => {
 		view = await openReady();
 		const toggle = () => allCommands().find((c) => c.id === "reader.rsvp-toggle");
 		expect(toggle()?.title).toBe("Switch to RSVP reader");
 		await during(view, () => toggle()?.run());
 		expect(controller()?.playback()).toBe("rsvp");
 		expect(toggle()?.title).toBe("Switch to standard reader");
-		expect(
-			view.container.querySelector("header")?.dataset.column,
-			"RSVP's column, as on the classic reader",
-		).toBe("700px");
+		expect(view.container.querySelector("header")?.dataset.column, "RSVP's column").toBe("700px");
 		await during(view, () => {
 			rsvpView.shown = 2;
 		});
@@ -749,7 +746,7 @@ describe("read aloud on the reader", () => {
 		expect(savedWords().at(-1)).toBe(6);
 	});
 
-	it("l in RSVP turns RSVP audio on, as on the classic reader (LESE-302.2)", async () => {
+	it("l in RSVP turns RSVP audio on (LESE-302.2)", async () => {
 		view = await openReady();
 		await during(view, () => pressKey("r"));
 		expect(controller()?.playback()).toBe("rsvp");

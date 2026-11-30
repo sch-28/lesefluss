@@ -9,7 +9,7 @@ import { PHONE } from "./fixtures";
 import { charStarts, installOracle, oracleTopWord } from "./oracle";
 
 /**
- * The lifecycle lane of the position harness (LESE-103.8): the new reader in
+ * The lifecycle lane of the position harness (LESE-103.8): the reader in
  * the app shell on the web build's SQLite in OPFS. Expected
  * words come from the oracle over the book's stored text, read back from the
  * database, never from the reader.
@@ -100,7 +100,7 @@ function wordOfLabel(text: string, label: string) {
 
 const readerText = (page: Page) => page.locator("[data-testid=reader-text][data-layout]");
 
-/** Opens the book from the library on the new reader, with the oracle on the stored text. */
+/** Opens the book from the library, with the oracle on the stored text. */
 async function openReader(page: Page) {
 	await openBookFromLibrary(page, TITLE);
 	await expect(readerText(page)).toHaveAttribute("data-layout", "scroll");

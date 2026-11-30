@@ -441,7 +441,7 @@ html.eink ::highlight(lf-highlight-pink) {
 	text-decoration: underline wavy 1px #000000;
 }
 
-/* The classic reader's selection tint: the text keeps its own colour, so it reads in every theme. */
+/* The selection tint: the text keeps its own colour, so it reads in every theme. */
 ::highlight(lf-selection) {
 	background-color: color-mix(in srgb, var(--reader-text, var(--foreground)) 16%, transparent);
 }
@@ -459,7 +459,7 @@ html.eink ::highlight(lf-highlight-pink) {
 	text-underline-offset: 3px;
 }
 
-/* The classic reader's "underline active word" setting; the spoken word then keeps the classic voice's tint. */
+/* The "underline active word" setting; the spoken word then keeps the voice's tint. */
 [data-active-underline="off"] ::highlight(lf-active) {
 	text-decoration: none;
 }

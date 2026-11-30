@@ -117,7 +117,7 @@ describe("AnnotationsSheet", () => {
 		expect(tabs).toEqual(["Contents", "Bookmarks"]);
 	});
 
-	it("has no percent field unless the reader gives one, as the classic reader's jumps save", async () => {
+	it("has no percent field unless the reader gives one", async () => {
 		await open(vi.fn(), vi.fn());
 		expect(document.querySelector('input[aria-label="Go to percent"]')).toBeNull();
 	});

@@ -182,7 +182,7 @@ async function menuItem(r: Rendered, name: string) {
 const hitStatus = (r: Rendered) =>
 	r.container.querySelector("[role=toolbar][aria-label='Search hits']")?.textContent ?? null;
 
-describe("the new reader's features", () => {
+describe("the reader's features", () => {
 	it("shows search, contents, appearance, bookmark and the progress bar once the book is ready", async () => {
 		view = await openReady();
 		for (const name of ["Appearance", "Bookmark"]) expect(view.getButton(name), name).toBeTruthy();
@@ -193,7 +193,7 @@ describe("the new reader's features", () => {
 			expect(await menuItem(view, name), name).toBeTruthy();
 	});
 
-	it("shows the time left after the percent and the chapter's below it, by the classic reader's formula", async () => {
+	it("shows the time left after the percent and the chapter's below it", async () => {
 		const stored = await db.getBook();
 		db.getBook.mockResolvedValue({ ...stored, wordCount: 48_000 });
 		view = await openReady();
@@ -439,7 +439,7 @@ describe("the new reader's features", () => {
 		expect(room()).not.toBeNull();
 	});
 
-	it("registers the reader's palette actions while the new reader is open", async () => {
+	it("registers the reader's palette actions while the reader is open", async () => {
 		view = await openReady();
 		for (const id of [
 			"reader.search",

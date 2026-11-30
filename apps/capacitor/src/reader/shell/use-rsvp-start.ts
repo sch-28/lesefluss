@@ -18,7 +18,7 @@ export function useRsvpRequest(isRsvpStart: boolean): RsvpRequest {
 }
 
 /**
- * As on the classic reader: the default reader mode RSVP opens the book in
+ * The default reader mode RSVP opens the book in
  * RSVP once, and `?mode=rsvp` does so at open and on a reader already open.
  */
 export function useRsvpStart(request: RsvpRequest, playback: Playback, isReady: boolean) {

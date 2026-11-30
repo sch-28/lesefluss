@@ -249,7 +249,7 @@ function byteOffsets(text: string, offsets: readonly number[]): Map<number, numb
 	return out;
 }
 
-/** The pre-markup columns the legacy reader and the word index still read. */
+/** The pre-markup columns: 2.x clients and the word index still read them. */
 export function legacyColumns(
 	text: string,
 	markup: BookMarkup,

@@ -15,7 +15,7 @@ export type ReaderFullscreen = {
 	exit: () => void;
 };
 
-/** The classic reader's fullscreen: leaving it, by any way, pauses RSVP. */
+/** Fullscreen: leaving it, by any way, pauses RSVP. */
 export function useReaderFullscreen(playback: Pick<Playback, "rsvp">): ReaderFullscreen | null {
 	const screen = useFullscreen({ onExit: () => playback.rsvp?.handle.current?.pause() });
 	if (!isFullscreenSupported()) return null;
@@ -29,7 +29,7 @@ export function useReaderFullscreen(playback: Pick<Playback, "rsvp">): ReaderFul
 
 /**
  * In fullscreen the header lies over the text and slides in while the pointer
- * is at the top edge or on it, as on the classic reader.
+ * is at the top edge or on it.
  */
 export function FullscreenFrame({
 	fullscreen,
