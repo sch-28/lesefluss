@@ -3,6 +3,7 @@ import { doubleTapZoom, panOf, withPan, ZOOM_MIN, type ZoomFrame } from "./page-
 import { type Pinch, pinchOf, pinchStep, wheelZoom } from "./page-zoom-gestures";
 import { type PageZoomStore, usePageZoomLevel } from "./page-zoom-store";
 import type { StripHandle } from "./strip-handle";
+import { stripScrollWatch } from "./strip-scroll-watch";
 
 type Point = { x: number; y: number };
 
@@ -80,7 +81,9 @@ export function useStripZoom(
 			event.touches.length >= 2
 				? pinchOf(pointOf(event.touches[0]), pointOf(event.touches[1]))
 				: null;
+		const scroll = stripScrollWatch(el);
 		const onMove = (event: TouchEvent) => {
+			scroll.move(event);
 			const next = twoFingers(event);
 			const at = frameRef.current;
 			if (!next || !pinch || !at) return;
@@ -91,8 +94,10 @@ export function useStripZoom(
 			pinch = next;
 		};
 		const onStart = (event: TouchEvent) => {
+			scroll.start(event);
 			const next = twoFingers(event);
-			if (!next) return;
+			// A finger added once one finger has scrolled: the browser owns the moves, and a zoom under its scroll would fight it.
+			if (!next || scroll.scrolledAlone()) return;
 			if (!pinch) sync();
 			pinch = next;
 		};
@@ -137,6 +142,7 @@ export function useStripZoom(
 			if (level < was && level <= ZOOM_MIN) onFit();
 			return true;
 		},
+		laidLevel: () => laid.current,
 		onScroll: sync,
 		onDoubleTap: (at: Point) => {
 			const now = frameRef.current;

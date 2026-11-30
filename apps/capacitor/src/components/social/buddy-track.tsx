@@ -26,11 +26,18 @@ function clampPercent(percent: number): number {
 	return Math.min(100, Math.max(0, percent));
 }
 
+/** A label centred on a rider near either end would run past the track's padding, so it hangs inwards. */
+function labelAnchor(percent: number): string {
+	if (percent < 25) return "left-0";
+	if (percent > 75) return "right-0";
+	return "left-1/2 -translate-x-1/2";
+}
+
 /**
  * Everyone in a buddy read on one shared line. Each rider is a layer as wide as
  * the track, shifted by its percent, so movement stays a transform. The wrapper
  * clips sideways only, so overlays above the avatars stay visible; its padding
- * leaves room for half the widest label ("You · 100%") at either end. On a
+ * leaves room for half an avatar at either end, and labels there hang inwards. On a
  * narrow track the avatars shrink and only "You" keeps a label, so riders kept
  * 18% apart never collide.
  */
@@ -90,7 +97,8 @@ export function BuddyTrack({
 							{rider.label && (
 								<span
 									className={cn(
-										"mt-1.5 whitespace-nowrap font-semibold text-2xs tabular-nums",
+										"absolute top-full mt-1.5 whitespace-nowrap font-semibold text-2xs tabular-nums",
+										labelAnchor(clampPercent(rider.percent)),
 										rider.isSelf ? "text-foreground" : "@max-[180px]:hidden text-muted-foreground",
 									)}
 								>

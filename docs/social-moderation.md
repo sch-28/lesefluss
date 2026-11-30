@@ -39,7 +39,7 @@ global) and `POST /api/social/report` (`cors` + `requireAuth`, 10/h per user).
 | reset_handle | handle into the 90-day hold without reclaim, profile hidden until a new one | yes |
 | take_down_book | `tombstoneBook` + `social_takedown` (scope `copy`) | yes |
 | take_down_collection | `takeDownCollectionShare`: every share of the sender's collection set to `taken_down`, lists and keys cleared, each friend's copy tombstoned | yes |
-| suspend_sharing | `social_restriction` for 7 d, 30 d or permanent | yes |
+| suspend_sharing | `social_restriction` for 7 d, 30 d or permanent; the user's collection reads end (`closeCollectionReadsOf`) | yes |
 | ban | better-auth ban (sessions revoked) | yes, by email |
 
 The statement is one text (`statementText`): what, how long, the facts (reason plus the admin's

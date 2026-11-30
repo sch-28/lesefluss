@@ -67,14 +67,22 @@ function trackLabel(member: CollectionReadMember): string {
 const LABEL_GAP_PERCENT = 18;
 /** Riders closer than this would cover each other's avatar. */
 const AVATAR_GAP_PERCENT = 6;
-const NUDGE_PX = 16;
+/** A full avatar with the reader's outline, so a rider on the reader's spot is seen whole. */
+const NUDGE_PX = 36;
 
-function nudgeOf(friend: number, self: number): number {
+/** Which way a rider this close to the reader moves away from them: 0 when far enough apart. */
+function awayFromSelf(friend: number, self: number): number {
 	const diff = friend - self;
 	if (Math.abs(diff) >= AVATAR_GAP_PERCENT) return 0;
-	const awayFromSelf = diff !== 0 ? Math.sign(diff) : self < 50 ? 1 : -1;
-	return awayFromSelf * NUDGE_PX;
+	return diff !== 0 ? Math.sign(diff) : self < 50 ? 1 : -1;
 }
+
+/** Nudged outwards this near an end, an avatar could pass the track's padding even on a narrow card. */
+const EDGE_PERCENT = 20;
+
+/** Past the track's padding at either end the avatar would be clipped, so the reader moves instead. */
+const pushesOffTrack = (percent: number, away: number) =>
+	(away < 0 && percent < EDGE_PERCENT) || (away > 0 && percent > 100 - EDGE_PERCENT);
 
 export function ridersOf(
 	members: readonly CollectionReadMember[],
@@ -93,11 +101,22 @@ export function ridersOf(
 		(r) => !r.isSelf && self && Math.abs(r.percent - self.percent) < LABEL_GAP_PERCENT,
 	);
 	if (!self || close.length === 0) return riders;
+	const nudges = new Map(
+		close.map((r) => {
+			const away = awayFromSelf(r.percent, self.percent);
+			return [r, pushesOffTrack(r.percent, away) ? { self: -away } : { friend: away }];
+		}),
+	);
+	const selfNudge = [...nudges.values()].find((n) => n.self)?.self ?? 0;
 	return riders.map((r) =>
 		r === self
-			? { ...r, label: [self, ...close].map((c) => c.label).join(", ") }
+			? {
+					...r,
+					label: [self, ...close].map((c) => c.label).join(", "),
+					...(selfNudge && { nudgePx: selfNudge * NUDGE_PX }),
+				}
 			: close.includes(r)
-				? { ...r, label: undefined, nudgePx: nudgeOf(r.percent, self.percent) }
+				? { ...r, label: undefined, nudgePx: (nudges.get(r)?.friend ?? 0) * NUDGE_PX }
 				: r,
 	);
 }

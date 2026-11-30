@@ -4,13 +4,11 @@ import { openOriginal } from "@/services/originals";
 import { holdOriginal } from "@/services/originals/locks";
 import type { ByteSource } from "@/services/originals/paths";
 
-/**
- * The file a book's pages are read from: a kept original on this device, or
- * one streamed from the user's own storage.
- */
+/** The file a book's pages are read from: a kept original on this device, or one streamed from the user's storage. */
 export type PagesFile = {
 	/** Names the file; it changes when the file does. */
 	readonly key: string;
+	readonly isStreamed?: boolean;
 	/** Its format: a kept file's by its name, a streamed file's by its first bytes. */
 	format(): Promise<string>;
 	open(): Promise<ByteSource>;

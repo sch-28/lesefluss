@@ -109,6 +109,7 @@ export function rotatedRenderer(renderer: PageRenderer, rotation: PageRotation):
 			spreadHints: renderer.spreadHints,
 		}),
 		outline: renderer.outline,
+		isStreamed: renderer.isStreamed,
 		size(index) {
 			const size = renderer.size(index);
 			return size && rotatedSize(size, rotation);

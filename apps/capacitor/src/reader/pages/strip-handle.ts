@@ -1,6 +1,6 @@
 import { isMotionReduced } from "@lesefluss/ui/use-prefers-reduced-motion";
 import { placeAt, type StripGeometry, type StripPlace, yOf } from "./strip-geometry";
-import { createScreenSteps, EINK_OVERLAP } from "./strip-step";
+import { createScreenSteps, screenStep } from "./strip-step";
 
 /** A mounted scroll strip as its layout view drives it. */
 export type StripHandle = {
@@ -20,12 +20,14 @@ export type StripHandle = {
 	clearOwn(): void;
 	/** One screen on or back as the user's scroll: on e-ink at once and with a tenth kept, else as Page Down scrolls. */
 	screen(by: 1 | -1): void;
+	zoomLevel(): number;
 };
 
 export function createStripHandle(
 	viewport: HTMLElement,
 	geometry: () => StripGeometry,
 	isEink: () => boolean,
+	zoomLevel: () => number = () => 1,
 ): StripHandle {
 	let ownTop: number | null = null;
 	let last = viewport.scrollTop;
@@ -34,6 +36,7 @@ export function createStripHandle(
 	const steps = createScreenSteps(viewport, maxTop);
 	return {
 		viewport,
+		zoomLevel,
 		placeAtTop: () => placeAt(geometry(), Math.min(viewport.scrollTop, pagesMaxTop())),
 		yOf: (place) => yOf(geometry(), place),
 		maxTop,
@@ -54,11 +57,8 @@ export function createStripHandle(
 			ownTop = null;
 		},
 		screen(by) {
-			const height = viewport.clientHeight;
-			const eink = isEink();
-			const step = eink ? height * (1 - EINK_OVERLAP) : Math.max(height * 0.875, height - 40);
-			const isInstant = eink || isMotionReduced();
-			if (steps.step(by * step, isInstant)) last = viewport.scrollTop;
+			const step = screenStep(viewport.clientHeight, isEink());
+			if (steps.step(by * step, isEink() || isMotionReduced())) last = viewport.scrollTop;
 		},
 	};
 }

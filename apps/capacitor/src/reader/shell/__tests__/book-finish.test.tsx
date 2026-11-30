@@ -14,9 +14,8 @@ vi.mock("@/services/db/queries", () => ({ queries: db }));
 vi.mock("@/pages/reader/position-write", () => ({ requestSyncPush: vi.fn() }));
 vi.mock("@/components/toast", () => ({ toast: { error: vi.fn() } }));
 
-const { readsEnd, useBookFinish, useFinishOnLastPage, useFinishOnReadEnd } = await import(
-	"../book-finish"
-);
+const { useBookFinish } = await import("../book-finish");
+const { readsEnd, useFinishOnLastPage, useFinishOnReadEnd } = await import("../finish-on-end");
 
 type Listener = (word: number, source: SaveSource) => void;
 function fakeController() {
@@ -120,13 +119,44 @@ describe("reading the end (LESE-327)", () => {
 		expect(db.markBookFinished).toHaveBeenCalledTimes(1);
 	});
 
-	it("a finished book read again stays finished and is not finished twice", async () => {
+	it("a finished book read again to its end stays finished and is marked once, which lifts a stored Reading (LESE-331)", async () => {
 		const { controller, move } = fakeController();
 		rendered = await render(<TextBook controller={controller} finishedAt={5} />);
-		shownLast = WORDS - 1;
+		shownLast = 500;
 		await move(10, "settle");
-		await move(WORDS - 1, "settle");
 		expect(db.markBookFinished).not.toHaveBeenCalled();
+		shownLast = WORDS - 1;
+		await move(WORDS - 1, "settle");
+		await move(WORDS - 1, "settle");
+		await flush();
+		expect(db.markBookFinished).toHaveBeenCalledTimes(1);
+		expect(rendered.text()).toBe("finished");
+	});
+
+	it("a finish or its undo arriving by sync shows during the visit (LESE-331)", async () => {
+		const { controller } = fakeController();
+		rendered = await render(<TextBook controller={controller} />);
+		expect(rendered.text()).toBe("open");
+		await rendered.rerender(<TextBook controller={controller} finishedAt={7} />);
+		expect(rendered.text()).toBe("finished");
+		await rendered.rerender(<TextBook controller={controller} finishedAt={null} />);
+		expect(rendered.text()).toBe("open");
+		expect(db.markBookFinished).not.toHaveBeenCalled();
+	});
+
+	it("a pull landing under this visit's own write does not undo it (LESE-331)", async () => {
+		let land: () => void = () => {};
+		db.markBookFinished.mockImplementationOnce(
+			() => new Promise<boolean>((resolve) => (land = () => resolve(true))),
+		);
+		const { controller } = fakeController();
+		rendered = await render(<TextBook controller={controller} finishedAt={null} />);
+		await act(async () => finish?.set(true));
+		await rendered.rerender(<TextBook controller={controller} finishedAt={3} />);
+		await rendered.rerender(<TextBook controller={controller} finishedAt={null} />);
+		expect(rendered.text()).toBe("finished");
+		await act(async () => land());
+		await flush();
 		expect(rendered.text()).toBe("finished");
 	});
 

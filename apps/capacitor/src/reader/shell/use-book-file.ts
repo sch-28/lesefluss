@@ -35,6 +35,7 @@ export function useBookFile(book: Book, filePath: string | null): BookFile {
 		});
 		return {
 			...file,
+			isStreamed: true,
 			key: `${file.key}#${attempt}`,
 			retry: () => setAttempt((n) => n + 1),
 		};

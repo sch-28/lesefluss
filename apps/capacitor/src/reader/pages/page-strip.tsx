@@ -65,13 +65,15 @@ export function PageStrip(props: Props) {
 	einkRef.current = isEink;
 	const box = useBox(host);
 	const [opening] = useState(startPage);
+	const laidOut = useRef<StripGeometry | null>(null);
+	const [range, readRange] = useStripRange(host, laidOut, opening);
 	const { pageCount, level, fitWidth, width, geometry, frame } = useStripGeometry(
 		renderer,
 		opening,
+		range,
 		box,
 		zoom,
 	);
-	const laidOut = useRef<StripGeometry | null>(null);
 	const [handle, setHandle] = useState<StripHandle | null>(null);
 	const stripZoom = useStripZoom(host, handle, zoom, frame, level);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new zoom always brings a new geometry
@@ -86,6 +88,7 @@ export function PageStrip(props: Props) {
 					host.current,
 					() => laidOut.current ?? NO_GEOMETRY,
 					() => einkRef.current,
+					stripZoom.laidLevel,
 				),
 			);
 		if (isNewZoom || !was || was === geometry) return;
@@ -95,7 +98,6 @@ export function PageStrip(props: Props) {
 	}, [geometry, handle]);
 	useLayoutEffect(() => (handle ? onMount(handle) : undefined), [handle, onMount]);
 
-	const [range, readRange] = useStripRange(host, laidOut, opening);
 	useLayoutEffect(() => {
 		if (geometry && handle) readRange();
 	}, [geometry, handle, readRange]);

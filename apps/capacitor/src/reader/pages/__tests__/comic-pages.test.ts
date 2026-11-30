@@ -199,6 +199,21 @@ describe("opening a comic's pages", () => {
 		expect(isHeld("abc.cbz"), "a failed open lets go at once").toBe(false);
 	});
 
+	it("marks a comic streamed from the user's storage, so the strip measures only pages near the reader (LESE-331)", async () => {
+		const source = await comicSource([page("1.png"), page("2.png")]);
+		io.read.mockResolvedValue(source);
+		const kept = await openBookPages(keptFile("originals/a.cbz"));
+		expect(kept.isStreamed).toBeUndefined();
+		const streamed = await openBookPages({
+			key: "stream:c:a.cbz",
+			isStreamed: true,
+			format: async () => "cbz",
+			open: async () => source,
+			hold: () => () => {},
+		});
+		expect(streamed.isStreamed).toBe(true);
+	});
+
 	it("measures a page from its header alone, by range", async () => {
 		const big = new Uint8Array(2 * 1024 * 1024);
 		big.set(pngHeader(1000, 1500));

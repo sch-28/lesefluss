@@ -4,8 +4,9 @@ import { ChapterButtons } from "@/pages/reader/chapter-buttons";
 import { NextChapterFooter } from "@/pages/reader/next-chapter-footer";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book } from "@/services/db/schema";
-import { useBookFinish, useFinishOnReadEnd } from "./book-finish";
+import { useBookFinish } from "./book-finish";
 import { useTextEnd } from "./collection-next";
+import { useFinishOnReadEnd } from "./finish-on-end";
 import type { ReaderSession } from "./reader-session";
 import type { LayoutView } from "./use-layout-view";
 
@@ -85,10 +86,9 @@ export function useChapterNav(
 			onNext={next}
 		/>
 	) : null;
-	const { byReading } = finish;
 	const onRsvpFinished = useCallback(() => {
-		byReading();
+		finish.byReading();
 		return tryAdvance();
-	}, [byReading, tryAdvance]);
+	}, [finish.byReading, tryAdvance]);
 	return { footer, headerNav, onRsvpFinished };
 }

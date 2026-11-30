@@ -1,0 +1,53 @@
+import { useEffect } from "react";
+import type { SaveSource } from "@/test-hooks/reader";
+import type { PositionController } from "../position/types";
+import type { BookFinish } from "./book-finish";
+import type { PagePositions } from "./layout-views/page-positions";
+import type { LayoutView } from "./use-layout-view";
+
+/** The user reading on: never a browse, a jump, a scrub or a restored place. */
+const READING_SOURCES: ReadonlySet<SaveSource> = new Set(["settle", "rsvp", "read-aloud"]);
+
+/**
+ * Whether a move read the book's end. `isAtEnd` is what the move shows: for a
+ * settle the last words on screen or the last page, for RSVP and the voice their word.
+ */
+export function readsEnd(source: SaveSource, isBrowsing: boolean, isAtEnd: boolean): boolean {
+	return isAtEnd && !isBrowsing && READING_SOURCES.has(source);
+}
+
+/** A text book: a settle with its last words on screen, or RSVP or the voice on its last word. */
+export function useFinishOnReadEnd(
+	finish: BookFinish,
+	controller: PositionController | undefined,
+	view: LayoutView | null,
+	wordCount: number,
+) {
+	const { byReading } = finish;
+	useEffect(() => {
+		if (!controller || !view || wordCount === 0) return;
+		return controller.subscribe((word, source) => {
+			const shownLast = source === "settle" ? (view.api.visibleWords()?.last ?? -1) : word;
+			if (readsEnd(source, controller.browseAnchor() !== null, shownLast >= wordCount - 1))
+				byReading();
+		});
+	}, [controller, view, wordCount, byReading]);
+}
+
+/** A page book: a settle on its last page; a one-page book's only page is its last from the start. */
+export function useFinishOnLastPage(
+	finish: BookFinish,
+	controller: PositionController | undefined,
+	positions: PagePositions | null,
+) {
+	const { byReading } = finish;
+	useEffect(() => {
+		if (!controller || !positions || positions.pageCount === 0) return;
+		const last = positions.pageCount - 1;
+		if (last === 0 && controller.browseAnchor() === null) byReading();
+		return controller.subscribe((word, source) => {
+			if (readsEnd(source, controller.browseAnchor() !== null, positions.pageOf(word) >= last))
+				byReading();
+		});
+	}, [controller, positions, byReading]);
+}
