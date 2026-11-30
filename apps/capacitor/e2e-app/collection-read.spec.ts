@@ -77,16 +77,10 @@ test("a list read together: ask with the share, say yes on the copy, start and j
 	await sheet.getByRole("radio", { name: /Dee/ }).check();
 	await shoot(cy.page, "1-share-sheet-together-1280");
 	const send = sheet.getByRole("button", { name: /^Share with Dee$/ });
+	// The rights box shows from the start until an account has confirmed it once.
+	const consent = sheet.getByTestId("share-collection-consent").getByRole("checkbox");
+	if (await consent.isVisible()) await consent.check();
 	await send.click();
-	const consent = sheet.getByRole("checkbox", { name: /I may share this list/ });
-	const isAsked = await consent
-		.waitFor({ state: "visible", timeout: 5_000 })
-		.then(() => true)
-		.catch(() => false);
-	if (isAsked) {
-		await consent.check();
-		await send.click();
-	}
 	await expect(sheet).toBeHidden();
 
 	await dee.page.goto("/app/tabs/social/inbox");

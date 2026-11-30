@@ -1,0 +1,141 @@
+import type React from "react";
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Rendered, render } from "../../../test/render";
+
+const state = vi.hoisted(() => ({
+	shares: {
+		data: undefined as unknown,
+		isPending: false,
+	},
+	share: vi.fn(),
+}));
+
+vi.mock("@lesefluss/ui/drawer", async () => {
+	const { drawerModule } = await import("../../../test/overlay-mocks");
+	const Pass = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
+	return { ...drawerModule, DrawerFooter: Pass };
+});
+vi.mock("@tanstack/react-router", () => ({
+	Link: ({ children }: { children?: React.ReactNode }) => <a href="/">{children}</a>,
+}));
+vi.mock("@/services/social/collection-share-copy", () => ({
+	sharedEntriesOf: () => [{ title: "Guards! Guards!", number: 1 }],
+}));
+vi.mock("@/services/social/collection-shares", () => ({
+	collectionShareFailureMessage: () => "failed",
+	useCollectionShares: () => state.shares,
+	useShareCollection: () => ({ mutate: state.share, isPending: false }),
+	useRevokeCollectionShare: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock("@/services/social/friends", () => ({
+	useRelationships: () => ({
+		isPending: false,
+		isError: false,
+		data: {
+			friends: [
+				{ userId: "anna", name: "Anna", handle: "anna", avatarUrl: null },
+				{ userId: "ben", name: "Ben", handle: "ben", avatarUrl: null },
+			],
+		},
+	}),
+}));
+vi.mock("@/components/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+const { ShareCollectionSheet } = await import("../share-collection-sheet");
+
+const sentToBen = {
+	shareId: "s1",
+	collectionId: "c1",
+	recipient: { userId: "ben", name: "Ben", handle: "ben", avatarUrl: null },
+	state: "accepted",
+	version: 1,
+	updatedAt: 0,
+	together: "active",
+};
+
+describe("sharing a list with a friend", () => {
+	let view: Rendered;
+	const show = () =>
+		render(
+			<ShareCollectionSheet
+				isOpen
+				onClose={() => {}}
+				collectionId="c1"
+				collectionName="City Watch"
+				slots={[]}
+			/>,
+		);
+	const radio = (name: string) =>
+		view.container.querySelector<HTMLButtonElement>(
+			`[role="radio"][id="share-collection-recipient-${name}"]`,
+		);
+	const missing = () =>
+		view.container.querySelector('[data-testid="share-collection-missing"]')?.textContent;
+	const consent = () =>
+		view.container.querySelector<HTMLInputElement>(
+			'[data-testid="share-collection-consent"] input',
+		);
+	const stopButton = () =>
+		[...view.container.querySelectorAll("button")].find((b) =>
+			b.textContent?.startsWith("Stop sharing"),
+		);
+
+	beforeEach(() => {
+		state.shares = {
+			data: { sent: [sentToBen], received: [], rightsConfirmed: false },
+			isPending: false,
+		};
+		state.share.mockReset();
+	});
+	afterEach(() => view?.unmount());
+
+	it("picks a friend with the app's radio, and the rows around it stay as they are", async () => {
+		view = await show();
+		expect(view.container.querySelector('input[type="radio"]')).toBeNull();
+		expect(radio("anna")?.getAttribute("aria-checked")).toBe("false");
+		const rowsBefore = view.container.querySelectorAll("label, button, p").length;
+		expect(stopButton()?.className).toContain("invisible");
+		const what = view.container.querySelector('[data-testid="share-collection-what"]')?.textContent;
+		await act(async () => radio("ben")?.click());
+		expect(radio("ben")?.getAttribute("aria-checked")).toBe("true");
+		expect(view.container.querySelectorAll("label, button, p").length).toBe(rowsBefore);
+		expect(stopButton()?.className).not.toContain("invisible");
+		expect(stopButton()?.textContent).toBe("Stop sharing with Ben");
+		expect(view.container.querySelector('[data-testid="share-collection-what"]')?.textContent).toBe(
+			what,
+		);
+		const together = view.container.querySelector<HTMLInputElement>(
+			'[data-testid="share-collection-together"] input',
+		);
+		expect(together?.disabled).toBe(true);
+		expect(together?.className).toContain("accent-primary");
+	});
+
+	it("shows the rights box from the start and says what is missing until Share can go", async () => {
+		view = await show();
+		expect(consent()).not.toBeNull();
+		expect(consent()?.className).toContain("accent-primary");
+		expect(missing()).toBe("Pick a friend to share with.");
+		expect(view.getButton("Share").disabled).toBe(true);
+		await act(async () => radio("anna")?.click());
+		expect(missing()).toBe("Confirm that you may share this list.");
+		expect(view.getButton("Share with Anna").disabled).toBe(true);
+		await act(async () => consent()?.click());
+		expect(missing()).toBe("");
+		await act(async () => view.getButton("Share with Anna").click());
+		expect(state.share.mock.calls[0]?.[0]).toMatchObject({
+			recipientId: "anna",
+			confirmRights: true,
+		});
+	});
+
+	it("asks for no rights once they were confirmed", async () => {
+		state.shares = { data: { sent: [], received: [], rightsConfirmed: true }, isPending: false };
+		view = await show();
+		expect(consent()).toBeNull();
+		await act(async () => radio("anna")?.click());
+		expect(missing()).toBe("");
+		expect(view.getButton("Share with Anna").disabled).toBe(false);
+	});
+});

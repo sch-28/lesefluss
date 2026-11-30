@@ -788,4 +788,50 @@ describe.skipIf(!hasDb)("collection sharing (integration)", () => {
 			code: "not_shareable",
 		});
 	});
+
+	test("the share list says whether the user already confirmed they may share", async () => {
+		expect((await listCollectionShares(alice)).rightsConfirmed).toBe(true);
+		expect((await listCollectionShares(dave)).rightsConfirmed).toBe(false);
+	});
+
+	test("the inbox item of a list shared with a read-together ask names the ask", async () => {
+		const asked = await shareCollection(alice, { ...list(carol), readTogether: true });
+		const plain = await shareCollection(alice, list(carol));
+		const subjects = new Map(
+			(await listInbox(carol, null)).items
+				.filter((i) => i.subject?.kind === "collection_share")
+				.map((i) => [i.subject?.kind === "collection_share" ? i.subject.shareId : "", i.subject]),
+		);
+		expect(subjects.get(asked.shareId)).toMatchObject({ readTogether: true });
+		expect(subjects.get(plain.shareId)).not.toHaveProperty("readTogether");
+	});
+
+	test("a list taken down before the friend's accept landed is named so her copy goes, and a late accept is refused", async () => {
+		const { shareId, version } = await shareCollection(bob, list(dave));
+		expect((await listCollectionShares(dave)).removedBeforeAccept).not.toContain(shareId);
+		const { id } = await createNotice(dave, {
+			targetType: "shared_collection",
+			targetUserId: bob,
+			subjectId: shareId,
+			reason: "illegal",
+			text: "This list is not okay.",
+		});
+		await decideNotice({ noticeId: id, adminId: "admin", action: "take_down_collection" }, { ban });
+		const shares = await listCollectionShares(dave);
+		expect(shares.removedBeforeAccept).toContain(shareId);
+		expect(shares.received.some((r) => r.shareId === shareId)).toBe(false);
+		await expect(
+			respondToCollectionShare(dave, {
+				shareId,
+				action: "accept",
+				version,
+				copyCollectionId: "copy-late-accept",
+			}),
+		).rejects.toMatchObject({ code: "unavailable" });
+
+		const nearEnd = new Date(now.getTime() + 29 * 86_400_000);
+		expect((await listCollectionShares(dave, nearEnd)).removedBeforeAccept).toContain(shareId);
+		const later = new Date(now.getTime() + 31 * 86_400_000);
+		expect((await listCollectionShares(dave, later)).removedBeforeAccept).not.toContain(shareId);
+	});
 });

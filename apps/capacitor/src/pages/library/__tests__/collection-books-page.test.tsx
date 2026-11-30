@@ -176,6 +176,20 @@ describe("CollectionBooksPage", () => {
 		expect(location().search).toEqual({ collection: "c-new" });
 	});
 
+	it("creates an ordered collection and opens its collection page", async () => {
+		await open("/tabs/library/collections/new");
+		await type("collection-name", "Reading order");
+		await click(document.getElementById("collection-ordered") as HTMLElement);
+		await click(button("Create collection"));
+		expect(createWithBooks).toHaveBeenCalledWith({
+			name: "Reading order",
+			bookIds: [],
+			ordered: true,
+			series: false,
+		});
+		expect(location().pathname).toBe("/tabs/library/collections/c-new");
+	});
+
 	it("creates an empty collection from a name alone", async () => {
 		await open("/tabs/library/collections/new");
 		await type("collection-name", "Later");

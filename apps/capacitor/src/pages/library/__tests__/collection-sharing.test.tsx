@@ -104,7 +104,7 @@ describe("sharing on a collection's page", () => {
 	const click = (name: string | RegExp) => act(async () => view.getButton(name).click());
 	const pickAnna = () =>
 		act(async () => {
-			(view.container.querySelector('input[type="radio"]') as HTMLInputElement).click();
+			view.container.querySelector<HTMLButtonElement>('[role="radio"]')?.click();
 		});
 
 	beforeEach(() => {
@@ -209,7 +209,9 @@ describe("sharing on a collection's page", () => {
 		);
 		await click("Share collection");
 		await pickAnna();
-		expect(view.container.querySelector('[data-testid="share-collection-together"]')).toBeNull();
+		const together = view.container.querySelector('[data-testid="share-collection-together"]');
+		expect(together?.textContent).toContain("Already asked to read it together");
+		expect(together?.querySelector("input")?.disabled).toBe(true);
 	});
 
 	it("on a friend's copy, Read together asks its sender", async () => {

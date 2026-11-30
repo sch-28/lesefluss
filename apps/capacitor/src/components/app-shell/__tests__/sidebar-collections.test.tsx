@@ -25,6 +25,9 @@ vi.mock("../../collections/collection-actions", () => ({
 	indexBeside: () => 0,
 }));
 vi.mock("../../toast", () => ({ toast: { success: vi.fn() } }));
+vi.mock("../../../services/social/collection-shares", () => ({
+	useSharedCopyOwners: () => new Map([["b", "from Anna"]]),
+}));
 
 const { SidebarCollections, activeCollectionId } = await import("../sidebar-collections");
 
@@ -71,6 +74,12 @@ describe("SidebarCollections", () => {
 				["2", false],
 			],
 		);
+	});
+
+	it("tells a friend's shared list apart by who it is from", async () => {
+		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
+		const names = [...(rendered?.container.querySelectorAll("a span.truncate") ?? [])];
+		expect(names.map((n) => n.textContent)).toEqual(["C a", "C b from Anna"]);
 	});
 
 	it("offers one New collection entry, in the header", async () => {

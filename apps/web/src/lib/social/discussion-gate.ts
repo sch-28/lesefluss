@@ -57,6 +57,9 @@ export function unlockWordOf(item: GatedAnchor): number {
 	return item.isPage ? item.startWord : item.startWord - UNLOCK_LOOKAHEAD_WORDS;
 }
 
+/** A tall strip screen of short webtoon pages; a forged `through` unlocks at most this many pages early. */
+export const SHOWN_PAGES_PAST_SYNCED = 5;
+
 /**
  * Raises the member's furthest position from what the server knows now: the
  * synced position and the furthest recorded session. Never lowers it, so a
@@ -67,9 +70,10 @@ export function unlockWordOf(item: GatedAnchor): number {
  * left out, the viewer is taken to hold the row's.
  *
  * `shownThroughPage` is the last page a page-book client shows: the second page
- * of a double page, which the saved position (its first page) does not reach.
- * It is heeded one page past the synced progress at most, so request input can
- * never unlock further than a turn the member could make anyway.
+ * of a double page, or the last page a webtoon strip has on screen, which the
+ * saved position (the first page shown) does not reach. It is heeded at most
+ * `SHOWN_PAGES_PAST_SYNCED` pages past the synced progress, so request input
+ * can unlock no further than one screen ahead of what the member saved.
  */
 export async function refreshFurthestWord(
 	exec: DbExecutor,
@@ -136,7 +140,10 @@ export async function refreshFurthestWord(
 	);
 	const shown =
 		position.positionUnit === "page" && shownThroughPage !== undefined
-			? Math.min(shownThroughPage, Math.floor(synced / POSITIONS_PER_PAGE) + 1) * POSITIONS_PER_PAGE
+			? Math.min(
+					shownThroughPage,
+					Math.floor(synced / POSITIONS_PER_PAGE) + SHOWN_PAGES_PAST_SYNCED,
+				) * POSITIONS_PER_PAGE
 			: 0;
 	const furthestWord = Math.max(member.furthestWord, synced, shown);
 	if (furthestWord > member.furthestWord) {

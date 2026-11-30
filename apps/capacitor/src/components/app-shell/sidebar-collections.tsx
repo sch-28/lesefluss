@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useFileDrop } from "../../contexts/file-drop-context";
 import { queryHooks } from "../../services/db/hooks";
 import type { CollectionWithCount } from "../../services/db/queries/collections";
+import { useSharedCopyOwners } from "../../services/social/collection-shares";
 import { IS_DESKTOP } from "../../utils/platform";
 import { CollectionActions, indexBeside } from "../collections/collection-actions";
 import {
@@ -45,6 +46,7 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 	const [dropHint, setDropHint] = useState<DropHint | null>(null);
 	const [draggingId, setDraggingId] = useState<string | null>(null);
 	const fileDrop = useFileDrop();
+	const copyOwners = useSharedCopyOwners();
 
 	const newCollection = () => navigate({ to: "/tabs/library/collections/new" });
 
@@ -175,7 +177,15 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 								data-active={activeId === c.id}
 								className="relative flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-1 pl-5 text-sidebar-foreground/70 text-sm no-underline hover:text-sidebar-foreground data-[active=true]:text-primary data-[active=true]:before:absolute data-[active=true]:before:top-1 data-[active=true]:before:bottom-1 data-[active=true]:before:left-0 data-[active=true]:before:w-1 data-[active=true]:before:bg-primary"
 							>
-								<span className="min-w-0 flex-1 truncate">{c.name}</span>
+								<span className="min-w-0 flex-1 truncate">
+									{c.name}
+									{copyOwners.has(c.id) && (
+										<span className="text-sidebar-foreground/50 text-xs">
+											{" "}
+											{copyOwners.get(c.id)}
+										</span>
+									)}
+								</span>
 								<span className="shrink-0 text-sidebar-foreground/50 text-xs tabular-nums">
 									{c.bookCount}
 								</span>

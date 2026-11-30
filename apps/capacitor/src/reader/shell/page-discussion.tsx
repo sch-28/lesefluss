@@ -136,6 +136,7 @@ export function usePageDiscussion({ book, session, shownPages }: Input) {
 		pins: pinList,
 		onOpen: setThreadId,
 		onPlace: isPlacing ? place : null,
+		draft: spot,
 		onShownPages: setStripPages,
 	};
 	const hidden = query.data?.hiddenAhead ?? 0;
@@ -146,7 +147,7 @@ export function usePageDiscussion({ book, session, shownPages }: Input) {
 				<div className="pointer-events-none absolute inset-x-4 bottom-20 z-10 flex justify-center">
 					<div
 						role="status"
-						className="pointer-events-auto flex items-center gap-2 rounded-full bg-background/95 px-3 py-1.5 text-foreground text-xs shadow-sm ring-1 ring-border"
+						className="flex items-center gap-2 rounded-full bg-background/95 px-3 py-1.5 text-foreground text-xs shadow-sm ring-1 ring-border"
 						data-testid="page-comment-placing"
 					>
 						<Plus aria-hidden className="size-4" />
@@ -154,7 +155,7 @@ export function usePageDiscussion({ book, session, shownPages }: Input) {
 						<Button
 							variant="ghost"
 							size="sm"
-							className="px-2 font-semibold"
+							className="pointer-events-auto px-2 font-semibold"
 							onClick={() => setIsPlacing(false)}
 						>
 							Cancel
@@ -196,9 +197,5 @@ export function usePageDiscussion({ book, session, shownPages }: Input) {
 			/>
 		</>
 	);
-	return {
-		header: { isPlacing, toggle: () => setIsPlacing((on) => !on) },
-		pins,
-		ui,
-	};
+	return { header: { isPlacing, toggle: () => setIsPlacing((on) => !on) }, pins, ui };
 }

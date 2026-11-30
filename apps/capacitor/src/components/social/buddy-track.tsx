@@ -14,6 +14,8 @@ export type TrackRider = {
 	label?: string;
 	/** How many steps forward the rider has taken; each new step plays a small hop. */
 	steps?: number;
+	/** Shifts the avatar sideways so it stays visible next to a rider at the same spot. */
+	nudgePx?: number;
 };
 
 const SPRING = { type: "spring", stiffness: 120, damping: 20 } as const;
@@ -63,7 +65,10 @@ export function BuddyTrack({
 						animate={{ x: `${clampPercent(rider.percent)}%` }}
 						transition={transition}
 					>
-						<div className="absolute left-0 flex -translate-x-1/2 flex-col items-center">
+						<div
+							className="absolute left-0 flex -translate-x-1/2 flex-col items-center"
+							style={rider.nudgePx ? { transform: `translateX(${rider.nudgePx}px)` } : undefined}
+						>
 							{renderOverlay?.(rider)}
 							<motion.span
 								key={rider.steps}

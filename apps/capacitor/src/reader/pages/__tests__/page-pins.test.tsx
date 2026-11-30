@@ -106,6 +106,52 @@ describe("the pin layer", () => {
 		expect(onOpen).toHaveBeenCalledWith("c1");
 	});
 
+	it("gives a small pin a 44 px target around it, and a tap between two goes to the nearer", async () => {
+		const onOpen = vi.fn();
+		const { layer, container } = await mount({
+			onOpen,
+			pins: [
+				{ id: "left", page: 0, x: 0.4, y: 0.5, count: 1, label: "Comment" },
+				{ id: "right", page: 0, x: 0.6, y: 0.5, count: 1, label: "Comment" },
+			],
+		});
+		const [left, right] = container.querySelectorAll("[data-page-pin]");
+		box(left as Element, 100, 100, 30, 16);
+		box(right as Element, 140, 100, 30, 16);
+		expect((left as HTMLElement).className).toContain("py-1");
+		// The 30 by 16 pin takes taps 7 px beside it and 14 px above and below: 44 by 44.
+		for (const miss of [
+			{ x: 92, y: 108 },
+			{ x: 110, y: 85 },
+			{ x: 110, y: 131 },
+		]) {
+			expect(layer.tapAt(miss)).toBe(false);
+		}
+		expect(onOpen).not.toHaveBeenCalled();
+		for (const hit of [
+			{ x: 93, y: 86 },
+			{ x: 110, y: 130 },
+		]) {
+			expect(layer.tapAt(hit)).toBe(true);
+		}
+		expect(onOpen.mock.calls.map(([id]) => id)).toEqual(["left", "left"]);
+		onOpen.mockClear();
+		layer.tapAt({ x: 133, y: 108 });
+		layer.tapAt({ x: 138, y: 108 });
+		expect(onOpen.mock.calls.map(([id]) => id)).toEqual(["left", "right"]);
+	});
+
+	it("marks the spot a comment is being written for, on its page only", async () => {
+		const { container } = await mount({ draft: { page: 1, x: 0.3, y: 0.8 } }, [0, 1]);
+		const markers = container.querySelectorAll<HTMLElement>("[data-page-pin-draft]");
+		expect(markers).toHaveLength(1);
+		const marker = markers[0] as HTMLElement;
+		expect(marker.closest("[data-page]")?.getAttribute("data-page")).toBe("1");
+		expect(marker.style.left).toBe("30%");
+		expect(marker.style.top).toBe("80%");
+		expect(marker.className).toContain("pointer-events-none");
+	});
+
 	it("while placing, takes every tap: one on a page is the spot, one beside it turns nothing", async () => {
 		const onPlace = vi.fn();
 		const { layer, container } = await mount({ onPlace, rotation: 90 }, [3, 4]);

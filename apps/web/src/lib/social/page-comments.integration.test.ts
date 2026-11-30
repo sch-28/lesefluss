@@ -30,6 +30,7 @@ import { composePush } from "~/lib/push/compose";
 import { Route as DiscussionRoute } from "~/routes/api/social/buddy-read-discussion";
 import { addReaction, getDiscussion, postComment, replyToComment } from "./buddy-read-discussion";
 import { createBuddyRead, respondToBuddyReadInvite } from "./buddy-reads";
+import { SHOWN_PAGES_PAST_SYNCED } from "./discussion-gate";
 import { createFriendship } from "./friends";
 import { claimHandle } from "./handle";
 
@@ -200,24 +201,60 @@ describe.skipIf(!hasDb)("page comments (integration)", () => {
 		}
 	});
 
-	test("a double page's second page counts as reached, never more than one page past the synced progress", async () => {
-		await setPosition(rosa, "pg000002", 3_000);
-		expect(pageComments(await asRosa(9))).toHaveLength(0);
-		const [member] = await db
-			.select({ furthestWord: buddyReadMember.furthestWord })
-			.from(buddyReadMember)
-			.where(and(eq(buddyReadMember.buddyReadId, readId), eq(buddyReadMember.userId, rosa)));
-		expect(member?.furthestWord).toBe(4_999);
-		// Repeated asks do not walk the clamp forward from what they unlocked.
-		expect(pageComments(await asRosa(9))).toHaveLength(0);
-		await setPosition(rosa, "pg000002", 4_000);
-		const shown = pageComments(await asRosa(5));
+	test("every page a strip shows counts as reached, at most a screen past the synced progress", async () => {
+		const furthest = async () => {
+			const [member] = await db
+				.select({ furthestWord: buddyReadMember.furthestWord })
+				.from(buddyReadMember)
+				.where(and(eq(buddyReadMember.buddyReadId, readId), eq(buddyReadMember.userId, rosa)));
+			return member?.furthestWord;
+		};
+		const saved = async () => {
+			const [row] = await db
+				.select({ wordPosition: syncBooks.wordPosition })
+				.from(syncBooks)
+				.where(and(eq(syncBooks.userId, rosa), eq(syncBooks.bookId, "pg000002")));
+			return row?.wordPosition;
+		};
+		await setPosition(rosa, "pg000002", 0);
+		// Saved on page 0, the strip shows through page 9: heeded up to page 0 + SHOWN_PAGES_PAST_SYNCED.
+		const shown = pageComments(await asRosa(9));
+		expect(SHOWN_PAGES_PAST_SYNCED).toBe(5);
+		expect(await furthest()).toBe(5_000);
 		expect(shown).toHaveLength(1);
 		expect(shown[0]).toMatchObject({
 			anchorKind: "page",
 			startWord: 5_000,
 			pin: { page: 5, x: 0.25, y: 0.4 },
 		});
+		expect(await saved()).toBe(0);
+		// Repeated asks do not walk the bound forward from what they unlocked.
+		await asRosa(9);
+		expect(await furthest()).toBe(5_000);
+		expect(await saved()).toBe(0);
+	});
+
+	test("a bad through in the request is ignored, never an unlock", async () => {
+		// Saved on page 4, a lenient parse of 9e9 or 12345678 would reach page 9.
+		await setPosition(rosa, "pg000002", 4_000);
+		for (const through of ["-1", "1.5", "9e9", "12345678", "abc", ""]) {
+			await viaRoute(
+				rosa,
+				`${OLD_APP},${PAGE_COMMENTS_CAPABILITY}`,
+				`&through=${encodeURIComponent(through)}`,
+			);
+		}
+		const [member] = await db
+			.select({ furthestWord: buddyReadMember.furthestWord })
+			.from(buddyReadMember)
+			.where(and(eq(buddyReadMember.buddyReadId, readId), eq(buddyReadMember.userId, rosa)));
+		expect(member?.furthestWord).toBe(5_000);
+		await viaRoute(rosa, `${OLD_APP},${PAGE_COMMENTS_CAPABILITY}`, "&through=6");
+		const [after] = await db
+			.select({ furthestWord: buddyReadMember.furthestWord })
+			.from(buddyReadMember)
+			.where(and(eq(buddyReadMember.buddyReadId, readId), eq(buddyReadMember.userId, rosa)));
+		expect(after?.furthestWord).toBe(6_000);
 	});
 
 	test("an app without page comments is never sent one, not even as a count", async () => {

@@ -11,6 +11,7 @@ import {
 	DrawerHeader,
 	DrawerTitle,
 } from "@lesefluss/ui/drawer";
+import { RadioGroup, RadioGroupItem } from "@lesefluss/ui/radio-group";
 import { SocialAvatar } from "@lesefluss/ui/social-avatar";
 import { Link } from "@tanstack/react-router";
 import { Users } from "lucide-react";
@@ -86,9 +87,16 @@ export function ShareCollectionSheet({
 	);
 	const existing = recipient ? sentTo.get(recipient.userId) : undefined;
 	const isBusy = share.isPending || revoke.isPending;
-	const canSubmit = recipient !== null && !isBusy && (!needsConsent || confirmRights);
-	const who = recipient?.name ?? "Your friend";
+	// An older server does not say; its 428 on the first share asks instead.
+	const asksConsent = needsConsent || shares.data?.rightsConfirmed === false;
+	const canSubmit = recipient !== null && !isBusy && (!asksConsent || confirmRights);
 	const canAskTogether = !existing?.together;
+	const missing =
+		isBusy || canSubmit
+			? null
+			: recipient === null
+				? "Pick a friend to share with."
+				: "Confirm that you may share this list.";
 
 	const submit = () => {
 		if (!recipient || !entries) return;
@@ -99,7 +107,7 @@ export function ShareCollectionSheet({
 				collectionId,
 				name: collectionName,
 				entries,
-				confirmRights: needsConsent ? confirmRights : undefined,
+				confirmRights: asksConsent ? confirmRights : undefined,
 				readTogether: canAskTogether && readTogether ? true : undefined,
 			},
 			{
@@ -113,7 +121,7 @@ export function ShareCollectionSheet({
 				},
 				onError: (err) => {
 					// The first share ever asks for the rights confirmation; show the box and keep the pick.
-					if (shareErrorReason(err) === "consent_required" && !needsConsent) {
+					if (shareErrorReason(err) === "consent_required" && !asksConsent) {
 						setNeedsConsent(true);
 						return;
 					}
@@ -154,7 +162,7 @@ export function ShareCollectionSheet({
 								? `A shared list holds at most ${formatCount(COLLECTION_SHARE_ENTRIES_MAX)} entries.`
 								: "Add books or entries first; an empty collection can't be shared."}
 						</p>
-					) : relationships.isPending ? (
+					) : relationships.isPending || shares.isPending ? (
 						<p className="m-0 text-muted-foreground text-sm">Loading your friends…</p>
 					) : relationships.isError ? (
 						<div className="flex flex-col gap-2">
@@ -176,27 +184,30 @@ export function ShareCollectionSheet({
 					) : (
 						<>
 							<p className="m-0 text-muted-foreground text-sm" data-testid="share-collection-what">
-								{who} gets the list: {formatCount(entries.length)}{" "}
+								Your friend gets the list: {formatCount(entries.length)}{" "}
 								{entries.length === 1 ? "title" : "titles"}, numbers and the order, plus a match key
 								per entry so their own files link up. No files, no pictures, no storage links. Later
 								edits reach them only when you share again.
 							</p>
-							<fieldset className="flex flex-col">
-								<legend className="sr-only">Share with</legend>
+							<RadioGroup
+								aria-label="Share with"
+								value={recipient?.userId ?? ""}
+								onValueChange={(userId) =>
+									setRecipient(friends.find((f) => f.userId === userId) ?? null)
+								}
+								disabled={isBusy}
+								className="gap-0"
+							>
 								{friends.map((friend) => {
 									const sent = sentTo.get(friend.userId);
+									const id = `share-collection-recipient-${friend.userId}`;
 									return (
 										<label
 											key={friend.userId}
-											className="flex min-h-12 items-center gap-3 rounded-md px-1 py-2 text-sm has-[:checked]:bg-muted"
+											htmlFor={id}
+											className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md px-1 py-2 text-sm has-[[data-state=checked]]:bg-muted"
 										>
-											<input
-												type="radio"
-												name="share-collection-recipient"
-												checked={recipient?.userId === friend.userId}
-												onChange={() => setRecipient(friend)}
-												disabled={isBusy}
-											/>
+											<RadioGroupItem id={id} value={friend.userId} />
 											<SocialAvatar name={friend.name} avatarUrl={friend.avatarUrl} size="md" />
 											<span className="min-w-0 flex-1">
 												<span className="block truncate font-medium text-foreground">
@@ -213,35 +224,39 @@ export function ShareCollectionSheet({
 										</label>
 									);
 								})}
-							</fieldset>
-							{canAskTogether && (
+							</RadioGroup>
+							<label
+								className="flex items-start gap-3 rounded-md border border-border p-3 text-sm has-[:disabled]:opacity-60"
+								data-testid="share-collection-together"
+							>
+								<input
+									type="checkbox"
+									checked={canAskTogether ? readTogether : true}
+									onChange={(e) => setReadTogether(e.target.checked)}
+									disabled={isBusy || !canAskTogether}
+									className="mt-0.5 size-4 shrink-0 accent-primary"
+								/>
+								<span>
+									<span className="font-medium">
+										{canAskTogether ? "Read it together" : "Already asked to read it together"}
+									</span>
+									<span className="mt-1 block text-muted-foreground text-xs">
+										Your friend is asked to read the list with you. Each of you sees where the other
+										is, and nobody waits for anybody.
+									</span>
+								</span>
+							</label>
+							{asksConsent && (
 								<label
 									className="flex items-start gap-3 rounded-md border border-border p-3 text-sm"
-									data-testid="share-collection-together"
+									data-testid="share-collection-consent"
 								>
-									<input
-										type="checkbox"
-										checked={readTogether}
-										onChange={(e) => setReadTogether(e.target.checked)}
-										disabled={isBusy}
-										className="mt-0.5"
-									/>
-									<span>
-										<span className="font-medium">Read it together</span>
-										<span className="mt-1 block text-muted-foreground text-xs">
-											{who} is asked to read the list with you. Each of you sees where the other is,
-											and nobody waits for anybody.
-										</span>
-									</span>
-								</label>
-							)}
-							{needsConsent && (
-								<label className="flex items-start gap-3 rounded-md border border-border p-3 text-sm">
 									<input
 										type="checkbox"
 										checked={confirmRights}
 										onChange={(e) => setConfirmRights(e.target.checked)}
-										className="mt-0.5"
+										disabled={isBusy}
+										className="mt-0.5 size-4 shrink-0 accent-primary"
 									/>
 									<span>
 										<span className="font-medium">I may share this list</span>
@@ -251,17 +266,31 @@ export function ShareCollectionSheet({
 									</span>
 								</label>
 							)}
-							{existing && (
-								<Button
-									variant="outline"
-									size="sm"
-									className="self-start"
-									disabled={isBusy}
-									onClick={() => setIsConfirmingStop(true)}
-								>
-									{revoke.isPending ? "Stopping…" : `Stop sharing with ${existing.recipient.name}`}
-								</Button>
-							)}
+							{/* Kept in place while hidden, so picking a friend moves no row. */}
+							<Button
+								variant="outline"
+								size="sm"
+								className={existing ? "self-start" : "invisible self-start"}
+								aria-hidden={!existing}
+								tabIndex={existing ? undefined : -1}
+								disabled={isBusy || !existing}
+								onClick={() => setIsConfirmingStop(true)}
+							>
+								<span className="truncate">
+									{revoke.isPending
+										? "Stopping…"
+										: existing
+											? `Stop sharing with ${existing.recipient.name}`
+											: "Stop sharing"}
+								</span>
+							</Button>
+							<p
+								className="m-0 min-h-5 text-muted-foreground text-sm"
+								data-testid="share-collection-missing"
+								aria-live="polite"
+							>
+								{missing}
+							</p>
 							{error && (
 								<p className="m-0 text-destructive text-sm" role="alert">
 									{error}

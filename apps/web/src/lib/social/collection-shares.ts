@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
+	COLLECTION_SHARE_REMOVED_RECENT_DAYS,
 	type CollectionReadState,
 	type CollectionShareBody,
 	type CollectionShareEntry,
@@ -10,7 +11,19 @@ import {
 	SHARE_DAILY_LIMIT,
 	SHARE_TTL_DAYS,
 } from "@lesefluss/core";
-import { and, count, eq, gt, inArray, isNotNull, ne, or, type SQL } from "drizzle-orm";
+import {
+	and,
+	count,
+	desc,
+	eq,
+	gt,
+	inArray,
+	isNotNull,
+	isNull,
+	ne,
+	or,
+	type SQL,
+} from "drizzle-orm";
 import { type DbExecutor, db, type Tx } from "~/db";
 import {
 	type SocialCollectionShare,
@@ -326,7 +339,33 @@ export async function listCollectionShares(
 			...togetherField(open ? await collectionReadStateFor(db, row, userId, now) : undefined),
 		});
 	}
+	const [consent] = await db
+		.select({ userId: socialShareConsent.userId })
+		.from(socialShareConsent)
+		.where(eq(socialShareConsent.userId, userId));
+	out.rightsConfirmed = Boolean(consent);
+	out.removedBeforeAccept = await removedBeforeAcceptOf(userId, now);
 	return out;
+}
+
+const REMOVED_BEFORE_ACCEPT_MAX = 100;
+
+async function removedBeforeAcceptOf(recipientId: string, now: Date): Promise<string[]> {
+	const since = new Date(now.getTime() - COLLECTION_SHARE_REMOVED_RECENT_DAYS * DAY_MS);
+	const rows = await db
+		.select({ id: socialCollectionShare.id })
+		.from(socialCollectionShare)
+		.where(
+			and(
+				eq(socialCollectionShare.recipientId, recipientId),
+				eq(socialCollectionShare.status, "taken_down"),
+				isNull(socialCollectionShare.copyCollectionId),
+				gt(socialCollectionShare.resolvedAt, since),
+			),
+		)
+		.orderBy(desc(socialCollectionShare.resolvedAt))
+		.limit(REMOVED_BEFORE_ACCEPT_MAX);
+	return rows.map((r) => r.id);
 }
 
 /** The list itself, for its recipient only and only while the share is open. */

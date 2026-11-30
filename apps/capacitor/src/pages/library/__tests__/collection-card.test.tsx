@@ -33,6 +33,24 @@ describe("CollectionCard", () => {
 		expect(details?.textContent).toBe("2 books · 1 / 2 read");
 	});
 
+	it("says whose list a friend's shared copy is", async () => {
+		view = await render(
+			<CollectionCard
+				name="Discworld"
+				owner="from Anna"
+				books={books}
+				finished={1}
+				covers={new Map()}
+				surface="grid"
+				onOpen={() => {}}
+				onMenu={() => {}}
+			/>,
+		);
+		const card = view.container.querySelector("[data-testid=library-collection-card]");
+		const details = document.getElementById(card?.getAttribute("aria-describedby") ?? "");
+		expect(details?.textContent).toBe("2 books · 1 / 2 read · from Anna");
+	});
+
 	it("opens the menu from its more button without opening the collection", async () => {
 		const onOpen = vi.fn();
 		const onMenu = vi.fn();

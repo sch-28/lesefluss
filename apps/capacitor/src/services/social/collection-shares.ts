@@ -11,6 +11,8 @@ import {
 	SOCIAL_API,
 } from "@lesefluss/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useSyncContext } from "../../contexts/sync-context-value";
 import { log } from "../../utils/log";
 import { randomHexId } from "../../utils/random-id";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
@@ -214,15 +216,18 @@ export function scheduleSharedCopyLinks(delayMs = 5_000): void {
 
 /**
  * An unconfirmed copy is done with once the server lists the accept, and goes
- * with a takedown. A share the server no longer offers otherwise (withdrawn
- * before the accept landed) leaves the copy as the reader's own list.
+ * with a takedown, also one that came before the accept landed. A share the
+ * server no longer offers otherwise (withdrawn before the accept landed) leaves
+ * the copy as the reader's own list.
  */
 async function settleUnconfirmedCopies(shares: CollectionShares): Promise<void> {
 	const copies = Object.entries(await loadUnconfirmedCopies());
+	const removedBeforeAccept = new Set(shares.removedBeforeAccept ?? []);
 	for (const [shareId, copyCollectionId] of copies) {
 		const listed = shares.received.find((r) => r.shareId === shareId);
-		if (listed?.state === "removed") await deleteCollection(copyCollectionId);
-		if (listed) {
+		const isRemoved = listed?.state === "removed" || removedBeforeAccept.has(shareId);
+		if (isRemoved) await deleteCollection(copyCollectionId);
+		if (listed || isRemoved) {
 			await setUnconfirmedCopy(shareId, null);
 			continue;
 		}
@@ -259,6 +264,30 @@ export function useCollectionShares(enabled = true) {
 		enabled,
 		...socialQueryDefaults,
 	});
+}
+
+/** "from Anna" by each copy of a friend's list the reader holds, so it tells apart from an own collection of that name. */
+export function sharedCopyOwners(
+	shares: CollectionShares | undefined,
+): ReadonlyMap<string, string> {
+	return new Map(
+		(shares?.received ?? [])
+			.filter((r) => r.state === "accepted")
+			.map((r) => [r.copyCollectionId, `from ${r.sender?.name ?? "a friend"}`]),
+	);
+}
+
+export function useSharedCopyOwners(): ReadonlyMap<string, string> {
+	const { isLoggedIn } = useSyncContext();
+	// The lists are always on screen: a visit refetches only once the shares went stale.
+	const { data } = useQuery({
+		queryKey: socialKeys.collectionShares,
+		queryFn: listCollectionShares,
+		enabled: isLoggedIn,
+		...socialQueryDefaults,
+		refetchOnMount: true,
+	});
+	return useMemo(() => sharedCopyOwners(data), [data]);
 }
 
 function useCollectionShareMutation<T, R>(
