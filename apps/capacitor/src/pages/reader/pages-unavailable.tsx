@@ -1,5 +1,6 @@
 import { Button } from "@lesefluss/ui/button";
 import { Progress } from "@lesefluss/ui/progress";
+import { Link } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSyncContext } from "@/contexts/sync-context-value";
@@ -78,8 +79,17 @@ function useSyncedCopyBytes(book: Book): { bytes: number | null; pending: boolea
 	return { bytes, pending: false };
 }
 
-/** The pages of a book whose file is on another device: the kept place, a download of its synced copy, and a way to add the file here. */
-export function PagesUnavailable({ book, label }: { book: Book; label: string }) {
+/** Why a page book's file is not here: `notConnected` when it is in the user's storage, through a connection not set up on this device (`label` names it when known). */
+export type FileAway = { notConnected: { label: string | null } | null };
+
+type Props = FileAway & { book: Book; label: string };
+
+/**
+ * The pages of a book whose file is not on this device: the kept place, a
+ * download of its synced copy, a way to add the file here, and for a book in
+ * the user's storage, where its connection is set up.
+ */
+export function PagesUnavailable({ book, label, notConnected }: Props) {
 	const [state, setState] = useState<AddState>({ kind: "not-here" });
 	const abort = useRef<AbortController | null>(null);
 	useEffect(() => () => abort.current?.abort(), []);
@@ -163,11 +173,23 @@ export function PagesUnavailable({ book, label }: { book: Book; label: string })
 
 	return (
 		<div className="flex max-w-sm flex-col items-center gap-3" data-testid="pages-unavailable">
-			<p className="m-0 font-medium text-foreground">This file isn't on this device</p>
+			<p className="m-0 font-medium text-foreground">
+				{notConnected ? "In your storage, not connected here" : "This file isn't on this device"}
+			</p>
 			<p className="m-0 text-sm" data-testid="page-placeholder-label">
 				Your place, {label.charAt(0).toLowerCase()}
 				{label.slice(1)}, is kept.
 			</p>
+			{notConnected && (
+				<p className="m-0 text-sm" data-testid="pages-not-connected">
+					{notConnected.label
+						? `Set up ${notConnected.label} on this device to read it from your storage.`
+						: "Set up its storage connection on this device to read it from there."}{" "}
+					<Link to="/tabs/settings/storage" className="touch-hit text-primary underline">
+						Your storage
+					</Link>
+				</p>
+			)}
 			{/* Sized to the tallest state so the heading above stays put while the state changes. */}
 			<div
 				ref={focus.box}

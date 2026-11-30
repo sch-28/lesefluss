@@ -1,12 +1,12 @@
 import type { ComicArchive } from "@lesefluss/book-import/comic/archive";
 import { PAGE_HEAD_BYTES, pageImageOf } from "@lesefluss/book-import/comic/page-image";
-import { openOriginal } from "@/services/originals";
-import { holdOriginal } from "@/services/originals/locks";
+import type { ByteSource } from "@/services/originals/paths";
 import { abortError, drawImage } from "./comic-draw";
 import { drawTextPage } from "./fxl-frame";
 import { PagesOpenFailure, pagesOpenErrorOf } from "./page-errors";
 import type { PageRenderer, PageSize } from "./page-renderer";
 import type { Direction } from "./page-zoom";
+import type { PagesFile } from "./pages-file";
 
 /** A fixed-layout EPUB's text pages, by index, and each one's sanitized document. */
 export type TextPages = {
@@ -22,15 +22,15 @@ export type OpenedImages = {
 	outline?: PageRenderer["outline"];
 };
 
-/** Opens an archive of pages in an original file as a renderer; rejects with a `PagesOpenFailure`. */
+/** Opens an archive of pages in a book's file as a renderer; rejects with a `PagesOpenFailure`. */
 export async function openImagePages(
-	filePath: string,
-	open: (source: Awaited<ReturnType<typeof openOriginal>>) => Promise<OpenedImages>,
+	file: PagesFile,
+	open: (source: ByteSource) => Promise<OpenedImages>,
 ): Promise<PageRenderer> {
-	const release = holdOriginal(filePath);
+	const release = file.hold();
 	try {
-		const source = await openOriginal(filePath).catch(() => {
-			throw new PagesOpenFailure("unreadable");
+		const source = await file.open().catch((err) => {
+			throw new PagesOpenFailure(pagesOpenErrorOf(err));
 		});
 		const opened = await open(source).catch((err) => {
 			throw new PagesOpenFailure(pagesOpenErrorOf(err));

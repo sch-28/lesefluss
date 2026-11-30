@@ -1,10 +1,11 @@
 import { openComicPages, openFixedLayoutPages } from "./comic-pages";
-import type { PageRenderer } from "./page-renderer";
+import type { PagesFile } from "./pages-file";
 import { openPdfPages } from "./pdf-pages";
 
-/** The renderer for a kept original, by its extension: a comic's or a fixed-layout EPUB's images, or a PDF's pages. */
-export function openBookPages(filePath: string): Promise<PageRenderer> {
-	if (/\.cbz$/i.test(filePath)) return openComicPages(filePath);
-	if (/\.epub$/i.test(filePath)) return openFixedLayoutPages(filePath);
-	return openPdfPages(filePath);
+/** The renderer for a book's file, by its format: a comic's or a fixed-layout EPUB's images, or a PDF's pages. */
+export async function openBookPages(file: PagesFile) {
+	const format = await file.format();
+	if (format === "cbz") return openComicPages(file);
+	if (format === "epub") return openFixedLayoutPages(file);
+	return openPdfPages(file);
 }

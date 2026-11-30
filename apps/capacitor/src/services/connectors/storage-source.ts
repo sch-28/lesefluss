@@ -1,5 +1,10 @@
 import { declaresDoctypeOrEntity, nestsTooDeepOrUnclosed } from "@lesefluss/book-import";
-import { ConnectorHttpError, type DownloadedFile } from "./connector-http";
+import {
+	type BytesAnswer,
+	type BytesRequest,
+	ConnectorHttpError,
+	type DownloadedFile,
+} from "./connector-http";
 
 /**
  * Why a listing or a download from the user's own storage failed. Thrown as
@@ -13,6 +18,7 @@ export type SourceErrorCode =
 	| "SOURCE_NO_PERMISSION"
 	| "SOURCE_NOT_FOUND"
 	| "SOURCE_BAD_ANSWER"
+	| "SOURCE_NO_RANGES"
 	| "SOURCE_REFUSED";
 
 export const sourceError = (code: SourceErrorCode) => new Error(code);
@@ -78,7 +84,13 @@ export type StorageSource = {
 	/** The file's size when the listing did not say; null when the server will not say either. */
 	sizeOf(file: StorageFile): Promise<number | null>;
 	download(file: StorageFile, options: DownloadOptions): Promise<DownloadedFile>;
+	/** The file a book's `sourcePath` names, or null when that path cannot be read back here. */
+	fileAt(sourcePath: string, name: string): StorageFile | null;
+	/** Bytes of a file at `href`: a 200 or 206 answer as sent, else its reason thrown. */
+	readBytes(href: string, options: ReadBytesOptions): Promise<BytesAnswer>;
 };
+
+export type ReadBytesOptions = Pick<BytesRequest, "range" | "maxBytes" | "signal">;
 
 /** Listings past these sizes are cut, never read on. */
 export const MAX_ENTRIES_PER_PAGE = 1000;

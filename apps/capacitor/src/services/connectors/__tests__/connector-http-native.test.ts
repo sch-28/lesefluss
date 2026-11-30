@@ -16,6 +16,13 @@ const plugin = vi.hoisted(() => ({
 			size: 5,
 		}),
 	),
+	readBytes: vi.fn(
+		async (_: Record<string, unknown>): Promise<Record<string, unknown>> => ({
+			status: 206,
+			contentRange: "bytes 10-14/100",
+			data: btoa("hello"),
+		}),
+	),
 	cancelDownload: vi.fn(async (_: { id: string }) => {}),
 	discard: vi.fn(async (_: { path: string }) => {}),
 	addListener: vi.fn(async () => ({ remove: async () => {} })),
@@ -26,7 +33,7 @@ vi.mock("@capacitor/core", () => ({
 	registerPlugin: () => plugin,
 }));
 
-import { connectorDownload, connectorRequest } from "../connector-http";
+import { connectorDownload, connectorReadBytes, connectorRequest } from "../connector-http";
 
 beforeEach(() => {
 	plugin.confirmPlainHttp.mockClear();
@@ -133,5 +140,41 @@ describe("connector downloads on Android", () => {
 		plugin.download.mockRejectedValueOnce(new Error(`failed ${req.url}`));
 		const err = await connectorDownload(req).catch((e: Error) => e);
 		expect((err as Error).message).not.toContain("s3.example.com");
+	});
+
+	it("hand native code the inclusive range and cap, and decode the part", async () => {
+		const answer = await connectorReadBytes({
+			url: "https://s3.example.com/b/a.pdf",
+			headers: {},
+			plainHttpHost: null,
+			range: { offset: 10, length: 5 },
+			maxBytes: 5,
+		});
+		expect(plugin.readBytes.mock.calls.at(-1)?.[0]).toMatchObject({
+			rangeStart: 10,
+			rangeEnd: 14,
+			maxBytes: 5,
+		});
+		expect(new TextDecoder().decode(answer.bytes)).toBe("hello");
+		expect(answer).toMatchObject({ status: 206, contentRange: "bytes 10-14/100", overflow: false });
+	});
+
+	it("say a part stopped while it loaded was cancelled, and a failed one only that the network failed", async () => {
+		const stop = new AbortController();
+		plugin.readBytes.mockImplementationOnce(async () => {
+			stop.abort();
+			return { status: 206, contentRange: "bytes 0-0/1", data: btoa("x") };
+		});
+		const req = {
+			url: "https://s3.example.com/b/a.pdf",
+			headers: {},
+			plainHttpHost: null,
+			range: { offset: 0, length: 1 },
+			maxBytes: 1,
+		};
+		await expect(connectorReadBytes({ ...req, signal: stop.signal })).rejects.toThrow("CANCELLED");
+		plugin.readBytes.mockRejectedValueOnce(new Error("timeout at https://s3.example.com/b/a.pdf"));
+		const failed = await connectorReadBytes(req).catch((err: Error) => err);
+		expect(String(failed)).not.toContain("s3.example.com");
 	});
 });

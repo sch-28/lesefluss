@@ -8,6 +8,12 @@ vi.mock("@/services/book-import/sources/file-picker", () => ({
 	pickFileFromPicker: async () => ({ name: "atlas.pdf", size: 10 }),
 }));
 vi.mock("@/services/originals", () => ({ canKeepOriginals: () => true }));
+vi.mock("@tanstack/react-router", async (original) => ({
+	...(await original<typeof import("@tanstack/react-router")>()),
+	Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+		<a href={to}>{children}</a>
+	),
+}));
 
 const sync = vi.hoisted(() => ({
 	isLoggedIn: false,
@@ -45,7 +51,14 @@ const SHA = "a".repeat(64);
 const MB = 1024 * 1024;
 const book = makeBook({ id: "atlas", positionUnit: "page", wordCount: 3_000, sourceSha256: SHA });
 const show = () =>
-	render(<PagePlaceholder book={book} position={1_000} pageCount={3} fileMissing />);
+	render(
+		<PagePlaceholder
+			book={book}
+			position={1_000}
+			pageCount={3}
+			file={{ pages: null, away: { notConnected: null } }}
+		/>,
+	);
 
 afterEach(() => {
 	document.body.innerHTML = "";
@@ -90,7 +103,12 @@ describe("a page book whose file is not on this device", () => {
 		const halfMade = makeBook({ ...book, sourceSha256: null });
 		link.addFileToPageBook.mockResolvedValue("attached");
 		const view = await render(
-			<PagePlaceholder book={halfMade} position={1_000} pageCount={3} fileMissing />,
+			<PagePlaceholder
+				book={halfMade}
+				position={1_000}
+				pageCount={3}
+				file={{ pages: null, away: { notConnected: null } }}
+			/>,
 		);
 		expect(view.text()).toContain("This file isn't on this device");
 		expect(view.queryButton("Download · 180 MB")).toBeNull();
@@ -112,6 +130,36 @@ describe("a page book whose file is not on this device", () => {
 		expect(view.container.querySelector("[role=alert]")?.textContent).toContain(
 			"no longer in your library",
 		);
+	});
+
+	it("names a book in the user's storage whose connection is not set up here, and keeps Add the file", async () => {
+		const view = await render(
+			<PagePlaceholder
+				book={book}
+				position={1_000}
+				pageCount={3}
+				file={{ pages: null, away: { notConnected: { label: "Home NAS" } } }}
+			/>,
+		);
+		expect(view.text()).toContain("In your storage, not connected here");
+		expect(view.text()).not.toContain("This file isn't on this device");
+		expect(view.text()).toContain("Set up Home NAS on this device");
+		expect(view.container.querySelector("a")?.getAttribute("href")).toBe("/tabs/settings/storage");
+		expect(view.text()).toContain("Your place, page 2 of 3, is kept.");
+		expect(view.queryButton("Add the file")).not.toBeNull();
+	});
+
+	it("shows nothing about the file while it is still found out where the pages come from", async () => {
+		const view = await render(
+			<PagePlaceholder
+				book={book}
+				position={1_000}
+				pageCount={3}
+				file={{ pages: null, away: null }}
+			/>,
+		);
+		expect(view.text()).not.toContain("This file isn't on this device");
+		expect(view.text()).not.toContain("not connected here");
 	});
 
 	it("shows the file being added while it copies", async () => {
@@ -280,7 +328,14 @@ describe("downloading the synced copy", () => {
 	describe("LESE-268.4: a buddy-read copy", () => {
 		const copy = makeBook({ ...book, isCopy: true });
 		const showCopy = () =>
-			render(<PagePlaceholder book={copy} position={1_000} pageCount={3} fileMissing />);
+			render(
+				<PagePlaceholder
+					book={copy}
+					position={1_000}
+					pageCount={3}
+					file={{ pages: null, away: { notConnected: null } }}
+				/>,
+			);
 
 		it("offers its friend's file to download, size unknown, signed in only", async () => {
 			const signedOut = await showCopy();

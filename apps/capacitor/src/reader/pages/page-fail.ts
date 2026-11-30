@@ -2,6 +2,8 @@ import { DEVICE_MESSAGE } from "./page-errors";
 
 const PAGE_FAIL_MESSAGE = {
 	device: DEVICE_MESSAGE,
+	connection: "This page can't be loaded from your storage. Check the connection.",
+	"keep-offline": "This page can't be read in parts. Turn on Keep offline in Book details.",
 	page: "This page can't be shown.",
 	"no-size": "This page can't be shown: the file doesn't say how large it is.",
 	"too-large": "This page can't be shown: it's too large.",
@@ -11,14 +13,13 @@ const PAGE_FAIL_MESSAGE = {
 	"no-canvas": "This page can't be shown: this device can't draw pages.",
 } as const;
 
-/**
- * Why one page did not draw: `device` when this device could not read the file, `page` for a failure a retry
- * may get past, `no-canvas` when this device cannot draw at all, and the rest for what the file itself holds.
- */
+/** Why one page did not draw: `device`/`connection` when its bytes did not come, `page` when a retry may pass, the rest the file's or device's own. */
 export type PageFailReason = keyof typeof PAGE_FAIL_MESSAGE;
 
 const PAGE_FAIL_OF_CODE = new Map<string, PageFailReason>([
 	["FILE_READ_FAILED", "device"],
+	["SOURCE", "connection"],
+	["SOURCE_NO_RANGES", "keep-offline"],
 	["EPUB_FIXED_LAYOUT", "no-size"],
 	["IMPORT_TOO_LARGE", "too-large"],
 	["COMIC_PAGE_TOO_LARGE", "too-large"],
@@ -29,10 +30,10 @@ const PAGE_FAIL_OF_CODE = new Map<string, PageFailReason>([
 	["COMIC_PAGE_NO_CANVAS", "no-canvas"],
 ]);
 
-export function pageFailReasonOf(err: unknown): PageFailReason {
-	return (err instanceof Error && PAGE_FAIL_OF_CODE.get(err.message)) || "page";
-}
+export const pageFailReasonOf = (err: unknown): PageFailReason =>
+	(err instanceof Error &&
+		PAGE_FAIL_OF_CODE.get(err.message.replace(/^SOURCE_(?!NO_RANGES$)\w+$/, "SOURCE"))) ||
+	"page";
 
 export const pageFailMessage = (reason: PageFailReason) => PAGE_FAIL_MESSAGE[reason];
-
-export const pageFailRetries = (reason: PageFailReason) => reason === "device" || reason === "page";
+export const pageFailRetries = (r: PageFailReason) => ["device", "connection", "page"].includes(r);

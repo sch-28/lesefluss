@@ -61,6 +61,7 @@ vi.mock("@/services/db/queries", () => ({ queries: db }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	useRouter: () => ({ navigate: vi.fn() }),
+	Link: ({ children }: { children: React.ReactNode }) => <a href="/">{children}</a>,
 }));
 vi.mock("@/contexts/book-sync-context", () => ({
 	useBookSync: () => ({
@@ -85,6 +86,24 @@ vi.mock("@/services/db/queries/page-books", async (importOriginal) => ({
 	keepPageDirectionHint: hint.keep,
 }));
 
+const storage = vi.hoisted(() => ({
+	connections: [] as { id: string; label: string; connectedHere: boolean }[],
+	matched: vi.fn(),
+}));
+vi.mock("@/services/db/hooks/use-connectors", () => ({
+	connectorHooks: { useConnections: () => ({ data: storage.connections }) },
+}));
+vi.mock("@/services/connectors/streamed-book", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	streamedBookFile: (book: { sourceConnectorId: string; sourcePath: string }) => ({
+		key: `stream:${book.sourceConnectorId}:${book.sourcePath}`,
+		format: async () => "cbz",
+		open: async () => ({ size: 0, read: async () => new Uint8Array() }),
+		hold: () => () => {},
+		matched: storage.matched,
+	}),
+}));
+
 const { default: ReaderShell } = await import("../shell/reader-shell");
 const { setPageLayout } = await import("@/services/page-layout");
 
@@ -92,6 +111,7 @@ let view: Rendered | undefined;
 afterEach(() => {
 	view?.unmount();
 	view = undefined;
+	storage.connections = [];
 	vi.clearAllMocks();
 	localStorage.clear();
 });
@@ -206,7 +226,7 @@ describe("a book of pages in the reader", () => {
 		for (const fileFormat of ["cbz", "txt"]) {
 			const filePath = `originals/${fileFormat}-book.cbz`;
 			view = await openPageBook(`comic-${fileFormat}`, { fileFormat, filePath });
-			expect(pages.open).toHaveBeenLastCalledWith(filePath);
+			expect(pages.open).toHaveBeenLastCalledWith(expect.objectContaining({ key: filePath }));
 			expect(view.container.textContent).not.toContain("This file isn't on this device");
 			expect(view.container.textContent).not.toContain("These pages can't be shown");
 			view.unmount();
@@ -346,6 +366,55 @@ describe("a book of pages in the reader", () => {
 		expect(view.container.querySelector("[role=alert]")?.textContent).toBe(
 			"These pages can't be shown. The file is damaged.",
 		);
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+	});
+});
+
+describe("a page book in the user's storage", () => {
+	const inStorage = {
+		row: { sourceConnectorId: "c1", sourcePath: "comics/atlas.cbz", deleted: false },
+	};
+
+	it("streams when its connection is set up here, and lets the file prove itself once its pages match", async () => {
+		storage.connections = [{ id: "c1", label: "Bucket", connectedHere: true }];
+		view = await openPageBook("stream-open", { fileFormat: "cbz", filePath: null }, inStorage);
+		expect(pages.open).toHaveBeenLastCalledWith(
+			expect.objectContaining({ key: "stream:c1:comics/atlas.cbz#0" }),
+		);
+		expect(storage.matched).toHaveBeenCalled();
+		expect(view.container.querySelector("[role=alert]")).toBeNull();
+		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+	});
+
+	it("says so, naming the connection, when it is not set up on this device", async () => {
+		storage.connections = [{ id: "c1", label: "Bucket", connectedHere: false }];
+		view = await openPageBook("stream-away", { fileFormat: "cbz", filePath: null }, inStorage);
+		expect(view.text()).toContain("In your storage, not connected here");
+		expect(view.text()).toContain("Set up Bucket on this device");
+		expect(pages.open).not.toHaveBeenCalled();
+	});
+
+	it("offers Try again when the storage dropped, which opens the file afresh, and keeps the place", async () => {
+		storage.connections = [{ id: "c1", label: "Bucket", connectedHere: true }];
+		pages.open.mockRejectedValueOnce(new Error("SOURCE_UNREACHABLE"));
+		db.getBook.mockClear();
+		view = await openPageBook(
+			"stream-drop",
+			{ fileFormat: "cbz", filePath: null },
+			{
+				...inStorage,
+				renderer: {},
+			},
+		);
+		expect(view.container.querySelector("[role=alert]")?.textContent).toContain(
+			"Check the connection",
+		);
+		await click(view.getButton("Try again"));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(pages.open).toHaveBeenLastCalledWith(
+			expect.objectContaining({ key: "stream:c1:comics/atlas.cbz#1" }),
+		);
+		expect(view.container.querySelector("[role=alert]")).toBeNull();
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 	});
 });

@@ -14,13 +14,15 @@ import { attachStripView, type StripView } from "./layout-views/strip";
 import { LoadingHeader } from "./load-status";
 import { PageChrome } from "./page-chrome";
 import { usePageDiscussion } from "./page-discussion";
+import { useBookFile } from "./use-book-file";
 import { useFileHints } from "./use-file-hints";
 import { useHeldSession } from "./use-held-session";
 import { pageOptionsOf, useDirectionHint } from "./use-page-options";
 import { usePageSitting } from "./use-page-sitting";
 
-/** A book of pages only: its position counts pages, and its file draws them once it is on the device. */
+/** A book of pages only: its position counts pages, and its file draws them once it is on the device or in reach in the user's storage. */
 export function PageBookShell({ book, filePath }: { book: Book; filePath: string | null }) {
+	const file = useBookFile(book, filePath);
 	const session = useHeldSession(`${book.id}:${book.contentRev}:pages`, book, () => ({
 		pages: () => pageSourceFor(book),
 	}));
@@ -75,6 +77,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 				<ReaderAnnouncer />
 			</>
 		);
+	const position = shown?.position ?? 0;
 	return (
 		<>
 			<ReaderAnnouncer />
@@ -83,7 +86,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 				controller={session.controller}
 				outline={outline}
 				view={view}
-				position={shown?.position ?? 0}
+				position={position}
 				page={shown?.page ?? 0}
 				pageOf={positions.pageOf}
 				pageCount={pageCount}
@@ -92,12 +95,12 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 				direction={isScroll ? "ltr" : direction}
 				spread={spread}
 				spreadWidthPx={spreads && plan && !isScroll ? shownPlan?.widthPx : null}
-				pageComment={filePath ? discussion.header : null}
+				pageComment={file.pages ? discussion.header : null}
 			>
-				{filePath && view && shown ? (
+				{file.pages && view && shown ? (
 					<FilePages
 						book={book}
-						filePath={filePath}
+						file={file.pages}
 						view={view}
 						page={shown.page}
 						zoom={zoom}
@@ -109,15 +112,10 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 						pins={discussion.pins}
 					/>
 				) : (
-					<PagePlaceholder
-						book={book}
-						position={shown?.position ?? 0}
-						pageCount={pageCount}
-						fileMissing={!filePath}
-					/>
+					<PagePlaceholder book={book} position={position} pageCount={pageCount} file={file} />
 				)}
 				{endOffer}
-				{filePath && discussion.ui}
+				{file.pages && discussion.ui}
 			</PageChrome>
 		</>
 	);

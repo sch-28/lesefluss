@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Rendered, render } from "@/test/render";
-import { type PageFailReason, pageFailReasonOf } from "../page-fail";
+import { type PageFailReason, pageFailReasonOf, pageFailRetries } from "../page-fail";
 import { PageFrame } from "../page-frame";
 import type { PageState } from "../render-scheduler";
 
@@ -36,6 +36,9 @@ describe("a page that did not draw", () => {
 			"COMIC_PAGE_TOO_LARGE",
 			"COMIC_ENCRYPTED",
 			"COMIC_PAGE_NO_CANVAS",
+			"SOURCE_UNREACHABLE",
+			"SOURCE_BAD_ANSWER",
+			"SOURCE_NO_RANGES",
 			"anything else",
 			"toString",
 		].map((code) => pageFailReasonOf(new Error(code)));
@@ -49,6 +52,9 @@ describe("a page that did not draw", () => {
 			"too-large",
 			"encrypted",
 			"no-canvas",
+			"connection",
+			"connection",
+			"keep-offline",
 			"page",
 			"page",
 		]);
@@ -61,6 +67,11 @@ describe("a page that did not draw", () => {
 		expect(view.text()).toContain("This page can't be shown.");
 		view.getButton("Try again").click();
 		expect(onRetry).toHaveBeenCalledOnce();
+	});
+
+	it("retries a dropped storage but sends a storage without parts to Keep offline", () => {
+		expect(pageFailRetries("connection")).toBe(true);
+		expect(pageFailRetries("keep-offline")).toBe(false);
 	});
 
 	it.each([

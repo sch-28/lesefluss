@@ -7,6 +7,7 @@ import { pageAnchorOf, setPageAnchor } from "@/services/reader-view";
 import type { PageRenderer } from "../pages/page-renderer";
 import { PageView } from "../pages/page-view";
 import { createPageZoom } from "../pages/page-zoom-store";
+import { keptFile } from "../pages/pages-file";
 import { usePageEnd } from "./collection-next";
 import { linkedPages, type ShownPage } from "./layout-views/page-positions";
 import { attachPagesView, type PagesView } from "./layout-views/pages";
@@ -29,7 +30,7 @@ const firstPage = () => 0;
 
 /** A PDF's original pages in the new reader, on the same saved position as its text. */
 export function PdfPageShell({ book }: { book: PdfBook }) {
-	const opened = useBookPages(book.filePath);
+	const opened = useBookPages(useMemo(() => keptFile(book.filePath), [book.filePath]));
 	return (
 		<>
 			<ReaderAnnouncer />

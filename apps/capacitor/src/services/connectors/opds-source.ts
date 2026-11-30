@@ -1,6 +1,6 @@
 import { MIN_SECRET_LENGTH } from "../../utils/redact";
 import { plainHttpHostOf } from "./address";
-import { connectorDownload, connectorRequest } from "./connector-http";
+import { connectorDownload, connectorReadBytes, connectorRequest } from "./connector-http";
 import { CBR_ANDROID_ONLY, canConvertCbr, extensionForMime } from "./formats";
 import { basicAuth } from "./opds";
 import { secretsOf } from "./secrets";
@@ -338,6 +338,27 @@ export function opdsSource(connectorId: string, config: OpdsConfig): StorageSour
 			}
 			if (!answer.ok) throw fail(answer.status);
 			return answer.file;
+		},
+		fileAt(sourcePath, name) {
+			const href = opdsHrefOf(sourcePath, config);
+			return href ? { kind: "file", key: sourcePath, name, size: null, sourcePath, href } : null;
+		},
+		async readBytes(href, { range, maxBytes, signal }) {
+			let answer: Awaited<ReturnType<typeof connectorReadBytes>>;
+			try {
+				answer = await connectorReadBytes({
+					url: inCatalog(href),
+					headers,
+					plainHttpHost,
+					range,
+					maxBytes,
+					signal,
+				});
+			} catch (err) {
+				throw sourceErrorOf(err);
+			}
+			if (answer.status !== 200 && answer.status !== 206) throw fail(answer.status);
+			return answer;
 		},
 	};
 }

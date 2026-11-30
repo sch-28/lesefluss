@@ -1,0 +1,262 @@
+// @vitest-environment node
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { makeBook } from "@/test/book-fixture";
+import type { BytesAnswer } from "../connector-http";
+import type { ReadBytesOptions, StorageFile } from "../storage-source";
+
+const MB = 1024 * 1024;
+
+const state = vi.hoisted(() => ({
+	file: new Uint8Array(0),
+	whole: false,
+	freeBytes: null as number | null,
+	downloads: [] as Array<{ name: string; maxBytes: number }>,
+	downloadedSize: null as number | null,
+	discarded: 0,
+}));
+
+const source = vi.hoisted(() => ({
+	kind: "s3" as const,
+	fileAt: (sourcePath: string, name: string) => ({
+		kind: "file",
+		key: sourcePath,
+		name,
+		size: null,
+		sourcePath,
+		href: sourcePath,
+	}),
+	async readBytes(_href: string, { range }: ReadBytesOptions): Promise<BytesAnswer> {
+		const size = state.file.byteLength;
+		if (!range || state.whole)
+			return {
+				status: 200,
+				contentRange: null,
+				bytes: new Uint8Array(0),
+				overflow: false,
+				body: "",
+			};
+		const end = Math.min(range.offset + range.length, size) - 1;
+		return {
+			status: 206,
+			contentRange: `bytes ${range.offset}-${end}/${size}`,
+			bytes: state.file.slice(range.offset, end + 1),
+			overflow: false,
+			body: "",
+		};
+	},
+	sizeOf: vi.fn(async () => state.file.byteLength),
+	download: vi.fn(
+		async (
+			file: StorageFile,
+			options: { maxBytes: number; onBytes?: (received: number) => void },
+		) => {
+			state.downloads.push({ name: file.name, maxBytes: options.maxBytes });
+			options.onBytes?.(MB / 2);
+			options.onBytes?.(MB);
+			return {
+				size: state.downloadedSize ?? state.file.byteLength,
+				contentType: null,
+				nativePath: "/cache/x",
+				discard: async () => {
+					state.discarded++;
+				},
+			};
+		},
+	),
+}));
+
+vi.mock("@capacitor/core", () => ({
+	Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" },
+	registerPlugin: () => ({}),
+}));
+vi.mock("../storage-import", async (original) => ({
+	...(await original<typeof import("../storage-import")>()),
+	storageSourceFor: async () => source,
+}));
+const link = vi.hoisted(() => ({
+	addFileToPageBook: vi.fn(
+		async (_book: unknown, _file: unknown, options: { onProgress?: (pct: number) => void }) => {
+			options.onProgress?.(100);
+			return "attached";
+		},
+	),
+}));
+vi.mock("../../book-import/page-book-link", () => link);
+const originals = vi.hoisted(() => ({
+	platformBackend: () => ({}),
+	releaseOriginal: vi.fn(async () => {}),
+}));
+vi.mock("../../originals", () => originals);
+vi.mock("../../originals/stream", () => ({ freeBytes: async () => state.freeBytes }));
+const db = vi.hoisted(() => ({
+	getBook: vi.fn(),
+	updateBook: vi.fn(async () => {}),
+	setPageBookFingerprint: vi.fn(async () => {}),
+}));
+vi.mock("../../db/queries/books", async (original) => ({
+	...(await original<typeof import("../../db/queries/books")>()),
+	getBook: db.getBook,
+	updateBook: db.updateBook,
+}));
+vi.mock("../../db/queries/page-books", async (original) => ({
+	...(await original<typeof import("../../db/queries/page-books")>()),
+	setPageBookFingerprint: db.setPageBookFingerprint,
+}));
+vi.mock("../../query-client", () => ({ queryClient: { invalidateQueries: async () => {} } }));
+
+const { keepBookOffline, stopKeepingOffline, storageReachOf, streamedBookFile } = await import(
+	"../streamed-book"
+);
+
+const pdf = (size: number) => {
+	const bytes = Uint8Array.from({ length: size }, (_, i) => (i * 13) % 251);
+	bytes.set(new TextEncoder().encode("%PDF-1.7\n"), 0);
+	return bytes;
+};
+
+const book = makeBook({
+	id: "atlas",
+	positionUnit: "page",
+	wordCount: 3_000,
+	sourceConnectorId: "c1",
+	sourcePath: "comics/atlas.pdf",
+	sourceSha256: null,
+	filePath: null,
+});
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+beforeEach(() => {
+	state.file = pdf(MB);
+	state.whole = false;
+	state.freeBytes = null;
+	state.downloads = [];
+	state.downloadedSize = null;
+	state.discarded = 0;
+	vi.clearAllMocks();
+});
+
+describe("where a book in the user's storage stands on this device", () => {
+	it("is not known until the connections are, then here only when its own connection is set up here", () => {
+		const here = [{ id: "c1", connectedHere: true }];
+		expect(storageReachOf(book, undefined)).toBe("checking");
+		expect(storageReachOf(book, here)).toBe("here");
+		expect(storageReachOf(book, [{ id: "c1", connectedHere: false }])).toBe("not-here");
+		expect(storageReachOf(book, [{ id: "c2", connectedHere: true }])).toBe("not-here");
+		expect(storageReachOf({ ...book, sourcePath: null }, here)).toBe("none");
+		expect(storageReachOf({ ...book, positionUnit: "word" }, here)).toBe("none");
+		expect(storageReachOf({ ...book, deleted: true }, here)).toBe("none");
+	});
+});
+
+describe("Keep offline", () => {
+	it("downloads the whole file within its size and adds it to the book like a picked file", async () => {
+		const progress: { received: number; total: number; copied: number | null }[] = [];
+		await expect(
+			keepBookOffline(book, { onProgress: (step) => progress.push(step) }),
+		).resolves.toBe("attached");
+		expect(progress).toEqual([
+			{ received: MB / 2, total: MB, copied: null },
+			{ received: MB, total: MB, copied: null },
+			{ received: MB, total: MB, copied: 100 },
+		]);
+		expect(state.downloads).toEqual([{ name: "atlas.pdf", maxBytes: MB }]);
+		expect(link.addFileToPageBook).toHaveBeenCalledWith(
+			book,
+			expect.objectContaining({ name: "atlas.pdf", size: MB }),
+			expect.anything(),
+		);
+		expect(state.discarded).toBe(1);
+	});
+
+	it("refuses a file past the limits before downloading anything", async () => {
+		state.file = pdf(64 * 1024);
+		const claimed = source.readBytes;
+		source.readBytes = async (href, options) => {
+			const answer = await claimed(href, options);
+			return {
+				...answer,
+				contentRange: (answer.contentRange ?? "").replace(/\/\d+$/, `/${900 * MB}`),
+			};
+		};
+		try {
+			await expect(keepBookOffline(book)).rejects.toThrow(/TOO_LARGE/);
+			expect(source.download).not.toHaveBeenCalled();
+		} finally {
+			source.readBytes = claimed;
+		}
+	});
+
+	it("refuses when the device has no room, before downloading", async () => {
+		state.freeBytes = 10;
+		await expect(keepBookOffline(book)).rejects.toThrow("STORAGE_FULL");
+		expect(source.download).not.toHaveBeenCalled();
+	});
+
+	it("keeps nothing when fewer bytes came than the file has", async () => {
+		state.downloadedSize = MB - 1;
+		await expect(keepBookOffline(book)).rejects.toThrow("SOURCE_BAD_ANSWER");
+		expect(link.addFileToPageBook).not.toHaveBeenCalled();
+		expect(state.discarded).toBe(1);
+	});
+
+	it("still keeps a file from storage that only sends whole files", async () => {
+		state.whole = true;
+		await expect(keepBookOffline(book)).resolves.toBe("attached");
+		expect(source.sizeOf).toHaveBeenCalled();
+	});
+
+	it("off forgets the file on this device only and frees it", async () => {
+		db.getBook.mockResolvedValue({ ...book, filePath: "originals/atlas.pdf" });
+		await stopKeepingOffline("atlas");
+		expect(db.updateBook).toHaveBeenCalledWith(
+			"atlas",
+			{ filePath: null, originalSha256: null },
+			undefined,
+			{ isDeviceLocal: true },
+		);
+		expect(originals.releaseOriginal).toHaveBeenCalledWith("originals/atlas.pdf", "atlas");
+	});
+
+	it("off leaves a book that is not in the user's storage alone", async () => {
+		db.getBook.mockResolvedValue({ ...book, sourceConnectorId: null, filePath: "originals/a.pdf" });
+		await stopKeepingOffline("atlas");
+		expect(db.updateBook).not.toHaveBeenCalled();
+		expect(originals.releaseOriginal).not.toHaveBeenCalled();
+	});
+});
+
+describe("a book streamed from the user's storage", () => {
+	it("sets the fingerprint once all of it was read and its pages were the book's", async () => {
+		const file = streamedBookFile(book);
+		expect(await file.format?.()).toBe("pdf");
+		const bytes = await file.open();
+		await bytes.read(0, MB);
+		await settle();
+		expect(db.setPageBookFingerprint).not.toHaveBeenCalled();
+		file.matched?.();
+		await settle();
+		expect(db.setPageBookFingerprint).toHaveBeenCalledWith(
+			"atlas",
+			expect.stringMatching(/^[0-9a-f]{64}$/),
+		);
+	});
+
+	it("sets no fingerprint when the file is not the format the book was", async () => {
+		const file = streamedBookFile({ ...book, originalFormat: "cbz" });
+		const bytes = await file.open();
+		await bytes.read(0, MB);
+		file.matched?.();
+		await settle();
+		expect(db.setPageBookFingerprint).not.toHaveBeenCalled();
+	});
+
+	it("never writes the book while only reading", async () => {
+		const file = streamedBookFile(book);
+		const bytes = await file.open();
+		await bytes.read(1000, 10);
+		await settle();
+		expect(db.updateBook).not.toHaveBeenCalled();
+		expect(db.setPageBookFingerprint).not.toHaveBeenCalled();
+	});
+});

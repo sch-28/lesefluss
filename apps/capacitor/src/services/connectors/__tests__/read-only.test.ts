@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { opdsSource } from "../opds-source";
+import { openStreamedFile } from "../remote-file";
 import { s3Source } from "../s3-source";
 import type { StorageFile } from "../storage-source";
 
@@ -11,6 +12,44 @@ const PLUGIN = join(
 	"../../../../android/app/src/main/java/app/lesefluss/ConnectorHttpPlugin.java",
 );
 const WRITE_METHODS = /\b(POST|PUT|DELETE|PATCH)\b/;
+
+vi.mock("../secrets", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../secrets")>()),
+	loadConnectorConfig: async (id: string) => (id === "c1" ? S3_CONFIG : OPDS_CONFIG),
+}));
+
+const { keepBookOffline } = await import("../streamed-book");
+
+const S3_CONFIG = {
+	kind: "s3" as const,
+	endpoint: "https://s3.example.com",
+	region: "auto",
+	bucket: "b",
+	prefix: "",
+	pathStyle: true,
+	accessKeyId: "AKIDEXAMPLE",
+	secretAccessKey: "secretsecretsecret",
+	plainHttpConfirmed: false,
+};
+
+const OPDS_CONFIG = {
+	kind: "opds" as const,
+	catalogUrl: "https://komga.example/opds",
+	username: "u",
+	password: "p",
+	plainHttpConfirmed: false,
+};
+
+const STREAMED_BOOK = {
+	id: "b1",
+	title: "A",
+	positionUnit: "page",
+	deleted: false,
+	sourcePath: "a.pdf",
+	wordCount: 3000,
+	originalFormat: null,
+	fileFormat: "txt",
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -78,7 +117,48 @@ describe("connectors only ever read", () => {
 		await opds
 			.download({ ...file, href: "https://komga.example/opds/f" }, { maxBytes: 100 })
 			.catch(() => {});
-		expect(methods.length).toBeGreaterThanOrEqual(6);
+		const range = { offset: 0, length: 10 };
+		await s3.readBytes("a.epub", { range, maxBytes: 10 }).catch(() => {});
+		await opds.readBytes("https://komga.example/opds/f", { range, maxBytes: 10 }).catch(() => {});
+		await openStreamedFile(s3, file).catch(() => {});
+		await keepBookOffline({
+			...STREAMED_BOOK,
+			sourceConnectorId: "c1",
+		} as Parameters<typeof keepBookOffline>[0]).catch(() => {});
+		expect(methods.length).toBeGreaterThanOrEqual(9);
 		expect(new Set(methods)).toEqual(new Set(["GET", "HEAD"]));
+	});
+
+	it("stream a file with ranged GETs only, from both kinds of storage", async () => {
+		const seen: Array<{ method: string; range: string | null }> = [];
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (_url: string, init?: RequestInit) => {
+				const range = new Headers(init?.headers).get("range");
+				seen.push({ method: init?.method ?? "GET", range });
+				const [from, to] = (range ?? "bytes=0-9").slice(6).split("-").map(Number);
+				const body = new Uint8Array(to - from + 1);
+				return new Response(body, {
+					status: 206,
+					headers: { "content-range": `bytes ${from}-${to}/1000000` },
+				});
+			}),
+		);
+		const s3 = s3Source("c1", S3_CONFIG);
+		const opds = opdsSource("c2", OPDS_CONFIG);
+		for (const source of [s3, opds]) {
+			const path = source.kind === "s3" ? "a.pdf" : "f#id";
+			const file = source.fileAt(path, "a.pdf");
+			expect(file).not.toBeNull();
+			if (!file) continue;
+			const answer = await source.readBytes(file.href, {
+				range: { offset: 100, length: 50 },
+				maxBytes: 50,
+			});
+			expect(answer.status).toBe(206);
+			expect(answer.bytes.byteLength).toBe(50);
+		}
+		expect(seen.map((r) => r.method)).toEqual(["GET", "GET"]);
+		expect(seen.map((r) => r.range)).toEqual(["bytes=100-149", "bytes=100-149"]);
 	});
 });

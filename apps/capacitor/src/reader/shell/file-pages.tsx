@@ -1,10 +1,12 @@
-import type { ReactNode } from "react";
+import { Button } from "@lesefluss/ui/button";
+import { type ReactNode, useEffect } from "react";
 import type { Book } from "@/services/db/schema";
 import type { SpreadPlan } from "../pages/layout/spread-plan";
-import { OPEN_FAILED_WHY } from "../pages/page-errors";
+import { OPEN_FAILED_WHY, openRetries } from "../pages/page-errors";
 import type { PageRenderer } from "../pages/page-renderer";
 import type { Direction } from "../pages/page-zoom";
 import type { PageZoomStore } from "../pages/page-zoom-store";
+import type { PagesFile } from "../pages/pages-file";
 import type { SpreadOptions } from "../pages/use-spreads";
 import { FileView } from "./file-view";
 import type { PagesView } from "./layout-views/pages";
@@ -15,7 +17,7 @@ import { useWebtoonOffer } from "./use-webtoon-offer";
 
 type Props = {
 	book: Book;
-	filePath: string;
+	file: PagesFile;
 	view: PagesView | StripView;
 	page: number;
 	zoom: PageZoomStore;
@@ -30,18 +32,28 @@ type Props = {
 	pins?: Parameters<typeof FileView>[0]["pins"];
 };
 
-/** A page book's file on the device: one page at a time, or a strip of all of them to scroll. */
+/** A page book's file, kept or streamed: one page at a time, or a strip of all of them to scroll. */
 export function FilePages(props: Props) {
-	const { book, filePath, view, page, zoom, direction, spreads, onPlan, onPages } = props;
-	const opened = useBookPages(filePath, book);
-	const file = opened.status === "open" ? opened.renderer : null;
-	const { renderer, rotation, onLink, confirm } = useShownPages(file, book, view.jumpTo, onPages);
-	useWebtoonOffer(book.id, file, "mount" in view ? "scroll" : spreads ? "double" : "single");
+	const { book, file, view, page, zoom, direction, spreads, onPlan, onPages } = props;
+	const opened = useBookPages(file, book);
+	useEffect(() => {
+		if (opened.status === "open") file.matched?.();
+	}, [opened.status, file]);
+	const pages = opened.status === "open" ? opened.renderer : null;
+	const { renderer, rotation, onLink, confirm } = useShownPages(pages, book, view.jumpTo, onPages);
+	useWebtoonOffer(book.id, pages, "mount" in view ? "scroll" : spreads ? "double" : "single");
 	if (opened.status === "failed")
 		return (
-			<p role="alert" className="m-auto p-6 text-center text-muted-foreground text-sm">
-				These pages can't be shown. {OPEN_FAILED_WHY[opened.reason]}
-			</p>
+			<div className="m-auto flex flex-col items-center gap-3 p-6 text-center">
+				<p role="alert" className="m-0 text-muted-foreground text-sm">
+					These pages can't be shown. {OPEN_FAILED_WHY[opened.reason]}
+				</p>
+				{openRetries(opened.reason) && file.retry && (
+					<Button variant="secondary" size="sm" onClick={file.retry}>
+						Try again
+					</Button>
+				)}
+			</div>
 		);
 	if (!renderer) return <div className="flex-1" data-testid="reader-pages" />;
 	return (

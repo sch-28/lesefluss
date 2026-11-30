@@ -46,6 +46,7 @@ function createLimiter(limit: number) {
  * `source` read in aligned blocks, the last `maxBlocks` kept, at most
  * `maxInFlight` reads at once. A read larger than half the cache goes to the
  * source directly, so one big request never evicts every page's blocks.
+ * `readAhead` blocks after each read are fetched before they are asked for.
  */
 export function cachedSource(
 	source: ByteSource,
@@ -53,6 +54,7 @@ export function cachedSource(
 		blockBytes = CACHE_BLOCK_BYTES,
 		maxBlocks = CACHE_BLOCKS,
 		maxInFlight = MAX_READS_IN_FLIGHT,
+		readAhead = 0,
 	} = {},
 ): ByteSource {
 	const blocks = new Map<number, Block>();
@@ -94,6 +96,17 @@ export function cachedSource(
 		);
 		touch(index, block);
 		return block;
+	};
+
+	const lastBlock = Math.max(0, Math.ceil(source.size / blockBytes) - 1);
+	// Never more ahead than half the cache, so what was asked for is not evicted by what was guessed.
+	const ahead = Math.min(readAhead, Math.floor(maxBlocks / 2));
+	const prefetchAfter = (index: number) => {
+		for (let next = index + 1; next <= Math.min(lastBlock, index + ahead); next++) {
+			if (blocks.has(next)) continue;
+			// Unwatched: a failed guess is dropped from the cache and read again when asked for.
+			blockAt(next).bytes.catch(() => {});
+		}
 	};
 
 	const waitFor = (index: number, block: Block, signal?: AbortSignal): Promise<Uint8Array> => {
@@ -140,11 +153,11 @@ export function cachedSource(
 			}
 			const first = Math.floor(offset / blockBytes);
 			const last = Math.floor((offset + length - 1) / blockBytes);
-			const parts = await Promise.all(
-				Array.from({ length: last - first + 1 }, (_, i) =>
-					waitFor(first + i, blockAt(first + i), signal),
-				),
+			const asked = Array.from({ length: last - first + 1 }, (_, i) =>
+				waitFor(first + i, blockAt(first + i), signal),
 			);
+			if (ahead > 0) prefetchAfter(last);
+			const parts = await Promise.all(asked);
 			const out = new Uint8Array(length);
 			for (const [i, bytes] of parts.entries()) {
 				const blockStart = (first + i) * blockBytes;

@@ -142,4 +142,31 @@ describe("a file read through the block cache", () => {
 		await expect(b).rejects.toMatchObject({ name: "AbortError" });
 		file.releaseAll();
 	});
+
+	it("fetches the blocks after a read ahead, within half its budget, and never past the end", async () => {
+		const file = memorySource(100);
+		const cached = cachedSource(file.source, { blockBytes: BLOCK, maxBlocks: 4, readAhead: 5 });
+		await cached.read(0, 4);
+		await flush();
+		expect(file.reads.map((r) => r.offset)).toEqual([0, 16, 32]);
+		await cached.read(80, 4);
+		await flush();
+		expect(file.reads.map((r) => r.offset).slice(3)).toEqual([80, 96]);
+	});
+
+	it("drops a failed read ahead without failing the read that asked", async () => {
+		const file = memorySource(100, { hold: true });
+		const cached = cachedSource(file.source, { blockBytes: BLOCK, maxBlocks: 8, readAhead: 1 });
+		const asked = cached.read(0, 4);
+		await flush();
+		file.releaseAll();
+		await expect(asked).resolves.toHaveLength(4);
+		await flush();
+		file.failNext();
+		file.releaseAll();
+		await flush();
+		file.releaseAll();
+		await expect(cached.read(16, 4)).resolves.toEqual(file.bytes.slice(16, 20));
+		file.releaseAll();
+	});
 });

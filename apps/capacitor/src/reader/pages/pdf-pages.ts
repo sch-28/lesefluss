@@ -1,24 +1,24 @@
 import { openPdfSession } from "@lesefluss/book-import/pdf/session";
 import { pdfAssetUrls } from "@/services/book-import/pdf-assets";
 import { loadPdfjs } from "@/services/book-import/pdfjs";
-import { openOriginal } from "@/services/originals";
-import { holdOriginal } from "@/services/originals/locks";
 import type { ByteSource } from "@/services/originals/paths";
 import { PagesOpenFailure, pagesOpenErrorOf } from "./page-errors";
 import { pageFailReasonOf } from "./page-fail";
 import type { PageRenderer, PageSize } from "./page-renderer";
+import type { PagesFile } from "./pages-file";
 import { drawPage } from "./pdf-draw";
 import { linesOfPage } from "./pdf-lines";
 import { linksOfPage } from "./pdf-links";
+import { watchSourceErrors } from "./source-errors";
 
 /**
  * The pages of a PDF book's original file, read range by range: only what the
  * pages shown need, never the whole file. Rejects with a `PagesOpenFailure`.
  */
-export async function openPdfPages(filePath: string): Promise<PageRenderer> {
-	const release = holdOriginal(filePath);
+export async function openPdfPages(file: PagesFile): Promise<PageRenderer> {
+	const release = file.hold();
 	try {
-		return await openHeld(filePath, release);
+		return await openHeld(file, release);
 	} catch (err) {
 		release();
 		throw err;
@@ -28,15 +28,16 @@ export async function openPdfPages(filePath: string): Promise<PageRenderer> {
 const openSession = (bytes: ByteSource) =>
 	openPdfSession({ bytes }, { loadPdfjs, assets: pdfAssetUrls() });
 
-async function openHeld(filePath: string, release: () => void): Promise<PageRenderer> {
-	const bytes = await openOriginal(filePath).catch(() => {
-		throw new PagesOpenFailure("unreadable");
-	});
-	let session = await openSession(bytes).catch((err) => {
+async function openHeld(file: PagesFile, release: () => void): Promise<PageRenderer> {
+	const source = await file.open().catch((err) => {
 		throw new PagesOpenFailure(pagesOpenErrorOf(err));
 	});
+	const { bytes, cause } = watchSourceErrors(source);
+	let session = await openSession(bytes).catch((err) => {
+		throw new PagesOpenFailure(pagesOpenErrorOf(cause(err)));
+	});
 	const pageCount = session.numPages;
-	// A failed range read stops pdf.js's document for good; the next page opens a fresh one, so Try again can work.
+	// A failed read of the file stops pdf.js's document for good; the next page opens a fresh one, so Try again can work.
 	let isStale = false;
 	let reopening: Promise<void> | null = null;
 	const live = async () => {
@@ -59,8 +60,9 @@ async function openHeld(filePath: string, release: () => void): Promise<PageRend
 		try {
 			return await opened.page(pageNumber);
 		} catch (err) {
-			if (pageFailReasonOf(err) === "device" && opened === session) isStale = true;
-			throw err;
+			const reason = pageFailReasonOf(cause(err));
+			if ((reason === "device" || reason === "connection") && opened === session) isStale = true;
+			throw cause(err);
 		}
 	};
 

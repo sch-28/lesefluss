@@ -1,5 +1,5 @@
 import { plainHttpHostOf } from "./address";
-import { connectorDownload, connectorRequest } from "./connector-http";
+import { connectorDownload, connectorReadBytes, connectorRequest } from "./connector-http";
 import { isBookFileName, platformReason } from "./formats";
 import { normalizePrefix } from "./s3";
 import { canonicalQuery, EMPTY_PAYLOAD_SHA256, signV4, uriEncode } from "./sigv4";
@@ -209,6 +209,30 @@ export function s3Source(
 			}
 			if (!answer.ok) throw sourceError(s3ErrorCode(answer.status, answer.body));
 			return answer.file;
+		},
+		fileAt(sourcePath, name) {
+			if (!sourcePath.startsWith(root) || hasDotSegment(sourcePath)) return null;
+			return { kind: "file", key: sourcePath, name, size: null, sourcePath, href: sourcePath };
+		},
+		async readBytes(href, { range, maxBytes, signal }) {
+			assertInside(href);
+			const url = objectUrl(config, href);
+			let answer: Awaited<ReturnType<typeof connectorReadBytes>>;
+			try {
+				answer = await connectorReadBytes({
+					url,
+					headers: await sign("GET", url),
+					plainHttpHost,
+					range,
+					maxBytes,
+					signal,
+				});
+			} catch (err) {
+				throw sourceErrorOf(err);
+			}
+			if (answer.status !== 200 && answer.status !== 206)
+				throw sourceError(s3ErrorCode(answer.status, answer.body));
+			return answer;
 		},
 	};
 }

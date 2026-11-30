@@ -2,6 +2,7 @@ import { bytesSource } from "@lesefluss/book-import/comic/archive";
 import { buildCbz, comicInfoXml, pngHeader } from "@lesefluss/book-import/test-fixtures/build-cbz";
 import { buildEpub, LANDSCAPE_PNG_BASE64 } from "@lesefluss/book-import/test-fixtures/build-epub";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { keptFile } from "../pages-file";
 
 const io = vi.hoisted(() => ({ read: vi.fn(), pdf: vi.fn() }));
 vi.mock("@/services/originals", () => ({ openOriginal: io.read }));
@@ -49,29 +50,29 @@ async function comicSource(entries: Parameters<typeof buildCbz>[0]["entries"]) {
 describe("opening a comic's pages", () => {
 	it("names each way it can fail", async () => {
 		io.read.mockRejectedValueOnce(new Error("FILE_READ_FAILED"));
-		expect(await reasonOf(openComicPages("originals/a.cbz"))).toBe("unreadable");
+		expect(await reasonOf(openComicPages(keptFile("originals/a.cbz")))).toBe("unreadable");
 
 		io.read.mockResolvedValueOnce(await comicSource([{ ...page("1.png"), flags: 1 }]));
-		expect(await reasonOf(openComicPages("originals/a.cbz"))).toBe("encrypted");
+		expect(await reasonOf(openComicPages(keptFile("originals/a.cbz")))).toBe("encrypted");
 		io.read.mockResolvedValueOnce(await comicSource([page("notes.txt")]));
-		expect(await reasonOf(openComicPages("originals/a.cbz"))).toBe("damaged");
+		expect(await reasonOf(openComicPages(keptFile("originals/a.cbz")))).toBe("damaged");
 		io.read.mockResolvedValueOnce(bytesSource(new TextEncoder().encode("not a zip").buffer));
-		expect(await reasonOf(openComicPages("originals/a.cbz"))).toBe("damaged");
+		expect(await reasonOf(openComicPages(keptFile("originals/a.cbz")))).toBe("damaged");
 		io.read.mockResolvedValueOnce(
 			await comicSource([{ ...page("1.png"), declaredSize: 512 * 1024 * 1024 }]),
 		);
-		expect(await reasonOf(openComicPages("originals/a.cbz"))).toBe("too-large");
+		expect(await reasonOf(openComicPages(keptFile("originals/a.cbz")))).toBe("too-large");
 	});
 
 	it("opens a .cbz as a comic and anything else as a PDF", async () => {
 		io.read.mockResolvedValue(await comicSource([page("2.png"), page("1.png")]));
-		const pages = await openBookPages("originals/abc.CBZ");
+		const pages = await openBookPages(keptFile("originals/abc.CBZ"));
 		expect(pages.pageCount).toBe(2);
 		expect(pages.textLines).toBeUndefined();
 		await pages.close();
 		expect(io.pdf).not.toHaveBeenCalled();
-		await openBookPages("originals/abc.pdf");
-		expect(io.pdf).toHaveBeenCalledWith("originals/abc.pdf");
+		await openBookPages(keptFile("originals/abc.pdf"));
+		expect(io.pdf.mock.calls[0]?.[0]?.key).toBe("originals/abc.pdf");
 	});
 
 	it("offers a manga's right-to-left reading from its ComicInfo, and nothing for any other comic", async () => {
@@ -80,11 +81,11 @@ describe("opening a comic's pages", () => {
 			data: new TextEncoder().encode(`<ComicInfo><Manga>${manga}</Manga></ComicInfo>`),
 		});
 		io.read.mockResolvedValueOnce(await comicSource([page("1.png"), info("YesAndRightToLeft")]));
-		const manga = await openComicPages("originals/m.cbz");
+		const manga = await openComicPages(keptFile("originals/m.cbz"));
 		expect(manga.direction).toBe("rtl");
 		await manga.close();
 		io.read.mockResolvedValueOnce(await comicSource([page("1.png"), info("No")]));
-		const comic = await openComicPages("originals/c.cbz");
+		const comic = await openComicPages(keptFile("originals/c.cbz"));
 		expect(comic.direction).toBeUndefined();
 		await comic.close();
 	});
@@ -99,7 +100,7 @@ describe("opening a comic's pages", () => {
 		io.read.mockResolvedValueOnce(
 			await comicSource([page("1.png"), page("2.png"), page("3.png"), info]),
 		);
-		const comic = await openComicPages("originals/c.cbz");
+		const comic = await openComicPages(keptFile("originals/c.cbz"));
 		expect(comic.coverIndex).toBe(1);
 		expect([...(comic.doublePages ?? [])]).toEqual([2]);
 		await comic.close();
@@ -122,7 +123,7 @@ describe("opening a comic's pages", () => {
 			})),
 		});
 		io.read.mockResolvedValueOnce(bytesSource(bytes));
-		const pages = await openBookPages("originals/abc.epub");
+		const pages = await openBookPages(keptFile("originals/abc.epub"));
 		expect(pages.pageCount).toBe(2);
 		expect(pages.direction).toBe("rtl");
 		expect(pages.spreadHints).toEqual(["center", null]);
@@ -132,7 +133,7 @@ describe("opening a comic's pages", () => {
 			chapters: [{ id: "c1", href: "c1.xhtml", body: '<img src="none.png"/>' }],
 		});
 		io.read.mockResolvedValueOnce(bytesSource(text));
-		expect(await reasonOf(openBookPages("originals/t.epub"))).toBe("damaged");
+		expect(await reasonOf(openBookPages(keptFile("originals/t.epub")))).toBe("damaged");
 		expect(io.pdf).not.toHaveBeenCalled();
 	});
 
@@ -151,7 +152,7 @@ describe("opening a comic's pages", () => {
 			images: [{ href: "p1.png", base64: LANDSCAPE_PNG_BASE64, mediaType: "image/png" }],
 		});
 		io.read.mockResolvedValueOnce(bytesSource(bytes));
-		const pages = await openBookPages("originals/abc.epub");
+		const pages = await openBookPages(keptFile("originals/abc.epub"));
 		expect(pages.pageCount).toBe(2);
 		expect(pages.size(1)).toEqual({ width: 600, height: 800 });
 		expect(await pages.measure(1)).toEqual({ width: 600, height: 800 });
@@ -176,7 +177,7 @@ describe("opening a comic's pages", () => {
 			images: [{ href: "p1.png", base64: LANDSCAPE_PNG_BASE64, mediaType: "image/png" }],
 		});
 		io.read.mockResolvedValueOnce(bytesSource(bytes));
-		const pages = await openBookPages("originals/abc.epub");
+		const pages = await openBookPages(keptFile("originals/abc.epub"));
 		expect(pages.pageCount).toBe(2);
 		const signal = new AbortController().signal;
 		await expect(pages.draw(0, 1, signal)).rejects.toThrow("EPUB_FIXED_LAYOUT");
@@ -188,13 +189,13 @@ describe("opening a comic's pages", () => {
 
 	it("keeps the original from the sweep while the book is open, and only then", async () => {
 		io.read.mockResolvedValue(await comicSource([page("1.png")]));
-		const pages = await openComicPages("originals/abc.cbz");
+		const pages = await openComicPages(keptFile("originals/abc.cbz"));
 		expect(isHeld("abc.cbz")).toBe(true);
 		await pages.close();
 		expect(isHeld("abc.cbz")).toBe(false);
 
 		io.read.mockResolvedValue(await comicSource([page("notes.txt")]));
-		await reasonOf(openComicPages("originals/abc.cbz"));
+		await reasonOf(openComicPages(keptFile("originals/abc.cbz")));
 		expect(isHeld("abc.cbz"), "a failed open lets go at once").toBe(false);
 	});
 
@@ -210,7 +211,7 @@ describe("opening a comic's pages", () => {
 				return source.read(offset, length);
 			},
 		});
-		const pages = await openComicPages("originals/a.cbz");
+		const pages = await openComicPages(keptFile("originals/a.cbz"));
 		reads.length = 0;
 		expect(pages.size(0)).toBeNull();
 		expect(await pages.measure(0)).toEqual({ width: 1000, height: 1500 });
@@ -223,7 +224,7 @@ describe("opening a comic's pages", () => {
 		io.read.mockResolvedValue(
 			await comicSource([page("1.png", new TextEncoder().encode("<svg></svg>"))]),
 		);
-		const pages = await openComicPages("originals/a.cbz");
+		const pages = await openComicPages(keptFile("originals/a.cbz"));
 		await expect(pages.measure(0)).rejects.toThrow("COMIC_PAGE_NOT_IMAGE");
 		await expect(pages.draw(0, 1, new AbortController().signal)).rejects.toThrow(
 			"COMIC_PAGE_NOT_IMAGE",
@@ -236,7 +237,7 @@ describe("opening a comic's pages", () => {
 describe("turning quickly", () => {
 	it("decodes one page at a time and skips a page aborted while it waited", async () => {
 		io.read.mockResolvedValue(await comicSource([page("1.png"), page("2.png"), page("3.png")]));
-		const pages = await openComicPages("originals/a.cbz");
+		const pages = await openComicPages(keptFile("originals/a.cbz"));
 		let finishFirst = () => {};
 		decode.mockImplementationOnce(
 			() =>

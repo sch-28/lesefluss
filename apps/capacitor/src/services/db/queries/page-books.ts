@@ -112,6 +112,14 @@ export async function adoptPageBookFile(
 	);
 }
 
+/** A fingerprint proven by reading the whole file, set only on a book that has none yet. */
+export async function setPageBookFingerprint(id: string, sourceSha256: string): Promise<void> {
+	await db
+		.update(books)
+		.set({ sourceSha256 })
+		.where(and(eq(books.id, id), eq(books.deleted, false), isNull(books.sourceSha256)));
+}
+
 /** Two library entries of one file; `keep` is the same on every device, so two merges never drop both. */
 export type PageBookPair = { keep: Book; drop: Book };
 

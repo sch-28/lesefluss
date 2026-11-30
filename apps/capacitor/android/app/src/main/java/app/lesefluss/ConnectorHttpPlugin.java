@@ -1,5 +1,6 @@
 package app.lesefluss;
 
+import android.util.Base64;
 import android.util.Log;
 
 import com.getcapacitor.JSObject;
@@ -40,6 +41,7 @@ public class ConnectorHttpPlugin extends Plugin {
     private static final long MAX_BODY_BYTES = 2L * 1024 * 1024;
     private static final long MAX_ERROR_BODY_BYTES = 64L * 1024;
     private static final String DOWNLOAD_DIR = "connector-downloads";
+    private static final long MAX_READ_BYTES = 64L * 1024 * 1024;
 
     private OkHttpClient client;
     private final ConfirmedHosts confirmedHosts = new ConfirmedHosts();
@@ -208,6 +210,72 @@ public class ConnectorHttpPlugin extends Plugin {
             } finally {
                 downloads.remove(id);
                 cancelledBeforeStart.remove(id);
+            }
+        }).start();
+    }
+
+    /**
+     * GET some bytes into memory: a range when rangeStart and rangeEnd are set,
+     * else the whole answer. Never keeps more than maxBytes and says whether the
+     * answer held more. A ranged request answered with 200 is the whole file, so
+     * none of it is read. The answer is checked in JS, which knows what it asked for.
+     */
+    @PluginMethod
+    public void readBytes(PluginCall call) {
+        String url = call.getString("url");
+        long maxBytes = call.getData().optLong("maxBytes", -1);
+        boolean ranged = call.getData().has("rangeStart") && !call.getData().isNull("rangeStart");
+        long rangeStart = call.getData().optLong("rangeStart", -1);
+        long rangeEnd = call.getData().optLong("rangeEnd", -1);
+        String plainHttpHost = confirmedHosts.hostOf(call.getString("plainHttpGrant", null));
+        if (!CleartextGuard.connectorMaySend(url, plainHttpHost)
+                || maxBytes <= 0
+                || maxBytes > MAX_READ_BYTES
+                || (ranged && (rangeStart < 0 || rangeEnd < rangeStart || rangeEnd - rangeStart + 1 > maxBytes))) {
+            call.reject("Request refused", "REFUSED");
+            return;
+        }
+        JSObject headers = call.getObject("headers", new JSObject());
+
+        new Thread(() -> {
+            try {
+                Request.Builder req = new Request.Builder().url(url).get();
+                Iterator<String> keys = headers.keys();
+                while (keys.hasNext()) {
+                    String key = keys.next();
+                    String value = headers.optString(key, null);
+                    if (value != null) req.header(key, value);
+                }
+                if (ranged) {
+                    req.header("Range", "bytes=" + rangeStart + "-" + rangeEnd);
+                    // A compressed answer would be a range of the compressed bytes, not of the file.
+                    req.header("Accept-Encoding", "identity");
+                }
+                try (Response res = client.newCall(req.build()).execute()) {
+                    JSObject result = new JSObject();
+                    result.put("status", res.code());
+                    result.put("contentRange", orNull(res.header("Content-Range")));
+                    ResponseBody body = res.body();
+                    if (!res.isSuccessful() || body == null) {
+                        result.put("body", body == null ? "" : readCapped(body, MAX_ERROR_BODY_BYTES));
+                        call.resolve(result);
+                        return;
+                    }
+                    if (ranged && res.code() == 200) {
+                        call.resolve(result);
+                        return;
+                    }
+                    BufferedSource source = body.source();
+                    source.request(maxBytes + 1);
+                    long held = source.getBuffer().size();
+                    byte[] data = source.getBuffer().readByteArray(Math.min(held, maxBytes));
+                    result.put("data", Base64.encodeToString(data, Base64.NO_WRAP));
+                    result.put("overflow", held > maxBytes);
+                    call.resolve(result);
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "read from " + hostOf(url) + " failed: " + e.getClass().getSimpleName());
+                call.reject("No answer", "NETWORK");
             }
         }).start();
     }

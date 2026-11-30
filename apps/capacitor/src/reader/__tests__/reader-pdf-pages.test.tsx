@@ -256,7 +256,7 @@ describe("a PDF's pages in the new reader", () => {
 	it("opens on the first page, named for screen readers, with the reader's header and no word controls", async () => {
 		pdf.open.mockResolvedValue(fakePdf(3));
 		view = await openPdf("pdf-open");
-		expect(pdf.open).toHaveBeenCalledWith("books/pdf-open.pdf");
+		expect(pdf.open).toHaveBeenCalledWith(expect.objectContaining({ key: "books/pdf-open.pdf" }));
 		expect(page(view)?.getAttribute("aria-label")).toBe("Page 1 of 3");
 		expect(page(view)?.dataset.status).toBe("drawn");
 		expect(view.container.querySelector("h1")?.textContent).toBe("A Printed Report");
