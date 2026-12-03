@@ -176,6 +176,7 @@ The same floor explains the task note: a TOC jump to "Chapter 22" lands with the
 - `ScrollView.topVisibleWord` skips a span only when `rect.top < cutoffTop − TOP_EDGE_SLACK_PX`.
 - `isOnTopEdge` becomes `[−TOP_EDGE_SLACK_PX, 4)`.
 - `scrollOntoTopEdge` still lands 1 px below.
+- A settled line may start up to `KEPT_LINE_ABOVE_EDGE` (half its height) above the top edge. A relayout keeps a kept offset while it is less than the new line's height above the edge, so one appearance step keeps it instead of moving the line onto the edge, and the text does not jump by part of a line (N1d, LESE-333).
 - Fractional geometry comes from layout (for example a 27.3 px line height). It does not come from DPR: scrollTop reads back as an integer at every DPR, so the tests use fractional CSS.
 
 ### 8.5 Scroll ticks

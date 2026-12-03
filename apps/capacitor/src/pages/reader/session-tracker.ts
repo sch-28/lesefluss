@@ -96,7 +96,7 @@ export const HEARTBEAT_MS = 30_000;
 /** Per-poll-tick word distance above which we treat position movement as a
  *  jump (TOC nav, scrub) rather than reading. Mode-specific because page-mode
  *  page-turns advance roughly one page of words per turn. */
-const JUMP_WORDS_PER_TICK: Record<ReadingSessionMode, number> = {
+export const JUMP_WORDS_PER_TICK: Record<ReadingSessionMode, number> = {
 	scroll: 400, // ~2 screens of phone-font prose per 5s = fast scroll, not jump
 	page: 1200, // ~5 default-font pages per 5s = power flipping, not jump
 	rsvp: 800, // ~600 WPM cap × 5s = engine ceiling

@@ -396,6 +396,10 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		pageJump("N1, N3: font size, window size and rotation"),
 		scroll("N1, N2, N3, N4: text settings"),
 	],
+	N1d: {
+		spec: "e2e/scroll-mode-appearance-anchor.spec.ts",
+		title: "after a fresh load with custom reader settings, a step down keeps the settled word",
+	},
 	N3: [
 		pageJump("N1, N3: font size, window size and rotation"),
 		scroll("N1, N2, N3, N4: text settings"),
@@ -617,6 +621,7 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 	C9j: { test: PDF_SHELL, title: "C9j: a page number outside the book" },
 	C9k: [
 		{ test: "src/reader/__tests__/page-view-position.test.ts", title: "C9k: a page book's turns" },
+		{ test: STRIP_VIEW, title: "C9k: in the paged view 40 rapid taps" },
 		{
 			test: "src/reader/shell/__tests__/book-finish.test.tsx",
 			title: "a page book finishes on its last page, a one-page book on open",
@@ -730,6 +735,15 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ test: STRIP_VIEW, title: "C9x: the strip's own scroll" },
 		{ test: STRIP_VIEW, title: "C9x: a size landing mid-scroll" },
 		{ test: STRIP_VIEW, title: "C9x: on a strip no taller than the screen" },
+		{ test: STRIP_VIEW, title: "C9x: a fling to the end and a close" },
+		{ test: STRIP_VIEW, title: "C9x: a long look before a fling" },
+		{ test: STRIP_VIEW, title: "C9x: reading on at the flung-to spot" },
+		{ test: STRIP_VIEW, title: "a slow webtoon reader, a screen in 5 s", row: true },
+		{ test: STRIP_VIEW, title: "C9x: zoomed in, a fast drag counts the pages" },
+		{ test: STRIP_VIEW, title: "C9x: page sizes landing late move no place" },
+		{ spec: "e2e/position/strip-browse.spec.ts", title: "C9x: a fling to the end and a close" },
+		{ spec: "e2e/position/strip-browse.spec.ts", title: "C9x: reading on at the flung-to spot" },
+		{ spec: "e2e/position/strip-browse.spec.ts", title: "C9x: scrolling at reading pace" },
 	],
 	C9y: [
 		{ test: STRIP_VIEW, title: "C9y: opens at the saved page and permille" },

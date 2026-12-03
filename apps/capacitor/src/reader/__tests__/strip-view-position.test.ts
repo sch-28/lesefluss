@@ -6,9 +6,11 @@ import { EINK_OVERLAP } from "../pages/strip-step";
 import { fakeClock, fakeTimers } from "../position/__tests__/fakes";
 import { createPositionController } from "../position/controller";
 import type { SaveWriter, Schedule } from "../position/save-writer";
+import { readsEnd } from "../shell/finish-on-end";
 import { wholePages } from "../shell/layout-views/page-positions";
 import { attachPagesView } from "../shell/layout-views/pages";
 import { attachStripView } from "../shell/layout-views/strip";
+import { feedSession } from "../shell/session-feed";
 
 const VIEWPORT = 800;
 const HEIGHTS = [1000, 2000, 500, 300];
@@ -182,7 +184,7 @@ function openZoomable(word: number, schedule?: Schedule) {
 }
 
 describe("the scroll strip on the position controller", () => {
-	it("C9x: a scroll at rest saves the top's page and permille as a settle, and never browses", () => {
+	it("C9x: a scroll at rest saves the top's page and permille as a settle, and steps under six pages never browse", () => {
 		const { controller, saves, shown, userScroll } = open();
 		userScroll(1500);
 		expect(saves).toEqual([{ word: 1250, source: "settle" }]);
@@ -474,5 +476,203 @@ describe("the scroll strip on the position controller", () => {
 		view.turnTo(3);
 		expect(saves).toEqual([]);
 		expect(controller.word()).toBe(1250);
+	});
+});
+
+/** A webtoon episode on a phone 390 px wide: 60 segments of 800 × 1280 px, 624 px tall at that width. */
+const WEBTOON = Array.from({ length: 60 }, () => 624);
+/** A comic of tall pages on the same phone: 20 pages of 9000 px. */
+const TALL_PAGES = Array.from({ length: 20 }, () => 9000);
+
+/** A page book's session as the reader opens it, with its sitting fed and its finish rule read off the moves. */
+function openComic(fit: readonly number[], { room = 1 } = {}) {
+	let heights = fit;
+	let scale = 1;
+	const clock = fakeClock();
+	const { writer, saves } = spyWriter();
+	const last = fit.length - 1;
+	const controller = createPositionController({
+		word: 0,
+		wordCount: fit.length * 1000,
+		writer,
+		now: clock.now,
+		detectSkims: false,
+	});
+	let finished = false;
+	controller.subscribe((word, source) => {
+		const browsing = controller.browseAnchor() !== null;
+		if (readsEnd(source, browsing, Math.floor(word / 1000) >= last)) finished = true;
+	});
+	const sitting = {
+		markActivity: vi.fn(),
+		setReading: vi.fn(),
+		rewind: vi.fn(),
+		end: vi.fn(),
+		discard: vi.fn(),
+		backfill: vi.fn(),
+	};
+	const resumed = vi.fn();
+	feedSession(controller, sitting, resumed);
+	const view = attachStripView(controller, wholePages(fit.length), { onShow: () => {} });
+	const viewport = viewportOf(fit.map((h) => h * room));
+	const handle = createStripHandle(
+		viewport,
+		() => stripGeometry(heights),
+		() => false,
+		() => scale,
+	);
+	view.mount(handle);
+	const settle = () => {
+		viewport.dispatchEvent(new Event("scroll"));
+		viewport.dispatchEvent(new Event("scrollend"));
+	};
+	return {
+		controller,
+		view,
+		viewport,
+		saves,
+		sitting,
+		resumed,
+		clock,
+		isFinished: () => finished,
+		/** The user's scroll to `top`, `afterMs` after the last input. */
+		scrollTo(top: number, afterMs = 16) {
+			clock.advance(afterMs);
+			viewport.dispatchEvent(new Event("wheel"));
+			viewport.scrollTop = top;
+			settle();
+		},
+		zoom(to: number, top: number) {
+			scale = to;
+			heights = fit.map((h) => h * to);
+			handle.scrollTo(top);
+			settle();
+		},
+		/** Page sizes landing late, as a streamed comic's do: the strip keeps the place with its own scroll. */
+		land(real: readonly number[]) {
+			heights = real;
+			view.refit();
+			settle();
+		},
+		maxTop: () => fit.reduce((sum, h) => sum + h, 0) - VIEWPORT,
+		/** `screens` screens at one in 5 s: a chain's first step counts as fast, so only from the second is the anchor where reading stopped. */
+		readOn(screens: number) {
+			for (let i = 0; i < screens; i++) this.scrollTo(viewport.scrollTop + VIEWPORT, 5000);
+		},
+	};
+}
+
+describe("C9x: a strip moved faster than reading browses, as text does (LESE-334)", () => {
+	it("C9x: a fling to the end and a close leave the place, the sitting and the finish where reading stopped", async () => {
+		const comic = openComic(WEBTOON);
+		comic.readOn(3);
+		const read = [...comic.saves];
+		expect(read.at(-1)).toEqual({ word: 3846, source: "settle" });
+		comic.scrollTo(comic.maxTop());
+		expect(comic.controller.browseAnchor()?.word).toBe(3846);
+		expect(comic.sitting.rewind).toHaveBeenCalledWith(3846);
+		expect(comic.sitting.setReading).toHaveBeenLastCalledWith(false);
+		await comic.controller.flush();
+		expect(comic.saves).toEqual(read);
+		expect(comic.controller.word()).toBe(3846);
+		expect(comic.isFinished(), "a fling onto the last page is no finish").toBe(false);
+	});
+
+	it("C9x: a long look before a fling buys no reading pace: the fling still browses", async () => {
+		const comic = openComic(WEBTOON);
+		for (let top = 800; top <= 45 * 624; top += 800) comic.scrollTo(top, 5000);
+		const read = [...comic.saves];
+		const place = comic.controller.word();
+		expect(Math.floor(place / 1000)).toBe(44);
+		// 40 s on one spot would allow 14400 positions at reading pace; the fling crosses ~14000.
+		comic.scrollTo(comic.maxTop(), 40_000);
+		expect(comic.controller.browseAnchor()?.word).toBe(place);
+		await comic.controller.flush();
+		expect(comic.saves).toEqual(read);
+		expect(comic.isFinished()).toBe(false);
+	});
+
+	it("C9x: reading on at the flung-to spot makes it the place again, and reading on to the last page finishes the book", () => {
+		const comic = openComic(WEBTOON);
+		comic.readOn(3);
+		comic.scrollTo(30 * 624);
+		expect(comic.controller.browseAnchor()?.word).toBe(3846);
+		for (let step = 1; step <= 6 && comic.controller.browseAnchor(); step++)
+			comic.scrollTo(30 * 624 + step * 800, 20_000);
+		expect(comic.controller.browseAnchor()).toBeNull();
+		const place = comic.controller.word();
+		expect(comic.saves.at(-1)).toEqual({ word: place, source: "browse" });
+		expect(comic.sitting.backfill).toHaveBeenCalledWith({
+			from: 30_000,
+			to: place,
+			activeMs: 60_000,
+		});
+		expect(comic.resumed).toHaveBeenCalledWith(place, expect.any(Function));
+		for (let top = 33 * 624; top < comic.maxTop(); top += 800) comic.scrollTo(top, 5000);
+		comic.scrollTo(comic.maxTop(), 5000);
+		expect(comic.saves.at(-1)).toEqual({ word: 59_000, source: "settle" });
+		expect(comic.isFinished()).toBe(true);
+	});
+
+	it.each([
+		["a slow webtoon reader, a screen in 5 s", WEBTOON, 5000],
+		["a fast webtoon reader, a screen in 4 s", WEBTOON, 4000],
+		["tall pages, a screen in 2 s", TALL_PAGES, 2000],
+	])("C9x: %s saves every rest as a settle and finishes the book", (_name, heights, everyMs) => {
+		const comic = openComic(heights);
+		for (let top = 800; top < comic.maxTop(); top += 800) comic.scrollTo(top, everyMs);
+		comic.scrollTo(comic.maxTop(), everyMs);
+		expect(comic.controller.browseAnchor()).toBeNull();
+		expect(comic.saves.every((save) => save.source === "settle")).toBe(true);
+		expect(Math.floor((comic.saves.at(-1)?.word ?? 0) / 1000)).toBe(heights.length - 1);
+		expect(comic.isFinished()).toBe(true);
+	});
+
+	it("C9x: zoomed in, a fast drag counts the pages it crossed, not the zoomed pixels", () => {
+		const comic = openComic(WEBTOON, { room: 3 });
+		comic.zoom(3, 0);
+		// 7200 px at zoom 3 is under 4 pages; at fit the same drag would cross 11.
+		comic.scrollTo(7200);
+		expect(comic.controller.browseAnchor()).toBeNull();
+		expect(comic.saves).toEqual([{ word: 3846, source: "settle" }]);
+	});
+
+	it("C9x: page sizes landing late move no place, so the next step at reading pace saves", () => {
+		const estimated = WEBTOON.map(() => 9000);
+		const comic = openComic(estimated);
+		comic.scrollTo(4000, 5000);
+		expect(comic.saves).toEqual([{ word: 444, source: "settle" }]);
+		comic.land(WEBTOON);
+		expect(comic.controller.word()).toBe(444);
+		expect(comic.saves).toHaveLength(1);
+		comic.scrollTo(comic.viewport.scrollTop + 800, 5000);
+		expect(comic.controller.browseAnchor()).toBeNull();
+		expect(comic.saves.at(-1)?.source).toBe("settle");
+	});
+
+	it("C9k: in the paged view 40 rapid taps each save their page as a settle, never browse, and the last page finishes", () => {
+		const clock = fakeClock();
+		const { writer, saves } = spyWriter();
+		const controller = createPositionController({
+			word: 0,
+			wordCount: 40_000,
+			writer,
+			now: clock.now,
+			detectSkims: false,
+		});
+		let finished = false;
+		controller.subscribe((word, source) => {
+			if (readsEnd(source, controller.browseAnchor() !== null, word >= 39_000)) finished = true;
+		});
+		const view = attachPagesView(controller, wholePages(40), { onShow: () => {} });
+		for (let page = 1; page < 40; page++) {
+			clock.advance(100);
+			view.turnTo(page);
+		}
+		expect(controller.browseAnchor()).toBeNull();
+		expect(saves).toHaveLength(39);
+		expect(saves.every((save) => save.source === "settle")).toBe(true);
+		expect(saves.at(-1)?.word).toBe(39_000);
+		expect(finished).toBe(true);
 	});
 });

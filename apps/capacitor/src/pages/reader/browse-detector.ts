@@ -1,9 +1,35 @@
 import { SANE_WPM_CEILING } from "@lesefluss/core";
-import { SOFT_IDLE_MS } from "./session-tracker";
+import { JUMP_WORDS_PER_TICK, POLL_MS, SOFT_IDLE_MS } from "./session-tracker";
 
 export const BROWSE_MOVE_DISTANCE_WORDS = 2000;
-// Headroom over the stats ceiling: a fast reader's single step can overshoot it.
-const BROWSE_MAX_READING_WORDS_PER_MS = (1.5 * SANE_WPM_CEILING) / 60_000;
+// Headroom over a reading ceiling: a fast reader's single step can overshoot it.
+const BROWSE_PACE_HEADROOM = 1.5;
+const BROWSE_MAX_READING_WORDS_PER_MS = (BROWSE_PACE_HEADROOM * SANE_WPM_CEILING) / 60_000;
+
+/**
+ * Faster than `maxReadingWordsPerMs` over at least `distanceWords`, a move is browsing. A rest
+ * before a step counts for at most `restCapMs`, so a long look cannot buy a fling.
+ */
+export type BrowsePace = {
+	distanceWords: number;
+	maxReadingWordsPerMs: number;
+	restCapMs?: number;
+};
+
+/**
+ * A page book has no words: its positions are 1000 a page. Reading is at most the session
+ * tracker's page-mode jump pace with the text pace's headroom; a browse goes the text distance
+ * scaled from scroll to page mode by the same tracker. Part 3 §15 (LESE-334).
+ */
+const PAGE_BOOK_MAX_READING_PER_MS = (BROWSE_PACE_HEADROOM * JUMP_WORDS_PER_TICK.page) / POLL_MS;
+const PAGE_BOOK_BROWSE_DISTANCE =
+	(BROWSE_MOVE_DISTANCE_WORDS * JUMP_WORDS_PER_TICK.page) / JUMP_WORDS_PER_TICK.scroll;
+export const PAGE_BOOK_BROWSE_PACE: BrowsePace = {
+	maxReadingWordsPerMs: PAGE_BOOK_MAX_READING_PER_MS,
+	distanceWords: PAGE_BOOK_BROWSE_DISTANCE,
+	// One step after any rest reads at most half the browse distance.
+	restCapMs: PAGE_BOOK_BROWSE_DISTANCE / 2 / PAGE_BOOK_MAX_READING_PER_MS,
+};
 
 type Sample = { word: number; t: number };
 
@@ -24,15 +50,13 @@ type LongMoveDetector = {
 export function createLongMoveDetector({
 	distanceWords = BROWSE_MOVE_DISTANCE_WORDS,
 	maxReadingWordsPerMs = BROWSE_MAX_READING_WORDS_PER_MS,
-}: {
-	distanceWords?: number;
-	maxReadingWordsPerMs?: number;
-} = {}): LongMoveDetector {
+	restCapMs = Number.POSITIVE_INFINITY,
+}: Partial<BrowsePace> = {}): LongMoveDetector {
 	// The trailing fast run, starting at the settle it left from.
 	let samples: Sample[] = [];
 
 	const isFast = (a: Sample, b: Sample) =>
-		Math.abs(b.word - a.word) > (b.t - a.t) * maxReadingWordsPerMs;
+		Math.abs(b.word - a.word) > Math.min(b.t - a.t, restCapMs) * maxReadingWordsPerMs;
 
 	return {
 		record(from, to, now) {
@@ -127,5 +151,26 @@ export function createReadingResumeDetector({
 			streak = null;
 			readingSettles = 0;
 		},
+	};
+}
+
+export type PaceOf = () => BrowsePace | undefined;
+
+/** Both detectors at the pace `paceOf` gives, else the text's; a new pace starts them over. */
+export function createPacedDetectors(paceOf: PaceOf = () => undefined) {
+	let pace: BrowsePace | undefined;
+	let detectors: {
+		longMove: LongMoveDetector;
+		resume: ReadingResumeDetector;
+	} | null = null;
+	return () => {
+		if (!detectors || paceOf() !== pace) {
+			pace = paceOf();
+			detectors = {
+				longMove: createLongMoveDetector(pace),
+				resume: createReadingResumeDetector(pace),
+			};
+		}
+		return detectors;
 	};
 }

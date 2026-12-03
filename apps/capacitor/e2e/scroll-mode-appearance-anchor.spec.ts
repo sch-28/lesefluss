@@ -119,12 +119,20 @@ async function layoutOf(page: Page, word: number): Promise<string> {
  */
 const onTopEdge = (offset: number) => (offset >= 0 && offset < 4 ? "on top" : offset);
 
+/** Where the line holding a word sits before a relayout, and how tall it is. */
+type KeptLine = { offset: number; height: number };
+
+async function keptLineOf(page: Page, word: number): Promise<KeptLine> {
+	const box = await reader.boxOfWord(page, word);
+	return { offset: await reader.wordLineOffsetFromTop(page, word), height: box?.height ?? 0 };
+}
+
 /**
- * Within a pixel of where the line sat before the change, which was itself at the top: on the
- * top edge, or just below the browse strip.
+ * Within a pixel of where the line sat before the change, which was itself at the top: at most
+ * half the line above the top edge, as the settle rule takes it, or just below the browse strip.
  */
-const onKeptOffset = (kept: number) => {
-	expect(kept, "the kept line starts at the top").toBeGreaterThanOrEqual(0);
+const onKeptOffset = ({ offset: kept, height }: KeptLine) => {
+	expect(kept, "the kept line starts at the top").toBeGreaterThanOrEqual(-height / 2);
 	expect(kept, "the kept line starts at the top").toBeLessThan(BROWSE_STRIP_PX + 4);
 	return (offset: number) => (Math.abs(offset - kept) <= 1 ? "on top" : offset);
 };
@@ -137,7 +145,7 @@ async function expectOnTop(read: () => Promise<number>, onLine = onTopEdge) {
 }
 
 /** `kept`: the line's offset before a relayout, which it must keep; without it, the top edge. */
-const expectLineOnTop = (page: Page, word: number, kept?: number) =>
+const expectLineOnTop = (page: Page, word: number, kept?: KeptLine) =>
 	expectOnTop(
 		() => reader.wordLineOffsetFromTop(page, word),
 		kept === undefined ? onTopEdge : onKeptOffset(kept),
@@ -153,7 +161,7 @@ async function expectNoNewSave(page: Page, word: number, saves: number) {
 	expect(await reader.saveRequestCount(page)).toBe(saves);
 }
 
-async function expectAnchoredWithoutSave(page: Page, word: number, saves: number, kept?: number) {
+async function expectAnchoredWithoutSave(page: Page, word: number, saves: number, kept?: KeptLine) {
 	await expectLineOnTop(page, word, kept);
 	await reader.waitPositionQuiet(page);
 	await expectNoNewSave(page, word, saves);
@@ -171,7 +179,7 @@ async function expectReopensAt(
 	title: string,
 	word: number,
 	saves: number,
-	kept: number,
+	kept: KeptLine,
 ) {
 	await expectNoNewSave(page, word, saves);
 	await leaveToLibrary(page);
@@ -189,7 +197,7 @@ for (const change of CHANGES) {
 		const word = await openMidChapter(page, change.viewport);
 		const saves = await reader.saveRequestCount(page);
 		const before = await layoutOf(page, word);
-		const kept = await reader.wordLineOffsetFromTop(page, word);
+		const kept = await keptLineOf(page, word);
 
 		await change.apply(page);
 
@@ -203,7 +211,7 @@ test("a narrower window keeps the reading line on top", async ({ page }) => {
 	const word = await openMidChapter(page, PHONE);
 	const saves = await reader.saveRequestCount(page);
 	const before = await layoutOf(page, word);
-	const kept = await reader.wordLineOffsetFromTop(page, word);
+	const kept = await keptLineOf(page, word);
 
 	await page.setViewportSize({ width: 320, height: PHONE.height });
 
@@ -215,7 +223,7 @@ test("a change arriving while a reopened book is still landing keeps the line, t
 	page,
 }) => {
 	const word = await openMidChapter(page, PHONE);
-	const kept = await reader.wordLineOffsetFromTop(page, word);
+	const kept = await keptLineOf(page, word);
 	await leaveToLibrary(page);
 	const saves = await reader.saveRequestCount(page);
 
@@ -267,7 +275,7 @@ test("a font change next to a chapter break keeps the reading line on top and sa
 	await reader.waitPastJumpGuard(page);
 	const word = await reader.lastSavedWord(page);
 	const saves = await reader.saveRequestCount(page);
-	const kept = await reader.wordLineOffsetFromTop(page, word);
+	const kept = await keptLineOf(page, word);
 
 	await reader.increaseFontSize(page);
 	await reader.increaseFontSize(page);
@@ -338,7 +346,7 @@ test("a font size step down after a mid-paragraph settle on a phone keeps that w
 	await reader.wheel(page, 3000);
 	const word = await settleMidParagraph(page);
 	const saves = await reader.saveRequestCount(page);
-	const kept = await reader.wordLineOffsetFromTop(page, word);
+	const kept = await keptLineOf(page, word);
 
 	await clickInAppearance(page, (p) => stepperDecrease(p, "Text size").click());
 
@@ -346,10 +354,8 @@ test("a font size step down after a mid-paragraph settle on a phone keeps that w
 	await expectReopensAt(page, LONG_TITLE, word, saves, kept);
 });
 
-// The reader settles on the first word whose line is at least half below the top edge (the oracle's
-// rule): here a line 8.6 px above it, which the step down keeps. onKeptOffset requires the kept
-// line at or below the top edge; changing either rule is the user's call (LESE-313).
-test.fixme("after a fresh load with custom reader settings, a step down keeps the settled word", async ({
+// The settle here takes a line partly above the top edge, which the step down keeps (LESE-333).
+test("after a fresh load with custom reader settings, a step down keeps the settled word", async ({
 	page,
 }) => {
 	await page.setViewportSize(WIDE);
@@ -371,7 +377,8 @@ test.fixme("after a fresh load with custom reader settings, a step down keeps th
 
 	const word = await settleMidParagraph(page);
 	const saves = await reader.saveRequestCount(page);
-	const kept = await reader.wordLineOffsetFromTop(page, word);
+	const kept = await keptLineOf(page, word);
+	expect(kept.offset, "the settled line starts above the top edge").toBeLessThan(0);
 
 	await clickInAppearance(page, (p) => stepperDecrease(p, "Text size").click());
 

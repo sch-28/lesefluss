@@ -1,3 +1,4 @@
+import { PAGE_BOOK_BROWSE_PACE } from "../../../pages/reader/browse-detector";
 import { watchScrollPresses } from "../../layouts/scroll-presses";
 import { POSITIONS_PER_PAGE } from "../../pages/page-source";
 import type { StripPlace } from "../../pages/strip-geometry";
@@ -12,10 +13,8 @@ import { stripZoomInput } from "./strip-zoom-input";
 export type StripView = ReturnType<typeof attachStripView>;
 
 /**
- * The scroll strip's side of the controller. The place at the top of the screen is the
- * position, page * 1000 + permille, as for text (part 3 §16); scrolled to the end, the
- * reader is on the last page even when it is shorter than the screen. Scrolling is
- * reading: it settles as the user's at rest. A zoom's pan is not (stripZoomInput).
+ * The strip's side of the controller: the top's place is page * 1000 + permille (part 3 §17 C9x), at the end
+ * the last page. At rest it settles, faster than reading it browses (C9x); a zoom's pan is no move.
  */
 export function attachStripView(
 	controller: PositionController,
@@ -75,6 +74,7 @@ export function attachStripView(
 			return top;
 		},
 		height: () => strip?.viewport.clientHeight ?? 1,
+		browsePace: PAGE_BOOK_BROWSE_PACE,
 	};
 
 	let unmount: (() => void) | null = null;

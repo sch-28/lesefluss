@@ -1,10 +1,6 @@
-import {
-	createLongMoveDetector,
-	createReadingResumeDetector,
-	type ReadingStreak,
-} from "../../pages/reader/browse-detector";
+import { createPacedDetectors, type PaceOf } from "../../pages/reader/browse-detector";
 
-export type { ReadingStreak };
+export type { ReadingStreak } from "../../pages/reader/browse-detector";
 
 /**
  * RSVP owns the position from `controller.rsvp()` until `exit()`. A handle
@@ -54,16 +50,18 @@ export type Owner =
 	| { kind: "rsvp"; token: number; screen?: RsvpScreen }
 	| { kind: "voice"; token: number; playing: boolean; detached: boolean; moveVoice: MoveVoice };
 
-/** Telling skimming from reading by pace: the legacy reader's browse detectors, unchanged. */
-export function createBrowseDetectors(now: () => number, skims = true) {
-	const longMove = createLongMoveDetector();
-	const resume = createReadingResumeDetector();
+/** Telling skimming from reading by pace: the text browse detectors, at a view's pace. */
+export function createBrowseDetectors(now: () => number, skims = true, paceOf?: PaceOf) {
+	const detectors = createPacedDetectors(paceOf);
 	return {
-		/** The anchor when this settle completes a move too fast to be reading. */
-		skimAnchor: (from: number, to: number) => (skims ? longMove.record(from, to, now()) : null),
+		/** The anchor when this settle completes a move too fast to be reading. A paced view's
+		 * moves count even where `skims` is off (C9x). */
+		skimAnchor: (from: number, to: number) =>
+			skims || paceOf?.() ? detectors().longMove.record(from, to, now()) : null,
 		/** The streak read at the browsed spot once reading has resumed there, else null. */
-		readingResumed: (from: number, to: number) => resume.record(from, to, now()),
+		readingResumed: (from: number, to: number) => detectors().resume.record(from, to, now()),
 		reset() {
+			const { longMove, resume } = detectors();
 			longMove.reset();
 			resume.reset();
 		},

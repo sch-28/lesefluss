@@ -57,10 +57,9 @@ export function createPositionController(options: {
 	/** Defers a user scroll's settle by its tail; without it an end settles at once. */
 	schedule?: Schedule;
 }): PositionController {
-	const { wordCount, writer } = options;
-	const now = options.now ?? Date.now;
+	const { wordCount, writer, now = Date.now } = options;
 	const intent = createIntent(now, options.afterInputFrames ?? afterThreeFrames);
-	const detectors = createBrowseDetectors(now, options.detectSkims ?? true);
+	const detectors = createBrowseDetectors(now, options.detectSkims, () => view?.browsePace);
 	const moves = createChannel<Parameters<PositionListener>>();
 	const browses = createChannel<[BrowseEvent]>();
 	const gestureEnds = createChannel<[flushed: boolean]>();

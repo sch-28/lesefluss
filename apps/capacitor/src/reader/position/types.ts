@@ -17,6 +17,7 @@ export type PositionView = {
 	height(): number;
 	/** Scrolled as far down as it goes: the kept word cannot reach its offset (part 2 §7.1 end-of-book rule). */
 	atEnd?(): boolean;
+	browsePace?: import("../../pages/reader/browse-detector").BrowsePace;
 };
 
 export type PositionListener = (word: number, source: SaveSource) => void;
