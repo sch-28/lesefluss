@@ -215,6 +215,9 @@ describe("footnotes and in-book links", () => {
 		const strip = back.closest("[data-browse-strip]") as HTMLElement;
 		expect(strip.getAttribute("aria-label")).toBe("Browsing, position not saved");
 		expect(strip.textContent).toContain("Browsing · not saved");
+		expect(strip.querySelector(".sm\\:hidden")?.textContent, "a phone keeps what counts").toBe(
+			"Not saved",
+		);
 		expect(view.getButton("Read here, save this place").textContent).toBe("Read here");
 		const text = view.container.querySelector("[data-testid=reader-text]") as HTMLElement;
 		expect(text.contains(strip), "not in the text's flow").toBe(false);
@@ -231,6 +234,28 @@ describe("footnotes and in-book links", () => {
 			(b) => bar.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING && !bar.contains(b),
 		);
 		expect(below).toEqual([]);
+	});
+
+	it("in Page view browsing names itself in the header and puts its row on the bottom bar, over no line (LESE-338)", async () => {
+		appearance.paginationStyle = "page";
+		try {
+			view = await openReady();
+			await click(anchor(view, "a.lf-link[data-target]"));
+			for (let i = 0; i < 5; i++) await flush();
+			expect(view.container.querySelector("[data-browse-strip]")).toBeNull();
+			const row = view.container.querySelector("[data-testid=browse-bar]") as HTMLElement;
+			expect(row.contains(view.getButton(/^Back to \d+%/))).toBe(true);
+			expect(row.parentElement?.dataset.testid, "the row lies inside the bar it covers").toBe(
+				"reader-scrub-bar",
+			);
+			expect(view.container.querySelector("h1")?.textContent).toBe("Browsing · not saved");
+			await click(view.getButton(/^Back to \d+%/));
+			for (let i = 0; i < 5; i++) await flush();
+			expect(view.container.querySelector("[data-testid=browse-bar]")).toBeNull();
+			expect(view.container.querySelector("h1")?.textContent).toBe("Notes");
+		} finally {
+			appearance.paginationStyle = "scroll";
+		}
 	});
 
 	it("I6d: a jump while browsing lands below the strip by the strip's own height, and only while browsing", async () => {

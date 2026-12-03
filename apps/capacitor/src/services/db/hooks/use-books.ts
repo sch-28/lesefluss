@@ -72,6 +72,15 @@ function useBookContent(id: string) {
 	});
 }
 
+/** One book's stored cover, without the library's covers map. Under `covers`, so a cover change refreshes it. */
+function useBookCover(id: string) {
+	return useQuery({
+		queryKey: bookKeys.cover(id),
+		queryFn: () => queries.getStoredCover({ table: "book", id }),
+		enabled: !!id,
+	});
+}
+
 function useStoredChapters(id: string, { enabled = true }: { enabled?: boolean } = {}) {
 	return useQuery({
 		queryKey: bookKeys.chapters(id),
@@ -313,6 +322,7 @@ export const bookHooks = {
 	useBooks,
 	useBook,
 	useBookContent,
+	useBookCover,
 	useStoredChapters,
 	useBookImages,
 	useBookWordIndex,

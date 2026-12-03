@@ -43,7 +43,8 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 	const pageCount = session?.pages.pageCount ?? 0;
 	const controller = session?.controller;
 	const positions = useMemo(() => wholePages(pageCount), [pageCount]);
-	const { pastEnd, ui: endOffer, stripEnd } = usePageEnd(book, view, controller, positions);
+	const pageEnd = usePageEnd(book, view, controller, positions, isScroll ? "strip" : "pages");
+	const { pastEnd, ui: endOffer, stripEnd } = pageEnd;
 	const spread = spreads && plan && shown ? plan.spreadOf(shown.page) : null;
 	const shownPagesList = useMemo(
 		() => (spread ?? (shown ? [shown.page] : [])) as number[],
@@ -96,6 +97,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 				spread={spread}
 				spreadWidthPx={spreads && plan && !isScroll ? shownPlan?.widthPx : null}
 				pageComment={file.pages ? discussion.header : null}
+				isScroll={isScroll}
 			>
 				{file.pages && view && shown ? (
 					<FilePages

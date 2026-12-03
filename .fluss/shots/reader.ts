@@ -62,27 +62,68 @@ async function openAppearance(page: Page): Promise<void> {
 	await visible(page, ".appearance-popover-content");
 }
 
+const MAX_SIZE_STEPS = 20;
+
+const appearancePopover = (page: Page) => page.locator(".appearance-popover-content");
+
+/** The reader's Layout pick; on a wide window it sits in the popover's Layout view. */
+async function pickLayout(page: Page, layout: "Scroll" | "Page"): Promise<void> {
+	const popover = appearancePopover(page);
+	const row = popover.locator("button[data-appearance-row=layout]");
+	if (await row.count()) {
+		await row.click({ timeout: TIMEOUT });
+		await popover.getByTestId("appearance-layout").waitFor({ timeout: TIMEOUT });
+	}
+	await popover
+		.getByRole("group", { name: "Layout", exact: true })
+		.getByRole("radio", { name: layout, exact: true })
+		.click({ timeout: TIMEOUT });
+}
+
+async function closeAppearance(page: Page): Promise<void> {
+	await page.keyboard.press("Escape");
+	await appearancePopover(page).waitFor({ state: "detached", timeout: TIMEOUT });
+}
+
+async function smallestTextSize(page: Page): Promise<void> {
+	const popover = appearancePopover(page);
+	const smaller = popover.getByRole("button", { name: "Decrease text size", exact: true });
+	const size = popover
+		.getByRole("group", { name: "Text size", exact: true })
+		.locator("[aria-live]");
+	for (let step = 0; step < MAX_SIZE_STEPS; step++) {
+		if ((await smaller.getAttribute("aria-disabled")) === "true") return;
+		const before = await size.textContent();
+		await smaller.click({ timeout: TIMEOUT });
+		// The stepper renders its new size and its aria-disabled together; a click before that
+		// render can land on a button that turns aria-disabled and then waits on it for good.
+		await page.waitForFunction(
+			({ el, before }) => el?.textContent !== before,
+			{ el: await size.elementHandle(), before },
+			{ timeout: TIMEOUT },
+		);
+	}
+	throw new Error(`text size still above its minimum after ${MAX_SIZE_STEPS} steps`);
+}
+
 /** Page layout at the smallest text size with Compact spacing: the least room above the first line. */
 async function tightestPages(page: Page): Promise<void> {
 	await openAppearance(page);
-	const popover = page.locator(".appearance-popover-content");
-	await popover.getByRole("radio", { name: "Compact", exact: true }).click();
-	const smaller = popover.getByRole("button", { name: "Decrease text size", exact: true });
-	// The stepper is aria-disabled at its end, which an ordinary click would wait on for good.
-	while ((await smaller.getAttribute("aria-disabled")) !== "true")
-		await smaller.click({ force: true });
-	await popover
-		.getByRole("group", { name: "Layout", exact: true })
-		.getByRole("radio", { name: "Page", exact: true })
-		.click();
-	await page.keyboard.press("Escape");
-	await popover.waitFor({ state: "detached", timeout: TIMEOUT });
+	await appearancePopover(page)
+		.getByRole("radio", { name: "Compact", exact: true })
+		.click({ timeout: TIMEOUT });
+	await smallestTextSize(page);
+	await pickLayout(page, "Page");
+	await closeAppearance(page);
 	await visible(page, "[data-testid=reader-text][data-layout=page]");
 }
 
 async function browseToChapter(page: Page): Promise<void> {
 	await openMore(page, "Contents and annotations");
-	await page.getByRole("dialog").getByRole("button", { name: "Chapter III" }).click();
+	await page
+		.getByRole("dialog")
+		.getByRole("button", { name: "Chapter III" })
+		.click({ timeout: TIMEOUT });
 	await page.getByTestId("browse-bar").waitFor({ timeout: TIMEOUT });
 	await page.getByRole("dialog").waitFor({ state: "detached", timeout: TIMEOUT });
 }
@@ -301,15 +342,8 @@ const SPECS: ReaderSpec[] = [
 		id: "reader-new-page",
 		act: async (page) => {
 			await openAppearance(page);
-			await page
-				.locator(".appearance-popover-content")
-				.getByRole("group", { name: "Layout", exact: true })
-				.getByRole("radio", { name: "Page", exact: true })
-				.click();
-			await page.keyboard.press("Escape");
-			await page
-				.locator(".appearance-popover-content")
-				.waitFor({ state: "detached", timeout: TIMEOUT });
+			await pickLayout(page, "Page");
+			await closeAppearance(page);
 			await page
 				.locator("[data-testid=reader-text][data-layout=page]")
 				.getByText("Time Traveller")

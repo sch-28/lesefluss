@@ -19,6 +19,9 @@ import { SidebarGoalCard } from "./sidebar-goal-card";
 import { SidebarSeries } from "./sidebar-series";
 import { SidebarSmartShelves } from "./sidebar-smart-shelves";
 
+/** The router announces a prefix match as the current page; a link without the highlight must match exactly. */
+const ONLY_ITSELF = { exact: true, includeSearch: true };
+
 const STORAGE_KEY = "sidebar-collapsed";
 
 export function DesktopSidebar() {
@@ -67,6 +70,7 @@ export function DesktopSidebar() {
 		>
 			<Link
 				to="/tabs/library"
+				activeOptions={ONLY_ITSELF}
 				className="flex items-center justify-start pb-6 short:pb-3 text-left text-sidebar-foreground no-underline hover:text-primary"
 				aria-label="Lesefluss"
 			>
@@ -90,6 +94,7 @@ export function DesktopSidebar() {
 						<li key={item.to}>
 							<Link
 								to={item.to}
+								activeOptions={isActive ? undefined : ONLY_ITSELF}
 								data-active={isActive}
 								title={isCollapsed ? item.label : undefined}
 								className="relative flex items-center justify-start py-2 short:py-1.5 text-left text-sidebar-foreground/70 text-sm no-underline transition-colors hover:text-sidebar-foreground data-[active=true]:text-primary data-[active=true]:before:absolute data-[active=true]:before:top-1.5 data-[active=true]:before:bottom-1.5 data-[active=true]:before:left-0 data-[active=true]:before:w-1 data-[active=true]:before:bg-primary"

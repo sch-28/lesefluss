@@ -35,10 +35,23 @@ async function expectHeadingOnTop(page: Page, n: number, insetPx = 0): Promise<n
 	const word = await headingWord(page, n);
 	await expect.poll(() => reader.wordLineOffsetFromTop(page, word)).toBeLessThan(insetPx + 6);
 	expect(await reader.wordLineOffsetFromTop(page, word)).toBeGreaterThanOrEqual(insetPx - 2);
-	expect(
-		await reader.isLabelInView(page, `ending${n - 1}x40`),
-		"the previous chapter's last line",
-	).toBe(false);
+	const previousEnd = `ending${n - 1}x40`;
+	if (insetPx === 0) {
+		expect(await reader.isLabelInView(page, previousEnd), "the previous chapter's last line").toBe(
+			false,
+		);
+		return word;
+	}
+	const last = await page.evaluate(
+		(label) => window.__e2eWords?.find(label)?.word ?? null,
+		previousEnd,
+	);
+	const box = last === null ? null : await reader.boxOfWord(page, last);
+	if (last !== null && box)
+		expect(
+			(await reader.wordLineOffsetFromTop(page, last)) + box.height,
+			"the previous chapter's last line lies under the browse strip, if at all",
+		).toBeLessThanOrEqual(insetPx);
 	return word;
 }
 

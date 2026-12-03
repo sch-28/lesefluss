@@ -1,5 +1,6 @@
 import { buildEpubBuffer } from "@lesefluss/book-import/test-fixtures/build-epub";
 import { expect, type Page, test } from "@playwright/test";
+import { BROWSE_STRIP_PX } from "../src/reader/shell/browse-strip-inset";
 import { importEpubViaFilePicker, openBookFromLibrary, resetStorage } from "./helpers/seed";
 import { reader } from "./page-objects/reader";
 import { PHONE } from "./position/fixtures";
@@ -279,9 +280,12 @@ test.describe("reader flows", () => {
 		expect(await saveRequests(page), "Back writes nothing").toBe(requests);
 
 		await contentsJump(page, "Part 4");
+		const belowStrip = await oracleTopWord(page, BROWSE_STRIP_PX);
+		expect(belowStrip).toBeGreaterThanOrEqual(shown);
 		await reader.readFromHere(page);
 		await expect(reader.browseBar(page)).toBeHidden();
-		await expect.poll(() => dbWord(page, bookId)).toBe(shown);
+		// The place is the first word below the browse strip, which lies over the view's top.
+		await expect.poll(() => dbWord(page, bookId)).toBe(belowStrip);
 	});
 
 	test("search steps through its hits and saves nothing until read", async ({ page }) => {

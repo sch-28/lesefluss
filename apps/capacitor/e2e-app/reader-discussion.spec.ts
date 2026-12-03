@@ -79,7 +79,8 @@ test("a comment on a selection in the reader reaches the other member's ticks, m
 	const cy = await openOnNewReader(browser, "cy");
 	await selectPhrase(cy.page, "Paragraph 2 walks along the river");
 	const toolbar = cy.page.getByRole("toolbar", { name: "Selection" });
-	await expect(toolbar.getByRole("button", { name: "Comment" })).toBeVisible();
+	// Comment comes with the running buddy read, fetched from the server after the book opens; under load that outlasts 5 s.
+	await expect(toolbar.getByRole("button", { name: "Comment" })).toBeVisible({ timeout: 20_000 });
 	await shoot(cy.page, "1-toolbar-comment");
 	await toolbar.getByRole("button", { name: "Comment" }).click();
 	await expect(toolbar).toHaveCount(0);

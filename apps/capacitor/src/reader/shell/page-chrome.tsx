@@ -51,6 +51,7 @@ type Props = {
 	/** The spread's width at fit: the header and bar widen to it. */
 	spreadWidthPx?: number | null;
 	pageComment?: HeaderProps["pageComment"];
+	isScroll?: boolean;
 	children: ReactNode;
 };
 
@@ -75,6 +76,7 @@ export function PageChrome({
 	spread = null,
 	spreadWidthPx = null,
 	pageComment = null,
+	isScroll = false,
 	children,
 }: Props) {
 	const appearance = useAppearanceSettings();
@@ -83,7 +85,7 @@ export function PageChrome({
 	const browsing = useBrowsing(controller);
 	const textColumn = readerColumnWidthPx(appearance.fontSize, appearance.margin);
 	const column = Math.max(textColumn, spreadWidthPx ?? 0);
-	const browse = useBrowseChrome(controller, outline, browsing, true, (word) =>
+	const browse = useBrowseChrome(controller, outline, browsing, true, !isScroll, (word) =>
 		pageLabel(pageOf(word), pageCount),
 	);
 	useVolumeKeys(appearance.volumeKeys, view, NO_PLAYBACK);
@@ -104,6 +106,7 @@ export function PageChrome({
 				header={
 					<ReaderHeader
 						book={book}
+						title={browse.title}
 						columnPx={column}
 						isReady={!!view}
 						words={null}
@@ -127,6 +130,8 @@ export function PageChrome({
 							zoom={zoom}
 							isRtl={direction === "rtl"}
 							spread={spread}
+							isHeldOpen={!!browse.barRow}
+							overlay={browse.barRow}
 						>
 							{pages && <PageThumbnails renderer={pages} page={page} onJump={view.jumpTo} />}
 						</PageBar>

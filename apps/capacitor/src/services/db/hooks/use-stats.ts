@@ -110,11 +110,13 @@ function useHourHistogram() {
 	});
 }
 
-function useBookStats(bookId: string) {
+/** `silent` keeps the figures loaded and fresh without re-rendering the caller when they change. */
+function useBookStats(bookId: string, { silent = false }: { silent?: boolean } = {}) {
 	return useQuery({
 		queryKey: statsKeys.book(bookId),
 		queryFn: () => queries.getBookStats(bookId),
 		enabled: !!bookId,
+		notifyOnChangeProps: silent ? [] : undefined,
 	});
 }
 

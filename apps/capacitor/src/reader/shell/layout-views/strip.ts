@@ -1,4 +1,4 @@
-import { PAGE_BOOK_BROWSE_PACE } from "../../../pages/reader/browse-detector";
+import { stripBrowsePace } from "../../../pages/reader/browse-detector";
 import { watchScrollPresses } from "../../layouts/scroll-presses";
 import { POSITIONS_PER_PAGE } from "../../pages/page-source";
 import type { StripPlace } from "../../pages/strip-geometry";
@@ -45,6 +45,12 @@ export function attachStripView(
 	// In px at fit, so a place kept while zoomed lands at the same spot back at fit (C10g).
 	const offsetAt = (on: StripHandle, word: number) =>
 		(on.yOf(placeOf(word)) - on.viewport.scrollTop) / on.zoomLevel();
+	// At fit, so a zoomed strip's pace counts the screens it crossed at fit (C10g).
+	const screensBetween = (from: number, to: number) => {
+		if (!strip) return Math.abs(to - from) / POSITIONS_PER_PAGE;
+		const px = Math.abs(strip.yOf(placeOf(to)) - strip.yOf(placeOf(from))) / strip.zoomLevel();
+		return px / Math.max(1, strip.viewport.clientHeight);
+	};
 	const sampleOf = (on: StripHandle): KeptWord => {
 		const top = on.viewport.scrollTop;
 		const atEnd = on.pagesMaxTop() > 0 && top >= on.pagesMaxTop() - 1;
@@ -74,7 +80,7 @@ export function attachStripView(
 			return top;
 		},
 		height: () => strip?.viewport.clientHeight ?? 1,
-		browsePace: PAGE_BOOK_BROWSE_PACE,
+		browsePace: stripBrowsePace(screensBetween),
 	};
 
 	let unmount: (() => void) | null = null;

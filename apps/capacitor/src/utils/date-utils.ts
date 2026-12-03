@@ -125,3 +125,8 @@ export function formatDayKey(key: string, now: number = Date.now()): string {
 	const date = localDateOfKey(key);
 	return date ? formatDate(date.getTime(), now) : key;
 }
+
+/** A span in whole days, in the app's one spelling: "1d", "23d". */
+export function formatDayCount(days: number): string {
+	return `${Math.max(0, Math.round(days))}d`;
+}

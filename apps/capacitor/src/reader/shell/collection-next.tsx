@@ -72,6 +72,11 @@ export function useCollectionNext(book: Book): CollectionNext | null {
 	};
 }
 
+/** Loads the end's figures with the book, so the end page shows them at once and never shifts when there are none. */
+function useEndStatsEarly(book: Book) {
+	queryHooks.useStatsBook(book.id, { silent: true });
+}
+
 /**
  * The text view's end, in the view's end slot: in scroll a block after the last line, in pages
  * the page after the last one. A serial's chapter has none; it moves on by itself. Being shown saves nothing.
@@ -83,8 +88,9 @@ export function useTextEnd(
 	finish: BookFinish,
 ) {
 	const offer = useCollectionNext(book);
+	useEndStatsEarly(book);
 	if (book.seriesId != null || !isTextShown || !view?.end) return null;
-	const end = { finish, offer };
+	const end = { book, finish, offer };
 	const content = view.pagesIn ? (
 		<BookEndTextPage end={end} onBack={() => view.step(-1)} />
 	) : (
@@ -97,16 +103,20 @@ export function useTextEnd(
  * A page view's end: `pastEnd` for the view to open the page after the last
  * one, `ui` for that page, and `stripEnd`, the block after the scroll strip's last image.
  * `positions` is null while no page is linked to the book's place: then reading finishes nothing.
+ * A page book in Page view passes `"pages"`, which finishes nothing on its last page; a text PDF's
+ * Pages keep the default, as it stays a word book.
  */
 export function usePageEnd(
 	book: Book,
 	view: PageNav | null,
 	controller: PositionController | undefined,
 	positions: PagePositions | null,
+	shownAs: "strip" | "pages" = "strip",
 ) {
 	const finish = useBookFinish(book.id, book.finishedAt);
-	useFinishOnLastPage(finish, controller, positions);
+	useFinishOnLastPage(finish, controller, positions, shownAs);
 	const offer = useCollectionNext(book);
+	useEndStatsEarly(book);
 	const viewRef = useRef(view);
 	viewRef.current = view;
 	// Keyed by the view it opened in, so a layout switch or re-attach never shows a stale page.
@@ -118,7 +128,7 @@ export function usePageEnd(
 		}),
 		[],
 	);
-	const end = { finish, offer };
+	const end = { book, finish, offer };
 	const ui: ReactNode =
 		view && pastEndOf === view ? <BookEndPage end={end} onBack={() => view.step(-1)} /> : null;
 	return { pastEnd, ui, stripEnd: <BookEndBlock end={end} /> };

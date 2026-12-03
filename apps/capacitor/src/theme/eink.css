@@ -118,13 +118,19 @@ html.eink
 	border-color: #000000 !important;
 }
 
-/* No tint on e-ink: the strip is told apart from the text by its rule. */
+/* The strip is told apart from the text by its rule. */
 html.eink .reader-browse-strip {
-	border-bottom: 2px solid #000000;
+	border-color: #000000;
+	border-bottom-width: 2px;
 	background: #ffffff;
 }
 
-html.eink .reader-browse-strip button > span {
+html.eink .reader-browse-strip--bar {
+	border-top-width: 2px;
+	border-bottom-width: 0;
+}
+
+html.eink .reader-browse-strip button {
 	border-color: #000000;
 }
 

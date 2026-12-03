@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { type ReactNode, useMemo, useRef } from "react";
 import type { ReaderApi } from "@/pages/reader/reader-api/types";
 import { chapterIndexAt, useScrubProgress } from "@/pages/reader/use-scrub-progress";
 import type { Book } from "@/services/db/schema";
@@ -26,6 +26,7 @@ type Props = {
 	/** A window of `WIDE_MIN_PX` or more: the bar spans it as a `BottomBand`. */
 	isWide?: boolean;
 	onShow: () => void;
+	overlay?: ReactNode;
 };
 
 const noop = () => {};
@@ -47,6 +48,7 @@ export function ScrubBar({
 	isResting,
 	isWide = false,
 	onShow,
+	overlay,
 }: Props) {
 	const { wordCount: total, blockStarts: starts, chapters } = outline;
 	const lastWordRef = useRef<number | null>(null);
@@ -113,6 +115,7 @@ export function ScrubBar({
 				</span>
 			}
 			chapter={isWide ? left.chapter || chapterTitle : left.chapter}
+			overlay={overlay}
 		/>
 	);
 }

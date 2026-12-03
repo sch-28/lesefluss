@@ -10,6 +10,7 @@ import {
 	type CollectionShareEntry,
 	collectionReadTrack,
 	collectionShareMatcher,
+	hasRealProgress,
 	isFinished,
 	SHA256_HEX,
 } from "@lesefluss/core";
@@ -257,6 +258,7 @@ type HeldBook = {
 	wordCount: number | null;
 	positionUnit: string;
 	finishedAt: Date | null;
+	firstSittingAt: Date | null;
 	/** Set for a book held through a place's buddy read: whether the member finished that read. */
 	finishedInRead?: boolean;
 };
@@ -267,12 +269,14 @@ const heldBookColumns = {
 	wordCount: syncBooks.wordCount,
 	positionUnit: syncBooks.positionUnit,
 	finishedAt: syncBooks.finishedAt,
+	firstSittingAt: syncBooks.firstSittingAt,
 };
 
 /**
  * A place's buddy read decides it, as the read's own finish rule does; an own
  * book counts as finished only from a finish since the two began the list, so a
- * list both read before starts again at its first place.
+ * list both read before starts again at its first place. Reading needs a real
+ * sitting, as the feed's shelf does, on both sides so the two see one track.
  */
 function entryStateOf(book: HeldBook | undefined, since: Date): CollectionReadEntryState {
 	if (!book) return "missing";
@@ -280,7 +284,7 @@ function entryStateOf(book: HeldBook | undefined, since: Date): CollectionReadEn
 		book.finishedInRead ??
 		(isFinished(book) && book.finishedAt !== null && book.finishedAt >= since);
 	if (finished) return "finished";
-	return book.wordPosition > 0 ? "reading" : "unread";
+	return hasRealProgress(book) ? "reading" : "unread";
 }
 
 /** The user's own books by the digest the list carries for their file; the newest of a file wins. */

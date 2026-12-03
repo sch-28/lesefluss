@@ -64,6 +64,8 @@ export const queryHooks = {
 
 	/** Single book content (large text, cover base64, chapters). */
 	useBookContent: bookHooks.useBookContent,
+	/** One book's stored cover, for a screen without the library's covers map. */
+	useBookCover: bookHooks.useBookCover,
 	/** The stored chapters alone, for a view that never loads the text. */
 	useStoredChapters: bookHooks.useStoredChapters,
 

@@ -98,7 +98,8 @@ export function ReaderChrome({
 	// Where the bar can rest it lies over the text; RSVP and several columns keep it open in the flow,
 	// and so do search hits, since a hit on a page's last line must not hide under their toolbar.
 	const canRest = !rsvp && !isMultiColumn && !search.hits;
-	const browse = useBrowseChrome(controller, outline, browsing, !rsvp && voice.status === "off");
+	const isBrowseShown = !rsvp && voice.status === "off";
+	const browse = useBrowseChrome(controller, outline, browsing, isBrowseShown, !!view?.pagesIn);
 	useReaderCommands({
 		book,
 		isReady,
@@ -142,6 +143,7 @@ export function ReaderChrome({
 				header={
 					<ReaderHeader
 						book={book}
+						title={browse.title}
 						columnPx={column}
 						isWide={isWide}
 						isReady={isReady}
@@ -184,6 +186,8 @@ export function ReaderChrome({
 								extras={props.progress}
 								view={view}
 								canRest={canRest}
+								isHeldOpen={!!browse.barRow}
+								overlay={browse.barRow}
 								showsStatus={!rsvp && !search.hits}
 								isWide={isWide}
 							/>

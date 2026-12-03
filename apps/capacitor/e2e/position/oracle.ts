@@ -46,9 +46,12 @@ export function charStarts(text: string): number[] {
 	return starts;
 }
 
-/** The word at the top of the scroll viewport by the oracle; throws if the DOM disagrees with the tokenizer. */
-export function oracleTopWord(page: Page): Promise<number> {
-	return page.evaluate(() => {
+/**
+ * The word at the top of the scroll viewport, or `insetPx` below it (under the browse strip), by the
+ * oracle; throws if the DOM disagrees with the tokenizer.
+ */
+export function oracleTopWord(page: Page, insetPx = 0): Promise<number> {
+	return page.evaluate((insetPx) => {
 		const w = window as unknown as {
 			__oracleStarts: number[];
 			__oracleText: string;
@@ -56,7 +59,8 @@ export function oracleTopWord(page: Page): Promise<number> {
 		};
 		const starts = w.__oracleStarts;
 		const text = w.__oracleText;
-		const top = (document.querySelector(".lf-scroll") as HTMLElement).getBoundingClientRect().top;
+		const top =
+			(document.querySelector(".lf-scroll") as HTMLElement).getBoundingClientRect().top + insetPx;
 
 		const firstStartAtOrAfter = (offset: number) => {
 			let lo = 0;
@@ -115,5 +119,5 @@ export function oracleTopWord(page: Page): Promise<number> {
 			return lo;
 		}
 		throw new Error("no word below the viewport top");
-	});
+	}, insetPx);
 }

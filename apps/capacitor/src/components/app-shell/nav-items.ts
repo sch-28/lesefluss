@@ -46,7 +46,16 @@ const COLLECTION_PAGE = /^\/tabs\/library\/collections\/([^/]+)/;
 export function activeCollectionId(pathname: string, search: unknown): string | undefined {
 	if (pathname === "/tabs/library") return (search as { collection?: string }).collection;
 	const id = COLLECTION_PAGE.exec(pathname)?.[1];
-	return id && id !== "new" ? decodeURIComponent(id) : undefined;
+	return id && id !== "new" ? decodeOrRaw(id) : undefined;
+}
+
+/** A hand-typed URL may carry a malformed escape; the sidebar must still render. */
+function decodeOrRaw(segment: string): string {
+	try {
+		return decodeURIComponent(segment);
+	} catch {
+		return segment;
+	}
 }
 
 /** A page the desktop sidebar lists as its own row (a collection, shelf or series); that row

@@ -323,3 +323,13 @@ export function missingSlotName(slot: MissingSlot): string {
 	if (slot.kind === "gap") return number ?? "";
 	return number ? `${number} ${slot.entry.title}` : slot.entry.title;
 }
+
+const SHOWN_MISSING = 2;
+
+/** The slots skipped to reach the next book, as one sentence naming the first few. */
+export function missingSentence(skipped: readonly MissingSlot[]): string {
+	const names = skipped.slice(0, SHOWN_MISSING).map(missingSlotName);
+	const more = skipped.length - names.length;
+	const list = more > 0 ? `${names.join(", ")} and ${more} more` : names.join(" and ");
+	return `${list} ${skipped.length === 1 ? "is" : "are"} not in your library.`;
+}

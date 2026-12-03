@@ -17,6 +17,8 @@ const state = vi.hoisted(() => ({
 	entries: new Map<string, unknown[]>(),
 	books: [] as unknown[],
 	booksEnabled: [] as boolean[],
+	stats: undefined as unknown,
+	statsAsked: [] as string[],
 }));
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
@@ -33,12 +35,17 @@ vi.mock("@/services/db/hooks", () => {
 				state.booksEnabled.push(enabled);
 				return done(enabled ? { books: state.books, covers: new Map() } : undefined);
 			},
+			useBookCover: () => done(null),
+			useStatsBook: (id: string) => {
+				state.statsAsked.push(id);
+				return state.stats ? done(state.stats) : { data: undefined, isPending: true };
+			},
 		},
 	};
 });
 
 const { useCollectionNext, useTextEnd } = await import("../collection-next");
-const { BookEndBlock, BookEndPage } = await import("../book-end");
+const { BookEndBlock, BookEndPage, wheelsBack } = await import("../book-end");
 
 const finish = { isFinished: false, set: vi.fn(), byReading: vi.fn() };
 
@@ -77,11 +84,11 @@ const entry = (collectionId: string, id: string, seriesIndex: number): Collectio
 
 function Offer({ book }: { book: Book }) {
 	const offer = useCollectionNext(book);
-	return offer ? <BookEndBlock end={{ finish, offer }} /> : <p>no offer</p>;
+	return offer ? <BookEndBlock end={{ book, finish, offer }} /> : <p>no offer</p>;
 }
 function OfferPage({ book, onBack }: { book: Book; onBack: () => void }) {
 	const offer = useCollectionNext(book);
-	return offer ? <BookEndPage end={{ finish, offer }} onBack={onBack} /> : null;
+	return offer ? <BookEndPage end={{ book, finish, offer }} onBack={onBack} /> : null;
 }
 
 const a = makeBook({ id: "a", title: "Mort" });
@@ -105,6 +112,7 @@ beforeEach(() => {
 	finish.set.mockClear();
 	navigate.mockClear();
 	state.booksEnabled = [];
+	state.stats = { sessionCount: 0, totalDurationMs: 0, firstReadAt: null, lastReadAt: null };
 	state.books = [a, b, c];
 	state.details = new Map([["a", [detail("death", "Death"), detail("fav", "Favourites")]]]);
 	state.members = new Map([
@@ -123,7 +131,7 @@ describe("next in the collection at the end of a book (LESE-268.2)", () => {
 		await show(<Offer book={a} />, "death");
 		expect(view?.text()).toContain("Next in Death");
 		expect(view?.text()).toContain("#2 Entry x is not in your library.");
-		expect(view?.text()).toContain("#3 Reaper Man");
+		expect(view?.text()).toContain("Reaper Man");
 		expect(navigate).not.toHaveBeenCalled();
 		await act(async () => button("Read the next one here")?.click());
 		expect(navigate).toHaveBeenCalledWith({
@@ -189,6 +197,103 @@ describe("next in the collection at the end of a book (LESE-268.2)", () => {
 	});
 });
 
+describe("the end page (LESE-338)", () => {
+	const day = 86_400_000;
+	const noon = new Date(2026, 10, 2, 12).getTime();
+	const read = (
+		sessionCount: number,
+		totalDurationMs: number,
+		firstReadAt: number,
+		lastReadAt: number,
+	) => ({
+		sessionCount,
+		totalDurationMs,
+		firstReadAt,
+		lastReadAt,
+	});
+
+	it("shows the cover's author, the heading and the book's sitting figures", async () => {
+		state.stats = read(2, 5_400_000, noon, noon + 2 * day);
+		await show(<Offer book={{ ...a, author: "Pratchett, Terry" }} />, "death");
+		expect(view?.text()).toContain("Terry Pratchett");
+		expect(view?.container.querySelector("h2")?.textContent).toBe("You reached the end");
+		const stats = view?.container.querySelector("[data-testid=book-end-stats]");
+		expect(stats?.textContent).toBe("1h 30mread2sittings3dstart to end");
+	});
+
+	it("counts the days to the finish, but not to a finish from before the first sitting", async () => {
+		state.stats = read(1, 3_600_000, noon, noon);
+		await show(<Offer book={{ ...a, finishedAt: noon + 4 * day }} />, "death");
+		expect(view?.container.querySelector("[data-testid=book-end-stats]")?.textContent).toContain(
+			"5dstart to end",
+		);
+		view?.unmount();
+		await show(<Offer book={{ ...a, finishedAt: noon - 9 * day }} />, "death");
+		expect(view?.container.querySelector("[data-testid=book-end-stats]")?.textContent).toContain(
+			"1dstart to end",
+		);
+	});
+
+	it("hides the figures of a book without a real sitting, and keeps their height while they load", async () => {
+		state.stats = { sessionCount: 0, totalDurationMs: 0, firstReadAt: null, lastReadAt: null };
+		await show(<Offer book={a} />, "death");
+		expect(view?.container.querySelector("[data-testid=book-end-stats]")).toBeNull();
+		view?.unmount();
+		state.stats = undefined;
+		await show(<Offer book={a} />, "death");
+		expect(
+			view?.container.querySelector("[data-testid=book-end] div.h-16[aria-hidden]"),
+		).not.toBeNull();
+	});
+
+	it("offers the next book by its number and opens the collection", async () => {
+		state.entries = new Map();
+		await show(<Offer book={a} />, "death");
+		await act(async () => button("Continue with book 3")?.click());
+		expect(navigate).toHaveBeenLastCalledWith(
+			expect.objectContaining({ to: "/tabs/reader/$id", params: { id: "b" } }),
+		);
+		await act(async () => button("Open collection")?.click());
+		expect(navigate).toHaveBeenLastCalledWith({
+			to: "/tabs/library/collections/$id",
+			params: { id: "death" },
+		});
+	});
+
+	it("names a series as a series", async () => {
+		state.details = new Map([["a", [{ ...detail("death", "Death"), isSeries: true }]]]);
+		await show(<Offer book={a} />, "death");
+		expect(button("Open the series")).toBeDefined();
+	});
+
+	it("the page book's end page turns back on a tap beside its content, never from a named control", async () => {
+		const onBack = vi.fn();
+		await show(<OfferPage book={a} onBack={onBack} />, "death");
+		const page = view?.container.querySelector<HTMLElement>("[data-testid=book-end-page]");
+		expect(page?.onclick).toBeNull();
+		expect(page?.getAttribute("onclick")).toBeNull();
+		await act(async () =>
+			page?.querySelector<HTMLElement>(":scope > div > [aria-hidden]")?.click(),
+		);
+		expect(onBack).toHaveBeenCalledOnce();
+		await act(async () => button("Mark as finished")?.click());
+		expect(onBack).toHaveBeenCalledOnce();
+	});
+});
+
+describe("wheelsBack", () => {
+	it("turns back on a wheel up only at the top, so a tall end page scrolls first", () => {
+		expect(wheelsBack(0, -40, 0)).toBe(true);
+		expect(wheelsBack(0, -40, 120)).toBe(false);
+		expect(wheelsBack(0, 40, 0)).toBe(false);
+	});
+
+	it("turns back on a sideways wheel to the left, not on the drift of a vertical scroll", () => {
+		expect(wheelsBack(-40, 5, 120)).toBe(true);
+		expect(wheelsBack(-3, 40, 120)).toBe(false);
+	});
+});
+
 describe("the end of a text book", () => {
 	function TextEnd({
 		view: shown,
@@ -197,6 +302,12 @@ describe("the end of a text book", () => {
 	}) {
 		return <>{useTextEnd(a, shown as never, true, finish)}</>;
 	}
+
+	it("asks for the end's figures with the book, before the end shows, so the end page never shifts (LESE-338)", async () => {
+		state.statsAsked = [];
+		await show(<TextEnd view={{ pagesIn: null, end: null as never, step: vi.fn() }} />, "death");
+		expect(state.statsAsked).toContain(a.id);
+	});
 
 	it("puts the end in the view's end slot: a block in scroll, nothing over the text", async () => {
 		const end = document.createElement("div");
@@ -262,5 +373,22 @@ describe("the reader's collection param", () => {
 		expect(readerCollectionParam("")).toBeUndefined();
 		expect(readerCollectionParam(7)).toBeUndefined();
 		expect(readerCollectionParam("x".repeat(65))).toBeUndefined();
+	});
+});
+
+describe("the end's names for a screen reader (LESE-338)", () => {
+	it("names each end region and hides the tap-back layer, so nothing is clickable without a role and name", async () => {
+		await show(<OfferPage book={a} onBack={() => {}} />, "death");
+		const page = document.querySelector("[data-testid=book-end-page]") as HTMLElement;
+		expect(page.tagName).toBe("SECTION");
+		expect(page.getAttribute("aria-label")).toBe("Next in Death");
+		// React's onClick sets no attribute; the tap-back layer is the one full-size box under the content.
+		const tapBack = page.querySelector(":scope > div > div.absolute.inset-0");
+		expect(tapBack?.getAttribute("aria-hidden")).toBe("true");
+		view?.unmount();
+		await show(<Offer book={a} />, "death");
+		expect(document.querySelector("[data-testid=book-end]")?.getAttribute("aria-label")).toBe(
+			"Next in Death",
+		);
 	});
 });

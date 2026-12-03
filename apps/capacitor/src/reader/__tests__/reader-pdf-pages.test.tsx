@@ -287,6 +287,17 @@ describe("a PDF's pages in the reader", () => {
 		expect(db.updateBook).not.toHaveBeenCalled();
 	});
 
+	it("a text PDF stays a word book: turning to its last page saves and finishes it (LESE-339 is page books only)", async () => {
+		pdf.open.mockResolvedValue(fakePdf(3));
+		view = await openPdf("pdf-tap-through");
+		await click(view.getButton("Next page"));
+		await click(view.getButton("Next page"));
+		expect(pageArea(view)?.dataset.page).toBe("3");
+		for (let i = 0; i < 20; i++) await flush();
+		expect(savedWords().at(-1)).toBe(2 * WORDS_PER_PAGE);
+		expect(db.markBookFinished).toHaveBeenCalled();
+	});
+
 	it("writes nothing on a resize, and comes back to its page", async () => {
 		pdf.open.mockResolvedValue(fakePdf(4));
 		view = await openPdf("pdf-resize", { wordPosition: 2500 });
@@ -427,13 +438,15 @@ describe("a PDF's pages in the reader", () => {
 			expect(offer()).toBeNull();
 			expect(area.dataset.page).toBe("3");
 		};
-		await gestureBack((page) => (page as HTMLElement).click());
+		const beside = (page: Element) =>
+			page.querySelector<HTMLElement>(":scope > div > [aria-hidden]");
+		await gestureBack((page) => beside(page)?.click());
 		const pointer = (type: string, clientX: number) =>
 			new PointerEvent(type, { bubbles: true, isPrimary: true, button: 0, pointerId: 1, clientX });
 		await gestureBack((page) => {
 			page.dispatchEvent(pointer("pointerdown", 40));
 			page.dispatchEvent(pointer("pointerup", 200));
-			(page as HTMLElement).click();
+			beside(page)?.click();
 		});
 		for (let i = 0; i < 20; i++) await flush();
 		nothingSaved();
@@ -446,7 +459,7 @@ describe("a PDF's pages in the reader", () => {
 		expect(pageArea(view)?.dataset.page).toBe("3");
 		await keyUp("ArrowRight");
 		const end = view.container.querySelector("[data-testid=book-end-page]");
-		expect(end?.textContent).toContain("End of the book");
+		expect(end?.textContent).toContain("You reached the end");
 		expect(end?.querySelector("[data-testid=collection-next]")).toBeNull();
 		expect(view.queryButton("Mark as finished")).not.toBeNull();
 		for (let i = 0; i < 5; i++) await flush();
@@ -617,7 +630,7 @@ const pageSlider = (r: Rendered) =>
 	r.container.querySelector<HTMLElement>("[role=slider][aria-label='Page']");
 const buttonWith = (text: string) =>
 	[...document.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
-const isBrowsing = (r: Rendered) => r.container.querySelector("[data-browse-strip]") !== null;
+const isBrowsing = (r: Rendered) => r.container.querySelector("[data-testid=browse-bar]") !== null;
 
 describe("going to a page, the page slider and zoom", () => {
 	it("C9h: a typed page shows with the way back and saves nothing; Read here saves it", async () => {
@@ -637,6 +650,31 @@ describe("going to a page, the page slider and zoom", () => {
 		await click(view.getButton("Read here, save this place"));
 		for (let i = 0; i < 20; i++) await flush();
 		expect(savedWords().at(-1)).toBe(3 * WORDS_PER_PAGE);
+	});
+
+	it("browsing in Page view names itself in the header and holds the bar open with its row, covering no page; Back returns both (LESE-338)", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		db.getBookChapters.mockResolvedValue([{ title: "Findings", startWord: 3 * WORDS_PER_PAGE }]);
+		view = await openPdf("pdf-browse-chrome", { wordPosition: WORDS_PER_PAGE });
+		const bar = () => view?.container.querySelector("[data-testid=reader-page-bar]");
+		const heading = () => view?.container.querySelector("h1")?.textContent;
+		const isResting = () => bar()?.classList.contains("reader-progress-bar--resting");
+		expect(isResting()).toBe(true);
+		expect(heading()).toBe("A Printed Report");
+		await click(view.getButton("More actions"));
+		await click(buttonWith("Contents and annotations") as HTMLElement);
+		await click(buttonWith("Findings") as HTMLElement);
+		for (let i = 0; i < 10; i++) await flush();
+		const row = view.container.querySelector("[data-testid=browse-bar]");
+		expect(row).not.toBeNull();
+		expect(pageArea(view)?.contains(row as Node), "the row covers no page").toBe(false);
+		expect(heading()).toBe("Browsing · not saved");
+		expect(isResting()).toBe(false);
+		await click(view.getButton(/^Back to Page 2/));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(isBrowsing(view)).toBe(false);
+		expect(heading()).toBe("A Printed Report");
+		expect(isResting()).toBe(true);
 	});
 
 	it("C9o: Contents lists the text's chapters; one browses to its page and saves only on Read here, one on an unlinked page browses with Back and writes nothing", async () => {

@@ -34,20 +34,21 @@ export function useFinishOnReadEnd(
 	}, [controller, view, wordCount, byReading]);
 }
 
-/** A page book: a settle on its last page; a one-page book's only page is its last from the start. */
+/** In the strip, a settle on the last page (a one-page book: on open); Page view's taps finish nothing (LESE-339). */
 export function useFinishOnLastPage(
 	finish: BookFinish,
 	controller: PositionController | undefined,
 	positions: PagePositions | null,
+	view: "strip" | "pages",
 ) {
 	const { byReading } = finish;
 	useEffect(() => {
-		if (!controller || !positions || positions.pageCount === 0) return;
+		if (view !== "strip" || !controller || !positions || positions.pageCount === 0) return;
 		const last = positions.pageCount - 1;
 		if (last === 0 && controller.browseAnchor() === null) byReading();
 		return controller.subscribe((word, source) => {
 			if (readsEnd(source, controller.browseAnchor() !== null, positions.pageOf(word) >= last))
 				byReading();
 		});
-	}, [controller, positions, byReading]);
+	}, [view, controller, positions, byReading]);
 }

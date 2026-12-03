@@ -624,7 +624,11 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ test: STRIP_VIEW, title: "C9k: in the paged view 40 rapid taps" },
 		{
 			test: "src/reader/shell/__tests__/book-finish.test.tsx",
-			title: "a page book finishes on its last page, a one-page book on open",
+			title: "a page book in the strip finishes on its last page, a one-page book on open",
+		},
+		{
+			test: "src/reader/shell/__tests__/book-finish.test.tsx",
+			title: "turning to the last page in Page view finishes nothing",
 		},
 	],
 	C9l: [
@@ -739,7 +743,9 @@ export const CASES: Record<string, CaseCoverage | CaseCoverage[]> = {
 		{ test: STRIP_VIEW, title: "C9x: a long look before a fling" },
 		{ test: STRIP_VIEW, title: "C9x: reading on at the flung-to spot" },
 		{ test: STRIP_VIEW, title: "a slow webtoon reader, a screen in 5 s", row: true },
-		{ test: STRIP_VIEW, title: "C9x: zoomed in, a fast drag counts the pages" },
+		{ test: STRIP_VIEW, title: "C9x: a webtoon cut into short slices" },
+		{ test: STRIP_VIEW, title: "C9x: a fling over six screens of short slices" },
+		{ test: STRIP_VIEW, title: "C9x: zoomed in, a fast drag counts the screens" },
 		{ test: STRIP_VIEW, title: "C9x: page sizes landing late move no place" },
 		{ spec: "e2e/position/strip-browse.spec.ts", title: "C9x: a fling to the end and a close" },
 		{ spec: "e2e/position/strip-browse.spec.ts", title: "C9x: reading on at the flung-to spot" },

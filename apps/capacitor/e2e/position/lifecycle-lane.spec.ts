@@ -1,5 +1,6 @@
 import { buildEpubBuffer } from "@lesefluss/book-import/test-fixtures/build-epub";
 import { type BrowserContext, expect, type Page } from "@playwright/test";
+import { BROWSE_STRIP_PX } from "../../src/reader/shell/browse-strip-inset";
 import { pendingPositionKey } from "../../src/services/pending-position";
 // Its pages are not framed: the import brings the guard that refuses a retry without a frame stall.
 import { test } from "../helpers/framed-page";
@@ -423,7 +424,10 @@ test.describe("position harness, lifecycle lane", () => {
 		);
 		const paragraph = paragraphStarts.filter((i) => i <= target).at(-1);
 		expect(paragraph, "the target is mid-paragraph, so the snap is seen").toBeLessThan(target);
-		expect(await oracleTopWord(page), "the view shows the paragraph's start").toBe(paragraph);
+		// A scrub browses: the view lands below the browse strip (LESE-338 made it 48 px).
+		expect(await oracleTopWord(page, BROWSE_STRIP_PX), "the view shows the paragraph's start").toBe(
+			paragraph,
+		);
 		await page.waitForTimeout(1000);
 		expect(await saveRequests(page), "a scrub is a preview: nothing is written").toBe(requests);
 		expect(await dbRow(page, bookId)).toEqual(row);

@@ -44,7 +44,7 @@ for (const { spacing, step } of [
 	{ spacing: "Compact", step: "Decrease text size" },
 	{ spacing: "Airy", step: "Increase text size" },
 ])
-	test(`the browse strip in the page layout covers no letter of the first line and moves none, ${spacing} at the ${step.startsWith("Dec") ? "smallest" : "largest"} size (LESE-277)`, async ({
+	test(`the browse row in the page layout lies over the bottom bar and moves no line, ${spacing} at the ${step.startsWith("Dec") ? "smallest" : "largest"} size (LESE-277)`, async ({
 		page,
 	}) => {
 		await openOnNewReader(page);
@@ -66,22 +66,27 @@ for (const { spacing, step } of [
 				const box = el.getBoundingClientRect();
 				const range = document.createRange();
 				let firstLine = Number.POSITIVE_INFINITY;
+				let lastLineBottom = Number.NEGATIVE_INFINITY;
 				const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
 				for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 					range.selectNodeContents(node);
 					for (const r of range.getClientRects())
-						if (r.right > box.left && r.left < box.right && r.width > 0 && r.bottom > box.top)
+						if (r.right > box.left && r.left < box.right && r.width > 0 && r.bottom > box.top) {
 							firstLine = Math.min(firstLine, r.top);
+							if (r.top < box.bottom) lastLineBottom = Math.max(lastLineBottom, r.bottom);
+						}
 				}
 				return {
 					box: [box.left, box.top, box.width, box.height],
 					columns: getComputedStyle(el.firstElementChild ?? el).columnWidth,
 					firstLine,
+					lastLineBottom,
 				};
 			});
 
 		// A scrub jump is the reader's way into browse.
 		await reader.showProgressBar(page);
+		const shown = await layout();
 		// The track, not the whole bar: a wide window drags only on the band's centre (LESE-296).
 		const track = page
 			.getByTestId("reader-scrub-bar")
@@ -97,13 +102,21 @@ for (const { spacing, step } of [
 		await expect(strip).toBeVisible();
 		await reader.waitPositionQuiet(page, 400);
 		const browsing = await layout();
+		expect(
+			[browsing.box, browsing.columns],
+			"the row lays the page out again nowhere (LESE-338)",
+		).toEqual([shown.box, shown.columns]);
 
 		const stripBox = await strip.boundingBox();
-		if (!stripBox) throw new Error("no strip box");
+		const trackBox = await page.getByTestId("reader-scrub-bar").boundingBox();
+		if (!stripBox || !trackBox) throw new Error("no strip or bar box");
 		expect(
-			stripBox.y + stripBox.height,
-			"the strip ends above the first line's glyph box",
-		).toBeLessThanOrEqual(browsing.firstLine);
+			Math.abs(stripBox.y + stripBox.height - (trackBox.y + trackBox.height)),
+			"the row lies over the bar (LESE-338)",
+		).toBeLessThanOrEqual(1);
+		expect(stripBox.y, "the row covers no line of the page").toBeGreaterThanOrEqual(
+			browsing.lastLineBottom,
+		);
 
 		await reader.readFromHere(page);
 		await expect(strip).toBeHidden();
@@ -194,7 +207,7 @@ test.describe("the progress bar at rest on a phone (LESE-245)", () => {
 		).toEqual({ gap: 0, barHeight: 3 });
 	});
 
-	test("page: the middle third toggles the bar, a side tap turns and hides it, the browse strip stays usable at rest", async ({
+	test("page: the middle third toggles the bar, a side tap turns and hides it, browsing holds the bar open with its row", async ({
 		page,
 	}) => {
 		await openOnNewReader(page);
@@ -233,7 +246,7 @@ test.describe("the progress bar at rest on a phone (LESE-245)", () => {
 		const strip = reader.browseBar(page);
 		await expect(strip).toBeVisible();
 		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-		await expect(bar(page)).toHaveClass(resting);
+		await expect(bar(page), "browsing holds the bar open (LESE-338)").not.toHaveClass(resting);
 		await expect(strip).toBeVisible();
 		await page.getByTestId("browse-back").click();
 		await expect(strip).toBeHidden();

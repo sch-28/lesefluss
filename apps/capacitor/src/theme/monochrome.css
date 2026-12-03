@@ -1607,69 +1607,91 @@ body.theme-sepia .cover-image-shimmer {
 	min-width: 0;
 }
 
-/* Lies in the room pages leave above the first line: at 12px with Compact spacing an accent on a capital starts about
- * 24.5px down, so the strip, border included, must not grow past 24px. */
+/* In Scroll a solid row over the text's top, which scrolls under it; in Page view the same row on the bottom bar. */
 .reader-browse-strip {
 	position: absolute;
 	inset-inline: 0;
 	top: 0;
 	display: flex;
-	align-items: stretch;
-	height: 24px;
+	align-items: center;
+	gap: 8px;
+	height: 48px;
 	min-width: 0;
 	margin: 0;
-	/* The tint spans the screen; the row keeps to the text column, as the header does. */
-	padding: 0 max(4px, (100% - var(--reader-column, 100%)) / 2) 0
-		max(12px, (100% - var(--reader-column, 100%)) / 2);
+	/* The row keeps to the chrome's column, as the header does: the window, from a wide window up. */
+	padding: 0 max(8px, (100% - var(--reader-column, 100%)) / 2 + 4px) 0
+		max(16px, (100% - var(--reader-column, 100%)) / 2 + 4px);
 	border: 0;
-	border-bottom: 1px solid var(--primary);
-	background: color-mix(in srgb, var(--primary) 16%, var(--reader-bg));
+	border-bottom: 1px solid var(--border);
+	background: var(--reader-bg);
 	color: var(--reader-text);
-	font-size: 12px; /* ui-rules-allow: font-size -- fits the 24px strip that must clear the first line */
+	font-size: 0.875rem;
 	white-space: nowrap;
+}
+
+/* Over the whole held-open bar; a wide window's band is lower than the row, so it may reach into the page margin above it. */
+.reader-browse-strip--bar {
+	top: auto;
+	bottom: 0;
+	z-index: 1;
+	height: auto;
+	min-height: 100%;
+	padding-bottom: var(--safe-bottom);
+	justify-content: center;
+	border-bottom: 0;
 }
 
 .reader-browse-strip-label {
 	display: flex;
 	flex: 1;
 	align-items: center;
-	gap: 4px;
+	gap: 8px;
 	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--muted-foreground);
+	font-weight: 500;
+}
+
+.reader-browse-strip-label > span {
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
-/* The whole strip height and at least 44px wide is the hit area; the pill inside is only its look. */
 .reader-browse-strip button {
+	position: relative;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	min-width: 44px;
-	padding: 0 4px;
-	border: 0;
+	height: 40px;
+	padding: 0 12px;
+	border: 1px solid var(--border);
+	border-radius: 9999px;
 	background: transparent;
 	color: inherit;
 	font: inherit;
+	font-weight: 600;
 	cursor: pointer;
+}
+
+/* The whole row's height is the hit area; the pill is only its look. */
+.reader-browse-strip button::before {
+	content: "";
+	position: absolute;
+	inset: -4px 0;
 }
 
 .reader-browse-strip button > span {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	padding: 0 8px;
-	line-height: 18px;
-	border: 1px solid color-mix(in srgb, var(--primary) 55%, transparent);
-	border-radius: 9999px;
-	font-size: 11px; /* ui-rules-allow: font-size -- fits the 24px strip that must clear the first line */
-	font-weight: 500;
+	gap: 8px;
 }
 
-.reader-browse-strip button.reader-browse-strip-primary > span {
+.reader-browse-strip button.reader-browse-strip-primary {
 	border-color: var(--primary);
 	background: var(--primary);
 	color: var(--primary-foreground);
-	font-weight: 600;
 }
 
 .reader-browse-strip svg {
@@ -1678,14 +1700,9 @@ body.theme-sepia .cover-image-shimmer {
 	flex-shrink: 0;
 }
 
-.reader-browse-strip button > span svg {
-	width: 14px;
-	height: 14px;
-}
-
 .reader-browse-strip button:focus-visible {
 	outline: 2px solid var(--ring, currentColor);
-	outline-offset: -2px;
+	outline-offset: 2px;
 }
 
 /* An empty chapter line holds the label's two-line height, so the page never re-breaks as the label changes. */
@@ -1752,6 +1769,7 @@ body.theme-sepia .cover-image-shimmer {
 
 /* Their own hit areas: drop the coarse-pointer box from tokens.css, whose size and
    translate would otherwise combine with the inset and shift the area off the dot. */
+.reader-browse-strip button::before,
 .reader-buddy-marker::before,
 .reader-discussion-tick::before {
 	width: auto;

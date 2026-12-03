@@ -1,5 +1,5 @@
 import type React from "react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Spread } from "../pages/layout/spread-plan";
 import { pageLabel, pageShortLabel } from "../pages/page-label";
 import type { PageZoomStore } from "../pages/page-zoom-store";
@@ -20,6 +20,10 @@ type Props = React.PropsWithChildren<{
 	/** Right to left, the track fills and steps from the right. */
 	isRtl?: boolean;
 	spread?: Spread | null;
+	/** Open whatever the user last did with it, e.g. while the browse row sits on it; it returns to that after. */
+	isHeldOpen?: boolean;
+	/** Lies over the whole bar, e.g. the browse row while browsing. */
+	overlay?: ReactNode;
 }>;
 
 /**
@@ -28,6 +32,7 @@ type Props = React.PropsWithChildren<{
  */
 export function PageBar(props: Props) {
 	const { view, page, pageCount, anchorPage, zoom, isRtl = false, spread = null } = props;
+	const isHeldOpen = props.isHeldOpen ?? false;
 	const [isShown, setShown] = useBarShown(view);
 	const [preview, setPreview] = useState<number | null>(null);
 	const trackRef = useRef<HTMLDivElement>(null);
@@ -54,7 +59,7 @@ export function PageBar(props: Props) {
 		view.jumpTo(to);
 	};
 	const at = preview ?? page;
-	const isResting = !isShown && preview === null;
+	const isResting = !isShown && preview === null && !isHeldOpen;
 	return (
 		<div
 			className={`reader-progress-bar reader-progress-bar--window lf-scrub-bar ${isResting ? "reader-progress-bar--resting" : ""}`}
@@ -118,6 +123,7 @@ export function PageBar(props: Props) {
 					</div>
 				</div>
 			</div>
+			{props.overlay}
 		</div>
 	);
 }

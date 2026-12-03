@@ -5,7 +5,7 @@ vi.mock("../../../services/social/cache", () => ({ useRefetchSocialOnForeground:
 vi.mock("../../../services/social/inbox", () => ({ useUnreadCount: () => ({}) }));
 vi.mock("../../../services/sync", () => ({ SYNC_ENABLED: true }));
 
-const { isSidebarListPage } = await import("../nav-items");
+const { activeCollectionId, isSidebarListPage } = await import("../nav-items");
 
 describe("isSidebarListPage", () => {
 	it("hands the highlight to the sidebar row on a collection, shelf or series page", () => {
@@ -22,5 +22,13 @@ describe("isSidebarListPage", () => {
 		expect(isSidebarListPage("/tabs/library/book/b1", {})).toBe(false);
 		expect(isSidebarListPage("/tabs/stats", {})).toBe(false);
 		expect(isSidebarListPage("/tabs/library/collections/new", {})).toBe(false);
+	});
+});
+
+describe("activeCollectionId", () => {
+	it("decodes the collection page's id, and keeps a malformed escape as typed rather than throwing (LESE-339)", () => {
+		expect(activeCollectionId("/tabs/library/collections/a%20b", {})).toBe("a b");
+		expect(activeCollectionId("/tabs/library/collections/50%", {})).toBe("50%");
+		expect(isSidebarListPage("/tabs/library/collections/%E0%A4%A", {})).toBe(true);
 	});
 });

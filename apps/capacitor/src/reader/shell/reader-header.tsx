@@ -31,6 +31,7 @@ export type HeaderProps = {
 };
 
 type Props = Omit<HeaderProps, "fold"> & {
+	title?: string;
 	columnPx: number;
 	/** A web serial's previous and next chapter, after Back. */
 	seriesNav: ReactNode;
@@ -41,7 +42,7 @@ type Props = Omit<HeaderProps, "fold"> & {
  * The header row on the text column. Measured in rem, so large system text folds
  * icons into ⋯ and, with no room left, hides the title; on touch the ⋯ sheet's header still names the book.
  */
-export function ReaderHeader({ columnPx, seriesNav, onBack, ...props }: Props) {
+export function ReaderHeader({ title, columnPx, seriesNav, onBack, ...props }: Props) {
 	const ref = useRef<HTMLElement>(null);
 	const size = {
 		widthPx: headerRowWidthPx(useElementWidth(ref), columnPx),
@@ -54,7 +55,7 @@ export function ReaderHeader({ columnPx, seriesNav, onBack, ...props }: Props) {
 			ref={ref}
 			width="text"
 			columnWidth={`${columnPx}px`}
-			title={props.book.title}
+			title={title ?? props.book.title}
 			isTitleHidden={fold.isTight}
 			isPacked
 			onBack={onBack}

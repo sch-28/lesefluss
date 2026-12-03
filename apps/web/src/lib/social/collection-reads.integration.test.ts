@@ -112,10 +112,16 @@ describe.skipIf(!hasDb)("collection buddy reads (integration)", () => {
 		await setCollectionRead(recipient, { shareId: list.shareId, action: "join" });
 		return list;
 	}
-	async function setPosition(userId: string, bookId: string, wordPosition: number) {
+	/** A place read to in a real sitting, or `{ sitting: false }` a place only looked at. */
+	async function setPosition(
+		userId: string,
+		bookId: string,
+		wordPosition: number,
+		{ sitting = true } = {},
+	) {
 		await db
 			.update(syncBooks)
-			.set({ wordPosition })
+			.set({ wordPosition, firstSittingAt: sitting ? new Date() : null })
 			.where(and(eq(syncBooks.userId, userId), eq(syncBooks.bookId, bookId)));
 	}
 	/** The last page shown: the app stores the finish with the place. */
@@ -457,6 +463,14 @@ describe.skipIf(!hasDb)("collection buddy reads (integration)", () => {
 		expect(moved.members[0]).toMatchObject({ current: { index: 2, title: "Issue 1" } });
 	});
 
+	test("a place past the start shows as Reading to the friend only after a real sitting (LESE-339)", async () => {
+		const { shareId, bookOf } = await together(alice, bob, ["ab"]);
+		await setPosition(alice, bookOf(alice, 0), 3000, { sitting: false });
+		expect((await getCollectionRead(bob, shareId)).next).toMatchObject({ theirs: "unread" });
+		await setPosition(alice, bookOf(alice, 0), 3000);
+		expect((await getCollectionRead(bob, shareId)).next).toMatchObject({ theirs: "reading" });
+	});
+
 	test("an update the friend has not applied tells the sender nothing of their books", async () => {
 		const { shareId, body, bookOf } = await together(alice, bob, ["ab"]);
 		// A file only the friend holds, which the sender never had.
@@ -471,6 +485,7 @@ describe.skipIf(!hasDb)("collection buddy reads (integration)", () => {
 			content: null,
 			wordCount: PAGES,
 			wordPosition: 3000,
+			firstSittingAt: now,
 			positionUnit: "page",
 			sourceSha256: probe,
 			originalFormat: "cbz",

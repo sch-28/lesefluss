@@ -67,6 +67,9 @@ export const bookKeys = {
 	/** Cover images map (bookId → base64 data URL). */
 	covers: ["book-covers"] as const,
 
+	/** One book's cover. */
+	cover: (id: string) => ["book-covers", id] as const,
+
 	/** Every non-tombstoned book row including series chapters. */
 	allIncludingChapters: ["books", "all-including-chapters"] as const,
 

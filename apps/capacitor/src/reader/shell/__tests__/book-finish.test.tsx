@@ -61,12 +61,14 @@ function TextBook({
 function PageBook({
 	controller,
 	pageCount,
+	shownAs = "strip",
 }: {
 	controller: PositionController;
 	pageCount: number;
+	shownAs?: "strip" | "pages";
 }) {
 	finish = useBookFinish("b1", null);
-	useFinishOnLastPage(finish, controller, wholePages(pageCount));
+	useFinishOnLastPage(finish, controller, wholePages(pageCount), shownAs);
 	return <p>{finish.isFinished ? "finished" : "open"}</p>;
 }
 
@@ -173,7 +175,7 @@ describe("reading the end (LESE-327)", () => {
 		expect(db.markBookFinished).toHaveBeenCalledTimes(1);
 	});
 
-	it("a page book finishes on its last page, a one-page book on open", async () => {
+	it("a page book in the strip finishes on its last page, a one-page book on open", async () => {
 		const { controller, move } = fakeController();
 		rendered = await render(<PageBook controller={controller} pageCount={3} />);
 		await move(1000, "settle");
@@ -189,6 +191,28 @@ describe("reading the end (LESE-327)", () => {
 		rendered = await render(<PageBook controller={single.controller} pageCount={1} />);
 		await flush();
 		expect(db.markBookFinished).toHaveBeenCalledTimes(1);
+	});
+
+	it("turning to the last page in Page view finishes nothing, a one-page book neither; Mark as finished does (LESE-339)", async () => {
+		const { controller, move } = fakeController();
+		rendered = await render(<PageBook controller={controller} pageCount={3} shownAs="pages" />);
+		await move(1000, "settle");
+		await move(2000, "settle");
+		await move(2000, "settle");
+		await flush();
+		expect(db.markBookFinished).not.toHaveBeenCalled();
+		expect(rendered.text()).toBe("open");
+		await act(async () => finish?.set(true));
+		expect(db.markBookFinished).toHaveBeenCalledTimes(1);
+		rendered.unmount();
+
+		db.markBookFinished.mockClear();
+		const single = fakeController();
+		rendered = await render(
+			<PageBook controller={single.controller} pageCount={1} shownAs="pages" />,
+		);
+		await flush();
+		expect(db.markBookFinished).not.toHaveBeenCalled();
 	});
 
 	it("a failed write puts the state back", async () => {

@@ -18,6 +18,7 @@ const db = vi.hoisted(() => ({
 	getEntriesForBook: vi.fn(async () => []),
 	getBookmarksByBook: vi.fn(async () => []),
 	toggleBookmarkOnScreen: vi.fn(async () => {}),
+	markBookFinished: vi.fn(async () => true),
 }));
 
 vi.mock("@/hooks/use-media-query", async (importOriginal) => {
@@ -182,7 +183,7 @@ describe("a book of pages in the reader", () => {
 		expect(labels.some((l) => l.includes("classic reader"))).toBe(false);
 	});
 
-	it("jumps to a contents entry's page without saving; browsing, the strip shows and header back asks first", async () => {
+	it("jumps to a contents entry's page without saving; browsing, the bar's row shows and header back asks first", async () => {
 		view = await openPageBook("scan-jump");
 		await click(view.getButton("More actions"));
 		const contents = [...document.querySelectorAll("button")].find((b) =>
@@ -200,7 +201,11 @@ describe("a book of pages in the reader", () => {
 		expect(db.updateBook).not.toHaveBeenCalled();
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 		expect(db.getBookContent).not.toHaveBeenCalled();
-		expect(view.container.querySelector("[data-browse-strip]")).not.toBeNull();
+		expect(view.container.querySelector("[data-browse-strip]")).toBeNull();
+		expect(
+			view.container.querySelector("[data-testid=browse-bar]")?.parentElement?.dataset.testid,
+			"the row lies inside the bar it covers, over no line of the page",
+		).toBe("reader-page-bar");
 		expect(view.getButton("Back to Page 2 of 3, the saved place")).toBeTruthy();
 		await click(view.getButton("Back"));
 		const dialog = document.querySelector("[data-testid=leave-browse-dialog]");
@@ -281,6 +286,28 @@ describe("a book of pages in the reader", () => {
 		view = await openPageBook("manga-chosen", comic, { direction: "rtl", row });
 		expect(nextPageSide(view)).toBe("right");
 		expect(hint.keep).not.toHaveBeenCalled();
+	});
+
+	it("LESE-339: turning a comic to its last page in Single saves it and finishes nothing", async () => {
+		const size = { width: 600, height: 900 };
+		view = await openPageBook("comic-tap-through", comic, {
+			renderer: {
+				size: () => size,
+				measure: async () => size,
+				draw: async (_index, scale) => ({
+					element: document.createElement("canvas"),
+					scale,
+					release() {},
+				}),
+			},
+		});
+		await click(view.getButton("Next page"));
+		for (let i = 0; i < 20; i++) await flush();
+		expect(
+			view.container.querySelector("[data-testid=reader-pages]")?.getAttribute("data-page"),
+		).toBe("3");
+		expect(db.writeReaderPosition).toHaveBeenCalled();
+		expect(db.markBookFinished).not.toHaveBeenCalled();
 	});
 
 	it("C9z: Scroll shows the strip and Single the page again, on the same page, with no write", async () => {

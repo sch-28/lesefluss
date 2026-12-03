@@ -584,7 +584,7 @@ describe("C9x: a strip moved faster than reading browses, as text does (LESE-334
 		const read = [...comic.saves];
 		const place = comic.controller.word();
 		expect(Math.floor(place / 1000)).toBe(44);
-		// 40 s on one spot would allow 14400 positions at reading pace; the fling crosses ~14000.
+		// A rest counts for 2.5 s at most, 2.5 screens at reading pace; the fling crosses ~12.
 		comic.scrollTo(comic.maxTop(), 40_000);
 		expect(comic.controller.browseAnchor()?.word).toBe(place);
 		await comic.controller.flush();
@@ -628,10 +628,31 @@ describe("C9x: a strip moved faster than reading browses, as text does (LESE-334
 		expect(comic.isFinished()).toBe(true);
 	});
 
-	it("C9x: zoomed in, a fast drag counts the pages it crossed, not the zoomed pixels", () => {
+	it("C9x: a webtoon cut into short slices, read a screen in 4 s, crosses five pages a screen and still saves every rest (LESE-339)", () => {
+		const comic = openComic(Array.from({ length: 200 }, () => 160));
+		for (let top = 800; top < comic.maxTop(); top += 800) comic.scrollTo(top, 4000);
+		comic.scrollTo(comic.maxTop(), 4000);
+		expect(comic.controller.browseAnchor()).toBeNull();
+		expect(comic.saves.every((save) => save.source === "settle")).toBe(true);
+		expect(comic.sitting.rewind, "the sitting keeps its time").not.toHaveBeenCalled();
+		expect(comic.sitting.setReading).not.toHaveBeenCalledWith(false);
+		expect(comic.isFinished()).toBe(true);
+	});
+
+	it("C9x: a fling over six screens of short slices browses, though over four it would not (LESE-339)", () => {
+		const slices = Array.from({ length: 200 }, () => 160);
+		const near = openComic(slices);
+		near.scrollTo(4 * 800);
+		expect(near.controller.browseAnchor()).toBeNull();
+		const far = openComic(slices);
+		far.scrollTo(6 * 800);
+		expect(far.controller.browseAnchor()?.word).toBe(0);
+	});
+
+	it("C9x: zoomed in, a fast drag counts the screens it crossed at fit, not the zoomed pixels", () => {
 		const comic = openComic(WEBTOON, { room: 3 });
 		comic.zoom(3, 0);
-		// 7200 px at zoom 3 is under 4 pages; at fit the same drag would cross 11.
+		// 7200 px at zoom 3 is 3 screens at fit; unzoomed the same drag would cross 9.
 		comic.scrollTo(7200);
 		expect(comic.controller.browseAnchor()).toBeNull();
 		expect(comic.saves).toEqual([{ word: 3846, source: "settle" }]);
@@ -650,7 +671,7 @@ describe("C9x: a strip moved faster than reading browses, as text does (LESE-334
 		expect(comic.saves.at(-1)?.source).toBe("settle");
 	});
 
-	it("C9k: in the paged view 40 rapid taps each save their page as a settle, never browse, and the last page finishes", () => {
+	it("C9k: in the paged view 40 rapid taps each save their page as a settle and never browse", () => {
 		const clock = fakeClock();
 		const { writer, saves } = spyWriter();
 		const controller = createPositionController({
@@ -659,10 +680,6 @@ describe("C9x: a strip moved faster than reading browses, as text does (LESE-334
 			writer,
 			now: clock.now,
 			detectSkims: false,
-		});
-		let finished = false;
-		controller.subscribe((word, source) => {
-			if (readsEnd(source, controller.browseAnchor() !== null, word >= 39_000)) finished = true;
 		});
 		const view = attachPagesView(controller, wholePages(40), { onShow: () => {} });
 		for (let page = 1; page < 40; page++) {
@@ -673,6 +690,5 @@ describe("C9x: a strip moved faster than reading browses, as text does (LESE-334
 		expect(saves).toHaveLength(39);
 		expect(saves.every((save) => save.source === "settle")).toBe(true);
 		expect(saves.at(-1)?.word).toBe(39_000);
-		expect(finished).toBe(true);
 	});
 });

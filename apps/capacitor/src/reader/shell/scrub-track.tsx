@@ -63,10 +63,20 @@ type FrameProps = {
 	track: ReactNode;
 	label: ReactNode;
 	chapter: ReactNode;
+	/** Lies over the whole bar, e.g. the browse row while browsing in Page view. */
+	overlay?: ReactNode;
 };
 
 /** The bar around the track: a phone's two-line label under it, or a `BottomBand` across a wide window. */
-export function ScrubFrame({ isWide, isResting, pointer, track, label, chapter }: FrameProps) {
+export function ScrubFrame({
+	isWide,
+	isResting,
+	pointer,
+	track,
+	label,
+	chapter,
+	overlay = null,
+}: FrameProps) {
 	return (
 		<div
 			{...(isWide ? {} : pointer)}
@@ -98,6 +108,7 @@ export function ScrubFrame({ isWide, isResting, pointer, track, label, chapter }
 					</div>
 				</>
 			)}
+			{overlay}
 		</div>
 	);
 }
