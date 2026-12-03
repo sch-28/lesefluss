@@ -236,11 +236,15 @@ async function fetchRequest(fetch: Fetcher, req: ConnectorRequest): Promise<Conn
 		range: null,
 		maxBytes: MAX_TEXT_BYTES,
 	});
-	const text = req.method === "HEAD" ? "" : await res.text();
+	const { bytes, overflow } =
+		req.method === "HEAD"
+			? { bytes: new Uint8Array(0), overflow: false }
+			: await readCapped(res, MAX_TEXT_BYTES);
+	const text = new TextDecoder().decode(bytes);
 	return {
 		status: res.status,
 		body: text.slice(0, MAX_BODY_CHARS),
-		truncated: text.length > MAX_BODY_CHARS,
+		truncated: overflow || text.length > MAX_BODY_CHARS,
 		headers: {
 			contentType: res.headers.get("content-type"),
 			contentLength: res.headers.get("content-length"),

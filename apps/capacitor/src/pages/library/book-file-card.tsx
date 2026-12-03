@@ -1,6 +1,8 @@
 import { Card } from "@/components/card";
 import { formatBytes } from "@/utils/format-bytes";
 import { formatCount } from "@/utils/format-number";
+import type { Connection } from "../../services/connectors/connections";
+import { connectorHooks } from "../../services/db/hooks/use-connectors";
 import type { Book } from "../../services/db/schema";
 import { isPageBook, pageCountOf } from "../../services/page-books";
 import { formatDate } from "../../utils/date-utils";
@@ -17,6 +19,7 @@ import { useBookJourney } from "./book-journey";
 export function BookFileCard({ book }: { book: Book }) {
 	// The journey above shows the dates once the book has one, the chapter list below the chapter count.
 	const { journey } = useBookJourney(book);
+	const { data: connections } = connectorHooks.useConnections();
 	const rows: Array<[string, string]> = [
 		["Format", formatOf(book)],
 		[
@@ -31,7 +34,7 @@ export function BookFileCard({ book }: { book: Book }) {
 		rows.push(["Added", formatDate(book.addedAt)]);
 		if (book.finishedAt != null) rows.push(["Finished", formatDate(book.finishedAt)]);
 	}
-	rows.push(["Source", describeSource(book)]);
+	rows.push(["Source", describeSource(book, connections)]);
 
 	return (
 		<Card title="About this file" className="mt-4">
@@ -62,7 +65,15 @@ function formatOf(book: Book): string {
 	return converted ? `${format} (from CBR)` : format;
 }
 
-function describeSource(book: Book): string {
+function describeSource(
+	book: Book,
+	connections: readonly Pick<Connection, "id" | "label" | "connectedHere">[] | undefined,
+): string {
+	if (book.sourceConnectorId) {
+		const connection = connections?.find((c) => c.id === book.sourceConnectorId);
+		if (connection?.connectedHere) return connection.label;
+		return `${connection?.label ?? "Your storage"}, not set up on this device`;
+	}
 	switch (book.source) {
 		case "gutenberg":
 			return "Project Gutenberg";

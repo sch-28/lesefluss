@@ -21,6 +21,8 @@ export type LayoutView = {
 	rectsFor: ReaderLayout["rectsFor"];
 	/** A page in page mode, a screen in scroll mode: the volume keys' move. */
 	step(direction: 1 | -1): void;
+	/** Page layout: the turn an arrow key names, towards a side of the screen (1 right). */
+	stepTowards?(side: 1 | -1): void;
 	/** The focus is on the book's view, whose own keys page or scroll it. */
 	hasFocus(): boolean;
 	onMoved(listener: () => void): () => void;

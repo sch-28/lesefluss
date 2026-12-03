@@ -150,6 +150,12 @@ const exportPage = (await import("../../../routes/tabs/settings/export")).Route 
 const generalPage = (await import("../../../routes/tabs/settings/general"))
 	.Route as unknown as Page;
 const { default: RsvpSettingsForm } = await import("../rsvp-settings-form");
+// Loaded at collection: a code-split page loaded inside a test can outlast its timeout under load (LESE-336).
+await Promise.all(
+	[settingsRoot, speedPage, goalsPage, diagnosticsPage, listenPage, exportPage, generalPage].map(
+		(route) => route.options.component.preload?.(),
+	),
+);
 
 const book = (id: string, over: Record<string, unknown> = {}) => ({
 	id,

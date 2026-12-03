@@ -12,6 +12,7 @@ import {
 	RATING_STARS,
 	ratingStars,
 	readingProgress,
+	sharedStatus,
 	statusAfterRealSitting,
 } from "../books";
 
@@ -35,11 +36,25 @@ describe("bookStatus", () => {
 		expect(bookStatus(lastPage)).toBe("reading");
 	});
 
-	it("keeps a book with a saved position but no real sitting on Want to read", () => {
-		expect(bookStatus({ wordCount: 100, wordPosition: 50, firstSittingAt: null })).toBe("want");
+	it("puts a book with a saved place past its start on Reading, with or without a real sitting (LESE-335)", () => {
+		expect(bookStatus({ wordCount: 100, wordPosition: 3, firstSittingAt: null })).toBe("reading");
 		expect(bookStatus({ wordCount: 100, wordPosition: 50, firstSittingAt: undefined })).toBe(
-			"want",
+			"reading",
 		);
+		expect(
+			bookStatus({ wordCount: 100, wordPosition: 3, status: "want", firstSittingAt: null }),
+		).toBe("want");
+	});
+
+	it("shows others an automatic Reading only after a real sitting (LESE-335)", () => {
+		expect(sharedStatus({ wordCount: 100, wordPosition: 3, firstSittingAt: null })).toBe("want");
+		expect(sharedStatus({ wordCount: 100, wordPosition: 3, ...SAT })).toBe("reading");
+		expect(
+			sharedStatus({ wordCount: 100, wordPosition: 3, status: "reading", firstSittingAt: null }),
+		).toBe("reading");
+		expect(
+			sharedStatus({ wordCount: 100, wordPosition: 3, finishedAt: 7, firstSittingAt: null }),
+		).toBe("finished");
 	});
 
 	it("takes a reset book off Reading even though its first sitting stays recorded", () => {

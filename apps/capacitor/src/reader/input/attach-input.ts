@@ -21,12 +21,12 @@ export type InputHandlers = {
 	selection(selection: ShownSelection | null): void;
 	/** The saved highlight on this word: a long press there selects it. */
 	highlightAt?(word: number): WordSelection | null;
-	/** Page layout: a turn while a selection drag holds at the edge, saving no position; false at the book's ends. */
-	edgeTurn?(direction: 1 | -1): boolean;
+	/** Page layout: a turn towards the screen side (1 right) a selection drag holds at, saving no position; false at the book's ends. */
+	edgeTurn?(side: 1 | -1): boolean;
 	/** Scroll layout: a mouse selection drag held at an edge scrolls by `dy`, as the native selection did (LESE-274). */
 	edgeScroll?(dy: number): void;
-	/** Page layout: a horizontal swipe, a user turn like a tap in a side zone. */
-	swipe?(direction: 1 | -1): void;
+	/** Page layout: a horizontal swipe, a user turn like a tap in the side zone `side` (1 right). */
+	swipe?(side: 1 | -1): void;
 };
 
 export type BookInput = {

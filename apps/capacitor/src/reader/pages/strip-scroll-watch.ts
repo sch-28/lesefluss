@@ -15,6 +15,10 @@ export function stripScrollWatch(el: HTMLElement) {
 				Math.abs(el.scrollTop - from.top) >= 1 || Math.abs(el.scrollLeft - from.left) >= 1;
 			if (event.touches.length === 1 && moved) scrolled = true;
 		},
+		end(event: TouchEvent) {
+			// Down to one finger after a pinch that panned: that pan is no one-finger scroll, so a re-grip pinches again.
+			if (event.touches.length === 1) from = { top: el.scrollTop, left: el.scrollLeft };
+		},
 		scrolledAlone: () => scrolled,
 	};
 }

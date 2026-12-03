@@ -4,7 +4,7 @@ import { readerKeyCommandsFor } from "../key-commands";
 import type { ReaderCommandsInput } from "../use-reader-commands";
 
 function setup({ focused = false, rsvp = false, page = false, selecting = false } = {}) {
-	const view = { step: vi.fn(), hasFocus: () => focused };
+	const view = { step: vi.fn(), stepTowards: vi.fn(), hasFocus: () => focused };
 	const rsvpHandle = {
 		togglePlayPause: vi.fn(),
 		forwardSentence: vi.fn(),
@@ -39,11 +39,23 @@ describe("the reader's keys", () => {
 
 		const page = setup({ page: true });
 		page.press("ArrowRight");
+		page.press("PageDown");
+		expect(page.view.stepTowards).toHaveBeenCalledWith(1);
 		expect(page.view.step).toHaveBeenCalledWith(1);
 
 		const focused = setup({ focused: true });
 		expect(focused.press("ArrowDown")).toBe(false);
 		expect(focused.view.step).not.toHaveBeenCalled();
+	});
+
+	it("in pages an arrow names a side, which a right-to-left book turns the other way; the page keys keep reading order (LESE-335)", () => {
+		const { press, view } = setup({ page: true });
+		press("ArrowLeft");
+		press("ArrowRight");
+		press("PageUp");
+		press(" ");
+		expect(view.stepTowards.mock.calls).toEqual([[-1], [1]]);
+		expect(view.step.mock.calls).toEqual([[-1], [1]]);
 	});
 
 	it("in RSVP the sentence and speed keys reach RSVP, not the page", () => {

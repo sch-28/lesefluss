@@ -14,8 +14,8 @@ export function quietMoves(moves: ViewMoves) {
 				return target;
 			},
 		}),
-		edgeTurn: (page: PageLayout) => (direction: 1 | -1) => {
-			const turned = page.turn(direction, true);
+		edgeTurn: (page: PageLayout) => (side: 1 | -1) => {
+			const turned = page.turnTowards(side, true);
 			if (turned) moves.notify();
 			return turned;
 		},

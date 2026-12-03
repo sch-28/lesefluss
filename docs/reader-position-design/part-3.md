@@ -49,7 +49,7 @@ No old-unit write can land after the swap. In-flight writes were drained, and wr
 |---|---|---|
 | `TOUCH_SLOP_PX` | 8 | window going live, read-aloud detach |
 | `MOVE_PX` | 4 | content check |
-| `TOP_EDGE_SLACK_PX` | 2 | `topVisibleWord`, `isOnTopEdge`, on target |
+| `TOP_EDGE_SLACK_PX` | 2 | the classic reader's; gone with it (LESE-302), the scroll layout uses `KEPT_LINE_ABOVE_EDGE` |
 | `KEPT_LINE_ABOVE_EDGE` | ½ the word's line box | `scroll-layout.ts`: the settle's half-below check and `offsetInView`; how far above the top edge the settled line may start: the settle takes the first word whose box is at least half below the edge. A relayout keeps a kept offset while it is less than the new box's height above the edge, so one size, font or spacing step keeps it (N1d, LESE-333) |
 | `PAGE_BOOK_BROWSE_PACE` | faster than 0.36 positions/ms (1.8 pages in 5 s) over at least 6000 positions (6 pages); a rest before a step counts for at most 8.3 s, so one step after any rest reads at most 3000 positions | a page book's strip browses a move this fast and far, as text does (C9x, LESE-334). The pace is the session tracker's page-mode jump pace (1200 positions per 5 s tick, past which a step is not credited) with the text pace's 1.5 headroom; the distance is the text's 2000 words scaled from scroll to page mode by the same tracker (400 → 1200 per tick). The rest cap keeps a long look on one panel from letting the next fling pass as reading (text has none: its break-even rest is 100 s). Positions are pages, not pixels, so zoom and late page sizes do not change it. A webtoon screen (800 px on 624 px segments at 390 wide) read every 4 s stays under it |
 | `QUIET_FRAMES` | 2 frames | own debounce, release quiet, tail (each together with its ms minimum) |

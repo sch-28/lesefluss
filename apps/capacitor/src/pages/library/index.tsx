@@ -143,6 +143,7 @@ import { useReadingListImport } from "./use-reading-list-import";
 import { type ShelfEntry, useSmartShelves } from "./use-smart-shelves";
 import { ViewSheet } from "./view-sheet";
 import VirtualBookGrid from "./virtual-book-grid";
+import { useLibraryRefreshLabel } from "./watched-folder-note";
 
 const LOCAL_NOTICE_KEY = "lesefluss:local-notice-dismissed";
 const VIEW_MODE_KEY = "lesefluss:library-view-mode";
@@ -177,6 +178,7 @@ const Library: React.FC = () => {
 		clearError,
 	} = useBookSync();
 	const { isLoggedIn, syncNow, isSyncing } = useSyncContext();
+	const syncLabel = useLibraryRefreshLabel();
 	const navigate = useNavigate();
 	const qc = useQueryClient();
 	const { collection: collectionId, shelf: shelfId } = useSearch({ from: "/tabs/library/" });
@@ -1062,8 +1064,8 @@ const Library: React.FC = () => {
 								<HeaderAction
 									disabled={isSyncing || isTransferring || isCheckingFolders}
 									onClick={handleRefresh}
-									aria-label="Sync"
-									title="Sync"
+									aria-label={syncLabel}
+									title={syncLabel}
 								>
 									{isSyncing || isCheckingFolders ? (
 										<Loader2 className="animate-spin" />

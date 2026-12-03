@@ -1,5 +1,4 @@
 import {
-	bookStatus,
 	type Milestones,
 	PROFILE_SECTIONS,
 	type ProfileBook,
@@ -9,6 +8,7 @@ import {
 	type ProfileView,
 	readingProgress,
 	SOCIAL_API,
+	sharedStatus,
 } from "@lesefluss/core";
 import { and, count, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { type DbExecutor, db } from "~/db";
@@ -110,7 +110,7 @@ export function shelvesFromRows(
 
 	for (const row of rows) {
 		const wordCount = row.wordCount ?? 0;
-		const status = bookStatus({
+		const status = sharedStatus({
 			wordCount,
 			wordPosition: row.wordPosition,
 			positionUnit: row.positionUnit,

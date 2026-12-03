@@ -117,7 +117,7 @@ export const SyncBookFieldsSchema = z.object({
 	// Optional for the same reason as `finishedAt`: absent means the client has
 	// no such field, not that the book has no add date.
 	addedAt: z.number().int().nonnegative().nullable().optional(),
-	// Start of the book's first real sitting (see bookStatus()). Earliest wins on
+	// Start of the book's first real sitting (see sharedStatus()). Earliest wins on
 	// merge; optional for the same reason as `finishedAt`.
 	firstSittingAt: z.number().int().nonnegative().nullable().optional(),
 	// Tokenizer the book's word positions are counted by (TokenizerVersion). It

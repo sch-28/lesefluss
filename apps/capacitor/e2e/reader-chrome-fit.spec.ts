@@ -54,11 +54,9 @@ for (const { spacing, step } of [
 		const stepper = popover.getByRole("button", { name: step, exact: true });
 		while ((await stepper.getAttribute("aria-disabled")) !== "true")
 			await stepper.click({ force: true });
-		await popover
-			.getByRole("group", { name: "Layout", exact: true })
-			.getByRole("radio", { name: "Page", exact: true })
-			.click();
 		await page.keyboard.press("Escape");
+		// On a wide window the switch sits in Aa's Layout view (LESE-296).
+		await reader.setPaginationStyle(page, "page");
 		const view = page.locator("[data-testid=reader-text][data-layout=page] [tabindex]").first();
 		await expect(view).toBeVisible();
 		await reader.waitPositionQuiet(page, 1000);
@@ -84,9 +82,12 @@ for (const { spacing, step } of [
 
 		// A scrub jump is the reader's way into browse.
 		await reader.showProgressBar(page);
-		const bar = page.getByTestId("reader-scrub-bar");
-		const barBox = await bar.boundingBox();
-		if (!barBox) throw new Error("no scrub bar");
+		// The track, not the whole bar: a wide window drags only on the band's centre (LESE-296).
+		const track = page
+			.getByTestId("reader-scrub-bar")
+			.getByRole("slider", { name: "Reading progress" });
+		const barBox = await track.boundingBox();
+		if (!barBox) throw new Error("no scrub track");
 		const y = barBox.y + barBox.height / 2;
 		await page.mouse.move(barBox.x + barBox.width * 0.2, y);
 		await page.mouse.down();
@@ -268,11 +269,19 @@ for (const [width, zoom, layout] of [
 			const measure = async () => {
 				const [text, line] = [await view.boundingBox(), await bar.boundingBox()];
 				if (!text || !line) throw new Error("no reader view or bar");
-				const flow = await view.evaluate((el) => {
-					const para = el.querySelector("p")?.getBoundingClientRect();
-					return [para?.top, para?.left, el.scrollTop];
+				const [flow, textLine] = await view.evaluate((el) => {
+					const p = el.querySelector("p");
+					const para = p?.getBoundingClientRect();
+					const textLine = p ? Number.parseFloat(getComputedStyle(p).lineHeight) : 0;
+					return [[para?.top, para?.left, el.scrollTop], textLine] as const;
 				});
-				return { text: [text.y, text.height], lineTop: line.y, lineHeight: line.height, flow };
+				return {
+					text: [text.y, text.height],
+					lineTop: line.y,
+					lineHeight: line.height,
+					flow,
+					textLine,
+				};
 			};
 			await expect(bar).toHaveClass(/reader-progress-bar--resting/);
 			const rest = await measure();
@@ -280,7 +289,11 @@ for (const [width, zoom, layout] of [
 			expect(rest.lineTop, "no empty band under the text").toBe(rest.text[0] + rest.text[1]);
 			await reader.showProgressBar(page);
 			const shown = await measure();
-			expect(shown.lineTop).toBeLessThan(rest.lineTop - 40);
+			expect(rest.textLine, "the text has a line height in px").toBeGreaterThan(0);
+			// A wide window's bar is one band, lower than a phone's two-line bar (LESE-296).
+			expect(shown.lineTop, "the shown bar covers a line of text").toBeLessThanOrEqual(
+				rest.lineTop - rest.textLine,
+			);
 			expect([shown.text, shown.flow], "the bar covers the last lines and moves nothing").toEqual([
 				rest.text,
 				rest.flow,

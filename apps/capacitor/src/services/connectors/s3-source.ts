@@ -54,6 +54,9 @@ export type S3Listing = {
 	next: string | null;
 };
 
+/** The kept path of a bucket's own top: a key prefix never starts with "/", and an empty path would read as none. */
+const BUCKET_ROOT_PATH = "/";
+
 /** A URL resolves "." and ".." segments, so such a key would reach an object outside the folder. */
 function hasDotSegment(key: string): boolean {
 	return key.split("/").some((segment) => segment === "." || segment === "..");
@@ -224,10 +227,12 @@ export function s3Source(
 			return answer.file;
 		},
 		folderPath(location) {
-			if (location === root || !location.startsWith(root) || hasDotSegment(location)) return null;
+			if (location === root) return root || BUCKET_ROOT_PATH;
+			if (!location.startsWith(root) || hasDotSegment(location)) return null;
 			return syncablePath(location);
 		},
 		folderAt(path) {
+			if (path === BUCKET_ROOT_PATH) return root === "" ? "" : null;
 			return path.startsWith(root) && !hasDotSegment(path) ? path : null;
 		},
 		fileAt(sourcePath, name) {

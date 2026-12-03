@@ -1,8 +1,7 @@
 import { type CDPSession, expect, type Page } from "@playwright/test";
 import { test } from "../helpers/framed-page";
-import { type PageBookFixture, smallComic, webtoon } from "../helpers/page-book-fixtures";
-import { importAndOpen } from "../helpers/page-view-perf";
-import { PHONE } from "./fixtures";
+import { smallComic, webtoon } from "../helpers/page-book-fixtures";
+import { openPageBookInScroll, PHONE, pageStrip as strip } from "./fixtures";
 
 /**
  * Part 3 §17 C9x (LESE-334): a page book in Scroll on a phone, by CDP touch. A move faster than
@@ -11,7 +10,6 @@ import { PHONE } from "./fixtures";
 
 type Row = { word_position: number; finished_at: number | null };
 
-const strip = (page: Page) => page.getByTestId("reader-strip");
 const saveRequests = (page: Page) => page.evaluate(() => window.__lesefluss_e2e_saveRequests ?? 0);
 const scrollTop = (page: Page) => strip(page).evaluate((el) => el.scrollTop);
 const query = <T>(page: Page, sql: string) =>
@@ -20,17 +18,6 @@ const query = <T>(page: Page, sql: string) =>
 	>;
 const row = async (page: Page, id: string) =>
 	(await query<Row>(page, `SELECT word_position, finished_at FROM books WHERE id = '${id}'`))[0];
-
-async function openInScroll(page: Page, book: PageBookFixture) {
-	const { bookId } = await importAndOpen(page, book, true);
-	await page.evaluate(
-		(id) => localStorage.setItem(`lesefluss:page-layout:${id}`, "scroll"),
-		bookId,
-	);
-	await page.goto(`/tabs/reader/${bookId}`);
-	await expect(strip(page)).toBeVisible({ timeout: 30_000 });
-	return bookId;
-}
 
 async function touch(cdp: CDPSession, type: "touchStart" | "touchMove" | "touchEnd", y?: number) {
 	await cdp.send("Input.dispatchTouchEvent", {
@@ -76,9 +63,17 @@ async function readThreeScreens(cdp: CDPSession, page: Page) {
 	}
 }
 
+/** Closes the reader by loading another screen, and waits until the app's database answers again. */
 const leave = async (page: Page) => {
 	await page.goto("/tabs/library");
-	await page.waitForTimeout(1500);
+	await expect
+		.poll(() =>
+			query(page, "SELECT 1").then(
+				() => true,
+				() => false,
+			),
+		)
+		.toBe(true);
 };
 
 test.describe("phone", () => {
@@ -88,7 +83,7 @@ test.describe("phone", () => {
 	test("C9x: a fling to the end and a close leave the place and the finish where reading stopped", async ({
 		page,
 	}) => {
-		const bookId = await openInScroll(page, webtoon());
+		const bookId = await openPageBookInScroll(page, webtoon());
 		const cdp = await page.context().newCDPSession(page);
 		await readThreeScreens(cdp, page);
 		await page.waitForTimeout(1500);
@@ -108,7 +103,7 @@ test.describe("phone", () => {
 	});
 
 	test("C9x: reading on at the flung-to spot makes it the place again", async ({ page }) => {
-		const bookId = await openInScroll(page, webtoon());
+		const bookId = await openPageBookInScroll(page, webtoon());
 		const cdp = await page.context().newCDPSession(page);
 		await readThreeScreens(cdp, page);
 		await page.waitForTimeout(1500);
@@ -133,7 +128,7 @@ test.describe("phone", () => {
 	test("C9x: scrolling at reading pace saves every rest and the last page finishes the book", async ({
 		page,
 	}) => {
-		const bookId = await openInScroll(page, smallComic());
+		const bookId = await openPageBookInScroll(page, smallComic());
 		const cdp = await page.context().newCDPSession(page);
 		let last = -1;
 		while (!(await atEnd(page))) {

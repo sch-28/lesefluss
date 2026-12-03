@@ -1,11 +1,9 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { doubleTapZoom, panOf, withPan, ZOOM_MIN, type ZoomFrame } from "./page-zoom";
+import { doubleTapZoom, type Point, panOf, withPan, ZOOM_MIN, type ZoomFrame } from "./page-zoom";
 import { type Pinch, pinchOf, pinchStep, wheelZoom } from "./page-zoom-gestures";
 import { type PageZoomStore, usePageZoomLevel } from "./page-zoom-store";
 import type { StripHandle } from "./strip-handle";
 import { stripScrollWatch } from "./strip-scroll-watch";
-
-type Point = { x: number; y: number };
 
 /** The zoom the strip lays out at: it opens and closes at fit, whatever Single left in the store. */
 export function useStripZoomLevel(zoom: PageZoomStore): number {
@@ -102,6 +100,7 @@ export function useStripZoom(
 			pinch = next;
 		};
 		const onEnd = (event: TouchEvent) => {
+			scroll.end(event);
 			if (pinch) pinch = twoFingers(event);
 		};
 		const onWheel = (event: WheelEvent) => {

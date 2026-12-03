@@ -14,4 +14,6 @@ export interface ReaderViewHandle {
 	followWord?(word: number): boolean;
 	goNext?(): void;
 	goPrev?(): void;
+	/** An arrow key's page turn, towards a side of the screen (1 right): in a right-to-left book the left reads on. */
+	goTowards?(side: 1 | -1): void;
 }

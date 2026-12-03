@@ -364,6 +364,32 @@ describe.skipIf(!hasDb)("collection buddy reads (integration)", () => {
 		expect((await getCollectionRead(alice, shareId)).next).toMatchObject({ state: "start" });
 	});
 
+	test("a list both finished before reading it together starts again at its first place (LESE-335)", async () => {
+		const { shareId, version, bookOf } = await sharedList(alice, bob, ["ab", "ab"]);
+		for (const index of [0, 1]) {
+			await readToEnd(alice, bookOf(alice, index));
+			await readToEnd(bob, bookOf(bob, index));
+		}
+		await new Promise((r) => setTimeout(r, 5));
+		await setCollectionRead(alice, { shareId, action: "invite" });
+		await setCollectionRead(bob, { shareId, action: "join" });
+
+		const track = await getCollectionRead(alice, shareId);
+		expect(track.lastShared).toBeNull();
+		expect(track.members.map((m) => m.finishedCount)).toEqual([0, 0]);
+		expect(track.next).toMatchObject({ place: { index: 0 }, state: "start" });
+
+		// The new read of the first place counts from its start: the old finish does not end it.
+		const { buddyReadId } = await startCollectionReadEntry(alice, { shareId, index: 0, version });
+		const [invite] = await pendingInvites(buddyReadId);
+		await respondToBuddyReadInvite(bob, invite?.id ?? "", "accept");
+		const started = await getCollectionRead(alice, shareId);
+		expect(started.lastShared).toBeNull();
+		expect(started.next).toMatchObject({ place: { index: 0 }, state: "together" });
+		expect(started.next?.mine).not.toBe("finished");
+		expect(started.next?.theirs).not.toBe("finished");
+	});
+
 	test("starting a place is a plain buddy read with the other invited", async () => {
 		const { shareId, version, body, bookOf } = await together(alice, bob, ["ab", "ab", "-"]);
 		const { buddyReadId } = await startCollectionReadEntry(alice, { shareId, index: 0, version });

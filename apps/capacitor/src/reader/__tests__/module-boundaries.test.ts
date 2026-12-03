@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 const src = resolve(import.meta.dirname, "../..");
 const reader = join(src, "reader");
-const isTest = (path: string) => /__tests__|__harness__|\.test\.tsx?$/.test(path);
+const isTest = (path: string) => /__tests__|__harness__|\.test\.tsx?$|\/src\/test\//.test(path);
 
 function filesUnder(dir: string): string[] {
 	return readdirSync(dir).flatMap((name) => {
@@ -128,6 +128,7 @@ const BUDGETS: Record<string, number> = {
 	"layouts/layout.ts": 140,
 	"layouts/mouse-presses.ts": 100,
 	"layouts/page-chunks.ts": 120,
+	"layouts/page-direction.ts": 40,
 	"layouts/page-geometry.ts": 120,
 	"layouts/reader-geometry.ts": 100,
 	"layouts/page-layout.ts": 301,

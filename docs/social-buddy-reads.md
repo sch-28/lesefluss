@@ -145,13 +145,18 @@ Two friends read a shared list (`social-sharing.md`, Collection shares) together
   running read of the place, else starts one with the caller's own book of that match key and
   invites the other. It never waits for the other and holds nobody back.
 - The track (`getCollectionRead`, `collectionReadTrack` in core): each side's state per place
-  (`missing`, `unread`, `reading`, `finished`: the book's stored finish), the furthest place both
-  finished, the next place either has, and the places neither has (skipped). A book a member read
-  a place's finished buddy read in counts for that place.
+  (`missing`, `unread`, `reading`, `finished`), the furthest place both finished, the next place
+  either has, and the places neither has (skipped). A place's buddy read decides its state: finished
+  once the member finished that read (all of it once the read finished), so a book read in a copy
+  counts. Without one, an own book counts as finished only from a finish stored since the two began
+  the list (`read_together_at`).
 - Ends: leaving the list read, the friend leaving the shared list, a revoke, unfriending, a block,
   a takedown of the share (`closeCollectionRead`) or a moderation suspension of either member's
   sharing (`closeCollectionReadsOf`; lifting it does not bring the read back). Pending invites
   between the two are cancelled; a leaver also leaves the places' reads they did not start; reads
   they started stay as plain buddy reads, and without a leaver every place's read stays.
-- A book already finished: its place shows as finished on the track, and a place's buddy read
-  takes it like any finished book (see Join: a re-read finishes it, no unmarking).
+- A book finished before the list read began: its place is not finished on the track, so a list
+  both read before starts again at its first place, and the place's buddy read takes it like any
+  finished book (see Join: a re-read finishes it, no unmarking). Re-read alone, outside the place's
+  buddy read, it stays unfinished on the track: its stored finish predates the list read (an
+  accepted limit).

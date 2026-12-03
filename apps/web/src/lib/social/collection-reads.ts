@@ -257,6 +257,8 @@ type HeldBook = {
 	wordCount: number | null;
 	positionUnit: string;
 	finishedAt: Date | null;
+	/** Set for a book held through a place's buddy read: whether the member finished that read. */
+	finishedInRead?: boolean;
 };
 
 const heldBookColumns = {
@@ -267,9 +269,17 @@ const heldBookColumns = {
 	finishedAt: syncBooks.finishedAt,
 };
 
-function entryStateOf(book: HeldBook | undefined): CollectionReadEntryState {
+/**
+ * A place's buddy read decides it, as the read's own finish rule does; an own
+ * book counts as finished only from a finish since the two began the list, so a
+ * list both read before starts again at its first place.
+ */
+function entryStateOf(book: HeldBook | undefined, since: Date): CollectionReadEntryState {
 	if (!book) return "missing";
-	if (isFinished(book)) return "finished";
+	const finished =
+		book.finishedInRead ??
+		(isFinished(book) && book.finishedAt !== null && book.finishedAt >= since);
+	if (finished) return "finished";
 	return book.wordPosition > 0 ? "reading" : "unread";
 }
 
@@ -344,6 +354,7 @@ async function linkedReads(
 		.select({
 			buddyReadId: buddyReadMember.buddyReadId,
 			userId: buddyReadMember.userId,
+			memberFinishedAt: buddyReadMember.finishedAt,
 			...heldBookColumns,
 		})
 		.from(buddyReadMember)
@@ -362,8 +373,10 @@ async function linkedReads(
 				eq(buddyReadMember.state, "active"),
 			),
 		);
-	for (const { buddyReadId, userId, ...book } of members) {
-		byRead.get(buddyReadId)?.books.set(userId, book);
+	for (const { buddyReadId, userId, memberFinishedAt, ...book } of members) {
+		byRead
+			.get(buddyReadId)
+			?.books.set(userId, { ...book, finishedInRead: memberFinishedAt !== null });
 	}
 	const invites = await exec
 		.select({
@@ -424,7 +437,7 @@ async function finishedReadBooks(
 	const out = new Map<string, Map<string, HeldBook>>();
 	for (const { matchKey, userId, ...book } of rows) {
 		const books = out.get(matchKey) ?? new Map<string, HeldBook>();
-		if (!books.has(userId)) books.set(userId, book);
+		if (!books.has(userId)) books.set(userId, { ...book, finishedInRead: true });
 		out.set(matchKey, books);
 	}
 	return out;
@@ -466,6 +479,7 @@ function nextOf(
 	holdings: Holdings,
 	viewerId: string,
 	partnerId: string,
+	since: Date,
 ): CollectionReadNext {
 	const mine = holdings.bookAt(viewerId, entry);
 	const theirs = holdings.bookAt(partnerId, entry);
@@ -481,8 +495,8 @@ function nextOf(
 	return {
 		place,
 		state,
-		mine: entryStateOf(mine),
-		theirs: entryStateOf(theirs),
+		mine: entryStateOf(mine, since),
+		theirs: entryStateOf(theirs, since),
 		buddyReadId: read && (iAmIn || theyAreIn) ? read.buddyReadId : null,
 		inviteId: state === "join" ? inviteId : null,
 		bookId: mine?.bookId ?? null,
@@ -501,7 +515,8 @@ export async function getCollectionRead(
 ): Promise<CollectionRead> {
 	const found = await shareOfParty(db, userId, shareId);
 	const share = found && (await isOpen(db, found, now));
-	if (!share?.readTogetherAt) throw new SocialError("not_found");
+	const since = share?.readTogetherAt;
+	if (!share || !since) throw new SocialError("not_found");
 	const partnerId = partnerOf(share, userId);
 	const users = await loadSocialUsers(db, [userId, partnerId]);
 	const me = users.get(userId);
@@ -517,8 +532,8 @@ export async function getCollectionRead(
 		title: e.title,
 	}));
 	const steps = entries.map((entry) => ({
-		mine: entryStateOf(holdings.bookAt(userId, entry)),
-		theirs: entryStateOf(holdings.bookAt(partnerId, entry)),
+		mine: entryStateOf(holdings.bookAt(userId, entry), since),
+		theirs: entryStateOf(holdings.bookAt(partnerId, entry), since),
 	}));
 	const track = collectionReadTrack(steps);
 	const placeAt = (index: number | null) => (index === null ? null : (places[index] ?? null));
@@ -549,7 +564,10 @@ export async function getCollectionRead(
 			},
 		],
 		lastShared: placeAt(track.lastShared),
-		next: nextPlace && nextEntry ? nextOf(nextPlace, nextEntry, holdings, userId, partnerId) : null,
+		next:
+			nextPlace && nextEntry
+				? nextOf(nextPlace, nextEntry, holdings, userId, partnerId, since)
+				: null,
 		skipped: track.skipped.slice(0, COLLECTION_READ_SKIPPED_NAMED).flatMap((i) => placeAt(i) ?? []),
 		skippedCount: track.skipped.length,
 	};

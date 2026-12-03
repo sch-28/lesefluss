@@ -23,6 +23,7 @@ import {
 	unwrapChunks,
 	wrapChunks,
 } from "./page-chunks";
+import { keyTurn, readsRightToLeft, turnOfSide } from "./page-direction";
 import { measuredGeometry, type PageGeometry, pageCountOf, tapZone } from "./page-geometry";
 import { createStripMover } from "./page-move";
 import { chunkScreens, pagesInSpan, type SpanPages } from "./page-screens";
@@ -43,15 +44,14 @@ export type PageLayout = ReaderLayout & {
 	end: HTMLElement;
 	/** Forward or back one page; false at either end of the book. A `quiet` turn (a selection drag's) tells the sink nothing, so it saves and browses nothing. */
 	turn(direction: 1 | -1, quiet?: boolean): boolean;
+	/** A turn toward a side of the screen (a swipe's, a drag held at an edge): `turn` read through the section's direction. */
+	turnTowards(side: 1 | -1, quiet?: boolean): boolean;
 	setAnimate(animate: boolean): void;
 	/** Section, chunk and page on screen, for tests. */
 	where(): { section: number; chunk: number; page: number; pages: number };
 	/** The screen on show within a span of words and the span's screens; read only. */
 	pagesIn(span: WordSpan): SpanPages | null;
 };
-
-const FORWARD_KEYS = new Set(["ArrowRight", "PageDown", " "]);
-const BACK_KEYS = new Set(["ArrowLeft", "PageUp"]);
 
 type Placed = MountedSection & { chunks: Chunk[] };
 
@@ -85,7 +85,8 @@ export function createPageLayout(
 	const end = endPage(doc);
 	clip.append(strip, end.el);
 	view.append(clip);
-	const mover = createStripMover(strip, clip);
+	const rtl = () => clip.style.direction === "rtl";
+	const mover = createStripMover(strip, clip, rtl);
 
 	let placed: Placed | null = null;
 	const sections = sectionsEmitter(() => (placed ? [placed] : []));
@@ -107,7 +108,7 @@ export function createPageLayout(
 		for (const c of placed.chunks) styleChunk(c.el, geometry, height);
 		const shown = current();
 		if (!shown) return;
-		keepHeadingsWithNext(shown.el, geometry.columnStride);
+		keepHeadingsWithNext(shown.el, geometry.columnStride, rtl());
 		pages = pageCountOf(shown.el.scrollWidth, geometry.pageStride);
 		page = Math.min(page, pages - 1);
 	};
@@ -149,6 +150,7 @@ export function createPageLayout(
 		unplace();
 		const { el, textMap } = renderer.section(index);
 		strip.replaceChildren(el);
+		clip.style.direction = readsRightToLeft(el) ? "rtl" : "";
 		const chunks = wrapChunks(el, textMap.section, options.chunkWords);
 		placed = { index, el, textMap, chunks };
 		chunk = -1;
@@ -161,6 +163,7 @@ export function createPageLayout(
 		placed,
 		shown: current(),
 		stride: geometry?.pageStride ?? null,
+		rtl: rtl(),
 	}));
 
 	/** The first word of the current chunk on `at` or a later page. */
@@ -228,16 +231,16 @@ export function createPageLayout(
 	};
 
 	const onKey = (event: KeyboardEvent) => {
-		const back = BACK_KEYS.has(event.key) || (event.key === " " && event.shiftKey);
-		if (!back && !FORWARD_KEYS.has(event.key)) return;
+		const direction = keyTurn(event, rtl());
+		if (!direction) return;
 		event.preventDefault();
-		turn(back ? -1 : 1);
+		turn(direction);
 	};
 
 	const onClick = (event: MouseEvent) => {
 		if ((event.target as Element | null)?.closest("a, img, button")) return;
 		const zone = tapZone(view.getBoundingClientRect(), event.clientX);
-		if (zone) turn(zone);
+		if (zone) turn(turnOfSide(zone, rtl()));
 	};
 
 	const onWheel = wheelTurns(turn);
@@ -282,6 +285,7 @@ export function createPageLayout(
 		relayout,
 		end: end.el,
 		turn,
+		turnTowards: (side, quiet) => turn(turnOfSide(side, rtl()), quiet),
 		setAnimate(next) {
 			animate = next;
 		},

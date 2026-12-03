@@ -276,6 +276,8 @@
 .lf-pages-end {
 	position: absolute;
 	inset: 0;
+	/* The clip takes a right-to-left section's direction; the page after the book is the app's. */
+	direction: ltr;
 	background: var(--reader-bg);
 }
 

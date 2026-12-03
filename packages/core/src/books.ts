@@ -149,9 +149,8 @@ export function isBookStatus(value: unknown): value is BookStatus {
 }
 
 /**
- * Active reading time that makes a sitting real: it is written as a session,
- * and it is what first puts a book on the Reading shelf. Opening a book and
- * glancing at it stays below it.
+ * Active reading time that makes a sitting real: it is written as a session and
+ * records the book's first sitting. Opening a book and glancing at it stays below it.
  */
 export const REAL_SITTING_MS = 60_000;
 
@@ -161,10 +160,8 @@ export const REAL_SITTING_MS = 60_000;
  *
  * A stored status holds until the reader changes it or a real sitting moves it
  * on (see `statusAfterRealSitting`). Without one, a finished book (`isFinished`)
- * is Finished whatever its position. Derived "reading" needs a real sitting (`firstSittingAt`): a
- * short scroll saves a position but leaves the book where it was. The position
- * must still be past the start, so Reset progress takes a book off the shelf.
- * `firstSittingAt` is a required key so no caller can forget to load it.
+ * is Finished whatever its position, and a saved place past the start is Reading
+ * with or without a real sitting; Reset progress takes a book off the shelf.
  */
 export function bookStatus(book: {
 	wordCount: number;
@@ -172,11 +169,25 @@ export function bookStatus(book: {
 	positionUnit?: string | null;
 	status?: string | null;
 	finishedAt?: number | Date | null;
-	firstSittingAt: number | Date | null | undefined;
+	firstSittingAt?: number | Date | null;
 }): BookStatus {
 	if (isBookStatus(book.status)) return book.status;
 	if (isFinished(book)) return "finished";
-	return hasRealProgress(book) ? "reading" : "want";
+	return book.wordPosition > 0 ? "reading" : "want";
+}
+
+/**
+ * The shelf others see a book on (feed, profile, Now reading) and that seeds the
+ * reader's picks: as `bookStatus`, but an automatic Reading needs a real sitting,
+ * so a glance at a book is not news.
+ */
+export function sharedStatus(
+	book: Parameters<typeof bookStatus>[0] & { firstSittingAt: number | Date | null | undefined },
+): BookStatus {
+	const status = bookStatus(book);
+	if (status !== "reading" || isBookStatus(book.status)) return status;
+	const { wordPosition, firstSittingAt } = book;
+	return hasRealProgress({ wordPosition, firstSittingAt }) ? "reading" : "want";
 }
 
 /** Past the start with a real sitting behind it. Mirrors `hasRealProgressSql` in the app's queries. */

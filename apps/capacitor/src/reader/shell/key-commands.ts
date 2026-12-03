@@ -16,6 +16,7 @@ export function readerKeyCommandsFor({
 		jumpTo: () => {},
 		goNext: () => view?.step(1),
 		goPrev: () => view?.step(-1),
+		goTowards: (side) => (view?.stepTowards ? view.stepTowards(side) : view?.step(side)),
 		scrollBy: (px) => view?.step(px < 0 ? -1 : 1),
 	};
 	return readerKeyCommands({

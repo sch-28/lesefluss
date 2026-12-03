@@ -1,5 +1,7 @@
 import { type CDPSession, expect, type Page } from "@playwright/test";
 import { type HarnessWindow, openHarness } from "../helpers/layout-harness";
+import type { PageBookFixture } from "../helpers/page-book-fixtures";
+import { importAndOpen } from "../helpers/page-view-perf";
 import { installOracle, oracleTopWord } from "./oracle";
 
 export { sectionStart } from "../helpers/layout-harness";
@@ -7,6 +9,20 @@ export { sectionStart } from "../helpers/layout-harness";
 export const PHONE = { width: 390, height: 800 };
 
 const CENTER_X = PHONE.width / 2;
+
+export const pageStrip = (page: Page) => page.getByTestId("reader-strip");
+
+/** Imports a page book and opens it in Scroll, the webtoon strip. */
+export async function openPageBookInScroll(page: Page, book: PageBookFixture): Promise<string> {
+	const { bookId } = await importAndOpen(page, book, true);
+	await page.evaluate(
+		(id) => localStorage.setItem(`lesefluss:page-layout:${id}`, "scroll"),
+		bookId,
+	);
+	await page.goto(`/tabs/reader/${bookId}`);
+	await expect(pageStrip(page)).toBeVisible({ timeout: 30_000 });
+	return bookId;
+}
 
 /**
  * The layout harness with a long synthetic book (every word `w<index>`) and

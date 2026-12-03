@@ -3,14 +3,28 @@ import { Link } from "@tanstack/react-router";
 import { FolderSync } from "lucide-react";
 import { useState } from "react";
 import { useToast } from "@/components/toast";
+import { useBLE } from "@/contexts/ble-context";
+import { useSyncContext } from "@/contexts/sync-context";
 import { unwatchFolder } from "@/services/connectors/folder-watch";
 import { connectorHooks } from "@/services/db/hooks/use-connectors";
 import type { Collection } from "@/services/db/schema";
+
+/** The library's refresh action: "Sync" when there is something to sync with, else "Check folders". */
+export function useLibraryRefreshLabel(): "Sync" | "Check folders" {
+	const { isLoggedIn } = useSyncContext();
+	const { isConnected } = useBLE();
+	return isConnected || isLoggedIn ? "Sync" : "Check folders";
+}
+
+export function watchCheckWhen(refreshLabel: string): string {
+	return `when the app opens or you tap ${refreshLabel} in the library`;
+}
 
 /** On a watched folder's collection: where new books come from, and why this device adds none when its connection is not set up here. */
 export function WatchedFolderNote({ collection }: { collection: Collection }) {
 	const { data: connections } = connectorHooks.useConnections();
 	const { showToast } = useToast();
+	const refreshLabel = useLibraryRefreshLabel();
 	const [isStopping, setIsStopping] = useState(false);
 	if (!collection.watched || !collection.sourceConnectorId) return null;
 	const connection = connections?.find((c) => c.id === collection.sourceConnectorId);
@@ -34,7 +48,9 @@ export function WatchedFolderNote({ collection }: { collection: Collection }) {
 			<FolderSync className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 			<span className="min-w-0 flex-1">
 				{connections === undefined ? null : isHere ? (
-					<>New files in its folder in {label} are added when the app opens or you tap Sync.</>
+					<>
+						New files in its folder in {label} are added {watchCheckWhen(refreshLabel)}.
+					</>
 				) : (
 					<>
 						Watches a folder in {label}, which isn't set up on this device, so no new files are

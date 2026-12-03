@@ -10,6 +10,8 @@ import { POLL_MS, POLL_THROTTLE_GUARD_MS, SessionTracker } from "../session-trac
 
 const SCROLL_JUMP_THRESHOLD = 400;
 const SEQUENCES = 200_000;
+/** About 1.5 s alone, past the default 5 s on a loaded machine (LESE-336). */
+const SEQUENCES_TIMEOUT_MS = 30_000;
 
 /** Mirrors the tracker's stated policy, not its implementation: no sitting may
  *  be credited faster than a person reads. */
@@ -128,43 +130,51 @@ function randomPositions(random: () => number, maxForwardStep: number): number[]
 }
 
 describe("SessionTracker words-read accounting", () => {
-	it("matches the union of forward reading moves over random sequences", () => {
-		const random = seededRandom(12_345);
-		const mismatches: Array<{ positions: number[]; expected: number; actual: number }> = [];
+	it(
+		"matches the union of forward reading moves over random sequences",
+		() => {
+			const random = seededRandom(12_345);
+			const mismatches: Array<{ positions: number[]; expected: number; actual: number }> = [];
 
-		for (let i = 0; i < SEQUENCES; i++) {
-			const positions = randomPositions(random, READABLE_WORDS_PER_TICK);
-			const expected = expectedWordsRead(positions);
-			// Below the noise floor the tracker deliberately drops the row.
-			if (expected < 5) continue;
-			const actual = actualWordsRead(positions);
-			if (actual !== expected && mismatches.length < 5) {
-				mismatches.push({ positions, expected, actual });
+			for (let i = 0; i < SEQUENCES; i++) {
+				const positions = randomPositions(random, READABLE_WORDS_PER_TICK);
+				const expected = expectedWordsRead(positions);
+				// Below the noise floor the tracker deliberately drops the row.
+				if (expected < 5) continue;
+				const actual = actualWordsRead(positions);
+				if (actual !== expected && mismatches.length < 5) {
+					mismatches.push({ positions, expected, actual });
+				}
 			}
-		}
 
-		expect(mismatches).toEqual([]);
-	});
+			expect(mismatches).toEqual([]);
+		},
+		SEQUENCES_TIMEOUT_MS,
+	);
 
 	// The generator here moves fast enough to outrun any reader, which is the
 	// case the union model cannot describe: crediting is throttled, so the union
 	// becomes an upper bound rather than the answer.
-	it("never credits faster than a person can read, however fast the position moves", () => {
-		const random = seededRandom(9_876);
-		const violations: Array<{ positions: number[]; actual: number; limit: number }> = [];
+	it(
+		"never credits faster than a person can read, however fast the position moves",
+		() => {
+			const random = seededRandom(9_876);
+			const violations: Array<{ positions: number[]; actual: number; limit: number }> = [];
 
-		for (let i = 0; i < SEQUENCES; i++) {
-			const positions = randomPositions(random, SCROLL_JUMP_THRESHOLD - 1);
-			const actual = actualWordsRead(positions);
-			const union = expectedWordsRead(positions);
-			const limit = creditableWords(positions.length - 1);
-			if ((actual > limit || actual > union) && violations.length < 5) {
-				violations.push({ positions, actual, limit });
+			for (let i = 0; i < SEQUENCES; i++) {
+				const positions = randomPositions(random, SCROLL_JUMP_THRESHOLD - 1);
+				const actual = actualWordsRead(positions);
+				const union = expectedWordsRead(positions);
+				const limit = creditableWords(positions.length - 1);
+				if ((actual > limit || actual > union) && violations.length < 5) {
+					violations.push({ positions, actual, limit });
+				}
 			}
-		}
 
-		expect(violations).toEqual([]);
-	});
+			expect(violations).toEqual([]);
+		},
+		SEQUENCES_TIMEOUT_MS,
+	);
 
 	it("throttles a sustained fling well below the ground it covers", () => {
 		// 399 words per 5s tick is 4,788 wpm: under the jump threshold, far over

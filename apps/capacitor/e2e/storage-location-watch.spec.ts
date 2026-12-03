@@ -149,7 +149,7 @@ for (const viewport of [
 
 			const card = page.getByTestId("watch-folder");
 			await expect(card).toContainText(
-				'Add new files to "part-7" when the app opens or you tap Sync',
+				'Add new files to "part-7" when the app opens or you tap Check folders in the library',
 			);
 			const toggle = card.getByRole("switch");
 			await expect(toggle).not.toBeChecked();

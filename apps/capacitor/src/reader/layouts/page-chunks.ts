@@ -64,14 +64,15 @@ export function styleChunk(el: HTMLElement, geometry: PageGeometry, height: numb
  * block after it, so a heading always has its first lines below it.
  * Headings are handled in order: each move shifts the ones after it.
  */
-export function keepHeadingsWithNext(chunk: HTMLElement, columnStride: number) {
+export function keepHeadingsWithNext(chunk: HTMLElement, columnStride: number, rtl = false) {
 	const headings = [...chunk.querySelectorAll<HTMLElement>(HEADING)];
 	for (const heading of headings) heading.style.breakBefore = "";
 	for (const heading of headings) {
 		const next = heading.nextElementSibling;
 		if (!next) continue;
 		const box = chunk.getBoundingClientRect();
-		const column = (rect: DOMRect) => Math.floor((rect.left + 1 - box.left) / columnStride);
+		const fromStart = (rect: DOMRect) => (rtl ? box.right - rect.right : rect.left - box.left) + 1;
+		const column = (rect: DOMRect) => Math.floor(fromStart(rect) / columnStride);
 		const own = heading.getClientRects();
 		const after = next.getClientRects();
 		if (own.length === 0 || after.length === 0) continue;

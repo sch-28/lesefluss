@@ -70,4 +70,17 @@ describe("the page strip's movement", () => {
 		expect(strip.style.willChange).toBe("");
 		expect(strip.style.transition).toBe("none");
 	});
+
+	it("moves a right-to-left section's strip the other way, by transform and by scroll (LESE-335)", () => {
+		const clip = document.createElement("div");
+		const strip = document.createElement("div");
+		clip.append(strip);
+		const mover = createStripMover(strip, clip, () => true);
+		mover.move(3, 10, 400, false);
+		expect(strip.style.transform).toBe("translateX(1200px)");
+		const seen: number[] = [];
+		Object.defineProperty(clip, "scrollLeft", { set: (v: number) => seen.push(v), get: () => 0 });
+		mover.move(2, Math.ceil(TRANSFORM_LIMIT_PX / 400) + 1, 400, false);
+		expect(seen.at(-1)).toBe(-800);
+	});
 });

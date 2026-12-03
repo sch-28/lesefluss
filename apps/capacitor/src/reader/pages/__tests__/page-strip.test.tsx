@@ -486,4 +486,60 @@ describe("the scroll strip zoomed", () => {
 		]);
 		expect(zoom.get().zoom).toBe(2);
 	});
+
+	it("C10f: after a pinch that panned, lifting one finger and putting it down again pinches again (LESE-335)", async () => {
+		const { renderer, land } = rendererOf([1000, 1000, 1000], 0);
+		const zoom = createPageZoom();
+		let strip: StripHandle | null = null;
+		await render(
+			<PageStrip
+				renderer={renderer}
+				startPage={0}
+				isEink={false}
+				onMount={(handle) => {
+					strip = handle;
+					return () => {};
+				}}
+				onMiddleTap={() => {}}
+				onStep={() => {}}
+				zoom={zoom}
+				onFit={() => {}}
+			/>,
+		);
+		await land();
+		const viewport = (strip as unknown as StripHandle).viewport;
+		viewport.scrollTop = 300;
+		const touch = (type: string, fingers: [number, number][], changed = fingers.length) => {
+			const event = new Event(type, { bubbles: true, cancelable: true });
+			const touches = fingers.map(([x, y]) => ({ clientX: x, clientY: y }));
+			Object.defineProperty(event, "touches", { value: touches });
+			Object.defineProperty(event, "changedTouches", { value: touches.slice(-changed) });
+			act(() => void viewport.dispatchEvent(event));
+		};
+		touch("touchstart", [
+			[100, 400],
+			[300, 400],
+		]);
+		touch("touchmove", [
+			[0, 400],
+			[400, 400],
+		]);
+		expect(zoom.get().zoom).toBe(2);
+		viewport.scrollTop = 700;
+		touch("touchend", [[0, 400]], 1);
+		touch("touchmove", [[0, 390]]);
+		touch(
+			"touchstart",
+			[
+				[0, 390],
+				[200, 390],
+			],
+			1,
+		);
+		touch("touchmove", [
+			[0, 390],
+			[300, 390],
+		]);
+		expect(zoom.get().zoom, "the re-grip is a new pinch").toBe(3);
+	});
 });

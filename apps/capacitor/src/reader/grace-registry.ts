@@ -1,10 +1,17 @@
 /** Long enough to outlast a route transition's unmount-remount, short enough to free a closed book. */
 export const RELEASE_GRACE_MS = 2000;
 
+const waiting = new Set<() => void>();
+
+/** Runs every waiting disposal now: a test file's teardown, before its window goes away. */
+export function disposeReleasedNow() {
+	for (const dispose of [...waiting]) dispose();
+}
+
 interface Entry<T> {
 	value: T;
 	refs: number;
-	timer?: ReturnType<typeof setTimeout>;
+	cancelDispose?: () => void;
 }
 
 /**
@@ -21,8 +28,7 @@ export function createGraceRegistry<T>(dispose: (value: T) => void) {
 				entry = { value: create(), refs: 0 };
 				entries.set(key, entry);
 			}
-			clearTimeout(entry.timer);
-			entry.timer = undefined;
+			entry.cancelDispose?.();
 			entry.refs++;
 			const held = entry;
 			let released = false;
@@ -33,11 +39,17 @@ export function createGraceRegistry<T>(dispose: (value: T) => void) {
 					released = true;
 					held.refs--;
 					if (held.refs > 0) return;
-					held.timer = setTimeout(() => {
-						if (held.refs > 0 || entries.get(key) !== held) return;
-						entries.delete(key);
-						dispose(held.value);
-					}, RELEASE_GRACE_MS);
+					const disposeNow = () => {
+						cancel();
+						if (entries.get(key) === held && entries.delete(key)) dispose(held.value);
+					};
+					const timer = setTimeout(disposeNow, RELEASE_GRACE_MS);
+					const cancel = () => {
+						clearTimeout(timer);
+						waiting.delete(disposeNow);
+					};
+					waiting.add(disposeNow);
+					held.cancelDispose = cancel;
 				},
 			};
 		},

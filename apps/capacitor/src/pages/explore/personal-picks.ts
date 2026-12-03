@@ -1,4 +1,4 @@
-import { bookStatus, type FeedItem } from "@lesefluss/core";
+import { type FeedItem, sharedStatus } from "@lesefluss/core";
 import { type CatalogSearchResult, catalogSource } from "../../services/catalog/client";
 import { collapseEditions, editionKey } from "./editions";
 
@@ -18,7 +18,7 @@ const MAX_AUTHORS = 3;
 
 /**
  * The library book the catalog knows that the reader really read last: on the
- * Reading or Finished shelf (`bookStatus`), most recently read first. A book
+ * Reading or Finished as others see it (`sharedStatus`), most recently read first. A book
  * only added or opened is not one "you read".
  */
 export function pickSeedBook<T extends LibraryBook>(
@@ -27,7 +27,7 @@ export function pickSeedBook<T extends LibraryBook>(
 	let best: (T & { catalogId: string }) | null = null;
 	for (const b of books) {
 		if (!b.catalogId || b.lastRead == null) continue;
-		const status = bookStatus(b);
+		const status = sharedStatus(b);
 		if (status !== "reading" && status !== "finished") continue;
 		if (!best || b.lastRead > (best.lastRead ?? 0)) best = { ...b, catalogId: b.catalogId };
 	}

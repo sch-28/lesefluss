@@ -25,16 +25,16 @@ describe("moves the sink never hears (LESE-274)", () => {
 		const moves = viewMoves(sink, onUserMove);
 		const followed = vi.fn();
 		moves.subscribe(followed);
-		const turn = vi.fn((_direction: 1 | -1, _quiet?: boolean) => true);
-		const edgeTurn = quietMoves(moves).edgeTurn({ turn } as unknown as PageLayout);
+		const turnTowards = vi.fn((_side: 1 | -1, _quiet?: boolean) => true);
+		const edgeTurn = quietMoves(moves).edgeTurn({ turnTowards } as unknown as PageLayout);
 
 		expect(edgeTurn(1)).toBe(true);
-		expect(turn).toHaveBeenCalledWith(1, true);
+		expect(turnTowards).toHaveBeenCalledWith(1, true);
 		expect(followed).toHaveBeenCalledTimes(1);
 		expect(sink.turn, "a heard turn would save and could browse").not.toHaveBeenCalled();
 		expect(onUserMove).not.toHaveBeenCalled();
 
-		turn.mockReturnValue(false);
+		turnTowards.mockReturnValue(false);
 		expect(edgeTurn(1)).toBe(false);
 		expect(followed, "nothing moved at the book's end").toHaveBeenCalledTimes(1);
 	});

@@ -105,6 +105,10 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	SOURCE_NO_PERMISSION: { msg: "This login may not read that file", color: "warning" },
 	SOURCE_NOT_FOUND: { msg: "This file is no longer there", color: "warning" },
 	SOURCE_BAD_ANSWER: { msg: "Your storage sent an answer that can't be read", color: "warning" },
+	SOURCE_ANSWER_TOO_LARGE: {
+		msg: "Your storage sent a list too long to read",
+		color: "warning",
+	},
 	SOURCE_REFUSED: { msg: "This address may not be used", color: "warning" },
 };
 

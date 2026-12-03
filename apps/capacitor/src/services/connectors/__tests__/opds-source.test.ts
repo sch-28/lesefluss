@@ -169,7 +169,7 @@ describe("OPDS feeds", () => {
 			"SOURCE_BAD_ANSWER",
 		);
 		expect(() => parseOpdsFeed(komgaRoot, true, komga.catalogUrl, komga)).toThrow(
-			"SOURCE_BAD_ANSWER",
+			"SOURCE_ANSWER_TOO_LARGE",
 		);
 		const deep = `<feed>${"<a>".repeat(40)}${"</a>".repeat(40)}</feed>`;
 		expect(() => parseOpdsFeed(deep, false, komga.catalogUrl, komga)).toThrow("SOURCE_BAD_ANSWER");

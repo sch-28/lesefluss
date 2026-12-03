@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { BIG_BOOK_TITLE, bigBookFixture, FULL_PAGE_FIGURE_BEFORE } from "./helpers/big-book";
 import { installFakeSpeech } from "./helpers/fake-speech";
 import { openBookFromLibrary, seedFixture } from "./helpers/seed";
+import { touchSwipe } from "./helpers/touch";
 import { reader } from "./page-objects/reader";
 
 /**
@@ -54,27 +55,6 @@ async function pageViewBox(page: Page) {
 	const box = await page.locator(".lf-pages").boundingBox();
 	if (!box) throw new Error("No page view");
 	return box;
-}
-
-/** A quick horizontal touch swipe; a mouse drag over text selects it instead. */
-async function touchSwipe(page: Page, fromX: number, toX: number, y: number) {
-	const cdp = await page.context().newCDPSession(page);
-	try {
-		await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true });
-		await cdp.send("Input.dispatchTouchEvent", {
-			type: "touchStart",
-			touchPoints: [{ x: fromX, y }],
-		});
-		for (let i = 1; i <= 6; i++) {
-			await cdp.send("Input.dispatchTouchEvent", {
-				type: "touchMove",
-				touchPoints: [{ x: fromX + ((toX - fromX) * i) / 6, y }],
-			});
-		}
-		await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-	} finally {
-		await cdp.detach();
-	}
 }
 
 /** Visible words on the left and on the right page, in DOM order. */

@@ -10,6 +10,7 @@ import {
 	watchStatusOf,
 } from "@/services/connectors/folder-watch";
 import { queryHooks } from "@/services/db/hooks";
+import { useLibraryRefreshLabel, watchCheckWhen } from "../watched-folder-note";
 
 const STATUS_HEIGHT = "min-h-5";
 
@@ -47,6 +48,7 @@ export function WatchFolderCard({
 	disabled: boolean;
 }) {
 	const switchId = useId();
+	const refreshLabel = useLibraryRefreshLabel();
 	const { data: collections } = queryHooks.useCollections();
 	const [isSaving, setIsSaving] = useState(false);
 	const [failed, setFailed] = useState(false);
@@ -91,7 +93,7 @@ export function WatchFolderCard({
 					/>
 				</div>
 				<p className={`${LIST_ROW_SUB} m-0 mt-1`}>
-					{`Add new files to "${target}" when the app opens or you tap Sync`}
+					{`Add new files to "${target}" ${watchCheckWhen(refreshLabel)}`}
 				</p>
 				<p
 					className={`${LIST_ROW_SUB} ${STATUS_HEIGHT} m-0 mt-1`}

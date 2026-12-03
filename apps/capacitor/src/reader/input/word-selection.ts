@@ -33,8 +33,8 @@ export function createWordSelector(on: {
 	target: HTMLElement;
 	sections(): readonly MountedSection[];
 	report(selection: ShownSelection | null): void;
-	/** Page layout: a turn that saves no position; false at the book's ends. */
-	edgeTurn?(direction: 1 | -1): boolean;
+	/** Page layout: a turn towards a screen side that saves no position; false at the book's ends. */
+	edgeTurn?(side: 1 | -1): boolean;
 }): WordSelector {
 	let fixed = 0;
 	let moving = 0;

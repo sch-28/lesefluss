@@ -66,9 +66,9 @@ describe("filtering by derived status", () => {
 		expect(visibleIds(all, "reading")).toEqual(["bbbbbbbb"]);
 	});
 
-	it("keeps a book only glanced at, a position but no real sitting, on the want shelf", () => {
-		expect(visibleIds([glanced, partway], "want")).toEqual(["dddddddd"]);
-		expect(visibleIds([glanced, partway], "reading")).toEqual(["bbbbbbbb"]);
+	it("puts a book with a saved place but no real sitting on the reading shelf (LESE-335)", () => {
+		expect(visibleIds([glanced, partway], "want")).toEqual([]);
+		expect(visibleIds([glanced, partway], "reading").sort()).toEqual(["bbbbbbbb", "dddddddd"]);
 	});
 
 	it("puts a finished book on the finished shelf", () => {

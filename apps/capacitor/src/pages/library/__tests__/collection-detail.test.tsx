@@ -42,6 +42,10 @@ vi.mock("../use-collection-sharing", () => ({
 		togetherActions: [],
 	}),
 }));
+vi.mock("../../../contexts/ble-context", () => ({ useBLE: () => ({ isConnected: false }) }));
+vi.mock("../../../contexts/sync-context", () => ({
+	useSyncContext: () => ({ isLoggedIn: false }),
+}));
 vi.mock("../use-library-items", () => ({
 	useLibraryItems: () => ({ books: state.books, covers: new Map(), isLoading: false }),
 }));

@@ -53,7 +53,7 @@ describe("ListObjectsV2", () => {
 	});
 
 	it("refuses a cut-off, a DOCTYPE or a wrong root", () => {
-		expect(() => parseListObjects(page1, true, "marvel/")).toThrow("SOURCE_BAD_ANSWER");
+		expect(() => parseListObjects(page1, true, "marvel/")).toThrow("SOURCE_ANSWER_TOO_LARGE");
 		expect(() =>
 			parseListObjects(`<!DOCTYPE x [<!ENTITY e "e">]>${listing("")}`, false, ""),
 		).toThrow("SOURCE_BAD_ANSWER");
@@ -144,8 +144,16 @@ describe("a watched S3 folder (LESE-270.6)", () => {
 		expect(source.folderAt("marvel/annuals/")).toBe("marvel/annuals/");
 	});
 
-	it("keeps no path for the root, a folder outside the prefix or one with dot segments", () => {
-		expect(source.folderPath("marvel/")).toBeNull();
+	it("keeps the root as a path too, so its collection is found again and can be watched (LESE-335)", () => {
+		expect(source.folderPath("marvel/")).toBe("marvel/");
+		expect(source.folderAt("marvel/")).toBe("marvel/");
+		const bucket = s3Source("c1", { ...config, prefix: "" });
+		expect(bucket.folderPath("")).toBe("/");
+		expect(bucket.folderAt("/")).toBe("");
+		expect(source.folderAt("/")).toBeNull();
+	});
+
+	it("keeps no path for a folder outside the prefix or one with dot segments", () => {
 		expect(source.folderPath("other/")).toBeNull();
 		expect(source.folderPath("marvel/../")).toBeNull();
 		expect(source.folderAt("other/")).toBeNull();

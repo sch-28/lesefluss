@@ -171,11 +171,9 @@ The same floor explains the task note: a TOC jump to "Chapter 22" lands with the
 - **Figure anchors** use `firstRenderedWord[i]` of the paragraph the figure heads (§9.2).
 - Unit tests cover a heading paragraph, a figure before a heading, and an empty paragraph.
 
-### 8.4 `topVisibleWord` sub-pixel slack (206.2)
+### 8.4 The top word's slack (206.2)
 
-- `ScrollView.topVisibleWord` skips a span only when `rect.top < cutoffTop − TOP_EDGE_SLACK_PX`.
-- `isOnTopEdge` becomes `[−TOP_EDGE_SLACK_PX, 4)`.
-- `scrollOntoTopEdge` still lands 1 px below.
+- The classic reader's 2 px slack (`ScrollView.topVisibleWord`, `isOnTopEdge`, `TOP_EDGE_SLACK_PX`) is gone with it (LESE-302). The scroll layout's settle (`firstBelow` in `scroll-layout.ts`) takes the first word whose line is at least half below the top edge.
 - A settled line may start up to `KEPT_LINE_ABOVE_EDGE` (half its height) above the top edge. A relayout keeps a kept offset while it is less than the new line's height above the edge, so one appearance step keeps it instead of moving the line onto the edge, and the text does not jump by part of a line (N1d, LESE-333).
 - Fractional geometry comes from layout (for example a 27.3 px line height). It does not come from DPR: scrollTop reads back as an integer at every DPR, so the tests use fractional CSS.
 

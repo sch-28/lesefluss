@@ -1,5 +1,6 @@
+import { MAX_BODY_CHARS, MAX_TEXT_BYTES } from "@lesefluss/core/connectors";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { connectorReadBytes } from "../connector-http";
+import { connectorReadBytes, connectorRequest } from "../connector-http";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -75,5 +76,36 @@ describe("reading bytes in the browser", () => {
 			),
 		);
 		await expect(read(4, { offset: 0, length: 4 })).rejects.toMatchObject({ kind: "network" });
+	});
+});
+
+describe("a listing or feed in the browser (LESE-335)", () => {
+	const list = () =>
+		connectorRequest({
+			url: "https://s3.test/b/?list-type=2",
+			method: "GET",
+			headers: {},
+			connection: { id: "c1" },
+			plainHttpHost: null,
+		});
+
+	it("reads no further than the cap and says the answer was cut", async () => {
+		const chunk = new TextEncoder().encode("x".repeat(1024 * 1024));
+		const pulled = answer(
+			200,
+			Array.from({ length: 8 }, () => chunk),
+		);
+		const got = await list();
+		expect(got.truncated).toBe(true);
+		expect(got.body.length).toBe(MAX_BODY_CHARS);
+		expect(pulled.count).toBeLessThanOrEqual(Math.ceil(MAX_TEXT_BYTES / chunk.byteLength) + 1);
+		expect(pulled.cancelled).toBe(true);
+	});
+
+	it("keeps an answer under the cap whole", async () => {
+		answer(200, [new TextEncoder().encode("<ListBucketResult/>")]);
+		const got = await list();
+		expect(got.truncated).toBe(false);
+		expect(got.body).toBe("<ListBucketResult/>");
 	});
 });

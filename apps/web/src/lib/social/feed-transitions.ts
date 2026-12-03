@@ -1,4 +1,4 @@
-import { bookStatus, FEED_FINISH_RECENCY_HOURS, type FeedEventType } from "@lesefluss/core";
+import { FEED_FINISH_RECENCY_HOURS, type FeedEventType, sharedStatus } from "@lesefluss/core";
 
 export type FeedBookState = {
 	bookId: string;
@@ -18,7 +18,7 @@ export type FeedTransition = { bookId: string; type: FeedEventType };
 const HOUR_MS = 3_600_000;
 
 function derivedStatus(book: FeedBookState) {
-	return bookStatus({
+	return sharedStatus({
 		status: book.status,
 		wordPosition: book.wordPosition,
 		wordCount: book.wordCount ?? 0,

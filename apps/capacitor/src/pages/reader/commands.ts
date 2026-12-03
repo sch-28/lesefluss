@@ -29,6 +29,12 @@ export function readerKeyCommands(input: ReaderKeyInput): Command[] {
 	const inPage = () => isFree() && readerMode !== "rsvp" && paginationStyle === "page";
 	const inScroll = () => isFree() && readerMode !== "rsvp" && paginationStyle !== "page";
 	const rsvp = () => rsvpViewRef.current;
+	const turnTowards = (side: 1 | -1) => {
+		const view = scrollViewRef.current;
+		if (view?.goTowards) view.goTowards(side);
+		else if (side === 1) view?.goNext?.();
+		else view?.goPrev?.();
+	};
 	const scrollBy = (sign: 1 | -1) =>
 		scrollViewRef.current?.scrollBy?.(sign * window.innerHeight * SCROLL_FRACTION);
 
@@ -125,15 +131,33 @@ export function readerKeyCommands(input: ReaderKeyInput): Command[] {
 			id: "page.next",
 			title: "Next page",
 			scope: "page",
-			keys: ["ArrowRight", "Space", "PageDown"],
+			keys: ["Space", "PageDown"],
 			when: inPage,
 			run: () => scrollViewRef.current?.goNext?.(),
+		},
+		{
+			id: "page.right",
+			title: "Page to the right",
+			scope: "page",
+			keys: ["ArrowRight"],
+			when: inPage,
+			isHiddenInPalette: true,
+			run: () => turnTowards(1),
+		},
+		{
+			id: "page.left",
+			title: "Page to the left",
+			scope: "page",
+			keys: ["ArrowLeft"],
+			when: inPage,
+			isHiddenInPalette: true,
+			run: () => turnTowards(-1),
 		},
 		{
 			id: "page.prev",
 			title: "Previous page",
 			scope: "page",
-			keys: ["ArrowLeft", "PageUp"],
+			keys: ["PageUp"],
 			when: inPage,
 			run: () => scrollViewRef.current?.goPrev?.(),
 		},

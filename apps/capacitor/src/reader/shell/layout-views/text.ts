@@ -34,7 +34,7 @@ export function buildTextView(
 	const moves = viewMoves(controller, () => cues.cue("hide"));
 	const stopNavigate = layout.onUserNavigate(moves.sink);
 	const quiet = quietMoves(moves);
-	const { step, edgeScroll, hasFocus } = viewportMoves(page, viewport, moves.sink);
+	const { edgeScroll, ...steps } = viewportMoves(page, viewport, moves.sink);
 	const base = positionViewOf(layout);
 	const detach = controller.attach(quiet.ofView(end ? end.view(base) : base));
 	const stopWatching = watchReaderView(host, layout, session, paginationStyle);
@@ -52,14 +52,14 @@ export function buildTextView(
 		highlightAt: on.highlightAt,
 		edgeTurn: page ? quiet.edgeTurn(page) : undefined,
 		edgeScroll,
-		swipe: page ? (direction) => void page.turn(direction) : undefined,
+		swipe: page ? (side) => void page.turnTowards(side) : undefined,
 		tap: barTap(cues, viewport, !!page),
 	});
 	const api = { ...readerApi, relayout: () => layout.relayout() };
 	const { rectsFor } = layout;
 	const { subscribe: onMoved } = moves;
 	const { onBarCue } = cues;
-	const view = { api, decorations, overlays, input, rectsFor, step, hasFocus, onMoved, onBarCue };
+	const view = { api, decorations, overlays, input, rectsFor, ...steps, onMoved, onBarCue };
 	return {
 		view: { ...view, pagesIn: page?.pagesIn ?? null, end: page?.end ?? end?.el ?? null },
 		destroy() {

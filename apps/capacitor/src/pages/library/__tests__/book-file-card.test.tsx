@@ -6,6 +6,16 @@ let stats: unknown;
 vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: { useStatsBook: () => ({ data: stats }) },
 }));
+vi.mock("../../../services/db/hooks/use-connectors", () => ({
+	connectorHooks: {
+		useConnections: () => ({
+			data: [
+				{ id: "here", label: "Comics bucket", connectedHere: true },
+				{ id: "elsewhere", label: "Home server", connectedHere: false },
+			],
+		}),
+	},
+}));
 
 const { BookFileCard } = await import("../book-file-card");
 
@@ -63,5 +73,23 @@ describe("BookFileCard", () => {
 			/>,
 		);
 		expect(view.text()).not.toContain("from CBR");
+	});
+
+	it("names the storage connection a book came from (LESE-335)", async () => {
+		stats = { firstReadAt: null, lastReadAt: null };
+		const source = (sourceConnectorId: string | null) =>
+			render(<BookFileCard book={{ ...book, sourceConnectorId, sourcePath: "a/one.cbz" }} />);
+		view = await source("here");
+		expect(view.text()).toContain("Comics bucket");
+		expect(view.text()).not.toContain("Imported file");
+		view.unmount();
+		view = await source("elsewhere");
+		expect(view.text()).toContain("Home server, not set up on this device");
+		view.unmount();
+		view = await source("gone");
+		expect(view.text()).toContain("Your storage, not set up on this device");
+		view.unmount();
+		view = await source(null);
+		expect(view.text()).toContain("Imported file");
 	});
 });

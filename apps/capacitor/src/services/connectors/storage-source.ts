@@ -19,6 +19,7 @@ export type SourceErrorCode =
 	| "SOURCE_NO_PERMISSION"
 	| "SOURCE_NOT_FOUND"
 	| "SOURCE_BAD_ANSWER"
+	| "SOURCE_ANSWER_TOO_LARGE"
 	| "SOURCE_NO_RANGES"
 	| "SOURCE_REFUSED";
 
@@ -135,7 +136,8 @@ const MAX_XML_DEPTH = 32;
  * nesting depth, no cut-off body, the expected root.
  */
 export function parseUntrustedXml(body: string, truncated: boolean, rootName: string): Document {
-	if (truncated || declaresDoctypeOrEntity(body) || nestsTooDeepOrUnclosed(body, MAX_XML_DEPTH)) {
+	if (truncated) throw sourceError("SOURCE_ANSWER_TOO_LARGE");
+	if (declaresDoctypeOrEntity(body) || nestsTooDeepOrUnclosed(body, MAX_XML_DEPTH)) {
 		throw sourceError("SOURCE_BAD_ANSWER");
 	}
 	let doc: Document;

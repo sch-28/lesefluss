@@ -1,8 +1,7 @@
 import { type CDPSession, expect, type Page } from "@playwright/test";
 import { test } from "../helpers/framed-page";
 import { smallComic } from "../helpers/page-book-fixtures";
-import { importAndOpen } from "../helpers/page-view-perf";
-import { PHONE } from "./fixtures";
+import { openPageBookInScroll, PHONE, pageStrip as strip } from "./fixtures";
 
 /**
  * Part 3 §17 C10f: zoom on the webtoon strip is view state. Real touch through
@@ -13,7 +12,6 @@ import { PHONE } from "./fixtures";
 type Point = { x: number; y: number };
 type SaveWindow = Window & { __lesefluss_e2e_saveRequests?: number };
 
-const strip = (page: Page) => page.getByTestId("reader-strip");
 const zoomOf = async (page: Page) => Number(await strip(page).getAttribute("data-zoom"));
 const scrollOf = (page: Page) =>
 	strip(page).evaluate((el) => ({ top: el.scrollTop, left: el.scrollLeft }));
@@ -31,13 +29,7 @@ const storedRow = (page: Page, bookId: string) =>
 
 /** Opens the six-page comic in Scroll, scrolled into its first page and saved there. */
 async function openScrolled(page: Page): Promise<string> {
-	const { bookId } = await importAndOpen(page, smallComic(), true);
-	await page.evaluate(
-		(id) => localStorage.setItem(`lesefluss:page-layout:${id}`, "scroll"),
-		bookId,
-	);
-	await page.goto(`/tabs/reader/${bookId}`);
-	await expect(strip(page)).toBeVisible({ timeout: 30_000 });
+	const bookId = await openPageBookInScroll(page, smallComic());
 	const box = await strip(page).boundingBox();
 	if (!box) throw new Error("no strip");
 	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

@@ -93,9 +93,9 @@ describe("hasStarted", () => {
 		).toBe(false);
 	});
 
-	it("is false for a book only glanced at, with a position but no real sitting", () => {
+	it("is true for a saved place past the start without a real sitting (LESE-335)", () => {
 		expect(
 			hasStarted({ wordCount: 100_000, wordPosition: 40, status: null, firstSittingAt: null }),
-		).toBe(false);
+		).toBe(true);
 	});
 });

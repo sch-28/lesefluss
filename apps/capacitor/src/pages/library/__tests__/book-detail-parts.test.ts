@@ -74,7 +74,7 @@ describe("pagesFact", () => {
 	});
 
 	it("gives the length of a page book not yet read, and of a text book", () => {
-		expect(pagesFact({ ...pageBook, firstSittingAt: null }, 8)).toBe("8 pages");
+		expect(pagesFact({ ...pageBook, wordPosition: 0 }, 8)).toBe("8 pages");
 		expect(pagesFact({ ...pageBook, positionUnit: "word" }, 1)).toBe("1 page");
 		expect(pagesFact({ ...pageBook, positionUnit: "word" }, null)).toBeNull();
 	});

@@ -1,17 +1,18 @@
 import { lineRectOf, type MountedSection, type WordSpan } from "./layout";
 import type { Chunk } from "./page-chunks";
+import { fromReadingStart } from "./page-direction";
 
 export type SpanPages = { page: number; pages: number };
 
 type Shown = { placed: MountedSection | null; shown: Chunk | null; stride: number | null };
 
 /** The screen a word or rect is on among the screens of the chunk on show. */
-export function chunkScreens(at: () => Shown) {
+export function chunkScreens(at: () => Shown & { rtl: boolean }) {
 	const pageOfRect = (rect: DOMRect) => {
-		const { shown, stride } = at();
+		const { shown, stride, rtl } = at();
 		const box = shown?.el.getBoundingClientRect();
 		if (!box || stride === null) return 0;
-		return Math.floor((rect.left + rect.width / 2 - box.left) / stride);
+		return Math.floor(fromReadingStart(rect, box, rtl) / stride);
 	};
 	const pageOfWord = (word: number) => {
 		const { placed } = at();

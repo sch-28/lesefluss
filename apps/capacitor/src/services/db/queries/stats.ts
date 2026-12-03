@@ -42,7 +42,6 @@ import { type ReadingRecords, summariseRecords } from "../../stats/records";
 import { buildSpeedTabData, type SpeedTabData } from "../../stats/speed-tab";
 import { db } from "../index";
 import { bookContent, books, readingSessions, series } from "../schema";
-import { hasRealProgressSql } from "./books";
 import { getLatestPlausibleSpeedTest, getSpeedTests } from "./speed-tests";
 
 /** Sittings saved under the one-minute bar before it existed stay out of every
@@ -282,7 +281,7 @@ export async function getCurrentlyReading(): Promise<ShelfBook[]> {
 			and(
 				eq(books.deleted, false),
 				isNull(books.seriesId),
-				or(eq(books.status, "reading"), and(isNull(books.status), hasRealProgressSql())),
+				or(eq(books.status, "reading"), and(isNull(books.status), sql`${books.wordPosition} > 0`)),
 			),
 		)
 		.orderBy(desc(books.lastRead));

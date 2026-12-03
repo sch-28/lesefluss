@@ -288,11 +288,12 @@ describe("getCurrentlyReading", () => {
 		});
 	});
 
-	it("leaves out a book only glanced at: a saved position but no real sitting", async () => {
+	it("lists a book with a saved place but no real sitting (LESE-335)", async () => {
 		insertBook({ id: "glanced", word_position: 900, last_read: 2, first_sitting_at: null });
 		insertBook({ id: "read", word_position: 900, last_read: 1 });
+		insertBook({ id: "unopened", word_position: 0, last_read: 3, first_sitting_at: null });
 
-		expect((await getCurrentlyReading()).map((book) => book.id)).toEqual(["read"]);
+		expect((await getCurrentlyReading()).map((book) => book.id)).toEqual(["glanced", "read"]);
 	});
 
 	it("reports progress as a clamped percentage", async () => {

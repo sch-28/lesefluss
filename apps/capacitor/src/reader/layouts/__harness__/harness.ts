@@ -51,6 +51,8 @@ const start = num("start", 0);
 const subheads = num("subheads", 0);
 /** Every third paragraph carries the book's own right alignment, for Book formatting. */
 const hints = params.has("hints");
+/** Every block right to left, as an Arabic or Hebrew book marks its blocks. */
+const dir = params.has("rtl") ? ("rtl" as const) : undefined;
 /** Every paragraph this many words long; 0 for the mixed lengths. */
 const paragraphWords = num("para", 0);
 /** A cover image this tall above word 0, as an EPUB's cover and title page sit above its first text. */
@@ -103,7 +105,7 @@ function syntheticBook() {
 		pieces.push(piece);
 		at += piece.length + 2;
 		const align = hints && blocks.length % 3 === 1 ? ("right" as const) : undefined;
-		blocks.push({ kind: "paragraph", ...range, align });
+		blocks.push({ kind: "paragraph", ...range, align, dir });
 		return range;
 	};
 	const markWords = (piece: string, from: number) => {
@@ -339,14 +341,14 @@ if (params.has("input")) {
 		twoFingerTap: () => {},
 		selection: (shown) => selections.push(shown?.words ?? null),
 		edgeTurn:
-			mode === "page" ? (direction) => (layout as PageLayout).turn(direction, true) : undefined,
+			mode === "page" ? (side) => (layout as PageLayout).turnTowards(side, true) : undefined,
 		edgeScroll:
 			mode === "page"
 				? undefined
 				: (dy) => {
 						(host.querySelector(".lf-scroll") as HTMLElement).scrollTop += dy;
 					},
-		swipe: mode === "page" ? (direction) => void (layout as PageLayout).turn(direction) : undefined,
+		swipe: mode === "page" ? (side) => void (layout as PageLayout).turnTowards(side) : undefined,
 	});
 }
 

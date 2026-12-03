@@ -10,6 +10,7 @@ export function viewportMoves(
 ) {
 	return {
 		step: (to: 1 | -1) => (page ? page.turn(to) : viewport && scrollScreen(viewport, sink, to)),
+		stepTowards: (side: 1 | -1) => (page ? page.turnTowards(side) : undefined),
 		edgeScroll: page || !viewport ? undefined : (dy: number) => viewport.scrollBy(0, dy),
 		hasFocus: () => !!viewport?.contains(viewport.ownerDocument.activeElement),
 	};

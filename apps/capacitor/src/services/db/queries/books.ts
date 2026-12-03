@@ -739,8 +739,8 @@ export async function updateBook(
 /**
  * Back to the first word. `finished_at` is kept, since only Mark as not finished
  * clears it, so a finished book goes to Automatic and stays Finished. Any other
- * book goes to Want to read: its first-sitting marker cannot be cleared (it
- * merges earliest-wins), and on Automatic a mere glance would put it back on Reading. The next real sitting lifts Want to read
+ * book goes to Want to read: on Automatic a mere glance would put it back on
+ * Reading. The next real sitting lifts Want to read
  * (`statusAfterRealSitting`). The revision lands above the row's own, so an
  * open reader adopts the start instead of saving its old word over it.
  */

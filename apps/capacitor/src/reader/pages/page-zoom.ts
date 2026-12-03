@@ -19,7 +19,7 @@ export type PageZoom = { zoom: number; centre: { x: number; y: number } };
 /** The page at 100 % (its fitted size) and the box it is shown in. */
 export type ZoomFrame = { base: PageSize; box: PageSize };
 
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
 
 export type Direction = "ltr" | "rtl";
 
