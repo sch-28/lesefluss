@@ -3,9 +3,44 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import type { DbCall } from "../shared/ipc-contract";
 
 // Loaded at run time: esbuild leaves node: builtins alone, but vitest's transform must too.
-const { DatabaseSync: Database } = process.getBuiltinModule(
-	"node:sqlite",
-) as typeof import("node:sqlite");
+const sqlite = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
+const Database = sqlite.DatabaseSync;
+
+// Node 24's authorizer, missing from the Node 22 types this package builds against.
+type Authorizer = (action: number) => number;
+type AuthorizerCodes = {
+	SQLITE_OK: number;
+	SQLITE_DENY: number;
+	SQLITE_ATTACH: number;
+	SQLITE_DETACH: number;
+};
+
+/**
+ * The page sends its own SQL, so it must reach only this file: ATTACH (and VACUUM,
+ * which attaches) would let a script in the page read or create any SQLite file the
+ * user can reach.
+ */
+export function confineToOwnFile(
+	db: object,
+	codes = (sqlite as unknown as { constants?: Partial<AuthorizerCodes> }).constants,
+	inElectron = Boolean(process.versions.electron),
+): void {
+	const setAuthorizer = (db as { setAuthorizer?: (fn: Authorizer) => void }).setAuthorizer;
+	const { SQLITE_OK, SQLITE_DENY, SQLITE_ATTACH, SQLITE_DETACH } = codes ?? {};
+	if (
+		typeof setAuthorizer !== "function" ||
+		SQLITE_OK === undefined ||
+		SQLITE_DENY === undefined ||
+		SQLITE_ATTACH === undefined ||
+		SQLITE_DETACH === undefined
+	) {
+		if (inElectron) throw new Error("db: SQLite has no authorizer");
+		return;
+	}
+	setAuthorizer.call(db, (action) =>
+		action === SQLITE_ATTACH || action === SQLITE_DETACH ? SQLITE_DENY : SQLITE_OK,
+	);
+}
 
 export type DbRow = Record<string, unknown>;
 
@@ -100,6 +135,12 @@ export class SqliteHost {
 			return;
 		}
 		const db = new Database(this.file);
+		try {
+			confineToOwnFile(db);
+		} catch (error) {
+			db.close();
+			throw error;
+		}
 		db.exec("PRAGMA journal_mode = WAL");
 		db.exec("PRAGMA foreign_keys = ON");
 		db.exec("PRAGMA busy_timeout = 5000");

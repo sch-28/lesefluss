@@ -19,7 +19,7 @@ macOS is not offered yet.
 
 ## Comics and file sync
 
-- Read comics: CBZ, CBR and fixed-layout EPUB, page by page.
+- Read comics: CBZ and fixed-layout EPUB, page by page, and CBR in the Android app.
 - Right to left for manga, double pages, and vertical scroll for webtoons.
 - Your files stay on your device unless you turn on Sync this file for a book.
 - A synced file can be downloaded on your other devices and counts toward your 500 MB.

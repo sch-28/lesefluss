@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
+import type { DesktopBridge } from "../../../capacitor/src/services/desktop/bridge";
 import {
 	CHANNELS,
 	type ConnectorHead,
@@ -262,6 +263,6 @@ const bridge = {
 			return () => ipcRenderer.removeListener(CHANNELS.windowMaximizeChanged, listener);
 		},
 	},
-};
+} satisfies DesktopBridge & { isDesktop: true };
 
 contextBridge.exposeInMainWorld("__LESEFLUSS_DESKTOP__", bridge);
