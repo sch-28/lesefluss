@@ -112,13 +112,14 @@ async function expectSavedAfterLeaving(page: Page, title: string, word: number):
 }
 
 /**
- * Ends the anchor hold a reopen at the saved word leaves, with real input that
- * cannot move the view (a wheel down at the bottom), so the clamps below reach
- * the settle rule this spec is about instead of being corrected by the hold.
+ * Ends the anchor hold a reopen at the saved word leaves, with real input to the
+ * scroller's bottom, so the clamps below reach the settle rule this spec is about
+ * instead of being corrected by the hold. The reopen stops where the text ends,
+ * above the end block, so the wheel scrolls through the block first.
  */
 async function endHoldAtBottom(page: Page) {
-	expect(await readerScrollerAtEnd(page)).toBe(true);
-	await reader.wheel(page, 1);
+	await wheelToEnd(page);
+	await reader.waitPositionQuiet(page);
 }
 
 /** Runs `clamp`, then checks the settle rule ran for it and decided not to save. */

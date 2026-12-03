@@ -13,11 +13,14 @@ describe("isSidebarListPage", () => {
 		expect(isSidebarListPage("/tabs/library", { shelf: "s1" })).toBe(true);
 		expect(isSidebarListPage("/tabs/library/series/wn", {})).toBe(true);
 		expect(isSidebarListPage("/tabs/library/all-series", {})).toBe(true);
+		expect(isSidebarListPage("/tabs/library/collections/c1", {})).toBe(true);
+		expect(isSidebarListPage("/tabs/library/collections/c1/edit", {})).toBe(true);
 	});
 
 	it("keeps it on Library for the library itself and its other pages", () => {
 		expect(isSidebarListPage("/tabs/library", {})).toBe(false);
 		expect(isSidebarListPage("/tabs/library/book/b1", {})).toBe(false);
 		expect(isSidebarListPage("/tabs/stats", {})).toBe(false);
+		expect(isSidebarListPage("/tabs/library/collections/new", {})).toBe(false);
 	});
 });

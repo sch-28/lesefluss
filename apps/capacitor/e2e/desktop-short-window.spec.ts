@@ -66,6 +66,10 @@ test("collection and series header menus open anchored and on screen", async ({ 
 		.getByRole("region", { name: "Collections" })
 		.getByRole("link", { name: "Holiday 1" })
 		.click();
+	await expect(page).toHaveURL(/\/tabs\/library\/collections\/[^/?]+$/);
+	await expect(libraryNavLink(page)).toHaveAttribute("data-active", "false");
+	// The collection page has no header menu; the library shown as the collection has.
+	await page.getByRole("button", { name: "Show in library" }).click();
 	await expect(page).toHaveURL(/collection=/);
 	await expect(libraryNavLink(page)).toHaveAttribute("data-active", "false");
 	await expectHeaderMenuOnScreen(page, "Holiday", "Edit collection");
@@ -98,7 +102,7 @@ test("every sidebar heading and its + stay in view with several lists", async ({
 
 	const collections = page.getByRole("region", { name: "Collections" });
 	await collections.getByRole("link", { name: "Shelf four 1" }).click();
-	await expect(page).toHaveURL(/collection=/);
+	await expect(page).toHaveURL(/\/tabs\/library\/collections\/[^/?]+$/);
 	await page.reload();
 	await expect(collections.getByRole("link", { name: "Shelf four 1" })).toBeInViewport({
 		ratio: 1,

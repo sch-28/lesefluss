@@ -162,7 +162,9 @@ test("a new deploy waits while a book is open, then the bar reloads into it", as
 	});
 	await expect(updateBar(page)).toHaveCount(0);
 
+	// The contents jump is browsing: leaving asks, and saving it there gives the place.
 	await page.getByRole("button", { name: "Back" }).first().click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Save this place" }).click();
 	await expect(updateBar(page)).toBeVisible();
 	await expect(updateBar(page)).toContainText("Your place is saved.");
 

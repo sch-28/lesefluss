@@ -2,10 +2,11 @@ import type { Page } from "@playwright/test";
 import { charStarts } from "../position/oracle";
 
 /**
- * Word positions in the reader, which draws plain text nodes: the stored
- * book text, run through the reference tokenizer, gives each word's character
- * offset, and each rendered section's text is a run of that text (its `data-c`
- * says where), so a text node offset maps to a word and back.
+ * Word positions in the reader, which draws plain text nodes: the book text
+ * (stored, or pieced from the drawn sections in the release build), run
+ * through the reference tokenizer, gives each word's character offset, and
+ * each rendered section's text is a run of that text (its `data-c` says
+ * where), so a text node offset maps to a word and back.
  */
 export type WordBox = { word: number; x: number; y: number; width: number; height: number };
 
@@ -36,7 +37,8 @@ declare global {
 	}
 }
 
-async function storedText(page: Page, bookId: string): Promise<string> {
+async function bookText(page: Page, bookId: string): Promise<string> {
+	if (!(await page.evaluate(() => !!window.__lesefluss_e2e_db))) return drawnText(page);
 	const rows = await page.evaluate(
 		(id) =>
 			window.__lesefluss_e2e_db?.query(`SELECT content FROM book_content WHERE book_id = '${id}'`),
@@ -47,10 +49,36 @@ async function storedText(page: Page, bookId: string): Promise<string> {
 	return text;
 }
 
+/**
+ * The release build (e2e-app) has no database hook: the text is pieced together from
+ * the drawn sections at their `data-c` offsets, the gaps between them as line breaks.
+ * Word numbers then hold only while the whole book is drawn, as for the small fixture
+ * those specs open.
+ */
+function drawnText(page: Page): Promise<string> {
+	return page.evaluate(() => {
+		let text = "";
+		for (const el of document.querySelectorAll<HTMLElement>(
+			"[data-testid=reader-text] .lf-section",
+		)) {
+			const at = Number(el.dataset.c);
+			if (!Number.isFinite(at) || at < text.length)
+				throw new Error("a drawn section has no offset");
+			const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+			let own = "";
+			for (let n = walker.nextNode(); n; n = walker.nextNode())
+				if (!n.parentElement?.closest("[data-nc]")) own += (n as Text).data;
+			text += "\n".repeat(at - text.length) + own;
+		}
+		if (!text) throw new Error("the book has no drawn text");
+		return text;
+	});
+}
+
 /** Installs the word map for the open book once per page load. */
 export async function installBookWords(page: Page, bookId: string): Promise<void> {
 	if (await page.evaluate((id) => window.__e2eWords?.bookId === id, bookId)) return;
-	const text = await storedText(page, bookId);
+	const text = await bookText(page, bookId);
 	await page.evaluate(install, { bookId, text, starts: charStarts(text) });
 }
 

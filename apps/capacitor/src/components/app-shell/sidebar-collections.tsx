@@ -17,6 +17,7 @@ import {
 	readBooksDragData,
 } from "../collections/drag-data";
 import { toast } from "../toast";
+import { activeCollectionId } from "./nav-items";
 import { useActiveRowInView } from "./use-active-row-in-view";
 
 type Props = {
@@ -25,15 +26,6 @@ type Props = {
 };
 
 type DropHint = { id: string; kind: "books" | "files" | "before" | "after" };
-
-const COLLECTION_PAGE = /^\/tabs\/library\/collections\/([^/]+)/;
-
-/** The collection the sidebar marks: its page (and the pages under it) or the library filtered to it. */
-export function activeCollectionId(pathname: string, search: unknown): string | undefined {
-	if (pathname === "/tabs/library") return (search as { collection?: string }).collection;
-	const id = COLLECTION_PAGE.exec(pathname)?.[1];
-	return id && id !== "new" ? decodeURIComponent(id) : undefined;
-}
 
 export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 	const { data: allCollections = [] } = queryHooks.useCollections();

@@ -27,6 +27,10 @@ test("a fling that stalls mid-momentum saves where it really ends, without pulli
 	await reader.expectLoaded(page);
 	await reader.waitOpenSettled(page);
 
+	// The import toast re-renders while it counts down; under a touch scroll that wedges
+	// headless Chromium's frame control (the frame never completes), so it goes first.
+	await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
+
 	const before = await reader.scrollModeTopWord(page);
 	await page.evaluate(() => {
 		const w = window as unknown as { __furthestTop: number };

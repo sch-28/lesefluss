@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
+import { activeCollectionId } from "../../components/app-shell/nav-items";
 import { queryHooks } from "../../services/db/hooks";
 import { buildSeriesEntries, type SeriesEntry, seriesEntryKey } from "./series-nav";
 
@@ -55,10 +56,8 @@ export function useOpenSeries(): (entry: Pick<SeriesEntry, "kind" | "id">) => vo
 export function useActiveSeriesKey(): string | undefined {
 	const { pathname, search } = useLocation();
 	if (pathname === ALL_SERIES_PATH) return "all";
-	if (pathname === "/tabs/library") {
-		const id = (search as { collection?: string }).collection;
-		return id ? seriesEntryKey({ kind: "book", id }) : undefined;
-	}
+	const collectionId = activeCollectionId(pathname, search);
+	if (collectionId) return seriesEntryKey({ kind: "book", id: collectionId });
 	const serial = /^\/tabs\/library\/series\/([^/]+)$/.exec(pathname);
 	return serial?.[1]
 		? seriesEntryKey({ kind: "serial", id: decodeURIComponent(serial[1]) })

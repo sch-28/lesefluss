@@ -44,7 +44,9 @@ test.describe("the reader's listen controls (LESE-253)", () => {
 		await expect.poll(() => utterances(page)).toBe(1);
 		const controls = page.locator(".read-aloud-controls");
 		await expect(controls).toBeVisible();
-		for (const at of [0, 1, 2]) {
+		// The chapter title comes from the contents, not the text: the voice starts at Sentence0.
+		await expect.poll(() => firstSpokenSentence(page)).toBe(0);
+		for (const at of [1, 2]) {
 			await controls.getByRole("button", { name: "Next sentence" }).click();
 			await expect.poll(() => firstSpokenSentence(page)).toBe(at);
 		}
@@ -59,10 +61,9 @@ test.describe("the reader's listen controls (LESE-253)", () => {
 		await controls.getByRole("button", { name: "Pause listening" }).click();
 		await reader.waitPositionQuiet(page);
 		const saved = (await reader.savedRow(page, reader.bookIdFromUrl(page)))?.wordPosition ?? -1;
-		const wordsBefore = 1; // the chapter heading "One"
 		const sentenceWords = 8;
 		expect(
-			Math.floor((saved - wordsBefore) / sentenceWords),
+			Math.floor(saved / sentenceWords),
 			"the pause saves a word of the sentence the voice is in",
 		).toBe(start);
 

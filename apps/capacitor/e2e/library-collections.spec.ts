@@ -13,7 +13,10 @@ test.beforeEach(async ({ page }) => {
 	await seedLibrary(page, BOOKS);
 });
 
-/** Desktop: makes "Holiday" from Riverkeep and Tidewater and opens it from the sidebar. */
+/**
+ * Desktop: makes "Holiday" from Riverkeep and Tidewater, opens its page from
+ * the sidebar and shows it in the library.
+ */
 async function openHolidayCollection(page: Page) {
 	const sidebar = page.getByRole("region", { name: "Collections" });
 	await sidebar.getByRole("button", { name: "New collection" }).first().click();
@@ -28,6 +31,8 @@ async function openHolidayCollection(page: Page) {
 	await expect(sidebar.getByRole("link", { name: "Holiday 2", exact: true })).toBeVisible();
 	await expect(sidebar.getByRole("button", { name: "Holiday options" })).toBeVisible();
 	await sidebar.getByRole("link", { name: "Holiday 2", exact: true }).click();
+	await expect(page).toHaveURL(/\/tabs\/library\/collections\/[^/?]+$/);
+	await page.getByRole("button", { name: "Show in library" }).click();
 	await expect(page).toHaveURL(/collection=/);
 	await expect(page.locator("[data-book-title]")).toHaveCount(2);
 }

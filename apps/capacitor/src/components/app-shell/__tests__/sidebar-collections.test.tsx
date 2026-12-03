@@ -29,7 +29,8 @@ vi.mock("../../../services/social/collection-shares", () => ({
 	useSharedCopyOwners: () => new Map([["b", "from Anna"]]),
 }));
 
-const { SidebarCollections, activeCollectionId } = await import("../sidebar-collections");
+const { SidebarCollections } = await import("../sidebar-collections");
+const { activeCollectionId } = await import("../nav-items");
 
 function collection(id: string): CollectionWithCount {
 	return {
