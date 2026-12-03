@@ -130,10 +130,22 @@ test("a page-sized figure after the last paragraph does not move the saved posit
 	const title = await seedAndOpen(page, bigBookFixture({ trailingFigure: true }), "trail.epub");
 	await wheelToEnd(page);
 	await expect(page.locator('img.lf-image[alt="Endpiece"]')).toBeInViewport();
-	// Back up just enough to tap the last paragraph without an auto-scroll.
-	await reader.wheel(page, -400);
-	await reader.waitPositionQuiet(page);
+	// Back up just enough to tap the last paragraph without an auto-scroll, with
+	// an earlier word at the top so the scroll's own settle doesn't save it. How
+	// far depends on the end block's height, so step until both hold.
 	const word = await reader.wordPositionOf(page, LAST_PARAGRAPH_MARKER);
+	await expect
+		.poll(
+			async () => {
+				const inView = await reader.isWordInView(page, word);
+				if (inView && (await reader.scrollModeTopWord(page)) < word) return true;
+				await reader.wheel(page, -200);
+				return false;
+			},
+			{ timeout: 10_000 },
+		)
+		.toBe(true);
+	await reader.waitPositionQuiet(page);
 	const tapSave = reader.waitForNextSave(page);
 	await reader.clickWord(page, LAST_PARAGRAPH_MARKER);
 	await tapSave;

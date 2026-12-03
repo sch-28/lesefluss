@@ -126,11 +126,18 @@ test("a comment on a spot of a page reaches the other member once she reaches th
 	const cyApi = await apiFor("cy");
 	const deeApi = await apiFor("dee");
 	const bookId = await syncedComicId(cyApi);
-	await syncedComicId(deeApi);
+	const deeBookId = await syncedComicId(deeApi);
 	// collection-read.spec.ts leaves cy and dee in a running read of this comic; a member gets one per book.
-	for (const api of [cyApi, deeApi]) {
-		const running = (await (await api.get("/api/social/buddy-reads")).json()) as { id: string }[];
-		for (const { id } of running) {
+	// Only that one: the setup's read of LIVE_BOOK is reader-discussion.spec.ts's.
+	for (const [api, comicId] of [
+		[cyApi, bookId],
+		[deeApi, deeBookId],
+	] as const) {
+		const running = (await (await api.get("/api/social/buddy-reads")).json()) as {
+			id: string;
+			myBookId: string;
+		}[];
+		for (const { id } of running.filter((r) => r.myBookId === comicId)) {
 			await api.post("/api/social/buddy-read-leave", { data: { buddyReadId: id } });
 		}
 	}
