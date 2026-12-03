@@ -2,7 +2,9 @@ import type { ComicArchive } from "@lesefluss/book-import/comic/archive";
 import { PAGE_HEAD_BYTES, pageImageOf } from "@lesefluss/book-import/comic/page-image";
 import type { ByteSource } from "@/services/originals/paths";
 import { abortError, drawImage } from "./comic-draw";
+import { MAX_PARALLEL_DRAWS } from "./draw-lanes";
 import { drawTextPage } from "./fxl-frame";
+import { createLimit } from "./limit";
 import { PagesOpenFailure, pagesOpenErrorOf } from "./page-errors";
 import type { PageRenderer, PageSize } from "./page-renderer";
 import type { Direction } from "./page-zoom";
@@ -49,19 +51,14 @@ function comicRenderer(
 ): PageRenderer {
 	const pageCount = comic.pages.length;
 	const sizes: (PageSize | null)[] = new Array(pageCount).fill(null);
-	// An aborted read or decode cannot be stopped, so the next one waits for it instead of piling up.
-	let busy: Promise<unknown> = Promise.resolve();
-	const serial = <T>(work: () => Promise<T>): Promise<T> => {
-		const turn = busy.then(work);
-		busy = turn.catch(() => undefined);
-		return turn;
-	};
+	// An aborted read or decode cannot be stopped, so a draw past the limit waits for one instead of piling up.
+	const limited = createLimit(MAX_PARALLEL_DRAWS);
 	const measure = async (index: number) => {
 		const known = sizes[index] ?? textPages?.sizes.get(index);
 		if (known) return known;
 		let image = pageImageOf(await comic.readPageHead(index, PAGE_HEAD_BYTES));
 		if (!image && comic.pages[index].size > PAGE_HEAD_BYTES)
-			image = pageImageOf(await serial(() => comic.readPage(index)));
+			image = pageImageOf(await limited(() => comic.readPage(index)));
 		if (!image) throw new Error("COMIC_PAGE_NOT_IMAGE");
 		sizes[index] = image.size;
 		return image.size;
@@ -74,10 +71,11 @@ function comicRenderer(
 		...(comic.coverIndex !== null && { coverIndex: comic.coverIndex }),
 		doublePages: comic.doublePages,
 		...(isStreamed && { isStreamed }),
+		drawsAtOnce: MAX_PARALLEL_DRAWS,
 		size: (index) => sizes[index] ?? textPages?.sizes.get(index) ?? null,
 		measure,
 		draw: (index, scale, signal) =>
-			serial(async () => {
+			limited(async () => {
 				if (signal.aborted) throw abortError();
 				const textSize = textPages?.sizes.get(index);
 				if (textPages && textSize) {

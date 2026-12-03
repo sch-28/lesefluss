@@ -5,7 +5,7 @@ import type { PagesFile } from "./pages-file";
 
 /**
  * The pages of a comic's original file: each page is read, by range, only when
- * it is measured or drawn, and decoded no larger than it is drawn, one at a time.
+ * it is measured or drawn, and decoded no larger than it is drawn, up to three at once.
  * Rejects with a `PagesOpenFailure`.
  */
 export const openComicPages = (file: PagesFile) =>

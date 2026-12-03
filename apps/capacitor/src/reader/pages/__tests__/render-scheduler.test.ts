@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_PARALLEL_DRAWS } from "../draw-lanes";
 import type { DrawnPage, PageSize } from "../page-renderer";
 import { createRenderScheduler, NEIGHBOUR_DELAY_MS } from "../render-scheduler";
 
@@ -18,13 +19,18 @@ type Draw = {
  */
 function fakeRenderer(
 	pageCount = 50,
-	{ lateAbort = false, sizeOf }: { lateAbort?: boolean; sizeOf?: (index: number) => PageSize } = {},
+	{
+		lateAbort = false,
+		sizeOf,
+		drawsAtOnce,
+	}: { lateAbort?: boolean; sizeOf?: (index: number) => PageSize; drawsAtOnce?: number } = {},
 ) {
 	const draws: Draw[] = [];
 	const alive = new Set<Draw["page"]>();
 	const measured = new Map<number, PageSize>();
 	const renderer = {
 		pageCount,
+		drawsAtOnce,
 		size: (index: number) => (sizeOf ? (measured.get(index) ?? null) : { width: 100, height: 100 }),
 		measure: async (index: number) => {
 			const size = sizeOf?.(index) ?? { width: 100, height: 100 };
@@ -123,6 +129,7 @@ describe("the render scheduler", () => {
 		expect(draws.at(-1)?.index).toBe(11);
 		scheduler.showPages([10, 12], [11], at1);
 		expect(draws.find((d) => d.index === 11)?.signal.aborted).toBe(true);
+		await flush();
 		expect(draws.at(-1)?.index).toBe(12);
 	});
 
@@ -134,15 +141,92 @@ describe("the render scheduler", () => {
 		expect(draws.filter((d) => !d.signal.aborted)).toHaveLength(1);
 	});
 
+	it("draws the current page alone, then as many at once as the renderer runs, in the order asked", async () => {
+		const { renderer, draws } = fakeRenderer(50, { drawsAtOnce: 3 });
+		const scheduler = createRenderScheduler(renderer, () => {});
+		scheduler.showPages([10, 11], [12, 13, 14, 9], at1);
+		vi.advanceTimersByTime(NEIGHBOUR_DELAY_MS);
+		expect(draws.map((d) => d.index)).toEqual([10]);
+		draws[0].resolve();
+		await flush();
+		expect(draws.map((d) => d.index)).toEqual([10, 11, 12, 13]);
+		draws[2].resolve();
+		await flush();
+		expect(draws.map((d) => d.index)).toEqual([10, 11, 12, 13, 14]);
+	});
+
+	it("never draws more than three at once, whatever the renderer allows", async () => {
+		const { renderer, draws, alive } = fakeRenderer(50, { drawsAtOnce: 8 });
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
+		scheduler.showPages([10], [11, 12, 13, 14], at1);
+		draws[0].resolve();
+		await flush();
+		expect(draws.filter((d) => !alive.has(d.page))).toHaveLength(MAX_PARALLEL_DRAWS);
+	});
+
+	it("draws no more at once than asked, for a strip that moves on", async () => {
+		const { renderer, draws, alive } = fakeRenderer(50, { drawsAtOnce: 3 });
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
+		scheduler.showPages([10], [11, 12, 13], at1, 1);
+		draws[0].resolve();
+		await flush();
+		expect(draws.filter((d) => !alive.has(d.page)).map((d) => d.index)).toEqual([11]);
+		scheduler.showPages([10], [11, 12, 13], at1);
+		expect(draws.filter((d) => !alive.has(d.page)).map((d) => d.index)).toEqual([11, 12, 13]);
+	});
+
+	it("counts a stopped draw that is still running against the lanes until it ends", async () => {
+		const { renderer, draws, alive } = fakeRenderer(50, { drawsAtOnce: 3, lateAbort: true });
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
+		const running = () =>
+			draws
+				.filter((d) => !d.signal.aborted && !d.page.released && !alive.has(d.page))
+				.map((d) => d.index);
+		scheduler.showPages([10], [11, 12, 13], at1);
+		draws[0].resolve();
+		await flush();
+		expect(running()).toEqual([11, 12, 13]);
+		scheduler.showPages([20], [21, 22], at1);
+		await flush();
+		expect(running(), "three decodes still run, the new page waits for one").toEqual([]);
+		draws.find((d) => d.index === 11)?.resolve();
+		await flush();
+		expect(running()).toEqual([20]);
+		expect(draws.find((d) => d.index === 11)?.page.released).toBe(true);
+	});
+
+	it("frees what left the window with three draws running, so no more stay alive than it holds", async () => {
+		const { renderer, draws, alive } = fakeRenderer(200, { drawsAtOnce: 3 });
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
+		const settle = async () => {
+			for (let i = 0; i < 10; i++) {
+				for (const d of draws) if (!d.signal.aborted) d.resolve();
+				await flush();
+			}
+		};
+		for (let page = 0; page < 60; page += 7) {
+			scheduler.showPages(
+				[page],
+				[page + 1, page + 2, page + 3, page + 4, page + 5, page - 1].filter((i) => i >= 0),
+				at1,
+			);
+			await settle();
+			expect(alive.size).toBeLessThanOrEqual(7);
+		}
+		scheduler.close();
+		expect(alive.size).toBe(0);
+	});
+
 	it.each([
 		20, 19,
 	])("fast turns abort the superseded draw and go straight to page %i", async (to) => {
 		const { renderer, draws } = fakeRenderer();
 		const scheduler = createRenderScheduler(renderer, () => {});
 		for (let page = 10; page <= to; page++) scheduler.show(page, at1);
+		await flush();
 		const open = draws.filter((d) => !d.signal.aborted);
 		expect(open.map((d) => d.index)).toEqual([to]);
-		await flush();
+		expect(draws, "no draw for a page turned past while one was running").toHaveLength(2);
 	});
 
 	it("a neighbour still drawing yields to the page turned to", async () => {
@@ -153,8 +237,9 @@ describe("the render scheduler", () => {
 		await flush();
 		expect(draws.at(-1)?.index).toBe(11);
 		scheduler.show(12, at1);
-		expect(draws.filter((d) => !d.signal.aborted).at(-1)?.index).toBe(12);
 		expect(draws.find((d) => d.index === 11)?.signal.aborted).toBe(true);
+		await flush();
+		expect(draws.filter((d) => !d.signal.aborted).at(-1)?.index).toBe(12);
 	});
 
 	it("measures a page before choosing its scale, so a neighbour is drawn at its own size", async () => {

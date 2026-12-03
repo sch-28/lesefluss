@@ -1,4 +1,3 @@
-import { LoaderCircle } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { PageFailed } from "./page-failed";
 import { isPaperPage, ORIGINAL_LOOK, type PageLook, pageFilter, SEPIA_PAPER } from "./page-look";
@@ -39,14 +38,16 @@ export function PageFrame({
 	const holder = useRef<HTMLDivElement>(null);
 	const drawn = state.status === "drawn" ? state.page.element : null;
 	useAttachedPage(holder, drawn);
-	const isSlow = useLate(state.status === "pending");
+	const isPending = state.status === "pending";
+	const isSlow = useLate(isPending);
 	const isPaper = drawn !== null && look.colours !== null && isPaperPage(drawn);
 	const filter = drawn ? pageFilter(look, isPaper) : "";
 	return (
 		<div
 			// An img's children are presentational, which would hide a failed page's buttons or its links.
 			{...{ role: state.status === "failed" || hasControls ? "group" : "img", "aria-label": label }}
-			className={`relative bg-white ${isFlush ? "" : isEink ? "border border-foreground" : "shadow-lg"}`}
+			// Paper only under a page that has pixels or says it failed; before that the theme's surface.
+			className={`relative ${isPending ? "bg-muted" : "bg-white"} ${isFlush ? "" : isEink ? "border border-foreground" : "shadow-lg"}`}
 			style={{ width: size.width, height: size.height }}
 			data-testid="page-view-page"
 			data-status={state.status}
@@ -61,11 +62,12 @@ export function PageFrame({
 				/>
 			)}
 			{state.status === "drawn" && overlay}
-			{state.status === "pending" && isSlow && (
-				// ui-rules-allow: raw-colour -- sits on the white page before it is drawn, which no look changes
-				<div className="absolute inset-0 flex items-center justify-center text-neutral-500">
-					<LoaderCircle aria-hidden className="size-8 animate-spin" />
-				</div>
+			{isPending && isSlow && (
+				<div
+					aria-hidden
+					className="absolute inset-0 animate-pulse bg-foreground/5"
+					data-testid="page-skeleton"
+				/>
 			)}
 			{state.status === "failed" && (
 				<PageFailed reason={state.reason} onRetry={onRetry} onReadAsText={onReadAsText} />

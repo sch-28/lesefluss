@@ -15,10 +15,7 @@ export type DrawnPage = {
 	release(): void;
 };
 
-/**
- * What a page view draws from: pages counted from 0, each measured before it is
- * drawn. PDF draws to a canvas; comic images (LESE-263.1) fit the same shape.
- */
+/** What a page view draws from, PDF or comic images: pages counted from 0, each measured first. */
 export type PageRenderer = {
 	readonly pageCount: number;
 	/** The file's own reading direction, when it names one: only the default until the reader picks. */
@@ -31,6 +28,8 @@ export type PageRenderer = {
 	readonly spreadHints?: readonly (SpreadHint | null)[];
 	readonly outline?: readonly { title: string; page: number }[];
 	readonly isStreamed?: boolean;
+	/** Draws it runs at once, up to `MAX_PARALLEL_DRAWS`; one when absent. */
+	readonly drawsAtOnce?: number;
 	/** The size of `index` once measured, else null. */
 	size(index: number): PageSize | null;
 	measure(index: number): Promise<PageSize>;

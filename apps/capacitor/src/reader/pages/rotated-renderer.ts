@@ -110,6 +110,7 @@ export function rotatedRenderer(renderer: PageRenderer, rotation: PageRotation):
 		}),
 		outline: renderer.outline,
 		isStreamed: renderer.isStreamed,
+		drawsAtOnce: renderer.drawsAtOnce,
 		size(index) {
 			const size = renderer.size(index);
 			return size && rotatedSize(size, rotation);

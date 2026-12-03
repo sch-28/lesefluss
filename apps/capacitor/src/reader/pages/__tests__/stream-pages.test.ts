@@ -1,9 +1,15 @@
 import { pngHeader } from "@lesefluss/book-import/test-fixtures/build-cbz";
 import { describe, expect, it, vi } from "vitest";
 
+const decoding = vi.hoisted(() => ({ held: null as (() => void)[] | null }));
+
 vi.mock("../comic-draw", async (original) => ({
 	...(await original<typeof import("../comic-draw")>()),
-	drawImage: async (bytes: Uint8Array) => ({ bytes }),
+	drawImage: async (bytes: Uint8Array) => {
+		const held = decoding.held;
+		if (held) await new Promise<void>((resolve) => held.push(resolve));
+		return { bytes };
+	},
 }));
 
 import type { PageStream } from "@/services/connectors/storage-source";
@@ -145,5 +151,26 @@ describe("a comic read page by page from a catalog (LESE-270.8)", () => {
 		};
 		await expect(openBookPages(failing)).rejects.toMatchObject({ reason: "keep-offline" });
 		expect(release).toHaveBeenCalledTimes(2);
+	});
+
+	it("decodes up to three pages at once; a fourth waits for a lane", async () => {
+		const { stream } = fakeStream(6, picture);
+		const renderer = streamRenderer(stream, 6);
+		const held: (() => void)[] = [];
+		decoding.held = held;
+		try {
+			const signal = new AbortController().signal;
+			const draws = [0, 1, 2, 3].map((index) => renderer.draw(index, 1, signal));
+			await vi.waitFor(() => expect(held).toHaveLength(3));
+			await settle();
+			expect(held).toHaveLength(3);
+			expect(renderer.drawsAtOnce).toBe(3);
+			held.shift()?.();
+			await vi.waitFor(() => expect(held).toHaveLength(3));
+			for (const release of held.splice(0)) release();
+			await Promise.all(draws);
+		} finally {
+			decoding.held = null;
+		}
 	});
 });

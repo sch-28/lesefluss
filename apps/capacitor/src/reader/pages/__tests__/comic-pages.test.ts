@@ -250,31 +250,40 @@ describe("opening a comic's pages", () => {
 });
 
 describe("turning quickly", () => {
-	it("decodes one page at a time and skips a page aborted while it waited", async () => {
-		io.read.mockResolvedValue(await comicSource([page("1.png"), page("2.png"), page("3.png")]));
+	it("decodes up to three pages at once and skips a page aborted while it waited", async () => {
+		const names = ["1.png", "2.png", "3.png", "4.png", "5.png"];
+		io.read.mockResolvedValue(await comicSource(names.map((name) => page(name))));
 		const pages = await openComicPages(keptFile("originals/a.cbz"));
-		let finishFirst = () => {};
-		decode.mockImplementationOnce(
-			() =>
-				new Promise((resolve) => {
-					finishFirst = () => resolve({ width: 800, height: 1200, close: vi.fn() });
-				}),
-		);
+		expect(pages.drawsAtOnce).toBe(3);
+		const finish: (() => void)[] = [];
+		for (let i = 0; i < 3; i++)
+			decode.mockImplementationOnce(
+				() =>
+					new Promise((resolve) => {
+						finish.push(() => resolve({ width: 800, height: 1200, close: vi.fn() }));
+					}),
+			);
 		const first = new AbortController();
 		const skipped = new AbortController();
 		const drawing = pages.draw(0, 1, first.signal);
-		const waiting = pages.draw(1, 1, skipped.signal);
-		const last = pages.draw(2, 1, new AbortController().signal);
-		await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(1));
+		const running = [
+			pages.draw(1, 1, new AbortController().signal),
+			pages.draw(2, 1, new AbortController().signal),
+		];
+		const waiting = pages.draw(3, 1, skipped.signal);
+		const last = pages.draw(4, 1, new AbortController().signal);
+		await vi.waitFor(() => expect(decode).toHaveBeenCalledTimes(3));
 		first.abort();
 		skipped.abort();
 		await new Promise((resolve) => setTimeout(resolve, 10));
-		expect(decode, "nothing starts while the first decode runs").toHaveBeenCalledTimes(1);
-		finishFirst();
+		expect(decode, "nothing more starts while three decodes run").toHaveBeenCalledTimes(3);
+		finish[0]();
 		await expect(drawing).rejects.toMatchObject({ name: "AbortError" });
 		await expect(waiting).rejects.toMatchObject({ name: "AbortError" });
 		expect((await last).scale).toBe(1);
-		expect(decode).toHaveBeenCalledTimes(2);
+		expect(decode).toHaveBeenCalledTimes(4);
+		for (const done of finish.slice(1)) done();
+		await Promise.all(running);
 		await pages.close();
 	});
 });

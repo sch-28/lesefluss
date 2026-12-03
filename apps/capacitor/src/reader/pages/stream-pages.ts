@@ -1,6 +1,8 @@
 import { pageImageOf } from "@lesefluss/book-import/comic/page-image";
 import type { PageStream } from "@/services/connectors/storage-source";
 import { abortError, drawImage } from "./comic-draw";
+import { MAX_PARALLEL_DRAWS } from "./draw-lanes";
+import { createLimit } from "./limit";
 import { PagesOpenFailure, pagesOpenErrorOf } from "./page-errors";
 import type { PageRenderer, PageSize } from "./page-renderer";
 import type { PagesFile } from "./pages-file";
@@ -39,6 +41,8 @@ export function streamRenderer(
 	const sizes: (PageSize | null)[] = new Array(pageCount).fill(null);
 	const cache = new Map<number, { bytes: Promise<Uint8Array>; size: number }>();
 	const reads = createLimit(MAX_READS);
+	// An aborted decode cannot be stopped, so a draw waits for one instead of piling up.
+	const draws = createLimit(MAX_PARALLEL_DRAWS);
 	let closed = false;
 
 	const trim = (keep: number) => {
@@ -93,6 +97,7 @@ export function streamRenderer(
 	return {
 		pageCount,
 		isStreamed: true,
+		drawsAtOnce: MAX_PARALLEL_DRAWS,
 		size: (index) => sizes[index] ?? null,
 		async measure(index) {
 			const known = sizes[index];
@@ -105,8 +110,10 @@ export function streamRenderer(
 		async draw(index, scale, signal) {
 			if (signal.aborted) throw abortError();
 			const bytes = await pageBytes(index);
-			if (signal.aborted) throw abortError();
-			return drawImage(bytes, scale, signal);
+			return draws(async () => {
+				if (signal.aborted) throw abortError();
+				return drawImage(bytes, scale, signal);
+			});
 		},
 		async close() {
 			closed = true;
@@ -114,23 +121,4 @@ export function streamRenderer(
 			release();
 		},
 	};
-}
-
-function createLimit(max: number) {
-	let running = 0;
-	const waiting: (() => void)[] = [];
-	return <T>(work: () => Promise<T>): Promise<T> =>
-		new Promise<T>((resolve, reject) => {
-			const run = () => {
-				running++;
-				work()
-					.then(resolve, reject)
-					.finally(() => {
-						running--;
-						waiting.shift()?.();
-					});
-			};
-			if (running < max) run();
-			else waiting.push(run);
-		});
 }

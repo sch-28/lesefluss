@@ -1,9 +1,10 @@
+import { createDrawLanes, type Job, lanesFor } from "./draw-lanes";
 import { nearestFirst } from "./layout/plan";
 import { type PageFailReason, pageFailReasonOf } from "./page-fail";
 import type { DrawnPage, PageRenderer, PageSize } from "./page-renderer";
 
 /** Pages either side of the current one kept drawn; three bitmaps alive at most. */
-export const KEEP_RADIUS = 1;
+const KEEP_RADIUS = 1;
 /** Neighbours wait this long, so fast turns spend no work on pages flown past. */
 export const NEIGHBOUR_DELAY_MS = 150;
 
@@ -12,29 +13,27 @@ export type PageState =
 	| { status: "failed"; reason: PageFailReason }
 	| { status: "pending" };
 
-type Job = { index: number; scale: number | null; abort: AbortController };
-
 const isUsable = (scale: number) => scale > 0 && Number.isFinite(scale);
 const ignoreFail = (_reason: PageFailReason) => {};
 
 /**
- * Draws one page at a time, the current one first, each measured before its
- * scale is chosen. A new `show` aborts any draw but the current page's while
- * that one waits, and frees every bitmap outside its window, so a burst of
- * turns leaves only the target and its neighbours alive.
+ * Draws up to the renderer's `drawsAtOnce` pages at once, the current ones first, each
+ * measured before its scale is chosen. A new `show` aborts the draws outside its window
+ * and frees every bitmap there, so a burst of turns leaves only its pages alive.
  */
 export function createRenderScheduler(
-	renderer: Pick<PageRenderer, "draw" | "measure" | "size" | "pageCount">,
+	renderer: Pick<PageRenderer, "draw" | "measure" | "size" | "pageCount" | "drawsAtOnce">,
 	onChange: () => void,
-	{ delayMs = NEIGHBOUR_DELAY_MS, keepRadius = KEEP_RADIUS, onFail = ignoreFail } = {},
+	{ delayMs = NEIGHBOUR_DELAY_MS, onFail = ignoreFail } = {},
 ) {
 	const drawn = new Map<number, DrawnPage>();
 	const failed = new Map<number, PageFailReason>();
-	let running: Job | null = null;
+	const running = createDrawLanes();
 	let wanted: {
 		order: number[];
 		visible: number;
 		scaleFor: (size: PageSize, index: number) => number;
+		lanes: number;
 	} | null = null;
 	let neighboursAt = 0;
 	let timer: ReturnType<typeof setTimeout> | null = null;
@@ -52,18 +51,22 @@ export function createRenderScheduler(
 		return scale === null || page?.scale !== scale;
 	};
 
+	const isStale = (job: Job) => job.scale !== null && job.scale !== scaleOf(job.index);
+
 	const nextJob = (): number | null => {
 		if (!wanted) return null;
+		// Decoders share the device's cores: the page in front draws alone, nothing slows it down.
+		if (running.has(wanted.order[0])) return null;
 		const ready = Date.now() >= neighboursAt;
 		for (const [i, index] of wanted.order.entries()) {
 			if (i >= wanted.visible && !ready) return null;
-			if (needsWork(index)) return index;
+			if (!running.has(index) && needsWork(index)) return index;
 		}
 		return null;
 	};
 
 	const fail = (job: Job, reason: PageFailReason = "page") => {
-		if (running === job) running = null;
+		running.ended(job);
 		if (!job.abort.signal.aborted && !closed) {
 			failed.set(job.index, reason);
 			onFail(reason);
@@ -76,7 +79,7 @@ export function createRenderScheduler(
 		job.scale = scale;
 		renderer.draw(job.index, scale, job.abort.signal).then(
 			(page) => {
-				if (running === job) running = null;
+				running.ended(job);
 				if (job.abort.signal.aborted || closed) page.release();
 				else {
 					drawn.get(job.index)?.release();
@@ -89,20 +92,8 @@ export function createRenderScheduler(
 		);
 	};
 
-	const pump = () => {
-		if (closed || running || !wanted) return;
-		const index = nextJob();
-		if (index === null) {
-			const waiting = Date.now() < neighboursAt;
-			if (waiting && !timer)
-				timer = setTimeout(() => {
-					timer = null;
-					pump();
-				}, neighboursAt - Date.now());
-			return;
-		}
-		const job: Job = { index, scale: null, abort: new AbortController() };
-		running = job;
+	const start = (index: number) => {
+		const job = running.start(index);
 		const known = scaleOf(index);
 		if (known !== null) {
 			if (isUsable(known)) run(job, known);
@@ -121,14 +112,30 @@ export function createRenderScheduler(
 		);
 	};
 
+	const pump = () => {
+		if (closed || !wanted) return;
+		while (running.busy < wanted.lanes) {
+			const index = nextJob();
+			if (index === null) break;
+			start(index);
+		}
+		if (running.busy < wanted.lanes && Date.now() < neighboursAt && !timer)
+			timer = setTimeout(() => {
+				timer = null;
+				pump();
+			}, neighboursAt - Date.now());
+	};
+
 	/**
 	 * Keeps the `visible` pages, drawn first and at once, and the pages `around`
-	 * them, drawn after the delay; everything else is freed.
+	 * them, drawn after the delay; everything else is freed. `maxDraws` lowers how
+	 * many draw at once, for a screen that moves on before they would finish.
 	 */
 	const showPages = (
 		visible: readonly number[],
 		around: readonly number[],
 		scaleFor: (size: PageSize, index: number) => number,
+		maxDraws = Number.POSITIVE_INFINITY,
 	): void => {
 		const order = [...visible, ...around.filter((index) => !visible.includes(index))];
 		const keep = new Set(order);
@@ -136,18 +143,11 @@ export function createRenderScheduler(
 			!wanted ||
 			wanted.visible !== visible.length ||
 			visible.some((index, i) => wanted?.order[i] !== index);
-		wanted = { order, visible: visible.length, scaleFor };
+		const lanes = lanesFor(Math.min(renderer.drawsAtOnce ?? 1, maxDraws));
+		wanted = { order, visible: visible.length, scaleFor, lanes };
 		if (neighboursDue) neighboursAt = Date.now() + delayMs;
-		if (running) {
-			const isStale =
-				!keep.has(running.index) ||
-				(!visible.includes(running.index) && visible.some(needsWork)) ||
-				(running.scale !== null && running.scale !== scaleOf(running.index));
-			if (isStale) {
-				running.abort.abort();
-				running = null;
-			}
-		}
+		const waiting = visible.filter((index) => !running.has(index) && needsWork(index)).length;
+		running.yieldTo(order, visible.length, waiting, wanted.lanes, isStale);
 		let freed = false;
 		for (const [index, page] of drawn) {
 			if (keep.has(index)) continue;
@@ -163,7 +163,7 @@ export function createRenderScheduler(
 	return {
 		showPages,
 		/** Keeps `current` and its neighbours, `radius` either side, each drawn at `scaleFor(its size)`. */
-		show(current: number, scaleFor: (size: PageSize) => number, radius = keepRadius) {
+		show(current: number, scaleFor: (size: PageSize) => number, radius = KEEP_RADIUS) {
 			const [, ...around] = nearestFirst(current, renderer.pageCount, radius);
 			showPages([current], around, scaleFor);
 		},
@@ -181,8 +181,7 @@ export function createRenderScheduler(
 		close() {
 			closed = true;
 			if (timer) clearTimeout(timer);
-			running?.abort.abort();
-			running = null;
+			running.close();
 			for (const page of drawn.values()) page.release();
 			drawn.clear();
 		},
