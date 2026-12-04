@@ -14,7 +14,11 @@ export const ORIGINAL_SCHEME = "original";
 
 const DIST_DIR = path.join(app.getAppPath(), "dist");
 
-const CSP = buildAppCsp({ syncUrl: __SYNC_URL__, catalogUrl: __CATALOG_URL__ });
+const CSP = buildAppCsp({
+	syncUrl: __SYNC_URL__,
+	catalogUrl: __CATALOG_URL__,
+	storageOrigin: __STORAGE_ORIGIN__,
+});
 
 // Before app.whenReady(). registerSchemesAsPrivileged can be called only once, so
 // every scheme of the shell is in this one array.

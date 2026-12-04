@@ -375,13 +375,39 @@ function checkParts(
 		}
 		if (
 			part.bytes !== originalPartBytes(row.bytes, partNumber) ||
-			part.sha256 !== sha256Base64(hex)
+			(part.sha256 !== null && part.sha256 !== sha256Base64(hex))
 		) {
 			wrong = true;
 		}
 		parts.push(part);
 	});
+	// A store that measured some parts but not others is not trusted to have measured any.
+	if (parts.some((part) => part.sha256 === null) && parts.some((part) => part.sha256 !== null)) {
+		wrong = true;
+	}
 	return { missing, wrong, parts };
+}
+
+/**
+ * Whether the stored object is the reserved file. With checksums the store
+ * measured, its composite; else (`checksums: "server"`, or a store that
+ * ignored the checksum headers) the server reads the object and hashes each part.
+ */
+async function storedObjectMatches(
+	store: OriginalStore,
+	row: OriginalRow,
+	object: { bytes: number; sha256: string | null },
+	partHexes: readonly string[],
+): Promise<boolean> {
+	if (object.bytes !== row.bytes) return false;
+	if (store.checksums === "sha256" && object.sha256)
+		return matchesComposite(object.sha256, partHexes);
+	const hashes = await store.hashParts(row.objectKey, ORIGINAL_PART_BYTES, row.bytes);
+	return (
+		hashes !== null &&
+		hashes.length === partHexes.length &&
+		hashes.every((hash, i) => hash === partHexes[i])
+	);
 }
 
 /** Aborts the row's upload and removes its key; the key is the account's own, and no ready row shares it. */
@@ -472,7 +498,7 @@ export async function completeOriginal(
 		// No upload left: an earlier call finished it at the store and lost the answer, or it is gone.
 		const object = await store.head(row.objectKey);
 		if (!object) return await discard(json({ error: "The upload is gone" }, 410));
-		if (object.bytes !== row.bytes || !matchesComposite(object.sha256, partHexes)) {
+		if (!(await storedObjectMatches(store, row, object, partHexes))) {
 			return await discard(mismatch());
 		}
 	} catch (error) {

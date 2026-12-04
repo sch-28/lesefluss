@@ -77,12 +77,20 @@ test("every original route runs behind CORS and the session check", () => {
 const hex = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const b64 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("base64");
 
-/** Multipart uploads in maps. A part PUT is refused unless its length and SHA-256 are the signed ones. */
-function memoryStore() {
+/**
+ * Multipart uploads in maps. A part PUT is refused unless its length and SHA-256 are the signed ones.
+ * `server`: a store configured without checksums (S3_CHECKSUMS=server); `ignores`: one configured
+ * with them that neither checks nor reports them. Both take any bytes of the signed length.
+ */
+function memoryStore(mode: "sha256" | "server" | "ignores" = "sha256") {
 	const uploads = new Map<string, { key: string; parts: Map<number, StoredPart> }>();
 	const objects = new Map<string, { bytes: number; sha256: string | null }>();
+	const partBytes = new Map<string, Buffer>();
+	const contents = new Map<string, Buffer>();
 	const calls: string[] = [];
+	const checks = mode === "sha256";
 	const store: OriginalStore = {
+		checksums: mode === "server" ? "server" : "sha256",
 		async createUpload(key) {
 			calls.push(`create ${key}`);
 			const id = randomUUID();
@@ -97,7 +105,11 @@ function memoryStore() {
 				bytes: String(bytes),
 				sha256,
 			}).toString();
-			return { url: url.toString(), headers: { "x-amz-checksum-sha256": sha256 } };
+			return {
+				url: url.toString(),
+				headers:
+					mode === "server" ? {} : ({ "x-amz-checksum-sha256": sha256 } as Record<string, string>),
+			};
 		},
 		async listParts(_key, uploadId) {
 			const upload = uploads.get(uploadId);
@@ -111,8 +123,14 @@ function memoryStore() {
 			const digests = parts.map((p) => Buffer.from(p.sha256 ?? "", "base64").toString("hex"));
 			objects.set(key, {
 				bytes: parts.reduce((sum, p) => sum + p.bytes, 0),
-				sha256: compositeSha256(digests),
+				sha256: checks ? compositeSha256(digests) : null,
 			});
+			contents.set(
+				key,
+				Buffer.concat(
+					parts.map((p) => partBytes.get(`${uploadId}:${p.partNumber}`) ?? Buffer.alloc(0)),
+				),
+			);
 		},
 		async abortUpload(key, uploadId) {
 			calls.push(`abort ${key}`);
@@ -121,9 +139,19 @@ function memoryStore() {
 		async head(key) {
 			return objects.get(key) ?? null;
 		},
+		async hashParts(key, size) {
+			calls.push(`hash ${key}`);
+			const body = contents.get(key);
+			if (!body) return null;
+			const hexes: string[] = [];
+			for (let at = 0; at < body.byteLength; at += size)
+				hexes.push(hex(body.subarray(at, at + size)));
+			return hexes;
+		},
 		async remove(key) {
 			calls.push(`remove ${key}`);
 			objects.delete(key);
+			contents.delete(key);
 		},
 		presignGet: (key) =>
 			`mem://get/${key}?response-content-type=application/octet-stream&response-content-disposition=attachment`,
@@ -134,14 +162,15 @@ function memoryStore() {
 		const upload = uploads.get(url.searchParams.get("uploadId") ?? "");
 		if (!upload) return false;
 		if (Number(url.searchParams.get("bytes")) !== bytes.byteLength) return false;
-		if (url.searchParams.get("sha256") !== b64(bytes)) return false;
+		if (checks && url.searchParams.get("sha256") !== b64(bytes)) return false;
 		const partNumber = Number(url.searchParams.get("partNumber"));
 		upload.parts.set(partNumber, {
 			partNumber,
 			etag: `"${hex(bytes).slice(0, 32)}"`,
 			bytes: bytes.byteLength,
-			sha256: b64(bytes),
+			sha256: checks ? b64(bytes) : null,
 		});
+		partBytes.set(`${url.searchParams.get("uploadId")}:${partNumber}`, Buffer.from(bytes));
 		return true;
 	};
 	return { store, uploads, objects, calls, put };
@@ -498,6 +527,40 @@ describe.skipIf(!hasDb)("synced original files (integration)", () => {
 		expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(false);
 		expect(await rows(owner)).toEqual([]);
 	});
+
+	for (const mode of ["server", "ignores"] as const) {
+		test(`without store checksums (${mode}) the server hashes the object and refuses other bytes (LESE-353)`, async () => {
+			mem = memoryStore(mode);
+			_setOriginalStoreForTests(mem.store);
+			const used = await contentUsage(db, owner);
+
+			const good = file(`fg-${mode}-${run}`, ORIGINAL_PART_BYTES + 100);
+			await insertBook(owner, `fg-${mode}`, good.sha256);
+			expect((await upload(owner, `fg-${mode}`, good)).status).toBe(200);
+			expect(mem.objects.has(originalKey(owner, good.sha256))).toBe(true);
+			expect(mem.calls).toContain(`hash ${originalKey(owner, good.sha256)}`);
+
+			const bad = file(`fb-${mode}-${run}`, ORIGINAL_PART_BYTES + 100);
+			await insertBook(owner, `fb-${mode}`, bad.sha256);
+			const offer = (await (
+				await reserveFor(owner, `fb-${mode}`, bad)
+			).json()) as OriginalReserveResponse;
+			if (offer.status !== "upload") throw new Error("expected an upload");
+			const window = (await (
+				await parts(owner, offer.uploadId, 1)
+			).json()) as OriginalPartsResponse;
+			for (const part of window.parts) {
+				const at = (part.partNumber - 1) * ORIGINAL_PART_BYTES;
+				const bytes = Buffer.from(bad.bytes.subarray(at, at + ORIGINAL_PART_BYTES));
+				if (part.partNumber === 2) bytes[0] ^= 0xff;
+				expect(mem.put(part.url, bytes)).toBe(true);
+			}
+			expect((await complete(owner, offer.uploadId)).status).toBe(422);
+			expect(mem.objects.has(originalKey(owner, bad.sha256))).toBe(false);
+			expect((await rows(owner)).map((r) => r.sha256)).toEqual([good.sha256]);
+			expect(await contentUsage(db, owner)).toBe(used + good.bytes.byteLength);
+		});
+	}
 
 	test("two accounts with the same file each keep their own copy", async () => {
 		_setOriginalStoreForTests(mem.store);

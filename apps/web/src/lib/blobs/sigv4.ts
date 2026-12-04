@@ -4,7 +4,7 @@ export type SigV4Credentials = { accessKeyId: string; secretAccessKey: string };
 
 export type PresignInput = {
 	method: "GET" | "HEAD" | "PUT" | "POST" | "DELETE";
-	/** Path-style: `https://<host>/<bucket>/<key>`. */
+	/** The object's URL, path-style (`https://<host>/<bucket>/<key>`) or virtual-hosted (`https://<bucket>.<host>/<key>`). */
 	url: URL;
 	credentials: SigV4Credentials;
 	region: string;
@@ -38,7 +38,7 @@ function amzDate(now: Date): { stamp: string; day: string } {
 
 /**
  * An AWS Signature Version 4 query-string presigned URL (S3, UNSIGNED-PAYLOAD),
- * which R2 accepts as is. Hand-rolled to keep the AWS SDK out of the server.
+ * as AWS, R2 and Hetzner accept it. Hand-rolled to keep the AWS SDK out of the server.
  */
 export function presignUrl(input: PresignInput): string {
 	const { stamp, day } = amzDate(input.now);

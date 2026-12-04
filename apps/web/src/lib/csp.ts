@@ -6,6 +6,8 @@ export type CspOrigins = {
 	betterAuthUrl: string;
 	catalogUrl: string;
 	sentryOrigin: string;
+	/** The server's object store as presigned URLs name it (`storageOrigin`); empty when none is configured. */
+	storageOrigin: string;
 };
 
 // BETTER_AUTH_URL is same-origin in prod (covered by 'self') but differs in dev
@@ -43,13 +45,15 @@ function buildCsp(
 export const siteCsp = (origins: CspOrigins) => buildCsp(origins, " 'unsafe-inline'");
 
 /**
- * Synced book images move through presigned URLs on the R2 bucket's own host,
- * and the user's own S3 storage is read straight from the browser: only the
- * fixed providers, never `https:` as a whole (LESE-270.7).
+ * Synced book images and original files move through presigned URLs on the
+ * server's object store, and the user's own S3 storage is read straight from
+ * the browser: only that store and the fixed providers, never `https:` as a
+ * whole (LESE-270.7, LESE-353).
  */
 export const appCsp = (origins: CspOrigins) =>
-	buildCsp(origins, " 'wasm-unsafe-eval' 'unsafe-eval'", WEB_S3_CONNECT_SRC, [
-		"worker-src 'self'",
-		"frame-src 'self' blob:",
-		"object-src 'none'",
-	]);
+	buildCsp(
+		origins,
+		" 'wasm-unsafe-eval' 'unsafe-eval'",
+		[origins.storageOrigin, ...WEB_S3_CONNECT_SRC],
+		["worker-src 'self'", "frame-src 'self' blob:", "object-src 'none'"],
+	);

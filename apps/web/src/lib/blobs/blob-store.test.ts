@@ -1,10 +1,13 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createR2Store, getBlobStore } from "./blob-store";
+import { createS3Store, getBlobStore } from "./blob-store";
 
 const config = {
-	accountId: "acct",
+	endpoint: "https://acct.r2.cloudflarestorage.com",
+	region: "auto",
 	bucket: "images",
+	addressing: "path" as const,
+	checksums: "sha256" as const,
 	credentials: { accessKeyId: "AKIDEXAMPLE", secretAccessKey: "secret" },
 };
 
@@ -38,9 +41,19 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 });
 
-describe("R2 blob store", () => {
+const S3_ENV = [
+	"S3_ENDPOINT",
+	"S3_REGION",
+	"S3_BUCKET",
+	"S3_ACCESS_KEY_ID",
+	"S3_SECRET_ACCESS_KEY",
+	"S3_ADDRESSING",
+	"S3_CHECKSUMS",
+] as const;
+
+describe("S3 blob store on R2", () => {
 	it("signs a PUT for one key, its type and its exact length", () => {
-		const store = createR2Store(config);
+		const store = createS3Store(config);
 		const url = new URL(store.presignPut("uploads/u1", "image/png", 1234, 600));
 		expect(url.origin).toBe("https://acct.r2.cloudflarestorage.com");
 		expect(url.pathname).toBe("/images/uploads/u1");
@@ -49,7 +62,7 @@ describe("R2 blob store", () => {
 	});
 
 	it("signs a GET that is served as the measured type, as an attachment, never cached", () => {
-		const store = createR2Store(config);
+		const store = createS3Store(config);
 		const url = new URL(store.presignGet("blobs/abc", "image/webp", 300));
 		expect(url.searchParams.get("response-content-type")).toBe("image/webp");
 		expect(url.searchParams.get("response-content-disposition")).toBe("attachment");
@@ -63,7 +76,7 @@ describe("R2 blob store", () => {
 				? new Response(new Uint8Array([1, 2, 3]))
 				: new Response("NoSuchKey", { status: 404 }),
 		);
-		const store = createR2Store(config, fetchImpl);
+		const store = createS3Store(config, fetchImpl);
 		expect(await store.read("there", 10)).toEqual({ bytes: Buffer.from([1, 2, 3]) });
 		expect(await store.read("gone", 10)).toBeNull();
 		expect(calls[0].url.searchParams.get("X-Amz-Signature")).toMatch(/^[0-9a-f]{64}$/);
@@ -73,18 +86,18 @@ describe("R2 blob store", () => {
 		const declared = fakeFetch(
 			() => new Response(new Uint8Array(5), { headers: { "content-length": "2000000" } }),
 		);
-		expect(await createR2Store(config, declared.fetchImpl).read("k", 1024 * 1024)).toEqual({
+		expect(await createS3Store(config, declared.fetchImpl).read("k", 1024 * 1024)).toEqual({
 			tooLarge: true,
 		});
 		const undeclared = fakeFetch(() => streamed(2 * 1024 * 1024));
-		expect(await createR2Store(config, undeclared.fetchImpl).read("k", 1024 * 1024)).toEqual({
+		expect(await createS3Store(config, undeclared.fetchImpl).read("k", 1024 * 1024)).toEqual({
 			tooLarge: true,
 		});
 	});
 
 	it("throws on a store error instead of reading it as missing", async () => {
 		const { fetchImpl } = fakeFetch(() => new Response("", { status: 500 }));
-		await expect(createR2Store(config, fetchImpl).read("k", 10)).rejects.toThrow("(500)");
+		await expect(createS3Store(config, fetchImpl).read("k", 10)).rejects.toThrow("(500)");
 	});
 
 	it("writes with the signed type, and removing a missing object is no error", async () => {
@@ -93,7 +106,7 @@ describe("R2 blob store", () => {
 				? new Response("", { status: 404 })
 				: new Response("", { status: 200 }),
 		);
-		const store = createR2Store(config, fetchImpl);
+		const store = createS3Store(config, fetchImpl);
 		await store.write("blobs/abc", Buffer.from([9, 9]), "image/png");
 		expect(calls[0].init?.method).toBe("PUT");
 		expect(calls[0].init?.headers).toEqual({ "content-type": "image/png" });
@@ -103,7 +116,8 @@ describe("R2 blob store", () => {
 		await expect(store.remove("blobs/abc")).resolves.toBeUndefined();
 	});
 
-	it("is not configured until all four env names are set", () => {
+	it("is not configured until all four old R2 env names are set", () => {
+		for (const name of S3_ENV) vi.stubEnv(name, "");
 		vi.stubEnv("R2_ACCOUNT_ID", "acct");
 		vi.stubEnv("R2_ACCESS_KEY_ID", "id");
 		vi.stubEnv("R2_SECRET_ACCESS_KEY", "secret");
@@ -111,5 +125,33 @@ describe("R2 blob store", () => {
 		expect(getBlobStore()).toBeNull();
 		vi.stubEnv("R2_BUCKET", "images");
 		expect(getBlobStore()).not.toBeNull();
+	});
+});
+
+describe("S3 blob store from the S3_* env", () => {
+	it("signs for the Hetzner bucket's own host and region", () => {
+		vi.stubEnv("S3_ENDPOINT", "https://fsn1.your-objectstorage.com");
+		vi.stubEnv("S3_REGION", "fsn1");
+		vi.stubEnv("S3_BUCKET", "lesefluss");
+		vi.stubEnv("S3_ACCESS_KEY_ID", "id");
+		vi.stubEnv("S3_SECRET_ACCESS_KEY", "secret");
+		vi.stubEnv("S3_ADDRESSING", "");
+		const url = new URL(getBlobStore()?.presignPut("uploads/u1", "image/png", 3, 60) ?? "");
+		expect(url.origin).toBe("https://lesefluss.fsn1.your-objectstorage.com");
+		expect(url.pathname).toBe("/uploads/u1");
+		expect(url.searchParams.get("X-Amz-Credential")).toMatch(/\/fsn1\/s3\/aws4_request$/);
+	});
+
+	it("is off while one S3_* name is missing, even with R2_* set", () => {
+		vi.stubEnv("R2_ACCOUNT_ID", "acct");
+		vi.stubEnv("R2_ACCESS_KEY_ID", "id");
+		vi.stubEnv("R2_SECRET_ACCESS_KEY", "secret");
+		vi.stubEnv("R2_BUCKET", "images");
+		vi.stubEnv("S3_ENDPOINT", "https://fsn1.your-objectstorage.com");
+		vi.stubEnv("S3_REGION", "");
+		vi.stubEnv("S3_BUCKET", "lesefluss");
+		vi.stubEnv("S3_ACCESS_KEY_ID", "id");
+		vi.stubEnv("S3_SECRET_ACCESS_KEY", "secret");
+		expect(getBlobStore()).toBeNull();
 	});
 });

@@ -16,6 +16,13 @@ RUN pnpm install --frozen-lockfile
 FROM deps AS build
 ARG VITE_SENTRY_DSN=
 ENV VITE_SENTRY_DSN=$VITE_SENTRY_DSN
+# The /app CSP names the bucket's host; no keys at build.
+ARG S3_ENDPOINT=
+ARG S3_REGION=
+ARG S3_BUCKET=
+ARG S3_ADDRESSING=
+ARG R2_ACCOUNT_ID=
+ARG R2_BUCKET=
 COPY packages/ ./packages/
 COPY apps/capacitor/ ./apps/capacitor/
 COPY apps/web/ ./apps/web/

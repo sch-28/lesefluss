@@ -435,11 +435,19 @@ async function backOff(row: OriginalUpload, signal: AbortSignal): Promise<Upload
 	return new UploadStop("failed", UPLOAD_REASONS.connection);
 }
 
-async function postJson<T>(path: string, body: unknown, signal: AbortSignal): Promise<T> {
+/** A store without checksums has the server read the whole file back before complete answers (LESE-353). */
+const COMPLETE_TIMEOUT_MS = 4 * 60_000;
+
+async function postJson<T>(
+	path: string,
+	body: unknown,
+	signal: AbortSignal,
+	timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<T> {
 	const res = await authedFetch(path, {
 		method: "POST",
 		body: JSON.stringify(body),
-		signal: withDeadline(signal, REQUEST_TIMEOUT_MS),
+		signal: withDeadline(signal, timeoutMs),
 	});
 	return (await res.json()) as T;
 }
@@ -564,7 +572,12 @@ async function sendAndComplete(
 		if (sent === "lapsed") return "lapsed";
 		const body: OriginalCompleteRequest = { uploadId };
 		try {
-			await postJson<OriginalCompleteResponse>("/api/sync/originals/complete", body, signal);
+			await postJson<OriginalCompleteResponse>(
+				"/api/sync/originals/complete",
+				body,
+				signal,
+				COMPLETE_TIMEOUT_MS,
+			);
 			return "stored";
 		} catch (err) {
 			if (!(err instanceof AuthedFetchError)) throw err;

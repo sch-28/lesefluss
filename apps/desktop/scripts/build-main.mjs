@@ -4,6 +4,12 @@ import { build, context } from "esbuild";
 
 const watch = process.argv.includes("--watch");
 
+// The sync server's object store origin, as its presigned URLs name it (the web
+// server's S3_* env); without it the app cannot reach synced images or files.
+const storageOrigin = process.env.LESEFLUSS_STORAGE_ORIGIN || "";
+if (!storageOrigin)
+	console.warn("[build-main] LESEFLUSS_STORAGE_ORIGIN unset: no object store in the CSP");
+
 const options = {
 	entryPoints: {
 		main: "src/main/index.ts",
@@ -24,6 +30,7 @@ const options = {
 		__CATALOG_URL__: JSON.stringify(
 			process.env.LESEFLUSS_CATALOG_URL || "https://catalog.lesefluss.app",
 		),
+		__STORAGE_ORIGIN__: JSON.stringify(storageOrigin),
 	},
 };
 

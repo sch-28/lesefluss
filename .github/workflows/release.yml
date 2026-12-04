@@ -136,6 +136,9 @@ jobs:
 
   desktop-linux:
     runs-on: ubuntu-24.04
+    env:
+      # The production object store's origin for the desktop CSP (LESE-353).
+      LESEFLUSS_STORAGE_ORIGIN: ${{ vars.LESEFLUSS_STORAGE_ORIGIN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -220,6 +223,9 @@ jobs:
 
   desktop-windows:
     runs-on: windows-latest
+    env:
+      # The production object store's origin for the desktop CSP (LESE-353).
+      LESEFLUSS_STORAGE_ORIGIN: ${{ vars.LESEFLUSS_STORAGE_ORIGIN }}
     steps:
       - uses: actions/checkout@v4
         with:
