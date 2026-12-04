@@ -155,6 +155,7 @@ export function PageStrip(props: Props) {
 								label={pageLabel(index, renderer.pageCount)}
 								isEink={isEink}
 								isFlush
+								spinsAtOnce
 								look={look}
 								onRetry={() => scheduler?.retry(index)}
 								onReadAsText={null}

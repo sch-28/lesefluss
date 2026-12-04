@@ -101,6 +101,17 @@ describe("the scroll strip as pages' sizes land", () => {
 		return { handle: strip as unknown as StripHandle, land };
 	};
 
+	it("shows each page not drawn yet with its spinner at once, on the reader's background, so a fling never shows a bare screen (LESE-349)", async () => {
+		await mount([1200, 1200, 1200, 1200], 0);
+		const pages = [...document.querySelectorAll<HTMLElement>('[data-testid="page-view-page"]')];
+		expect(pages.length).toBeGreaterThan(0);
+		for (const page of pages) {
+			expect(page.dataset.status).toBe("pending");
+			expect(page.className).not.toMatch(/\bbg-/);
+			expect(page.querySelector('[data-testid="page-loading"]')?.className).toContain("absolute");
+		}
+	});
+
 	it("C9y: keeps the place when the strip gets shorter than the top it was at, which the browser clamps first", async () => {
 		const { handle, land } = await mount([500, 500, 3000, 500, 500], 2);
 		handle.scrollTo(handle.yOf({ page: 3, fraction: 0 }));

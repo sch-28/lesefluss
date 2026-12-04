@@ -49,15 +49,14 @@ export async function imagePage(
 		image.removeAttribute("src");
 		URL.revokeObjectURL(url);
 	};
-	signal.addEventListener("abort", release, { once: true });
 	image.src = url;
+	// No release on abort mid-decode: Chromium never settles a decode() whose src went while
+	// the blob still loaded, and the draw would hold its slot for ever (LESE-349).
 	try {
 		await image.decode();
 	} catch {
 		release();
 		throw signal.aborted ? abortError() : new Error("COMIC_PAGE_DECODE");
-	} finally {
-		signal.removeEventListener("abort", release);
 	}
 	if (signal.aborted) {
 		release();

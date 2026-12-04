@@ -12,9 +12,10 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-const frame = (state: PageState) =>
+const frame = (state: PageState, spinsAtOnce = false) =>
 	render(
 		<PageFrame
+			spinsAtOnce={spinsAtOnce}
 			size={{ width: 300, height: 400 }}
 			state={state}
 			label="Page 3 of 9"
@@ -41,6 +42,12 @@ describe("a page frame", () => {
 			spinner()?.querySelector("svg")?.getAttribute("aria-hidden"),
 			"the page names itself",
 		).toBe("true");
+	});
+
+	it("in the strip shows its spinner at once, still on the reader's own background (LESE-349)", async () => {
+		view = await frame({ status: "pending" }, true);
+		expect(spinner()).not.toBeNull();
+		expect(page()?.className).not.toMatch(/\bbg-/);
 	});
 
 	it("lies on white paper once drawn, for a page with transparent parts", async () => {

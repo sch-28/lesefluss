@@ -24,6 +24,7 @@ export function PageFrame({
 	look = ORIGINAL_LOOK,
 	hasControls = false,
 	detail = null,
+	spinsAtOnce = false,
 }: {
 	size: { width: number; height: number };
 	state: PageState;
@@ -40,12 +41,14 @@ export function PageFrame({
 	hasControls?: boolean;
 	/** Part of the page drawn sharper than the whole, over it. */
 	detail?: PageDetail | null;
+	/** The spinner with no wait: a fling passes pages faster than they draw, and a bare screen reads as broken (LESE-349). */
+	spinsAtOnce?: boolean;
 }) {
 	const holder = useRef<HTMLDivElement>(null);
 	const drawn = state.status === "drawn" ? state.page.element : null;
 	useAttachedPage(holder, drawn);
 	const isPending = state.status === "pending";
-	const isSlow = useLate(isPending);
+	const isSlow = useLate(isPending && !spinsAtOnce);
 	const isPaper = drawn !== null && look.colours !== null && isPaperPage(drawn);
 	const filter = drawn ? pageFilter(look, isPaper) : "";
 	return (
@@ -69,7 +72,7 @@ export function PageFrame({
 				/>
 			)}
 			{state.status === "drawn" && overlay}
-			{isPending && isSlow && <PageLoading label={null} />}
+			{isPending && (spinsAtOnce || isSlow) && <PageLoading label={null} />}
 			{state.status === "failed" && (
 				<PageFailed reason={state.reason} onRetry={onRetry} onReadAsText={onReadAsText} />
 			)}

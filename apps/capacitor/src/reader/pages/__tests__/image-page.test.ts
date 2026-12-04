@@ -57,6 +57,25 @@ describe("drawing a whole comic page (LESE-348)", () => {
 		expect(urls.revoked).toEqual(urls.made);
 	});
 
+	it("lets a page that left mid-decode finish decoding before freeing its bytes, since the engine never settles a decode whose src went (LESE-349)", async () => {
+		const abort = new AbortController();
+		const decoding: { finish?: () => void } = {};
+		decode.mockImplementationOnce(function (this: HTMLImageElement) {
+			return new Promise<void>((resolve) => {
+				decoding.finish = () => {
+					if (this.hasAttribute("src")) resolve();
+				};
+			});
+		});
+		const drawing = drawPage(png(2), 1, abort.signal).catch((err: Error) => err.name);
+		await vi.waitFor(() => expect(decoding.finish).toBeDefined());
+		abort.abort();
+		expect(urls.revoked, "its bytes stay while it decodes").toEqual([]);
+		decoding.finish?.();
+		expect(await drawing).toBe("AbortError");
+		expect(urls.revoked).toEqual(urls.made);
+	});
+
 	it("drops a page that left just as its decode finished, and frees its bytes", async () => {
 		const abort = new AbortController();
 		decode.mockImplementationOnce(async () => abort.abort());
