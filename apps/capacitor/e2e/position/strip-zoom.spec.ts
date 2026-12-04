@@ -105,6 +105,63 @@ test.describe("phone", () => {
 		expect(await storedRow(page, bookId)).toBe(before);
 		await cdp.detach();
 	});
+	test("C10f: a double tap in and a double tap back to fit save nothing (LESE-345)", async ({
+		page,
+	}) => {
+		const bookId = await openScrolled(page);
+		const before = await storedRow(page, bookId);
+		const requests = await saveRequests(page);
+		const box = await strip(page).boundingBox();
+		if (!box) throw new Error("no strip");
+		const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+		const doubleTap = async () => {
+			await page.touchscreen.tap(at.x, at.y);
+			await page.touchscreen.tap(at.x, at.y);
+		};
+
+		await doubleTap();
+		await expect.poll(() => zoomOf(page)).toBe(200);
+		await doubleTap();
+		await expect.poll(() => zoomOf(page)).toBe(100);
+		await page.waitForTimeout(1500);
+		expect(await saveRequests(page)).toBe(requests);
+		expect(await storedRow(page, bookId)).toBe(before);
+	});
+
+	test("C10f: a pinch whose page canvas is swapped out under the fingers keeps zooming to the end (LESE-345)", async ({
+		page,
+	}) => {
+		const bookId = await openScrolled(page);
+		const before = await storedRow(page, bookId);
+		const box = await strip(page).boundingBox();
+		if (!box) throw new Error("no strip");
+		const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+		const at = (d: number) => [
+			{ x: mid.x - d / 2, y: mid.y },
+			{ x: mid.x + d / 2, y: mid.y },
+		];
+		const cdp = await page.context().newCDPSession(page);
+
+		await touch(cdp, "touchStart", at(80));
+		await touch(cdp, "touchMove", at(100));
+		await expect.poll(() => zoomOf(page)).toBe(100);
+		// As a sharper redraw does: the canvas under the fingers leaves the page for a new one.
+		const swapped = await page.evaluate(({ x, y }) => {
+			const under = document.elementFromPoint(x, y);
+			if (!(under instanceof HTMLCanvasElement)) return false;
+			under.replaceWith(under.cloneNode());
+			return true;
+		}, mid);
+		expect(swapped, "a drawn page lies under the fingers").toBe(true);
+		for (let d = 120; d <= 240; d += 20) await touch(cdp, "touchMove", at(d));
+		await touch(cdp, "touchEnd", []);
+		await expect
+			.poll(() => zoomOf(page), "the moves after the swap still zoom")
+			.toBeGreaterThan(200);
+		await page.waitForTimeout(1500);
+		expect(await storedRow(page, bookId)).toBe(before);
+		await cdp.detach();
+	});
 });
 
 test.describe("desktop", () => {

@@ -3,6 +3,7 @@ import { type Point, ZOOM_MIN, type ZoomFrame } from "./page-zoom";
 import { type Pinch, pinchOf, pinchStep, wheelZoom } from "./page-zoom-gestures";
 import type { PageZoomStore } from "./page-zoom-store";
 import { stripScrollWatch } from "./strip-scroll-watch";
+import { touchTargets } from "./touch-targets";
 import type { StripLaidZoom } from "./use-strip-laid-zoom";
 
 /**
@@ -42,8 +43,16 @@ export function useStripPinch(
 			if (step.zoom > ZOOM_MIN || zoom.get().zoom > ZOOM_MIN) zoom.set(step);
 			pinch = next;
 		};
+		const onEnd = (event: TouchEvent) => {
+			scroll.end(event);
+			if (!pinch) return;
+			pinch = twoFingers(event);
+			if (!pinch) laidZoomRef.current.lift();
+		};
+		const fingers = touchTargets(el, onMove, onEnd);
 		const onStart = (event: TouchEvent) => {
-			// Only new fingers: the last pinch's end went to a page swapped out under it and never came here.
+			fingers.follow(event);
+			// A fresh touch while a pinch is still on: that pinch's end never came, so it lays out now.
 			if (pinch && event.touches.length === event.changedTouches.length) {
 				pinch = null;
 				laidZoomRef.current.lift();
@@ -58,12 +67,6 @@ export function useStripPinch(
 			}
 			pinch = next;
 		};
-		const onEnd = (event: TouchEvent) => {
-			scroll.end(event);
-			if (!pinch) return;
-			pinch = twoFingers(event);
-			if (!pinch) laidZoomRef.current.lift();
-		};
 		const onWheel = (event: WheelEvent) => {
 			const at = frameRef.current;
 			if (!event.ctrlKey || !at) return;
@@ -75,16 +78,11 @@ export function useStripPinch(
 			);
 		};
 		el.addEventListener("touchstart", onStart, { passive: true });
-		// Not passive from the start: Chrome fixes at the touch's start whether its moves can be cancelled.
-		el.addEventListener("touchmove", onMove, { passive: false });
-		el.addEventListener("touchend", onEnd);
-		el.addEventListener("touchcancel", onEnd);
+		const stopFollowing = fingers.listen();
 		el.addEventListener("wheel", onWheel, { passive: false });
 		return () => {
+			stopFollowing();
 			el.removeEventListener("touchstart", onStart);
-			el.removeEventListener("touchend", onEnd);
-			el.removeEventListener("touchcancel", onEnd);
-			el.removeEventListener("touchmove", onMove);
 			el.removeEventListener("wheel", onWheel);
 		};
 	}, [host, zoom]);

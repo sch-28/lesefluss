@@ -219,6 +219,7 @@ const BUDGETS: Record<string, number> = {
 	"pages/use-strip-zoom.ts": 110,
 	"pages/use-strip-laid-zoom.ts": 85,
 	"pages/use-strip-pinch.ts": 95,
+	"pages/touch-targets.ts": 65,
 	"pages/use-double-tap.ts": 40,
 	"pages/use-strip-sizes.ts": 45,
 	"pages/strip-measure.ts": 30,

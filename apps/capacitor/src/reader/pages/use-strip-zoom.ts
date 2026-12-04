@@ -73,9 +73,9 @@ export function useStripZoom(
 	return {
 		/**
 		 * At a new layout, true when it is a new zoom, its pan now on screen; back at fit from the
-		 * bar, the keys or a double tap, `onFit` re-aims the reading place. A pinch or Ctrl + wheel
-		 * back to fit keeps the point under the fingers instead (LESE-344). False when the zoom is
-		 * the one laid out before.
+		 * bar or the keys, `onFit` re-aims the reading place. A pinch, a double tap or Ctrl + wheel
+		 * back to fit keeps the point under the finger instead (LESE-344, LESE-345). False when the
+		 * zoom is the one laid out before.
 		 */
 		onLayout(onFit: () => void): boolean {
 			const was = laidLevel.current;
@@ -98,7 +98,10 @@ export function useStripZoom(
 			const now = frameRef.current;
 			if (!now) return;
 			sync();
+			// Laid out at once, as at a pinch's end: back at fit the tapped point stays under the finger.
+			laidZoomRef.current.hold();
 			zoom.set(doubleTapZoom(zoom.get(), now, local(at)));
+			laidZoomRef.current.lift();
 		},
 	};
 }

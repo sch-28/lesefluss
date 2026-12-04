@@ -4,7 +4,7 @@ import type { PageZoomStore } from "./page-zoom-store";
 
 type Laid = {
 	level: number;
-	/** Laid out at the end of a pinch or a Ctrl + wheel, which kept the point under the fingers or the pointer. */
+	/** Laid out at the end of a pinch, a double tap or a Ctrl + wheel, which kept the point under the fingers or the pointer. */
 	isAtPoint: boolean;
 };
 

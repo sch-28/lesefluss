@@ -656,6 +656,120 @@ describe("the scroll strip zoomed", () => {
 		expect(pages.style.transform).toBe("");
 	});
 
+	it("a pinch keeps following the fingers when the page under them is swapped out mid-gesture, and lays out when they lift (LESE-345)", async () => {
+		const { zoom, viewport, pages } = await zoomableStrip();
+		const canvas = document.createElement("canvas");
+		pages.querySelector("[data-testid='page-view-page']")?.firstElementChild?.append(canvas);
+		const touchOn = (type: string, fingers: [number, number][], changed = fingers.length) => {
+			const event = new Event(type, { bubbles: true, cancelable: true });
+			const touches = fingers.map(([x, y]) => ({ clientX: x, clientY: y, target: canvas }));
+			Object.defineProperty(event, "touches", { value: touches });
+			Object.defineProperty(event, "changedTouches", { value: touches.slice(-changed) });
+			act(() => void canvas.dispatchEvent(event));
+			return event;
+		};
+		touchOn("touchstart", [[100, 400]]);
+		touchOn(
+			"touchstart",
+			[
+				[100, 400],
+				[300, 400],
+			],
+			1,
+		);
+		touchOn("touchmove", [
+			[50, 400],
+			[350, 400],
+		]);
+		expect(zoom.get().zoom).toBe(1.5);
+
+		// The sharper redraw puts a new canvas in, as the logged stall (device 9): the old one leaves the page.
+		canvas.remove();
+		const moved = touchOn("touchmove", [
+			[0, 400],
+			[400, 400],
+		]);
+		expect(zoom.get().zoom, "the moves of a detached page still zoom").toBe(2);
+		expect(moved.defaultPrevented).toBe(true);
+		expect(pages.style.width, "still only scaled").toBe("400px");
+		touchOn("touchend", [[0, 400]], 1);
+		touchOn("touchend", []);
+		expect(pages.style.width, "the lift reaches the strip").toBe("800px");
+		expect(pages.style.transform).toBe("");
+		expect(viewport.style.overflowX).toBe("auto");
+	});
+
+	it("replays the device 9 stall: two fingers down on a page canvas, the canvas removed 67 ms in, the moves after it still zoom (LESE-345)", async () => {
+		// Event order and times from lese-evidence/device9/touchlog-1.txt at 6346 ms (touchstart, touchstart,
+		// touchmove, RM 1, lostpointercapture with a detached target, then no event reached the strip).
+		// The log has no coordinates, so the fingers spread evenly.
+		const trace: [number, "start" | "move" | "remove" | "end", number][] = [
+			[0, "start", 1],
+			[8, "start", 2],
+			[24, "move", 2],
+			[67, "remove", 2],
+			[77, "move", 2],
+			[85, "move", 2],
+			[93, "move", 2],
+			[101, "end", 1],
+			[109, "end", 0],
+		];
+		const { zoom, pages } = await zoomableStrip();
+		const canvas = document.createElement("canvas");
+		pages.querySelector("[data-testid='page-view-page']")?.firstElementChild?.append(canvas);
+		let spread = 100;
+		const zooms: number[] = [];
+		let last = 0;
+		for (const [at, step, fingers] of trace) {
+			await act(async () => new Promise((r) => setTimeout(r, at - last)));
+			last = at;
+			if (step === "remove") {
+				canvas.remove();
+				continue;
+			}
+			if (step === "move") spread += 50;
+			const touches = [200 - spread, 200 + spread]
+				.slice(0, fingers)
+				.map((x) => ({ clientX: x, clientY: 400, target: canvas }));
+			const event = new Event(`touch${step}`, { bubbles: true, cancelable: true });
+			Object.defineProperty(event, "touches", { value: touches });
+			Object.defineProperty(event, "changedTouches", {
+				value: step === "end" ? [{ target: canvas }] : touches.slice(-1),
+			});
+			act(() => void canvas.dispatchEvent(event));
+			if (step === "move") zooms.push(zoom.get().zoom);
+		}
+		expect(zooms, "every move after the removal still zooms").toEqual([1.5, 2, 2.5, 3]);
+		expect(pages.style.width, "the lift on the detached canvas lays out").toBe("1200px");
+		expect(pages.style.transform).toBe("");
+	});
+
+	it("a double tap back to fit keeps the tapped point under the finger and re-aims nothing (LESE-345)", async () => {
+		const { zoom, onFit, viewport, pages, pointUnder, shownAt } = await zoomableStrip();
+		const tap = (x: number, y: number) =>
+			act(() => {
+				for (const type of ["pointerdown", "pointerup"])
+					viewport.dispatchEvent(
+						new PointerEvent(type, { bubbles: true, isPrimary: true, clientX: x, clientY: y }),
+					);
+			});
+		tap(200, 300);
+		tap(200, 300);
+		expect(zoom.get().zoom).toBe(2);
+		expect(pages.style.width).toBe("800px");
+		viewport.scrollTop += 900;
+		act(() => void viewport.dispatchEvent(new Event("scroll")));
+
+		const tapped = pointUnder(500);
+		tap(200, 500);
+		tap(200, 500);
+		expect(zoom.get().zoom).toBe(1);
+		expect(pages.style.width).toBe("400px");
+		expect(pages.style.transform).toBe("");
+		expect(Math.abs(shownAt(tapped) - 500), "the tapped point stays").toBeLessThanOrEqual(2);
+		expect(onFit, "a double tap back to fit re-aims nothing").not.toHaveBeenCalled();
+	});
+
 	it("Ctrl + wheel only scales the laid-out pages until it rests, then lays them out with the point under the pointer kept, at fit too (LESE-344)", async () => {
 		const { zoom, onFit, viewport, pages, pointUnder, shownAt } = await zoomableStrip();
 		viewport.scrollTop = 300;

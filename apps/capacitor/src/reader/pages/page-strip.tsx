@@ -42,7 +42,7 @@ type Props = {
 	end?: ReactNode;
 	/** The page view's zoom, here view state only: never the reading place. */
 	zoom: PageZoomStore;
-	/** Back at fit after a zoom from the bar, the keys or a double tap: the reading place goes back on top. */
+	/** Back at fit after a zoom from the bar or the keys: the reading place goes back on top. */
 	onFit: () => void;
 };
 
