@@ -16,6 +16,7 @@ import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as DotwellKnownAssetlinksDotjsonRouteImport } from './routes/[.]well-known/assetlinks[.]json'
 import { Route as ApiFeedbackRouteImport } from './routes/api/feedback'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiLatestVersionRouteImport } from './routes/api/latest-version'
 import { Route as ApiReportRouteImport } from './routes/api/report'
 import { Route as ApiSyncRouteImport } from './routes/api/sync'
@@ -155,6 +156,11 @@ const DotwellKnownAssetlinksDotjsonRoute =
 const ApiFeedbackRoute = ApiFeedbackRouteImport.update({
   id: '/api/feedback',
   path: '/api/feedback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiLatestVersionRoute = ApiLatestVersionRouteImport.update({
@@ -722,6 +728,7 @@ export interface FileRoutesByFullPath {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/api/feedback': typeof ApiFeedbackRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/latest-version': typeof ApiLatestVersionRoute
   '/api/report': typeof ApiReportRoute
   '/api/sync': typeof ApiSyncRouteWithChildren
@@ -835,6 +842,7 @@ export interface FileRoutesByTo {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/api/feedback': typeof ApiFeedbackRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/latest-version': typeof ApiLatestVersionRoute
   '/api/report': typeof ApiReportRoute
   '/api/sync': typeof ApiSyncRouteWithChildren
@@ -950,6 +958,7 @@ export interface FileRoutesById {
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/api/feedback': typeof ApiFeedbackRoute
+  '/api/health': typeof ApiHealthRoute
   '/api/latest-version': typeof ApiLatestVersionRoute
   '/api/report': typeof ApiReportRoute
   '/api/sync': typeof ApiSyncRouteWithChildren
@@ -1065,6 +1074,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/.well-known/assetlinks.json'
     | '/api/feedback'
+    | '/api/health'
     | '/api/latest-version'
     | '/api/report'
     | '/api/sync'
@@ -1178,6 +1188,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/.well-known/assetlinks.json'
     | '/api/feedback'
+    | '/api/health'
     | '/api/latest-version'
     | '/api/report'
     | '/api/sync'
@@ -1292,6 +1303,7 @@ export interface FileRouteTypes {
     | '/sitemap.xml'
     | '/.well-known/assetlinks.json'
     | '/api/feedback'
+    | '/api/health'
     | '/api/latest-version'
     | '/api/report'
     | '/api/sync'
@@ -1407,6 +1419,7 @@ export interface RootRouteChildren {
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   DotwellKnownAssetlinksDotjsonRoute: typeof DotwellKnownAssetlinksDotjsonRoute
   ApiFeedbackRoute: typeof ApiFeedbackRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   ApiLatestVersionRoute: typeof ApiLatestVersionRoute
   ApiReportRoute: typeof ApiReportRoute
   ApiSyncRoute: typeof ApiSyncRouteWithChildren
@@ -1546,6 +1559,13 @@ declare module '@tanstack/react-router' {
       path: '/api/feedback'
       fullPath: '/api/feedback'
       preLoaderRoute: typeof ApiFeedbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/latest-version': {
@@ -2346,6 +2366,7 @@ const rootRouteChildren: RootRouteChildren = {
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   DotwellKnownAssetlinksDotjsonRoute: DotwellKnownAssetlinksDotjsonRoute,
   ApiFeedbackRoute: ApiFeedbackRoute,
+  ApiHealthRoute: ApiHealthRoute,
   ApiLatestVersionRoute: ApiLatestVersionRoute,
   ApiReportRoute: ApiReportRoute,
   ApiSyncRoute: ApiSyncRouteWithChildren,

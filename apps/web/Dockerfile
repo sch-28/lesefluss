@@ -48,4 +48,7 @@ RUN npm install --no-save drizzle-kit drizzle-orm pg
 COPY apps/web/scripts/entrypoint.sh ./entrypoint.sh
 RUN chmod +x entrypoint.sh
 EXPOSE 3000
+# Start period covers the migrations the entrypoint runs first.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+	CMD wget -qO /dev/null http://127.0.0.1:3000/api/health || exit 1
 ENTRYPOINT ["./entrypoint.sh"]
