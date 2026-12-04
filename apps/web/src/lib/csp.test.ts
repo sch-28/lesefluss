@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { WEB_S3_CONNECT_SRC } from "../../../../packages/core/src/web-storage-hosts";
-import { appCsp, siteCsp } from "./csp";
+import { appCsp, cspOriginsFromEnv, siteCsp } from "./csp";
 import { storageOriginFromEnv } from "./storage/s3-config";
 
 const ORIGINS = {
@@ -76,6 +76,34 @@ describe("content security policy", () => {
 			);
 		}
 		expect(connectSrcOf(siteCsp({ ...ORIGINS, storageOrigin: hetzner }))).not.toContain(hetzner);
+	});
+
+	it("reads the build env the way vite.config.ts uses it: the store from S3_*, a warning for a half-set env (LESE-354)", () => {
+		const hetzner = {
+			S3_ENDPOINT: "https://fsn1.your-objectstorage.com",
+			S3_REGION: "fsn1",
+			S3_BUCKET: "lesefluss",
+			SENTRY_DSN: "https://key@o1.ingest.sentry.io/2",
+		};
+		const built = cspOriginsFromEnv(hetzner);
+		expect(built).toEqual({
+			origins: {
+				umamiUrl: "",
+				betterAuthUrl: "",
+				catalogUrl: "https://catalog.lesefluss.app",
+				sentryOrigin: "https://o1.ingest.sentry.io",
+				storageOrigin: "https://lesefluss.fsn1.your-objectstorage.com",
+			},
+			storageEnvIncomplete: false,
+		});
+		expect(connectSrcOf(appCsp(built.origins))).toContain(
+			"https://lesefluss.fsn1.your-objectstorage.com",
+		);
+		expect(cspOriginsFromEnv({ ...hetzner, S3_REGION: "" })).toMatchObject({
+			origins: { storageOrigin: "" },
+			storageEnvIncomplete: true,
+		});
+		expect(cspOriginsFromEnv({ S3_ENDPOINT: "", R2_BUCKET: "" }).storageEnvIncomplete).toBe(false);
 	});
 
 	it("opens AWS for S3 only, never every AWS service", () => {

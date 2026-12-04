@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PageMap } from "@/services/page-maps/build";
+import type { PageAnchor } from "@/services/reader-view";
 import { planSpreads, spreadPlan } from "../pages/layout/spread-plan";
 import { stripGeometry } from "../pages/strip-geometry";
 import { createStripHandle } from "../pages/strip-handle";
@@ -7,7 +8,11 @@ import { fakeClock } from "../position/__tests__/fakes";
 import { createPositionController } from "../position/controller";
 import type { SaveWriter } from "../position/save-writer";
 import { BROWSE_STRIP_PX } from "../shell/browse-strip-inset";
-import { linkedPages, type ShownPage } from "../shell/layout-views/page-positions";
+import {
+	linkedPages,
+	type PagesViewOptions,
+	type ShownPage,
+} from "../shell/layout-views/page-positions";
 import { attachPagesView } from "../shell/layout-views/pages";
 import { attachStripView } from "../shell/layout-views/strip";
 
@@ -64,9 +69,12 @@ function viewportOf() {
 	return el;
 }
 
-function openStrip(at: ReturnType<typeof controllerAt>) {
+function openStrip(
+	at: ReturnType<typeof controllerAt>,
+	keeping: Omit<PagesViewOptions, "onShow" | "pastEnd"> = {},
+) {
 	const shown = vi.fn<(page: ShownPage) => void>();
-	const view = attachStripView(at.controller, positions(), { onShow: shown });
+	const view = attachStripView(at.controller, positions(), { onShow: shown, ...keeping });
 	const viewport = viewportOf();
 	const geometry = stripGeometry(HEIGHTS);
 	view.mount(
@@ -137,6 +145,74 @@ describe("a text PDF's pages in Scroll, on the book's words (LESE-352)", () => {
 		expect(shown.mock.lastCall?.[0]).toEqual({ page: 2, position: 250, isLinked: true, kept: 250 });
 		expect(at.controller.word()).toBe(250);
 		expect(at.saves).toEqual([]);
+	});
+
+	it("Single on a figure page, then Scroll, opens on that figure page; nothing is saved", () => {
+		const at = controllerAt(250);
+		let anchor: PageAnchor | null = null;
+		const onLocal = (next: PageAnchor | null) => {
+			anchor = next;
+		};
+		const single = attachPagesView(at.controller, positions(), { onShow: () => {}, onLocal });
+		single.turnTo(3);
+		expect(anchor).toEqual({ page: 3, word: 250 });
+		single.detach();
+		const { viewport, last } = openStrip(at, { onLocal, resumeAt: anchor });
+		expect(viewport.scrollTop).toBe(3000);
+		expect(last()).toEqual({ page: 3, position: 250, isLinked: false, kept: null });
+		expect(at.saves).toEqual([]);
+	});
+
+	it("a rest on a figure page in Scroll is kept, so Single opens on it; a rest on text clears it", () => {
+		const at = controllerAt(250);
+		let anchor: PageAnchor | null = null;
+		const onLocal = (next: PageAnchor | null) => {
+			anchor = next;
+		};
+		const strip = openStrip(at, { onLocal });
+		strip.userScroll(3100);
+		expect(anchor).toEqual({ page: 3, word: 250 });
+		strip.view.detach();
+		const shown = vi.fn<(page: ShownPage) => void>();
+		attachPagesView(at.controller, positions(), { onShow: shown, onLocal, resumeAt: anchor });
+		expect(shown.mock.lastCall?.[0]).toMatchObject({ page: 3, isLinked: false });
+		expect(at.saves).toEqual([]);
+
+		const again = openStrip(at, { onLocal });
+		again.userScroll(4000);
+		expect(anchor).toBeNull();
+		expect(at.saves).toEqual([{ word: 300, source: "settle" }]);
+	});
+
+	it("from a kept figure page, Back after a browse that rested on text returns to that figure page (LESE-354)", () => {
+		const at = controllerAt(250);
+		let anchor: PageAnchor | null = { page: 3, word: 250 };
+		const onLocal = (next: PageAnchor | null) => {
+			anchor = next;
+		};
+		const { view, viewport, userScroll, last } = openStrip(at, { onLocal, resumeAt: anchor });
+		view.jumpTo(5);
+		expect(at.controller.browseAnchor()?.word).toBe(250);
+		userScroll(4000);
+		expect(anchor, "browsing keeps the figure page kept").toEqual({ page: 3, word: 250 });
+		at.controller.back();
+		expect(viewport.scrollTop).toBe(3000);
+		expect(last()).toMatchObject({ page: 3, isLinked: false });
+		expect(at.saves).toEqual([]);
+	});
+
+	it("a browse that rests on a figure page keeps nothing; Read here there keeps that page (LESE-354)", () => {
+		const at = controllerAt(50);
+		let anchor: PageAnchor | null = null;
+		const onLocal = (next: PageAnchor | null) => {
+			anchor = next;
+		};
+		const { view, userScroll } = openStrip(at, { onLocal });
+		view.jumpTo(4);
+		userScroll(3100);
+		expect(anchor).toBeNull();
+		at.controller.readFromHere();
+		expect(anchor).toEqual({ page: 3, word: at.controller.kept().word });
 	});
 
 	it("a page jump browses and lands the page's top below the browse row; Read here saves its first word", () => {

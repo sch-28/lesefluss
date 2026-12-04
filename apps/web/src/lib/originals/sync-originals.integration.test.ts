@@ -49,7 +49,14 @@ import { RESERVATION_TTL_MS } from "./usage";
 
 vi.mock("~/lib/mailer", () => ({ sendMail: vi.fn(async () => {}) }));
 vi.mock("~/lib/session-middleware", () => ({ requireAuth: { name: "requireAuth" } }));
-vi.mock("~/lib/rate-limit", () => ({ checkLimit: () => ({ ok: true }) }));
+/** Rate limit keys starting with one of these are refused. */
+const refusedLimits = vi.hoisted(() => new Set<string>());
+vi.mock("~/lib/rate-limit", () => ({
+	checkLimit: (key: string) =>
+		[...refusedLimits].some((prefix) => key.startsWith(prefix))
+			? { ok: false, retryAfter: 60 }
+			: { ok: true },
+}));
 
 const hasDb = Boolean(process.env.DATABASE_URL);
 // Reservation expiry must hold whatever zone the database connection runs in.
@@ -264,6 +271,7 @@ describe.skipIf(!hasDb)("synced original files (integration)", () => {
 	});
 
 	afterEach(async () => {
+		refusedLimits.clear();
 		vi.unstubAllEnvs();
 		mem = memoryStore();
 		_setOriginalStoreForTests(mem.store);
@@ -290,6 +298,8 @@ describe.skipIf(!hasDb)("synced original files (integration)", () => {
 		const f = file(`a-${run}`, 2 * ORIGINAL_PART_BYTES + 100);
 		await insertBook(owner, "b1", f.sha256);
 		const before = await contentUsage(db, owner);
+		// Measured checksums need no server hash, so its limit never refuses them.
+		refusedLimits.add("sync-originals-hash:");
 
 		const res = await upload(owner, "b1", f);
 		expect(res.status).toBe(200);
@@ -561,6 +571,48 @@ describe.skipIf(!hasDb)("synced original files (integration)", () => {
 			expect(await contentUsage(db, owner)).toBe(used + good.bytes.byteLength);
 		});
 	}
+
+	test("a store that measured some parts but not others is refused, the upload discarded (LESE-354)", async () => {
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`mx-${run}`, ORIGINAL_PART_BYTES + 100);
+		await insertBook(owner, "mx", f.sha256);
+		const offer = (await (await reserveFor(owner, "mx", f)).json()) as OriginalReserveResponse;
+		if (offer.status !== "upload") throw new Error("expected an upload");
+		const window = (await (await parts(owner, offer.uploadId, 1)).json()) as OriginalPartsResponse;
+		for (const part of window.parts) {
+			const at = (part.partNumber - 1) * ORIGINAL_PART_BYTES;
+			expect(mem.put(part.url, f.bytes.subarray(at, at + ORIGINAL_PART_BYTES))).toBe(true);
+		}
+		const upload = mem.uploads.get([...mem.uploads.keys()].at(-1) ?? "");
+		const second = upload?.parts.get(2);
+		if (!upload || !second) throw new Error("expected a stored part");
+		upload.parts.set(2, { ...second, sha256: null });
+
+		expect((await complete(owner, offer.uploadId)).status).toBe(422);
+		expect(mem.objects.has(originalKey(owner, f.sha256))).toBe(false);
+		expect(mem.calls).not.toContain(`complete ${originalKey(owner, f.sha256)}`);
+		expect(await rows(owner)).toEqual([]);
+	});
+
+	test("past the hourly server hashes a complete answers 429 and keeps the upload; a later retry stores it (LESE-354)", async () => {
+		mem = memoryStore("server");
+		_setOriginalStoreForTests(mem.store);
+		const f = file(`rl-${run}`, ORIGINAL_PART_BYTES + 100);
+		await insertBook(owner, "rl", f.sha256);
+		refusedLimits.add(`sync-originals-hash:${owner}`);
+		const first = await upload(owner, "rl", f);
+		expect(first.status).toBe(429);
+		expect(mem.calls).not.toContain(`hash ${originalKey(owner, f.sha256)}`);
+		expect((await rows(owner)).map((r) => [r.state, r.completingSince])).toEqual([
+			["pending", null],
+		]);
+
+		refusedLimits.clear();
+		if (first.offer.status !== "upload") throw new Error("expected an upload");
+		expect((await complete(owner, first.offer.uploadId)).status).toBe(200);
+		expect(mem.calls).toContain(`hash ${originalKey(owner, f.sha256)}`);
+		expect((await rows(owner)).map((r) => r.state)).toEqual(["ready"]);
+	});
 
 	test("two accounts with the same file each keep their own copy", async () => {
 		_setOriginalStoreForTests(mem.store);

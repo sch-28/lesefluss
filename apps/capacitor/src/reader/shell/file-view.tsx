@@ -45,6 +45,7 @@ export function FileView(props: Props) {
 		onLink,
 		pins,
 		onMiddleTap: () => view.cue("toggle"),
+		onReadAsText: props.textPdf?.onReadAsText ?? null,
 	};
 	return "mount" in view ? (
 		<PageStrip
@@ -63,7 +64,6 @@ export function FileView(props: Props) {
 			index={page}
 			onTurn={view.turnTo}
 			onPastEnd={view.isPastEndOffered() ? () => view.step(1) : undefined}
-			onReadAsText={null}
 			{...props.textPdf}
 			fit={fit}
 			direction={direction}

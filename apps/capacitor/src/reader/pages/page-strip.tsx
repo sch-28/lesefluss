@@ -44,6 +44,7 @@ type Props = {
 	zoom: PageZoomStore;
 	/** Back at fit after a zoom from the bar or the keys: the reading place goes back on top. */
 	onFit: () => void;
+	onReadAsText?: (() => void) | null;
 };
 
 /**
@@ -158,7 +159,7 @@ export function PageStrip(props: Props) {
 								spinsAtOnce
 								look={look}
 								onRetry={() => scheduler?.retry(index)}
-								onReadAsText={null}
+								onReadAsText={props.onReadAsText ?? null}
 								hasControls={!!links || !!pins}
 								detail={detailOf(index)}
 								overlay={

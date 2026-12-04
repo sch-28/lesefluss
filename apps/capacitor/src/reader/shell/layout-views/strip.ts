@@ -9,6 +9,7 @@ import { viewMoves } from "../view-moves";
 import { type PagePositions, type PagesViewOptions, shownPage } from "./page-positions";
 import { pagesApi } from "./pages-api";
 import { stripPlaces } from "./strip-places";
+import { stripResume } from "./strip-resume";
 import { stripZoomInput } from "./strip-zoom-input";
 
 export type StripView = ReturnType<typeof attachStripView>;
@@ -21,7 +22,7 @@ export type StripView = ReturnType<typeof attachStripView>;
 export function attachStripView(
 	controller: PositionController,
 	positions: PagePositions,
-	{ onShow }: Pick<PagesViewOptions, "onShow">,
+	{ onShow, ...keeping }: Omit<PagesViewOptions, "pastEnd">,
 ) {
 	const last = positions.pageCount - 1;
 	const clamp = (index: number) => Math.min(last, Math.max(0, index));
@@ -30,7 +31,9 @@ export function attachStripView(
 	let strip: StripHandle | null = null;
 	// A turn saves the page turned to, even where the scroll cannot bring that page to the top.
 	let turned: { page: number; top: number } | null = null;
-	let current = clamp(positions.pageOf(controller.kept().word));
+	const local = stripResume(controller, positions, () => current, keeping);
+	let current =
+		local.pageFor(controller.kept().word) ?? clamp(positions.pageOf(controller.kept().word));
 	const show = (page: number, word: number | null) => {
 		current = page;
 		onShow(shownPage(positions, page, word, controller.kept().word));
@@ -66,11 +69,18 @@ export function attachStripView(
 		const { page, word } = topOf(strip);
 		if (always || page !== current) show(page, word);
 	};
+	const keepLocal = () => strip && local.rested(topOf(strip).word);
 	const view: PositionView = {
 		sample: () => (strip ? sampleOf(strip) : null),
 		offsetOf: (word) => (strip ? offsetAt(strip, word) : null),
 		seek(kept) {
 			if (!strip) return null;
+			const page = local.pageFor(kept.word);
+			if (page !== null) {
+				turned = { page, top: strip.scrollTo(strip.yOf({ page, fraction: 0 })) };
+				show(page, null);
+				return turned.top;
+			}
 			const y = strip.yOf(placeOf(kept.word)) - insetOf(kept);
 			const top = strip.scrollTo(y - kept.offsetPx * strip.zoomLevel());
 			show(placeOf(kept.word).page, kept.word);
@@ -115,6 +125,7 @@ export function attachStripView(
 			moving = false;
 			sink.scrollEnd(viewport.scrollTop);
 			showTop(true);
+			keepLocal();
 		};
 		const presses = watchScrollPresses(viewport, {
 			press: () => sink.press(),
@@ -146,6 +157,7 @@ export function attachStripView(
 		const top = strip.yOf({ page: to, fraction: 0 });
 		turned = { page: to, top: strip.scrollTo(top) };
 		showTop(true);
+		keepLocal();
 		cues.cue("hide");
 		moves.sink.turn();
 		// A turn far enough to browse (Home, End) shows the browse row: the page lands below it, as a jump does.
@@ -173,6 +185,9 @@ export function attachStripView(
 		onBarCue: cues.onBarCue,
 		mount,
 		refit: () => moves.sink.relayout(),
-		detach: () => unmount?.(),
+		detach: () => {
+			local.stop();
+			unmount?.();
+		},
 	};
 }

@@ -5,12 +5,14 @@ import { render } from "@/test/render";
 import type { PageRect } from "../page-content";
 import type { PageRenderer, PageSize } from "../page-renderer";
 import { createPageZoom } from "../page-zoom-store";
+import type { PageState } from "../render-scheduler";
 import { streamRenderer } from "../stream-pages";
 import type { StripHandle } from "../strip-handle";
 import { WHEEL_REST_MS } from "../use-laid-zoom";
 
 vi.mock("../use-box", () => ({ useBox: () => ({ width: 400, height: 800 }) }));
-vi.mock("../use-strip-draw", () => ({ useStripScheduler: () => null }));
+let scheduler: { state: () => PageState; retry: () => void } | null = null;
+vi.mock("../use-strip-draw", () => ({ useStripScheduler: () => scheduler }));
 
 const { PageStrip } = await import("../page-strip");
 
@@ -75,6 +77,7 @@ function rendererOf(heights: number[], start: number) {
 }
 
 afterEach(() => {
+	scheduler = null;
 	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
 });
@@ -905,5 +908,40 @@ describe("the scroll strip zoomed", () => {
 		).toEqual([0, 1]);
 		act(() => zoom.reset());
 		expect(viewport.className).not.toContain("scroll-axis-lock");
+	});
+});
+
+describe("a page in the strip that fails to draw (LESE-354)", () => {
+	const mount = (onReadAsText?: () => void) => {
+		scheduler = { state: () => ({ status: "failed", reason: "page" }), retry: () => {} };
+		return render(
+			<PageStrip
+				renderer={rendererOf([1200, 1200], 0).renderer}
+				startPage={0}
+				isEink={false}
+				onMount={() => () => {}}
+				onMiddleTap={() => {}}
+				onStep={() => {}}
+				zoom={createPageZoom()}
+				onFit={() => {}}
+				onReadAsText={onReadAsText}
+			/>,
+		);
+	};
+	const readAsText = () =>
+		[...document.querySelectorAll("button")].filter((b) => b.textContent === "Read as text");
+
+	it("offers Read as text for a text PDF, as the page view does", async () => {
+		const onReadAsText = vi.fn();
+		await mount(onReadAsText);
+		const buttons = readAsText();
+		expect(buttons.length).toBeGreaterThan(0);
+		await act(async () => buttons[0]?.click());
+		expect(onReadAsText).toHaveBeenCalledTimes(1);
+	});
+
+	it("offers no Read as text for a book without text", async () => {
+		await mount();
+		expect(readAsText()).toEqual([]);
 	});
 });

@@ -8,7 +8,7 @@ import { createPositionController } from "../position/controller";
 import type { SaveWriter, Schedule } from "../position/save-writer";
 import { BROWSE_STRIP_PX } from "../shell/browse-strip-inset";
 import { readsEnd } from "../shell/finish-on-end";
-import { wholePages } from "../shell/layout-views/page-positions";
+import { linkedPages, type PagePositions, wholePages } from "../shell/layout-views/page-positions";
 import { attachPagesView } from "../shell/layout-views/pages";
 import { attachStripView } from "../shell/layout-views/strip";
 import { feedSession } from "../shell/session-feed";
@@ -135,20 +135,27 @@ const touch = (type: string, touches: number[], changed: number[]) => {
 };
 
 /** A strip as PageStrip lays it out again at each zoom, the zoom's scroll its own. */
-function openZoomable(word: number, schedule?: Schedule) {
+function openZoomable(
+	word: number,
+	schedule?: Schedule,
+	{ positions, wordCount }: { positions: PagePositions; wordCount: number } = {
+		positions: wholePages(HEIGHTS.length),
+		wordCount: HEIGHTS.length * 1000,
+	},
+) {
 	let heights = HEIGHTS;
 	let scale = 1;
 	const clock = fakeClock();
 	const { writer, saves } = spyWriter();
 	const controller = createPositionController({
 		word,
-		wordCount: HEIGHTS.length * 1000,
+		wordCount,
 		writer,
 		now: clock.now,
 		detectSkims: false,
 		schedule,
 	});
-	const view = attachStripView(controller, wholePages(HEIGHTS.length), { onShow: () => {} });
+	const view = attachStripView(controller, positions, { onShow: () => {} });
 	const viewport = viewportOf(HEIGHTS.map((h) => h * 5));
 	const handle = createStripHandle(
 		viewport,
@@ -772,5 +779,61 @@ describe("C9x: a strip moved faster than reading browses, as text does (LESE-334
 		expect(saves).toHaveLength(39);
 		expect(saves.every((save) => save.source === "settle")).toBe(true);
 		expect(saves.at(-1)?.word).toBe(39_000);
+	});
+});
+
+describe("a text PDF's strip zoomed, its places on the book's words (LESE-354)", () => {
+	/** A hundred words a page: word 125 sits where a page book's 1250 does, a quarter down page 1. */
+	const textPdf = {
+		positions: linkedPages(
+			HEIGHTS.length,
+			{ starts: [0, 100, 200, 300], status: ["lead", "lead", "lead", "lead"] },
+			400,
+		),
+		wordCount: 400,
+	};
+
+	it("a pinch in and back out to fit keeps the point under the fingers, with no save or settle", () => {
+		const timers = fakeTimers();
+		const { controller, viewport, saves, zoom } = openZoomable(125, timers.schedule, textPdf);
+		expect(viewport.scrollTop).toBe(1500);
+		viewport.dispatchEvent(touch("touchstart", [0, 1], [0, 1]));
+		zoom.to(2, 2600);
+		viewport.dispatchEvent(new Event("scroll"));
+		zoom.to(1, 1700);
+		viewport.dispatchEvent(new Event("scroll"));
+		viewport.dispatchEvent(touch("touchend", [], [0, 1]));
+		viewport.dispatchEvent(new Event("scrollend"));
+		expect(controller.isSettling()).toBe(false);
+		while (timers.fireNext() !== undefined);
+		expect(viewport.scrollTop).toBe(1700);
+		expect(saves).toEqual([]);
+		expect(controller.word()).toBe(125);
+	});
+
+	it("back at fit from the bar snaps the kept word on top again and writes nothing", () => {
+		const timers = fakeTimers();
+		const { controller, view, viewport, saves, zoom, settle } = openZoomable(
+			125,
+			timers.schedule,
+			textPdf,
+		);
+		zoom.to(2, 2600);
+		settle();
+		zoom.to(1, 1700);
+		view.refit();
+		viewport.dispatchEvent(new Event("scroll"));
+		viewport.dispatchEvent(new Event("scrollend"));
+		while (timers.fireNext() !== undefined);
+		expect(viewport.scrollTop).toBe(1500);
+		expect(saves).toEqual([]);
+		expect(controller.word()).toBe(125);
+	});
+
+	it("zoomed, a vertical scroll saves the word at the top's place at rest", () => {
+		const { saves, zoom, userScroll } = openZoomable(0, undefined, textPdf);
+		zoom.to(2, 0);
+		userScroll(3000, 150);
+		expect(saves).toEqual([{ word: 125, source: "settle" }]);
 	});
 });

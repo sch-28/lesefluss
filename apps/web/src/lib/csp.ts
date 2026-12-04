@@ -1,5 +1,6 @@
 // By path: vite.config.ts imports this file, and Vite leaves a workspace package to Node, which loads no .ts.
 import { WEB_S3_CONNECT_SRC } from "../../../../packages/core/src/web-storage-hosts";
+import { storageOriginFromEnv } from "./storage/s3-config";
 
 export type CspOrigins = {
 	umamiUrl: string;
@@ -9,6 +10,32 @@ export type CspOrigins = {
 	/** The server's object store as presigned URLs name it (`storageOrigin`); empty when none is configured. */
 	storageOrigin: string;
 };
+
+/** The build env's origins; `storageEnvIncomplete` when some S3_* or R2_* name is set but names no store. */
+export function cspOriginsFromEnv(env: Record<string, string | undefined>): {
+	origins: CspOrigins;
+	storageEnvIncomplete: boolean;
+} {
+	const sentryDsn = env.VITE_SENTRY_DSN || env.SENTRY_DSN || "";
+	let sentryOrigin = "";
+	try {
+		sentryOrigin = sentryDsn ? new URL(sentryDsn).origin : "";
+	} catch {
+		sentryOrigin = "";
+	}
+	const storageOrigin = storageOriginFromEnv(env);
+	return {
+		origins: {
+			umamiUrl: env.UMAMI_URL ?? "",
+			betterAuthUrl: env.BETTER_AUTH_URL ?? "",
+			catalogUrl: env.CATALOG_URL || "https://catalog.lesefluss.app",
+			sentryOrigin,
+			storageOrigin,
+		},
+		storageEnvIncomplete:
+			!storageOrigin && Object.keys(env).some((name) => /^(S3|R2)_/.test(name) && env[name]),
+	};
+}
 
 // BETTER_AUTH_URL is same-origin in prod (covered by 'self') but differs in dev
 // (e.g. http://localhost:3000 while the page is loaded from another host) - listing

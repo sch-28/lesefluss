@@ -17,8 +17,16 @@ type Part = { bytes: Buffer; etag: string; sha256: string | null };
 /**
  * A bucket in maps, answering the S3 calls the probe makes. `checksums: false`
  * is a store that ignores the SHA-256 headers: it neither checks nor reports them.
+ * `multipart: false` refuses every multipart create with a 400. `corsHeaders` makes the
+ * preflight echo only the requested headers in that list, as a strict CORS rule does.
  */
-function fakeS3(opts: { checksums: boolean; bucket: string; addressing: "virtual" | "path" }) {
+function fakeS3(opts: {
+	checksums: boolean;
+	bucket: string;
+	addressing: "virtual" | "path";
+	multipart?: boolean;
+	corsHeaders?: readonly string[];
+}) {
 	const objects = new Map<string, { bytes: Buffer; sha256: string | null }>();
 	const uploads = new Map<string, { key: string; parts: Map<number, Part>; checksums: boolean }>();
 
@@ -41,7 +49,10 @@ function fakeS3(opts: { checksums: boolean; bucket: string; addressing: "virtual
 				headers: {
 					"access-control-allow-origin": ORIGIN,
 					"access-control-allow-methods": "GET, PUT, HEAD",
-					"access-control-allow-headers": req.headers.get("access-control-request-headers") ?? "",
+					"access-control-allow-headers": (req.headers.get("access-control-request-headers") ?? "")
+						.split(",")
+						.filter((name) => !opts.corsHeaders || opts.corsHeaders.includes(name.trim()))
+						.join(","),
 				},
 			});
 		}
@@ -57,6 +68,7 @@ function fakeS3(opts: { checksums: boolean; bucket: string; addressing: "virtual
 		const uploadId = url.searchParams.get("uploadId");
 		const upload = uploadId ? uploads.get(uploadId) : undefined;
 		if (req.method === "POST" && url.searchParams.has("uploads")) {
+			if (opts.multipart === false) return new Response("InvalidRequest", { status: 400 });
 			const id = randomUUID();
 			const checksums = opts.checksums && req.headers.get("x-amz-checksum-algorithm") === "SHA256";
 			uploads.set(id, { key, parts: new Map(), checksums });
@@ -213,6 +225,59 @@ describe("runProbe against a fake bucket", () => {
 	});
 });
 
+describe("runProbe against a stricter or poorer fake bucket (LESE-354)", () => {
+	const probe = (s3: ReturnType<typeof fakeS3>, origin: string | null = null) =>
+		runProbe({
+			config: hetzner(true),
+			presign: presignUrl,
+			objectUrl,
+			fetch: s3.fetchImpl,
+			origin,
+			partBytes: 64,
+		});
+
+	it("advises nothing for a store that answers every multipart create with a 4xx", async () => {
+		const s3 = fakeS3({
+			checksums: true,
+			bucket: "probe-bucket",
+			addressing: "virtual",
+			multipart: false,
+		});
+		const results = await probe(s3);
+		const failed = results.filter((r) => !r.ok).map((r) => r.feature);
+		expect(failed).toContain("multipart create with SHA-256 checksums");
+		expect(failed).toContain("multipart without checksums, server hash (S3_CHECKSUMS=server)");
+		expect(results.find((r) => r.feature === "presigned PUT")?.ok).toBe(true);
+		expect(checksumsAdvice(results)).toBeNull();
+		expect(s3.objects.size).toBe(0);
+	});
+
+	it("fails the preflight of a CORS rule that does not allow the checksum header", async () => {
+		const s3 = fakeS3({
+			checksums: true,
+			bucket: "probe-bucket",
+			addressing: "virtual",
+			corsHeaders: ["content-type"],
+		});
+		const preflight = (await probe(s3, ORIGIN)).find((r) => r.feature.startsWith("CORS preflight"));
+		expect(preflight).toMatchObject({
+			ok: false,
+			note: "checksum or content-type header not allowed",
+		});
+	});
+
+	it("passes the preflight of a strict CORS rule that lists both headers", async () => {
+		const s3 = fakeS3({
+			checksums: true,
+			bucket: "probe-bucket",
+			addressing: "virtual",
+			corsHeaders: ["content-type", "x-amz-checksum-sha256"],
+		});
+		const results = await probe(s3, ORIGIN);
+		expect(results.filter((r) => !r.ok)).toEqual([]);
+	});
+});
+
 describe("scripts/s3-probe.mjs", () => {
 	let server: Server | undefined;
 	afterEach(() => {
@@ -220,9 +285,27 @@ describe("scripts/s3-probe.mjs", () => {
 		server = undefined;
 	});
 
-	it("prints yes per feature and never an env value, over a local fake bucket", async () => {
-		const s3 = fakeS3({ checksums: true, bucket: "probe-bucket", addressing: "path" });
-		server = createServer(async (req, res) => {
+	const script = fileURLToPath(new URL("../../../scripts/s3-probe.mjs", import.meta.url));
+	const runScript = (env: Record<string, string>) =>
+		new Promise<{ code: number | null; out: string }>((resolve) => {
+			const child = spawn(
+				process.execPath,
+				["--experimental-strip-types", "--no-warnings", script, "--origin", ORIGIN],
+				{ env: { PATH: process.env.PATH ?? "", ...env } },
+			);
+			let out = "";
+			child.stdout.on("data", (d) => {
+				out += d;
+			});
+			child.stderr.on("data", (d) => {
+				out += d;
+			});
+			child.on("close", (exitCode) => resolve({ code: exitCode, out }));
+		});
+
+	/** The fake bucket over HTTP on a free port; resolves the env that points the script at it. */
+	async function serve(s3: ReturnType<typeof fakeS3>): Promise<Record<string, string>> {
+		const http = createServer(async (req, res) => {
 			const chunks: Buffer[] = [];
 			for await (const chunk of req) chunks.push(chunk as Buffer);
 			const headers = new Headers();
@@ -240,11 +323,10 @@ describe("scripts/s3-probe.mjs", () => {
 			res.writeHead(answer.status, Object.fromEntries(answer.headers));
 			res.end(req.method === "HEAD" ? undefined : body);
 		});
-		await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
-		const { port } = server.address() as AddressInfo;
-		const script = fileURLToPath(new URL("../../../scripts/s3-probe.mjs", import.meta.url));
-		const env = {
-			PATH: process.env.PATH ?? "",
+		server = http;
+		await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
+		const { port } = http.address() as AddressInfo;
+		return {
 			S3_ENDPOINT: `http://127.0.0.1:${port}`,
 			S3_REGION: "probe-region",
 			S3_BUCKET: "probe-bucket",
@@ -252,21 +334,13 @@ describe("scripts/s3-probe.mjs", () => {
 			S3_SECRET_ACCESS_KEY: SECRET,
 			S3_ADDRESSING: "path",
 		};
-		const { code, out } = await new Promise<{ code: number | null; out: string }>((resolve) => {
-			const child = spawn(
-				process.execPath,
-				["--experimental-strip-types", "--no-warnings", script, "--origin", ORIGIN],
-				{ env },
-			);
-			let out = "";
-			child.stdout.on("data", (d) => {
-				out += d;
-			});
-			child.stderr.on("data", (d) => {
-				out += d;
-			});
-			child.on("close", (exitCode) => resolve({ code: exitCode, out }));
-		});
+	}
+
+	it("prints yes per feature and never an env value, over a local fake bucket", async () => {
+		const s3 = fakeS3({ checksums: true, bucket: "probe-bucket", addressing: "path" });
+		const env = await serve(s3);
+		const port = new URL(env.S3_ENDPOINT).port;
+		const { code, out } = await runScript(env);
 		expect(out).toContain("yes  presigned PUT");
 		expect(out).toContain("yes  cleanup");
 		expect(out).toContain("S3_CHECKSUMS to use: sha256");
@@ -277,5 +351,34 @@ describe("scripts/s3-probe.mjs", () => {
 		expect(code).toBe(0);
 		expect(s3.objects.size).toBe(0);
 		expect(s3.uploads.size).toBe(0);
+	}, 20_000);
+
+	it("exits 1 when a feature fails (LESE-354)", async () => {
+		const s3 = fakeS3({
+			checksums: true,
+			bucket: "probe-bucket",
+			addressing: "path",
+			multipart: false,
+		});
+		const { code, out } = await runScript(await serve(s3));
+		expect(out).toContain("This bucket cannot hold synced original files");
+		expect(code).toBe(1);
+	}, 20_000);
+
+	it("exits 2 without a config and on a bad --origin (LESE-354)", async () => {
+		expect((await runScript({})).code).toBe(2);
+		const env = await serve(
+			fakeS3({ checksums: true, bucket: "probe-bucket", addressing: "path" }),
+		);
+		const bad = await new Promise<number | null>((resolve) => {
+			spawn(
+				process.execPath,
+				["--experimental-strip-types", "--no-warnings", script, "--origin", "nope"],
+				{
+					env: { PATH: process.env.PATH ?? "", ...env },
+				},
+			).on("close", resolve);
+		});
+		expect(bad).toBe(2);
 	}, 20_000);
 });

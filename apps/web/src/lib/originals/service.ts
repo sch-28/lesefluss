@@ -388,20 +388,27 @@ function checkParts(
 	return { missing, wrong, parts };
 }
 
+type StoredObject = { bytes: number; sha256: string | null };
+
+/** Without checksums the store measured (`checksums: "server"`, or a store that ignored the headers). */
+const needsServerHash = (store: OriginalStore, object: StoredObject) =>
+	!(store.checksums === "sha256" && object.sha256);
+
 /**
- * Whether the stored object is the reserved file. With checksums the store
- * measured, its composite; else (`checksums: "server"`, or a store that
- * ignored the checksum headers) the server reads the object and hashes each part.
+ * Each server hash streams a whole file of up to the content quota through this server: per account,
+ * at most this many an hour. A refused complete keeps the upload, and a later retry hashes it.
  */
+export const SERVER_HASHES_PER_HOUR = 20;
+
+/** Whether the stored object is the reserved file: its composite checksum, else every part hashed here. */
 async function storedObjectMatches(
 	store: OriginalStore,
 	row: OriginalRow,
-	object: { bytes: number; sha256: string | null },
+	object: StoredObject,
 	partHexes: readonly string[],
 ): Promise<boolean> {
 	if (object.bytes !== row.bytes) return false;
-	if (store.checksums === "sha256" && object.sha256)
-		return matchesComposite(object.sha256, partHexes);
+	if (!needsServerHash(store, object)) return matchesComposite(object.sha256, partHexes);
 	const hashes = await store.hashParts(row.objectKey, ORIGINAL_PART_BYTES, row.bytes);
 	return (
 		hashes !== null &&
@@ -498,6 +505,20 @@ export async function completeOriginal(
 		// No upload left: an earlier call finished it at the store and lost the answer, or it is gone.
 		const object = await store.head(row.objectKey);
 		if (!object) return await discard(json({ error: "The upload is gone" }, 410));
+		if (object.bytes === row.bytes && needsServerHash(store, object)) {
+			const { ok, retryAfter } = checkLimit(`sync-originals-hash:${userId}`, {
+				max: SERVER_HASHES_PER_HOUR,
+				windowMs: 60 * 60_000,
+			});
+			if (!ok) {
+				await release();
+				return json(
+					{ error: "Too many requests" },
+					429,
+					retryAfter ? { "Retry-After": String(retryAfter) } : {},
+				);
+			}
+		}
 		if (!(await storedObjectMatches(store, row, object, partHexes))) {
 			return await discard(mismatch());
 		}

@@ -24,7 +24,8 @@ test.beforeEach(async ({ page }) => {
 
 async function openOnline(page: Page) {
 	await page.goto("/app/tabs/library");
-	await expect(page.getByText("No books yet")).toBeVisible();
+	// A fresh OPFS database runs every migration while the worker installs: about 5 s cold.
+	await expect(page.getByText("No books yet")).toBeVisible({ timeout: 20_000 });
 	await page.evaluate(async () => {
 		await navigator.serviceWorker.ready;
 	});
@@ -164,7 +165,10 @@ test("a new deploy waits while a book is open, then the bar reloads into it", as
 
 	// The contents jump is browsing: leaving asks, and saving it there gives the place.
 	await page.getByRole("button", { name: "Back" }).first().click();
-	await page.getByRole("alertdialog").getByRole("button", { name: "Save this place" }).click();
+	await page
+		.getByTestId("leave-browse-dialog")
+		.getByRole("button", { name: /^Save \d+%$/ })
+		.click();
 	await expect(updateBar(page)).toBeVisible();
 	await expect(updateBar(page)).toContainText("Your place is saved.");
 

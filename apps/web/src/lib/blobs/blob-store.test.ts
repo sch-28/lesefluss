@@ -136,6 +136,7 @@ describe("S3 blob store from the S3_* env", () => {
 		vi.stubEnv("S3_ACCESS_KEY_ID", "id");
 		vi.stubEnv("S3_SECRET_ACCESS_KEY", "secret");
 		vi.stubEnv("S3_ADDRESSING", "");
+		vi.stubEnv("S3_CHECKSUMS", "sha256");
 		const url = new URL(getBlobStore()?.presignPut("uploads/u1", "image/png", 3, 60) ?? "");
 		expect(url.origin).toBe("https://lesefluss.fsn1.your-objectstorage.com");
 		expect(url.pathname).toBe("/uploads/u1");
