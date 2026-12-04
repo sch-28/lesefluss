@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book, Chapter } from "@/services/db/schema";
 import type { PageMap } from "@/services/page-maps/build";
-import { outlineOfLinkedPdf } from "./layout-views/page-positions";
+import { outlineOfLinkedPdf } from "./layout-views/linked-pdf-outline";
 import { linkedPdfRowsOf } from "./pdf-page-bookmarks";
 
 const NO_CHAPTERS: Chapter[] = [];

@@ -1,8 +1,6 @@
-import type { Chapter } from "@/services/db/schema";
 import { type PageMap, pageLocator } from "@/services/page-maps/build";
 import type { PageAnchor } from "@/services/reader-view";
 import { POSITIONS_PER_PAGE, pageOfPosition } from "../../pages/page-source";
-import type { BookOutline } from "../outline";
 
 /** How a page view's pages meet the book's positions. */
 export type PagePositions = {
@@ -11,6 +9,8 @@ export type PagePositions = {
 	pageOf(position: number): number;
 	/** The page's first position; null on a page not linked to the text, where the view saves nothing. */
 	startOf(page: number): number | null;
+	/** The position after a linked page's last: where the next linked page starts, or the book's end. */
+	endOf(page: number): number;
 };
 
 /** A page book: its positions are the pages themselves. */
@@ -18,6 +18,7 @@ export const wholePages = (pageCount: number): PagePositions => ({
 	pageCount,
 	pageOf: pageOfPosition,
 	startOf: (page) => page * POSITIONS_PER_PAGE,
+	endOf: (page) => (page + 1) * POSITIONS_PER_PAGE,
 });
 
 /**
@@ -25,12 +26,24 @@ export const wholePages = (pageCount: number): PagePositions => ({
  * starts with. Without a map no page is linked. A word before the first linked
  * page is on a page the map cannot name; the first page stands in.
  */
-export function linkedPages(pageCount: number, map: PageMap | null): PagePositions {
+export function linkedPages(
+	pageCount: number,
+	map: PageMap | null,
+	wordCount: number,
+): PagePositions {
 	const locate = map ? pageLocator(map) : () => null;
+	const starts = map?.starts ?? [];
 	return {
 		pageCount,
 		pageOf: (word) => locate(word) ?? 0,
-		startOf: (page) => map?.starts[page] ?? null,
+		startOf: (page) => starts[page] ?? null,
+		endOf(page) {
+			for (let next = page + 1; next < starts.length; next++) {
+				const start = starts[next];
+				if (start != null) return start;
+			}
+			return Math.max(wordCount, (starts[page] ?? 0) + 1);
+		},
 	};
 }
 
@@ -65,23 +78,3 @@ export type PagesViewOptions = {
 	 */
 	pastEnd?: { isOffered: () => boolean; onChange: (isOn: boolean) => void };
 };
-
-/**
- * A PDF's pages over its words, for the chrome: its progress counts words, its steps are the linked
- * pages, its contents the text's chapters and the bookmark rows `rowsOf` names by page. Without a
- * map no chapter has a page to show.
- */
-export function outlineOfLinkedPdf(
-	wordCount: number,
-	map: PageMap | null,
-	chapters: Chapter[],
-	rowsOf: BookOutline["rowsOf"],
-): BookOutline {
-	return {
-		wordCount,
-		chapters: map ? chapters : [],
-		blockStarts: (map?.starts ?? []).filter((start) => start !== null),
-		rowsOf,
-		searchable: null,
-	};
-}

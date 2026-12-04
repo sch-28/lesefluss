@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import { useTheme } from "@/contexts/theme-context";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
 import type { Book } from "@/services/db/schema";
-import { usePageFit } from "@/services/page-fit";
 import { pageAnchorOf, setPageAnchor } from "@/services/reader-view";
 import type { PageRenderer } from "../pages/page-renderer";
-import { PageView } from "../pages/page-view";
 import { createPageZoom } from "../pages/page-zoom-store";
 import { keptFile } from "../pages/pages-file";
 import { usePageEnd } from "./collection-next";
+import { FileView } from "./file-view";
+import { attachLayoutView } from "./layout-views/layout-view";
 import { linkedPages, type ShownPage } from "./layout-views/page-positions";
-import { attachPagesView, type PagesView } from "./layout-views/pages";
+import type { PagesView } from "./layout-views/pages";
+import type { StripView } from "./layout-views/strip";
 import { PageChrome } from "./page-chrome";
 import { PageLinkingStatus } from "./page-linking-status";
 import { PagesStatus, useReadAsText } from "./pages-status";
@@ -18,10 +18,12 @@ import { linkedPageSpan } from "./pdf-page-bookmarks";
 import { UnlinkedNote } from "./unlinked-note";
 import { useBookPages } from "./use-book-pages";
 import { useHeldSession } from "./use-held-session";
+import { useHereWord } from "./use-here-word";
 import { useLinkedPdfOutline } from "./use-linked-pdf-outline";
 import { usePageLinking } from "./use-page-linking";
-import { usePageLook } from "./use-page-look";
+import { pageOptionsOf } from "./use-page-options";
 import { usePageSitting } from "./use-page-sitting";
+import { usePageSpreads } from "./use-page-spreads";
 import { useShownPages } from "./use-shown-pages";
 
 type PdfBook = Book & { filePath: string };
@@ -46,7 +48,6 @@ export function PdfPageShell({ book }: { book: PdfBook }) {
 }
 
 function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRenderer }) {
-	const { isEinkMode } = useTheme();
 	const { linking, map } = usePageLinking(book);
 	const readAsText = useReadAsText(book);
 	const session = useHeldSession(`${book.id}:${book.contentRev}:pdf-pages`, book, () => ({
@@ -54,13 +55,12 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 	}));
 	const { pageCount } = file;
 	const zoom = useMemo(createPageZoom, []);
-	const fit = usePageFit(book.id);
-	const look = usePageLook(book);
 	// While linking, the pages show unlinked, so nothing saves until the map places them.
 	const isLinking = linking !== null;
 	const positions = useMemo(
-		() => (map === undefined && !isLinking ? null : linkedPages(pageCount, map ?? null)),
-		[pageCount, map, isLinking],
+		() =>
+			map === undefined && !isLinking ? null : linkedPages(pageCount, map ?? null, book.wordCount),
+		[pageCount, map, isLinking, book.wordCount],
 	);
 	const outline = useLinkedPdfOutline(book, map);
 	const controller = session?.controller;
@@ -71,32 +71,30 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 		positions?.pageOf ?? firstPage,
 	);
 	const [shown, setShown] = useState<ShownPage | null>(null);
-	const [view, setView] = useState<PagesView | null>(null);
-	const { pastEnd, ui: endOffer } = usePageEnd(book, view, controller, map ? positions : null);
-	const { renderer, onLink, confirm } = useShownPages(file, book, view?.jumpTo ?? null);
+	const [view, setView] = useState<PagesView | StripView | null>(null);
+	const layout = usePageSpreads(book, view, shown?.page ?? null);
+	const { isScroll, spreads } = layout;
+	const end = usePageEnd(book, view, controller, map ? positions : null);
+	const { direction } = pageOptionsOf(book);
+	const { renderer, rotation, onLink, confirm } = useShownPages(file, book, view?.jumpTo ?? null);
 	useEffect(() => {
 		if (!controller || !positions) return;
-		const attached = attachPagesView(controller, positions, {
+		// A switch of layout attaches the other view at the kept word: nothing is saved.
+		const attached = attachLayoutView(controller, positions, isScroll, {
 			onShow: setShown,
 			onLocal: (anchor) => setPageAnchor(book.id, anchor),
 			resumeAt: pageAnchorOf(book.id),
-			pastEnd,
+			pastEnd: end.pastEnd,
 		});
 		setView(attached);
 		return () => {
 			attached.detach();
 			setView(null);
 		};
-	}, [controller, positions, book.id, pastEnd]);
-	const start = shown && positions?.startOf(shown.page);
-	const here = useMemo(
-		() =>
-			shown?.kept != null && start != null
-				? { nth: shown.kept - start, tokenizerVersion: book.tokenizerVersion }
-				: null,
-		[shown, start, book.tokenizerVersion],
-	);
+	}, [controller, positions, book.id, end.pastEnd, isScroll]);
+	const here = useHereWord(shown, positions, book.tokenizerVersion);
 	if (!controller) return <PagesStatus book={book} reason={null} />;
+	const page = shown?.page ?? 0;
 	return (
 		<PageChrome
 			book={book}
@@ -104,32 +102,36 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 			outline={outline}
 			view={view}
 			position={shown?.position ?? 0}
-			page={shown?.page ?? 0}
+			page={page}
 			pageOf={positions?.pageOf ?? firstPage}
 			pageCount={pageCount}
 			pages={renderer}
-			bookmarkSpan={linkedPageSpan(map ?? null, book.wordCount, shown?.page ?? 0)}
+			bookmarkSpan={linkedPageSpan(map ?? null, book.wordCount, page)}
 			zoom={zoom}
+			direction={isScroll ? "ltr" : direction}
+			spread={layout.spread}
+			spreadWidthPx={layout.spreadWidthPx}
+			isScroll={isScroll}
 		>
 			<PageLinkingStatus linking={linking} />
 			{view && shown && !shown.isLinked && !isLinking && <UnlinkedNote bookId={book.id} />}
 			{view && shown && (
-				<PageView
+				<FileView
+					book={book}
 					renderer={renderer}
-					index={shown.page}
-					onTurn={view.turnTo}
-					onPastEnd={view.isPastEndOffered() ? () => view.step(1) : undefined}
-					onMiddleTap={() => view.cue("toggle")}
-					onReadAsText={readAsText}
-					isEink={isEinkMode}
-					look={look}
-					here={here}
+					rotation={rotation}
+					view={view}
+					page={shown.page}
 					zoom={zoom}
-					fit={fit}
+					direction={direction}
+					spreads={spreads}
+					onPlan={layout.onPlan}
 					onLink={onLink}
+					stripEnd={end.stripEnd}
+					textPdf={{ onReadAsText: readAsText, here }}
 				/>
 			)}
-			{endOffer}
+			{end.ui}
 			{confirm}
 		</PageChrome>
 	);

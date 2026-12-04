@@ -2,6 +2,7 @@ import type { PageRotation } from "@lesefluss/core";
 import type { PageRect } from "./page-content";
 import type { DrawnArea, DrawnPage, PageRenderer, PageSize } from "./page-renderer";
 import { turnedCanvas } from "./rotated-canvas";
+import { turnedPage } from "./rotated-image";
 
 const isSideways = (rotation: PageRotation) => rotation === 90 || rotation === 270;
 
@@ -85,7 +86,7 @@ async function drawRotated(
 ): Promise<DrawnPage> {
 	const drawn = await renderer.draw(index, scale, signal);
 	if (drawn.anyScale) return rotatedBox(drawn, rotation);
-	return turnedCanvas(drawn, rotation) ?? drawn;
+	return (await turnedPage(drawn, rotation, signal)) ?? drawn;
 }
 
 /**

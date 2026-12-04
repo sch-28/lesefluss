@@ -18,17 +18,21 @@ function rotatedCanvas(source: PagePixels, rotation: PageRotation): HTMLCanvasEl
 	return canvas;
 }
 
+export function turnedOnto(source: PagePixels, drawn: DrawnPage, turn: PageRotation): DrawnPage {
+	const canvas = rotatedCanvas(source, turn);
+	const release = () => {
+		canvas.width = canvas.height = 0;
+	};
+	const sharpestAt = Math.max(drawn.sharpestAt ?? Number.POSITIVE_INFINITY, 1);
+	return { element: canvas, scale: drawn.scale, sharpestAt, release };
+}
+
 /** `drawn` turned clockwise onto a canvas of its own, `drawn` freed; null when it is no picture. */
 export function turnedCanvas(drawn: DrawnPage, rotation: PageRotation): DrawnPage | null {
 	const source = pixelsOf(drawn);
 	if (!source) return null;
 	try {
-		const canvas = rotatedCanvas(source, rotation);
-		const release = () => {
-			canvas.width = canvas.height = 0;
-		};
-		const sharpestAt = Math.max(drawn.sharpestAt ?? Number.POSITIVE_INFINITY, 1);
-		return { element: canvas, scale: drawn.scale, sharpestAt, release };
+		return turnedOnto(source, drawn, rotation);
 	} finally {
 		drawn.release();
 	}

@@ -43,7 +43,7 @@ function open({
 	});
 	const shown = vi.fn<(page: ShownPage) => void>();
 	const local = vi.fn<(anchor: PageAnchor | null) => void>();
-	const view = attachPagesView(controller, linkedPages(6, map), {
+	const view = attachPagesView(controller, linkedPages(6, map, 500), {
 		onShow: shown,
 		onLocal: local,
 		resumeAt,
@@ -63,7 +63,7 @@ describe("a PDF's pages on the book's words", () => {
 		const { controller, saves, last } = open({ word: 250 });
 		controller.relayout();
 		controller.back();
-		attachPagesView(controller, linkedPages(6, MAP), { onShow: () => {} }).detach();
+		attachPagesView(controller, linkedPages(6, MAP, 500), { onShow: () => {} }).detach();
 		expect(last()?.position).toBe(250);
 		expect(controller.kept().word).toBe(250);
 		expect(saves).toEqual([]);

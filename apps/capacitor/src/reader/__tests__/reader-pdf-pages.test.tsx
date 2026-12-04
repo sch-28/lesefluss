@@ -117,6 +117,7 @@ vi.mock("../pages/pdf-page-leads", () => ({ readPdfPageLeads: async () => ["lead
 
 const { default: ReaderShell } = await import("../shell/reader-shell");
 const { PagesOpenFailure } = await import("../pages/page-errors");
+const { setPageLayout } = await import("@/services/page-layout");
 
 const WORDS_PER_PAGE = 2000;
 const LETTER = { width: 612, height: 792 };
@@ -195,7 +196,12 @@ afterEach(() => {
 
 async function openPdf(
 	id: string,
-	{ wordCount = 100_000, wordPosition = 1234, view = "pages" } = {},
+	{
+		wordCount = 100_000,
+		wordPosition = 1234,
+		view = "pages",
+		pageOptions = null as string | null,
+	} = {},
 ): Promise<Rendered> {
 	if (!localStorage.getItem(`lesefluss:reader-view:${id}`))
 		localStorage.setItem(`lesefluss:reader-view:${id}`, JSON.stringify({ view }));
@@ -210,6 +216,8 @@ async function openPdf(
 		lastRead: 1,
 		contentRev: 1,
 		seriesId: null,
+		pageOptions,
+		pageOptionsUpdatedAt: pageOptions ? 1 : 0,
 	});
 	const r = await render(<ReaderShell id={id} />);
 	for (let i = 0; i < 20; i++) await flush();
@@ -906,5 +914,68 @@ describe("going to a page, the page slider and zoom", () => {
 		);
 		expect(pageArea(view)?.dataset.page).toBe("2");
 		nothingSaved();
+	});
+});
+
+describe("a text PDF's pages in Scroll, Double and right to left (LESE-352)", () => {
+	const host = (r: Rendered) =>
+		r.container.querySelector<HTMLElement>("[data-testid=reader-pages]");
+
+	it("Scroll shows the strip on the saved word's page, Single the page again; no write", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		setPageLayout("pdf-scroll", "scroll");
+		view = await openPdf("pdf-scroll", { wordPosition: 2 * WORDS_PER_PAGE + 10 });
+		expect(view.container.querySelector("[data-testid=reader-strip]")).not.toBeNull();
+		expect(pageSlider(view)?.getAttribute("aria-valuenow")).toBe("3");
+		await act(async () => setPageLayout("pdf-scroll", "single"));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(view.container.querySelector("[data-testid=reader-strip]")).toBeNull();
+		expect(host(view)?.dataset.page).toBe("3");
+		nothingSaved();
+	});
+
+	it("Double pairs the pages and a turn saves the next spread's first word", async () => {
+		const innerWidth = window.innerWidth;
+		viewport.width = 1200;
+		viewport.height = 800;
+		Object.defineProperty(window, "innerWidth", { configurable: true, value: 1200 });
+		try {
+			pdf.open.mockResolvedValue(fakePdf(6));
+			setPageLayout("pdf-double", "double");
+			view = await openPdf("pdf-double", { wordPosition: 1 * WORDS_PER_PAGE + 10 });
+			const shown = () => [
+				host(view as Rendered)?.dataset.page,
+				host(view as Rendered)?.dataset.spread,
+			];
+			expect(shown()).toEqual(["2", "2-3"]);
+			nothingSaved();
+			await click(view.getButton("Next page"));
+			for (let i = 0; i < 20; i++) await flush();
+			expect(shown()).toEqual(["4", "4-5"]);
+			expect(savedWords().at(-1)).toBe(3 * WORDS_PER_PAGE);
+		} finally {
+			Object.defineProperty(window, "innerWidth", { configurable: true, value: innerWidth });
+		}
+	});
+
+	it("right to left, the left key and the left third turn on, and the slider runs right to left", async () => {
+		pdf.open.mockResolvedValue(fakePdf(5));
+		view = await openPdf("pdf-rtl", { pageOptions: '{"direction":"rtl","coverAlone":true}' });
+		const area = pageArea(view);
+		if (!area) throw new Error("no page view");
+		await keyUp("ArrowLeft");
+		expect(area.dataset.page).toBe("2");
+		await tapAt(area, 20);
+		expect(area.dataset.page).toBe("3");
+		await keyUp("ArrowRight");
+		expect(area.dataset.page).toBe("2");
+		for (let i = 0; i < 20; i++) await flush();
+		expect(savedWords().at(-1)).toBe(1 * WORDS_PER_PAGE);
+		const bar = pageSlider(view);
+		if (!bar) throw new Error("no page slider");
+		bar.dataset.tabFocus = "";
+		await keyDown(bar, "ArrowLeft");
+		for (let i = 0; i < 10; i++) await flush();
+		expect(area.dataset.page, "the slider's left arrow goes on").toBe("3");
 	});
 });

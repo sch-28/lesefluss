@@ -35,9 +35,10 @@ export function createRenderScheduler(
 		order: number[];
 		visible: number;
 		scaleFor: (size: PageSize, index: number) => number;
-		lanes: number;
 	} | null = null;
+	const lanes = lanesFor(renderer.drawsAtOnce ?? 1);
 	let neighboursAt = 0;
+	let travel: 1 | -1 = 1;
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let closed = false;
 	const recent = new Set<number>();
@@ -118,12 +119,12 @@ export function createRenderScheduler(
 
 	const pump = () => {
 		if (closed || !wanted) return;
-		while (running.busy < wanted.lanes) {
+		while (running.busy < lanes) {
 			const index = nextJob();
 			if (index === null) break;
 			start(index);
 		}
-		if (running.busy < wanted.lanes && Date.now() < neighboursAt && !timer)
+		if (running.busy < lanes && Date.now() < neighboursAt && !timer)
 			timer = setTimeout(() => {
 				timer = null;
 				pump();
@@ -136,7 +137,7 @@ export function createRenderScheduler(
 		around: readonly number[],
 		scaleFor: (size: PageSize, index: number) => number,
 	): void => {
-		const travel = wanted && visible[0] < wanted.order[0] ? -1 : 1;
+		if (wanted && visible[0] !== wanted.order[0]) travel = visible[0] < wanted.order[0] ? -1 : 1;
 		const isAhead = (index: number) => +((index - visible[0]) * travel > 0);
 		const aheadFirst = (a: number, b: number) => isAhead(b) - isAhead(a);
 		const order = [...visible, ...around.filter((i) => !visible.includes(i)).sort(aheadFirst)];
@@ -145,11 +146,10 @@ export function createRenderScheduler(
 			!wanted ||
 			wanted.visible !== visible.length ||
 			visible.some((index, i) => wanted?.order[i] !== index);
-		const lanes = lanesFor(renderer.drawsAtOnce ?? 1);
-		wanted = { order, visible: visible.length, scaleFor, lanes };
+		wanted = { order, visible: visible.length, scaleFor };
 		if (neighboursDue) neighboursAt = Date.now() + delayMs;
 		const waiting = visible.filter((index) => !running.has(index) && needsWork(index)).length;
-		running.yieldTo(order, visible.length, waiting, wanted.lanes, isStale);
+		running.yieldTo(order, visible.length, waiting, lanes, isStale);
 		for (const index of drawn.keys()) recent[keep.has(index) ? "delete" : "add"](index);
 		const left = [...recent].slice(0, -RECENT_KEPT);
 		for (const index of left) {

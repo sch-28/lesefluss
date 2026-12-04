@@ -1,8 +1,6 @@
 import { stripBrowsePace } from "../../../pages/reader/browse-detector";
 import { insetPerJump } from "../../layouts/jump-target";
 import { watchScrollPresses } from "../../layouts/scroll-presses";
-import { POSITIONS_PER_PAGE } from "../../pages/page-source";
-import type { StripPlace } from "../../pages/strip-geometry";
 import type { StripHandle } from "../../pages/strip-handle";
 import type { KeptWord, PositionController, PositionView } from "../../position/types";
 import { barCues } from "../bar-cues";
@@ -10,12 +8,14 @@ import { stripInset } from "../browse-strip-inset";
 import { viewMoves } from "../view-moves";
 import { type PagePositions, type PagesViewOptions, shownPage } from "./page-positions";
 import { pagesApi } from "./pages-api";
+import { stripPlaces } from "./strip-places";
 import { stripZoomInput } from "./strip-zoom-input";
 
 export type StripView = ReturnType<typeof attachStripView>;
 
 /**
- * The strip's side of the controller: the top's place is page * 1000 + permille (part 3 §17 C9x), at the end
+ * The strip's side of the controller: the top's place is its page's word at the fraction scrolled (a page
+ * book's page * 1000 + permille, part 3 §17 C9x), at the end
  * the last page. At rest it settles, faster than reading it browses (C9x); a zoom's pan is no move.
  */
 export function attachStripView(
@@ -31,46 +31,39 @@ export function attachStripView(
 	// A turn saves the page turned to, even where the scroll cannot bring that page to the top.
 	let turned: { page: number; top: number } | null = null;
 	let current = clamp(positions.pageOf(controller.kept().word));
-	const show = (page: number, word: number) => {
+	const show = (page: number, word: number | null) => {
 		current = page;
 		onShow(shownPage(positions, page, word, controller.kept().word));
 	};
 	show(current, controller.kept().word);
 
-	const placeOf = (word: number): StripPlace => {
-		const page = clamp(positions.pageOf(word));
-		const permille = word - page * POSITIONS_PER_PAGE;
-		return {
-			page,
-			fraction: Math.min(Math.max(permille, 0), POSITIONS_PER_PAGE - 1) / POSITIONS_PER_PAGE,
-		};
-	};
+	const { placeOf, wordAt } = stripPlaces(positions);
 	// In px at fit, so a place kept while zoomed lands at the same spot back at fit (C10g).
 	const offsetAt = (on: StripHandle, word: number) =>
 		(on.yOf(placeOf(word)) - on.viewport.scrollTop) / on.zoomLevel();
 	// At fit, so a zoomed strip's pace counts the screens it crossed at fit (C10g).
 	const screensBetween = (from: number, to: number) => {
-		if (!strip) return Math.abs(to - from) / POSITIONS_PER_PAGE;
+		if (!strip) return Math.abs(placeOf(to).page - placeOf(from).page);
 		const px = Math.abs(strip.yOf(placeOf(to)) - strip.yOf(placeOf(from))) / strip.zoomLevel();
 		return px / Math.max(1, strip.viewport.clientHeight);
 	};
-	const sampleOf = (on: StripHandle): KeptWord => {
+	const pageTop = (page: number) => ({ page, word: wordAt({ page, fraction: 0 }) });
+	// An unlinked page at the top holds no word: the top's page shows, the kept word stays.
+	const topOf = (on: StripHandle): { page: number; word: number | null } => {
 		const top = on.viewport.scrollTop;
 		const atEnd = on.pagesMaxTop() > 0 && top >= on.pagesMaxTop() - 1;
 		const place = on.placeAtTop();
-		const word =
-			turned && Math.abs(top - turned.top) < 1
-				? turned.page * POSITIONS_PER_PAGE
-				: atEnd && place.page < last
-					? last * POSITIONS_PER_PAGE
-					: place.page * POSITIONS_PER_PAGE +
-						Math.min(POSITIONS_PER_PAGE - 1, Math.floor(place.fraction * POSITIONS_PER_PAGE));
-		return { word, offsetPx: offsetAt(on, word) };
+		if (turned && Math.abs(top - turned.top) < 1) return pageTop(turned.page);
+		if (atEnd && place.page < last) return pageTop(last);
+		return { page: place.page, word: wordAt(place) };
+	};
+	const sampleOf = (on: StripHandle): KeptWord | null => {
+		const { word } = topOf(on);
+		return word === null ? null : { word, offsetPx: offsetAt(on, word) };
 	};
 	const showTop = (always: boolean) => {
 		if (!strip) return;
-		const { word } = sampleOf(strip);
-		const page = clamp(positions.pageOf(word));
+		const { page, word } = topOf(strip);
 		if (always || page !== current) show(page, word);
 	};
 	const view: PositionView = {
@@ -161,7 +154,10 @@ export function attachStripView(
 	};
 	const jumpTo = (index: number) => {
 		const to = clamp(index);
-		if (to !== current) controller.jump(to * POSITIONS_PER_PAGE);
+		if (to === current) return;
+		const start = positions.startOf(to);
+		if (start !== null) controller.jump(start);
+		else turnTo(to);
 	};
 	return {
 		api: pagesApi(controller, positions, jumpTo, () => view.sample()?.word ?? controller.word()),

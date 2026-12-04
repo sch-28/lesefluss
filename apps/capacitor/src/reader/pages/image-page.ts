@@ -67,7 +67,7 @@ export async function imagePage(
 }
 
 export type PagePixels = {
-	image: HTMLCanvasElement | HTMLImageElement;
+	image: HTMLCanvasElement | HTMLImageElement | ImageBitmap;
 	width: number;
 	height: number;
 };

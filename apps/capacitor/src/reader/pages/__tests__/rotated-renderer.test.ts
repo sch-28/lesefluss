@@ -3,6 +3,14 @@ import type { PageRect } from "../page-content";
 import type { PageRenderer } from "../page-renderer";
 import { rotatedRect, rotatedRenderer, rotatedSize } from "../rotated-renderer";
 
+const decoded = vi.hoisted(() => ({ calls: [] as unknown[][], closed: 0 }));
+vi.mock("../decode-bitmap", () => ({
+	decodeBitmap: async (...args: unknown[]) => {
+		decoded.calls.push(args);
+		return { close: () => void decoded.closed++ };
+	},
+}));
+
 const rect: PageRect = { x: 0.1, y: 0.2, width: 0.3, height: 0.1 };
 
 function fileOf(overrides: Partial<PageRenderer> = {}) {
@@ -93,7 +101,10 @@ describe("rotated pages", () => {
 	});
 
 	describe("draw a drawn page turned onto a canvas of the turned shape", () => {
-		afterEach(() => vi.restoreAllMocks());
+		afterEach(() => {
+			vi.restoreAllMocks();
+			vi.unstubAllGlobals();
+		});
 
 		it.each([
 			[90, [200, 0]],
@@ -120,20 +131,31 @@ describe("rotated pages", () => {
 			expect(canvas.width).toBe(0);
 		});
 
-		it("turns a page shown as an image at the size it is shown, never larger than the image (LESE-348)", async () => {
-			const ctx = { translate: vi.fn(), rotate: vi.fn(), drawImage: vi.fn() };
-			vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as never);
+		function imagePageOf(scale: number) {
 			const image = document.createElement("img");
+			image.src = "blob:page";
 			Object.defineProperty(image, "naturalWidth", { value: 2000 });
 			Object.defineProperty(image, "naturalHeight", { value: 3000 });
 			const release = vi.fn();
+			const { renderer } = fileOf({
+				draw: async () => ({ element: image, scale, sharpestAt: 0, release }),
+			});
+			return { renderer, release };
+		}
+
+		it("turns a page shown as an image at the size it is shown, resized in the decode worker (LESE-348, LESE-351)", async () => {
+			const ctx = { translate: vi.fn(), rotate: vi.fn(), drawImage: vi.fn() };
+			vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as never);
+			const blob = new Blob(["jpeg"]);
+			const fetched = vi.fn(async () => ({ blob: async () => blob }));
+			vi.stubGlobal("fetch", fetched);
+			decoded.calls = [];
+			decoded.closed = 0;
 			for (const [scale, size] of [
 				[0.5, [1000, 1500]],
 				[2, [2000, 3000]],
 			] as const) {
-				const { renderer } = fileOf({
-					draw: async () => ({ element: image, scale, sharpestAt: 0, release }),
-				});
+				const { renderer, release } = imagePageOf(scale);
 				const drawn = await rotatedRenderer(renderer, 90).draw(
 					0,
 					scale,
@@ -142,10 +164,33 @@ describe("rotated pages", () => {
 				const canvas = drawn.element as HTMLCanvasElement;
 				expect(canvas).toBeInstanceOf(HTMLCanvasElement);
 				expect([canvas.width, canvas.height]).toEqual([size[1], size[0]]);
-				expect(ctx.drawImage).toHaveBeenLastCalledWith(image, 0, 0, ...size);
+				expect(decoded.calls.at(-1)).toEqual([
+					blob,
+					{ resizeWidth: size[0], resizeHeight: size[1], resizeQuality: "high" },
+				]);
+				const [bitmap, ...at] = ctx.drawImage.mock.lastCall ?? [];
+				expect(bitmap, "the main thread only turns the worker's bitmap").not.toBeInstanceOf(
+					HTMLImageElement,
+				);
+				expect(at).toEqual([0, 0, ...size]);
 				expect(drawn.sharpestAt, "a turned copy is drawn again for a sharper zoom").toBe(1);
+				expect(release).toHaveBeenCalledOnce();
 			}
-			expect(release).toHaveBeenCalledTimes(2);
+			expect(fetched).toHaveBeenCalledWith("blob:page");
+			expect(decoded.closed).toBe(2);
+		});
+
+		it("drops an image page's turn that was stopped while it decoded, freeing both (LESE-351)", async () => {
+			vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as never);
+			vi.stubGlobal("fetch", async () => ({ blob: async () => new Blob(["jpeg"]) }));
+			decoded.closed = 0;
+			const { renderer, release } = imagePageOf(0.5);
+			const stop = new AbortController();
+			const drawing = rotatedRenderer(renderer, 90).draw(0, 0.5, stop.signal);
+			stop.abort();
+			await expect(drawing).rejects.toThrow("Aborted");
+			expect(release).toHaveBeenCalledOnce();
+			expect(decoded.closed).toBe(1);
 		});
 
 		it("draw the part asked of the upright page and turn it back over the turned page (LESE-347)", async () => {

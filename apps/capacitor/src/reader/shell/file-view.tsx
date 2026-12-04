@@ -28,19 +28,19 @@ type Props = {
 	onLink?: (target: PageLinkTarget) => void;
 	stripEnd?: Parameters<typeof PageStrip>[0]["end"];
 	pins?: Omit<PinLayerInput, "rotation"> | null;
+	textPdf?: Pick<Parameters<typeof PageView>[0], "onReadAsText" | "here">;
 };
 
-/** A page book's open pages, one at a time or as a strip to scroll, as its view asks. */
+/** A page book's or a text PDF's open pages, one at a time or as a strip to scroll, as its view asks. */
 export function FileView(props: Props) {
 	const { book, renderer, rotation, view, page, zoom, direction, spreads, onPlan, onLink } = props;
 	const { isEinkMode } = useTheme();
 	const fit = usePageFit(book.id);
-	const look = usePageLook(book);
 	const pins = props.pins ? { ...props.pins, rotation } : null;
 	const shared = {
 		renderer,
 		isEink: isEinkMode,
-		look,
+		look: usePageLook(book),
 		zoom,
 		onLink,
 		pins,
@@ -64,6 +64,7 @@ export function FileView(props: Props) {
 			onTurn={view.turnTo}
 			onPastEnd={view.isPastEndOffered() ? () => view.step(1) : undefined}
 			onReadAsText={null}
+			{...props.textPdf}
 			fit={fit}
 			direction={direction}
 			spreads={spreads}

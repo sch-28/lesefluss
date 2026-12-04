@@ -185,6 +185,21 @@ describe("the render scheduler", () => {
 		expect(await neighbourAfter(30), "forward again").toBe(31);
 	});
 
+	it("keeps travelling back while the front page stays, as on a zoom after a turn back (LESE-351)", async () => {
+		const { renderer, draws } = fakeRenderer();
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
+		const neighbourAfter = async (page: number, scale: number) => {
+			scheduler.show(page, () => scale);
+			await flush();
+			for (const draw of draws.filter((d) => d.index === page && !d.signal.aborted)) draw.resolve();
+			await flush();
+			return draws.filter((d) => d.index !== page && !d.signal.aborted).at(-1)?.index;
+		};
+		expect(await neighbourAfter(20, 1)).toBe(21);
+		expect(await neighbourAfter(10, 1), "back").toBe(9);
+		expect(await neighbourAfter(10, 2), "the same page drawn sharper: still back").toBe(9);
+	});
+
 	it("draws a page again for a sharper zoom, but not past the scale it is drawn the same at (LESE-342)", async () => {
 		const { renderer, draws } = fakeRenderer(50, { sharpestAt: 1 });
 		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });

@@ -2,7 +2,6 @@ import { IconButton } from "@lesefluss/ui/icon-button";
 import { useRouter } from "@tanstack/react-router";
 import AppearancePopover from "@/pages/reader/appearance-popover";
 import BookmarkRibbon from "@/pages/reader/bookmark-ribbon";
-import { isPageBook } from "@/services/page-books";
 import { usePageLayout } from "@/services/page-layout";
 import { FitRow } from "./fit-row";
 import { PageCommentButton } from "./page-comment-button";
@@ -14,7 +13,7 @@ import { SpreadRows } from "./spread-option-rows";
 import { useViewRow } from "./view-row";
 import { WordActions } from "./word-actions";
 
-/** The header icons; a view without words keeps only Aa. */
+/** The header icons; a view without words (a page book, a text PDF shown as Pages) keeps only Aa and its page rows. */
 export function ReaderHeaderActions({
 	book,
 	isReady,
@@ -27,7 +26,6 @@ export function ReaderHeaderActions({
 }: HeaderProps) {
 	const router = useRouter();
 	const viewRow = useViewRow(book);
-	const isPages = isPageBook(book);
 	const layout = usePageLayout(book.id);
 	const isScroll = layout === "scroll";
 	const pageLook = usePageLookEntry(book);
@@ -44,16 +42,16 @@ export function ReaderHeaderActions({
 					) : (
 						<>
 							{viewRow}
-							{!(isPages && isScroll) && <FitRow bookId={book.id} />}
-							{isPages && <LayoutRow bookId={book.id} />}
+							{!isScroll && <FitRow bookId={book.id} />}
+							<LayoutRow bookId={book.id} />
 						</>
 					)
 				}
 				pageOptions={
 					words ? null : (
 						<>
-							{isPages && <DirectionRow book={book} />}
-							{isPages && layout === "double" && <SpreadRows book={book} />}
+							<DirectionRow book={book} />
+							{layout === "double" && <SpreadRows book={book} />}
 							<RotationRow book={book} />
 						</>
 					)
