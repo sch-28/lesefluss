@@ -6,6 +6,7 @@ import { EINK_OVERLAP } from "../pages/strip-step";
 import { fakeClock, fakeTimers } from "../position/__tests__/fakes";
 import { createPositionController } from "../position/controller";
 import type { SaveWriter, Schedule } from "../position/save-writer";
+import { BROWSE_STRIP_PX } from "../shell/browse-strip-inset";
 import { readsEnd } from "../shell/finish-on-end";
 import { wholePages } from "../shell/layout-views/page-positions";
 import { attachPagesView } from "../shell/layout-views/pages";
@@ -367,6 +368,31 @@ describe("the scroll strip on the position controller", () => {
 		view.turnTo(0);
 		expect(viewport.scrollTop).toBe(0);
 		expect(saves).toEqual([{ word: 0, source: "settle" }]);
+	});
+
+	it("I6d: a jump that shows the browse row lands the page's top below it; Read here saves the jump's page and nothing moves after the row goes", () => {
+		const { controller, view, viewport, saves, settle } = open({ word: 1250 });
+		view.jumpTo(2);
+		expect(viewport.scrollTop, "page 3 starts at 3000").toBe(3000 - BROWSE_STRIP_PX);
+		expect(controller.kept().word, "the kept place is the jump's page").toBe(2000);
+		settle();
+		expect(saves).toEqual([]);
+		controller.readFromHere();
+		expect(saves).toEqual([{ word: 2000, source: "browse" }]);
+		view.refit();
+		settle();
+		expect(viewport.scrollTop, "a relayout after the row went keeps the landing").toBe(
+			3000 - BROWSE_STRIP_PX,
+		);
+		expect(saves, "nothing more is saved").toHaveLength(1);
+		view.jumpTo(1);
+		expect(viewport.scrollTop, "the next jump browses again, below the row").toBe(
+			1000 - BROWSE_STRIP_PX,
+		);
+		controller.back();
+		expect(viewport.scrollTop, "Back shows the saved page where it was read").toBe(
+			3000 - BROWSE_STRIP_PX,
+		);
 	});
 
 	it("C10f: a sideways pan of a zoomed strip, a finger down and up, saves, settles and moves nothing", () => {

@@ -275,6 +275,56 @@ describe("the word a layout samples below content that has no words", () => {
 		expect(aimIn(reopened.layout), "the held jump's re-aim after the reopen").toBe(976);
 	});
 
+	it("I6d: a jump to a chapter that opens on a title image, mounted alone at the flow's top, mounts the chapter before so the image can land below the strip", () => {
+		const t = new TextBuilder();
+		const first = t.add("one two three");
+		t.add("\n\n");
+		const second = t.add("four five six");
+		t.add("\n\n");
+		const figureAt = t.add("").start;
+		t.add("\n\n");
+		const opening = t.add("seven eight");
+		const markup = {
+			blocks: [
+				block("paragraph", first),
+				block("paragraph", second),
+				block("figure", { start: figureAt, end: figureAt }, { width: 300, height: 400 }),
+				block("paragraph", opening),
+			],
+			chapters: [
+				{ title: "One", start: textOffset(0) },
+				{ title: "Two", start: textOffset(second.start) },
+				{ title: "Three", start: textOffset(figureAt) },
+			],
+			imageAnchors: [{ at: textOffset(figureAt), image: "title", alt: "" }],
+		};
+		const jumpWith = (inset: number) => {
+			const { layout, index } = scrollLayoutOver(t.text, markup, {}, undefined, {
+				jumpInsetPx: () => inset,
+			});
+			// The chapter mounted alone: its title image on the flow's top padding, its first line below the image.
+			vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+				this: Element,
+			) {
+				if (this.classList.contains("lf-scroll")) return box(0, 600);
+				if (this.tagName === "FIGURE") return box(24, 400);
+				return box(0, 1200);
+			});
+			vi.spyOn(Range.prototype, "getClientRects").mockImplementation(
+				() => [box(424, 20)] as unknown as DOMRectList,
+			);
+			layout.goToWord({ word: wordAt(index, opening.start), offsetPx: 0, opening: true });
+			const mounted = layout.mountedSections();
+			layout.destroy();
+			vi.restoreAllMocks();
+			document.body.replaceChildren();
+			return mounted;
+		};
+
+		expect(jumpWith(48), "under the strip: the chapter before is mounted above").toEqual([1, 2]);
+		expect(jumpWith(0), "no strip: the image already fits under the top").toEqual([2]);
+	});
+
 	it("C2: a Contents jump to a chapter that opens on a title image shows the image at the view top, not its first line", () => {
 		const t = new TextBuilder();
 		const before = t.add("one two three");

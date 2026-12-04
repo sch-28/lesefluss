@@ -1,10 +1,12 @@
 import { stripBrowsePace } from "../../../pages/reader/browse-detector";
+import { insetPerJump } from "../../layouts/jump-target";
 import { watchScrollPresses } from "../../layouts/scroll-presses";
 import { POSITIONS_PER_PAGE } from "../../pages/page-source";
 import type { StripPlace } from "../../pages/strip-geometry";
 import type { StripHandle } from "../../pages/strip-handle";
 import type { KeptWord, PositionController, PositionView } from "../../position/types";
 import { barCues } from "../bar-cues";
+import { stripInset } from "../browse-strip-inset";
 import { viewMoves } from "../view-moves";
 import { type PagePositions, type PagesViewOptions, shownPage } from "./page-positions";
 import { pagesApi } from "./pages-api";
@@ -24,6 +26,7 @@ export function attachStripView(
 	const last = positions.pageCount - 1;
 	const clamp = (index: number) => Math.min(last, Math.max(0, index));
 	const moves = viewMoves(controller);
+	const insetOf = insetPerJump(stripInset(controller));
 	let strip: StripHandle | null = null;
 	// A turn saves the page turned to, even where the scroll cannot bring that page to the top.
 	let turned: { page: number; top: number } | null = null;
@@ -75,7 +78,8 @@ export function attachStripView(
 		offsetOf: (word) => (strip ? offsetAt(strip, word) : null),
 		seek(kept) {
 			if (!strip) return null;
-			const top = strip.scrollTo(strip.yOf(placeOf(kept.word)) - kept.offsetPx * strip.zoomLevel());
+			const y = strip.yOf(placeOf(kept.word)) - insetOf(kept);
+			const top = strip.scrollTo(y - kept.offsetPx * strip.zoomLevel());
 			show(placeOf(kept.word).page, kept.word);
 			return top;
 		},

@@ -253,17 +253,20 @@ export function createScrollLayout(
 	const mountAround = (word: number) => {
 		for (const section of [...mounted]) unmount(section);
 		place(build(sectionOfWord(model, word).index), "below");
+		return mounted[0];
 	};
 
-	/** A seek may rebuild around its word at once: the screen is about to show new text anyway. */
-	const ensureRoom = (section: MountedSection, word: number, room: number) => {
-		const rect = () => lineRectOf(section, word);
+	/**
+	 * A seek may rebuild around its word at once: the screen is about to show new text anyway.
+	 * `topOf` is what lands at the top: an opening above the word needs the room, not the word's line.
+	 */
+	const ensureRoom = (section: MountedSection, topOf: () => number | undefined, room: number) => {
 		const above = neighbour("above");
-		const top = rect()?.top;
+		const top = topOf();
 		if (above !== null && top !== undefined && top - flow.getBoundingClientRect().top < room)
 			place(build(above), "above");
 		const below = neighbour("below");
-		const at = rect()?.top;
+		const at = topOf();
 		if (
 			below !== null &&
 			at !== undefined &&
@@ -284,16 +287,14 @@ export function createScrollLayout(
 	};
 
 	function goToWord(kept: KeptWord): number | null {
-		let section = sectionHolding(mounted, kept.word);
-		if (!section) {
-			mountAround(kept.word);
-			section = mounted[0];
-		}
+		const section = sectionHolding(mounted, kept.word) ?? mountAround(kept.word);
 		const inset = insetOf(kept);
 		const offsetPx = offsetInView(section, kept);
-		ensureRoom(section, kept.word, offsetPx + inset);
 		const opening = kept.opening && !offsetPx ? openingAbove(section, kept.word) : null;
-		const top = opening ? opening.getBoundingClientRect().top : lineRectOf(section, kept.word)?.top;
+		const topOf = () =>
+			opening ? opening.getBoundingClientRect().top : lineRectOf(section, kept.word)?.top;
+		ensureRoom(section, topOf, offsetPx + inset);
+		const top = topOf();
 		// The book starts at its very top: a cover or title image sits above word 0's line.
 		const max = !kept.word && !offsetPx ? 0 : viewport.scrollHeight - viewport.clientHeight;
 		// Rounded down: a line a fraction of a pixel above the top edge would be cut.

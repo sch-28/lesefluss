@@ -275,7 +275,7 @@ const BUDGETS: Record<string, number> = {
 	"shell/layout-views/quiet-moves.ts": 30,
 	"shell/layout-views/text.ts": 80,
 	"shell/layout-views/text-layout.ts": 25,
-	"shell/layout-views/strip.ts": 175,
+	"shell/layout-views/strip.ts": 179,
 	"shell/layout-views/strip-zoom-input.ts": 45,
 	"shell/layout-views/viewport-moves.ts": 25,
 	"shell/listener-set.ts": 20,
