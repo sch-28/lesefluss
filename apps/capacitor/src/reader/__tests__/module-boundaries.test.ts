@@ -157,6 +157,7 @@ const BUDGETS: Record<string, number> = {
 	"pages/layout/spread-plan.ts": 140,
 	"pages/layout/shown-parts.ts": 30,
 	"pages/comic-draw.ts": 60,
+	"pages/image-page.ts": 85,
 	"pages/decode-bitmap.ts": 75,
 	"pages/decode-bitmap.worker.ts": 20,
 	"pages/bitmap-canvas.ts": 65,

@@ -7,7 +7,7 @@ import { type Pinch, pinchOf, pinchStep, wheelZoom } from "./page-zoom-gestures"
 import type { PageZoomStore } from "./page-zoom-store";
 import type { ZoomHold } from "./use-laid-zoom";
 
-/** A middle tap waits this long for a second one before it acts; e-ink has no double tap and no wait. */
+/** A tap waits this long for a second one before it acts; e-ink has no double tap and no wait. */
 export const DOUBLE_TAP_MS = 250;
 export const DOUBLE_TAP_PX = 30;
 /** px per ms: slower releases just stop. */
@@ -113,13 +113,13 @@ export function usePagePointers({
 		// A tap with no action only stopped a glide; it follows no link either.
 		if (action.kind !== "none" && link?.(at)) return;
 		if (first) {
-			const frame = action.kind === "bars" && zoom.frame();
+			const frame = zoom.frame();
 			if (frame && Math.hypot(first.at.x - at.x, first.at.y - at.y) <= DOUBLE_TAP_PX)
 				return void zoom.set(doubleTapZoom(zoom.get(), frame, local(at)));
 			act.current(first.action);
 		}
 		if (action.kind === "none") return;
-		if (isEink || action.kind !== "bars") return void act.current(action);
+		if (isEink || !zoom.frame()) return void act.current(action);
 		const timer = setTimeout(() => {
 			pending.current = null;
 			act.current(action);

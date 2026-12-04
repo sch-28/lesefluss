@@ -25,26 +25,32 @@ const FLING_STEP_PX = 600;
 const FLING_GAP_MS = 30;
 
 type LiveWindow = Window & {
-	__live: { canvases: WeakRef<HTMLCanvasElement>[]; frames: WeakRef<HTMLIFrameElement>[] };
+	__live: {
+		canvases: WeakRef<HTMLCanvasElement>[];
+		images: WeakRef<HTMLImageElement>[];
+		frames: WeakRef<HTMLIFrameElement>[];
+	};
 	__liveBitmaps: number;
 	__longestTask?: number;
 };
 
 /**
  * Counts what holds page pixels wherever it is, on screen or kept off it: every
- * canvas made, every frame and every ImageBitmap not yet closed. Pages free a
- * canvas by sizing it to 0 and a frame by emptying it, so those no longer count.
+ * canvas made, every page image, every frame and every ImageBitmap not yet closed.
+ * Pages free a canvas by sizing it to 0, an image by dropping its blob and a frame
+ * by emptying it, so those no longer count.
  */
 function installLiveCounters(page: Page) {
 	return page.addInitScript(() => {
 		const w = window as unknown as LiveWindow;
-		w.__live = { canvases: [], frames: [] };
+		w.__live = { canvases: [], images: [], frames: [] };
 		w.__liveBitmaps = 0;
 		const create = Document.prototype.createElement;
 		Document.prototype.createElement = function (this: Document, tag: string, options?: unknown) {
 			const element = create.call(this, tag, options as ElementCreationOptions);
 			const name = String(tag).toLowerCase();
 			if (name === "canvas") w.__live.canvases.push(new WeakRef(element as HTMLCanvasElement));
+			if (name === "img") w.__live.images.push(new WeakRef(element as HTMLImageElement));
 			if (name === "iframe") w.__live.frames.push(new WeakRef(element as HTMLIFrameElement));
 			return element;
 		} as typeof Document.prototype.createElement;
@@ -71,10 +77,13 @@ async function liveCounts(page: Page): Promise<{ pixels: number; frames: number 
 		const canvases = w.__live.canvases
 			.map((ref) => ref.deref())
 			.filter((canvas) => canvas && canvas.width * canvas.height > 0).length;
+		const images = w.__live.images
+			.map((ref) => ref.deref())
+			.filter((image) => image?.getAttribute("src")?.startsWith("blob:")).length;
 		const frames = w.__live.frames
 			.map((ref) => ref.deref())
 			.filter((frame) => frame && frame.srcdoc !== "").length;
-		return { pixels: canvases + w.__liveBitmaps, frames };
+		return { pixels: canvases + images + w.__liveBitmaps, frames };
 	});
 }
 
@@ -174,7 +183,7 @@ async function measureComic(
 		within(
 			"comicLivePixels",
 			fixture,
-			"live canvases and bitmaps after the turns",
+			"live canvases, page images and bitmaps after the turns",
 			afterTurns.pixels,
 		);
 		within("comicLiveFrames", fixture, "live page frames after the turns", afterTurns.frames);
@@ -188,7 +197,7 @@ async function measureComic(
 			within(
 				"comicLivePixels",
 				fixture,
-				"live canvases and bitmaps after the fling",
+				"live canvases, page images and bitmaps after the fling",
 				afterFling.pixels,
 			);
 			within("comicLiveFrames", fixture, "live page frames after the fling", afterFling.frames);

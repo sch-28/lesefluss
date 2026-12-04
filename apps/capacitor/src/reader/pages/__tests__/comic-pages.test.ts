@@ -30,6 +30,8 @@ beforeEach(() => {
 		close: vi.fn(),
 	}));
 	vi.stubGlobal("createImageBitmap", decode);
+	// The canvas path; an opaque page shown as an `<img>` is image-page.test.ts's.
+	vi.stubGlobal("HTMLImageElement", undefined);
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
 		ctx as unknown as CanvasRenderingContext2D,
 	);

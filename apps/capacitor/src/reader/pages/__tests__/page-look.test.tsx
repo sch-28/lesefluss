@@ -129,6 +129,32 @@ describe("a drawn page under a look", () => {
 		}
 	});
 
+	it("a comic page shown as an image is sampled like a canvas, and a released one keeps its colours (LESE-348)", async () => {
+		const dark = { ...ORIGINAL_LOOK, colours: "dark" as const };
+		const imageOf = (rgba: Uint8ClampedArray) => {
+			const { sample, create } = canvasOf(rgba);
+			document.createElement = ((tag: string) =>
+				tag === "canvas" ? sample : create(tag)) as typeof document.createElement;
+			const image = create("img");
+			image.width = image.height = 10;
+			return { image, create };
+		};
+		const colour = imageOf(pixels(10, 100));
+		try {
+			expect((await frame(colour.image, dark)).filter).toBe("");
+		} finally {
+			document.createElement = colour.create;
+		}
+		view?.unmount();
+		const paper = imageOf(pixels(90, 100));
+		try {
+			expect((await frame(paper.image, dark)).filter).toBe("invert(0.9) hue-rotate(180deg)");
+		} finally {
+			document.createElement = paper.create;
+		}
+		expect(isPaperPage(document.createElement("img"))).toBe(false);
+	});
+
 	it("Sepia tints a text page and leaves a picture page as drawn", async () => {
 		const sepia = { ...ORIGINAL_LOOK, colours: "sepia" as const };
 		const shown = await frame(document.createElement("div"), sepia);

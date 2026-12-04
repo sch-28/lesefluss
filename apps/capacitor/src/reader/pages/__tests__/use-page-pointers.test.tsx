@@ -78,23 +78,41 @@ const FORWARD = 380;
 const BACK = 20;
 
 describe("a tap in a turn zone", () => {
-	it("turns at once, so ten quick taps turn ten pages and zoom nothing", async () => {
+	it("turns once no second tap came", async () => {
 		const onAction = vi.fn();
 		const el = await openPage(onAction);
-		for (let i = 0; i < 10; i++) await tapAt(el, FORWARD);
-		expect(onAction).toHaveBeenCalledTimes(10);
-		expect(onAction).toHaveBeenLastCalledWith({ kind: "turn", by: 1 });
+		await tapAt(el, FORWARD);
+		expect(onAction).not.toHaveBeenCalled();
 		await wait(DOUBLE_TAP_MS + 20);
-		expect(onAction).toHaveBeenCalledTimes(10);
+		expect(onAction.mock.calls).toEqual([[{ kind: "turn", by: 1 }]]);
 		expect(zoom.get().zoom).toBe(1);
 	});
 
-	it("quick taps back turn back each time", async () => {
+	it.each([
+		["forward", FORWARD],
+		["back", BACK],
+	])("twice quickly in the %s zone zooms at that point and turns no page (LESE-348)", async (_, x) => {
+		const onAction = vi.fn();
+		const el = await openPage(onAction);
+		await tapAt(el, x);
+		await tapAt(el, x);
+		await wait(DOUBLE_TAP_MS + 20);
+		expect(onAction).not.toHaveBeenCalled();
+		expect(zoom.get().zoom).toBe(2);
+		expect(Math.sign(zoom.get().centre.x - 0.5), "the zoom moves toward the tapped side").toBe(
+			Math.sign(x - PAGE.width / 2),
+		);
+	});
+
+	it("taps in both zones quickly turn back, then forward", async () => {
 		const onAction = vi.fn();
 		const el = await openPage(onAction);
 		await tapAt(el, BACK);
-		await tapAt(el, BACK);
-		expect(onAction.mock.calls).toEqual([[{ kind: "turn", by: -1 }], [{ kind: "turn", by: -1 }]]);
+		await tapAt(el, FORWARD);
+		expect(onAction.mock.calls).toEqual([[{ kind: "turn", by: -1 }]]);
+		await wait(DOUBLE_TAP_MS + 20);
+		expect(onAction.mock.calls).toEqual([[{ kind: "turn", by: -1 }], [{ kind: "turn", by: 1 }]]);
+		expect(zoom.get().zoom).toBe(1);
 	});
 });
 
@@ -136,6 +154,8 @@ describe("a tap in the middle", () => {
 		const el = await openPage(onAction);
 		await tapAt(el, MIDDLE);
 		await tapAt(el, FORWARD);
+		expect(onAction.mock.calls).toEqual([[{ kind: "bars" }]]);
+		await wait(DOUBLE_TAP_MS + 20);
 		expect(onAction.mock.calls).toEqual([[{ kind: "bars" }], [{ kind: "turn", by: 1 }]]);
 	});
 });
@@ -152,6 +172,7 @@ describe("a tap on a link", () => {
 		await wait(DOUBLE_TAP_MS + 20);
 		expect(onAction).not.toHaveBeenCalled();
 		await tapAt(el, FORWARD);
+		await wait(DOUBLE_TAP_MS + 20);
 		expect(onAction).toHaveBeenCalledTimes(1);
 	});
 

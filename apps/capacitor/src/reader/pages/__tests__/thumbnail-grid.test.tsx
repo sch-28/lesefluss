@@ -152,6 +152,9 @@ describe("page thumbnails", () => {
 		expect(book.drawn.filter((page) => !early.includes(page))).toEqual(
 			expect.arrayContaining(shown),
 		);
-		expect(book.released).toEqual(expect.arrayContaining(early));
+		expect(
+			early.filter((page) => !book.released.includes(page)).length,
+			"only the two that left last stay drawn",
+		).toBeLessThanOrEqual(2);
 	});
 });

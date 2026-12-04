@@ -444,8 +444,8 @@ describe("renderer metrics against thresholds", () => {
 		}
 		expect(metrics.comicFirstPageMs.atMost["1"]).toBe(1500);
 		expect(metrics.comicTurnLongTaskMs.atMost["1"]).toBe(200);
-		expect(metrics.comicLivePixels.atMost["1"]).toBe(8);
-		expect(metrics.comicLiveFrames.atMost["1"]).toBe(3);
+		expect(metrics.comicLivePixels.atMost["1"]).toBe(10);
+		expect(metrics.comicLiveFrames.atMost["1"]).toBe(5);
 		expect(metrics.comicRendererLost.atMost["1"]).toBe(0);
 	});
 
@@ -453,9 +453,9 @@ describe("renderer metrics against thresholds", () => {
 		const thresholds = readThresholds();
 		const test = "renderer-comic-pages.spec.ts › fixed-layout picture book";
 		expect(
-			judgeMetrics([{ metric: "comicLiveFrames", throttle: 1, value: 5, test }], thresholds),
+			judgeMetrics([{ metric: "comicLiveFrames", throttle: 1, value: 7, test }], thresholds),
 		).toContain(
-			`comic live page frames after the turns at 1x CPU: measured 5, threshold <= 3 (${test})`,
+			`comic live page frames after the turns at 1x CPU: measured 7, threshold <= 5 (${test})`,
 		);
 	});
 

@@ -113,11 +113,39 @@ describe("rotated pages", () => {
 			expect([canvas.width, canvas.height]).toEqual(turn === 180 ? [100, 200] : [200, 100]);
 			expect(ctx.translate).toHaveBeenCalledWith(...to);
 			expect(ctx.rotate).toHaveBeenCalledWith((turn * Math.PI) / 180);
-			expect(ctx.drawImage).toHaveBeenCalledWith(source, 0, 0);
+			expect(ctx.drawImage).toHaveBeenCalledWith(source, 0, 0, 100, 200);
 			expect(drawn.scale).toBe(2);
 			expect(release).toHaveBeenCalledOnce();
 			drawn.release();
 			expect(canvas.width).toBe(0);
+		});
+
+		it("turns a page shown as an image at the size it is shown, never larger than the image (LESE-348)", async () => {
+			const ctx = { translate: vi.fn(), rotate: vi.fn(), drawImage: vi.fn() };
+			vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as never);
+			const image = document.createElement("img");
+			Object.defineProperty(image, "naturalWidth", { value: 2000 });
+			Object.defineProperty(image, "naturalHeight", { value: 3000 });
+			const release = vi.fn();
+			for (const [scale, size] of [
+				[0.5, [1000, 1500]],
+				[2, [2000, 3000]],
+			] as const) {
+				const { renderer } = fileOf({
+					draw: async () => ({ element: image, scale, sharpestAt: 0, release }),
+				});
+				const drawn = await rotatedRenderer(renderer, 90).draw(
+					0,
+					scale,
+					new AbortController().signal,
+				);
+				const canvas = drawn.element as HTMLCanvasElement;
+				expect(canvas).toBeInstanceOf(HTMLCanvasElement);
+				expect([canvas.width, canvas.height]).toEqual([size[1], size[0]]);
+				expect(ctx.drawImage).toHaveBeenLastCalledWith(image, 0, 0, ...size);
+				expect(drawn.sharpestAt, "a turned copy is drawn again for a sharper zoom").toBe(1);
+			}
+			expect(release).toHaveBeenCalledTimes(2);
 		});
 
 		it("draw the part asked of the upright page and turn it back over the turned page (LESE-347)", async () => {

@@ -41,10 +41,10 @@
 			"atMost": { "1": 200 }
 		},
 		"comicLivePixels": {
-			"label": "comic live canvases and bitmaps after the turns",
-			"atMost": { "1": 8 }
+			"label": "comic live canvases, page images and bitmaps after the turns",
+			"atMost": { "1": 10 }
 		},
-		"comicLiveFrames": { "label": "comic live page frames after the turns", "atMost": { "1": 3 } },
+		"comicLiveFrames": { "label": "comic live page frames after the turns", "atMost": { "1": 5 } },
 		"comicRendererLost": { "label": "comic renderer losses", "atMost": { "1": 0 } }
 	}
 }

@@ -4,6 +4,7 @@ import type { ByteSource } from "@/services/originals/paths";
 import { abortError, drawImage } from "./comic-draw";
 import { MAX_PARALLEL_DRAWS } from "./draw-lanes";
 import { drawTextPage } from "./fxl-frame";
+import { drawPage } from "./image-page";
 import { createLimit } from "./limit";
 import { PagesOpenFailure, pagesOpenErrorOf } from "./page-errors";
 import type { PageRenderer, PageSize } from "./page-renderer";
@@ -90,7 +91,7 @@ function comicRenderer(
 					if (signal.aborted) throw abortError();
 					return drawTextPage(html, textSize, scale);
 				}
-				return drawImage(await bytesOf(index, signal), scale, signal);
+				return drawPage(await bytesOf(index, signal), scale, signal);
 			}),
 		drawArea: (index, scale, area, signal) =>
 			limited(async () =>

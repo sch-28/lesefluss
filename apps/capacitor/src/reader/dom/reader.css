@@ -241,8 +241,8 @@
 	margin: 0 auto;
 	padding-block: 1.5rem;
 	outline: none;
-	/* A horizontal drag is a swipe turn, never the browser's own pan. */
-	touch-action: pan-y pinch-zoom;
+	/* A horizontal drag is a swipe turn, never the browser's own pan; a pinch zooms nothing (LESE-348). */
+	touch-action: pan-y;
 }
 
 .lf-scroll[data-tab-focus],

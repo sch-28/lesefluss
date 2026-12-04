@@ -54,19 +54,19 @@ const paperOf = new WeakMap<HTMLElement, boolean>();
 
 /**
  * Whether a drawn page is paper, sampled once per drawing. A fixed-layout EPUB
- * page counts as paper unless it holds no text; a canvas whose pixels cannot be
+ * page counts as paper unless it holds no text; a picture whose pixels cannot be
  * read keeps its colours.
  */
 export function isPaperPage(element: HTMLElement): boolean {
 	const known = paperOf.get(element);
 	if (known !== undefined) return known;
 	let isPaper = element.dataset.pictureOnly === undefined;
-	if (element instanceof HTMLCanvasElement) {
+	if (element instanceof HTMLCanvasElement || element instanceof HTMLImageElement) {
 		try {
 			const sample = document.createElement("canvas");
-			sample.width = SAMPLE_SIDE;
-			sample.height = SAMPLE_SIDE;
+			sample.width = sample.height = SAMPLE_SIDE;
 			const ctx = sample.getContext("2d", { willReadFrequently: true });
+			// An image's width is its own until it is laid out, 0 once released.
 			if (!ctx || element.width === 0 || element.height === 0) isPaper = false;
 			else {
 				ctx.drawImage(element, 0, 0, SAMPLE_SIDE, SAMPLE_SIDE);
