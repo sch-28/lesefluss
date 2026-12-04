@@ -150,6 +150,11 @@ jobs:
         with:
           node-version: 22
 
+      # A desktop build without it blocks every synced image in the app.
+      - name: Require the storage origin
+        shell: bash
+        run: '[ -n "$LESEFLUSS_STORAGE_ORIGIN" ] || { echo "::error::repository variable LESEFLUSS_STORAGE_ORIGIN is unset"; exit 1; }'
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -236,6 +241,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      # A desktop build without it blocks every synced image in the app.
+      - name: Require the storage origin
+        shell: bash
+        run: '[ -n "$LESEFLUSS_STORAGE_ORIGIN" ] || { echo "::error::repository variable LESEFLUSS_STORAGE_ORIGIN is unset"; exit 1; }'
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
