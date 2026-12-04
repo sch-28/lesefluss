@@ -35,21 +35,21 @@ afterEach(() => {
 });
 
 describe("s3ConfigFromEnv", () => {
-	it("reads Hetzner's S3_* env, virtual-hosted with SHA-256 checksums by default", () => {
+	it("reads Hetzner's S3_* env, virtual-hosted, hashed by the server by default", () => {
 		expect(s3ConfigFromEnv(HETZNER)).toEqual({
 			config: {
 				endpoint: "https://fsn1.your-objectstorage.com",
 				region: "fsn1",
 				bucket: "mybucket",
 				addressing: "virtual",
-				checksums: "sha256",
+				checksums: "server",
 				credentials: AWS_DOC_KEYS,
 			},
 			problem: null,
 		});
-		expect(configOf({ ...HETZNER, S3_ADDRESSING: "path", S3_CHECKSUMS: "server" })).toMatchObject({
+		expect(configOf({ ...HETZNER, S3_ADDRESSING: "path", S3_CHECKSUMS: "sha256" })).toMatchObject({
 			addressing: "path",
-			checksums: "server",
+			checksums: "sha256",
 		});
 	});
 

@@ -7,7 +7,8 @@ export type S3Addressing = "virtual" | "path";
 /**
  * `sha256`: parts carry `x-amz-checksum-sha256`, so the store refuses other bytes.
  * `server`: the store is sent no checksum header, and the server hashes the
- * finished object itself (for a store that rejects or ignores those headers).
+ * finished object itself. The default for `S3_*`: Hetzner accepts a part with a
+ * wrong checksum and refuses to complete one with checksums (probe, 2026-12-04).
  */
 export type S3Checksums = "sha256" | "server";
 
@@ -75,7 +76,7 @@ export function s3ConfigFromEnv(env: Env): { config: S3Config | null; problem: s
 		if (addressing === "virtual" && env.S3_BUCKET.includes(".")) {
 			return { config: null, problem: 'S3_BUCKET with a dot needs S3_ADDRESSING "path"' };
 		}
-		const checksums = env.S3_CHECKSUMS || "sha256";
+		const checksums = env.S3_CHECKSUMS || "server";
 		if (checksums !== "sha256" && checksums !== "server") {
 			return { config: null, problem: 'S3_CHECKSUMS must be "sha256" or "server"' };
 		}
