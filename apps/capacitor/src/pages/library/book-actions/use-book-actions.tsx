@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useMemo, useState } from "react";
+import { activeCollectionId } from "@/components/app-shell/nav-items";
 import {
 	CollectionPickerSheet,
 	type PickerKind,
@@ -141,7 +142,7 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 						id: "open",
 						label: "Details",
 						icon: BookText,
-						onSelect: () => go(`/tabs/library/book/${book.id}`),
+						onSelect: () => go(bookDetailHref(book.id, router.state.location)),
 					};
 		const surfaceExtras = extras?.(book) ?? [];
 		const ids = bookActionIds({
@@ -313,4 +314,18 @@ function item(id: string, label: string, icon: LucideIcon, onSelect: () => void)
 export function menuOpenLabel(book: Pick<Book, "wordPosition" | "wordCount" | "finishedAt">) {
 	const { label } = openReaderLabel(book, [], null);
 	return label === "Continue" ? "Continue reading" : label;
+}
+
+/**
+ * Details opened inside a collection carries it, so Back without history (a reload)
+ * returns to the collection and not the whole library (LESE-350).
+ */
+export function bookDetailHref(
+	bookId: string,
+	from: { pathname: string; searchStr: string },
+): string {
+	const search = Object.fromEntries(new URLSearchParams(from.searchStr));
+	const collection = activeCollectionId(from.pathname.replace(/(.)\/+$/, "$1"), search);
+	const href = `/tabs/library/book/${bookId}`;
+	return collection ? `${href}?collection=${encodeURIComponent(collection)}` : href;
 }

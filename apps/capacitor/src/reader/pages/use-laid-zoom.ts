@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from "react";
-import { ZOOM_MIN } from "./page-zoom";
+import { type PageZoom, type Point, settleNearFit, ZOOM_MIN, zoomAt } from "./page-zoom";
 import type { PageZoomStore } from "./page-zoom-store";
 
 /**
@@ -7,6 +7,7 @@ import type { PageZoomStore } from "./page-zoom-store";
  * this long: a trackpad sends one each frame, and this spans three at 60 Hz, two at 30.
  */
 export const WHEEL_REST_MS = 60;
+export const SETTLE_MS = 120;
 
 type Laid = {
 	level: number;
@@ -32,6 +33,8 @@ export function useLaidZoom(zoom: PageZoomStore, { opensAtFit }: { opensAtFit: b
 	const [laying] = useState(() => {
 		let isHeld = false;
 		let wheelRest: ReturnType<typeof setTimeout> | undefined;
+		let wheelAt: Point | undefined;
+		let settling: { frame: number; to: PageZoom } | undefined;
 		const layNow = (isAtPoint: boolean) => {
 			const level = zoom.get().zoom;
 			setLaid((was) => {
@@ -39,8 +42,42 @@ export function useLaidZoom(zoom: PageZoomStore, { opensAtFit }: { opensAtFit: b
 				return was.isHeld ? { ...was, isHeld: false } : was;
 			});
 		};
+		const release = () => {
+			isHeld = false;
+			layNow(true);
+		};
+		/** Still held while it glides to fit, so the layout waits for its last frame. */
+		const settle = (focal: Point) => {
+			const frame = zoom.frame();
+			const from = zoom.get();
+			const to = frame && settleNearFit(from, frame, focal);
+			if (!frame || !to || to === from) return release();
+			const start = performance.now();
+			const step = (now: number) => {
+				const t = Math.min(1, (now - start) / SETTLE_MS);
+				const eased = 1 - (1 - t) ** 3;
+				zoom.set(
+					t < 1 ? zoomAt(from, frame, from.zoom + (to.zoom - from.zoom) * eased, focal) : to,
+				);
+				if (t < 1) settling = { frame: requestAnimationFrame(step), to };
+				else {
+					settling = undefined;
+					release();
+				}
+			};
+			settling = { frame: requestAnimationFrame(step), to };
+		};
+		/** Cut short at its target: stopped midway it would leave the near-fit zoom it removes. */
+		const finishSettling = () => {
+			if (!settling) return;
+			cancelAnimationFrame(settling.frame);
+			const { to } = settling;
+			settling = undefined;
+			zoom.set(to);
+		};
 		const holdNow = () => {
 			isHeld = true;
+			finishSettling();
 			clearTimeout(wheelRest);
 			setLaid((was) => (was.isHeld ? was : { ...was, isHeld: true }));
 		};
@@ -49,19 +86,29 @@ export function useLaidZoom(zoom: PageZoomStore, { opensAtFit }: { opensAtFit: b
 				if (!isHeld) layNow(false);
 			},
 			hold: holdNow,
-			lift() {
-				isHeld = false;
+			/** `focal` (box px) only at a pinch's end, which settles to fit when near it. */
+			lift(focal?: Point) {
+				if (settling !== undefined) return;
 				clearTimeout(wheelRest);
-				layNow(true);
+				if (focal) settle(focal);
+				else release();
 			},
-			holdForWheel() {
+			holdForWheel(focal?: Point) {
 				holdNow();
+				wheelAt = focal ?? wheelAt;
 				wheelRest = setTimeout(() => {
-					isHeld = false;
-					layNow(true);
+					const at = wheelAt;
+					wheelAt = undefined;
+					if (at) settle(at);
+					else release();
 				}, WHEEL_REST_MS);
 			},
-			stop: () => clearTimeout(wheelRest),
+			stop() {
+				clearTimeout(wheelRest);
+				if (settling) cancelAnimationFrame(settling.frame);
+				settling = undefined;
+				isHeld = false;
+			},
 		};
 	});
 	useLayoutEffect(() => {

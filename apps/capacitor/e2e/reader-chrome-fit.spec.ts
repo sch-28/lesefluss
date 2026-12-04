@@ -1,5 +1,5 @@
 import { buildEpubBuffer } from "@lesefluss/book-import/test-fixtures/build-epub";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { importEpubViaFilePicker, openBookFromLibrary, resetStorage } from "./helpers/seed";
 import { emulateTextZoom } from "./helpers/text-zoom";
 import { reader } from "./page-objects/reader";
@@ -40,6 +40,22 @@ for (const width of [360, 390]) {
 	});
 }
 
+/** The pills keep a gap to the row's top border as below them, not touching it (LESE-350). */
+async function expectPillsClear(strip: Locator) {
+	const gaps = await strip.evaluate((row) => {
+		const box = row.getBoundingClientRect();
+		const pills = [...row.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
+		return {
+			count: pills.length,
+			above: Math.min(...pills.map((p) => p.top)) - box.top,
+			below: box.bottom - Math.max(...pills.map((p) => p.bottom)),
+		};
+	});
+	expect(gaps.count, "the row has pills").toBeGreaterThan(0);
+	expect(gaps.above, "a gap above the pills").toBeGreaterThanOrEqual(6);
+	expect(gaps.below, "at least as much below").toBeGreaterThanOrEqual(6);
+}
+
 for (const { spacing, step } of [
 	{ spacing: "Compact", step: "Decrease text size" },
 	{ spacing: "Airy", step: "Increase text size" },
@@ -52,8 +68,10 @@ for (const { spacing, step } of [
 		const popover = page.locator(".appearance-popover-content");
 		await popover.getByRole("radio", { name: spacing, exact: true }).click();
 		const stepper = popover.getByRole("button", { name: step, exact: true });
-		while ((await stepper.getAttribute("aria-disabled")) !== "true")
-			await stepper.click({ force: true });
+		// A dispatched click waits on no actionability check, which timed out on a loaded machine.
+		for (let i = 0; i < 20 && (await stepper.getAttribute("aria-disabled")) !== "true"; i++)
+			await stepper.dispatchEvent("click");
+		await expect(stepper).toHaveAttribute("aria-disabled", "true");
 		await page.keyboard.press("Escape");
 		// On a wide window the switch sits in Aa's Layout view (LESE-296).
 		await reader.setPaginationStyle(page, "page");
@@ -117,6 +135,7 @@ for (const { spacing, step } of [
 		expect(stripBox.y, "the row covers no line of the page").toBeGreaterThanOrEqual(
 			browsing.lastLineBottom,
 		);
+		await expectPillsClear(strip);
 
 		await reader.readFromHere(page);
 		await expect(strip).toBeHidden();
@@ -245,6 +264,7 @@ test.describe("the progress bar at rest on a phone (LESE-245)", () => {
 		await page.mouse.up();
 		const strip = reader.browseBar(page);
 		await expect(strip).toBeVisible();
+		await expectPillsClear(strip);
 		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 		await expect(bar(page), "browsing holds the bar open (LESE-338)").not.toHaveClass(resting);
 		await expect(strip).toBeVisible();

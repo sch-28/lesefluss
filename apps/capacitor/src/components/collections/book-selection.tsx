@@ -151,7 +151,13 @@ export const BookSelection: React.FC<Props> = ({
 					locked ? "opacity-60" : "",
 				)}
 			>
-				<div className={layout === "grid" ? "aspect-[2/3] w-full" : "h-15 w-10 shrink-0"}>
+				<div
+					className={
+						layout === "grid"
+							? "aspect-[2/3] w-full overflow-hidden"
+							: "h-15 w-10 shrink-0 overflow-hidden"
+					}
+				>
 					<BookCover book={book} size="full" cover={covers?.get(book.id) ?? null} />
 				</div>
 				<div className="min-w-0 flex-1">

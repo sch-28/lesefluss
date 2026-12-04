@@ -63,18 +63,18 @@ export function useStripPinch(
 		const onEnd = (event: TouchEvent) => {
 			scroll.end(event);
 			if (!pinch || pinchBy(event, pinch.fingers)) return;
+			const mid = pinch.at.mid;
 			pinch = pinchFrom(event);
-			if (!pinch) holdRef.current.lift();
+			if (!pinch) holdRef.current.lift(local(mid));
 		};
 		const onWheel = (event: WheelEvent) => {
 			const at = frameRef.current;
 			if (!event.ctrlKey || !at) return;
 			event.preventDefault();
 			sync();
-			holdRef.current.holdForWheel();
-			zoom.set(
-				wheelZoom(zoom.get(), at, event.deltaY, local({ x: event.clientX, y: event.clientY })),
-			);
+			const focal = local({ x: event.clientX, y: event.clientY });
+			holdRef.current.holdForWheel(focal);
+			zoom.set(wheelZoom(zoom.get(), at, event.deltaY, focal));
 		};
 		el.addEventListener("touchstart", onStart, { passive: true });
 		// Not passive from the start: Chrome fixes at the touch's start whether its moves can be cancelled.

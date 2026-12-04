@@ -188,7 +188,7 @@ export function ReaderChrome({
 								canRest={canRest}
 								isHeldOpen={!!browse.barRow}
 								overlay={browse.barRow}
-								showsStatus={!rsvp && !search.hits}
+								showsStatus={canRest}
 								isWide={isWide}
 							/>
 						)}

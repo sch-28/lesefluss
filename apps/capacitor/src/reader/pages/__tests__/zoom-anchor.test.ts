@@ -4,6 +4,7 @@ import {
 	offsetOf,
 	type PageZoom,
 	type Point,
+	settleNearFit,
 	withPan,
 	type ZoomFrame,
 	zoomAt,
@@ -59,5 +60,26 @@ describe("one anchor for every zoom (LESE-347)", () => {
 		expect(worst).toBeLessThan(0.5);
 		expect(state.zoom).toBe(1);
 		expect(Math.abs(offsetOf(state, strip).y + pinch.scrollTop)).toBeLessThan(0.5);
+	});
+});
+
+describe("a pinch or Ctrl + wheel ending near fit lands on fit (LESE-350)", () => {
+	const focal = { x: 150, y: 300 };
+	// The zooms device 13's pinches out ended on (pinchout.d.json), then ones a reader means to keep.
+	it.each([
+		1.03, 1.05, 1.1, 1.06, 1.02,
+	])("an end at %s settles to fit, the point under the fingers kept, no sideways room", (end) => {
+		const state = withPan(end, frame, { x: 9, y: 1200 });
+		const settled = settleNearFit(state, frame, focal);
+		expect(settled.zoom).toBe(1);
+		expect(offsetOf(settled, frame).x).toBe(0);
+		const before = pointUnder(state, focal);
+		const after = pointUnder(settled, focal);
+		expect(Math.abs(after.y - before.y)).toBeLessThan(0.01);
+	});
+
+	it.each([1, 1.4, 2.04, 2.95])("an end at %s stays where it is", (end) => {
+		const state = withPan(end, frame, { x: 20, y: 1200 });
+		expect(settleNearFit(state, frame, focal)).toBe(state);
 	});
 });

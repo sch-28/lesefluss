@@ -1636,9 +1636,18 @@ body.theme-sepia .cover-image-shimmer {
 	z-index: 1;
 	height: auto;
 	min-height: 100%;
-	padding-bottom: var(--safe-bottom);
+	/* A short bar would put the pills on its top border: the row keeps them clear of it. */
+	padding-top: 8px;
+	padding-bottom: calc(var(--safe-bottom) + 8px);
 	justify-content: center;
 	border-bottom: 0;
+}
+
+/* A phone has no room for the button icons beside the label and a "Page N of M" back button. */
+@media (width < 40rem) {
+	.reader-browse-strip:not(.reader-browse-strip--bar) button svg {
+		display: none;
+	}
 }
 
 .reader-browse-strip-label {

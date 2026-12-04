@@ -150,10 +150,14 @@ export function attachStripView(
 	const turnTo = (index: number) => {
 		if (!strip) return;
 		const to = clamp(index);
-		turned = { page: to, top: strip.scrollTo(strip.yOf({ page: to, fraction: 0 })) };
+		const top = strip.yOf({ page: to, fraction: 0 });
+		turned = { page: to, top: strip.scrollTo(top) };
 		showTop(true);
 		cues.cue("hide");
 		moves.sink.turn();
+		// A turn far enough to browse (Home, End) shows the browse row: the page lands below it, as a jump does.
+		const inset = stripInset(controller)();
+		if (inset && strip) turned = { page: to, top: strip.scrollTo(top - inset) };
 	};
 	const jumpTo = (index: number) => {
 		const to = clamp(index);

@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { useRegisterCommands } from "@/commands/registry";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
+import { useElementWidth } from "@/hooks/use-element-width";
 import { readerColumnWidthPx } from "@/pages/reader/column-width";
+import { WIDE_MIN_PX } from "@/reader/layouts/reader-geometry";
 import type { Book } from "@/services/db/schema";
 import { pageLabel } from "@/services/page-books";
 import type { Spread } from "../pages/layout/spread-plan";
@@ -28,6 +30,7 @@ import { useSheets } from "./use-sheets";
 import { useVolumeKeys } from "./use-volume-keys";
 
 const NO_PLAYBACK = { rsvp: null, voice: { status: "off" as const } };
+const DOCUMENT = { current: document.documentElement };
 
 type Props = {
 	book: Book;
@@ -85,6 +88,9 @@ export function PageChrome({
 	const browsing = useBrowsing(controller);
 	const textColumn = readerColumnWidthPx(appearance.fontSize, appearance.margin);
 	const column = Math.max(textColumn, spreadWidthPx ?? 0);
+	// From WIDE_MIN_PX the header spans the window, as the text reader's does (chromeColumn).
+	const windowWidth = useElementWidth(DOCUMENT);
+	const headerColumn = windowWidth >= WIDE_MIN_PX ? windowWidth : column;
 	const browse = useBrowseChrome(controller, outline, browsing, true, !isScroll, (word) =>
 		pageLabel(pageOf(word), pageCount),
 	);
@@ -107,7 +113,7 @@ export function PageChrome({
 					<ReaderHeader
 						book={book}
 						title={browse.title}
-						columnPx={column}
+						columnPx={headerColumn}
 						isReady={!!view}
 						words={null}
 						onContents={hasSheet ? () => sheets.open("annotations") : null}

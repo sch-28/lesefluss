@@ -1,13 +1,5 @@
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@lesefluss/ui/alert-dialog";
+import { Button } from "@lesefluss/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@lesefluss/ui/dialog";
 import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import { goBack } from "@/components/app-shell/go-back";
@@ -38,7 +30,10 @@ export function useBrowseChrome(
 	const wordCount = outline?.wordCount ?? 0;
 	const router = useRouter();
 	const [spots, setSpots] = useState<{ browsed: string; saved: string } | null>(null);
-	const leave = () => goBack(router, "/tabs/library");
+	const leave = () => {
+		setSpots(null);
+		goBack(router, "/tabs/library");
+	};
 	const percent = placeOf ?? ((word: number) => formatPercent(wordPercent(word, wordCount)));
 	const ask = () => {
 		const anchor = controller?.browseAnchor();
@@ -49,32 +44,37 @@ export function useBrowseChrome(
 	const strip = shown && !isPaged && <BrowseStrip controller={shown} placeOf={percent} />;
 	const barRow = shown && isPaged ? <BrowseBarRow controller={shown} placeOf={percent} /> : null;
 	const dialog = (
-		<AlertDialog open={spots !== null} onOpenChange={(open) => !open && setSpots(null)}>
+		<Dialog open={spots !== null} onOpenChange={(open) => !open && setSpots(null)}>
 			{spots && (
-				<AlertDialogContent data-testid="leave-browse-dialog">
-					<AlertDialogHeader>
-						<AlertDialogTitle>Save your place here?</AlertDialogTitle>
-						<AlertDialogDescription>
-							You are browsing at {spots.browsed}. Your saved place is {spots.saved}.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel variant="ghost">Stay in the book</AlertDialogCancel>
-						<AlertDialogAction variant="outline" onClick={leave}>
+				// Back, Escape or a tap outside closes it and stays in the book.
+				<DialogContent
+					data-testid="leave-browse-dialog"
+					className="max-w-sm sm:max-w-sm"
+					showCloseButton={false}
+					aria-describedby={undefined}
+					// Neither button first: Enter right after it opens must not leave the book.
+					onOpenAutoFocus={(event) => {
+						event.preventDefault();
+						(event.currentTarget as HTMLElement).focus();
+					}}
+				>
+					<DialogTitle>You're browsing</DialogTitle>
+					<DialogFooter>
+						<Button variant="outline" onClick={leave}>
 							Keep {spots.saved}
-						</AlertDialogAction>
-						<AlertDialogAction
+						</Button>
+						<Button
 							onClick={() => {
 								controller?.readFromHere();
 								leave();
 							}}
 						>
-							Save this place
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
+							Save {spots.browsed}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
 			)}
-		</AlertDialog>
+		</Dialog>
 	);
 	return {
 		ask,

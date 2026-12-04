@@ -59,6 +59,21 @@ const buttonNamed = (name: string) =>
 	);
 
 describe("AnnotationsSheet", () => {
+	it("LESE-350: a book with only bookmarks (a comic without contents) has no tab control and is titled Bookmarks", async () => {
+		await open(vi.fn(), vi.fn(), undefined, false, { chapters: [] });
+		const dialog = document.body.querySelector('[role="dialog"]');
+		const titleId = dialog?.getAttribute("aria-labelledby");
+		expect(titleId ? document.getElementById(titleId)?.textContent : null).toBe("Bookmarks");
+		expect(dialog?.querySelector('[aria-label="Annotations"]')).toBeNull();
+		expect(dialog?.textContent).toContain("No bookmarks");
+	});
+
+	it("LESE-350: a comic with contents keeps its tabs", async () => {
+		await open(vi.fn(), vi.fn(), undefined, false);
+		const dialog = document.body.querySelector('[role="dialog"]');
+		expect(dialog?.querySelector('[aria-label="Annotations"]')).not.toBeNull();
+	});
+
 	it("has a visible title, a Close control and a labelled Browse toggle", async () => {
 		const onClose = vi.fn();
 		const onToggle = vi.fn();

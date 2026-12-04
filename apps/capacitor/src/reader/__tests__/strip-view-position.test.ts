@@ -618,6 +618,21 @@ describe("C9x: a strip moved faster than reading browses, as text does (LESE-334
 		expect(comic.isFinished(), "a fling onto the last page is no finish").toBe(false);
 	});
 
+	it("LESE-350: Home and End that browse land the page's top below the browse row, as a jump does", () => {
+		const comic = openComic(WEBTOON);
+		comic.readOn(3);
+		comic.view.turnTo(59);
+		expect(comic.controller.browseAnchor()?.word, "End crosses many screens: it browses").toBe(
+			3846,
+		);
+		expect(comic.viewport.scrollTop).toBe(Math.min(comic.maxTop(), 59 * 624 - BROWSE_STRIP_PX));
+		comic.view.turnTo(0);
+		expect(comic.controller.browseAnchor()?.word).toBe(3846);
+		expect(comic.viewport.scrollTop, "page 1 starts at 0: the top can go no higher").toBe(0);
+		comic.view.turnTo(30);
+		expect(comic.viewport.scrollTop).toBe(30 * 624 - BROWSE_STRIP_PX);
+	});
+
 	it("C9x: a long look before a fling buys no reading pace: the fling still browses", async () => {
 		const comic = openComic(WEBTOON);
 		for (let top = 800; top <= 45 * 624; top += 800) comic.scrollTo(top, 5000);

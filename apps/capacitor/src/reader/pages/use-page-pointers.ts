@@ -142,9 +142,10 @@ export function usePagePointers({
 			const frame = zoom.frame();
 			if (!frame) return;
 			const state = zoom.get();
-			hold?.holdForWheel();
-			const next = event.ctrlKey
-				? wheelZoom(state, frame, event.deltaY, local(pointOf(event)))
+			const focal = event.ctrlKey ? local(pointOf(event)) : undefined;
+			hold?.holdForWheel(focal);
+			const next = focal
+				? wheelZoom(state, frame, event.deltaY, focal)
 				: panBy(state, frame, { x: event.deltaX, y: event.deltaY });
 			zoom.set(next);
 			if (zoom.get() !== state || event.ctrlKey) event.preventDefault();
@@ -156,8 +157,9 @@ export function usePagePointers({
 	const lift = (id: number) => {
 		pointers.current.delete(id);
 		if (pinch.current && pointers.current.size < 2) {
+			const { mid } = pinch.current;
 			pinch.current = null;
-			hold?.lift();
+			hold?.lift(local(mid));
 		}
 	};
 	const settleUnlessGliding = () => {

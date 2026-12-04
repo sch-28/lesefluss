@@ -164,15 +164,18 @@ test("in page mode the divider never adds a page, even when its paragraph ends a
 	for (let i = 0; i < 40 && !(layout.gapBelow >= 0 && layout.gapBelow < dividerHeight); i++) {
 		height -= layout.gapBelow > 200 ? 37 : Math.max(1, Math.round(layout.gapBelow / 2));
 		await page.setViewportSize({ width: 390, height });
+		// The clip shrinks with the window at once, the pages only on the next frame's relayout:
+		// measuring in between reads the old layout, and the loop stops on a gap that is gone.
 		await expect
 			.poll(() =>
-				page.evaluate(
-					() =>
-						document.querySelector(".lf-pages-clip")?.getBoundingClientRect().bottom ??
-						Number.POSITIVE_INFINITY,
-				),
+				page.evaluate((viewport) => {
+					const clip = document.querySelector<HTMLElement>(".lf-pages-clip");
+					const chunk = clip?.querySelector<HTMLElement>(".lf-chunk:not([hidden])");
+					if (!clip || !chunk || clip.getBoundingClientRect().bottom > viewport) return false;
+					return chunk.style.height === `${clip.clientHeight}px`;
+				}, height),
 			)
-			.toBeLessThanOrEqual(height);
+			.toBe(true);
 		layout = await dividerLayout(page);
 	}
 	expect(layout.gapBelow).toBeLessThan(dividerHeight);

@@ -165,6 +165,25 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 		return { bookEntries: book, globalEntries: global };
 	}, [glossary, currentBookId]);
 	const isGlossaryEmpty = bookEntries.length === 0 && globalEntries.length === 0;
+	const tabs = [
+		...(hasContentsTab ? [{ value: "contents" as const, label: "Contents" }] : []),
+		...(hasChapters ? [{ value: "chapters" as const, label: "Chapters" }] : []),
+		{
+			value: "bookmarks" as const,
+			ariaLabel: "Bookmarks",
+			label: (
+				<>
+					Bookmarks
+					{hasBookmarks && (
+						<span className="text-muted-foreground tabular-nums">{bookmarks.length}</span>
+					)}
+				</>
+			),
+		},
+		...(hasWords ? wordTabs : []),
+	];
+	// Bookmarks is the one tab every book has: alone, it needs no tab control (a comic without contents).
+	const title = tabs.length > 1 ? "Contents and annotations" : "Bookmarks";
 
 	return (
 		<Drawer
@@ -185,7 +204,7 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 				)}
 			>
 				<DrawerHeader className="flex-row items-center gap-2 pr-1 pb-2">
-					<DrawerTitle className="min-w-0 flex-1">Contents and annotations</DrawerTitle>
+					<DrawerTitle className="min-w-0 flex-1">{title}</DrawerTitle>
 					{browse && (
 						<Button
 							variant="outline"
@@ -206,34 +225,20 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 						<X />
 					</Button>
 				</DrawerHeader>
-				<div className="px-4 pb-3">
-					<SegmentedControl
-						aria-label="Annotations"
-						value={tab}
-						onValueChange={setTab}
-						options={[
-							...(hasContentsTab ? [{ value: "contents" as const, label: "Contents" }] : []),
-							...(hasChapters ? [{ value: "chapters" as const, label: "Chapters" }] : []),
-							{
-								value: "bookmarks",
-								ariaLabel: "Bookmarks",
-								label: (
-									<>
-										Bookmarks
-										{hasBookmarks && (
-											<span className="text-muted-foreground tabular-nums">{bookmarks.length}</span>
-										)}
-									</>
-								),
-							},
-							...(hasWords ? wordTabs : []),
-						]}
-						// Tight items fit four tabs at 390px; a fifth tab or a
-						// large font scale scrolls sideways rather than breaking a label mid-word.
-						className="w-full overflow-x-auto [scrollbar-width:none]"
-						itemClassName="flex-[1_0_auto] gap-1 whitespace-nowrap px-1 text-sm"
-					/>
-				</div>
+				{tabs.length > 1 && (
+					<div className="px-4 pb-3">
+						<SegmentedControl
+							aria-label="Annotations"
+							value={tab}
+							onValueChange={setTab}
+							options={tabs}
+							// Tight items fit four tabs at 390px; a fifth tab or a
+							// large font scale scrolls sideways rather than breaking a label mid-word.
+							className="w-full overflow-x-auto [scrollbar-width:none]"
+							itemClassName="flex-[1_0_auto] gap-1 whitespace-nowrap px-1 text-sm"
+						/>
+					</div>
+				)}
 				{goToPercent && tab === "contents" && (
 					<div className="px-4 pb-3">
 						<PercentGoTo

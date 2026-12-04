@@ -209,9 +209,10 @@ describe("a book of pages in the reader", () => {
 		expect(view.getButton("Back to Page 2 of 3, the saved place")).toBeTruthy();
 		await click(view.getButton("Back"));
 		const dialog = document.querySelector("[data-testid=leave-browse-dialog]");
-		expect(dialog?.textContent).toContain(
-			"You are browsing at Page 3 of 3. Your saved place is Page 2 of 3.",
-		);
+		expect([...(dialog?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+			"Keep Page 2 of 3",
+			"Save Page 3 of 3",
+		]);
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 	});
 

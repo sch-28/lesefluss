@@ -69,6 +69,12 @@ describe("the desktop sidebar's current page (LESE-338)", () => {
 		expect(current("Lesefluss")).toBeNull();
 	});
 
+	it("LESE-350: on a collection opened as the library's filter neither is announced as current", async () => {
+		const { current } = await sidebarAt("/tabs/library?collection=c1");
+		expect(current("Library")).toBeNull();
+		expect(current("Lesefluss")).toBeNull();
+	});
+
 	it("on the library itself Library is the current page", async () => {
 		const { current } = await sidebarAt("/tabs/library");
 		expect(current("Library")).toBe("page");

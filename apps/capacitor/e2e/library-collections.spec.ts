@@ -49,6 +49,43 @@ test.describe("on desktop", () => {
 		await expect(page.locator("[data-book-title]")).toHaveCount(2);
 	});
 
+	test("on a collection page the collection is current, and Back from a book's details returns to it (LESE-350)", async ({
+		page,
+	}) => {
+		await openHolidayCollection(page);
+		await page.goBack();
+		await expect(page).toHaveURL(/\/tabs\/library\/collections\/[^/?]+$/);
+		const nav = page.locator("[data-desktop-sidebar]");
+		await expect(nav.getByRole("link", { name: "Library", exact: true })).not.toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		await expect(nav.getByRole("link", { name: "Holiday 2", exact: true })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+
+		await page.goForward();
+		await expect(page).toHaveURL(/collection=/);
+		// The library filtered to the collection marks the same row current.
+		await expect(nav.getByRole("link", { name: "Holiday 2", exact: true })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		const libraryUrl = page.url();
+		await page.getByRole("button", { name: "More for Riverkeep" }).first().click();
+		await page.getByRole("menuitem", { name: "Details", exact: true }).click();
+		await expect(page).toHaveURL(/\/tabs\/library\/book\//);
+		await page.getByRole("button", { name: "Back", exact: true }).click();
+		await expect(page).toHaveURL(libraryUrl);
+		// A reload drops the history: Back then still goes to the collection, not the whole library.
+		await page.getByRole("button", { name: "More for Riverkeep" }).first().click();
+		await page.getByRole("menuitem", { name: "Details", exact: true }).click();
+		await page.reload();
+		await page.getByRole("button", { name: "Back", exact: true }).click();
+		await expect(page).toHaveURL(libraryUrl);
+	});
+
 	test("search, the table view and its sort work inside a collection", async ({ page }) => {
 		await openHolidayCollection(page);
 

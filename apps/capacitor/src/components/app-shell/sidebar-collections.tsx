@@ -167,6 +167,7 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 								params={{ id: c.id }}
 								draggable={false}
 								data-active={activeId === c.id}
+								aria-current={activeId === c.id ? "page" : undefined}
 								className="relative flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-1 pl-5 text-sidebar-foreground/70 text-sm no-underline hover:text-sidebar-foreground data-[active=true]:text-primary data-[active=true]:before:absolute data-[active=true]:before:top-1 data-[active=true]:before:bottom-1 data-[active=true]:before:left-0 data-[active=true]:before:w-1 data-[active=true]:before:bg-primary"
 							>
 								<span className="min-w-0 flex-1 truncate">

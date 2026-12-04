@@ -382,15 +382,22 @@ describe("I12e: leaving the book while browsing (LESE-277)", () => {
 		expect(goBack).toHaveBeenCalledTimes(1);
 	});
 
-	it("header back names both places; Stay in the book closes and keeps browsing, saving nothing", async () => {
+	it("header back asks with only a title and two buttons; a tap outside closes it and keeps browsing, saving nothing", async () => {
 		await browsing();
 		await click(view?.getButton("Back") as HTMLElement);
-		expect(dialog()?.textContent).toContain("Save your place here?");
 		const browsed = formatPercent(wordPercent(targetWord, index.wordCount));
-		expect(dialog()?.textContent).toContain(
-			`You are browsing at ${browsed}. Your saved place is 1%.`,
-		);
-		await click(dialogButton("Stay in the book"));
+		expect(dialog()?.querySelector("h2")?.textContent).toBe("You're browsing");
+		expect(dialog()?.querySelector("p")).toBeNull();
+		expect([...(dialog()?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+			"Keep 1%",
+			`Save ${browsed}`,
+		]);
+		const overlay = document.querySelector<HTMLElement>("[data-slot=dialog-overlay]");
+		if (!overlay) throw new Error("no dialog overlay");
+		await act(async () => {
+			overlay.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+		});
+		await flush();
 		expect(dialog()).toBeNull();
 		expect(goBack).not.toHaveBeenCalled();
 		expect(controller()?.browseAnchor()?.word).toBe(startWord);
@@ -406,10 +413,10 @@ describe("I12e: leaving the book while browsing (LESE-277)", () => {
 		expect(saved()).toBe(0);
 	});
 
-	it("Save this place saves the browsed spot, then leaves", async () => {
+	it("Save saves the browsed spot, then leaves", async () => {
 		await browsing();
 		await click(view?.getButton("Back") as HTMLElement);
-		await click(dialogButton("Save this place"));
+		await click(dialogButton(`Save ${formatPercent(wordPercent(targetWord, index.wordCount))}`));
 		for (let i = 0; i < 5; i++) await flush();
 		expect(controller()?.browseAnchor()).toBeNull();
 		expect(controller()?.word()).toBe(targetWord);

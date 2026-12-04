@@ -109,6 +109,18 @@ export function zoomAt(state: PageZoom, frame: ZoomFrame, zoom: number, focal?: 
 	});
 }
 
+/**
+ * A pinch or Ctrl + wheel that ends this close to fit lands on fit: a pinch out by feel stops
+ * at 102-110 %, and the few px of sideways room left wobble the page as it scrolls (LESE-350).
+ */
+export const SNAP_TO_FIT_BELOW = 1.15;
+
+/** Where a pinch or Ctrl + wheel ending on `state` settles: fit, with the point under `focal` kept, when near it. */
+export const settleNearFit = (state: PageZoom, frame: ZoomFrame, focal?: Point): PageZoom =>
+	state.zoom > ZOOM_MIN && state.zoom < SNAP_TO_FIT_BELOW
+		? zoomAt(state, frame, ZOOM_MIN, focal)
+		: state;
+
 /** A double tap: from 100 % to 200 % at the finger, from any zoom back to 100 %. */
 export const doubleTapZoom = (state: PageZoom, frame: ZoomFrame, focal: Point) =>
 	zoomAt(state, frame, state.zoom > ZOOM_MIN ? ZOOM_MIN : DOUBLE_TAP_ZOOM, focal);

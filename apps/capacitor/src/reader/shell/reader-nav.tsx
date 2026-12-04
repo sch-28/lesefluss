@@ -9,7 +9,7 @@ type Props = Omit<ComponentProps<typeof ScrubBar>, "isResting" | "onShow"> & {
 	/** False where the bar lies in the flow (RSVP, several columns, search hits): a resting bar there would reflow the text. */
 	canRest: boolean;
 	isHeldOpen?: boolean;
-	/** Off in RSVP; on in several columns too, where the bar cannot rest. */
+	/** Only where the bar can rest: the line shows "while the bars are hidden", and an open bar already shows its facts (LESE-350). */
 	showsStatus: boolean;
 };
 
