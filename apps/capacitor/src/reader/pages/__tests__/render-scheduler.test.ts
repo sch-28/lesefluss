@@ -204,6 +204,8 @@ describe("the render scheduler", () => {
 			expect(draws[0].page.released, "still on screen until the render swaps it").toBe(false);
 			Object.assign(draws[0].page.element, { isConnected: false });
 			nextFrame();
+			expect(draws[0].page.released, "freed in its own task, not in the frame").toBe(false);
+			vi.advanceTimersByTime(0);
 			expect(draws[0].page.released).toBe(true);
 		} finally {
 			vi.unstubAllGlobals();

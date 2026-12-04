@@ -415,18 +415,32 @@ describe("the scroll strip on the position controller", () => {
 		expect(controller.inGesture()).toBe(false);
 	});
 
-	it("C10f: a pinch in and back out to fit with no vertical scroll puts the kept place on top again and writes nothing", () => {
+	it("C10f: a pinch in and back out to fit keeps the point under the fingers, with no re-aim, save or settle (LESE-344)", () => {
 		const timers = fakeTimers();
-		const { controller, view, viewport, saves, zoom } = openZoomable(1250, timers.schedule);
-		const fitTop = viewport.scrollTop;
+		const { controller, viewport, saves, zoom } = openZoomable(1250, timers.schedule);
 		viewport.dispatchEvent(touch("touchstart", [0, 1], [0, 1]));
 		zoom.to(2, 2600);
 		viewport.dispatchEvent(new Event("scroll"));
 		zoom.to(1, 1700);
 		viewport.dispatchEvent(new Event("scroll"));
-		view.refit();
-		expect(viewport.scrollTop, "the re-aim waits for the fingers").toBe(1700);
 		viewport.dispatchEvent(touch("touchend", [], [0, 1]));
+		viewport.dispatchEvent(new Event("scrollend"));
+		expect(controller.isSettling(), "no settle starts").toBe(false);
+		while (timers.fireNext() !== undefined);
+		expect(viewport.scrollTop).toBe(1700);
+		expect(saves).toEqual([]);
+		expect(controller.word()).toBe(1250);
+	});
+
+	it("C10f: back at fit from the bar, the keys or a double tap puts the kept place on top again and writes nothing", () => {
+		const timers = fakeTimers();
+		const { controller, view, viewport, saves, zoom, settle } = openZoomable(1250, timers.schedule);
+		const fitTop = viewport.scrollTop;
+		zoom.to(2, 2600);
+		settle();
+		zoom.to(1, 1700);
+		view.refit();
+		viewport.dispatchEvent(new Event("scroll"));
 		viewport.dispatchEvent(new Event("scrollend"));
 		while (timers.fireNext() !== undefined);
 		expect(viewport.scrollTop).toBe(fitTop);

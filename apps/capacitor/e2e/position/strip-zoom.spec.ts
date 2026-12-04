@@ -95,7 +95,7 @@ test.describe("phone", () => {
 
 		await pinch(cdp, mid, 300, 40);
 		await expect.poll(() => zoomOf(page)).toBe(100);
-		// Back at fit the saved place, a permille of its page, goes on top: within a pixel of the scroll.
+		// Pinched back to fit about the same point, which stays under the fingers (LESE-344): the strip is back where it was.
 		await expect
 			.poll(async () => Math.abs((await scrollOf(page)).top - place.top))
 			.toBeLessThanOrEqual(1);

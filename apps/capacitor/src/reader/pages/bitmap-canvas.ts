@@ -12,9 +12,10 @@ function showBitmap(canvas: HTMLCanvasElement, bitmap: ImageBitmap) {
 	if (!ctx) throw new Error("COMIC_PAGE_NO_CANVAS");
 	ctx.transferFromImageBitmap(bitmap);
 	return () => {
-		ctx.transferFromImageBitmap(null);
+		// Shrunk first: a null transfer fills a transparent bitmap of the canvas's size, 75 ms at 6x CPU for a large page (LESE-344).
 		canvas.width = 0;
 		canvas.height = 0;
+		ctx.transferFromImageBitmap(null);
 	};
 }
 

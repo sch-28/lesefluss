@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { render } from "@/test/render";
 import type { PageRenderer, PageSize } from "../page-renderer";
+import { SHARPEN_MS } from "../page-zoom";
 import { createPageZoom } from "../page-zoom-store";
 import { streamRenderer } from "../stream-pages";
 import type { StripHandle } from "../strip-handle";
@@ -541,5 +542,146 @@ describe("the scroll strip zoomed", () => {
 			[300, 390],
 		]);
 		expect(zoom.get().zoom, "the re-grip is a new pinch").toBe(3);
+	});
+
+	/** A strip of three pages, 400 px wide at fit, and how it shows a zoom. */
+	async function zoomableStrip() {
+		const { renderer, land } = rendererOf([1000, 1000, 1000], 0);
+		const zoom = createPageZoom();
+		const onFit = vi.fn();
+		let strip: StripHandle | null = null;
+		await render(
+			<PageStrip
+				renderer={renderer}
+				startPage={0}
+				isEink={false}
+				onMount={(handle) => {
+					strip = handle;
+					return () => {};
+				}}
+				onMiddleTap={() => {}}
+				onStep={() => {}}
+				zoom={zoom}
+				onFit={onFit}
+			/>,
+		);
+		await land();
+		const viewport = (strip as unknown as StripHandle).viewport;
+		const pages = viewport.firstElementChild as HTMLElement;
+		const touch = (type: string, fingers: [number, number][]) => {
+			const event = new Event(type, { bubbles: true, cancelable: true });
+			const touches = fingers.map(([x, y]) => ({ clientX: x, clientY: y }));
+			Object.defineProperty(event, "touches", { value: touches });
+			Object.defineProperty(event, "changedTouches", { value: touches });
+			act(() => void viewport.dispatchEvent(event));
+		};
+		/** Where the strip shows the page point now under `y`, as a fraction of all its pages. */
+		const shown = () => {
+			const moved = /translate\(.+px, (.+)px\) scale\((.+)\)/.exec(pages.style.transform);
+			const top = -viewport.scrollTop + (moved ? Number(moved[1]) : 0);
+			return {
+				top,
+				height: (moved ? Number(moved[2]) : 1) * Number.parseFloat(pages.style.height),
+			};
+		};
+		const pointUnder = (y: number) => (y - shown().top) / shown().height;
+		const shownAt = (fraction: number) => shown().top + fraction * shown().height;
+		return { zoom, onFit, viewport, pages, touch, pointUnder, shownAt };
+	}
+
+	it("a pinch only scales the laid-out pages until its fingers lift, then lays them out at its zoom with the point under the fingers kept (LESE-344)", async () => {
+		const { zoom, onFit, viewport, pages, touch, pointUnder, shownAt } = await zoomableStrip();
+		viewport.scrollTop = 300;
+
+		touch("touchstart", [
+			[100, 400],
+			[300, 400],
+		]);
+		touch("touchmove", [
+			[0, 400],
+			[400, 400],
+		]);
+		expect(zoom.get().zoom).toBe(2);
+		expect(pages.style.width, "no layout while the fingers are down").toBe("400px");
+		expect(pages.style.transform).toContain("scale(2)");
+		const zoomedIn = pointUnder(400);
+		touch("touchend", []);
+		expect(pages.style.width).toBe("800px");
+		expect(pages.style.transform, "laid out, the scale is gone").toBe("");
+		expect(Math.abs(shownAt(zoomedIn) - 400)).toBeLessThanOrEqual(2);
+
+		// The logged pinch (device 9): back to fit with the fingers drifting down, then lifted.
+		touch("touchstart", [
+			[100, 400],
+			[300, 400],
+		]);
+		touch("touchmove", [
+			[120, 450],
+			[280, 450],
+		]);
+		touch("touchmove", [
+			[150, 500],
+			[250, 500],
+		]);
+		expect(zoom.get().zoom).toBe(1);
+		expect(pages.style.width).toBe("800px");
+		const backAtFit = pointUnder(500);
+		touch("touchend", []);
+		expect(pages.style.width).toBe("400px");
+		expect(pages.style.transform).toBe("");
+		expect(
+			Math.abs(shownAt(backAtFit) - 500),
+			"the point under the fingers stays",
+		).toBeLessThanOrEqual(2);
+		expect(onFit, "a pinch back to fit re-aims nothing").not.toHaveBeenCalled();
+		const top = viewport.scrollTop;
+		await act(async () => new Promise((r) => setTimeout(r, 300)));
+		expect(viewport.scrollTop, "and nothing moves after").toBe(top);
+	});
+
+	it("a pinch whose end never reached the strip lays out at the next touch (LESE-344)", async () => {
+		const { zoom, pages, touch } = await zoomableStrip();
+		touch("touchstart", [
+			[100, 400],
+			[300, 400],
+		]);
+		touch("touchmove", [
+			[0, 400],
+			[400, 400],
+		]);
+		expect(pages.style.width).toBe("400px");
+		touch("touchstart", [[200, 300]]);
+		expect(zoom.get().zoom).toBe(2);
+		expect(pages.style.width).toBe("800px");
+		expect(pages.style.transform).toBe("");
+	});
+
+	it("Ctrl + wheel only scales the laid-out pages until it rests, then lays them out with the point under the pointer kept, at fit too (LESE-344)", async () => {
+		const { zoom, onFit, viewport, pages, pointUnder, shownAt } = await zoomableStrip();
+		viewport.scrollTop = 300;
+		const wheel = (deltaY: number) =>
+			act(() => {
+				const event = new Event("wheel", { cancelable: true });
+				Object.assign(event, { ctrlKey: true, deltaY, clientX: 200, clientY: 450 });
+				viewport.dispatchEvent(event);
+			});
+		const rest = () => act(async () => new Promise((r) => setTimeout(r, SHARPEN_MS + 20)));
+
+		wheel(-200);
+		expect(zoom.get().zoom).toBeGreaterThan(1);
+		expect(pages.style.width, "no layout while the wheel turns").toBe("400px");
+		const zoomedIn = pointUnder(450);
+		await rest();
+		expect(Number.parseFloat(pages.style.width)).toBeGreaterThan(400);
+		expect(pages.style.transform).toBe("");
+		expect(Math.abs(shownAt(zoomedIn) - 450)).toBeLessThanOrEqual(2);
+
+		wheel(800);
+		expect(zoom.get().zoom).toBe(1);
+		const backAtFit = pointUnder(450);
+		await rest();
+		expect(pages.style.width).toBe("400px");
+		expect(Math.abs(shownAt(backAtFit) - 450)).toBeLessThanOrEqual(2);
+		expect(onFit, "a wheel back to fit re-aims nothing").not.toHaveBeenCalled();
 	});
 });

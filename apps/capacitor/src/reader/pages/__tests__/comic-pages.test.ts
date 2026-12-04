@@ -335,9 +335,17 @@ describe("drawing a comic page", () => {
 		expect(ctx.transferFromImageBitmap).toHaveBeenCalledWith(bitmap);
 		expect(ctx.fillRect).not.toHaveBeenCalled();
 		expect(drawn.sharpestAt, "an image at its own size draws no sharper").toBe(1);
+		const canvas = drawn.element as HTMLCanvasElement;
+		let sizeAtEmptying: number[] = [];
+		ctx.transferFromImageBitmap.mockImplementation(() => {
+			sizeAtEmptying = [canvas.width, canvas.height];
+		});
 		drawn.release();
 		expect(ctx.transferFromImageBitmap).toHaveBeenLastCalledWith(null);
-		expect([(drawn.element as HTMLCanvasElement).width]).toEqual([0]);
+		expect(
+			sizeAtEmptying,
+			"shrunk before emptied, or it fills a page-sized blank (LESE-344)",
+		).toEqual([0, 0]);
 	});
 
 	it("counts a JPEG and a PNG without alpha or a transparent colour as opaque", () => {

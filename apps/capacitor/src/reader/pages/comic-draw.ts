@@ -1,5 +1,6 @@
 import { isDecodable, pageImageOf } from "@lesefluss/book-import/comic/page-image";
 import { canvasOf, isOpaque } from "./bitmap-canvas";
+import { decodeBitmap } from "./decode-bitmap";
 import type { DrawnPage } from "./page-renderer";
 
 export const abortError = () => new DOMException("Aborted", "AbortError");
@@ -22,7 +23,7 @@ export async function drawImage(
 	const width = Math.max(1, Math.floor(image.size.width * fit));
 	const height = Math.max(1, Math.floor(image.size.height * fit));
 	const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: image.type });
-	const bitmap = await createImageBitmap(
+	const bitmap = await decodeBitmap(
 		blob,
 		fit < 1 ? { resizeWidth: width, resizeHeight: height, resizeQuality: "high" } : undefined,
 	);

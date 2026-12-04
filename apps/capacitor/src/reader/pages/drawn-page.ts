@@ -20,7 +20,8 @@ export function releaseOnceDetached(page: DrawnPage) {
 	let frames = 0;
 	const check = () => {
 		if (page.element.isConnected && ++frames < RELEASE_WAIT_FRAMES) requestAnimationFrame(check);
-		else page.release();
+		// Its own task: freeing a large page in the frame that shows the new one makes that frame a long task (LESE-344).
+		else setTimeout(page.release);
 	};
 	requestAnimationFrame(check);
 }

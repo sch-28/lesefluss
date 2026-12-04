@@ -42,7 +42,7 @@ type Props = {
 	end?: ReactNode;
 	/** The page view's zoom, here view state only: never the reading place. */
 	zoom: PageZoomStore;
-	/** Back at fit after a zoom: the reading place goes back on top. */
+	/** Back at fit after a zoom from the bar, the keys or a double tap: the reading place goes back on top. */
 	onFit: () => void;
 };
 
@@ -67,7 +67,7 @@ export function PageStrip(props: Props) {
 	const [opening] = useState(startPage);
 	const laidOut = useRef<StripGeometry | null>(null);
 	const [range, readRange] = useStripRange(host, laidOut, opening);
-	const { pageCount, level, fitWidth, width, geometry, frame } = useStripGeometry(
+	const { pageCount, laidZoom, level, fitWidth, width, geometry, frame } = useStripGeometry(
 		renderer,
 		opening,
 		range,
@@ -75,7 +75,7 @@ export function PageStrip(props: Props) {
 		zoom,
 	);
 	const [handle, setHandle] = useState<StripHandle | null>(null);
-	const stripZoom = useStripZoom(host, handle, zoom, frame, level);
+	const { pages: pagesRef, ...stripZoom } = useStripZoom(host, handle, zoom, frame, laidZoom);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new zoom always brings a new geometry
 	useLayoutEffect(() => {
 		const was = laidOut.current;
@@ -125,7 +125,7 @@ export function PageStrip(props: Props) {
 				stripZoom.onScroll();
 				readRange();
 			}}
-			className={`relative min-h-0 flex-1 select-none app-scroll ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"}`}
+			className={`app-scroll relative min-h-0 flex-1 select-none ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"}`}
 			style={{
 				overflowAnchor: "none",
 				overflowX: level > ZOOM_MIN ? "auto" : "hidden",
@@ -139,7 +139,7 @@ export function PageStrip(props: Props) {
 		>
 			{isMeasuring && <PageLoading />}
 			{geometry && (
-				<div className="relative mx-auto" style={{ width, height: geometry.total }}>
+				<div ref={pagesRef} className="relative mx-auto" style={{ width, height: geometry.total }}>
 					{pages.map((index) => (
 						<div key={index} className="absolute left-0" style={{ top: geometry.tops[index] }}>
 							<PageFrame

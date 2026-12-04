@@ -62,6 +62,7 @@ export function PageView(props: Props) {
 	const pins = pinLayerOf(props.pins, stage);
 	const box = useBox(host);
 	const zoomed = usePageZoom(zoom);
+	// Relaying out each zoom frame stutters, so the pages lay out once it rests and scale till then (LESE-344).
 	const sharpAt = useSettled(zoomed.zoom, SHARPEN_MS);
 	const shown = useShownSpread(renderer, index, spreads, direction, box);
 	const { plan, spread, around, onScreen, stepTo, label } = shown;
@@ -99,6 +100,7 @@ export function PageView(props: Props) {
 		announce(label);
 	}, [index, label, zoom, direction]);
 	const offset = frame ? offsetOf(zoomed, frame) : { x: 0, y: 0 };
+	const placed = `translate(${offset.x}px, ${offset.y}px) scale(${zoomed.zoom / sharpAt})`;
 	const ltr = direction === "ltr";
 	return (
 		<div
@@ -114,11 +116,11 @@ export function PageView(props: Props) {
 			<div ref={stage} className="relative size-full">
 				{isMeasuring && <PageLoading />}
 				{fitted && (
-					<div className="absolute flex" style={{ left: offset.x, top: offset.y }}>
+					<div className="absolute top-0 left-0 flex origin-top-left" style={{ transform: placed }}>
 						{parts.map((part) => (
 							<PageFrame
 								key={part.index}
-								size={{ width: part.width * zoomed.zoom, height: part.height * zoomed.zoom }}
+								size={{ width: part.width * sharpAt, height: part.height * sharpAt }}
 								state={stateOf(part.index)}
 								label={parts.length > 1 ? pageLabel(part.index, renderer.pageCount) : label}
 								isEink={isEink}

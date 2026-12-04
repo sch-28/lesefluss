@@ -19,6 +19,10 @@ export function stripScrollWatch(el: HTMLElement) {
 			// Down to one finger after a pinch that panned: that pan is no one-finger scroll, so a re-grip pinches again.
 			if (event.touches.length === 1) from = { top: el.scrollTop, left: el.scrollLeft };
 		},
+		/** The strip scrolled itself, as a pinch's layout does after its fingers lift: no finger's scroll. */
+		rebase() {
+			from = { top: el.scrollTop, left: el.scrollLeft };
+		},
 		scrolledAlone: () => scrolled,
 	};
 }
