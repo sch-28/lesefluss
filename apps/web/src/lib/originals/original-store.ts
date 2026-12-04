@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { type R2Config, r2ConfigFromEnv } from "~/lib/blobs/blob-store";
+import { storeConfigFromEnv } from "~/lib/blobs/blob-store";
 import { presignUrl } from "~/lib/blobs/sigv4";
+import { objectUrl, type S3Checksums, type S3Config } from "~/lib/storage/s3-config";
 
 export type StoredPart = { partNumber: number; etag: string; bytes: number; sha256: string | null };
 
@@ -10,8 +11,13 @@ export type StoredPart = { partNumber: number; etag: string; bytes: number; sha2
  * Keys are server-chosen (`originalKey`); nothing here is listed or public.
  */
 export type OriginalStore = {
+	/** `server`: parts go up without a checksum header, and `hashParts` is how a finished file is checked. */
+	checksums: S3Checksums;
 	createUpload(key: string): Promise<string>;
-	/** A URL the client PUTs exactly `bytes` to; the store refuses bytes whose SHA-256 is not `sha256`. */
+	/**
+	 * A URL the client PUTs exactly `bytes` to; with `checksums: "sha256"` the store
+	 * refuses bytes whose SHA-256 is not `sha256`.
+	 */
 	presignPart(
 		key: string,
 		uploadId: string,
@@ -27,6 +33,11 @@ export type OriginalStore = {
 	abortUpload(key: string, uploadId: string): Promise<void>;
 	/** The stored object's length and its (composite) SHA-256 checksum, or null when missing. */
 	head(key: string): Promise<{ bytes: number; sha256: string | null } | null>;
+	/**
+	 * Reads the stored object and returns the SHA-256 hex of each `partBytes` slice,
+	 * or null when it is missing. Gives up (throws) past `maxBytes`.
+	 */
+	hashParts(key: string, partBytes: number, maxBytes: number): Promise<string[] | null>;
 	/** Missing objects are not an error. */
 	remove(key: string): Promise<void>;
 	/** Served as an attachment of opaque bytes, never as a type the browser would render. */
@@ -50,6 +61,12 @@ export function compositeSha256(partHexes: readonly string[]): string {
 const SERVER_URL_SECONDS = 60;
 /** Store calls run while a request (and for a drop, one file's lock) waits on them. */
 export const STORE_CALL_TIMEOUT_MS = 30_000;
+/**
+ * A hash read streams the whole file (within the content quota, 500 MB by default). With the list, complete
+ * and head calls before it, a complete stays under service.ts's COMPLETE_CLAIM_MS, so no
+ * second complete takes over while this one still reads.
+ */
+export const HASH_READ_TIMEOUT_MS = 2 * 60_000;
 const LIST_PAGE = 1000;
 
 function tagValues(xml: string, tag: string): string[] {
@@ -73,14 +90,13 @@ async function expectOk(res: Response, what: string, allow404 = false): Promise<
 	throw new Error(`original store ${what} failed (${res.status})`);
 }
 
-export function createR2OriginalStore(
-	config: R2Config,
+export function createS3OriginalStore(
+	config: S3Config,
 	baseFetch: typeof fetch = fetch,
 ): OriginalStore {
 	const fetchImpl = (url: string, init: RequestInit = {}) =>
 		baseFetch(url, { ...init, signal: AbortSignal.timeout(STORE_CALL_TIMEOUT_MS) });
-	const objectUrl = (key: string) =>
-		new URL(`https://${config.accountId}.r2.cloudflarestorage.com/${config.bucket}/${key}`);
+	const withChecksums = config.checksums === "sha256";
 	const sign = (
 		method: "GET" | "HEAD" | "PUT" | "POST" | "DELETE",
 		key: string,
@@ -89,17 +105,20 @@ export function createR2OriginalStore(
 	) =>
 		presignUrl({
 			method,
-			url: objectUrl(key),
+			url: objectUrl(config, key),
 			credentials: config.credentials,
-			region: "auto",
+			region: config.region,
 			expiresSeconds,
 			now: new Date(),
 			...extra,
 		});
 
 	return {
+		checksums: config.checksums,
 		async createUpload(key) {
-			const headers = { "x-amz-checksum-algorithm": "SHA256" };
+			const headers: Record<string, string> = withChecksums
+				? { "x-amz-checksum-algorithm": "SHA256" }
+				: {};
 			const res = await fetchImpl(
 				sign("POST", key, SERVER_URL_SECONDS, { query: { uploads: "" }, signedHeaders: headers }),
 				{ method: "POST", headers },
@@ -109,7 +128,9 @@ export function createR2OriginalStore(
 			return unescapeXml(uploadId);
 		},
 		presignPart(key, uploadId, partNumber, bytes, sha256, expiresSeconds) {
-			const headers = { "x-amz-checksum-sha256": sha256 };
+			const headers: Record<string, string> = withChecksums
+				? { "x-amz-checksum-sha256": sha256 }
+				: {};
 			return {
 				url: sign("PUT", key, expiresSeconds, {
 					query: { partNumber: String(partNumber), uploadId },
@@ -189,6 +210,20 @@ export function createR2OriginalStore(
 				sha256: res.headers.get("x-amz-checksum-sha256"),
 			};
 		},
+		async hashParts(key, partBytes, maxBytes) {
+			const res = await baseFetch(sign("GET", key, SERVER_URL_SECONDS), {
+				signal: AbortSignal.timeout(HASH_READ_TIMEOUT_MS),
+			});
+			if (res.status === 404) {
+				await res.body?.cancel();
+				return null;
+			}
+			if (!res.ok || !res.body) {
+				await res.body?.cancel();
+				throw new Error(`original store read failed (${res.status})`);
+			}
+			return hashSlices(res.body, partBytes, maxBytes);
+		},
 		async remove(key) {
 			const res = await fetchImpl(sign("DELETE", key, SERVER_URL_SECONDS), { method: "DELETE" });
 			await expectOk(res, "delete", true);
@@ -204,13 +239,49 @@ export function createR2OriginalStore(
 	};
 }
 
+/** The SHA-256 hex of each `partBytes` slice of a stream, the last one shorter. */
+export async function hashSlices(
+	body: ReadableStream<Uint8Array>,
+	partBytes: number,
+	maxBytes: number,
+): Promise<string[]> {
+	const hexes: string[] = [];
+	const reader = body.getReader();
+	let hash = createHash("sha256");
+	let inPart = 0;
+	let total = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		total += value.byteLength;
+		if (total > maxBytes) {
+			await reader.cancel();
+			throw new Error("original store object is larger than expected");
+		}
+		let at = 0;
+		while (at < value.byteLength) {
+			const take = Math.min(partBytes - inPart, value.byteLength - at);
+			hash.update(value.subarray(at, at + take));
+			inPart += take;
+			at += take;
+			if (inPart === partBytes) {
+				hexes.push(hash.digest("hex"));
+				hash = createHash("sha256");
+				inPart = 0;
+			}
+		}
+	}
+	if (inPart > 0 || hexes.length === 0) hexes.push(hash.digest("hex"));
+	return hexes;
+}
+
 let override: OriginalStore | null | undefined;
 
 /** Null when the store's env is not set: the server runs, and original routes refuse. */
 export function getOriginalStore(): OriginalStore | null {
 	if (override !== undefined) return override;
-	const config = r2ConfigFromEnv();
-	return config ? createR2OriginalStore(config) : null;
+	const config = storeConfigFromEnv();
+	return config ? createS3OriginalStore(config) : null;
 }
 
 /** Tests only: `undefined` goes back to the env. */

@@ -4,6 +4,7 @@ import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
 import { appCsp, siteCsp } from "./src/lib/csp";
+import { storageOriginFromEnv } from "./src/lib/storage/s3-config";
 
 export default defineConfig(({ mode }) => {
 	const env = loadEnv(mode, process.cwd(), "");
@@ -17,12 +18,20 @@ export default defineConfig(({ mode }) => {
 	} catch {
 		sentryOrigin = "";
 	}
+	// The headers are fixed at build: S3_ENDPOINT, S3_REGION and S3_BUCKET must be set for the build too.
+	const storageOrigin = storageOriginFromEnv(env);
+	if (!storageOrigin && Object.keys(env).some((name) => /^(S3|R2)_/.test(name) && env[name])) {
+		console.warn(
+			"[csp] the S3_* (or R2_*) build env is incomplete or malformed: /app allows no object store",
+		);
+	}
 
 	const origins = {
 		umamiUrl: UMAMI_URL,
 		betterAuthUrl: BETTER_AUTH_URL,
 		catalogUrl: CATALOG_URL,
 		sentryOrigin,
+		storageOrigin,
 	};
 	const csp = siteCsp(origins);
 

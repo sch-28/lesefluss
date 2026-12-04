@@ -4,7 +4,8 @@
 // - no Umami or Sentry: the app uses neither.
 // Connector hosts never go in: the renderer reaches them over IPC (LESE-126.9).
 
-export type CspOrigins = { syncUrl: string; catalogUrl: string };
+/** `storageOrigin`: the sync server's object store, as its presigned URLs name it; empty when unknown. */
+export type CspOrigins = { syncUrl: string; catalogUrl: string; storageOrigin: string };
 
 function originOf(url: string): string | null {
 	try {
@@ -15,9 +16,19 @@ function originOf(url: string): string | null {
 	}
 }
 
-export function buildAppCsp({ syncUrl, catalogUrl }: CspOrigins): string {
+/**
+ * An https origin with a plain host: a wildcard or a bare scheme would open every bucket,
+ * and URL lets `;` or `,` through in a host, which would end the directive.
+ */
+function storageOriginOf(url: string): string | null {
+	const origin = originOf(url);
+	return origin && /^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(origin) ? origin : null;
+}
+
+export function buildAppCsp({ syncUrl, catalogUrl, storageOrigin }: CspOrigins): string {
 	const sync = originOf(syncUrl);
 	const catalog = originOf(catalogUrl);
+	const storage = storageOriginOf(storageOrigin);
 	const remote = (...hosts: (string | null)[]) =>
 		hosts
 			.filter((host): host is string => host !== null)
@@ -31,9 +42,9 @@ export function buildAppCsp({ syncUrl, catalogUrl }: CspOrigins): string {
 		`img-src 'self' data: blob:${remote(sync, catalog)}`,
 		"font-src 'self' data:",
 		`media-src 'self' blob:${remote(sync)}`,
-		// Synced book images move through presigned URLs on the R2 bucket's own host.
+		// Synced book images move through presigned URLs on the object store's own host.
 		// original: is the book files on this computer, read by ranges (LESE-126.6).
-		`connect-src 'self' original:${remote(sync, catalog)} https://*.r2.cloudflarestorage.com`,
+		`connect-src 'self' original:${remote(sync, catalog, storage)}`,
 		"worker-src 'self' blob:",
 		"frame-src 'self' blob:",
 		"object-src 'none'",

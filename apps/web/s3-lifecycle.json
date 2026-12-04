@@ -1,0 +1,16 @@
+{
+	"Rules": [
+		{
+			"ID": "abort-incomplete-multipart",
+			"Status": "Enabled",
+			"Filter": { "Prefix": "" },
+			"AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+		},
+		{
+			"ID": "expire-staged-uploads",
+			"Status": "Enabled",
+			"Filter": { "Prefix": "uploads/" },
+			"Expiration": { "Days": 1 }
+		}
+	]
+}

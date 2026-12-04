@@ -1,4 +1,5 @@
-import { presignUrl, type SigV4Credentials } from "./sigv4";
+import { objectUrl, type S3Config, s3ConfigFromEnv } from "../storage/s3-config";
+import { presignUrl } from "./sigv4";
 
 /**
  * The object store behind synced book images. Keys are server-chosen
@@ -21,15 +22,16 @@ export const blobKey = (sha256: string) => `blobs/${sha256}`;
 
 const SERVER_URL_SECONDS = 60;
 
-export type R2Config = { accountId: string; bucket: string; credentials: SigV4Credentials };
+let warned = false;
 
-export function r2ConfigFromEnv(): R2Config | null {
-	const accountId = process.env.R2_ACCOUNT_ID;
-	const accessKeyId = process.env.R2_ACCESS_KEY_ID;
-	const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
-	const bucket = process.env.R2_BUCKET;
-	if (!accountId || !accessKeyId || !secretAccessKey || !bucket) return null;
-	return { accountId, bucket, credentials: { accessKeyId, secretAccessKey } };
+/** The env's store config; a malformed one is logged once, by variable name only. */
+export function storeConfigFromEnv(): S3Config | null {
+	const { config, problem } = s3ConfigFromEnv(process.env);
+	if (problem && !warned) {
+		warned = true;
+		console.warn(`[storage] object store off: ${problem}`);
+	}
+	return config;
 }
 
 /** Reads a response body, giving up once it passes `maxBytes` instead of buffering the rest. */
@@ -56,9 +58,7 @@ async function readCapped(res: Response, maxBytes: number): Promise<Buffer | nul
 	return Buffer.concat(chunks);
 }
 
-export function createR2Store(config: R2Config, fetchImpl: typeof fetch = fetch): BlobStore {
-	const objectUrl = (key: string) =>
-		new URL(`https://${config.accountId}.r2.cloudflarestorage.com/${config.bucket}/${key}`);
+export function createS3Store(config: S3Config, fetchImpl: typeof fetch = fetch): BlobStore {
 	const sign = (
 		method: "GET" | "PUT" | "DELETE",
 		key: string,
@@ -67,9 +67,9 @@ export function createR2Store(config: R2Config, fetchImpl: typeof fetch = fetch)
 	) =>
 		presignUrl({
 			method,
-			url: objectUrl(key),
+			url: objectUrl(config, key),
 			credentials: config.credentials,
-			region: "auto",
+			region: config.region,
 			expiresSeconds,
 			now: new Date(),
 			...extra,
@@ -129,8 +129,8 @@ let override: BlobStore | null | undefined;
 /** Null when the store's env is not set: the server runs, and blob routes refuse. */
 export function getBlobStore(): BlobStore | null {
 	if (override !== undefined) return override;
-	const config = r2ConfigFromEnv();
-	return config ? createR2Store(config) : null;
+	const config = storeConfigFromEnv();
+	return config ? createS3Store(config) : null;
 }
 
 /** Tests only: `undefined` goes back to the env. */

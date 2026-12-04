@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { WEB_S3_CONNECT_SRC } from "../../../../packages/core/src/web-storage-hosts";
 import { appCsp, siteCsp } from "./csp";
+import { storageOriginFromEnv } from "./storage/s3-config";
 
 const ORIGINS = {
 	umamiUrl: "https://umami.example",
 	betterAuthUrl: "",
 	catalogUrl: "https://catalog.lesefluss.app",
 	sentryOrigin: "https://o1.ingest.sentry.io",
+	storageOrigin: "",
 };
 
 const connectSrcOf = (csp: string) =>
@@ -33,6 +35,47 @@ describe("content security policy", () => {
 				"https://*.s3.eu-west-1.amazonaws.com",
 			]),
 		);
+	});
+
+	it("lets /app reach exactly the configured object store, for Hetzner and the old R2 env (LESE-353)", () => {
+		const hetzner = storageOriginFromEnv({
+			S3_ENDPOINT: "https://fsn1.your-objectstorage.com",
+			S3_REGION: "fsn1",
+			S3_BUCKET: "lesefluss",
+		});
+		expect(hetzner).toBe("https://lesefluss.fsn1.your-objectstorage.com");
+		const hetznerPath = storageOriginFromEnv({
+			S3_ENDPOINT: "https://fsn1.your-objectstorage.com",
+			S3_REGION: "fsn1",
+			S3_BUCKET: "lesefluss",
+			S3_ADDRESSING: "path",
+		});
+		expect(hetznerPath).toBe("https://fsn1.your-objectstorage.com");
+		const r2 = storageOriginFromEnv({
+			R2_ACCOUNT_ID: "acct",
+			R2_BUCKET: "images",
+		});
+		expect(r2).toBe("https://acct.r2.cloudflarestorage.com");
+		expect(storageOriginFromEnv({})).toBe("");
+		expect(
+			storageOriginFromEnv({
+				S3_ENDPOINT: "http://evil.example",
+				S3_REGION: "x",
+				S3_BUCKET: "abc",
+			}),
+		).toBe("");
+		for (const origin of [hetzner, hetznerPath, r2]) {
+			const sources = connectSrcOf(appCsp({ ...ORIGINS, storageOrigin: origin })) ?? [];
+			expect(sources).toEqual([
+				...(connectSrcOf(appCsp(ORIGINS)) ?? []).slice(0, 4),
+				origin,
+				...WEB_S3_CONNECT_SRC,
+			]);
+			expect(sources.filter((source) => source.includes("your-objectstorage.com"))).toEqual(
+				origin.includes("your-objectstorage.com") ? [origin] : [],
+			);
+		}
+		expect(connectSrcOf(siteCsp({ ...ORIGINS, storageOrigin: hetzner }))).not.toContain(hetzner);
 	});
 
 	it("opens AWS for S3 only, never every AWS service", () => {
