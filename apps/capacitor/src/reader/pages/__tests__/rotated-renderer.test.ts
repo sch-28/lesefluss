@@ -120,6 +120,38 @@ describe("rotated pages", () => {
 			expect(canvas.width).toBe(0);
 		});
 
+		it("draw the part asked of the upright page and turn it back over the turned page (LESE-347)", async () => {
+			const ctx = { translate: vi.fn(), rotate: vi.fn(), drawImage: vi.fn() };
+			vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as never);
+			const source = document.createElement("canvas");
+			const release = vi.fn();
+			const drawArea = vi.fn(async (_: number, __: number, area: PageRect) => ({
+				element: source,
+				scale: 2,
+				release,
+				area,
+			}));
+			const { renderer } = fileOf({ drawArea });
+			const turned = rotatedRenderer(renderer, 90);
+			const drawn = await turned.drawArea?.(0, 2, rect, new AbortController().signal);
+			expect(drawArea.mock.calls[0][2]).toEqual(rotatedRect(rect, 270));
+			for (const [key, value] of Object.entries(rect))
+				expect(drawn?.area[key as keyof PageRect]).toBeCloseTo(value, 9);
+			expect(release).toHaveBeenCalledOnce();
+
+			const box = { element: document.createElement("div"), scale: 1, anyScale: true, release };
+			const { renderer: text } = fileOf({ drawArea: async () => ({ ...box, area: rect }) });
+			const none = await rotatedRenderer(text, 90).drawArea?.(
+				0,
+				2,
+				rect,
+				new AbortController().signal,
+			);
+			expect(none, "a page that lays itself out has no detail").toBeNull();
+			expect(release).toHaveBeenCalledTimes(2);
+			expect(rotatedRenderer(fileOf().renderer, 90).drawArea).toBeUndefined();
+		});
+
 		it("frees the file's canvas when there is no context to turn it on", async () => {
 			vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 			const release = vi.fn();

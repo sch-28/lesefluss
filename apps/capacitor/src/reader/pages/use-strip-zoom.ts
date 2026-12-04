@@ -2,7 +2,8 @@ import { type RefObject, useEffect, useRef } from "react";
 import { doubleTapZoom, type Point, panOf, withPan, ZOOM_MIN, type ZoomFrame } from "./page-zoom";
 import type { PageZoomStore } from "./page-zoom-store";
 import type { StripHandle } from "./strip-handle";
-import { type StripLaidZoom, scaleToZoom } from "./use-strip-laid-zoom";
+import { scaleToZoom } from "./strip-scale";
+import type { LaidZoom } from "./use-laid-zoom";
 import { useStripPinch } from "./use-strip-pinch";
 
 /**
@@ -17,14 +18,14 @@ export function useStripZoom(
 	handle: StripHandle | null,
 	zoom: PageZoomStore,
 	frame: ZoomFrame | null,
-	laidZoom: StripLaidZoom,
+	laidZoom: LaidZoom,
 ) {
 	const { level } = laidZoom;
 	const frameRef = useRef(frame);
 	frameRef.current = frame;
 	zoom.setFrame(frame);
-	const laidZoomRef = useRef(laidZoom);
-	laidZoomRef.current = laidZoom;
+	const holdRef = useRef(laidZoom);
+	holdRef.current = laidZoom;
 	const laidLevel = useRef(level);
 	const pages = useRef<HTMLDivElement>(null);
 	const syncing = useRef(false);
@@ -68,7 +69,7 @@ export function useStripZoom(
 		[zoom, handle],
 	);
 
-	const scrollWatch = useStripPinch(host, zoom, frameRef, laidZoomRef, local, sync);
+	const scrollWatch = useStripPinch(host, zoom, frameRef, holdRef, local, sync);
 
 	return {
 		/**
@@ -99,9 +100,9 @@ export function useStripZoom(
 			if (!now) return;
 			sync();
 			// Laid out at once, as at a pinch's end: back at fit the tapped point stays under the finger.
-			laidZoomRef.current.hold();
+			holdRef.current.hold();
 			zoom.set(doubleTapZoom(zoom.get(), now, local(at)));
-			laidZoomRef.current.lift();
+			holdRef.current.lift();
 		},
 	};
 }

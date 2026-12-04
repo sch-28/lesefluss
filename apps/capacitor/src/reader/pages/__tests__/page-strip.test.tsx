@@ -2,11 +2,12 @@ import { pngHeader } from "@lesefluss/book-import/test-fixtures/build-cbz";
 import { act } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { render } from "@/test/render";
+import type { PageRect } from "../page-content";
 import type { PageRenderer, PageSize } from "../page-renderer";
-import { SHARPEN_MS } from "../page-zoom";
 import { createPageZoom } from "../page-zoom-store";
 import { streamRenderer } from "../stream-pages";
 import type { StripHandle } from "../strip-handle";
+import { WHEEL_REST_MS } from "../use-laid-zoom";
 
 vi.mock("../use-box", () => ({ useBox: () => ({ width: 400, height: 800 }) }));
 vi.mock("../use-strip-draw", () => ({ useStripScheduler: () => null }));
@@ -74,6 +75,7 @@ function rendererOf(heights: number[], start: number) {
 }
 
 afterEach(() => {
+	vi.unstubAllGlobals();
 	document.body.innerHTML = "";
 });
 
@@ -336,7 +338,7 @@ describe("the scroll strip zoomed", () => {
 		viewport.scrollTop = 300;
 		const touch = (type: string, fingers: [number, number][]) => {
 			const event = new Event(type, { bubbles: true, cancelable: true });
-			const touches = fingers.map(([x, y]) => ({ clientX: x, clientY: y }));
+			const touches = fingers.map(([x, y], identifier) => ({ identifier, clientX: x, clientY: y }));
 			Object.defineProperty(event, "touches", { value: touches });
 			Object.defineProperty(event, "changedTouches", { value: touches });
 			act(() => void viewport.dispatchEvent(event));
@@ -393,7 +395,7 @@ describe("the scroll strip zoomed", () => {
 			added = fingers.length,
 		) => {
 			const event = new Event(type, { bubbles: true, cancelable });
-			const touches = fingers.map(([x, y]) => ({ clientX: x, clientY: y }));
+			const touches = fingers.map(([x, y], identifier) => ({ identifier, clientX: x, clientY: y }));
 			Object.defineProperty(event, "touches", { value: touches });
 			Object.defineProperty(event, "changedTouches", { value: touches.slice(-added) });
 			act(() => void viewport.dispatchEvent(event));
@@ -466,7 +468,7 @@ describe("the scroll strip zoomed", () => {
 		viewport.scrollTop = 300;
 		const touch = (type: string, fingers: [number, number][], added = fingers.length) => {
 			const event = new Event(type, { bubbles: true, cancelable: true });
-			const touches = fingers.map(([x, y]) => ({ clientX: x, clientY: y }));
+			const touches = fingers.map(([x, y], identifier) => ({ identifier, clientX: x, clientY: y }));
 			Object.defineProperty(event, "touches", { value: touches });
 			Object.defineProperty(event, "changedTouches", { value: touches.slice(-added) });
 			act(() => void viewport.dispatchEvent(event));
@@ -512,7 +514,7 @@ describe("the scroll strip zoomed", () => {
 		viewport.scrollTop = 300;
 		const touch = (type: string, fingers: [number, number][], changed = fingers.length) => {
 			const event = new Event(type, { bubbles: true, cancelable: true });
-			const touches = fingers.map(([x, y]) => ({ clientX: x, clientY: y }));
+			const touches = fingers.map(([x, y], identifier) => ({ identifier, clientX: x, clientY: y }));
 			Object.defineProperty(event, "touches", { value: touches });
 			Object.defineProperty(event, "changedTouches", { value: touches.slice(-changed) });
 			act(() => void viewport.dispatchEvent(event));
@@ -570,7 +572,7 @@ describe("the scroll strip zoomed", () => {
 		const pages = viewport.firstElementChild as HTMLElement;
 		const touch = (type: string, fingers: [number, number][]) => {
 			const event = new Event(type, { bubbles: true, cancelable: true });
-			const touches = fingers.map(([x, y]) => ({ clientX: x, clientY: y }));
+			const touches = fingers.map(([x, y], identifier) => ({ identifier, clientX: x, clientY: y }));
 			Object.defineProperty(event, "touches", { value: touches });
 			Object.defineProperty(event, "changedTouches", { value: touches });
 			act(() => void viewport.dispatchEvent(event));
@@ -656,50 +658,74 @@ describe("the scroll strip zoomed", () => {
 		expect(pages.style.transform).toBe("");
 	});
 
-	it("a pinch keeps following the fingers when the page under them is swapped out mid-gesture, and lays out when they lift (LESE-345)", async () => {
+	it("no touch starts on a page, so a page swapped out mid-pinch takes the gesture with it no more (LESE-345, LESE-347)", async () => {
 		const { zoom, viewport, pages } = await zoomableStrip();
+		expect(pages.style.pointerEvents, "every touch targets the strip itself").toBe("none");
 		const canvas = document.createElement("canvas");
 		pages.querySelector("[data-testid='page-view-page']")?.firstElementChild?.append(canvas);
-		const touchOn = (type: string, fingers: [number, number][], changed = fingers.length) => {
+		const touch = (type: string, fingers: [number, number, number][], changed = fingers.length) => {
 			const event = new Event(type, { bubbles: true, cancelable: true });
-			const touches = fingers.map(([x, y]) => ({ clientX: x, clientY: y, target: canvas }));
+			const touches = fingers.map(([identifier, x, y]) => ({ identifier, clientX: x, clientY: y }));
 			Object.defineProperty(event, "touches", { value: touches });
 			Object.defineProperty(event, "changedTouches", { value: touches.slice(-changed) });
-			act(() => void canvas.dispatchEvent(event));
+			act(() => void viewport.dispatchEvent(event));
 			return event;
 		};
-		touchOn("touchstart", [[100, 400]]);
-		touchOn(
+		touch("touchstart", [[7, 100, 400]]);
+		touch(
 			"touchstart",
 			[
-				[100, 400],
-				[300, 400],
+				[7, 100, 400],
+				[9, 300, 400],
 			],
 			1,
 		);
-		touchOn("touchmove", [
-			[50, 400],
-			[350, 400],
+		touch("touchmove", [
+			[7, 50, 400],
+			[9, 350, 400],
 		]);
 		expect(zoom.get().zoom).toBe(1.5);
 
-		// The sharper redraw puts a new canvas in, as the logged stall (device 9): the old one leaves the page.
 		canvas.remove();
-		const moved = touchOn("touchmove", [
-			[0, 400],
-			[400, 400],
+		const moved = touch("touchmove", [
+			[7, 0, 400],
+			[9, 400, 400],
 		]);
-		expect(zoom.get().zoom, "the moves of a detached page still zoom").toBe(2);
+		expect(zoom.get().zoom, "the moves after the swap still zoom").toBe(2);
 		expect(moved.defaultPrevented).toBe(true);
 		expect(pages.style.width, "still only scaled").toBe("400px");
-		touchOn("touchend", [[0, 400]], 1);
-		touchOn("touchend", []);
-		expect(pages.style.width, "the lift reaches the strip").toBe("800px");
+
+		touch(
+			"touchstart",
+			[
+				[4, 200, 100],
+				[7, 0, 400],
+				[9, 400, 400],
+			],
+			1,
+		);
+		touch("touchmove", [
+			[4, 200, 700],
+			[7, 0, 400],
+			[9, 400, 400],
+		]);
+		expect(zoom.get().zoom, "a third finger listed first does not take over the pinch").toBe(2);
+		touch(
+			"touchend",
+			[
+				[4, 200, 700],
+				[9, 400, 400],
+			],
+			1,
+		);
+		expect(pages.style.width, "two fingers still down go on pinching").toBe("400px");
+		touch("touchend", [], 2);
+		expect(pages.style.width, "the lift lays out").toBe("800px");
 		expect(pages.style.transform).toBe("");
 		expect(viewport.style.overflowX).toBe("auto");
 	});
 
-	it("replays the device 9 stall: two fingers down on a page canvas, the canvas removed 67 ms in, the moves after it still zoom (LESE-345)", async () => {
+	it("replays the device 9 stall: two fingers down, the page canvas removed 67 ms in, the moves after it still zoom (LESE-345, LESE-347)", async () => {
 		// Event order and times from lese-evidence/device9/touchlog-1.txt at 6346 ms (touchstart, touchstart,
 		// touchmove, RM 1, lostpointercapture with a detached target, then no event reached the strip).
 		// The log has no coordinates, so the fingers spread evenly.
@@ -714,7 +740,7 @@ describe("the scroll strip zoomed", () => {
 			[101, "end", 1],
 			[109, "end", 0],
 		];
-		const { zoom, pages } = await zoomableStrip();
+		const { zoom, pages, viewport } = await zoomableStrip();
 		const canvas = document.createElement("canvas");
 		pages.querySelector("[data-testid='page-view-page']")?.firstElementChild?.append(canvas);
 		let spread = 100;
@@ -730,17 +756,17 @@ describe("the scroll strip zoomed", () => {
 			if (step === "move") spread += 50;
 			const touches = [200 - spread, 200 + spread]
 				.slice(0, fingers)
-				.map((x) => ({ clientX: x, clientY: 400, target: canvas }));
+				.map((x, identifier) => ({ identifier, clientX: x, clientY: 400 }));
 			const event = new Event(`touch${step}`, { bubbles: true, cancelable: true });
 			Object.defineProperty(event, "touches", { value: touches });
 			Object.defineProperty(event, "changedTouches", {
-				value: step === "end" ? [{ target: canvas }] : touches.slice(-1),
+				value: step === "end" ? [{ identifier: fingers }] : touches.slice(-1),
 			});
-			act(() => void canvas.dispatchEvent(event));
+			act(() => void viewport.dispatchEvent(event));
 			if (step === "move") zooms.push(zoom.get().zoom);
 		}
 		expect(zooms, "every move after the removal still zooms").toEqual([1.5, 2, 2.5, 3]);
-		expect(pages.style.width, "the lift on the detached canvas lays out").toBe("1200px");
+		expect(pages.style.width, "the lift lays out").toBe("1200px");
 		expect(pages.style.transform).toBe("");
 	});
 
@@ -779,7 +805,7 @@ describe("the scroll strip zoomed", () => {
 				Object.assign(event, { ctrlKey: true, deltaY, clientX: 200, clientY: 450 });
 				viewport.dispatchEvent(event);
 			});
-		const rest = () => act(async () => new Promise((r) => setTimeout(r, SHARPEN_MS + 20)));
+		const rest = () => act(async () => new Promise((r) => setTimeout(r, WHEEL_REST_MS + 20)));
 
 		wheel(-200);
 		expect(zoom.get().zoom).toBeGreaterThan(1);
@@ -797,5 +823,76 @@ describe("the scroll strip zoomed", () => {
 		expect(pages.style.width).toBe("400px");
 		expect(Math.abs(shownAt(backAtFit) - 450)).toBeLessThanOrEqual(2);
 		expect(onFit, "a wheel back to fit re-aims nothing").not.toHaveBeenCalled();
+	});
+
+	it("draws the sharp detail of the zoomed part only once the fingers lift, again once a scroll ends, and none at fit (LESE-347)", async () => {
+		vi.stubGlobal("devicePixelRatio", 2);
+		const { renderer, land } = rendererOf([1000, 1000, 1000], 0);
+		const drawArea = vi.fn(() => new Promise<null>(() => {}));
+		const zoom = createPageZoom();
+		let strip: StripHandle | null = null;
+		await render(
+			<PageStrip
+				renderer={{ ...renderer, drawArea }}
+				startPage={0}
+				isEink={false}
+				onMount={(handle) => {
+					strip = handle;
+					return () => {};
+				}}
+				onMiddleTap={() => {}}
+				onStep={() => {}}
+				zoom={zoom}
+				onFit={() => {}}
+			/>,
+		);
+		await land();
+		const viewport = (strip as unknown as StripHandle).viewport;
+		const pages = viewport.firstElementChild as HTMLElement;
+		Object.defineProperty(viewport, "clientWidth", { get: () => 400 });
+		Object.defineProperty(pages, "offsetWidth", {
+			get: () => Number.parseFloat(pages.style.width),
+		});
+		const touch = (type: string, fingers: [number, number][]) => {
+			const event = new Event(type, { bubbles: true, cancelable: true });
+			const touches = fingers.map(([x, y], identifier) => ({ identifier, clientX: x, clientY: y }));
+			Object.defineProperty(event, "touches", { value: touches });
+			Object.defineProperty(event, "changedTouches", { value: touches });
+			act(() => void viewport.dispatchEvent(event));
+		};
+		expect(viewport.className).not.toContain("scroll-axis-lock");
+		touch("touchstart", [
+			[150, 400],
+			[250, 400],
+		]);
+		touch("touchmove", [
+			[50, 400],
+			[350, 400],
+		]);
+		expect(zoom.get().zoom).toBe(3);
+		expect(drawArea, "nothing drawn sharper while the pinch runs").not.toHaveBeenCalled();
+		touch("touchend", []);
+		expect(drawArea, "the detail starts as the fingers lift, with no wait").toHaveBeenCalledOnce();
+		const [index, scale, area] = drawArea.mock.calls[0] as unknown as [number, number, PageRect];
+		expect(index).toBe(0);
+		expect(scale).toBeGreaterThan(2);
+		expect(area.width * area.height, "only the part in view").toBeLessThan(0.5);
+		expect(viewport.className, "zoomed, a diagonal drag pans both ways (LESE-346)").toContain(
+			"[scroll-axis-lock:none]",
+		);
+
+		viewport.scrollTop += 1500;
+		await act(async () => {
+			viewport.dispatchEvent(new Event("scroll"));
+			viewport.dispatchEvent(new Event("scrollend"));
+			await new Promise((r) => setTimeout(r, 150));
+		});
+		const after = drawArea.mock.calls.slice(1) as unknown as [number][];
+		expect(
+			after.map(([page]) => page),
+			"the two pages now in view",
+		).toEqual([0, 1]);
+		act(() => zoom.reset());
+		expect(viewport.className).not.toContain("scroll-axis-lock");
 	});
 });

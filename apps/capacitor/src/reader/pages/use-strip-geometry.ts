@@ -3,7 +3,7 @@ import type { PageRenderer } from "./page-renderer";
 import type { ZoomFrame } from "./page-zoom";
 import type { PageZoomStore } from "./page-zoom-store";
 import { stripGeometry } from "./strip-geometry";
-import { useStripLaidZoom } from "./use-strip-laid-zoom";
+import { useLaidZoom } from "./use-laid-zoom";
 import type { StripRange } from "./use-strip-range";
 import { useStripSizes } from "./use-strip-sizes";
 
@@ -22,7 +22,7 @@ export function useStripGeometry(
 	box: { width: number; height: number } | null,
 	zoom: PageZoomStore,
 ) {
-	const laidZoom = useStripLaidZoom(zoom);
+	const laidZoom = useLaidZoom(zoom, { opensAtFit: true });
 	const { level } = laidZoom;
 	const sizes = useStripSizes(renderer, near);
 	const fitWidth = box ? Math.min(box.width, STRIP_MAX_WIDTH) : 0;

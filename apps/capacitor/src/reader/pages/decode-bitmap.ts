@@ -1,10 +1,12 @@
 import { log } from "../../utils/log";
 
-export type DecodeRequest = { id: number; blob: Blob; options?: ImageBitmapOptions };
+export type Crop = { x: number; y: number; width: number; height: number };
+export type DecodeRequest = { id: number; blob: Blob; options?: ImageBitmapOptions; crop?: Crop };
 export type DecodeResponse = { id: number; bitmap?: ImageBitmap; error?: string };
 type Asked = {
 	blob: Blob;
 	options?: ImageBitmapOptions;
+	crop?: Crop;
 	resolve: (bitmap: ImageBitmap) => void;
 	reject: (error: Error) => void;
 };
@@ -14,8 +16,12 @@ let isBroken = false;
 let nextId = 0;
 const waiting = new Map<number, Asked>();
 
-const onMainThread = (asked: Asked) =>
-	createImageBitmap(asked.blob, asked.options).then(asked.resolve, asked.reject);
+/** As the worker decodes: `crop` in the image's own pixels, `options` resizing the cropped part. */
+const onMainThread = ({ blob, options, crop, resolve, reject }: Asked) =>
+	(crop
+		? createImageBitmap(blob, crop.x, crop.y, crop.width, crop.height, options)
+		: createImageBitmap(blob, options)
+	).then(resolve, reject);
 
 function breakDown(reason: unknown) {
 	log.warn("pages", "decode worker failed; decoding pages on the main thread:", reason);
@@ -45,15 +51,19 @@ async function createWorker(): Promise<Worker> {
  * thread that asked for it, and on the main thread a large page's sharper redraw stalls
  * a frame for 75 ms at 6x CPU (LESE-344). Without workers it decodes here.
  */
-export function decodeBitmap(blob: Blob, options?: ImageBitmapOptions): Promise<ImageBitmap> {
+export function decodeBitmap(
+	blob: Blob,
+	options?: ImageBitmapOptions,
+	crop?: Crop,
+): Promise<ImageBitmap> {
 	return new Promise((resolve, reject) => {
-		const asked = { blob, options, resolve, reject };
+		const asked = { blob, options, crop, resolve, reject };
 		if (isBroken || typeof Worker !== "function") return void onMainThread(asked);
 		worker ??= createWorker();
 		const id = nextId++;
 		waiting.set(id, asked);
 		worker.then(
-			(on) => on.postMessage({ id, blob, options } satisfies DecodeRequest),
+			(on) => on.postMessage({ id, blob, options, crop } satisfies DecodeRequest),
 			(reason) => {
 				if (waiting.has(id)) breakDown(reason);
 			},

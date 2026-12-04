@@ -360,6 +360,22 @@ describe("drawing a comic page", () => {
 		expect(isOpaque(new Uint8Array(40), "image/webp")).toBe(false);
 	});
 
+	it("decodes only the part asked, cropped in the image's own pixels before it is resized (LESE-347)", async () => {
+		const area = { x: 0.25, y: 0.5, width: 0.5, height: 0.25 };
+		const drawn = await drawImage(pngHeader(2400, 3600), 0.5, signal(), area);
+		expect(decode.mock.calls[0].slice(1)).toEqual([
+			600,
+			1800,
+			1200,
+			900,
+			{ resizeWidth: 600, resizeHeight: 450, resizeQuality: "high" },
+		]);
+		expect(drawn.area).toEqual(area);
+		expect(drawn.scale).toBe(0.5);
+		await drawImage(pngHeader(2400, 3600), 0.5, signal());
+		expect(decode.mock.calls[1], "the whole page is decoded uncropped").toHaveLength(2);
+	});
+
 	it("never decodes larger than the image itself", async () => {
 		await drawImage(pngHeader(800, 1200), 2, signal());
 		expect(decode.mock.calls[0][1]).toBeUndefined();

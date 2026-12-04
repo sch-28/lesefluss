@@ -1,5 +1,5 @@
 import type { SpreadHint } from "./layout/spread-plan";
-import type { PageLine, PageLink } from "./page-content";
+import type { PageLine, PageLink, PageRect } from "./page-content";
 import type { Direction } from "./page-zoom";
 
 /** A page's size in CSS px at scale 1. */
@@ -15,6 +15,9 @@ export type DrawnPage = {
 	sharpestAt?: number;
 	release(): void;
 };
+
+/** Part of a page drawn on its own; `area` is the part its pixels show, as page fractions. */
+export type DrawnArea = DrawnPage & { area: PageRect };
 
 /** What a page view draws from, PDF or comic images: pages counted from 0, each measured first. */
 export type PageRenderer = {
@@ -34,8 +37,17 @@ export type PageRenderer = {
 	/** The size of `index` once measured, else null. */
 	size(index: number): PageSize | null;
 	measure(index: number): Promise<PageSize>;
+	/** No page draws sharper past this scale, as an image past its own size. */
+	readonly sharpestAt?: number;
 	/** Rejects with an AbortError once `signal` aborts. */
 	draw(index: number, scale: number, signal: AbortSignal): Promise<DrawnPage>;
+	/** Only `area` of the page at `scale`, too sharp to draw whole; null for a page that lays itself out. */
+	drawArea?(
+		index: number,
+		scale: number,
+		area: PageRect,
+		signal: AbortSignal,
+	): Promise<DrawnArea | null>;
 	/** The page's text lines (top first) and links; each absent where pages carry none. */
 	textLines?(index: number): Promise<PageLine[]>;
 	links?(index: number): Promise<PageLink[]>;

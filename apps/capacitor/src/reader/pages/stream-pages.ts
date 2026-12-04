@@ -3,6 +3,7 @@ import type { PageStream } from "@/services/connectors/storage-source";
 import { abortError, drawImage } from "./comic-draw";
 import { MAX_PARALLEL_DRAWS } from "./draw-lanes";
 import { createLimit } from "./limit";
+import type { PageRect } from "./page-content";
 import { PagesOpenFailure, pagesOpenErrorOf } from "./page-errors";
 import type { PageRenderer, PageSize } from "./page-renderer";
 import type { PagesFile } from "./pages-file";
@@ -94,6 +95,15 @@ export function streamRenderer(
 		return bytes;
 	};
 
+	const drawn = async (index: number, scale: number, signal: AbortSignal, area?: PageRect) => {
+		if (signal.aborted) throw abortError();
+		const bytes = await pageBytes(index);
+		return draws(async () => {
+			if (signal.aborted) throw abortError();
+			return drawImage(bytes, scale, signal, area);
+		});
+	};
+
 	return {
 		pageCount,
 		isStreamed: true,
@@ -107,14 +117,9 @@ export function streamRenderer(
 			sizes[index] = image.size;
 			return image.size;
 		},
-		async draw(index, scale, signal) {
-			if (signal.aborted) throw abortError();
-			const bytes = await pageBytes(index);
-			return draws(async () => {
-				if (signal.aborted) throw abortError();
-				return drawImage(bytes, scale, signal);
-			});
-		},
+		sharpestAt: 1,
+		draw: (index, scale, signal) => drawn(index, scale, signal),
+		drawArea: (index, scale, area, signal) => drawn(index, scale, signal, area),
 		async close() {
 			closed = true;
 			cache.clear();

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-type Posted = { id: number; blob: Blob; options?: ImageBitmapOptions };
+type Posted = { id: number; blob: Blob; options?: ImageBitmapOptions; crop?: unknown };
 
 class FakeWorker {
 	static made: FakeWorker[] = [];
@@ -90,5 +90,21 @@ describe("decoding a page's bitmap (LESE-344)", () => {
 		const { decodeBitmap } = await import("../decode-bitmap");
 		await decodeBitmap(blob, resize);
 		expect(onMain).toHaveBeenCalledWith(blob, resize);
+	});
+
+	it("hands a crop to the worker, and crops on the main thread too (LESE-347)", async () => {
+		const crop = { x: 10, y: 20, width: 30, height: 40 };
+		const { decodeBitmap } = await import("../decode-bitmap");
+		const asked = decodeBitmap(blob, resize, crop);
+		await settle();
+		const [worker] = FakeWorker.made;
+		expect(worker.posted[0].crop).toEqual(crop);
+		worker.reply({ id: worker.posted[0].id, bitmap: bitmap() });
+		await asked;
+		vi.resetModules();
+		vi.stubGlobal("Worker", undefined);
+		const { decodeBitmap: here } = await import("../decode-bitmap");
+		await here(blob, resize, crop);
+		expect(onMain).toHaveBeenCalledWith(blob, 10, 20, 30, 40, resize);
 	});
 });

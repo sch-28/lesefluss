@@ -63,6 +63,12 @@ function comicRenderer(
 		sizes[index] = image.size;
 		return image.size;
 	};
+	const bytesOf = async (index: number, signal: AbortSignal) => {
+		if (signal.aborted) throw abortError();
+		const bytes = await comic.readPage(index);
+		if (signal.aborted) throw abortError();
+		return bytes;
+	};
 	return {
 		pageCount,
 		...(direction && { direction }),
@@ -74,6 +80,7 @@ function comicRenderer(
 		drawsAtOnce: MAX_PARALLEL_DRAWS,
 		size: (index) => sizes[index] ?? textPages?.sizes.get(index) ?? null,
 		measure,
+		sharpestAt: 1,
 		draw: (index, scale, signal) =>
 			limited(async () => {
 				if (signal.aborted) throw abortError();
@@ -83,10 +90,14 @@ function comicRenderer(
 					if (signal.aborted) throw abortError();
 					return drawTextPage(html, textSize, scale);
 				}
-				const bytes = await comic.readPage(index);
-				if (signal.aborted) throw abortError();
-				return drawImage(bytes, scale, signal);
+				return drawImage(await bytesOf(index, signal), scale, signal);
 			}),
+		drawArea: (index, scale, area, signal) =>
+			limited(async () =>
+				textPages?.sizes.has(index)
+					? null
+					: drawImage(await bytesOf(index, signal), scale, signal, area),
+			),
 		close: async () => release(),
 	};
 }

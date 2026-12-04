@@ -146,9 +146,13 @@ test.describe("phone", () => {
 		await touch(cdp, "touchMove", at(100));
 		await expect.poll(() => zoomOf(page)).toBe(100);
 		// As a sharper redraw does: the canvas under the fingers leaves the page for a new one.
+		// The pages take no touches (LESE-347), so the canvas is found by its box, not by hit test.
 		const swapped = await page.evaluate(({ x, y }) => {
-			const under = document.elementFromPoint(x, y);
-			if (!(under instanceof HTMLCanvasElement)) return false;
+			const under = [...document.querySelectorAll("canvas")].find((canvas) => {
+				const r = canvas.getBoundingClientRect();
+				return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+			});
+			if (!under) return false;
 			under.replaceWith(under.cloneNode());
 			return true;
 		}, mid);

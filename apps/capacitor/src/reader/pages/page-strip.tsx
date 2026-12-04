@@ -7,7 +7,7 @@ import { PageLoading } from "./page-loading";
 import { ORIGINAL_LOOK, type PageLook } from "./page-look";
 import { type PinLayerInput, pinLayerOf } from "./page-pins";
 import type { PageRenderer } from "./page-renderer";
-import { SHARPEN_MS, ZOOM_MIN } from "./page-zoom";
+import { ZOOM_MIN } from "./page-zoom";
 import type { PageZoomStore } from "./page-zoom-store";
 import type { PageState } from "./render-scheduler";
 import { placeAt, type StripGeometry, stripGeometry, yOf } from "./strip-geometry";
@@ -15,7 +15,7 @@ import { createStripHandle, type StripHandle } from "./strip-handle";
 import { useBox } from "./use-box";
 import { useDoubleTap } from "./use-double-tap";
 import { useLate } from "./use-late";
-import { useSettled } from "./use-settled";
+import { useStripDetail } from "./use-strip-detail";
 import { useStripScheduler } from "./use-strip-draw";
 import { useStripGeometry } from "./use-strip-geometry";
 import { useStripRange } from "./use-strip-range";
@@ -97,6 +97,7 @@ export function PageStrip(props: Props) {
 		if (Math.abs(kept - handle.viewport.scrollTop) >= 0.5) handle.scrollTo(kept);
 	}, [geometry, handle]);
 	useLayoutEffect(() => (handle ? onMount(handle) : undefined), [handle, onMount]);
+	const detailOf = useStripDetail(renderer, host, pagesRef, geometry, laidZoom);
 
 	useLayoutEffect(() => {
 		if (geometry && handle) readRange();
@@ -109,7 +110,7 @@ export function PageStrip(props: Props) {
 	}, [onShownPages, geometry, range.first, range.last]);
 	useLayoutEffect(() => (onShownPages ? () => onShownPages([]) : undefined), [onShownPages]);
 
-	const scheduler = useStripScheduler(renderer, range, fitWidth, useSettled(level, SHARPEN_MS));
+	const scheduler = useStripScheduler(renderer, range, fitWidth, level);
 	const middleTap = useDoubleTap(onMiddleTap, isEink ? undefined : stripZoom.onDoubleTap);
 	const taps = useStripTaps(isEink, middleTap, onStep, tapAt);
 	const isMeasuring = useLate(geometry === null);
@@ -125,7 +126,8 @@ export function PageStrip(props: Props) {
 				stripZoom.onScroll();
 				readRange();
 			}}
-			className={`app-scroll relative min-h-0 flex-1 select-none ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"}`}
+			// Zoomed, a diagonal drag pans both ways instead of snapping to one axis (Chromium only).
+			className={`app-scroll relative min-h-0 flex-1 select-none ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"} ${level > ZOOM_MIN ? "[scroll-axis-lock:none]" : ""}`}
 			style={{
 				overflowAnchor: "none",
 				overflowX: level > ZOOM_MIN ? "auto" : "hidden",
@@ -139,7 +141,12 @@ export function PageStrip(props: Props) {
 		>
 			{isMeasuring && <PageLoading />}
 			{geometry && (
-				<div ref={pagesRef} className="relative mx-auto" style={{ width, height: geometry.total }}>
+				<div
+					ref={pagesRef}
+					className="relative mx-auto"
+					// No touch starts on a page, whose canvas a sharper draw swaps out mid-gesture.
+					style={{ width, height: geometry.total, pointerEvents: "none" }}
+				>
 					{pages.map((index) => (
 						<div key={index} className="absolute left-0" style={{ top: geometry.tops[index] }}>
 							<PageFrame
@@ -152,6 +159,7 @@ export function PageStrip(props: Props) {
 								onRetry={() => scheduler?.retry(index)}
 								onReadAsText={null}
 								hasControls={!!links || !!pins}
+								detail={detailOf(index)}
 								overlay={
 									<>
 										{links?.over(index)}

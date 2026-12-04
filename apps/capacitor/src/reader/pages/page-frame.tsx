@@ -1,10 +1,12 @@
 import { type ReactNode, useRef } from "react";
+import { PageDetailLayer } from "./page-detail-layer";
 import { PageFailed } from "./page-failed";
 import { PageLoading } from "./page-loading";
 import { isPaperPage, ORIGINAL_LOOK, type PageLook, pageFilter, SEPIA_PAPER } from "./page-look";
 import type { PageState } from "./render-scheduler";
 import { useAttachedPage } from "./use-attached-page";
 import { useLate } from "./use-late";
+import type { PageDetail } from "./use-page-detail";
 
 /**
  * One page at its fitted size, its pixels as drawn under the book's page look;
@@ -21,6 +23,7 @@ export function PageFrame({
 	isFlush = false,
 	look = ORIGINAL_LOOK,
 	hasControls = false,
+	detail = null,
 }: {
 	size: { width: number; height: number };
 	state: PageState;
@@ -35,6 +38,8 @@ export function PageFrame({
 	look?: PageLook;
 	/** The overlay holds controls, the page's links. */
 	hasControls?: boolean;
+	/** Part of the page drawn sharper than the whole, over it. */
+	detail?: PageDetail | null;
 }) {
 	const holder = useRef<HTMLDivElement>(null);
 	const drawn = state.status === "drawn" ? state.page.element : null;
@@ -54,6 +59,7 @@ export function PageFrame({
 			data-status={state.status}
 		>
 			<div ref={holder} className="absolute inset-0" style={filter ? { filter } : undefined} />
+			{drawn && detail && <PageDetailLayer detail={detail} filter={filter} />}
 			{isPaper && look.colours === "sepia" && (
 				<div
 					aria-hidden

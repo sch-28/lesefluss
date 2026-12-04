@@ -1,6 +1,7 @@
 import type { PageRotation } from "@lesefluss/core";
 import type { PageRect } from "./page-content";
-import type { DrawnPage, PageRenderer, PageSize } from "./page-renderer";
+import type { DrawnArea, DrawnPage, PageRenderer, PageSize } from "./page-renderer";
+import { turnedCanvas } from "./rotated-canvas";
 
 const isSideways = (rotation: PageRotation) => rotation === 90 || rotation === 270;
 
@@ -15,21 +16,6 @@ export function rotatedRect(rect: PageRect, rotation: PageRotation): PageRect {
 	if (rotation === 180) return { x: 1 - x - width, y: 1 - y - height, width, height };
 	if (rotation === 270) return { x: y, y: 1 - x - width, width: height, height: width };
 	return rect;
-}
-
-function rotatedCanvas(source: HTMLCanvasElement, rotation: PageRotation): HTMLCanvasElement {
-	const canvas = document.createElement("canvas");
-	const turned = rotatedSize({ width: source.width, height: source.height }, rotation);
-	canvas.width = turned.width;
-	canvas.height = turned.height;
-	const ctx = canvas.getContext("2d");
-	if (!ctx) throw new Error("PAGE_NO_CANVAS");
-	if (rotation === 90) ctx.translate(source.height, 0);
-	else if (rotation === 180) ctx.translate(source.width, source.height);
-	else ctx.translate(0, source.width);
-	ctx.rotate((rotation * Math.PI) / 180);
-	ctx.drawImage(source, 0, 0);
-	return canvas;
 }
 
 /** A box that lays itself out (a fixed-layout text page), turned inside one of the turned shape. */
@@ -65,6 +51,31 @@ function rotatedBox(drawn: DrawnPage, rotation: PageRotation): DrawnPage {
 	};
 }
 
+const backTurn = (rotation: PageRotation) => ((360 - rotation) % 360) as PageRotation;
+
+async function drawAreaRotated(
+	renderer: PageRenderer,
+	rotation: PageRotation,
+	index: number,
+	scale: number,
+	area: PageRect,
+	signal: AbortSignal,
+): Promise<DrawnArea | null> {
+	const drawn = await renderer.drawArea?.(
+		index,
+		scale,
+		rotatedRect(area, backTurn(rotation)),
+		signal,
+	);
+	if (!drawn) return null;
+	const turned = drawn.anyScale ? null : turnedCanvas(drawn, rotation);
+	if (!turned) {
+		drawn.release();
+		return null;
+	}
+	return { ...turned, area: rotatedRect(drawn.area, rotation) };
+}
+
 async function drawRotated(
 	renderer: PageRenderer,
 	rotation: PageRotation,
@@ -74,16 +85,7 @@ async function drawRotated(
 ): Promise<DrawnPage> {
 	const drawn = await renderer.draw(index, scale, signal);
 	if (drawn.anyScale) return rotatedBox(drawn, rotation);
-	if (!(drawn.element instanceof HTMLCanvasElement)) return drawn;
-	try {
-		const canvas = rotatedCanvas(drawn.element, rotation);
-		const release = () => {
-			canvas.width = canvas.height = 0;
-		};
-		return { element: canvas, scale: drawn.scale, sharpestAt: drawn.sharpestAt, release };
-	} finally {
-		drawn.release();
-	}
+	return turnedCanvas(drawn, rotation) ?? drawn;
 }
 
 /**
@@ -112,7 +114,12 @@ export function rotatedRenderer(renderer: PageRenderer, rotation: PageRotation):
 			return size && rotatedSize(size, rotation);
 		},
 		measure: async (index) => rotatedSize(await renderer.measure(index), rotation),
+		sharpestAt: renderer.sharpestAt,
 		draw: (index, scale, signal) => drawRotated(renderer, rotation, index, scale, signal),
+		...(renderer.drawArea && {
+			drawArea: (index: number, scale: number, area: PageRect, signal: AbortSignal) =>
+				drawAreaRotated(renderer, rotation, index, scale, area, signal),
+		}),
 		...(renderer.links && {
 			links: async (index: number) =>
 				(await renderer.links?.(index))?.map((link) => ({

@@ -5,7 +5,6 @@ import { dispatchCommandKey } from "@/commands/dispatcher";
 import { click, flush, type Rendered, render } from "../../test/render";
 import { RELEASE_GRACE_MS } from "../grace-registry";
 import type { PageRenderer, PageSize } from "../pages/page-renderer";
-import { SHARPEN_MS } from "../pages/page-zoom";
 import { DOUBLE_TAP_MS } from "../pages/use-page-pointers";
 
 const db = vi.hoisted(() => ({
@@ -830,10 +829,10 @@ describe("going to a page, the page slider and zoom", () => {
 		const fitWidth = page(view)?.style.width;
 		await keyDown(window, "=", { ctrlKey: true });
 		expect(area.dataset.zoom).toBe("125");
-		expect(page(view)?.style.width, "a zoom only scales until it rests (LESE-344)").toBe(fitWidth);
-		expect(page(view)?.parentElement?.style.transform).toContain("scale(1.25)");
-		await act(async () => new Promise((r) => setTimeout(r, SHARPEN_MS + 20)));
-		expect(page(view)?.style.width).not.toBe(fitWidth);
+		expect(
+			page(view)?.style.width,
+			"a key zoom has no end to wait for: laid out at once (LESE-347)",
+		).not.toBe(fitWidth);
 		expect(page(view)?.parentElement?.style.transform).toContain("scale(1)");
 		await click(view.getButton("Zoom in"));
 		expect(area.dataset.zoom).toBe("150");

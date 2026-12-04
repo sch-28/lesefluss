@@ -6,7 +6,7 @@ import { PagesOpenFailure, pagesOpenErrorOf } from "./page-errors";
 import { pageFailReasonOf } from "./page-fail";
 import type { PageRenderer, PageSize } from "./page-renderer";
 import type { PagesFile } from "./pages-file";
-import { drawPage } from "./pdf-draw";
+import { drawPage, drawPageArea } from "./pdf-draw";
 import { linesOfPage } from "./pdf-lines";
 import { linksOfPage } from "./pdf-links";
 import { watchSourceErrors } from "./source-errors";
@@ -88,6 +88,8 @@ async function openHeld(file: PagesFile, release: () => void): Promise<PageRende
 			session.setCurrentPage(index + 1);
 			return drawPage(await pageOf(index + 1), scale, signal);
 		},
+		drawArea: async (index, scale, area, signal) =>
+			drawPageArea(await pageOf(index + 1), scale, area, signal),
 		textLines: async (index) => linesOfPage(await pageOf(index + 1)),
 		links: async (index) => linksOfPage(await pageOf(index + 1), session.doc),
 		close: async () => {

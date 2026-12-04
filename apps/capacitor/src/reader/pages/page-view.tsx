@@ -12,15 +12,16 @@ import { PageLoading } from "./page-loading";
 import type { PageLook } from "./page-look";
 import { type PinLayerInput, pinLayerOf } from "./page-pins";
 import type { PageRenderer } from "./page-renderer";
-import { atStart, type Direction, FIT_ZOOM, offsetOf, SHARPEN_MS } from "./page-zoom";
+import { atStart, type Direction, FIT_ZOOM, offsetOf } from "./page-zoom";
 import { type PageZoomStore, usePageZoom } from "./page-zoom-store";
 import { TurnButton } from "./turn-button";
 import { useBox } from "./use-box";
+import { useLaidZoom } from "./use-laid-zoom";
 import { useLate } from "./use-late";
 import { usePageDraw } from "./use-page-draw";
 import { usePagePointers } from "./use-page-pointers";
-import { useSettled } from "./use-settled";
 import { type SpreadOptions, useShownSpread } from "./use-spreads";
+import { useViewDetail } from "./use-view-detail";
 
 type Props = {
 	renderer: PageRenderer;
@@ -62,8 +63,8 @@ export function PageView(props: Props) {
 	const pins = pinLayerOf(props.pins, stage);
 	const box = useBox(host);
 	const zoomed = usePageZoom(zoom);
-	// Relaying out each zoom frame stutters, so the pages lay out once it rests and scale till then (LESE-344).
-	const sharpAt = useSettled(zoomed.zoom, SHARPEN_MS);
+	const laid = useLaidZoom(zoom, { opensAtFit: false });
+	const sharpAt = laid.level;
 	const shown = useShownSpread(renderer, index, spreads, direction, box);
 	const { plan, spread, around, onScreen, stepTo, label } = shown;
 	const { fitted, parts, stateOf, retry } = usePageDraw(renderer, onScreen, around, box, {
@@ -75,6 +76,7 @@ export function PageView(props: Props) {
 	const isMeasuring = useLate(box !== null && fitted === null);
 	const frame = useMemo(() => (fitted && box ? { base: fitted, box } : null), [fitted, box]);
 	zoom.setFrame(frame);
+	const detailOf = useViewDetail(renderer, parts, frame, zoomed, laid);
 	const turn = (by: 1 | -1) => {
 		const to = stepTo(by);
 		if (to !== index) onTurn(to);
@@ -88,7 +90,16 @@ export function PageView(props: Props) {
 	const onTapAt = pins
 		? (at: { x: number; y: number }) => pins.tapAt(at) || (links?.tapAt(at) ?? false)
 		: links?.tapAt;
-	const pointers = usePagePointers({ host, stage, zoom, direction, isEink, onAction, onTapAt });
+	const pointers = usePagePointers({
+		host,
+		stage,
+		zoom,
+		hold: laid,
+		direction,
+		isEink,
+		onAction,
+		onTapAt,
+	});
 	// A page wider than the view at fit (Height, Original) opens at the side a reader starts from.
 	// A new fit, direction or turn of the pages starts the page at its fit again.
 	useEffect(() => zoom.set(atStart(FIT_ZOOM, direction)), [zoom, fit, direction, renderer]);
@@ -128,6 +139,7 @@ export function PageView(props: Props) {
 								onRetry={() => retry(part.index)}
 								onReadAsText={onReadAsText}
 								hasControls={!!links || !!pins}
+								detail={detailOf(part.index)}
 								overlay={
 									<>
 										{here && part.index === index && (

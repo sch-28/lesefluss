@@ -5,6 +5,7 @@ import { gestureOf, TAP_SLOP_PX } from "./page-zones";
 import { type Direction, doubleTapZoom, panBy } from "./page-zoom";
 import { type Pinch, pinchOf, pinchStep, wheelZoom } from "./page-zoom-gestures";
 import type { PageZoomStore } from "./page-zoom-store";
+import type { ZoomHold } from "./use-laid-zoom";
 
 /** A middle tap waits this long for a second one before it acts; e-ink has no double tap and no wait. */
 export const DOUBLE_TAP_MS = 250;
@@ -43,6 +44,7 @@ export function usePagePointers({
 	host,
 	stage,
 	zoom,
+	hold,
 	direction,
 	isEink,
 	onAction,
@@ -52,6 +54,8 @@ export function usePagePointers({
 	/** The box the page is laid out in: zoom focal points are measured from it. */
 	stage: RefObject<HTMLElement | null>;
 	zoom: PageZoomStore;
+	/** Holds the sharp draw while a pinch or Ctrl + wheel still zooms. */
+	hold?: ZoomHold;
 	direction: Direction;
 	isEink: boolean;
 	onAction: (action: PageAction) => void;
@@ -98,6 +102,7 @@ export function usePagePointers({
 			velocity = { x: velocity.x * decay, y: velocity.y * decay };
 			const isDone = zoom.get() === before || Math.hypot(velocity.x, velocity.y) < FLING_STOP;
 			fling.current = isDone ? null : requestAnimationFrame(glide);
+			if (isDone) hold?.lift();
 		};
 		fling.current = requestAnimationFrame(glide);
 	};
@@ -137,6 +142,7 @@ export function usePagePointers({
 			const frame = zoom.frame();
 			if (!frame) return;
 			const state = zoom.get();
+			hold?.holdForWheel();
 			const next = event.ctrlKey
 				? wheelZoom(state, frame, event.deltaY, local(pointOf(event)))
 				: panBy(state, frame, { x: event.deltaX, y: event.deltaY });
@@ -149,7 +155,13 @@ export function usePagePointers({
 
 	const lift = (id: number) => {
 		pointers.current.delete(id);
-		if (pinch.current && pointers.current.size < 2) pinch.current = null;
+		if (pinch.current && pointers.current.size < 2) {
+			pinch.current = null;
+			hold?.lift();
+		}
+	};
+	const settleUnlessGliding = () => {
+		if (pointers.current.size === 0 && fling.current === null) hold?.lift();
 	};
 	return {
 		onPointerDown(event: PointerEvent) {
@@ -162,6 +174,7 @@ export function usePagePointers({
 				return;
 			}
 			pointers.current.set(event.pointerId, pointOf(event));
+			hold?.hold();
 			if (pointers.current.size === 2) {
 				press.current = null;
 				pinch.current = twoFingers();
@@ -207,22 +220,27 @@ export function usePagePointers({
 			held.at = event.timeStamp;
 		},
 		onPointerUp(event: PointerEvent) {
-			const wasPinching = pinch.current !== null;
-			lift(event.pointerId);
-			const held = press.current;
-			press.current = null;
-			if (wasPinching || !held || held.id !== event.pointerId || !host.current) return;
-			const end = pointOf(event);
-			const gesture = gestureOf(host.current.getBoundingClientRect(), held.start, end);
-			const action = gestureToAction(gesture, held.context);
-			if (gesture?.kind === "tap") return tap(action, end, onTapAt);
-			if (action.kind === "turn") return act.current(action);
-			const moved = Math.hypot(end.x - held.start.x, end.y - held.start.y) > TAP_SLOP_PX;
-			if (moved && event.timeStamp - held.at < FLING_HOLD_MS) startFling(held.velocity);
+			released(event);
+			settleUnlessGliding();
 		},
 		onPointerCancel(event: PointerEvent) {
 			lift(event.pointerId);
 			press.current = null;
+			settleUnlessGliding();
 		},
 	};
+	function released(event: PointerEvent) {
+		const wasPinching = pinch.current !== null;
+		lift(event.pointerId);
+		const held = press.current;
+		press.current = null;
+		if (wasPinching || !held || held.id !== event.pointerId || !host.current) return;
+		const end = pointOf(event);
+		const gesture = gestureOf(host.current.getBoundingClientRect(), held.start, end);
+		const action = gestureToAction(gesture, held.context);
+		if (gesture?.kind === "tap") return tap(action, end, onTapAt);
+		if (action.kind === "turn") return act.current(action);
+		const moved = Math.hypot(end.x - held.start.x, end.y - held.start.y) > TAP_SLOP_PX;
+		if (moved && event.timeStamp - held.at < FLING_HOLD_MS) startFling(held.velocity);
+	}
 }

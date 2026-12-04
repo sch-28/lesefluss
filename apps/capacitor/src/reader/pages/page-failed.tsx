@@ -17,7 +17,7 @@ export function PageFailed({ reason, onRetry, onReadAsText }: Props) {
 		// ui-rules-allow: raw-colour -- sits on the white page, which keeps its colours in every theme
 		<div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-neutral-800">
 			<p className="font-medium">{pageFailMessage(reason)}</p>
-			<div className="flex flex-wrap justify-center gap-2">
+			<div className="pointer-events-auto flex flex-wrap justify-center gap-2">
 				{pageFailRetries(reason) && (
 					<Button variant="outline" className={`${ON_PAGE} ${OUTLINED}`} onClick={onRetry}>
 						Try again

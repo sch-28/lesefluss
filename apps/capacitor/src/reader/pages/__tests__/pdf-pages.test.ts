@@ -184,6 +184,31 @@ describe("opening a PDF's pages", () => {
 		expect([canvas.width, canvas.height]).toEqual([0, 0]);
 	});
 
+	it("draws only the part asked, at 3x, shifted so that part fills a canvas of its own size (LESE-347)", async () => {
+		io.read.mockResolvedValue(SOURCE);
+		const page = fakePage();
+		io.open.mockResolvedValue({
+			numPages: 1,
+			setCurrentPage: vi.fn(),
+			page: async () => page,
+			close: async () => {},
+		});
+		const pages = await openPdfPages(keptFile("books/a.pdf"));
+		const area = { x: 0.25, y: 0.5, width: 0.5, height: 0.25 };
+		const drawn = await pages.drawArea?.(0, 3, area, new AbortController().signal);
+		if (!drawn) throw new Error("no detail");
+		const canvas = drawn.element as HTMLCanvasElement;
+		expect([canvas.width, canvas.height]).toEqual([918, 594]);
+		expect(page.render).toHaveBeenCalledWith(
+			expect.objectContaining({ transform: [1, 0, 0, 1, -459, -1188] }),
+		);
+		expect(drawn.area).toEqual(area);
+		const whole = await pages.draw(0, 1, new AbortController().signal);
+		expect(page.render).toHaveBeenLastCalledWith(expect.objectContaining({ transform: undefined }));
+		whole.release();
+		drawn.release();
+	});
+
 	it("cancels the render when the draw is aborted", async () => {
 		io.read.mockResolvedValue(SOURCE);
 		const page = fakePage();

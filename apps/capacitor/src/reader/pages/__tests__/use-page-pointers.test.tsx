@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Rendered, render } from "../../../test/render";
 import type { PageAction } from "../page-gestures";
 import { createPageZoom, type PageZoomStore } from "../page-zoom-store";
+import type { ZoomHold } from "../use-laid-zoom";
 import { DOUBLE_TAP_MS, usePagePointers } from "../use-page-pointers";
 
 function Page({
@@ -10,17 +11,20 @@ function Page({
 	tick,
 	onTapAt,
 	zoom,
+	hold,
 }: {
 	onAction: (action: PageAction) => void;
 	tick: number;
 	onTapAt?: (at: { x: number; y: number }) => boolean;
 	zoom: PageZoomStore;
+	hold?: ZoomHold;
 }) {
 	const host = useRef<HTMLDivElement>(null);
 	const handlers = usePagePointers({
 		host,
 		stage: host,
 		zoom,
+		hold,
 		direction: "ltr",
 		isEink: false,
 		onAction,
@@ -158,5 +162,40 @@ describe("a tap on a link", () => {
 		await tapAt(el, BACK);
 		await wait(DOUBLE_TAP_MS + 20);
 		expect(onAction).not.toHaveBeenCalled();
+	});
+});
+
+describe("holding the sharp redraw while the page moves (LESE-347)", () => {
+	it("holds from the first finger down until the last is up, and lifts the moment a pinch ends", async () => {
+		const hold = { hold: vi.fn(), lift: vi.fn(), holdForWheel: vi.fn() };
+		zoom = createPageZoom();
+		zoom.setFrame({ base: PAGE, box: PAGE });
+		view = await render(<Page onAction={() => {}} tick={0} zoom={zoom} hold={hold} />);
+		const el = view.container.querySelector<HTMLElement>("[data-testid=page]");
+		if (!el) throw new Error("no page");
+		el.setPointerCapture = () => {};
+		el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 600 }) as DOMRect;
+		const pointer = (type: string, pointerId: number, x: number) =>
+			act(() => {
+				el.dispatchEvent(
+					new PointerEvent(type, { bubbles: true, button: 0, pointerId, clientX: x, clientY: 300 }),
+				);
+			});
+		await pointer("pointerdown", 1, 150);
+		await pointer("pointerdown", 2, 250);
+		expect(hold.hold).toHaveBeenCalled();
+		await pointer("pointermove", 2, 350);
+		expect(zoom.get().zoom).toBeGreaterThan(1);
+		expect(hold.lift).not.toHaveBeenCalled();
+		await pointer("pointerup", 2, 350);
+		expect(hold.lift, "the pinch's end lays out at once").toHaveBeenCalledOnce();
+		await wait(DOUBLE_TAP_MS + 20);
+		await pointer("pointerup", 1, 150);
+		expect(hold.lift).toHaveBeenCalledTimes(2);
+
+		await act(() => {
+			el.dispatchEvent(new WheelEvent("wheel", { deltaY: 40, cancelable: true }));
+		});
+		expect(hold.holdForWheel, "a wheel has no end event").toHaveBeenCalledOnce();
 	});
 });
