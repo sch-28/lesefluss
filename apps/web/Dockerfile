@@ -23,13 +23,15 @@ ARG S3_BUCKET=
 ARG S3_ADDRESSING=
 ARG R2_ACCOUNT_ID=
 ARG R2_BUCKET=
+# The embedded app talks to this catalog, and the CSP allows exactly this host.
+ARG CATALOG_URL=https://catalog.lesefluss.app
 COPY packages/ ./packages/
 COPY apps/capacitor/ ./apps/capacitor/
 COPY apps/web/ ./apps/web/
 # Copy sql-wasm.wasm into capacitor public/ (gitignored, needs setup)
 RUN cd apps/capacitor && node scripts/setup-web.mjs
 # Build capacitor web embed → apps/web/public/app/
-RUN cd apps/capacitor && WEB_BUILD=1 VITE_SYNC_URL="" VITE_WEB_BUILD=true pnpm build
+RUN cd apps/capacitor && WEB_BUILD=1 VITE_SYNC_URL="" VITE_CATALOG_URL="$CATALOG_URL" VITE_WEB_BUILD=true pnpm build
 RUN rm -rf apps/web/public/app && cp -r apps/capacitor/dist apps/web/public/app
 # Build web app (includes embedded capacitor build in public/app/)
 RUN pnpm --filter @lesefluss/web build
