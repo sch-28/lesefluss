@@ -25,12 +25,11 @@ afterEach(() => {
 });
 
 const lastShow = () => {
-	const [visible, around, scaleFor, maxDraws] = showPages.mock.calls.at(-1) ?? [];
+	const [visible, around, scaleFor] = showPages.mock.calls.at(-1) ?? [];
 	return {
 		visible,
 		around,
 		scale: (scaleFor as (size: PageSize) => number)({ width: 400, height: 200 }),
-		maxDraws,
 	};
 };
 
@@ -39,7 +38,7 @@ const at = (
 	middle: number,
 	last: number,
 	more: Partial<StripRange> = {},
-): StripRange => ({ first, middle, last, heading: 1, isMoving: false, ...more });
+): StripRange => ({ first, middle, last, heading: 1, ...more });
 
 describe("the strip's drawing", () => {
 	it("at fit draws the pages on screen at once, then five ahead and one behind, at the strip's width", async () => {
@@ -48,19 +47,11 @@ describe("the strip's drawing", () => {
 			visible: [5, 4],
 			around: [6, 7, 8, 9, 3],
 			scale: 1,
-			maxDraws: undefined,
 		});
 	});
 
 	it("zoomed draws sharper and keeps every page on screen and one more either side", async () => {
 		view = await render(<Strip range={at(2, 5, 6)} zoom={2} />);
 		expect(lastShow()).toMatchObject({ visible: [5, 6, 4, 3, 2], around: [7, 1], scale: 2 });
-	});
-
-	it("while the strip moves draws one page at a time, its middle first", async () => {
-		view = await render(<Strip range={at(4, 5, 5, { isMoving: true })} zoom={1} />);
-		expect(lastShow()).toMatchObject({ visible: [5], around: [4, 6, 7, 8, 9, 3], maxDraws: 1 });
-		await view.rerender(<Strip range={at(4, 5, 5)} zoom={1} />);
-		expect(lastShow()).toMatchObject({ visible: [5, 4], maxDraws: undefined });
 	});
 });

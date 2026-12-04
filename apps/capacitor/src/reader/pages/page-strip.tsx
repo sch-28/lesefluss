@@ -125,7 +125,7 @@ export function PageStrip(props: Props) {
 				stripZoom.onScroll();
 				readRange();
 			}}
-			className={`relative min-h-0 flex-1 select-none ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"}`}
+			className={`relative min-h-0 flex-1 select-none app-scroll ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"}`}
 			style={{
 				overflowAnchor: "none",
 				overflowX: level > ZOOM_MIN ? "auto" : "hidden",

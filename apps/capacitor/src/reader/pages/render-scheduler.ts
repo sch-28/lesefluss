@@ -1,4 +1,5 @@
 import { createDrawLanes, type Job, lanesFor } from "./draw-lanes";
+import { drawsSameAt, releaseOnceDetached } from "./drawn-page";
 import { nearestFirst } from "./layout/plan";
 import { type PageFailReason, pageFailReasonOf } from "./page-fail";
 import type { DrawnPage, PageRenderer, PageSize } from "./page-renderer";
@@ -46,9 +47,8 @@ export function createRenderScheduler(
 	const needsWork = (index: number) => {
 		if (failed.has(index)) return false;
 		const page = drawn.get(index);
-		if (page?.anyScale) return false;
 		const scale = scaleOf(index);
-		return scale === null || page?.scale !== scale;
+		return !page || (scale === null ? !page.anyScale : !drawsSameAt(page, scale));
 	};
 
 	const isStale = (job: Job) => job.scale !== null && job.scale !== scaleOf(job.index);
@@ -82,9 +82,10 @@ export function createRenderScheduler(
 				running.ended(job);
 				if (job.abort.signal.aborted || closed) page.release();
 				else {
-					drawn.get(job.index)?.release();
+					const replaced = drawn.get(job.index);
 					drawn.set(job.index, page);
 					onChange();
+					if (replaced) releaseOnceDetached(replaced);
 				}
 				pump();
 			},
@@ -128,14 +129,12 @@ export function createRenderScheduler(
 
 	/**
 	 * Keeps the `visible` pages, drawn first and at once, and the pages `around`
-	 * them, drawn after the delay; everything else is freed. `maxDraws` lowers how
-	 * many draw at once, for a screen that moves on before they would finish.
+	 * them, drawn after the delay; everything else is freed.
 	 */
 	const showPages = (
 		visible: readonly number[],
 		around: readonly number[],
 		scaleFor: (size: PageSize, index: number) => number,
-		maxDraws = Number.POSITIVE_INFINITY,
 	): void => {
 		const order = [...visible, ...around.filter((index) => !visible.includes(index))];
 		const keep = new Set(order);
@@ -143,7 +142,7 @@ export function createRenderScheduler(
 			!wanted ||
 			wanted.visible !== visible.length ||
 			visible.some((index, i) => wanted?.order[i] !== index);
-		const lanes = lanesFor(Math.min(renderer.drawsAtOnce ?? 1, maxDraws));
+		const lanes = lanesFor(renderer.drawsAtOnce ?? 1);
 		wanted = { order, visible: visible.length, scaleFor, lanes };
 		if (neighboursDue) neighboursAt = Date.now() + delayMs;
 		const waiting = visible.filter((index) => !running.has(index) && needsWork(index)).length;

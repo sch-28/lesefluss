@@ -10,12 +10,18 @@ vi.mock("../pdf-pages", () => ({ openPdfPages: io.pdf }));
 
 const { openComicPages } = await import("../comic-pages");
 const { drawImage } = await import("../comic-draw");
+const { isOpaque } = await import("../bitmap-canvas");
 const { openBookPages } = await import("../open-pages");
 const { PagesOpenFailure } = await import("../page-errors");
 const { isHeld } = await import("@/services/originals/locks");
 
 const decode = vi.fn();
-const ctx = { fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn() };
+const ctx = {
+	fillStyle: "",
+	fillRect: vi.fn(),
+	drawImage: vi.fn(),
+	transferFromImageBitmap: vi.fn(),
+};
 
 beforeEach(() => {
 	decode.mockImplementation(async (_blob: Blob, options?: ImageBitmapOptions) => ({
@@ -291,8 +297,26 @@ describe("turning quickly", () => {
 describe("drawing a comic page", () => {
 	const signal = () => new AbortController().signal;
 
-	it("decodes no larger than it is drawn, on white, and frees the canvas on release", async () => {
-		const drawn = await drawImage(pngHeader(800, 1200), 0.5, signal());
+	/** A PNG header of colour type `colour` (6: with alpha), with `chunks` named after IHDR. */
+	const png = (colour: number, ...chunks: string[]) => {
+		const head = pngHeader(800, 1200);
+		head[25] = colour;
+		const tail = chunks.flatMap((name) => [
+			0,
+			0,
+			0,
+			0,
+			...new TextEncoder().encode(name),
+			0,
+			0,
+			0,
+			0,
+		]);
+		return new Uint8Array([...head, ...tail]);
+	};
+
+	it("decodes no larger than it is drawn, a page with transparency on white, and frees the canvas on release", async () => {
+		const drawn = await drawImage(png(6), 0.5, signal());
 		expect(decode.mock.calls[0][1]).toMatchObject({ resizeWidth: 400, resizeHeight: 600 });
 		const canvas = drawn.element as HTMLCanvasElement;
 		expect([canvas.width, canvas.height]).toEqual([400, 600]);
@@ -302,6 +326,30 @@ describe("drawing a comic page", () => {
 		expect(bitmap.close).toHaveBeenCalled();
 		drawn.release();
 		expect([canvas.width, canvas.height]).toEqual([0, 0]);
+	});
+
+	it("hands an opaque page's bitmap to the canvas without painting it, and frees it on release (LESE-342)", async () => {
+		const drawn = await drawImage(png(2, "IDAT"), 0.5, signal());
+		const bitmap = await decode.mock.results[0].value;
+		expect(HTMLCanvasElement.prototype.getContext).toHaveBeenCalledWith("bitmaprenderer");
+		expect(ctx.transferFromImageBitmap).toHaveBeenCalledWith(bitmap);
+		expect(ctx.fillRect).not.toHaveBeenCalled();
+		expect(drawn.sharpestAt, "an image at its own size draws no sharper").toBe(1);
+		drawn.release();
+		expect(ctx.transferFromImageBitmap).toHaveBeenLastCalledWith(null);
+		expect([(drawn.element as HTMLCanvasElement).width]).toEqual([0]);
+	});
+
+	it("counts a JPEG and a PNG without alpha or a transparent colour as opaque", () => {
+		expect(isOpaque(new Uint8Array([0xff, 0xd8]), "image/jpeg")).toBe(true);
+		expect(isOpaque(png(2, "IDAT"), "image/png")).toBe(true);
+		expect(isOpaque(png(0, "gAMA", "IDAT"), "image/png")).toBe(true);
+		expect(isOpaque(png(2, "tRNS", "IDAT"), "image/png")).toBe(false);
+		expect(isOpaque(png(6, "IDAT"), "image/png")).toBe(false);
+		expect(isOpaque(png(3, "IDAT"), "image/png"), "a palette may hold a transparent colour").toBe(
+			false,
+		);
+		expect(isOpaque(new Uint8Array(40), "image/webp")).toBe(false);
 	});
 
 	it("never decodes larger than the image itself", async () => {

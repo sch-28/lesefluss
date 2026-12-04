@@ -2,6 +2,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flush, type Rendered, render } from "@/test/render";
 import type { DrawnPage, PageRenderer } from "../page-renderer";
+import { SPINNER_DELAY_MS } from "../use-late";
 
 vi.mock("../use-box", () => ({ useBox: () => ({ width: 358, height: 600 }) }));
 
@@ -97,6 +98,23 @@ describe("page thumbnails", () => {
 		view.unmount();
 		view = undefined;
 		expect(book.released.sort()).toEqual(book.drawn.sort());
+	});
+
+	it("show a quiet spinner on the sheet while a page is slow, no white box, and white paper once drawn (LESE-342)", async () => {
+		const book = bookOf(1);
+		view = await render(<ThumbnailGrid renderer={book.renderer} current={0} onPick={vi.fn()} />);
+		await flush();
+		const cell = () => cells()[0];
+		const holder = () => cell()?.querySelector("span > span:last-child");
+		expect(holder()?.className).not.toContain("bg-white");
+		expect(cell()?.querySelector('[data-testid="page-loading"]'), "quiet at first").toBeNull();
+		await act(async () => {
+			await new Promise((resolve) => setTimeout(resolve, SPINNER_DELAY_MS + 50));
+		});
+		expect(cell()?.querySelector('[data-testid="page-loading"]')).not.toBeNull();
+		await book.finishAll();
+		expect(cell()?.querySelector('[data-testid="page-loading"]')).toBeNull();
+		expect(holder()?.className).toContain("bg-white");
 	});
 
 	it("hand the tapped page over and nothing else", async () => {

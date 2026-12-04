@@ -77,14 +77,10 @@ async function drawRotated(
 	if (!(drawn.element instanceof HTMLCanvasElement)) return drawn;
 	try {
 		const canvas = rotatedCanvas(drawn.element, rotation);
-		return {
-			element: canvas,
-			scale: drawn.scale,
-			release: () => {
-				canvas.width = 0;
-				canvas.height = 0;
-			},
+		const release = () => {
+			canvas.width = canvas.height = 0;
 		};
+		return { element: canvas, scale: drawn.scale, sharpestAt: drawn.sharpestAt, release };
 	} finally {
 		drawn.release();
 	}

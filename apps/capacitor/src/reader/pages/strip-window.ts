@@ -14,15 +14,15 @@ const run = (from: number, step: 1 | -1, count: number, pageCount: number) => {
 /**
  * The strip's pages to draw: `visible` at once, the middle first, then `around`
  * in order, the pages ahead before the one behind. As many pages stay drawn
- * whatever the screen shows: fewer ahead when more are on screen. While the
- * strip moves only its middle page is visible and one page draws at a time
- * (`maxDraws`): the others it may leave before they are drawn. Zoomed, each page costs up to the area cap: one either side.
+ * whatever the screen shows: fewer ahead when more are on screen; a moving strip
+ * draws every page on screen too, or a fling shows bands of undrawn pages. Zoomed,
+ * each page costs up to the area cap: one either side.
  */
 export function stripWindow(
-	{ first, middle, last, heading, isMoving }: StripRange,
+	{ first, middle, last, heading }: StripRange,
 	pageCount: number,
 	isZoomed: boolean,
-): { visible: number[]; around: number[]; maxDraws?: number } {
+): { visible: number[]; around: number[] } {
 	const [edge, back] = heading > 0 ? [last, first] : [first, last];
 	const onScreen = [
 		middle,
@@ -34,7 +34,5 @@ export function stripWindow(
 		...run(edge + heading, heading, ahead, pageCount),
 		...run(back - heading, -heading as 1 | -1, STRIP_BEHIND, pageCount),
 	];
-	return isMoving
-		? { visible: [middle], around: [...onScreen.slice(1), ...around], maxDraws: 1 }
-		: { visible: onScreen, around };
+	return { visible: onScreen, around };
 }

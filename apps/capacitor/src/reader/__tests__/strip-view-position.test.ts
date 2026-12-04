@@ -649,6 +649,33 @@ describe("C9x: a strip moved faster than reading browses, as text does (LESE-334
 		expect(far.controller.browseAnchor()?.word).toBe(0);
 	});
 
+	it("C9x: medium flings of two screens every 5.6 s through a short comic to its end browse: no save, no sitting, no finish (LESE-342)", async () => {
+		// Device check 7: 14 pages of 800 × 1200 at 412 px, flung down and up, each fling ~1.9 screens.
+		const comic = openComic(Array.from({ length: 14 }, () => 618));
+		const fling = 1.9 * VIEWPORT;
+		for (const by of [1, 1, 1, -1, 1, 1, -1, 1, 1, -1, 1, 1]) {
+			const top = Math.min(comic.maxTop(), Math.max(0, comic.viewport.scrollTop + by * fling));
+			comic.scrollTo(top, 5600);
+		}
+		expect(comic.viewport.scrollTop).toBe(comic.maxTop());
+		expect(comic.controller.browseAnchor()?.word).toBe(0);
+		expect(comic.sitting.rewind).toHaveBeenCalledWith(0);
+		expect(comic.sitting.backfill).not.toHaveBeenCalled();
+		await comic.controller.flush();
+		// The first two flings save before the third shows the pace; the browse puts the place back.
+		expect(comic.saves.at(-1)).toEqual({ word: 0, source: "browse" });
+		expect(comic.controller.word()).toBe(0);
+		expect(comic.isFinished(), "flinging to the end is no finish").toBe(false);
+	});
+
+	it("C9x: a reader stepping just under the step cap after long looks never browses (LESE-342)", () => {
+		const comic = openComic(Array.from({ length: 14 }, () => 618));
+		for (let step = 0; step < 6; step++)
+			comic.scrollTo(comic.viewport.scrollTop + 1.2 * VIEWPORT, 8000);
+		expect(comic.controller.browseAnchor()).toBeNull();
+		expect(comic.saves.map((save) => save.source)).toEqual(Array(6).fill("settle"));
+	});
+
 	it("C9x: zoomed in, a fast drag counts the screens it crossed at fit, not the zoomed pixels", () => {
 		const comic = openComic(WEBTOON, { room: 3 });
 		comic.zoom(3, 0);

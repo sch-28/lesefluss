@@ -7,7 +7,7 @@ const range = (
 	middle: number,
 	last: number,
 	more: Partial<StripRange> = {},
-): StripRange => ({ first, middle, last, heading: 1, isMoving: false, ...more });
+): StripRange => ({ first, middle, last, heading: 1, ...more });
 const kept = ({ visible, around }: { visible: number[]; around: number[] }) =>
 	visible.length + around.length;
 
@@ -32,11 +32,10 @@ describe("the strip's drawn pages", () => {
 		expect(kept(stripWindow(range(10, 11, 12), 100, false))).toBe(most);
 	});
 
-	it("while the strip moves, draws only its middle page at once and the rest of the screen in line after it", () => {
-		expect(stripWindow(range(10, 11, 12, { isMoving: true }), 100, false)).toEqual({
-			visible: [11],
-			around: [12, 10, 13, 14, 15, 9],
-			maxDraws: 1,
+	it("draws every page on screen, its middle first, moving or not (LESE-342)", () => {
+		expect(stripWindow(range(10, 11, 12), 100, false)).toEqual({
+			visible: [11, 12, 10],
+			around: [13, 14, 15, 9],
 		});
 	});
 

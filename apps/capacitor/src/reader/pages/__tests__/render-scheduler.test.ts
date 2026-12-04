@@ -23,7 +23,16 @@ function fakeRenderer(
 		lateAbort = false,
 		sizeOf,
 		drawsAtOnce,
-	}: { lateAbort?: boolean; sizeOf?: (index: number) => PageSize; drawsAtOnce?: number } = {},
+		sharpestAt,
+		isShown = false,
+	}: {
+		lateAbort?: boolean;
+		sizeOf?: (index: number) => PageSize;
+		drawsAtOnce?: number;
+		sharpestAt?: number;
+		/** Each drawn element counts as on screen until the test takes it off. */
+		isShown?: boolean;
+	} = {},
 ) {
 	const draws: Draw[] = [];
 	const alive = new Set<Draw["page"]>();
@@ -41,8 +50,9 @@ function fakeRenderer(
 		draw: (index: number, scale: number, signal: AbortSignal) =>
 			new Promise<DrawnPage>((resolve, reject) => {
 				const page = {
-					element: {} as HTMLCanvasElement,
+					element: { isConnected: isShown } as HTMLCanvasElement,
 					scale,
+					sharpestAt,
 					released: false,
 					release() {
 						page.released = true;
@@ -155,6 +165,51 @@ describe("the render scheduler", () => {
 		expect(draws.map((d) => d.index)).toEqual([10, 11, 12, 13, 14]);
 	});
 
+	it("draws a page again for a sharper zoom, but not past the scale it is drawn the same at (LESE-342)", async () => {
+		const { renderer, draws } = fakeRenderer(50, { sharpestAt: 1 });
+		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
+		const at = (scale: number) => () => scale;
+		scheduler.showPages([10], [], at(0.5));
+		draws[0].resolve();
+		await flush();
+		scheduler.showPages([10], [], at(1.2));
+		expect(draws).toHaveLength(2);
+		draws[1].resolve();
+		await flush();
+		scheduler.showPages([10], [], at(3));
+		expect(draws, "an image already at its own size").toHaveLength(2);
+		scheduler.showPages([10], [], at(0.6));
+		expect(draws.at(-1)?.scale).toBe(0.6);
+	});
+
+	it("frees a redrawn page's old pixels only once the new one took its place on screen (LESE-342)", async () => {
+		const frames: FrameRequestCallback[] = [];
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+			frames.push(callback),
+		);
+		const nextFrame = () => {
+			for (const callback of frames.splice(0)) callback(0);
+		};
+		try {
+			const { renderer, draws } = fakeRenderer(50, { isShown: true });
+			const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
+			scheduler.showPages([10], [], () => 1);
+			draws[0].resolve();
+			await flush();
+			scheduler.showPages([10], [], () => 2);
+			draws[1].resolve();
+			await flush();
+			expect(scheduler.state(10)).toMatchObject({ page: draws[1].page });
+			nextFrame();
+			expect(draws[0].page.released, "still on screen until the render swaps it").toBe(false);
+			Object.assign(draws[0].page.element, { isConnected: false });
+			nextFrame();
+			expect(draws[0].page.released).toBe(true);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it("never draws more than three at once, whatever the renderer allows", async () => {
 		const { renderer, draws, alive } = fakeRenderer(50, { drawsAtOnce: 8 });
 		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
@@ -162,17 +217,6 @@ describe("the render scheduler", () => {
 		draws[0].resolve();
 		await flush();
 		expect(draws.filter((d) => !alive.has(d.page))).toHaveLength(MAX_PARALLEL_DRAWS);
-	});
-
-	it("draws no more at once than asked, for a strip that moves on", async () => {
-		const { renderer, draws, alive } = fakeRenderer(50, { drawsAtOnce: 3 });
-		const scheduler = createRenderScheduler(renderer, () => {}, { delayMs: 0 });
-		scheduler.showPages([10], [11, 12, 13], at1, 1);
-		draws[0].resolve();
-		await flush();
-		expect(draws.filter((d) => !alive.has(d.page)).map((d) => d.index)).toEqual([11]);
-		scheduler.showPages([10], [11, 12, 13], at1);
-		expect(draws.filter((d) => !alive.has(d.page)).map((d) => d.index)).toEqual([11, 12, 13]);
 	});
 
 	it("counts a stopped draw that is still running against the lanes until it ends", async () => {

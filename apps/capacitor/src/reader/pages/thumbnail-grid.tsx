@@ -8,6 +8,7 @@ import { createRenderScheduler, type PageState, type RenderScheduler } from "./r
 import { pagesInView, scrollTopFor, THUMB_GAP_PX, thumbnailLayout } from "./thumbnail-layout";
 import { useAttachedPage } from "./use-attached-page";
 import { useBox } from "./use-box";
+import { useLate } from "./use-late";
 import { useSettled } from "./use-settled";
 
 /** Pages are asked for once the scroll has rested this long, so a fling loads none it passes. */
@@ -124,6 +125,7 @@ function Thumbnail({
 	const holder = useRef<HTMLSpanElement>(null);
 	const drawn = state.status === "drawn" ? state.page.element : null;
 	useAttachedPage(holder, drawn);
+	const isSlow = useLate(state.status === "pending");
 	const fitted = size ? fitPage(size, cell) : cell;
 	return (
 		<button
@@ -136,13 +138,14 @@ function Thumbnail({
 			onClick={() => onPick(index)}
 		>
 			<span
-				className="flex items-center justify-center"
+				className="relative flex items-center justify-center"
 				style={{ width: cell.width, height: cell.height }}
 			>
+				{isSlow && <PageLoading label={null} isSmall />}
 				<span
 					ref={holder}
-					// ui-rules-allow: raw-colour -- a page lies on white paper before it is drawn, in every theme
-					className={`block bg-white ${isCurrent ? "ring-2 ring-primary ring-offset-2 ring-offset-popover" : "ring-1 ring-border"}`}
+					// ui-rules-allow: raw-colour -- a drawn page lies on white paper in every theme; before that the sheet's own background
+					className={`block ${drawn ? "bg-white" : ""} ${isCurrent ? "ring-2 ring-primary ring-offset-2 ring-offset-popover" : "ring-1 ring-border"}`}
 					style={{ width: fitted.width, height: fitted.height }}
 				/>
 			</span>

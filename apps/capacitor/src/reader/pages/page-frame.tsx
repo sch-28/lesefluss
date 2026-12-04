@@ -1,5 +1,6 @@
 import { type ReactNode, useRef } from "react";
 import { PageFailed } from "./page-failed";
+import { PageLoading } from "./page-loading";
 import { isPaperPage, ORIGINAL_LOOK, type PageLook, pageFilter, SEPIA_PAPER } from "./page-look";
 import type { PageState } from "./render-scheduler";
 import { useAttachedPage } from "./use-attached-page";
@@ -46,8 +47,8 @@ export function PageFrame({
 		<div
 			// An img's children are presentational, which would hide a failed page's buttons or its links.
 			{...{ role: state.status === "failed" || hasControls ? "group" : "img", "aria-label": label }}
-			// Paper only under a page that has pixels or says it failed; before that the theme's surface.
-			className={`relative ${isPending ? "bg-muted" : "bg-white"} ${isFlush ? "" : isEink ? "border border-foreground" : "shadow-lg"}`}
+			// Paper only under a page that has pixels or says it failed; before that the reader's own background.
+			className={`relative ${isPending ? "" : "bg-white"} ${isFlush ? "" : isEink ? "border border-foreground" : "shadow-lg"}`}
 			style={{ width: size.width, height: size.height }}
 			data-testid="page-view-page"
 			data-status={state.status}
@@ -62,13 +63,7 @@ export function PageFrame({
 				/>
 			)}
 			{state.status === "drawn" && overlay}
-			{isPending && isSlow && (
-				<div
-					aria-hidden
-					className="absolute inset-0 animate-pulse bg-foreground/5"
-					data-testid="page-skeleton"
-				/>
-			)}
+			{isPending && isSlow && <PageLoading label={null} />}
 			{state.status === "failed" && (
 				<PageFailed reason={state.reason} onRetry={onRetry} onReadAsText={onReadAsText} />
 			)}

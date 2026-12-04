@@ -1,4 +1,5 @@
 import { isDecodable, pageImageOf } from "@lesefluss/book-import/comic/page-image";
+import { canvasOf, isOpaque } from "./bitmap-canvas";
 import type { DrawnPage } from "./page-renderer";
 
 export const abortError = () => new DOMException("Aborted", "AbortError");
@@ -27,20 +28,8 @@ export async function drawImage(
 	);
 	try {
 		if (signal.aborted) throw abortError();
-		const canvas = document.createElement("canvas");
-		canvas.width = bitmap.width;
-		canvas.height = bitmap.height;
-		const ctx = canvas.getContext("2d");
-		if (!ctx) throw new Error("COMIC_PAGE_NO_CANVAS");
-		// ui-rules-allow: hex-colour -- a transparent page lies on white paper in every theme, as a PDF page does
-		ctx.fillStyle = "#ffffff";
-		ctx.fillRect(0, 0, canvas.width, canvas.height);
-		ctx.drawImage(bitmap, 0, 0);
-		const release = () => {
-			canvas.width = 0;
-			canvas.height = 0;
-		};
-		return { element: canvas, scale, release };
+		const { canvas, release } = canvasOf(bitmap, isOpaque(bytes, image.type));
+		return { element: canvas, scale, sharpestAt: 1, release };
 	} finally {
 		bitmap.close();
 	}

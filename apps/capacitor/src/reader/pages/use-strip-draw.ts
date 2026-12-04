@@ -27,8 +27,8 @@ export function useStripScheduler(renderer: PageRenderer, at: StripRange, width:
 	const key = JSON.stringify(stripWindow(at, renderer.pageCount, zoom > 1));
 	useEffect(() => {
 		if (!scheduler || drawn <= 0) return;
-		const { visible, around, maxDraws } = JSON.parse(key) as ReturnType<typeof stripWindow>;
-		scheduler.showPages(visible, around, (s) => bitmapScale(s, drawn / s.width, dpr), maxDraws);
+		const { visible, around } = JSON.parse(key) as ReturnType<typeof stripWindow>;
+		scheduler.showPages(visible, around, (s) => bitmapScale(s, drawn / s.width, dpr));
 	}, [scheduler, key, drawn, dpr]);
 	return scheduler;
 }

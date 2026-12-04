@@ -10,8 +10,9 @@ export type DrawnPage = {
 	/** A canvas or image of the page, or a box that lays a text page out (fxl-frame.ts). */
 	element: HTMLElement;
 	scale: number;
-	/** Lays itself out at any size, so a new scale needs no redraw. */
+	/** No redraw on a new scale: any scale (it lays itself out), or one from `sharpestAt` up (an image at its own size). */
 	anyScale?: boolean;
+	sharpestAt?: number;
 	release(): void;
 };
 

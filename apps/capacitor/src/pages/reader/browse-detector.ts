@@ -29,14 +29,18 @@ const wordsBetween = (from: number, to: number) => Math.abs(to - from);
  */
 export const STRIP_BROWSE_SCREENS = 5;
 const STRIP_MAX_READING_SCREENS_PER_MS = 1 / 1000;
+/**
+ * One step after any rest reads at most this many screens: a fling further passes panels that
+ * never rested on screen, however long the look before it (LESE-342).
+ */
+const STRIP_MAX_STEP_SCREENS = 1.25;
 
 /** The strip's pace, measuring a move with `screensBetween`. */
 export function stripBrowsePace(screensBetween: (from: number, to: number) => number): BrowsePace {
 	return {
 		maxReadingWordsPerMs: STRIP_MAX_READING_SCREENS_PER_MS,
 		distanceWords: STRIP_BROWSE_SCREENS,
-		// One step after any rest reads at most half the browse distance.
-		restCapMs: STRIP_BROWSE_SCREENS / 2 / STRIP_MAX_READING_SCREENS_PER_MS,
+		restCapMs: STRIP_MAX_STEP_SCREENS / STRIP_MAX_READING_SCREENS_PER_MS,
 		span: screensBetween,
 	};
 }
