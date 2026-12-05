@@ -2,6 +2,7 @@ import {
 	type ConnectorConfig,
 	ConnectorConfigSchema,
 	checkAddress,
+	isS3PathStyle,
 } from "../../../../packages/core/src/connectors";
 import type { SecretStore } from "./secret-store";
 
@@ -41,7 +42,10 @@ function requestOrigin(value: unknown): string | null {
 	if (typeof raw !== "string") return null;
 	try {
 		const url = new URL(raw.trim());
-		const virtualHost = kind === "s3" && pathStyle === false && typeof bucket === "string";
+		const virtualHost =
+			kind === "s3" &&
+			typeof bucket === "string" &&
+			!isS3PathStyle({ endpoint: raw, pathStyle: pathStyle !== false });
 		return `${url.protocol}//${virtualHost ? `${bucket}.` : ""}${url.host}`.toLowerCase();
 	} catch {
 		return null;

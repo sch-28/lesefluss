@@ -123,6 +123,15 @@ describe("which URLs main signs for a connection", () => {
 		expect(urlAllowed("https://s3.example.com/books/comics/a.cbz", vhost)).toBeNull();
 	});
 
+	it("signs path-style URLs for an IP endpoint even with path-style off, as the app builds them", () => {
+		const minio: ConnectorConfig = {
+			...vhost,
+			endpoint: "https://192.168.1.20:9000",
+		};
+		expect(urlAllowed("https://192.168.1.20:9000/books/comics/a.cbz", minio)).not.toBeNull();
+		expect(urlAllowed("https://192.168.1.20:9000/other/comics/a.cbz", minio)).toBeNull();
+	});
+
 	it("refuses another host, another bucket, or a key outside the folder", () => {
 		expect(urlAllowed("https://evil.example.com/books/comics/a.cbz", s3)).toBeNull();
 		expect(urlAllowed("https://s3.example.com/other/comics/a.cbz", s3)).toBeNull();

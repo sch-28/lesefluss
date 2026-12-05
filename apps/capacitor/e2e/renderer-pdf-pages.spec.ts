@@ -72,7 +72,7 @@ async function measurePdf(page: Page, pdf: LargePdf) {
 		const { bookId, ms: importMs } = await importAndOpen(page, pdf);
 		within("pdfImportMs", "import", importMs);
 
-		within("pdfFirstPageMs", "first page", await timeFirstPage(page, bookId, pdf.pages));
+		within("pdfFirstPageMs", "first page", await timeFirstPage(page, bookId, pdf.pages, "single"));
 
 		const rangeAtStart = await slowerEndMs(page, bookId);
 		await page.waitForTimeout(1000);

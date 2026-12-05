@@ -180,10 +180,19 @@ test.describe("desktop", () => {
 		const requests = await saveRequests(page);
 		const place = await scrollOf(page);
 
+		// A notch zooms by 10 %: five in, then five out land back on fit.
 		await page.keyboard.down("Control");
-		await page.mouse.wheel(0, -200);
-		await expect.poll(() => zoomOf(page)).toBeGreaterThan(150);
-		await page.mouse.wheel(0, 400);
+		for (let notch = 0; notch < 5; notch++) {
+			const zoom = await zoomOf(page);
+			await page.mouse.wheel(0, -100);
+			await expect.poll(() => zoomOf(page)).toBeGreaterThan(zoom);
+		}
+		expect(await zoomOf(page)).toBeGreaterThan(150);
+		for (let notch = 0; notch < 5; notch++) {
+			const zoom = await zoomOf(page);
+			await page.mouse.wheel(0, 100);
+			await expect.poll(() => zoomOf(page)).toBeLessThan(zoom);
+		}
 		await page.keyboard.up("Control");
 		await expect.poll(() => zoomOf(page)).toBe(100);
 		await expect

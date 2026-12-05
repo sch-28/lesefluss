@@ -1,5 +1,5 @@
 import { CONNECTOR_LABEL_MAX, type ConnectorKind, isConnectorDisplayHost } from "@lesefluss/core";
-import { checkAddress, displayHostOf } from "@lesefluss/core/connectors";
+import { checkAddress, displayHostOf, isS3PathStyle } from "@lesefluss/core/connectors";
 import { randomSessionId } from "../../utils/random-id";
 import { MIN_SECRET_LENGTH, redactLocator } from "../../utils/redact";
 import { queries } from "../db/queries";
@@ -48,18 +48,24 @@ export function draftProblem(config: ConnectorConfig, inBrowser = IN_BROWSER): D
 	return null;
 }
 
+/** Never throws: whatever goes wrong comes back as a failed test the sheet can show. */
 export async function testConnection(config: ConnectorConfig): Promise<TestResult> {
 	const problem = draftProblem(config);
 	if (problem) return { ok: false, ...problem };
-	if (config.kind === "opds") return testOpds(config);
-	return IN_BROWSER ? testS3InBrowser(config) : testS3(config);
+	try {
+		if (config.kind === "opds") return await testOpds(config);
+		return await (IN_BROWSER ? testS3InBrowser(config) : testS3(config));
+	} catch (err) {
+		const reason = err instanceof Error && err.message ? err.message : "unknown error";
+		return { ok: false, part: "response", detail: `The test failed: ${reason}` };
+	}
 }
 
 function displayHost(config: ConnectorConfig): string {
 	const address = checkAddress(addressOf(config));
 	if (!address.ok) throw new Error(address.reason);
 	const host = displayHostOf(
-		config.kind === "s3" && !config.pathStyle
+		config.kind === "s3" && !isS3PathStyle(config)
 			? new URL(`${address.url.protocol}//${config.bucket}.${address.url.host}`)
 			: address.url,
 	);

@@ -125,6 +125,8 @@ async function bootstrap() {
 // The inline engine check in index.html found an engine too old to render the
 // app and is showing its notice instead.
 if (!document.documentElement.classList.contains(ENGINE_UNSUPPORTED_CLASS)) {
+	// Gone for good, so no failure of the inline style that hides it can show it beside the app.
+	document.getElementById("engine-notice")?.remove();
 	const root = document.getElementById("root");
 	if (root && isMiniPopupPath(window.location.pathname, import.meta.env.BASE_URL)) {
 		registerReaderFonts();

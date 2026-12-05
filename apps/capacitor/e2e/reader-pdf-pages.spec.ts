@@ -50,6 +50,11 @@ async function importPdf(page: Page) {
 	await expect(page.locator(`[data-book-title="${TITLE}"]`)).toHaveCount(1, { timeout: 20_000 });
 	await openBookFromLibrary(page, TITLE);
 	const bookId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+	// One page at a time: the default follows the text pagination setting, Scroll here.
+	await page.evaluate(
+		(id) => localStorage.setItem(`lesefluss:page-layout:${id}`, "single"),
+		bookId,
+	);
 	return bookId;
 }
 

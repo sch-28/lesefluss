@@ -1,6 +1,7 @@
 import {
 	canonicalQuery,
 	EMPTY_PAYLOAD_SHA256,
+	isS3PathStyle,
 	normalizePrefix,
 	plainHttpHostOf,
 	signV4,
@@ -27,7 +28,7 @@ import type { S3Config } from "./types";
 
 function bucketBase(config: S3Config): string {
 	const endpoint = new URL(config.endpoint.trim());
-	return config.pathStyle
+	return isS3PathStyle(config)
 		? `${endpoint.protocol}//${endpoint.host}/${config.bucket}`
 		: `${endpoint.protocol}//${config.bucket}.${endpoint.host}`;
 }
@@ -41,7 +42,9 @@ export function listFolderUrl(config: S3Config, prefix: string, token: string | 
 		...(prefix ? { prefix } : {}),
 		...(token ? { "continuation-token": token } : {}),
 	});
-	return config.pathStyle ? `${bucketBase(config)}?${query}` : `${bucketBase(config)}/?${query}`;
+	return isS3PathStyle(config)
+		? `${bucketBase(config)}?${query}`
+		: `${bucketBase(config)}/?${query}`;
 }
 
 export function objectUrl(config: S3Config, key: string): string {

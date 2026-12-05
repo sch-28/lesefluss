@@ -84,6 +84,13 @@ async function openComic(page: Page) {
 	await page.goto("/app/tabs/library");
 	await page.locator(`[data-book-title="${COMIC.title}"]`).first().click();
 	await page.waitForURL(/\/app\/tabs\/reader\//);
+	// One page at a time: the default follows the text pagination setting, Scroll here.
+	const bookId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+	const key = `lesefluss:page-layout:${bookId}`;
+	if ((await page.evaluate((k) => localStorage.getItem(k), key)) !== "single") {
+		await page.evaluate((k) => localStorage.setItem(k, "single"), key);
+		await page.reload();
+	}
 	await expect(drawnPage(page, 1)).toBeVisible({ timeout: 30_000 });
 }
 

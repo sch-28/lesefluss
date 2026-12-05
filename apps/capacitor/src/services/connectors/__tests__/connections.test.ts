@@ -17,7 +17,9 @@ vi.mock("../../db/queries", () => ({
 	},
 }));
 
-const { listConnections, removeConnection, saveConnection } = await import("../connections");
+const { listConnections, removeConnection, saveConnection, testConnection } = await import(
+	"../connections"
+);
 const { loadConnectorConfig } = await import("../secrets");
 const { secureGet } = await import("../secure-store");
 
@@ -86,5 +88,39 @@ describe("forgetting a connection's keys", () => {
 		expect(await listConnections()).toEqual([
 			{ ...row, connectedHere: false, keysRemembered: false },
 		]);
+	});
+});
+
+describe("Test connection", () => {
+	const s3 = {
+		kind: "s3" as const,
+		endpoint: "http://192.168.1.20:9000",
+		region: "us-east-1",
+		bucket: "comics",
+		prefix: "",
+		pathStyle: false,
+		accessKeyId: "AKIDEXAMPLE",
+		secretAccessKey: "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY",
+		plainHttpConfirmed: true,
+	};
+
+	it("answers a failure that throws as a failed test, never a rejection", async () => {
+		const digest = vi
+			.spyOn(globalThis.crypto.subtle, "digest")
+			.mockRejectedValue(new Error("no hashing here"));
+		try {
+			expect(await testConnection(s3)).toEqual({
+				ok: false,
+				part: "response",
+				detail: "The test failed: no hashing here",
+			});
+		} finally {
+			digest.mockRestore();
+		}
+	});
+
+	it("labels an IP endpoint by its own host, not a bucket subdomain of it", async () => {
+		const row = await saveConnection({ config: s3, label: "" });
+		expect(row.label).toBe("192.168.1.20:9000");
 	});
 });

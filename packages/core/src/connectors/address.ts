@@ -41,5 +41,26 @@ export function plainHttpHostOf(config: ConnectorConfig): string | null {
 	const address = checkAddress(config.kind === "s3" ? config.endpoint : config.catalogUrl);
 	if (!address.ok || !address.plainHttp) return null;
 	const host = address.url.hostname;
-	return config.kind === "s3" && !config.pathStyle ? `${config.bucket}.${host}` : host;
+	return config.kind === "s3" && !isS3PathStyle(config) ? `${config.bucket}.${host}` : host;
+}
+
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+
+/** An IP address (URL brackets an IPv6 one) or localhost: no bucket can be a subdomain of it. */
+function isBucketlessHost(hostname: string): boolean {
+	const host = hostname.toLowerCase();
+	return host === "localhost" || host.startsWith("[") || IPV4.test(host);
+}
+
+/**
+ * Whether S3 requests name the bucket in the path: when the user turned it on,
+ * and always for an endpoint whose host cannot take the bucket as a subdomain.
+ */
+export function isS3PathStyle(config: { endpoint: string; pathStyle: boolean }): boolean {
+	if (config.pathStyle) return true;
+	try {
+		return isBucketlessHost(new URL(config.endpoint.trim()).hostname);
+	} catch {
+		return false;
+	}
 }
