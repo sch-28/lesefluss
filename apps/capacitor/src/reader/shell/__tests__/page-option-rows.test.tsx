@@ -9,8 +9,13 @@ vi.mock("@/contexts/sync-context-value", () => ({
 	useSyncContext: () => account,
 }));
 vi.mock("@/services/db/hooks", () => ({
-	queryHooks: { useSetPageOptions: () => ({ mutate }) },
+	queryHooks: {
+		useSetPageOptions: () => ({ mutate }),
+		useSettings: () => ({ data: { paginationStyle: "page" } }),
+	},
 }));
+
+vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ isEinkMode: false }) }));
 
 const { DirectionRow, LayoutRow } = await import("../page-option-rows");
 const { RotationRow } = await import("../rotation-row");

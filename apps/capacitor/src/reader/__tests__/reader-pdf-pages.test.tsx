@@ -17,7 +17,7 @@ const db = vi.hoisted(() => ({
 	getBookContent: vi.fn(),
 	getBookChapters: vi.fn(async () => [] as { title: string; startWord: number }[]),
 	loadBookWordIndex: vi.fn(),
-	getSettings: vi.fn(async () => ({})),
+	getSettings: vi.fn(async () => ({ paginationStyle: "page" })),
 	getBookImageData: vi.fn(),
 	getHighlights: vi.fn(async () => []),
 	getHighlightsByBook: vi.fn(async () => []),

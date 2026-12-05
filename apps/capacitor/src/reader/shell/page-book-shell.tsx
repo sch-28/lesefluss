@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
+import { queryHooks } from "@/services/db/hooks";
 import type { Book } from "@/services/db/schema";
 import { PagePlaceholder } from "../pages/page-placeholder";
 import { pageSourceFor } from "../pages/page-source";
@@ -29,6 +30,9 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 	const [shown, setShown] = useState<ShownPage | null>(null);
 	const zoom = useMemo(createPageZoom, []);
 	const [view, setView] = useState<PagesView | StripView | null>(null);
+	// The layout a book has not picked follows the text setting: attach once it is known, never twice.
+	const settings = queryHooks.useSettings();
+	const isLayoutKnown = settings.data !== undefined || settings.isError;
 	const layout = usePageSpreads(book, view, shown?.page ?? null);
 	const { isScroll, spreads, spread } = layout;
 	const { shownPages, hint, onPages, outline } = useFileHints(session?.pages);
@@ -45,7 +49,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 	const discussion = usePageDiscussion({ book, session, shownPages: shownPagesList });
 	usePageSitting(book.id, controller);
 	useEffect(() => {
-		if (!controller) return;
+		if (!controller || !isLayoutKnown) return;
 		// A switch of layout attaches the other view at the kept place: nothing is saved.
 		const attached = attachLayoutView(controller, positions, isScroll, {
 			onShow: setShown,
@@ -56,8 +60,8 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 			attached.detach();
 			setView(null);
 		};
-	}, [controller, positions, isScroll, pastEnd]);
-	if (!session || !outline)
+	}, [controller, positions, isScroll, pastEnd, isLayoutKnown]);
+	if (!session || !outline || !isLayoutKnown)
 		return (
 			<>
 				<LoadingHeader title={book.title} />

@@ -25,6 +25,15 @@ vi.mock("../spread-option-rows", () => ({
 	SpreadRows: () => <div data-appearance-row="spreads" />,
 }));
 
+vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ isEinkMode: false }) }));
+vi.mock("@/services/db/hooks", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/services/db/hooks")>();
+	return {
+		...actual,
+		queryHooks: { ...actual.queryHooks, useSettings: () => ({ data: { paginationStyle: "page" } }) },
+	};
+});
+
 const { ReaderHeaderActions } = await import("../reader-header-actions");
 const { setPageLayout } = await import("@/services/page-layout");
 type HeaderProps = Parameters<typeof ReaderHeaderActions>[0];
