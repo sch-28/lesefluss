@@ -306,6 +306,8 @@ describe("tables an older EPUB lays out with (LESE-359)", () => {
 		const title = t.add("The Pool of Tears");
 		const pictured = t.add(" ");
 		const boxed = t.add("Either the well was very deep.");
+		const caption = t.add("They all crowded round it.");
+		const emptyBeside = t.add(" ");
 		const name = t.add("Name");
 		const age = t.add("Age");
 		const alice = t.add("Alice");
@@ -316,6 +318,7 @@ describe("tables an older EPUB lays out with (LESE-359)", () => {
 				blocks: [
 					table([row([block("tableCell", title), block("tableCell", pictured)])]),
 					table([row([block("tableCell", boxed)])]),
+					table([row([block("tableCell", caption), block("tableCell", emptyBeside)])]),
 					table([
 						row([block("tableCell", name), block("tableCell", age)]),
 						row([block("tableCell", alice), block("tableCell", seven)]),
@@ -328,6 +331,7 @@ describe("tables an older EPUB lays out with (LESE-359)", () => {
 		const tables = [...el.querySelectorAll("table")];
 		expect(tables[0].querySelector("img")).not.toBeNull();
 		expect(tables.map((table) => table.classList.contains("lf-layout-table"))).toEqual([
+			true,
 			true,
 			true,
 			false,
