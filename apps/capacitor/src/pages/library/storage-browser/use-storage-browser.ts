@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { type DownloadTotal, totalSize } from "@/components/download-size-confirm";
 import { toast } from "@/components/toast";
 import { useImportStaging } from "@/contexts/import-staging-context";
 import { NO_PROGRESS, type SequentialProgress } from "@/services/batch/run-sequential";
@@ -30,9 +31,27 @@ export type Crumb = { location: string; title: string; isSearch?: boolean };
 
 export type ImportRun = {
 	progress: SequentialProgress;
-	filePct: number;
+	/** The whole run's share done, 0..100: files done plus the current one's part. Never goes back. */
+	percent: number;
 	cancel: () => void;
 };
+
+/** The run's share done: a file that ends short of 100 (a copy, a stream) moves it on all the same. */
+export function runPercent(progress: SequentialProgress, filePct: number): number {
+	if (progress.total === 0) return 0;
+	// A file of unknown length reports NaN, which Math.max would then keep for the whole run.
+	const part = Number.isFinite(filePct) ? Math.min(Math.max(filePct, 0), 100) : 0;
+	const done = Math.min(progress.done + part / 100, progress.total);
+	return (done / progress.total) * 100;
+}
+
+function advance(run: ImportRun, progress: SequentialProgress, filePct: number): ImportRun {
+	return {
+		...run,
+		progress,
+		percent: Math.max(run.percent, runPercent(progress, filePct)),
+	};
+}
 
 export type ImportSummary = RemoteImportResult & { total: number };
 
@@ -66,7 +85,12 @@ function mergePage(
  * current one, the picked files and the import that runs. The trail stays in
  * memory, never in the route, so a catalog address never lands in history.
  */
-export function useStorageBrowser(connectionId: string, connectionLabel: string) {
+export function useStorageBrowser(
+	connectionId: string,
+	connectionLabel: string,
+	/** Asked before a download; resolves false to leave it. */
+	confirmSize: (total: DownloadTotal) => Promise<boolean> = async () => true,
+) {
 	const qc = useQueryClient();
 	const { stage } = useImportStaging();
 	const [source, setSource] = useState<StorageSource | null>(null);
@@ -145,6 +169,8 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 	const goTo = (next: Crumb[]) => {
 		if (!source || run) return;
 		setTrail(next);
+		setEntries([]);
+		setCursor(null);
 		setPicked(new Set());
 		setSummary(null);
 		void load(source, next[next.length - 1], null);
@@ -197,9 +223,12 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 		const controller = new AbortController();
 		activeRun.current = controller;
 		setSummary(null);
-		setRun({ progress: NO_PROGRESS, filePct: 0, cancel: () => controller.abort() });
+		setRun({ progress: NO_PROGRESS, percent: 0, cancel: () => controller.abort() });
 		return controller;
 	};
+
+	const sizeAllowed = (files: StorageFile[]) =>
+		mode === "download" ? confirmSize(totalSize(files.map((f) => f.size))) : Promise.resolve(true);
 
 	/** One file goes to the Add-book page like a picked one; several are added straight away. */
 	const importPicked = async () => {
@@ -208,13 +237,15 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 			(e): e is StorageFile => e.kind === "file" && picked.has(e.key) && !e.unavailable,
 		);
 		if (files.length === 0) return;
+		if (!(await sizeAllowed(files))) return;
 		if (files.length === 1) {
 			const controller = startRun();
-			setRun((r) => r && { ...r, progress: { done: 0, total: 1, current: files[0].name } });
+			const one = { done: 0, total: 1, current: files[0].name };
+			setRun((r) => r && advance(r, one, 0));
 			try {
 				const staged = await stageStorageFile(source, files[0], mode, {
 					signal: controller.signal,
-					onProgress: (pct) => setRun((r) => r && { ...r, filePct: pct }),
+					onProgress: (pct) => setRun((r) => r && advance(r, one, pct)),
 				});
 				setPicked(new Set());
 				stage(staged);
@@ -245,12 +276,11 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 			endRun();
 			return;
 		}
-		if (controller.signal.aborted) {
-			endRun();
-			return;
-		}
+		// The run bar goes while the size is asked, so nothing looks started before the yes.
+		endRun();
+		if (controller.signal.aborted || !(await sizeAllowed(files))) return;
 		const folderPath = here.isSearch ? null : source.folderPath(here.location);
-		await importBatch(files, here.title || connectionLabel, controller, folderPath);
+		await importBatch(files, here.title || connectionLabel, startRun(), folderPath);
 	};
 
 	const importBatch = async (
@@ -272,8 +302,8 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 					return importErrorMessage(err);
 				},
 				signal: controller.signal,
-				onProgress: (progress) => setRun((r) => r && { ...r, progress, filePct: 0 }),
-				onFileProgress: (pct) => setRun((r) => r && { ...r, filePct: pct }),
+				onProgress: (progress) => setRun((r) => r && advance(r, progress, 0)),
+				onFileProgress: (pct) => setRun((r) => r && advance(r, r.progress, pct)),
 			});
 			setSummary({ ...result, total: files.length });
 			setPicked(new Set());

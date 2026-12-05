@@ -66,6 +66,7 @@ vi.mock("../../db/queries/collections", () => ({
 	appendBooksToCollection: pipeline.appendBooksToCollection,
 	getCollections: pipeline.getCollections,
 	normalizeCollectionName: (name: string) => name.trim(),
+	setCollectionDisplay: async () => {},
 }));
 
 import { PAGE_FILE_CAPS, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";

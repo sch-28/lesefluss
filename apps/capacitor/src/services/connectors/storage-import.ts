@@ -23,6 +23,7 @@ import {
 	getCollectionMembers,
 	getCollections,
 	normalizeCollectionName,
+	setCollectionDisplay,
 	setCollectionFolder,
 	setMembershipOrder,
 } from "../db/queries/collections";
@@ -358,7 +359,7 @@ export async function importRemoteFiles({
  * A folder imported again fills the ordered collection its first import made
  * instead of making a second: found by the folder, so a renamed one still is.
  * One made before collections remembered their folder is found by its name
- * and remembers it from then on.
+ * and remembers it from then on. A new one shows as one card in the library.
  */
 export async function intoOrderedCollection(
 	name: string,
@@ -375,6 +376,8 @@ export async function intoOrderedCollection(
 		);
 	if (!existing) {
 		const created = await createCollectionWithBooks(name, bookIds, { ordered: true });
+		// A whole folder as loose books would flood the library list (user decision, LESE-365).
+		await setCollectionDisplay(created.id, "card");
 		if (folder) await setCollectionFolder(created.id, folder);
 		return created.id;
 	}

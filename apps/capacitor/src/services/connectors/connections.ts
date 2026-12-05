@@ -40,9 +40,14 @@ export function draftProblem(config: ConnectorConfig, inBrowser = IN_BROWSER): D
 		if (problem) return problem;
 	} else {
 		const address = checkAddress(config.catalogUrl);
-		if (!address.ok) return { part: "address", detail: address.reason };
-		if (config.password && !config.username)
-			return { part: "credentials", detail: "Enter the name that goes with the password" };
+		if (!address.ok) return { part: "address", detail: address.reason, field: "catalogUrl" };
+		if (config.password && !config.username) {
+			return {
+				part: "credentials",
+				detail: "Enter the name that goes with the password",
+				field: "username",
+			};
+		}
 	}
 	if (isPlainHttp(config) && !config.plainHttpConfirmed) {
 		return { part: "address", detail: "Confirm sending over plain http first" };
@@ -53,7 +58,7 @@ export function draftProblem(config: ConnectorConfig, inBrowser = IN_BROWSER): D
 /** Never throws: whatever goes wrong comes back as a failed test the sheet can show. */
 export async function testConnection(config: ConnectorConfig): Promise<TestResult> {
 	const problem = draftProblem(config);
-	if (problem) return { ok: false, ...problem };
+	if (problem) return { ok: false, part: problem.part, detail: problem.detail };
 	try {
 		if (config.kind === "opds") return await testOpds(config);
 		return await (IN_BROWSER ? testS3InBrowser(config) : testS3(config));

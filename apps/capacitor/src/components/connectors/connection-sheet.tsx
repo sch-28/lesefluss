@@ -4,9 +4,9 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@lesefluss/ui/f
 import { Input, InputHitArea } from "@lesefluss/ui/input";
 import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { cn } from "@lesefluss/ui/utils";
-import { CircleAlert, CircleCheck, Copy, Loader2, TriangleAlert } from "lucide-react";
+import { ChevronDown, CircleAlert, CircleCheck, Copy, Loader2, TriangleAlert } from "lucide-react";
 import type React from "react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
 	CONNECTOR_KIND_LABEL,
 	type Connection,
@@ -14,8 +14,10 @@ import {
 	isPlainHttp,
 	testConnection,
 } from "../../services/connectors/connections";
+import { loadConnectorConfig } from "../../services/connectors/secrets";
 import {
 	type ConnectorConfig,
+	type DraftField,
 	S3_REGION_DEFAULT,
 	type TestFailurePart,
 	type TestResult,
@@ -28,6 +30,7 @@ import {
 } from "../../services/connectors/web-connections";
 import { queryHooks } from "../../services/db/hooks";
 import { ToggleRow } from "../app-shell/toggle-row";
+import { ReservedCard } from "../reserved-card";
 import { SheetOrDialog } from "../sheet-or-dialog";
 import { toast } from "../toast";
 
@@ -45,10 +48,12 @@ type Draft = {
 	password: string;
 	plainHttpConfirmed: boolean;
 	label: string;
+	remember: boolean;
 };
 
-function emptyDraft(existing?: Connection): Draft {
-	return {
+/** A new draft, or one filled from the setup this device holds so it can be edited. */
+function draftOf(existing?: Connection, held?: ConnectorConfig | null): Draft {
+	const base: Draft = {
 		kind: existing?.kind ?? "s3",
 		endpoint: "",
 		region: S3_REGION_DEFAULT,
@@ -62,8 +67,62 @@ function emptyDraft(existing?: Connection): Draft {
 		password: "",
 		plainHttpConfirmed: false,
 		label: existing?.label ?? "",
+		remember: existing?.keysRemembered ?? false,
 	};
+	if (held?.kind === "s3") {
+		const { kind: _, ...fields } = held;
+		return { ...base, ...fields };
+	}
+	if (held?.kind === "opds") {
+		const { kind: _, ...fields } = held;
+		return { ...base, ...fields };
+	}
+	return base;
 }
+
+/**
+ * Held by the sheet, not the form, so switching between dialog and bottom sheet
+ * (a resize) keeps what was typed; dropped on close so a reopened sheet never shows old keys.
+ */
+function useDraft(open: boolean, existing?: Connection) {
+	const [draft, setDraft] = useState<Draft | null>(null);
+	const id = existing?.id;
+	const isEdit = Boolean(existing?.connectedHere);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a refetched row with the same id must not reset what is typed
+	useEffect(() => {
+		if (!open) {
+			setDraft(null);
+			return;
+		}
+		if (!isEdit || !id) {
+			setDraft(draftOf(existing));
+			return;
+		}
+		let live = true;
+		loadConnectorConfig(id).then(
+			(held) => live && setDraft(draftOf(existing, held)),
+			() => live && setDraft(draftOf(existing)),
+		);
+		return () => {
+			live = false;
+		};
+	}, [open, id, isEdit]);
+	// A new connection needs nothing loaded, so its form shows from the first frame.
+	return [draft ?? (open && !isEdit ? draftOf(existing) : null), setDraft] as const;
+}
+
+const FIELD_INPUT: Record<DraftField, string> = {
+	endpoint: "endpoint",
+	bucket: "bucket",
+	region: "region",
+	accessKeyId: "key-id",
+	secretAccessKey: "secret",
+	catalogUrl: "catalog",
+	username: "user",
+};
+
+const scrollIntoView = (el: HTMLElement | null) =>
+	el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
 
 function configOf(d: Draft): ConnectorConfig {
 	if (d.kind === "s3") {
@@ -102,40 +161,74 @@ const KIND_OPTIONS = [
 	{ value: "opds", label: CONNECTOR_KIND_LABEL.opds },
 ] as const;
 
-/** Adds a connection, or with `existing` sets up on this device one another device added. */
+/**
+ * Adds a connection; with `existing` sets up on this device one another device
+ * added, or edits the one set up here.
+ */
 export const ConnectionSheet: React.FC<{
 	open: boolean;
 	existing?: Connection;
 	onClose: () => void;
-}> = ({ open, existing, onClose }) => (
-	<SheetOrDialog
-		open={open}
-		onOpenChange={(next) => {
-			if (!next) onClose();
-		}}
-		title={existing ? `Set up ${existing.label}` : "Add connection"}
-		aside={
-			existing ? `${CONNECTOR_KIND_LABEL[existing.kind]} · ${existing.displayHost}` : undefined
-		}
-	>
-		{/* Keyed so a reopened sheet never shows the keys typed last time. */}
-		{open && <ConnectionForm key={existing?.id ?? "new"} existing={existing} onDone={onClose} />}
-	</SheetOrDialog>
-);
+}> = ({ open, existing, onClose }) => {
+	const [draft, setDraft] = useDraft(open, existing);
+	const title = !existing
+		? "Add connection"
+		: existing.connectedHere
+			? `Edit ${existing.label}`
+			: `Set up ${existing.label}`;
+	return (
+		<SheetOrDialog
+			open={open}
+			onOpenChange={(next) => {
+				if (!next) onClose();
+			}}
+			title={title}
+			aside={
+				existing ? `${CONNECTOR_KIND_LABEL[existing.kind]} · ${existing.displayHost}` : undefined
+			}
+		>
+			{open &&
+				(draft ? (
+					<ConnectionForm
+						existing={existing}
+						draft={draft}
+						onDraftChange={(change) => setDraft((d) => (d ? change(d) : d))}
+						onDone={onClose}
+					/>
+				) : (
+					<ReservedCard isPending height="12rem" />
+				))}
+		</SheetOrDialog>
+	);
+};
 
-const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = ({
-	existing,
-	onDone,
-}) => {
+const ConnectionForm: React.FC<{
+	existing?: Connection;
+	draft: Draft;
+	onDraftChange: (change: (d: Draft) => Draft) => void;
+	onDone: () => void;
+}> = ({ existing, draft, onDraftChange, onDone }) => {
 	const id = useId();
-	const [draft, setDraft] = useState<Draft>(() => emptyDraft(existing));
 	const [result, setResult] = useState<TestResult | null>(null);
 	const [testing, setTesting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const [showAdvanced, setShowAdvanced] = useState(false);
+	const [fieldError, setFieldError] = useState<{ field: DraftField; detail: string } | null>(null);
+	const [showAdvanced, setShowAdvanced] = useState(draft.pathStyle || draft.prefix !== "");
 	const [showKeyHelp, setShowKeyHelp] = useState(false);
-	const [remember, setRemember] = useState(false);
 	const save = queryHooks.useSaveConnection();
+	const outcomeRef = useRef<HTMLDivElement>(null);
+	const keyHelpRef = useRef<HTMLUListElement>(null);
+	const advancedRef = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		if (result || error) scrollIntoView(outcomeRef.current);
+	}, [result, error]);
+	useEffect(() => {
+		if (showKeyHelp) scrollIntoView(keyHelpRef.current);
+	}, [showKeyHelp]);
+	useEffect(() => {
+		if (showAdvanced) scrollIntoView(advancedRef.current);
+	}, [showAdvanced]);
 
 	// A test answer belongs to the draft it was run on.
 	const draftVersion = useRef(0);
@@ -143,13 +236,26 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 		draftVersion.current += 1;
 		// The plain-http confirm holds only for the address it was given for.
 		const resetsConfirm = key === "endpoint" || key === "catalogUrl" || key === "kind";
-		setDraft((d) => ({
+		onDraftChange((d) => ({
 			...d,
 			[key]: value,
 			...(resetsConfirm ? { plainHttpConfirmed: false } : {}),
 		}));
 		setResult(null);
 		setError(null);
+		setFieldError(null);
+	};
+	const errorAt = (field: DraftField) =>
+		fieldError?.field === field ? fieldError.detail : undefined;
+	const inputId = (field: DraftField) => `${id}-${FIELD_INPUT[field]}`;
+
+	/** Shows a problem with one input at that input; true when there was one. */
+	const flagField = (): boolean => {
+		const problem = draftProblem(config);
+		if (!problem?.field) return false;
+		setFieldError({ field: problem.field, detail: problem.detail });
+		document.getElementById(inputId(problem.field))?.focus();
+		return true;
 	};
 
 	const config = configOf(draft);
@@ -158,6 +264,7 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 		IN_BROWSER && draft.endpoint.trim() ? browserProblem(config)?.detail : undefined;
 
 	const runTest = async () => {
+		if (flagField()) return;
 		setTesting(true);
 		setError(null);
 		const version = draftVersion.current;
@@ -170,13 +277,14 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 	};
 
 	const submit = () => {
+		if (flagField()) return;
 		const problem = draftProblem(config);
 		if (problem) {
 			setError(problem.detail);
 			return;
 		}
 		save.mutate(
-			{ config, label: draft.label, existingId: existing?.id, remember },
+			{ config, label: draft.label, existingId: existing?.id, remember: draft.remember },
 			{
 				onSuccess: (row) => {
 					toast.success(`${row.label} saved`);
@@ -203,25 +311,27 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 				{draft.kind === "s3" ? (
 					<>
 						<TextField
-							id={`${id}-endpoint`}
+							id={inputId("endpoint")}
 							label="Endpoint"
 							value={draft.endpoint}
 							placeholder="https://<account>.r2.cloudflarestorage.com"
 							inputMode="url"
 							onChange={(v) => set("endpoint", v)}
-							error={endpointError}
+							error={errorAt("endpoint") ?? endpointError}
 							description={IN_BROWSER ? WEB_PROVIDERS_IN_WORDS : undefined}
 						/>
 						<div className="flex gap-3">
 							<TextField
-								id={`${id}-bucket`}
+								id={inputId("bucket")}
+								error={errorAt("bucket")}
 								label="Bucket"
 								value={draft.bucket}
 								onChange={(v) => set("bucket", v)}
 								className="flex-1"
 							/>
 							<TextField
-								id={`${id}-region`}
+								id={inputId("region")}
+								error={errorAt("region")}
 								label="Region"
 								value={draft.region}
 								onChange={(v) => set("region", v)}
@@ -229,13 +339,15 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 							/>
 						</div>
 						<TextField
-							id={`${id}-key-id`}
+							id={inputId("accessKeyId")}
+							error={errorAt("accessKeyId")}
 							label="Access key ID"
 							value={draft.accessKeyId}
 							onChange={(v) => set("accessKeyId", v)}
 						/>
 						<TextField
-							id={`${id}-secret`}
+							id={inputId("secretAccessKey")}
+							error={errorAt("secretAccessKey")}
 							label="Secret access key"
 							type="password"
 							value={draft.secretAccessKey}
@@ -249,22 +361,27 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 									: "bg-muted/50 text-muted-foreground",
 							)}
 						>
-							{IN_BROWSER && (
-								<TriangleAlert className="mr-1 inline size-3.5 align-[-2px] text-warning" />
-							)}
-							{IN_BROWSER
-								? "Use a read-only key for this bucket only: in a browser, a key is easier to steal than in the app."
-								: "Use a read-only key for this bucket only."}{" "}
-							<button
-								type="button"
-								className="font-medium text-foreground underline underline-offset-2"
-								aria-expanded={showKeyHelp}
-								onClick={() => setShowKeyHelp((v) => !v)}
-							>
-								How
-							</button>
+							<div className="flex items-center gap-2">
+								<p className="m-0 flex-1">
+									{IN_BROWSER && (
+										<TriangleAlert className="mr-1 inline size-3.5 align-[-2px] text-warning" />
+									)}
+									{IN_BROWSER
+										? "Use a read-only key for this bucket only: in a browser, a key is easier to steal than in the app."
+										: "Use a read-only key for this bucket only."}
+								</p>
+								<Button
+									variant="link"
+									size="sm"
+									className="shrink-0 text-foreground"
+									aria-expanded={showKeyHelp}
+									onClick={() => setShowKeyHelp((v) => !v)}
+								>
+									{showKeyHelp ? "Hide" : "How"}
+								</Button>
+							</div>
 							{showKeyHelp && (
-								<ul className="mt-2 flex list-none flex-col gap-1 p-0">
+								<ul ref={keyHelpRef} className="mt-2 flex list-none flex-col gap-1 p-0">
 									<li>R2: an API token with Object Read only, for this bucket.</li>
 									<li>B2: an application key with Read Only access to this bucket.</li>
 									<li>Wasabi: a user whose policy allows only reading and listing this bucket.</li>
@@ -284,12 +401,12 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 									id={`${id}-remember`}
 									title="Remember keys on this browser"
 									subtitle={
-										remember
+										draft.remember
 											? "Kept until you forget them in Your storage"
 											: "Forgotten when this tab closes"
 									}
-									checked={remember}
-									onCheckedChange={setRemember}
+									checked={draft.remember}
+									onCheckedChange={(remember) => onDraftChange((d) => ({ ...d, remember }))}
 								/>
 							</div>
 						)}
@@ -297,7 +414,8 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 				) : (
 					<>
 						<TextField
-							id={`${id}-catalog`}
+							id={inputId("catalogUrl")}
+							error={errorAt("catalogUrl")}
 							label="Catalog address"
 							value={draft.catalogUrl}
 							placeholder="https://komga.example/opds/v1.2/catalog"
@@ -305,7 +423,8 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 							onChange={(v) => set("catalogUrl", v)}
 						/>
 						<TextField
-							id={`${id}-user`}
+							id={inputId("username")}
+							error={errorAt("username")}
 							label="User name"
 							value={draft.username}
 							onChange={(v) => set("username", v)}
@@ -352,16 +471,18 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 
 				{draft.kind === "s3" && (
 					<div className="flex flex-col">
-						<button
-							type="button"
-							className="self-start text-muted-foreground text-sm underline underline-offset-2"
+						<Button
+							variant="ghost"
+							size="sm"
+							className="self-start text-muted-foreground"
 							aria-expanded={showAdvanced}
 							onClick={() => setShowAdvanced((v) => !v)}
 						>
 							Advanced
-						</button>
+							<ChevronDown className={cn("transition-transform", showAdvanced && "rotate-180")} />
+						</Button>
 						{showAdvanced && (
-							<div className="-mx-4 mt-2 flex flex-col">
+							<div ref={advancedRef} className="-mx-4 mt-2 flex flex-col">
 								<ToggleRow
 									id={`${id}-path-style`}
 									title="Path-style addresses"
@@ -383,8 +504,10 @@ const ConnectionForm: React.FC<{ existing?: Connection; onDone: () => void }> = 
 					</div>
 				)}
 
-				{result && <TestOutcome result={result} />}
-				{error && <FieldError>{error}</FieldError>}
+				<div ref={outcomeRef} className="flex flex-col gap-2 empty:hidden">
+					{result && <TestOutcome result={result} />}
+					{error && <FieldError>{error}</FieldError>}
+				</div>
 			</div>
 
 			<div className="flex gap-2 border-border border-t p-4 md:justify-end">

@@ -113,6 +113,7 @@ vi.mock("../../db/queries/collections", async (original) => ({
 	setMembershipOrder: vi.fn(),
 	addBooksToCollection: vi.fn(),
 	appendBooksToCollection: vi.fn(),
+	setCollectionDisplay: async () => {},
 	getCollections: async () => [],
 	normalizeCollectionName: (name: string) => name.trim(),
 }));

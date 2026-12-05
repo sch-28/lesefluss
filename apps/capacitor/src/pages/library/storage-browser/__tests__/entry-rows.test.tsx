@@ -172,14 +172,21 @@ describe("a folder row's size and count (LESE-363)", () => {
 	const statsRow = (loaded: Parameters<typeof FolderRow>[0]["stats"]) =>
 		render(<FolderRow folder={folder} stats={loaded} disabled={false} onOpen={() => {}} />);
 
-	it("keeps the sub line's place while counting, then shows books and size", async () => {
+	it("keeps the sub line's place with a spinner while counting, then shows books and size once", async () => {
 		const counting = await statsRow({ ref: () => {}, loaded: undefined });
-		expect(counting.text()).toContain("Counting…");
+		const slot = counting.container.querySelector('[data-testid="storage-folder-counting"]');
+		expect(slot?.className).toContain("h-4");
+		expect(slot?.querySelector('[aria-label="Counting"]')).not.toBeNull();
+		expect(counting.container.querySelector('[data-testid="storage-folder-stats"]')).toBeNull();
+		expect(counting.text()).not.toMatch(/book|item/);
 		const done = await statsRow({
 			ref: () => {},
 			loaded: { status: "done", value: { bytes: 3 * 1024 ** 3, books: 1204, more: false } },
 		});
 		expect(done.text()).toContain("1,204 books · 3 GB");
+		expect(
+			done.container.querySelector('[data-testid="storage-folder-stats"]')?.className,
+		).toContain("h-4");
 		const capped = await statsRow({
 			ref: () => {},
 			loaded: { status: "done", value: { bytes: 1024 ** 3, books: 9000, more: true } },

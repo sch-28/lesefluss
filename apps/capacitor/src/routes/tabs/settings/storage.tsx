@@ -1,19 +1,19 @@
 import { Button } from "@lesefluss/ui/button";
-import { cn } from "@lesefluss/ui/utils";
 import { createFileRoute } from "@tanstack/react-router";
-import { HardDrive, MonitorSmartphone, Plus, Trash2 } from "lucide-react";
+import { HardDrive, MonitorSmartphone, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { CONNECTION_ROW_HEIGHT, ConnectionRow } from "@/components/connectors/connection-row";
 import { ConnectionSheet } from "@/components/connectors/connection-sheet";
 import { PairDialog, type PairStart } from "@/components/connectors/pair-dialog";
-import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { PageBody } from "@/components/page-body";
+import { ReservedCard } from "@/components/reserved-card";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { toast } from "@/components/toast";
-import { CONNECTOR_KIND_LABEL, type Connection } from "@/services/connectors/connections";
-import { KEYS_STAY_IN_TAB, SECURE_STORE_AVAILABLE } from "@/services/connectors/secure-store";
+import type { Connection } from "@/services/connectors/connections";
+import { SECURE_STORE_AVAILABLE } from "@/services/connectors/secure-store";
 import { IN_BROWSER, WEB_PROVIDERS_IN_WORDS } from "@/services/connectors/web-connections";
 import { queryHooks } from "@/services/db/hooks";
 import { onPendingPairCode, takePendingPairCode } from "@/services/pairing";
@@ -84,14 +84,17 @@ function StorageSettings() {
 
 				{enabled && (
 					<SettingsSection title="Connections">
-						{connections?.length === 0 && (
-							<p className="m-0 px-4 py-3 text-muted-foreground text-sm">No connections yet.</p>
-						)}
+						<ReservedCard isPending={connections === undefined} height={CONNECTION_ROW_HEIGHT}>
+							{connections?.length === 0 && (
+								<p className="m-0 px-4 py-3 text-muted-foreground text-sm">No connections yet.</p>
+							)}
+						</ReservedCard>
 						{connections?.map((c) => (
 							<ConnectionRow
 								key={c.id}
 								connection={c}
 								onSetUp={() => setSheet({ open: true, existing: c })}
+								onEdit={() => setSheet({ open: true, existing: c })}
 								onFromDevice={() => setPair({ mode: "choose" })}
 								onRemove={() => setRemoving(c)}
 								onForget={() =>
@@ -146,60 +149,4 @@ function StorageSettings() {
 			/>
 		</div>
 	);
-}
-
-function ConnectionRow({
-	connection: c,
-	onSetUp,
-	onFromDevice,
-	onRemove,
-	onForget,
-}: {
-	connection: Connection;
-	onSetUp: () => void;
-	onFromDevice: () => void;
-	onRemove: () => void;
-	onForget: () => void;
-}) {
-	const canSetUp = !c.connectedHere && SECURE_STORE_AVAILABLE && (!IN_BROWSER || c.kind === "s3");
-	return (
-		<div className={cn(LIST_ROW, "pr-1")} data-testid="connection-row">
-			<div className="min-w-0 flex-1">
-				<div className={cn("truncate", LIST_ROW_LABEL)}>{c.label}</div>
-				<div className={cn("truncate", LIST_ROW_SUB)}>
-					{CONNECTOR_KIND_LABEL[c.kind]} · {c.displayHost}
-					{c.plainHttp && " · unencrypted"}
-				</div>
-				<div className={cn(LIST_ROW_SUB, c.connectedHere ? "text-success" : undefined)}>
-					{connectedText(c)}
-				</div>
-			</div>
-			{KEYS_STAY_IN_TAB && c.connectedHere && (
-				<Button variant="ghost" size="sm" onClick={onForget}>
-					Forget keys
-				</Button>
-			)}
-			{canSetUp && (
-				<>
-					<Button variant="ghost" size="sm" onClick={onFromDevice}>
-						Get from device
-					</Button>
-					<Button variant="ghost" size="sm" onClick={onSetUp}>
-						Set up
-					</Button>
-				</>
-			)}
-			<Button variant="ghost" size="icon" aria-label={`Remove ${c.label}`} onClick={onRemove}>
-				<Trash2 />
-			</Button>
-		</div>
-	);
-}
-
-function connectedText(c: Connection): string {
-	if (!c.connectedHere) return "Not connected here";
-	if (!KEYS_STAY_IN_TAB) return "Connected on this device";
-	return c.keysRemembered
-		? "Connected · keys remembered on this browser"
-		: "Connected · keys kept until this tab closes";
 }

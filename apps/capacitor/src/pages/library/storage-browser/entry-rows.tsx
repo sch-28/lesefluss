@@ -1,5 +1,5 @@
 import { cn } from "@lesefluss/ui/utils";
-import { ChevronRight, FileText, Folder } from "lucide-react";
+import { ChevronRight, FileText, Folder, Loader2 } from "lucide-react";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { extensionOf } from "@/services/connectors/formats";
 import type { FolderStats, StorageFile, StorageFolder } from "@/services/connectors/storage-source";
@@ -22,13 +22,13 @@ export function FolderRow({
 	onOpen: () => void;
 }) {
 	const loaded = stats?.loaded;
-	// A row that will get a sub line shows one from the start, so the list does not shift.
+	const isCounting = !!stats && loaded === undefined;
 	const sub = stats
 		? loaded?.status === "done"
 			? folderSummary(loaded.value)
 			: loaded?.status === "failed"
 				? "Size unknown"
-				: "Counting…"
+				: null
 		: folder.count !== undefined
 			? itemCount(folder.count)
 			: null;
@@ -44,10 +44,20 @@ export function FolderRow({
 			<Folder className="shrink-0 text-muted-foreground" />
 			<div className="min-w-0 flex-1">
 				<div className={cn("truncate", LIST_ROW_LABEL)}>{folder.name}</div>
-				{sub && (
-					<div className={cn("truncate", LIST_ROW_SUB)} data-testid="storage-folder-stats">
-						{sub}
+				{/* A row that will get a sub line keeps its line's height from the start, so the list does not shift. */}
+				{isCounting ? (
+					<div
+						className={cn("flex h-4 items-center", LIST_ROW_SUB)}
+						data-testid="storage-folder-counting"
+					>
+						<Loader2 className="size-3 animate-spin" aria-label="Counting" />
 					</div>
+				) : (
+					sub && (
+						<div className={cn("h-4 truncate", LIST_ROW_SUB)} data-testid="storage-folder-stats">
+							{sub}
+						</div>
+					)
 				)}
 			</div>
 			<ChevronRight className="size-4 shrink-0 text-muted-foreground" />

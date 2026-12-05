@@ -132,6 +132,9 @@ const IS_DESKTOP = getDesktopBridge() !== null;
 export const SECURE_STORE_AVAILABLE =
 	IS_ANDROID || IS_WEB_BUILD || IS_DESKTOP || import.meta.env.DEV;
 
+/** The desktop shell never hands a connection's keys back to the page, so an edit there would save them empty. */
+export const KEYS_READ_BACK = !IS_DESKTOP;
+
 const web = KEYS_STAY_IN_TAB ? webStore() : null;
 if (KEYS_STAY_IN_TAB) {
 	const tab = areaOf(() => sessionStorage);

@@ -97,6 +97,7 @@ const {
 	getCollectionBookIds,
 	getCollectionMembers,
 	getCollections,
+	setCollectionDisplay,
 	setMembershipOrder,
 } = await import("../../db/queries/collections");
 const { deleteBook, hardDeleteBook } = await import("../../db/queries/books");
@@ -260,6 +261,17 @@ describe("watching a folder (LESE-270.6)", () => {
 			await watch();
 			expect(state.modes).toEqual(["stream"]);
 		});
+	});
+
+	it("makes a new folder collection one card in the library, and leaves a switched one alone (LESE-365)", async () => {
+		insertBook("b1", "comics/part-7/1.cbz");
+		const id = await intoOrderedCollection("part-7", ["b1"], FOLDER);
+		const displayOf = async () => (await getCollections()).find((c) => c.id === id)?.display;
+		expect(await displayOf()).toBe("card");
+		await setCollectionDisplay(id, null);
+		insertBook("b2", "comics/part-7/2.cbz");
+		await intoOrderedCollection("part-7", ["b2"], FOLDER);
+		expect(await displayOf()).toBeNull();
 	});
 
 	it("gives a collection an import made before folders were kept its folder, once", async () => {

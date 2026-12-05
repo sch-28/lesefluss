@@ -27,12 +27,17 @@ export function browserProblem(config: ConnectorConfig): DraftProblem | null {
 	const address = checkAddress(config.endpoint);
 	if (!address.ok) return null;
 	if (address.url.protocol !== "https:")
-		return { part: "address", detail: "The browser reaches storage over https only." };
+		return {
+			part: "address",
+			detail: "The browser reaches storage over https only.",
+			field: "endpoint",
+		};
 	// A `https://*.host` CSP source allows the default port only.
 	if (!webS3ProviderOf(address.url.hostname) || address.url.port !== "") {
 		return {
 			part: "address",
 			detail: `The browser may only reach ${PROVIDER_NAMES}. This host works in the Android and desktop apps.`,
+			field: "endpoint",
 		};
 	}
 	return null;

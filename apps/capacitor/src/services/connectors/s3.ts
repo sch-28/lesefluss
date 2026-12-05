@@ -24,25 +24,33 @@ const REGION = /^[a-z0-9-]{1,32}$/;
 
 export function checkS3Fields(config: S3Config): DraftProblem | null {
 	const address = checkAddress(config.endpoint);
-	if (!address.ok) return { part: "address", detail: address.reason };
+	if (!address.ok) return { part: "address", detail: address.reason, field: "endpoint" };
 	if (address.url.pathname !== "/" || address.url.search) {
 		return {
 			part: "address",
 			detail: "Enter the endpoint without a path; the folder goes under Folder",
+			field: "endpoint",
 		};
 	}
 	if (!BUCKET.test(config.bucket)) {
 		return {
 			part: "bucket",
 			detail: "Bucket names are 3 to 63 lower-case letters, digits, dots or dashes",
+			field: "bucket",
 		};
 	}
-	if (!REGION.test(config.region))
-		return { part: "address", detail: "Region is a short code like auto or us-east-1" };
+	if (!REGION.test(config.region)) {
+		return {
+			part: "address",
+			detail: "Region is a short code like auto or us-east-1",
+			field: "region",
+		};
+	}
 	if (!config.accessKeyId.trim() || /\s/.test(config.accessKeyId.trim()))
-		return { part: "credentials", detail: "Enter the access key ID" };
-	if (!config.secretAccessKey)
-		return { part: "credentials", detail: "Enter the secret access key" };
+		return { part: "credentials", detail: "Enter the access key ID", field: "accessKeyId" };
+	if (!config.secretAccessKey) {
+		return { part: "credentials", detail: "Enter the secret access key", field: "secretAccessKey" };
+	}
 	return null;
 }
 
@@ -124,7 +132,7 @@ export async function testS3(
 ): Promise<TestResult> {
 	// A saved connection's keys stay with the desktop shell, which signs for it.
 	const problem = "draft" in connection ? checkS3Fields(config) : null;
-	if (problem) return { ok: false, ...problem };
+	if (problem) return { ok: false, part: problem.part, detail: problem.detail };
 	const url = listUrl(config);
 	const headers = await signV4(
 		"GET",

@@ -23,8 +23,8 @@ interface ImportSheetProps {
 	onPickClipboard: () => void;
 	onPickUrl: () => void;
 	onPickReadingList: () => void;
-	/** Shown only when the reader uses their own storage. */
-	onPickStorage?: () => void;
+	/** Always offered: with storage off or not set up, its page leads to the setup. */
+	onPickStorage: () => void;
 }
 
 type Source = {
@@ -90,9 +90,9 @@ const ImportSheet: React.FC<ImportSheetProps> = ({
 		clipboard: onPickClipboard,
 		url: onPickUrl,
 		readingList: onPickReadingList,
-		storage: onPickStorage ?? (() => {}),
+		storage: onPickStorage,
 	};
-	const sources = onPickStorage ? [...SOURCES, STORAGE_SOURCE] : SOURCES;
+	const sources = [...SOURCES, STORAGE_SOURCE];
 
 	const handlePick = (key: Source["key"]) => {
 		onClose();
@@ -129,7 +129,7 @@ const ImportSheet: React.FC<ImportSheetProps> = ({
 				<DrawerHeader>
 					<DrawerTitle>Add a book</DrawerTitle>
 				</DrawerHeader>
-				<div className="flex flex-col px-2 pb-2">
+				<div className="flex min-h-0 flex-col overflow-y-auto px-2 pb-[calc(var(--safe-bottom)+0.5rem)]">
 					{sources.map((s) => {
 						const Icon = s.icon;
 						return (

@@ -17,8 +17,17 @@ export type TestFailurePart =
 	| "cors"
 	| "response";
 
-/** A draft field that keeps the connection from being tested or saved. */
-export type DraftProblem = { part: TestFailurePart; detail: string };
+export type DraftField =
+	| "endpoint"
+	| "bucket"
+	| "region"
+	| "accessKeyId"
+	| "secretAccessKey"
+	| "catalogUrl"
+	| "username";
+
+/** What keeps a draft from being tested or saved; `field` is the input it shows at. */
+export type DraftProblem = { part: TestFailurePart; detail: string; field?: DraftField };
 
 export type TestResult =
 	| { ok: true; detail: string }
