@@ -1,4 +1,10 @@
-import { type BookMarkup, serializeBookMarkup, textOffset, WordIndex } from "@lesefluss/core";
+import {
+	type Block,
+	type BookMarkup,
+	serializeBookMarkup,
+	textOffset,
+	WordIndex,
+} from "@lesefluss/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { type BookModel, buildBookModel, wordAtOrAfterChar } from "../../model/book-model";
 import { assertRenderInvariant, renderedCanonicalText } from "../render-invariant";
@@ -286,6 +292,95 @@ describe("renderSection", () => {
 			img.classList.contains("lf-image--line-art"),
 		);
 		expect(marked).toEqual([true, false]);
+	});
+});
+
+describe("tables an older EPUB lays out with (LESE-359)", () => {
+	const row = (cells: Block[]) =>
+		block("tableRow", { start: cells[0].start, end: cells.at(-1)?.end ?? 0 }, { children: cells });
+	const table = (rows: Block[]) =>
+		block("table", { start: rows[0].start, end: rows.at(-1)?.end ?? 0 }, { children: rows });
+
+	it("reads a title beside its picture and a one-cell box as plain blocks, and keeps a data table's grid", () => {
+		const t = new TextBuilder();
+		const title = t.add("The Pool of Tears");
+		const pictured = t.add(" ");
+		const boxed = t.add("Either the well was very deep.");
+		const name = t.add("Name");
+		const age = t.add("Age");
+		const alice = t.add("Alice");
+		const seven = t.add("7");
+		const model = modelOf(
+			t.text,
+			markupOf({
+				blocks: [
+					table([row([block("tableCell", title), block("tableCell", pictured)])]),
+					table([row([block("tableCell", boxed)])]),
+					table([
+						row([block("tableCell", name), block("tableCell", age)]),
+						row([block("tableCell", alice), block("tableCell", seven)]),
+					]),
+				],
+				imageAnchors: [{ at: pictured.start, image: "pool" }],
+			}),
+		);
+		const el = render(model);
+		const tables = [...el.querySelectorAll("table")];
+		expect(tables[0].querySelector("img")).not.toBeNull();
+		expect(tables.map((table) => table.classList.contains("lf-layout-table"))).toEqual([
+			true,
+			true,
+			false,
+		]);
+		expect(renderedCanonicalText(el)).toBe(t.text);
+	});
+
+	it("keeps the grid of a table with header cells, even with a picture in it", () => {
+		const t = new TextBuilder();
+		const head = t.add("Plate");
+		const cell = t.add("Rabbit");
+		const model = modelOf(
+			t.text,
+			markupOf({
+				blocks: [
+					table([
+						row([block("tableCell", head, { header: true })]),
+						row([block("tableCell", cell)]),
+					]),
+				],
+				imageAnchors: [{ at: cell.start, image: "rabbit" }],
+			}),
+		);
+		expect(render(model).querySelector("table")?.classList.contains("lf-layout-table")).toBe(false);
+	});
+});
+
+describe("an image of unknown size (LESE-359)", () => {
+	it("takes its own size once decoded, so a small drop cap is never blown up", () => {
+		const t = new TextBuilder();
+		const first = t.add("It was the White Rabbit.");
+		const model = modelOf(
+			t.text,
+			markupOf({
+				blocks: [block("paragraph", first)],
+				imageAnchors: [
+					{ at: first.start, image: "drop-cap" },
+					{ at: first.end, image: "known" },
+				],
+			}),
+		);
+		const el = renderSection(model, model.sections[0], {
+			imageSize: (key) => (key === "known" ? { width: 300, height: 200 } : undefined),
+		});
+		const [dropCap, known] = [...el.querySelectorAll<HTMLImageElement>("img")];
+		expect(dropCap.hasAttribute("height")).toBe(false);
+		for (const img of [dropCap, known]) {
+			Object.defineProperty(img, "naturalWidth", { value: 71 });
+			Object.defineProperty(img, "naturalHeight", { value: 75 });
+			img.dispatchEvent(new Event("load"));
+		}
+		expect([dropCap.width, dropCap.height]).toEqual([71, 75]);
+		expect([known.width, known.height], "a known size stays").toEqual([300, 200]);
 	});
 });
 

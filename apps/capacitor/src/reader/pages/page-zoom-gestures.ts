@@ -1,6 +1,6 @@
-import { type PageZoom, panBy, type ZoomFrame, zoomAt } from "./page-zoom";
+import { type PageZoom, type Point, panBy, ZOOM_FIT, type ZoomFrame, zoomAt } from "./page-zoom";
 
-type Point = { x: number; y: number };
+export const DOUBLE_TAP_ZOOM = 2;
 
 export type Pinch = { distance: number; mid: Point };
 
@@ -20,10 +20,12 @@ export function pinchStep(
 	focal: Point,
 ): PageZoom {
 	const scale = was.distance > 0 ? next.distance / was.distance : 1;
-	const zoomed = zoomAt(state, frame, state.zoom * scale, focal);
+	// Fingers never zoom out past fit; a zoom already below fit stays where it is.
+	const floor = Math.min(ZOOM_FIT, state.zoom);
+	const zoomed = zoomAt(state, frame, Math.max(floor, state.zoom * scale), focal);
 	return panBy(zoomed, frame, { x: was.mid.x - next.mid.x, y: was.mid.y - next.mid.y });
 }
 
-/** Ctrl + wheel, a trackpad's pinch: zoomed at the pointer (`focal`, box px). */
-export const wheelZoom = (state: PageZoom, frame: ZoomFrame, deltaY: number, focal: Point) =>
-	zoomAt(state, frame, state.zoom * Math.exp(-deltaY / 200), focal);
+/** A double tap: from 100 % to 200 % at the finger, from any other zoom back to 100 %. */
+export const doubleTapZoom = (state: PageZoom, frame: ZoomFrame, focal: Point) =>
+	zoomAt(state, frame, state.zoom === ZOOM_FIT ? DOUBLE_TAP_ZOOM : ZOOM_FIT, focal);

@@ -1,15 +1,14 @@
 import { isMotionReduced } from "@lesefluss/ui/use-prefers-reduced-motion";
 import { type PointerEvent, type RefObject, useEffect, useRef } from "react";
+import { clickPairs, DOUBLE_TAP_MS, isNear } from "./click-pairs";
 import { edgesOf, gestureToAction, type PageAction, type PressContext } from "./page-gestures";
-import { gestureOf, TAP_SLOP_PX } from "./page-zones";
-import { type Direction, doubleTapZoom, panBy } from "./page-zoom";
-import { type Pinch, pinchOf, pinchStep, wheelZoom } from "./page-zoom-gestures";
+import { gestureOf, isOnButton, TAP_SLOP_PX } from "./page-zones";
+import { type Direction, panBy } from "./page-zoom";
+import { doubleTapZoom, type Pinch, pinchOf, pinchStep } from "./page-zoom-gestures";
 import type { PageZoomStore } from "./page-zoom-store";
 import type { ZoomHold } from "./use-laid-zoom";
+import { usePageWheel } from "./use-page-wheel";
 
-/** A tap waits this long for a second one before it acts; e-ink has no double tap and no wait. */
-export const DOUBLE_TAP_MS = 250;
-export const DOUBLE_TAP_PX = 30;
 /** px per ms: slower releases just stop. */
 const FLING_MIN = 0.3;
 const FLING_STOP = 0.02;
@@ -32,8 +31,6 @@ const pointOf = (event: { clientX: number; clientY: number }) => ({
 	x: event.clientX,
 	y: event.clientY,
 });
-const isOnControl = (event: PointerEvent) =>
-	event.target instanceof Element && event.target.closest("button") !== null;
 
 /**
  * The page's pointers: taps and swipes become page actions, a drag pans a page larger than the view,
@@ -71,6 +68,7 @@ export function usePagePointers({
 		action: PageAction;
 		timer: ReturnType<typeof setTimeout>;
 	} | null>(null);
+	const clicks = useRef(clickPairs());
 	const act = useRef(onAction);
 	act.current = onAction;
 
@@ -106,6 +104,15 @@ export function usePagePointers({
 		};
 		fling.current = requestAnimationFrame(glide);
 	};
+	/** A mouse acts at once; a second click in the middle puts the bars back and zooms. */
+	const click = (action: PageAction, at: Point, time: number, link?: (at: Point) => boolean) => {
+		const isSecond = clicks.current.isSecond(at, time);
+		if (action.kind === "none" || link?.(at)) return clicks.current.forget();
+		act.current(action);
+		const frame = zoom.frame();
+		if (action.kind !== "bars" || isEink || !frame) clicks.current.forget();
+		else if (isSecond) zoom.set(doubleTapZoom(zoom.get(), frame, local(at)));
+	};
 	const tap = (action: PageAction, at: Point, link?: (at: Point) => boolean) => {
 		const first = pending.current;
 		if (first) clearTimeout(first.timer);
@@ -114,7 +121,7 @@ export function usePagePointers({
 		if (action.kind !== "none" && link?.(at)) return;
 		if (first) {
 			const frame = zoom.frame();
-			if (frame && Math.hypot(first.at.x - at.x, first.at.y - at.y) <= DOUBLE_TAP_PX)
+			if (frame && isNear(first.at, at))
 				return void zoom.set(doubleTapZoom(zoom.get(), frame, local(at)));
 			act.current(first.action);
 		}
@@ -135,24 +142,7 @@ export function usePagePointers({
 		},
 		[],
 	);
-	useEffect(() => {
-		const el = host.current;
-		if (!el) return;
-		const wheel = (event: WheelEvent) => {
-			const frame = zoom.frame();
-			if (!frame) return;
-			const state = zoom.get();
-			const focal = event.ctrlKey ? local(pointOf(event)) : undefined;
-			hold?.holdForWheel(focal);
-			const next = focal
-				? wheelZoom(state, frame, event.deltaY, focal)
-				: panBy(state, frame, { x: event.deltaX, y: event.deltaY });
-			zoom.set(next);
-			if (zoom.get() !== state || event.ctrlKey) event.preventDefault();
-		};
-		el.addEventListener("wheel", wheel, { passive: false });
-		return () => el.removeEventListener("wheel", wheel);
-	});
+	usePageWheel(host, zoom, hold, local);
 
 	const lift = (id: number) => {
 		pointers.current.delete(id);
@@ -167,7 +157,7 @@ export function usePagePointers({
 	};
 	return {
 		onPointerDown(event: PointerEvent) {
-			if (event.button !== 0 || isOnControl(event)) return;
+			if (event.button !== 0 || isOnButton(event)) return;
 			const stoppedFling = stopFling();
 			try {
 				event.currentTarget.setPointerCapture(event.pointerId);
@@ -240,7 +230,10 @@ export function usePagePointers({
 		const end = pointOf(event);
 		const gesture = gestureOf(host.current.getBoundingClientRect(), held.start, end);
 		const action = gestureToAction(gesture, held.context);
-		if (gesture?.kind === "tap") return tap(action, end, onTapAt);
+		if (gesture?.kind === "tap")
+			return event.pointerType === "mouse"
+				? click(action, end, event.timeStamp, onTapAt)
+				: tap(action, end, onTapAt);
 		if (action.kind === "turn") return act.current(action);
 		const moved = Math.hypot(end.x - held.start.x, end.y - held.start.y) > TAP_SLOP_PX;
 		if (moved && event.timeStamp - held.at < FLING_HOLD_MS) startFling(held.velocity);

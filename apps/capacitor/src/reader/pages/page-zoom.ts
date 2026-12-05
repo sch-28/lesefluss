@@ -1,9 +1,9 @@
 import type { PageSize } from "./page-renderer";
 
-export const ZOOM_MIN = 1;
+export const ZOOM_FIT = 1;
+export const ZOOM_MIN = 0.5;
 export const ZOOM_MAX = 5;
 export const ZOOM_STEP = 0.25;
-export const DOUBLE_TAP_ZOOM = 2;
 /** A forward tap on a zoomed page moves this much of the view on, so a line at the edge shows twice. */
 const TAP_PAN = 0.9;
 const EDGE_PX = 1;
@@ -21,10 +21,10 @@ export type Point = { x: number; y: number };
 
 export type Direction = "ltr" | "rtl";
 
-export const FIT_ZOOM: PageZoom = { zoom: ZOOM_MIN, centre: { x: 0, y: 0 } };
+export const FIT_ZOOM: PageZoom = { zoom: ZOOM_FIT, centre: { x: 0, y: 0 } };
 
 export const clampZoom = (zoom: number) =>
-	Number.isFinite(zoom) ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom)) : ZOOM_MIN;
+	Number.isFinite(zoom) ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom)) : ZOOM_FIT;
 
 /** One step of the − and + buttons and keys, onto the 25 % grid. */
 export const stepZoom = (zoom: number, by: 1 | -1) =>
@@ -117,13 +117,9 @@ export const SNAP_TO_FIT_BELOW = 1.15;
 
 /** Where a pinch or Ctrl + wheel ending on `state` settles: fit, with the point under `focal` kept, when near it. */
 export const settleNearFit = (state: PageZoom, frame: ZoomFrame, focal?: Point): PageZoom =>
-	state.zoom > ZOOM_MIN && state.zoom < SNAP_TO_FIT_BELOW
-		? zoomAt(state, frame, ZOOM_MIN, focal)
+	state.zoom > ZOOM_FIT && state.zoom < SNAP_TO_FIT_BELOW
+		? zoomAt(state, frame, ZOOM_FIT, focal)
 		: state;
-
-/** A double tap: from 100 % to 200 % at the finger, from any zoom back to 100 %. */
-export const doubleTapZoom = (state: PageZoom, frame: ZoomFrame, focal: Point) =>
-	zoomAt(state, frame, state.zoom > ZOOM_MIN ? ZOOM_MIN : DOUBLE_TAP_ZOOM, focal);
 
 /** A page just turned to keeps the zoom and starts at its top corner on the reading side. */
 export const atStart = (state: PageZoom, direction: Direction): PageZoom => ({

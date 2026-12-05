@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from "react";
-import { type PageZoom, type Point, settleNearFit, ZOOM_MIN, zoomAt } from "./page-zoom";
+import { type PageZoom, type Point, settleNearFit, ZOOM_FIT, zoomAt } from "./page-zoom";
 import type { PageZoomStore } from "./page-zoom-store";
 
 /**
@@ -26,7 +26,7 @@ type Laid = {
  */
 export function useLaidZoom(zoom: PageZoomStore, { opensAtFit }: { opensAtFit: boolean }) {
 	const [laid, setLaid] = useState<Laid>(() => ({
-		level: opensAtFit ? ZOOM_MIN : zoom.get().zoom,
+		level: opensAtFit ? ZOOM_FIT : zoom.get().zoom,
 		isAtPoint: false,
 		isHeld: false,
 	}));

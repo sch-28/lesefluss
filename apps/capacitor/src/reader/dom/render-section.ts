@@ -12,6 +12,7 @@ import {
 } from "@lesefluss/core";
 import { type BookModel, type Section, wordAtOrAfterChar } from "../model/book-model";
 import { buildMath } from "./build-math";
+import { isLayoutTable } from "./layout-table";
 import { Sweep } from "./mark-sweep";
 import { assertRenderInvariant } from "./render-invariant";
 import { cssString, isOwnImageUrl, pixelSize, safeHref, spanCount } from "./safe-values";
@@ -265,6 +266,7 @@ function renderBlock(
 		const ownHeading = /^h[1-6]$/.test(el.localName) ? headingCovering(ctx, from, to) : undefined;
 		renderInline(ctx, el, from, to, innerFigure, ownHeading);
 	}
+	if (block.kind === "table" && isLayoutTable(el)) el.classList.add("lf-layout-table");
 	return el;
 }
 
@@ -591,6 +593,18 @@ function imageFor(ctx: Ctx, anchor: ImageAnchor, figure?: Figure): HTMLImageElem
 	if (width && height) {
 		img.width = width;
 		img.height = height;
+	} else {
+		// Unsized, it holds a full-width 3:2 box; once decoded it takes its own size, so a small
+		// drop cap is never blown up past it (LESE-359).
+		img.addEventListener(
+			"load",
+			() => {
+				if (img.hasAttribute("height") || !img.naturalWidth || !img.naturalHeight) return;
+				img.width = img.naturalWidth;
+				img.height = img.naturalHeight;
+			},
+			{ once: true },
+		);
 	}
 	const { loadImage } = ctx;
 	if (loadImage && typeof anchor.image === "string") {

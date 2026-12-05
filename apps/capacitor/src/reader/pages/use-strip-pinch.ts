@@ -1,7 +1,8 @@
 import { type RefObject, useEffect, useRef } from "react";
-import { type Point, ZOOM_MIN, type ZoomFrame } from "./page-zoom";
-import { type Pinch, pinchStep, wheelZoom } from "./page-zoom-gestures";
+import { type Point, ZOOM_FIT, type ZoomFrame } from "./page-zoom";
+import { type Pinch, pinchStep } from "./page-zoom-gestures";
 import type { PageZoomStore } from "./page-zoom-store";
+import { heldWheelZoom } from "./page-zoom-wheel";
 import { stripScrollWatch } from "./strip-scroll-watch";
 import { type Fingers, firstTwo, pinchBy } from "./touch-fingers";
 import type { ZoomHold } from "./use-laid-zoom";
@@ -57,7 +58,7 @@ export function useStripPinch(
 			if (event.cancelable) event.preventDefault();
 			const step = pinchStep(zoom.get(), at, pinch.at, next, local(next.mid));
 			// At fit two fingers that do not spread move nothing: a pan there would be a scroll no re-aim follows.
-			if (step.zoom > ZOOM_MIN || zoom.get().zoom > ZOOM_MIN) zoom.set(step);
+			if (step.zoom !== ZOOM_FIT || zoom.get().zoom !== ZOOM_FIT) zoom.set(step);
 			pinch.at = next;
 		};
 		const onEnd = (event: TouchEvent) => {
@@ -73,8 +74,7 @@ export function useStripPinch(
 			event.preventDefault();
 			sync();
 			const focal = local({ x: event.clientX, y: event.clientY });
-			holdRef.current.holdForWheel(focal);
-			zoom.set(wheelZoom(zoom.get(), at, event.deltaY, focal));
+			zoom.set(heldWheelZoom(holdRef.current, zoom.get(), at, event, focal));
 		};
 		el.addEventListener("touchstart", onStart, { passive: true });
 		// Not passive from the start: Chrome fixes at the touch's start whether its moves can be cancelled.

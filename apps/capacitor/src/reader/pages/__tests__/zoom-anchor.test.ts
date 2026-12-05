@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-	doubleTapZoom,
 	offsetOf,
 	type PageZoom,
 	type Point,
@@ -9,7 +8,8 @@ import {
 	type ZoomFrame,
 	zoomAt,
 } from "../page-zoom";
-import { pinchOf, pinchStep, wheelZoom } from "../page-zoom-gestures";
+import { doubleTapZoom, pinchOf, pinchStep } from "../page-zoom-gestures";
+import { wheelZoom } from "../page-zoom-wheel";
 import pinch from "./fixtures/device9-pinch-zooms.json";
 
 const frame: ZoomFrame = { base: { width: 400, height: 3000 }, box: { width: 400, height: 800 } };
@@ -30,7 +30,12 @@ describe("one anchor for every zoom (LESE-347)", () => {
 	const spread = pinchOf({ x: 75, y: 300 }, { x: 225, y: 300 });
 	const paths: [string, PageZoom, Point, (state: PageZoom) => PageZoom][] = [
 		["pinch", zoomed, focal, (s) => pinchStep(s, frame, was, spread, focal)],
-		["Ctrl + wheel", zoomed, focal, (s) => wheelZoom(s, frame, -120, focal)],
+		[
+			"Ctrl + wheel",
+			zoomed,
+			focal,
+			(s) => wheelZoom(s, frame, { deltaY: -120, deltaMode: 0 }, focal),
+		],
 		["double tap", fit, focal, (s) => doubleTapZoom(s, frame, focal)],
 		["bar or key", zoomed, centre, (s) => zoomAt(s, frame, 2)],
 	];

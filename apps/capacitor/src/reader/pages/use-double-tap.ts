@@ -1,11 +1,14 @@
 import { useEffect, useRef } from "react";
-import { DOUBLE_TAP_MS, DOUBLE_TAP_PX } from "./use-page-pointers";
+import { clickPairs, DOUBLE_TAP_MS, isNear } from "./click-pairs";
+import type { Point } from "./page-zoom";
 
-type Point = { x: number; y: number };
-
-/** With `onDoubleTap` a tap waits for a second one nearby, which goes there instead; without, it acts at once. */
+/**
+ * With `onDoubleTap` a tap waits for a second one nearby, which goes there instead; without, it
+ * acts at once. A mouse click never waits: it acts, and a second one nearby goes to `onDoubleTap`.
+ */
 export function useDoubleTap(onTap: () => void, onDoubleTap?: (at: Point) => void) {
 	const waiting = useRef<{ at: Point; timer: ReturnType<typeof setTimeout> } | null>(null);
+	const clicks = useRef(clickPairs());
 	const tap = useRef(onTap);
 	tap.current = onTap;
 	useEffect(
@@ -14,16 +17,19 @@ export function useDoubleTap(onTap: () => void, onDoubleTap?: (at: Point) => voi
 		},
 		[],
 	);
-	return (at: Point) => {
+	return (at: Point, press?: { pointerType: string; timeStamp: number }) => {
 		const first = waiting.current;
 		waiting.current = null;
 		if (first) {
 			clearTimeout(first.timer);
-			if (Math.hypot(first.at.x - at.x, first.at.y - at.y) <= DOUBLE_TAP_PX)
-				return onDoubleTap?.(at);
+			if (isNear(first.at, at)) return onDoubleTap?.(at);
 			tap.current();
 		}
-		if (!onDoubleTap) return tap.current();
+		if (!onDoubleTap || press?.pointerType === "mouse") {
+			tap.current();
+			if (press && clicks.current.isSecond(at, press.timeStamp)) onDoubleTap?.(at);
+			return;
+		}
 		const timer = setTimeout(() => {
 			waiting.current = null;
 			tap.current();

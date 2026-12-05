@@ -4,8 +4,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { dispatchCommandKey } from "@/commands/dispatcher";
 import { click, flush, type Rendered, render } from "../../test/render";
 import { RELEASE_GRACE_MS } from "../grace-registry";
+import { DOUBLE_TAP_MS } from "../pages/click-pairs";
 import type { PageRenderer, PageSize } from "../pages/page-renderer";
-import { DOUBLE_TAP_MS } from "../pages/use-page-pointers";
 
 const db = vi.hoisted(() => ({
 	updateBook: vi.fn(),

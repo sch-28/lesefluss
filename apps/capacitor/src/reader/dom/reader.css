@@ -40,6 +40,9 @@
 	line-height: 1.3;
 	margin: 1.2em 0 0.6em;
 	color: var(--reader-heading, inherit);
+	/* Page mode's columns: a heading goes over with its picture or first line, as long as they fit. */
+	break-after: avoid;
+	break-inside: avoid;
 }
 
 .lf-section h1 {
@@ -138,6 +141,15 @@
 	vertical-align: top;
 }
 
+/* A table that only places a title beside its picture reads as plain blocks, without a grid. */
+.lf-section .lf-layout-table,
+.lf-section .lf-layout-table > tr,
+.lf-section .lf-layout-table > tr > td {
+	display: block;
+	border: 0;
+	padding: 0;
+}
+
 .lf-section figure {
 	margin: 0 0 0.9em;
 	text-align: center;
@@ -196,7 +208,7 @@
 	position: relative;
 }
 
-/* An image without a known size still holds its box, so a late decode never moves the text. */
+/* An image without a known size holds a box until it decodes and takes its own size. */
 .lf-image:not([height]) {
 	width: 100%;
 	aspect-ratio: 3 / 2;

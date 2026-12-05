@@ -1,8 +1,8 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Rendered, render } from "@/test/render";
+import { DOUBLE_TAP_MS } from "../click-pairs";
 import { useDoubleTap } from "../use-double-tap";
-import { DOUBLE_TAP_MS } from "../use-page-pointers";
 import { useStripTaps } from "../use-strip-taps";
 
 function Strip(props: {
@@ -91,5 +91,94 @@ describe("a tap in the scroll strip", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+});
+
+async function mouse(el: HTMLElement, type: string, x: number, y = 300, timeStamp?: number) {
+	const event = new PointerEvent(type, {
+		bubbles: true,
+		isPrimary: true,
+		button: 0,
+		pointerId: 1,
+		pointerType: "mouse",
+		clientX: x,
+		clientY: y,
+	});
+	// The clicks' own clock, so a slow test worker never parts a quick pair.
+	if (timeStamp !== undefined) Object.defineProperty(event, "timeStamp", { value: timeStamp });
+	await act(async () => {
+		el.dispatchEvent(event);
+	});
+}
+
+async function openStrip(props: Partial<Parameters<typeof Strip>[0]> = {}) {
+	const onMiddleTap = vi.fn();
+	const onDoubleTap = vi.fn();
+	view = await render(
+		<Strip onMiddleTap={onMiddleTap} onTapAt={() => false} onDoubleTap={onDoubleTap} {...props} />,
+	);
+	const el = view.container.querySelector<HTMLElement>("[data-testid=strip]") as HTMLElement;
+	el.setPointerCapture = () => {};
+	return { el, onMiddleTap, onDoubleTap };
+}
+
+describe("a mouse in the scroll strip", () => {
+	it("shows the bars at once on a click; a second click nearby puts them back and zooms (LESE-359)", async () => {
+		const { el, onMiddleTap, onDoubleTap } = await openStrip();
+		await mouse(el, "pointerdown", 200, 300, 1000);
+		await mouse(el, "pointerup", 200, 300, 1010);
+		expect(onMiddleTap).toHaveBeenCalledTimes(1);
+		await mouse(el, "pointerdown", 205, 300, 1100);
+		await mouse(el, "pointerup", 205, 300, 1110);
+		expect(onMiddleTap).toHaveBeenCalledTimes(2);
+		expect(onDoubleTap).toHaveBeenCalledWith({ x: 205, y: 300 });
+	});
+
+	it("drags the strip with the pointer and shows no bars for it (LESE-358)", async () => {
+		const { el, onMiddleTap } = await openStrip();
+		let top = 500;
+		let left = 40;
+		Object.defineProperty(el, "scrollTop", {
+			get: () => top,
+			set(y: number) {
+				top = y;
+			},
+		});
+		Object.defineProperty(el, "scrollLeft", {
+			get: () => left,
+			set(x: number) {
+				left = x;
+			},
+		});
+		await mouse(el, "pointerdown", 200, 300);
+		await mouse(el, "pointermove", 180, 200);
+		expect({ top, left }).toEqual({ top: 600, left: 60 });
+		expect(el.style.cursor).toBe("grabbing");
+		await mouse(el, "pointerup", 180, 200);
+		expect(el.style.cursor).toBe("");
+		expect(onMiddleTap).not.toHaveBeenCalled();
+	});
+
+	it("leaves a finger's drag to the native scroll", async () => {
+		const { el } = await openStrip();
+		const set = vi.fn();
+		Object.defineProperty(el, "scrollTop", { get: () => 0, set, configurable: true });
+		await act(async () => {
+			for (const [type, y] of [
+				["pointerdown", 300],
+				["pointermove", 200],
+				["pointerup", 200],
+			] as const)
+				el.dispatchEvent(
+					new PointerEvent(type, {
+						bubbles: true,
+						isPrimary: true,
+						pointerType: "touch",
+						clientX: 200,
+						clientY: y,
+					}),
+				);
+		});
+		expect(set).not.toHaveBeenCalled();
 	});
 });

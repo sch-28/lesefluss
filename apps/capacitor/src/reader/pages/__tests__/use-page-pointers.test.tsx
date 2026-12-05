@@ -1,10 +1,11 @@
 import { act, useRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Rendered, render } from "../../../test/render";
+import { DOUBLE_TAP_MS } from "../click-pairs";
 import type { PageAction } from "../page-gestures";
 import { createPageZoom, type PageZoomStore } from "../page-zoom-store";
 import type { ZoomHold } from "../use-laid-zoom";
-import { DOUBLE_TAP_MS, usePagePointers } from "../use-page-pointers";
+import { usePagePointers } from "../use-page-pointers";
 
 function Page({
 	onAction,
@@ -218,5 +219,121 @@ describe("holding the sharp redraw while the page moves (LESE-347)", () => {
 			el.dispatchEvent(new WheelEvent("wheel", { deltaY: 40, cancelable: true }));
 		});
 		expect(hold.holdForWheel, "a wheel has no end event").toHaveBeenCalledOnce();
+	});
+});
+
+async function mouse(el: HTMLElement, type: string, x: number, y = 300, timeStamp?: number) {
+	const event = new PointerEvent(type, {
+		bubbles: true,
+		button: 0,
+		pointerId: 1,
+		pointerType: "mouse",
+		clientX: x,
+		clientY: y,
+	});
+	if (timeStamp !== undefined) Object.defineProperty(event, "timeStamp", { value: timeStamp });
+	await act(async () => {
+		el.dispatchEvent(event);
+	});
+}
+
+/** The clicks' own clock, so a slow test worker never parts a quick pair. */
+let clickClock = 0;
+
+async function clickAt(el: HTMLElement, x: number) {
+	clickClock += 50;
+	await mouse(el, "pointerdown", x, 300, clickClock);
+	await mouse(el, "pointerup", x, 300, clickClock + 10);
+}
+
+describe("a mouse click (LESE-359)", () => {
+	it("shows the bars at once, with no double tap's wait", async () => {
+		const onAction = vi.fn();
+		const el = await openPage(onAction);
+		await clickAt(el, MIDDLE);
+		expect(onAction.mock.calls).toEqual([[{ kind: "bars" }]]);
+	});
+
+	it("turns at once, each of two quick clicks a page", async () => {
+		const onAction = vi.fn();
+		const el = await openPage(onAction);
+		await clickAt(el, FORWARD);
+		await clickAt(el, FORWARD);
+		expect(onAction.mock.calls).toEqual([[{ kind: "turn", by: 1 }], [{ kind: "turn", by: 1 }]]);
+		expect(zoom.get().zoom).toBe(1);
+	});
+
+	it("twice quickly in the middle zooms and leaves the bars as they were", async () => {
+		const onAction = vi.fn();
+		const el = await openPage(onAction);
+		await clickAt(el, MIDDLE);
+		await clickAt(el, MIDDLE);
+		expect(onAction.mock.calls).toEqual([[{ kind: "bars" }], [{ kind: "bars" }]]);
+		expect(zoom.get().zoom).toBe(2);
+		await clickAt(el, MIDDLE);
+		expect(onAction, "a third click is a click again").toHaveBeenCalledTimes(3);
+		expect(zoom.get().zoom).toBe(2);
+	});
+
+	it("twice in the middle with a pause toggles the bars twice and zooms nothing", async () => {
+		const onAction = vi.fn();
+		const el = await openPage(onAction);
+		await clickAt(el, MIDDLE);
+		clickClock += DOUBLE_TAP_MS;
+		await clickAt(el, MIDDLE);
+		expect(onAction).toHaveBeenCalledTimes(2);
+		expect(zoom.get().zoom).toBe(1);
+	});
+
+	it("follows a link under it instead", async () => {
+		const onAction = vi.fn();
+		const el = await openPage(onAction, (at) => at.x < 100);
+		await clickAt(el, BACK);
+		expect(onAction).not.toHaveBeenCalled();
+	});
+});
+
+describe("a mouse drag (LESE-358)", () => {
+	it("pans a zoomed page with the pointer", async () => {
+		const el = await openPage(() => {});
+		zoom.set({ zoom: 2, centre: { x: 0.5, y: 0.5 } });
+		const before = zoom.get().centre;
+		await mouse(el, "pointerdown", 200, 300);
+		await mouse(el, "pointermove", 150, 250);
+		const after = zoom.get().centre;
+		await mouse(el, "pointerup", 150, 250);
+		expect(after.x - before.x).toBeCloseTo(50 / 800);
+		expect(after.y - before.y).toBeCloseTo(50 / 1200);
+	});
+});
+
+describe("Ctrl + wheel", () => {
+	// happy-dom's WheelEvent drops the modifier and pointer fields of its init.
+	const ctrlWheel = (el: HTMLElement, deltaY: number) =>
+		act(() => {
+			const event = new WheelEvent("wheel", { deltaY, cancelable: true });
+			for (const [key, value] of Object.entries({ ctrlKey: true, clientX: 200, clientY: 300 }))
+				Object.defineProperty(event, key, { value });
+			el.dispatchEvent(event);
+		});
+
+	it("zooms a notch by 10 %, out below fit too, and does not settle it back to fit (LESE-358)", async () => {
+		const hold = { hold: vi.fn(), lift: vi.fn(), holdForWheel: vi.fn() };
+		zoom = createPageZoom();
+		zoom.setFrame({ base: PAGE, box: PAGE });
+		view = await render(<Page onAction={() => {}} tick={0} zoom={zoom} hold={hold} />);
+		const el = view.container.querySelector<HTMLElement>("[data-testid=page]") as HTMLElement;
+		el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 400, height: 600 }) as DOMRect;
+		await ctrlWheel(el, -100);
+		expect(zoom.get().zoom).toBeCloseTo(1.1);
+		expect(hold.holdForWheel).toHaveBeenLastCalledWith(undefined);
+		await ctrlWheel(el, 100);
+		await ctrlWheel(el, 100);
+		expect(zoom.get().zoom).toBeCloseTo(1 / 1.1);
+		await ctrlWheel(el, -4);
+		expect(hold.holdForWheel, "a trackpad pinch settles at the pointer").toHaveBeenLastCalledWith({
+			x: 200,
+			y: 300,
+		});
 	});
 });

@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type DetailWish, detailWishes, type ShownPage } from "./page-detail";
 import type { PageRenderer } from "./page-renderer";
-import { ZOOM_MIN } from "./page-zoom";
+import { ZOOM_FIT } from "./page-zoom";
 import { placeAt, type StripGeometry } from "./strip-geometry";
 import type { LaidZoom } from "./use-laid-zoom";
 import { usePageDetail } from "./use-page-detail";
@@ -53,7 +53,7 @@ export function useStripDetail(
 	settle.current = () => {
 		const strip = host.current;
 		const laid = pages.current;
-		if (!strip || !laid || !geometry || level <= ZOOM_MIN) return setWishes(NO_WISHES);
+		if (!strip || !laid || !geometry || level <= ZOOM_FIT) return setWishes(NO_WISHES);
 		const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio;
 		const view = { width: strip.clientWidth, height: strip.clientHeight };
 		const next = detailWishes(
@@ -85,5 +85,5 @@ export function useStripDetail(
 			strip.removeEventListener("scroll", onScroll);
 		};
 	}, [host]);
-	return usePageDetail(renderer, isHeld ? null : level > ZOOM_MIN ? wishes : NO_WISHES);
+	return usePageDetail(renderer, isHeld ? null : level > ZOOM_FIT ? wishes : NO_WISHES);
 }

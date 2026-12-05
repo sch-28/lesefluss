@@ -328,6 +328,43 @@ describe("the scroll strip zoomed", () => {
 		view.unmount();
 		expect(zoom.get().zoom, "and closes at fit").toBe(1);
 	});
+	it("lays the pages out narrower below fit and re-aims nothing on the way back up to fit (LESE-358)", async () => {
+		const { renderer, land } = rendererOf([1000, 1000, 1000], 0);
+		const zoom = createPageZoom();
+		const onFit = vi.fn();
+		let strip: StripHandle | null = null;
+		await render(
+			<PageStrip
+				renderer={renderer}
+				startPage={0}
+				isEink={false}
+				onMount={(handle) => {
+					strip = handle;
+					return () => {};
+				}}
+				onMiddleTap={() => {}}
+				onStep={() => {}}
+				zoom={zoom}
+				onFit={onFit}
+			/>,
+		);
+		await land();
+		const handle = strip as unknown as StripHandle;
+		const pages = () => handle.viewport.firstElementChild as HTMLElement;
+
+		await act(async () => zoom.zoomTo(0.75));
+		expect(pages().style.width).toBe("300px");
+		expect(pages().style.height).toBe("2250px");
+		await act(async () => zoom.zoomTo(0.5));
+		expect(pages().style.width).toBe("200px");
+		await act(async () => zoom.zoomTo(1));
+		expect(pages().style.width).toBe("400px");
+		expect(
+			onFit,
+			"below fit nothing was panned aside, so the place is kept as it is",
+		).not.toHaveBeenCalled();
+	});
+
 	it("two fingers: at fit a move without spreading moves nothing, a spread zooms, and every move of the pair is held from the browser", async () => {
 		const { renderer, land } = rendererOf([1000, 1000, 1000], 0);
 		const zoom = createPageZoom();

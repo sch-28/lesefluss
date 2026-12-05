@@ -154,6 +154,16 @@ describe("Explore landing", () => {
 		expectListsHoldOnlyItems(view.container, 6);
 	});
 
+	it("asks for twelve random picks, enough to fill a wide desktop row", async () => {
+		getLanding.mockResolvedValue(LANDING);
+		view = await renderLanding(vi.fn());
+		await flush();
+		expect(getRandomShelf).toHaveBeenCalledWith(
+			expect.objectContaining({ count: 12 }),
+			expect.anything(),
+		);
+	});
+
 	it("keeps the rest of the landing when one shelf failed on the server", async () => {
 		getLanding.mockResolvedValue({ ...LANDING, most_read: [], failed: ["most_read"] });
 		view = await renderLanding();

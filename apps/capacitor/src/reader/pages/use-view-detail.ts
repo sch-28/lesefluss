@@ -1,7 +1,7 @@
 import type { ShownPart } from "./layout/shown-parts";
 import { detailWishes, type ShownPage } from "./page-detail";
 import type { PageRenderer } from "./page-renderer";
-import { offsetOf, type PageZoom, ZOOM_MIN, type ZoomFrame } from "./page-zoom";
+import { offsetOf, type PageZoom, ZOOM_FIT, type ZoomFrame } from "./page-zoom";
 import type { LaidZoom } from "./use-laid-zoom";
 import { usePageDetail } from "./use-page-detail";
 
@@ -32,7 +32,7 @@ export function useViewDetail(
 		}
 		const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio;
 		wishes =
-			frame && zoomed.zoom > ZOOM_MIN
+			frame && zoomed.zoom > ZOOM_FIT
 				? detailWishes(shown, frame.box, dpr, renderer.sharpestAt)
 				: [];
 	}

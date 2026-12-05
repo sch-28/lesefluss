@@ -24,3 +24,6 @@ export function gestureOf(
 		return { kind: "swipe", direction: dx < 0 ? 1 : -1 };
 	return null;
 }
+
+export const isOnButton = (event: { target: EventTarget | null }) =>
+	event.target instanceof Element && event.target.closest("button") !== null;

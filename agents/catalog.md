@@ -28,7 +28,7 @@ pnpm dev
 | `GET /genres?lang=` | Every genre id + label + book count for a language. The client's only source of genre labels. Cached 10 min. |
 | `GET /languages` | Primary language subtags (`en` covers `en-GB`) with book counts. Cached 10 min. |
 | `GET /landing?lang=en` | Aggregated landing payload: `featured_se`, `classics` (hero), `most_read`, `recently_added` (by `added_at`) and three genre shelves that rotate daily (`genresForDay`). Each shelf loads independently; a failed one comes back empty and is named in `failed` so the client can show a per-shelf error. Language-filtered; invalid `lang` is 400. |
-| `GET /shelves/random?count=8&lang=en&source=se` | Random books for the "shuffle" shelf. `count` ≤ 20, `source` defaults to SE. No server cache — each call reshuffles. |
+| `GET /shelves/random?count=12&lang=en&source=se` | Random books for the "shuffle" shelf. `count` defaults to 12, ≤ 20, `source` defaults to SE. No server cache — each call reshuffles. |
 | `GET /books/:id{.+}` | Single book detail — full metadata + download URL. Named-wildcard so SE ids with `/` match. |
 | `GET /books/similar/:id{.+}` | Up to 12 books sharing the most tags with the given book, same primary language, excluding the book and its author (by author key), then by popularity. Registered before the detail wildcard so `similar/...` is not read as an id. |
 | `GET /books/epub/:id{.+}` | EPUB proxy — streams upstream EPUB bytes to the client. Avoids CORS issues hitting Gutenberg/SE directly from the browser and keeps all catalog traffic same-origin. |
