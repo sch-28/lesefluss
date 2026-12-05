@@ -129,7 +129,8 @@ export function PagesUnavailable({ book, label, notConnected }: Props) {
 			else
 				setState({
 					kind: "failed",
-					message: `${ERROR_TOASTS[code]?.msg ?? "Couldn't add this file"}.`,
+					// The import's advice after "Nothing was saved" is for the library, not a file picked here.
+					message: `${(ERROR_TOASTS[code]?.msg ?? "Couldn't add this file").replace(/(Nothing was saved)\b.*$/, "$1")}.`,
 				});
 		}
 	};

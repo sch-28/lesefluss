@@ -1,3 +1,5 @@
+import { COMIC_MAX_INFLATED_BYTES } from "@lesefluss/book-import/comic/archive";
+import { ZIP_LIMITS } from "@lesefluss/book-import/comic/zip";
 import { buildCbz, comicInfoXml, pngHeader } from "@lesefluss/book-import/test-fixtures/build-cbz";
 import { buildPdf } from "@lesefluss/book-import/test-fixtures/build-pdf";
 import { TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
@@ -266,6 +268,29 @@ describe("a folder imported by streaming (LESE-362)", () => {
 		expect(state.downloaded).toEqual([]);
 	});
 
+	it("imports a comic whose pages together unpack past the import cap, since none is unpacked (LESE-366)", async () => {
+		const each = ZIP_LIMITS.entryBytes;
+		const count = Math.floor(COMIC_MAX_INFLATED_BYTES / each) + 1;
+		state.files["huge.cbz"] = new Uint8Array(
+			await buildCbz({
+				entries: Array.from({ length: count }, (_, i) => ({
+					name: `${i}.png`,
+					data: pngHeader(800, 1200),
+					deflate: true,
+					declaredSize: each,
+					declaredCompressedSize: each,
+				})),
+			}),
+		);
+		const staged = await stageStorageFile(
+			source as unknown as StorageSource,
+			fileOf("huge.cbz"),
+			"stream",
+		);
+		expect(staged.payload).toMatchObject({ pageCount: count, original: null });
+		expect(state.downloaded).toEqual([]);
+	});
+
 	it("downloads as before when Download is chosen, from a storage without ranges, and a CBR", async () => {
 		state.files["1.cbz"] = await comic("One");
 		state.files["2.cbr"] = new Uint8Array(10);
@@ -286,7 +311,7 @@ describe("a folder imported by streaming (LESE-362)", () => {
 		const s = source as unknown as StorageSource;
 		const staged = await stageStorageFile(s, fileOf("scan.pdf"), "stream");
 		expect(staged.payload).toMatchObject({ title: "Scan", pageCount: 30, original: null });
-		expect(vi.mocked(parse).mock.calls[0][3]).toEqual({ pageBookOnly: true });
+		expect(vi.mocked(parse).mock.calls[0][3]).toEqual({ pageBookOnly: true, streamed: true });
 		expect(state.downloaded).toEqual([]);
 		parsing.fail = "PDF_HAS_TEXT";
 		clearStagedCache();

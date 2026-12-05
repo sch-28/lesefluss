@@ -4,7 +4,7 @@ import { ImportLimitError } from "../utils/import-limits";
 import { COMIC_INFO_MAX_BYTES, type ComicInfo, parseComicInfo } from "./comic-info";
 import { entryIssue, readZipDirectory, readZipEntry, readZipEntryHead, type ZipEntry } from "./zip";
 
-/** What all of a comic's pages may inflate to, together. */
+/** What all of a comic's pages may inflate to, together, where the import keeps or holds the whole file. */
 export const COMIC_MAX_INFLATED_BYTES = 4 * 1024 * 1024 * 1024;
 
 const PAGE_EXTENSION = /\.(?:jpe?g|png|gif|webp)$/i;
@@ -55,11 +55,14 @@ export type ComicArchive = {
  * every later open read ComicInfo the same way. Throws
  * `COMIC_DAMAGED`, `COMIC_UNSUPPORTED`, `COMIC_ENCRYPTED`, `COMIC_NO_PAGES` or
  * `IMPORT_TOO_LARGE`; a page whose directory record cannot be read is refused
- * here, a page whose bytes are not a picture only when it is drawn.
+ * here, a page whose bytes are not a picture only when it is drawn. A
+ * `streamed` comic is read page by page from the user's storage and kept
+ * nowhere, so only each page's own limits apply, not the pages' sum.
  */
 export async function openComicArchive(
 	source: PdfByteSource,
 	domParser?: DomParserLike,
+	{ streamed = false }: { streamed?: boolean } = {},
 ): Promise<ComicArchive> {
 	const entries = await readZipDirectory(source);
 	const images = entries
@@ -80,7 +83,8 @@ export async function openComicArchive(
 		if (issue) throw new Error(issue);
 		inflated += page.size;
 	}
-	if (inflated > COMIC_MAX_INFLATED_BYTES) throw new ImportLimitError("IMPORT_TOO_LARGE");
+	if (!streamed && inflated > COMIC_MAX_INFLATED_BYTES)
+		throw new ImportLimitError("IMPORT_TOO_LARGE");
 	const doublePages = new Set<number>();
 	for (const index of info?.doublePageIndexes ?? []) {
 		const page = images[index] ? pages.indexOf(images[index]) : -1;

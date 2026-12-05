@@ -39,11 +39,11 @@ export async function parse(
 	input: RawInput,
 	extras: ImportExtras = {},
 	onProgress?: (pct: number) => void,
-	{ pageBookOnly }: Pick<ImportPipelineOptions, "pageBookOnly"> = {},
+	{ pageBookOnly, streamed }: Pick<ImportPipelineOptions, "pageBookOnly" | "streamed"> = {},
 ): Promise<StagedImport> {
 	const payload = await runImportPipeline(
 		input,
-		{ ...importOptions(extras), pageBookOnly },
+		{ ...importOptions(extras), pageBookOnly, streamed },
 		onProgress,
 	);
 	assertReadable(payload);

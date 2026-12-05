@@ -122,6 +122,14 @@ describe("a page book whose file is not on this device", () => {
 		expect(alert(view)).toBeUndefined();
 	});
 
+	it("says a file too large to add once, without the library's advice to stream", async () => {
+		link.addFileToPageBook.mockRejectedValue(new Error("IMPORT_TOO_LARGE"));
+		const view = await show();
+		await click(view.getButton("Add the file"));
+		await flush();
+		expect(alert(view)).toBe("This file unpacks to more than can be imported. Nothing was saved.");
+	});
+
 	it("says a deleted book took no file", async () => {
 		link.addFileToPageBook.mockResolvedValue("gone");
 		const view = await show();

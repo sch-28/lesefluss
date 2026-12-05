@@ -52,7 +52,7 @@ function moveFailedMessage(code: string): string {
 	if (code === "SOURCE_NO_RANGES")
 		return "Your storage can't send this file in parts, so it can't be checked. The copy in Lesefluss storage stays.";
 	const why = (ERROR_TOASTS[code]?.msg ?? "The file in your storage couldn't be read").replace(
-		/\. Nothing was saved$/,
+		/\. Nothing was saved\b.*$/,
 		"",
 	);
 	return `${why}. The copy in Lesefluss storage stays.`;
