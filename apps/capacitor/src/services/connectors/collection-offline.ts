@@ -1,0 +1,111 @@
+import {
+	runSequential,
+	type SequentialProgress,
+	type SequentialResult,
+} from "../batch/run-sequential";
+import type { AttachOutcome } from "../book-import/page-book-link";
+import { assertCanStore } from "../book-import/sources/plan-import";
+import type { Book } from "../db/schema";
+import { platformBackend } from "../originals";
+import { freeBytes } from "../originals/stream";
+import { storageSourceFor } from "./storage-import";
+import type { StorageSource } from "./storage-source";
+import {
+	keepBookOffline,
+	stopKeepingOffline,
+	storageFileOf,
+	storageReachOf,
+} from "./streamed-book";
+
+/** Keep offline found the storage's file is no longer this book, or the book left the library. */
+export class KeepRefused extends Error {
+	constructor(readonly outcome: Exclude<AttachOutcome, "attached">) {
+		super(`KEEP_${outcome.toUpperCase()}`);
+	}
+}
+
+type Connections = readonly { id: string; connectedHere: boolean }[] | undefined;
+
+/** A collection's books in the user's storage whose connection is set up here: read from the storage, or kept on this device. */
+export function collectionOfflineSplit(
+	books: readonly Book[],
+	connections: Connections,
+): { streamed: Book[]; kept: Book[] } {
+	const reachable = books.filter((book) => storageReachOf(book, connections) === "here");
+	return {
+		streamed: reachable.filter((book) => !book.filePath),
+		kept: reachable.filter((book) => !!book.filePath),
+	};
+}
+
+export type CollectionOfflineOptions = {
+	signal?: AbortSignal;
+	onProgress?: (progress: SequentialProgress) => void;
+	describeError: (err: unknown) => string;
+};
+
+/** What the storage says the books' files weigh. A file it cannot size counts as nothing here: its own download checks it and lists it when it fails. */
+async function storageBytesOf(books: readonly Book[], signal?: AbortSignal): Promise<number> {
+	const sources = new Map<string, Promise<StorageSource>>();
+	let total = 0;
+	for (const book of books) {
+		if (signal?.aborted) throw new Error("CANCELLED");
+		const connectorId = book.sourceConnectorId ?? "";
+		const source = sources.get(connectorId) ?? storageSourceFor(connectorId);
+		sources.set(connectorId, source);
+		const size = await source.then((s) => s.sizeOf(storageFileOf(s, book))).catch(() => null);
+		total += size ?? 0;
+	}
+	return total;
+}
+
+/**
+ * Download all: Keep offline for each book, one after another. The free space
+ * is checked for all of them before the first download (`STORAGE_FULL`);
+ * one book failing never stops the rest. A cancel stops after the book in
+ * flight, whose interrupted download is not a failure.
+ */
+export async function keepCollectionOffline(
+	books: readonly Book[],
+	{ signal, onProgress, describeError }: CollectionOfflineOptions,
+): Promise<SequentialResult<Book>> {
+	const needed = await storageBytesOf(books, signal);
+	assertCanStore(needed, { hasStore: !!platformBackend(), freeBytes: await freeBytes() });
+	let interrupted: Book | null = null;
+	const result = await runSequential({
+		items: books,
+		label: (book) => book.title,
+		describeError,
+		onProgress,
+		isCancelled: () => !!signal?.aborted,
+		run: async (book) => {
+			try {
+				const outcome = await keepBookOffline(book, { signal });
+				if (outcome !== "attached") throw new KeepRefused(outcome);
+			} catch (err) {
+				if (signal?.aborted) interrupted = book;
+				throw err;
+			}
+		},
+	});
+	if (!signal?.aborted) return result;
+	return {
+		succeeded: result.succeeded,
+		failures: result.failures.filter((failure) => failure.item !== interrupted),
+		cancelled: true,
+	};
+}
+
+/** Stream all: every kept book forgets its file on this device and reads from the storage again. */
+export function streamCollectionAgain(
+	books: readonly Book[],
+	{ onProgress, describeError }: Omit<CollectionOfflineOptions, "signal">,
+): Promise<SequentialResult<Book>> {
+	return runSequential({
+		items: books,
+		label: (book) => book.title,
+		describeError,
+		onProgress,
+		run: (book) => stopKeepingOffline(book.id),
+	});
+}

@@ -26,6 +26,7 @@ export const pdfParser: Parser = {
 
 		try {
 			const { title, author } = await readPdfInfo(pdf.doc, input.fileName);
+			if (options?.pageBookOnly) return await scanPageBook(input, pdf, { title, author });
 
 			// Text extraction, per page. Reserve 5% of the progress bar for the
 			// cover render + chapter resolution that happen after the loop.
@@ -106,6 +107,27 @@ export async function openImportPdf(
 	}
 	const { doc, close } = await openPdf({ data: input.bytes }, pdfOptions);
 	return { doc, page: (pageNumber) => doc.getPage(pageNumber), close };
+}
+
+const TEXT_PROBE_PAGES = 3;
+
+/**
+ * A `pageBookOnly` import: a scan has no text layer on its first pages, and
+ * the rest are never read. One that has text is a text book, read whole by the caller.
+ */
+export async function scanPageBook(
+	input: FileInput,
+	pdf: ImportPdf,
+	meta: { title: string; author: string | null },
+): Promise<BookPayload> {
+	const probed = Math.min(TEXT_PROBE_PAGES, pdf.doc.numPages);
+	for (let i = 1; i <= probed; i++) {
+		const page = await pdf.page(i);
+		const text = await extractPageText(page);
+		page.cleanup();
+		if (text.trim()) throw new Error("PDF_HAS_TEXT");
+	}
+	return pageBookPayload(input, pdf.doc, meta);
 }
 
 const PAGE_LEAD_CHARS = 600;

@@ -136,6 +136,11 @@ export type ImportPipelineOptions = {
 	domParser?: DomParserFactory;
 	prepareImage?: PrepareImage;
 	bookFormat?: BookFormatOptions;
+	/**
+	 * A PDF imports only as a page book, from its first pages and outline, never
+	 * its whole text: one with text on its first pages throws `PDF_HAS_TEXT`.
+	 */
+	pageBookOnly?: boolean;
 };
 
 export type BookProbeOptions = Pick<ImportPipelineOptions, "loadPdfjs" | "pdfAssets" | "domParser">;

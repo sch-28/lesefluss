@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
 	/** How the import ends for a path: linked to a book with another path, a bad file, or the network. */
 	outcomes: {} as Record<string, "copy" | string>,
 	imported: [] as Array<{ paths: string[]; collectionName?: string; folderPath?: string | null }>,
+	modes: [] as string[],
 }));
 
 vi.mock("../connections", () => ({
@@ -54,7 +55,13 @@ vi.mock("../storage-import", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../storage-import")>()),
 	storageSourceFor: vi.fn(async () => source),
 	importRemoteFiles: vi.fn(
-		async (opts: { files: StorageFile[]; collectionName?: string; folderPath?: string | null }) => {
+		async (opts: {
+			files: StorageFile[];
+			collectionName?: string;
+			folderPath?: string | null;
+			mode: string;
+		}) => {
+			state.modes.push(opts.mode);
 			state.imported.push({
 				paths: opts.files.map((f) => f.sourcePath),
 				collectionName: opts.collectionName,
@@ -85,9 +92,13 @@ const {
 	watchStatusOf,
 } = await import("../folder-watch");
 const { intoOrderedCollection } = await import("../storage-import");
-const { createCollectionWithBooks, getCollectionBookIds, getCollections } = await import(
-	"../../db/queries/collections"
-);
+const {
+	createCollectionWithBooks,
+	getCollectionBookIds,
+	getCollectionMembers,
+	getCollections,
+	setMembershipOrder,
+} = await import("../../db/queries/collections");
 const { deleteBook, hardDeleteBook } = await import("../../db/queries/books");
 
 function insertBook(id: string, path: string, deleted = 0) {
@@ -112,6 +123,7 @@ beforeEach(() => {
 	state.files = [];
 	state.outcomes = {};
 	state.imported = [];
+	state.modes = [];
 	vi.mocked(source.list).mockClear();
 });
 
@@ -159,6 +171,95 @@ describe("watching a folder (LESE-270.6)", () => {
 		expect(await intoOrderedCollection("part-7", ["b1"], FOLDER)).toBe(id);
 		expect(await getCollectionBookIds(id)).toEqual(["b1"]);
 		expect(await getCollectionBookIds(other.id)).toEqual([]);
+	});
+
+	describe("a new file of a name-ordered folder (LESE-362)", () => {
+		const numbered = async (id: string) =>
+			(await getCollectionMembers(id)).map((m) => [m.bookId, m.seriesIndex]);
+
+		async function folderCollection() {
+			for (const n of [1, 3, 10]) insertBook(`b${n}`, `comics/part-7/${n}.cbz`);
+			return intoOrderedCollection("part-7", ["b1", "b3", "b10"], FOLDER, { byName: true });
+		}
+
+		it("takes its natural-sort place, the books after it moving down one", async () => {
+			const id = await folderCollection();
+			insertBook("b2", "comics/part-7/2.cbz");
+			insertBook("b11", "comics/part-7/11.cbz");
+			await intoOrderedCollection("part-7", ["b11", "b2"], FOLDER, { byName: true });
+			expect(await numbered(id)).toEqual([
+				["b1", 1],
+				["b2", 2],
+				["b3", 3],
+				["b10", 4],
+				["b11", 5],
+			]);
+		});
+
+		it("goes at the end of a collection the reader reordered", async () => {
+			const id = await folderCollection();
+			await setMembershipOrder(id, [
+				{ bookId: "b10", seriesIndex: 1, position: null },
+				{ bookId: "b1", seriesIndex: 2, position: null },
+				{ bookId: "b3", seriesIndex: 3, position: null },
+			]);
+			insertBook("b2", "comics/part-7/2.cbz");
+			await intoOrderedCollection("part-7", ["b2"], FOLDER, { byName: true });
+			expect(await numbered(id)).toEqual([
+				["b10", 1],
+				["b1", 2],
+				["b3", 3],
+				["b2", 4],
+			]);
+		});
+
+		it("goes at the end when the source does not list by name", async () => {
+			const id = await folderCollection();
+			insertBook("b2", "comics/part-7/2.cbz");
+			await intoOrderedCollection("part-7", ["b2"], FOLDER);
+			expect((await numbered(id)).at(-1)).toEqual(["b2", 4]);
+		});
+
+		it("goes at the end of a collection that is no longer ordered", async () => {
+			const id = await folderCollection();
+			raw.prepare("UPDATE collections SET ordered = 0 WHERE id = ?").run(id);
+			insertBook("b2", "comics/part-7/2.cbz");
+			await intoOrderedCollection("part-7", ["b2"], FOLDER, { byName: true });
+			expect(await numbered(id)).toEqual([
+				["b1", 1],
+				["b3", 2],
+				["b10", 3],
+				["b2", null],
+			]);
+		});
+	});
+
+	describe("how a watched folder's new files come in (LESE-362)", () => {
+		const pageBook = (id: string, filePath: string | null) =>
+			raw
+				.prepare("UPDATE books SET position_unit = 'page', file_path = ? WHERE id = ?")
+				.run(filePath, id);
+
+		it("downloaded while all its page books are kept here, else streamed", async () => {
+			insertBook("b1", "comics/part-7/1.cbz");
+			insertBook("b2", "comics/part-7/2.cbz");
+			pageBook("b1", "originals/b1.cbz");
+			pageBook("b2", "originals/b2.cbz");
+			const id = await watchFolder(FOLDER, "part-7");
+			await intoOrderedCollection("part-7", ["b1", "b2"], FOLDER);
+			state.files = ["comics/part-7/9.cbz"];
+			await checkWatchedFolders(id);
+			pageBook("b2", null);
+			state.files = ["comics/part-7/10.cbz"];
+			await checkWatchedFolders(id);
+			expect(state.modes).toEqual(["download", "stream"]);
+		});
+
+		it("streamed in a folder with no page books yet", async () => {
+			state.files = ["comics/part-7/1.cbz"];
+			await watch();
+			expect(state.modes).toEqual(["stream"]);
+		});
 	});
 
 	it("gives a collection an import made before folders were kept its folder, once", async () => {

@@ -1,10 +1,11 @@
 import { Button } from "@lesefluss/ui/button";
 import { Progress } from "@lesefluss/ui/progress";
 import { SearchField } from "@lesefluss/ui/search-field";
+import { SegmentedControl, type SegmentedOption } from "@lesefluss/ui/segmented-control";
 import { cn } from "@lesefluss/ui/utils";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { AlertTriangle, ChevronRight, FileText, Folder, HardDrive, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { goBack } from "@/components/app-shell/go-back";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
@@ -12,11 +13,34 @@ import { PageBody } from "@/components/page-body";
 import { PageContainer } from "@/components/page-container";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { CONNECTOR_KIND_LABEL, type Connection } from "@/services/connectors/connections";
+import type { ImportMode } from "@/services/connectors/storage-import";
 import { type StorageFile, sourceIdentityOf } from "@/services/connectors/storage-source";
 import { queryHooks } from "@/services/db/hooks";
 import { formatBytes } from "@/utils/format-bytes";
 import { type ImportSummary, useStorageBrowser } from "./use-storage-browser";
 import { WatchFolderCard } from "./watch-folder-card";
+
+const IMPORT_MODES: readonly SegmentedOption<ImportMode>[] = [
+	{ value: "stream", label: "Stream from your storage" },
+	{ value: "download", label: "Download to this device" },
+];
+
+/** The fixed bar's height, so the list's end scrolls clear of it whichever rows the bar shows. */
+function useFixedBarHeight() {
+	const [height, setHeight] = useState(0);
+	const ref = useCallback((el: HTMLDivElement | null) => {
+		if (!el) return;
+		const measure = () => setHeight(el.getBoundingClientRect().height);
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(el);
+		return () => {
+			observer.disconnect();
+			setHeight(0);
+		};
+	}, []);
+	return { ref, height };
+}
 
 /** Reserves the list's room while a folder loads, so the bar below does not jump. */
 const LOADING_HEIGHT = "min-h-[50vh]";
@@ -101,6 +125,7 @@ function Browser({ connection }: { connection: Connection }) {
 	const files = browser.entries.filter((e): e is StorageFile => e.kind === "file");
 	const pickedCount = files.filter((f) => browser.picked.has(f.key) && !f.unavailable).length;
 	const isOpds = connection.kind === "opds";
+	const bar = useFixedBarHeight();
 
 	const back = () => {
 		if (browser.trail.length > 1 && !browser.run) browser.goUpTo(browser.trail.length - 2);
@@ -110,7 +135,12 @@ function Browser({ connection }: { connection: Connection }) {
 	return (
 		<div className="bg-background">
 			<PageHeader width="text" title={connection.label} icon={HardDrive} onBack={back} />
-			<PageBody width="text" fixedBar className="flex-1">
+			<PageBody
+				width="text"
+				fixedBar
+				className="flex-1"
+				style={bar.height > 0 ? { paddingBottom: bar.height + 24 } : undefined}
+			>
 				{isOpds && (
 					<form
 						className="px-4 pb-2"
@@ -231,6 +261,7 @@ function Browser({ connection }: { connection: Connection }) {
 
 			{!browser.summary && (
 				<div
+					ref={bar.ref}
 					data-toast-clear
 					className="fixed inset-x-0 bottom-0 z-40 border-border border-t bg-card pb-[var(--safe-bottom)] md:left-[var(--side-nav-w)]"
 				>
@@ -254,22 +285,37 @@ function Browser({ connection }: { connection: Connection }) {
 							</Button>
 						</PageContainer>
 					) : (
-						<PageContainer width="text" className="flex gap-2 px-4 py-3">
-							<Button
-								variant="outline"
-								className="flex-1 md:flex-none"
-								disabled={files.length === 0 || browser.loading}
-								onClick={() => void browser.importAllAsCollection()}
-							>
-								{isOpds ? "Import all as collection" : "Import folder as collection"}
-							</Button>
-							<Button
-								className="flex-1 md:flex-none"
-								disabled={pickedCount === 0}
-								onClick={() => void browser.importPicked()}
-							>
-								{pickedCount > 0 ? `Import ${pickedCount}` : "Import"}
-							</Button>
+						<PageContainer width="text" className="flex flex-col gap-2 px-4 py-3">
+							<SegmentedControl
+								aria-label="How to import"
+								value={browser.mode}
+								onValueChange={browser.setMode}
+								options={IMPORT_MODES}
+								className="md:max-w-md"
+								data-testid="storage-import-mode"
+							/>
+							<p className="m-0 text-muted-foreground text-xs">
+								{browser.mode === "stream"
+									? "Comics and scanned PDFs read from your storage as you go; nothing is kept here. Other books are downloaded."
+									: "Each file is downloaded and kept on this device, so it reads without a connection."}
+							</p>
+							<div className="flex gap-2">
+								<Button
+									variant="outline"
+									className="flex-1 md:flex-none"
+									disabled={files.length === 0 || browser.loading}
+									onClick={() => void browser.importAllAsCollection()}
+								>
+									{isOpds ? "Import all as collection" : "Import folder as collection"}
+								</Button>
+								<Button
+									className="flex-1 md:flex-none"
+									disabled={pickedCount === 0}
+									onClick={() => void browser.importPicked()}
+								>
+									{pickedCount > 0 ? `Import ${pickedCount}` : "Import"}
+								</Button>
+							</div>
 						</PageContainer>
 					)}
 				</div>

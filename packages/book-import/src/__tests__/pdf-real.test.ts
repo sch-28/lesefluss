@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { pdfParser } from "../parsers/pdf";
+import { pdfFormatParser } from "../parsers/pdf-format";
 import { openPdf } from "../pdf/open";
 import type { PdfByteSource } from "../pdf/range";
 import { openPdfSession } from "../pdf/session";
@@ -229,5 +230,31 @@ describe("an import from a stored file read by ranges", () => {
 		expect(ranged.original).toBeNull();
 		expect(inMemory.original?.bytes).toBe(book);
 		expect(source.reads.length).toBeGreaterThan(0);
+	});
+});
+
+describe.each([
+	["legacy", pdfParser],
+	["book-format", pdfFormatParser],
+])("a page-book-only import, as a streamed one runs (%s importer)", (_, parser) => {
+	it("keeps a scan read by ranges as its pages, with its title and page count", async () => {
+		const scan = buildPdf({ title: "Scan", pages: Array.from({ length: 40 }, () => []) });
+		const book = await parser.parse(
+			{ kind: "range", source: memorySource(scan), fileName: "s.pdf" },
+			undefined,
+			{ pageBookOnly: true },
+		);
+		expect(book.pageCount).toBe(40);
+		expect(book.content).toBe("");
+		expect(book.title).toBe("Scan");
+		expect(book.original).toBeNull();
+	});
+
+	it("refuses a PDF with text on its first pages, so the caller reads it whole", async () => {
+		await expect(
+			parser.parse({ kind: "bytes", bytes: latin, fileName: "a.pdf" }, undefined, {
+				pageBookOnly: true,
+			}),
+		).rejects.toThrow("PDF_HAS_TEXT");
 	});
 });

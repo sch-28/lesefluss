@@ -40,6 +40,7 @@ import { isFirstLoad } from "../../services/query-client";
 import { formatPercent } from "../../utils/format-percent";
 import { type DetailAction, DetailShell } from "../_shared/detail-shell";
 import { collectionCoverSrc } from "./collection-cover";
+import { CollectionOfflineCard } from "./collection-offline-card";
 import {
 	type CollectionSlot,
 	collectionSlots,
@@ -102,6 +103,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 		const members = membersQuery.data ?? [];
 		return isOrdered ? orderedRows(members, booksById, isSeries) : joinedOrder(members, booksById);
 	}, [membersQuery.data, booksById, isOrdered, isSeries]);
+	const memberBooks = useMemo(() => rows.map((row) => row.book), [rows]);
 	const entries = entriesQuery.data ?? NO_ENTRIES;
 	const stored = useMemo(
 		() =>
@@ -349,6 +351,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 		>
 			{sharing.updateBanner}
 			<WatchedFolderNote collection={collection} />
+			<CollectionOfflineCard collection={collection} books={memberBooks} />
 			<CollectionReadCards
 				items={sharing.together}
 				onOpenBook={openBookById}

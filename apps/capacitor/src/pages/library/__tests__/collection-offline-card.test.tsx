@@ -1,0 +1,148 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Book, Collection } from "@/services/db/schema";
+import { makeBook } from "@/test/book-fixture";
+import { click, flush, type Rendered, render } from "@/test/render";
+
+const run = vi.hoisted(() => ({
+	keepCollectionOffline: vi.fn(),
+	streamCollectionAgain: vi.fn(),
+}));
+vi.mock("@/services/connectors/collection-offline", async (original) => ({
+	...(await original<typeof import("@/services/connectors/collection-offline")>()),
+	...run,
+}));
+const connections = vi.hoisted(() => ({
+	data: [{ id: "c1", connectedHere: true }] as { id: string; connectedHere: boolean }[] | undefined,
+}));
+vi.mock("@/services/db/hooks/use-connectors", () => ({
+	connectorHooks: { useConnections: () => ({ data: connections.data }) },
+}));
+vi.mock("@/services/originals", () => ({ canKeepOriginals: () => true }));
+
+const { CollectionOfflineCard } = await import("../collection-offline-card");
+const { KeepRefused } = await import("@/services/connectors/collection-offline");
+
+const comic = (id: string, filePath: string | null = null) =>
+	makeBook({
+		id,
+		title: `Vol ${id}`,
+		positionUnit: "page",
+		sourceConnectorId: "c1",
+		sourcePath: `comics/${id}.cbz`,
+		filePath,
+	});
+const collection = {
+	id: "col",
+	name: "Saga",
+	sourceConnectorId: "c1",
+	sourcePath: "comics/",
+} as Collection;
+
+let view: Rendered | undefined;
+afterEach(() => {
+	view?.unmount();
+	view = undefined;
+});
+beforeEach(() => {
+	vi.clearAllMocks();
+	connections.data = [{ id: "c1", connectedHere: true }];
+});
+
+const button = (label: string) =>
+	[...(view?.container.querySelectorAll("button") ?? [])].find((b) => b.textContent === label) ??
+	null;
+
+describe("Download all on a collection from the user's storage (LESE-362)", () => {
+	it("shows only on a collection imported from storage with books there", async () => {
+		view = await render(
+			<CollectionOfflineCard
+				collection={{ ...collection, sourceConnectorId: null }}
+				books={[comic("1")]}
+			/>,
+		);
+		expect(view.container.innerHTML).toBe("");
+		await view.rerender(
+			<CollectionOfflineCard collection={collection} books={[makeBook({ id: "t" })]} />,
+		);
+		expect(view.container.innerHTML).toBe("");
+		await view.rerender(
+			<CollectionOfflineCard collection={collection} books={[comic("1"), comic("2", "x")]} />,
+		);
+		expect(view.text()).toContain("1 of 2 books are on this device");
+		expect(button("Download all")).not.toBeNull();
+		expect(button("Stream all")).not.toBeNull();
+	});
+
+	it("downloads the streamed books with progress, Cancel stops it, then lists the failures", async () => {
+		let signal: AbortSignal | undefined;
+		let finish: (result: object) => void = () => {};
+		run.keepCollectionOffline.mockImplementation(
+			(books: Book[], options: { signal: AbortSignal; onProgress: (p: object) => void }) => {
+				signal = options.signal;
+				options.onProgress({ done: 1, total: books.length, current: "Vol 2" });
+				return new Promise((resolve) => {
+					finish = resolve;
+				});
+			},
+		);
+		view = await render(
+			<CollectionOfflineCard
+				collection={collection}
+				books={[comic("1"), comic("2"), comic("3", "x")]}
+			/>,
+		);
+		await click(button("Download all") as HTMLElement);
+		expect(run.keepCollectionOffline.mock.calls[0][0].map((b: Book) => b.id)).toEqual(["1", "2"]);
+		expect(view.text()).toContain("Downloading 2 of 2 · Vol 2");
+		expect(view.container.querySelector('[role="progressbar"]')).not.toBeNull();
+		await click(button("Cancel") as HTMLElement);
+		expect(signal?.aborted).toBe(true);
+		finish({ succeeded: 1, failures: [{ item: comic("2"), reason: "No room." }], cancelled: true });
+		await flush();
+		expect(view.text()).toContain("1 book was not downloaded");
+		expect(view.text()).toContain("Vol 2: No room.");
+	});
+
+	it("holds its place while the connections load", async () => {
+		connections.data = undefined;
+		view = await render(<CollectionOfflineCard collection={collection} books={[comic("1")]} />);
+		expect(view.container.querySelector('[data-testid="reserved-card"]')).not.toBeNull();
+	});
+
+	it("says why a book was refused in the words of its own Keep offline row", async () => {
+		run.keepCollectionOffline.mockImplementation(
+			async (books: Book[], opts: { describeError: (err: unknown) => string }) => ({
+				succeeded: 0,
+				failures: [{ item: books[0], reason: opts.describeError(new KeepRefused("gone")) }],
+				cancelled: false,
+			}),
+		);
+		view = await render(<CollectionOfflineCard collection={collection} books={[comic("1")]} />);
+		await click(button("Download all") as HTMLElement);
+		await flush();
+		expect(view.text()).toContain(
+			"Vol 1: This book is no longer in your library, so nothing was kept.",
+		);
+	});
+
+	it("shows why Download all did not start when the device has no room", async () => {
+		run.keepCollectionOffline.mockRejectedValue(new Error("STORAGE_FULL"));
+		view = await render(<CollectionOfflineCard collection={collection} books={[comic("1")]} />);
+		await click(button("Download all") as HTMLElement);
+		await flush();
+		expect(view.container.querySelector('[role="alert"]')?.textContent).toContain(
+			"Not enough free space",
+		);
+	});
+
+	it("Stream all frees the kept books", async () => {
+		run.streamCollectionAgain.mockResolvedValue({ succeeded: 1, failures: [], cancelled: false });
+		view = await render(
+			<CollectionOfflineCard collection={collection} books={[comic("1", "x"), comic("2")]} />,
+		);
+		await click(button("Stream all") as HTMLElement);
+		await flush();
+		expect(run.streamCollectionAgain.mock.calls[0][0].map((b: Book) => b.id)).toEqual(["1"]);
+		expect(view.container.querySelector('[role="alert"]')).toBeNull();
+	});
+});

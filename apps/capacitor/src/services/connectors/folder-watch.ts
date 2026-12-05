@@ -1,9 +1,10 @@
 import { log } from "../../utils/log";
 import { redactLocator } from "../../utils/redact";
 import { bookKeys, collectionKeys } from "../db/hooks/query-keys";
-import { getSourcePathsSeen, rememberSkippedSources } from "../db/queries/books";
+import { getBook, getSourcePathsSeen, rememberSkippedSources } from "../db/queries/books";
 import {
 	type CollectionFolder,
+	getCollectionBookIds,
 	getWatchedCollections,
 	setCollectionWatched,
 } from "../db/queries/collections";
@@ -11,6 +12,7 @@ import { queryClient } from "../query-client";
 import { scheduleSyncPush } from "../sync";
 import { listConnections } from "./connections";
 import {
+	type ImportMode,
 	importRemoteFiles,
 	intoOrderedCollection,
 	listAllFiles,
@@ -56,6 +58,17 @@ function refreshLibrary() {
 }
 
 let queue: Promise<unknown> = Promise.resolve();
+
+/**
+ * New files come in the way the folder's books are here: downloaded when they
+ * all are (a folder imported with Download, or before streaming existed),
+ * else streamed.
+ */
+async function watchImportMode(collectionId: string): Promise<ImportMode> {
+	const books = await Promise.all((await getCollectionBookIds(collectionId)).map(getBook));
+	const pageBooks = books.filter((book) => book?.positionUnit === "page" && !book.deleted);
+	return pageBooks.length > 0 && pageBooks.every((book) => book?.filePath) ? "download" : "stream";
+}
 
 /**
  * Looks once in every watched folder (or only `collectionId`'s) and imports
@@ -109,6 +122,7 @@ async function checkNow(only: string | undefined): Promise<WatchSummary> {
 				files: fresh,
 				collectionName: collection.name,
 				folderPath: path,
+				mode: await watchImportMode(collection.id),
 				describeError: (err) => {
 					log.warn("storage", "watch import failed", redactLocator(codeOf(err)).slice(0, 120));
 					return codeOf(err);
