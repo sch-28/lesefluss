@@ -28,3 +28,41 @@ export const StripArrows: React.FC<Props> = ({ label, edges, onScroll }) => (
 		</Button>
 	</div>
 );
+
+const EDGE =
+	"pointer-events-none absolute inset-y-0 flex items-center from-background to-transparent";
+
+/**
+ * Arrows over a chip row's own ends, each shown only while the row goes on that way.
+ * Wrap the row in a `relative` box; the fade keeps the arrow off the chips under it.
+ */
+export const StripEdgeArrows: React.FC<Props> = ({ label, edges, onScroll }) => (
+	<>
+		{!edges.atStart && (
+			<div className={`${EDGE} left-0 bg-gradient-to-r pr-6`}>
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					className="pointer-events-auto"
+					onClick={() => onScroll(-1)}
+					aria-label={`Scroll ${label} left`}
+				>
+					<ChevronLeft />
+				</Button>
+			</div>
+		)}
+		{!edges.atEnd && (
+			<div className={`${EDGE} right-0 bg-gradient-to-l pl-6`}>
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					className="pointer-events-auto"
+					onClick={() => onScroll(1)}
+					aria-label={`Scroll ${label} right`}
+				>
+					<ChevronRight />
+				</Button>
+			</div>
+		)}
+	</>
+);

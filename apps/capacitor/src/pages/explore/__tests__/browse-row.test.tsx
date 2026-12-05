@@ -66,15 +66,16 @@ describe("BrowseRow", () => {
 		expect(scrollBy).toHaveBeenLastCalledWith(expect.objectContaining({ left: -400 }));
 	});
 
-	it("puts both arrows together after the row, like a shelf's", async () => {
+	it("shows only the right arrow at the row's start, over the row's right end", async () => {
 		mockPointer(true);
 		mockStripWidth(1200);
 		const row = await renderRow();
-		const nav = row.container.querySelector('nav[aria-label="Browse"]');
-		const arrows = nav?.nextElementSibling;
-		expect(nav?.previousElementSibling).toBeNull();
-		expect(arrows?.contains(row.getButton("Scroll genres left"))).toBe(true);
-		expect(arrows?.contains(row.getButton("Scroll genres right"))).toBe(true);
+		expect(row.queryButton("Scroll genres left")).toBeNull();
+		const right = row.getButton("Scroll genres right");
+		expect(right.parentElement?.className).toContain("right-0");
+		expect(
+			row.container.querySelector('nav[aria-label="Browse"]')?.parentElement?.className,
+		).toContain("relative");
 	});
 
 	it("leaves the arrows out for a mouse when every genre fits", async () => {

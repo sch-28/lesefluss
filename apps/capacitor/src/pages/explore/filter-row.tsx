@@ -12,7 +12,7 @@ import {
 import { languageLabel } from "../../utils/language-label";
 import { canAddTag, type ExploreSearch, effectiveSort, parseTags } from "./explore-search";
 import { LENGTH_BUCKETS, type LengthBucket, lengthLabel } from "./length";
-import { StripArrows } from "./strip-arrows";
+import { StripEdgeArrows } from "./strip-arrows";
 import {
 	HIDDEN_SCROLLBAR_X,
 	useHasFinePointer,
@@ -213,7 +213,7 @@ const ChipRow: React.FC<{ label: string; testId: string; children: React.ReactNo
 		);
 	}
 	return (
-		<div className="flex items-center gap-2">
+		<div className="relative flex">
 			<div
 				ref={rowRef}
 				className={`flex min-w-0 flex-1 gap-2 py-1 ${HIDDEN_SCROLLBAR_X}`}
@@ -221,7 +221,7 @@ const ChipRow: React.FC<{ label: string; testId: string; children: React.ReactNo
 			>
 				{children}
 			</div>
-			{edges.overflows && <StripArrows label={label} edges={edges} onScroll={scroll} />}
+			{edges.overflows && <StripEdgeArrows label={label} edges={edges} onScroll={scroll} />}
 		</div>
 	);
 };
