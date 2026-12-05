@@ -17,7 +17,7 @@ import { createSecretStore } from "./secret-store";
 let store: ConnectorStore | null = null;
 
 // Its own file, so the page's secrets channels can neither read nor wipe a connection's keys.
-function connectorStore(): ConnectorStore {
+export function connectorStore(): ConnectorStore {
 	store ??= createConnectorStore(
 		createSecretStore(
 			path.join(app.getPath("userData"), "connectors.json"),

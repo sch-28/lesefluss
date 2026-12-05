@@ -236,6 +236,8 @@ Page books, comics and file sync (LESE-264.8). Lines marked (3.1) ship with comi
 - [ ] **(3.1, Play-signed release build, website with `/auth/app-callback` deployed)** Sign in from the app in Chrome 137 or newer: an Auth Tab opens and the app is signed in on return, no page left in the browser. (LESE-272)
 - [ ] **(3.1, same build)** Sign in with a browser that has no Auth Tab (Firefox as default browser): the app is signed in on return, or the page "Returning to Lesefluss…" shows and one tap on Open Lesefluss signs it in; the browser's address bar shows no `#code=`. (LESE-272)
 
+- [ ] **(3.1, website with `/pair` deployed)** Connect another device: Settings > Your storage on the desktop or a browser shows a code; the phone's camera opens the QR in the app (or the website's Open in Lesefluss), the code is filled in, both show the same check word. Send and receive both ways; a connection that was Not connected here is connected and tested afterwards; a plain-http one asks again. No on either device ends both. A code left for 5 minutes shows "Code expired" on both, a late scan too. (LESE-364)
+
 - [ ] Release build: Settings > Reader has no Labs row, and seven taps on the version change nothing. (LESE-302.6)
 - [ ] **(staging)** Signed in: buddy markers and the live board show in the reader. (LESE-92.20) **Emulator: ok.**
 - [ ] **(staging)** Buddy-read discussion, in scroll and page mode: ticks on the open progress bar open the thread; Tab and Shift+Tab reach the ticks. (LESE-254.1) **Emulator: ok.** Scroll mode, touch only.

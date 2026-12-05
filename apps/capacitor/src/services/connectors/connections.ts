@@ -4,6 +4,7 @@ import { randomSessionId } from "../../utils/random-id";
 import { MIN_SECRET_LENGTH, redactLocator } from "../../utils/redact";
 import { queries } from "../db/queries";
 import type { ConnectorRow } from "../db/schema";
+import { getDesktopBridge } from "../desktop";
 import { serverNow } from "../sync/server-clock";
 import { testOpds } from "./opds";
 import { checkS3Fields, testS3 } from "./s3";
@@ -11,6 +12,7 @@ import {
 	deleteConnectorConfig,
 	hasConnectorConfig,
 	keysRememberedHere,
+	loadConnectorConfig,
 	saveConnectorConfig,
 	secretsOf,
 } from "./secrets";
@@ -55,6 +57,20 @@ export async function testConnection(config: ConnectorConfig): Promise<TestResul
 	try {
 		if (config.kind === "opds") return await testOpds(config);
 		return await (IN_BROWSER ? testS3InBrowser(config) : testS3(config));
+	} catch (err) {
+		const reason = err instanceof Error && err.message ? err.message : "unknown error";
+		return { ok: false, part: "response", detail: `The test failed: ${reason}` };
+	}
+}
+
+/** Tests a saved connection with the keys this device holds for it. */
+export async function testSavedConnection(id: string): Promise<TestResult> {
+	const config = await loadConnectorConfig(id);
+	if (!config) return { ok: false, part: "credentials", detail: "Not connected on this device" };
+	if (!getDesktopBridge()) return testConnection(config);
+	try {
+		if (config.kind === "opds") return await testOpds(config, { id });
+		return await testS3(config, new Date(), false, { id });
 	} catch (err) {
 		const reason = err instanceof Error && err.message ? err.message : "unknown error";
 		return { ok: false, part: "response", detail: `The test failed: ${reason}` };

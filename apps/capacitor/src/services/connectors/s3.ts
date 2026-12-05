@@ -8,6 +8,7 @@ import {
 	signV4,
 } from "@lesefluss/core/connectors";
 import {
+	type ConnectionRef,
 	ConnectorHttpError,
 	type ConnectorResponse,
 	connectorRequest,
@@ -119,8 +120,10 @@ export async function testS3(
 	config: S3Config,
 	now = new Date(),
 	inBrowser = false,
+	connection: ConnectionRef = { draft: config },
 ): Promise<TestResult> {
-	const problem = checkS3Fields(config);
+	// A saved connection's keys stay with the desktop shell, which signs for it.
+	const problem = "draft" in connection ? checkS3Fields(config) : null;
 	if (problem) return { ok: false, ...problem };
 	const url = listUrl(config);
 	const headers = await signV4(
@@ -141,7 +144,7 @@ export async function testS3(
 			method: "GET",
 			headers,
 			plainHttpHost: plainHttpHostOf(config),
-			connection: { draft: config },
+			connection,
 		});
 		return describeS3Answer(res, config);
 	} catch (err) {

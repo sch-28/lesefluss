@@ -495,6 +495,16 @@ display host) syncs; the address and keys live only in the device's secure store
 device shows it as "not connected here" until set up there. Lesefluss only reads a connection,
 with GET and HEAD.
 
+### Connect another device
+
+Handing connections, keys included, from one signed-in device to another of the same account
+(Settings → Your storage, LESE-364). One device shows a code (QR or six groups of four), the other
+scans or types it; both show the same check word, and nothing is sent until both say it matches.
+The server only relays sealed messages and forgets the session after use or 5 minutes; the keys
+are end to end encrypted (`packages/core/src/pairing`). In the browser the server also serves the
+code that encrypts, so the promise holds fully only in the Android and desktop apps. Not the device
+link sign-in (`/link`), which signs a phone in.
+
 ### Streamed book
 
 A page book imported from a connection without a copy on the device: the reader fetches the

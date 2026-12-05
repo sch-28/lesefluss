@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { appAuthCallbackIntentUrl, appInviteIntentUrl, PLAY_STORE_URL } from "./store-links";
+import {
+	appAuthCallbackIntentUrl,
+	appInviteIntentUrl,
+	appPairIntentUrl,
+	PLAY_STORE_URL,
+} from "./store-links";
 
 describe("appInviteIntentUrl", () => {
 	it("targets the app's claimed invite path and falls back to the Play Store", () => {
@@ -32,5 +37,19 @@ describe("appAuthCallbackIntentUrl (LESE-272)", () => {
 		expect(url).not.toContain("package=evil");
 		expect(url.match(/#Intent;/g)).toHaveLength(1);
 		expect(url).toContain(";package=app.lesefluss;");
+	});
+});
+
+describe("appPairIntentUrl (LESE-364)", () => {
+	it("carries the code in an extra for the Lesefluss package only", () => {
+		expect(appPairIntentUrl("#ABCDEFGH.JKLMNPQRSTUVWXYZ")).toBe(
+			`intent://lesefluss.app/pair#Intent;scheme=https;package=app.lesefluss;S.code=ABCDEFGH.JKLMNPQRSTUVWXYZ;S.browser_fallback_url=${encodeURIComponent(PLAY_STORE_URL)};end`,
+		);
+	});
+
+	it("refuses anything but a pair code, so nothing can break out of the intent", () => {
+		expect(appPairIntentUrl("#ABCDEFGH.JKLMNPQRSTUVWXYZ;package=evil")).toBeNull();
+		expect(appPairIntentUrl("#short.code")).toBeNull();
+		expect(appPairIntentUrl("")).toBeNull();
 	});
 });

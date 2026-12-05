@@ -21,6 +21,24 @@ describe("parseDeepLink", () => {
 		});
 	});
 
+	it("reads a pair link's code from the fragment, on the exact path only", () => {
+		expect(parseDeepLink("https://lesefluss.app/pair#ABCDEFGH.JKLMNPQRSTUVWXYZ")).toEqual({
+			kind: "pair",
+			code: { sid: "ABCDEFGH", secret: "JKLMNPQRSTUVWXYZ" },
+		});
+		expect(parseDeepLink("https://lesefluss.app/pair#ABCDEFGH")).toEqual({
+			kind: "pair",
+			code: null,
+		});
+		expect(parseDeepLink("https://lesefluss.app/pair?x=1#ABCDEFGH.JKLMNPQRSTUVWXYZ")).toEqual({
+			kind: "pair",
+			code: null,
+		});
+		expect(parseDeepLink("https://lesefluss.app/pair/x#ABCDEFGH.JKLMNPQRSTUVWXYZ")).toBeNull();
+		expect(parseDeepLink("http://lesefluss.app/pair#ABCDEFGH.JKLMNPQRSTUVWXYZ")).toBeNull();
+		expect(parseDeepLink("https://evil.example/pair#ABCDEFGH.JKLMNPQRSTUVWXYZ")).toBeNull();
+	});
+
 	it("ignores other hosts, schemes and unclaimed paths", () => {
 		expect(parseDeepLink(`https://evil.example/invite/${TOKEN}`)).toBeNull();
 		expect(parseDeepLink(`http://lesefluss.app/invite/${TOKEN}`)).toBeNull();

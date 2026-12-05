@@ -1,12 +1,13 @@
 import { Button } from "@lesefluss/ui/button";
 import { cn } from "@lesefluss/ui/utils";
 import { createFileRoute } from "@tanstack/react-router";
-import { HardDrive, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { HardDrive, MonitorSmartphone, Plus, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ConnectionSheet } from "@/components/connectors/connection-sheet";
+import { PairDialog, type PairStart } from "@/components/connectors/pair-dialog";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { PageBody } from "@/components/page-body";
 import { SettingsSection } from "@/components/settings/settings-section";
@@ -15,6 +16,7 @@ import { CONNECTOR_KIND_LABEL, type Connection } from "@/services/connectors/con
 import { KEYS_STAY_IN_TAB, SECURE_STORE_AVAILABLE } from "@/services/connectors/secure-store";
 import { IN_BROWSER, WEB_PROVIDERS_IN_WORDS } from "@/services/connectors/web-connections";
 import { queryHooks } from "@/services/db/hooks";
+import { onPendingPairCode, takePendingPairCode } from "@/services/pairing";
 
 export const Route = createFileRoute("/tabs/settings/storage")({
 	component: StorageSettings,
@@ -31,6 +33,17 @@ function StorageSettings() {
 	const forget = queryHooks.useForgetConnectionKeys();
 	const [sheet, setSheet] = useState<SheetState>({ open: false });
 	const [removing, setRemoving] = useState<Connection | null>(null);
+	const [pair, setPair] = useState<PairStart | null>(null);
+
+	// A scanned /pair link lands here; the code is taken once and never stored.
+	useEffect(() => {
+		const take = () => {
+			const code = takePendingPairCode();
+			if (code) setPair({ mode: "enter", code });
+		};
+		take();
+		return onPendingPairCode(take);
+	}, []);
 
 	const confirmRemove = () => {
 		if (!removing) return;
@@ -79,6 +92,7 @@ function StorageSettings() {
 								key={c.id}
 								connection={c}
 								onSetUp={() => setSheet({ open: true, existing: c })}
+								onFromDevice={() => setPair({ mode: "choose" })}
 								onRemove={() => setRemoving(c)}
 								onForget={() =>
 									forget.mutate(c.id, {
@@ -89,13 +103,20 @@ function StorageSettings() {
 							/>
 						))}
 						{SECURE_STORE_AVAILABLE && (
-							<div className="p-3">
+							<div className="flex flex-col gap-2 p-3 md:flex-row">
 								<Button
 									variant="outline"
 									className="w-full md:w-fit"
 									onClick={() => setSheet({ open: true })}
 								>
 									<Plus /> Add connection
+								</Button>
+								<Button
+									variant="outline"
+									className="w-full md:w-fit"
+									onClick={() => setPair({ mode: "choose" })}
+								>
+									<MonitorSmartphone /> Connect another device
 								</Button>
 							</div>
 						)}
@@ -111,6 +132,7 @@ function StorageSettings() {
 				existing={sheet.open ? sheet.existing : undefined}
 				onClose={() => setSheet({ open: false })}
 			/>
+			<PairDialog start={pair} connections={connections ?? []} onClose={() => setPair(null)} />
 			<ConfirmDialog
 				open={removing !== null}
 				onOpenChange={(open) => {
@@ -129,11 +151,13 @@ function StorageSettings() {
 function ConnectionRow({
 	connection: c,
 	onSetUp,
+	onFromDevice,
 	onRemove,
 	onForget,
 }: {
 	connection: Connection;
 	onSetUp: () => void;
+	onFromDevice: () => void;
 	onRemove: () => void;
 	onForget: () => void;
 }) {
@@ -156,9 +180,14 @@ function ConnectionRow({
 				</Button>
 			)}
 			{canSetUp && (
-				<Button variant="ghost" size="sm" onClick={onSetUp}>
-					Set up
-				</Button>
+				<>
+					<Button variant="ghost" size="sm" onClick={onFromDevice}>
+						Get from device
+					</Button>
+					<Button variant="ghost" size="sm" onClick={onSetUp}>
+						Set up
+					</Button>
+				</>
 			)}
 			<Button variant="ghost" size="icon" aria-label={`Remove ${c.label}`} onClick={onRemove}>
 				<Trash2 />

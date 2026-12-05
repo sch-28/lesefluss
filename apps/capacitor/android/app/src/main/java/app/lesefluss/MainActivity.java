@@ -39,6 +39,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SecureStorePlugin.class);
         registerPlugin(ConnectorHttpPlugin.class);
         registerPlugin(DisabledCapacitorHttp.class);
+        PairIntent.restoreFragment(getIntent());
         super.onCreate(savedInstanceState);
         // Edge-to-edge on Android 14 and below too (15+ enforces it). Not
         // EdgeToEdge.enable or the status-bar plugin: both call the bar colour
@@ -124,6 +125,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onNewIntent(Intent intent) {
+        PairIntent.restoreFragment(intent);
         super.onNewIntent(intent);
         setIntent(intent);
 

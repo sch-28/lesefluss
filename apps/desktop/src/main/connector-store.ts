@@ -1,8 +1,7 @@
 import {
 	type ConnectorConfig,
-	ConnectorConfigSchema,
-	checkAddress,
 	isS3PathStyle,
+	parseConnectorConfig,
 } from "../../../../packages/core/src/connectors";
 import type { SecretStore } from "./secret-store";
 
@@ -12,8 +11,6 @@ export const E_CONNECTOR_CONFIG = "E_CONNECTOR_CONFIG";
 
 const CONNECTOR_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const CONNECTOR_KEY = /^connector-config:[A-Za-z0-9_-]{1,64}$/;
-// S3 bucket names, and the dotted names older buckets have; nothing that could change a URL's host.
-const BUCKET = /^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$/;
 
 /** The keys of the connectors' own store; the page's secrets channels never accept them. */
 export function isConnectorKey(key: unknown): key is string {
@@ -24,15 +21,7 @@ export function isConnectorId(id: unknown): id is string {
 	return typeof id === "string" && CONNECTOR_ID.test(id);
 }
 
-/** A connection main can check requests against: the schema, a usable address and bucket. */
-export function parseConnectorConfig(value: unknown): ConnectorConfig | null {
-	const parsed = ConnectorConfigSchema.safeParse(value);
-	if (!parsed.success) return null;
-	const config = parsed.data;
-	if (!checkAddress(config.kind === "s3" ? config.endpoint : config.catalogUrl).ok) return null;
-	if (config.kind === "s3" && !BUCKET.test(config.bucket)) return null;
-	return config;
-}
+export { parseConnectorConfig };
 
 /** Where a connection's requests go: scheme, host and port, with an S3 bucket's own host. */
 function requestOrigin(value: unknown): string | null {

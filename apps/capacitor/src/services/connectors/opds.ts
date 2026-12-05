@@ -1,5 +1,10 @@
 import { basicAuth, checkAddress, plainHttpHostOf } from "@lesefluss/core/connectors";
-import { connectorRequest, describeHttpError, describeRedirect } from "./connector-http";
+import {
+	type ConnectionRef,
+	connectorRequest,
+	describeHttpError,
+	describeRedirect,
+} from "./connector-http";
 import type { OpdsConfig, TestResult } from "./types";
 
 function catalogTitle(body: string): string | null {
@@ -23,7 +28,10 @@ function looksLikeCatalog(body: string): boolean {
 	}
 }
 
-export async function testOpds(config: OpdsConfig): Promise<TestResult> {
+export async function testOpds(
+	config: OpdsConfig,
+	connection: ConnectionRef = { draft: config },
+): Promise<TestResult> {
 	const address = checkAddress(config.catalogUrl);
 	if (!address.ok) return { ok: false, part: "address", detail: address.reason };
 	const headers: Record<string, string> = {
@@ -36,7 +44,7 @@ export async function testOpds(config: OpdsConfig): Promise<TestResult> {
 			method: "GET",
 			headers,
 			plainHttpHost: plainHttpHostOf(config),
-			connection: { draft: config },
+			connection,
 		});
 		const redirect = describeRedirect(res, address.url.href);
 		if (redirect) return redirect;

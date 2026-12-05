@@ -10,6 +10,7 @@ export type {
 	DesktopDeepLink,
 	DesktopLifecycle,
 	DesktopOriginals,
+	DesktopPairing,
 	DesktopSecrets,
 	DesktopSerial,
 	DesktopSettings,

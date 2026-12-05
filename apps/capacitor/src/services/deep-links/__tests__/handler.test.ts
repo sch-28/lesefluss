@@ -23,6 +23,7 @@ vi.mock("../../sync/auth-client", () => ({
 }));
 
 import type { AnyRouter } from "@tanstack/react-router";
+import { takePendingPairCode } from "../../pairing/pending-code";
 import { takePendingLink } from "../pending-link";
 import { createDeepLinkHandler } from "../use-deep-links";
 
@@ -32,14 +33,16 @@ const INVITE = `https://lesefluss.app/invite/${TOKEN}`;
 function setup(options: { onboardingCompleted?: boolean } = {}) {
 	const navigate = vi.fn();
 	const openInBrowser = vi.fn(async () => {});
+	const notify = vi.fn();
 	let clock = 10_000;
 	const handle = createDeepLinkHandler({
 		router: { navigate, history: { canGoBack: () => true } } as unknown as AnyRouter,
 		isOnboardingCompleted: async () => options.onboardingCompleted ?? true,
 		openInBrowser,
+		notify,
 		now: () => clock,
 	});
-	return { handle, navigate, openInBrowser, advance: (ms: number) => (clock += ms) };
+	return { handle, navigate, openInBrowser, notify, advance: (ms: number) => (clock += ms) };
 }
 
 describe("deep link handler", () => {
@@ -88,5 +91,35 @@ describe("deep link handler", () => {
 		advance(5_000);
 		await handle(INVITE);
 		expect(navigate).toHaveBeenCalledTimes(2);
+	});
+
+	describe("pair links", () => {
+		const PAIR = "https://lesefluss.app/pair#ABCDEFGH.JKLMNPQRSTUVWXYZ";
+
+		it("hands the code to the storage screen without storing a pending link", async () => {
+			const { handle, navigate } = setup();
+			await handle(PAIR);
+			expect(navigate).toHaveBeenCalledWith({ to: "/tabs/settings/storage" });
+			expect(takePendingPairCode()).toEqual({ sid: "ABCDEFGH", secret: "JKLMNPQRSTUVWXYZ" });
+			expect(await takePendingLink()).toBeNull();
+			expect([...store.values()].join()).not.toContain("JKLMNPQRSTUVWXYZ");
+		});
+
+		it("before onboarding says to sign in first and keeps nothing", async () => {
+			const { handle, navigate, notify } = setup({ onboardingCompleted: false });
+			await handle(PAIR);
+			expect(notify).toHaveBeenCalledWith("Sign in to Lesefluss first, then scan the code again.");
+			expect(navigate).not.toHaveBeenCalled();
+			expect(takePendingPairCode()).toBeNull();
+			expect(await takePendingLink()).toBeNull();
+		});
+
+		it("a cut-off code is reported, never opened in the browser", async () => {
+			const { handle, navigate, openInBrowser, notify } = setup();
+			await handle("https://lesefluss.app/pair#ABCDEFGH.JKLM");
+			expect(notify).toHaveBeenCalledTimes(1);
+			expect(navigate).not.toHaveBeenCalled();
+			expect(openInBrowser).not.toHaveBeenCalled();
+		});
 	});
 });

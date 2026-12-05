@@ -1,6 +1,8 @@
 // What the app may ask of the desktop shell. One implementation per shell lives
 // beside this file; code outside it goes through getDesktopBridge() in ./index.ts.
 
+import type { PairEngine } from "@lesefluss/core/pairing";
+
 /** Mirrors WindowFrame in apps/desktop/src/shared/ipc-contract.ts. */
 export type WindowFrame =
 	| { frame: "system" }
@@ -186,6 +188,17 @@ export type DesktopSerial = {
 	fetch(call: DesktopSerialFetchCall): Promise<{ status: number; html: string }>;
 };
 
+/**
+ * Pairing with another device (LESE-364), run by the main process: the keys of
+ * the handshake and of every connection sent or received stay there, and main
+ * asks with its own dialog before it sends anything.
+ */
+export type DesktopPairing = {
+	[K in keyof PairEngine]: (
+		...args: Parameters<PairEngine[K]>
+	) => Promise<Awaited<ReturnType<PairEngine[K]>>>;
+};
+
 export type DesktopBridge = {
 	platform: "linux" | "windows";
 	/** The shell's own version (App.getInfo has none on the web platform); absent from an older preload. */
@@ -196,6 +209,8 @@ export type DesktopBridge = {
 	originals: DesktopOriginals;
 	connectors: DesktopConnectors;
 	serial: DesktopSerial;
+	/** Absent from a preload older than LESE-364. */
+	pairing?: DesktopPairing;
 	updater: DesktopUpdater;
 	settings: DesktopSettingsApi;
 	tray: DesktopTray;

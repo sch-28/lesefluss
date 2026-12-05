@@ -36,4 +36,16 @@ describe("where Android delivers the sign-in callback (LESE-272)", () => {
 			/if \(isDevApp\) \{[^}]*manifest\.srcFile 'src\/dev\/AndroidManifest\.xml'/,
 		);
 	});
+
+	it("the pair link is a verified App Link on the exact /pair path (LESE-364)", () => {
+		const pair = viewFilters(read("src/main/AndroidManifest.xml")).filter((body) =>
+			body.includes('android:path="/pair"'),
+		);
+		expect(pair).toHaveLength(1);
+		expect(pair[0]).toContain('android:autoVerify="true"');
+		expect(pair[0]).not.toContain('android:pathPrefix="/pair');
+		expect(
+			read("src/main/java/app/lesefluss/MainActivity.java").match(/PairIntent\.restoreFragment/g),
+		).toHaveLength(2);
+	});
 });

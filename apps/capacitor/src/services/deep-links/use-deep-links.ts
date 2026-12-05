@@ -1,8 +1,10 @@
 import { Browser } from "@capacitor/browser";
 import { type AnyRouter, useRouter } from "@tanstack/react-router";
 import { useEffect, useMemo } from "react";
+import { toast } from "../../components/toast";
 import { log } from "../../utils/log";
 import { queries } from "../db/queries";
+import { setPendingPairCode } from "../pairing/pending-code";
 import { getLaunchUrls, onAppUrlOpen, receivesAppLinks } from "../platform/app-events";
 import { parseDeepLink } from "./parse";
 import { type PendingLink, setPendingLink, takePendingLink } from "./pending-link";
@@ -62,6 +64,7 @@ export type DeepLinkHandlerDeps = {
 	router: AnyRouter;
 	isOnboardingCompleted: () => Promise<boolean>;
 	openInBrowser: (url: string) => Promise<void>;
+	notify: (text: string) => void;
 	now?: () => number;
 };
 
@@ -85,6 +88,20 @@ export function createDeepLinkHandler(deps: DeepLinkHandlerDeps): (url: string) 
 			await deps.openInBrowser(parsed.url).catch(() => {});
 			return;
 		}
+		if (parsed.kind === "pair") {
+			// A pair code lives for minutes and is a secret: never a PendingLink, never stored or logged.
+			if (!parsed.code) {
+				deps.notify("This link to connect a device is incomplete. Scan the code again.");
+				return;
+			}
+			if (!(await deps.isOnboardingCompleted())) {
+				deps.notify("Sign in to Lesefluss first, then scan the code again.");
+				return;
+			}
+			setPendingPairCode(parsed.code);
+			await deps.router.navigate({ to: "/tabs/settings/storage" });
+			return;
+		}
 		const link: PendingLink = { kind: "invite", token: parsed.token };
 		if (!(await deps.isOnboardingCompleted())) {
 			// Replayed once onboarding finishes.
@@ -105,6 +122,7 @@ export function useDeepLinks(): void {
 				router,
 				isOnboardingCompleted: async () => (await queries.getSettings()).onboardingCompleted,
 				openInBrowser: (url) => Browser.open({ url }),
+				notify: (text) => toast.info(text),
 			}),
 		[router],
 	);

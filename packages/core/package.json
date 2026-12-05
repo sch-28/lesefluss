@@ -10,7 +10,8 @@
 		},
 		"./auth-handoff": "./src/auth-handoff.ts",
 		"./connectors": "./src/connectors/index.ts",
-		"./engine-support": "./src/engine-support.ts"
+		"./engine-support": "./src/engine-support.ts",
+		"./pairing": "./src/pairing/index.ts"
 	},
 	"scripts": {
 		"check-types": "tsc --noEmit",

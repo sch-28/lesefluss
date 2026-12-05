@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as CustomScriptDotjsRouteImport } from './routes/customScript[.]js'
+import { Route as PairRouteImport } from './routes/pair'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as DotwellKnownAssetlinksDotjsonRouteImport } from './routes/[.]well-known/assetlinks[.]json'
@@ -48,6 +49,7 @@ import { Route as AuthenticatedProfileIndexRouteImport } from './routes/_authent
 import { Route as ApiAccountDeleteRouteImport } from './routes/api/account/delete'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiImportArticleRouteImport } from './routes/api/import/article'
+import { Route as ApiPairActionRouteImport } from './routes/api/pair/$action'
 import { Route as ApiPushPreferencesRouteImport } from './routes/api/push/preferences'
 import { Route as ApiPushRegisterRouteImport } from './routes/api/push/register'
 import { Route as ApiSocialAvatarRouteImport } from './routes/api/social/avatar'
@@ -135,6 +137,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const CustomScriptDotjsRoute = CustomScriptDotjsRouteImport.update({
   id: '/customScript.js',
   path: '/customScript.js',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PairRoute = PairRouteImport.update({
+  id: '/pair',
+  path: '/pair',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
@@ -319,6 +326,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 const ApiImportArticleRoute = ApiImportArticleRouteImport.update({
   id: '/api/import/article',
   path: '/api/import/article',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPairActionRoute = ApiPairActionRouteImport.update({
+  id: '/api/pair/$action',
+  path: '/api/pair/$action',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPushPreferencesRoute = ApiPushPreferencesRouteImport.update({
@@ -724,6 +736,7 @@ const ApiSyncOriginalsReserveRoute = ApiSyncOriginalsReserveRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/customScript.js': typeof CustomScriptDotjsRoute
+  '/pair': typeof PairRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
@@ -757,6 +770,7 @@ export interface FileRoutesByFullPath {
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/import/article': typeof ApiImportArticleRoute
+  '/api/pair/$action': typeof ApiPairActionRoute
   '/api/push/preferences': typeof ApiPushPreferencesRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/social/avatar': typeof ApiSocialAvatarRoute
@@ -838,6 +852,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/customScript.js': typeof CustomScriptDotjsRoute
+  '/pair': typeof PairRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
@@ -871,6 +886,7 @@ export interface FileRoutesByTo {
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/import/article': typeof ApiImportArticleRoute
+  '/api/pair/$action': typeof ApiPairActionRoute
   '/api/push/preferences': typeof ApiPushPreferencesRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/social/avatar': typeof ApiSocialAvatarRoute
@@ -954,6 +970,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/customScript.js': typeof CustomScriptDotjsRoute
+  '/pair': typeof PairRoute
   '/robots.txt': typeof RobotsDottxtRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
@@ -987,6 +1004,7 @@ export interface FileRoutesById {
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/import/article': typeof ApiImportArticleRoute
+  '/api/pair/$action': typeof ApiPairActionRoute
   '/api/push/preferences': typeof ApiPushPreferencesRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/social/avatar': typeof ApiSocialAvatarRoute
@@ -1070,6 +1088,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/customScript.js'
+    | '/pair'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/.well-known/assetlinks.json'
@@ -1103,6 +1122,7 @@ export interface FileRouteTypes {
     | '/api/account/delete'
     | '/api/auth/$'
     | '/api/import/article'
+    | '/api/pair/$action'
     | '/api/push/preferences'
     | '/api/push/register'
     | '/api/social/avatar'
@@ -1184,6 +1204,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/customScript.js'
+    | '/pair'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/.well-known/assetlinks.json'
@@ -1217,6 +1238,7 @@ export interface FileRouteTypes {
     | '/api/account/delete'
     | '/api/auth/$'
     | '/api/import/article'
+    | '/api/pair/$action'
     | '/api/push/preferences'
     | '/api/push/register'
     | '/api/social/avatar'
@@ -1299,6 +1321,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/customScript.js'
+    | '/pair'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/.well-known/assetlinks.json'
@@ -1332,6 +1355,7 @@ export interface FileRouteTypes {
     | '/api/account/delete'
     | '/api/auth/$'
     | '/api/import/article'
+    | '/api/pair/$action'
     | '/api/push/preferences'
     | '/api/push/register'
     | '/api/social/avatar'
@@ -1415,6 +1439,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   CustomScriptDotjsRoute: typeof CustomScriptDotjsRoute
+  PairRoute: typeof PairRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   DotwellKnownAssetlinksDotjsonRoute: typeof DotwellKnownAssetlinksDotjsonRoute
@@ -1447,6 +1472,7 @@ export interface RootRouteChildren {
   ApiAccountDeleteRoute: typeof ApiAccountDeleteRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiImportArticleRoute: typeof ApiImportArticleRoute
+  ApiPairActionRoute: typeof ApiPairActionRoute
   ApiPushPreferencesRoute: typeof ApiPushPreferencesRoute
   ApiPushRegisterRoute: typeof ApiPushRegisterRoute
   ApiSocialAvatarRoute: typeof ApiSocialAvatarRoute
@@ -1531,6 +1557,13 @@ declare module '@tanstack/react-router' {
       path: '/customScript.js'
       fullPath: '/customScript.js'
       preLoaderRoute: typeof CustomScriptDotjsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pair': {
+      id: '/pair'
+      path: '/pair'
+      fullPath: '/pair'
+      preLoaderRoute: typeof PairRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/robots.txt': {
@@ -1783,6 +1816,13 @@ declare module '@tanstack/react-router' {
       path: '/api/import/article'
       fullPath: '/api/import/article'
       preLoaderRoute: typeof ApiImportArticleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/pair/$action': {
+      id: '/api/pair/$action'
+      path: '/api/pair/$action'
+      fullPath: '/api/pair/$action'
+      preLoaderRoute: typeof ApiPairActionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/push/preferences': {
@@ -2362,6 +2402,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   CustomScriptDotjsRoute: CustomScriptDotjsRoute,
+  PairRoute: PairRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   DotwellKnownAssetlinksDotjsonRoute: DotwellKnownAssetlinksDotjsonRoute,
@@ -2394,6 +2435,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAccountDeleteRoute: ApiAccountDeleteRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiImportArticleRoute: ApiImportArticleRoute,
+  ApiPairActionRoute: ApiPairActionRoute,
   ApiPushPreferencesRoute: ApiPushPreferencesRoute,
   ApiPushRegisterRoute: ApiPushRegisterRoute,
   ApiSocialAvatarRoute: ApiSocialAvatarRoute,

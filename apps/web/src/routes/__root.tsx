@@ -8,7 +8,7 @@ import { DefaultCatchBoundary } from "~/components/DefaultCatchBoundary";
 import { Header } from "~/components/header";
 import { NotFound } from "~/components/NotFound";
 import { getSession } from "~/lib/get-session";
-import { APP_CALLBACK_PATH } from "~/lib/mobile-callback";
+import { isAnalyticsOff } from "~/lib/secret-fragment";
 import appCss from "~/styles/app.css?url";
 import { buildVerificationMeta, seo } from "~/utils/seo";
 import { buildOrganizationSchema, webSiteSchema } from "~/utils/structured-data";
@@ -24,9 +24,9 @@ export const Route = createRootRoute({
 			description:
 				"Speed reading app for Android. Import EPUB and TXT books, read at up to 1000 WPM, and optionally sync to a pocket-sized ESP32 device.",
 		});
-		// The app sign-in's fallback page carries a hand-over code in its fragment (LESE-272).
-		const isAnalyticsOff = matches.some((match) => (match.routeId as string) === APP_CALLBACK_PATH);
-		const umamiUrl = isAnalyticsOff ? undefined : process.env.UMAMI_URL;
+		const umamiUrl = isAnalyticsOff(matches.map((match) => match.routeId as string))
+			? undefined
+			: process.env.UMAMI_URL;
 		const umamiWebsiteId = process.env.UMAMI_WEBSITE_ID;
 		return {
 			meta: [

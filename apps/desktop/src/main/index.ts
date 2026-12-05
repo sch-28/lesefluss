@@ -29,6 +29,7 @@ import { registerIpcHandlers, senderWindow } from "./ipc";
 import { preferSecretService, registerSecretHandlers } from "./keyring";
 import { markQuitting } from "./lifecycle";
 import { installOriginalsProtocolHandler, registerOriginalsHandlers } from "./originals";
+import { registerPairingHandlers } from "./pairing";
 import { readPrefs, writePrefs } from "./prefs-file";
 import { installAppProtocolHandler, registerPrivilegedSchemes } from "./protocol";
 import { registerSerialFetchHandler } from "./serial-fetch-host";
@@ -136,6 +137,7 @@ if (!app.requestSingleInstanceLock()) {
 			registerDbHandlers();
 			registerSecretHandlers();
 			registerConnectorHandlers();
+			registerPairingHandlers();
 			registerSerialFetchHandler();
 			registerUpdaterHandlers();
 			// Tests must not make a throwaway build the system's lesefluss:// handler.

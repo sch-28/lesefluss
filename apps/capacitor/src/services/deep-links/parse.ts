@@ -1,7 +1,10 @@
+import { PAIR_PATH, type PairCode, parsePairFragment } from "@lesefluss/core/pairing";
 import { SYNC_URL } from "../sync/auth-client";
 
 export type DeepLink =
 	| { kind: "invite"; token: string }
+	/** `code` is null when the fragment is cut off or not a code. */
+	| { kind: "pair"; code: PairCode | null }
 	/** Under a claimed prefix, but this build does not know the path. */
 	| { kind: "unknown-claimed"; url: string };
 
@@ -34,6 +37,9 @@ export function parseDeepLink(raw: string): DeepLink | null {
 	}
 	if (url.protocol !== "https:") return null;
 	if (url.origin !== claimedOrigin() && url.origin !== APP_LINK_ORIGIN) return null;
+	if (url.pathname === PAIR_PATH) {
+		return { kind: "pair", code: url.search ? null : parsePairFragment(url.hash) };
+	}
 	if (!CLAIMED_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) return null;
 
 	const inviteMatch = url.pathname.match(/^\/invite\/([^/]+)\/?$/);

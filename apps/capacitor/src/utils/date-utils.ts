@@ -43,6 +43,12 @@ export function formatDuration(ms: number): string {
 	return r === 0 ? `${h}h` : `${h}h ${r}m`;
 }
 
+/** A countdown as "m:ss": "4:59", "0:07". Never below "0:00". */
+export function formatCountdown(ms: number): string {
+	const left = Math.max(0, Math.ceil(ms / 1000));
+	return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+}
+
 /** `ms` cut to the whole minutes `formatDuration` shows, so a total of shown rows adds up to their sum. */
 export function shownDurationMs(ms: number): number {
 	return Math.max(0, Math.floor(ms / 60_000)) * 60_000;

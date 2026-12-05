@@ -8,6 +8,7 @@ How `https://lesefluss.app/...` links open inside the Android app, and how to ad
 |------|-------|-------|
 | `/invite/<token>` | `/tabs/social/invite/<token>` (invite confirmation) | 1.6 |
 | `/auth/app-callback` | the app's sign-in hand-over (exact path, see below) | 3.1 |
+| `/pair#<sid>.<secret>` | Settings → Your storage, Connect another device, with the code filled in (exact path, see below) | 3.1 |
 
 Nothing else is claimed. `/`, `/app/...` and every other website path keep opening in the
 browser, including the web build under `/app`.
@@ -55,6 +56,23 @@ to something that already belongs to them, or to a confirmation screen where the
 5. If the website page should hand off to the app, add an intent builder next to
    `appInviteIntentUrl`.
 6. Update the table above.
+
+## Connect another device (`/pair`)
+
+The QR code of Connect another device (LESE-364) is `https://lesefluss.app/pair#<sid>.<secret>`.
+The secret is in the fragment, so no server ever receives it, and it is never a `PendingLink`,
+never stored, logged or sent to telemetry: a pair code lives for 5 minutes and is useless later.
+
+- **App**: `parseDeepLink` returns `{kind: "pair", code}` for the exact path only; the handler puts
+  the code into the in-memory slot of `services/pairing/pending-code.ts` and opens Your storage,
+  which takes it once. Before onboarding is finished, or with a cut-off code, it says so in a
+  toast and keeps nothing; signed out, the dialog says to sign in first.
+- **Website**: `routes/pair.tsx` strips the fragment from the address bar at once (`__root`'s
+  secret-fragment list keeps it out of analytics), then offers "Open in Lesefluss". The intent
+  URL from `appPairIntentUrl` cannot carry a fragment, so the code rides in the `code` extra;
+  `PairIntent.java` checks it and puts it back into the fragment before Capacitor sees the
+  intent. Signed out, the page says to sign in in the app first.
+- **Desktop**: no `/pair` link; the code is typed or pasted.
 
 ## Sign-in hand-over (`/auth/app-callback`)
 

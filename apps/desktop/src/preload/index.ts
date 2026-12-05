@@ -23,6 +23,11 @@ import {
 // The app detects the desktop by this object (apps/capacitor/src/services/desktop)
 // and reaches the shell only through it. Channel names stay in this file.
 
+// biome-ignore lint/suspicious/noExplicitAny: each member's own signature types it in the bridge
+function pairCall(op: string, args: unknown[]): Promise<any> {
+	return ipcRenderer.invoke(CHANNELS.pairCall, { op, args });
+}
+
 function frameFromArgs(): WindowFrame {
 	return decodeFrame(
 		process.argv.find((arg) => arg.startsWith(FRAME_ARG))?.slice(FRAME_ARG.length),
@@ -184,6 +189,20 @@ const bridge = {
 		cancel(stream: string): Promise<void> {
 			return ipcRenderer.invoke(CHANNELS.connectorsCancel, { stream });
 		},
+	},
+	/** Connecting another device (LESE-364): main runs the handshake and keeps the keys; the page holds handles. */
+	pairing: {
+		createInitiator: (...args) => pairCall("createInitiator", args),
+		createResponder: (...args) => pairCall("createResponder", args),
+		revealKey: (...args) => pairCall("revealKey", args),
+		acceptReveal: (...args) => pairCall("acceptReveal", args),
+		acceptProof: (...args) => pairCall("acceptProof", args),
+		verifyInitiator: (...args) => pairCall("verifyInitiator", args),
+		sealConfirm: (...args) => pairCall("sealConfirm", args),
+		sealConnections: (...args) => pairCall("sealConnections", args),
+		open: (...args) => pairCall("open", args),
+		saveReceived: (...args) => pairCall("saveReceived", args),
+		close: (...args) => pairCall("close", args),
 	},
 	/** The web-novel scrapers' pages, fetched by main from the providers' hosts only (LESE-357). */
 	serial: {

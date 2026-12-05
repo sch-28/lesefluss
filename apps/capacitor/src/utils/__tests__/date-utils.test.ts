@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatAgo, formatDate, formatDayKey, formatDuration, formatRelative } from "../date-utils";
+import {
+	formatAgo,
+	formatCountdown,
+	formatDate,
+	formatDayKey,
+	formatDuration,
+	formatRelative,
+} from "../date-utils";
 
 describe("formatAgo", () => {
 	const now = new Date(2026, 8, 27, 3, 0).getTime();
@@ -49,5 +56,14 @@ describe("formatDuration", () => {
 		expect(formatDuration(15 * 60_000)).toBe("15 min");
 		expect(formatDuration(60 * 60_000)).toBe("1h");
 		expect(formatDuration((12 * 60 + 41) * 60_000)).toBe("12h 41m");
+	});
+});
+
+describe("formatCountdown", () => {
+	it("shows minutes and seconds, rounding a part second up and stopping at zero", () => {
+		expect(formatCountdown(300_000)).toBe("5:00");
+		expect(formatCountdown(298_001)).toBe("4:59");
+		expect(formatCountdown(7_000)).toBe("0:07");
+		expect(formatCountdown(-1)).toBe("0:00");
 	});
 });

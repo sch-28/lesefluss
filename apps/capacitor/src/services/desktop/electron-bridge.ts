@@ -21,6 +21,7 @@ export function electronBridge(): DesktopBridge {
 		originals: shell.originals,
 		connectors: shell.connectors,
 		serial: shell.serial,
+		pairing: shell.pairing,
 		updater: shell.updater,
 		settings: shell.settings,
 		tray: shell.tray,

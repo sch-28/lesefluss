@@ -39,6 +39,7 @@ export const CHANNELS = {
 	connectorsRead: "connectors:read",
 	connectorsCancel: "connectors:cancel",
 	serialFetch: "serial:fetch",
+	pairCall: "pair:call",
 } as const;
 
 /**
