@@ -30,7 +30,10 @@ vi.mock("@/services/db/hooks", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@/services/db/hooks")>();
 	return {
 		...actual,
-		queryHooks: { ...actual.queryHooks, useSettings: () => ({ data: { paginationStyle: "page" } }) },
+		queryHooks: {
+			...actual.queryHooks,
+			useSettings: () => ({ data: { paginationStyle: "page" } }),
+		},
 	};
 });
 
