@@ -102,6 +102,25 @@ describe("OPDS feeds", () => {
 		expect(feed.search?.href).toBe("/opds/v1.2/search");
 	});
 
+	it("takes a folder's entry count from the feed's thr:count, when it gives a sound one (LESE-363)", () => {
+		const counted = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:thr="http://purl.org/syndication/thread/1.0">
+  <id>root</id><title>Counted</title>
+  <entry><id>a</id><title>A</title>
+    <link rel="subsection" href="/opds/v1.2/a" type="${NAV}" thr:count="42"/></entry>
+  <entry><id>b</id><title>B</title>
+    <link rel="subsection" href="/opds/v1.2/b" type="${NAV}" thr:count="-1"/></entry>
+  <entry><id>c</id><title>C</title>
+    <link rel="subsection" href="/opds/v1.2/c" type="${NAV}"/></entry>
+</feed>`;
+		const feed = parseOpdsFeed(counted, false, komga.catalogUrl, komga);
+		expect(feed.entries.map((e) => (e.kind === "folder" ? e.count : null))).toEqual([
+			42,
+			undefined,
+			undefined,
+		]);
+	});
+
 	it("reads a Komga series in catalog order, with sizes, the next page and the reason a book can't be imported", () => {
 		const feedUrl = "https://komga.example/opds/v1.2/series/0A";
 		const feed = parseOpdsFeed(komgaSeries, false, feedUrl, komga);

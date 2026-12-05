@@ -40,6 +40,8 @@ export type StorageFolder = {
 	name: string;
 	/** Opaque to the browser; handed back to `list`. */
 	location: string;
+	/** The entries a catalog says the folder holds, when it says. */
+	count?: number;
 };
 
 export type StorageFile = {
@@ -66,6 +68,12 @@ export type StoragePage = {
 	cursor: string | null;
 };
 
+/**
+ * What a folder holds at any depth: all its bytes, and the books among its
+ * files that import here. `more` when the count stopped at the listing's cap.
+ */
+export type FolderStats = { bytes: number; books: number; more: boolean };
+
 export type DownloadOptions = {
 	maxBytes: number;
 	signal?: AbortSignal;
@@ -81,6 +89,8 @@ export type StorageSource = {
 	/** A bucket lists by key, so its files are put in name order; a catalog's own order is kept. */
 	sortsByName: boolean;
 	list(location: string, cursor?: string | null): Promise<StoragePage>;
+	/** Size and book count of a folder, for a source that can list it whole (S3). */
+	folderStats?(location: string, signal?: AbortSignal): Promise<FolderStats>;
 	/** Null when this source has no search. */
 	searchLocation(query: string): Promise<string | null>;
 	/** The file's size when the listing did not say; null when the server will not say either. */

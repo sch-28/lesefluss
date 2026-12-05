@@ -34,6 +34,7 @@ import { opdsSource } from "./opds-source";
 import { openStreamedFile } from "./remote-file";
 import { s3Source } from "./s3-source";
 import { loadConnectorConfig } from "./secrets";
+import { cachedStage, rememberStage } from "./staged-cache";
 import {
 	MAX_PAGES,
 	naturalOrder,
@@ -149,7 +150,8 @@ const isStreamablePageFile = ({ name, mimeType }: Pick<StorageFile, "name" | "mi
  * directory, ComicInfo, the cover and the page count) and kept nowhere: the
  * book streams from the storage when it is read. Null when the file must be
  * downloaded instead: another format, a PDF with text, a storage without
- * ranges, or a file the book could not find again by its path.
+ * ranges, or a file the book could not find again by its path. What a parse
+ * found is kept, so a file previewed in the browser is not read again.
  */
 export async function stageStreamedFile(
 	source: StorageSource,
@@ -160,6 +162,8 @@ export async function stageStreamedFile(
 	if (!isStreamablePageFile(file)) return null;
 	const path = syncablePath(file.sourcePath);
 	if (path === null || !source.fileAt(path, file.name)) return null;
+	const cached = cachedStage(source, file);
+	if (cached) return { payload: cached, extras: sourceExtras(source, file) };
 	try {
 		const opened = await openStreamedFile(source, file, { readAhead: 0, signal });
 		if (opened.format === "epub") return null;
@@ -169,12 +173,28 @@ export async function stageStreamedFile(
 			onProgress,
 			{ pageBookOnly: true },
 		);
+		rememberStage(source, file, staged.payload);
 		if (signal?.aborted) throw new Error("CANCELLED");
 		return { ...staged, extras: sourceExtras(source, file) };
 	} catch (err) {
 		if (err instanceof Error && DOWNLOAD_INSTEAD.has(err.message)) return null;
 		throw err;
 	}
+}
+
+/**
+ * The cover of a CBZ or scanned PDF in the storage, read by the same ranges
+ * as a streamed import (which then reads nothing again). Null when it has
+ * none or must be downloaded to be read; a failed read throws.
+ */
+export async function coverPreviewOf(
+	source: StorageSource,
+	file: StorageFile,
+	signal?: AbortSignal,
+): Promise<string | null> {
+	if (file.unavailable || !isStreamablePageFile(file)) return null;
+	const staged = await stageStreamedFile(source, file, { signal });
+	return staged?.payload.coverImage ?? null;
 }
 
 const sourceExtras = (source: StorageSource, file: StorageFile) => ({
