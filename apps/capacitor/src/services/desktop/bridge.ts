@@ -168,6 +168,24 @@ export type DesktopConnectors = {
 	cancel(stream: string): Promise<void>;
 };
 
+/** Mirrors SerialFetchCall in apps/desktop/src/shared/ipc-contract.ts. */
+export type DesktopSerialFetchCall = {
+	url: string;
+	method: "GET" | "POST";
+	body?: string;
+	contentType?: string;
+};
+
+/**
+ * The web-novel scrapers' pages, fetched by the main process (LESE-357): only
+ * the providers' hosts, no CORS. Resolves with an error status too; rejects
+ * naming E_SERIAL_REFUSED, E_SERIAL_NETWORK, E_SERIAL_TOO_LARGE,
+ * E_SERIAL_UNSUPPORTED or E_SERIAL_BUSY.
+ */
+export type DesktopSerial = {
+	fetch(call: DesktopSerialFetchCall): Promise<{ status: number; html: string }>;
+};
+
 export type DesktopBridge = {
 	platform: "linux" | "windows";
 	/** The shell's own version (App.getInfo has none on the web platform); absent from an older preload. */
@@ -177,6 +195,7 @@ export type DesktopBridge = {
 	deepLink: DesktopDeepLink;
 	originals: DesktopOriginals;
 	connectors: DesktopConnectors;
+	serial: DesktopSerial;
 	updater: DesktopUpdater;
 	settings: DesktopSettingsApi;
 	tray: DesktopTray;

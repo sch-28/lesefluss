@@ -31,6 +31,7 @@ import { markQuitting } from "./lifecycle";
 import { installOriginalsProtocolHandler, registerOriginalsHandlers } from "./originals";
 import { readPrefs, writePrefs } from "./prefs-file";
 import { installAppProtocolHandler, registerPrivilegedSchemes } from "./protocol";
+import { registerSerialFetchHandler } from "./serial-fetch-host";
 import { createTray, detectTrayAvailable, updateTrayMenu } from "./tray";
 import { registerUpdaterHandlers } from "./updater-host";
 import { installWebContentsGuard } from "./web-contents-guard";
@@ -135,6 +136,7 @@ if (!app.requestSingleInstanceLock()) {
 			registerDbHandlers();
 			registerSecretHandlers();
 			registerConnectorHandlers();
+			registerSerialFetchHandler();
 			registerUpdaterHandlers();
 			// Tests must not make a throwaway build the system's lesefluss:// handler.
 			if (!isE2E()) registerDeepLinkScheme();

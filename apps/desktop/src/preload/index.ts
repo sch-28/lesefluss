@@ -12,6 +12,8 @@ import {
 	type ImportedOriginal,
 	type OriginalsCall,
 	type OriginalsImportProgress,
+	type SerialFetchCall,
+	type SerialFetchResult,
 	type TrayAction,
 	type UpdateCheckResult,
 	VERSION_ARG,
@@ -181,6 +183,12 @@ const bridge = {
 		},
 		cancel(stream: string): Promise<void> {
 			return ipcRenderer.invoke(CHANNELS.connectorsCancel, { stream });
+		},
+	},
+	/** The web-novel scrapers' pages, fetched by main from the providers' hosts only (LESE-357). */
+	serial: {
+		fetch(call: SerialFetchCall): Promise<SerialFetchResult> {
+			return ipcRenderer.invoke(CHANNELS.serialFetch, call);
 		},
 	},
 	/** Updates from the GitHub releases (LESE-126.7); an AppImage installs only with a valid signature. */

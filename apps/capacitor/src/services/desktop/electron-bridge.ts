@@ -20,6 +20,7 @@ export function electronBridge(): DesktopBridge {
 		deepLink: shell.deepLink,
 		originals: shell.originals,
 		connectors: shell.connectors,
+		serial: shell.serial,
 		updater: shell.updater,
 		settings: shell.settings,
 		tray: shell.tray,

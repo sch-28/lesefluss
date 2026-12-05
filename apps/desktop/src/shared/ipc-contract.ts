@@ -38,6 +38,7 @@ export const CHANNELS = {
 	connectorsOpen: "connectors:open",
 	connectorsRead: "connectors:read",
 	connectorsCancel: "connectors:cancel",
+	serialFetch: "serial:fetch",
 } as const;
 
 /**
@@ -223,3 +224,18 @@ export type ConnectorHead = {
 	location: string | null;
 	hasBody: boolean;
 };
+
+/**
+ * CHANNELS.serialFetch (LESE-357): one page for the web-novel scrapers, fetched
+ * by the main process. Only a scraper provider's host, and POST only for the
+ * one form the scrapers send; main sets every header itself.
+ */
+export type SerialFetchCall = {
+	url: string;
+	method: "GET" | "POST";
+	body?: string;
+	contentType?: string;
+};
+
+/** The answer to CHANNELS.serialFetch, an error status included: the page tells a block from a page. */
+export type SerialFetchResult = { status: number; html: string };

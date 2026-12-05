@@ -21,6 +21,7 @@ export * from "./reading-credit";
 export * from "./reading-goal";
 export * from "./reading-rates";
 export * from "./retokenize";
+export * from "./serial-fetch";
 export * from "./series-key";
 export * from "./settings";
 export * from "./social";

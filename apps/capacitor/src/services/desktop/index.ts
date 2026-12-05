@@ -11,6 +11,7 @@ export type {
 	DesktopLifecycle,
 	DesktopOriginals,
 	DesktopSecrets,
+	DesktopSerial,
 	DesktopSettings,
 	DesktopSettingsApi,
 	DesktopTray,
