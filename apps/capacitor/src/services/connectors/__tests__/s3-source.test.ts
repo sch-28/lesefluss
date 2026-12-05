@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { listFolderUrl, objectUrl, parseListObjects, s3ErrorCode, s3Source } from "../s3-source";
+import {
+	FOLDER_STATS_MAX_PAGES,
+	listFolderUrl,
+	objectUrl,
+	parseKeysBelow,
+	parseListObjects,
+	s3ErrorCode,
+	s3Source,
+} from "../s3-source";
 import type { StorageFile } from "../storage-source";
 import type { S3Config } from "../types";
 
@@ -166,5 +174,47 @@ describe("a watched S3 folder (LESE-270.6)", () => {
 		expect(source.folderPath("marvel/../")).toBeNull();
 		expect(source.folderAt("other/")).toBeNull();
 		expect(source.folderAt("marvel/../dc/")).toBeNull();
+	});
+});
+
+describe("a folder's size and book count (LESE-363)", () => {
+	it("counts every key below the folder at any depth, books only for the count", () => {
+		const parsed = parseKeysBelow(page1, false, "marvel/");
+		expect(parsed.files).toEqual([
+			{ key: "marvel/Spider-Man 10.cbz", size: 52000000 },
+			{ key: "marvel/Spider-Man 2.cbz", size: 51000000 },
+			{ key: "marvel/notes.txt.bak", size: 10 },
+			{ key: "marvel/deep/inside.cbz", size: 1 },
+		]);
+		expect(parsed.next).toBe("tok/en+1=");
+	});
+
+	it("lists recursively, page by page, and sums the folder", async () => {
+		const fetch = vi
+			.fn()
+			.mockImplementationOnce(async () => new Response(page1, { status: 200 }))
+			.mockImplementationOnce(async () => new Response(page2, { status: 200 }));
+		vi.stubGlobal("fetch", fetch);
+		const source = s3Source("c1", config);
+		const stats = await source.folderStats?.("marvel/");
+		expect(stats).toEqual({ bytes: 153000011, books: 4, more: false });
+		const urls = fetch.mock.calls.map(([url]) => String(url));
+		expect(urls[0]).not.toContain("delimiter");
+		expect(urls[1]).toContain("continuation-token=tok%2Fen%2B1%3D");
+	});
+
+	it("stops after a few pages and says there are more", async () => {
+		const fetch = vi.fn(async () => new Response(page1, { status: 200 }));
+		vi.stubGlobal("fetch", fetch);
+		const stats = await s3Source("c1", config).folderStats?.("marvel/");
+		expect(fetch).toHaveBeenCalledTimes(FOLDER_STATS_MAX_PAGES);
+		expect(stats).toMatchObject({ books: 3 * FOLDER_STATS_MAX_PAGES, more: true });
+	});
+
+	it("never counts above the connection's folder", async () => {
+		const fetch = vi.fn();
+		vi.stubGlobal("fetch", fetch);
+		await expect(s3Source("c1", config).folderStats?.("dc/")).rejects.toThrow("SOURCE_REFUSED");
+		expect(fetch).not.toHaveBeenCalled();
 	});
 });

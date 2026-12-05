@@ -4,7 +4,7 @@ import { SearchField } from "@lesefluss/ui/search-field";
 import { SegmentedControl, type SegmentedOption } from "@lesefluss/ui/segmented-control";
 import { cn } from "@lesefluss/ui/utils";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { AlertTriangle, ChevronRight, FileText, Folder, HardDrive, Loader2 } from "lucide-react";
+import { AlertTriangle, ChevronRight, HardDrive, Loader2 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { goBack } from "@/components/app-shell/go-back";
 import { PageHeader } from "@/components/app-shell/page-header";
@@ -13,10 +13,16 @@ import { PageBody } from "@/components/page-body";
 import { PageContainer } from "@/components/page-container";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { CONNECTOR_KIND_LABEL, type Connection } from "@/services/connectors/connections";
-import type { ImportMode } from "@/services/connectors/storage-import";
-import { type StorageFile, sourceIdentityOf } from "@/services/connectors/storage-source";
+import { extensionOf } from "@/services/connectors/formats";
+import { coverPreviewOf, type ImportMode } from "@/services/connectors/storage-import";
+import {
+	type FolderStats,
+	type StorageFile,
+	sourceIdentityOf,
+} from "@/services/connectors/storage-source";
 import { queryHooks } from "@/services/db/hooks";
-import { formatBytes } from "@/utils/format-bytes";
+import { FileRow, FolderRow } from "./entry-rows";
+import { useInViewLoads } from "./use-in-view-loads";
 import { type ImportSummary, useStorageBrowser } from "./use-storage-browser";
 import { WatchFolderCard } from "./watch-folder-card";
 
@@ -50,7 +56,7 @@ export default function StorageBrowserPage({ connectionId }: { connectionId?: st
 	const { data: connections } = queryHooks.useConnections();
 	const connection = connections?.find((c) => c.id === connectionId && c.connectedHere);
 
-	if (connectionId && connection) return <Browser connection={connection} />;
+	if (connectionId && connection) return <Browser key={connection.id} connection={connection} />;
 	return (
 		<div className="bg-background">
 			<PageHeader width="text" title="From your storage" icon={HardDrive} backTo="/tabs/library" />
@@ -126,6 +132,10 @@ function Browser({ connection }: { connection: Connection }) {
 	const pickedCount = files.filter((f) => browser.picked.has(f.key) && !f.unavailable).length;
 	const isOpds = connection.kind === "opds";
 	const bar = useFixedBarHeight();
+	const previews = useInViewLoads<string | null>(PREVIEWS_AT_ONCE);
+	const folderStats = useInViewLoads<FolderStats>(PREVIEWS_AT_ONCE);
+	const source = browser.source;
+	const statsOf = source?.folderStats?.bind(source);
 
 	const back = () => {
 		if (browser.trail.length > 1 && !browser.run) browser.goUpTo(browser.trail.length - 2);
@@ -218,20 +228,22 @@ function Browser({ connection }: { connection: Connection }) {
 					<SettingsSection>
 						{browser.entries.map((entry) =>
 							entry.kind === "folder" ? (
-								<button
+								<FolderRow
 									key={entry.key}
-									type="button"
-									className={cn(LIST_ROW, "w-full text-left hover:bg-muted")}
-									onClick={() => browser.open({ location: entry.location, title: entry.name })}
+									folder={entry}
+									stats={
+										statsOf
+											? {
+													ref: folderStats.observe(entry.key, (signal) =>
+														statsOf(entry.location, signal),
+													),
+													loaded: folderStats.get(entry.key),
+												}
+											: null
+									}
 									disabled={!!browser.run}
-									data-testid="storage-folder"
-								>
-									<Folder className="shrink-0 text-muted-foreground" />
-									<span className={cn("min-w-0 flex-1 truncate", LIST_ROW_LABEL)}>
-										{entry.name}
-									</span>
-									<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-								</button>
+									onOpen={() => browser.open({ location: entry.location, title: entry.name })}
+								/>
 							) : (
 								<FileRow
 									key={entry.key}
@@ -240,6 +252,16 @@ function Browser({ connection }: { connection: Connection }) {
 									inLibrary={browser.inLibrary.has(sourceIdentityOf(entry.sourcePath))}
 									disabled={!!browser.run}
 									onToggle={() => browser.toggle(entry)}
+									preview={
+										source && hasCoverPreview(entry)
+											? {
+													ref: previews.observe(entry.key, (signal) =>
+														coverPreviewOf(source, entry, signal),
+													),
+													loaded: previews.get(entry.key),
+												}
+											: null
+									}
 								/>
 							),
 						)}
@@ -324,47 +346,11 @@ function Browser({ connection }: { connection: Connection }) {
 	);
 }
 
-function FileRow({
-	file,
-	checked,
-	inLibrary,
-	disabled,
-	onToggle,
-}: {
-	file: StorageFile;
-	checked: boolean;
-	inLibrary: boolean;
-	disabled: boolean;
-	onToggle: () => void;
-}) {
-	const blocked = !!file.unavailable;
-	const sub = blocked
-		? file.unavailable
-		: inLibrary
-			? "In your library"
-			: file.size !== null
-				? formatBytes(file.size)
-				: "Size unknown";
-	return (
-		<label
-			className={cn(LIST_ROW, blocked ? "opacity-60" : "cursor-pointer hover:bg-muted")}
-			data-testid="storage-file"
-		>
-			<input
-				type="checkbox"
-				className="size-5 shrink-0 accent-primary"
-				checked={checked && !blocked}
-				disabled={blocked || disabled}
-				onChange={onToggle}
-			/>
-			<FileText className="shrink-0 text-muted-foreground" />
-			<div className="min-w-0 flex-1">
-				<div className={cn("truncate", LIST_ROW_LABEL)}>{file.name}</div>
-				<div className={LIST_ROW_SUB}>{sub}</div>
-			</div>
-		</label>
-	);
-}
+/** Each preview and folder count is a few requests; more at once would crowd out the import. */
+const PREVIEWS_AT_ONCE = 2;
+
+const hasCoverPreview = (file: StorageFile) =>
+	!file.unavailable && /^(cbz|pdf)$/.test(extensionOf(file.name));
 
 function Summary({ summary, onDone }: { summary: ImportSummary; onDone: () => void }) {
 	const navigate = useNavigate();

@@ -12,6 +12,7 @@ import { isBookFileName, platformReason } from "./formats";
 import {
 	childrenNamed,
 	childText,
+	type FolderStats,
 	MAX_ENTRIES_PER_PAGE,
 	naturalOrder,
 	parseUntrustedXml,
@@ -33,11 +34,19 @@ function bucketBase(config: S3Config): string {
 		: `${endpoint.protocol}//${config.bucket}.${endpoint.host}`;
 }
 
-/** One folder level under `prefix`: sub-folders as CommonPrefixes, files as Contents. */
-export function listFolderUrl(config: S3Config, prefix: string, token: string | null): string {
+/**
+ * One folder level under `prefix`: sub-folders as CommonPrefixes, files as
+ * Contents. `recursive` lists every key below it instead, folders flattened.
+ */
+export function listFolderUrl(
+	config: S3Config,
+	prefix: string,
+	token: string | null,
+	{ recursive = false }: { recursive?: boolean } = {},
+): string {
 	const query = canonicalQuery({
 		"list-type": "2",
-		delimiter: "/",
+		...(recursive ? {} : { delimiter: "/" }),
 		"max-keys": String(MAX_ENTRIES_PER_PAGE),
 		...(prefix ? { prefix } : {}),
 		...(token ? { "continuation-token": token } : {}),
@@ -90,6 +99,26 @@ export function parseListObjects(body: string, truncated: boolean, prefix: strin
 		next: next || null,
 	};
 }
+
+/** Every key below `prefix`, at any depth, of one page of a listing without delimiter. */
+export function parseKeysBelow(
+	body: string,
+	truncated: boolean,
+	prefix: string,
+): { files: { key: string; size: number }[]; next: string | null } {
+	const root = parseUntrustedXml(body, truncated, "ListBucketResult").documentElement;
+	const files = childrenNamed(root, "Contents")
+		.map((node) => ({ key: childText(node, "Key") ?? "", size: Number(childText(node, "Size")) }))
+		.filter(({ key }) => key.startsWith(prefix) && key.length > prefix.length && !key.endsWith("/"))
+		.filter(({ key }) => !hasDotSegment(key))
+		.slice(0, MAX_ENTRIES_PER_PAGE)
+		.map(({ key, size }) => ({ key, size: Number.isFinite(size) && size >= 0 ? size : 0 }));
+	const more = childText(root, "IsTruncated") === "true";
+	return { files, next: (more && childText(root, "NextContinuationToken")) || null };
+}
+
+/** Pages of a folder's recursive listing read for its size and count; past them it says "more than". */
+export const FOLDER_STATS_MAX_PAGES = 10;
 
 /** An S3 error answer as the reason a reader sees. */
 export function s3ErrorCode(status: number, body: string): SourceErrorCode {
@@ -165,6 +194,23 @@ export function s3Source(
 		if (!key.startsWith(root) || hasDotSegment(key)) throw sourceError("SOURCE_REFUSED");
 	};
 
+	const getListing = async (url: string) => {
+		let res: Awaited<ReturnType<typeof connectorRequest>>;
+		try {
+			res = await connectorRequest({
+				url,
+				method: "GET",
+				headers: await sign("GET", url),
+				plainHttpHost,
+				connection,
+			});
+		} catch (err) {
+			throw sourceErrorOf(err);
+		}
+		if (res.status !== 200) throw sourceError(s3ErrorCode(res.status, res.body));
+		return res;
+	};
+
 	return {
 		connectorId,
 		kind: "s3",
@@ -172,21 +218,25 @@ export function s3Source(
 		sortsByName: true,
 		async list(location, cursor) {
 			assertInside(location);
-			const url = listFolderUrl(config, location, cursor ?? null);
-			let res: Awaited<ReturnType<typeof connectorRequest>>;
-			try {
-				res = await connectorRequest({
-					url,
-					method: "GET",
-					headers: await sign("GET", url),
-					plainHttpHost,
-					connection,
-				});
-			} catch (err) {
-				throw sourceErrorOf(err);
-			}
-			if (res.status !== 200) throw sourceError(s3ErrorCode(res.status, res.body));
+			const res = await getListing(listFolderUrl(config, location, cursor ?? null));
 			return toPage(parseListObjects(res.body, res.truncated, location), location);
+		},
+		async folderStats(location, signal) {
+			assertInside(location);
+			const stats: FolderStats = { bytes: 0, books: 0, more: false };
+			let token: string | null = null;
+			for (let page = 0; page < FOLDER_STATS_MAX_PAGES; page++) {
+				if (signal?.aborted) throw new Error("CANCELLED");
+				const res = await getListing(listFolderUrl(config, location, token, { recursive: true }));
+				const listed = parseKeysBelow(res.body, res.truncated, location);
+				for (const { key, size } of listed.files) {
+					stats.bytes += size;
+					if (isBookFileName(key) && !platformReason(key)) stats.books += 1;
+				}
+				token = listed.next;
+				if (!token) return stats;
+			}
+			return { ...stats, more: true };
 		},
 		async searchLocation() {
 			return null;

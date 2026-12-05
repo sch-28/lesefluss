@@ -40,6 +40,8 @@ const NOT_SUBSECTION = new Set([
 const PREFERRED_EXTENSIONS = ["epub", "pdf", "cbz", "cbr", "md", "txt", "html"];
 const ATOM_ACCEPT = "application/atom+xml, application/xml;q=0.9";
 const PSE_NS = "http://vaemendis.net/opds-pse/ns";
+/** Atom threading: a navigation link's `thr:count` is how many entries its feed holds. */
+const THREAD_NS = "http://purl.org/syndication/thread/1.0";
 const PSE_STREAM = "http://vaemendis.net/opds-pse/stream";
 /** The page width asked of a catalog that scales pages: a large screen's, never the original's. */
 const PSE_MAX_WIDTH = 2560;
@@ -203,7 +205,14 @@ type Link = {
 	href: string | null;
 	length: number | null;
 	title: string | null;
+	count: number | null;
 };
+
+function countOf(link: Element): number | null {
+	const raw = link.getAttributeNS(THREAD_NS, "count") ?? link.getAttribute("thr:count");
+	const count = raw === null ? Number.NaN : Number(raw);
+	return Number.isSafeInteger(count) && count >= 0 ? count : null;
+}
 
 function linksOf(node: Element): Link[] {
 	return childrenNamed(node, "link").map((link) => {
@@ -214,6 +223,7 @@ function linksOf(node: Element): Link[] {
 			href: link.getAttribute("href"),
 			length: link.hasAttribute("length") && Number.isFinite(length) && length >= 0 ? length : null,
 			title: link.getAttribute("title"),
+			count: countOf(link),
 		};
 	});
 }
@@ -260,7 +270,15 @@ export function parseOpdsFeed(
 		}
 		const sub = links.find((l) => isAtom(l.type) && !NOT_SUBSECTION.has(l.rel));
 		const location = resolve(sub?.href ?? null);
-		if (location) entries.push({ kind: "folder", key: id, name: title, location });
+		if (!location) continue;
+		const count = sub?.count ?? null;
+		entries.push({
+			kind: "folder",
+			key: id,
+			name: title,
+			location,
+			...(count !== null ? { count } : {}),
+		});
 	}
 	return {
 		title: clean(childText(feed, "title")),

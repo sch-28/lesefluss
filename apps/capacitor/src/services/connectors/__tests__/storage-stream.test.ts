@@ -121,7 +121,8 @@ vi.mock("../../db/queries/page-books", async (original) => ({
 }));
 vi.mock("../../query-client", () => ({ queryClient: { invalidateQueries: async () => {} } }));
 
-const { importRemoteFiles, stageStorageFile } = await import("../storage-import");
+const { coverPreviewOf, importRemoteFiles, stageStorageFile } = await import("../storage-import");
+const { clearStagedCache } = await import("../staged-cache");
 const collections = await import("../../db/queries/collections");
 const { streamedBookFile } = await import("../streamed-book");
 const { buildImportedBookRow } = await vi.importActual<typeof import("../../book-import/commit")>(
@@ -193,6 +194,7 @@ beforeEach(async () => {
 	vi.mocked(collections.appendBooksToCollection).mockClear();
 	fingerprint.mockClear();
 	vi.mocked(parse).mockClear();
+	clearStagedCache();
 });
 
 describe("a folder imported by streaming (LESE-362)", () => {
@@ -287,6 +289,7 @@ describe("a folder imported by streaming (LESE-362)", () => {
 		expect(vi.mocked(parse).mock.calls[0][3]).toEqual({ pageBookOnly: true });
 		expect(state.downloaded).toEqual([]);
 		parsing.fail = "PDF_HAS_TEXT";
+		clearStagedCache();
 		await stageStorageFile(s, fileOf("scan.pdf"), "stream");
 		expect(state.downloaded).toEqual(["scan.pdf"]);
 	});
@@ -326,5 +329,56 @@ describe("a folder imported by streaming (LESE-362)", () => {
 		await vi.waitFor(() =>
 			expect(fingerprint).toHaveBeenCalledWith("one", expect.stringMatching(/^[0-9a-f]{64}$/)),
 		);
+	});
+});
+
+describe("cover previews in the storage browser (LESE-363)", () => {
+	const s = source as unknown as StorageSource;
+
+	it("reads a comic's cover by a few ranges, a small part of the file", async () => {
+		state.files["1.cbz"] = await comic("One");
+		await coverPreviewOf(s, fileOf("1.cbz"));
+		expect(state.served["1.cbz"]).toBeLessThan(3 * PAGE_BYTES);
+		expect(state.served["1.cbz"]).toBeLessThan(state.files["1.cbz"].byteLength / 8);
+	});
+
+	it("lets the import reuse what the preview read, with no second read of the file", async () => {
+		state.files["1.cbz"] = await comic("One");
+		await coverPreviewOf(s, fileOf("1.cbz"));
+		const previewBytes = state.served["1.cbz"];
+		const result = await importRemoteFiles({
+			source: s,
+			files: [fileOf("1.cbz")],
+			collectionName: undefined,
+			folderPath: null,
+			mode: "stream",
+			describeError: String,
+		});
+		expect(result).toMatchObject({ imported: 1, failures: [] });
+		expect(state.served["1.cbz"]).toBe(previewBytes);
+		expect(parse).toHaveBeenCalledTimes(1);
+		expect(state.committed[0].payload).toMatchObject({ title: "One", pageCount: PAGES });
+	});
+
+	it("reads a file again once it changed size in the storage", async () => {
+		state.files["1.cbz"] = await comic("One");
+		await coverPreviewOf(s, fileOf("1.cbz", 1));
+		await stageStorageFile(s, fileOf("1.cbz", 2), "stream");
+		expect(parse).toHaveBeenCalledTimes(2);
+	});
+
+	it("has no preview for a CBR, an EPUB or an unavailable file, and reads nothing for them", async () => {
+		for (const name of ["1.cbr", "1.epub"])
+			expect(await coverPreviewOf(s, fileOf(name))).toBeNull();
+		expect(await coverPreviewOf(s, { ...fileOf("1.cbz"), unavailable: "Too big" })).toBeNull();
+		expect(state.served).toEqual({});
+	});
+
+	it("is null for a PDF with text and fails for a broken file, which the row shows by its icon", async () => {
+		state.files["scan.pdf"] = new Uint8Array(buildPdf({ title: "Scan", pages: [[]] }));
+		parsing.fail = "PDF_HAS_TEXT";
+		expect(await coverPreviewOf(s, fileOf("scan.pdf"))).toBeNull();
+		parsing.fail = "BROKEN_ARCHIVE";
+		await expect(coverPreviewOf(s, fileOf("scan.pdf"))).rejects.toThrow("BROKEN_ARCHIVE");
 	});
 });
