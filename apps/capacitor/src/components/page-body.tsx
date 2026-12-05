@@ -13,7 +13,8 @@ const PAGE_BOTTOM_FAB = "pb-24 md:pb-10";
  *  `overflow-x` box. */
 export const TOOLBAR_ROW = "py-1";
 
-export const STICKY_BELOW_HEADER = "sticky top-[calc(var(--safe-top)+3rem+1px)] z-10";
+// One pixel under the header (3rem + its 1px border), which sits above: a fractional rem then leaves no gap.
+export const STICKY_BELOW_HEADER = "sticky top-[calc(var(--safe-top)+3rem)] z-10";
 
 type BodyProps = React.ComponentPropsWithRef<"div"> & {
 	width: PageWidth;
