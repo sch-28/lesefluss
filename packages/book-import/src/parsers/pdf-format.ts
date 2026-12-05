@@ -16,6 +16,7 @@ import {
 	readOutline,
 	readPdfInfo,
 	renderCover,
+	scanPageBook,
 } from "./pdf";
 
 /**
@@ -32,6 +33,7 @@ export const pdfFormatParser: Parser = {
 		const pdf = await openImportPdf(input, options);
 		try {
 			const { title, author } = await readPdfInfo(pdf.doc, input.fileName);
+			if (options?.pageBookOnly) return await scanPageBook(input, pdf, { title, author });
 			const parsed = blankDocument(options?.domParser?.() ?? new DOMParser());
 			const { doc } = parsed;
 			let extracted = 0;

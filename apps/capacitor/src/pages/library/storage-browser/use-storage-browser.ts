@@ -4,10 +4,11 @@ import { toast } from "@/components/toast";
 import { useImportStaging } from "@/contexts/import-staging-context";
 import { NO_PROGRESS, type SequentialProgress } from "@/services/batch/run-sequential";
 import {
+	type ImportMode,
 	importRemoteFiles,
 	listAllFiles,
 	type RemoteImportResult,
-	stageRemoteFile,
+	stageStorageFile,
 	storageSourceFor,
 } from "@/services/connectors/storage-import";
 import {
@@ -81,6 +82,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 	const listing = useRef(0);
 	const [opening, setOpening] = useState(0);
 	const activeRun = useRef<AbortController | null>(null);
+	const [mode, setMode] = useState<ImportMode>("stream");
 
 	useEffect(() => () => activeRun.current?.abort(), []);
 
@@ -210,7 +212,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 			const controller = startRun();
 			setRun((r) => r && { ...r, progress: { done: 0, total: 1, current: files[0].name } });
 			try {
-				const staged = await stageRemoteFile(source, files[0], {
+				const staged = await stageStorageFile(source, files[0], mode, {
 					signal: controller.signal,
 					onProgress: (pct) => setRun((r) => r && { ...r, filePct: pct }),
 				});
@@ -264,6 +266,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 				files,
 				collectionName,
 				folderPath,
+				mode,
 				describeError: (err) => {
 					logFailure("import failed", err);
 					return importErrorMessage(err);
@@ -297,6 +300,8 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 		inLibrary,
 		run,
 		summary,
+		mode,
+		setMode,
 		dismissSummary: () => setSummary(null),
 		open,
 		goUpTo,

@@ -181,9 +181,18 @@ export async function probeFile(
 export async function openStreamedFile(
 	source: StorageSource,
 	file: StorageFile,
-	{ onFingerprint }: { onFingerprint?: (sha256: string) => void } = {},
+	{
+		onFingerprint,
+		readAhead = STREAM_READ_AHEAD,
+		signal,
+	}: {
+		onFingerprint?: (sha256: string) => void;
+		/** Blocks fetched past each read; an import that reads a few far-apart parts wants none. */
+		readAhead?: number;
+		signal?: AbortSignal;
+	} = {},
 ): Promise<StreamedFile> {
-	const { head, total, format } = await probeFile(source, file);
+	const { head, total, format } = await probeFile(source, file, signal);
 	if (format === "cbr") throw new Error("STREAM_KEEP_OFFLINE");
 	if (!format) throw new Error("FORMAT_UNSUPPORTED");
 	if (total > STREAM_CAPS[format]) throw new Error("IMPORT_TOO_LARGE");
@@ -193,7 +202,7 @@ export async function openStreamedFile(
 		format,
 		bytes: cachedSource(remoteBytes(source, file, total, fingerprint), {
 			maxBlocks: STREAM_BLOCKS,
-			readAhead: STREAM_READ_AHEAD,
+			readAhead,
 		}),
 	};
 }

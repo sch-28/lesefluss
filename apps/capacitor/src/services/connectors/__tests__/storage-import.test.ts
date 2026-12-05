@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const pipeline = vi.hoisted(() => ({
 	parsePickedFile: vi.fn(),
+	parse: vi.fn(),
 	commitStagedImport: vi.fn(),
 	findCopyForImport: vi.fn(async (_: unknown) => null as { id: string } | null),
 	findPageBookForImport: vi.fn(async (_: unknown) => null),
@@ -45,6 +46,7 @@ vi.mock("../../book-import", () => ({
 	parsePickedFile: pipeline.parsePickedFile,
 	commitStagedImport: pipeline.commitStagedImport,
 }));
+vi.mock("../../book-import/pipeline", () => ({ parse: pipeline.parse }));
 vi.mock("../../book-import/page-book-link", () => ({
 	findCopyForImport: pipeline.findCopyForImport,
 	findPageBookForImport: pipeline.findPageBookForImport,
@@ -281,6 +283,7 @@ describe("importing a folder", () => {
 	it("imports in order into one collection; a failed file is named and the rest go on", async () => {
 		stubBucket({ "1.cbz": 100, "2.cbz": "fail", "3.cbz": 100 });
 		const result = await importRemoteFiles({
+			mode: "download",
 			source: s3Source("c1", config),
 			files: [file("1.cbz"), file("2.cbz"), file("3.cbz")],
 			collectionName: "Saga",
@@ -306,6 +309,7 @@ describe("importing a folder", () => {
 			new Map([["2.cbz#e#pse=3.%2Fp%2F%7BpageNumber%7D", "had-2"]]),
 		);
 		const result = await importRemoteFiles({
+			mode: "download",
 			source: s3Source("c1", config),
 			files: [{ ...file("2.cbz"), sourcePath: "2.cbz#e#pse=5.%2Fq%2F%7BpageNumber%7D" }],
 			describeError: importErrorMessage,
@@ -324,6 +328,7 @@ describe("importing a folder", () => {
 			source: s3Source("c1", config),
 			files: [file("1.cbz"), file("2.cbz"), file("3.cbz")],
 			collectionName: "Saga",
+			mode: "download",
 			describeError: importErrorMessage,
 		});
 		expect(result).toMatchObject({ imported: 1, alreadyHad: 2, failures: [] });
@@ -347,6 +352,7 @@ describe("importing a folder", () => {
 			{ id: "first", name: "Saga", ordered: true, seriesKey: null },
 		]);
 		const result = await importRemoteFiles({
+			mode: "download",
 			source: s3Source("c1", config),
 			files: [file("1.cbz")],
 			collectionName: "Saga",
@@ -360,6 +366,7 @@ describe("importing a folder", () => {
 	it("names an entry it cannot import by its own reason", async () => {
 		stubBucket({});
 		const result = await importRemoteFiles({
+			mode: "download",
 			source: s3Source("c1", config),
 			files: [{ ...file("x.mobi"), unavailable: "No format this app reads (MOBI)" }],
 			describeError: importErrorMessage,
@@ -381,6 +388,7 @@ describe("importing a folder", () => {
 			source,
 			files: [file("1.cbz"), file("2.cbz")],
 			collectionName: "Saga",
+			mode: "download",
 			describeError: importErrorMessage,
 			signal: controller.signal,
 		});
@@ -402,6 +410,7 @@ describe("importing a folder", () => {
 			return { payload: { title: "1.cbz" }, extras: {}, cleanup };
 		});
 		const result = await importRemoteFiles({
+			mode: "download",
 			source: s3Source("c1", config),
 			files: [file("1.cbz"), file("2.cbz")],
 			collectionName: "Saga",
@@ -428,6 +437,7 @@ describe("importing a folder", () => {
 		const series = [entry("1"), entry("2"), entry("3")];
 		const source = opdsSource("c1", komga);
 		const first = await importRemoteFiles({
+			mode: "download",
 			source,
 			files: series,
 			collectionName: "Saga",
@@ -450,6 +460,7 @@ describe("importing a folder", () => {
 			]),
 		);
 		const again = await importRemoteFiles({
+			mode: "download",
 			source,
 			files: [series[0], series[2]],
 			describeError: importErrorMessage,

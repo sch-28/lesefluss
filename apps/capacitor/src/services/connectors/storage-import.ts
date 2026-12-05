@@ -8,24 +8,30 @@ import {
 	findCopyForImport,
 	findPageBookForImport,
 } from "../book-import/page-book-link";
+import { parse } from "../book-import/pipeline";
 import type { PickedFile } from "../book-import/sources/file-picker";
 import { assertCanStore, isCbr, routeOf } from "../book-import/sources/plan-import";
 import { readNativeFile, readWebFile } from "../book-import/sources/read-file";
 import { adoptBookSource, getBookIdsBySource } from "../db/queries/books";
+import { getCollectionEntries } from "../db/queries/collection-entries";
 import {
+	addBooksToCollection,
 	appendBooksToCollection,
 	type CollectionFolder,
 	createCollectionWithBooks,
 	getCollectionByFolder,
+	getCollectionMembers,
 	getCollections,
 	normalizeCollectionName,
 	setCollectionFolder,
+	setMembershipOrder,
 } from "../db/queries/collections";
 import { platformBackend } from "../originals";
 import { convertCbrNative, copyFile, copyNative, freeBytes } from "../originals/stream";
 import type { DownloadedFile } from "./connector-http";
 import { extensionOf } from "./formats";
 import { opdsSource } from "./opds-source";
+import { openStreamedFile } from "./remote-file";
 import { s3Source } from "./s3-source";
 import { loadConnectorConfig } from "./secrets";
 import {
@@ -123,17 +129,68 @@ export async function stageRemoteFile(
 			onProgress: (pct) =>
 				onProgress?.(DOWNLOAD_SHARE + Math.round((pct * (100 - DOWNLOAD_SHARE)) / 100)),
 		});
-		return {
-			...staged,
-			extras: {
-				...staged.extras,
-				sourceConnectorId: source.connectorId,
-				sourcePath: syncablePath(file.sourcePath) ?? undefined,
-			},
-		};
+		return { ...staged, extras: { ...staged.extras, ...sourceExtras(source, file) } };
 	} finally {
 		await downloaded.discard();
 	}
+}
+
+/** Stream: read only what the library shows and keep no file. Download: keep the whole file here, as before. */
+export type ImportMode = "stream" | "download";
+
+/** Why a file cannot be streamed in, so it is downloaded as before. */
+const DOWNLOAD_INSTEAD = new Set(["SOURCE_NO_RANGES", "STREAM_KEEP_OFFLINE", "PDF_HAS_TEXT"]);
+
+const isStreamablePageFile = ({ name, mimeType }: Pick<StorageFile, "name" | "mimeType">) =>
+	!isCbr({ name, mimeType }) && /\.(pdf|cbz)$/i.test(name);
+
+/**
+ * A CBZ or scanned PDF read by ranges for what the library shows (its
+ * directory, ComicInfo, the cover and the page count) and kept nowhere: the
+ * book streams from the storage when it is read. Null when the file must be
+ * downloaded instead: another format, a PDF with text, a storage without
+ * ranges, or a file the book could not find again by its path.
+ */
+export async function stageStreamedFile(
+	source: StorageSource,
+	file: StorageFile,
+	{ signal, onProgress }: RemoteImportOptions = {},
+): Promise<StagedImport | null> {
+	if (file.unavailable) throw new Error("FORMAT_UNSUPPORTED");
+	if (!isStreamablePageFile(file)) return null;
+	const path = syncablePath(file.sourcePath);
+	if (path === null || !source.fileAt(path, file.name)) return null;
+	try {
+		const opened = await openStreamedFile(source, file, { readAhead: 0, signal });
+		if (opened.format === "epub") return null;
+		const staged = await parse(
+			{ kind: "range", source: opened.bytes, fileName: file.name, mimeType: file.mimeType },
+			{},
+			onProgress,
+			{ pageBookOnly: true },
+		);
+		if (signal?.aborted) throw new Error("CANCELLED");
+		return { ...staged, extras: sourceExtras(source, file) };
+	} catch (err) {
+		if (err instanceof Error && DOWNLOAD_INSTEAD.has(err.message)) return null;
+		throw err;
+	}
+}
+
+const sourceExtras = (source: StorageSource, file: StorageFile) => ({
+	sourceConnectorId: source.connectorId,
+	sourcePath: syncablePath(file.sourcePath) ?? undefined,
+});
+
+/** A file staged the way the reader chose: streamed when it can be, else downloaded. */
+export async function stageStorageFile(
+	source: StorageSource,
+	file: StorageFile,
+	mode: ImportMode,
+	options: RemoteImportOptions = {},
+): Promise<StagedImport> {
+	const streamed = mode === "stream" ? await stageStreamedFile(source, file, options) : null;
+	return streamed ?? stageRemoteFile(source, file, options);
 }
 
 /** Every file directly in a folder or feed, across its pages, in the source's order. */
@@ -176,6 +233,7 @@ export type RemoteBatchOptions = {
 	collectionName?: string;
 	/** The folder they were listed from (`StorageSource.folderPath`): its collection is found by it. */
 	folderPath?: string | null;
+	mode: ImportMode;
 	describeError: (err: unknown) => string;
 	signal?: AbortSignal;
 	onProgress?: (progress: SequentialProgress) => void;
@@ -193,6 +251,7 @@ export async function importRemoteFiles({
 	files,
 	collectionName,
 	folderPath,
+	mode,
 	describeError,
 	signal,
 	onProgress,
@@ -221,7 +280,7 @@ export async function importRemoteFiles({
 				alreadyHad += 1;
 				return;
 			}
-			const staged = await stageRemoteFile(source, file, {
+			const staged = await stageStorageFile(source, file, mode, {
 				signal,
 				onProgress: onFileProgress,
 			}).catch((err: unknown) => {
@@ -259,7 +318,9 @@ export async function importRemoteFiles({
 	let collectionId: string | null = null;
 	if (collectionName && bookIds.length > 0) {
 		const folder = folderPath ? { connectorId: source.connectorId, path: folderPath } : null;
-		collectionId = await intoOrderedCollection(collectionName, bookIds, folder);
+		collectionId = await intoOrderedCollection(collectionName, bookIds, folder, {
+			byName: source.sortsByName,
+		});
 	}
 	return {
 		imported: run.succeeded - alreadyHad,
@@ -283,6 +344,7 @@ export async function intoOrderedCollection(
 	name: string,
 	bookIds: string[],
 	folder: CollectionFolder | null,
+	{ byName = false }: { byName?: boolean } = {},
 ): Promise<string> {
 	const byFolder = folder ? await getCollectionByFolder(folder) : null;
 	const wanted = normalizeCollectionName(name);
@@ -297,6 +359,55 @@ export async function intoOrderedCollection(
 		return created.id;
 	}
 	if (folder && !existing.sourcePath) await setCollectionFolder(existing.id, folder);
-	if (bookIds.length > 0) await appendBooksToCollection(existing.id, bookIds);
+	if (bookIds.length === 0) return existing.id;
+	const placed =
+		byName && existing.ordered && folder && (await placeInNameOrder(existing.id, bookIds, folder));
+	if (!placed) await appendBooksToCollection(existing.id, bookIds);
 	return existing.id;
+}
+
+const fileNameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/**
+ * New files of a folder collection still numbered 1..N in file-name order
+ * (as its import made it) take their places by name, and the members after
+ * them move down one. False, leaving the caller to append, when the reader
+ * reordered it, it holds entries or books not from this folder's connection.
+ */
+async function placeInNameOrder(
+	collectionId: string,
+	bookIds: readonly string[],
+	folder: CollectionFolder,
+): Promise<boolean> {
+	const [members, entries, byPath] = await Promise.all([
+		getCollectionMembers(collectionId),
+		getCollectionEntries(collectionId),
+		getBookIdsBySource(folder.connectorId),
+	]);
+	if (entries.length > 0) return false;
+	const nameById = new Map([...byPath].map(([path, id]) => [id, fileNameOf(path)]));
+	const memberIds = new Set(members.map((m) => m.bookId));
+	const fresh = [...new Set(bookIds)].filter((id) => !memberIds.has(id));
+	const all = [...members.map((m) => m.bookId), ...fresh];
+	if (!all.every((id) => nameById.has(id))) return false;
+	const byName = (a: string, b: string) =>
+		naturalOrder(nameById.get(a) ?? "", nameById.get(b) ?? "");
+	const isNameNumbered = members.every(
+		(m, i) => m.seriesIndex === i + 1 && (i === 0 || byName(members[i - 1].bookId, m.bookId) <= 0),
+	);
+	if (!isNameNumbered) return false;
+	const order = all.sort(byName);
+	const numberOf = new Map(order.map((id, i) => [id, i + 1]));
+	const moved = members.filter((m) => numberOf.get(m.bookId) !== m.seriesIndex);
+	if (moved.length > 0)
+		await setMembershipOrder(
+			collectionId,
+			moved.map((m) => ({
+				bookId: m.bookId,
+				seriesIndex: numberOf.get(m.bookId) ?? null,
+				position: m.position,
+			})),
+		);
+	if (fresh.length > 0) await addBooksToCollection(collectionId, fresh, undefined, numberOf);
+	return true;
 }

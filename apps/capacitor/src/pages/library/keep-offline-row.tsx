@@ -35,6 +35,10 @@ const REFUSED: Record<Exclude<AttachOutcome, "attached">, string> = {
 	gone: "This book is no longer in your library, so nothing was kept.",
 };
 
+export function keepRefusedMessage(outcome: Exclude<AttachOutcome, "attached">): string {
+	return REFUSED[outcome];
+}
+
 /** Why Keep offline failed, ending once on "Nothing was kept" though the import message ends on its own "Nothing was saved". */
 export function keepFailedMessage(code: string): string {
 	const why = (ERROR_TOASTS[code]?.msg ?? "The download didn't finish").replace(
