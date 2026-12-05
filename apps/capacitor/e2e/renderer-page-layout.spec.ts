@@ -33,9 +33,7 @@ function headingsKeptWithNext(page: Page) {
 	return page.evaluate(() => {
 		const box = (document.querySelector(".lf-pages-clip") as HTMLElement).getBoundingClientRect();
 		const bad: string[] = [];
-		const moved = document.querySelectorAll<HTMLElement>(
-			".lf-chunk:not([hidden]) :is(h2, h3)[style*='break-before']",
-		).length;
+		let moved = 0;
 		for (const heading of document.querySelectorAll<HTMLElement>(
 			".lf-chunk:not([hidden]) :is(h2, h3)",
 		)) {
@@ -50,6 +48,17 @@ function headingsKeptWithNext(page: Page) {
 			const sameColumn = Math.abs(first.left - last.left) < last.width / 2;
 			const enoughLines = next.getClientRects().length === 1 || first.height >= 2 * lineHeight - 1;
 			if (!sameColumn || !enoughLines) bad.push(heading.textContent ?? "");
+			// The CSS break rules move a heading on without a mark: it then opens a column
+			// while the block before it ends in the one before, a line or more above its foot.
+			const before = heading.previousElementSibling?.getClientRects();
+			const beforeEnd = before?.[before.length - 1];
+			const leftRoomBehind =
+				!!beforeEnd &&
+				beforeEnd.left < own[0].left - own[0].width / 2 &&
+				box.bottom - beforeEnd.bottom >= lineHeight;
+			if (heading.style.breakBefore || leftRoomBehind) {
+				moved++;
+			}
 		}
 		return { bad, moved };
 	});

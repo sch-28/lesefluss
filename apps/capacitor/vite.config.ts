@@ -88,8 +88,7 @@ function bootScripts(): Plugin {
 						`${charset}\n    <script vite-ignore src="${BASE}${engineFile}"></script>`,
 					)
 					.replace("%THEME_SCRIPT%", `${BASE}${themeFile}`)
-					.replaceAll("%MIN_CHROMIUM%", String(MIN_CHROMIUM))
-					.replaceAll("%ENGINE_PLATFORM%", platform);
+					.replaceAll("%MIN_CHROMIUM%", String(MIN_CHROMIUM));
 			},
 		},
 	};

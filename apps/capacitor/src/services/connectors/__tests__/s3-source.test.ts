@@ -71,6 +71,14 @@ describe("ListObjectsV2", () => {
 		);
 	});
 
+	it("names the bucket in the path for an IP or localhost endpoint, even with path-style off", () => {
+		const minio = { ...config, endpoint: "http://192.168.1.20:9000", pathStyle: false };
+		expect(objectUrl(minio, "a.cbz")).toBe("http://192.168.1.20:9000/comics/a.cbz");
+		expect(listFolderUrl({ ...minio, endpoint: "http://localhost:9000" }, "", null)).toBe(
+			"http://localhost:9000/comics?delimiter=%2F&list-type=2&max-keys=1000",
+		);
+	});
+
 	it("names the reason of an S3 error answer", () => {
 		expect(s3ErrorCode(403, "<Error><Code>SignatureDoesNotMatch</Code></Error>")).toBe(
 			"SOURCE_LOGIN_REJECTED",

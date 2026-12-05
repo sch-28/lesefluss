@@ -2,6 +2,7 @@ import {
 	basicAuth,
 	type ConnectorConfig,
 	EMPTY_PAYLOAD_SHA256,
+	isS3PathStyle,
 	MAX_READ_BYTES,
 	MAX_TEXT_BYTES,
 	normalizePrefix,
@@ -62,9 +63,10 @@ function schemeAllowed(url: URL, config: ConnectorConfig): boolean {
 function s3UrlAllowed(url: URL, config: Extract<ConnectorConfig, { kind: "s3" }>): boolean {
 	const endpoint = new URL(config.endpoint.trim());
 	if (url.protocol !== endpoint.protocol) return false;
-	const host = config.pathStyle ? endpoint.host : `${config.bucket}.${endpoint.host}`;
+	const pathStyle = isS3PathStyle(config);
+	const host = pathStyle ? endpoint.host : `${config.bucket}.${endpoint.host}`;
 	if (url.host !== host.toLowerCase()) return false;
-	const base = config.pathStyle ? `/${config.bucket}` : "";
+	const base = pathStyle ? `/${config.bucket}` : "";
 	const root = normalizePrefix(config.prefix);
 	if (url.pathname === base || url.pathname === `${base}/`) {
 		if (url.searchParams.get("list-type") !== "2") return false;

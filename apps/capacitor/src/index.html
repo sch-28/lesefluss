@@ -19,7 +19,8 @@
          because engines 99-110 still apply the app's layered reset. */
       #engine-notice, #engine-notice [data-platform] { display: none; }
       html.engine-unsupported #engine-notice,
-      #engine-notice [data-platform="%ENGINE_PLATFORM%"] { display: block; }
+      html[data-engine-platform="android"] #engine-notice [data-platform="android"],
+      html[data-engine-platform="web"] #engine-notice [data-platform="web"] { display: block; }
       html.engine-unsupported, html.engine-unsupported body {
         background: #fff; height: auto; overflow: auto;
       }

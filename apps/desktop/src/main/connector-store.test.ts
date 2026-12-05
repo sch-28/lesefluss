@@ -91,6 +91,16 @@ describe("keys bound to the address they were entered for", () => {
 		expect(await store.get("c1")).toEqual({ ...s3, endpoint: "https://S3.example.com/" });
 	});
 
+	it("keeps the keys of an IP endpoint through a refused path-style change, as its requests stay on it", async () => {
+		const store = fresh();
+		const minio = { ...s3, endpoint: "https://192.168.1.20:9000" };
+		await store.save("c1", minio);
+		await expect(store.save("c1", keyless({ ...minio, pathStyle: false }))).rejects.toThrow(
+			new Error(E_CONNECTOR_CONFIG),
+		);
+		expect(await store.get("c1")).toEqual(minio);
+	});
+
 	it("stores new keys entered with the new address", async () => {
 		const store = fresh();
 		await store.save("c1", s3);

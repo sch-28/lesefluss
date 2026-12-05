@@ -166,6 +166,20 @@ describe("S3", () => {
 		expect(normalizePrefix(" /a/b/ ")).toBe("a/b/");
 	});
 
+	it.each([
+		["http://192.168.1.20:9000", "http://192.168.1.20:9000/comics?list-type=2&max-keys=1"],
+		["http://[::1]:9000", "http://[::1]:9000/comics?list-type=2&max-keys=1"],
+		["http://LOCALHOST:9000", "http://localhost:9000/comics?list-type=2&max-keys=1"],
+	])("names the bucket in the path for %s, even with path-style off", (endpoint, url) => {
+		expect(listUrl({ ...s3, endpoint, pathStyle: false })).toBe(url);
+	});
+
+	it("keeps a host name that only looks like an address virtual-hosted", () => {
+		expect(listUrl({ ...s3, endpoint: "https://10.0.0.1.nip.io" })).toBe(
+			"https://comics.10.0.0.1.nip.io/?list-type=2&max-keys=1",
+		);
+	});
+
 	it("says which part failed", () => {
 		const noHeaders = { contentType: null, contentLength: null, location: null };
 		const answer = (status: number, code?: string, body?: string, location: string | null = null) =>
@@ -238,6 +252,7 @@ describe("confirmed plain http", () => {
 		const http = { ...s3, endpoint: "http://nas.local:9000", plainHttpConfirmed: true };
 		expect(plainHttpHostOf({ ...http, pathStyle: true })).toBe("nas.local");
 		expect(plainHttpHostOf(http)).toBe("comics.nas.local");
+		expect(plainHttpHostOf({ ...http, endpoint: "http://192.168.1.20:9000" })).toBe("192.168.1.20");
 	});
 
 	it("sends an OPDS request over http once confirmed", async () => {

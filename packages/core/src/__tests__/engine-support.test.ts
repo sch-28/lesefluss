@@ -1,6 +1,7 @@
 import { parse } from "acorn";
 import { describe, expect, it, vi } from "vitest";
 import {
+	ENGINE_PLATFORM_ATTR,
 	ENGINE_UNSUPPORTED_CLASS,
 	ENGINE_VERSION_ATTR,
 	engineCheckScript,
@@ -15,13 +16,20 @@ type Engine = {
 	hasRegisterProperty?: boolean;
 	userAgent?: string;
 	readyState?: "loading" | "complete";
+	hasAndroidBridge?: boolean;
 };
 
 /** Runs the script against stand-in globals describing one engine. */
 function run(script: string, engine: Engine) {
 	const listeners: Record<string, () => void> = {};
 	const versionEls = [{ textContent: "" }, { textContent: "" }];
-	const html = { className: "light" };
+	const attrs: Record<string, string> = {};
+	const html = {
+		className: "light",
+		setAttribute: (name: string, value: string) => {
+			attrs[name] = value;
+		},
+	};
 	const document = {
 		documentElement: html,
 		readyState: engine.readyState ?? "loading",
@@ -54,6 +62,7 @@ function run(script: string, engine: Engine) {
 	const window = {
 		CSS: css,
 		Capacitor: { nativePromise },
+		androidBridge: engine.hasAndroidBridge ? {} : undefined,
 		addEventListener: (type: string, fn: () => void) => {
 			windowListeners[type] = fn;
 		},
@@ -68,7 +77,7 @@ function run(script: string, engine: Engine) {
 	listeners.DOMContentLoaded?.();
 	windowListeners.load?.();
 	for (const fn of timers) fn();
-	return { html, versionEls, sent, nativePromise };
+	return { html, attrs, versionEls, sent, nativePromise };
 }
 
 const noOklch = (_prop: string, value: string) => !value.startsWith("oklch");
@@ -96,6 +105,17 @@ describe("engineCheckScript", () => {
 		]);
 		expect(nativePromise).toHaveBeenCalledWith("SplashScreen", "hide", {});
 		expect(nativePromise).toHaveBeenCalledTimes(2);
+	});
+
+	it("names the Android notice only inside the Android app's WebView, whatever the build", () => {
+		expect(run(script, { supports: noOklch, hasAndroidBridge: true }).attrs).toEqual({
+			[ENGINE_PLATFORM_ATTR]: "android",
+		});
+		const electron = "Mozilla/5.0 (X11; Linux x86_64) Chrome/148.0.7778.280 Electron/42.11.18";
+		expect(run(script, { supports: noOklch, userAgent: electron }).attrs).toEqual({
+			[ENGINE_PLATFORM_ATTR]: "web",
+		});
+		expect(run(script, { supports: () => true, hasAndroidBridge: true }).attrs).toEqual({});
 	});
 
 	it("fills the version at once when the page has already loaded", () => {

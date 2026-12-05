@@ -2,6 +2,7 @@ import {
 	canonicalQuery,
 	checkAddress,
 	EMPTY_PAYLOAD_SHA256,
+	isS3PathStyle,
 	normalizePrefix,
 	plainHttpHostOf,
 	signV4,
@@ -52,7 +53,7 @@ export function listUrl(config: S3Config): string {
 		"max-keys": "1",
 		...(normalizePrefix(config.prefix) ? { prefix: normalizePrefix(config.prefix) } : {}),
 	});
-	return config.pathStyle
+	return isS3PathStyle(config)
 		? `${endpoint.protocol}//${endpoint.host}/${config.bucket}?${query}`
 		: `${endpoint.protocol}//${config.bucket}.${endpoint.host}/?${query}`;
 }
