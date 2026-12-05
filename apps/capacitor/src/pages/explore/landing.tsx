@@ -20,6 +20,8 @@ import TrendingWebNovels from "./trending-web-novels";
 import WebNovelsSection from "./web-novels-section";
 
 const HERO_SIZE = 6;
+/** Enough that the row fills a wide desktop window; the strip scrolls past it (LESE-359). */
+const RANDOM_SHELF_SIZE = 12;
 const LANDING_STALE_TIME_MS = 10 * 60 * 1000;
 
 /** The server reports a failed shelf by name; this shelf renders its own error. */
@@ -59,7 +61,8 @@ const ExploreLanding: React.FC<Props> = ({
 	});
 	const randomQuery = useQuery({
 		queryKey: catalogKeys.randomShelf(lang, "se", shuffleNonce),
-		queryFn: ({ signal }) => getRandomShelf({ count: 8, lang, source: "se" }, signal),
+		queryFn: ({ signal }) =>
+			getRandomShelf({ count: RANDOM_SHELF_SIZE, lang, source: "se" }, signal),
 	});
 
 	const data = landingQuery.data;

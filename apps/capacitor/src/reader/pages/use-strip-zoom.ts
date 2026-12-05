@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef } from "react";
-import { doubleTapZoom, type Point, panOf, withPan, ZOOM_MIN, type ZoomFrame } from "./page-zoom";
+import { type Point, panOf, withPan, ZOOM_FIT, type ZoomFrame } from "./page-zoom";
+import { doubleTapZoom } from "./page-zoom-gestures";
 import type { PageZoomStore } from "./page-zoom-store";
 import type { StripHandle } from "./strip-handle";
 import { scaleToZoom } from "./strip-scale";
@@ -86,7 +87,7 @@ export function useStripZoom(
 			scrollToPan();
 			scaleToStore();
 			scrollWatch.current?.rebase();
-			if (level < was && level <= ZOOM_MIN && !laidZoom.isAtPoint) onFit();
+			if (level === ZOOM_FIT && was > ZOOM_FIT && !laidZoom.isAtPoint) onFit();
 			return true;
 		},
 		pages,

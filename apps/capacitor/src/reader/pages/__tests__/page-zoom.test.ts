@@ -4,12 +4,12 @@ import { fitPage } from "../layout/fit";
 import { edgesOf, gestureToAction, type PressContext } from "../page-gestures";
 import {
 	atStart,
-	doubleTapZoom,
 	FIT_ZOOM,
 	isAtEdge,
 	offsetOf,
 	panBy,
 	panOf,
+	settleNearFit,
 	stepZoom,
 	tapStep,
 	withPan,
@@ -17,7 +17,8 @@ import {
 	zoomAt,
 	zoomPercent,
 } from "../page-zoom";
-import { pinchOf, pinchStep, wheelZoom } from "../page-zoom-gestures";
+import { doubleTapZoom, pinchOf, pinchStep } from "../page-zoom-gestures";
+import { isWheelStep, wheelZoom } from "../page-zoom-wheel";
 
 const frame: ZoomFrame = { base: { width: 300, height: 400 }, box: { width: 300, height: 500 } };
 
@@ -39,19 +40,68 @@ describe("page zoom", () => {
 		expect(panOf(panned, strip)).toEqual({ x: 200, y: 2500 });
 	});
 
-	it("Ctrl + wheel zooms in on a wheel up and out on a wheel down, at the pointer, within 100 % and 500 %", () => {
+	it("Ctrl + wheel zooms in on a wheel up and out on a wheel down, at the pointer, within 50 % and 500 %", () => {
 		const at = { x: 150, y: 250 };
-		const zoomedIn = wheelZoom(FIT_ZOOM, frame, -100, at);
-		expect(zoomedIn.zoom).toBeCloseTo(Math.exp(0.5));
-		expect(wheelZoom(zoomedIn, frame, 100, at).zoom).toBeCloseTo(1);
-		expect(wheelZoom(FIT_ZOOM, frame, 400, at).zoom).toBe(1);
-		expect(wheelZoom(FIT_ZOOM, frame, -2000, at).zoom).toBe(5);
+		const px = (deltaY: number) => ({ deltaY, deltaMode: 0 });
+		const zoomedIn = wheelZoom(FIT_ZOOM, frame, px(-10), at);
+		expect(zoomedIn.zoom).toBeCloseTo(Math.exp(0.05));
+		expect(wheelZoom(zoomedIn, frame, px(10), at).zoom).toBe(1);
+		expect(wheelZoom({ ...FIT_ZOOM, zoom: 0.52 }, frame, px(400), at).zoom).toBe(0.5);
+		expect(wheelZoom({ ...FIT_ZOOM, zoom: 4.9 }, frame, px(-2000), at).zoom).toBe(5);
 	});
 
-	it("steps on the 25 % grid between 100 % and 500 %", () => {
+	it("a slow trackpad pinch leaves fit, its small steps never pulled back onto it", () => {
+		const at = { x: 150, y: 250 };
+		let state = FIT_ZOOM;
+		for (let i = 0; i < 5; i++) state = wheelZoom(state, frame, { deltaY: -0.8, deltaMode: 0 }, at);
+		expect(state.zoom).toBeCloseTo(Math.exp(0.02), 6);
+		state = FIT_ZOOM;
+		for (let i = 0; i < 5; i++) state = wheelZoom(state, frame, { deltaY: 0.8, deltaMode: 0 }, at);
+		expect(state.zoom).toBeCloseTo(Math.exp(-0.02), 6);
+	});
+
+	it("a mouse wheel notch zooms by 10 %, in pixels or lines, and stops once on fit", () => {
+		const at = { x: 150, y: 250 };
+		const notch = { deltaY: -100, deltaMode: 0 };
+		expect(isWheelStep(notch)).toBe(true);
+		expect(isWheelStep({ deltaY: -4, deltaMode: 0 })).toBe(false);
+		expect(isWheelStep({ deltaY: -3, deltaMode: 1 })).toBe(true);
+		expect(wheelZoom(FIT_ZOOM, frame, notch, at).zoom).toBeCloseTo(1.1);
+		expect(wheelZoom(FIT_ZOOM, frame, { deltaY: 3, deltaMode: 1 }, at).zoom).toBeCloseTo(1 / 1.1);
+		let state = FIT_ZOOM;
+		for (let i = 0; i < 8; i++) state = wheelZoom(state, frame, notch, at);
+		expect(state.zoom, "several notches to double").toBeCloseTo(1.1 ** 8);
+		expect(
+			wheelZoom({ ...FIT_ZOOM, zoom: 1.05 }, frame, { deltaY: 100, deltaMode: 0 }, at).zoom,
+		).toBe(1);
+		expect(wheelZoom({ ...FIT_ZOOM, zoom: 0.95 }, frame, notch, at).zoom).toBe(1);
+	});
+
+	it("goes below fit, centred in the view, and only zooms in near fit settle back to it", () => {
+		const small = zoomAt(FIT_ZOOM, frame, 0.5);
+		expect(small.zoom).toBe(0.5);
+		expect(offsetOf(small, frame)).toEqual({ x: 75, y: 150 });
+		expect(zoomAt(FIT_ZOOM, frame, 0.1).zoom).toBe(0.5);
+		expect(settleNearFit(small, frame)).toBe(small);
+		expect(settleNearFit({ ...FIT_ZOOM, zoom: 0.95 }, frame).zoom).toBe(0.95);
+		expect(settleNearFit({ ...FIT_ZOOM, zoom: 1.1 }, frame).zoom).toBe(1);
+		expect(doubleTapZoom(small, frame, { x: 150, y: 250 }).zoom).toBe(1);
+	});
+
+	it("two fingers zoom no further out than fit, as before, but zoom in from below it", () => {
+		const was = pinchOf({ x: 100, y: 250 }, { x: 200, y: 250 });
+		const closer = pinchOf({ x: 125, y: 250 }, { x: 175, y: 250 });
+		expect(pinchStep(FIT_ZOOM, frame, was, closer, closer.mid).zoom).toBe(1);
+		const below = { ...FIT_ZOOM, zoom: 0.6 };
+		expect(pinchStep(below, frame, was, closer, closer.mid).zoom).toBe(0.6);
+		expect(pinchStep(below, frame, closer, was, was.mid).zoom).toBeCloseTo(1.2);
+	});
+
+	it("steps on the 25 % grid between 50 % and 500 %", () => {
 		expect(stepZoom(1, 1)).toBe(1.25);
 		expect(stepZoom(1.1, 1)).toBe(1.25);
-		expect(stepZoom(1, -1)).toBe(1);
+		expect(stepZoom(1, -1)).toBe(0.75);
+		expect(stepZoom(0.5, -1)).toBe(0.5);
 		expect(stepZoom(5, 1)).toBe(5);
 		expect(zoomPercent(1.25)).toBe("125%");
 	});

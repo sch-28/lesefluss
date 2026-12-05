@@ -4,7 +4,7 @@ import { db } from "../db/index.js";
 import { type BookRow, mapBookRow } from "../lib/book-row.js";
 import { langFilter } from "../lib/language.js";
 
-const DEFAULT_COUNT = 8;
+const DEFAULT_COUNT = 12;
 const MAX_COUNT = 20;
 
 function parseCount(raw: string | undefined): number {

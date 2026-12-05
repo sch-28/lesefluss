@@ -5,7 +5,7 @@ import {
 	FIT_ZOOM,
 	type PageZoom,
 	stepZoom,
-	ZOOM_MIN,
+	ZOOM_FIT,
 	type ZoomFrame,
 	zoomAt,
 } from "./page-zoom";
@@ -46,7 +46,7 @@ export function createPageZoom() {
 		set,
 		zoomTo,
 		step: (by: 1 | -1) => zoomTo(stepZoom(state.zoom, by)),
-		reset: () => zoomTo(ZOOM_MIN),
+		reset: () => zoomTo(ZOOM_FIT),
 	};
 }
 

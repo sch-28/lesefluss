@@ -7,7 +7,7 @@ import { PageLoading } from "./page-loading";
 import { ORIGINAL_LOOK, type PageLook } from "./page-look";
 import { type PinLayerInput, pinLayerOf } from "./page-pins";
 import type { PageRenderer } from "./page-renderer";
-import { ZOOM_MIN } from "./page-zoom";
+import { ZOOM_FIT } from "./page-zoom";
 import type { PageZoomStore } from "./page-zoom-store";
 import type { PageState } from "./render-scheduler";
 import { placeAt, type StripGeometry, stripGeometry, yOf } from "./strip-geometry";
@@ -128,10 +128,10 @@ export function PageStrip(props: Props) {
 				readRange();
 			}}
 			// Zoomed, a diagonal drag pans both ways instead of snapping to one axis (Chromium only).
-			className={`app-scroll relative min-h-0 flex-1 select-none ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"} ${level > ZOOM_MIN ? "[scroll-axis-lock:none]" : ""}`}
+			className={`app-scroll relative min-h-0 flex-1 select-none ${isEink ? "overflow-y-hidden" : "overflow-y-auto overscroll-contain"} ${level > ZOOM_FIT ? "[scroll-axis-lock:none]" : ""}`}
 			style={{
 				overflowAnchor: "none",
-				overflowX: level > ZOOM_MIN ? "auto" : "hidden",
+				overflowX: level > ZOOM_FIT ? "auto" : "hidden",
 				touchAction: "pan-x pan-y",
 			}}
 			data-zoom={Math.round(level * 100)}

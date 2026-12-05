@@ -6,8 +6,8 @@ import { CLASSIC_IDS } from "../lib/classics.js";
 import { GENRES, type Genre, genrePatternsSql } from "../lib/genres.js";
 import { langFilter, parseLang } from "../lib/language.js";
 
+/** Enough that a shelf fills a wide desktop row; the strip scrolls past it (LESE-359). */
 const SHELF_SIZE = 12;
-const GENRE_SHELF_SIZE = 8;
 const ROTATING_GENRES = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -60,7 +60,7 @@ export const landingRoute = new Hono().get("/", async (c) => {
 			WHERE suppressed = false AND ${lf}
 				AND EXISTS (SELECT 1 FROM unnest(subjects) s WHERE s ILIKE ANY(${genrePatternsSql(g)}))
 			ORDER BY (source = 'standard_ebooks') DESC, download_count DESC NULLS LAST
-			LIMIT ${GENRE_SHELF_SIZE}`,
+			LIMIT ${SHELF_SIZE}`,
 	);
 
 	// One slow or failing shelf must not take the whole landing down.
