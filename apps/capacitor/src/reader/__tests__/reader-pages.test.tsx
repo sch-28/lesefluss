@@ -114,6 +114,7 @@ afterEach(() => {
 	view = undefined;
 	storage.connections = [];
 	vi.clearAllMocks();
+	db.getSettings.mockImplementation(async () => ({ paginationStyle: "page" }));
 	localStorage.clear();
 });
 
@@ -326,6 +327,42 @@ describe("a book of pages in the reader", () => {
 		expect(slider()?.getAttribute("aria-valuenow")).toBe("2");
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
 		expect(db.updateBook).not.toHaveBeenCalled();
+	});
+
+	const strip = (r: Rendered) => r.container.querySelector("[data-testid=reader-strip]");
+	const pageView = (r: Rendered) =>
+		r.container.querySelector("[data-testid=reader-pages][data-page]");
+
+	it("a comic with no layout of its own follows the text setting; one picked for the book stays", async () => {
+		db.getSettings.mockImplementation(async () => ({ paginationStyle: "scroll" }));
+		view = await openPageBook("follows-text", comic);
+		expect(strip(view)).not.toBeNull();
+		view.unmount();
+		setPageLayout("picked-single", "single");
+		view = await openPageBook("picked-single", comic);
+		expect(strip(view)).toBeNull();
+		expect(pageView(view)).not.toBeNull();
+	});
+
+	it("attaches no view until the settings say which layout, then only that one", async () => {
+		let settle: (settings: { paginationStyle: string }) => void = () => {};
+		db.getSettings.mockImplementation(() => new Promise((resolve) => (settle = resolve)));
+		view = await openPageBook("waits-for-settings", comic);
+		expect(strip(view)).toBeNull();
+		expect(pageView(view)).toBeNull();
+		await act(async () => settle({ paginationStyle: "scroll" }));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(strip(view)).not.toBeNull();
+		expect(pageView(view)).toBeNull();
+	});
+
+	it("opens in the default layout when the settings cannot be read", async () => {
+		db.getSettings.mockImplementation(async () => {
+			throw new Error("no settings");
+		});
+		view = await openPageBook("settings-failed", comic);
+		for (let i = 0; i < 10; i++) await flush();
+		expect(strip(view) ?? pageView(view)).not.toBeNull();
 	});
 
 	it("C10e: Double pairs the page, a phone in landscape too, upright it shows it alone, Single keeps it; no write", async () => {

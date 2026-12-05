@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Book } from "@/services/db/schema";
-import { usePageLayout } from "@/services/page-layout";
+import { useIsPageLayoutKnown, usePageLayout } from "@/services/page-layout";
 import type { SpreadPlan } from "../pages/layout/spread-plan";
 import type { PagesView } from "./layout-views/pages";
 import type { StripView } from "./layout-views/strip";
@@ -19,11 +19,10 @@ export function usePageSpreads(
 ) {
 	const layout = usePageLayout(book.id);
 	const isScroll = layout === "scroll";
-	const isDouble = layout === "double";
 	const { coverAlone, offset } = pageOptionsOf(book);
 	const spreads = useMemo(
-		() => (isDouble ? { coverAlone, offset: offset ?? false } : null),
-		[isDouble, coverAlone, offset],
+		() => (layout === "double" ? { coverAlone, offset: offset ?? false } : null),
+		[layout, coverAlone, offset],
 	);
 	const [shownPlan, setShownPlan] = useState<ShownPlan>();
 	const plan = shownPlan?.plan ?? null;
@@ -36,6 +35,7 @@ export function usePageSpreads(
 	}, [view, plan, spreads]);
 	return {
 		isScroll,
+		isLayoutKnown: useIsPageLayoutKnown(),
 		spreads,
 		onPlan,
 		spread: spreads && plan && page !== null ? plan.spreadOf(page) : null,

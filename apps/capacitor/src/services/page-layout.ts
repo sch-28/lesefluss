@@ -1,4 +1,5 @@
 import type { PaginationStyle } from "@lesefluss/core";
+import { useRef } from "react";
 import { useTheme } from "../contexts/theme-context";
 import { readerLayoutFor } from "../hooks/use-appearance-settings";
 import { queryHooks } from "./db/hooks";
@@ -25,4 +26,16 @@ export function usePageLayout(bookId: string): PageLayout {
 	const { data: settings } = queryHooks.useSettings();
 	const { isEinkMode } = useTheme();
 	return layout.use(bookId, pageLayoutFor(readerLayoutFor(settings, isEinkMode).paginationStyle));
+}
+
+/**
+ * Whether the layout of a book with no pick of its own is settled: a reader attaches
+ * its view only then, so it never attaches one layout and switches to another. Once
+ * true it stays true, since a failed settings read flips its error state while it retries.
+ */
+export function useIsPageLayoutKnown(): boolean {
+	const settings = queryHooks.useSettings();
+	const isKnown = useRef(false);
+	if (settings.data !== undefined || settings.isError) isKnown.current = true;
+	return isKnown.current;
 }

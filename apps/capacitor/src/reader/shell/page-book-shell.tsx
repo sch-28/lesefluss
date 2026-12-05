@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { ReaderAnnouncer } from "@/pages/reader/reader-announcer";
-import { queryHooks } from "@/services/db/hooks";
 import type { Book } from "@/services/db/schema";
 import { PagePlaceholder } from "../pages/page-placeholder";
 import { pageSourceFor } from "../pages/page-source";
@@ -30,11 +29,8 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 	const [shown, setShown] = useState<ShownPage | null>(null);
 	const zoom = useMemo(createPageZoom, []);
 	const [view, setView] = useState<PagesView | StripView | null>(null);
-	// The layout a book has not picked follows the text setting: attach once it is known, never twice.
-	const settings = queryHooks.useSettings();
-	const isLayoutKnown = settings.data !== undefined || settings.isError;
 	const layout = usePageSpreads(book, view, shown?.page ?? null);
-	const { isScroll, spreads, spread } = layout;
+	const { isScroll, spreads, spread, isLayoutKnown } = layout;
 	const { shownPages, hint, onPages, outline } = useFileHints(session?.pages);
 	const direction = useDirectionHint(book, hint);
 	const pageCount = session?.pages.pageCount ?? 0;

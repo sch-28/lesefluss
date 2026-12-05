@@ -73,12 +73,12 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 	const [shown, setShown] = useState<ShownPage | null>(null);
 	const [view, setView] = useState<PagesView | StripView | null>(null);
 	const layout = usePageSpreads(book, view, shown?.page ?? null);
-	const { isScroll, spreads } = layout;
+	const { isScroll, spreads, isLayoutKnown } = layout;
 	const end = usePageEnd(book, view, controller, map ? positions : null);
 	const { direction } = pageOptionsOf(book);
 	const { renderer, rotation, onLink, confirm } = useShownPages(file, book, view?.jumpTo ?? null);
 	useEffect(() => {
-		if (!controller || !positions) return;
+		if (!controller || !positions || !isLayoutKnown) return;
 		// A switch of layout attaches the other view at the kept word: nothing is saved.
 		const attached = attachLayoutView(controller, positions, isScroll, {
 			onShow: setShown,
@@ -91,9 +91,9 @@ function OpenPdf({ book, renderer: file }: { book: PdfBook; renderer: PageRender
 			attached.detach();
 			setView(null);
 		};
-	}, [controller, positions, book.id, end.pastEnd, isScroll]);
+	}, [controller, positions, book.id, end.pastEnd, isScroll, isLayoutKnown]);
 	const here = useHereWord(shown, positions, book.tokenizerVersion);
-	if (!controller) return <PagesStatus book={book} reason={null} />;
+	if (!controller || !isLayoutKnown) return <PagesStatus book={book} reason={null} />;
 	const page = shown?.page ?? 0;
 	return (
 		<PageChrome
