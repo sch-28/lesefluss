@@ -71,7 +71,7 @@ export function DesktopSidebar() {
 			<Link
 				to="/tabs/library"
 				activeOptions={ONLY_ITSELF}
-				className="flex items-center justify-start pb-6 short:pb-3 text-left text-sidebar-foreground no-underline hover:text-primary"
+				className="flex items-center justify-start pb-6 short:pb-3 text-left text-sidebar-foreground no-underline outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
 				aria-label="Lesefluss"
 			>
 				<span className="flex w-16 shrink-0 items-center justify-center">
@@ -97,7 +97,7 @@ export function DesktopSidebar() {
 								activeOptions={isActive ? undefined : ONLY_ITSELF}
 								data-active={isActive}
 								title={isCollapsed ? item.label : undefined}
-								className="relative flex items-center justify-start py-2 short:py-1.5 text-left text-sidebar-foreground/70 text-sm no-underline transition-colors hover:text-sidebar-foreground data-[active=true]:text-primary data-[active=true]:before:absolute data-[active=true]:before:top-1.5 data-[active=true]:before:bottom-1.5 data-[active=true]:before:left-0 data-[active=true]:before:w-1 data-[active=true]:before:bg-primary"
+								className="relative flex items-center justify-start py-2 short:py-1.5 text-left text-sidebar-foreground/70 text-sm no-underline outline-none transition-colors hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset data-[active=true]:text-primary data-[active=true]:before:absolute data-[active=true]:before:top-1.5 data-[active=true]:before:bottom-1.5 data-[active=true]:before:left-0 data-[active=true]:before:w-1 data-[active=true]:before:bg-primary"
 							>
 								<span className="relative flex w-16 shrink-0 items-center justify-center">
 									<span className="relative">
@@ -177,7 +177,7 @@ function SidebarTool({
 			aria-label={label}
 			title={withKey(label, shortcut)}
 			className={cn(
-				"flex items-center py-2 text-left text-sidebar-foreground/70 text-sm transition-colors hover:text-sidebar-foreground",
+				"flex items-center py-2 text-left text-sidebar-foreground/70 text-sm outline-none transition-colors hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
 				!isCollapsed &&
 					"short:flex-1 short:justify-center short:rounded-md short:hover:bg-sidebar-accent",
 			)}
