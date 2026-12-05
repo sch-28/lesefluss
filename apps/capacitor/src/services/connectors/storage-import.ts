@@ -171,7 +171,7 @@ export async function stageStreamedFile(
 			{ kind: "range", source: opened.bytes, fileName: file.name, mimeType: file.mimeType },
 			{},
 			onProgress,
-			{ pageBookOnly: true },
+			{ pageBookOnly: true, streamed: true },
 		);
 		rememberStage(source, file, staged.payload);
 		if (signal?.aborted) throw new Error("CANCELLED");

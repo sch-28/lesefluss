@@ -141,6 +141,8 @@ export type ImportPipelineOptions = {
 	 * its whole text: one with text on its first pages throws `PDF_HAS_TEXT`.
 	 */
 	pageBookOnly?: boolean;
+	/** The file is read by ranges from the user's storage and kept nowhere, so a comic's pages are never unpacked together. */
+	streamed?: boolean;
 };
 
 export type BookProbeOptions = Pick<ImportPipelineOptions, "loadPdfjs" | "pdfAssets" | "domParser">;

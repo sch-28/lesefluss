@@ -131,6 +131,15 @@ describe("File location (LESE-270.5)", () => {
 		);
 	});
 
+	it("says a refused move once, without the import's advice to stream", async () => {
+		env.moveToYourStorage.mockRejectedValue(new Error("IMPORT_TOO_LARGE"));
+		await show();
+		await pick("yours");
+		const alert = view?.container.querySelector('[role="alert"]')?.textContent ?? "";
+		expect(alert).toMatch(/[^.]\. The copy in Lesefluss storage stays\.$/);
+		expect(alert).not.toContain("Stream");
+	});
+
 	it("stops an upload that has not reached the server without checking anything", async () => {
 		env.sync = {
 			...env.sync,

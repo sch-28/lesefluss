@@ -110,6 +110,10 @@ describe("why Keep offline failed", () => {
 	it("ends once on nothing kept, for any message", () => {
 		expect(keepFailedMessage("IMPORT_TOO_LARGE")).toMatch(/[^.]\. Nothing was kept\.$/);
 		expect(keepFailedMessage("IMPORT_TOO_LARGE")).not.toContain("Nothing was saved");
+		expect(keepFailedMessage("IMPORT_TOO_LARGE")).not.toContain("Stream");
+		expect(keepFailedMessage("COMIC_TOO_LARGE")).toBe(
+			"This comic is too large to open. Nothing was kept.",
+		);
 		expect(keepFailedMessage("unknown")).toBe("The download didn't finish. Nothing was kept.");
 	});
 });

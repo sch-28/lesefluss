@@ -316,6 +316,29 @@ describe("cbz refusals", () => {
 		);
 	});
 
+	it("takes a streamed comic whose pages together inflate past the comic cap (LESE-366)", async () => {
+		const each = ZIP_LIMITS.entryBytes;
+		const count = Math.floor(COMIC_MAX_INFLATED_BYTES / each) + 1;
+		const entries = Array.from({ length: count }, (_, i) => ({
+			...page(`${i}.png`, true),
+			declaredSize: each,
+			declaredCompressedSize: each,
+		}));
+		const source = bytesSource(await buildCbz({ entries }));
+		expect((await openComicArchive(source, undefined, { streamed: true })).pages).toHaveLength(
+			count,
+		);
+		const payload = await cbzParser.parse(
+			{ kind: "range", source, fileName: "Huge.cbz" },
+			undefined,
+			{ streamed: true },
+		);
+		expect(payload.pageCount).toBe(count);
+		expect(await codeOf(cbzParser.parse({ kind: "range", source, fileName: "Huge.cbz" }))).toBe(
+			"IMPORT_TOO_LARGE",
+		);
+	});
+
 	it("refuses a central directory past its cap", async () => {
 		const bytes = await buildCbz({ entries: [page("1.png")] });
 		new DataView(bytes).setUint32(

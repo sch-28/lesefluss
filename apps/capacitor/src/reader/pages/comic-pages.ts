@@ -10,7 +10,7 @@ import type { PagesFile } from "./pages-file";
  */
 export const openComicPages = (file: PagesFile) =>
 	openImagePages(file, async (source) => {
-		const comic = await openComicArchive(source);
+		const comic = await openComicArchive(source, undefined, { streamed: file.isStreamed });
 		return { comic, direction: comic.info?.isRightToLeft ? ("rtl" as const) : undefined };
 	});
 

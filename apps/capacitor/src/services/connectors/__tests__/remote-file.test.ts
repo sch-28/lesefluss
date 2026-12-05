@@ -118,6 +118,16 @@ describe("a file streamed from the user's storage", () => {
 		expect(asked).toHaveLength(1);
 	});
 
+	it("opens a comic past the page-file cap, since a streamed comic is kept nowhere (LESE-366)", async () => {
+		const zip = new Uint8Array(64 * 1024);
+		zip.set([0x50, 0x4b, 0x03, 0x04]);
+		const comic: StorageFile = { ...FILE, key: "a.cbz", name: "a.cbz", href: "a.cbz" };
+		const { source } = storage(zip, { claimedTotal: 2400 * MB });
+		expect((await openStreamedFile(source, comic)).format).toBe("cbz");
+		const absurd = storage(zip, { claimedTotal: 2 ** 50 });
+		await expect(openStreamedFile(absurd.source, comic)).rejects.toThrow("IMPORT_TOO_LARGE");
+	});
+
 	it("never checks a file whose size is past every import limit (LESE-270.5)", async () => {
 		const { source, asked } = storage(pdf(64 * 1024), { claimedTotal: 50_000 * MB });
 		await expect(fingerprintRemoteFile(source, FILE)).rejects.toThrow("IMPORT_TOO_LARGE");

@@ -1,3 +1,4 @@
+import { ZIP_LIMITS } from "@lesefluss/book-import/comic/zip";
 import { PAGE_FILE_CAPS, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 import { cachedSource } from "../originals/block-cache";
 import { type ByteSource, createSha256 } from "../originals/paths";
@@ -15,13 +16,20 @@ const STREAM_READ_AHEAD = 12;
 /** What a full read may hold back out of order while it waits for the part before it. */
 const FINGERPRINT_PENDING_BYTES = 16 * 1024 * 1024;
 
+/**
+ * A streamed comic is kept nowhere and read a page at a time, so the device's
+ * page-file cap does not bind it: only a size no comic within the per-page
+ * limits could reach, so a storage reporting a huge size is still refused.
+ */
+const STREAMED_COMIC_MAX_BYTES = ZIP_LIMITS.entries * ZIP_LIMITS.entryBytes;
+
 const STREAM_CAPS: Record<StreamFormat, number> = {
 	pdf: PAGE_FILE_CAPS.pdf,
-	cbz: PAGE_FILE_CAPS.cbz,
+	cbz: STREAMED_COMIC_MAX_BYTES,
 	epub: TEXT_IMPORT_MAX_BYTES,
 };
 
-const FINGERPRINT_MAX_BYTES = Math.max(...Object.values(STREAM_CAPS), PAGE_FILE_CAPS.cbz);
+const FINGERPRINT_MAX_BYTES = Math.max(...Object.values(PAGE_FILE_CAPS), TEXT_IMPORT_MAX_BYTES);
 
 const RANGE = /^bytes (\d+)-(\d+)\/(\d+)$/i;
 

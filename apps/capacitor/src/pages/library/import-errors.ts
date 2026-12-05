@@ -20,7 +20,10 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	PDF_DAMAGED: { msg: "This PDF is damaged and can't be opened", color: "warning" },
 	PDF_DAMAGED_TOO_LARGE: { msg: "This PDF is damaged and too large to open", color: "warning" },
 	PDF_TOO_LARGE: { msg: "This PDF is too large to open", color: "warning" },
-	COMIC_TOO_LARGE: { msg: "This comic is too large to open", color: "warning" },
+	COMIC_TOO_LARGE: {
+		msg: "This comic is too large to open. Nothing was saved. If it's in your storage, import it with Stream from your storage.",
+		color: "warning",
+	},
 	REMOTE_TOO_LARGE_HERE: {
 		msg: "Files this large import from your storage in the Android and desktop apps only",
 		color: "warning",
@@ -64,7 +67,7 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 		color: "warning",
 	},
 	IMPORT_TOO_LARGE: {
-		msg: "This file unpacks to more than can be imported. Nothing was saved",
+		msg: "This file unpacks to more than can be imported. Nothing was saved. If it's a comic in your storage, import it with Stream from your storage.",
 		color: "warning",
 	},
 	READING_LIST_NOT_CBL: { msg: "Only .cbl reading lists can be imported", color: "warning" },

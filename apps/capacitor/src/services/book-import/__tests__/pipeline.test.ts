@@ -113,7 +113,10 @@ describe("parse", () => {
 			fileName: "b.epub",
 		}).catch((e: unknown) => e);
 		expect(err).toEqual(new Error("IMPORT_TOO_LARGE"));
-		expect(importErrorMessage(err)).toMatch(/Nothing was saved/);
+		expect(importErrorMessage(err)).toMatch(/Nothing was saved\..*Stream from your storage\.$/);
+		expect(importErrorMessage(new Error("COMIC_TOO_LARGE"))).toMatch(
+			/Nothing was saved\..*Stream from your storage\.$/,
+		);
 		expect(commitBook).not.toHaveBeenCalled();
 	});
 });

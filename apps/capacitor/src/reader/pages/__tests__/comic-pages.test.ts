@@ -1,8 +1,9 @@
-import { bytesSource } from "@lesefluss/book-import/comic/archive";
+import { bytesSource, COMIC_MAX_INFLATED_BYTES } from "@lesefluss/book-import/comic/archive";
+import { ZIP_LIMITS } from "@lesefluss/book-import/comic/zip";
 import { buildCbz, comicInfoXml, pngHeader } from "@lesefluss/book-import/test-fixtures/build-cbz";
 import { buildEpub, LANDSCAPE_PNG_BASE64 } from "@lesefluss/book-import/test-fixtures/build-epub";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { keptFile } from "../pages-file";
+import { keptFile, type PagesFile } from "../pages-file";
 
 const io = vi.hoisted(() => ({ read: vi.fn(), pdf: vi.fn() }));
 vi.mock("@/services/originals", () => ({ openOriginal: io.read }));
@@ -69,6 +70,30 @@ describe("opening a comic's pages", () => {
 		io.read.mockResolvedValueOnce(
 			await comicSource([{ ...page("1.png"), declaredSize: 512 * 1024 * 1024 }]),
 		);
+		expect(await reasonOf(openComicPages(keptFile("originals/a.cbz")))).toBe("too-large");
+	});
+
+	it("opens a streamed comic whose pages together inflate past the comic cap, a kept one not (LESE-366)", async () => {
+		const each = ZIP_LIMITS.entryBytes;
+		const count = Math.floor(COMIC_MAX_INFLATED_BYTES / each) + 1;
+		const source = await comicSource(
+			Array.from({ length: count }, (_, i) => ({
+				...page(`${i}.png`),
+				declaredSize: each,
+				declaredCompressedSize: each,
+			})),
+		);
+		const streamed: PagesFile = {
+			key: "stream:a",
+			isStreamed: true,
+			format: async () => "cbz",
+			open: async () => source,
+			hold: () => () => {},
+		};
+		const pages = await openComicPages(streamed);
+		expect(pages.pageCount).toBe(count);
+		await pages.close();
+		io.read.mockResolvedValueOnce(source);
 		expect(await reasonOf(openComicPages(keptFile("originals/a.cbz")))).toBe("too-large");
 	});
 

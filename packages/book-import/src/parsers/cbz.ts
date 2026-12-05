@@ -21,7 +21,9 @@ export const cbzParser: Parser = {
 	canParse: canParseCbz,
 	async parse(input, onProgress, options): Promise<BookPayload> {
 		assertFile(input);
-		const comic = await openComicArchive(sourceOf(input), domParserOf(options?.domParser));
+		const comic = await openComicArchive(sourceOf(input), domParserOf(options?.domParser), {
+			streamed: options?.streamed,
+		});
 		const meta = comicMeta(comic.info, input.fileName);
 		const coverImage = await renderComicCover(comic);
 		onProgress?.(100);
