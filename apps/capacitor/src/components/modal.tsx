@@ -1,11 +1,13 @@
 import {
 	Dialog,
+	DialogClose,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
-	DialogHeader,
 	DialogTitle,
 } from "@lesefluss/ui/dialog";
+import { cn } from "@lesefluss/ui/utils";
+import { XIcon } from "lucide-react";
 import type React from "react";
 
 export interface ModalProps {
@@ -35,7 +37,7 @@ export const Modal: React.FC<ModalProps> = ({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange} dismissible={dismissable}>
 			<DialogContent
-				showCloseButton={dismissable}
+				showCloseButton={false}
 				// Without a description Radix warns unless the reference is cleared outright.
 				{...(!description && { "aria-describedby": undefined })}
 				onOpenAutoFocus={onOpenAutoFocus}
@@ -45,14 +47,30 @@ export const Modal: React.FC<ModalProps> = ({
 				onEscapeKeyDown={(e) => {
 					if (!dismissable) e.preventDefault();
 				}}
-				className={contentClassName}
+				// Flex, not grid: a sticky child of a grid stays inside its own row.
+				className={cn("flex flex-col", contentClassName)}
 			>
-				<DialogHeader>
-					<DialogTitle>{title}</DialogTitle>
-					{description && <DialogDescription>{description}</DialogDescription>}
-				</DialogHeader>
-				<div className="flex flex-col gap-3">{children}</div>
-				{footer && <DialogFooter>{footer}</DialogFooter>}
+				<div
+					className="sticky -top-6 z-10 -mx-6 -mt-6 shrink-0 bg-popover px-6 pt-6 pb-2"
+					data-testid="modal-title-bar"
+				>
+					<DialogTitle className="px-8 text-center sm:px-0 sm:pr-8 sm:text-left">
+						{title}
+					</DialogTitle>
+					{dismissable && (
+						<DialogClose className="absolute top-4 right-4 -m-3 rounded-xs p-3 opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+							<XIcon className="size-5" />
+							<span className="sr-only">Close</span>
+						</DialogClose>
+					)}
+				</div>
+				{description && (
+					<DialogDescription className="-mt-4 shrink-0 text-center sm:text-left">
+						{description}
+					</DialogDescription>
+				)}
+				<div className="flex shrink-0 flex-col gap-3">{children}</div>
+				{footer && <DialogFooter className="shrink-0">{footer}</DialogFooter>}
 			</DialogContent>
 		</Dialog>
 	);

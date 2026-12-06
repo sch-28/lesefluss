@@ -11,7 +11,29 @@ vi.mock("@/services/connectors/secure-store", () => ({
 	},
 }));
 
+vi.mock("@/components/action-sheet", () => ({
+	ActionSheet: ({
+		open,
+		items,
+	}: {
+		open: boolean;
+		items: { label: string; onSelect: () => void; destructive?: boolean }[];
+	}): React.ReactNode =>
+		open ? (
+			<div data-testid="row-menu">
+				{items.map((i) => (
+					<button key={i.label} type="button" data-destructive={i.destructive} onClick={i.onSelect}>
+						{i.label}
+					</button>
+				))}
+			</div>
+		) : null,
+}));
+
 const { ConnectionRow } = await import("../connection-row");
+
+const menuLabels = (v: Rendered) =>
+	[...v.container.querySelectorAll('[data-testid="row-menu"] button')].map((b) => b.textContent);
 
 const connection = (label: string, connectedHere: boolean): Connection => ({
 	id: label,
@@ -43,27 +65,33 @@ afterEach(() => {
 	store.readBack = true;
 });
 
-describe("ConnectionRow (LESE-365)", () => {
-	it("edits a connection set up here", async () => {
+describe("ConnectionRow (LESE-365, LESE-376)", () => {
+	it("edits a connection set up here from its menu", async () => {
 		const on = handlers();
 		view = await render(<ConnectionRow connection={connection("Shelf", true)} {...on} />);
 		expect(view.queryButton("Set up")).toBeNull();
-		await click(view.getButton("Edit Shelf"));
+		await click(view.getButton("More for Shelf"));
+		expect(menuLabels(view)).toEqual(["Edit", "Remove"]);
+		await click(view.getButton("Edit"));
 		expect(on.onEdit).toHaveBeenCalledOnce();
 	});
 
-	it("sets up a connection that is not here instead of editing it", async () => {
+	it("sets up a connection that is not here and removes it without a one-item menu", async () => {
 		const on = handlers();
 		view = await render(<ConnectionRow connection={connection("Attic", false)} {...on} />);
-		expect(view.queryButton("Edit Attic")).toBeNull();
+		expect(view.queryButton("More for Attic")).toBeNull();
 		await click(view.getButton("Set up"));
 		expect(on.onSetUp).toHaveBeenCalledOnce();
+		await click(view.getButton("Remove Attic"));
+		expect(on.onRemove).toHaveBeenCalledOnce();
 	});
 
 	it("offers no edit where the keys are never read back, so an edit can't save them empty", async () => {
 		store.readBack = false;
 		view = await render(<ConnectionRow connection={connection("Shelf", true)} {...handlers()} />);
-		expect(view.queryButton("Edit Shelf")).toBeNull();
+		expect(view.queryButton("More for Shelf")).toBeNull();
+		expect(view.queryButton("Edit")).toBeNull();
+		expect(view.getButton("Remove Shelf")).toBeTruthy();
 	});
 
 	it("names who shared a received connection and offers no Share on it (LESE-368)", async () => {
@@ -76,24 +104,34 @@ describe("ConnectionRow (LESE-365)", () => {
 		};
 		view = await render(<ConnectionRow connection={received} {...handlers()} onShare={onShare} />);
 		expect(view.container.textContent).toContain("Shared by Jan · S3");
-		expect(view.queryButton("Share Comics with someone")).toBeNull();
+		await click(view.getButton("More for Comics"));
+		expect(menuLabels(view)).toEqual(["Edit", "Remove"]);
 	});
 
-	it("shares her own connection set up here", async () => {
+	it("shares her own connection set up here from its menu, with no Share icon on the row", async () => {
 		const onShare = vi.fn();
 		view = await render(
 			<ConnectionRow connection={connection("Shelf", true)} {...handlers()} onShare={onShare} />,
 		);
-		await click(view.getButton("Share Shelf with someone"));
+		expect(view.queryButton("Share Shelf with someone")).toBeNull();
+		await click(view.getButton("More for Shelf"));
+		expect(menuLabels(view)).toEqual(["Edit", "Share with someone", "Remove"]);
+		expect(
+			view.container
+				.querySelector('[data-testid="row-menu"] button:last-child')
+				?.getAttribute("data-destructive"),
+		).toBe("true");
+		await click(view.getButton("Share with someone"));
 		expect(onShare).toHaveBeenCalledOnce();
 		view.unmount();
 		view = await render(
 			<ConnectionRow connection={connection("Attic", false)} {...handlers()} onShare={onShare} />,
 		);
-		expect(view.queryButton("Share Attic with someone")).toBeNull();
+		expect(view.queryButton("More for Attic")).toBeNull();
 		view.unmount();
 		// No onShare is how a server without connector sharing hides it.
 		view = await render(<ConnectionRow connection={connection("Shelf", true)} {...handlers()} />);
-		expect(view.queryButton("Share Shelf with someone")).toBeNull();
+		await click(view.getButton("More for Shelf"));
+		expect(menuLabels(view)).toEqual(["Edit", "Remove"]);
 	});
 });

@@ -78,20 +78,23 @@ export type PairKeyTest = TestResult;
 export const PAIR_OWN_KEY_ERROR = "E_PAIR_OWN_KEY";
 
 /**
- * A different key that is the sender's own. The pairing stays open for
- * another key; the message carries the connection id, as it is all that
+ * Different keys that are the sender's own. The pairing stays open for
+ * other keys; the message carries the connection ids, as it is all that
  * crosses the desktop's IPC.
  */
 export class PairOwnKeyError extends Error {
-	constructor(readonly id: string) {
-		super(`${PAIR_OWN_KEY_ERROR} ${id}`);
+	constructor(readonly ids: readonly string[]) {
+		super(`${PAIR_OWN_KEY_ERROR} ${ids.join(",")}`);
 	}
 }
 
-/** The connection id of an own-key refusal, also from an error that crossed IPC; else null. */
-export function pairOwnKeyRefused(err: unknown): string | null {
+/** The connection ids of an own-key refusal, also from an error that crossed IPC; else null. */
+export function pairOwnKeyRefused(err: unknown): string[] | null {
 	const message = err instanceof Error ? err.message : "";
-	return new RegExp(`${PAIR_OWN_KEY_ERROR} ([0-9a-f]{16})`).exec(message)?.[1] ?? null;
+	const ids = new RegExp(`${PAIR_OWN_KEY_ERROR} ([0-9a-f]{16}(?:,[0-9a-f]{16})*)`).exec(
+		message,
+	)?.[1];
+	return ids ? ids.split(",") : null;
 }
 
 export type PairEngineDeps = {
@@ -177,6 +180,14 @@ export type PairEngine = {
 const MAX_OPEN_PAIRINGS = 4;
 /** Own-key refusals one pairing survives; each tells a taken-over page whether its guess was the stored key. */
 const MAX_OWN_KEY_REFUSALS = 3;
+/**
+ * Sends with a typed key one connection takes across pairings, within the
+ * window. Every attempt counts, not only refusals: a wrong guess at the stored
+ * secret goes through, so only the right one is refused, and a taken-over page
+ * could otherwise open pairing after pairing and keep guessing a weak password.
+ */
+const MAX_TYPED_KEY_SENDS_PER_CONNECTION = 6;
+const TYPED_KEY_WINDOW_MS = 60 * 60_000;
 const HANDLE_LENGTH = 26;
 /** Past the server's 5 minutes no pairing can go on; a page that reloaded never closes its own. */
 const PAIRING_LIFETIME_MS = 10 * 60_000;
@@ -211,6 +222,12 @@ function keyEndOf(config: ConnectorConfig): string {
 
 export function createPairEngine(deps: PairEngineDeps): PairEngine {
 	const pairings = new Map<string, Pairing>();
+	const typedKeySendsAt = new Map<string, number[]>();
+	const recentTypedKeySends = (id: string, now: number): number[] => {
+		const recent = (typedKeySendsAt.get(id) ?? []).filter((at) => now - at < TYPED_KEY_WINDOW_MS);
+		typedKeySendsAt.set(id, recent);
+		return recent;
+	};
 
 	const get = (handle: string): Pairing => {
 		const pairing = typeof handle === "string" ? pairings.get(handle) : undefined;
@@ -258,6 +275,8 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 		const overridden = Object.keys(credentials);
 		const connections: PairConnection[] = [];
 		const lines: PairSendLine[] = [];
+		const ownKeys: string[] = [];
+		let notFitting: string | null = null;
 		for (const item of items) {
 			if (item.sharedFrom && scope === "account") {
 				throw new Error(`${item.label} was shared with you; only its owner can share it`);
@@ -268,8 +287,14 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			const checked = typed
 				? checkPairCredentials(stored, typed)
 				: { ok: true as const, config: stored };
-			if (!checked.ok && checked.problem === "own-key") throw new PairOwnKeyError(item.id);
-			if (!checked.ok) throw new Error(`The different key for ${item.label} does not fit it`);
+			if (!checked.ok && checked.problem === "own-key") {
+				ownKeys.push(item.id);
+				continue;
+			}
+			if (!checked.ok) {
+				notFitting ??= item.label;
+				continue;
+			}
 			const { config } = checked;
 			const host = connectorDisplayHost(stored) ?? stored.kind;
 			const label = scrubPairLabel(item.label, [stored, config], host);
@@ -284,6 +309,8 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			});
 			lines.push({ label: `${label} (${host})`, access, keyEnd: typed ? keyEndOf(config) : null });
 		}
+		if (ownKeys.length > 0) throw new PairOwnKeyError(ownKeys);
+		if (notFitting) throw new Error(`The different key for ${notFitting} does not fit it`);
 		return { plaintext: encodeConnections(device, connections), lines };
 	};
 
@@ -388,6 +415,16 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			if (overridden.length > 0 && pairing.scope !== "account") return fail(handle);
 			const channel = channelOf(pairing);
 			if (pairing.sealing) return fail(handle);
+			const now = (deps.now ?? Date.now)();
+			// Checked before the keys are compared, so a spent connection answers nothing about its key.
+			if (
+				overridden.some(
+					(id) => recentTypedKeySends(id, now).length >= MAX_TYPED_KEY_SENDS_PER_CONNECTION,
+				)
+			) {
+				return fail(handle);
+			}
+			for (const id of overridden) recentTypedKeySends(id, now).push(now);
 			pairing.sealing = true;
 			try {
 				let plaintext: string;

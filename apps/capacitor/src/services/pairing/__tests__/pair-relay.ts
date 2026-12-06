@@ -112,6 +112,13 @@ export function relay(
 			wake(sid);
 			return { token: s.tokens.responder, expiresAt: 1_000_000 };
 		},
+		async decline(sid) {
+			const s = sessions.get(sid);
+			if (!s || s.closed || s.scope !== "account") throw new PairServerError("gone");
+			if (s.tokens.responder) throw new PairServerError("answered");
+			s.closed = { reason: "cancelled", by: "responder" };
+			wake(sid);
+		},
 		async send(sid, token, blob) {
 			const side = sideOf(sid, token);
 			const s = sessions.get(sid);

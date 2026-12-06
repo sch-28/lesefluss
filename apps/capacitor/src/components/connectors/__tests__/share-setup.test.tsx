@@ -139,13 +139,34 @@ describe("ShareSetup (LESE-368)", () => {
 			<ShareSetup
 				connections={[OWN]}
 				initial={{ ...otherKey, typed: { [OWN.id]: { first: "AKIA", second: "mine" } } }}
-				ownKeyAt={OWN.id}
+				ownKeyAt={[OWN.id]}
 				submitLabel="Send"
 				onSubmit={vi.fn()}
 			/>,
 		);
 		expect(view.text()).toContain(OWN_KEY_FIELD_ERROR);
 		expect(inputLabelled(view, "Access key ID").getAttribute("aria-invalid")).toBe("true");
+	});
+
+	it("marks every connection whose typed key was refused as the own one", async () => {
+		const SECOND = connection("c3");
+		const THIRD = connection("d4");
+		const view = await render(
+			<ShareSetup
+				connections={[OWN, SECOND, THIRD]}
+				initial={{ ...otherKey, chosen: [OWN.id, SECOND.id, THIRD.id] }}
+				ownKeyAt={[OWN.id, THIRD.id]}
+				submitLabel="Send"
+				onSubmit={vi.fn()}
+			/>,
+		);
+		const keyFields = [...view.container.querySelectorAll("input")].filter((input) =>
+			[...view.container.querySelectorAll("label")].some(
+				(l) => l.textContent === "Access key ID" && l.htmlFor === input.id,
+			),
+		);
+		expect(keyFields.map((f) => f.getAttribute("aria-invalid"))).toEqual(["true", null, "true"]);
+		expect(view.text().split(OWN_KEY_FIELD_ERROR)).toHaveLength(3);
 	});
 
 	it("sends no key with Share your key, and the typed one per connection otherwise", () => {

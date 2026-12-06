@@ -38,11 +38,12 @@ import {
 	saveReceived,
 	serverPairTransport,
 } from "@/services/pairing";
+import { ownUserId } from "@/services/social/profile";
 import { scheduleSyncPush } from "@/services/sync";
 import { serverNow } from "@/services/sync/server-clock";
 import { formatCountdown } from "@/utils/date-utils";
 import { formatCount } from "@/utils/format-number";
-import { type ShareDraft, ShareSetup, shareable, sharePlan } from "./share-setup";
+import { PAIR_ACTIONS, type ShareDraft, ShareSetup, shareable, sharePlan } from "./share-setup";
 import { WarningLine } from "./warning-line";
 
 export type PairStart =
@@ -119,14 +120,16 @@ export function PairDialog({
 						? "Sign in first to share with a friend."
 						: "Sign in first, on both devices, with the same account. Then connect them here."}
 				</p>
-				<Button
-					onClick={() => {
-						close();
-						void navigate({ to: "/tabs/settings/sync" });
-					}}
-				>
-					Sign in
-				</Button>
+				<div className={PAIR_ACTIONS}>
+					<Button
+						onClick={() => {
+							close();
+							void navigate({ to: "/tabs/settings/sync" });
+						}}
+					>
+						Sign in
+					</Button>
+				</div>
 			</>
 		);
 	} else if (!getPairEngine()) {
@@ -139,16 +142,18 @@ export function PairDialog({
 		);
 	} else if (!runStart) {
 		body = (
-			<div className="flex flex-col gap-2">
-				<Button onClick={() => setPicked({ mode: "show" })}>Show a code</Button>
-				<Button variant="outline" onClick={() => setPicked({ mode: "enter" })}>
-					Enter a code
-				</Button>
+			<>
 				<p className={MUTED}>
 					Show a code here and scan it with the other device, or enter the code the other device
 					shows.
 				</p>
-			</div>
+				<div className={PAIR_ACTIONS}>
+					<Button variant="outline" onClick={() => setPicked({ mode: "enter" })}>
+						Enter a code
+					</Button>
+					<Button onClick={() => setPicked({ mode: "show" })}>Show a code</Button>
+				</div>
+			</>
 		);
 	} else {
 		body = (
@@ -277,7 +282,12 @@ function PairSessionView({
 	const session = useMemo(
 		() =>
 			engine
-				? new PairSession({ engine, transport: serverPairTransport, linkOrigin: pairLinkOrigin() })
+				? new PairSession({
+						engine,
+						transport: serverPairTransport,
+						linkOrigin: pairLinkOrigin(),
+						ownUserId,
+					})
 				: null,
 		[engine],
 	);
@@ -411,9 +421,11 @@ function EnterCode({ onCode }: { onCode: (code: PairCode) => void }) {
 					</FieldDescription>
 				)}
 			</Field>
-			<Button type="submit" disabled={!text.trim()}>
-				Connect
-			</Button>
+			<div className={PAIR_ACTIONS}>
+				<Button type="submit" disabled={!text.trim()}>
+					Connect
+				</Button>
+			</div>
 		</form>
 	);
 }
@@ -486,7 +498,7 @@ function CheckWord({
 				{word}
 			</p>
 			<p className={MUTED}>If not, someone else may be in between. Say No and start again.</p>
-			<div className="flex justify-center gap-2">
+			<div className={PAIR_ACTIONS}>
 				<Button variant="outline" onClick={() => void session.confirm(false)}>
 					No
 				</Button>
@@ -506,7 +518,7 @@ function ConfirmSender({ peer, session }: { peer: SocialIdentity; session: PairS
 			<p className="m-0 text-sm">
 				{peer.name} wants to share storage with you. Continue only if you expect it.
 			</p>
-			<div className="flex justify-end gap-2">
+			<div className={PAIR_ACTIONS}>
 				<Button variant="outline" onClick={() => void session.acceptSender(false)}>
 					No
 				</Button>
@@ -519,7 +531,7 @@ function ConfirmSender({ peer, session }: { peer: SocialIdentity; session: PairS
 type ShareSendPhase =
 	| { kind: "sending" }
 	| { kind: "declined" }
-	| { kind: "own-key"; id: string; draft: ShareDraft }
+	| { kind: "own-key"; ids: string[]; draft: ShareDraft }
 	| { kind: "failed" };
 
 /** Sends what was chosen before the code as soon as both said the words match. */
@@ -545,8 +557,8 @@ function ShareSend({
 			const sent = await session.send(plan.items, pairDeviceName(), plan.credentials);
 			if (!sent) setPhase({ kind: "declined" });
 		} catch (err) {
-			const id = pairOwnKeyRefused(err);
-			if (id) setPhase({ kind: "own-key", id, draft: next });
+			const ids = pairOwnKeyRefused(err);
+			if (ids) setPhase({ kind: "own-key", ids, draft: next });
 			else setPhase({ kind: "failed" });
 		}
 	};
@@ -567,10 +579,10 @@ function ShareSend({
 						{capitalize(peerOr(peer, "your friend"))} is waiting. Enter another key, or share yours.
 					</p>
 					<ShareSetup
-						key={phase.id}
+						key={phase.ids.join()}
 						connections={connections}
 						initial={phase.draft}
-						ownKeyAt={phase.id}
+						ownKeyAt={phase.ids}
 						submitLabel="Send"
 						testWith={keyTester()}
 						onSubmit={(next) => void send(next)}
@@ -583,7 +595,7 @@ function ShareSend({
 					<p className={MUTED} role="status">
 						Nothing was sent.
 					</p>
-					<div className="flex justify-center gap-2">
+					<div className={PAIR_ACTIONS}>
 						<Button variant="outline" onClick={() => void session.cancel()}>
 							Cancel
 						</Button>
@@ -597,7 +609,7 @@ function ShareSend({
 					<p className="m-0 text-center text-destructive text-sm" role="alert">
 						Could not send. Nothing was sent.
 					</p>
-					<div className="flex justify-center">
+					<div className={PAIR_ACTIONS}>
 						<Button variant="outline" onClick={() => void session.cancel()}>
 							Close
 						</Button>
@@ -641,9 +653,11 @@ function SendOrWait({ connections, session }: { connections: Connection[]; sessi
 							/>
 						))}
 					</div>
-					<Button disabled={busy || chosen.size === 0} onClick={() => void send()}>
-						Send {connectionCount(chosen.size)}
-					</Button>
+					<div className={PAIR_ACTIONS}>
+						<Button disabled={busy || chosen.size === 0} onClick={() => void send()}>
+							Send {connectionCount(chosen.size)}
+						</Button>
+					</div>
 					<p className={MUTED}>Or wait here for the other device to send its connections.</p>
 				</>
 			) : (
@@ -788,7 +802,7 @@ function Review({
 					onCheckedChange={setRemember}
 				/>
 			)}
-			<div className="flex justify-end gap-2">
+			<div className={PAIR_ACTIONS}>
 				<Button variant="outline" disabled={busy} onClick={() => void session.cancel()}>
 					Cancel
 				</Button>
@@ -835,7 +849,9 @@ function Saved({ results, onClose }: { results: ReceiveResult[]; onClose: () => 
 					</li>
 				))}
 			</ul>
-			<Button onClick={onClose}>Done</Button>
+			<div className={PAIR_ACTIONS}>
+				<Button onClick={onClose}>Done</Button>
+			</div>
 		</div>
 	);
 }
@@ -894,7 +910,7 @@ function Ended({
 			>
 				{text}
 			</p>
-			<div className="flex justify-center gap-2">
+			<div className={PAIR_ACTIONS}>
 				{showing && state.end !== "done" ? (
 					<Button onClick={onNewCode}>New code</Button>
 				) : (

@@ -41,6 +41,8 @@ export type PairTransport = {
 	): Promise<{ sid: string; token: string; expiresAt: number }>;
 	open(sid: string): Promise<PairServerOpened>;
 	answer(sid: string, key: string): Promise<{ token: string; expiresAt: number }>;
+	/** Turns an opened account code down before answering, so its sharer sees it end at once. */
+	decline(sid: string): Promise<void>;
 	send(sid: string, token: string, blob: string): Promise<void>;
 	receive(sid: string, token: string, after: number, signal: AbortSignal): Promise<PairServerPoll>;
 	close(sid: string, token: string, reason: "done" | "cancelled" | "failed"): Promise<void>;
@@ -73,6 +75,9 @@ export const serverPairTransport: PairTransport = {
 	create: (commitment, scope = "self") => call("create", { commitment, scope }),
 	open: (sid) => call("open", { sid, accepts: ["account"] }),
 	answer: (sid, key) => call("answer", { sid, key }),
+	decline: async (sid) => {
+		await call("decline", { sid });
+	},
 	send: async (sid, token, blob) => {
 		await call("send", { sid, token, blob });
 	},

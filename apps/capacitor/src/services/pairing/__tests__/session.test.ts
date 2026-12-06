@@ -178,12 +178,23 @@ describe("pair session", () => {
 	});
 
 	describe("to another account (LESE-368)", () => {
-		async function shared(people: { initiator: SocialIdentity; responder: SocialIdentity } | null) {
+		async function shared(
+			people: { initiator: SocialIdentity; responder: SocialIdentity } | null,
+			signedIn = { a: JAN.userId, b: MIA.userId },
+		) {
 			const r = relay(people);
 			const sender = engineWith({ [ID]: s3 });
 			const receiver = engineWith({});
-			const a = new PairSession({ engine: sender.engine, transport: r.transport });
-			const b = new PairSession({ engine: receiver.engine, transport: r.transport });
+			const a = new PairSession({
+				engine: sender.engine,
+				transport: r.transport,
+				ownUserId: async () => signedIn.a,
+			});
+			const b = new PairSession({
+				engine: receiver.engine,
+				transport: r.transport,
+				ownUserId: async () => signedIn.b,
+			});
 			await a.show("account");
 			const shown = a.current;
 			if (shown.step !== "showing") throw new Error("not showing");
@@ -213,12 +224,54 @@ describe("pair session", () => {
 			expect(await until(b, "check")).toMatchObject({ peer: JAN });
 		});
 
-		it("No to the sharer answers nothing and ends the joining side", async () => {
-			const { b, code, r } = await shared({ initiator: JAN, responder: MIA });
+		it("No to the sharer answers nothing and ends the session on both sides at once", async () => {
+			const { a, b, code, r } = await shared({ initiator: JAN, responder: MIA });
 			await b.join(code);
 			await b.acceptSender(false);
 			expect(b.current).toEqual({ step: "ended", end: "cancelled" });
 			expect([...r.sessions.values()][0]?.tokens.responder).toBeNull();
+			expect(await until(a, "ended")).toMatchObject({ end: "peer-cancelled" });
+		});
+
+		it("leaving at the sharer's name also ends it for the sharer", async () => {
+			const { a, b, code } = await shared({ initiator: JAN, responder: MIA });
+			await b.join(code);
+			await b.cancel();
+			expect(await until(a, "ended")).toMatchObject({ end: "peer-cancelled" });
+		});
+
+		it("fails when the relay names another account as the joining one", async () => {
+			const { a, b, code } = await shared(
+				{ initiator: JAN, responder: MIA },
+				{ a: JAN.userId, b: "user-someone-else" },
+			);
+			await b.join(code);
+			expect(b.current).toMatchObject({ step: "ended", end: "failed" });
+			expect(a.current.step).toBe("showing");
+		});
+
+		it("fails when the relay names another account as the sharer", async () => {
+			const { a, b, code } = await shared(
+				{ initiator: JAN, responder: MIA },
+				{ a: "user-someone-else", b: MIA.userId },
+			);
+			await b.join(code);
+			await b.acceptSender(true);
+			expect(await until(a, "ended")).toMatchObject({ end: "failed" });
+		});
+
+		it("fails an account code when the signed-in account is unknown", async () => {
+			const r = relay({ initiator: JAN, responder: MIA });
+			const a = new PairSession({
+				engine: engineWith({ [ID]: s3 }).engine,
+				transport: r.transport,
+			});
+			await a.show("account");
+			const shown = a.current;
+			if (shown.step !== "showing") throw new Error("not showing");
+			const b = new PairSession({ engine: engineWith({}).engine, transport: r.transport });
+			await b.join(parsePairLink(shown.link) as PairCode);
+			expect(b.current).toMatchObject({ step: "ended", end: "failed" });
 		});
 
 		it("an account code without the relay's names fails instead of pairing blind", async () => {

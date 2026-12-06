@@ -15,6 +15,9 @@ import { sharedByText } from "./connection-row";
 import { TestOutcome, TextField } from "./connection-sheet";
 import { WarningLine } from "./warning-line";
 
+/** One button row for every pairing step, its main action last. */
+export const PAIR_ACTIONS = "flex flex-col-reverse gap-2 md:flex-row md:justify-end";
+
 export const OWN_KEY_FIELD_ERROR = "That is your own key; choose Share your key or enter another";
 
 type KeyChoice = "own" | "other";
@@ -80,7 +83,7 @@ function missing(draft: ShareDraft, picked: Connection[]): FieldErrors {
 
 /**
  * Which connections go to a friend and with which key, chosen before the code
- * is shown. `ownKeyAt`: a connection whose typed key was refused as the sender's own.
+ * is shown. `ownKeyAt`: the connections whose typed key was refused as the sender's own.
  */
 export function ShareSetup({
 	connections,
@@ -93,7 +96,7 @@ export function ShareSetup({
 }: {
 	connections: Connection[];
 	initial: ShareDraft;
-	ownKeyAt?: string | null;
+	ownKeyAt?: readonly string[];
 	submitLabel: string;
 	busy?: boolean;
 	/** Absent where the engine cannot test a typed key; the Test button is then hidden. */
@@ -103,7 +106,7 @@ export function ShareSetup({
 	const id = useId();
 	const [draft, setDraft] = useState(initial);
 	const [errors, setErrors] = useState<FieldErrors>(() =>
-		ownKeyAt ? { [ownKeyAt]: { first: OWN_KEY_FIELD_ERROR } } : {},
+		Object.fromEntries((ownKeyAt ?? []).map((at) => [at, { first: OWN_KEY_FIELD_ERROR }])),
 	);
 	const [tests, setTests] = useState<Record<string, TestResult | "testing">>({});
 	const own = shareable(connections);
@@ -247,8 +250,8 @@ export function ShareSetup({
 				</WarningLine>
 			</div>
 
-			<div className="flex justify-end">
-				<Button type="submit" className="w-full md:w-auto" disabled={busy || picked.length === 0}>
+			<div className={PAIR_ACTIONS}>
+				<Button type="submit" disabled={busy || picked.length === 0}>
 					{busy && <Loader2 className="animate-spin" />}
 					{submitLabel}
 				</Button>

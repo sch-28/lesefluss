@@ -58,8 +58,10 @@ function engineWith(deps: Partial<PairEngineDeps> = {}) {
 }
 
 /** The sender as an engine, the receiver as a bare channel, so the test reads the plaintext. */
-async function confirmedWithPeer(scope: "account" | "self" = "account") {
-	const { engine: a, confirmSend } = engineWith();
+async function confirmedWithPeer(
+	scope: "account" | "self" = "account",
+	{ engine: a, confirmSend } = engineWith(),
+) {
 	const binding = scope === "account" ? BINDING : undefined;
 	const code: PairCode = { sid: randomCodeText(8), secret: newPairSecret() };
 	const init = await a.createInitiator({ scope });
@@ -194,7 +196,7 @@ describe("sending a connection with a different key (LESE-368)", () => {
 			});
 		const refused = await send(credentials).catch((err: unknown) => err);
 		expect(refused).toBeInstanceOf(PairOwnKeyError);
-		expect(pairOwnKeyRefused(refused)).toBe(id);
+		expect(pairOwnKeyRefused(refused)).toEqual([id]);
 		expect(p.confirmSend).not.toHaveBeenCalled();
 		const other = id === ID ? OTHER : { username: "mia", password: "her-own-password" };
 		expect(await send(other)).toEqual(expect.any(String));
@@ -215,9 +217,75 @@ describe("sending a connection with a different key (LESE-368)", () => {
 		await expect(send("four")).rejects.toBeInstanceOf(PairRefusedError);
 	});
 
+	it("names every connection sent with its own key, not only the first", async () => {
+		const p = await confirmedWithPeer();
+		const refused = await p.a
+			.sealConnections(p.handle, {
+				items: [
+					{ id: ID, label: "Comics" },
+					{ id: OPDS_ID, label: "Kavita" },
+				],
+				device: "Desktop",
+				credentials: {
+					[ID]: { accessKeyId: s3.accessKeyId, secretAccessKey: "x" },
+					[OPDS_ID]: { username: "mia", password: opds.password },
+				},
+			})
+			.catch((err: unknown) => err);
+		expect(pairOwnKeyRefused(refused)).toEqual([ID, OPDS_ID]);
+	});
+
+	it("answers an own key before a key that does not fit, so the field error shows", async () => {
+		const p = await confirmedWithPeer();
+		const refused = await p.a
+			.sealConnections(p.handle, {
+				items: [
+					{ id: OPDS_ID, label: "Kavita" },
+					{ id: ID, label: "Comics" },
+				],
+				device: "Desktop",
+				credentials: {
+					[OPDS_ID]: { accessKeyId: "AKIAOTHER", secretAccessKey: "other" },
+					[ID]: { accessKeyId: s3.accessKeyId, secretAccessKey: "x" },
+				},
+			})
+			.catch((err: unknown) => err);
+		expect(pairOwnKeyRefused(refused)).toEqual([ID]);
+	});
+
+	it("limits typed-key sends per connection across pairings, wrong guesses included", async () => {
+		let now = 1_000_000;
+		// The user declines each send dialog, so wrong guesses never end a pairing on their own.
+		const shared = engineWith({ now: () => now, confirmSend: async () => false });
+		const send = async (id: string, credentials: PairCredentials) => {
+			const p = await confirmedWithPeer("account", shared);
+			const result = await p.a
+				.sealConnections(p.handle, {
+					items: [{ id, label: "Comics" }],
+					device: "Desktop",
+					credentials: { [id]: credentials },
+				})
+				.catch((err: unknown) => err);
+			p.a.close(p.handle);
+			return result;
+		};
+		const guess = (secretAccessKey: string) =>
+			send(ID, { accessKeyId: "AKIAGUESSER", secretAccessKey });
+		for (let i = 0; i < 6; i++) expect(await guess(`wrong-${i}`)).toBeNull();
+		// Spent before the keys are compared: the right secret is refused like any other key.
+		expect(await guess(s3.secretAccessKey)).toBeInstanceOf(PairRefusedError);
+		expect(await send(ID, OTHER)).toBeInstanceOf(PairRefusedError);
+		expect(await send(OPDS_ID, { username: "mia", password: opds.password })).toBeInstanceOf(
+			PairOwnKeyError,
+		);
+		now += 60 * 60_000;
+		expect(await guess(s3.secretAccessKey)).toBeInstanceOf(PairOwnKeyError);
+	});
+
 	it("reads the own-key refusal from a message that crossed IPC", () => {
 		const err = new Error(`Error invoking remote method 'pair': Error: E_PAIR_OWN_KEY ${ID}`);
-		expect(pairOwnKeyRefused(err)).toBe(ID);
+		expect(pairOwnKeyRefused(err)).toEqual([ID]);
+		expect(pairOwnKeyRefused(new Error(`E_PAIR_OWN_KEY ${ID},${OPDS_ID}`))).toEqual([ID, OPDS_ID]);
 		expect(pairOwnKeyRefused(new Error("E_PAIR_REFUSED"))).toBeNull();
 		expect(pairOwnKeyRefused("E_PAIR_OWN_KEY a1b2")).toBeNull();
 	});
