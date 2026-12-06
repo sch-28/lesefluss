@@ -71,11 +71,13 @@ import { BookShares } from "./book-shares";
 import { BookStatsCard } from "./book-stats-card";
 import { BookUpgradeCard } from "./book-upgrade-card";
 import { pagesFact } from "./card-fields";
+import { CopyPlaceRow } from "./copy-place-row";
 import { FileLocationRow } from "./file-location-row";
 import { FileSyncRow } from "./file-sync-row";
 import { KeepOfflineRow } from "./keep-offline-row";
 import { openReaderLabel } from "./open-reader-label";
 import { GoalCard } from "./reading-goal/goal-card";
+import { isReadFromStorage, StorageReadNote, storageReadBlocker } from "./storage-read-note";
 import TransferModal from "./transfer-modal";
 import { useBookDetailReady } from "./use-book-detail-ready";
 import { useAuthorSeriesSuggestion } from "./use-book-series";
@@ -452,6 +454,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				<KeepOfflineRow book={book} />
 				{SYNC_ENABLED && <FileSyncRow book={book} isLoggedIn={isLoggedIn} />}
 				<FileLocationRow book={book} isLoggedIn={isLoggedIn} />
+				<CopyPlaceRow book={book} />
 				<BookChapters
 					chapters={chapters}
 					wordCount={book.wordCount}
@@ -491,8 +494,17 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				isLoggedIn={isLoggedIn}
 				bookId={book.id}
 				bookTitle={book.title}
-				blocker={buddyReadBlocker ? BUDDY_READ_BLOCKER_TEXT[buddyReadBlocker] : null}
-				note={buddyReadNote}
+				blocker={
+					storageReadBlocker(book) ??
+					(buddyReadBlocker ? BUDDY_READ_BLOCKER_TEXT[buddyReadBlocker] : null)
+				}
+				note={
+					isReadFromStorage(book) ? (
+						<StorageReadNote book={book} fallback={buddyReadNote} />
+					) : (
+						buddyReadNote
+					)
+				}
 			/>
 			{bookActions.overlays}
 		</>

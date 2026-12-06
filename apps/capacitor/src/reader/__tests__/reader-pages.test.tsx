@@ -112,6 +112,12 @@ vi.mock("@/services/connectors/streamed-book", async (importOriginal) => ({
 		matched: storage.matched,
 	}),
 }));
+vi.mock("@/services/social/friends", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useRelationships: () => ({
+		data: { friends: [{ userId: "owen", name: "Owen", handle: "owen" }] },
+	}),
+}));
 
 const { default: ReaderShell } = await import("../shell/reader-shell");
 const { setPageLayout } = await import("@/services/page-layout");
@@ -541,5 +547,49 @@ describe("a copy of a page book in its owner's storage (LESE-368.7)", () => {
 		view = await openPageBook("copy-gone", { fileFormat: "cbz", filePath: null }, copy);
 		expect(pages.open).not.toHaveBeenCalled();
 		expect(view.text()).not.toContain("not connected here");
+		expect(view.text()).toContain("File not found in Owen's comics");
+		expect(view.text()).toContain("Owen may have moved or removed it.");
+		expect(view.queryButton("Get access")).toBeNull();
+	});
+
+	it("says it needs access to the owner's connection, with Get access, never a broken book (LESE-368.8)", async () => {
+		storage.connections = [];
+		view = await openPageBook("copy-locked", { fileFormat: "cbz", filePath: null }, copy);
+		expect(pages.open).not.toHaveBeenCalled();
+		expect(view.text()).toContain("Needs access to Owen's comics");
+		expect(view.text()).toContain("Shared by Owen");
+		expect(view.queryButton("Get access")).not.toBeNull();
+	});
+
+	it("says No longer shared for a withheld place, with no Get access (LESE-368.8)", async () => {
+		const withheld = {
+			row: {
+				...copy.row,
+				copyConnectorId: null,
+				copyPath: null,
+				copyOwnerId: null,
+				copyPlaceWithheld: true,
+			},
+		};
+		view = await openPageBook("copy-withheld", { fileFormat: "cbz", filePath: null }, withheld);
+		expect(view.text()).toContain("No longer shared");
+		expect(view.queryButton("Get access")).toBeNull();
+	});
+
+	it("looks for the file again on Try again (LESE-368.8)", async () => {
+		storage.connections = [sharedRow];
+		pages.open.mockRejectedValueOnce(new Error("SOURCE_UNREACHABLE"));
+		view = await openPageBook(
+			"copy-retry",
+			{ fileFormat: "cbz", filePath: null },
+			{ ...copy, renderer: {} },
+		);
+		expect(storage.fileMissing).toHaveBeenCalledTimes(1);
+		await click(view.getButton("Try again"));
+		for (let i = 0; i < 10; i++) await flush();
+		expect(storage.fileMissing).toHaveBeenCalledTimes(2);
+		expect(pages.open).toHaveBeenLastCalledWith(
+			expect.objectContaining({ key: "stream:row-9:comics/atlas.cbz#1" }),
+		);
 	});
 });

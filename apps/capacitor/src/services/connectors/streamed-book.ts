@@ -11,6 +11,7 @@ import { freeBytes } from "../originals/stream";
 import { pageCountOf } from "../page-books";
 import { queryClient } from "../query-client";
 import { extensionOf } from "./formats";
+import { type PlaceConnection, placeConnectionOf } from "./place-binding";
 import { openStreamedFile, probeFile, type StreamFormat } from "./remote-file";
 import {
 	assertImportableSize,
@@ -59,7 +60,8 @@ export const hasCopyPlace = (book: SourcedBook) =>
 /**
  * Where a book's place in storage stands on this device: none, not known yet,
  * reachable here, or not. A copy also needs access (no connection its owner
- * gave this account) or misses its file (a path that leaves the connection).
+ * gave this account), misses its file (a path that leaves the connection), or
+ * is no longer shared (the server withholds its place from a former member).
  */
 export type StorageReach =
 	| "none"
@@ -67,35 +69,10 @@ export type StorageReach =
 	| "here"
 	| "not-here"
 	| "needs-access"
-	| "file-missing";
+	| "file-missing"
+	| "no-longer-shared";
 
-type ReachConnection = {
-	id: string;
-	kind?: ConnectorKind;
-	connectedHere: boolean;
-	sharedBy?: string | null;
-	sharedByConnectorId?: string | null;
-};
-
-/**
- * The connection a book's place opens through. An own book's names one of
- * the user's rows by id. A copy's names its owner's connection, so it binds
- * only to the row that owner gave this account: an id alone never opens
- * storage someone else shared.
- */
-export function placeConnectionOf<C extends ReachConnection>(
-	book: SourcedBook,
-	connections: readonly C[],
-): C | undefined {
-	if (book.isCopy) {
-		const { copyOwnerId, copyConnectorId } = book;
-		if (!copyOwnerId || !copyConnectorId) return undefined;
-		return connections.find(
-			(row) => row.sharedBy === copyOwnerId && row.sharedByConnectorId === copyConnectorId,
-		);
-	}
-	return connections.find((row) => row.id === book.sourceConnectorId);
-}
+type ReachConnection = PlaceConnection & { kind?: ConnectorKind; connectedHere: boolean };
 
 export function storageReachOf(
 	book: SourcedBook,
@@ -111,7 +88,7 @@ function copyReachOf(
 	book: SourcedBook,
 	connections: readonly ReachConnection[] | undefined,
 ): StorageReach {
-	if (book.copyPlaceWithheld) return "needs-access";
+	if (book.copyPlaceWithheld) return "no-longer-shared";
 	if (!connections) return "checking";
 	const row = placeConnectionOf(book, connections);
 	if (!row) return "needs-access";

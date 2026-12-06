@@ -3,6 +3,7 @@ import { Progress } from "@lesefluss/ui/progress";
 import { Link } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { type CopyAccess, CopyAccessNotice } from "@/components/connectors/copy-access";
 import { useSyncContext } from "@/contexts/sync-context-value";
 import { useKeepFocus } from "@/hooks/use-keep-focus";
 import { ERROR_TOASTS } from "@/pages/library/import-errors";
@@ -83,11 +84,12 @@ function useSyncedCopyBytes(book: Book): { bytes: number | null; pending: boolea
  * Why a page book's file is not here: `notConnected` when it is in the user's
  * storage, through a connection not set up on this device (`label` names it
  * when known). `copyPlace` when a copy's place in its owner's storage can't
- * be read: no connection the owner gave, or no file at the path.
+ * be read: no connection the owner gave, no file at the path, or a place the
+ * owner no longer shares with her.
  */
 export type FileAway = {
 	notConnected: { label: string | null } | null;
-	copyPlace?: "needs-access" | "file-missing";
+	copyPlace?: CopyAccess;
 };
 
 type Props = FileAway & { book: Book; label: string };
@@ -97,7 +99,7 @@ type Props = FileAway & { book: Book; label: string };
  * download of its synced copy, a way to add the file here, and for a book in
  * the user's storage, where its connection is set up.
  */
-export function PagesUnavailable({ book, label, notConnected }: Props) {
+export function PagesUnavailable({ book, label, notConnected, copyPlace }: Props) {
 	const [state, setState] = useState<AddState>({ kind: "not-here" });
 	const abort = useRef<AbortController | null>(null);
 	useEffect(() => () => abort.current?.abort(), []);
@@ -182,9 +184,13 @@ export function PagesUnavailable({ book, label, notConnected }: Props) {
 
 	return (
 		<div className="flex max-w-sm flex-col items-center gap-3" data-testid="pages-unavailable">
-			<p className="m-0 font-medium text-foreground">
-				{notConnected ? "In your storage, not connected here" : "This file isn't on this device"}
-			</p>
+			{copyPlace ? (
+				<CopyAccessNotice book={book} access={copyPlace} className="items-center text-center" />
+			) : (
+				<p className="m-0 font-medium text-foreground">
+					{notConnected ? "In your storage, not connected here" : "This file isn't on this device"}
+				</p>
+			)}
 			<p className="m-0 text-sm" data-testid="page-placeholder-label">
 				Your place, {label.charAt(0).toLowerCase()}
 				{label.slice(1)}, is kept.

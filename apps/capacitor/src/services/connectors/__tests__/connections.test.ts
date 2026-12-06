@@ -142,7 +142,7 @@ describe("the books a connection streams (LESE-370)", () => {
 		const text = book("t", { positionUnit: "word" });
 		const other = book("o", { sourceConnectorId: "c2" });
 		const gone = book("g", { deleted: true });
-		const { fromIt, notDownloaded } = connectionBooks("c1", [
+		const { fromIt, notDownloaded } = connectionBooks({ id: "c1" }, [
 			streamed,
 			downloaded,
 			text,
@@ -151,5 +151,32 @@ describe("the books a connection streams (LESE-370)", () => {
 		]);
 		expect(fromIt.map((b) => b.id)).toEqual(["s", "d", "t"]);
 		expect(notDownloaded.map((b) => b.id)).toEqual(["s"]);
+	});
+
+	it("counts the copies a received connection streams for its sharer's books (LESE-368.8)", () => {
+		const received = { id: "row-9", sharedBy: "owen", sharedByConnectorId: "owen-c1" };
+		const asCopy = (id: string, over: Partial<Book> = {}) =>
+			book(id, {
+				sourceConnectorId: null,
+				sourcePath: null,
+				isCopy: true,
+				copyOwnerId: "owen",
+				copyConnectorId: "owen-c1",
+				copyPath: `comics/${id}.cbz`,
+				...over,
+			});
+		const streamedCopy = asCopy("cs");
+		const keptCopy = asCopy("ck", { filePath: "/files/ck.cbz" });
+		const otherSharer = asCopy("cm", { copyOwnerId: "mallory" });
+		const sameIdOwn = book("own", { sourceConnectorId: "owen-c1" });
+		const { fromIt, notDownloaded } = connectionBooks(received, [
+			streamedCopy,
+			keptCopy,
+			otherSharer,
+			sameIdOwn,
+		]);
+		expect(fromIt.map((b) => b.id)).toEqual(["cs", "ck"]);
+		expect(notDownloaded.map((b) => b.id)).toEqual(["cs"]);
+		expect(connectionBooks({ id: "owen-c1" }, [streamedCopy]).fromIt).toEqual([]);
 	});
 });

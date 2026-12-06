@@ -9,6 +9,11 @@ import {
 	pageBuddyReadNote,
 	StartBuddyReadSheet,
 } from "@/pages/library/book-buddy-read";
+import {
+	isReadFromStorage,
+	StorageReadNote,
+	storageReadBlocker,
+} from "@/pages/library/storage-read-note";
 import { queryHooks } from "@/services/db/hooks";
 import { syncKeys } from "@/services/db/hooks/query-keys";
 import { useCloudStorage, useSyncedFiles } from "@/services/db/hooks/use-cloud-storage";
@@ -108,8 +113,12 @@ export function StartBuddyReadPicker({
 					isLoggedIn
 					bookId={picked.id}
 					bookTitle={picked.title}
-					blocker={blocker ? BUDDY_READ_BLOCKER_TEXT[blocker] : null}
-					note={note}
+					blocker={
+						storageReadBlocker(picked) ?? (blocker ? BUDDY_READ_BLOCKER_TEXT[blocker] : null)
+					}
+					note={
+						isReadFromStorage(picked) ? <StorageReadNote book={picked} fallback={note} /> : note
+					}
 				/>
 			)}
 		</>

@@ -6,6 +6,8 @@ import { queries } from "@/services/db/queries";
 import { ConfirmDialog } from "../confirm-dialog";
 import { toast } from "../toast";
 
+const NONE = { fromIt: [], notDownloaded: [] };
+
 export function connectionRemoveText(fromIt: number, notDownloaded: number): string {
 	const lead =
 		"Its keys are deleted from this device and it is removed from your other devices. Nothing in your storage changes.";
@@ -42,8 +44,8 @@ export function ConnectionRemoveConfirm({
 	}, [id]);
 
 	const { fromIt, notDownloaded } = useMemo(
-		() => connectionBooks(id ?? "", books?.books ?? []),
-		[id, books],
+		() => (connection ? connectionBooks(connection, books?.books ?? []) : NONE),
+		[connection, books],
 	);
 
 	const confirm = () => {
@@ -57,7 +59,7 @@ export function ConnectionRemoveConfirm({
 				const doomed =
 					picked.size === 0
 						? []
-						: connectionBooks(connection.id, await queries.getBooks()).notDownloaded.filter((b) =>
+						: connectionBooks(connection, await queries.getBooks()).notDownloaded.filter((b) =>
 								picked.has(b.id),
 							);
 				if (doomed.length === 0) {

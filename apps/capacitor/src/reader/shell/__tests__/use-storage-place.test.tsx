@@ -75,13 +75,13 @@ describe("where a copy's pages come from, and why not (LESE-368.7)", () => {
 		expect(storage.fileMissing).toHaveBeenCalledTimes(1);
 	});
 
-	it("needs access on someone else's connection, a bare id, or a withheld place", async () => {
+	it("needs access on someone else's connection or a bare id; a withheld place is no longer shared", async () => {
 		for (const row of [
 			{ ...shared, sharedBy: "mallory" },
 			{ id: "owen-c1", label: "x", connectedHere: true },
 		]) {
 			storage.connections = [row];
-			expect(await stateOf(copy)).toEqual({
+			expect(await stateOf(copy)).toMatchObject({
 				place: null,
 				away: { notConnected: null, copyPlace: "needs-access" },
 			});
@@ -90,7 +90,7 @@ describe("where a copy's pages come from, and why not (LESE-368.7)", () => {
 		const withheld = { ...copy, copyConnectorId: null, copyPath: null, copyPlaceWithheld: true };
 		expect((await stateOf(withheld)).away).toEqual({
 			notConnected: null,
-			copyPlace: "needs-access",
+			copyPlace: "no-longer-shared",
 		});
 		expect(storage.fileMissing).not.toHaveBeenCalled();
 	});
@@ -98,7 +98,7 @@ describe("where a copy's pages come from, and why not (LESE-368.7)", () => {
 	it("says the file is missing, not that she needs access, when it is not at its place", async () => {
 		storage.connections = [shared];
 		storage.fileMissing.mockResolvedValueOnce(true);
-		expect(await stateOf(copy)).toEqual({
+		expect(await stateOf(copy)).toMatchObject({
 			place: null,
 			away: { notConnected: null, copyPlace: "file-missing" },
 		});
@@ -111,6 +111,38 @@ describe("where a copy's pages come from, and why not (LESE-368.7)", () => {
 			copyPlace: "file-missing",
 		});
 		expect(storage.fileMissing).not.toHaveBeenCalled();
+	});
+
+	it("streams once the connection is saved, without another step (LESE-368.8)", async () => {
+		let state: StorageFileState | undefined;
+		function Probe() {
+			state = useStoragePlace(copy, null);
+			return null;
+		}
+		rendered = await render(<Probe />);
+		await flush();
+		expect(state?.away).toEqual({ notConnected: null, copyPlace: "needs-access" });
+		storage.connections = [shared];
+		await rendered.rerender(<Probe />);
+		for (let i = 0; i < 5; i++) await flush();
+		expect(state?.place).toEqual({ connectorId: "row-9", path: "comics/atlas.cbz" });
+	});
+
+	it("looks for the file again on recheck, and says it is missing once it is gone (LESE-368.8)", async () => {
+		storage.connections = [shared];
+		let state: StorageFileState | undefined;
+		function Probe() {
+			state = useStoragePlace(copy, null);
+			return null;
+		}
+		rendered = await render(<Probe />);
+		for (let i = 0; i < 5; i++) await flush();
+		expect(state?.place).not.toBeNull();
+		storage.fileMissing.mockResolvedValueOnce(true);
+		state?.recheck();
+		for (let i = 0; i < 5; i++) await flush();
+		expect(storage.fileMissing).toHaveBeenCalledTimes(2);
+		expect(state?.away).toEqual({ notConnected: null, copyPlace: "file-missing" });
 	});
 
 	it("names the shared connection when it is not set up here", async () => {

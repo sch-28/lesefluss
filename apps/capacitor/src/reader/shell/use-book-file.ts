@@ -10,7 +10,7 @@ import { useStoragePlace } from "./use-storage-place";
  * (for a copy, its owner's), which `away` offers.
  */
 export function useBookFile(book: Book, filePath: string | null): BookFile {
-	const { place, away } = useStoragePlace(book, filePath);
+	const { place, away, recheck } = useStoragePlace(book, filePath);
 	const [attempt, setAttempt] = useState(0);
 	const { id, title, positionUnit, deleted, sourceConnectorId, sourcePath } = book;
 	const { wordCount, originalFormat, fileFormat } = book;
@@ -26,12 +26,16 @@ export function useBookFile(book: Book, filePath: string | null): BookFile {
 			...file,
 			isStreamed: true,
 			key: `${file.key}#${attempt}`,
-			retry: () => setAttempt((n) => n + 1),
+			retry: () => {
+				recheck();
+				setAttempt((n) => n + 1);
+			},
 		};
 	}, [
 		connectorId,
 		path,
 		attempt,
+		recheck,
 		id,
 		title,
 		positionUnit,

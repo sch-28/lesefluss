@@ -11,6 +11,7 @@ import { SocialAvatar } from "@lesefluss/ui/social-avatar";
 import { cn } from "@lesefluss/ui/utils";
 import { Link, useRouter } from "@tanstack/react-router";
 import { Users } from "lucide-react";
+import type React from "react";
 import { useState } from "react";
 import { CARD, CARD_BODY } from "@/components/card";
 import { SECTION_TITLE } from "@/components/section-header";
@@ -138,8 +139,9 @@ export function shareBlockerFor(
 
 /**
  * Why a buddy read cannot start on this book yet. A page book's entry syncs
- * without text, so nothing blocks it: its synced file only decides whether
- * friends without the file get a copy (`pageBuddyReadNote`).
+ * without text, so nothing here blocks it: its synced file only decides whether
+ * friends without the file get a copy (`pageBuddyReadNote`). A book in the
+ * user's storage has its own blocker (`storageReadBlocker`).
  */
 export function buddyReadBlockerFor(
 	book: Pick<Book, "id" | "seriesId" | "positionUnit"> & Parameters<typeof isSyncEligible>[0],
@@ -182,7 +184,7 @@ export function StartBuddyReadSheet({
 	bookId: string;
 	bookTitle: string;
 	blocker: string | null;
-	note?: string | null;
+	note?: React.ReactNode;
 }) {
 	const router = useRouter();
 	const create = useCreateBuddyRead();

@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import type React from "react";
 import { useId } from "react";
+import { CopyAccessBadge } from "@/components/connectors/copy-access";
 import { bookTitle } from "@/utils/entry-title";
 import BookCover from "../../components/book-cover";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
@@ -132,6 +133,7 @@ const BookListItem: React.FC<BookListItemProps> = ({
 						<div className="mt-1 flex flex-wrap items-center gap-2 empty:hidden">
 							<DeviceBadge bookId={book.id} style="block" />
 							<SyncExcludedBadge book={book} />
+							<CopyAccessBadge book={book} />
 						</div>
 					</div>
 				</div>
