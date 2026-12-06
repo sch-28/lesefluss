@@ -262,6 +262,17 @@ describe("minute goals", () => {
 		expect(todayFigure(today)).toEqual({ done: "12", target: "20 min" });
 	});
 
+	it("shows a minute goal's figure in hours once it reaches an hour", () => {
+		const goal = makeGoal({ mode: "pace", dailyPercent: 20, dailyMinutes: 90 });
+		const plan = makePlan({
+			goal,
+			position: 10,
+			sessions: [{ ...session(1, 0, 10), durationMs: 45 * 60_000 }],
+			now: at(1, 21),
+		});
+		expect(todayFigure(liveToday(plan, 10, WORDS))).toEqual({ done: "45 min", target: "1h 30m" });
+	});
+
 	it("keeps a percent goal's figure in percent, clamped at the target once met", () => {
 		const plan = makePlan({ position: 50, sessions: [session(1, 0, 50)], now: at(1, 21) });
 		expect(todayFigure(liveToday(plan, 50, WORDS))).toEqual({ done: "5%", target: "10%" });
@@ -301,6 +312,9 @@ describe("goalAmountLabel", () => {
 		const minuteGoal = makeGoal({ mode: "pace", dailyMinutes: 20, dailyPercent: 5 });
 		const minutePlan = { ...makePlan({ position: 0 }), dailyMinutes: 20 };
 		expect(goalAmountLabel(minuteGoal, minutePlan)).toMatch(/^20 min a day · /);
+		expect(goalAmountLabel(minuteGoal, { ...minutePlan, dailyMinutes: 90 })).toMatch(
+			/^1h 30m a day · /,
+		);
 		const percentGoal = makeGoal({ mode: "pace", dailyPercent: 5, dailyMinutes: null });
 		const percentPlan = { ...makePlan({ position: 0 }), dailyMinutes: null };
 		expect(goalAmountLabel(percentGoal, percentPlan)).toMatch(/^5(\.0)?% a day · /);

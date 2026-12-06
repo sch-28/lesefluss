@@ -9,6 +9,7 @@ import { GoalSheetFor } from "../../pages/library/reading-goal/goal-sheet-for";
 import { queryHooks } from "../../services/db/hooks";
 import { formatGoalProgress, summarizeTodayGoals } from "../../services/stats/today-goal-summary";
 import { todayMinutes } from "../../services/stats/today-minutes";
+import { formatMinutes } from "../../utils/date-utils";
 import { GoalRing } from "../goal-ring";
 
 const RING_SIZE = 32;
@@ -34,7 +35,7 @@ export function SidebarGoalCard({ isCollapsed }: { isCollapsed: boolean }) {
 	const book = continueReading?.book;
 	const summary = summarizeTodayGoals(plans.data);
 	const streakText = streakLabel(streak.data?.current ?? 0);
-	const todayText = today.data ? `today ${todayMinutes(today.data.minutes)} min, ` : "";
+	const todayText = today.data ? `today ${formatMinutes(todayMinutes(today.data.minutes))}, ` : "";
 	const named = (status: string) =>
 		book ? `Continue ${book.title}: ${todayText}${status}` : capitalize(`${todayText}${status}`);
 

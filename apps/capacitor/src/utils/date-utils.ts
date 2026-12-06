@@ -43,6 +43,21 @@ export function formatDuration(ms: number): string {
 	return r === 0 ? `${h}h` : `${h}h ${r}m`;
 }
 
+/** Whole minutes in the same format: "42 min", "1h 15m". */
+export function formatMinutes(minutes: number): string {
+	return formatDuration(minutes * 60_000);
+}
+
+/**
+ * Whole minutes against a need: "19 of 30 min", in hours once either reaches an hour. Each
+ * figure keeps its parts on one line (no-break space), so a wrap never reads "of 1h" / "30m".
+ */
+export function formatMinutesOf(read: number, needed: number, separator: string): string {
+	if (Math.max(read, needed) < 60) return `${read}${separator}${needed} min`;
+	const unbroken = (minutes: number) => formatMinutes(minutes).replace(" ", "\u00a0");
+	return `${unbroken(read)}${separator}${unbroken(needed)}`;
+}
+
 /** A countdown as "m:ss": "4:59", "0:07". Never below "0:00". */
 export function formatCountdown(ms: number): string {
 	const left = Math.max(0, Math.ceil(ms / 1000));

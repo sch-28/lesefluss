@@ -20,6 +20,7 @@ let model: SpeedModel | undefined;
 let milestones: Milestones = { reached: [], next: [] };
 const sharedCards: ShareCardData[] = [];
 let goalPlan: { plan: Partial<ReadingGoalPlan> } | null = null;
+let periodMinutes = 52;
 let isTrendPending = false;
 let isMilestonesFetching = false;
 let isBookFetching = false;
@@ -41,7 +42,7 @@ vi.mock("../../../services/db/hooks", () => ({
 		},
 		useSettings: () => ({ data: settings }),
 		useSaveSettings: () => ({ mutate: saveSettings }),
-		useStatsPeriodTotals: () => ({ data: { minutes: 52, words: 0, booksFinished: 0 } }),
+		useStatsPeriodTotals: () => ({ data: { minutes: periodMinutes, words: 0, booksFinished: 0 } }),
 		useActiveGoalPlans: () => ({ data: [] }),
 		useStatsStreak: () => ({ data: { current: 0 } }),
 		useReadingGoalPlan: () => ({ data: goalPlan }),
@@ -144,6 +145,7 @@ beforeEach(() => {
 	sharedCards.length = 0;
 	settings.showSessionSummary = true;
 	goalPlan = null;
+	periodMinutes = 52;
 	isTrendPending = false;
 	isMilestonesFetching = false;
 	isBookFetching = false;
@@ -453,6 +455,23 @@ describe("SessionSummarySheet", () => {
 		expect(row?.getAttribute("data-met")).toBe("true");
 		expect(document.querySelector("[data-testid=summary-time]")?.textContent).toBe(
 			"Time15 minToday 52 min",
+		);
+	});
+
+	it("shows the sitting, today and a minute goal in Stats' hours past an hour", async () => {
+		periodMinutes = 80;
+		goalPlan = plan({
+			dailyMinutes: 90,
+			isTodayMet: false,
+			progressToday: { words: 0, percent: 0, minutes: 80 },
+		});
+		view = await render(<SessionSummarySheet />);
+		await readAndClose(75 * MIN);
+		expect(document.querySelector("[data-testid=summary-goal]")?.textContent).toBe(
+			"Goal 1h\u00a020m / 1h\u00a030m",
+		);
+		expect(document.querySelector("[data-testid=summary-time]")?.textContent).toBe(
+			"Time1h 15mToday 1h 20m",
 		);
 	});
 

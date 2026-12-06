@@ -137,4 +137,20 @@ describe("SidebarGoalCard", () => {
 		rendered = await render(<SidebarGoalCard isCollapsed={false} />);
 		expect(label()).toBe("Today 52 min, goal 0 of 30 min, 12-day streak");
 	});
+
+	it("names today's minutes and the goal in Stats' hours past an hour", async () => {
+		plans = [
+			{
+				plan: {
+					...activePlan.plan,
+					dailyMinutes: 90,
+					dailyTarget: { minutes: 90 },
+					progressToday: { minutes: 75 },
+				},
+			},
+		] as typeof plans;
+		todayTotals = { minutes: 75 };
+		rendered = await render(<SidebarGoalCard isCollapsed={false} />);
+		expect(label()).toBe("Today 1h 15m, goal 1h\u00a015m of 1h\u00a030m, 12-day streak");
+	});
 });

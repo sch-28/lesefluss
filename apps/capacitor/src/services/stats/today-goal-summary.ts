@@ -1,3 +1,4 @@
+import { formatMinutesOf } from "../../utils/date-utils";
 import type { ReadingGoalPlan, ReadingGoalPlanResult } from "./reading-goal";
 
 export type TodayGoalSummary =
@@ -43,10 +44,10 @@ export function goalProgressMinutes(progress: GoalProgress): { read: number; nee
 	return { read, needed };
 }
 
-/** "19 of 30 min": the one way every screen shows a goal's progress today. */
+/** "19 of 30 min", "45 min of 1h 30m" past an hour: the one way every screen shows a goal's progress today. */
 export function formatGoalProgress(progress: GoalProgress): string {
 	const { read, needed } = goalProgressMinutes(progress);
-	return `${read} of ${needed} min`;
+	return formatMinutesOf(read, needed, " of ");
 }
 
 /** The goals that can still be edited: a known length and not yet finished. */

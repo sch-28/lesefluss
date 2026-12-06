@@ -20,7 +20,12 @@ import {
 	type ReadingGoalPlan,
 } from "../../../services/stats/reading-goal";
 import { goalProgressMinutes } from "../../../services/stats/today-goal-summary";
-import { formatDayKey, localDateKey, localDateOfKey } from "../../../utils/date-utils";
+import {
+	formatDayKey,
+	formatMinutes,
+	localDateKey,
+	localDateOfKey,
+} from "../../../utils/date-utils";
 import { formatPercent } from "../../../utils/format-percent";
 import { formatReadingTime } from "../../../utils/reading-time";
 
@@ -372,14 +377,15 @@ export function liveToday(
 }
 
 /**
- * A minute goal's figure in minutes, as formatGoalProgress shows them on every
- * other screen; a percent goal's in percent of the book. A met percent goal
+ * A minute goal's figure as formatGoalProgress shows it on every other screen, in
+ * hours once it reaches an hour; a percent goal's in percent of the book. A met percent goal
  * shows its target rather than overshooting it.
  */
 export function todayFigure(today: LiveToday): { done: string; target: string } {
 	if (today.targetMinutes != null) {
 		const { read, needed } = goalProgressMinutes(today);
-		return { done: String(read), target: `${needed} min` };
+		if (Math.max(read, needed) < 60) return { done: String(read), target: `${needed} min` };
+		return { done: formatMinutes(read), target: formatMinutes(needed) };
 	}
 	const done = today.isMet ? today.targetPercent : today.progressPercent;
 	return { done: formatPercent(done, 1), target: formatPercent(today.targetPercent, 1) };
@@ -402,7 +408,7 @@ export function signed(value: number, unit: string): string {
 /** A minute goal names its minutes and a percent goal its percent, each with the other figure. */
 export function goalAmountLabel(goal: ReadingGoal, plan: ReadingGoalPlan): string {
 	if (plan.dailyMinutes != null) {
-		return `${Math.round(plan.dailyMinutes)} min a day · ${formatPercent(plan.dailyTarget.percent, 1)}`;
+		return `${formatMinutes(Math.round(plan.dailyMinutes))} a day · ${formatPercent(plan.dailyTarget.percent, 1)}`;
 	}
 	if (goal.mode === "pace") {
 		return `${formatPercent(goal.dailyPercent, 1)} a day · ${formatReadingTime(plan.dailyTarget.minutes)}`;

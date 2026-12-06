@@ -26,6 +26,7 @@ import {
 } from "@lesefluss/core";
 import { localDateKey } from "../../utils/date-utils";
 import type { ReadingGoal } from "../db/schema";
+import { sittingMinutes } from "./today-minutes";
 
 export type GoalParams = Pick<
 	ReadingGoal,
@@ -202,13 +203,17 @@ export function minuteGoalOf(goal: Pick<GoalParams, "mode" | "dailyMinutes">): n
 	return goal.mode === "pace" && goal.dailyMinutes != null ? goal.dailyMinutes : null;
 }
 
-/** Active minutes read per local day, by the day a sitting ended; sittings split at midnight. */
+/**
+ * Whole minutes read per local day, by the day a sitting ended (sittings split at midnight),
+ * counted as today's total over every book counts them, so a goal never reads above it.
+ */
 function minutesByDay(relevant: GoalSession[]): Map<number, number> {
 	const byDay = new Map<number, number>();
 	for (const s of relevant) {
-		if (!s.durationMs || s.durationMs <= 0) continue;
+		const minutes = sittingMinutes(s.durationMs ?? 0);
+		if (minutes === 0) continue;
 		const day = requireDayNumber(localDateKey(s.endedAt));
-		byDay.set(day, (byDay.get(day) ?? 0) + s.durationMs / 60_000);
+		byDay.set(day, (byDay.get(day) ?? 0) + minutes);
 	}
 	return byDay;
 }

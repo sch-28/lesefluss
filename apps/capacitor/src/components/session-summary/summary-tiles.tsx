@@ -19,7 +19,12 @@ import { goalTone } from "../../pages/library/reading-goal/goal-model";
 import { pageLabel } from "../../services/page-books";
 import type { ReadingGoalPlan } from "../../services/stats/reading-goal";
 import type { SummaryStats } from "../../services/stats/session-summary";
-import { formatDayKey, formatDuration } from "../../utils/date-utils";
+import {
+	formatDayKey,
+	formatDuration,
+	formatMinutes,
+	formatMinutesOf,
+} from "../../utils/date-utils";
 import { formatPercent } from "../../utils/format-percent";
 import { estimatePages } from "../../utils/reading-time";
 import { GoalRing } from "../goal-ring";
@@ -78,8 +83,8 @@ const Caption = ({ children }: { children: ReactNode }) => (
 export function TimeTile({ activeMs, todayMinutes }: { activeMs: number; todayMinutes: number }) {
 	return (
 		<Tile icon={<Clock className="size-3" />} label="Time" testId="summary-time">
-			<Value>{Math.max(1, Math.floor(activeMs / 60_000))} min</Value>
-			<Caption>Today {todayMinutes} min</Caption>
+			<Value>{formatMinutes(Math.max(1, Math.floor(activeMs / 60_000)))}</Value>
+			<Caption>Today {formatMinutes(todayMinutes)}</Caption>
 		</Tile>
 	);
 }
@@ -87,7 +92,7 @@ export function TimeTile({ activeMs, todayMinutes }: { activeMs: number; todayMi
 /** "Goal 15 / 11 min" for a minute goal, so today's minutes over every book stay the Time tile's; "3.3% / 3.3% today · on track 12 Dec" for a percent goal. */
 export function summaryGoalLine(plan: ReadingGoalPlan): string {
 	if (plan.dailyMinutes !== null) {
-		return `Goal ${Math.floor(plan.progressToday.minutes)} / ${plan.dailyMinutes} min`;
+		return `Goal ${formatMinutesOf(Math.floor(plan.progressToday.minutes), plan.dailyMinutes, " / ")}`;
 	}
 	const pace = goalTone(plan) === "behind" ? "behind, finish" : "on track";
 	return `${formatPercent(plan.progressToday.percent, 1)} / ${formatPercent(plan.dailyTarget.percent, 1)} today · ${pace} ${formatDayKey(plan.projectedFinishDate)}`;

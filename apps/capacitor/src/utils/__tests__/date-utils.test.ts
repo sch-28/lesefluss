@@ -5,6 +5,7 @@ import {
 	formatDate,
 	formatDayKey,
 	formatDuration,
+	formatMinutesOf,
 	formatRelative,
 } from "../date-utils";
 
@@ -56,6 +57,14 @@ describe("formatDuration", () => {
 		expect(formatDuration(15 * 60_000)).toBe("15 min");
 		expect(formatDuration(60 * 60_000)).toBe("1h");
 		expect(formatDuration((12 * 60 + 41) * 60_000)).toBe("12h 41m");
+	});
+});
+
+describe("formatMinutesOf", () => {
+	it("stays in minutes under an hour and switches both sides once either reaches one", () => {
+		expect(formatMinutesOf(19, 30, " of ")).toBe("19 of 30 min");
+		expect(formatMinutesOf(45, 90, " / ")).toBe("45\u00a0min / 1h\u00a030m");
+		expect(formatMinutesOf(75, 30, " / ")).toBe("1h\u00a015m / 30\u00a0min");
 	});
 });
 

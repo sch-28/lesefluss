@@ -69,3 +69,20 @@ describe("summarizeTodayGoals", () => {
 		if (summary.kind === "goals") expect(formatGoalProgress(summary)).toBe("28 of 28 min");
 	});
 });
+
+describe("formatGoalProgress", () => {
+	it("keeps minutes under an hour and uses Stats' hours past one", () => {
+		expect(formatGoalProgress({ minutesRead: 59, minutesNeeded: 59, isMet: false })).toBe(
+			"59 of 59 min",
+		);
+		expect(formatGoalProgress({ minutesRead: 45, minutesNeeded: 90, isMet: false })).toBe(
+			"45\u00a0min of 1h\u00a030m",
+		);
+		expect(formatGoalProgress({ minutesRead: 75, minutesNeeded: 90, isMet: false })).toBe(
+			"1h\u00a015m of 1h\u00a030m",
+		);
+		expect(formatGoalProgress({ minutesRead: 0, minutesNeeded: 120, isMet: true })).toBe(
+			"2h of 2h",
+		);
+	});
+});
