@@ -79,16 +79,15 @@ export function TimeTile({ activeMs, todayMinutes }: { activeMs: number; todayMi
 	return (
 		<Tile icon={<Clock className="size-3" />} label="Time" testId="summary-time">
 			<Value>{Math.max(1, Math.floor(activeMs / 60_000))} min</Value>
-			{/* All books: a reading goal counts only its own book, so this may be more than a goal shows (LESE-372). */}
-			<Caption>Today {todayMinutes} min, all books</Caption>
+			<Caption>Today {todayMinutes} min</Caption>
 		</Tile>
 	);
 }
 
-/** "Today 15 / 11 min" for a minute goal, "3.3% / 3.3% today · on track 12 Dec" for a percent goal. */
+/** "Goal 15 / 11 min" for a minute goal, so today's minutes over every book stay the Time tile's; "3.3% / 3.3% today · on track 12 Dec" for a percent goal. */
 export function summaryGoalLine(plan: ReadingGoalPlan): string {
 	if (plan.dailyMinutes !== null) {
-		return `Today ${Math.floor(plan.progressToday.minutes)} / ${plan.dailyMinutes} min`;
+		return `Goal ${Math.floor(plan.progressToday.minutes)} / ${plan.dailyMinutes} min`;
 	}
 	const pace = goalTone(plan) === "behind" ? "behind, finish" : "on track";
 	return `${formatPercent(plan.progressToday.percent, 1)} / ${formatPercent(plan.dailyTarget.percent, 1)} today · ${pace} ${formatDayKey(plan.projectedFinishDate)}`;

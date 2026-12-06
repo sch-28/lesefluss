@@ -75,6 +75,7 @@ export function SidebarSection({
 	onCreate,
 	listRef,
 	hasActiveRow = false,
+	isEmpty = false,
 	children,
 	extra,
 }: {
@@ -85,6 +86,8 @@ export function SidebarSection({
 	listRef?: React.Ref<HTMLUListElement>;
 	/** The current page is one of its rows: while collapsed the heading carries the marker. */
 	hasActiveRow?: boolean;
+	/** Known to have no rows: the + stays shown, so the heading is never a bare label. */
+	isEmpty?: boolean;
 	children: React.ReactNode;
 	/** Rendered whether or not the list is open: the section's menus and dialogs. */
 	extra?: React.ReactNode;
@@ -119,7 +122,7 @@ export function SidebarSection({
 					aria-label={createLabel}
 					title={createLabel}
 					className={cn(
-						REVEALED,
+						!isEmpty && REVEALED,
 						"inline-flex size-6 items-center justify-center rounded-md text-sidebar-foreground/60 outline-none hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring/50 group-hover/header:pointer-events-auto group-hover/header:opacity-100 group-has-[:focus-visible]/header:pointer-events-auto group-has-[:focus-visible]/header:opacity-100",
 					)}
 				>

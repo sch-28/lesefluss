@@ -4,13 +4,14 @@ import type { CollectionWithCount } from "../../../services/db/queries/collectio
 import { click, type Rendered, render } from "../../../test/render";
 
 let collectionsData: CollectionWithCount[] | undefined;
+const navigate = vi.fn();
 let location: { pathname: string; search: Record<string, string> } = {
 	pathname: "/tabs/library",
 	search: {},
 };
 
 vi.mock("@tanstack/react-router", () => ({
-	useNavigate: () => vi.fn(),
+	useNavigate: () => navigate,
 	useLocation: () => location,
 	Link: ({ children, ...rest }: { children: React.ReactNode }) => <a {...rest}>{children}</a>,
 }));
@@ -93,14 +94,31 @@ describe("SidebarCollections", () => {
 		expect(active?.className).not.toMatch(/text-primary|before:/);
 	});
 
-	it("hides the section once there is no collection, but not while loading", async () => {
+	it("keeps an empty section's heading with its + always shown, and the section while loading", async () => {
 		collectionsData = [];
 		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
-		expect(rendered?.container.innerHTML).toBe("");
+		expect(rendered?.container.querySelector('section[aria-label="Collections"]')).not.toBeNull();
+		expect(rendered?.getButton("New collection").className).not.toMatch(/(^| )opacity-0( |$)/);
+		await click(rendered?.getButton("New collection") as HTMLElement);
+		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/library/collections/new" });
 		rendered?.unmount();
 		collectionsData = undefined;
 		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
 		expect(rendered?.container.querySelector('section[aria-label="Collections"]')).not.toBeNull();
+		expect(rendered?.getButton("New collection").className).toMatch(/(^| )opacity-0( |$)/);
+	});
+
+	it("reveals the + of a section with rows on hover or focus only", async () => {
+		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
+		const create = rendered?.getButton("New collection") as HTMLElement;
+		expect(create.className).toMatch(/(^| )opacity-0( |$)/);
+		expect(create.className).toContain("group-hover/header:opacity-100");
+	});
+
+	it("collapsed with no collection, shows no rail icon", async () => {
+		collectionsData = [];
+		rendered = await render(<SidebarCollections isCollapsed onExpand={vi.fn()} />);
+		expect(rendered?.container.innerHTML).toBe("");
 	});
 
 	it("collapses under its heading and stays collapsed when mounted again", async () => {

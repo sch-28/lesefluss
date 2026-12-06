@@ -33,7 +33,7 @@ type Props = React.PropsWithChildren<{
 export function PageBar(props: Props) {
 	const { view, page, pageCount, anchorPage, zoom, isRtl = false, spread = null } = props;
 	const isHeldOpen = props.isHeldOpen ?? false;
-	const [isShown, setShown] = useBarShown(view);
+	const [isShown, show] = useBarShown(view);
 	const [preview, setPreview] = useState<number | null>(null);
 	const trackRef = useRef<HTMLDivElement>(null);
 	useEffect(() => (trackRef.current ? markTabFocus(trackRef.current) : undefined), []);
@@ -87,7 +87,7 @@ export function PageBar(props: Props) {
 					onPointerDown={(event) => {
 						if (event.button !== 0) return;
 						event.currentTarget.setPointerCapture?.(event.pointerId);
-						setShown(true);
+						show();
 						setPreview(pageAt(event));
 					}}
 					onPointerMove={(event) => preview !== null && setPreview(pageAt(event))}

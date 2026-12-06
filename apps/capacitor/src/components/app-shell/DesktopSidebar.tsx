@@ -128,7 +128,6 @@ export function DesktopSidebar() {
 				data-testid="sidebar-tools"
 			>
 				<SidebarGoalCard isCollapsed={isCollapsed} />
-				{/* Touch too: with an empty Collections or Series hidden, its New lives here. */}
 				<SidebarTool
 					icon={CommandIcon}
 					label="Command palette"

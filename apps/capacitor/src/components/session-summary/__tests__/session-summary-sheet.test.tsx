@@ -42,6 +42,8 @@ vi.mock("../../../services/db/hooks", () => ({
 		useSettings: () => ({ data: settings }),
 		useSaveSettings: () => ({ mutate: saveSettings }),
 		useStatsPeriodTotals: () => ({ data: { minutes: 52, words: 0, booksFinished: 0 } }),
+		useActiveGoalPlans: () => ({ data: [] }),
+		useStatsStreak: () => ({ data: { current: 0 } }),
 		useReadingGoalPlan: () => ({ data: goalPlan }),
 		useStatsWpmTrend: () => ({ data: undefined, isPending: isTrendPending }),
 		useStatsMilestones: () => ({ data: milestones, isFetching: isMilestonesFetching }),
@@ -95,8 +97,11 @@ vi.mock("@lesefluss/ui/dropdown-menu", () => {
 	};
 });
 vi.mock("../../book-cover", () => ({ default: () => null }));
+vi.mock("../../../hooks/use-continue-reading", () => ({ useContinueReading: () => null }));
+vi.mock("../../../pages/library/reading-goal/goal-sheet-for", () => ({ GoalSheetFor: () => null }));
 
 const { SessionSummarySheet } = await import("../session-summary-sheet");
+const { SidebarGoalCard } = await import("../../app-shell/sidebar-goal-card");
 
 function sitting(durationMs: number, mode: SessionRow["mode"] = "scroll", wpm = 250): SessionRow {
 	return {
@@ -180,6 +185,20 @@ describe("SessionSummarySheet", () => {
 		expect(document.querySelector("[data-testid=summary-words]")?.textContent).toContain("8,500");
 		expect(document.querySelector("[data-testid=summary-speed]")?.textContent).toContain("250");
 		expect(document.querySelector("[data-testid=summary-book]")?.textContent).toContain("41 → 50%");
+	});
+
+	it("shows the same today's minutes as the sidebar goal card (LESE-373)", async () => {
+		view = await render(
+			<>
+				<SidebarGoalCard isCollapsed={false} />
+				<SessionSummarySheet />
+			</>,
+		);
+		await readAndClose(34 * MIN);
+		const caption = document.querySelector("[data-testid=summary-time]")?.textContent ?? "";
+		const card = document.querySelector("[data-testid=sidebar-goal-card-streak]")?.textContent;
+		expect(caption).toMatch(/Today 52 min$/);
+		expect(card).toBe("Today 52 min, no streak yet");
 	});
 
 	it("shows a page book's pages and time, never words or a speed (LESE-280)", async () => {
@@ -430,10 +449,10 @@ describe("SessionSummarySheet", () => {
 		view = await render(<SessionSummarySheet />);
 		await readAndClose(15 * MIN);
 		const row = document.querySelector("[data-testid=summary-goal]");
-		expect(row?.textContent).toBe("Today 15 / 11 minMet");
+		expect(row?.textContent).toBe("Goal 15 / 11 minMet");
 		expect(row?.getAttribute("data-met")).toBe("true");
 		expect(document.querySelector("[data-testid=summary-time]")?.textContent).toBe(
-			"Time15 minToday 52 min, all books",
+			"Time15 minToday 52 min",
 		);
 	});
 

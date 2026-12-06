@@ -84,7 +84,7 @@ export function PageChrome({
 }: Props) {
 	const appearance = useAppearanceSettings();
 	const sheets = useSheets(outline.chapters.length > 0);
-	const fullscreen = useReaderFullscreen(NO_PLAYBACK);
+	const fullscreen = useReaderFullscreen(NO_PLAYBACK, view);
 	const browsing = useBrowsing(controller);
 	const textColumn = readerColumnWidthPx(appearance.fontSize, appearance.margin);
 	const column = Math.max(textColumn, spreadWidthPx ?? 0);

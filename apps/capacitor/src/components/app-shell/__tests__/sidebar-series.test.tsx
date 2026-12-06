@@ -111,10 +111,19 @@ const slotCounts = () =>
 	);
 
 describe("SidebarSeries", () => {
-	it("without a non-empty series, hides the section", async () => {
+	it("without a non-empty series, keeps the heading with its + always shown and no rows", async () => {
 		collections = [series("empty", 0), { ...series("plain"), seriesKey: null }];
 		rendered = await render(<SidebarSeries isCollapsed={false} />);
-		expect(rendered.container.innerHTML).toBe("");
+		expect(rendered.container.querySelector('section[aria-label="Series"]')).not.toBeNull();
+		expect(rows()).toHaveLength(0);
+		expect(allSeriesLink()).toBeNull();
+		const create = rendered.getButton("New series");
+		expect(create.className).not.toMatch(/(^| )opacity-0( |$)/);
+		await click(create);
+		expect(navigate).toHaveBeenCalledWith({
+			to: "/tabs/library/collections/new",
+			search: { series: true },
+		});
 	});
 
 	it("keeps the section while the series still load", async () => {

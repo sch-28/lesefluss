@@ -47,10 +47,8 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 	const activeId = activeCollectionId(location.pathname, location.search);
 	const listRef = useActiveRowInView(activeId, collections.length);
 
-	// Hidden once known to be empty; New collection stays in the palette and the library.
-	if (data && collections.length === 0) return null;
-
 	if (isCollapsed) {
+		if (data && collections.length === 0) return null;
 		return (
 			<button
 				type="button"
@@ -113,6 +111,7 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 			onCreate={newCollection}
 			listRef={listRef}
 			hasActiveRow={collections.some((c) => c.id === activeId)}
+			isEmpty={data !== undefined && collections.length === 0}
 			extra={
 				<CollectionActions
 					collection={menuFor}

@@ -142,14 +142,3 @@ export function summarize(
 		rsvp,
 	};
 }
-
-/** Today's minutes before this sitting, and the total with it. */
-export function todayMinutes(
-	todayMs: number,
-	sittingMs: number,
-): { earlier: number; total: number } {
-	// The sitting's last write may not have landed in today's totals yet.
-	const total = Math.max(todayMs, sittingMs);
-	// Whole minutes down, as Stats and Sessions show them, so the same day reads the same.
-	return { earlier: Math.floor((total - sittingMs) / 60_000), total: Math.floor(total / 60_000) };
-}

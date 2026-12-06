@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FINE_POINTER_QUERY, useMediaQuery } from "../../hooks/use-media-query";
 import { queryHooks } from "../../services/db/hooks";
 import { IS_READER_WINDOW_SUPPORTED } from "../../services/reader-window";
 
@@ -21,8 +22,10 @@ export function isFullscreenEscape(now = performance.now()): boolean {
 
 export type Fullscreen = {
 	isFullscreen: boolean;
-	/** Web only: the header leaves the screen and slides back in at the top edge. Touch has no such edge. */
+	/** The header leaves the screen: it slides back in at the top edge, or on a tap where touch has no such edge. */
 	hidesHeader: boolean;
+	/** Touch: a tap on the book brings the header back with the bars (LESE-373). */
+	revealsOnTap: boolean;
 	toggle: () => void;
 	exit: () => void;
 };
@@ -35,8 +38,10 @@ export type Fullscreen = {
 export function useFullscreen({ onExit }: { onExit: () => void }): Fullscreen {
 	const browser = useBrowserFullscreen({ onExit });
 	const immersive = useImmersive({ onExit });
-	if (IS_READER_WINDOW_SUPPORTED) return { ...immersive, hidesHeader: false };
-	return { ...browser, hidesHeader: browser.isFullscreen };
+	const isFinePointer = useMediaQuery(FINE_POINTER_QUERY);
+	if (IS_READER_WINDOW_SUPPORTED)
+		return { ...immersive, hidesHeader: immersive.isFullscreen, revealsOnTap: true };
+	return { ...browser, hidesHeader: browser.isFullscreen, revealsOnTap: !isFinePointer };
 }
 
 /**

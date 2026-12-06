@@ -58,8 +58,8 @@ export function buildTextView(
 	const api = { ...readerApi, relayout: () => layout.relayout() };
 	const { rectsFor } = layout;
 	const { subscribe: onMoved } = moves;
-	const { onBarCue } = cues;
-	const view = { api, decorations, overlays, input, rectsFor, ...steps, onMoved, onBarCue };
+	const { cue, onBarCue } = cues;
+	const view = { api, decorations, overlays, input, rectsFor, ...steps, onMoved, cue, onBarCue };
 	return {
 		view: { ...view, pagesIn: page?.pagesIn ?? null, end: page?.end ?? end?.el ?? null },
 		destroy() {

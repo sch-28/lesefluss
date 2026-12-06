@@ -92,7 +92,7 @@ export function ReaderChrome({
 	);
 	const sheets = useSheets(chapters.length > 0, selection.clear);
 	props.searchRef.current = sheets.searchFor;
-	const fullscreen = useReaderFullscreen(playback);
+	const fullscreen = useReaderFullscreen(playback, view);
 	const isReady = !!api && !!outline;
 	const { column, isMultiColumn, isWide } = chromeColumn(appearance, readerWidth, !!rsvp);
 	// Where the bar can rest it lies over the text; RSVP and several columns keep it open in the flow,

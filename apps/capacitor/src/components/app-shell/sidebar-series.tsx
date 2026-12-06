@@ -65,9 +65,6 @@ export function SidebarSeries({ isCollapsed }: { isCollapsed: boolean }) {
 		);
 	};
 
-	// Hidden once known to be empty; New series stays in the palette and the library.
-	if (!isPending && entries.length === 0) return null;
-
 	if (isCollapsed) {
 		if (entries.length === 0) return null;
 		return (
@@ -98,6 +95,7 @@ export function SidebarSeries({ isCollapsed }: { isCollapsed: boolean }) {
 			onCreate={() => navigate({ to: "/tabs/library/collections/new", search: { series: true } })}
 			listRef={listRef}
 			hasActiveRow={activeKey !== undefined}
+			isEmpty={!isPending && entries.length === 0}
 			extra={
 				<CollectionActions
 					collection={menuFor}

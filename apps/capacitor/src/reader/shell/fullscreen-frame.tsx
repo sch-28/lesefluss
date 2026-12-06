@@ -7,48 +7,47 @@ import {
 	useFullscreen,
 	useRevealOnHover,
 } from "@/pages/reader/use-fullscreen";
+import type { BarCues } from "./bar-cues";
+import { useBarShown } from "./use-bar-shown";
 import type { Playback } from "./use-playback";
 
 export type ReaderFullscreen = {
 	isOn: boolean;
 	hidesHeader: boolean;
+	/** Touch: a tap brought the bars, and the header with them; RSVP takes every tap, so there it stays. */
+	isTapShown: boolean;
 	toggle: () => void;
 	exit: () => void;
 };
 
 /** Fullscreen: leaving it, by any way, pauses RSVP. Android back leaves it before the book. */
-export function useReaderFullscreen(playback: Pick<Playback, "rsvp">): ReaderFullscreen | null {
+export function useReaderFullscreen(
+	playback: Pick<Playback, "rsvp">,
+	cues: BarCues | null,
+): ReaderFullscreen | null {
 	const screen = useFullscreen({ onExit: () => playback.rsvp?.handle.current?.pause() });
-	const { isFullscreen, exit } = screen;
+	const { isFullscreen, hidesHeader, toggle, exit } = screen;
+	const [isBarShown] = useBarShown(screen.revealsOnTap ? cues : null);
 	useEffect(() => {
 		if (!isFullscreen || !isFullscreenSupported()) return;
+		cues?.cue("hide");
 		return pushLastResortBackHandler(() => {
 			exit();
 			return true;
 		});
-	}, [isFullscreen, exit]);
+	}, [isFullscreen, exit, cues]);
 	if (!isFullscreenSupported()) return null;
-	return {
-		isOn: screen.isFullscreen,
-		hidesHeader: screen.hidesHeader,
-		toggle: screen.toggle,
-		exit: screen.exit,
-	};
+	const hides = hidesHeader && !(screen.revealsOnTap && playback.rsvp);
+	return { isOn: isFullscreen, hidesHeader: hides, isTapShown: hides && isBarShown, toggle, exit };
 }
 
-/**
- * In fullscreen the header lies over the text and slides in while the pointer
- * is at the top edge or on it.
- */
-export function FullscreenFrame({
-	fullscreen,
-	children,
-}: {
-	fullscreen: ReaderFullscreen | null;
-	children: ReactNode;
-}) {
+type FrameProps = { fullscreen: ReaderFullscreen | null; children: ReactNode };
+
+/** In fullscreen the header lies over the text: it slides in at the top edge, or with the bars on touch. */
+export function FullscreenFrame({ fullscreen, children }: FrameProps) {
 	const isOn = !!fullscreen?.hidesHeader;
 	const reveal = useRevealOnHover(isOn, hasOpenOverlay);
+	const isRevealed = reveal.isRevealed || !!fullscreen?.isTapShown;
 	return (
 		<>
 			{isOn && (
@@ -65,7 +64,7 @@ export function FullscreenFrame({
 					"contents",
 					isOn &&
 						"fixed inset-x-0 top-0 z-40 block shadow-lg transition-transform duration-200 focus-within:translate-y-0 motion-reduce:transition-none",
-					isOn && !reveal.isRevealed && "-translate-y-full",
+					isOn && !isRevealed && "-translate-y-full",
 				)}
 				onPointerEnter={isOn ? reveal.reveal : undefined}
 				onPointerLeave={isOn ? reveal.hideSoon : undefined}

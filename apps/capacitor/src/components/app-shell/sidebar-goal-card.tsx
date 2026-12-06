@@ -2,40 +2,47 @@ import { cn } from "@lesefluss/ui/utils";
 import { Minus, Target } from "lucide-react";
 import { useState } from "react";
 import { useContinueReading } from "../../hooks/use-continue-reading";
+import { useLocalDayNow } from "../../hooks/use-local-day";
+import { useTodayTotals } from "../../hooks/use-today-totals";
 import { canStartGoal } from "../../pages/library/reading-goal/goal-model";
 import { GoalSheetFor } from "../../pages/library/reading-goal/goal-sheet-for";
 import { queryHooks } from "../../services/db/hooks";
 import { formatGoalProgress, summarizeTodayGoals } from "../../services/stats/today-goal-summary";
+import { todayMinutes } from "../../services/stats/today-minutes";
 import { GoalRing } from "../goal-ring";
 
 const RING_SIZE = 32;
 
 function streakLabel(days: number): string {
-	return days > 0 ? `${days}-day streak` : "No streak yet";
+	return days > 0 ? `${days}-day streak` : "no streak yet";
 }
 
 /**
  * Today's goals and the streak as a ring in the sidebar's footer row, named in its
- * tooltip; a click continues the book read last. The streak shows even with no book
- * to continue or to set a goal for.
+ * tooltip with today's minutes over every book, the session sheet's number; a click
+ * continues the book read last. The streak shows even with no book to continue or
+ * to set a goal for.
  */
 export function SidebarGoalCard({ isCollapsed }: { isCollapsed: boolean }) {
 	const continueReading = useContinueReading();
 	const plans = queryHooks.useActiveGoalPlans();
 	const streak = queryHooks.useStatsStreak();
+	const today = useTodayTotals(useLocalDayNow());
 	const [isSetupOpen, setSetupOpen] = useState(false);
 
 	if (!plans.data) return null;
 	const book = continueReading?.book;
 	const summary = summarizeTodayGoals(plans.data);
 	const streakText = streakLabel(streak.data?.current ?? 0);
+	const todayText = today.data ? `today ${todayMinutes(today.data.minutes)} min, ` : "";
+	const named = (status: string) =>
+		book ? `Continue ${book.title}: ${todayText}${status}` : capitalize(`${todayText}${status}`);
 
 	if (summary.kind === "goals") {
-		const goals = `${formatGoalProgress(summary)}, ${streakText}`;
 		return (
 			<RingButton
 				isCollapsed={isCollapsed}
-				label={book ? `Continue ${book.title}: ${goals}` : `Today's reading goals: ${goals}`}
+				label={named(`goal ${formatGoalProgress(summary)}, ${streakText}`)}
 				onClick={continueReading?.open}
 				ring={<GoalRing size={RING_SIZE} fraction={summary.fraction} isMet={summary.isMet} />}
 				testId="sidebar-goal-card"
@@ -70,7 +77,7 @@ export function SidebarGoalCard({ isCollapsed }: { isCollapsed: boolean }) {
 	return (
 		<RingButton
 			isCollapsed={isCollapsed}
-			label={book ? `Continue ${book.title}: ${streakText}` : streakText}
+			label={named(streakText)}
 			onClick={continueReading?.open}
 			ring={
 				<GoalRing size={RING_SIZE} fraction={0}>
@@ -81,6 +88,8 @@ export function SidebarGoalCard({ isCollapsed }: { isCollapsed: boolean }) {
 		/>
 	);
 }
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function RingButton({
 	isCollapsed,

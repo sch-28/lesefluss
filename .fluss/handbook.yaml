@@ -56,7 +56,7 @@ solutions:
 
       **Menus**
       - No menu with a single item: show that action directly.
-      - A menu trigger is always visible, never hover-only.
+      - A menu trigger is always visible, never hover-only (the desktop sidebar's rows aside).
       - On a fine pointer a menu opens anchored at its trigger, never as a bottom sheet.
       - On touch every menu opens as a bottom sheet, whatever its item count.
       - Near a viewport edge a menu or popover flips or shifts to stay fully on screen, keeping at
@@ -69,9 +69,17 @@ solutions:
       - A page's create action uses one button variant across pages.
       - A "New X" screen offers no toggle that turns it into another kind.
 
-      **Desktop sidebar:** at 1280x720 and 1262x606 every section heading (Smart shelves,
-      Collections, Series) and its + are visible without scrolling the sidebar; the footer yields
-      space, and long lists scroll inside their section.
+      **Desktop sidebar** (LESE-369, LESE-373)
+      - Section headings (Smart shelves, Collections, Series) always show, an empty section's too;
+        an empty section keeps its + shown at rest, so its heading is never a bare label.
+      - A heading's + and a row's `...` reveal on hover or keyboard focus on a fine pointer, and
+        always show on touch; this is the one exception to "never hover-only" under Menus.
+      - A row's count and its `...` share one fixed slot and crossfade, so hovering never moves
+        the name or the count.
+      - The active row is a soft fill, never a coloured text or a bar; while its section is
+        collapsed, the heading carries the fill.
+      - At 1280x720 and 1262x606 every heading and its + are visible without scrolling the
+        sidebar; the footer yields space, and long lists scroll inside their section.
 
       **States**
       - A failed load never also shows "nothing here" rows derived from it; the error replaces

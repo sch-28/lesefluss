@@ -1,7 +1,7 @@
 import { computeSpeedModel, wordPos } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
 import type { SessionRow } from "../../reading-sessions/rules";
-import { summarize, todayMinutes } from "../session-summary";
+import { summarize } from "../session-summary";
 
 const MIN = 60_000;
 const NOW = 1_800_000_000_000;
@@ -229,19 +229,5 @@ describe("summarize", () => {
 	it("leaves out what it cannot know", () => {
 		const stats = summarize([row({ mode: "rsvp", wordsRead: 30 * 500 })], 0, undefined);
 		expect(stats).toMatchObject({ deltaWpm: null, fromPercent: null, toPercent: null, rsvp: null });
-	});
-});
-
-describe("todayMinutes", () => {
-	it("counts whole minutes down, as Sessions shows them", () => {
-		expect(todayMinutes(106_000, 106_000)).toEqual({ earlier: 0, total: 1 });
-	});
-
-	it("splits today into earlier reading and this sitting", () => {
-		expect(todayMinutes(52 * MIN, 34 * MIN)).toEqual({ earlier: 18, total: 52 });
-	});
-
-	it("counts the sitting before its write reaches today's totals", () => {
-		expect(todayMinutes(10 * MIN, 34 * MIN)).toEqual({ earlier: 0, total: 34 });
 	});
 });

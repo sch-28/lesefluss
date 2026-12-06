@@ -2,6 +2,8 @@ package app.lesefluss;
 
 import android.app.Activity;
 import android.content.pm.ActivityInfo;
+import android.os.Build;
+import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 
@@ -26,6 +28,11 @@ public class ReaderWindowPlugin extends Plugin {
 
     private float brightness = SYSTEM_BRIGHTNESS;
     private boolean immersive = false;
+
+    @Override
+    public void load() {
+        getActivity().getWindow().getDecorView().getViewTreeObserver().addOnPreDrawListener(this::dropCutoutPadding);
+    }
 
     /** `value` 0..1, or below 0 for the system brightness. */
     @PluginMethod
@@ -68,6 +75,14 @@ public class ReaderWindowPlugin extends Plugin {
         Activity activity = getActivity();
         if (activity == null) return;
         Window window = activity.getWindow();
+        // Below API 35 the default mode letterboxes a window without bars out of the cutout.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams params = window.getAttributes();
+            params.layoutInDisplayCutoutMode = on
+                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+            window.setAttributes(params);
+        }
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
         if (on) {
             controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
@@ -75,6 +90,27 @@ public class ReaderWindowPlugin extends Plugin {
         } else {
             controller.show(WindowInsetsCompat.Type.systemBars());
         }
+    }
+
+    /**
+     * Capacitor's SystemBars pads the decor by the cutout as well as the bars (WebView below 140),
+     * so hidden bars would leave a band under a top cutout. Immersive takes that padding back
+     * before the frame draws and hands the cutout to the page as `--safe-area-inset-top`, which
+     * the revealed header pads by. The script is posted after Capacitor's own, which set it to 0.
+     * A side cutout in landscape keeps its padding. Showing the bars dispatches new insets and
+     * Capacitor pads and sets the variable again.
+     */
+    private boolean dropCutoutPadding() {
+        Activity activity = getActivity();
+        if (!immersive || activity == null) return true;
+        View decor = activity.getWindow().getDecorView();
+        if (decor.getPaddingTop() == 0) return true;
+        int cutoutTop = decor.getPaddingTop();
+        decor.setPadding(decor.getPaddingLeft(), 0, decor.getPaddingRight(), decor.getPaddingBottom());
+        int topCss = (int) (cutoutTop / activity.getResources().getDisplayMetrics().density);
+        String script = "document.documentElement.style.setProperty('--safe-area-inset-top','" + topCss + "px')";
+        getBridge().executeOnMainThread(() -> getBridge().getWebView().evaluateJavascript(script, null));
+        return false;
     }
 
     // The window keeps its override while paused; the reader's brightness is

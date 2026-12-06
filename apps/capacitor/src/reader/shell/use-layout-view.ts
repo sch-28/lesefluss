@@ -26,6 +26,7 @@ export type LayoutView = {
 	/** The focus is on the book's view, whose own keys page or scroll it. */
 	hasFocus(): boolean;
 	onMoved(listener: () => void): () => void;
+	cue: BarCues["cue"];
 	onBarCue: BarCues["onBarCue"];
 	/** The page layout's screens in a span of words; null in scroll. */
 	pagesIn: PageLayout["pagesIn"] | null;

@@ -114,7 +114,7 @@ describe("fullscreen in the Android app", () => {
 		await onPlatform("android");
 	});
 
-	it("turning it on saves the choice for the next book and keeps the reader header", async () => {
+	it("turning it on saves the choice for the next book", async () => {
 		const onExit = vi.fn();
 		const result = await mountFullscreen(onExit);
 		expect(result.current.hidesHeader).toBe(false);
@@ -128,6 +128,8 @@ describe("fullscreen in the Android app", () => {
 		const onExit = vi.fn();
 		const result = await mountFullscreen(onExit);
 		expect(result.current.isFullscreen).toBe(true);
+		expect(result.current.hidesHeader, "no band where the status bar was (LESE-373)").toBe(true);
+		expect(result.current.revealsOnTap, "touch has no top edge to hover").toBe(true);
 		act(() => result.current.exit());
 		expect(db.save).toHaveBeenCalledWith({ readerFullscreen: false });
 		expect(onExit).toHaveBeenCalledTimes(1);
@@ -154,7 +156,7 @@ describe("Android back in fullscreen (LESE-372)", () => {
 		const { consumeBackPress } = await import("@lesefluss/ui/overlay-back");
 		const pause = vi.fn();
 		const Probe = () => {
-			useReaderFullscreen({ rsvp: { handle: { current: { pause } } } } as never);
+			useReaderFullscreen({ rsvp: { handle: { current: { pause } } } } as never, null);
 			return null;
 		};
 		mounted = await render(createElement(Probe));
@@ -163,5 +165,138 @@ describe("Android back in fullscreen (LESE-372)", () => {
 		expect(pause).toHaveBeenCalledTimes(1);
 		await mounted.rerender(createElement(Probe));
 		expect(consumeBackPress()).toBe(false);
+	});
+});
+
+/** The reader's fullscreen header, with bar cues standing in for the view's taps. */
+async function mountHeader() {
+	const { FullscreenFrame, useReaderFullscreen } = await import(
+		"../../../reader/shell/fullscreen-frame"
+	);
+	const { barCues } = await import("../../../reader/shell/bar-cues");
+	const cues = barCues();
+	const screen = { current: null as ReturnType<typeof useReaderFullscreen> };
+	const Probe = () => {
+		screen.current = useReaderFullscreen({ rsvp: null }, cues);
+		return createElement(
+			FullscreenFrame,
+			{ fullscreen: screen.current } as never,
+			createElement("header"),
+		);
+	};
+	mounted = await render(createElement(Probe));
+	const isHidden = () =>
+		mounted?.container
+			.querySelector("[data-testid=fullscreen-header]")
+			?.className.includes("-translate-y-full");
+	return { cues, isHidden, screen, Probe };
+}
+
+describe("the fullscreen header (LESE-373)", () => {
+	afterEach(() => {
+		db.save = () => {};
+		mounted?.unmount();
+		mounted = null;
+		for (const key of ["fullscreenElement", "exitFullscreen"])
+			Reflect.deleteProperty(document, key);
+		Reflect.deleteProperty(window, "matchMedia");
+	});
+
+	it("leaves the screen in the Android app, and a tap that brings the bars brings it too", async () => {
+		db.settings = { readerFullscreen: true };
+		await onPlatform("android");
+		const { cues, isHidden } = await mountHeader();
+		expect(isHidden(), "no band where the status bar was").toBe(true);
+		act(() => cues.cue("show"));
+		expect(isHidden()).toBe(false);
+		act(() => cues.cue("hide"));
+		expect(isHidden(), "the user's move takes it away with the bars").toBe(true);
+		act(() => cues.cue("toggle"));
+		expect(isHidden(), "a page's middle tap toggles it").toBe(false);
+	});
+
+	it("enters fullscreen with the header away, even when it was shown as fullscreen was left", async () => {
+		db.settings = { readerFullscreen: true };
+		await onPlatform("android");
+		const { cues, isHidden, screen, Probe } = await mountHeader();
+		db.save = (patch) => Object.assign(db.settings, patch);
+		act(() => cues.cue("show"));
+		act(() => screen.current?.exit());
+		await mounted?.rerender(createElement(Probe));
+		expect(screen.current?.isOn).toBe(false);
+		act(() => screen.current?.toggle());
+		await mounted?.rerender(createElement(Probe));
+		expect(screen.current?.isOn).toBe(true);
+		expect(isHidden()).toBe(true);
+	});
+
+	it("keeps the header in RSVP on touch, where a tap never reaches the bars", async () => {
+		db.settings = { readerFullscreen: true };
+		await onPlatform("android");
+		const { useReaderFullscreen } = await import("../../../reader/shell/fullscreen-frame");
+		const result = { current: null as ReturnType<typeof useReaderFullscreen> };
+		const Probe = () => {
+			result.current = useReaderFullscreen({ rsvp: {} } as never, null);
+			return null;
+		};
+		mounted = await render(createElement(Probe));
+		expect(result.current?.isOn).toBe(true);
+		expect(result.current?.hidesHeader).toBe(false);
+	});
+
+	it("follows the bar when it opens itself, so a later middle tap hides both", async () => {
+		db.settings = { readerFullscreen: true };
+		await onPlatform("android");
+		const { useBarShown } = await import("../../../reader/shell/use-bar-shown");
+		const { cues, isHidden } = await mountHeader();
+		const bar = { current: null as unknown as ReturnType<typeof useBarShown> };
+		const view = { ...cues, pagesIn: null } as never;
+		const Bar = () => {
+			bar.current = useBarShown(view);
+			return null;
+		};
+		const barRoot = await render(createElement(Bar));
+		act(() => bar.current[1]());
+		expect(bar.current[0], "a drag on the resting bar opens it").toBe(true);
+		expect(isHidden(), "and brings the header").toBe(false);
+		act(() => cues.cue("toggle"));
+		expect(bar.current[0]).toBe(false);
+		expect(isHidden()).toBe(true);
+		barRoot.unmount();
+	});
+
+	async function onWeb(isCoarse: boolean) {
+		Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
+		Object.defineProperty(document, "fullscreenElement", {
+			value: document.documentElement,
+			configurable: true,
+		});
+		Object.defineProperty(document, "exitFullscreen", {
+			value: () => Promise.resolve(),
+			configurable: true,
+		});
+		Object.defineProperty(window, "matchMedia", {
+			value: (query: string) => ({
+				matches: query === "(pointer: fine)" && !isCoarse,
+				addEventListener: () => {},
+				removeEventListener: () => {},
+			}),
+			configurable: true,
+		});
+		await onPlatform("web");
+		return mountHeader();
+	}
+
+	it("on the web with a fine pointer, a click leaves it to the top edge", async () => {
+		const { cues, isHidden } = await onWeb(false);
+		expect(isHidden()).toBe(true);
+		act(() => cues.cue("show"));
+		expect(isHidden()).toBe(true);
+	});
+
+	it("on the web on touch, a tap brings it as in the app", async () => {
+		const { cues, isHidden } = await onWeb(true);
+		act(() => cues.cue("show"));
+		expect(isHidden()).toBe(false);
 	});
 });
