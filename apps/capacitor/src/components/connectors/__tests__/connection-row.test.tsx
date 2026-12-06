@@ -22,6 +22,9 @@ const connection = (label: string, connectedHere: boolean): Connection => ({
 	deleted: false,
 	createdAt: 1,
 	updatedAt: 1,
+	sharedBy: null,
+	sharedByConnectorId: null,
+	sharedByName: null,
 	connectedHere,
 	keysRemembered: false,
 });

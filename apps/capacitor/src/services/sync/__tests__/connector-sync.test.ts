@@ -12,6 +12,9 @@ const row = (id: string, updatedAt: number, label = "NAS"): ConnectorRow => ({
 	deleted: false,
 	createdAt: 1,
 	updatedAt,
+	sharedBy: null,
+	sharedByConnectorId: null,
+	sharedByName: null,
 });
 
 describe("buildConnectorMerge", () => {
@@ -94,5 +97,32 @@ describe("pushableConnectors", () => {
 			"plainHttp",
 			"updatedAt",
 		]);
+	});
+});
+
+describe("who shared a connection, in the sync", () => {
+	const shared = {
+		sharedBy: "senderUser",
+		sharedByConnectorId: "cccc3333cccc3333",
+		sharedByName: "Mara",
+	};
+
+	it("pushes the fields only for a received connection", () => {
+		expect(connectorToSync(row("aaaa1111", 1))).not.toHaveProperty("sharedBy");
+		expect(connectorToSync({ ...row("aaaa1111", 1), ...shared })).toMatchObject(shared);
+	});
+
+	it("fills them from the server once and keeps local ones", () => {
+		const fromServer = buildConnectorMerge(
+			[row("aaaa1111", 1)],
+			[connectorToSync({ ...row("aaaa1111", 5), ...shared })],
+		);
+		expect(fromServer.upserts[0]).toMatchObject(shared);
+
+		const kept = buildConnectorMerge(
+			[{ ...row("aaaa1111", 1), ...shared }],
+			[connectorToSync(row("aaaa1111", 5, "Renamed"))],
+		);
+		expect(kept.upserts[0]).toMatchObject({ label: "Renamed", ...shared });
 	});
 });

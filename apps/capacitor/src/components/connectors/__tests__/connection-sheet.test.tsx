@@ -77,6 +77,9 @@ const shelf: Connection = {
 	deleted: false,
 	createdAt: 1,
 	updatedAt: 1,
+	sharedBy: null,
+	sharedByConnectorId: null,
+	sharedByName: null,
 	connectedHere: true,
 	keysRemembered: false,
 };

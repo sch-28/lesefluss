@@ -11,6 +11,7 @@ import {
 	CONNECTOR_LABEL_MAX,
 	type ConnectorKind,
 	isConnectorDisplayHost,
+	SHARED_BY_NAME_MAX,
 } from "../sync";
 import { PAIR_MAX_PLAINTEXT_BYTES, PairRefusedError } from "./protocol";
 
@@ -22,16 +23,25 @@ const SCRUB_MIN_LENGTH = 6;
 /** Informational: whether the sender sent the key it uses itself, or one typed in for the receiver. */
 export type PairAccess = "own-key" | "other-key";
 
+/** The account a connection was received from, and that account's own id for it. */
+export type PairSharedFrom = { userId: string; connectorId: string; name: string | null };
+
 export type PairConnection = {
 	id: string;
 	kind: ConnectorKind;
 	label: string;
 	access: PairAccess;
 	config: ConnectorConfig;
+	/** Only between one account's devices: a connection she received goes on marked as received. */
+	sharedFrom?: PairSharedFrom;
 };
 
 /** What the receiving side shows and saves; the config never says plain http is confirmed. */
-export type PairReceived = PairConnection & { displayHost: string; plainHttp: boolean };
+export type PairReceived = Omit<PairConnection, "sharedFrom"> & {
+	displayHost: string;
+	plainHttp: boolean;
+	sharedFrom: PairSharedFrom | null;
+};
 
 export type PairReceivedItem =
 	| { ok: true; connection: PairReceived }
@@ -65,6 +75,21 @@ function plainText(raw: string, max: number): string {
 	// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it removes
 	const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
 	return raw.replace(CONTROL, "").trim().slice(0, max).trim();
+}
+
+/** A sender's display name as a received connection keeps it; null when nothing is left. */
+export function pairSharedName(raw: unknown): string | null {
+	return typeof raw === "string" ? plainText(raw, SHARED_BY_NAME_MAX) || null : null;
+}
+
+const SHARED_BY_USER_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+function sharedFromOf(raw: unknown): PairSharedFrom | null | undefined {
+	if (raw === undefined || raw === null) return null;
+	const { userId, connectorId, name } = raw as Record<string, unknown>;
+	if (typeof userId !== "string" || !SHARED_BY_USER_ID.test(userId)) return undefined;
+	if (typeof connectorId !== "string" || !CONNECTOR_ID_PATTERN.test(connectorId)) return undefined;
+	return { userId, connectorId, name: pairSharedName(name) };
 }
 
 /**
@@ -136,12 +161,13 @@ export function encodeConnections(device: string, connections: PairConnection[])
 	const text = JSON.stringify({
 		t: "connections",
 		device: plainText(device, DEVICE_NAME_MAX),
-		connections: connections.map(({ id, kind, label, access, config }) => ({
+		connections: connections.map(({ id, kind, label, access, config, sharedFrom }) => ({
 			id,
 			kind,
 			label,
 			access,
 			config: { ...config, plainHttpConfirmed: false },
+			...(sharedFrom ? { sharedFrom } : {}),
 		})),
 	});
 	if (encoder.encode(text).length > PAIR_MAX_PLAINTEXT_BYTES) {
@@ -169,6 +195,8 @@ function receiveOne(value: unknown, seen: Set<string>): PairReceivedItem {
 	const config: ConnectorConfig = { ...parsed, plainHttpConfirmed: false };
 	const displayHost = connectorDisplayHost(config);
 	if (!displayHost) return refuse("Its address cannot be shown");
+	const sharedFrom = sharedFromOf(raw.sharedFrom);
+	if (sharedFrom === undefined) return refuse("Who shared it is not valid");
 	const address = checkAddress(config.kind === "s3" ? config.endpoint : config.catalogUrl);
 	return {
 		ok: true,
@@ -181,6 +209,7 @@ function receiveOne(value: unknown, seen: Set<string>): PairReceivedItem {
 			config,
 			displayHost,
 			plainHttp: address.ok && address.plainHttp,
+			sharedFrom,
 		},
 	};
 }

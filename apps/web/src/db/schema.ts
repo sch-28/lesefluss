@@ -527,6 +527,10 @@ export const syncConnectors = pgTable(
 		deleted: boolean("deleted").notNull().default(false),
 		createdAt: timestamp("created_at").notNull(),
 		updatedAt: timestamp("updated_at").notNull(),
+		// No foreign key: the name and ids stay when the sender deletes their account.
+		sharedBy: text("shared_by"),
+		sharedByConnectorId: text("shared_by_connector_id"),
+		sharedByName: text("shared_by_name"),
 	},
 	(t) => [primaryKey({ columns: [t.userId, t.connectorId] })],
 );

@@ -27,8 +27,14 @@ export function pairDeviceName(): string {
 	return "Android app";
 }
 
-export function receiveDeps(engine: DesktopPairing, handle: string): ReceiveDeps {
+/** `senderName`: the other account's name from the relay; none between one account's devices. */
+export function receiveDeps(
+	engine: DesktopPairing,
+	handle: string,
+	senderName: string | null = null,
+): ReceiveDeps {
 	return {
+		senderName,
 		rows: () => queries.getAllConnectorsForSync(),
 		connectedHere: hasConnectorConfig,
 		browserProblem: (offered: PairOffered) =>

@@ -138,6 +138,9 @@ export async function saveConnection(input: {
 		deleted: false,
 		createdAt: existing?.createdAt ?? now,
 		updatedAt: now,
+		sharedBy: existing?.sharedBy ?? null,
+		sharedByConnectorId: existing?.sharedByConnectorId ?? null,
+		sharedByName: existing?.sharedByName ?? null,
 	};
 	await saveConnectorConfig(id, input.config, { remember: input.remember });
 	await queries.putConnector(row);

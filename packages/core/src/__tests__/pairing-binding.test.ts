@@ -146,8 +146,12 @@ describe("pairing between two accounts", () => {
 		if (!blob) throw new Error("no blob");
 		const opened = await p.b.open(p.hb, blob);
 		expect(opened).toMatchObject({ kind: "connections", items: [{ ok: true }] });
-		await p.b.saveReceived(p.hb, "a1b2c3d4e5f60001", { plainHttpConfirmed: false, remember: true });
-		expect(p.receiver.saved).toEqual(["a1b2c3d4e5f60001"]);
+		await p.b.saveReceived(p.hb, "a1b2c3d4e5f60001", {
+			plainHttpConfirmed: false,
+			remember: true,
+			saveAs: "0123456789abcdef",
+		});
+		expect(p.receiver.saved).toEqual(["0123456789abcdef"]);
 	});
 
 	it.each([

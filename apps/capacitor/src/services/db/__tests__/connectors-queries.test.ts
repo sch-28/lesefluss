@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { getTableColumns } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectorRow } from "../schema";
 import { connectors } from "../schema";
@@ -23,6 +24,9 @@ const row = (over: Partial<ConnectorRow> = {}): ConnectorRow => ({
 	deleted: false,
 	createdAt: 1000,
 	updatedAt: 1000,
+	sharedBy: null,
+	sharedByConnectorId: null,
+	sharedByName: null,
 	...over,
 });
 
@@ -48,6 +52,25 @@ describe("connector queries", () => {
 		await q.putConnector(row());
 		await q.putConnector(row({ kind: "opds", label: "Renamed", createdAt: 9999, updatedAt: 2000 }));
 		expect(await q.getConnectors()).toEqual([row({ label: "Renamed", updatedAt: 2000 })]);
+	});
+
+	it("who shared a connection is set once; a later write without it never clears it", async () => {
+		const shared = {
+			sharedBy: "senderUser",
+			sharedByConnectorId: "a".repeat(16),
+			sharedByName: "Mara",
+		};
+		await q.putConnector(row());
+		await q.putConnector(row({ ...shared, updatedAt: 2000 }));
+		await q.putConnector(row({ label: "Renamed", updatedAt: 3000 }));
+		await q.upsertConnectors([
+			row({ label: "Synced", updatedAt: 4000, sharedBy: "other", sharedByName: "Eve" }),
+		]);
+		expect(await q.getConnectors()).toEqual([row({ ...shared, label: "Synced", updatedAt: 4000 })]);
+	});
+
+	it("a chunk of rows stays under old Android SQLite's 999 bound parameters", () => {
+		expect(Object.keys(getTableColumns(connectors)).length * q.CHUNK_SIZE).toBeLessThanOrEqual(999);
 	});
 
 	it("upsertConnectors keeps the newer row", async () => {

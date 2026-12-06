@@ -3,8 +3,8 @@ import { serverNow } from "../../sync/server-clock";
 import { db } from "../index";
 import { type ConnectorRow, connectors } from "../schema";
 
-// 8 bound columns per row stays well under SQLite's 999 parameters.
-const CHUNK_SIZE = 100;
+// Every column is bound per row; old Android SQLite caps a statement at 999 parameters.
+export const CHUNK_SIZE = 90;
 
 export async function getConnectors(): Promise<ConnectorRow[]> {
 	return db
@@ -14,7 +14,10 @@ export async function getConnectors(): Promise<ConnectorRow[]> {
 		.orderBy(asc(connectors.createdAt), asc(connectors.id));
 }
 
-/** Adds the connection, or replaces this device's view of it when it is set up again here. */
+/**
+ * Adds the connection, or replaces this device's view of it when it is set up
+ * again here. Who shared it is set once and kept.
+ */
 export async function putConnector(row: ConnectorRow): Promise<void> {
 	await db
 		.insert(connectors)
@@ -27,9 +30,22 @@ export async function putConnector(row: ConnectorRow): Promise<void> {
 				plainHttp: row.plainHttp,
 				deleted: row.deleted,
 				updatedAt: row.updatedAt,
+				...SHARED_ONCE,
 			},
 		});
 }
+
+function sharedOnce(column: "shared_by" | "shared_by_connector_id" | "shared_by_name") {
+	return sql.raw(
+		`CASE WHEN connectors.shared_by IS NULL THEN excluded.${column} ELSE connectors.${column} END`,
+	);
+}
+
+const SHARED_ONCE = {
+	sharedBy: sharedOnce("shared_by"),
+	sharedByConnectorId: sharedOnce("shared_by_connector_id"),
+	sharedByName: sharedOnce("shared_by_name"),
+};
 
 /** Tombstoned rather than deleted, so the removal reaches the other devices. */
 export async function tombstoneConnector(id: string, now = serverNow()): Promise<void> {
@@ -57,6 +73,7 @@ export async function upsertConnectors(rows: ConnectorRow[]): Promise<void> {
 					deleted: sql`excluded.deleted`,
 					createdAt: sql`excluded.created_at`,
 					updatedAt: sql`excluded.updated_at`,
+					...SHARED_ONCE,
 				},
 				where: sql`${connectors.updatedAt} < excluded.updated_at`,
 			});

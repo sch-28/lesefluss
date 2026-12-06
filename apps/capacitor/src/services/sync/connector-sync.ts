@@ -17,6 +17,13 @@ export function connectorToSync(row: ConnectorRow): SyncConnector {
 		deleted: row.deleted,
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt,
+		...(row.sharedBy && row.sharedByConnectorId
+			? {
+					sharedBy: row.sharedBy,
+					sharedByConnectorId: row.sharedByConnectorId,
+					sharedByName: row.sharedByName,
+				}
+			: {}),
 	};
 }
 
@@ -56,9 +63,32 @@ export function buildConnectorMerge(
 			deleted: false,
 			createdAt: item.createdAt,
 			updatedAt: item.updatedAt,
+			...sharedFields(mine, item),
 		});
 	}
 	return { upserts, deletes, rejected };
+}
+
+/** Who shared it is set once: the local fields win, a server row only fills them in. */
+function sharedFields(
+	mine: ConnectorRow | undefined,
+	item: SyncConnector,
+): Pick<ConnectorRow, "sharedBy" | "sharedByConnectorId" | "sharedByName"> {
+	if (mine?.sharedBy) {
+		return {
+			sharedBy: mine.sharedBy,
+			sharedByConnectorId: mine.sharedByConnectorId,
+			sharedByName: mine.sharedByName,
+		};
+	}
+	if (item.sharedBy && item.sharedByConnectorId) {
+		return {
+			sharedBy: item.sharedBy,
+			sharedByConnectorId: item.sharedByConnectorId,
+			sharedByName: item.sharedByName ?? null,
+		};
+	}
+	return { sharedBy: null, sharedByConnectorId: null, sharedByName: null };
 }
 
 /** Tombstones included. Invalid rows stay local: one would 400 the whole push. */

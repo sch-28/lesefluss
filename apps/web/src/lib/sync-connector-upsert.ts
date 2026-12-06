@@ -7,6 +7,8 @@ import { type NewSyncConnector, syncConnectors } from "~/db/schema";
  * Last-write-wins upsert of pushed connections, with the wishlist rules: a
  * tombstone is final, and a connection is never tombstoned for being absent
  * from a push. The push is capped at CONNECTORS_PUSH_MAX, so one insert does.
+ * Who shared a connection is written once, together, by the first push that
+ * carries it: a build that does not know the fields, or a label edit, keeps it.
  */
 export async function upsertSyncConnectors(
 	exec: DbExecutor,
@@ -32,11 +34,20 @@ export async function upsertSyncConnectors(
 				displayHost: sql`excluded.display_host`,
 				plainHttp: sql`excluded.plain_http`,
 				deleted: sql`excluded.deleted`,
+				sharedBy: sharedOnce("shared_by"),
+				sharedByConnectorId: sharedOnce("shared_by_connector_id"),
+				sharedByName: sharedOnce("shared_by_name"),
 				createdAt: sql`excluded.created_at`,
 				updatedAt: sql`GREATEST(excluded.updated_at, sync_connectors.updated_at)`,
 			},
 			setWhere: sql`sync_connectors.deleted = false AND (excluded.deleted OR excluded.updated_at > sync_connectors.updated_at)`,
 		});
+}
+
+function sharedOnce(column: "shared_by" | "shared_by_connector_id" | "shared_by_name") {
+	return sql.raw(
+		`CASE WHEN sync_connectors.shared_by IS NULL THEN excluded.${column} ELSE sync_connectors.${column} END`,
+	);
 }
 
 function connectorInsertValues(userId: string, c: SyncConnector): NewSyncConnector {
@@ -50,5 +61,12 @@ function connectorInsertValues(userId: string, c: SyncConnector): NewSyncConnect
 		deleted: c.deleted,
 		createdAt: new Date(c.createdAt),
 		updatedAt: new Date(c.updatedAt),
+		...(c.sharedBy && c.sharedByConnectorId
+			? {
+					sharedBy: c.sharedBy,
+					sharedByConnectorId: c.sharedByConnectorId,
+					sharedByName: c.sharedByName || null,
+				}
+			: {}),
 	};
 }

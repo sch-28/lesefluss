@@ -674,6 +674,11 @@ export const connectors = sqliteTable("connectors", {
 	deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
 	createdAt: integer("created_at").notNull(),
 	updatedAt: integer("updated_at").notNull(),
+	/** The account that shared it, server-attested at receive; set once, never cleared. */
+	sharedBy: text("shared_by"),
+	/** The sender's own id for it; the receiver's row has an id of its own. */
+	sharedByConnectorId: text("shared_by_connector_id"),
+	sharedByName: text("shared_by_name"),
 });
 
 export type ConnectorRow = typeof connectors.$inferSelect;

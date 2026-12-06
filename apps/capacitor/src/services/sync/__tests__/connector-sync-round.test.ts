@@ -33,6 +33,9 @@ const local: ConnectorRow = {
 	deleted: false,
 	createdAt: 1_000,
 	updatedAt: 1_000,
+	sharedBy: null,
+	sharedByConnectorId: null,
+	sharedByName: null,
 };
 let localRows: ConnectorRow[] = [local];
 

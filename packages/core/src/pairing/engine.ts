@@ -1,5 +1,5 @@
 import { type ConnectorConfig, withoutCredentials } from "../connectors";
-import type { ConnectorKind } from "../sync";
+import { CONNECTOR_ID_PATTERN, type ConnectorKind } from "../sync";
 import { type PairCode, randomCodeText } from "./code";
 import {
 	connectorDisplayHost,
@@ -10,6 +10,7 @@ import {
 	type PairConnection,
 	type PairCredentials,
 	type PairReceived,
+	type PairSharedFrom,
 	scrubPairLabel,
 	swapPairCredentials,
 	withPairCredentials,
@@ -32,6 +33,14 @@ export type PairOffered = {
 	plainHttp: boolean;
 	access: PairAccess;
 	config: ConnectorConfig;
+	/** `account`: from another account, saved under an id of its own here. */
+	scope: PairScope;
+	/**
+	 * From another account: that account as bound into the pairing keys, its
+	 * name left for the page to fill in. From her own device: the account that
+	 * device received it from, or null.
+	 */
+	sharedFrom: PairSharedFrom | null;
 };
 
 export type PairOpened =
@@ -44,7 +53,8 @@ export type PairOpened =
 			>;
 	  };
 
-export type PairSendItem = { id: string; label: string };
+/** `sharedFrom` only for a connection this device received; such a one goes to her own devices only. */
+export type PairSendItem = { id: string; label: string; sharedFrom?: PairSharedFrom };
 
 /** One connection as the desktop's own send dialog names it. */
 export type PairSendLine = {
@@ -132,11 +142,14 @@ export type PairEngine = {
 	/** Whether a different key can list the stored connection's folder. */
 	testWith(id: string, credentials: PairCredentials): Promise<PairKeyTest>;
 	open(handle: string, blob: string): Promise<PairOpened>;
-	/** Saves the keys of one connection opened before; the page writes the row. */
+	/**
+	 * Saves the keys of one connection opened before; the page writes the row.
+	 * `saveAs`: the id it has here, required for one from another account and refused otherwise.
+	 */
 	saveReceived(
 		handle: string,
 		id: string,
-		input: { plainHttpConfirmed: boolean; remember: boolean },
+		input: { plainHttpConfirmed: boolean; remember: boolean; saveAs?: string },
 	): Promise<void>;
 	close(handle: string): void;
 };
@@ -214,14 +227,18 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 		return { handle, pairing };
 	};
 	const sendable = async (
-		items: readonly { id: string; label: string }[],
+		items: readonly PairSendItem[],
 		device: string,
 		credentials: Record<string, PairCredentials>,
+		scope: PairScope,
 	) => {
 		const overridden = Object.keys(credentials);
 		const connections: PairConnection[] = [];
 		const lines: PairSendLine[] = [];
 		for (const item of items) {
+			if (item.sharedFrom && scope === "account") {
+				throw new Error(`${item.label} was shared with you; only its owner can share it`);
+			}
 			const stored = await deps.loadConfig(item.id);
 			if (!stored) throw new Error(`${item.label} is not connected on this device`);
 			const typed = overridden.includes(item.id) ? credentials[item.id] : undefined;
@@ -230,7 +247,14 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			const host = connectorDisplayHost(stored) ?? stored.kind;
 			const label = scrubPairLabel(item.label, [stored, config], host);
 			const access: PairAccess = typed ? "other-key" : "own-key";
-			connections.push({ id: item.id, kind: config.kind, label, access, config });
+			connections.push({
+				id: item.id,
+				kind: config.kind,
+				label,
+				access,
+				config,
+				...(item.sharedFrom ? { sharedFrom: item.sharedFrom } : {}),
+			});
 			lines.push({ label: `${label} (${host})`, access, keyEnd: typed ? keyEndOf(config) : null });
 		}
 		return { plaintext: encodeConnections(device, connections), lines };
@@ -342,7 +366,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 				let plaintext: string;
 				let lines: PairSendLine[];
 				try {
-					({ plaintext, lines } = await sendable(items, device, credentials));
+					({ plaintext, lines } = await sendable(items, device, credentials, pairing.scope));
 				} catch (err) {
 					// Any refusal before the confirm ends the pairing, so a page cannot
 					// probe a stored secret one guess at a time on one pairing.
@@ -393,6 +417,8 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 				return fail(handle);
 			}
 			if (pairing.scope === "account" && pairing.role !== "responder") return fail(handle);
+			const sender = pairing.scope === "account" ? pairing.binding?.initiator : null;
+			if (pairing.scope === "account" && !sender) return fail(handle);
 			pairing.received = new Map();
 			const items: Extract<PairOpened, { kind: "connections" }>["items"] = [];
 			for (const item of message.items) {
@@ -412,18 +438,34 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 						plainHttp: connection.plainHttp,
 						access: connection.access,
 						config: withoutCredentials(connection.config),
+						scope: pairing.scope,
+						// Between two accounts only the relay-attested sender counts, never the payload.
+						sharedFrom: sender
+							? { userId: sender.userId, connectorId: connection.id, name: null }
+							: connection.sharedFrom,
 					},
 				});
 			}
 			return { kind: "connections", device: message.device, items };
 		},
 
-		async saveReceived(handle, id, { plainHttpConfirmed, remember }) {
-			const connection = get(handle).received?.get(id);
+		async saveReceived(handle, id, { plainHttpConfirmed, remember, saveAs }) {
+			const pairing = get(handle);
+			const connection = pairing.received?.get(id);
 			if (!connection) throw new PairRefusedError();
 			if (connection.plainHttp && !plainHttpConfirmed) throw new PairRefusedError();
-			await deps.saveConfig(id, { ...connection.config, plainHttpConfirmed }, { remember });
-			get(handle).received?.delete(id);
+			// From another account the keys never go under the sender's id: it could be one of hers.
+			const savesOwnId =
+				pairing.scope === "account"
+					? typeof saveAs === "string" && CONNECTOR_ID_PATTERN.test(saveAs) && saveAs !== id
+					: saveAs === undefined;
+			if (!savesOwnId) throw new PairRefusedError();
+			await deps.saveConfig(
+				saveAs ?? id,
+				{ ...connection.config, plainHttpConfirmed },
+				{ remember },
+			);
+			pairing.received?.delete(id);
 		},
 
 		close(handle) {
