@@ -613,6 +613,10 @@ export const CONNECTORS_PUSH_MAX = 100;
 export const CONNECTOR_KINDS = ["s3", "opds"] as const;
 export type ConnectorKind = (typeof CONNECTOR_KINDS)[number];
 export const CONNECTOR_LABEL_MAX = 40;
+export const SHARED_BY_NAME_MAX = 60;
+const SHARED_BY_USER_MAX = 64;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses
+const NO_CONTROL_CHARACTERS = /^[^\u0000-\u001f\u007f-\u009f]*$/;
 
 // A host and port only: never a scheme, path, query or userinfo, which could carry a credential.
 const CONNECTOR_DISPLAY_HOST = /^(\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9.-]{0,252}))(:\d{1,5})?$/i;
@@ -630,6 +634,22 @@ export const SyncConnectorSchema = z.object({
 	deleted: z.boolean(),
 	createdAt: epochMs(),
 	updatedAt: epochMs(),
+	// Set once, when the connection came from another account; a push without them never clears them.
+	sharedBy: z
+		.string()
+		.min(1)
+		.max(SHARED_BY_USER_MAX)
+		.regex(NO_CONTROL_CHARACTERS)
+		.nullable()
+		.optional(),
+	sharedByConnectorId: z.string().regex(CONNECTOR_ID_PATTERN).nullable().optional(),
+	sharedByName: z
+		.string()
+		.trim()
+		.max(SHARED_BY_NAME_MAX)
+		.regex(NO_CONTROL_CHARACTERS)
+		.nullable()
+		.optional(),
 });
 
 export function isConnectorDisplayHost(host: string): boolean {

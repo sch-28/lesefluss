@@ -38,6 +38,9 @@ describe("the server keeps nothing that reaches the user's storage", () => {
 			"sync_connectors.kind",
 			"sync_connectors.label",
 			"sync_connectors.plain_http",
+			"sync_connectors.shared_by",
+			"sync_connectors.shared_by_connector_id",
+			"sync_connectors.shared_by_name",
 			"sync_connectors.updated_at",
 			"sync_connectors.user_id",
 		]);

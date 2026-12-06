@@ -2,6 +2,8 @@ import type {
 	PairBinding,
 	PairCredentials,
 	PairEngine,
+	PairSendItem,
+	PairSharedFrom,
 } from "../../../../packages/core/src/pairing";
 import { validateHandle } from "../../../../packages/core/src/social";
 
@@ -85,6 +87,23 @@ const credentials = (value: unknown): PairCredentials => {
 	return { username: loose(c.username, 256), password: loose(c.password, 1024) };
 };
 
+const sharedFrom = (value: unknown): PairSharedFrom => {
+	const s = exactly(value, ["userId", "connectorId", "name"]);
+	return {
+		userId: text(s.userId, 64),
+		connectorId: text(s.connectorId, 64),
+		name: s.name === null ? null : text(s.name, 64),
+	};
+};
+const sendItem = (value: unknown): PairSendItem => {
+	const i = record(value);
+	return {
+		id: text(i.id, 64),
+		label: text(i.label),
+		...(i.sharedFrom === undefined ? {} : { sharedFrom: sharedFrom(i.sharedFrom) }),
+	};
+};
+
 /**
  * Checks a page call's shape and runs it on main's engine, so the page never
  * holds a key: it names a pairing by its handle and sees only sealed blobs,
@@ -130,10 +149,7 @@ export function createPairCallHandler(engine: PairEngine) {
 			case "sealConnections": {
 				const input = record(b);
 				if (!Array.isArray(input.items) || input.items.length > MAX_ITEMS) refuse();
-				const items = input.items.map((item) => {
-					const i = record(item);
-					return { id: text(i.id, 64), label: text(i.label) };
-				});
+				const items = input.items.map(sendItem);
 				let typed: Record<string, PairCredentials> | undefined;
 				if (input.credentials !== undefined) {
 					const ids = new Set(items.map((item) => item.id));
@@ -156,6 +172,7 @@ export function createPairCallHandler(engine: PairEngine) {
 				return engine.saveReceived(text(a), text(b, 64), {
 					plainHttpConfirmed: flag(input.plainHttpConfirmed),
 					remember: flag(input.remember),
+					...(input.saveAs === undefined ? {} : { saveAs: text(input.saveAs, 64) }),
 				});
 			}
 			case "close":

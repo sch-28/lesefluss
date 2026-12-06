@@ -137,6 +137,47 @@ describe.skipIf(!hasDb)("sync route connectors (integration)", () => {
 		expect(await pull()).toEqual([conn({ label: "Renamed", updatedAt: 2_000 })]);
 	});
 
+	test("who shared a connection is set once; an older push or a rename never clears it (LESE-368.4)", async () => {
+		const shared = { sharedBy: otherId, sharedByConnectorId: "beef0001", sharedByName: "Other" };
+		await push({ connectors: [conn({ ...shared })] });
+		expect(await pull()).toEqual([conn({ ...shared })]);
+
+		await push({ connectors: [conn({ label: "Renamed", updatedAt: 2_000 })] });
+		await push({
+			connectors: [
+				conn({
+					updatedAt: 3_000,
+					sharedBy: "someone-else",
+					sharedByConnectorId: "beef0002",
+					sharedByName: "Eve",
+				}),
+			],
+		});
+		expect(await pull()).toEqual([conn({ ...shared, updatedAt: 3_000 })]);
+		const [stored] = await db
+			.select()
+			.from(syncConnectors)
+			.where(eq(syncConnectors.userId, userId));
+		expect(stored).toMatchObject(shared);
+	});
+
+	test("a later push can mark an unmarked connection, and a name over 60 characters is refused", async () => {
+		await push({ connectors: [conn()] });
+		const shared = { sharedBy: otherId, sharedByConnectorId: "beef0001", sharedByName: "Other" };
+		await push({ connectors: [conn({ ...shared, updatedAt: 2_000 })] });
+		expect(await pull()).toEqual([conn({ ...shared, updatedAt: 2_000 })]);
+		const res = await post({
+			books: [],
+			settings: null,
+			highlights: [],
+			glossaryEntries: [],
+			series: [],
+			readingSessions: [],
+			connectors: [conn({ ...shared, sharedByName: "x".repeat(61) })],
+		});
+		expect(res.status).toBe(400);
+	});
+
 	test("a removed connection stays removed when a device still holding it pushes it later", async () => {
 		await push({ connectors: [conn()] });
 		await push({ connectors: [conn({ deleted: true, updatedAt: 2_000 })] });

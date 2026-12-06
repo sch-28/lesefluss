@@ -95,6 +95,18 @@ describe("pair:call (LESE-364)", () => {
 		expect(JSON.stringify([...p.a.seen, ...p.b.seen])).not.toContain(SECRET_KEY);
 	});
 
+	it("passes who shared a connection on to her own device", async () => {
+		const p = await paired();
+		await confirmBoth(p);
+		const sharedFrom = { userId: "user-mara", connectorId: "0123456789abcdef", name: "Mara" };
+		const blob = await p.a.call("sealConnections", p.ha, {
+			items: [{ id: ID, label: "Books", sharedFrom }],
+			device: "Desktop app",
+		});
+		const opened: { items: unknown[] } = await p.b.call("open", p.hb, blob);
+		expect(opened.items).toMatchObject([{ ok: true, connection: { sharedFrom } }]);
+	});
+
 	it("the native dialog shows each label on one line, with main's own host", async () => {
 		const p = await paired();
 		await confirmBoth(p);
@@ -140,6 +152,24 @@ describe("pair:call (LESE-364)", () => {
 			handler({
 				op: "saveReceived",
 				args: ["h", ID, { plainHttpConfirmed: "yes", remember: false }],
+			}),
+		).rejects.toThrow("E_PAIR_CALL");
+		const sealWith = (sharedFrom: unknown) =>
+			handler({
+				op: "sealConnections",
+				args: ["h", { items: [{ id: ID, label: "Books", sharedFrom }], device: "x" }],
+			});
+		await expect(sealWith({ userId: "u", connectorId: ID })).rejects.toThrow("E_PAIR_CALL");
+		await expect(sealWith({ userId: "u", connectorId: ID, name: null, extra: 1 })).rejects.toThrow(
+			"E_PAIR_CALL",
+		);
+		await expect(sealWith({ userId: "u", connectorId: ID, name: 7 })).rejects.toThrow(
+			"E_PAIR_CALL",
+		);
+		await expect(
+			handler({
+				op: "saveReceived",
+				args: ["h", ID, { plainHttpConfirmed: false, remember: false, saveAs: 5 }],
 			}),
 		).rejects.toThrow("E_PAIR_CALL");
 	});
@@ -196,8 +226,12 @@ describe("pair:call between two accounts (LESE-368)", () => {
 			connections: [{ label: "Books (s3.example.com)", access: "other-key", keyEnd: "YMIA" }],
 		});
 		await p.b.call("open", p.hb, blob);
-		await p.b.call("saveReceived", p.hb, ID, { plainHttpConfirmed: false, remember: false });
-		expect(p.b.saved).toEqual([{ id: ID, config: { ...s3, ...OTHER } }]);
+		await p.b.call("saveReceived", p.hb, ID, {
+			plainHttpConfirmed: false,
+			remember: false,
+			saveAs: "0123456789abcdef",
+		});
+		expect(p.b.saved).toEqual([{ id: "0123456789abcdef", config: { ...s3, ...OTHER } }]);
 		expect(JSON.stringify([...p.a.seen, ...p.b.seen])).not.toContain(SECRET_KEY);
 	});
 

@@ -624,6 +624,13 @@
       "when": 1788220800000,
       "tag": "0103_collection_folder_watch",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "6",
+      "when": 1788307200000,
+      "tag": "0104_connector_shared_by",
+      "breakpoints": true
     }
   ]
 }

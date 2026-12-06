@@ -568,6 +568,13 @@
       "when": 1788134400000,
       "tag": "0095_collection_folder_watch",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1788220800000,
+      "tag": "0096_connector_shared_by",
+      "breakpoints": true
     }
   ]
 }

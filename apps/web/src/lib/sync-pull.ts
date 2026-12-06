@@ -712,6 +712,13 @@ async function readUserSyncData(
 				deleted: c.deleted,
 				createdAt: toMs(c.createdAt),
 				updatedAt: toMs(c.updatedAt),
+				...(c.sharedBy
+					? {
+							sharedBy: c.sharedBy,
+							sharedByConnectorId: c.sharedByConnectorId,
+							sharedByName: c.sharedByName,
+						}
+					: {}),
 			}),
 		),
 		speedTests: speedTestRows.map(

@@ -248,6 +248,7 @@ describe("pair messages", () => {
 						config: { ...s3, plainHttpConfirmed: false },
 						displayHost: "s3.example.com",
 						plainHttp: false,
+						sharedFrom: null,
 					},
 				},
 			],
