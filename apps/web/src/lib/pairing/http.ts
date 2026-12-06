@@ -1,6 +1,7 @@
 import { isPairSid, PAIR_MAX_BLOB_CHARS } from "@lesefluss/core/pairing";
 import { z } from "zod";
-import type { PairError, PairingStore } from "./store";
+import type { PairGate } from "./gate";
+import type { PairAdmission, PairError, PairingStore } from "./store";
 
 const sid = z.string().refine(isPairSid);
 const token = z.string().min(20).max(64);
@@ -9,8 +10,9 @@ const publicKey = z.string().regex(/^[A-Za-z0-9_-]{87}$/);
 const commitment = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
 const bodies = {
-	create: z.object({ commitment }),
-	open: z.object({ sid }),
+	create: z.object({ commitment, scope: z.enum(["self", "account"]).default("self") }),
+	// A client that leaves out `accepts` predates account pairings and cannot join one.
+	open: z.object({ sid, accepts: z.array(z.string().max(32)).max(8).optional() }),
 	answer: z.object({ sid, key: publicKey }),
 	send: z.object({ sid, token, blob: z.string().min(1).max(PAIR_MAX_BLOB_CHARS) }),
 	receive: z.object({ sid, token, after: z.number().int().min(0).max(100) }),
@@ -31,12 +33,18 @@ const STATUS: Record<PairError, number> = {
 	full: 429,
 };
 
+const UPDATE_REQUIRED = { error: "update_required" } as const;
+
 const json = (body: unknown, status = 200) =>
 	Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-/** One pairing call; another user's session looks exactly like one that does not exist. */
+/**
+ * One pairing call; a session the caller may not join looks exactly like one
+ * that does not exist.
+ */
 export async function handlePairRequest(
 	store: PairingStore,
+	gate: PairGate,
 	userId: string,
 	action: string,
 	request: Request,
@@ -50,8 +58,9 @@ export async function handlePairRequest(
 	try {
 		raw = JSON.parse(text);
 	} catch {}
-	const result = await run(store, userId, action, raw, request.signal);
+	const result = await run(store, gate, userId, action, raw, request.signal);
 	if (!result) return json({ error: "Invalid request" }, 400);
+	if (result === UPDATE_REQUIRED) return json(result, 426);
 	if ("error" in result && typeof result.error === "string") {
 		const error = result.error as PairError;
 		return json({ error }, error === "forbidden" ? STATUS.gone : STATUS[error]);
@@ -59,8 +68,27 @@ export async function handlePairRequest(
 	return json(result);
 }
 
+/**
+ * Admits the caller to another account's pairing; the gate runs on every open
+ * and answer, so a friendship ended or a block set in between refuses the
+ * answer. Null when the sid is no account pairing of someone else, so the
+ * caller takes the same-account path. The join budget must be charged before
+ * this looks the sid up, or a spent budget would tell which sids exist.
+ */
+async function admitToAccount(
+	store: PairingStore,
+	gate: PairGate,
+	userId: string,
+	sid: string,
+): Promise<{ error: PairError } | PairAdmission | null> {
+	const target = store.peekAccountInitiator(sid);
+	if (!target || target.initiatorUserId === userId) return null;
+	return (await gate(target.initiatorUserId, userId)) ?? { error: "gone" };
+}
+
 async function run(
 	store: PairingStore,
+	gate: PairGate,
 	userId: string,
 	action: PairAction,
 	raw: unknown,
@@ -69,15 +97,34 @@ async function run(
 	switch (action) {
 		case "create": {
 			const body = bodies.create.safeParse(raw);
-			return body.success ? store.create(userId, body.data.commitment) : null;
+			return body.success ? store.create(userId, body.data.commitment, body.data.scope) : null;
 		}
 		case "open": {
 			const body = bodies.open.safeParse(raw);
-			return body.success ? store.open(userId, body.data.sid) : null;
+			if (!body.success) return null;
+			// Opening one's own session stays free, as it was before account pairings.
+			const own = store.isOwnSession(userId, body.data.sid);
+			if (!own && !store.takeJoinBudget(userId)) return { error: "limit" };
+			const admitted = await admitToAccount(store, gate, userId, body.data.sid);
+			if (!admitted) return store.open(userId, body.data.sid);
+			if ("error" in admitted) return admitted;
+			if (!body.data.accepts?.includes("account")) return UPDATE_REQUIRED;
+			const opened = store.open(userId, body.data.sid, true);
+			return "error" in opened
+				? opened
+				: { ...opened, scope: "account", peer: admitted.initiator, you: admitted.joiner };
 		}
 		case "answer": {
 			const body = bodies.answer.safeParse(raw);
-			return body.success ? store.answer(userId, body.data.sid, body.data.key) : null;
+			if (!body.success) return null;
+			// A same-account answer is counted inside store.answer, before its own lookup.
+			if (store.peekAccountInitiator(body.data.sid) && !store.takeJoinBudget(userId)) {
+				return { error: "limit" };
+			}
+			const admitted = await admitToAccount(store, gate, userId, body.data.sid);
+			if (!admitted) return store.answer(userId, body.data.sid, body.data.key);
+			if ("error" in admitted) return admitted;
+			return store.answer(userId, body.data.sid, body.data.key, admitted);
 		}
 		case "send": {
 			const body = bodies.send.safeParse(raw);

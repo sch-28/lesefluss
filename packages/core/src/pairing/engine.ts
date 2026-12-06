@@ -10,7 +10,14 @@ import {
 	type PairReceived,
 	scrubPairLabel,
 } from "./payload";
-import { newPairKeyPair, PairChannel, PairRefusedError, pairKeyCommitment } from "./protocol";
+import {
+	newPairKeyPair,
+	type PairBinding,
+	PairChannel,
+	PairRefusedError,
+	type PairScope,
+	pairKeyCommitment,
+} from "./protocol";
 
 /** A received connection as the page sees it: its keys stay with the engine until saved. */
 export type PairOffered = {
@@ -53,14 +60,24 @@ export type PairEngineDeps = {
  * the desktop's main process runs it so its page never holds a key.
  */
 export type PairEngine = {
-	/** The initiator's key stays hidden behind its commitment until revealKey. */
-	createInitiator(): Promise<{ handle: string; commitment: string }>;
-	createResponder(input: { code: PairCode; commitment: string }): Promise<{
+	/**
+	 * The initiator's key stays hidden behind its commitment until revealKey.
+	 * Between two accounts only the initiator sends connections.
+	 */
+	createInitiator(input?: { scope?: PairScope }): Promise<{ handle: string; commitment: string }>;
+	/** `binding` names both accounts as the relay told them; only between two accounts. */
+	createResponder(input: { code: PairCode; commitment: string; binding?: PairBinding }): Promise<{
 		handle: string;
 		key: string;
 	}>;
-	/** The initiator's key, given once the responder's key is fixed. */
-	revealKey(handle: string, input: { code: PairCode; key: string }): Promise<string>;
+	/**
+	 * The initiator's key, given once the responder's key is fixed. An account
+	 * pairing needs `binding`, a pairing of one account must not have one.
+	 */
+	revealKey(
+		handle: string,
+		input: { code: PairCode; key: string; binding?: PairBinding },
+	): Promise<string>;
 	/** The responder checks the revealed key against its commitment, then proves first. */
 	acceptReveal(handle: string, initiatorKey: string): Promise<{ proof: string; checkWord: string }>;
 	/** The initiator checks the responder's proof and gives its own, or the pairing fails. */
@@ -94,6 +111,9 @@ const PAIRING_LIFETIME_MS = 10 * 60_000;
 
 type Pairing = {
 	role: "initiator" | "responder";
+	scope: PairScope;
+	/** Always null in self scope; an account initiator gets it only at revealKey. */
+	binding: PairBinding | null;
 	startedAt: number;
 	privateKey: CryptoKey;
 	key: string;
@@ -120,7 +140,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 		if (!pairing.channel?.verified) throw new PairRefusedError();
 		return pairing.channel;
 	};
-	const start = async (role: Pairing["role"]) => {
+	const start = async (role: Pairing["role"], scope: PairScope) => {
 		const now = (deps.now ?? Date.now)();
 		for (const [handle, open] of pairings) {
 			if (now - open.startedAt > PAIRING_LIFETIME_MS) pairings.delete(handle);
@@ -130,6 +150,8 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 		const handle = randomCodeText(HANDLE_LENGTH);
 		const pairing: Pairing = {
 			role,
+			scope,
+			binding: null,
 			startedAt: now,
 			privateKey,
 			key: publicKey,
@@ -150,20 +172,23 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 	};
 
 	return {
-		async createInitiator() {
-			const { handle, pairing } = await start("initiator");
+		async createInitiator(input) {
+			const { handle, pairing } = await start("initiator", input?.scope ?? "self");
 			return { handle, commitment: await pairKeyCommitment(pairing.key) };
 		},
 
-		async createResponder({ code, commitment }) {
-			const { handle, pairing } = await start("responder");
+		async createResponder({ code, commitment, binding }) {
+			const { handle, pairing } = await start("responder", binding ? "account" : "self");
 			pairing.joined = { code, commitment };
+			pairing.binding = binding ?? null;
 			return { handle, key: pairing.key };
 		},
 
-		async revealKey(handle, { code, key }) {
+		async revealKey(handle, { code, key, binding }) {
 			const pairing = get(handle);
 			if (pairing.role !== "initiator" || pairing.pending || pairing.channel) return fail(handle);
+			if ((pairing.scope === "account") !== Boolean(binding)) return fail(handle);
+			pairing.binding = binding ?? null;
 			try {
 				pairing.pending = await PairChannel.derive({
 					role: "initiator",
@@ -171,6 +196,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 					privateKey: pairing.privateKey,
 					initiatorKey: pairing.key,
 					responderKey: key,
+					binding,
 				});
 			} catch {
 				return fail(handle);
@@ -190,6 +216,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 					privateKey: pairing.privateKey,
 					initiatorKey,
 					responderKey: pairing.key,
+					binding: pairing.binding ?? undefined,
 				});
 				return { proof: await pairing.channel.ownProof(), checkWord: pairing.channel.checkWord };
 			} catch {
@@ -233,6 +260,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 		async sealConnections(handle, { items, device }) {
 			const pairing = get(handle);
 			if (!pairing.confirmedHere || !pairing.confirmedThere || pairing.sent) return fail(handle);
+			if (pairing.scope === "account" && pairing.role !== "initiator") return fail(handle);
 			const channel = channelOf(pairing);
 			const connections: PairConnection[] = [];
 			for (const item of items) {
@@ -276,6 +304,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			if (!pairing.confirmedHere || !pairing.confirmedThere || pairing.received) {
 				return fail(handle);
 			}
+			if (pairing.scope === "account" && pairing.role !== "responder") return fail(handle);
 			pairing.received = new Map();
 			const items: Extract<PairOpened, { kind: "connections" }>["items"] = [];
 			for (const item of message.items) {

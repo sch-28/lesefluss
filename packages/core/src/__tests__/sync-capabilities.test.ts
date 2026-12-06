@@ -7,6 +7,8 @@ import {
 	formatSyncCapabilities,
 	parseHaveRevs,
 	parseSyncCapabilities,
+	SERVER_SYNC_CAPABILITIES,
+	serverSharesConnectors,
 	serverTakesCollectionEntries,
 	serverTakesConnectors,
 	serverTakesPageBooks,
@@ -152,6 +154,15 @@ describe("page books", () => {
 		expect(serverTakesConnectors(undefined)).toBe(false);
 		expect(serverTakesConnectors(["collection-entries:v1"])).toBe(false);
 		expect(serverTakesConnectors(CLIENT_SYNC_CAPABILITIES)).toBe(true);
+	});
+
+	it("only the server lists connector sharing", () => {
+		expect(serverSharesConnectors(undefined)).toBe(false);
+		expect(serverSharesConnectors(CLIENT_SYNC_CAPABILITIES)).toBe(false);
+		expect(serverSharesConnectors(SERVER_SYNC_CAPABILITIES)).toBe(true);
+		expect(parseSyncCapabilities(SERVER_SYNC_CAPABILITIES.join(","))).toContain(
+			"connector-sharing",
+		);
 	});
 
 	const entry = {

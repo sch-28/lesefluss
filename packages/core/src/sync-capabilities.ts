@@ -17,7 +17,8 @@ export type SyncCapability =
 	| typeof COLLECTION_ENTRIES_CAPABILITY
 	| typeof CONNECTORS_CAPABILITY
 	| typeof FOLDER_WATCH_CAPABILITY
-	| typeof PAGE_COMMENTS_CAPABILITY;
+	| typeof PAGE_COMMENTS_CAPABILITY
+	| typeof CONNECTOR_SHARING_CAPABILITY;
 
 /**
  * Reads a book past its first content revision: replaces its text when a newer
@@ -63,6 +64,12 @@ export const FOLDER_WATCH_CAPABILITY = "folder-watch:v1";
  */
 export const PAGE_COMMENTS_CAPABILITY = "page-comments:v1";
 
+/**
+ * A server that relays connections from one account to a friend's. Only a
+ * server lists it: a client asks before offering to share with a friend.
+ */
+export const CONNECTOR_SHARING_CAPABILITY = "connector-sharing";
+
 /** What this build reads; sent on every sync request. */
 export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...SUPPORTED_TOKENIZER_VERSIONS.filter((v) => v > 1).map((v) => `tokenizer:v${v}` as const),
@@ -76,7 +83,10 @@ export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 ];
 
 /** What this server's sync understands; sent in every pull answer as `serverCapabilities`. */
-export const SERVER_SYNC_CAPABILITIES: readonly SyncCapability[] = CLIENT_SYNC_CAPABILITIES;
+export const SERVER_SYNC_CAPABILITIES: readonly SyncCapability[] = [
+	...CLIENT_SYNC_CAPABILITIES,
+	CONNECTOR_SHARING_CAPABILITY,
+];
 
 /**
  * Whether a pull answer comes from a server that keeps book revisions apart.
@@ -104,6 +114,10 @@ export function serverTakesConnectors(serverCapabilities: readonly string[] | un
 
 export function serverTakesFolderWatch(serverCapabilities: readonly string[] | undefined): boolean {
 	return serverCapabilities?.includes(FOLDER_WATCH_CAPABILITY) ?? false;
+}
+
+export function serverSharesConnectors(serverCapabilities: readonly string[] | undefined): boolean {
+	return serverCapabilities?.includes(CONNECTOR_SHARING_CAPABILITY) ?? false;
 }
 
 const MAX_HEADER_CHARS = 2000;
