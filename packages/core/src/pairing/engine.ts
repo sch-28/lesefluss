@@ -1,7 +1,8 @@
-import { type ConnectorConfig, withoutCredentials } from "../connectors";
+import { type ConnectorConfig, type TestResult, withoutCredentials } from "../connectors";
 import { CONNECTOR_ID_PATTERN, type ConnectorKind } from "../sync";
 import { type PairCode, randomCodeText } from "./code";
 import {
+	checkPairCredentials,
 	connectorDisplayHost,
 	decodePairMessage,
 	encodeConfirm,
@@ -13,7 +14,6 @@ import {
 	type PairSharedFrom,
 	scrubPairLabel,
 	swapPairCredentials,
-	withPairCredentials,
 } from "./payload";
 import {
 	newPairKeyPair,
@@ -72,8 +72,27 @@ export type PairSendQuestion = {
 	connections: PairSendLine[];
 };
 
-/** The answer of a connection test, as the page shows it. */
-export type PairKeyTest = { ok: boolean; detail: string };
+/** The answer of a connection test, as the page shows it; `part` says which field to mark. */
+export type PairKeyTest = TestResult;
+
+export const PAIR_OWN_KEY_ERROR = "E_PAIR_OWN_KEY";
+
+/**
+ * A different key that is the sender's own. The pairing stays open for
+ * another key; the message carries the connection id, as it is all that
+ * crosses the desktop's IPC.
+ */
+export class PairOwnKeyError extends Error {
+	constructor(readonly id: string) {
+		super(`${PAIR_OWN_KEY_ERROR} ${id}`);
+	}
+}
+
+/** The connection id of an own-key refusal, also from an error that crossed IPC; else null. */
+export function pairOwnKeyRefused(err: unknown): string | null {
+	const message = err instanceof Error ? err.message : "";
+	return new RegExp(`${PAIR_OWN_KEY_ERROR} ([0-9a-f]{16})`).exec(message)?.[1] ?? null;
+}
 
 export type PairEngineDeps = {
 	/** The full config, with its keys; null when this device has none. */
@@ -156,6 +175,8 @@ export type PairEngine = {
 
 // More than one dialog can open twice at most; a page that opens more is refused.
 const MAX_OPEN_PAIRINGS = 4;
+/** Own-key refusals one pairing survives; each tells a taken-over page whether its guess was the stored key. */
+const MAX_OWN_KEY_REFUSALS = 3;
 const HANDLE_LENGTH = 26;
 /** Past the server's 5 minutes no pairing can go on; a page that reloaded never closes its own. */
 const PAIRING_LIFETIME_MS = 10 * 60_000;
@@ -177,6 +198,7 @@ type Pairing = {
 	confirmedThere: boolean;
 	sent: boolean;
 	sealing: boolean;
+	ownKeyRefusals: number;
 	received: Map<string, PairReceived> | null;
 };
 
@@ -221,6 +243,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			confirmedThere: false,
 			sent: false,
 			sealing: false,
+			ownKeyRefusals: 0,
 			received: null,
 		};
 		pairings.set(handle, pairing);
@@ -242,8 +265,12 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			const stored = await deps.loadConfig(item.id);
 			if (!stored) throw new Error(`${item.label} is not connected on this device`);
 			const typed = overridden.includes(item.id) ? credentials[item.id] : undefined;
-			const config = typed ? withPairCredentials(stored, typed) : stored;
-			if (!config) throw new Error(`The different key for ${item.label} does not fit it`);
+			const checked = typed
+				? checkPairCredentials(stored, typed)
+				: { ok: true as const, config: stored };
+			if (!checked.ok && checked.problem === "own-key") throw new PairOwnKeyError(item.id);
+			if (!checked.ok) throw new Error(`The different key for ${item.label} does not fit it`);
+			const { config } = checked;
 			const host = connectorDisplayHost(stored) ?? stored.kind;
 			const label = scrubPairLabel(item.label, [stored, config], host);
 			const access: PairAccess = typed ? "other-key" : "own-key";
@@ -368,10 +395,14 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 				try {
 					({ plaintext, lines } = await sendable(items, device, credentials, pairing.scope));
 				} catch (err) {
-					// Any refusal before the confirm ends the pairing, so a page cannot
-					// probe a stored secret one guess at a time on one pairing.
+					// Any other refusal before the confirm ends the pairing, and own-key
+					// ones after a few, so a page cannot probe a stored secret guess by guess.
+					const ownKey = err instanceof PairOwnKeyError;
+					if (ownKey) pairing.ownKeyRefusals += 1;
+					if (ownKey && pairing.ownKeyRefusals < MAX_OWN_KEY_REFUSALS) throw err;
 					pairings.delete(handle);
-					throw err;
+					// The last own-key refusal must not read as "try another key": the pairing is gone.
+					throw ownKey ? new PairRefusedError() : err;
 				}
 				const recipient = pairing.binding?.responder.handle ?? null;
 				if (
@@ -391,10 +422,12 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 		async testWith(id, credentials) {
 			if (!deps.testConfig) throw new PairRefusedError();
 			const stored = await deps.loadConfig(id);
-			if (!stored) return { ok: false, detail: "Not connected on this device" };
+			if (!stored) return { ok: false, part: "response", detail: "Not connected on this device" };
 			// No own-key check here: an answer that differs for the stored secret would reveal it.
 			const config = swapPairCredentials(stored, credentials);
-			if (!config) return { ok: false, detail: "This key does not fit this connection" };
+			if (!config) {
+				return { ok: false, part: "credentials", detail: "This key does not fit this connection" };
+			}
 			return deps.testConfig(config);
 		},
 

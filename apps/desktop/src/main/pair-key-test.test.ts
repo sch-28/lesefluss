@@ -22,9 +22,10 @@ const catalog: ConnectorConfig = {
 	plainHttpConfirmed: false,
 };
 
-function keyTest(status: number, body: string) {
+function keyTest(status: number, body: string, headers: Record<string, string> = {}) {
 	const fetch = vi.fn(
-		async (_url: string | URL | Request, _init?: RequestInit) => new Response(body, { status }),
+		async (_url: string | URL | Request, _init?: RequestInit) =>
+			new Response(body || null, { status, headers }),
 	);
 	const http = createConnectorHttp({
 		// A different key is never stored: the test must not reach a saved connection.
@@ -66,17 +67,34 @@ describe("testing a different key in main (LESE-368)", () => {
 			"The secret access key does not match",
 		],
 		[500, "", "Unexpected answer (500)"],
+		[404, "", "Not found; check the endpoint, or try path-style addressing"],
 	])("tells a refused key apart (%i %s)", async (status, body, detail) => {
-		expect(await keyTest(status, body).test(typed)).toEqual({ ok: false, detail });
+		expect(await keyTest(status, body).test(typed)).toMatchObject({ ok: false, detail });
+	});
+
+	it("names the part a failure points at, for the page to mark its field", async () => {
+		expect(
+			await keyTest(403, "<Error><Code>SignatureDoesNotMatch</Code></Error>").test(typed),
+		).toMatchObject({ part: "credentials" });
+		expect(await keyTest(301, "", { location: "https://eu.example.com/" }).test(typed)).toEqual({
+			ok: false,
+			part: "address",
+			detail: "The server sends this address on to eu.example.com",
+		});
 	});
 
 	it("tests an OPDS login on the catalog address", async () => {
-		const ok = keyTest(200, "<feed></feed>");
-		expect(await ok.test(catalog)).toEqual({ ok: true, detail: "Can read the catalog" });
+		const ok = keyTest(200, "<feed><title>Kavita</title></feed>");
+		expect(await ok.test(catalog)).toEqual({ ok: true, detail: "Can read Kavita" });
 		expect(ok.fetch.mock.calls[0]?.[0]).toBe("https://kavita.example.com/opds");
 		expect(await keyTest(401, "").test(catalog)).toEqual({
 			ok: false,
+			part: "credentials",
 			detail: "The name or password is wrong",
+		});
+		expect(await keyTest(200, "<html>Welcome</html>").test(catalog)).toMatchObject({
+			ok: false,
+			detail: "This address answers, but not with an OPDS catalog",
 		});
 	});
 
@@ -90,6 +108,7 @@ describe("testing a different key in main (LESE-368)", () => {
 		});
 		expect(await createPairKeyTest(http)(typed)).toEqual({
 			ok: false,
+			part: "address",
 			detail: "No answer from s3.example.com",
 		});
 		expect(http.openCount()).toBe(0);

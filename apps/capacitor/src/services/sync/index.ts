@@ -39,6 +39,7 @@ import {
 	type SyncSeries,
 	type SyncSettings,
 	serverKeepsRevisions,
+	serverSharesConnectors,
 	serverTakesCollectionEntries,
 	serverTakesConnectors,
 	serverTakesFolderWatch,
@@ -108,6 +109,7 @@ import {
 	setServerContentIds,
 } from "./server-content-cache";
 import { ServerOlderError, setServerOlder } from "./server-older";
+import { setServerSharesConnectors } from "./server-shares";
 import {
 	clearToken,
 	endUnstoredSession,
@@ -914,6 +916,11 @@ export async function pullSync(): Promise<Set<string>> {
 			}
 			recordServerTime(sample);
 		}
+		// After the clock measurement, which must be stored first; a lost flag only hides Share until the next pull.
+		await setServerSharesConnectors(serverSharesConnectors(data.serverCapabilities)).catch(
+			() => {},
+		);
+		void queryClient.invalidateQueries({ queryKey: syncKeys.serverSharesConnectors });
 
 		// The server tells us outright which books it stores content for. Older
 		// servers omit the field; fall back to inferring it per book below.

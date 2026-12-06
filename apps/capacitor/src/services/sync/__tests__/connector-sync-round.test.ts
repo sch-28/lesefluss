@@ -1,5 +1,9 @@
 import type { SyncPayload, SyncResponse } from "@lesefluss/core";
-import { CONNECTORS_CAPABILITY, SERVER_SYNC_CAPABILITIES } from "@lesefluss/core";
+import {
+	CONNECTOR_SHARING_CAPABILITY,
+	CONNECTORS_CAPABILITY,
+	SERVER_SYNC_CAPABILITIES,
+} from "@lesefluss/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConnectorRow } from "../../db/schema";
 
@@ -91,6 +95,7 @@ vi.mock("../../authed-fetch", async (importOriginal) => ({
 }));
 
 const { pullSync, pushSync } = await import("../index");
+const { getServerSharesConnectors } = await import("../server-shares");
 const { recordServerTime } = await import("../server-clock");
 // A clock compared with the server's already, so a push does not pull first.
 recordServerTime({ serverTime: 0, sentAt: 0, receivedAt: 0 });
@@ -116,6 +121,18 @@ beforeEach(() => {
 });
 
 describe("connections in a sync round", () => {
+	it("Share shows only after a pull from a server that relays to other accounts (LESE-368)", async () => {
+		expect(await getServerSharesConnectors()).toBe(false);
+		pullResponse.serverCapabilities = [...SERVER_SYNC_CAPABILITIES, CONNECTOR_SHARING_CAPABILITY];
+		await pullSync();
+		expect(await getServerSharesConnectors()).toBe(true);
+		pullResponse.serverCapabilities = SERVER_SYNC_CAPABILITIES.filter(
+			(c) => c !== CONNECTOR_SHARING_CAPABILITY,
+		);
+		await pullSync();
+		expect(await getServerSharesConnectors()).toBe(false);
+	});
+
 	it("go out only after a pull from a server that takes them", async () => {
 		pullResponse.serverCapabilities = SERVER_SYNC_CAPABILITIES.filter(
 			(c) => c !== CONNECTORS_CAPABILITY,

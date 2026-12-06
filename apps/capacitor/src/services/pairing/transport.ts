@@ -1,13 +1,30 @@
+import type { SocialIdentity } from "@lesefluss/core";
+import type { PairScope } from "@lesefluss/core/pairing";
 import { AuthedFetchError, authedFetch } from "../authed-fetch";
 
-export type PairServerItem = { kind: "answer"; key: string } | { kind: "message"; blob: string };
+/** An account code's answer names who joined (`peer`) and the account that showed it (`you`). */
+export type PairServerItem =
+	| { kind: "answer"; key: string; peer?: SocialIdentity; you?: SocialIdentity }
+	| { kind: "message"; blob: string };
+
+/** `peer`: the account that shows the code; `you`: the one opening it. Only on an account code. */
+export type PairServerOpened = {
+	commitment: string;
+	expiresAt: number;
+	scope?: PairScope;
+	peer?: SocialIdentity;
+	you?: SocialIdentity;
+};
 
 export type PairServerPoll =
 	| { state: "open"; items: PairServerItem[] }
 	| { state: "closed"; reason: "done" | "cancelled" | "failed" | "expired"; byPeer: boolean };
 
-/** `gone`: expired, closed or never there; `answered`: another device took the code first. */
-export type PairServerProblem = "gone" | "answered" | "limit" | "network";
+/**
+ * `gone`: expired, closed or never there; `answered`: another device took the
+ * code first; `update`: the server wants a newer client for this code.
+ */
+export type PairServerProblem = "gone" | "answered" | "limit" | "update" | "network";
 
 export class PairServerError extends Error {
 	constructor(readonly problem: PairServerProblem) {
@@ -18,8 +35,11 @@ export class PairServerError extends Error {
 
 /** The relay: it only ever sees a commitment, public keys, proofs and sealed blobs. */
 export type PairTransport = {
-	create(commitment: string): Promise<{ sid: string; token: string; expiresAt: number }>;
-	open(sid: string): Promise<{ commitment: string; expiresAt: number }>;
+	create(
+		commitment: string,
+		scope?: PairScope,
+	): Promise<{ sid: string; token: string; expiresAt: number }>;
+	open(sid: string): Promise<PairServerOpened>;
 	answer(sid: string, key: string): Promise<{ token: string; expiresAt: number }>;
 	send(sid: string, token: string, blob: string): Promise<void>;
 	receive(sid: string, token: string, after: number, signal: AbortSignal): Promise<PairServerPoll>;
@@ -31,6 +51,7 @@ function problemOf(err: unknown): PairServerProblem {
 	if (err.status === 409) return "answered";
 	if (err.status === 429) return "limit";
 	if (err.status === 410) return "gone";
+	if (err.status === 426) return "update";
 	return "network";
 }
 
@@ -49,8 +70,8 @@ async function call<T>(action: string, body: object, signal?: AbortSignal): Prom
 }
 
 export const serverPairTransport: PairTransport = {
-	create: (commitment) => call("create", { commitment }),
-	open: (sid) => call("open", { sid }),
+	create: (commitment, scope = "self") => call("create", { commitment, scope }),
+	open: (sid) => call("open", { sid, accepts: ["account"] }),
 	answer: (sid, key) => call("answer", { sid, key }),
 	send: async (sid, token, blob) => {
 		await call("send", { sid, token, blob });

@@ -1,10 +1,15 @@
+import type { SocialIdentity } from "@lesefluss/core";
 import {
 	formatPairCode,
 	newPairSecret,
+	type PairBinding,
 	type PairCode,
+	type PairCredentials,
 	type PairOpened,
+	type PairScope,
 	type PairSendItem,
 	pairLink,
+	pairOwnKeyRefused,
 } from "@lesefluss/core/pairing";
 import type { DesktopPairing } from "../desktop";
 import { serverNow } from "../sync/server-clock";
@@ -21,17 +26,23 @@ export type PairEnd =
 
 export type PairReceivedConnections = Extract<PairOpened, { kind: "connections" }>;
 
+/** The other account as the relay names it; null between devices of one account. */
+export type PairPeer = SocialIdentity | null;
+
 export type PairState =
 	| { step: "starting" }
 	| { step: "showing"; link: string; typed: string; expiresAt: number }
-	| { step: "check"; checkWord: string }
-	| { step: "waiting-peer"; checkWord: string }
-	| { step: "paired"; checkWord: string }
+	/** A code from another account: who shares, before this device answers. */
+	| { step: "confirm-sender"; peer: SocialIdentity }
+	| { step: "check"; checkWord: string; peer: PairPeer }
+	| { step: "waiting-peer"; checkWord: string; peer: PairPeer }
+	| { step: "paired"; checkWord: string; peer: PairPeer }
 	| { step: "sent" }
-	| { step: "received"; handle: string; connections: PairReceivedConnections }
+	| { step: "received"; handle: string; connections: PairReceivedConnections; peer: PairPeer }
 	| { step: "ended"; end: PairEnd; detail?: string };
 
 const RETRY_MS = 2_000;
+const SEND_REFUSED = "This device refused to send. Nothing was sent. Start again with a new code.";
 const MAX_POLL_FAILURES = 3;
 
 type Deps = {
@@ -58,12 +69,16 @@ export class PairSession {
 	private sid: string | null = null;
 	private token: string | null = null;
 	private role: "initiator" | "responder" = "initiator";
+	private scope: PairScope = "self";
 	private consumed = 0;
 	private checkWord = "";
 	private confirmedThere = false;
 	/** Handshake steps taken: the answer or the revealed key, then the peer's proof. */
 	private handshake = 0;
 	private confirming = false;
+	private peer: PairPeer = null;
+	/** The account code this device opened, kept until the user says the sender is right. */
+	private opened: { commitment: string; binding: PairBinding } | null = null;
 
 	constructor(private readonly deps: Deps) {
 		// The code expires on the server's clock.
@@ -97,14 +112,15 @@ export class PairSession {
 		return this.state.step === "ended";
 	}
 
-	/** Shows a code for the other device. */
-	async show(): Promise<void> {
+	/** Shows a code for the other device; `account` for a friend's account, which only receives. */
+	async show(scope: PairScope = "self"): Promise<void> {
 		this.role = "initiator";
+		this.scope = scope;
 		try {
-			const { handle, commitment } = await this.deps.engine.createInitiator();
+			const { handle, commitment } = await this.deps.engine.createInitiator({ scope });
 			this.handle = handle;
 			if (await this.closedMeanwhile()) return;
-			const created = await this.deps.transport.create(commitment);
+			const created = await this.deps.transport.create(commitment, scope);
 			this.sid = created.sid;
 			this.token = created.token;
 			if (await this.closedMeanwhile()) return;
@@ -121,26 +137,58 @@ export class PairSession {
 		}
 	}
 
-	/** Answers a code the other device shows. */
+	/**
+	 * Answers a code the other device shows. A code from another account stops
+	 * at `confirm-sender` until the user answers `acceptSender`.
+	 */
 	async join(code: PairCode): Promise<void> {
 		this.role = "responder";
 		this.code = code;
 		try {
 			const opened = await this.deps.transport.open(code.sid);
-			const responder = await this.deps.engine.createResponder({
-				code,
+			if (this.ended) return;
+			if (opened.scope !== "account") return await this.answer(code, opened.commitment);
+			const { peer, you } = opened;
+			if (!peer || !you) return await this.finish("failed");
+			this.peer = peer;
+			this.opened = {
 				commitment: opened.commitment,
-			});
-			this.handle = responder.handle;
-			if (await this.closedMeanwhile()) return;
-			const answered = await this.deps.transport.answer(code.sid, responder.key);
-			this.sid = code.sid;
-			this.token = answered.token;
-			if (await this.closedMeanwhile()) return;
-			void this.poll();
+				binding: {
+					scope: "account",
+					initiator: { userId: peer.userId, handle: peer.handle },
+					responder: { userId: you.userId, handle: you.handle },
+				},
+			};
+			this.set({ step: "confirm-sender", peer });
 		} catch (err) {
 			await this.fail(err);
 		}
+	}
+
+	/** The user's answer to "<name> wants to share storage with you". */
+	async acceptSender(yes: boolean): Promise<void> {
+		const opened = this.opened;
+		const code = this.code;
+		if (this.state.step !== "confirm-sender" || !opened || !code) return;
+		this.opened = null;
+		if (!yes) return this.cancel();
+		try {
+			await this.answer(code, opened.commitment, opened.binding);
+		} catch (err) {
+			await this.fail(err);
+		}
+	}
+
+	private async answer(code: PairCode, commitment: string, binding?: PairBinding) {
+		this.set({ step: "starting" });
+		const responder = await this.deps.engine.createResponder({ code, commitment, binding });
+		this.handle = responder.handle;
+		if (await this.closedMeanwhile()) return;
+		const answered = await this.deps.transport.answer(code.sid, responder.key);
+		this.sid = code.sid;
+		this.token = answered.token;
+		if (await this.closedMeanwhile()) return;
+		void this.poll();
 	}
 
 	/** The showing side's clock: the server ends the session at the same moment. */
@@ -163,18 +211,38 @@ export class PairSession {
 			await this.post(blob);
 			this.set(
 				this.confirmedThere
-					? { step: "paired", checkWord: this.checkWord }
-					: { step: "waiting-peer", checkWord: this.checkWord },
+					? { step: "paired", checkWord: this.checkWord, peer: this.peer }
+					: { step: "waiting-peer", checkWord: this.checkWord, peer: this.peer },
 			);
 		} catch (err) {
 			await this.fail(err);
 		}
 	}
 
-	/** Returns false when the user said no in the desktop's own confirmation. */
-	async send(items: PairSendItem[], device: string): Promise<boolean> {
+	/**
+	 * Returns false when the user said no in the desktop's own confirmation.
+	 * `credentials`: a different key per connection id, only to another account.
+	 * Throws only an own-key refusal, after which the pairing stays open; any other refusal ends it.
+	 */
+	async send(
+		items: PairSendItem[],
+		device: string,
+		credentials?: Record<string, PairCredentials>,
+	): Promise<boolean> {
 		if (this.state.step !== "paired" || !this.handle) return false;
-		const blob = await this.deps.engine.sealConnections(this.handle, { items, device });
+		let blob: string | null;
+		try {
+			blob = await this.deps.engine.sealConnections(this.handle, {
+				items,
+				device,
+				...(credentials ? { credentials } : {}),
+			});
+		} catch (err) {
+			if (pairOwnKeyRefused(err)) throw err;
+			// The engine dropped the pairing; end it here too so the other side stops waiting.
+			await this.finish("failed", SEND_REFUSED);
+			return true;
+		}
 		if (blob === null) return false;
 		try {
 			await this.post(blob);
@@ -228,6 +296,9 @@ export class PairSession {
 			if (err.problem === "answered") return this.finish("used");
 			if (err.problem === "limit") {
 				return this.finish("failed", "Too many tries. Wait a few minutes, then start again.");
+			}
+			if (err.problem === "update") {
+				return this.finish("failed", "This code needs a newer Lesefluss on this device.");
 			}
 			return this.finish("failed", "No connection to Lesefluss. Check the network and try again.");
 		}
@@ -287,7 +358,7 @@ export class PairSession {
 
 	private async checkInitiatorProof(handle: string, proof: string) {
 		if (!(await this.deps.engine.verifyInitiator(handle, proof))) return this.finish("failed");
-		this.set({ step: "check", checkWord: this.checkWord });
+		this.set({ step: "check", checkWord: this.checkWord, peer: this.peer });
 	}
 
 	private async acceptResponderProof(handle: string, proof: string) {
@@ -295,7 +366,25 @@ export class PairSession {
 		if (!accepted.ok) return this.finish("failed");
 		this.checkWord = accepted.checkWord;
 		await this.post(accepted.proof);
-		this.set({ step: "check", checkWord: accepted.checkWord });
+		this.set({ step: "check", checkWord: accepted.checkWord, peer: this.peer });
+	}
+
+	/**
+	 * An account code's answer names who joined; the binding goes into the keys,
+	 * so a relay that lies about either account fails the check word. False
+	 * when an account code's answer names nobody.
+	 */
+	private bindingOf(
+		item: Extract<PairServerItem, { kind: "answer" }>,
+	): PairBinding | undefined | false {
+		if (this.scope !== "account") return undefined;
+		if (!item.peer || !item.you) return false;
+		this.peer = item.peer;
+		return {
+			scope: "account",
+			initiator: { userId: item.you.userId, handle: item.you.handle },
+			responder: { userId: item.peer.userId, handle: item.peer.handle },
+		};
 	}
 
 	private async take(item: PairServerItem) {
@@ -307,8 +396,10 @@ export class PairSession {
 					return this.finish("failed");
 				}
 				this.handshake = 1;
+				const binding = this.bindingOf(item);
+				if (binding === false) return this.finish("failed");
 				await this.post(
-					await this.deps.engine.revealKey(handle, { code: this.code, key: item.key }),
+					await this.deps.engine.revealKey(handle, { code: this.code, key: item.key, binding }),
 				);
 				return;
 			}
@@ -327,11 +418,11 @@ export class PairSession {
 			if (opened.kind === "confirm") {
 				this.confirmedThere = true;
 				if (this.state.step === "waiting-peer") {
-					this.set({ step: "paired", checkWord: this.checkWord });
+					this.set({ step: "paired", checkWord: this.checkWord, peer: this.peer });
 				}
 				return;
 			}
-			this.set({ step: "received", handle, connections: opened });
+			this.set({ step: "received", handle, connections: opened, peer: this.peer });
 		} catch (err) {
 			await this.fail(err);
 		}

@@ -53,7 +53,14 @@ export function buildConnectorMerge(
 			if (mine) deletes.push(item.connectorId);
 			continue;
 		}
-		if (mine && (mine.deleted || item.updatedAt <= mine.updatedAt)) continue;
+		if (mine?.deleted) continue;
+		if (mine && item.updatedAt <= mine.updatedAt) {
+			// An older server row still fills in who shared it when this row has no mark.
+			if (!mine.sharedBy && item.sharedBy && item.sharedByConnectorId) {
+				upserts.push({ ...mine, ...sharedFields(mine, item) });
+			}
+			continue;
+		}
 		upserts.push({
 			id: item.connectorId,
 			kind: item.kind,

@@ -505,6 +505,18 @@ are end to end encrypted (`packages/core/src/pairing`). In the browser the serve
 code that encrypts, so the promise holds fully only in the Android and desktop apps. Not the device
 link sign-in (`/link`), which signs a phone in.
 
+The same code and check word also hand connections to a [friend](#friend)'s account: see
+[shared connection](#shared-connection).
+
+### Shared connection
+
+A [connection](#connection) one user handed to a friend's account with "Share with someone" (LESE-368).
+The sharer picks her own connections and either her own key or a different key she made for the
+friend at the provider (best read-only); both see each other's name and handle with the check word.
+The receiver's copy is her own row with a new id and a write-once `shared_by*` mark naming the sharer,
+shown as "Shared by …"; she cannot share it on. Taking access back means deleting the key at the
+provider. Only on servers that announce connector sharing. Not a [share](#share), which offers a book.
+
 ### Streamed book
 
 A page book imported from a connection without a copy on the device: the reader fetches the

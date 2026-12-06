@@ -1,9 +1,10 @@
 import {
 	type ConnectorConfig,
-	describeOpdsStatus,
-	describeS3List,
+	describeOpdsAnswer,
+	describeS3Answer,
 	OPDS_ACCEPT,
 	s3ListUrl,
+	type TestAnswer,
 } from "../../../../packages/core/src/connectors";
 import type { PairKeyTest } from "../../../../packages/core/src/pairing";
 import type { ConnectorHttp } from "./connector-http";
@@ -38,14 +39,10 @@ async function readText(http: Http, stream: string): Promise<string> {
 	return new TextDecoder().decode(whole);
 }
 
-function describeKeyTest(config: ConnectorConfig, status: number, body: string): PairKeyTest {
-	const known =
-		config.kind === "s3"
-			? describeS3List(status, body, config)
-			: (describeOpdsStatus(status, config) ?? { ok: true, detail: "Can read the catalog" });
-	return known
-		? { ok: known.ok, detail: known.detail }
-		: { ok: false, detail: `Unexpected answer (${status})` };
+function describeKeyTest(config: ConnectorConfig, answer: TestAnswer, url: string): PairKeyTest {
+	return config.kind === "s3"
+		? describeS3Answer(answer, config)
+		: describeOpdsAnswer(answer, config, url);
 }
 
 /**
@@ -70,10 +67,10 @@ export function createPairKeyTest(http: Http) {
 				maxBytes: MAX_BODY_BYTES,
 			});
 			const body = head.hasBody ? await readText(http, stream) : "";
-			return describeKeyTest(config, head.status, body);
+			return describeKeyTest(config, { status: head.status, body, location: head.location }, url);
 		} catch {
 			http.cancel(OWNER, stream);
-			return { ok: false, detail: `No answer from ${new URL(url).host}` };
+			return { ok: false, part: "address", detail: `No answer from ${new URL(url).host}` };
 		}
 	};
 }

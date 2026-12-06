@@ -48,10 +48,7 @@ export function getPairEngine(): DesktopPairing | null {
 		const engine = createPairEngine({
 			loadConfig: loadConnectorConfig,
 			saveConfig: (id, config, { remember }) => saveConnectorConfig(id, config, { remember }),
-			testConfig: async (config) => {
-				const { ok, detail } = await testConnection(config);
-				return { ok, detail };
-			},
+			testConfig: testConnection,
 		});
 		pageEngine = markingShared({
 			createInitiator: (input) => engine.createInitiator(input),

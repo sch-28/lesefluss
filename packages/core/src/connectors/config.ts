@@ -4,6 +4,14 @@ export const S3_REGION_DEFAULT = "auto";
 
 const httpUrl = z.string().min(1).max(2000);
 
+/** The longest key or login each kind stores; the desktop's IPC checks typed keys against these too. */
+export const CREDENTIAL_MAX = {
+	accessKeyId: 128,
+	secretAccessKey: 256,
+	username: 256,
+	password: 1024,
+} as const;
+
 /**
  * What the device keeps of a connection in its secure store: the address,
  * the bucket or catalog and the keys. Never synced, never in a backup.
@@ -15,16 +23,16 @@ export const S3ConfigSchema = z.object({
 	bucket: z.string().min(1).max(63),
 	prefix: z.string().max(1024),
 	pathStyle: z.boolean(),
-	accessKeyId: z.string().min(1).max(128),
-	secretAccessKey: z.string().min(1).max(256),
+	accessKeyId: z.string().min(1).max(CREDENTIAL_MAX.accessKeyId),
+	secretAccessKey: z.string().min(1).max(CREDENTIAL_MAX.secretAccessKey),
 	plainHttpConfirmed: z.boolean(),
 });
 
 export const OpdsConfigSchema = z.object({
 	kind: z.literal("opds"),
 	catalogUrl: httpUrl,
-	username: z.string().max(256),
-	password: z.string().max(1024),
+	username: z.string().max(CREDENTIAL_MAX.username),
+	password: z.string().max(CREDENTIAL_MAX.password),
 	plainHttpConfirmed: z.boolean(),
 });
 

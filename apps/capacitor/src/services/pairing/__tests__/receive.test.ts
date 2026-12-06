@@ -188,10 +188,10 @@ describe("connections from another account", () => {
 	it("saves under an id of its own with who shared it, beside her own connection of the sender's id", async () => {
 		const own = row();
 		const { d, keys, put } = deps([own], [own.id]);
-		expect(await saveReceived([choice(fromFriend())], false, d)).toEqual([
-			{ id: "a1b2c3d4e5f60001", label: "Books", ok: true },
-		]);
+		const results = await saveReceived([choice(fromFriend())], false, d);
 		const saved = put[0];
+		// The result names the row it saved, so the saved test runs on that one and not on hers.
+		expect(results).toEqual([{ id: saved?.id, label: "Books", ok: true }]);
 		expect(saved?.id).toMatch(/^[0-9a-f]{16}$/);
 		expect(saved?.id).not.toBe(own.id);
 		expect(saved).toMatchObject({

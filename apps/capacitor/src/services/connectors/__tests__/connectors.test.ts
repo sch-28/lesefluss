@@ -1,5 +1,6 @@
 import {
 	checkAddress,
+	describeS3Answer,
 	normalizePrefix,
 	plainHttpHostOf,
 	s3ListUrl,
@@ -9,7 +10,7 @@ import { redactAddresses, redactDeep, redactLocator, registerSecret } from "../.
 import { connectionLabel, draftProblem, isPlainHttp } from "../connections";
 import { ConnectorHttpError, connectorRequest, isSchemeAllowed } from "../connector-http";
 import { testOpds } from "../opds";
-import { describeS3Answer, testS3 } from "../s3";
+import { testS3 } from "../s3";
 import { secretsOf } from "../secrets";
 import type { OpdsConfig, S3Config } from "../types";
 
@@ -188,15 +189,9 @@ describe("S3", () => {
 	});
 
 	it("says which part failed", () => {
-		const noHeaders = { contentType: null, contentLength: null, location: null };
 		const answer = (status: number, code?: string, body?: string, location: string | null = null) =>
 			describeS3Answer(
-				{
-					status,
-					body: body ?? (code ? `<Error><Code>${code}</Code></Error>` : ""),
-					truncated: false,
-					headers: { ...noHeaders, location },
-				},
+				{ status, body: body ?? (code ? `<Error><Code>${code}</Code></Error>` : ""), location },
 				s3,
 			);
 		expect(

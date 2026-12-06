@@ -278,8 +278,12 @@ describe("pair:call between two accounts (LESE-368)", () => {
 		await expect(call("createInitiator", { scope: "everyone" })).rejects.toThrow("E_PAIR_CALL");
 	});
 
-	it("tests a different key in main and answers only ok and a text", async () => {
-		const testConfig = vi.fn(async () => ({ ok: false, detail: "This key may not list books/" }));
+	it("tests a different key in main and answers only ok, the failing part and a text", async () => {
+		const testConfig = vi.fn(async () => ({
+			ok: false as const,
+			part: "permission" as const,
+			detail: "This key may not list books/",
+		}));
 		const handler = createPairCallHandler(
 			createPairEngine({
 				loadConfig: async (id) => (id === ID ? s3 : null),
@@ -289,6 +293,7 @@ describe("pair:call between two accounts (LESE-368)", () => {
 		);
 		expect(await handler({ op: "testWith", args: [ID, OTHER] })).toEqual({
 			ok: false,
+			part: "permission",
 			detail: "This key may not list books/",
 		});
 		expect(testConfig).toHaveBeenCalledWith({ ...s3, ...OTHER });

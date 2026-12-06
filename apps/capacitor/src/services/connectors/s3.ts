@@ -1,6 +1,6 @@
 import {
 	checkAddress,
-	describeS3List,
+	describeS3Answer,
 	EMPTY_PAYLOAD_SHA256,
 	plainHttpHostOf,
 	s3ListUrl,
@@ -9,10 +9,8 @@ import {
 import {
 	type ConnectionRef,
 	ConnectorHttpError,
-	type ConnectorResponse,
 	connectorRequest,
 	describeHttpError,
-	describeRedirect,
 	reachableIgnoringCors,
 } from "./connector-http";
 import type { DraftProblem, S3Config, TestResult } from "./types";
@@ -53,22 +51,6 @@ export function checkS3Fields(config: S3Config): DraftProblem | null {
 	return null;
 }
 
-export function describeS3Answer(res: ConnectorResponse, config: S3Config): TestResult {
-	const known = describeS3List(res.status, res.body, config);
-	if (known) return known;
-	// After the codes: a wrong region answers 301 PermanentRedirect with no Location.
-	const redirect = describeRedirect(res, s3ListUrl(config));
-	if (redirect) return redirect;
-	if (res.status === 404) {
-		return {
-			ok: false,
-			part: "address",
-			detail: "Not found; check the endpoint, or try path-style addressing",
-		};
-	}
-	return { ok: false, part: "response", detail: `Unexpected answer (${res.status})` };
-}
-
 /**
  * `inBrowser`: a request the browser hid is told apart as a CORS rule or an
  * unreachable host by asking again without reading the answer.
@@ -103,7 +85,7 @@ export async function testS3(
 			plainHttpHost: plainHttpHostOf(config),
 			connection,
 		});
-		return describeS3Answer(res, config);
+		return describeS3Answer({ ...res, location: res.headers.location ?? null }, config);
 	} catch (err) {
 		const host = new URL(url).host;
 		if (inBrowser && err instanceof ConnectorHttpError && err.kind === "cors") {
