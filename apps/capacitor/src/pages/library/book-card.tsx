@@ -9,6 +9,7 @@ import { Check } from "lucide-react";
 import type React from "react";
 import { useId } from "react";
 import { CARD_TITLE } from "@/components/card";
+import { CopyAccessBadge } from "@/components/connectors/copy-access";
 import { bookTitle } from "@/utils/entry-title";
 import BookCover from "../../components/book-cover";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
@@ -146,6 +147,7 @@ const BookCard: React.FC<BookCardProps> = ({
 							<div className="truncate text-muted-foreground text-xs">{inCollection}</div>
 						)}
 						<SyncExcludedBadge book={book} className="mt-1" />
+						<CopyAccessBadge book={book} className="mt-1" />
 					</div>
 				</div>
 			</button>

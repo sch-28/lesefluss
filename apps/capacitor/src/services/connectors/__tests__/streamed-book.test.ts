@@ -194,7 +194,7 @@ describe("a copy's place in its owner's storage (LESE-368.7)", () => {
 		expect(storagePlaceOf(copy, [{ id: "owen-c1", kind: "s3", connectedHere: true }])).toBeNull();
 	});
 
-	it("needs access when the server withholds the place from a former member", () => {
+	it("is no longer shared when the server withholds the place from a former member", () => {
 		const withheld = {
 			...copy,
 			copyConnectorId: null,
@@ -202,7 +202,7 @@ describe("a copy's place in its owner's storage (LESE-368.7)", () => {
 			copyOwnerId: null,
 			copyPlaceWithheld: true,
 		};
-		expect(storageReachOf(withheld, [shared()])).toBe("needs-access");
+		expect(storageReachOf(withheld, [shared()])).toBe("no-longer-shared");
 		expect(storageReachOf({ ...withheld, copyPlaceWithheld: false }, [shared()])).toBe("none");
 	});
 

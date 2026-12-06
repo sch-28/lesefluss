@@ -9,6 +9,7 @@ import {
 import { cn } from "@lesefluss/ui/utils";
 import { XIcon } from "lucide-react";
 import type React from "react";
+import { useEffect, useState } from "react";
 
 export interface ModalProps {
 	open: boolean;
@@ -34,6 +35,10 @@ export const Modal: React.FC<ModalProps> = ({
 	contentClassName,
 	onOpenAutoFocus,
 }) => {
+	const [isScrolled, setScrolled] = useState(false);
+	useEffect(() => {
+		if (!open) setScrolled(false);
+	}, [open]);
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange} dismissible={dismissable}>
 			<DialogContent
@@ -47,12 +52,18 @@ export const Modal: React.FC<ModalProps> = ({
 				onEscapeKeyDown={(e) => {
 					if (!dismissable) e.preventDefault();
 				}}
+				onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
 				// Flex, not grid: a sticky child of a grid stays inside its own row.
 				className={cn("flex flex-col", contentClassName)}
 			>
 				<div
-					className="sticky -top-6 z-10 -mx-6 -mt-6 shrink-0 bg-popover px-6 pt-6 pb-2"
+					// The border is always there, so the divider showing up never moves the content.
+					className={cn(
+						"sticky -top-6 z-10 -mx-6 -mt-6 shrink-0 border-b bg-popover px-6 pt-6 pb-2",
+						isScrolled ? "border-border" : "border-transparent",
+					)}
 					data-testid="modal-title-bar"
+					data-scrolled={isScrolled || undefined}
 				>
 					<DialogTitle className="px-8 text-center sm:px-0 sm:pr-8 sm:text-left">
 						{title}

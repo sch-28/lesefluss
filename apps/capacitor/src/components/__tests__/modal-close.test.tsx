@@ -1,3 +1,4 @@
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { click, flush, type Rendered, render } from "../../test/render";
 import { Modal } from "../modal";
@@ -40,5 +41,28 @@ describe("Modal close X (LESE-376)", () => {
 		await flush();
 		expect(titleBar()).toBeTruthy();
 		expect(closeIn(document)).toBeUndefined();
+	});
+
+	it("draws the title bar's divider only while the content is scrolled (LESE-368.8)", async () => {
+		view = await render(
+			<Modal open onOpenChange={() => {}} title="Share">
+				<p>body</p>
+			</Modal>,
+		);
+		await flush();
+		const content = document.querySelector<HTMLElement>("[role=dialog]") as HTMLElement;
+		const scrollTo = async (top: number) => {
+			await act(async () => {
+				content.scrollTop = top;
+				content.dispatchEvent(new Event("scroll"));
+			});
+		};
+		expect(titleBar()?.className).toContain("border-transparent");
+		await scrollTo(40);
+		expect(titleBar()?.dataset.scrolled).toBe("true");
+		expect(titleBar()?.className).toContain("border-border");
+		await scrollTo(0);
+		expect(titleBar()?.dataset.scrolled).toBeUndefined();
+		expect(titleBar()?.className).toContain("border-transparent");
 	});
 });

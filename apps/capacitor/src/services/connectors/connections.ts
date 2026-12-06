@@ -8,6 +8,7 @@ import { getDesktopBridge } from "../desktop";
 import { isPageBook } from "../page-books";
 import { serverNow } from "../sync/server-clock";
 import { testOpds } from "./opds";
+import { placeConnectionOf } from "./place-binding";
 import { checkS3Fields, testS3 } from "./s3";
 import {
 	deleteConnectorConfig,
@@ -172,21 +173,25 @@ export async function forgetConnectionKeys(id: string): Promise<void> {
 type ConnectionBook = Pick<
 	Book,
 	"id" | "filePath" | "positionUnit" | "deleted" | "sourceConnectorId" | "sourcePath"
->;
+> &
+	Partial<Pick<Book, "isCopy" | "copyConnectorId" | "copyPath" | "copyOwnerId">>;
 
 /**
  * The books that came from a connection, and those of them that only stream
  * from it: page books with no copy on this device, which no longer open once
  * it is gone. A text book keeps its words in the library and stays readable.
+ * A received connection also counts the copies its sharer's books stream through it.
  */
 export function connectionBooks<B extends ConnectionBook>(
-	connectionId: string,
+	connection: { id: string; sharedBy?: string | null; sharedByConnectorId?: string | null },
 	books: readonly B[],
 ): { fromIt: B[]; notDownloaded: B[] } {
-	const fromIt = books.filter((b) => !b.deleted && b.sourceConnectorId === connectionId);
+	const fromIt = books.filter((b) => !b.deleted && !!placeConnectionOf(b, [connection]));
 	return {
 		fromIt,
-		notDownloaded: fromIt.filter((b) => isPageBook(b) && !!b.sourcePath && !b.filePath),
+		notDownloaded: fromIt.filter(
+			(b) => isPageBook(b) && !b.filePath && !!(b.isCopy ? b.copyPath : b.sourcePath),
+		),
 	};
 }
 

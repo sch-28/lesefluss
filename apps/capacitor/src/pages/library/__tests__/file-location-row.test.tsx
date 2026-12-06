@@ -95,6 +95,20 @@ const pick = async (value: string) => {
 };
 
 describe("File location (LESE-270.5)", () => {
+	it("offers a storage copy of a friend's book no folder or move actions (LESE-368.8)", async () => {
+		const copy = {
+			...book,
+			isCopy: true,
+			sourceConnectorId: null,
+			sourcePath: null,
+			copyConnectorId: "c1",
+			copyPath: "comics/part-7/1.cbz",
+			copyOwnerId: "owen",
+		} as unknown as Book;
+		view = await render(<FileLocationRow book={copy} isLoggedIn />);
+		expect(view.container.innerHTML).toBe("");
+	});
+
 	it("shows a book read from your storage as using no sync space", async () => {
 		env.sync = { ...env.sync, state: { kind: "off", bytes: 10, space: null }, isStored: false };
 		await show();
