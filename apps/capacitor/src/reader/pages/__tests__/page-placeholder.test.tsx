@@ -375,6 +375,14 @@ describe("downloading the synced copy", () => {
 			);
 			expect(variantOf(view, "Get access")).toBe("default");
 			expect(variantOf(view, "Add the file")).toBe("secondary");
+			// One width for both (LESE-378); happy-dom lays nothing out, so the shared class stands in.
+			const widthOf = (name: string) =>
+				view
+					.getButton(name)
+					.className.split(" ")
+					.filter((c) => /^(w-|max-w-)/.test(c));
+			expect(widthOf("Get access")).toEqual(["w-60", "max-w-full"]);
+			expect(view.getButton("Add the file").parentElement?.className).toContain("w-60");
 			document.body.innerHTML = "";
 			const plain = await showCopy();
 			expect(variantOf(plain, "Download")).toBe("default");

@@ -39,7 +39,8 @@ describe("a shared list's card", () => {
 		expect(sharedListLine(2, false)).toBe("2 titles · no files, only the list");
 	});
 
-	it("says it includes where books are in the sender's storage when it has some", () => {
-		expect(sharedListLine(1, true)).toBe("1 title · includes where books are in their storage");
+	it("says it includes where books are in the sender's storage when it has some, in one short line", () => {
+		expect(sharedListLine(1, true)).toBe("1 title + storage places");
+		expect(sharedListLine(12, true)).toBe("12 titles + storage places");
 	});
 });

@@ -15,6 +15,9 @@ import { useRelationships } from "@/services/social/friends";
 import { Modal } from "../modal";
 import { PairDialog } from "./pair-dialog";
 
+/** One width for Get access and the actions under it, so the reader's placeholder buttons line up. */
+export const PLACEHOLDER_ACTION_WIDTH = "w-60 max-w-full";
+
 /** Why a storage copy can't be read from its owner's storage. */
 export type CopyAccess = "needs-access" | "file-missing" | "no-longer-shared";
 
@@ -143,7 +146,7 @@ export function CopyAccessNotice({
 					<Button
 						variant={isAccessFirst ? "default" : "secondary"}
 						size={isAccessFirst ? "default" : "sm"}
-						className="mt-2"
+						className={cn("mt-2", isAccessFirst && PLACEHOLDER_ACTION_WIDTH)}
 						onClick={() => setGetting(true)}
 					>
 						Get access

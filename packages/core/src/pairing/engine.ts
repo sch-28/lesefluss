@@ -22,6 +22,7 @@ import {
 	PairRefusedError,
 	type PairScope,
 	pairKeyCommitment,
+	toBase64Url,
 } from "./protocol";
 
 /** A received connection as the page sees it: its keys stay with the engine until saved. */
@@ -234,13 +235,20 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 		typedKeySendsAt.set(id, recent);
 		return recent;
 	};
+	// Keyed with a secret of this engine's own, so the remembered key is no plain digest of a password.
 	const lastCheckedKey = new Map<string, string>();
-	const keyText = (credentials: PairCredentials) =>
-		"accessKeyId" in credentials
-			? JSON.stringify(["s3", credentials.accessKeyId, credentials.secretAccessKey])
-			: JSON.stringify(["opds", credentials.username, credentials.password]);
-	const spentOnCheck = (id: string, credentials: PairCredentials) =>
-		lastCheckedKey.get(id) === keyText(credentials);
+	let keyMac: Promise<CryptoKey> | null = null;
+	const keyDigest = async (credentials: PairCredentials) => {
+		keyMac ??= crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+		const text =
+			"accessKeyId" in credentials
+				? JSON.stringify(["s3", credentials.accessKeyId, credentials.secretAccessKey])
+				: JSON.stringify(["opds", credentials.username, credentials.password]);
+		const mac = await crypto.subtle.sign("HMAC", await keyMac, new TextEncoder().encode(text));
+		return toBase64Url(new Uint8Array(mac));
+	};
+	const spentOnCheck = async (id: string, credentials: PairCredentials) =>
+		lastCheckedKey.has(id) && lastCheckedKey.get(id) === (await keyDigest(credentials));
 
 	const get = (handle: string): Pairing => {
 		const pairing = typeof handle === "string" ? pairings.get(handle) : undefined;
@@ -419,6 +427,11 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 		},
 
 		async sealConnections(handle, { items, device, credentials = {} }) {
+			// Awaited before the pairing is read and checked, so no other call can slip in between them and `sealing`.
+			const spent = new Set<string>();
+			for (const [id, typed] of Object.entries(credentials)) {
+				if (await spentOnCheck(id, typed)) spent.add(id);
+			}
 			const pairing = get(handle);
 			if (!pairing.confirmedHere || !pairing.confirmedThere || pairing.sent) return fail(handle);
 			if (pairing.scope === "account" && pairing.role !== "initiator") return fail(handle);
@@ -430,7 +443,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			if (pairing.sealing) return fail(handle);
 			const now = (deps.now ?? Date.now)();
 			// The key checkOwnKey answered last tells nothing new, so it spends no send again.
-			const unchecked = overridden.filter((id) => !spentOnCheck(id, credentials[id]));
+			const unchecked = overridden.filter((id) => !spent.has(id));
 			// Checked before the keys are compared, so a spent connection answers nothing about its key.
 			if (
 				unchecked.some(
@@ -474,15 +487,20 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 		async checkOwnKey(id, credentials) {
 			const stored = await deps.loadConfig(id);
 			if (!stored) return false;
-			if (!spentOnCheck(id, credentials)) {
-				const now = (deps.now ?? Date.now)();
-				const sends = recentTypedKeySends(id, now);
-				if (sends.length >= MAX_TYPED_KEY_SENDS_PER_CONNECTION) throw new PairRefusedError();
-				sends.push(now);
-				lastCheckedKey.set(id, keyText(credentials));
-			}
-			const checked = checkPairCredentials(stored, credentials);
-			return !checked.ok && checked.problem === "own-key";
+			const isOwn = () => {
+				const checked = checkPairCredentials(stored, credentials);
+				return !checked.ok && checked.problem === "own-key";
+			};
+			if (await spentOnCheck(id, credentials)) return isOwn();
+			const now = (deps.now ?? Date.now)();
+			const sends = recentTypedKeySends(id, now);
+			// Checked before the keys are compared, so a spent connection answers nothing about its key.
+			if (sends.length >= MAX_TYPED_KEY_SENDS_PER_CONNECTION) throw new PairRefusedError();
+			if (isOwn()) return true;
+			// Only a wrong guess spends a send: the right one ends the guessing, so the bound holds.
+			sends.push(now);
+			lastCheckedKey.set(id, await keyDigest(credentials));
+			return false;
 		},
 
 		async testWith(id, credentials) {

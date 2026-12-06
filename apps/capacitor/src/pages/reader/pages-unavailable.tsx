@@ -1,9 +1,14 @@
 import { Button } from "@lesefluss/ui/button";
 import { Progress } from "@lesefluss/ui/progress";
+import { cn } from "@lesefluss/ui/utils";
 import { Link } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { type CopyAccess, CopyAccessNotice } from "@/components/connectors/copy-access";
+import {
+	type CopyAccess,
+	CopyAccessNotice,
+	PLACEHOLDER_ACTION_WIDTH,
+} from "@/components/connectors/copy-access";
 import { useSyncContext } from "@/contexts/sync-context-value";
 import { useKeepFocus } from "@/hooks/use-keep-focus";
 import { ERROR_TOASTS } from "@/pages/library/import-errors";
@@ -263,7 +268,13 @@ export function PagesUnavailable({ book, label, notConnected, copyPlace }: Props
 					</div>
 				) : listPending ? null : (
 					// Held back while the lists load, so Add the file does not change its look when a Download joins it.
-					<div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:justify-center">
+					<div
+						className={
+							isAccessFirst
+								? cn("flex flex-col gap-2", PLACEHOLDER_ACTION_WIDTH)
+								: "flex w-full flex-col gap-2 md:w-auto md:flex-row md:justify-center"
+						}
+					>
 						{downloadBytes !== null && canRetryDownload && (
 							<Button
 								variant={isAccessFirst ? "secondary" : "default"}

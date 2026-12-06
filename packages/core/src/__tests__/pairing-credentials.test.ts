@@ -307,16 +307,39 @@ describe("sending a connection with a different key (LESE-368)", () => {
 			return result;
 		};
 		for (let i = 0; i < 6; i++) expect(await send()).toBeNull();
-		for (let i = 0; i < 4; i++) {
+		// The own key asked first spent nothing; only OTHER did.
+		for (let i = 0; i < 5; i++) {
 			expect(await engine.checkOwnKey(ID, { ...OTHER, secretAccessKey: `guess-${i}` })).toBe(false);
 		}
 		await expect(
-			engine.checkOwnKey(ID, { ...OTHER, secretAccessKey: "guess-4" }),
+			engine.checkOwnKey(ID, { ...OTHER, secretAccessKey: "guess-5" }),
 		).rejects.toBeInstanceOf(PairRefusedError);
 		now += 60 * 60_000;
 		expect(await engine.checkOwnKey(ID, { ...OTHER, secretAccessKey: s3.secretAccessKey })).toBe(
 			true,
 		);
+	});
+
+	it("spends no send on an own key, only on a wrong guess (LESE-378)", async () => {
+		const { engine } = engineWith({ now: () => 1_000_000 });
+		const own = { ...OTHER, secretAccessKey: s3.secretAccessKey };
+		for (let i = 0; i < 10; i++) expect(await engine.checkOwnKey(ID, own)).toBe(true);
+		for (let i = 0; i < 6; i++) {
+			expect(await engine.checkOwnKey(ID, { ...OTHER, secretAccessKey: `wrong-${i}` })).toBe(false);
+		}
+		// Spent before the keys are compared: the own key is refused like any other then.
+		await expect(engine.checkOwnKey(ID, own)).rejects.toBeInstanceOf(PairRefusedError);
+	});
+
+	it("remembers a checked key only as a keyed digest, never its text (LESE-378)", async () => {
+		const sign = vi.spyOn(crypto.subtle, "sign");
+		try {
+			const { engine } = engineWith({ now: () => 1_000_000 });
+			expect(await engine.checkOwnKey(ID, OTHER)).toBe(false);
+			expect(sign).toHaveBeenCalledWith("HMAC", expect.anything(), expect.any(Uint8Array));
+		} finally {
+			sign.mockRestore();
+		}
 	});
 
 	it("reads the own-key refusal from a message that crossed IPC", () => {

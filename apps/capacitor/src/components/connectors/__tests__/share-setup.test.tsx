@@ -183,6 +183,28 @@ describe("ShareSetup (LESE-368)", () => {
 		expect(onSubmit).toHaveBeenCalledTimes(1);
 	});
 
+	it("refuses an own key at Test alone, without testing it, and the Test button is free again (LESE-378)", async () => {
+		const testWith = vi.fn();
+		const checkOwnKey = vi.fn(async () => true);
+		const view = await render(
+			<ShareSetup
+				connections={[OWN]}
+				initial={{ ...otherKey, typed: { [OWN.id]: { first: "MINE", second: "secret" } } }}
+				submitLabel="Show code"
+				testWith={testWith}
+				checkOwnKey={checkOwnKey}
+				onSubmit={vi.fn()}
+			/>,
+		);
+		await click(view.getButton("Test"));
+		expect(checkOwnKey).toHaveBeenCalledTimes(1);
+		expect(testWith).not.toHaveBeenCalled();
+		expect(view.text()).toContain("That is your own key");
+		expect(inputLabelled(view, "Access key ID").getAttribute("aria-invalid")).toBe("true");
+		expect(view.getButton("Test").disabled).toBe(false);
+		expect(view.container.querySelector(".animate-spin")).toBeNull();
+	});
+
 	it("goes on when the check cannot answer, leaving the own key to the engine (LESE-377)", async () => {
 		const onSubmit = vi.fn();
 		const view = await render(

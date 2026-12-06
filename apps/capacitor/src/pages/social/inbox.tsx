@@ -138,9 +138,7 @@ type BuddyReadInviteSubject = Extract<InboxSubject, { kind: "buddy_read_invite" 
 
 export function sharedListLine(entryCount: number, storagePlaces: boolean): string {
 	const titles = `${formatCount(entryCount)} ${entryCount === 1 ? "title" : "titles"}`;
-	return storagePlaces
-		? `${titles} · includes where books are in their storage`
-		: `${titles} · no files, only the list`;
+	return storagePlaces ? `${titles} + storage places` : `${titles} · no files, only the list`;
 }
 
 function SharedListCard({
@@ -159,7 +157,7 @@ function SharedListCard({
 			</span>
 			<span className="min-w-0 flex-1">
 				<span className="block truncate font-medium text-foreground text-sm">{name}</span>
-				<span className="block text-muted-foreground text-xs">
+				<span className="block truncate text-muted-foreground text-xs">
 					{sharedListLine(entryCount, storagePlaces)}
 				</span>
 			</span>
