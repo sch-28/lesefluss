@@ -10,9 +10,14 @@ import {
 	syncConnectors,
 	syncOriginalFiles,
 } from "~/db/schema";
-import { isSharingSuspended } from "~/lib/moderation/restrictions";
+import { isSharingSuspended, sharingSuspendedAmong } from "~/lib/moderation/restrictions";
 import type { BookOrigin } from "~/lib/origin";
-import { hasBlockEitherWay, isBanned, loadSocialUsers } from "./relationship";
+import {
+	blockedEitherWayAmong,
+	hasBlockEitherWay,
+	isBanned,
+	loadSocialUsers,
+} from "./relationship";
 
 type SyncOriginalFile = typeof syncOriginalFiles.$inferSelect;
 
@@ -153,6 +158,25 @@ async function ownerMayShare(exec: DbExecutor, ownerId: string, now: Date): Prom
 	if (await isSharingSuspended(ownerId, now, exec)) return false;
 	const owner = (await loadSocialUsers(exec, [ownerId])).get(ownerId);
 	return Boolean(owner && !isBanned(owner, now));
+}
+
+/** `ownerMayShare` and no block either way with `viewerId`, for all owners in a fixed number of queries. */
+async function ownersSharingWith(
+	exec: DbExecutor,
+	viewerId: string,
+	ownerIds: string[],
+	now: Date,
+): Promise<Set<string>> {
+	if (ownerIds.length === 0) return new Set();
+	const suspended = await sharingSuspendedAmong(exec, ownerIds, now);
+	const owners = await loadSocialUsers(exec, ownerIds);
+	const blocked = await blockedEitherWayAmong(exec, viewerId, ownerIds);
+	return new Set(
+		ownerIds.filter((id) => {
+			const owner = owners.get(id);
+			return owner && !isBanned(owner, now) && !suspended.has(id) && !blocked.has(id);
+		}),
+	);
 }
 
 async function readyFileOf(
@@ -373,17 +397,15 @@ export async function storageCopyPlaces(
 			),
 		);
 	const places = new Map<string, StorageCopyPlace>();
-	const ownerOk = new Map<string, boolean>();
+	const sharing = await ownersSharingWith(
+		exec,
+		viewerId,
+		[...new Set(rows.map((r) => r.ownerId))],
+		now,
+	);
 	for (const row of rows) {
 		if (!row.sourceConnectorId || !row.sourcePath) continue;
-		let ok = ownerOk.get(row.ownerId);
-		if (ok === undefined) {
-			ok =
-				(await ownerMayShare(exec, row.ownerId, now)) &&
-				!(await hasBlockEitherWay(exec, viewerId, row.ownerId));
-			ownerOk.set(row.ownerId, ok);
-		}
-		if (!ok) continue;
+		if (!sharing.has(row.ownerId)) continue;
 		places.set(
 			row.bookId,
 			row.isMember

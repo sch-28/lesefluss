@@ -74,6 +74,25 @@ export async function hasBlockEitherWay(exec: DbExecutor, a: string, b: string):
 	return rows.length > 0;
 }
 
+/** Which of `others` have a block with `userId` in either direction, in one query. */
+export async function blockedEitherWayAmong(
+	exec: DbExecutor,
+	userId: string,
+	others: readonly string[],
+): Promise<Set<string>> {
+	if (others.length === 0) return new Set();
+	const rows = await exec
+		.select({ blockerId: socialBlock.blockerId, blockedId: socialBlock.blockedId })
+		.from(socialBlock)
+		.where(
+			or(
+				and(eq(socialBlock.blockerId, userId), inArray(socialBlock.blockedId, [...others])),
+				and(eq(socialBlock.blockedId, userId), inArray(socialBlock.blockerId, [...others])),
+			),
+		);
+	return new Set(rows.map((r) => (r.blockerId === userId ? r.blockedId : r.blockerId)));
+}
+
 /**
  * The gate every social read of another person passes: two distinct, existing,
  * visible users with no block in either direction. Buddy-read members use this
