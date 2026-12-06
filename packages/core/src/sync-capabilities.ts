@@ -18,7 +18,8 @@ export type SyncCapability =
 	| typeof CONNECTORS_CAPABILITY
 	| typeof FOLDER_WATCH_CAPABILITY
 	| typeof PAGE_COMMENTS_CAPABILITY
-	| typeof CONNECTOR_SHARING_CAPABILITY;
+	| typeof CONNECTOR_SHARING_CAPABILITY
+	| typeof STORAGE_COPIES_CAPABILITY;
 
 /**
  * Reads a book past its first content revision: replaces its text when a newer
@@ -70,6 +71,13 @@ export const PAGE_COMMENTS_CAPABILITY = "page-comments:v1";
  */
 export const CONNECTOR_SHARING_CAPABILITY = "connector-sharing";
 
+/**
+ * Reads a storage copy: another account's page book whose storage place the
+ * pull resolves from its owner's book. A client without it would open that
+ * place through its own connection of the same id, so it is never sent one.
+ */
+export const STORAGE_COPIES_CAPABILITY = "storage-copies";
+
 /** What this build reads; sent on every sync request. */
 export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...SUPPORTED_TOKENIZER_VERSIONS.filter((v) => v > 1).map((v) => `tokenizer:v${v}` as const),
@@ -86,6 +94,7 @@ export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 export const SERVER_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...CLIENT_SYNC_CAPABILITIES,
 	CONNECTOR_SHARING_CAPABILITY,
+	STORAGE_COPIES_CAPABILITY,
 ];
 
 /**
@@ -146,11 +155,22 @@ type GatedBook = {
 };
 
 /**
+ * Who receives the book: `hasStoragePlace` is whether the pull resolves a
+ * storage place for this viewer from the origin owner's book.
+ */
+export type BookViewContext = {
+	viewerId: string;
+	originUserId: string;
+	hasStoragePlace: boolean;
+};
+
+/**
  * What a client must be able to read to receive this book. A revision that
  * keeps the text (an identity revision) needs no capability: a client at the
- * first revision reads the same words.
+ * first revision reads the same words. Without a `view` a storage copy is not
+ * recognised, so every server caller passes one.
  */
-export function requiredSyncCapabilities(book: GatedBook): string[] {
+export function requiredSyncCapabilities(book: GatedBook, view?: BookViewContext): string[] {
 	const required: string[] = [];
 	const version = book.tokenizerVersion ?? 1;
 	if (version > 1) required.push(`tokenizer:v${version}`);
@@ -158,11 +178,18 @@ export function requiredSyncCapabilities(book: GatedBook): string[] {
 		required.push(BOOK_REVISIONS_CAPABILITY);
 	}
 	if (book.positionUnit === "page") required.push(PAGE_BOOKS_CAPABILITY);
+	if (view && view.originUserId !== view.viewerId && view.hasStoragePlace) {
+		required.push(STORAGE_COPIES_CAPABILITY);
+	}
 	return required;
 }
 
-export function canReceiveBook(book: GatedBook, capabilities: ReadonlySet<string>): boolean {
-	return requiredSyncCapabilities(book).every((cap) => capabilities.has(cap));
+export function canReceiveBook(
+	book: GatedBook,
+	capabilities: ReadonlySet<string>,
+	view?: BookViewContext,
+): boolean {
+	return requiredSyncCapabilities(book, view).every((cap) => capabilities.has(cap));
 }
 
 export function formatSyncCapabilities(caps: readonly string[] = CLIENT_SYNC_CAPABILITIES): string {

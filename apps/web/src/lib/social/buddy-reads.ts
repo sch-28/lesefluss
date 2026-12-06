@@ -35,7 +35,7 @@ import { SocialError } from "./errors";
 import { lockUsers } from "./friends";
 import { memberGoalStatuses } from "./goal-status";
 import { createNotification, deleteNotificationsForSubject, markSubjectRead } from "./inbox";
-import { isPageBookRow, pageBookSource, sharedOriginalOf } from "./page-book-copy";
+import { isPageBookRow, pageBookSource, pageCopySourceOf } from "./page-book-copy";
 import { revisionShiftsFor, viewerRevision } from "./pinned-revision";
 import {
 	areFriends,
@@ -513,7 +513,7 @@ export async function isInviteVoid(
 /**
  * The book a joiner without their own copy receives: the host's, else any
  * member's that is still shareable. A page book qualifies only with the read's
- * origin and its owner's file shared, so a same-file member's own book never
+ * origin and its owner's file or storage place shared, so a same-file member's own book never
  * passes for the origin.
  */
 async function copySource(tx: Tx, state: ReadState, now: Date) {
@@ -527,7 +527,7 @@ async function copySource(tx: Tx, state: ReadState, now: Date) {
 			page &&
 			page.originUserId === state.read.originUserId &&
 			page.originBookId === state.read.originBookId &&
-			(await sharedOriginalOf(tx, page, page.sourceSha256, now))
+			(await pageCopySourceOf(tx, page, page.sourceSha256, now))
 		) {
 			return member;
 		}
