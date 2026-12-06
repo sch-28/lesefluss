@@ -44,12 +44,18 @@ export type PairState =
 const RETRY_MS = 2_000;
 const SEND_REFUSED = "This device refused to send. Nothing was sent. Start again with a new code.";
 const MAX_POLL_FAILURES = 3;
+const NOT_YOU = "The server named another account than yours. Nothing was shared.";
 
 type Deps = {
 	engine: DesktopPairing;
 	transport: PairTransport;
 	/** Where the shown link points; lesefluss.app when not given. */
 	linkOrigin?: string;
+	/**
+	 * The signed-in account's id, to check the relay names this account as the
+	 * one in an account pairing; without it an account pairing fails.
+	 */
+	ownUserId?: () => Promise<string>;
 	now?: () => number;
 	wait?: (ms: number) => Promise<void>;
 };
@@ -150,6 +156,8 @@ export class PairSession {
 			if (opened.scope !== "account") return await this.answer(code, opened.commitment);
 			const { peer, you } = opened;
 			if (!peer || !you) return await this.finish("failed");
+			if (!(await this.isMe(you))) return await this.finish("failed", NOT_YOU);
+			if (this.ended) return;
 			this.peer = peer;
 			this.opened = {
 				commitment: opened.commitment,
@@ -189,6 +197,11 @@ export class PairSession {
 		this.token = answered.token;
 		if (await this.closedMeanwhile()) return;
 		void this.poll();
+	}
+
+	private async isMe(you: SocialIdentity): Promise<boolean> {
+		if (!this.deps.ownUserId) return false;
+		return (await this.deps.ownUserId()) === you.userId;
 	}
 
 	/** The showing side's clock: the server ends the session at the same moment. */
@@ -280,13 +293,16 @@ export class PairSession {
 
 	private async finish(end: Exclude<PairEnd, "peer-cancelled" | "not-saved">, detail?: string) {
 		if (this.ended) return;
-		const { sid, token, handle } = this;
+		const { sid, token, handle, code } = this;
+		const declining = this.state.step === "confirm-sender" && code;
 		this.set({ step: "ended", end, detail });
 		this.abort.abort();
 		if (handle) await this.deps.engine.close(handle).catch(() => {});
 		if (sid && token && (end === "cancelled" || end === "done" || end === "failed")) {
 			await this.deps.transport.close(sid, token, end).catch(() => {});
 		}
+		// No token before the answer: the sharer would wait for the code to expire.
+		if (declining) await this.deps.transport.decline(declining.sid).catch(() => {});
 	}
 
 	private async fail(err: unknown) {
@@ -374,11 +390,11 @@ export class PairSession {
 	 * so a relay that lies about either account fails the check word. False
 	 * when an account code's answer names nobody.
 	 */
-	private bindingOf(
+	private async bindingOf(
 		item: Extract<PairServerItem, { kind: "answer" }>,
-	): PairBinding | undefined | false {
+	): Promise<PairBinding | undefined | false> {
 		if (this.scope !== "account") return undefined;
-		if (!item.peer || !item.you) return false;
+		if (!item.peer || !item.you || !(await this.isMe(item.you))) return false;
 		this.peer = item.peer;
 		return {
 			scope: "account",
@@ -396,8 +412,10 @@ export class PairSession {
 					return this.finish("failed");
 				}
 				this.handshake = 1;
-				const binding = this.bindingOf(item);
-				if (binding === false) return this.finish("failed");
+				if (this.scope === "account" && (!item.peer || !item.you)) return this.finish("failed");
+				const binding = await this.bindingOf(item);
+				if (binding === false) return this.finish("failed", NOT_YOU);
+				if (this.ended) return;
 				await this.post(
 					await this.deps.engine.revealKey(handle, { code: this.code, key: item.key, binding }),
 				);

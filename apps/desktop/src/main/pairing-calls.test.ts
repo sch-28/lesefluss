@@ -6,7 +6,7 @@ import {
 	type PairCode,
 	type PairSendQuestion,
 } from "../../../../packages/core/src/pairing";
-import { createPairCallHandler } from "./pairing-calls";
+import { createPairCallHandler, KEY_TEST_WINDOW_MS, KEY_TESTS_PER_WINDOW } from "./pairing-calls";
 
 const SECRET_KEY = "wJalrXUtnFEMI-K7MDENG-bPxRfiCYEXAMPLEKEY";
 const ID = "a1b2c3d4e5f60001";
@@ -301,5 +301,24 @@ describe("pair:call between two accounts (LESE-368)", () => {
 			handler({ op: "testWith", args: [ID, { ...OTHER, region: "x" }] }),
 		).rejects.toThrow("E_PAIR_CALL");
 		await expect(handler({ op: "testWith", args: [ID] })).rejects.toThrow("E_PAIR_CALL");
+	});
+
+	it("refuses pairing key tests beyond a few per minute", async () => {
+		let now = 0;
+		const testConfig = vi.fn(async () => ({ ok: true as const, detail: "Found 3 books" }));
+		const handler = createPairCallHandler(
+			createPairEngine({
+				loadConfig: async (id) => (id === ID ? s3 : null),
+				saveConfig: async () => {},
+				testConfig,
+			}),
+			{ now: () => now },
+		);
+		const test = () => handler({ op: "testWith", args: [ID, OTHER] });
+		for (let i = 0; i < KEY_TESTS_PER_WINDOW; i++) await test();
+		await expect(test()).rejects.toThrow("E_PAIR_CALL");
+		expect(testConfig).toHaveBeenCalledTimes(KEY_TESTS_PER_WINDOW);
+		now += KEY_TEST_WINDOW_MS;
+		expect(await test()).toMatchObject({ ok: true });
 	});
 });

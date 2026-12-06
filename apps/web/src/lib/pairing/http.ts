@@ -14,6 +14,7 @@ const bodies = {
 	// A client that leaves out `accepts` predates account pairings and cannot join one.
 	open: z.object({ sid, accepts: z.array(z.string().max(32)).max(8).optional() }),
 	answer: z.object({ sid, key: publicKey }),
+	decline: z.object({ sid }),
 	send: z.object({ sid, token, blob: z.string().min(1).max(PAIR_MAX_BLOB_CHARS) }),
 	receive: z.object({ sid, token, after: z.number().int().min(0).max(100) }),
 	close: z.object({ sid, token, reason: z.enum(["done", "cancelled", "failed"]) }),
@@ -125,6 +126,15 @@ async function run(
 			if (!admitted) return store.answer(userId, body.data.sid, body.data.key);
 			if ("error" in admitted) return admitted;
 			return store.answer(userId, body.data.sid, body.data.key, admitted);
+		}
+		case "decline": {
+			const body = bodies.decline.safeParse(raw);
+			if (!body.success) return null;
+			if (!store.takeJoinBudget(userId)) return { error: "limit" };
+			const admitted = await admitToAccount(store, gate, userId, body.data.sid);
+			if (!admitted) return { error: "gone" };
+			if ("error" in admitted) return admitted;
+			return store.decline(userId, body.data.sid);
 		}
 		case "send": {
 			const body = bodies.send.safeParse(raw);

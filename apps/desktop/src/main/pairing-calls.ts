@@ -33,6 +33,10 @@ const MAX_BLOB = 96 * 1024;
 
 export const E_PAIR_CALL = "E_PAIR_CALL";
 
+/** Key tests a page may run per window; each one is a login attempt against the stored endpoint. */
+export const KEY_TESTS_PER_WINDOW = 10;
+export const KEY_TEST_WINDOW_MS = 60_000;
+
 function refuse(): never {
 	throw new Error(`${E_PAIR_CALL}: refused a pairing call`);
 }
@@ -116,7 +120,17 @@ const sendItem = (value: unknown): PairSendItem => {
  * holds a key: it names a pairing by its handle and sees only sealed blobs,
  * check words and connections without their keys.
  */
-export function createPairCallHandler(engine: PairEngine) {
+export function createPairCallHandler(
+	engine: PairEngine,
+	{ now = Date.now }: { now?: () => number } = {},
+) {
+	let keyTests: number[] = [];
+	const takeKeyTest = () => {
+		const t = now();
+		keyTests = keyTests.filter((at) => t - at < KEY_TEST_WINDOW_MS);
+		if (keyTests.length >= KEY_TESTS_PER_WINDOW) refuse();
+		keyTests.push(t);
+	};
 	return async (payload: unknown): Promise<unknown> => {
 		const { op, args } = record(payload);
 		if (typeof op !== "string" || !(PAIR_OPS as readonly string[]).includes(op)) refuse();
@@ -170,8 +184,12 @@ export function createPairCallHandler(engine: PairEngine) {
 					...(typed ? { credentials: typed } : {}),
 				});
 			}
-			case "testWith":
-				return engine.testWith(text(a, 64), credentials(b));
+			case "testWith": {
+				const id = text(a, 64);
+				const typed = credentials(b);
+				takeKeyTest();
+				return engine.testWith(id, typed);
+			}
 			case "open":
 				return engine.open(text(a), text(b, MAX_BLOB));
 			case "saveReceived": {

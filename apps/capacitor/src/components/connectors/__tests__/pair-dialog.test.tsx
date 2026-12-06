@@ -27,6 +27,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 vi.mock("@/contexts/sync-context-value", () => ({
 	useSyncContext: () => ({ isLoggedIn: true, isSessionResolved: true }),
 }));
+vi.mock("@/services/social/profile", () => ({ ownUserId: async () => JAN.userId }));
 vi.mock("@/services/pairing", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	getPairEngine: () => world.engine,
@@ -90,7 +91,11 @@ async function janShares(opts: { testWith?: boolean } = {}) {
 	if (opts.testWith === false) delete (jan.engine as Partial<DesktopPairing>).testWith;
 	world.engine = jan.engine;
 	world.transport = r.transport;
-	const mia = new PairSession({ engine: engineWith({}).engine, transport: r.transport });
+	const mia = new PairSession({
+		engine: engineWith({}).engine,
+		transport: r.transport,
+		ownUserId: async () => MIA.userId,
+	});
 	const view = await render(
 		<PairDialog start={{ mode: "share" }} connections={[SHELF]} onClose={vi.fn()} />,
 	);

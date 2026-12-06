@@ -319,6 +319,37 @@ describe("pairing between two accounts", () => {
 		});
 	});
 
+	it("lets the friend decline before answering, which ends the session for the sharer at once", async () => {
+		const { store } = setup();
+		const { gate } = friends();
+		const a = await accountSession(store, gate);
+		const decline = (userId: string) =>
+			handlePairRequest(store, gate, userId, "decline", post({ sid: a.sid }));
+		expect((await decline("u3")).status).toBe(410);
+		expect((await decline("u1")).status).toBe(410);
+		expect((await decline("u2")).status).toBe(200);
+		expect(await store.poll("u1", a.sid, a.token, 0)).toEqual({
+			state: "closed",
+			reason: "cancelled",
+			byPeer: true,
+		});
+		expect((await decline("u2")).status).toBe(410);
+	});
+
+	it("refuses a decline once the session was answered, and on a same-account session", async () => {
+		const { store } = setup();
+		const { gate } = friends();
+		const a = await accountSession(store, gate);
+		await handlePairRequest(store, gate, "u2", "answer", post({ sid: a.sid, key: KEY }));
+		const declined = await handlePairRequest(store, gate, "u2", "decline", post({ sid: a.sid }));
+		expect(declined.status).toBe(409);
+		const own = store.create("u1", COMMITMENT);
+		if ("error" in own) throw new Error(own.error);
+		const res = await handlePairRequest(store, gate, "u1", "decline", post({ sid: own.sid }));
+		expect(res.status).toBe(410);
+		expect(store.isOwnSession("u1", own.sid)).toBe(true);
+	});
+
 	it("answers a non-friend as if the session did not exist, at open and at answer", async () => {
 		const { store } = setup();
 		const { gate } = friends();

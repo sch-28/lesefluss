@@ -81,6 +81,11 @@ export interface PairingStore {
 		responderKey: string,
 		admitted?: PairAdmission,
 	): { token: string; expiresAt: number } | { error: PairError };
+	/**
+	 * An admitted account turns an account session down before answering it;
+	 * the initiator's next poll reads it as cancelled by the peer.
+	 */
+	decline(userId: string, sid: string): { ok: true } | { error: PairError };
 	post(
 		userId: string,
 		sid: string,
@@ -249,6 +254,14 @@ export function createMemoryPairingStore(
 			);
 			wake(session);
 			return { token, expiresAt: session.expiresAt };
+		},
+
+		decline(userId, sid) {
+			const session = current(sid);
+			if (!session?.open || !mayJoin(session, userId, true)) return { error: "gone" };
+			if (session.responderToken) return { error: "answered" };
+			closeSession(session, "cancelled", "responder");
+			return { ok: true };
 		},
 
 		post(userId, sid, token, blob) {
