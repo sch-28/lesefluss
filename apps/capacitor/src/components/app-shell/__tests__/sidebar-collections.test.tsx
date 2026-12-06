@@ -1,8 +1,9 @@
 import type React from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CollectionWithCount } from "../../../services/db/queries/collections";
-import { type Rendered, render } from "../../../test/render";
+import { click, type Rendered, render } from "../../../test/render";
 
+let collectionsData: CollectionWithCount[] | undefined;
 let location: { pathname: string; search: Record<string, string> } = {
 	pathname: "/tabs/library",
 	search: {},
@@ -15,7 +16,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: {
-		useCollections: () => ({ data: [collection("a"), collection("b")] }),
+		useCollections: () => ({ data: collectionsData }),
 		useMoveCollection: () => ({ mutate: vi.fn() }),
 		useAddBooksToCollection: () => ({ mutate: vi.fn() }),
 	},
@@ -30,6 +31,7 @@ vi.mock("../../../services/social/collection-shares", () => ({
 }));
 
 const { SidebarCollections } = await import("../sidebar-collections");
+const { setSidebarShowsCounts } = await import("../sidebar-prefs");
 const { activeCollectionId } = await import("../nav-items");
 
 function collection(id: string): CollectionWithCount {
@@ -55,6 +57,10 @@ function collection(id: string): CollectionWithCount {
 }
 
 let rendered: Rendered | undefined;
+beforeEach(() => {
+	collectionsData = [collection("a"), collection("b")];
+	localStorage.clear();
+});
 afterEach(() => {
 	rendered?.unmount();
 	rendered = undefined;
@@ -64,20 +70,71 @@ const optionsButton = (name: string) =>
 	rendered?.container.querySelector<HTMLElement>(`button[aria-label="${name} options"]`);
 
 describe("SidebarCollections", () => {
-	it("shows every collection's options and count without a hover", async () => {
+	it("shows each count at rest, with the options in the same slot", async () => {
 		location = { pathname: "/tabs/library", search: { collection: "b" } };
 		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
+		const slots = [
+			...(rendered?.container.querySelectorAll<HTMLElement>('[data-testid="sidebar-row-slot"]') ??
+				[]),
+		];
+		expect(slots.map((s) => s.querySelector(".tabular-nums")?.textContent)).toEqual(["2", "2"]);
 		for (const name of ["C a", "C b"]) {
-			expect(optionsButton(name)?.className).toContain("inline-flex");
-			expect(optionsButton(name)?.className).not.toMatch(/(^| )hidden( |$)|group-hover/);
+			const menu = optionsButton(name);
+			expect(menu?.closest('[data-testid="sidebar-row-slot"]')).not.toBeNull();
+			expect(menu?.className).toMatch(/(^| )opacity-0( |$)/);
 		}
-		const counts = rendered?.container.querySelectorAll("a span.tabular-nums");
-		expect([...(counts ?? [])].map((c) => [c.textContent, c.className.includes("hidden")])).toEqual(
-			[
-				["2", false],
-				["2", false],
-			],
-		);
+	});
+
+	it("marks the open collection with a fill, not a red text or bar", async () => {
+		location = { pathname: "/tabs/library/collections/b", search: {} };
+		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
+		const active = rendered?.container.querySelector<HTMLElement>('a[data-active="true"]');
+		expect(active?.className).toContain("data-[active=true]:bg-sidebar-foreground/10");
+		expect(active?.className).not.toMatch(/text-primary|before:/);
+	});
+
+	it("hides the section once there is no collection, but not while loading", async () => {
+		collectionsData = [];
+		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
+		expect(rendered?.container.innerHTML).toBe("");
+		rendered?.unmount();
+		collectionsData = undefined;
+		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
+		expect(rendered?.container.querySelector('section[aria-label="Collections"]')).not.toBeNull();
+	});
+
+	it("collapses under its heading and stays collapsed when mounted again", async () => {
+		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
+		const toggle = rendered?.getButton("Collections");
+		expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+		await click(toggle as HTMLElement);
+		expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+		expect(rendered?.container.querySelector("ul")?.hidden).toBe(true);
+		rendered?.unmount();
+		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
+		expect(rendered?.getButton("Collections").getAttribute("aria-expanded")).toBe("false");
+		expect(rendered?.container.querySelector("ul")?.hidden).toBe(true);
+	});
+
+	it("moves the current-page marker to the heading while its section is collapsed", async () => {
+		location = { pathname: "/tabs/library/collections/b", search: {} };
+		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
+		const toggle = rendered?.getButton("Collections") as HTMLElement;
+		expect(toggle.dataset.active).toBe("false");
+		await click(toggle);
+		expect(toggle.dataset.active).toBe("true");
+		expect(toggle.getAttribute("aria-current")).toBe("true");
+		location = { pathname: "/tabs/library", search: {} };
+		rendered?.unmount();
+		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
+		expect(rendered?.getButton("Collections").dataset.active).toBe("false");
+	});
+
+	it("hides the counts but keeps the options when counts are off", async () => {
+		setSidebarShowsCounts(false);
+		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
+		expect(rendered?.container.querySelector(".tabular-nums")).toBeNull();
+		expect(optionsButton("C a")).not.toBeNull();
 	});
 
 	it("tells a friend's shared list apart by who it is from", async () => {

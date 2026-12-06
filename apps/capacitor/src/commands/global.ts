@@ -61,6 +61,25 @@ export function useGlobalCommands(): void {
 				]
 			: []),
 		{
+			id: "global.newCollection",
+			title: "New collection",
+			scope: "global",
+			run: () => go("/tabs/library/collections/new"),
+		},
+		{
+			id: "global.newSeries",
+			title: "New series",
+			scope: "global",
+			run: () => go("/tabs/library/collections/new?series=true"),
+		},
+		{
+			id: "global.newSmartShelf",
+			title: "New smart shelf",
+			keywords: ["shelf", "filter"],
+			scope: "global",
+			run: () => go("/tabs/library/shelves/new"),
+		},
+		{
 			id: "global.library",
 			title: "Go to library",
 			isDestination: true,

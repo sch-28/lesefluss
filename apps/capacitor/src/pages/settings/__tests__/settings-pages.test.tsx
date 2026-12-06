@@ -147,6 +147,8 @@ const diagnosticsPage = (await import("../../../routes/tabs/settings/diagnostics
 const listenPage = (await import("../../../routes/tabs/settings/read-aloud"))
 	.Route as unknown as Page;
 const exportPage = (await import("../../../routes/tabs/settings/export")).Route as unknown as Page;
+const { SIDEBAR_QUERY } = await import("../../../hooks/use-media-query");
+const { sidebarShowsCounts } = await import("../../../components/app-shell/sidebar-prefs");
 const generalPage = (await import("../../../routes/tabs/settings/general"))
 	.Route as unknown as Page;
 const { default: RsvpSettingsForm } = await import("../rsvp-settings-form");
@@ -312,6 +314,40 @@ describe("General page", () => {
 		Object.assign(themeState, { theme: "sepia", storedTheme: "sepia", themeMode: "manual" });
 		view = await renderPage(generalPage);
 		expect(pressedThemes()).toEqual(["Sepia"]);
+	});
+});
+
+describe("General page's sidebar counts (LESE-369)", () => {
+	const switchFor = () =>
+		view?.container.querySelector<HTMLElement>("#sidebar-show-counts") ?? null;
+	const withWidth = (isWide: boolean) =>
+		vi.spyOn(window, "matchMedia").mockImplementation(
+			(query: string) =>
+				({
+					matches: query === SIDEBAR_QUERY ? isWide : false,
+					addEventListener: () => {},
+					removeEventListener: () => {},
+				}) as unknown as MediaQueryList,
+		);
+
+	it("is on by default where the sidebar shows, and turning it off lasts", async () => {
+		localStorage.removeItem("sidebar-show-counts");
+		const spy = withWidth(true);
+		view = await renderPage(generalPage);
+		expect(view.text()).toContain("Show counts in sidebar");
+		expect(switchFor()?.getAttribute("aria-checked")).toBe("true");
+		await click(switchFor() as HTMLElement);
+		expect(switchFor()?.getAttribute("aria-checked")).toBe("false");
+		expect(sidebarShowsCounts()).toBe(false);
+		localStorage.removeItem("sidebar-show-counts");
+		spy.mockRestore();
+	});
+
+	it("is not offered where there is no sidebar", async () => {
+		const spy = withWidth(false);
+		view = await renderPage(generalPage);
+		expect(view.text()).not.toContain("Show counts in sidebar");
+		spy.mockRestore();
 	});
 });
 

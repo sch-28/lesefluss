@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { paletteOpen, shortcutSheetOpen } from "../../commands/global";
-import { formatKey, withKey } from "../../commands/keys";
+import { withKey } from "../../commands/keys";
 import { useCommandKey } from "../../commands/registry";
 import { FINE_POINTER_QUERY, useMediaQuery, WIDE_QUERY } from "../../hooks/use-media-query";
 import { NavBadge } from "./nav-badge";
@@ -97,7 +97,8 @@ export function DesktopSidebar() {
 								activeOptions={isActive ? undefined : ONLY_ITSELF}
 								data-active={isActive}
 								title={isCollapsed ? item.label : undefined}
-								className="relative flex items-center justify-start py-2 short:py-1.5 text-left text-sidebar-foreground/70 text-sm no-underline outline-none transition-colors hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset data-[active=true]:text-primary data-[active=true]:before:absolute data-[active=true]:before:top-1.5 data-[active=true]:before:bottom-1.5 data-[active=true]:before:left-0 data-[active=true]:before:w-1 data-[active=true]:before:bg-primary"
+								// The fill is a pseudo-element inset from the edges, so the icon column stays where the rail has it.
+								className="relative isolate flex items-center justify-start py-2 short:py-1.5 text-left text-sidebar-foreground/70 text-sm no-underline outline-none transition-colors duration-150 before:absolute before:inset-x-2 before:inset-y-0.5 before:-z-10 before:rounded-md before:transition-colors before:duration-150 hover:text-sidebar-foreground hover:before:bg-sidebar-foreground/5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset data-[active=true]:text-sidebar-foreground data-[active=true]:before:bg-sidebar-foreground/10"
 							>
 								<span className="relative flex w-16 shrink-0 items-center justify-center">
 									<span className="relative">
@@ -122,34 +123,34 @@ export function DesktopSidebar() {
 				<SidebarCollections isCollapsed={isCollapsed} onExpand={() => setIsCollapsed(false)} />
 				<SidebarSeries isCollapsed={isCollapsed} />
 			</div>
-			<SidebarGoalCard isCollapsed={isCollapsed} />
 			<div
-				className={cn("flex flex-col pt-2", !isCollapsed && "short:flex-row short:px-2")}
+				className={cn("flex pt-2", isCollapsed ? "flex-col" : "items-center gap-1 px-3")}
 				data-testid="sidebar-tools"
 			>
+				<SidebarGoalCard isCollapsed={isCollapsed} />
+				{/* Touch too: with an empty Collections or Series hidden, its New lives here. */}
+				<SidebarTool
+					icon={CommandIcon}
+					label="Command palette"
+					commandId="global.palette"
+					isCollapsed={isCollapsed}
+					onClick={() => paletteOpen.set(true)}
+				/>
 				{hasKeyboardTools && (
-					<>
-						<SidebarTool
-							icon={CommandIcon}
-							label="Command palette"
-							commandId="global.palette"
-							isCollapsed={isCollapsed}
-							onClick={() => paletteOpen.set(true)}
-						/>
-						<SidebarTool
-							icon={Keyboard}
-							label="Keyboard shortcuts"
-							commandId="global.shortcuts"
-							isCollapsed={isCollapsed}
-							onClick={() => shortcutSheetOpen.set(true)}
-						/>
-					</>
+					<SidebarTool
+						icon={Keyboard}
+						label="Keyboard shortcuts"
+						commandId="global.shortcuts"
+						isCollapsed={isCollapsed}
+						onClick={() => shortcutSheetOpen.set(true)}
+					/>
 				)}
 				<SidebarTool
 					icon={isCollapsed ? ChevronRight : ChevronLeft}
 					label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
 					isCollapsed={isCollapsed}
 					onClick={() => setIsCollapsed(!isCollapsed)}
+					className={isCollapsed ? undefined : "ml-auto"}
 				/>
 			</div>
 		</nav>
@@ -162,12 +163,14 @@ function SidebarTool({
 	commandId,
 	isCollapsed,
 	onClick,
+	className,
 }: {
 	icon: LucideIcon;
 	label: string;
 	commandId?: string;
 	isCollapsed: boolean;
 	onClick: () => void;
+	className?: string;
 }) {
 	const shortcut = useCommandKey(commandId ?? "");
 	return (
@@ -177,29 +180,12 @@ function SidebarTool({
 			aria-label={label}
 			title={withKey(label, shortcut)}
 			className={cn(
-				"flex items-center py-2 text-left text-sidebar-foreground/70 text-sm outline-none transition-colors hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
-				!isCollapsed &&
-					"short:flex-1 short:justify-center short:rounded-md short:hover:bg-sidebar-accent",
+				"flex shrink-0 items-center justify-center text-sidebar-foreground/70 outline-none transition-colors duration-150 hover:text-sidebar-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+				isCollapsed ? "w-16 py-2" : "size-8 rounded-md hover:bg-sidebar-foreground/10",
+				className,
 			)}
 		>
-			<span
-				className={cn(
-					"flex w-16 shrink-0 items-center justify-center",
-					!isCollapsed && "short:w-auto",
-				)}
-			>
-				<Icon className="size-4" />
-			</span>
-			{!isCollapsed && (
-				<>
-					<span className="short:hidden flex-1 whitespace-nowrap">{label}</span>
-					{shortcut && (
-						<kbd className="mr-4 short:hidden font-sans text-sidebar-foreground/60 text-xs">
-							{formatKey(shortcut).join(" ")}
-						</kbd>
-					)}
-				</>
-			)}
+			<Icon className="size-4" />
 		</button>
 	);
 }

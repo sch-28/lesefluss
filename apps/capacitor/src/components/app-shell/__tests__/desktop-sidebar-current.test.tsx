@@ -9,10 +9,14 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flush, type Rendered, render } from "../../../test/render";
 
-vi.mock("../../../hooks/use-media-query", async (importOriginal) => ({
-	...(await importOriginal<object>()),
-	useMediaQuery: () => true,
-}));
+let hasFinePointer = true;
+vi.mock("../../../hooks/use-media-query", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../../../hooks/use-media-query")>();
+	return {
+		...actual,
+		useMediaQuery: (query: string) => query !== actual.FINE_POINTER_QUERY || hasFinePointer,
+	};
+});
 vi.mock("../../../commands/registry", () => ({ useCommandKey: () => undefined }));
 vi.mock("../sidebar-collections", () => ({ SidebarCollections: () => null }));
 vi.mock("../sidebar-series", () => ({ SidebarSeries: () => null }));
@@ -78,5 +82,43 @@ describe("the desktop sidebar's current page (LESE-338)", () => {
 	it("on the library itself Library is the current page", async () => {
 		const { current } = await sidebarAt("/tabs/library");
 		expect(current("Library")).toBe("page");
+	});
+});
+
+describe("the desktop sidebar's footer (LESE-369)", () => {
+	it("is one row of named icon buttons with tooltips", async () => {
+		await sidebarAt("/tabs/library");
+		const tools = rendered?.container.querySelector<HTMLElement>('[data-testid="sidebar-tools"]');
+		expect(tools?.className).toContain("items-center");
+		expect(tools?.className).not.toContain("flex-col");
+		const buttons = [...(tools?.querySelectorAll("button") ?? [])];
+		expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual([
+			"Command palette",
+			"Keyboard shortcuts",
+			"Collapse sidebar",
+		]);
+		for (const b of buttons) {
+			expect(b.title).toBe(b.getAttribute("aria-label"));
+			expect(b.textContent).toBe("");
+		}
+	});
+
+	it("keeps the Command palette on a touch screen, without Keyboard shortcuts", async () => {
+		hasFinePointer = false;
+		await sidebarAt("/tabs/library");
+		hasFinePointer = true;
+		const tools = rendered?.container.querySelector('[data-testid="sidebar-tools"]');
+		expect(
+			[...(tools?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-label")),
+		).toEqual(["Command palette", "Collapse sidebar"]);
+	});
+
+	it("marks the current page with a soft fill, not a red text or bar", async () => {
+		await sidebarAt("/tabs/library");
+		const library = [...(rendered?.container.querySelectorAll("a") ?? [])].find(
+			(a) => a.getAttribute("aria-current") === "page" && a.textContent === "Library",
+		);
+		expect(library?.className).toContain("data-[active=true]:before:bg-sidebar-foreground/10");
+		expect(library?.className).not.toMatch(/text-primary|before:bg-primary/);
 	});
 });

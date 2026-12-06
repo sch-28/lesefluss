@@ -1,6 +1,6 @@
 import { cn } from "@lesefluss/ui/utils";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { Library, MoreHorizontal, Plus } from "lucide-react";
+import { Library } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import { useFileDrop } from "../../contexts/file-drop-context";
@@ -18,6 +18,7 @@ import {
 } from "../collections/drag-data";
 import { toast } from "../toast";
 import { activeCollectionId } from "./nav-items";
+import { SIDEBAR_ROW, SIDEBAR_ROW_LINK, SidebarRowSlot, SidebarSection } from "./sidebar-list";
 import { useActiveRowInView } from "./use-active-row-in-view";
 
 type Props = {
@@ -28,7 +29,8 @@ type Props = {
 type DropHint = { id: string; kind: "books" | "files" | "before" | "after" };
 
 export function SidebarCollections({ isCollapsed, onExpand }: Props) {
-	const { data: allCollections = [] } = queryHooks.useCollections();
+	const { data } = queryHooks.useCollections();
+	const allCollections = data ?? [];
 	const collections = allCollections.filter((c) => c.seriesKey === null);
 	const move = queryHooks.useMoveCollection();
 	const addBooks = queryHooks.useAddBooksToCollection();
@@ -44,6 +46,9 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 
 	const activeId = activeCollectionId(location.pathname, location.search);
 	const listRef = useActiveRowInView(activeId, collections.length);
+
+	// Hidden once known to be empty; New collection stays in the palette and the library.
+	if (data && collections.length === 0) return null;
 
 	if (isCollapsed) {
 		return (
@@ -101,106 +106,89 @@ export function SidebarCollections({ isCollapsed, onExpand }: Props) {
 	};
 
 	return (
-		<section
-			aria-label="Collections"
-			className="mt-4 short:mt-2 flex min-h-8 cramped:shrink-0 flex-col"
+		<SidebarSection
+			id="collections"
+			title="Collections"
+			createLabel="New collection"
+			onCreate={newCollection}
+			listRef={listRef}
+			hasActiveRow={collections.some((c) => c.id === activeId)}
+			extra={
+				<CollectionActions
+					collection={menuFor}
+					collections={collections}
+					allCollections={allCollections}
+					onClose={() => setMenuFor(null)}
+				/>
+			}
 		>
-			<div className="flex shrink-0 items-center justify-between py-1 pr-3 pl-5">
-				<h2 className="m-0 font-medium text-sidebar-foreground/60 text-xs">Collections</h2>
-				<button
-					type="button"
-					onClick={newCollection}
-					aria-label="New collection"
-					title="New collection"
-					className="inline-flex size-6 items-center justify-center rounded-md text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
-				>
-					<Plus className="size-4" />
-				</button>
-			</div>
-			<ul
-				ref={listRef}
-				className="m-0 min-h-0 list-none cramped:overflow-visible overflow-y-auto overflow-x-hidden p-0"
-			>
-				{collections.map((c) => {
-					const hint = dropHint?.id === c.id ? dropHint.kind : null;
-					return (
-						<li
-							key={c.id}
-							draggable
-							onDragStart={(e) => {
-								e.dataTransfer.setData(COLLECTION_DRAG_TYPE, c.id);
-								e.dataTransfer.effectAllowed = "move";
-								setDraggingId(c.id);
-							}}
-							onDragEnd={() => {
-								setDraggingId(null);
-								setDropHint(null);
-							}}
-							onDragOver={(e) => {
-								const next = hintFor(e, c);
-								if (!next) return;
-								e.preventDefault();
-								e.dataTransfer.dropEffect =
-									next.kind === "books" || next.kind === "files" ? "copy" : "move";
-								if (next.id !== dropHint?.id || next.kind !== dropHint.kind) setDropHint(next);
-							}}
-							onDragLeave={(e) => {
-								if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropHint(null);
-							}}
-							onDrop={(e) => handleDrop(e, c)}
-							onContextMenu={(e) => {
-								e.preventDefault();
-								setMenuFor(c);
-							}}
-							data-testid="sidebar-collection"
-							className={cn(
-								"group relative flex items-center",
-								(hint === "books" || hint === "files") &&
-									"bg-primary/10 ring-1 ring-primary ring-inset",
-								hint === "before" && "shadow-[inset_0_2px_0_0_var(--color-primary)]",
-								hint === "after" && "shadow-[inset_0_-2px_0_0_var(--color-primary)]",
-								draggingId === c.id && "opacity-50",
-							)}
+			{collections.map((c) => {
+				const hint = dropHint?.id === c.id ? dropHint.kind : null;
+				return (
+					<li
+						key={c.id}
+						draggable
+						onDragStart={(e) => {
+							e.dataTransfer.setData(COLLECTION_DRAG_TYPE, c.id);
+							e.dataTransfer.effectAllowed = "move";
+							setDraggingId(c.id);
+						}}
+						onDragEnd={() => {
+							setDraggingId(null);
+							setDropHint(null);
+						}}
+						onDragOver={(e) => {
+							const next = hintFor(e, c);
+							if (!next) return;
+							e.preventDefault();
+							e.dataTransfer.dropEffect =
+								next.kind === "books" || next.kind === "files" ? "copy" : "move";
+							if (next.id !== dropHint?.id || next.kind !== dropHint.kind) setDropHint(next);
+						}}
+						onDragLeave={(e) => {
+							if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropHint(null);
+						}}
+						onDrop={(e) => handleDrop(e, c)}
+						onContextMenu={(e) => {
+							e.preventDefault();
+							setMenuFor(c);
+						}}
+						data-testid="sidebar-collection"
+						className={cn(
+							SIDEBAR_ROW,
+							(hint === "books" || hint === "files") &&
+								"bg-primary/10 ring-1 ring-primary ring-inset",
+							hint === "before" && "shadow-[inset_0_2px_0_0_var(--color-primary)]",
+							hint === "after" && "shadow-[inset_0_-2px_0_0_var(--color-primary)]",
+							draggingId === c.id && "opacity-50",
+						)}
+					>
+						<Link
+							to="/tabs/library/collections/$id"
+							params={{ id: c.id }}
+							draggable={false}
+							data-active={activeId === c.id}
+							aria-current={activeId === c.id ? "page" : undefined}
+							className={SIDEBAR_ROW_LINK}
 						>
-							<Link
-								to="/tabs/library/collections/$id"
-								params={{ id: c.id }}
-								draggable={false}
-								data-active={activeId === c.id}
-								aria-current={activeId === c.id ? "page" : undefined}
-								className="relative flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-1 pl-5 text-sidebar-foreground/70 text-sm no-underline hover:text-sidebar-foreground data-[active=true]:text-primary data-[active=true]:before:absolute data-[active=true]:before:top-1 data-[active=true]:before:bottom-1 data-[active=true]:before:left-0 data-[active=true]:before:w-1 data-[active=true]:before:bg-primary"
-							>
-								<span className="min-w-0 flex-1 truncate">
-									{c.name}
-									{copyOwners.has(c.id) && (
-										<span className="text-sidebar-foreground/50 text-xs">
-											{" "}
-											{copyOwners.get(c.id)}
-										</span>
-									)}
-								</span>
-								<span className="shrink-0 text-sidebar-foreground/50 text-xs tabular-nums">
-									{c.bookCount}
-								</span>
-							</Link>
-							<button
-								type="button"
-								onClick={() => setMenuFor(c)}
-								aria-label={`${c.name} options`}
-								className="mr-2 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
-							>
-								<MoreHorizontal className="size-4" />
-							</button>
-						</li>
-					);
-				})}
-			</ul>
-			<CollectionActions
-				collection={menuFor}
-				collections={collections}
-				allCollections={allCollections}
-				onClose={() => setMenuFor(null)}
-			/>
-		</section>
+							<span className="min-w-0 flex-1 truncate">
+								{c.name}
+								{copyOwners.has(c.id) && (
+									<span className="text-sidebar-foreground/50 text-xs">
+										{" "}
+										{copyOwners.get(c.id)}
+									</span>
+								)}
+							</span>
+						</Link>
+						<SidebarRowSlot
+							count={c.bookCount}
+							menuLabel={`${c.name} options`}
+							onMenu={() => setMenuFor(c)}
+						/>
+					</li>
+				);
+			})}
+		</SidebarSection>
 	);
 }

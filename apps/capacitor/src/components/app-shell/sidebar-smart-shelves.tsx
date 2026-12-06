@@ -1,14 +1,11 @@
-import { cn } from "@lesefluss/ui/utils";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { MoreHorizontal, Pin, Plus, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { useState } from "react";
 import { encodeFilterParam } from "../../pages/library/filter-model";
 import { type ShelfEntry, useSmartShelves } from "../../pages/library/use-smart-shelves";
 import { ShelfActions } from "../smart-shelves/shelf-actions";
+import { SIDEBAR_ROW, SIDEBAR_ROW_LINK, SidebarRowSlot, SidebarSection } from "./sidebar-list";
 import { useActiveRowInView } from "./use-active-row-in-view";
-
-const ROW_BUTTON =
-	"mr-2 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground";
 
 type Props = {
 	isCollapsed: boolean;
@@ -41,79 +38,49 @@ export function SidebarSmartShelves({ isCollapsed, onExpand }: Props) {
 	}
 
 	return (
-		<section
-			aria-label="Smart shelves"
-			className="mt-4 short:mt-2 flex min-h-8 cramped:shrink-0 flex-col"
+		<SidebarSection
+			id="smart-shelves"
+			title="Smart shelves"
+			createLabel="New smart shelf"
+			// Starts from the library's filter as it stands.
+			onCreate={() =>
+				navigate({ to: "/tabs/library/shelves/new", search: onLibrary ? { f: search.f } : {} })
+			}
+			listRef={listRef}
+			hasActiveRow={shelves.some((s) => s.id === activeId)}
+			extra={
+				<ShelfActions
+					shelf={menuFor}
+					onClose={() => setMenuFor(null)}
+					setBuiltInPinned={setBuiltInPinned}
+				/>
+			}
 		>
-			<div className="flex shrink-0 items-center justify-between py-1 pr-3 pl-5">
-				<h2 className="m-0 font-medium text-sidebar-foreground/60 text-xs">Smart shelves</h2>
-				<button
-					type="button"
-					// Starts from the library's filter as it stands.
-					onClick={() =>
-						navigate({ to: "/tabs/library/shelves/new", search: onLibrary ? { f: search.f } : {} })
-					}
-					aria-label="New smart shelf"
-					title="New smart shelf"
-					className="inline-flex size-6 items-center justify-center rounded-md text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+			{shelves.map((s) => (
+				<li
+					key={s.id}
+					onContextMenu={(e) => {
+						e.preventDefault();
+						setMenuFor(s);
+					}}
+					data-testid="sidebar-smart-shelf"
+					className={SIDEBAR_ROW}
 				>
-					<Plus className="size-4" />
-				</button>
-			</div>
-			<ul
-				ref={listRef}
-				className="m-0 min-h-0 list-none cramped:overflow-visible overflow-y-auto overflow-x-hidden p-0"
-			>
-				{shelves.map((s) => (
-					<li
-						key={s.id}
-						onContextMenu={(e) => {
-							e.preventDefault();
-							setMenuFor(s);
-						}}
-						data-testid="sidebar-smart-shelf"
-						className="group relative flex items-center"
+					<Link
+						to="/tabs/library"
+						search={{ shelf: s.id, f: s.filter ? encodeFilterParam(s.filter) : undefined }}
+						data-active={activeId === s.id}
+						className={SIDEBAR_ROW_LINK}
 					>
-						<Link
-							to="/tabs/library"
-							search={{ shelf: s.id, f: s.filter ? encodeFilterParam(s.filter) : undefined }}
-							data-active={activeId === s.id}
-							className="relative flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-1 pl-5 text-sidebar-foreground/70 text-sm no-underline hover:text-sidebar-foreground data-[active=true]:text-primary data-[active=true]:before:absolute data-[active=true]:before:top-1 data-[active=true]:before:bottom-1 data-[active=true]:before:left-0 data-[active=true]:before:w-1 data-[active=true]:before:bg-primary"
-						>
-							<span className="min-w-0 flex-1 truncate">{s.name}</span>
-							<span className="shrink-0 text-sidebar-foreground/50 text-xs tabular-nums">
-								{isLoading ? null : (counts.get(s.id) ?? 0)}
-							</span>
-						</Link>
-						{s.isBuiltIn ? (
-							// A built-in only pins, so its one action is a button, not a one-item menu.
-							<button
-								type="button"
-								onClick={() => setBuiltInPinned(s.id, !s.pinned)}
-								aria-label={s.pinned ? `Unpin ${s.name}` : `Pin ${s.name}`}
-								title={s.pinned ? "Unpin" : "Pin"}
-								className={cn(ROW_BUTTON, s.pinned && "text-primary")}
-							>
-								<Pin className="size-4" />
-							</button>
-						) : (
-							<button
-								type="button"
-								onClick={() => setMenuFor(s)}
-								aria-label={`${s.name} options`}
-								className={ROW_BUTTON}
-							>
-								<MoreHorizontal className="size-4" />
-							</button>
-						)}
-					</li>
-				))}
-			</ul>
-			<ShelfActions
-				shelf={menuFor}
-				onClose={() => setMenuFor(null)}
-				setBuiltInPinned={setBuiltInPinned}
-			/>
-		</section>
+						<span className="min-w-0 flex-1 truncate">{s.name}</span>
+					</Link>
+					<SidebarRowSlot
+						count={isLoading ? null : (counts.get(s.id) ?? 0)}
+						menuLabel={`${s.name} options`}
+						onMenu={() => setMenuFor(s)}
+					/>
+				</li>
+			))}
+		</SidebarSection>
 	);
 }

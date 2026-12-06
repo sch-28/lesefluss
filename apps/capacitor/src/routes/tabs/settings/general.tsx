@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS, SETTING_CONSTRAINTS } from "@lesefluss/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { SlidersHorizontal } from "lucide-react";
 import { PageHeader } from "@/components/app-shell/page-header";
+import { setSidebarShowsCounts, useSidebarShowsCounts } from "@/components/app-shell/sidebar-prefs";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { ThemeCards } from "@/components/appearance-pickers";
 import { PageBody } from "@/components/page-body";
@@ -11,6 +12,7 @@ import { SettingsSection } from "@/components/settings/settings-section";
 import { StepperRow } from "@/components/settings/stepper-row";
 import { useTheme } from "@/contexts/theme-context";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
+import { SIDEBAR_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { queryHooks } from "@/services/db/hooks";
 import { SUMMARY_SETTING_HINT } from "@/services/reading-sessions/summary-store";
 
@@ -25,6 +27,8 @@ function GeneralSettings() {
 	const { appFontSize, adjustAppFontSize, setEinkMode } = useAppearanceSettings();
 	const { data: settings } = queryHooks.useSettings();
 	const { mutate: saveSettings } = queryHooks.useSaveSettings();
+	const hasSidebar = useMediaQuery(SIDEBAR_QUERY);
+	const showsCounts = useSidebarShowsCounts();
 
 	return (
 		<div className="bg-background">
@@ -65,6 +69,15 @@ function GeneralSettings() {
 						step={APP_FONT_SIZE.step}
 						onChange={(v) => adjustAppFontSize(v - appFontSize)}
 					/>
+					{hasSidebar && (
+						<ToggleRow
+							id="sidebar-show-counts"
+							title="Show counts in sidebar"
+							subtitle="Counts beside smart shelves, collections and series. On this device only."
+							checked={showsCounts}
+							onCheckedChange={setSidebarShowsCounts}
+						/>
+					)}
 					<ToggleRow
 						id="eink-mode"
 						title="E-ink display"

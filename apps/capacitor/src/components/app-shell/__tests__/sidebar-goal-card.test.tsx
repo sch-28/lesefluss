@@ -57,52 +57,54 @@ beforeEach(() => {
 
 afterEach(() => rendered.unmount());
 
+const label = () => rendered.container.querySelector("[title]")?.getAttribute("title");
+
 describe("SidebarGoalCard", () => {
-	it("shows the streak when no book was read yet", async () => {
+	it("names the streak on the ring when no book was read yet", async () => {
 		rendered = await render(<SidebarGoalCard isCollapsed={false} />);
-		expect(rendered.text()).toBe("12-day streak");
+		expect(label()).toBe("12-day streak");
+		expect(rendered.container.querySelector(".sr-only")?.textContent).toBe("12-day streak");
 		expect(rendered.container.querySelector("button")).toBeNull();
 	});
 
-	it("shows the streak and continues the book when it can't take a goal", async () => {
+	it("names the streak and continues the book when it can't take a goal", async () => {
 		const open = vi.fn();
 		continueReading = { book: book({ wordPosition: wordPos(1000), finishedAt: 1 }), open };
 		rendered = await render(<SidebarGoalCard isCollapsed={false} />);
-		expect(rendered.text()).toBe("12-day streak");
-		rendered.getButton("Continue Dune").click();
+		const ring = rendered.getButton("Continue Dune: 12-day streak");
+		expect(ring.title).toBe("Continue Dune: 12-day streak");
+		ring.click();
 		expect(open).toHaveBeenCalledOnce();
 	});
 
 	it("offers a goal for a book that can take one", async () => {
 		continueReading = { book: book(), open: vi.fn() };
 		rendered = await render(<SidebarGoalCard isCollapsed={false} />);
-		expect(rendered.getButton("Set a reading goal for Dune").textContent).toBe(
-			"Set a goalfor Dune",
-		);
+		expect(rendered.getButton("Set a reading goal for Dune").textContent).toBe("");
 	});
 
-	it("shows the goal minutes and continues the book when both exist", async () => {
+	it("names the goal minutes and streak and continues the book when both exist", async () => {
 		const open = vi.fn();
 		plans = [activePlan];
 		continueReading = { book: book(), open };
 		rendered = await render(<SidebarGoalCard isCollapsed={false} />);
-		const card = rendered.getButton("Continue Dune");
-		expect(card.textContent).toBe("19 of 30 min12-day streak");
-		card.click();
+		const ring = rendered.getButton("Continue Dune: 19 of 30 min, 12-day streak");
+		expect(ring.textContent).toBe("");
+		ring.click();
 		expect(open).toHaveBeenCalledOnce();
 	});
 
-	it("keeps only the ring of the goal card when collapsed", async () => {
+	it("is the same ring button when collapsed", async () => {
 		plans = [activePlan];
 		continueReading = { book: book(), open: vi.fn() };
 		rendered = await render(<SidebarGoalCard isCollapsed />);
-		expect(rendered.getButton("Continue Dune: 19 of 30 min").textContent).toBe("");
+		expect(rendered.getButton("Continue Dune: 19 of 30 min, 12-day streak").textContent).toBe("");
 	});
 
-	it("shows today's goal minutes even with no book to continue", async () => {
+	it("names today's goal minutes even with no book to continue", async () => {
 		plans = [activePlan];
 		rendered = await render(<SidebarGoalCard isCollapsed={false} />);
-		expect(rendered.text()).toBe("19 of 30 min12-day streak");
+		expect(label()).toBe("Today's reading goals: 19 of 30 min, 12-day streak");
 		expect(rendered.container.querySelector("button")).toBeNull();
 	});
 

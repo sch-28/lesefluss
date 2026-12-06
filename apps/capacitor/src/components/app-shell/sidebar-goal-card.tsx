@@ -1,3 +1,4 @@
+import { cn } from "@lesefluss/ui/utils";
 import { Minus, Target } from "lucide-react";
 import { useState } from "react";
 import { useContinueReading } from "../../hooks/use-continue-reading";
@@ -14,8 +15,9 @@ function streakLabel(days: number): string {
 }
 
 /**
- * Today's goals and the streak at the foot of the sidebar; a click continues the
- * book read last. The streak shows even with no book to continue or to set a goal for.
+ * Today's goals and the streak as a ring in the sidebar's footer row, named in its
+ * tooltip; a click continues the book read last. The streak shows even with no book
+ * to continue or to set a goal for.
  */
 export function SidebarGoalCard({ isCollapsed }: { isCollapsed: boolean }) {
 	const continueReading = useContinueReading();
@@ -29,39 +31,30 @@ export function SidebarGoalCard({ isCollapsed }: { isCollapsed: boolean }) {
 	const streakText = streakLabel(streak.data?.current ?? 0);
 
 	if (summary.kind === "goals") {
+		const goals = `${formatGoalProgress(summary)}, ${streakText}`;
 		return (
-			<CardButton
+			<RingButton
 				isCollapsed={isCollapsed}
-				title={book ? `Continue ${book.title}` : "Today's reading goals"}
+				label={book ? `Continue ${book.title}: ${goals}` : `Today's reading goals: ${goals}`}
 				onClick={continueReading?.open}
 				ring={<GoalRing size={RING_SIZE} fraction={summary.fraction} isMet={summary.isMet} />}
-				primary={formatGoalProgress(summary)}
-				secondary={streakText}
 				testId="sidebar-goal-card"
 			/>
 		);
 	}
 
-	const emptyRing = (
-		<GoalRing size={RING_SIZE} fraction={0}>
-			<Minus className="size-3 text-muted-foreground" />
-		</GoalRing>
-	);
-
 	if (book && canStartGoal(book)) {
 		return (
 			<>
-				<CardButton
+				<RingButton
 					isCollapsed={isCollapsed}
-					title={`Set a reading goal for ${book.title}`}
+					label={`Set a reading goal for ${book.title}`}
 					onClick={() => setSetupOpen(true)}
 					ring={
 						<GoalRing size={RING_SIZE} fraction={0}>
 							<Target className="size-3.5 text-muted-foreground" />
 						</GoalRing>
 					}
-					primary="Set a goal"
-					secondary={`for ${book.title}`}
 					testId="sidebar-goal-card-empty"
 				/>
 				<GoalSheetFor
@@ -75,68 +68,59 @@ export function SidebarGoalCard({ isCollapsed }: { isCollapsed: boolean }) {
 	}
 
 	return (
-		<CardButton
+		<RingButton
 			isCollapsed={isCollapsed}
-			title={book ? `Continue ${book.title}` : streakText}
+			label={book ? `Continue ${book.title}: ${streakText}` : streakText}
 			onClick={continueReading?.open}
-			ring={emptyRing}
-			primary={streakText}
+			ring={
+				<GoalRing size={RING_SIZE} fraction={0}>
+					<Minus className="size-3 text-muted-foreground" />
+				</GoalRing>
+			}
 			testId="sidebar-goal-card-streak"
 		/>
 	);
 }
 
-function CardButton({
+function RingButton({
 	isCollapsed,
-	title,
+	label,
 	onClick,
 	ring,
-	primary,
-	secondary,
 	testId,
 }: {
 	isCollapsed: boolean;
-	title: string;
-	/** Without one the card is a plain status, not a button. */
+	label: string;
+	/** Without one the ring is a plain status, not a button. */
 	onClick?: () => void;
 	ring: React.ReactNode;
-	primary: string;
-	secondary?: string;
 	testId: string;
 }) {
-	const label = isCollapsed && title !== primary ? `${title}: ${primary}` : title;
-	const content = (
-		<>
-			<span className="flex w-16 shrink-0 items-center justify-center">{ring}</span>
-			{!isCollapsed && (
-				<span className="flex min-w-0 flex-col pr-3">
-					<span className="truncate font-semibold text-sm tabular-nums">{primary}</span>
-					{secondary && (
-						<span className="truncate text-sidebar-foreground/60 text-xs">{secondary}</span>
-					)}
-				</span>
-			)}
-		</>
+	const className = cn(
+		"flex shrink-0 items-center justify-center text-sidebar-foreground",
+		isCollapsed ? "w-16 py-2" : "size-10 rounded-md",
 	);
-	const className = "mt-2 flex w-full shrink-0 items-center py-2 text-left text-sidebar-foreground";
 	if (!onClick) {
 		return (
-			<div title={title} data-testid={testId} className={className}>
-				{content}
-				{isCollapsed && <span className="sr-only">{label}</span>}
+			<div title={label} data-testid={testId} className={className}>
+				{ring}
+				<span className="sr-only">{label}</span>
 			</div>
 		);
 	}
 	return (
 		<button
 			type="button"
-			title={title}
+			title={label}
 			aria-label={label}
 			onClick={onClick}
 			data-testid={testId}
-			className={`${className} hover:bg-sidebar-accent`}
+			className={cn(
+				className,
+				"outline-none transition-colors duration-150 hover:bg-sidebar-foreground/10 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
+			)}
 		>
-			{content}
+			{ring}
 		</button>
 	);
 }

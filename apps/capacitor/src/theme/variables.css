@@ -167,7 +167,7 @@ body.sidebar-collapsed {
 }
 
 /* The sepia sidebar is mid-tone, so faded sidebar text drops under 4.5:1; there it keeps the full colour.
- * Unlayered, so it beats every utility: the active item is left out to keep its primary colour. */
+ * Unlayered, so it beats every utility. */
 .theme-sepia
 :is(.text-sidebar-foreground\/50, .text-sidebar-foreground\/60, .text-sidebar-foreground\/70):not(
 	[data-active="true"]
