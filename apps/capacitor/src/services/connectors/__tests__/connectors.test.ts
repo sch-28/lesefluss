@@ -1,10 +1,15 @@
-import { checkAddress, normalizePrefix, plainHttpHostOf } from "@lesefluss/core/connectors";
+import {
+	checkAddress,
+	normalizePrefix,
+	plainHttpHostOf,
+	s3ListUrl,
+} from "@lesefluss/core/connectors";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { redactAddresses, redactDeep, redactLocator, registerSecret } from "../../../utils/redact";
 import { connectionLabel, draftProblem, isPlainHttp } from "../connections";
 import { ConnectorHttpError, connectorRequest, isSchemeAllowed } from "../connector-http";
 import { testOpds } from "../opds";
-import { describeS3Answer, listUrl, testS3 } from "../s3";
+import { describeS3Answer, testS3 } from "../s3";
 import { secretsOf } from "../secrets";
 import type { OpdsConfig, S3Config } from "../types";
 
@@ -159,8 +164,10 @@ describe("redaction", () => {
 
 describe("S3", () => {
 	it("lists one key, virtual-hosted or path-style, under the folder", () => {
-		expect(listUrl(s3)).toBe("https://comics.acc.r2.cloudflarestorage.com/?list-type=2&max-keys=1");
-		expect(listUrl({ ...s3, pathStyle: true, prefix: "/marvel/" })).toBe(
+		expect(s3ListUrl(s3)).toBe(
+			"https://comics.acc.r2.cloudflarestorage.com/?list-type=2&max-keys=1",
+		);
+		expect(s3ListUrl({ ...s3, pathStyle: true, prefix: "/marvel/" })).toBe(
 			"https://acc.r2.cloudflarestorage.com/comics?list-type=2&max-keys=1&prefix=marvel%2F",
 		);
 		expect(normalizePrefix(" /a/b/ ")).toBe("a/b/");
@@ -171,11 +178,11 @@ describe("S3", () => {
 		["http://[::1]:9000", "http://[::1]:9000/comics?list-type=2&max-keys=1"],
 		["http://LOCALHOST:9000", "http://localhost:9000/comics?list-type=2&max-keys=1"],
 	])("names the bucket in the path for %s, even with path-style off", (endpoint, url) => {
-		expect(listUrl({ ...s3, endpoint, pathStyle: false })).toBe(url);
+		expect(s3ListUrl({ ...s3, endpoint, pathStyle: false })).toBe(url);
 	});
 
 	it("keeps a host name that only looks like an address virtual-hosted", () => {
-		expect(listUrl({ ...s3, endpoint: "https://10.0.0.1.nip.io" })).toBe(
+		expect(s3ListUrl({ ...s3, endpoint: "https://10.0.0.1.nip.io" })).toBe(
 			"https://comics.10.0.0.1.nip.io/?list-type=2&max-keys=1",
 		);
 	});
@@ -224,7 +231,7 @@ describe("S3", () => {
 		vi.stubGlobal("fetch", fetch);
 		expect(await testS3(s3)).toEqual({ ok: true, detail: "Can read comics/" });
 		const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-		expect(url).toBe(listUrl(s3));
+		expect(url).toBe(s3ListUrl(s3));
 		expect(init.method).toBe("GET");
 		expect((init.headers as Record<string, string>).authorization).toMatch(/^AWS4-HMAC-SHA256/);
 	});

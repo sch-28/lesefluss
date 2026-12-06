@@ -4,6 +4,7 @@ import {
 	createPairEngine,
 	newPairSecret,
 	type PairCode,
+	type PairSendQuestion,
 } from "../../../../packages/core/src/pairing";
 import { createPairCallHandler } from "./pairing-calls";
 
@@ -23,7 +24,7 @@ const s3: ConnectorConfig = {
 
 function side(held: Record<string, ConnectorConfig>, answer = true) {
 	const saved: Array<{ id: string; config: unknown }> = [];
-	const confirmSend = vi.fn(async (_q: { checkWord: string; labels: string[] }) => answer);
+	const confirmSend = vi.fn(async (_q: PairSendQuestion) => answer);
 	const handler = createPairCallHandler(
 		createPairEngine({
 			loadConfig: async (id) => held[id] ?? null,
@@ -83,7 +84,8 @@ describe("pair:call (LESE-364)", () => {
 		});
 		expect(p.a.confirmSend).toHaveBeenCalledWith({
 			checkWord: p.checkWord,
-			labels: ["Books (s3.example.com)"],
+			recipient: null,
+			connections: [{ label: "Books (s3.example.com)", access: "own-key", keyEnd: null }],
 		});
 		const opened: { kind: string; items: unknown[] } = await p.b.call("open", p.hb, blob);
 		expect(opened.kind).toBe("connections");
@@ -100,7 +102,7 @@ describe("pair:call (LESE-364)", () => {
 			items: [{ id: ID, label: "Books\n(other.host)\nOnly if the other device shows: x" }],
 			device: "Desktop app",
 		});
-		const [label] = p.a.confirmSend.mock.calls[0]?.[0].labels ?? [];
+		const [{ label }] = p.a.confirmSend.mock.calls[0]?.[0].connections ?? [{ label: "" }];
 		expect(label).not.toMatch(/\n/);
 		expect(label).toMatch(/ \(s3\.example\.com\)$/);
 	});
@@ -140,5 +142,125 @@ describe("pair:call (LESE-364)", () => {
 				args: ["h", ID, { plainHttpConfirmed: "yes", remember: false }],
 			}),
 		).rejects.toThrow("E_PAIR_CALL");
+	});
+});
+
+const BINDING = {
+	scope: "account",
+	initiator: { userId: "user-jan", handle: "jan" },
+	responder: { userId: "user-mia", handle: "mia" },
+};
+const OTHER = { accessKeyId: "AKIAREADONLYMIA", secretAccessKey: "read-only-secret-for-mia" };
+
+async function accountPaired() {
+	const a = side({ [ID]: s3 });
+	const b = side({});
+	const code: PairCode = { sid: "ABCDEFGH", secret: newPairSecret() };
+	const init: { handle: string; commitment: string } = await a.call("createInitiator", {
+		scope: "account",
+	});
+	const resp: { handle: string; key: string } = await b.call("createResponder", {
+		code,
+		commitment: init.commitment,
+		binding: BINDING,
+	});
+	const revealed: string = await a.call("revealKey", init.handle, {
+		code,
+		key: resp.key,
+		binding: BINDING,
+	});
+	const proved: { proof: string } = await b.call("acceptReveal", resp.handle, revealed);
+	const accepted: { ok: boolean; proof: string } = await a.call(
+		"acceptProof",
+		init.handle,
+		proved.proof,
+	);
+	expect(accepted.ok).toBe(true);
+	expect(await b.call("verifyInitiator", resp.handle, accepted.proof)).toBe(true);
+	const p = { a, b, ha: init.handle, hb: resp.handle, checkWord: "" };
+	await confirmBoth(p);
+	return p;
+}
+
+describe("pair:call between two accounts (LESE-368)", () => {
+	it("sends a different key, and the native confirm names the bound recipient and the key", async () => {
+		const p = await accountPaired();
+		const blob = await p.a.call("sealConnections", p.ha, {
+			items: [{ id: ID, label: "Books" }],
+			device: "Desktop app",
+			credentials: { [ID]: OTHER },
+		});
+		expect(p.a.confirmSend).toHaveBeenCalledWith({
+			checkWord: expect.any(String),
+			recipient: "mia",
+			connections: [{ label: "Books (s3.example.com)", access: "other-key", keyEnd: "YMIA" }],
+		});
+		await p.b.call("open", p.hb, blob);
+		await p.b.call("saveReceived", p.hb, ID, { plainHttpConfirmed: false, remember: false });
+		expect(p.b.saved).toEqual([{ id: ID, config: { ...s3, ...OTHER } }]);
+		expect(JSON.stringify([...p.a.seen, ...p.b.seen])).not.toContain(SECRET_KEY);
+	});
+
+	it.each([
+		["a key for a connection not sent", { a1b2c3d4e5f60002: OTHER }],
+		["an extra field", { [ID]: { ...OTHER, endpoint: "https://evil.example" } }],
+		["a missing secret", { [ID]: { accessKeyId: "AKIAREADONLYMIA" } }],
+		["a mixed shape", { [ID]: { accessKeyId: "AKIAREADONLYMIA", password: "x" } }],
+		["a number for a key", { [ID]: { accessKeyId: 1, secretAccessKey: "x" } }],
+		["an overlong secret", { [ID]: { ...OTHER, secretAccessKey: "x".repeat(257) } }],
+		["a list", [OTHER]],
+		["an extra field beside a login", { [ID]: { username: "mia", password: "x", token: "y" } }],
+		["a missing password", { [ID]: { username: "mia" } }],
+		["an overlong password", { [ID]: { username: "mia", password: "x".repeat(1025) } }],
+	])("refuses %s before the engine sees it", async (_what, credentials) => {
+		const p = await accountPaired();
+		await expect(
+			p.a.call("sealConnections", p.ha, {
+				items: [{ id: ID, label: "Books" }],
+				device: "Desktop app",
+				credentials,
+			}),
+		).rejects.toThrow("E_PAIR_CALL");
+		expect(p.a.confirmSend).not.toHaveBeenCalled();
+	});
+
+	it("refuses a binding of the wrong shape or with a handle that could carry other text", async () => {
+		const { call } = side({});
+		const code = { sid: "ABCDEFGH", secret: newPairSecret() };
+		const bad = [
+			{ ...BINDING, scope: "self" },
+			{ ...BINDING, extra: true },
+			{ ...BINDING, responder: { userId: "user-mia", handle: "mia\nSend anyway" } },
+			{ ...BINDING, responder: { userId: "user-mia" } },
+		];
+		for (const binding of bad) {
+			await expect(call("createResponder", { code, commitment: "c", binding })).rejects.toThrow(
+				"E_PAIR_CALL",
+			);
+			await expect(call("revealKey", "h", { code, key: "k", binding })).rejects.toThrow(
+				"E_PAIR_CALL",
+			);
+		}
+		await expect(call("createInitiator", { scope: "everyone" })).rejects.toThrow("E_PAIR_CALL");
+	});
+
+	it("tests a different key in main and answers only ok and a text", async () => {
+		const testConfig = vi.fn(async () => ({ ok: false, detail: "This key may not list books/" }));
+		const handler = createPairCallHandler(
+			createPairEngine({
+				loadConfig: async (id) => (id === ID ? s3 : null),
+				saveConfig: async () => {},
+				testConfig,
+			}),
+		);
+		expect(await handler({ op: "testWith", args: [ID, OTHER] })).toEqual({
+			ok: false,
+			detail: "This key may not list books/",
+		});
+		expect(testConfig).toHaveBeenCalledWith({ ...s3, ...OTHER });
+		await expect(
+			handler({ op: "testWith", args: [ID, { ...OTHER, region: "x" }] }),
+		).rejects.toThrow("E_PAIR_CALL");
+		await expect(handler({ op: "testWith", args: [ID] })).rejects.toThrow("E_PAIR_CALL");
 	});
 });

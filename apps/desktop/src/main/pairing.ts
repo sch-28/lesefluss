@@ -1,14 +1,16 @@
 import { type BrowserWindow, dialog, ipcMain } from "electron";
-import { createPairEngine } from "../../../../packages/core/src/pairing";
+import { createPairEngine, type PairSendQuestion } from "../../../../packages/core/src/pairing";
 import { CHANNELS } from "../shared/ipc-contract";
-import { connectorStore } from "./connectors";
+import { connectorStore, newConnectorHttp } from "./connectors";
 import { senderWindow } from "./ipc";
+import { createPairKeyTest } from "./pair-key-test";
+import { sendQuestionText } from "./pair-send-question";
 import { createPairCallHandler } from "./pairing-calls";
 
 /** The native question before keys leave this computer: the page cannot answer it for the user. */
 export async function confirmSendDialog(
 	win: BrowserWindow | null,
-	{ checkWord, labels }: { checkWord: string; labels: string[] },
+	question: PairSendQuestion,
 ): Promise<boolean> {
 	const options = {
 		type: "question" as const,
@@ -17,8 +19,7 @@ export async function confirmSendDialog(
 		cancelId: 1,
 		noLink: true,
 		title: "Send connections",
-		message: `Send ${labels.length === 1 ? "this connection" : `these ${labels.length} connections`}, keys included, to the other device?`,
-		detail: `${labels.join("\n")}\n\nOnly if the other device shows: ${checkWord}`,
+		...sendQuestionText(question),
 	};
 	const { response } = win
 		? await dialog.showMessageBox(win, options)
@@ -34,6 +35,7 @@ export function registerPairingHandlers(): void {
 		// `remember` is the browser's choice; here keys always go to the keyring.
 		saveConfig: (id, config) => connectorStore().save(id, config),
 		confirmSend: (question) => confirmSendDialog(caller, question),
+		testConfig: createPairKeyTest(newConnectorHttp()),
 	});
 	const call = createPairCallHandler(engine);
 	ipcMain.handle(CHANNELS.pairCall, (event, payload: unknown) => {

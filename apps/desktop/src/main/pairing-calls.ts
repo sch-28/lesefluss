@@ -1,4 +1,9 @@
-import type { PairEngine } from "../../../../packages/core/src/pairing";
+import type {
+	PairBinding,
+	PairCredentials,
+	PairEngine,
+} from "../../../../packages/core/src/pairing";
+import { validateHandle } from "../../../../packages/core/src/social";
 
 /** The engine operations the page may call; anything else is refused. */
 export const PAIR_OPS = [
@@ -10,6 +15,7 @@ export const PAIR_OPS = [
 	"verifyInitiator",
 	"sealConfirm",
 	"sealConnections",
+	"testWith",
 	"open",
 	"saveReceived",
 	"close",
@@ -44,6 +50,40 @@ const code = (value: unknown) => {
 	const c = record(value);
 	return { sid: text(c.sid, 16), secret: text(c.secret, 32) };
 };
+/** Exactly these keys, so nothing the page adds rides along into the engine. */
+const exactly = (value: unknown, keys: readonly string[]): Record<string, unknown> => {
+	const r = record(value);
+	const own = Object.keys(r);
+	if (own.length !== keys.length || !keys.every((key) => own.includes(key))) refuse();
+	return r;
+};
+const account = (value: unknown) => {
+	const a = exactly(value, ["userId", "handle"]);
+	const handle = text(a.handle, 64);
+	// The send dialog shows it as the recipient: no line breaks or other text can ride in it.
+	if (!validateHandle(handle).ok) refuse();
+	return { userId: text(a.userId, 64), handle };
+};
+const binding = (value: unknown): PairBinding | undefined => {
+	if (value === undefined) return undefined;
+	const b = exactly(value, ["scope", "initiator", "responder"]);
+	if (b.scope !== "account") refuse();
+	return { scope: "account", initiator: account(b.initiator), responder: account(b.responder) };
+};
+// The lengths ConnectorConfigSchema takes; an empty OPDS name or password is a catalog without login.
+const loose = (value: unknown, max: number): string => {
+	if (typeof value !== "string" || value.length > max) refuse();
+	return value;
+};
+const credentials = (value: unknown): PairCredentials => {
+	const keys = Object.keys(record(value));
+	if (keys.includes("accessKeyId")) {
+		const c = exactly(value, ["accessKeyId", "secretAccessKey"]);
+		return { accessKeyId: text(c.accessKeyId, 128), secretAccessKey: text(c.secretAccessKey, 256) };
+	}
+	const c = exactly(value, ["username", "password"]);
+	return { username: loose(c.username, 256), password: loose(c.password, 1024) };
+};
 
 /**
  * Checks a page call's shape and runs it on main's engine, so the page never
@@ -57,18 +97,27 @@ export function createPairCallHandler(engine: PairEngine) {
 		if (!Array.isArray(args) || args.length > 3) refuse();
 		const [a, b, c] = args;
 		switch (op as PairOp) {
-			case "createInitiator":
-				return engine.createInitiator();
+			case "createInitiator": {
+				if (a === undefined) return engine.createInitiator();
+				const { scope } = exactly(a, ["scope"]);
+				if (scope !== "self" && scope !== "account") refuse();
+				return engine.createInitiator({ scope });
+			}
 			case "createResponder": {
 				const input = record(a);
 				return engine.createResponder({
 					code: code(input.code),
 					commitment: text(input.commitment),
+					binding: binding(input.binding),
 				});
 			}
 			case "revealKey": {
 				const input = record(b);
-				return engine.revealKey(text(a), { code: code(input.code), key: text(input.key) });
+				return engine.revealKey(text(a), {
+					code: code(input.code),
+					key: text(input.key),
+					binding: binding(input.binding),
+				});
 			}
 			case "acceptReveal":
 				return engine.acceptReveal(text(a), text(b));
@@ -85,8 +134,21 @@ export function createPairCallHandler(engine: PairEngine) {
 					const i = record(item);
 					return { id: text(i.id, 64), label: text(i.label) };
 				});
-				return engine.sealConnections(text(a), { items, device: text(input.device, 64) });
+				let typed: Record<string, PairCredentials> | undefined;
+				if (input.credentials !== undefined) {
+					const ids = new Set(items.map((item) => item.id));
+					const entries = Object.entries(record(input.credentials));
+					if (entries.some(([id]) => !ids.has(id))) refuse();
+					typed = Object.fromEntries(entries.map(([id, value]) => [id, credentials(value)]));
+				}
+				return engine.sealConnections(text(a), {
+					items,
+					device: text(input.device, 64),
+					...(typed ? { credentials: typed } : {}),
+				});
 			}
+			case "testWith":
+				return engine.testWith(text(a, 64), credentials(b));
 			case "open":
 				return engine.open(text(a), text(b, MAX_BLOB));
 			case "saveReceived": {

@@ -11,6 +11,14 @@ export const PAIR_MESSAGES_PER_SIDE = 4;
 export const PAIR_MAX_BLOB_CHARS = 64 * 1024;
 
 export type PairRole = "initiator" | "responder";
+export type PairScope = "self" | "account";
+/** An account as the relay named it to this side. */
+export type PairAccount = { userId: string; handle: string };
+/**
+ * Between two accounts, both are bound into every key and the transcript, so
+ * a relay that names a different account to each side breaks the proofs.
+ */
+export type PairBinding = { scope: "account"; initiator: PairAccount; responder: PairAccount };
 type Bytes = Uint8Array<ArrayBuffer>;
 
 /** Any message, proof or key the channel will not take; never says which check failed. */
@@ -138,8 +146,19 @@ export class PairChannel {
 		privateKey: CryptoKey;
 		initiatorKey: string;
 		responderKey: string;
+		binding?: PairBinding;
 	}): Promise<PairChannel> {
-		const { role, code } = input;
+		const { role, code, binding } = input;
+		// Absent between devices of one account, so that derivation stays byte for byte as it was.
+		const bound = binding
+			? [
+					binding.scope,
+					binding.initiator.userId,
+					binding.initiator.handle,
+					binding.responder.userId,
+					binding.responder.handle,
+				]
+			: [];
 		const pubA = publicKeyBytes(input.initiatorKey);
 		const pubB = publicKeyBytes(input.responderKey);
 		let peer: CryptoKey;
@@ -167,7 +186,7 @@ export class PairChannel {
 			name: "HKDF",
 			hash: "SHA-256",
 			salt: encoder.encode(code.secret),
-			info: framed(PAIR_VERSION, label, code.sid, pubA, pubB),
+			info: framed(PAIR_VERSION, label, code.sid, pubA, pubB, ...bound),
 		});
 		const aes = (label: string) =>
 			crypto.subtle.deriveKey(hkdf(label), ikm, { name: "AES-GCM", length: 256 }, false, [
@@ -188,7 +207,7 @@ export class PairChannel {
 		]);
 		const sasBytes = new Uint8Array(sas);
 		const checkWord = `${PAIR_CHECK_WORDS[sasBytes[0]]} ${PAIR_CHECK_WORDS[sasBytes[1]]}`;
-		const transcript = framed(PAIR_VERSION, code.sid, pubA, pubB);
+		const transcript = framed(PAIR_VERSION, code.sid, pubA, pubB, ...bound);
 		return role === "initiator"
 			? new PairChannel(role, checkWord, code.sid, transcript, macKey, toResponder, toInitiator)
 			: new PairChannel(role, checkWord, code.sid, transcript, macKey, toInitiator, toResponder);

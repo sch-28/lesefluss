@@ -1,4 +1,10 @@
-import { basicAuth, checkAddress, plainHttpHostOf } from "@lesefluss/core/connectors";
+import {
+	basicAuth,
+	checkAddress,
+	describeOpdsStatus,
+	OPDS_ACCEPT,
+	plainHttpHostOf,
+} from "@lesefluss/core/connectors";
 import {
 	type ConnectionRef,
 	connectorRequest,
@@ -35,7 +41,7 @@ export async function testOpds(
 	const address = checkAddress(config.catalogUrl);
 	if (!address.ok) return { ok: false, part: "address", detail: address.reason };
 	const headers: Record<string, string> = {
-		accept: "application/atom+xml, application/opds+json;q=0.9, */*;q=0.5",
+		accept: OPDS_ACCEPT,
 	};
 	if (config.username) headers.authorization = basicAuth(config.username, config.password);
 	try {
@@ -48,21 +54,8 @@ export async function testOpds(
 		});
 		const redirect = describeRedirect(res, address.url.href);
 		if (redirect) return redirect;
-		if (res.status === 401) {
-			return {
-				ok: false,
-				part: "credentials",
-				detail: config.username
-					? "The name or password is wrong"
-					: "This catalog needs a name and password",
-			};
-		}
-		if (res.status === 403)
-			return { ok: false, part: "permission", detail: "This account may not read the catalog" };
-		if (res.status === 404)
-			return { ok: false, part: "address", detail: "No catalog at this address" };
-		if (res.status !== 200)
-			return { ok: false, part: "response", detail: `Unexpected answer (${res.status})` };
+		const failed = describeOpdsStatus(res.status, config);
+		if (failed) return failed;
 		if (!looksLikeCatalog(res.body)) {
 			return {
 				ok: false,

@@ -223,7 +223,13 @@ describe("pair protocol", () => {
 });
 
 describe("pair messages", () => {
-	const connection = { id: "0123abcd", kind: "s3" as const, label: "Home NAS", config: s3 };
+	const connection = {
+		id: "0123abcd",
+		kind: "s3" as const,
+		label: "Home NAS",
+		access: "own-key" as const,
+		config: s3,
+	};
 
 	it("carries connections whole, without the plain-http confirmation", async () => {
 		const { initiator, responder } = await paired();

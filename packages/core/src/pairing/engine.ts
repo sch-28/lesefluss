@@ -6,11 +6,22 @@ import {
 	decodePairMessage,
 	encodeConfirm,
 	encodeConnections,
+	type PairAccess,
 	type PairConnection,
+	type PairCredentials,
 	type PairReceived,
 	scrubPairLabel,
+	swapPairCredentials,
+	withPairCredentials,
 } from "./payload";
-import { newPairKeyPair, PairChannel, PairRefusedError, pairKeyCommitment } from "./protocol";
+import {
+	newPairKeyPair,
+	type PairBinding,
+	PairChannel,
+	PairRefusedError,
+	type PairScope,
+	pairKeyCommitment,
+} from "./protocol";
 
 /** A received connection as the page sees it: its keys stay with the engine until saved. */
 export type PairOffered = {
@@ -19,6 +30,7 @@ export type PairOffered = {
 	label: string;
 	displayHost: string;
 	plainHttp: boolean;
+	access: PairAccess;
 	config: ConnectorConfig;
 };
 
@@ -34,6 +46,25 @@ export type PairOpened =
 
 export type PairSendItem = { id: string; label: string };
 
+/** One connection as the desktop's own send dialog names it. */
+export type PairSendLine = {
+	/** The label without any credential, then the host from the stored config. */
+	label: string;
+	access: PairAccess;
+	/** The last characters of the different key's id or name; null with the own key. */
+	keyEnd: string | null;
+};
+
+export type PairSendQuestion = {
+	checkWord: string;
+	/** The responder's handle as bound in the pairing; null between one account's devices. */
+	recipient: string | null;
+	connections: PairSendLine[];
+};
+
+/** The answer of a connection test, as the page shows it. */
+export type PairKeyTest = { ok: boolean; detail: string };
+
 export type PairEngineDeps = {
 	/** The full config, with its keys; null when this device has none. */
 	loadConfig(id: string): Promise<ConnectorConfig | null>;
@@ -42,8 +73,12 @@ export type PairEngineDeps = {
 	 * Asked right before connections are sealed; the desktop shows its own
 	 * dialog here, so a page that was taken over cannot send on its own. Each
 	 * label carries the host from the stored config, not from the caller.
+	 * `recipient` is the other account's handle as bound into the pairing keys;
+	 * null between devices of one account.
 	 */
-	confirmSend?(input: { checkWord: string; labels: string[] }): Promise<boolean>;
+	confirmSend?(input: PairSendQuestion): Promise<boolean>;
+	/** Runs the connection test on a config the page never sees; without it testWith is refused. */
+	testConfig?(config: ConnectorConfig): Promise<PairKeyTest>;
 	now?(): number;
 };
 
@@ -53,14 +88,24 @@ export type PairEngineDeps = {
  * the desktop's main process runs it so its page never holds a key.
  */
 export type PairEngine = {
-	/** The initiator's key stays hidden behind its commitment until revealKey. */
-	createInitiator(): Promise<{ handle: string; commitment: string }>;
-	createResponder(input: { code: PairCode; commitment: string }): Promise<{
+	/**
+	 * The initiator's key stays hidden behind its commitment until revealKey.
+	 * Between two accounts only the initiator sends connections.
+	 */
+	createInitiator(input?: { scope?: PairScope }): Promise<{ handle: string; commitment: string }>;
+	/** `binding` names both accounts as the relay told them; only between two accounts. */
+	createResponder(input: { code: PairCode; commitment: string; binding?: PairBinding }): Promise<{
 		handle: string;
 		key: string;
 	}>;
-	/** The initiator's key, given once the responder's key is fixed. */
-	revealKey(handle: string, input: { code: PairCode; key: string }): Promise<string>;
+	/**
+	 * The initiator's key, given once the responder's key is fixed. An account
+	 * pairing needs `binding`, a pairing of one account must not have one.
+	 */
+	revealKey(
+		handle: string,
+		input: { code: PairCode; key: string; binding?: PairBinding },
+	): Promise<string>;
 	/** The responder checks the revealed key against its commitment, then proves first. */
 	acceptReveal(handle: string, initiatorKey: string): Promise<{ proof: string; checkWord: string }>;
 	/** The initiator checks the responder's proof and gives its own, or the pairing fails. */
@@ -71,11 +116,21 @@ export type PairEngine = {
 	verifyInitiator(handle: string, proof: string): Promise<boolean>;
 	/** The user said the check word matches. */
 	sealConfirm(handle: string): Promise<string>;
-	/** Null when the user said no in the send confirmation. */
+	/**
+	 * Null when the user said no in the send confirmation. `credentials` sends
+	 * a connection with a different key in place of the stored one; only to
+	 * another account.
+	 */
 	sealConnections(
 		handle: string,
-		input: { items: PairSendItem[]; device: string },
+		input: {
+			items: PairSendItem[];
+			device: string;
+			credentials?: Record<string, PairCredentials>;
+		},
 	): Promise<string | null>;
+	/** Whether a different key can list the stored connection's folder. */
+	testWith(id: string, credentials: PairCredentials): Promise<PairKeyTest>;
 	open(handle: string, blob: string): Promise<PairOpened>;
 	/** Saves the keys of one connection opened before; the page writes the row. */
 	saveReceived(
@@ -94,6 +149,9 @@ const PAIRING_LIFETIME_MS = 10 * 60_000;
 
 type Pairing = {
 	role: "initiator" | "responder";
+	scope: PairScope;
+	/** Always null in self scope; an account initiator gets it only at revealKey. */
+	binding: PairBinding | null;
 	startedAt: number;
 	privateKey: CryptoKey;
 	key: string;
@@ -105,8 +163,16 @@ type Pairing = {
 	confirmedHere: boolean;
 	confirmedThere: boolean;
 	sent: boolean;
+	sealing: boolean;
 	received: Map<string, PairReceived> | null;
 };
+
+const KEY_END_LENGTH = 4;
+
+function keyEndOf(config: ConnectorConfig): string {
+	const id = config.kind === "s3" ? config.accessKeyId.trim() : config.username;
+	return id.slice(-KEY_END_LENGTH);
+}
 
 export function createPairEngine(deps: PairEngineDeps): PairEngine {
 	const pairings = new Map<string, Pairing>();
@@ -120,7 +186,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 		if (!pairing.channel?.verified) throw new PairRefusedError();
 		return pairing.channel;
 	};
-	const start = async (role: Pairing["role"]) => {
+	const start = async (role: Pairing["role"], scope: PairScope) => {
 		const now = (deps.now ?? Date.now)();
 		for (const [handle, open] of pairings) {
 			if (now - open.startedAt > PAIRING_LIFETIME_MS) pairings.delete(handle);
@@ -130,6 +196,8 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 		const handle = randomCodeText(HANDLE_LENGTH);
 		const pairing: Pairing = {
 			role,
+			scope,
+			binding: null,
 			startedAt: now,
 			privateKey,
 			key: publicKey,
@@ -139,31 +207,58 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			confirmedHere: false,
 			confirmedThere: false,
 			sent: false,
+			sealing: false,
 			received: null,
 		};
 		pairings.set(handle, pairing);
 		return { handle, pairing };
 	};
+	const sendable = async (
+		items: readonly { id: string; label: string }[],
+		device: string,
+		credentials: Record<string, PairCredentials>,
+	) => {
+		const overridden = Object.keys(credentials);
+		const connections: PairConnection[] = [];
+		const lines: PairSendLine[] = [];
+		for (const item of items) {
+			const stored = await deps.loadConfig(item.id);
+			if (!stored) throw new Error(`${item.label} is not connected on this device`);
+			const typed = overridden.includes(item.id) ? credentials[item.id] : undefined;
+			const config = typed ? withPairCredentials(stored, typed) : stored;
+			if (!config) throw new Error(`The different key for ${item.label} does not fit it`);
+			const host = connectorDisplayHost(stored) ?? stored.kind;
+			const label = scrubPairLabel(item.label, [stored, config], host);
+			const access: PairAccess = typed ? "other-key" : "own-key";
+			connections.push({ id: item.id, kind: config.kind, label, access, config });
+			lines.push({ label: `${label} (${host})`, access, keyEnd: typed ? keyEndOf(config) : null });
+		}
+		return { plaintext: encodeConnections(device, connections), lines };
+	};
+
 	const fail = (handle: string): never => {
 		pairings.delete(handle);
 		throw new PairRefusedError();
 	};
 
 	return {
-		async createInitiator() {
-			const { handle, pairing } = await start("initiator");
+		async createInitiator(input) {
+			const { handle, pairing } = await start("initiator", input?.scope ?? "self");
 			return { handle, commitment: await pairKeyCommitment(pairing.key) };
 		},
 
-		async createResponder({ code, commitment }) {
-			const { handle, pairing } = await start("responder");
+		async createResponder({ code, commitment, binding }) {
+			const { handle, pairing } = await start("responder", binding ? "account" : "self");
 			pairing.joined = { code, commitment };
+			pairing.binding = binding ?? null;
 			return { handle, key: pairing.key };
 		},
 
-		async revealKey(handle, { code, key }) {
+		async revealKey(handle, { code, key, binding }) {
 			const pairing = get(handle);
 			if (pairing.role !== "initiator" || pairing.pending || pairing.channel) return fail(handle);
+			if ((pairing.scope === "account") !== Boolean(binding)) return fail(handle);
+			pairing.binding = binding ?? null;
 			try {
 				pairing.pending = await PairChannel.derive({
 					role: "initiator",
@@ -171,6 +266,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 					privateKey: pairing.privateKey,
 					initiatorKey: pairing.key,
 					responderKey: key,
+					binding,
 				});
 			} catch {
 				return fail(handle);
@@ -190,6 +286,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 					privateKey: pairing.privateKey,
 					initiatorKey,
 					responderKey: pairing.key,
+					binding: pairing.binding ?? undefined,
 				});
 				return { proof: await pairing.channel.ownProof(), checkWord: pairing.channel.checkWord };
 			} catch {
@@ -230,32 +327,51 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			return blob;
 		},
 
-		async sealConnections(handle, { items, device }) {
+		async sealConnections(handle, { items, device, credentials = {} }) {
 			const pairing = get(handle);
 			if (!pairing.confirmedHere || !pairing.confirmedThere || pairing.sent) return fail(handle);
+			if (pairing.scope === "account" && pairing.role !== "initiator") return fail(handle);
+			const ids = new Set(items.map((item) => item.id));
+			const overridden = Object.keys(credentials);
+			if (overridden.some((id) => !ids.has(id))) return fail(handle);
+			if (overridden.length > 0 && pairing.scope !== "account") return fail(handle);
 			const channel = channelOf(pairing);
-			const connections: PairConnection[] = [];
-			for (const item of items) {
-				const config = await deps.loadConfig(item.id);
-				if (!config) throw new Error(`${item.label} is not connected on this device`);
-				connections.push({ id: item.id, kind: config.kind, label: item.label, config });
+			if (pairing.sealing) return fail(handle);
+			pairing.sealing = true;
+			try {
+				let plaintext: string;
+				let lines: PairSendLine[];
+				try {
+					({ plaintext, lines } = await sendable(items, device, credentials));
+				} catch (err) {
+					// Any refusal before the confirm ends the pairing, so a page cannot
+					// probe a stored secret one guess at a time on one pairing.
+					pairings.delete(handle);
+					throw err;
+				}
+				const recipient = pairing.binding?.responder.handle ?? null;
+				if (
+					deps.confirmSend &&
+					!(await deps.confirmSend({ checkWord: channel.checkWord, recipient, connections: lines }))
+				) {
+					return null;
+				}
+				const blob = await channel.seal(plaintext, true);
+				pairing.sent = true;
+				return blob;
+			} finally {
+				pairing.sealing = false;
 			}
-			const plaintext = encodeConnections(device, connections);
-			if (
-				deps.confirmSend &&
-				!(await deps.confirmSend({
-					checkWord: channel.checkWord,
-					labels: connections.map((c) => {
-						const host = connectorDisplayHost(c.config) ?? c.kind;
-						return `${scrubPairLabel(c.label, c.config, host)} (${host})`;
-					}),
-				}))
-			) {
-				return null;
-			}
-			const blob = await channel.seal(plaintext, true);
-			pairing.sent = true;
-			return blob;
+		},
+
+		async testWith(id, credentials) {
+			if (!deps.testConfig) throw new PairRefusedError();
+			const stored = await deps.loadConfig(id);
+			if (!stored) return { ok: false, detail: "Not connected on this device" };
+			// No own-key check here: an answer that differs for the stored secret would reveal it.
+			const config = swapPairCredentials(stored, credentials);
+			if (!config) return { ok: false, detail: "This key does not fit this connection" };
+			return deps.testConfig(config);
 		},
 
 		async open(handle, blob) {
@@ -276,6 +392,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			if (!pairing.confirmedHere || !pairing.confirmedThere || pairing.received) {
 				return fail(handle);
 			}
+			if (pairing.scope === "account" && pairing.role !== "responder") return fail(handle);
 			pairing.received = new Map();
 			const items: Extract<PairOpened, { kind: "connections" }>["items"] = [];
 			for (const item of message.items) {
@@ -293,6 +410,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 						label: connection.label,
 						displayHost: connection.displayHost,
 						plainHttp: connection.plainHttp,
+						access: connection.access,
 						config: withoutCredentials(connection.config),
 					},
 				});

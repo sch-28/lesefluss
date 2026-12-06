@@ -81,7 +81,11 @@ describe("pair engine", () => {
 		});
 		expect(p.sender.confirmSend).toHaveBeenCalledWith({
 			checkWord: p.checkWord,
-			labels: ["Books (s3.example.com)", "Kavita (192.168.1.5:5000)"],
+			recipient: null,
+			connections: [
+				{ label: "Books (s3.example.com)", access: "own-key", keyEnd: null },
+				{ label: "Kavita (192.168.1.5:5000)", access: "own-key", keyEnd: null },
+			],
 		});
 		if (!blob) throw new Error("no blob");
 		const opened = await p.b.open(p.hb, blob);
@@ -232,7 +236,7 @@ describe("pair engine", () => {
 			kind: "confirm",
 		});
 		const connections = encodeConnections("Desktop app", [
-			{ id: "a1b2c3d4e5f60001", kind: "s3", label: "Books", config: s3 },
+			{ id: "a1b2c3d4e5f60001", kind: "s3", label: "Books", access: "own-key", config: s3 },
 		]);
 		await expect(b.open(resp.handle, await peer.seal(connections, true))).rejects.toBeInstanceOf(
 			PairRefusedError,

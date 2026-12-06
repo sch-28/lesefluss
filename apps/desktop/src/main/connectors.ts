@@ -30,13 +30,17 @@ export function connectorStore(): ConnectorStore {
 
 const idOf = (payload: unknown) => (payload as { id?: unknown } | null)?.id;
 
-export function registerConnectorHandlers(): void {
-	const http = createConnectorHttp({
+export function newConnectorHttp() {
+	return createConnectorHttp({
 		config: (id) => connectorStore().get(id),
 		fetch: createCheckedFetch((address) => !isLinkLocalAddress(address)),
 		lookup: async (hostname) =>
 			(await lookup(hostname, { all: true, verbatim: true })).map((entry) => entry.address),
 	});
+}
+
+export function registerConnectorHandlers(): void {
+	const http = newConnectorHttp();
 	const watched = new Set<number>();
 	const ownerOf = (sender: WebContents) => {
 		if (!watched.has(sender.id)) {

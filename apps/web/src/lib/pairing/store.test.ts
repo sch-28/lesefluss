@@ -1,13 +1,18 @@
-import { PAIR_MESSAGES_PER_SIDE } from "@lesefluss/core/pairing";
+import type { SocialIdentity } from "@lesefluss/core";
+import { PAIR_MESSAGES_PER_SIDE, randomCodeText } from "@lesefluss/core/pairing";
 import { describe, expect, it } from "vitest";
+import type { PairGate } from "./gate";
 import { handlePairRequest } from "./http";
 import {
 	createMemoryPairingStore,
 	PAIR_ANSWERS_PER_WINDOW,
 	PAIR_CREATES_PER_WINDOW,
 	PAIR_LIMIT_WINDOW_MS,
+	PAIR_MAX_OPEN_PER_USER,
 	PAIR_TTL_MS,
 } from "./store";
+
+const refuseAll: PairGate = async () => null;
 
 const KEY = "A".repeat(87);
 const COMMITMENT = "B".repeat(43);
@@ -184,12 +189,14 @@ describe("pairing requests", () => {
 
 	it("refuses unknown actions, bad bodies and oversized blobs", async () => {
 		const { store } = setup();
-		expect((await handlePairRequest(store, "u1", "list", post({}))).status).toBe(404);
+		expect((await handlePairRequest(store, refuseAll, "u1", "list", post({}))).status).toBe(404);
 		expect(
-			(await handlePairRequest(store, "u1", "create", post({ commitment: "short" }))).status,
+			(await handlePairRequest(store, refuseAll, "u1", "create", post({ commitment: "short" })))
+				.status,
 		).toBe(400);
 		const response = await handlePairRequest(
 			store,
+			refuseAll,
 			"u1",
 			"create",
 			post({ commitment: COMMITMENT }),
@@ -198,11 +205,12 @@ describe("pairing requests", () => {
 		const { sid, token } = await response.json();
 		answered(store, sid);
 		const big = { sid, token, blob: "x".repeat(70 * 1024) };
-		expect((await handlePairRequest(store, "u1", "send", post(big))).status).toBe(413);
+		expect((await handlePairRequest(store, refuseAll, "u1", "send", post(big))).status).toBe(413);
 		expect(
 			(
 				await handlePairRequest(
 					store,
+					refuseAll,
 					"u1",
 					"send",
 					post({ sid, token, blob: "x".repeat(64 * 1024 + 1) }),
@@ -214,10 +222,224 @@ describe("pairing requests", () => {
 	it("answers another user's session and a stranger's token as gone", async () => {
 		const { store } = setup();
 		const a = created(store);
-		expect((await handlePairRequest(store, "u2", "open", post({ sid: a.sid }))).status).toBe(410);
+		expect(
+			(await handlePairRequest(store, refuseAll, "u2", "open", post({ sid: a.sid }))).status,
+		).toBe(410);
 		answered(store, a.sid);
 		const stranger = { sid: a.sid, token: "x".repeat(43), after: 0 };
-		expect((await handlePairRequest(store, "u1", "receive", post(stranger))).status).toBe(410);
-		expect((await handlePairRequest(store, "u1", "open", post({ sid: a.sid }))).status).toBe(409);
+		expect(
+			(await handlePairRequest(store, refuseAll, "u1", "receive", post(stranger))).status,
+		).toBe(410);
+		expect(
+			(await handlePairRequest(store, refuseAll, "u1", "open", post({ sid: a.sid }))).status,
+		).toBe(409);
+	});
+});
+
+describe("pairing between two accounts", () => {
+	const post = (body: unknown) =>
+		new Request("https://lesefluss.app/api/pair/x", { method: "POST", body: JSON.stringify(body) });
+	const who = (userId: string): SocialIdentity => ({
+		userId,
+		handle: `h-${userId}`,
+		name: `Name ${userId}`,
+		avatarUrl: null,
+	});
+	/** u1 and u2 are friends; everyone else is refused. */
+	function friends() {
+		const asked: Array<[string, string]> = [];
+		let admit = true;
+		const gate: PairGate = async (initiator, joiner) => {
+			asked.push([initiator, joiner]);
+			const pair = [initiator, joiner].sort().join();
+			return admit && pair === "u1,u2" ? { initiator: who(initiator), joiner: who(joiner) } : null;
+		};
+		return { gate, asked, refuse: () => (admit = false) };
+	}
+	async function accountSession(store: ReturnType<typeof setup>["store"], gate: PairGate) {
+		const res = await handlePairRequest(
+			store,
+			gate,
+			"u1",
+			"create",
+			post({ commitment: COMMITMENT, scope: "account" }),
+		);
+		expect(res.status).toBe(200);
+		return (await res.json()) as { sid: string; token: string };
+	}
+	const ACCEPTS = { accepts: ["account"] };
+
+	it("lets a friend open and answer, tells each side who the other is, and relays both ways", async () => {
+		const { store } = setup();
+		const { gate, asked } = friends();
+		const a = await accountSession(store, gate);
+		const opened = await handlePairRequest(
+			store,
+			gate,
+			"u2",
+			"open",
+			post({ sid: a.sid, ...ACCEPTS }),
+		);
+		expect(opened.status).toBe(200);
+		expect(await opened.json()).toMatchObject({
+			commitment: COMMITMENT,
+			scope: "account",
+			peer: who("u1"),
+			you: who("u2"),
+		});
+		const answer = await handlePairRequest(
+			store,
+			gate,
+			"u2",
+			"answer",
+			post({ sid: a.sid, key: KEY }),
+		);
+		expect(answer.status).toBe(200);
+		const b = (await answer.json()) as { token: string };
+		expect(asked).toEqual([
+			["u1", "u2"],
+			["u1", "u2"],
+		]);
+		expect(await store.poll("u1", a.sid, a.token, 0)).toEqual({
+			state: "open",
+			items: [{ kind: "answer", key: KEY, peer: who("u2"), you: who("u1") }],
+		});
+		expect(store.post("u2", a.sid, b.token, "to the sharer")).toEqual({ ok: true });
+		expect(store.post("u1", a.sid, a.token, "to the friend")).toEqual({ ok: true });
+		expect(await store.poll("u2", a.sid, b.token, 0)).toEqual({
+			state: "open",
+			items: [{ kind: "message", blob: "to the friend" }],
+		});
+		expect(await store.poll("u1", a.sid, a.token, 1)).toEqual({
+			state: "open",
+			items: [{ kind: "message", blob: "to the sharer" }],
+		});
+		expect(store.post("u1", a.sid, b.token, "posing as the friend")).toEqual({
+			error: "forbidden",
+		});
+	});
+
+	it("answers a non-friend as if the session did not exist, at open and at answer", async () => {
+		const { store } = setup();
+		const { gate } = friends();
+		const a = await accountSession(store, gate);
+		for (const action of ["open", "answer"]) {
+			const ask = async (sid: string) => {
+				const res = await handlePairRequest(
+					store,
+					gate,
+					"u3",
+					action,
+					post({ sid, key: KEY, ...ACCEPTS }),
+				);
+				return { status: res.status, body: await res.json() };
+			};
+			const refused = await ask(a.sid);
+			expect(refused.status).toBe(410);
+			expect(refused).toEqual(await ask(randomCodeText(8)));
+		}
+		expect(store.open("u2", a.sid)).toEqual({ error: "gone" });
+	});
+
+	it("asks the gate again at answer, so a friendship ended after open refuses the answer", async () => {
+		const { store } = setup();
+		const { gate, refuse } = friends();
+		const a = await accountSession(store, gate);
+		expect(
+			(await handlePairRequest(store, gate, "u2", "open", post({ sid: a.sid, ...ACCEPTS }))).status,
+		).toBe(200);
+		refuse();
+		expect(
+			(await handlePairRequest(store, gate, "u2", "answer", post({ sid: a.sid, key: KEY }))).status,
+		).toBe(410);
+		expect(await store.poll("u1", a.sid, a.token, 0)).toEqual({ state: "open", items: [] });
+	});
+
+	it("tells a friend on an old app to update, and a stranger on one that the session is gone", async () => {
+		const { store } = setup();
+		const { gate } = friends();
+		const a = await accountSession(store, gate);
+		const old = await handlePairRequest(store, gate, "u2", "open", post({ sid: a.sid }));
+		expect(old.status).toBe(426);
+		expect(await old.json()).toEqual({ error: "update_required" });
+		expect((await handlePairRequest(store, gate, "u3", "open", post({ sid: a.sid }))).status).toBe(
+			410,
+		);
+	});
+
+	it("does not let the sharer join its own account session, nor a friend join a same-account one", async () => {
+		const { store } = setup();
+		const { gate, asked } = friends();
+		const a = await accountSession(store, gate);
+		expect(
+			(await handlePairRequest(store, gate, "u1", "open", post({ sid: a.sid, ...ACCEPTS }))).status,
+		).toBe(410);
+		const own = created(store);
+		expect(
+			(await handlePairRequest(store, gate, "u2", "open", post({ sid: own.sid, ...ACCEPTS })))
+				.status,
+		).toBe(410);
+		expect(asked).toEqual([]);
+	});
+
+	it("shares the answer limit across both scopes and charges it before the gate", async () => {
+		const { store } = setup();
+		const { gate, asked } = friends();
+		const a = await accountSession(store, gate);
+		for (let i = 0; i < PAIR_ANSWERS_PER_WINDOW - 1; i++) {
+			await handlePairRequest(store, gate, "u3", "open", post({ sid: a.sid, ...ACCEPTS }));
+		}
+		const own = created(store, "u3");
+		answered(store, own.sid, "u3");
+		for (const sid of [a.sid, randomCodeText(8)]) {
+			for (const action of ["open", "answer"]) {
+				const limited = await handlePairRequest(
+					store,
+					gate,
+					"u3",
+					action,
+					post({ sid, key: KEY, ...ACCEPTS }),
+				);
+				expect(limited.status).toBe(429);
+			}
+		}
+		expect(asked).toHaveLength(PAIR_ANSWERS_PER_WINDOW - 1);
+		const other = created(store, "u3");
+		expect(store.answer("u3", other.sid, KEY)).toEqual({ error: "limit" });
+	});
+
+	it("counts account sessions toward the same open and create limits", async () => {
+		const { store } = setup();
+		const { gate } = friends();
+		for (let i = 0; i < PAIR_MAX_OPEN_PER_USER - 1; i++) created(store);
+		await accountSession(store, gate);
+		const over = await handlePairRequest(
+			store,
+			gate,
+			"u1",
+			"create",
+			post({ commitment: COMMITMENT, scope: "account" }),
+		);
+		expect(over.status).toBe(429);
+		expect(store.create("u1", COMMITMENT)).toEqual({ error: "limit" });
+	});
+
+	it("keeps a same-account session out of reach of an account session's responder", async () => {
+		const { store } = setup();
+		const { gate } = friends();
+		const own = created(store);
+		const ownB = answered(store, own.sid);
+		expect(store.post("u2", own.sid, ownB.token, "x")).toEqual({ error: "gone" });
+		const a = await accountSession(store, gate);
+		const answer = await handlePairRequest(
+			store,
+			gate,
+			"u2",
+			"answer",
+			post({ sid: a.sid, key: KEY }),
+		);
+		const b = (await answer.json()) as { token: string };
+		expect(store.post("u2", own.sid, b.token, "x")).toEqual({ error: "gone" });
+		expect(store.post("u3", a.sid, b.token, "x")).toEqual({ error: "gone" });
 	});
 });
