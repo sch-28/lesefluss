@@ -256,17 +256,17 @@ export async function originalReadableByCopy(
 	return sharedOriginalOf(exec, copy, copy.sourceSha256, now);
 }
 
-export type StorageCopyPlace = StoragePlace & {
-	sourceConnectorLabel: string | null;
-	sourceOwnerId: string;
-};
+export type StorageCopyPlace =
+	| (StoragePlace & { sourceConnectorLabel: string | null; sourceOwnerId: string })
+	| { sourcePlaceWithheld: true };
 
 /**
  * The storage place of each of `viewerId`'s live page copies, resolved from
  * the origin owner's kept book of the same file (as `ownerSharesFile`), never
- * from the copy's own row. The owner's name for the connection comes along
- * only while the viewer is an active member of a read on that origin with
- * this copy; its address never does. A block either way hides the place.
+ * from the copy's own row. The place, its owner and the owner's name for the
+ * connection go only to an active member of a read on that origin with this
+ * copy; a former member learns only that a place exists, never the
+ * connection's address. A block either way hides the place.
  */
 export async function storageCopyPlaces(
 	exec: DbExecutor,
@@ -384,12 +384,17 @@ export async function storageCopyPlaces(
 			ownerOk.set(row.ownerId, ok);
 		}
 		if (!ok) continue;
-		places.set(row.bookId, {
-			sourceConnectorId: row.sourceConnectorId,
-			sourcePath: row.sourcePath,
-			sourceConnectorLabel: row.isMember ? (row.label ?? null) : null,
-			sourceOwnerId: row.ownerId,
-		});
+		places.set(
+			row.bookId,
+			row.isMember
+				? {
+						sourceConnectorId: row.sourceConnectorId,
+						sourcePath: row.sourcePath,
+						sourceConnectorLabel: row.label ?? null,
+						sourceOwnerId: row.ownerId,
+					}
+				: { sourcePlaceWithheld: true },
+		);
 	}
 	return places;
 }

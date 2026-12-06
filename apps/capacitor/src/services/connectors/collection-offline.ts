@@ -11,6 +11,7 @@ import { freeBytes } from "../originals/stream";
 import { storageSourceFor } from "./storage-import";
 import type { StorageSource } from "./storage-source";
 import {
+	hasStoragePlace,
 	keepBookOffline,
 	stopKeepingOffline,
 	storageFileOf,
@@ -31,7 +32,9 @@ export function collectionOfflineSplit(
 	books: readonly Book[],
 	connections: Connections,
 ): { streamed: Book[]; kept: Book[] } {
-	const reachable = books.filter((book) => storageReachOf(book, connections) === "here");
+	const reachable = books.filter(
+		(book) => hasStoragePlace(book) && storageReachOf(book, connections) === "here",
+	);
 	return {
 		streamed: reachable.filter((book) => !book.filePath),
 		kept: reachable.filter((book) => !!book.filePath),

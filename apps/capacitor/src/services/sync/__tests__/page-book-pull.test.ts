@@ -365,3 +365,95 @@ describe("a book from a watched folder deleted on another device (LESE-270.6)", 
 		expect(await getSourcePathsSeen("c0ffee01")).toEqual(new Set(["comics/part-7/gone.cbz"]));
 	});
 });
+
+describe("a copy's place in its owner's storage, on pull (LESE-368.7)", () => {
+	const place = {
+		isCopy: true,
+		sourceConnectorId: "owen-c1",
+		sourcePath: "comics/atlas.pdf",
+		sourceOwnerId: "owen",
+		sourceConnectorLabel: "Owen's comics",
+	};
+	const entry = (overrides: Partial<SyncResponseBook> = {}): SyncResponseBook =>
+		({
+			bookId: "c0py0001",
+			title: "Atlas",
+			author: null,
+			fileSize: 0,
+			wordCount: 200,
+			wordPosition: 0,
+			content: "",
+			chapterStatus: "fetched",
+			deleted: false,
+			positionUnit: "page",
+			originalFormat: "pdf",
+			addedAt: 1,
+			updatedAt: 1_000,
+			metadataUpdatedAt: 1_000,
+			...overrides,
+		}) as SyncResponseBook;
+	const pull = async (entries: SyncResponseBook[]) =>
+		applySnapshot(
+			{
+				books: entries,
+				settings: null,
+				highlights: [],
+				glossaryEntries: [],
+				series: [],
+				readingSessions: [],
+				serverCapabilities: [...SERVER_SYNC_CAPABILITIES],
+				contentBookIds: [],
+			} as unknown as SyncResponse,
+			await testDb.db.select().from(books),
+			{ source: "sync", isFirstPull: false },
+		);
+
+	const clear = () => {
+		testDb.raw.exec("DELETE FROM book_content");
+		testDb.raw.exec("DELETE FROM books");
+	};
+	beforeEach(clear);
+
+	it("stores it in the copy's own fields, never as the book's own place", async () => {
+		await pull([entry(place)]);
+		expect(await getBook("c0py0001")).toMatchObject({
+			isCopy: true,
+			sourceConnectorId: null,
+			sourcePath: null,
+			copyConnectorId: "owen-c1",
+			copyPath: "comics/atlas.pdf",
+			copyOwnerId: "owen",
+			copyConnectorLabel: "Owen's comics",
+			copyPlaceWithheld: false,
+		});
+	});
+
+	it("follows the server: a moved place, then one withheld from a former member", async () => {
+		await pull([entry(place)]);
+		await pull([entry({ ...place, sourcePath: "comics/moved.pdf" })]);
+		expect((await getBook("c0py0001"))?.copyPath).toBe("comics/moved.pdf");
+
+		await pull([entry({ isCopy: true, sourcePlaceWithheld: true })]);
+		expect(await getBook("c0py0001")).toMatchObject({
+			sourceConnectorId: null,
+			copyConnectorId: null,
+			copyPath: null,
+			copyOwnerId: null,
+			copyConnectorLabel: null,
+			copyPlaceWithheld: true,
+		});
+	});
+
+	it("keeps no half place, and an own book's place stays its own", async () => {
+		await pull([entry({ ...place, sourceOwnerId: undefined })]);
+		expect(await getBook("c0py0001")).toMatchObject({ copyConnectorId: null, copyPath: null });
+
+		clear();
+		await pull([entry({ ...place, isCopy: false, sourceOwnerId: undefined })]);
+		expect(await getBook("c0py0001")).toMatchObject({
+			sourceConnectorId: "owen-c1",
+			sourcePath: "comics/atlas.pdf",
+			copyConnectorId: null,
+		});
+	});
+});

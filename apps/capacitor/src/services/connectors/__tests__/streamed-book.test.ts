@@ -104,9 +104,15 @@ vi.mock("../../db/queries/page-books", async (original) => ({
 }));
 vi.mock("../../query-client", () => ({ queryClient: { invalidateQueries: async () => {} } }));
 
-const { keepBookOffline, stopKeepingOffline, storageReachOf, streamedBookFile } = await import(
-	"../streamed-book"
-);
+const {
+	isSafeStoragePath,
+	isStorageFileMissing,
+	keepBookOffline,
+	stopKeepingOffline,
+	storagePlaceOf,
+	storageReachOf,
+	streamedBookFile,
+} = await import("../streamed-book");
 
 const pdf = (size: number) => {
 	const bytes = Uint8Array.from({ length: size }, (_, i) => (i * 13) % 251);
@@ -146,6 +152,133 @@ describe("where a book in the user's storage stands on this device", () => {
 		expect(storageReachOf({ ...book, sourcePath: null }, here)).toBe("none");
 		expect(storageReachOf({ ...book, positionUnit: "word" }, here)).toBe("none");
 		expect(storageReachOf({ ...book, deleted: true }, here)).toBe("none");
+	});
+});
+
+const copy = makeBook({
+	...book,
+	id: "atlas-copy",
+	isCopy: true,
+	sourceConnectorId: null,
+	sourcePath: null,
+	copyConnectorId: "owen-c1",
+	copyPath: "comics/atlas.pdf",
+	copyOwnerId: "owen",
+	copyConnectorLabel: "Owen's comics",
+});
+const shared = (over: Record<string, unknown> = {}) => ({
+	id: "row-9",
+	kind: "s3" as const,
+	connectedHere: true,
+	sharedBy: "owen",
+	sharedByConnectorId: "owen-c1",
+	...over,
+});
+
+describe("a copy's place in its owner's storage (LESE-368.7)", () => {
+	it("streams from the connection its owner shared with her, under her own row's id", () => {
+		expect(storageReachOf(copy, [shared()])).toBe("here");
+		expect(storagePlaceOf(copy, [shared()])).toEqual({
+			connectorId: "row-9",
+			path: "comics/atlas.pdf",
+		});
+		expect(storageReachOf(copy, [shared({ connectedHere: false })])).toBe("not-here");
+	});
+
+	it("never binds by the bare connection id, nor to the same connection shared by someone else", () => {
+		expect(storageReachOf(copy, [{ id: "owen-c1", kind: "s3", connectedHere: true }])).toBe(
+			"needs-access",
+		);
+		expect(storageReachOf(copy, [shared({ sharedBy: "mallory" })])).toBe("needs-access");
+		expect(storageReachOf(copy, [shared({ sharedByConnectorId: "owen-c2" })])).toBe("needs-access");
+		expect(storagePlaceOf(copy, [{ id: "owen-c1", kind: "s3", connectedHere: true }])).toBeNull();
+	});
+
+	it("needs access when the server withholds the place from a former member", () => {
+		const withheld = {
+			...copy,
+			copyConnectorId: null,
+			copyPath: null,
+			copyOwnerId: null,
+			copyPlaceWithheld: true,
+		};
+		expect(storageReachOf(withheld, [shared()])).toBe("needs-access");
+		expect(storageReachOf({ ...withheld, copyPlaceWithheld: false }, [shared()])).toBe("none");
+	});
+
+	it("reads nothing at a path that leaves the folder: the file is missing", () => {
+		for (const copyPath of [
+			"comics/../../secret.pdf",
+			"%2e%2e/secret.pdf",
+			"a\\b.pdf",
+			"s3://x/y",
+		]) {
+			expect(storageReachOf({ ...copy, copyPath }, [shared()])).toBe("file-missing");
+			expect(storagePlaceOf({ ...copy, copyPath }, [shared()])).toBeNull();
+		}
+	});
+
+	it("an own book still binds by id, to any of her rows", () => {
+		expect(storageReachOf(book, [{ id: "c1", connectedHere: true, sharedBy: "owen" }])).toBe(
+			"here",
+		);
+	});
+
+	it("streams the copy from its place, keyed by it", () => {
+		const file = streamedBookFile(copy, { connectorId: "row-9", path: "comics/atlas.pdf" });
+		expect(file.key).toBe("stream:row-9:comics/atlas.pdf");
+	});
+});
+
+describe("which paths a place may name", () => {
+	it.each([
+		["comics/atlas.pdf", true],
+		["a/b c/d.cbz", true],
+		["", false],
+		["../x.pdf", false],
+		["a/./x.pdf", false],
+		["a//x.pdf", false],
+		["/x.pdf", false],
+		["a/%2E%2E/x.pdf", false],
+		["a%2Fx%5C..", false],
+		["a\\x.pdf", false],
+		["file:/etc/passwd", false],
+		["https%3A//evil/x", false],
+	])("s3 %j is %s", (path, safe) => {
+		expect(isSafeStoragePath(path, "s3")).toBe(safe);
+	});
+
+	it("checks only an OPDS href's path, the catalog confines the rest", () => {
+		expect(isSafeStoragePath("/opds/books/1/file?fmt=pdf", "opds")).toBe(true);
+		expect(isSafeStoragePath("/opds/download/12/epub/#entry", "opds")).toBe(true);
+		expect(isSafeStoragePath("//evil/x", "opds")).toBe(false);
+		expect(isSafeStoragePath("/opds//x/", "opds")).toBe(false);
+		expect(isSafeStoragePath("/opds/../admin", "opds")).toBe(false);
+		expect(isSafeStoragePath("https://evil/x", "opds")).toBe(false);
+	});
+});
+
+describe("whether a copy's file is at its place", () => {
+	const place = { connectorId: "row-9", path: "comics/atlas.pdf" };
+
+	it("is there when the storage gives its size", async () => {
+		await expect(isStorageFileMissing(copy, place)).resolves.toBe(false);
+	});
+
+	it("is missing when the source refuses the path or the storage does not know it", async () => {
+		const fileAt = source.fileAt;
+		source.fileAt = (() => null) as unknown as typeof source.fileAt;
+		await expect(isStorageFileMissing(copy, place)).resolves.toBe(true);
+		source.fileAt = fileAt;
+		for (const code of ["SOURCE_NOT_FOUND", "SOURCE_NO_PERMISSION", "SOURCE_REFUSED"]) {
+			source.sizeOf.mockRejectedValueOnce(new Error(code));
+			await expect(isStorageFileMissing(copy, place)).resolves.toBe(true);
+		}
+	});
+
+	it("leaves any other failure to the read", async () => {
+		source.sizeOf.mockRejectedValueOnce(new Error("SOURCE_OFFLINE"));
+		await expect(isStorageFileMissing(copy, place)).resolves.toBe(false);
 	});
 });
 

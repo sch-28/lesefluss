@@ -14,6 +14,7 @@ const keep = vi.hoisted(() => ({
 }));
 vi.mock("@/services/connectors/streamed-book", () => ({
 	...keep,
+	hasStoragePlace: () => true,
 	storageReachOf: () => state.reach,
 }));
 vi.mock("@/services/db/hooks/use-connectors", () => ({

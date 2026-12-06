@@ -88,13 +88,13 @@ export const CLIENT_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	CONNECTORS_CAPABILITY,
 	FOLDER_WATCH_CAPABILITY,
 	PAGE_COMMENTS_CAPABILITY,
+	STORAGE_COPIES_CAPABILITY,
 ];
 
 /** What this server's sync understands; sent in every pull answer as `serverCapabilities`. */
 export const SERVER_SYNC_CAPABILITIES: readonly SyncCapability[] = [
 	...CLIENT_SYNC_CAPABILITIES,
 	CONNECTOR_SHARING_CAPABILITY,
-	STORAGE_COPIES_CAPABILITY,
 ];
 
 /**
@@ -167,10 +167,10 @@ export type BookViewContext = {
 /**
  * What a client must be able to read to receive this book. A revision that
  * keeps the text (an identity revision) needs no capability: a client at the
- * first revision reads the same words. Without a `view` a storage copy is not
- * recognised, so every server caller passes one.
+ * first revision reads the same words. The `view` says whether it reaches
+ * this viewer as a storage copy.
  */
-export function requiredSyncCapabilities(book: GatedBook, view?: BookViewContext): string[] {
+export function requiredSyncCapabilities(book: GatedBook, view: BookViewContext): string[] {
 	const required: string[] = [];
 	const version = book.tokenizerVersion ?? 1;
 	if (version > 1) required.push(`tokenizer:v${version}`);
@@ -178,7 +178,7 @@ export function requiredSyncCapabilities(book: GatedBook, view?: BookViewContext
 		required.push(BOOK_REVISIONS_CAPABILITY);
 	}
 	if (book.positionUnit === "page") required.push(PAGE_BOOKS_CAPABILITY);
-	if (view && view.originUserId !== view.viewerId && view.hasStoragePlace) {
+	if (view.originUserId !== view.viewerId && view.hasStoragePlace) {
 		required.push(STORAGE_COPIES_CAPABILITY);
 	}
 	return required;
@@ -187,7 +187,7 @@ export function requiredSyncCapabilities(book: GatedBook, view?: BookViewContext
 export function canReceiveBook(
 	book: GatedBook,
 	capabilities: ReadonlySet<string>,
-	view?: BookViewContext,
+	view: BookViewContext,
 ): boolean {
 	return requiredSyncCapabilities(book, view).every((cap) => capabilities.has(cap));
 }

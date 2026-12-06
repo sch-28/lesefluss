@@ -45,6 +45,20 @@ const content: BookContent = {
 };
 
 describe("bookToSync", () => {
+	it("never sends a copy's place in its owner's storage back (LESE-368.7)", () => {
+		const copy = makeBook({
+			isCopy: true,
+			copyConnectorId: "owen-c1",
+			copyPath: "comics/atlas.pdf",
+			copyOwnerId: "owen",
+			copyConnectorLabel: "Owen's comics",
+		});
+		const out = JSON.stringify(bookToSync(copy, content));
+		expect(out).not.toContain("owen-c1");
+		expect(out).not.toContain("comics/atlas.pdf");
+		expect(out).not.toContain("Owen's comics");
+	});
+
 	it("includes content/coverImage/chapters/linkRanges for standalone books", () => {
 		const out = bookToSync(makeBook(), content);
 		expect(out.content).toBe("body text");

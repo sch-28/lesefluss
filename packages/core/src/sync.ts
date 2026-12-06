@@ -842,8 +842,8 @@ export type SyncResponseBook = SyncBook & {
 	isCopy?: boolean;
 	/**
 	 * On a storage copy, with the owner's `sourceConnectorId` and `sourcePath`:
-	 * the owner's name for that connection while this account reads the book
-	 * with them, else null. Never its address.
+	 * the owner's name for that connection, null when the connection is gone.
+	 * Never its address.
 	 */
 	sourceConnectorLabel?: string | null;
 	/**
@@ -851,6 +851,11 @@ export type SyncResponseBook = SyncBook & {
 	 * place binds only to a connection that account gave this one.
 	 */
 	sourceOwnerId?: string;
+	/**
+	 * On a storage copy whose place this account may no longer learn (it left
+	 * the read): the book has a place, sent without it.
+	 */
+	sourcePlaceWithheld?: boolean;
 	/**
 	 * With the content of a later revision than the one the client stated it
 	 * holds (`SYNC_HAVE_REVS_HEADER`): the maps that lead there, one per step,

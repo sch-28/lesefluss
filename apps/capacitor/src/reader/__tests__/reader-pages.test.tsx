@@ -88,16 +88,24 @@ vi.mock("@/services/db/queries/page-books", async (importOriginal) => ({
 }));
 
 const storage = vi.hoisted(() => ({
-	connections: [] as { id: string; label: string; connectedHere: boolean }[],
+	connections: [] as {
+		id: string;
+		label: string;
+		connectedHere: boolean;
+		sharedBy?: string;
+		sharedByConnectorId?: string;
+	}[],
 	matched: vi.fn(),
+	fileMissing: vi.fn(async () => false),
 }));
 vi.mock("@/services/db/hooks/use-connectors", () => ({
 	connectorHooks: { useConnections: () => ({ data: storage.connections }) },
 }));
 vi.mock("@/services/connectors/streamed-book", async (importOriginal) => ({
 	...(await importOriginal<object>()),
-	streamedBookFile: (book: { sourceConnectorId: string; sourcePath: string }) => ({
-		key: `stream:${book.sourceConnectorId}:${book.sourcePath}`,
+	isStorageFileMissing: storage.fileMissing,
+	streamedBookFile: (_book: unknown, place: { connectorId: string; path: string }) => ({
+		key: `stream:${place.connectorId}:${place.path}`,
 		format: async () => "cbz",
 		open: async () => ({ size: 0, read: async () => new Uint8Array() }),
 		hold: () => () => {},
@@ -482,5 +490,56 @@ describe("a page book in the user's storage", () => {
 		);
 		expect(view.container.querySelector("[role=alert]")).toBeNull();
 		expect(db.writeReaderPosition).not.toHaveBeenCalled();
+	});
+});
+
+describe("a copy of a page book in its owner's storage (LESE-368.7)", () => {
+	const copy = {
+		row: {
+			isCopy: true,
+			sourceConnectorId: null,
+			sourcePath: null,
+			copyConnectorId: "owen-c1",
+			copyPath: "comics/atlas.cbz",
+			copyOwnerId: "owen",
+			copyConnectorLabel: "Owen's comics",
+			copyPlaceWithheld: false,
+			deleted: false,
+		},
+	};
+	const sharedRow = {
+		id: "row-9",
+		label: "Owen's comics",
+		connectedHere: true,
+		sharedBy: "owen",
+		sharedByConnectorId: "owen-c1",
+	};
+
+	it("streams from the connection her owner shared with her, once its file is found there", async () => {
+		storage.connections = [sharedRow];
+		view = await openPageBook("copy-open", { fileFormat: "cbz", filePath: null }, copy);
+		expect(storage.fileMissing).toHaveBeenCalledWith(expect.objectContaining({ id: "copy-open" }), {
+			connectorId: "row-9",
+			path: "comics/atlas.cbz",
+		});
+		expect(pages.open).toHaveBeenLastCalledWith(
+			expect.objectContaining({ key: "stream:row-9:comics/atlas.cbz#0" }),
+		);
+	});
+
+	it("reads nothing from someone else's connection with the same id", async () => {
+		storage.connections = [{ ...sharedRow, id: "owen-c1", sharedBy: "mallory" }];
+		view = await openPageBook("copy-foreign", { fileFormat: "cbz", filePath: null }, copy);
+		expect(storage.fileMissing).not.toHaveBeenCalled();
+		expect(pages.open).not.toHaveBeenCalled();
+		expect(view.text()).not.toContain("not connected here");
+	});
+
+	it("reads nothing when the file is not at its place, and does not ask her to connect", async () => {
+		storage.connections = [sharedRow];
+		storage.fileMissing.mockResolvedValueOnce(true);
+		view = await openPageBook("copy-gone", { fileFormat: "cbz", filePath: null }, copy);
+		expect(pages.open).not.toHaveBeenCalled();
+		expect(view.text()).not.toContain("not connected here");
 	});
 });

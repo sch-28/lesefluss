@@ -419,21 +419,19 @@ export function opdsSource(connectorId: string, config: OpdsConfig): StorageSour
 				.replace(/\{[^}]*\?\}/g, "");
 			return resolveInCatalog(filled, base, catalogUrl);
 		},
+		/** Throws only when the catalog says the file is gone; any other failure is an unknown size. */
 		async sizeOf(file: StorageFile) {
-			try {
-				const res = await connectorRequest({
-					url: inCatalog(file.href),
-					method: "HEAD",
-					headers,
-					plainHttpHost,
-					connection,
-				});
-				if (res.status !== 200) return null;
-				const length = Number(res.headers.contentLength);
-				return res.headers.contentLength !== null && Number.isFinite(length) ? length : null;
-			} catch {
-				return null;
-			}
+			const res = await connectorRequest({
+				url: inCatalog(file.href),
+				method: "HEAD",
+				headers,
+				plainHttpHost,
+				connection,
+			}).catch(() => null);
+			if (res?.status === 404 || res?.status === 410) throw fail(res.status);
+			if (res?.status !== 200) return null;
+			const length = Number(res.headers.contentLength);
+			return res.headers.contentLength !== null && Number.isFinite(length) ? length : null;
 		},
 		async download(file, { maxBytes, signal, onBytes }) {
 			let answer: Awaited<ReturnType<typeof connectorDownload>>;

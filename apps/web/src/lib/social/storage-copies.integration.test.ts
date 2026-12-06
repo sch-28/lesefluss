@@ -351,17 +351,35 @@ describe.skipIf(!hasDb)("storage copies (integration)", () => {
 		});
 	});
 
-	test("the connection name comes only while she reads with the owner, and only of a live connection", async () => {
+	test("a former member gets no place, owner or name, only that the copy has a place", async () => {
 		const miaMember = and(eq(buddyReadMember.buddyReadId, readId), eq(buddyReadMember.userId, mia));
 		await db.update(buddyReadMember).set({ state: "left", leftAt: new Date() }).where(miaMember);
-		expect(await pulledCopy()).toMatchObject({
+		const left = await pulledCopy();
+		expect(left).toMatchObject({ isCopy: true, sourcePlaceWithheld: true });
+		for (const field of [
+			"sourceConnectorId",
+			"sourcePath",
+			"sourceConnectorLabel",
+			"sourceOwnerId",
+		]) {
+			expect(left).not.toHaveProperty(field);
+		}
+		expect(JSON.stringify(left)).not.toContain(PATH);
+		// An app without storage copies still never receives the copy.
+		expect(await withheldBookIds(db, mia, parseSyncCapabilities(OLD_APP))).toContain(miaBook);
+
+		await db.update(buddyReadMember).set({ state: "active", leftAt: null }).where(miaMember);
+		const back = await pulledCopy();
+		expect(back).toMatchObject({
 			sourceConnectorId: CONNECTOR,
 			sourcePath: PATH,
-			sourceConnectorLabel: null,
+			sourceOwnerId: owen,
 		});
-		await db.update(buddyReadMember).set({ state: "active", leftAt: null }).where(miaMember);
-		expect((await pulledCopy())?.sourceConnectorLabel).toBe("Owen's comics");
+		expect(back?.sourceConnectorLabel).toBe("Owen's comics");
+		expect(back).not.toHaveProperty("sourcePlaceWithheld");
+	});
 
+	test("the connection name comes only of a live connection", async () => {
 		const connector = and(
 			eq(syncConnectors.userId, owen),
 			eq(syncConnectors.connectorId, CONNECTOR),

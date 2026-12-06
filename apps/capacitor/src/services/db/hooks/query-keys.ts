@@ -113,6 +113,9 @@ export const connectorKeys = {
 /** Outside `["settings"]` and `["books"]`: a sync pull or a library refresh never asks the storage again. */
 export const storageFileKeys = {
 	size: (bookId: string) => ["storage-file", "size", bookId] as const,
+	/** Whether a copy's file is known to be absent from its place (`isStorageFileMissing`). */
+	copyMissing: (bookId: string, connectorId: string, path: string) =>
+		["storage-file", "copy-missing", bookId, connectorId, path] as const,
 };
 
 export const readingSessionKeys = {

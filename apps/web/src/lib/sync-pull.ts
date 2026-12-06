@@ -245,7 +245,11 @@ function storagePlaceFields(
 	storagePlaces: ReadonlyMap<string, StorageCopyPlace>,
 ): Pick<
 	SyncResponseBook,
-	"sourceConnectorId" | "sourcePath" | "sourceConnectorLabel" | "sourceOwnerId"
+	| "sourceConnectorId"
+	| "sourcePath"
+	| "sourceConnectorLabel"
+	| "sourceOwnerId"
+	| "sourcePlaceWithheld"
 > {
 	if (b.originUserId !== userId) return storagePlaces.get(b.bookId) ?? {};
 	return b.sourceConnectorId && b.sourcePath
