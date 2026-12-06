@@ -79,8 +79,16 @@ function useSyncedCopyBytes(book: Book): { bytes: number | null; pending: boolea
 	return { bytes, pending: false };
 }
 
-/** Why a page book's file is not here: `notConnected` when it is in the user's storage, through a connection not set up on this device (`label` names it when known). */
-export type FileAway = { notConnected: { label: string | null } | null };
+/**
+ * Why a page book's file is not here: `notConnected` when it is in the user's
+ * storage, through a connection not set up on this device (`label` names it
+ * when known). `copyPlace` when a copy's place in its owner's storage can't
+ * be read: no connection the owner gave, or no file at the path.
+ */
+export type FileAway = {
+	notConnected: { label: string | null } | null;
+	copyPlace?: "needs-access" | "file-missing";
+};
 
 type Props = FileAway & { book: Book; label: string };
 

@@ -23,6 +23,11 @@ function makeLocal(overrides: Partial<Book> = {}): Book {
 		importerVersion: null,
 		upgradeImporterVersion: null,
 		isCopy: false,
+		copyConnectorId: null,
+		copyPath: null,
+		copyOwnerId: null,
+		copyConnectorLabel: null,
+		copyPlaceWithheld: false,
 		size: 0,
 		wordPosition: wordPos(10),
 		wordCount: 100,
@@ -428,6 +433,11 @@ describe("the storage place a book came from, on merge", () => {
 	it("never re-points a book that has one", () => {
 		const local = makeLocal({ sourceConnectorId: "c0ffee02", sourcePath: "old/1.cbz" });
 		expect(buildBookMergeUpdate(local, makeServer(pair))).toBeNull();
+	});
+
+	it("never takes a copy's place in its owner's storage as the book's own", () => {
+		expect(buildBookMergeUpdate(makeLocal({ isCopy: true }), makeServer(pair))).toBeNull();
+		expect(buildBookMergeUpdate(makeLocal(), { ...makeServer(pair), isCopy: true })).toBeNull();
 	});
 });
 

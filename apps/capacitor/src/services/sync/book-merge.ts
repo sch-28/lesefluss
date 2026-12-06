@@ -1,4 +1,10 @@
-import { type PositionUnit, type SyncBook, unitOf, wordPos } from "@lesefluss/core";
+import {
+	type PositionUnit,
+	type SyncBook,
+	type SyncResponseBook,
+	unitOf,
+	wordPos,
+} from "@lesefluss/core";
 import type { Book, NewBook } from "../db/schema";
 
 /** Revision of the server's reader-editable fields. A row last written by a
@@ -81,7 +87,7 @@ export function unitAfterMerge(local: Book, serverBook: SyncBook): PositionUnit 
 }
 
 /** The page-book fields a merge writes, each on its own rule and never on the position's stamp. */
-function pageBookMergeUpdate(local: Book, serverBook: SyncBook): BookMergeUpdate {
+function pageBookMergeUpdate(local: Book, serverBook: SyncResponseBook): BookMergeUpdate {
 	const update: BookMergeUpdate = {};
 	if (unitAfterMerge(local, serverBook) !== unitOf(local)) update.positionUnit = "page";
 	if (!local.sourceSha256 && serverBook.sourceSha256) update.sourceSha256 = serverBook.sourceSha256;
@@ -89,7 +95,14 @@ function pageBookMergeUpdate(local: Book, serverBook: SyncBook): BookMergeUpdate
 		update.originalFormat = serverBook.originalFormat;
 	}
 	// Set once at import, as a pair: a path means nothing under another connection.
-	if (!local.sourceConnectorId && serverBook.sourceConnectorId && serverBook.sourcePath) {
+	// A copy's place is its owner's and lives in the copy fields (`copyPlaceOf`).
+	if (
+		!local.isCopy &&
+		!serverBook.isCopy &&
+		!local.sourceConnectorId &&
+		serverBook.sourceConnectorId &&
+		serverBook.sourcePath
+	) {
 		update.sourceConnectorId = serverBook.sourceConnectorId;
 		update.sourcePath = serverBook.sourcePath;
 	}
@@ -121,7 +134,10 @@ function pageBookMergeUpdate(local: Book, serverBook: SyncBook): BookMergeUpdate
  * column and is not claiming anything about it; `null` means the reader cleared
  * it. Only the second is written.
  */
-export function buildBookMergeUpdate(local: Book, serverBook: SyncBook): BookMergeUpdate | null {
+export function buildBookMergeUpdate(
+	local: Book,
+	serverBook: SyncResponseBook,
+): BookMergeUpdate | null {
 	// A position counted in the other unit is never taken, in either direction.
 	const sameUnit = (serverBook.positionUnit ?? "word") === unitAfterMerge(local, serverBook);
 	const positionIsNewer =

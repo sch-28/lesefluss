@@ -13,6 +13,8 @@ import {
 	requiredSyncCapabilities,
 } from "../sync-capabilities";
 
+const OWN_VIEW = { viewerId: "mia", originUserId: "mia", hasStoragePlace: false };
+
 // Old words 0-9 kept, 10-14 deleted, 15-29 kept after 3 inserted words.
 const runs = [
 	{ from: 0, to: 0, length: 10 },
@@ -150,27 +152,29 @@ describe("BookRevisionMapSchema", () => {
 describe("book-revisions capability", () => {
 	it("withholds a book past its first revision only from a client that cannot take it in", () => {
 		const caps = new Set<string>(CLIENT_SYNC_CAPABILITIES);
-		expect(canReceiveBook({ contentRev: 2 }, caps)).toBe(true);
+		expect(canReceiveBook({ contentRev: 2 }, caps, OWN_VIEW)).toBe(true);
 		const without = new Set([...caps].filter((c) => c !== "book-revisions"));
-		expect(canReceiveBook({ contentRev: 1 }, without)).toBe(true);
-		expect(canReceiveBook({ contentRev: 2 }, without)).toBe(false);
+		expect(canReceiveBook({ contentRev: 1 }, without, OWN_VIEW)).toBe(true);
+		expect(canReceiveBook({ contentRev: 2 }, without, OWN_VIEW)).toBe(false);
 	});
 
 	it("lets a client without it receive a book whose later revisions kept the text", () => {
 		const none = new Set<string>();
-		expect(canReceiveBook({ contentRev: 3, textRev: 1 }, none)).toBe(true);
-		expect(canReceiveBook({ contentRev: 3, textRev: 2 }, none)).toBe(false);
-		expect(canReceiveBook({ contentRev: 3, textRev: 2 }, new Set(["book-revisions"]))).toBe(true);
+		expect(canReceiveBook({ contentRev: 3, textRev: 1 }, none, OWN_VIEW)).toBe(true);
+		expect(canReceiveBook({ contentRev: 3, textRev: 2 }, none, OWN_VIEW)).toBe(false);
+		expect(
+			canReceiveBook({ contentRev: 3, textRev: 2 }, new Set(["book-revisions"]), OWN_VIEW),
+		).toBe(true);
 	});
 
 	it("withholds a book past its first revision whose text history is unknown", () => {
-		expect(canReceiveBook({ contentRev: 2, textRev: null }, new Set())).toBe(false);
+		expect(canReceiveBook({ contentRev: 2, textRev: null }, new Set(), OWN_VIEW)).toBe(false);
 	});
 
 	it("still sends a 2.2 client, which lists nothing, every v1 book at the first revision", () => {
 		const today = { tokenizerVersion: 1, contentRev: 1, textRev: 1 };
-		expect(requiredSyncCapabilities(today)).toEqual([]);
-		expect(canReceiveBook(today, parseSyncCapabilities(null))).toBe(true);
-		expect(canReceiveBook({}, parseSyncCapabilities(undefined))).toBe(true);
+		expect(requiredSyncCapabilities(today, OWN_VIEW)).toEqual([]);
+		expect(canReceiveBook(today, parseSyncCapabilities(null), OWN_VIEW)).toBe(true);
+		expect(canReceiveBook({}, parseSyncCapabilities(undefined), OWN_VIEW)).toBe(true);
 	});
 });

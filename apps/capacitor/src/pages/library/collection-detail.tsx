@@ -36,7 +36,7 @@ import { CollectionReadCards } from "../../components/social/collection-read-car
 import { TintedCover } from "../../components/tinted-cover";
 import { useMediaQuery } from "../../hooks/use-media-query";
 import { usePersistentString } from "../../hooks/use-persistent-string";
-import { storageReachOf } from "../../services/connectors/streamed-book";
+import { hasStoragePlace, storageReachOf } from "../../services/connectors/streamed-book";
 import { queryHooks } from "../../services/db/hooks";
 import { bookKeys } from "../../services/db/hooks/query-keys";
 import { connectorHooks } from "../../services/db/hooks/use-connectors";
@@ -246,7 +246,10 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 			const book = slot.row.book;
 			const keepState = keepOfflineRuns.get(book.id).kind;
 			const canKeep =
-				!book.filePath && canKeepOriginals() && storageReachOf(book, connections) === "here";
+				!book.filePath &&
+				canKeepOriginals() &&
+				hasStoragePlace(book) &&
+				storageReachOf(book, connections) === "here";
 			return [
 				{ label: "Open", icon: BookOpen, onSelect: () => openBook(book) },
 				{

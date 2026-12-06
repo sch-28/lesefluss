@@ -53,6 +53,7 @@ vi.mock("../use-library-items", () => ({
 const reach = vi.hoisted(() => ({ here: false }));
 vi.mock("../../../services/connectors/streamed-book", async (original) => ({
 	...(await original<typeof import("../../../services/connectors/streamed-book")>()),
+	hasStoragePlace: () => true,
 	storageReachOf: () => (reach.here ? "here" : "none"),
 }));
 vi.mock("../../../services/originals", () => ({ canKeepOriginals: () => true }));

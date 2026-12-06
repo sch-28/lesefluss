@@ -12,6 +12,7 @@ import { useKeepFocus } from "@/hooks/use-keep-focus";
 import type { AttachOutcome } from "@/services/book-import/page-book-link";
 import { storageBytesOf } from "@/services/connectors/collection-offline";
 import {
+	hasStoragePlace,
 	keepBookOffline,
 	stopKeepingOffline,
 	storageReachOf,
@@ -157,7 +158,7 @@ export async function keepOffline(
  */
 export function KeepOfflineRow({ book }: { book: Book }) {
 	const reach = storageReachOf(book, connectorHooks.useConnections().data);
-	if (reach === "none" || !canKeepOriginals()) return null;
+	if (reach === "none" || !hasStoragePlace(book) || !canKeepOriginals()) return null;
 	return (
 		<ReservedCard
 			isPending={reach === "checking"}

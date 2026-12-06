@@ -224,8 +224,8 @@ export function buildBookRowFromServer(
 		source: serverBook.source ?? null,
 		catalogId: serverBook.catalogId ?? null,
 		sourceUrl: serverBook.sourceUrl ?? null,
-		sourceConnectorId: serverBook.sourcePath ? (serverBook.sourceConnectorId ?? null) : null,
-		sourcePath: serverBook.sourceConnectorId ? (serverBook.sourcePath ?? null) : null,
+		...ownPlaceOf(serverBook),
+		...copyPlaceOf(serverBook),
 		deleted: false,
 		seriesId: serverBook.seriesId ?? null,
 		chapterIndex: serverBook.chapterIndex ?? null,
@@ -233,6 +233,38 @@ export function buildBookRowFromServer(
 		chapterStatus,
 		chapterError: null,
 	};
+}
+
+function ownPlaceOf(serverBook: SyncResponseBook): Pick<Book, "sourceConnectorId" | "sourcePath"> {
+	if (serverBook.isCopy || !serverBook.sourceConnectorId || !serverBook.sourcePath) {
+		return { sourceConnectorId: null, sourcePath: null };
+	}
+	return { sourceConnectorId: serverBook.sourceConnectorId, sourcePath: serverBook.sourcePath };
+}
+
+type CopyPlace = Pick<
+	Book,
+	"copyConnectorId" | "copyPath" | "copyOwnerId" | "copyConnectorLabel" | "copyPlaceWithheld"
+>;
+
+/** A copy's place as this pull states it; the pull is its only source, so no place clears it. */
+export function copyPlaceOf(serverBook: SyncResponseBook): CopyPlace {
+	const placed =
+		serverBook.isCopy &&
+		!!serverBook.sourceConnectorId &&
+		!!serverBook.sourcePath &&
+		!!serverBook.sourceOwnerId;
+	return {
+		copyConnectorId: placed ? (serverBook.sourceConnectorId ?? null) : null,
+		copyPath: placed ? (serverBook.sourcePath ?? null) : null,
+		copyOwnerId: placed ? (serverBook.sourceOwnerId ?? null) : null,
+		copyConnectorLabel: placed ? (serverBook.sourceConnectorLabel ?? null) : null,
+		copyPlaceWithheld: !placed && !!serverBook.isCopy && serverBook.sourcePlaceWithheld === true,
+	};
+}
+
+function copyPlaceChanged(local: Book, next: CopyPlace): boolean {
+	return (Object.keys(next) as (keyof CopyPlace)[]).some((key) => local[key] !== next[key]);
 }
 
 /**
@@ -554,6 +586,12 @@ export async function applySnapshot(
 				Date.now(),
 				{ isDeviceLocal: true },
 			);
+			changed = true;
+		}
+
+		const copyPlace = copyPlaceOf(serverBook);
+		if (!backup && copyPlaceChanged(local, copyPlace)) {
+			await queries.updateBook(serverBook.bookId, copyPlace, Date.now(), { isDeviceLocal: true });
 			changed = true;
 		}
 

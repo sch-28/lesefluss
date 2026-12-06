@@ -97,18 +97,22 @@ describe("have revisions", () => {
 	});
 });
 
+const OWN_VIEW = { viewerId: "mia", originUserId: "mia", hasStoragePlace: false };
+
 describe("canReceiveBook", () => {
 	const none = new Set<string>();
 	it("lets every client receive a v1 book, and a book that predates the field", () => {
-		expect(canReceiveBook({ tokenizerVersion: 1 }, none)).toBe(true);
-		expect(canReceiveBook({}, none)).toBe(true);
-		expect(canReceiveBook({ tokenizerVersion: null }, none)).toBe(true);
+		expect(canReceiveBook({ tokenizerVersion: 1 }, none, OWN_VIEW)).toBe(true);
+		expect(canReceiveBook({}, none, OWN_VIEW)).toBe(true);
+		expect(canReceiveBook({ tokenizerVersion: null }, none, OWN_VIEW)).toBe(true);
 	});
 
 	it("withholds a v2 book from a client that does not list tokenizer:v2", () => {
-		expect(canReceiveBook({ tokenizerVersion: 2 }, none)).toBe(false);
-		expect(canReceiveBook({ tokenizerVersion: 2 }, new Set(["tokenizer:v3"]))).toBe(false);
-		expect(canReceiveBook({ tokenizerVersion: 2 }, new Set(["tokenizer:v2"]))).toBe(true);
+		expect(canReceiveBook({ tokenizerVersion: 2 }, none, OWN_VIEW)).toBe(false);
+		expect(canReceiveBook({ tokenizerVersion: 2 }, new Set(["tokenizer:v3"]), OWN_VIEW)).toBe(
+			false,
+		);
+		expect(canReceiveBook({ tokenizerVersion: 2 }, new Set(["tokenizer:v2"]), OWN_VIEW)).toBe(true);
 	});
 });
 
@@ -135,7 +139,9 @@ describe("a pushed tokenizer version", () => {
 
 describe("storage copies", () => {
 	const page = { positionUnit: "page" };
-	const reader = new Set<string>(CLIENT_SYNC_CAPABILITIES);
+	const olderReader = new Set<string>(
+		CLIENT_SYNC_CAPABILITIES.filter((cap) => cap !== STORAGE_COPIES_CAPABILITY),
+	);
 	const view = (originUserId: string, hasStoragePlace: boolean) => ({
 		viewerId: "mia",
 		originUserId,
@@ -143,20 +149,20 @@ describe("storage copies", () => {
 	});
 
 	it("a copy with a storage place reaches only a client that reads storage copies", () => {
-		expect(canReceiveBook(page, reader, view("owen", true))).toBe(false);
-		expect(
-			canReceiveBook(page, new Set([...reader, STORAGE_COPIES_CAPABILITY]), view("owen", true)),
-		).toBe(true);
+		expect(canReceiveBook(page, olderReader, view("owen", true))).toBe(false);
+		expect(canReceiveBook(page, new Set(CLIENT_SYNC_CAPABILITIES), view("owen", true))).toBe(true);
 	});
 
 	it("an own storage book or a copy without a place needs nothing more", () => {
-		expect(canReceiveBook(page, reader, view("mia", true))).toBe(true);
-		expect(canReceiveBook(page, reader, view("owen", false))).toBe(true);
+		expect(canReceiveBook(page, olderReader, view("mia", true))).toBe(true);
+		expect(canReceiveBook(page, olderReader, view("owen", false))).toBe(true);
 	});
 
-	it("the server accepts storage copies before the client lists them", () => {
-		expect(SERVER_SYNC_CAPABILITIES).toContain(STORAGE_COPIES_CAPABILITY);
-		expect(CLIENT_SYNC_CAPABILITIES).not.toContain(STORAGE_COPIES_CAPABILITY);
+	it("the client reads storage copies, and the server lists it once", () => {
+		expect(CLIENT_SYNC_CAPABILITIES).toContain(STORAGE_COPIES_CAPABILITY);
+		expect(
+			SERVER_SYNC_CAPABILITIES.filter((cap) => cap === STORAGE_COPIES_CAPABILITY),
+		).toHaveLength(1);
 	});
 });
 
@@ -164,9 +170,9 @@ describe("page books", () => {
 	const page = { positionUnit: "page" };
 
 	it("reach only a client that reads page books, and only from a server that takes them", () => {
-		expect(canReceiveBook(page, new Set(["book-revisions"]))).toBe(false);
-		expect(canReceiveBook(page, new Set(CLIENT_SYNC_CAPABILITIES))).toBe(true);
-		expect(canReceiveBook({ positionUnit: "word" }, new Set())).toBe(true);
+		expect(canReceiveBook(page, new Set(["book-revisions"]), OWN_VIEW)).toBe(false);
+		expect(canReceiveBook(page, new Set(CLIENT_SYNC_CAPABILITIES), OWN_VIEW)).toBe(true);
+		expect(canReceiveBook({ positionUnit: "word" }, new Set(), OWN_VIEW)).toBe(true);
 		expect(serverTakesPageBooks(undefined)).toBe(false);
 		expect(serverTakesPageBooks(["book-revisions"])).toBe(false);
 		expect(serverTakesPageBooks(CLIENT_SYNC_CAPABILITIES)).toBe(true);

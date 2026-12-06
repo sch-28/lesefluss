@@ -259,6 +259,23 @@ describe("an OPDS source", () => {
 		expect((err as Error).message).toBe("SOURCE_UNREACHABLE");
 	});
 
+	it("says a file the catalog no longer has is gone, and leaves any other size unknown (LESE-368.7)", async () => {
+		const href = "https://komga.example/opds/v1.2/books/1/file";
+		const file = { kind: "file", key: href, name: "a.cbz", size: null, href } as StorageFile;
+		const source = opdsSource("c1", komga);
+		stubFetch({ [href]: () => new Response("", { status: 404 }) });
+		await expect(source.sizeOf(file)).rejects.toThrow("SOURCE_NOT_FOUND");
+		stubFetch({ [href]: () => new Response("", { status: 410 }) });
+		await expect(source.sizeOf(file)).rejects.toThrow("SOURCE_NOT_FOUND");
+		stubFetch({ [href]: () => new Response("", { status: 405 }) });
+		await expect(source.sizeOf(file)).resolves.toBeNull();
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => Promise.reject(new TypeError("offline"))),
+		);
+		await expect(source.sizeOf(file)).resolves.toBeNull();
+	});
+
 	it("refuses a location outside the catalog before sending anything", async () => {
 		const fetch = stubFetch({});
 		await expect(opdsSource("c1", komga).list("https://evil.example/feed")).rejects.toThrow(

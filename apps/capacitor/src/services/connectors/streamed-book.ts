@@ -1,3 +1,4 @@
+import type { ConnectorKind } from "@lesefluss/core";
 import { type AttachOutcome, addFileToPageBook } from "../book-import/page-book-link";
 import { assertCanStore } from "../book-import/sources/plan-import";
 import { bookKeys } from "../db/hooks/query-keys";
@@ -28,32 +29,169 @@ type SourcedBook = Pick<
 	Book,
 	"id" | "title" | "positionUnit" | "sourceConnectorId" | "sourcePath" | "deleted"
 > &
-	Partial<Pick<Book, "originalFormat" | "fileFormat">>;
+	Partial<
+		Pick<
+			Book,
+			| "originalFormat"
+			| "fileFormat"
+			| "isCopy"
+			| "copyConnectorId"
+			| "copyPath"
+			| "copyOwnerId"
+			| "copyPlaceWithheld"
+		>
+	>;
+
+/** A connection and a file in it, as a book's pages are read from. */
+export type StoragePlace = { connectorId: string; path: string };
 
 /** A page book with a place in the user's storage. */
 export const hasStoragePlace = (book: SourcedBook) =>
 	book.positionUnit === "page" && !book.deleted && !!book.sourceConnectorId && !!book.sourcePath;
 
-/** Where a book's place in the user's storage stands on this device: none, not known yet, reachable here, or not. */
-export type StorageReach = "none" | "checking" | "here" | "not-here";
+/** A page copy whose origin owner keeps it in their storage, told or withheld by the pull. */
+export const hasCopyPlace = (book: SourcedBook) =>
+	book.positionUnit === "page" &&
+	!book.deleted &&
+	!!book.isCopy &&
+	((!!book.copyConnectorId && !!book.copyPath) || !!book.copyPlaceWithheld);
+
+/**
+ * Where a book's place in storage stands on this device: none, not known yet,
+ * reachable here, or not. A copy also needs access (no connection its owner
+ * gave this account) or misses its file (a path that leaves the connection).
+ */
+export type StorageReach =
+	| "none"
+	| "checking"
+	| "here"
+	| "not-here"
+	| "needs-access"
+	| "file-missing";
+
+type ReachConnection = {
+	id: string;
+	kind?: ConnectorKind;
+	connectedHere: boolean;
+	sharedBy?: string | null;
+	sharedByConnectorId?: string | null;
+};
+
+/**
+ * The connection a book's place opens through. An own book's names one of
+ * the user's rows by id. A copy's names its owner's connection, so it binds
+ * only to the row that owner gave this account: an id alone never opens
+ * storage someone else shared.
+ */
+export function placeConnectionOf<C extends ReachConnection>(
+	book: SourcedBook,
+	connections: readonly C[],
+): C | undefined {
+	if (book.isCopy) {
+		const { copyOwnerId, copyConnectorId } = book;
+		if (!copyOwnerId || !copyConnectorId) return undefined;
+		return connections.find(
+			(row) => row.sharedBy === copyOwnerId && row.sharedByConnectorId === copyConnectorId,
+		);
+	}
+	return connections.find((row) => row.id === book.sourceConnectorId);
+}
 
 export function storageReachOf(
 	book: SourcedBook,
-	connections: readonly { id: string; connectedHere: boolean }[] | undefined,
+	connections: readonly ReachConnection[] | undefined,
 ): StorageReach {
+	if (hasCopyPlace(book)) return copyReachOf(book, connections);
 	if (!hasStoragePlace(book)) return "none";
 	if (!connections) return "checking";
-	const isHere = connections.some((row) => row.id === book.sourceConnectorId && row.connectedHere);
-	return isHere ? "here" : "not-here";
+	return placeConnectionOf(book, connections)?.connectedHere ? "here" : "not-here";
 }
+
+function copyReachOf(
+	book: SourcedBook,
+	connections: readonly ReachConnection[] | undefined,
+): StorageReach {
+	if (book.copyPlaceWithheld) return "needs-access";
+	if (!connections) return "checking";
+	const row = placeConnectionOf(book, connections);
+	if (!row) return "needs-access";
+	if (!isSafeStoragePath(book.copyPath, row.kind ?? "s3")) return "file-missing";
+	return row.connectedHere ? "here" : "not-here";
+}
+
+/** Where a book reachable here is read from: for a copy, through the bound connection's own id. */
+export function storagePlaceOf(
+	book: SourcedBook,
+	connections: readonly ReachConnection[] | undefined,
+): StoragePlace | null {
+	if (storageReachOf(book, connections) !== "here" || !connections) return null;
+	if (!book.isCopy) {
+		return { connectorId: book.sourceConnectorId ?? "", path: book.sourcePath ?? "" };
+	}
+	const row = placeConnectionOf(book, connections);
+	return row && book.copyPath ? { connectorId: row.id, path: book.copyPath } : null;
+}
+
+const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+function decodedOrRaw(path: string): string {
+	try {
+		return decodeURIComponent(path);
+	} catch {
+		return path;
+	}
+}
+
+function hasUnsafeSegment(path: string): boolean {
+	return path.split("/").some((segment) => segment === "" || segment === "." || segment === "..");
+}
+
+/**
+ * Whether a place's path stays a plain file path, encoded or not: no scheme,
+ * backslash, or empty, "." or ".." segment. An OPDS place is a catalog path
+ * (one leading and one trailing "/" allowed) before its query and entry; staying inside the folder or
+ * the catalog is the source's own check (`fileAt`).
+ */
+export function isSafeStoragePath(path: string | null | undefined, kind: ConnectorKind): boolean {
+	if (!path) return false;
+	const target =
+		kind === "opds" ? (path.split(/[?#]/, 1)[0] ?? "").replace(/^\//, "").replace(/\/$/, "") : path;
+	return [target, decodedOrRaw(target)].every(
+		(form) => !form.includes("\\") && !SCHEME.test(form) && !hasUnsafeSegment(form),
+	);
+}
+
+/**
+ * Whether a place's file is known to be absent: the source refuses its path
+ * (outside the connection's folder or catalog) or the storage answers it is
+ * not there or not for this key. Any other failure leaves it to the read.
+ */
+export async function isStorageFileMissing(
+	book: SourcedBook,
+	place: StoragePlace,
+): Promise<boolean> {
+	try {
+		const source = await storageSourceFor(place.connectorId);
+		await source.sizeOf(storageFileOf(source, book, place.path));
+		return false;
+	} catch (err) {
+		const code = err instanceof Error ? err.message : "";
+		return MISSING_CODES.has(code);
+	}
+}
+
+const MISSING_CODES = new Set(["SOURCE_NOT_FOUND", "SOURCE_NO_PERMISSION", "SOURCE_REFUSED"]);
 
 /**
  * The book's file in the user's storage, as `source` names it. A catalog's
  * file is named by the book, with the format the book was imported as: an
  * EPUB packed without its `mimetype` first is told from a comic by its name.
  */
-export function storageFileOf(source: StorageSource, book: SourcedBook): StorageFile {
-	const path = book.sourcePath ?? "";
+export function storageFileOf(
+	source: StorageSource,
+	book: SourcedBook,
+	path = book.sourcePath ?? "",
+): StorageFile {
 	const known = knownFormatOf({
 		originalFormat: book.originalFormat ?? null,
 		fileFormat: book.fileFormat ?? "txt",
@@ -84,15 +222,16 @@ type Opened =
 async function openFileOrPages(
 	source: StorageSource,
 	book: StreamedBook,
+	path: string,
 	onFingerprint: (sha: string) => void,
 ): Promise<Opened> {
 	try {
-		return await openStreamedFile(source, storageFileOf(source, book), { onFingerprint });
+		return await openStreamedFile(source, storageFileOf(source, book, path), { onFingerprint });
 	} catch (err) {
 		const code = err instanceof Error ? err.message : "";
 		const pages =
 			code === "STREAM_KEEP_OFFLINE" || code === "SOURCE_NO_RANGES"
-				? source.pageStream?.(book.sourcePath ?? "")
+				? source.pageStream?.(path)
 				: null;
 		if (!pages) throw err;
 		return { format: "pse", pages };
@@ -106,7 +245,10 @@ async function openFileOrPages(
  * afresh. Reading never writes the book, except a fingerprint the book did
  * not have, once the whole file was read and its pages were the book's.
  */
-export function streamedBookFile(book: StreamedBook) {
+export function streamedBookFile(
+	book: StreamedBook,
+	place: StoragePlace = { connectorId: book.sourceConnectorId ?? "", path: book.sourcePath ?? "" },
+) {
 	let opening: Promise<Opened> | null = null;
 	let isMatched = false;
 	let proven: string | null = null;
@@ -121,8 +263,8 @@ export function streamedBookFile(book: StreamedBook) {
 	};
 	const open = () => {
 		opening ??= (async () => {
-			const source = await storageSourceFor(book.sourceConnectorId ?? "");
-			return openFileOrPages(source, book, (sha) => {
+			const source = await storageSourceFor(place.connectorId);
+			return openFileOrPages(source, book, place.path, (sha) => {
 				proven = sha;
 				land();
 			});
@@ -133,7 +275,7 @@ export function streamedBookFile(book: StreamedBook) {
 		return opening;
 	};
 	return {
-		key: `stream:${book.sourceConnectorId}:${book.sourcePath}`,
+		key: `stream:${place.connectorId}:${place.path}`,
 		format: async () => (await open()).format,
 		open: async () => {
 			const { bytes } = await open();

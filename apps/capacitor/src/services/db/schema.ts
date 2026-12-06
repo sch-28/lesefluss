@@ -250,6 +250,18 @@ export const books = sqliteTable("books", {
 	/** Another account's book, shared to this one: only the origin's owner revises its text. Device-local, from the pull. */
 	isCopy: integer("is_copy", { mode: "boolean" }).notNull().default(false),
 	/**
+	 * A copy's storage place, the origin owner's: their connection id and file
+	 * there, the owner's account and their name for the connection. Device-local,
+	 * replaced on every pull and never pushed; `sourceConnectorId` stays the
+	 * user's own. `copyPlaceWithheld` marks a copy with a place the server no
+	 * longer tells this account (she left the read).
+	 */
+	copyConnectorId: text("copy_connector_id"),
+	copyPath: text("copy_path"),
+	copyOwnerId: text("copy_owner_id"),
+	copyConnectorLabel: text("copy_connector_label"),
+	copyPlaceWithheld: integer("copy_place_withheld", { mode: "boolean" }).notNull().default(false),
+	/**
 	 * Revision of the reading position, epoch ms. Moves when `word_position` or
 	 * `last_read` moves and at no other time.
 	 *
