@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ConnectorRow } from "../../db/schema";
+import type { Book, ConnectorRow } from "../../db/schema";
 
 const rows = new Map<string, ConnectorRow>();
 
@@ -17,9 +17,8 @@ vi.mock("../../db/queries", () => ({
 	},
 }));
 
-const { listConnections, removeConnection, saveConnection, testConnection } = await import(
-	"../connections"
-);
+const { connectionBooks, listConnections, removeConnection, saveConnection, testConnection } =
+	await import("../connections");
 const { loadConnectorConfig } = await import("../secrets");
 const { secureGet } = await import("../secure-store");
 
@@ -122,5 +121,35 @@ describe("Test connection", () => {
 	it("labels an IP endpoint by its own host, not a bucket subdomain of it", async () => {
 		const row = await saveConnection({ config: s3, label: "" });
 		expect(row.label).toBe("192.168.1.20:9000");
+	});
+});
+
+describe("the books a connection streams (LESE-370)", () => {
+	const book = (id: string, over: Partial<Book>) =>
+		({
+			id,
+			deleted: false,
+			sourceConnectorId: "c1",
+			sourcePath: `comics/${id}.cbz`,
+			filePath: null,
+			positionUnit: "page",
+			...over,
+		}) as Book;
+
+	it("counts its books and picks those with no copy here", () => {
+		const streamed = book("s", {});
+		const downloaded = book("d", { filePath: "/files/d.cbz" });
+		const text = book("t", { positionUnit: "word" });
+		const other = book("o", { sourceConnectorId: "c2" });
+		const gone = book("g", { deleted: true });
+		const { fromIt, notDownloaded } = connectionBooks("c1", [
+			streamed,
+			downloaded,
+			text,
+			other,
+			gone,
+		]);
+		expect(fromIt.map((b) => b.id)).toEqual(["s", "d", "t"]);
+		expect(notDownloaded.map((b) => b.id)).toEqual(["s"]);
 	});
 });

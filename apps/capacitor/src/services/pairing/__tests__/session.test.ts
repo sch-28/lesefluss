@@ -302,6 +302,18 @@ describe("pair session", () => {
 		expect(a.current).toMatchObject({ step: "ended", end: "expired" });
 	});
 
+	it("shows a link on the origin it was given", async () => {
+		const a = new PairSession({
+			engine: engineWith({}).engine,
+			transport: relay().transport,
+			linkOrigin: "https://app.lesefluss.dev",
+		});
+		await a.show();
+		expect(a.current).toMatchObject({ step: "showing" });
+		if (a.current.step !== "showing") return;
+		expect(a.current.link.startsWith("https://app.lesefluss.dev/pair#")).toBe(true);
+	});
+
 	it("a second device scanning the same code is told it was used", async () => {
 		const { a, b, code, r } = await started();
 		await b.join(code);

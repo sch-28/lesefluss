@@ -1,0 +1,97 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Book } from "@/services/db/schema";
+import { type Rendered, render } from "../../../test/render";
+
+vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ navigate: () => {} }) }));
+vi.mock("@/services/desktop", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/services/desktop")>()),
+	customFrame: () => ({ frame: "custom", controls: "right" }),
+}));
+vi.mock("@/contexts/theme-context", () => ({ useTheme: () => ({ isEinkMode: false }) }));
+const PHONE = 360;
+let headerWidth = PHONE;
+vi.mock("@/hooks/use-element-width", () => ({ useElementWidth: () => headerWidth }));
+vi.mock("@/services/tts", () => ({ IS_READ_ALOUD_SUPPORTED: true }));
+vi.mock("@/components/app-shell/window-controls", () => ({ WindowControls: () => null }));
+vi.mock("@/pages/reader/reader-skeleton", () => ({
+	ReaderSkeleton: () => <div data-testid="reader-skeleton" />,
+}));
+
+const { useHasWindowBarHeader } = await import("@/components/app-shell/window-bar");
+const { ReaderOpening } = await import("../reader-opening");
+
+let view: Rendered | undefined;
+afterEach(() => {
+	headerWidth = PHONE;
+	view?.unmount();
+	view = undefined;
+});
+
+const textBook = {
+	id: "b",
+	title: "001. Fantastic Four",
+	sourceConnectorId: "c1",
+	positionUnit: "word",
+} as unknown as Book;
+const pageBook = { ...textBook, positionUnit: "page" } as Book;
+
+let windowBar = false;
+function WindowBarProbe() {
+	windowBar = useHasWindowBarHeader();
+	return null;
+}
+
+const buttons = () =>
+	[...(view?.container.querySelectorAll("header button") ?? [])].map((b) => ({
+		name: b.getAttribute("aria-label"),
+		disabled: (b as HTMLButtonElement).disabled,
+	}));
+
+describe("the reader's first paint (LESE-370)", () => {
+	it("is the window bar with back, the clean title and the reader's icons held disabled", async () => {
+		view = await render(
+			<>
+				<WindowBarProbe />
+				<ReaderOpening book={textBook} />
+			</>,
+		);
+		expect(windowBar).toBe(true);
+		expect(view.container.querySelector("h1")?.textContent).toBe("Fantastic Four");
+		expect(buttons()).toEqual([
+			{ name: "Back", disabled: false },
+			{ name: "Appearance", disabled: true },
+			{ name: "Switch to RSVP reader", disabled: true },
+			{ name: "More", disabled: true },
+		]);
+		expect(view.container.querySelector('[data-testid="reader-skeleton"]')).not.toBeNull();
+	});
+
+	it("holds the word actions the loaded header shows at a wide row", async () => {
+		headerWidth = 1200;
+		view = await render(<ReaderOpening book={textBook} />);
+		expect(buttons().map((b) => b.name)).toEqual([
+			"Back",
+			"Appearance",
+			"Listen",
+			"Switch to RSVP reader",
+			"Bookmark",
+			"More",
+		]);
+	});
+
+	it("holds a page book's bookmark slot and leaves the loader to its pages", async () => {
+		view = await render(<ReaderOpening book={pageBook} />);
+		expect(buttons().map((b) => b.name)).toEqual(["Back", "Appearance", "Bookmark", "More"]);
+		expect(view.container.querySelector('[data-testid="reader-skeleton"]')).toBeNull();
+	});
+
+	it("has the full row before the book row is known", async () => {
+		view = await render(<ReaderOpening book={undefined} />);
+		expect(buttons().map((b) => b.name)).toEqual([
+			"Back",
+			"Appearance",
+			"Switch to RSVP reader",
+			"More",
+		]);
+	});
+});

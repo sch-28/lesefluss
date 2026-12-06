@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { PAGE_FILE_CAPS, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
+import { normalizeSeriesKey, PAGE_FILE_CAPS, TEXT_IMPORT_MAX_BYTES } from "@lesefluss/core";
 import { IS_DESKTOP } from "../../utils/platform";
 import { runSequential, type SequentialProgress } from "../batch/run-sequential";
 import { commitStagedImport, parsePickedFile, type StagedImport } from "../book-import";
@@ -247,11 +247,16 @@ export type RemoteImportResult = {
 	collectionId: string | null;
 };
 
+/** A new collection's kind and how the library shows it; one card by default. */
+export type CollectionShape = { series?: boolean; display?: "card" | "shelf" };
+
 export type RemoteBatchOptions = {
 	source: StorageSource;
 	files: StorageFile[];
 	/** One ordered collection of these files, in this order. */
 	collectionName?: string;
+	/** How a new collection is made; a folder's existing collection keeps its own. */
+	collectionShape?: CollectionShape;
 	/** The folder they were listed from (`StorageSource.folderPath`): its collection is found by it. */
 	folderPath?: string | null;
 	mode: ImportMode;
@@ -271,6 +276,7 @@ export async function importRemoteFiles({
 	source,
 	files,
 	collectionName,
+	collectionShape,
 	folderPath,
 	mode,
 	describeError,
@@ -340,6 +346,7 @@ export async function importRemoteFiles({
 	if (collectionName && bookIds.length > 0) {
 		const folder = folderPath ? { connectorId: source.connectorId, path: folderPath } : null;
 		collectionId = await intoOrderedCollection(collectionName, bookIds, folder, {
+			...collectionShape,
 			byName: source.sortsByName,
 		});
 	}
@@ -365,19 +372,23 @@ export async function intoOrderedCollection(
 	name: string,
 	bookIds: string[],
 	folder: CollectionFolder | null,
-	{ byName = false }: { byName?: boolean } = {},
+	{ byName = false, series = false, display = "card" }: CollectionShape & { byName?: boolean } = {},
 ): Promise<string> {
 	const byFolder = folder ? await getCollectionByFolder(folder) : null;
 	const wanted = normalizeCollectionName(name);
+	const seriesKey = series ? normalizeSeriesKey(wanted) : null;
+	// A series of the same name is joined, keeping its look and its folder.
 	const existing =
 		byFolder ??
-		(await getCollections()).find(
-			(c) => c.ordered && !c.seriesKey && c.name === wanted && !(folder && c.sourcePath),
+		(await getCollections()).find((c) =>
+			series
+				? c.seriesKey === seriesKey
+				: c.ordered && !c.seriesKey && c.name === wanted && !(folder && c.sourcePath),
 		);
 	if (!existing) {
-		const created = await createCollectionWithBooks(name, bookIds, { ordered: true });
+		const created = await createCollectionWithBooks(name, bookIds, { ordered: true, series });
 		// A whole folder as loose books would flood the library list (user decision, LESE-365).
-		await setCollectionDisplay(created.id, "card");
+		if (display === "card") await setCollectionDisplay(created.id, "card");
 		if (folder) await setCollectionFolder(created.id, folder);
 		return created.id;
 	}

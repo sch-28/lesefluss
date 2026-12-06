@@ -4,7 +4,7 @@ import { HardDrive, MonitorSmartphone, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ConnectionRemoveConfirm } from "@/components/connectors/connection-remove-confirm";
 import { CONNECTION_ROW_HEIGHT, ConnectionRow } from "@/components/connectors/connection-row";
 import { ConnectionSheet } from "@/components/connectors/connection-sheet";
 import { PairDialog, type PairStart } from "@/components/connectors/pair-dialog";
@@ -29,7 +29,6 @@ function StorageSettings() {
 	const saveSettings = queryHooks.useSaveSettings();
 	const enabled = settings?.useOwnStorage ?? false;
 	const { data: connections } = queryHooks.useConnections();
-	const remove = queryHooks.useRemoveConnection();
 	const forget = queryHooks.useForgetConnectionKeys();
 	const [sheet, setSheet] = useState<SheetState>({ open: false });
 	const [removing, setRemoving] = useState<Connection | null>(null);
@@ -44,15 +43,6 @@ function StorageSettings() {
 		take();
 		return onPendingPairCode(take);
 	}, []);
-
-	const confirmRemove = () => {
-		if (!removing) return;
-		const label = removing.label;
-		remove.mutate(removing.id, {
-			onSuccess: () => toast.success(`${label} removed. Your files are untouched.`),
-			onError: () => toast.error(`Could not remove ${label}`),
-		});
-	};
 
 	return (
 		<div className="bg-background">
@@ -136,17 +126,7 @@ function StorageSettings() {
 				onClose={() => setSheet({ open: false })}
 			/>
 			<PairDialog start={pair} connections={connections ?? []} onClose={() => setPair(null)} />
-			<ConfirmDialog
-				open={removing !== null}
-				onOpenChange={(open) => {
-					if (!open) setRemoving(null);
-				}}
-				title={`Remove ${removing?.label ?? "connection"}?`}
-				description="Its keys are deleted from this device and it is removed from your other devices. Nothing in your storage changes."
-				confirmLabel="Remove"
-				destructive
-				onConfirm={confirmRemove}
-			/>
+			<ConnectionRemoveConfirm connection={removing} onClose={() => setRemoving(null)} />
 		</div>
 	);
 }

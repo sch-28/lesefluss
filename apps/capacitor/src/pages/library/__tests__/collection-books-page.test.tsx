@@ -18,11 +18,22 @@ const editCollection = vi.fn(async (_vars: unknown) => {});
 const raiseImport = vi.fn();
 const editMutate = vi.fn();
 const toastSuccess = vi.fn();
+const deleteCollection = vi.fn();
+const watchFolder = vi.fn(async () => "w1");
+const unwatchFolder = vi.fn(async () => {});
+vi.mock("../../../services/connectors/folder-watch", () => ({
+	watchFolder: (...args: unknown[]) => watchFolder(...(args as [])),
+	unwatchFolder: (...args: unknown[]) => unwatchFolder(...(args as [])),
+}));
 const importList = vi.fn(async () => ({
 	collectionId: "rl1",
 	name: "Marvel part 7",
 	total: 2,
 	inLibrary: 1,
+}));
+vi.mock("../watched-folder-note", () => ({
+	useLibraryRefreshLabel: () => "Check folders",
+	watchCheckWhen: (label: string) => `when you tap ${label}`,
 }));
 vi.mock("../../../components/toast", () => ({
 	toast: { success: (...args: unknown[]) => toastSuccess(...args), error: vi.fn(), info: vi.fn() },
@@ -58,6 +69,17 @@ vi.mock("../../../services/db/hooks", () => ({
 					sortOrder: 3,
 					bookCount: 2,
 				},
+				{
+					id: "w1",
+					name: "part-7",
+					ordered: true,
+					seriesKey: null,
+					sortOrder: 4,
+					bookCount: 0,
+					sourceConnectorId: "nas",
+					sourcePath: "comics/part-7/",
+					watched: true,
+				},
 			],
 			isPending: false,
 		}),
@@ -69,6 +91,8 @@ vi.mock("../../../services/db/hooks", () => ({
 		useCreateCollectionWithBooks: () => ({ mutateAsync: createWithBooks, isPending: false }),
 		useImportReadingList: () => ({ mutateAsync: importList, reset: () => {}, isPending: false }),
 		useSetCollectionDisplay: () => ({ mutate: vi.fn() }),
+		useDeleteCollection: () => ({ mutate: deleteCollection }),
+		useBulkBookActions: () => ({ run: vi.fn() }),
 		useEditCollection: () => ({
 			mutateAsync: editCollection,
 			mutate: editMutate,
@@ -348,6 +372,27 @@ describe("CollectionBooksPage", () => {
 			id: "c1",
 			edit: { name: "Old books", ordered: true, add: ["b3"], remove: ["b2"] },
 		});
+	});
+
+	it("deletes the collection from the bottom of its edit form, books kept unless ticked (LESE-370)", async () => {
+		await open("/tabs/library/collections/c1/edit");
+		await click(button("Delete collection"));
+		expect(body()).toContain("Delete collection?");
+		expect(body()).toContain("Also delete its 1 book");
+		expect(body()).toContain("Its books stay in your library.");
+		await click(button("Delete"));
+		await flush();
+		expect(deleteCollection).toHaveBeenCalledWith("c1");
+		expect(router.state.location.pathname).toBe("/tabs/library");
+	});
+
+	it("stops watching a folder from the edit form's switch", async () => {
+		await open("/tabs/library/collections/w1/edit");
+		await click(document.getElementById("collection-watch") as HTMLElement);
+		await click(button("Save"));
+		await flush();
+		expect(unwatchFolder).toHaveBeenCalledWith("w1");
+		expect(watchFolder).not.toHaveBeenCalled();
 	});
 
 	it("shows a collection as one card with a description, then toasts with Show and no Undo", async () => {

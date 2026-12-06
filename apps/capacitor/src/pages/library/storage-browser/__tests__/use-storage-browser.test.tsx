@@ -2,6 +2,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StorageFile, StorageSource } from "@/services/connectors/storage-source";
 import { flush, type Rendered, render } from "@/test/render";
+import type { ImportSettings } from "../import-sheet";
 
 const fileOf = (name: string): StorageFile => ({
 	kind: "file",
@@ -14,6 +15,7 @@ const fileOf = (name: string): StorageFile => ({
 
 const listing = { title: "", entries: [fileOf("1.cbz"), fileOf("2.cbz")], cursor: null };
 const source = {
+	connectorId: "c1",
 	root: "comics/",
 	sortsByName: true,
 	list: vi.fn(async () => listing),
@@ -25,7 +27,8 @@ const calls = vi.hoisted(() => ({
 		imported: 2,
 		alreadyHad: 0,
 		failures: [],
-		cancelled: false,
+		cancelled: false as boolean,
+		collectionId: "col1" as string | null,
 	})),
 	stageStorageFile: vi.fn(async () => ({})),
 	listAllFiles: vi.fn(async () => [fileOf("1.cbz"), fileOf("2.cbz")]),
@@ -43,15 +46,16 @@ vi.mock("@/services/db/queries/books", async (original) => ({
 	getBookIdsBySource: async () => new Map(),
 }));
 vi.mock("@/services/sync", () => ({ scheduleSyncPush: vi.fn() }));
+const watchFolder = vi.hoisted(() => vi.fn(async () => ({})));
+vi.mock("@/services/connectors/folder-watch", () => ({ watchFolder }));
 
 const { runPercent, useStorageBrowser } = await import("../use-storage-browser");
 
 type Browser = ReturnType<typeof useStorageBrowser>;
 let browser: Browser;
-const confirmSize = vi.fn(async (_total: { bytes: number; isPartial: boolean }) => true);
 let percents: number[] = [];
 function Probe() {
-	browser = useStorageBrowser("c1", "Shelf", confirmSize);
+	browser = useStorageBrowser("c1", "Shelf");
 	if (browser.run) percents.push(browser.run.percent);
 	return null;
 }
@@ -69,38 +73,110 @@ const pick = async (...names: string[]) => {
 	for (const name of names) await act(async () => browser.toggle(fileOf(name)));
 };
 
-describe("how the storage browser imports (LESE-362)", () => {
-	it("streams by default, a single file and a batch alike", async () => {
-		expect(browser.mode).toBe("stream");
+const settingsOf = (over: Partial<ImportSettings> = {}): ImportSettings => ({
+	name: "Shelf",
+	kind: "collection",
+	display: "card",
+	mode: "stream",
+	watch: false,
+	...over,
+});
+
+/** Asks for the folder and confirms the sheet with `settings`. */
+const importFolder = async (settings: ImportSettings) => {
+	await act(async () => browser.askFolder());
+	await flush();
+	await act(async () => browser.confirmImport(settings));
+	await flush();
+};
+
+describe("the import sheet before every storage import (LESE-371)", () => {
+	it("asks first, with the folder's files and a watchable path, and imports nothing yet", async () => {
+		await act(async () => browser.askFolder());
+		await flush();
+		expect(browser.request).toEqual({
+			scope: "folder",
+			files: [fileOf("1.cbz"), fileOf("2.cbz")],
+			defaultName: "Shelf",
+			folderPath: "comics/",
+		});
+		expect(calls.importRemoteFiles).not.toHaveBeenCalled();
+		await act(async () => browser.cancelImport());
+		expect(browser.request).toBeNull();
+		expect(calls.importRemoteFiles).not.toHaveBeenCalled();
+	});
+
+	it("asks for the picked files too, with no folder to watch", async () => {
 		await pick("1.cbz");
-		await act(() => browser.importPicked());
+		await act(async () => browser.askPicked());
+		expect(browser.request).toMatchObject({
+			scope: "picked",
+			files: [fileOf("1.cbz")],
+			folderPath: null,
+		});
+	});
+
+	it("imports with the chosen name, kind, look and mode", async () => {
+		await importFolder(
+			settingsOf({ name: "FF", kind: "series", display: "shelf", mode: "download" }),
+		);
+		expect(calls.importRemoteFiles).toHaveBeenCalledWith(
+			expect.objectContaining({
+				collectionName: "FF",
+				collectionShape: { series: true, display: "shelf" },
+				mode: "download",
+				folderPath: "comics/",
+			}),
+		);
+		expect(watchFolder).not.toHaveBeenCalled();
+	});
+
+	it("watches the folder when asked, into the same collection", async () => {
+		await importFolder(settingsOf({ name: "FF", watch: true }));
+		expect(watchFolder).toHaveBeenCalledWith({ connectorId: "c1", path: "comics/" }, "FF", {
+			series: false,
+			display: "card",
+		});
+	});
+
+	it("does not watch a folder whose import was cancelled or made nothing", async () => {
+		for (const ended of [
+			{ cancelled: true, collectionId: "col1" },
+			{ cancelled: false, collectionId: null },
+		]) {
+			calls.importRemoteFiles.mockResolvedValueOnce({
+				imported: 0,
+				alreadyHad: 0,
+				failures: [],
+				...ended,
+			});
+			await importFolder(settingsOf({ name: "FF", watch: true }));
+		}
+		expect(watchFolder).not.toHaveBeenCalled();
+	});
+
+	it("adds just books without a collection, and one loose file goes to Add book", async () => {
+		await importFolder(settingsOf({ kind: "none" }));
+		expect(calls.importRemoteFiles).toHaveBeenCalledWith(
+			expect.objectContaining({ collectionName: undefined }),
+		);
+		await pick("1.cbz");
+		await act(async () => browser.askPicked());
+		await act(async () => browser.confirmImport(settingsOf({ kind: "none", mode: "download" })));
+		await flush();
 		expect(calls.stageStorageFile).toHaveBeenCalledWith(
 			source,
 			expect.objectContaining({ name: "1.cbz" }),
-			"stream",
-			expect.anything(),
-		);
-		await act(() => browser.importAllAsCollection());
-		expect(calls.importRemoteFiles).toHaveBeenCalledWith(
-			expect.objectContaining({ mode: "stream" }),
-		);
-	});
-
-	it("downloads once the reader picks Download", async () => {
-		await act(async () => browser.setMode("download"));
-		await pick("1.cbz");
-		await act(() => browser.importPicked());
-		expect(calls.stageStorageFile).toHaveBeenCalledWith(
-			source,
-			expect.anything(),
 			"download",
 			expect.anything(),
 		);
-		await pick("1.cbz", "2.cbz");
-		await act(() => browser.importPicked());
-		expect(calls.importRemoteFiles).toHaveBeenCalledWith(
-			expect.objectContaining({ mode: "download", files: [fileOf("1.cbz"), fileOf("2.cbz")] }),
-		);
+	});
+
+	it("says so instead of asking when the folder has no books", async () => {
+		calls.listAllFiles.mockResolvedValueOnce([]);
+		await act(async () => browser.askFolder());
+		await flush();
+		expect(browser.request).toBeNull();
 	});
 });
 
@@ -132,10 +208,9 @@ describe("the storage browser's states (LESE-365)", () => {
 				finish = () => resolve({ imported: 2, alreadyHad: 0, failures: [], cancelled: false });
 			});
 		}) as never);
-		let running: Promise<void> = Promise.resolve();
-		await act(async () => {
-			running = browser.importAllAsCollection();
-		});
+		await act(async () => browser.askFolder());
+		await flush();
+		await act(async () => browser.confirmImport(settingsOf()));
 		await flush();
 		const step = (fn: (o: Opts) => void) =>
 			act(async () => {
@@ -146,10 +221,8 @@ describe("the storage browser's states (LESE-365)", () => {
 		await step((o) => o.onFileProgress(100));
 		await step((o) => o.onProgress({ done: 1, total: 2, current: "2.cbz" }));
 		await step((o) => o.onFileProgress(30));
-		await act(async () => {
-			finish();
-			await running;
-		});
+		await act(async () => finish());
+		await flush();
 		expect(percents).toEqual(expect.arrayContaining([25, 50, 65]));
 		for (let i = 1; i < percents.length; i++) {
 			expect(percents[i]).toBeGreaterThanOrEqual(percents[i - 1]);
@@ -162,28 +235,5 @@ describe("the storage browser's states (LESE-365)", () => {
 		expect(runPercent({ done: 3, total: 4, current: "" }, 0)).toBe(75);
 		expect(runPercent({ done: 4, total: 4, current: "" }, 100)).toBe(100);
 		expect(runPercent({ done: 1, total: 4, current: "" }, Number.NaN)).toBe(25);
-	});
-
-	it("asks before a download with the folder's total size, and leaves it when declined", async () => {
-		const big = { ...fileOf("big.cbz"), size: 2 * 1024 ** 3 };
-		calls.listAllFiles.mockResolvedValueOnce([big, { ...fileOf("x.cbz"), size: null }]);
-		await act(async () => browser.setMode("download"));
-		let runWhileAsked: unknown = "unset";
-		confirmSize.mockImplementationOnce(async () => {
-			runWhileAsked = browser.run;
-			return false;
-		});
-		await act(() => browser.importAllAsCollection());
-		expect(runWhileAsked).toBeNull();
-		expect(confirmSize).toHaveBeenCalledWith({ bytes: 2 * 1024 ** 3, isPartial: true });
-		expect(calls.importRemoteFiles).not.toHaveBeenCalled();
-		expect(browser.run).toBeNull();
-	});
-
-	it("never asks when streaming", async () => {
-		await pick("1.cbz", "2.cbz");
-		await act(() => browser.importPicked());
-		expect(confirmSize).not.toHaveBeenCalled();
-		expect(calls.importRemoteFiles).toHaveBeenCalled();
 	});
 });

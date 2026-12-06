@@ -9,6 +9,7 @@ import { Check } from "lucide-react";
 import type React from "react";
 import { useId } from "react";
 import { CARD_TITLE } from "@/components/card";
+import { bookTitle } from "@/utils/entry-title";
 import BookCover from "../../components/book-cover";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
 import { DeviceBadge } from "../../components/device-sync";
@@ -93,7 +94,7 @@ const BookCard: React.FC<BookCardProps> = ({
 				data-testid="library-card"
 				data-book-title={book.title}
 				data-selected={selectable && selected ? "true" : undefined}
-				aria-label={book.title}
+				aria-label={bookTitle(book)}
 				aria-describedby={[seriesNumber !== null && seriesId, deviceId, detailsId]
 					.filter(Boolean)
 					.join(" ")}
@@ -132,7 +133,7 @@ const BookCard: React.FC<BookCardProps> = ({
 				</div>
 
 				<div className="px-0.5 pt-2">
-					<div className={CARD_TITLE}>{book.title}</div>
+					<div className={CARD_TITLE}>{bookTitle(book)}</div>
 					<div id={detailsId}>
 						<BookFieldLines
 							surface="grid"
@@ -149,7 +150,11 @@ const BookCard: React.FC<BookCardProps> = ({
 				</div>
 			</button>
 			{!selectable && (
-				<CardMoreButton title={book.title} onMenu={onMenu} className="absolute top-1.5 right-1.5" />
+				<CardMoreButton
+					title={bookTitle(book)}
+					onMenu={onMenu}
+					className="absolute top-1.5 right-1.5"
+				/>
 			)}
 		</div>
 	);

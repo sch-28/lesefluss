@@ -23,6 +23,7 @@ import {
 	Rows3,
 	SearchX,
 	SquareCheck,
+	Trash2,
 	X,
 } from "lucide-react";
 import type React from "react";
@@ -36,6 +37,7 @@ import { addButtonShown, tabBarHidden } from "../../components/app-shell/tab-bar
 import { TabHeader } from "../../components/app-shell/tab-header";
 import BLEIndicator from "../../components/ble-indicator";
 import { CollectionMenuButton } from "../../components/collections/collection-actions";
+import { CollectionDeleteConfirm } from "../../components/collections/collection-delete-confirm";
 import { setBooksDragData } from "../../components/collections/drag-data";
 import { ConfirmDialog } from "../../components/confirm-dialog";
 import { EmptyState } from "../../components/empty-state";
@@ -305,6 +307,7 @@ const Library: React.FC = () => {
 	const [selectedBook, setSelectedBook] = useState<Book | null>(null);
 	const [selectedSeries, setSelectedSeries] = useState<Series | null>(null);
 	const [cardMenuFor, setCardMenuFor] = useState<string | null>(null);
+	const [deletingCardId, setDeletingCardId] = useState<string | null>(null);
 	const setCollectionDisplay = queryHooks.useSetCollectionDisplay();
 	const [importSheetOpen, setImportSheetOpen] = useState(false);
 	const [batchImportOpen, setBatchImportOpen] = useState(false);
@@ -1491,7 +1494,20 @@ const Library: React.FC = () => {
 								params: { id: cardMenu.id },
 							}),
 					},
+					{
+						label: cardMenu?.seriesKey ? "Delete series" : "Delete collection",
+						icon: Trash2,
+						destructive: true,
+						onSelect: () => cardMenu && setDeletingCardId(cardMenu.id),
+					},
 				]}
+			/>
+			<CollectionDeleteConfirm
+				collection={(deletingCardId && collectionsById.get(deletingCardId)) || null}
+				onClose={() => setDeletingCardId(null)}
+				onDeleted={(id) => {
+					if (collectionId === id) navigate({ to: "/tabs/library", search: {} });
+				}}
 			/>
 
 			<ConfirmDialog

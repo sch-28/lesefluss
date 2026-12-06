@@ -5,7 +5,8 @@ import { useUpgradeOnOpen } from "@/pages/reader/use-upgrade-on-open";
 import { queryHooks } from "@/services/db/hooks";
 import type { Book } from "@/services/db/schema";
 import { useChapterGate } from "./chapter-gate";
-import { LoadingHeader, LoadStatus } from "./load-status";
+import { LoadStatus } from "./load-status";
+import { LoadingHeader } from "./reader-opening";
 import { RenderedBook } from "./rendered-book";
 import type { RsvpRequest } from "./use-rsvp-start";
 
@@ -35,7 +36,7 @@ export function TextBookShell({
 	const ready = text && wordIndex && font && (images || imagesFailed) && chapter.isReady;
 	return (
 		<>
-			{!ready && <LoadingHeader title={book.title} />}
+			{!ready && <LoadingHeader book={book} />}
 			<ReaderAnnouncer />
 			{ready ? (
 				<RenderedBook

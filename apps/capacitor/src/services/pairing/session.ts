@@ -37,6 +37,8 @@ const MAX_POLL_FAILURES = 3;
 type Deps = {
 	engine: DesktopPairing;
 	transport: PairTransport;
+	/** Where the shown link points; lesefluss.app when not given. */
+	linkOrigin?: string;
 	now?: () => number;
 	wait?: (ms: number) => Promise<void>;
 };
@@ -109,7 +111,7 @@ export class PairSession {
 			this.code = { sid: created.sid, secret: newPairSecret() };
 			this.set({
 				step: "showing",
-				link: pairLink(this.code),
+				link: pairLink(this.code, this.deps.linkOrigin),
 				typed: formatPairCode(this.code),
 				expiresAt: created.expiresAt,
 			});

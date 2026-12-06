@@ -22,6 +22,8 @@ export interface ConfirmDialogProps {
 	destructive?: boolean;
 	variant?: ConfirmDialogVariant;
 	onConfirm?: () => void;
+	/** Between the description and the buttons, e.g. an option the action takes. */
+	children?: React.ReactNode;
 }
 
 export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
@@ -34,6 +36,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 	destructive,
 	variant = "confirm",
 	onConfirm,
+	children,
 }) => {
 	const isInfo = variant === "info";
 	const action = confirmLabel ?? (isInfo ? "OK" : "Confirm");
@@ -50,6 +53,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 						</AlertDialogDescription>
 					)}
 				</AlertDialogHeader>
+				{children}
 				<AlertDialogFooter>
 					{!isInfo && <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>}
 					<AlertDialogAction onClick={onConfirm} variant={destructive ? "destructive" : "default"}>

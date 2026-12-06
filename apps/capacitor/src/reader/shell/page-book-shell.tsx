@@ -10,9 +10,9 @@ import { attachLayoutView } from "./layout-views/layout-view";
 import { type ShownPage, wholePages } from "./layout-views/page-positions";
 import type { PagesView } from "./layout-views/pages";
 import type { StripView } from "./layout-views/strip";
-import { LoadingHeader } from "./load-status";
 import { PageChrome } from "./page-chrome";
 import { usePageDiscussion } from "./page-discussion";
+import { LoadingHeader } from "./reader-opening";
 import { useBookFile } from "./use-book-file";
 import { useFileHints } from "./use-file-hints";
 import { useHeldSession } from "./use-held-session";
@@ -60,7 +60,7 @@ export function PageBookShell({ book, filePath }: { book: Book; filePath: string
 	if (!session || !outline || !isLayoutKnown)
 		return (
 			<>
-				<LoadingHeader title={book.title} />
+				<LoadingHeader book={book} />
 				<ReaderAnnouncer />
 			</>
 		);

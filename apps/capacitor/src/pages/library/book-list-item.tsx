@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import type React from "react";
 import { useId } from "react";
+import { bookTitle } from "@/utils/entry-title";
 import BookCover from "../../components/book-cover";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
 import { DeviceBadge } from "../../components/device-sync";
@@ -88,7 +89,7 @@ const BookListItem: React.FC<BookListItemProps> = ({
 				draggable={draggable}
 				data-book-title={book.title}
 				data-selected={selectable && selected ? "true" : undefined}
-				aria-label={book.title}
+				aria-label={bookTitle(book)}
 				aria-describedby={detailsId}
 				aria-pressed={selectable ? selected : undefined}
 				className="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-3 rounded-sm border-0 bg-transparent p-0 text-left text-foreground outline-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:opacity-70"
@@ -114,7 +115,7 @@ const BookListItem: React.FC<BookListItemProps> = ({
 				<div className="min-w-0 flex-1">
 					<div className="truncate font-medium text-sm leading-5">
 						{badge && !showsAuthor && <>{badge} </>}
-						{book.title}
+						{bookTitle(book)}
 					</div>
 					<div id={detailsId}>
 						<BookFieldLines
@@ -135,7 +136,9 @@ const BookListItem: React.FC<BookListItemProps> = ({
 					</div>
 				</div>
 			</button>
-			{!selectable && <CardMoreButton title={book.title} onMenu={onMenu} className="shrink-0" />}
+			{!selectable && (
+				<CardMoreButton title={bookTitle(book)} onMenu={onMenu} className="shrink-0" />
+			)}
 		</div>
 	);
 };

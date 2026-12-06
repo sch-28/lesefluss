@@ -301,6 +301,7 @@ describe("importing a folder", () => {
 		]);
 		expect(pipeline.createCollectionWithBooks).toHaveBeenCalledWith("Saga", ["book-1", "book-2"], {
 			ordered: true,
+			series: false,
 		});
 	});
 
@@ -341,6 +342,7 @@ describe("importing a folder", () => {
 			["book-1", "had-2", "had-3"],
 			{
 				ordered: true,
+				series: false,
 			},
 		);
 	});
@@ -451,6 +453,7 @@ describe("importing a folder", () => {
 		expect(pipeline.commitStagedImport).toHaveBeenCalledTimes(2);
 		expect(pipeline.createCollectionWithBooks).toHaveBeenCalledWith("Saga", ["book-1", "book-2"], {
 			ordered: true,
+			series: false,
 		});
 
 		fetch.mockClear();

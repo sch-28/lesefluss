@@ -8,6 +8,7 @@ import { serverNow } from "../sync/server-clock";
 import type { ReceiveDeps } from "./receive";
 
 export { getPairEngine } from "./engine";
+export { acceptedPairOrigins, pairLinkOrigin } from "./link-origin";
 export { onPendingPairCode, setPendingPairCode, takePendingPairCode } from "./pending-code";
 export {
 	planAll,

@@ -3,6 +3,7 @@ import { formatCount } from "@/utils/format-number";
 import { formatPercent } from "@/utils/format-percent";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
 import { formatDate } from "../../utils/date-utils";
+import { bookTitle } from "../../utils/entry-title";
 import { formatReadingTime } from "../../utils/reading-time";
 import { bookCount } from "./bulk-summary";
 import type { SeriesMemberships } from "./group-by";
@@ -46,13 +47,16 @@ const bookOnly =
 	(item: LibraryItem, ctx: CellContext) =>
 		item.kind === "book" ? text(item, ctx) : "";
 
+export const itemTitle = (item: LibraryItem) =>
+	item.kind === "book" ? bookTitle(item.book) : item.sortKey.title;
+
 export const TABLE_COLUMNS: readonly TableColumn[] = [
 	{
 		id: "title",
 		label: "Title",
 		width: "minmax(9rem, 3fr)",
 		sortBy: "title",
-		text: (item) => item.sortKey.title,
+		text: itemTitle,
 	},
 	{
 		id: "author",

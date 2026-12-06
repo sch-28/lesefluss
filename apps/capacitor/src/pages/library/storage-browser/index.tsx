@@ -7,7 +7,6 @@ import { AlertTriangle, ChevronRight, HardDrive, Loader2 } from "lucide-react";
 import { useCallback, useState } from "react";
 import { goBack } from "@/components/app-shell/go-back";
 import { PageHeader } from "@/components/app-shell/page-header";
-import { useDownloadSizeConfirm } from "@/components/download-size-confirm";
 import { EmptyState } from "@/components/empty-state";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { PageBody } from "@/components/page-body";
@@ -25,9 +24,9 @@ import { queryHooks } from "@/services/db/hooks";
 import { FileRow, FolderRow } from "./entry-rows";
 import { ImportFooter } from "./import-footer";
 import { ImportResult } from "./import-result";
+import { ImportSheet } from "./import-sheet";
 import { useInViewLoads } from "./use-in-view-loads";
 import { type Crumb, type ImportRun, useStorageBrowser } from "./use-storage-browser";
-import { WatchFolderRow } from "./watch-folder-row";
 
 /** The fixed bar's height, so the list's end scrolls clear of it whichever rows the bar shows. */
 function useFixedBarHeight() {
@@ -239,8 +238,7 @@ function Browser({
 	backTo: "/tabs/library/storage" | "/tabs/library";
 }) {
 	const router = useRouter();
-	const sizeConfirm = useDownloadSizeConfirm();
-	const browser = useStorageBrowser(connection.id, connection.label, sizeConfirm.confirmSize);
+	const browser = useStorageBrowser(connection.id, connection.label);
 	const [query, setQuery] = useState("");
 	const files = browser.entries.filter((e): e is StorageFile => e.kind === "file");
 	const picked = files.filter((f) => browser.picked.has(f.key) && !f.unavailable);
@@ -251,8 +249,6 @@ function Browser({
 	const source = browser.source;
 	const statsOf = source?.folderStats?.bind(source);
 	const here = browser.trail[browser.trail.length - 1];
-	const isListed =
-		!browser.summary && (browser.entries.length > 0 || (!browser.loading && !browser.error));
 
 	const back = () => {
 		if (browser.trail.length > 1 && !browser.run) browser.goUpTo(browser.trail.length - 2);
@@ -382,17 +378,6 @@ function Browser({
 						</SettingsSection>
 					)}
 				</div>
-
-				{browser.folderPath && isListed && (
-					<SettingsSection>
-						<WatchFolderRow
-							connectionId={connection.id}
-							folderPath={browser.folderPath}
-							folderName={here?.title ?? ""}
-							disabled={!!browser.run}
-						/>
-					</SettingsSection>
-				)}
 			</PageBody>
 
 			{!browser.summary && (
@@ -406,22 +391,23 @@ function Browser({
 					) : (
 						<PageContainer width="text" className="px-4 py-3">
 							<ImportFooter
-								mode={browser.mode}
-								onModeChange={browser.setMode}
 								files={files}
 								picked={picked}
-								hasMore={browser.hasMore}
 								loading={browser.loading}
 								hasFolders={browser.entries.some((e) => e.kind === "folder")}
 								isOpds={isOpds}
-								onImportAll={() => void browser.importAllAsCollection()}
-								onImportPicked={() => void browser.importPicked()}
+								onImportAll={browser.askFolder}
+								onImportPicked={browser.askPicked}
 							/>
 						</PageContainer>
 					)}
 				</div>
 			)}
-			{sizeConfirm.dialog}
+			<ImportSheet
+				request={browser.request}
+				onCancel={browser.cancelImport}
+				onConfirm={browser.confirmImport}
+			/>
 		</div>
 	);
 }

@@ -17,6 +17,7 @@ vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: {
 		useMoveCollection: () => ({ mutate: moveCollection }),
 		useDeleteCollection: () => ({ mutate: removeCollection }),
+		useBulkBookActions: () => ({ run: vi.fn() }),
 		useSetCollectionView: () => ({ mutate: setCollectionView }),
 	},
 }));

@@ -21,14 +21,17 @@ import { SegmentedControl } from "@lesefluss/ui/segmented-control";
 import { Switch } from "@lesefluss/ui/switch";
 import { cn } from "@lesefluss/ui/utils";
 import { useBlocker, useRouter } from "@tanstack/react-router";
-import { ChevronRight, FileUp, ListOrdered } from "lucide-react";
+import { ChevronRight, FileUp, ListOrdered, Trash2 } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CARD } from "@/components/card";
 import { importRequest } from "../../commands/global";
 import { NotFound } from "../../components/app-shell/not-found";
 import { BookSelection, type QuickFilter } from "../../components/collections/book-selection";
+import { CollectionDeleteConfirm } from "../../components/collections/collection-delete-confirm";
 import { ReservedCard } from "../../components/reserved-card";
+import { toast } from "../../components/toast";
+import { unwatchFolder, watchFolder } from "../../services/connectors/folder-watch";
 import { queryHooks } from "../../services/db/hooks";
 import {
 	type CollectionCover,
@@ -36,11 +39,13 @@ import {
 	isCardCollection,
 } from "../../services/db/queries/collections";
 import type { Book } from "../../services/db/schema";
+import { DangerRow, DangerZone } from "../_shared/danger-zone";
 import { textareaClass } from "./book-edit-fields";
 import { BookEditLayout, UnsavedMark, useIsWideLayout } from "./book-edit-layout";
 import { CollectionCoverPicker } from "./collection-cover-picker";
 import { announceDisplay, displayTarget } from "./collection-display-toast";
 import { useReadingListImport } from "./use-reading-list-import";
+import { useLibraryRefreshLabel, watchCheckWhen } from "./watched-folder-note";
 
 type Display = "shelf" | "card";
 
@@ -166,6 +171,14 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 	const [description, setDescription] = useState(collection?.description ?? "");
 	const storedCover = storedCollectionCover(collection);
 	const [cover, setCover] = useState<CollectionCover | null>(storedCover);
+	const folder =
+		collection?.sourceConnectorId && collection.sourcePath
+			? { connectorId: collection.sourceConnectorId, path: collection.sourcePath }
+			: null;
+	const storedWatched = !!collection?.watched;
+	const [watched, setWatched] = useState(storedWatched);
+	const [isDeleting, setIsDeleting] = useState(false);
+	const refreshLabel = useLibraryRefreshLabel();
 	// A series is always numbered.
 	const ordered = keepOrder || asSeries;
 	const [selected, setSelected] = useState<Set<string>>(() =>
@@ -195,6 +208,7 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 	const descriptionChanged =
 		mode.kind === "edit" && description.trim() !== (collection?.description ?? "");
 	const coverChanged = mode.kind === "edit" && !sameCover(cover, storedCover);
+	const watchChanged = mode.kind === "edit" && !!folder && watched !== storedWatched;
 	const coverBooks = useMemo(
 		() => library.filter((b) => selected.has(b.id) && covers?.has(b.id)),
 		[library, selected, covers],
@@ -208,7 +222,8 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 				orderChanged ||
 				displayChanged ||
 				descriptionChanged ||
-				coverChanged;
+				coverChanged ||
+				watchChanged;
 	const canSave =
 		mode.kind === "add"
 			? selected.size > 0
@@ -292,6 +307,14 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 					remove: removed,
 				},
 			});
+			if (watchChanged && folder) {
+				try {
+					if (watched) await watchFolder(folder, trimmed);
+					else await unwatchFolder(mode.id);
+				} catch {
+					toast.error(watched ? "Couldn't watch its folder" : "Couldn't stop watching its folder");
+				}
+			}
 		} catch {
 			// The mutation toasts its own failure; the page stays for a retry.
 			return;
@@ -355,7 +378,12 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 	const onlyPicks =
 		mode.kind === "create"
 			? trimmed === "" && !keepOrder && asSeries === opensAsSeries
-			: !nameChanged && !orderChanged && !displayChanged && !descriptionChanged && !coverChanged;
+			: !nameChanged &&
+				!orderChanged &&
+				!displayChanged &&
+				!descriptionChanged &&
+				!coverChanged &&
+				!watchChanged;
 	const picksPending = mode.kind === "edit" ? pickCount : selected.size;
 
 	return (
@@ -448,6 +476,17 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 									books={coverBooks}
 									covers={covers ?? EMPTY_COVERS}
 								/>
+								{folder && (
+									<div className="flex items-center justify-between gap-3">
+										<div className="min-w-0">
+											<Label htmlFor="collection-watch">Watch its folder</Label>
+											<p className="m-0 text-muted-foreground text-xs">
+												Adds new files from its storage folder {watchCheckWhen(refreshLabel)}
+											</p>
+										</div>
+										<Switch id="collection-watch" checked={watched} onCheckedChange={setWatched} />
+									</div>
+								)}
 							</>
 						)}
 						{mode.kind === "create" && !isNewSeries && (
@@ -513,6 +552,13 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 					firstIds={mode.kind === "edit" ? memberIds : undefined}
 					covers={covers}
 				/>
+				{mode.kind === "edit" && collection && (
+					<DangerZone className="mt-6">
+						<DangerRow icon={Trash2} disabled={isSaving} onClick={() => setIsDeleting(true)}>
+							{collection.seriesKey ? "Delete series" : "Delete collection"}
+						</DangerRow>
+					</DangerZone>
+				)}
 			</div>
 
 			<AlertDialog
@@ -551,6 +597,14 @@ export const CollectionBooksForm: React.FC<FormProps> = ({
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
+			<CollectionDeleteConfirm
+				collection={isDeleting ? collection : null}
+				onClose={() => setIsDeleting(false)}
+				onDeleted={() => {
+					isLeavingRef.current = true;
+					void router.navigate({ to: "/tabs/library", search: {}, replace: true });
+				}}
+			/>
 		</BookEditLayout>
 	);
 };

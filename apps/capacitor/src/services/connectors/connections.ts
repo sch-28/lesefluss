@@ -3,8 +3,9 @@ import { checkAddress, displayHostOf, isS3PathStyle } from "@lesefluss/core/conn
 import { randomSessionId } from "../../utils/random-id";
 import { MIN_SECRET_LENGTH, redactLocator } from "../../utils/redact";
 import { queries } from "../db/queries";
-import type { ConnectorRow } from "../db/schema";
+import type { Book, ConnectorRow } from "../db/schema";
 import { getDesktopBridge } from "../desktop";
+import { isPageBook } from "../page-books";
 import { serverNow } from "../sync/server-clock";
 import { testOpds } from "./opds";
 import { checkS3Fields, testS3 } from "./s3";
@@ -163,6 +164,27 @@ export async function listConnections(): Promise<Connection[]> {
 /** Drops this device's keys only: the connection stays, "not connected here", on every device. */
 export async function forgetConnectionKeys(id: string): Promise<void> {
 	await deleteConnectorConfig(id);
+}
+
+type ConnectionBook = Pick<
+	Book,
+	"id" | "filePath" | "positionUnit" | "deleted" | "sourceConnectorId" | "sourcePath"
+>;
+
+/**
+ * The books that came from a connection, and those of them that only stream
+ * from it: page books with no copy on this device, which no longer open once
+ * it is gone. A text book keeps its words in the library and stays readable.
+ */
+export function connectionBooks<B extends ConnectionBook>(
+	connectionId: string,
+	books: readonly B[],
+): { fromIt: B[]; notDownloaded: B[] } {
+	const fromIt = books.filter((b) => !b.deleted && b.sourceConnectorId === connectionId);
+	return {
+		fromIt,
+		notDownloaded: fromIt.filter((b) => isPageBook(b) && !!b.sourcePath && !b.filePath),
+	};
 }
 
 /** Forgets the keys on this device and removes the connection everywhere; the user's storage is never touched. */

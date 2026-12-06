@@ -74,6 +74,15 @@ describe("table columns", () => {
 		expect(moveColumn(ids, "title", 3)).toEqual([...ids]);
 	});
 
+	it("titles a storage book without its file's order number, like the grid (LESE-370)", () => {
+		const book = makeBook({ id: "b", title: "001. Fantastic Four", sourceConnectorId: "nas" });
+		const [item] = buildLibraryItems([book], [], new Map(), 0, new Map());
+		const title = TABLE_COLUMNS.find((c) => c.id === "title");
+		expect(title?.text(item, { seriesMemberships: new Map(), collections: new Map() })).toBe(
+			"Fantastic Four",
+		);
+	});
+
 	it("fills each cell from the book and the collections it is in", () => {
 		const book = makeBook({
 			id: "b",

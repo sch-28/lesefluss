@@ -175,6 +175,39 @@ describe("watching a folder (LESE-270.6)", () => {
 		expect(await getCollectionBookIds(other.id)).toEqual([]);
 	});
 
+	it("makes the collection the import sheet asked for: a series, on a shelf (LESE-371)", async () => {
+		insertBook("b1", "comics/part-7/1.cbz");
+		const id = await intoOrderedCollection("part-7", ["b1"], FOLDER, {
+			series: true,
+			display: "shelf",
+		});
+		const [collection] = await getCollections();
+		expect(collection.id).toBe(id);
+		expect(collection.seriesKey).toBeTruthy();
+		expect(collection.display).toBeNull();
+		expect(await getCollectionBookIds(id)).toEqual(["b1"]);
+	});
+
+	it("joins a series of that name without moving its folder or its look", async () => {
+		insertBook("b1", "comics/part-7/1.cbz");
+		const id = await intoOrderedCollection("part-7", ["b1"], FOLDER, {
+			series: true,
+			display: "shelf",
+		});
+		insertBook("b2", "comics/other/2.cbz");
+		const other = { connectorId: FOLDER.connectorId, path: "comics/other" };
+		expect(await intoOrderedCollection("Part-7", ["b2"], other, { series: true })).toBe(id);
+		const [collection] = await getCollections();
+		expect(collection).toMatchObject({ id, display: null, sourcePath: FOLDER.path });
+		expect(await getCollectionBookIds(id)).toEqual(["b1", "b2"]);
+	});
+
+	it("shows a folder's collection as one card by default", async () => {
+		const id = await intoOrderedCollection("part-7", [], FOLDER);
+		const [collection] = await getCollections();
+		expect(collection).toMatchObject({ id, display: "card", seriesKey: null });
+	});
+
 	describe("a new file of a name-ordered folder (LESE-362)", () => {
 		const numbered = async (id: string) =>
 			(await getCollectionMembers(id)).map((m) => [m.bookId, m.seriesIndex]);

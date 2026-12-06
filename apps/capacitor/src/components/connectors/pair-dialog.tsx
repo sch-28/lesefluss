@@ -23,10 +23,12 @@ import { KEYS_STAY_IN_TAB } from "@/services/connectors/secure-store";
 import type { TestResult } from "@/services/connectors/types";
 import { connectorKeys } from "@/services/db/hooks/query-keys";
 import {
+	acceptedPairOrigins,
 	getPairEngine,
 	PairSession,
 	type PairState,
 	pairDeviceName,
+	pairLinkOrigin,
 	planAll,
 	type ReceivePlan,
 	type ReceiveResult,
@@ -193,7 +195,10 @@ function PairSessionView({
 }) {
 	const engine = getPairEngine();
 	const session = useMemo(
-		() => (engine ? new PairSession({ engine, transport: serverPairTransport }) : null),
+		() =>
+			engine
+				? new PairSession({ engine, transport: serverPairTransport, linkOrigin: pairLinkOrigin() })
+				: null,
 		[engine],
 	);
 	const [saved, setSaved] = useState<ReceiveResult[] | null>(null);
@@ -256,7 +261,7 @@ function EnterCode({ onCode }: { onCode: (code: PairCode) => void }) {
 	const [text, setText] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const submit = () => {
-		const code = parsePairInput(text);
+		const code = parsePairInput(text, acceptedPairOrigins());
 		if (!code) setError("That is not a code from Connect another device");
 		else onCode(code);
 	};

@@ -28,8 +28,8 @@ export function randomCodeText(length: number): string {
 export const newPairSecret = () => randomCodeText(PAIR_SECRET_LENGTH);
 
 /** What the QR code holds. The secret sits in the fragment, which no server or log receives. */
-export function pairLink({ sid, secret }: PairCode): string {
-	return `${PAIR_ORIGIN}${PAIR_PATH}#${sid}.${secret}`;
+export function pairLink({ sid, secret }: PairCode, origin: string = PAIR_ORIGIN): string {
+	return `${origin}${PAIR_PATH}#${sid}.${secret}`;
 }
 
 /** "ABCD-EFGH-JKLM-NPQR-STUV-WXYZ": the session, then the secret, in groups of four. */
@@ -50,21 +50,27 @@ export function parsePairFragment(fragment: string): PairCode | null {
 	return isPairSid(sid) && isPairSecret(secret) ? { sid, secret } : null;
 }
 
-/** A pair link, exactly this origin and path. */
-export function parsePairLink(raw: string): PairCode | null {
+/** A pair link on exactly one of `origins` and this path. */
+export function parsePairLink(
+	raw: string,
+	origins: readonly string[] = [PAIR_ORIGIN],
+): PairCode | null {
 	let url: URL;
 	try {
 		url = new URL(raw.trim());
 	} catch {
 		return null;
 	}
-	if (url.origin !== PAIR_ORIGIN || url.pathname !== PAIR_PATH || url.search) return null;
+	if (!origins.includes(url.origin) || url.pathname !== PAIR_PATH || url.search) return null;
 	return parsePairFragment(url.hash);
 }
 
 /** What the user typed or pasted: the code in any case and spacing, or the full link. */
-export function parsePairInput(raw: string): PairCode | null {
+export function parsePairInput(
+	raw: string,
+	origins: readonly string[] = [PAIR_ORIGIN],
+): PairCode | null {
 	const text = raw.trim();
-	if (/^https?:\/\//i.test(text)) return parsePairLink(text);
+	if (/^https?:\/\//i.test(text)) return parsePairLink(text, origins);
 	return fromCompact(text.toUpperCase().replace(/[^A-Z0-9]/g, ""));
 }

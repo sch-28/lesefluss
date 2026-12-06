@@ -11,7 +11,7 @@ import { CellEditor, isEditableColumn } from "./cell-editors";
 import { itemKey, type LibraryGroup, layoutRows } from "./group-by";
 import { rowTokens } from "./library-focus";
 import { type LibraryItem, type SortBy, type SortState, sortDirection } from "./sort-filter";
-import type { CellContext, ColumnId, TableColumn } from "./table-columns";
+import { type CellContext, type ColumnId, itemTitle, type TableColumn } from "./table-columns";
 import { useColumnDrag } from "./use-column-drag";
 import { useScroller, useScrollToFocused } from "./virtual-book-grid";
 
@@ -227,7 +227,7 @@ const LibraryTable: React.FC<Props> = ({
 						}
 						const item = row.items[0] as LibraryItem;
 						const isBook = item.kind === "book";
-						const title = item.sortKey.title;
+						const title = itemTitle(item);
 						const inCard = isBook ? inCollection.get(item.book.id) : undefined;
 						const selected = isBook && selection.isSelected(item.book.id);
 						const dimmed = !isBook && selection.isSelecting;

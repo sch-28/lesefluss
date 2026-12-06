@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useState } from "react";
+import { entryTitle } from "@/utils/entry-title";
 import { ActionSheet, type ActionSheetItem } from "../../components/action-sheet";
 import { CARD_TITLE } from "../../components/card";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
@@ -47,7 +48,6 @@ import { type DetailAction, DetailShell } from "../_shared/detail-shell";
 import CardMoreButton from "./card-more-button";
 import { collectionCoverSrc } from "./collection-cover";
 import { CollectionOfflineCard } from "./collection-offline-card";
-import { entryTitle } from "./entry-title";
 import { isKeepBusy, keepOffline, keepOfflineRuns } from "./keep-offline-row";
 import {
 	type CollectionSlot,

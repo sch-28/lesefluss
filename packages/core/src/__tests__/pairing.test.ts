@@ -84,6 +84,17 @@ describe("pair code", () => {
 		expect(parsePairFragment("ABCDEFGH.JKLMNPQRSTUVWXYZ.X")).toBeNull();
 	});
 
+	it("links to the origin it is given and parses only the origins allowed", () => {
+		const code = { sid: "ABCDEFGH", secret: "JKLMNPQRSTUVWXYZ" };
+		const dev = pairLink(code, "https://app.lesefluss.dev");
+		expect(dev).toBe("https://app.lesefluss.dev/pair#ABCDEFGH.JKLMNPQRSTUVWXYZ");
+		expect(parsePairInput(dev)).toBeNull();
+		expect(parsePairInput(dev, ["https://app.lesefluss.dev", "https://lesefluss.app"])).toEqual(
+			code,
+		);
+		expect(parsePairInput(pairLink(code), ["https://app.lesefluss.dev"])).toBeNull();
+	});
+
 	it("draws every letter of the alphabet", () => {
 		const seen = new Set(randomCodeText(4000));
 		expect(seen.size).toBe(32);

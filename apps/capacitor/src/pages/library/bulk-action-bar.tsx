@@ -30,7 +30,8 @@ const MAIN_ACTIONS: MainAction[] = [
 
 /**
  * On a phone it takes the tab bar's place, the count above the actions; on
- * desktop it floats over the grid in one row. Search, filters and sort stay
+ * desktop it floats over the grid, in one row only where the content is wide
+ * enough for it (LESE-370). Search, filters and sort stay
  * usable above it: a selection is meant to be built across several filters,
  * which is the point of it surviving one.
  */
@@ -46,15 +47,15 @@ const BulkActionBar: React.FC<Props> = ({ selection }) => {
 			role="toolbar"
 			aria-label="Selection"
 			data-toast-clear
-			className="fixed inset-x-0 bottom-0 z-40 border-border border-t bg-card pb-[var(--safe-bottom)] md:inset-x-auto md:bottom-6 md:left-[calc(50%+var(--side-nav-w)/2)] md:max-w-[calc(100vw-var(--side-nav-w)-2rem)] md:-translate-x-1/2 md:rounded-xl md:border md:pb-0 md:shadow-lg"
+			className="fixed inset-x-0 bottom-0 z-40 border-border border-t bg-card pb-[var(--safe-bottom)] md:inset-x-auto md:bottom-6 md:left-[calc(50%+var(--side-nav-w)/2)] md:w-[calc(100vw-var(--side-nav-w)-2rem)] md:max-w-md md:-translate-x-1/2 md:rounded-xl md:border md:pb-0 md:shadow-lg xl:w-auto xl:max-w-[calc(100vw-var(--side-nav-w)-2rem)]"
 		>
-			<div className="flex flex-col md:flex-row md:items-center md:gap-2 md:px-2">
-				<div className="flex min-h-11 min-w-0 flex-wrap items-center gap-1 px-2 md:h-12 md:flex-nowrap md:px-0">
+			<div className="flex flex-col xl:flex-row xl:items-center xl:gap-2 xl:px-2">
+				<div className="flex min-h-11 min-w-0 flex-wrap items-center gap-1 px-2 xl:h-12 xl:flex-nowrap xl:px-0">
 					<Button variant="ghost" size="sm" disabled={selection.isRunning} onClick={selection.exit}>
 						<X />
 						Done
 					</Button>
-					<span className="flex-1 whitespace-nowrap px-1 font-semibold text-sm md:min-w-28">
+					<span className="flex-1 whitespace-nowrap px-1 font-semibold text-sm xl:min-w-28">
 						{selection.isRunning
 							? `${selection.progress.done} of ${selection.progress.total}…`
 							: `${selection.picked.length} selected`}
@@ -69,7 +70,7 @@ const BulkActionBar: React.FC<Props> = ({ selection }) => {
 						{selection.allVisibleSelected ? "Deselect all" : `Select all ${selection.visibleCount}`}
 					</Button>
 				</div>
-				<div className="flex flex-wrap items-stretch border-border border-t md:flex-nowrap md:items-center md:gap-1 md:border-t-0 md:border-l md:pl-2">
+				<div className="flex items-stretch border-border border-t xl:items-center xl:gap-1 xl:border-t-0 xl:border-l xl:pl-2">
 					{MAIN_ACTIONS.map(({ label, icon: Icon, sheet }) => (
 						<BarAction
 							key={sheet}
@@ -88,7 +89,7 @@ const BulkActionBar: React.FC<Props> = ({ selection }) => {
 					/>
 					<Separator
 						orientation="vertical"
-						className="my-2 md:mx-1 md:my-0 md:h-6 md:self-center"
+						className="my-2 xl:mx-1 xl:my-0 xl:h-6 xl:self-center"
 					/>
 					<BarAction
 						label="Delete"
@@ -103,7 +104,7 @@ const BulkActionBar: React.FC<Props> = ({ selection }) => {
 	);
 };
 
-/** Icon over label on the phone, the way the tab bar it replaces reads; one line on desktop. */
+/** Icon over label on a phone or a narrow window, the way the tab bar reads; one line on a wide desktop. */
 const BarAction: React.FC<{
 	label: string;
 	ariaLabel?: string;
@@ -118,11 +119,11 @@ const BarAction: React.FC<{
 		disabled={disabled}
 		onClick={onClick}
 		className={cn(
-			"flex min-h-12 flex-1 flex-col items-center justify-center gap-1 rounded-md px-1 py-1 text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 md:min-h-9 md:flex-none md:flex-row md:gap-2 md:px-3 md:text-sm",
+			"flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md px-1 py-1 text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 xl:min-h-9 xl:flex-none xl:flex-row xl:gap-2 xl:px-3 xl:text-sm",
 			destructive ? "text-destructive" : "text-foreground",
 		)}
 	>
-		<Icon className="size-5 shrink-0 md:size-4" />
+		<Icon className="size-5 shrink-0 xl:size-4" />
 		<span className="whitespace-nowrap">{label}</span>
 	</button>
 );

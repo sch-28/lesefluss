@@ -8,6 +8,7 @@ import {
 } from "@/pages/reader/header-width";
 import { LeaveFullscreenButton } from "@/pages/reader/leave-fullscreen-button";
 import type { Book } from "@/services/db/schema";
+import { bookTitle } from "@/utils/entry-title";
 import type { PageCommentControl } from "./page-comment-button";
 import { ReaderHeaderActions } from "./reader-header-actions";
 import { ReaderMenu } from "./reader-menu";
@@ -38,10 +39,8 @@ type Props = Omit<HeaderProps, "fold"> & {
 	onBack: () => void;
 };
 
-/**
- * The header row on the text column. Measured in rem, so large system text folds
- * icons into ⋯ and, with no room left, hides the title; on touch the ⋯ sheet's header still names the book.
- */
+/** The header row on the text column. Measured in rem, so large system text folds icons into ⋯
+ *  and, with no room left, hides the title; on touch the ⋯ sheet's header still names the book. */
 export function ReaderHeader({ title, columnPx, seriesNav, onBack, ...props }: Props) {
 	const ref = useRef<HTMLElement>(null);
 	const size = {
@@ -55,7 +54,7 @@ export function ReaderHeader({ title, columnPx, seriesNav, onBack, ...props }: P
 			ref={ref}
 			width="text"
 			columnWidth={`${columnPx}px`}
-			title={title ?? props.book.title}
+			title={title ?? bookTitle(props.book)}
 			isTitleHidden={fold.isTight}
 			isPacked
 			onBack={onBack}

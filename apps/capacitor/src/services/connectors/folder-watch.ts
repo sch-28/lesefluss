@@ -12,6 +12,7 @@ import { queryClient } from "../query-client";
 import { scheduleSyncPush } from "../sync";
 import { listConnections } from "./connections";
 import {
+	type CollectionShape,
 	type ImportMode,
 	importRemoteFiles,
 	intoOrderedCollection,
@@ -222,8 +223,12 @@ export function checkWatchedFoldersOnOpen(onDone: (summary: WatchSummary) => voi
  * Watch on: the folder's collection (the one an import of it made, else a new
  * one named after it) gets the folder's new files from now on, starting now.
  */
-export async function watchFolder(folder: CollectionFolder, name: string): Promise<string> {
-	const id = await intoOrderedCollection(name, [], folder);
+export async function watchFolder(
+	folder: CollectionFolder,
+	name: string,
+	shape?: CollectionShape,
+): Promise<string> {
+	const id = await intoOrderedCollection(name, [], folder, shape);
 	await setCollectionWatched(id, true);
 	refreshLibrary();
 	scheduleSyncPush();

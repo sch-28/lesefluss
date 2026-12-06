@@ -15,6 +15,7 @@ import { externalSourceUrl } from "@/services/catalog/client";
 import { queryHooks } from "@/services/db/hooks";
 import { providerLabel } from "@/services/serial-scrapers";
 import { IS_READ_ALOUD_SUPPORTED } from "@/services/tts";
+import { bookTitle } from "@/utils/entry-title";
 import { openLink } from "@/utils/open-link";
 import type { HeaderProps } from "./reader-header";
 import { wordMenuItems } from "./word-actions";
@@ -68,5 +69,5 @@ export function ReaderMenu(props: HeaderProps) {
 			onSelect: () => manageBook?.(book),
 		}),
 	];
-	return <ReaderMoreMenu title={book.title} items={items} />;
+	return <ReaderMoreMenu title={bookTitle(book)} items={items} />;
 }

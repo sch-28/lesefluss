@@ -1,11 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type DownloadTotal, totalSize } from "@/components/download-size-confirm";
 import { toast } from "@/components/toast";
 import { useImportStaging } from "@/contexts/import-staging-context";
 import { NO_PROGRESS, type SequentialProgress } from "@/services/batch/run-sequential";
+import { watchFolder } from "@/services/connectors/folder-watch";
 import {
-	type ImportMode,
+	type CollectionShape,
 	importRemoteFiles,
 	listAllFiles,
 	type RemoteImportResult,
@@ -25,6 +25,7 @@ import { scheduleSyncPush } from "@/services/sync";
 import { log } from "@/utils/log";
 import { redactLocator } from "@/utils/redact";
 import { importErrorMessage } from "../import-errors";
+import type { ImportRequest, ImportSettings } from "./import-sheet";
 
 /** `isSearch`: a search's results, which no collection remembers as a folder. */
 export type Crumb = { location: string; title: string; isSearch?: boolean };
@@ -85,12 +86,7 @@ function mergePage(
  * current one, the picked files and the import that runs. The trail stays in
  * memory, never in the route, so a catalog address never lands in history.
  */
-export function useStorageBrowser(
-	connectionId: string,
-	connectionLabel: string,
-	/** Asked before a download; resolves false to leave it. */
-	confirmSize: (total: DownloadTotal) => Promise<boolean> = async () => true,
-) {
+export function useStorageBrowser(connectionId: string, connectionLabel: string) {
 	const qc = useQueryClient();
 	const { stage } = useImportStaging();
 	const [source, setSource] = useState<StorageSource | null>(null);
@@ -106,7 +102,7 @@ export function useStorageBrowser(
 	const listing = useRef(0);
 	const [opening, setOpening] = useState(0);
 	const activeRun = useRef<AbortController | null>(null);
-	const [mode, setMode] = useState<ImportMode>("stream");
+	const [request, setRequest] = useState<ImportRequest | null>(null);
 
 	useEffect(() => () => activeRun.current?.abort(), []);
 
@@ -227,43 +223,24 @@ export function useStorageBrowser(
 		return controller;
 	};
 
-	const sizeAllowed = (files: StorageFile[]) =>
-		mode === "download" ? confirmSize(totalSize(files.map((f) => f.size))) : Promise.resolve(true);
-
-	/** One file goes to the Add-book page like a picked one; several are added straight away. */
-	const importPicked = async () => {
+	/** The picked files, for the import sheet. */
+	const askPicked = () => {
 		if (!source || run) return;
 		const files = entries.filter(
 			(e): e is StorageFile => e.kind === "file" && picked.has(e.key) && !e.unavailable,
 		);
 		if (files.length === 0) return;
-		if (!(await sizeAllowed(files))) return;
-		if (files.length === 1) {
-			const controller = startRun();
-			const one = { done: 0, total: 1, current: files[0].name };
-			setRun((r) => r && advance(r, one, 0));
-			try {
-				const staged = await stageStorageFile(source, files[0], mode, {
-					signal: controller.signal,
-					onProgress: (pct) => setRun((r) => r && advance(r, one, pct)),
-				});
-				setPicked(new Set());
-				stage(staged);
-			} catch (err) {
-				if (!controller.signal.aborted && errorCode(err) !== "CANCELLED") {
-					logFailure("import failed", err);
-					toast.warning(importErrorMessage(err));
-				}
-			} finally {
-				endRun();
-			}
-			return;
-		}
-		await importBatch(files);
+		const here = trail[trail.length - 1];
+		setRequest({
+			scope: "picked",
+			files,
+			defaultName: here?.title || connectionLabel,
+			folderPath: null,
+		});
 	};
 
-	/** Every file of the current folder or feed, as one ordered collection named after it. */
-	const importAllAsCollection = async () => {
+	/** Every file of the current folder or feed, listed first so the sheet can count and size them. */
+	const askFolder = async () => {
 		if (!source || run) return;
 		const here = trail[trail.length - 1];
 		const controller = startRun();
@@ -273,30 +250,94 @@ export function useStorageBrowser(
 		} catch (err) {
 			logFailure("list failed", err);
 			toast.warning(importErrorMessage(err));
+			return;
+		} finally {
 			endRun();
+		}
+		if (controller.signal.aborted) return;
+		if (files.length === 0) {
+			toast.info("No books in this folder to import");
 			return;
 		}
-		// The run bar goes while the size is asked, so nothing looks started before the yes.
-		endRun();
-		if (controller.signal.aborted || !(await sizeAllowed(files))) return;
-		const folderPath = here.isSearch ? null : source.folderPath(here.location);
-		await importBatch(files, here.title || connectionLabel, startRun(), folderPath);
+		setRequest({
+			scope: "folder",
+			files,
+			defaultName: here.title || connectionLabel,
+			folderPath: here.isSearch ? null : source.folderPath(here.location),
+		});
+	};
+
+	const confirmImport = async (settings: ImportSettings) => {
+		const asked = request;
+		setRequest(null);
+		if (!source || run || !asked) return;
+		const { files } = asked;
+		// One loose file goes to the Add-book page like a picked one, to check its details there.
+		if (files.length === 1 && settings.kind === "none") {
+			await stageOne(files[0], settings);
+			return;
+		}
+		const shape: CollectionShape = {
+			series: settings.kind === "series",
+			display: settings.display,
+		};
+		const collectionName = settings.kind === "none" ? undefined : settings.name;
+		const result = await importBatch(files, settings, collectionName, shape, asked.folderPath);
+		// A watch checks the folder at once, which would bring back a cancelled run's files.
+		const finished = result && !result.cancelled && result.collectionId;
+		if (finished && settings.watch && collectionName && asked.folderPath) {
+			try {
+				await watchFolder(
+					{ connectorId: source.connectorId, path: asked.folderPath },
+					collectionName,
+					shape,
+				);
+			} catch (err) {
+				logFailure("watch failed", err);
+				toast.warning("Imported, but the folder couldn't be watched. Try again in its collection.");
+			}
+		}
+	};
+
+	const stageOne = async (file: StorageFile, settings: ImportSettings) => {
+		if (!source) return;
+		const controller = startRun();
+		const one = { done: 0, total: 1, current: file.name };
+		setRun((r) => r && advance(r, one, 0));
+		try {
+			const staged = await stageStorageFile(source, file, settings.mode, {
+				signal: controller.signal,
+				onProgress: (pct) => setRun((r) => r && advance(r, one, pct)),
+			});
+			setPicked(new Set());
+			stage(staged);
+		} catch (err) {
+			if (!controller.signal.aborted && errorCode(err) !== "CANCELLED") {
+				logFailure("import failed", err);
+				toast.warning(importErrorMessage(err));
+			}
+		} finally {
+			endRun();
+		}
 	};
 
 	const importBatch = async (
 		files: StorageFile[],
-		collectionName?: string,
-		controller = startRun(),
-		folderPath: string | null = null,
-	) => {
-		if (!source) return;
+		settings: ImportSettings,
+		collectionName: string | undefined,
+		collectionShape: CollectionShape,
+		folderPath: string | null,
+	): Promise<RemoteImportResult | null> => {
+		if (!source) return null;
+		const controller = startRun();
 		try {
 			const result = await importRemoteFiles({
 				source,
 				files,
 				collectionName,
+				collectionShape,
 				folderPath,
-				mode,
+				mode: settings.mode,
 				describeError: (err) => {
 					logFailure("import failed", err);
 					return importErrorMessage(err);
@@ -307,9 +348,11 @@ export function useStorageBrowser(
 			});
 			setSummary({ ...result, total: files.length });
 			setPicked(new Set());
+			return result;
 		} catch (err) {
 			logFailure("batch failed", err);
 			toast.warning(importErrorMessage(err));
+			return null;
 		} finally {
 			endRun();
 			afterImport();
@@ -330,8 +373,9 @@ export function useStorageBrowser(
 		inLibrary,
 		run,
 		summary,
-		mode,
-		setMode,
+		request,
+		cancelImport: () => setRequest(null),
+		confirmImport: (settings: ImportSettings) => void confirmImport(settings),
 		dismissSummary: () => setSummary(null),
 		open,
 		goUpTo,
@@ -342,7 +386,7 @@ export function useStorageBrowser(
 			source && trail.length > 0
 				? void load(source, trail[trail.length - 1], null)
 				: setOpening((n) => n + 1),
-		importPicked,
-		importAllAsCollection,
+		askPicked,
+		askFolder: () => void askFolder(),
 	};
 }

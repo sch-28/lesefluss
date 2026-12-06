@@ -7,15 +7,13 @@ import { holdBookText } from "@/services/book-text-holds";
 import { queryHooks } from "@/services/db/hooks";
 import { isPageBook } from "@/services/page-books";
 import { useReaderView } from "@/services/reader-view";
-import { LoadingHeader, LoadStatus } from "./load-status";
 import { PageBookShell } from "./page-book-shell";
 import { PdfPageShell } from "./pdf-page-shell";
+import { ReaderOpening } from "./reader-opening";
 import { TextBookShell } from "./text-book-shell";
 import { useRsvpRequest } from "./use-rsvp-start";
 import { useBookWithFile, useOriginalOnDevice } from "./view-row";
 import "../dom/reader.css";
-
-const NOT_YET = { isReady: false, overlay: null };
 
 export default function ReaderShell({
 	id,
@@ -56,9 +54,8 @@ export default function ReaderShell({
 				<PageBookShell book={book} filePath={withFile?.filePath ?? null} />
 			) : !book || (pdf && isOnDevice === undefined) ? (
 				<>
-					<LoadingHeader title={book?.title ?? ""} />
+					<ReaderOpening book={book} />
 					<ReaderAnnouncer />
-					<LoadStatus chapter={NOT_YET} isError={false} isEmpty={false} />
 				</>
 			) : pdf && isOnDevice ? (
 				<PdfPageShell book={pdf} />

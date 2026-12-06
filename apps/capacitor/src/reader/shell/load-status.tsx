@@ -1,5 +1,4 @@
 import type { CSSProperties } from "react";
-import { PageHeader } from "@/components/app-shell/page-header";
 import { useAppearanceSettings } from "@/hooks/use-appearance-settings";
 import { ReaderSkeleton } from "@/pages/reader/reader-skeleton";
 import type { useChapterGate } from "./chapter-gate";
@@ -38,20 +37,7 @@ export function LoadStatus({ chapter, isError, isEmpty }: StatusProps) {
 	);
 }
 
-/** The loaded reader's header row, empty of actions, so its back and title stay put when the book lands. */
-export function LoadingHeader({ title }: { title: string }) {
-	return (
-		<PageHeader
-			width="text"
-			columnWidth={`${useLoadingColumn().column}px`}
-			title={title}
-			isPacked
-			backTo="/tabs/library"
-		/>
-	);
-}
-
 /** The loaded reader's columns (`chromeColumn`), the reader then spanning the window. */
-function useLoadingColumn() {
+export function useLoadingColumn() {
 	return chromeColumn(useAppearanceSettings(), window.innerWidth, false);
 }

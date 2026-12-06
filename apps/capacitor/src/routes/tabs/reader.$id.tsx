@@ -10,7 +10,14 @@ import { isPageBook } from "@/services/page-books";
 import { queryClient } from "@/services/query-client";
 import { ReaderCollectionContext, readerCollectionParam } from "@/services/reader-collection";
 
-const ReaderShell = lazy(() => import("@/reader/shell/reader-shell"));
+type Shell = typeof import("@/reader/shell/reader-shell").default;
+let loadedShell: Shell | null = null;
+const loadShell = () =>
+	import("@/reader/shell/reader-shell").then((module) => {
+		loadedShell = module.default;
+		return module;
+	});
+const LazyShell = lazy(loadShell);
 
 /**
  * `mode: "rsvp"` opens the book in RSVP whatever the default reader mode;
@@ -31,7 +38,9 @@ export const Route = createFileRoute("/tabs/reader/$id")({
 	// on hover/touchstart (defaultPreload: "intent"), so the prefetches run
 	// ahead of route activation. A page book has no text, so its content is
 	// never fetched; an uncached row is read first to tell.
-	loader: ({ params }) => {
+	// The shell's code is awaited too: a first open then paints the reader's own
+	// opening header at once instead of an empty Suspense frame (LESE-370).
+	loader: async ({ params }) => {
 		const { id } = params;
 		const detail = queryClient.prefetchQuery({
 			queryKey: bookKeys.detail(id),
@@ -56,6 +65,7 @@ export const Route = createFileRoute("/tabs/reader/$id")({
 				const row = rowOf();
 				if (row && !isPageBook(row)) prefetchText();
 			});
+		if (!loadedShell) await loadShell();
 	},
 	component: ReaderRoute,
 });
@@ -87,6 +97,7 @@ function ClearModeOnCommit({ isRsvpStart }: { isRsvpStart: boolean }) {
 
 function ReaderBody({ id, isRsvpStart }: { id: string; isRsvpStart: boolean }) {
 	const bookActions = useBookActions({ surface: "reader" });
+	const ReaderShell = loadedShell ?? LazyShell;
 	return (
 		<ManageBookContext.Provider value={bookActions.open}>
 			<Suspense fallback={<div className="min-h-screen bg-background" />}>

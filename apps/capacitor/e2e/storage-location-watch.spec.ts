@@ -132,7 +132,7 @@ for (const viewport of [
 			expect(bucket.methods.every((m) => m === "GET" || m === "HEAD")).toBe(true);
 		});
 
-		test("a watched folder adds its new files and keeps them when watching stops", async ({
+		test("a folder imported with Watch on is watched, and its edit form stops it, books kept (LESE-371)", async ({
 			page,
 		}) => {
 			const comic = smallComic();
@@ -146,25 +146,45 @@ for (const viewport of [
 			const connectionId = await connect(page);
 			await goTo(page, "/tabs/library/storage", {}, { connection: connectionId });
 			await page.getByText("part-7", { exact: true }).first().click();
+			await expect(page.getByTestId("watch-folder")).toHaveCount(0);
 
-			const card = page.getByTestId("watch-folder");
-			await expect(card).toContainText(
-				'Add new files to "part-7" when the app opens or you tap Check folders in the library',
-			);
-			const toggle = card.getByRole("switch");
-			await expect(toggle).not.toBeChecked();
-			await page.screenshot({ path: test.info().outputPath("watch-off.png") });
-			await toggle.click();
+			await page.getByRole("button", { name: "Import folder", exact: true }).click();
+			const sheet = page.getByTestId("storage-import-sheet");
+			await expect(sheet.getByLabel("Name")).toHaveValue("part-7");
+			const watch = sheet.getByRole("switch");
+			await expect(watch).not.toBeChecked();
+			await watch.click();
+			await expect(watch).toBeChecked();
+			await page.screenshot({ path: test.info().outputPath("import-sheet-watch.png") });
+			await sheet.getByRole("button", { name: "Import 1 book" }).click();
+
+			const watchedId = () =>
+				page.evaluate(async () => {
+					const load = (module: string) => import(/* @vite-ignore */ module);
+					const { getCollections } = await load("/services/db/queries/collections.ts");
+					const watched = (await getCollections()).find(
+						(c: { watched: boolean; bookCount: number }) => c.watched && c.bookCount === 1,
+					);
+					return (watched?.id as string | undefined) ?? null;
+				});
+			await expect.poll(watchedId, { timeout: 60_000 }).not.toBeNull();
+			const collectionId = (await watchedId()) as string;
+
+			await goTo(page, "/tabs/library/collections/$id/edit", { id: collectionId });
+			const toggle = page.getByRole("switch", { name: "Watch its folder" });
 			await expect(toggle).toBeChecked();
-			await expect(page.getByTestId("watch-folder-status")).toContainText("Added 1 new book", {
-				timeout: 60_000,
-			});
-			await page.screenshot({ path: test.info().outputPath("watch-on.png") });
-
 			await toggle.click();
-			await expect(toggle).not.toBeChecked();
-			await goTo(page, "/tabs/library", {});
-			await expect(page.locator("[data-book-title]")).toHaveCount(1, { timeout: 30_000 });
+			await page.getByRole("button", { name: "Save" }).click();
+			await expect
+				.poll(() =>
+					page.evaluate(async (id) => {
+						const load = (module: string) => import(/* @vite-ignore */ module);
+						const { getCollections } = await load("/services/db/queries/collections.ts");
+						const found = (await getCollections()).find((c: { id: string }) => c.id === id);
+						return found ? { watched: found.watched, books: found.bookCount } : null;
+					}, collectionId),
+				)
+				.toEqual({ watched: false, books: 1 });
 			await page.screenshot({ path: test.info().outputPath("library-after.png") });
 			expect(bucket.methods.every((m) => m === "GET" || m === "HEAD")).toBe(true);
 		});
