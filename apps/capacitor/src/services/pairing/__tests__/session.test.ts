@@ -152,6 +152,7 @@ function engineWith(held: Record<string, ConnectorConfig>, confirmSend?: () => P
 		open: (h, b) => e.open(h, b),
 		saveReceived: (h, id, i) => e.saveReceived(h, id, i),
 		close: async (h) => e.close(h),
+		testWith: (id, c) => e.testWith(id, c),
 	};
 	return { engine, saved };
 }

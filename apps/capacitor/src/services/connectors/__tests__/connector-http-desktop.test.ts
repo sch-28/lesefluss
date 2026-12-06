@@ -1,3 +1,4 @@
+import { s3ListUrl } from "@lesefluss/core/connectors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DesktopConnectorOpen, DesktopConnectors } from "../../desktop";
 
@@ -9,7 +10,6 @@ vi.mock("../../desktop", () => ({
 
 import { draftUrlAllowed, urlAllowed } from "../../../../../desktop/src/main/connector-http";
 import { connectorDownload, connectorReadBytes, connectorRequest } from "../connector-http";
-import { listUrl } from "../s3";
 import { listFolderUrl, objectUrl, s3Source } from "../s3-source";
 import { loadConnectorConfig, saveConnectorConfig } from "../secrets";
 import type { S3Config } from "../types";
@@ -227,7 +227,7 @@ describe("the URLs the app builds pass the shell's checks", () => {
 		["path-style", nas],
 		["virtual-hosted", { ...s3, pathStyle: false, prefix: "comics" }],
 	] as const)("for a %s bucket", (_name, config) => {
-		expect(draftUrlAllowed(listUrl(config), config)).not.toBeNull();
+		expect(draftUrlAllowed(s3ListUrl(config), config)).not.toBeNull();
 		expect(urlAllowed(listFolderUrl(config, "comics/", null), config)).not.toBeNull();
 		expect(urlAllowed(listFolderUrl(config, "comics/a b [1]/", "tok/en=="), config)).not.toBeNull();
 		expect(urlAllowed(objectUrl(config, "comics/x (1) #2 %'!*.cbz"), config)).not.toBeNull();

@@ -224,7 +224,7 @@ describe("pairing between two accounts", () => {
 			kind: "confirm",
 		});
 		const connections = encodeConnections("Phone", [
-			{ id: "a1b2c3d4e5f60001", kind: "s3", label: "Books", config: s3 },
+			{ id: "a1b2c3d4e5f60001", kind: "s3", label: "Books", access: "own-key", config: s3 },
 		]);
 		await expect(a.open(init.handle, await peer.seal(connections, true))).rejects.toBeInstanceOf(
 			PairRefusedError,

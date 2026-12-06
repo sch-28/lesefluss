@@ -19,10 +19,14 @@ const DEVICE_NAME_MAX = 40;
 // Shorter credentials are not worth scrubbing from a label: they would match ordinary words.
 const SCRUB_MIN_LENGTH = 6;
 
+/** Informational: whether the sender sent the key it uses itself, or one typed in for the receiver. */
+export type PairAccess = "own-key" | "other-key";
+
 export type PairConnection = {
 	id: string;
 	kind: ConnectorKind;
 	label: string;
+	access: PairAccess;
 	config: ConnectorConfig;
 };
 
@@ -63,17 +67,61 @@ function plainText(raw: string, max: number): string {
 	return raw.replace(CONTROL, "").trim().slice(0, max).trim();
 }
 
-/** A label never carries one of the connection's own credentials; empty falls back to the host. */
+/**
+ * A label never carries a credential of any config it is sent with (with a
+ * different key: the stored one and the sent one); empty falls back to the host.
+ */
 export function scrubPairLabel(
 	label: string,
-	config: ConnectorConfig,
+	configs: readonly ConnectorConfig[],
 	displayHost: string,
 ): string {
 	let text = label;
-	for (const secret of credentialsOf(config)) {
+	for (const secret of configs.flatMap(credentialsOf)) {
 		if (secret.length >= SCRUB_MIN_LENGTH) text = text.split(secret).join("");
 	}
 	return plainText(text, CONNECTOR_LABEL_MAX) || displayHost.slice(0, CONNECTOR_LABEL_MAX);
+}
+
+/** A different key typed in for the receiver: S3 keys, or an OPDS name and password. */
+export type PairCredentials =
+	| { accessKeyId: string; secretAccessKey: string }
+	| { username: string; password: string };
+
+const isText = (value: unknown): value is string => typeof value === "string";
+
+/** The stored connection with the typed key in place of its own; null when the key's shape does not fit. */
+export function swapPairCredentials(
+	stored: ConnectorConfig,
+	credentials: PairCredentials,
+): ConnectorConfig | null {
+	const given = credentials as Partial<Record<string, unknown>>;
+	if (stored.kind === "s3") {
+		const { accessKeyId, secretAccessKey } = given;
+		if (!isText(accessKeyId) || !isText(secretAccessKey) || !accessKeyId.trim()) return null;
+		return parseConnectorConfig({ ...stored, accessKeyId, secretAccessKey });
+	}
+	const { username, password } = given;
+	if (!isText(username) || !isText(password)) return null;
+	return parseConnectorConfig({ ...stored, username, password });
+}
+
+/** As `swapPairCredentials`, and null too when any stored secret would still go out. */
+export function withPairCredentials(
+	stored: ConnectorConfig,
+	credentials: PairCredentials,
+): ConnectorConfig | null {
+	const swapped = swapPairCredentials(stored, credentials);
+	if (!swapped) return null;
+	if (stored.kind === "s3" && swapped.kind === "s3") {
+		if (swapped.accessKeyId.trim() === stored.accessKeyId.trim()) return null;
+		if (swapped.secretAccessKey === stored.secretAccessKey) return null;
+	}
+	if (stored.kind === "opds" && swapped.kind === "opds") {
+		if (stored.password && swapped.password === stored.password) return null;
+		if (swapped.username === stored.username && swapped.password === stored.password) return null;
+	}
+	return swapped;
 }
 
 export function encodeConfirm(): string {
@@ -88,10 +136,11 @@ export function encodeConnections(device: string, connections: PairConnection[])
 	const text = JSON.stringify({
 		t: "connections",
 		device: plainText(device, DEVICE_NAME_MAX),
-		connections: connections.map(({ id, kind, label, config }) => ({
+		connections: connections.map(({ id, kind, label, access, config }) => ({
 			id,
 			kind,
 			label,
+			access,
 			config: { ...config, plainHttpConfirmed: false },
 		})),
 	});
@@ -126,7 +175,9 @@ function receiveOne(value: unknown, seen: Set<string>): PairReceivedItem {
 		connection: {
 			id,
 			kind: config.kind,
-			label: scrubPairLabel(sentLabel, config, displayHost),
+			label: scrubPairLabel(sentLabel, [config], displayHost),
+			// A sender before LESE-368 only ever sent its own key.
+			access: raw.access === "other-key" ? "other-key" : "own-key",
 			config,
 			displayHost,
 			plainHttp: address.ok && address.plainHttp,

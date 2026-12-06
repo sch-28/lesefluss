@@ -6,9 +6,13 @@ import {
 	decodePairMessage,
 	encodeConfirm,
 	encodeConnections,
+	type PairAccess,
 	type PairConnection,
+	type PairCredentials,
 	type PairReceived,
 	scrubPairLabel,
+	swapPairCredentials,
+	withPairCredentials,
 } from "./payload";
 import {
 	newPairKeyPair,
@@ -26,6 +30,7 @@ export type PairOffered = {
 	label: string;
 	displayHost: string;
 	plainHttp: boolean;
+	access: PairAccess;
 	config: ConnectorConfig;
 };
 
@@ -41,6 +46,25 @@ export type PairOpened =
 
 export type PairSendItem = { id: string; label: string };
 
+/** One connection as the desktop's own send dialog names it. */
+export type PairSendLine = {
+	/** The label without any credential, then the host from the stored config. */
+	label: string;
+	access: PairAccess;
+	/** The last characters of the different key's id or name; null with the own key. */
+	keyEnd: string | null;
+};
+
+export type PairSendQuestion = {
+	checkWord: string;
+	/** The responder's handle as bound in the pairing; null between one account's devices. */
+	recipient: string | null;
+	connections: PairSendLine[];
+};
+
+/** The answer of a connection test, as the page shows it. */
+export type PairKeyTest = { ok: boolean; detail: string };
+
 export type PairEngineDeps = {
 	/** The full config, with its keys; null when this device has none. */
 	loadConfig(id: string): Promise<ConnectorConfig | null>;
@@ -49,8 +73,12 @@ export type PairEngineDeps = {
 	 * Asked right before connections are sealed; the desktop shows its own
 	 * dialog here, so a page that was taken over cannot send on its own. Each
 	 * label carries the host from the stored config, not from the caller.
+	 * `recipient` is the other account's handle as bound into the pairing keys;
+	 * null between devices of one account.
 	 */
-	confirmSend?(input: { checkWord: string; labels: string[] }): Promise<boolean>;
+	confirmSend?(input: PairSendQuestion): Promise<boolean>;
+	/** Runs the connection test on a config the page never sees; without it testWith is refused. */
+	testConfig?(config: ConnectorConfig): Promise<PairKeyTest>;
 	now?(): number;
 };
 
@@ -88,11 +116,21 @@ export type PairEngine = {
 	verifyInitiator(handle: string, proof: string): Promise<boolean>;
 	/** The user said the check word matches. */
 	sealConfirm(handle: string): Promise<string>;
-	/** Null when the user said no in the send confirmation. */
+	/**
+	 * Null when the user said no in the send confirmation. `credentials` sends
+	 * a connection with a different key in place of the stored one; only to
+	 * another account.
+	 */
 	sealConnections(
 		handle: string,
-		input: { items: PairSendItem[]; device: string },
+		input: {
+			items: PairSendItem[];
+			device: string;
+			credentials?: Record<string, PairCredentials>;
+		},
 	): Promise<string | null>;
+	/** Whether a different key can list the stored connection's folder. */
+	testWith(id: string, credentials: PairCredentials): Promise<PairKeyTest>;
 	open(handle: string, blob: string): Promise<PairOpened>;
 	/** Saves the keys of one connection opened before; the page writes the row. */
 	saveReceived(
@@ -125,8 +163,16 @@ type Pairing = {
 	confirmedHere: boolean;
 	confirmedThere: boolean;
 	sent: boolean;
+	sealing: boolean;
 	received: Map<string, PairReceived> | null;
 };
+
+const KEY_END_LENGTH = 4;
+
+function keyEndOf(config: ConnectorConfig): string {
+	const id = config.kind === "s3" ? config.accessKeyId.trim() : config.username;
+	return id.slice(-KEY_END_LENGTH);
+}
 
 export function createPairEngine(deps: PairEngineDeps): PairEngine {
 	const pairings = new Map<string, Pairing>();
@@ -161,11 +207,35 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			confirmedHere: false,
 			confirmedThere: false,
 			sent: false,
+			sealing: false,
 			received: null,
 		};
 		pairings.set(handle, pairing);
 		return { handle, pairing };
 	};
+	const sendable = async (
+		items: readonly { id: string; label: string }[],
+		device: string,
+		credentials: Record<string, PairCredentials>,
+	) => {
+		const overridden = Object.keys(credentials);
+		const connections: PairConnection[] = [];
+		const lines: PairSendLine[] = [];
+		for (const item of items) {
+			const stored = await deps.loadConfig(item.id);
+			if (!stored) throw new Error(`${item.label} is not connected on this device`);
+			const typed = overridden.includes(item.id) ? credentials[item.id] : undefined;
+			const config = typed ? withPairCredentials(stored, typed) : stored;
+			if (!config) throw new Error(`The different key for ${item.label} does not fit it`);
+			const host = connectorDisplayHost(stored) ?? stored.kind;
+			const label = scrubPairLabel(item.label, [stored, config], host);
+			const access: PairAccess = typed ? "other-key" : "own-key";
+			connections.push({ id: item.id, kind: config.kind, label, access, config });
+			lines.push({ label: `${label} (${host})`, access, keyEnd: typed ? keyEndOf(config) : null });
+		}
+		return { plaintext: encodeConnections(device, connections), lines };
+	};
+
 	const fail = (handle: string): never => {
 		pairings.delete(handle);
 		throw new PairRefusedError();
@@ -257,33 +327,51 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			return blob;
 		},
 
-		async sealConnections(handle, { items, device }) {
+		async sealConnections(handle, { items, device, credentials = {} }) {
 			const pairing = get(handle);
 			if (!pairing.confirmedHere || !pairing.confirmedThere || pairing.sent) return fail(handle);
 			if (pairing.scope === "account" && pairing.role !== "initiator") return fail(handle);
+			const ids = new Set(items.map((item) => item.id));
+			const overridden = Object.keys(credentials);
+			if (overridden.some((id) => !ids.has(id))) return fail(handle);
+			if (overridden.length > 0 && pairing.scope !== "account") return fail(handle);
 			const channel = channelOf(pairing);
-			const connections: PairConnection[] = [];
-			for (const item of items) {
-				const config = await deps.loadConfig(item.id);
-				if (!config) throw new Error(`${item.label} is not connected on this device`);
-				connections.push({ id: item.id, kind: config.kind, label: item.label, config });
+			if (pairing.sealing) return fail(handle);
+			pairing.sealing = true;
+			try {
+				let plaintext: string;
+				let lines: PairSendLine[];
+				try {
+					({ plaintext, lines } = await sendable(items, device, credentials));
+				} catch (err) {
+					// Any refusal before the confirm ends the pairing, so a page cannot
+					// probe a stored secret one guess at a time on one pairing.
+					pairings.delete(handle);
+					throw err;
+				}
+				const recipient = pairing.binding?.responder.handle ?? null;
+				if (
+					deps.confirmSend &&
+					!(await deps.confirmSend({ checkWord: channel.checkWord, recipient, connections: lines }))
+				) {
+					return null;
+				}
+				const blob = await channel.seal(plaintext, true);
+				pairing.sent = true;
+				return blob;
+			} finally {
+				pairing.sealing = false;
 			}
-			const plaintext = encodeConnections(device, connections);
-			if (
-				deps.confirmSend &&
-				!(await deps.confirmSend({
-					checkWord: channel.checkWord,
-					labels: connections.map((c) => {
-						const host = connectorDisplayHost(c.config) ?? c.kind;
-						return `${scrubPairLabel(c.label, c.config, host)} (${host})`;
-					}),
-				}))
-			) {
-				return null;
-			}
-			const blob = await channel.seal(plaintext, true);
-			pairing.sent = true;
-			return blob;
+		},
+
+		async testWith(id, credentials) {
+			if (!deps.testConfig) throw new PairRefusedError();
+			const stored = await deps.loadConfig(id);
+			if (!stored) return { ok: false, detail: "Not connected on this device" };
+			// No own-key check here: an answer that differs for the stored secret would reveal it.
+			const config = swapPairCredentials(stored, credentials);
+			if (!config) return { ok: false, detail: "This key does not fit this connection" };
+			return deps.testConfig(config);
 		},
 
 		async open(handle, blob) {
@@ -322,6 +410,7 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 						label: connection.label,
 						displayHost: connection.displayHost,
 						plainHttp: connection.plainHttp,
+						access: connection.access,
 						config: withoutCredentials(connection.config),
 					},
 				});

@@ -9,6 +9,7 @@ const offered = (over: Partial<PairOffered> = {}): PairOffered => ({
 	label: "Books",
 	displayHost: "books.s3.new.example",
 	plainHttp: false,
+	access: "own-key",
 	config: {
 		kind: "s3",
 		endpoint: "https://s3.new.example",

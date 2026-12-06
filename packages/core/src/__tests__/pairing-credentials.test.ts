@@ -1,0 +1,308 @@
+import { describe, expect, it, vi } from "vitest";
+import type { ConnectorConfig } from "../connectors";
+import {
+	createPairEngine,
+	decodePairMessage,
+	encodeConfirm,
+	newPairKeyPair,
+	newPairSecret,
+	type PairBinding,
+	PairChannel,
+	type PairCode,
+	type PairEngineDeps,
+	PairRefusedError,
+	randomCodeText,
+	scrubPairLabel,
+	withPairCredentials,
+} from "../pairing";
+
+const ID = "a1b2c3d4e5f60001";
+const OPDS_ID = "a1b2c3d4e5f60002";
+const s3: ConnectorConfig = {
+	kind: "s3",
+	endpoint: "https://s3.example.com",
+	region: "eu-central",
+	bucket: "comics",
+	prefix: "marvel/",
+	pathStyle: true,
+	accessKeyId: "AKIASTOREDOWNKEY",
+	secretAccessKey: "stored-own-secret-access-key",
+	plainHttpConfirmed: false,
+};
+const opds: ConnectorConfig = {
+	kind: "opds",
+	catalogUrl: "https://kavita.example.com/opds",
+	username: "jan-reader",
+	password: "stored-own-password",
+	plainHttpConfirmed: false,
+};
+const OTHER = { accessKeyId: "AKIAREADONLYMIA", secretAccessKey: "read-only-secret-for-mia" };
+const BINDING: PairBinding = {
+	scope: "account",
+	initiator: { userId: "user-jan", handle: "jan" },
+	responder: { userId: "user-mia", handle: "mia" },
+};
+
+function engineWith(deps: Partial<PairEngineDeps> = {}) {
+	const confirmSend = vi.fn(async () => true);
+	const engine = createPairEngine({
+		loadConfig: async (id) => ({ [ID]: s3, [OPDS_ID]: opds })[id] ?? null,
+		saveConfig: async () => {},
+		confirmSend,
+		...deps,
+	});
+	return { engine, confirmSend };
+}
+
+/** The sender as an engine, the receiver as a bare channel, so the test reads the plaintext. */
+async function confirmedWithPeer(scope: "account" | "self" = "account") {
+	const { engine: a, confirmSend } = engineWith();
+	const binding = scope === "account" ? BINDING : undefined;
+	const code: PairCode = { sid: randomCodeText(8), secret: newPairSecret() };
+	const init = await a.createInitiator({ scope });
+	const peerKeys = await newPairKeyPair();
+	const revealed = await a.revealKey(init.handle, { code, key: peerKeys.publicKey, binding });
+	const peer = await PairChannel.derive({
+		role: "responder",
+		code,
+		privateKey: peerKeys.privateKey,
+		initiatorKey: revealed,
+		responderKey: peerKeys.publicKey,
+		binding,
+	});
+	const accepted = await a.acceptProof(init.handle, await peer.ownProof());
+	if (!accepted.ok) throw new Error("not accepted");
+	expect(await peer.checkPeerProof(accepted.proof)).toBe(true);
+	await peer.open(await a.sealConfirm(init.handle));
+	await a.open(init.handle, await peer.seal(encodeConfirm(), false));
+	return { a, handle: init.handle, peer, confirmSend };
+}
+
+describe("sending a connection with a different key (LESE-368)", () => {
+	it("sends endpoint, bucket and folder with the typed key, and nothing of the stored key", async () => {
+		const p = await confirmedWithPeer();
+		const blob = await p.a.sealConnections(p.handle, {
+			items: [
+				{
+					id: ID,
+					label: `Comics ${s3.secretAccessKey} ${s3.accessKeyId} ${OTHER.secretAccessKey}`,
+				},
+			],
+			device: "Desktop",
+			credentials: { [ID]: OTHER },
+		});
+		if (!blob) throw new Error("no blob");
+		const { plaintext, final } = await p.peer.open(blob);
+		expect(plaintext.split(OTHER.secretAccessKey)).toHaveLength(2);
+		expect(plaintext).not.toContain(s3.accessKeyId);
+		expect(plaintext).not.toContain(s3.secretAccessKey);
+		const message = decodePairMessage(plaintext, final);
+		expect(message).toMatchObject({
+			t: "connections",
+			items: [
+				{
+					ok: true,
+					connection: {
+						label: "Comics",
+						access: "other-key",
+						config: { ...s3, ...OTHER },
+					},
+				},
+			],
+		});
+	});
+
+	it("marks a connection sent with the stored key as the sender's own", async () => {
+		const p = await confirmedWithPeer();
+		const blob = await p.a.sealConnections(p.handle, {
+			items: [
+				{ id: ID, label: "Comics" },
+				{ id: OPDS_ID, label: `Kavita ${opds.username}` },
+			],
+			device: "Desktop",
+			credentials: { [OPDS_ID]: { username: "mia", password: "her-own-password" } },
+		});
+		if (!blob) throw new Error("no blob");
+		const { plaintext, final } = await p.peer.open(blob);
+		expect(plaintext).not.toContain(opds.password);
+		expect(plaintext).not.toContain(opds.username);
+		const message = decodePairMessage(plaintext, final);
+		if (message.t !== "connections") throw new Error("expected connections");
+		expect(message.items).toMatchObject([
+			{ connection: { access: "own-key", config: s3 } },
+			{
+				connection: {
+					access: "other-key",
+					config: { ...opds, username: "mia", password: "her-own-password" },
+				},
+			},
+		]);
+	});
+
+	it("names the bound recipient and each connection's key in the send confirmation", async () => {
+		const p = await confirmedWithPeer();
+		await p.a.sealConnections(p.handle, {
+			items: [
+				{ id: ID, label: "Comics" },
+				{ id: OPDS_ID, label: "Kavita" },
+			],
+			device: "Desktop",
+			credentials: { [ID]: OTHER },
+		});
+		expect(p.confirmSend).toHaveBeenCalledWith({
+			checkWord: expect.any(String),
+			recipient: "mia",
+			connections: [
+				{ label: "Comics (s3.example.com)", access: "other-key", keyEnd: "YMIA" },
+				{ label: "Kavita (kavita.example.com)", access: "own-key", keyEnd: null },
+			],
+		});
+	});
+
+	it.each([
+		["the other kind's credentials", { username: "mia", password: "her-password" }],
+		["the stored secret", { accessKeyId: "AKIAOTHERKEY", secretAccessKey: s3.secretAccessKey }],
+		["the stored key id", { accessKeyId: s3.accessKeyId, secretAccessKey: "another-secret" }],
+		["an empty key id", { accessKeyId: "  ", secretAccessKey: "another-secret" }],
+		["the stored key id padded", { accessKeyId: ` ${s3.accessKeyId} `, secretAccessKey: "x2" }],
+	])("refuses %s, sends nothing and ends the pairing", async (_what, credentials) => {
+		const p = await confirmedWithPeer();
+		const send = () =>
+			p.a.sealConnections(p.handle, {
+				items: [{ id: ID, label: "Comics" }],
+				device: "Desktop",
+				credentials: { [ID]: credentials as typeof OTHER },
+			});
+		await expect(send()).rejects.toThrow("does not fit");
+		await expect(send()).rejects.toBeInstanceOf(PairRefusedError);
+		expect(p.confirmSend).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["the stored password", { username: "mia", password: opds.password }],
+		["the stored login", { username: opds.username, password: opds.password }],
+	])("refuses a catalog login that is %s", async (_what, credentials) => {
+		const p = await confirmedWithPeer();
+		await expect(
+			p.a.sealConnections(p.handle, {
+				items: [{ id: OPDS_ID, label: "Kavita" }],
+				device: "Desktop",
+				credentials: { [OPDS_ID]: credentials },
+			}),
+		).rejects.toThrow("does not fit");
+		expect(p.confirmSend).not.toHaveBeenCalled();
+	});
+
+	it("refuses a key for a connection that is not sent, and any key between own devices", async () => {
+		const p = await confirmedWithPeer();
+		await expect(
+			p.a.sealConnections(p.handle, {
+				items: [{ id: ID, label: "Comics" }],
+				device: "Desktop",
+				credentials: { [OPDS_ID]: { username: "mia", password: "x" } },
+			}),
+		).rejects.toBeInstanceOf(PairRefusedError);
+		const own = await confirmedWithPeer("self");
+		await expect(
+			own.a.sealConnections(own.handle, {
+				items: [{ id: ID, label: "Comics" }],
+				device: "Desktop",
+				credentials: { [ID]: OTHER },
+			}),
+		).rejects.toBeInstanceOf(PairRefusedError);
+		expect(own.confirmSend).not.toHaveBeenCalled();
+	});
+
+	it("ends the pairing on any refusal before the confirm, so one pairing gives one guess", async () => {
+		const p = await confirmedWithPeer();
+		const send = () =>
+			p.a.sealConnections(p.handle, {
+				items: [
+					{ id: ID, label: "Comics" },
+					{ id: "a1b2c3d4e5f6ffff", label: "Gone" },
+				],
+				device: "Desktop",
+				credentials: { [ID]: OTHER },
+			});
+		await expect(send()).rejects.toThrow("not connected");
+		await expect(send()).rejects.toBeInstanceOf(PairRefusedError);
+	});
+
+	it("refuses a second send while one waits for its confirmation", async () => {
+		let answer: (yes: boolean) => void = () => {};
+		const p = await confirmedWithPeer();
+		p.confirmSend.mockImplementationOnce(() => new Promise<boolean>((done) => (answer = done)));
+		const send = () =>
+			p.a.sealConnections(p.handle, {
+				items: [{ id: ID, label: "Comics" }],
+				device: "Desktop",
+				credentials: { [ID]: OTHER },
+			});
+		const first = send();
+		await vi.waitFor(() => expect(p.confirmSend).toHaveBeenCalledOnce());
+		await expect(send()).rejects.toBeInstanceOf(PairRefusedError);
+		answer(false);
+		expect(await first).toBeNull();
+	});
+
+	it("scrubs the credentials of every config it is given from a label", () => {
+		const sent = withPairCredentials(s3, OTHER);
+		if (!sent) throw new Error("no config");
+		const label = `a ${s3.secretAccessKey} b ${OTHER.secretAccessKey} c ${s3.accessKeyId}`;
+		expect(scrubPairLabel(label, [s3, sent], "s3.example.com")).toBe("a  b  c");
+	});
+});
+
+describe("receiving from a sender before LESE-368", () => {
+	it.each([undefined, "someone-else"])("reads access %s as the sender's own key", (access) => {
+		const text = JSON.stringify({
+			t: "connections",
+			device: "Old phone",
+			connections: [{ id: ID, kind: "s3", label: "Comics", config: s3, access }],
+		});
+		expect(decodePairMessage(text, true)).toMatchObject({
+			t: "connections",
+			items: [{ ok: true, connection: { access: "own-key" } }],
+		});
+	});
+});
+
+describe("testing a different key", () => {
+	it("tests the stored connection with the typed key and answers only ok and a text", async () => {
+		const testConfig = vi.fn(async () => ({
+			ok: true,
+			detail: "This key can list comics/marvel/",
+		}));
+		const { engine } = engineWith({ testConfig });
+		expect(await engine.testWith(ID, OTHER)).toEqual({
+			ok: true,
+			detail: "This key can list comics/marvel/",
+		});
+		expect(testConfig).toHaveBeenCalledWith({ ...s3, ...OTHER });
+	});
+
+	it("answers the stored secret like any other key, so the answer cannot reveal it", async () => {
+		const testConfig = vi.fn(async () => ({ ok: false, detail: "The name or password is wrong" }));
+		const { engine } = engineWith({ testConfig });
+		const own = { username: "mia", password: opds.password };
+		expect(await engine.testWith(OPDS_ID, own)).toEqual(
+			await engine.testWith(OPDS_ID, { username: "mia", password: "a-guess" }),
+		);
+		expect(testConfig).toHaveBeenCalledTimes(2);
+	});
+
+	it("answers without a request for an unknown connection or a key that does not fit", async () => {
+		const testConfig = vi.fn(async () => ({ ok: true, detail: "" }));
+		const { engine } = engineWith({ testConfig });
+		expect(await engine.testWith("a1b2c3d4e5f6ffff", OTHER)).toMatchObject({ ok: false });
+		expect(await engine.testWith(ID, { username: "mia", password: "x" })).toMatchObject({
+			ok: false,
+		});
+		expect(testConfig).not.toHaveBeenCalled();
+	});
+
+	it("is refused where no test runs inside the engine", async () => {
+		const { engine } = engineWith();
+		await expect(engine.testWith(ID, OTHER)).rejects.toBeInstanceOf(PairRefusedError);
+	});
+});

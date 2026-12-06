@@ -1,10 +1,9 @@
 import {
-	canonicalQuery,
 	checkAddress,
+	describeS3List,
 	EMPTY_PAYLOAD_SHA256,
-	isS3PathStyle,
-	normalizePrefix,
 	plainHttpHostOf,
+	s3ListUrl,
 	signV4,
 } from "@lesefluss/core/connectors";
 import {
@@ -54,61 +53,11 @@ export function checkS3Fields(config: S3Config): DraftProblem | null {
 	return null;
 }
 
-/** ListObjectsV2 for one key under the prefix: the cheapest request that proves reading works. */
-export function listUrl(config: S3Config): string {
-	const endpoint = new URL(config.endpoint.trim());
-	const query = canonicalQuery({
-		"list-type": "2",
-		"max-keys": "1",
-		...(normalizePrefix(config.prefix) ? { prefix: normalizePrefix(config.prefix) } : {}),
-	});
-	return isS3PathStyle(config)
-		? `${endpoint.protocol}//${endpoint.host}/${config.bucket}?${query}`
-		: `${endpoint.protocol}//${config.bucket}.${endpoint.host}/?${query}`;
-}
-
-function xmlField(body: string, name: string): string | null {
-	return new RegExp(`<${name}>([^<]*)</${name}>`).exec(body)?.[1] ?? null;
-}
-
 export function describeS3Answer(res: ConnectorResponse, config: S3Config): TestResult {
-	const where = `${config.bucket}/${normalizePrefix(config.prefix)}`;
-	if (res.status === 200) {
-		if (!res.body.includes("<ListBucketResult")) {
-			return { ok: false, part: "address", detail: "No S3 storage answers at this endpoint" };
-		}
-		const count = Number(xmlField(res.body, "KeyCount") ?? "0");
-		return {
-			ok: true,
-			detail: count > 0 ? `Can read ${where}` : `Can read ${where} · the folder is empty`,
-		};
-	}
-	const code = xmlField(res.body, "Code");
-	switch (code) {
-		case "InvalidAccessKeyId":
-			return { ok: false, part: "credentials", detail: "The access key ID is not known here" };
-		case "SignatureDoesNotMatch":
-			return { ok: false, part: "credentials", detail: "The secret access key does not match" };
-		case "RequestTimeTooSkewed":
-			return {
-				ok: false,
-				part: "credentials",
-				detail: "This device's clock is off; set it right and test again",
-			};
-		case "AccessDenied":
-			return { ok: false, part: "permission", detail: `The key may not list ${where}` };
-		case "NoSuchBucket":
-			return { ok: false, part: "bucket", detail: `No bucket ${config.bucket} at this endpoint` };
-		case "AuthorizationHeaderMalformed":
-		case "PermanentRedirect":
-		case "IllegalLocationConstraintException":
-			return { ok: false, part: "address", detail: "Wrong region for this bucket" };
-	}
-	if (res.status === 401 || res.status === 403) {
-		return { ok: false, part: "credentials", detail: `Refused (${res.status}); check the keys` };
-	}
+	const known = describeS3List(res.status, res.body, config);
+	if (known) return known;
 	// After the codes: a wrong region answers 301 PermanentRedirect with no Location.
-	const redirect = describeRedirect(res, listUrl(config));
+	const redirect = describeRedirect(res, s3ListUrl(config));
 	if (redirect) return redirect;
 	if (res.status === 404) {
 		return {
@@ -133,7 +82,7 @@ export async function testS3(
 	// A saved connection's keys stay with the desktop shell, which signs for it.
 	const problem = "draft" in connection ? checkS3Fields(config) : null;
 	if (problem) return { ok: false, part: problem.part, detail: problem.detail };
-	const url = listUrl(config);
+	const url = s3ListUrl(config);
 	const headers = await signV4(
 		"GET",
 		url,
