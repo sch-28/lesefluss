@@ -29,6 +29,7 @@ const summary = (over: Partial<ImportSummary>): ImportSummary => ({
 	failures: [],
 	cancelled: false,
 	collectionId: null,
+	bookIds: [],
 	total: 0,
 	...over,
 });

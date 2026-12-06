@@ -317,6 +317,9 @@ export const socialKeys = {
 	collectionReadAll: ["social", "collection-read"] as const,
 	/** Where the two readers of a shared list are, as one of them sees it. */
 	collectionRead: (shareId: string) => ["social", "collection-read", shareId] as const,
+	/** The sender's list behind a held copy, as of the copy's last update. */
+	collectionShareSnapshot: (shareId: string, updatedAt: number) =>
+		["social", "collection-share-snapshot", shareId, updatedAt] as const,
 
 	/** Another user's profile as the viewer may see it; the preview flag is part of the key. */
 	profileView: (userId: string, asFriend: boolean) =>

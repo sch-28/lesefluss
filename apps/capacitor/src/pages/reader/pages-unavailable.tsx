@@ -181,11 +181,19 @@ export function PagesUnavailable({ book, label, notConnected, copyPlace }: Props
 					? downloadMessage(state.failure, book.isCopy)
 					: null;
 	const canRetryDownload = state.kind !== "download-failed" || state.failure.kind !== "not-synced";
+	// Access to the owner's storage is what the copy is missing; a download or a file of her own is the fallback.
+	const isAccessFirst = copyPlace === "needs-access";
+	const showsDownload = downloadBytes !== null && canRetryDownload;
 
 	return (
 		<div className="flex max-w-sm flex-col items-center gap-3" data-testid="pages-unavailable">
 			{copyPlace ? (
-				<CopyAccessNotice book={book} access={copyPlace} className="items-center text-center" />
+				<CopyAccessNotice
+					book={book}
+					access={copyPlace}
+					className="items-center text-center"
+					isAccessFirst={isAccessFirst}
+				/>
 			) : (
 				<p className="m-0 font-medium text-foreground">
 					{notConnected ? "In your storage, not connected here" : "This file isn't on this device"}
@@ -253,7 +261,11 @@ export function PagesUnavailable({ book, label, notConnected, copyPlace }: Props
 					// Held back while the lists load, so Add the file does not change its look when a Download joins it.
 					<div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:justify-center">
 						{downloadBytes !== null && canRetryDownload && (
-							<Button disabled={!isOnline} onClick={() => void download(downloadBytes)}>
+							<Button
+								variant={isAccessFirst ? "secondary" : "default"}
+								disabled={!isOnline}
+								onClick={() => void download(downloadBytes)}
+							>
 								{!isOnline
 									? "Connect to download"
 									: state.kind === "download-failed"
@@ -264,7 +276,7 @@ export function PagesUnavailable({ book, label, notConnected, copyPlace }: Props
 							</Button>
 						)}
 						<Button
-							variant={downloadBytes !== null && canRetryDownload ? "secondary" : "default"}
+							variant={isAccessFirst || showsDownload ? "secondary" : "default"}
 							onClick={() => void addFile()}
 						>
 							{state.kind === "refused" || state.kind === "failed"

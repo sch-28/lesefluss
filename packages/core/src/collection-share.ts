@@ -2,17 +2,39 @@ import { z } from "zod";
 import type { CollectionReadState } from "./collection-read";
 import type { SocialIdentity } from "./social";
 import { socialActionErrorMessage } from "./social";
-import { COLLECTION_ENTRY_TITLE_MAX, COLLECTION_NAME_MAX } from "./sync";
+import { isSafeStoragePath } from "./storage-path";
+import {
+	BOOK_SOURCE_PATH_MAX,
+	COLLECTION_ENTRY_TITLE_MAX,
+	COLLECTION_NAME_MAX,
+	CONNECTOR_ID_PATTERN,
+} from "./sync";
 import { SHA256_HEX } from "./sync-blobs";
 
 export const COLLECTION_SHARE_ENTRIES_MAX = 2000;
 const COLLECTION_SHARE_NUMBER_MAX = 1_000_000;
+
+/** The share does not know the connection's kind; the reading device checks the path again for it. */
+export const sharedStoragePlace = z.object({
+	connectorId: z.string().regex(CONNECTOR_ID_PATTERN),
+	path: z
+		.string()
+		.min(1)
+		.max(BOOK_SOURCE_PATH_MAX)
+		.refine(
+			(path) => isSafeStoragePath(path, "s3") || isSafeStoragePath(path, "opds"),
+			"A plain path inside the connection",
+		),
+});
+export type SharedStoragePlace = z.infer<typeof sharedStoragePlace>;
 
 const sentEntry = z.object({
 	title: z.string().trim().min(1).max(COLLECTION_ENTRY_TITLE_MAX),
 	number: z.number().finite().min(0).max(COLLECTION_SHARE_NUMBER_MAX).nullable().optional(),
 	/** Never stored: the server keeps only its keyed digest (`matchKey`). */
 	sourceSha256: z.string().regex(SHA256_HEX).nullable().optional(),
+	/** Sent only when the sender includes where books are in her storage. */
+	storage: sharedStoragePlace.optional(),
 });
 
 /** Shares an ordered collection as a list, or sends an update of one already shared with this friend. */
@@ -41,12 +63,14 @@ export const CollectionShareRespondBodySchema = z.object({
 });
 export type CollectionShareRespondBody = z.infer<typeof CollectionShareRespondBodySchema>;
 
-/** Everything a shared list says about one place: no file, picture, storage link or file name. */
+/** Everything a shared list says about one place: no file or picture, and a storage place only when the sender included it. */
 export type CollectionShareEntry = {
 	title: string;
 	number: number | null;
 	/** The keyed digest of the file hash (`collectionShareMatcher`), or null when the sender had no file for the place. */
 	matchKey: string | null;
+	/** The sender's connection and the file's path in it; absent unless she included storage places. */
+	storage?: SharedStoragePlace;
 };
 
 /** What the recipient, and only the recipient, reads. */

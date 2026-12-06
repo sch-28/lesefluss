@@ -229,8 +229,11 @@ hint, and nothing is copied.
 ### Collection share
 
 An ordered collection sent to one accepted friend as a list (`social_collection_share`): its name
-and, per place, title, number, order and a digest of the file keyed for this one share. No files,
-pictures or storage links. The app calls it a **shared list**; it is not a
+and, per place, title, number, order and a digest of the file keyed for this one share. No files
+or pictures; storage links (connection and path) only when the sender includes them; never keys.
+A place without the friend's book offers **Add from** the [shared connection](#shared-connection)
+the sender gave her, else "Needs access" ("Not connected here" when that connection is not set
+up on this device, "File not found" when the path is not one it can read). The app calls it a **shared list**; it is not a
 **reading list** (a `.cbl` import). Accepting writes the friend's own ordered collection
 on their device: places whose file they own link to that book, the rest stay without a book.
 Sharing again sends an update the friend applies; a decline is never shown to the sender. The

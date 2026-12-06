@@ -123,10 +123,13 @@ export function CopyAccessNotice({
 	book,
 	access,
 	className,
+	isAccessFirst = false,
 }: {
 	book: Pick<Book, "copyOwnerId" | "copyConnectorLabel">;
 	access: CopyAccess;
 	className?: string;
+	/** Get access is the page's main action, not one beside a download or an added file. */
+	isAccessFirst?: boolean;
 }) {
 	const names = useCopyPlaceNames(book, access !== "no-longer-shared");
 	const { title, sub } = copyAccessText(access, names);
@@ -137,7 +140,12 @@ export function CopyAccessNotice({
 			<p className="m-0 text-muted-foreground text-sm">{sub}</p>
 			{access === "needs-access" && (
 				<>
-					<Button variant="secondary" size="sm" className="mt-2" onClick={() => setGetting(true)}>
+					<Button
+						variant={isAccessFirst ? "default" : "secondary"}
+						size={isAccessFirst ? "default" : "sm"}
+						className="mt-2"
+						onClick={() => setGetting(true)}
+					>
 						Get access
 					</Button>
 					<GetAccessSheet
@@ -154,18 +162,21 @@ export function CopyAccessNotice({
 
 /**
  * How to get a connection someone else shares: they show a code, she scans or
- * enters it. Once it is saved, the book's place binds to it and streams.
+ * enters it. Once it is saved, a place in it binds to it.
  */
-function GetAccessSheet({
+export function GetAccessSheet({
 	isOpen,
 	onClose,
 	owner,
 	label,
+	onceSaved = `the book reads from ${label}`,
 }: {
 	isOpen: boolean;
 	onClose: () => void;
 	owner: string;
 	label: string;
+	/** What saving the connection opens, after "Once you save the connection, ". */
+	onceSaved?: string;
 }) {
 	const connections = connectorHooks.useConnections().data;
 	const [isPairing, setPairing] = useState(false);
@@ -182,7 +193,7 @@ function GetAccessSheet({
 					Ask {owner} to open Settings → Your storage → Share with someone and show you the code.
 				</p>
 				<p className="m-0 text-muted-foreground text-sm">
-					Once you save the connection, the book reads from {label}.
+					Once you save the connection, {onceSaved}.
 				</p>
 				<Button className="mt-2" onClick={() => setPairing(true)}>
 					Scan or enter code

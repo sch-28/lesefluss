@@ -245,6 +245,8 @@ export type RemoteImportResult = {
 	cancelled: boolean;
 	/** Set when the run made a collection of what it imported. */
 	collectionId: string | null;
+	/** The book each file landed in, new or already there, in the files' order. */
+	bookIds: string[];
 };
 
 /** A new collection's kind and how the library shows it; one card by default. */
@@ -359,6 +361,7 @@ export async function importRemoteFiles({
 			.map(({ item, reason }) => ({ file: item, reason: item.unavailable ?? reason })),
 		cancelled: run.cancelled || !!signal?.aborted,
 		collectionId,
+		bookIds,
 	};
 }
 

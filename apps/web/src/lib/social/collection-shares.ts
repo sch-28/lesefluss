@@ -47,6 +47,15 @@ const DAY_MS = 86_400_000;
 export const COLLECTION_SHARE_REMOVED_TEXT =
 	"A list that was shared with you was removed following a notice. It is deleted from your library on the next sync.";
 
+/** A place's storage, copied field by field so nothing else of the entry is kept. */
+function storageOf(
+	entry: Pick<CollectionShareEntry, "storage">,
+): Pick<CollectionShareEntry, "storage"> {
+	return entry.storage
+		? { storage: { connectorId: entry.storage.connectorId, path: entry.storage.path } }
+		: {};
+}
+
 async function digestEntries(
 	key: string,
 	entries: CollectionShareBody["entries"],
@@ -58,6 +67,7 @@ async function digestEntries(
 			title: entry.title,
 			number: entry.number ?? null,
 			matchKey: entry.sourceSha256 ? await digest(entry.sourceSha256) : null,
+			...storageOf(entry),
 		});
 	}
 	return out;
@@ -397,7 +407,12 @@ export async function readCollectionShare(
 		name: share.name,
 		version: share.version,
 		key: share.matchKey,
-		entries: share.entries.map((e) => ({ title: e.title, number: e.number, matchKey: e.matchKey })),
+		entries: share.entries.map((e) => ({
+			title: e.title,
+			number: e.number,
+			matchKey: e.matchKey,
+			...storageOf(e),
+		})),
 		...(share.formerCopyIds.length > 0 ? { formerCopyIds: share.formerCopyIds } : {}),
 	};
 }

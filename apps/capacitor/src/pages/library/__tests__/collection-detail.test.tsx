@@ -40,6 +40,21 @@ vi.mock("../use-collection-sharing", () => ({
 		sheet: null,
 		together: [],
 		togetherActions: [],
+		heldShare: null,
+	}),
+}));
+const listPlaces = vi.hoisted(() => ({
+	byEntry: new Map<string, unknown>(),
+	add: vi.fn(),
+	getAccess: vi.fn(),
+}));
+vi.mock("../use-shared-list-places", () => ({
+	useSharedListPlaces: () => ({
+		placeOf: (id: string) => listPlaces.byEntry.get(id) ?? null,
+		addingId: null,
+		add: listPlaces.add,
+		getAccess: listPlaces.getAccess,
+		sheet: null,
 	}),
 }));
 vi.mock("../../../contexts/ble-context", () => ({ useBLE: () => ({ isConnected: false }) }));
@@ -109,6 +124,7 @@ let view: Rendered | undefined;
 beforeEach(() => {
 	vi.clearAllMocks();
 	reach.here = false;
+	listPlaces.byEntry.clear();
 	localStorage.clear();
 	state.books = [
 		makeBook({ id: "a", title: "Guards! Guards!", status: "finished" }),
@@ -298,5 +314,42 @@ describe("CollectionDetail", () => {
 		view = await render(<CollectionDetail id="c1" />);
 		await flush();
 		expect(view.text()).toContain("That collection no longer exists.");
+	});
+});
+
+describe("a shared list's place kept in the sender's storage (LESE-368.9)", () => {
+	const ADD = { kind: "add", connectionId: "0f0f0f0f", label: "Anna's comics", path: "c/2.cbz" };
+
+	it("offers Add from her connection on the place and in its menu", async () => {
+		listPlaces.byEntry.set("x", ADD);
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		expect(tiles()[1]).toBe("#2 Entry x Add from Anna's comics");
+		await act(async () => buttonNamed("#2 Entry x Add from Anna's comics").click());
+		await flush();
+		await act(async () => buttonNamed("Add from Anna's comics").click());
+		expect(listPlaces.add).toHaveBeenCalledWith(expect.objectContaining({ id: "x" }), ADD);
+	});
+
+	it("says what is missing otherwise, with Get access when no connection binds", async () => {
+		listPlaces.byEntry.set("x", { kind: "needs-access" });
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		await act(async () => buttonNamed("List").click());
+		expect(view.text()).toContain("Needs access to your friend's storage");
+		await act(async () =>
+			document.body.querySelector<HTMLElement>("[data-testid=collection-missing]")?.click(),
+		);
+		await flush();
+		expect(buttonNamed("Add from Anna's comics")).toBeUndefined();
+		await act(async () => buttonNamed("Get access").click());
+		expect(listPlaces.getAccess).toHaveBeenCalled();
+	});
+
+	it("names nothing on a place the list keeps no storage for", async () => {
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		expect(tiles()[1]).toBe("#2 Entry x");
+		expect(view.text()).toContain("Not in library");
 	});
 });

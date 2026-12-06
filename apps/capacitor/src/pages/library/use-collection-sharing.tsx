@@ -1,3 +1,4 @@
+import type { ReceivedCollectionShare } from "@lesefluss/core";
 import { Button } from "@lesefluss/ui/button";
 import { Info, Share2, Users } from "lucide-react";
 import type React from "react";
@@ -33,6 +34,8 @@ type CollectionSharing = {
 	together: CollectionReadItem[];
 	/** Asks a friend to read the list together: on a copy its sender, else each friend who holds it. */
 	togetherActions: DetailAction[];
+	/** The accepted share this collection is a copy of, while its sender is known. */
+	heldShare: ReceivedCollectionShare | null;
 };
 
 /**
@@ -68,6 +71,7 @@ export function useCollectionSharing(
 			sheet: null,
 			together: [],
 			togetherActions: [],
+			heldShare: null,
 		};
 	}
 	const sent = received
@@ -163,5 +167,6 @@ export function useCollectionSharing(
 		),
 		together,
 		togetherActions,
+		heldShare: held.find((r) => r.sender) ?? null,
 	};
 }
