@@ -125,4 +125,30 @@ describe("who shared a connection, in the sync", () => {
 		);
 		expect(kept.upserts[0]).toMatchObject({ label: "Renamed", ...shared });
 	});
+
+	it("fills them from a server row that is not newer, and changes nothing else", () => {
+		const mine = row("aaaa1111", 5, "Mine");
+		const merged = buildConnectorMerge(
+			[mine],
+			[connectorToSync({ ...row("aaaa1111", 3, "Older"), ...shared })],
+		);
+		expect(merged.upserts).toEqual([{ ...mine, ...shared }]);
+	});
+
+	it("never overwrites a set mark from a server row that is not newer", () => {
+		const mine = { ...row("aaaa1111", 5), ...shared };
+		const other = {
+			sharedBy: "someoneElse",
+			sharedByConnectorId: "dddd4444dddd4444",
+			sharedByName: "Eve",
+		};
+		const merged = buildConnectorMerge(
+			[mine],
+			[connectorToSync({ ...row("aaaa1111", 3), ...other })],
+		);
+		expect(merged.upserts).toEqual([]);
+		expect(
+			buildConnectorMerge([row("aaaa1111", 5)], [connectorToSync(row("aaaa1111", 3))]).upserts,
+		).toEqual([]);
+	});
 });

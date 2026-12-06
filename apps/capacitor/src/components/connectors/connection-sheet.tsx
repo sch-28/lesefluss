@@ -30,9 +30,11 @@ import {
 } from "../../services/connectors/web-connections";
 import { queryHooks } from "../../services/db/hooks";
 import { ToggleRow } from "../app-shell/toggle-row";
+import { WARNING_SURFACE } from "../card";
 import { ReservedCard } from "../reserved-card";
 import { SheetOrDialog } from "../sheet-or-dialog";
 import { toast } from "../toast";
+import { WarningLine } from "./warning-line";
 
 type Draft = {
 	kind: ConnectorKind;
@@ -440,15 +442,11 @@ const ConnectionForm: React.FC<{
 				)}
 
 				{plainHttp && (
-					<div
-						role="alert"
-						className="flex flex-col gap-1 rounded-lg border border-warning/40 bg-warning/10"
-					>
-						<p className="m-0 flex gap-2 px-4 pt-3 text-sm">
-							<TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+					<div role="alert" className={cn(WARNING_SURFACE, "flex flex-col gap-1 overflow-hidden")}>
+						<WarningLine className="px-4 pt-3">
 							Plain http is not encrypted: anyone on the network can read your
 							{draft.kind === "s3" ? " keys" : " password"} and your books.
-						</p>
+						</WarningLine>
 						<ToggleRow
 							id={`${id}-cleartext`}
 							title="Send over plain http"
@@ -553,7 +551,7 @@ const CorsRule: React.FC = () => {
 	);
 };
 
-const TestOutcome: React.FC<{ result: TestResult }> = ({ result }) => (
+export const TestOutcome: React.FC<{ result: TestResult }> = ({ result }) => (
 	<p
 		role="status"
 		className={cn("m-0 flex gap-2 text-sm", result.ok ? "text-foreground" : "text-destructive")}
@@ -567,7 +565,7 @@ const TestOutcome: React.FC<{ result: TestResult }> = ({ result }) => (
 	</p>
 );
 
-const TextField: React.FC<{
+export const TextField: React.FC<{
 	id: string;
 	label: string;
 	value: string;

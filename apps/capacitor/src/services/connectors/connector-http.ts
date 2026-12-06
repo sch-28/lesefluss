@@ -303,24 +303,6 @@ export async function connectorRequest(req: ConnectorRequest): Promise<Connector
 	}
 }
 
-/** A connector follows no redirect; the test names where the server points instead. */
-export function describeRedirect(res: ConnectorResponse, requestUrl: string): TestResult | null {
-	if (res.status < 300 || res.status >= 400) return null;
-	let target: string | null = null;
-	try {
-		if (res.headers.location) target = new URL(res.headers.location, requestUrl).host;
-	} catch {
-		target = null;
-	}
-	return {
-		ok: false,
-		part: "address",
-		detail: target
-			? `The server sends this address on to ${target}`
-			: `The server sends this address elsewhere (${res.status})`,
-	};
-}
-
 export function describeHttpError(err: unknown, host: string): TestResult {
 	if (err instanceof ConnectorHttpError && err.kind === "cors") {
 		return {

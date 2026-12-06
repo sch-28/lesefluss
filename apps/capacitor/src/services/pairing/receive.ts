@@ -50,6 +50,7 @@ export function planReceive(
 	return { kind: "link", row };
 }
 
+/** `id`: where it was saved here, which differs from the sent id for one from another account. */
 export type ReceiveResult =
 	| { id: string; label: string; ok: true }
 	| { id: string; label: string; ok: false; problem: string };
@@ -151,7 +152,7 @@ export async function saveReceived(
 			};
 			await deps.putRow(saved);
 			rows.set(id, saved);
-			results.push({ id: offered.id, label: offered.label, ok: true });
+			results.push({ id, label: offered.label, ok: true });
 		} catch (err) {
 			refuse(err instanceof Error && err.message ? err.message : "It could not be saved");
 		}

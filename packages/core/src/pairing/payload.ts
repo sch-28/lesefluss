@@ -131,22 +131,34 @@ export function swapPairCredentials(
 	return parseConnectorConfig({ ...stored, username, password });
 }
 
-/** As `swapPairCredentials`, and null too when any stored secret would still go out. */
-export function withPairCredentials(
+export type PairKeyCheck =
+	| { ok: true; config: ConnectorConfig }
+	| { ok: false; problem: "does-not-fit" | "own-key" };
+
+/** As `swapPairCredentials`, and refused as `own-key` when any stored secret would still go out. */
+export function checkPairCredentials(
 	stored: ConnectorConfig,
 	credentials: PairCredentials,
-): ConnectorConfig | null {
+): PairKeyCheck {
 	const swapped = swapPairCredentials(stored, credentials);
-	if (!swapped) return null;
+	if (!swapped) return { ok: false, problem: "does-not-fit" };
 	if (stored.kind === "s3" && swapped.kind === "s3") {
-		if (swapped.accessKeyId.trim() === stored.accessKeyId.trim()) return null;
-		if (swapped.secretAccessKey === stored.secretAccessKey) return null;
+		if (swapped.accessKeyId.trim() === stored.accessKeyId.trim()) {
+			return { ok: false, problem: "own-key" };
+		}
+		if (swapped.secretAccessKey === stored.secretAccessKey) {
+			return { ok: false, problem: "own-key" };
+		}
 	}
 	if (stored.kind === "opds" && swapped.kind === "opds") {
-		if (stored.password && swapped.password === stored.password) return null;
-		if (swapped.username === stored.username && swapped.password === stored.password) return null;
+		if (stored.password && swapped.password === stored.password) {
+			return { ok: false, problem: "own-key" };
+		}
+		if (swapped.username === stored.username && swapped.password === stored.password) {
+			return { ok: false, problem: "own-key" };
+		}
 	}
-	return swapped;
+	return { ok: true, config: swapped };
 }
 
 export function encodeConfirm(): string {

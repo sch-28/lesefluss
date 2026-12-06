@@ -1,6 +1,6 @@
 import { Button } from "@lesefluss/ui/button";
 import { createFileRoute } from "@tanstack/react-router";
-import { HardDrive, MonitorSmartphone, Plus } from "lucide-react";
+import { HardDrive, MonitorSmartphone, Plus, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ToggleRow } from "@/components/app-shell/toggle-row";
@@ -8,6 +8,7 @@ import { ConnectionRemoveConfirm } from "@/components/connectors/connection-remo
 import { CONNECTION_ROW_HEIGHT, ConnectionRow } from "@/components/connectors/connection-row";
 import { ConnectionSheet } from "@/components/connectors/connection-sheet";
 import { PairDialog, type PairStart } from "@/components/connectors/pair-dialog";
+import { shareable } from "@/components/connectors/share-setup";
 import { PageBody } from "@/components/page-body";
 import { ReservedCard } from "@/components/reserved-card";
 import { SettingsSection } from "@/components/settings/settings-section";
@@ -16,6 +17,7 @@ import type { Connection } from "@/services/connectors/connections";
 import { SECURE_STORE_AVAILABLE } from "@/services/connectors/secure-store";
 import { IN_BROWSER, WEB_PROVIDERS_IN_WORDS } from "@/services/connectors/web-connections";
 import { queryHooks } from "@/services/db/hooks";
+import { useServerSharesConnectors } from "@/services/db/hooks/use-server-shares-connectors";
 import { onPendingPairCode, takePendingPairCode } from "@/services/pairing";
 
 export const Route = createFileRoute("/tabs/settings/storage")({
@@ -33,6 +35,8 @@ function StorageSettings() {
 	const [sheet, setSheet] = useState<SheetState>({ open: false });
 	const [removing, setRemoving] = useState<Connection | null>(null);
 	const [pair, setPair] = useState<PairStart | null>(null);
+	const serverShares = useServerSharesConnectors();
+	const canShare = serverShares && shareable(connections ?? []).length > 0;
 
 	// A scanned /pair link lands here; the code is taken once and never stored.
 	useEffect(() => {
@@ -87,6 +91,9 @@ function StorageSettings() {
 								onEdit={() => setSheet({ open: true, existing: c })}
 								onFromDevice={() => setPair({ mode: "choose" })}
 								onRemove={() => setRemoving(c)}
+								onShare={
+									serverShares ? () => setPair({ mode: "share", preselect: c.id }) : undefined
+								}
 								onForget={() =>
 									forget.mutate(c.id, {
 										onSuccess: () => toast.success(`Keys for ${c.label} forgotten on this browser`),
@@ -111,6 +118,15 @@ function StorageSettings() {
 								>
 									<MonitorSmartphone /> Connect another device
 								</Button>
+								{canShare && (
+									<Button
+										variant="outline"
+										className="w-full md:w-fit"
+										onClick={() => setPair({ mode: "share" })}
+									>
+										<Share2 /> Share with someone
+									</Button>
+								)}
 							</div>
 						)}
 						<p className="m-0 px-4 py-3 text-muted-foreground text-xs">

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ConnectorConfig } from "../connectors";
 import {
+	checkPairCredentials,
 	createPairEngine,
 	decodePairMessage,
 	encodeConfirm,
@@ -9,11 +10,13 @@ import {
 	type PairBinding,
 	PairChannel,
 	type PairCode,
+	type PairCredentials,
 	type PairEngineDeps,
+	PairOwnKeyError,
 	PairRefusedError,
+	pairOwnKeyRefused,
 	randomCodeText,
 	scrubPairLabel,
-	withPairCredentials,
 } from "../pairing";
 
 const ID = "a1b2c3d4e5f60001";
@@ -161,10 +164,7 @@ describe("sending a connection with a different key (LESE-368)", () => {
 
 	it.each([
 		["the other kind's credentials", { username: "mia", password: "her-password" }],
-		["the stored secret", { accessKeyId: "AKIAOTHERKEY", secretAccessKey: s3.secretAccessKey }],
-		["the stored key id", { accessKeyId: s3.accessKeyId, secretAccessKey: "another-secret" }],
 		["an empty key id", { accessKeyId: "  ", secretAccessKey: "another-secret" }],
-		["the stored key id padded", { accessKeyId: ` ${s3.accessKeyId} `, secretAccessKey: "x2" }],
 	])("refuses %s, sends nothing and ends the pairing", async (_what, credentials) => {
 		const p = await confirmedWithPeer();
 		const send = () =>
@@ -179,18 +179,47 @@ describe("sending a connection with a different key (LESE-368)", () => {
 	});
 
 	it.each([
-		["the stored password", { username: "mia", password: opds.password }],
-		["the stored login", { username: opds.username, password: opds.password }],
-	])("refuses a catalog login that is %s", async (_what, credentials) => {
+		["the stored secret", ID, { accessKeyId: "AKIAOTHERKEY", secretAccessKey: s3.secretAccessKey }],
+		["the stored key id", ID, { accessKeyId: s3.accessKeyId, secretAccessKey: "another-secret" }],
+		["the stored key id padded", ID, { accessKeyId: ` ${s3.accessKeyId} `, secretAccessKey: "x2" }],
+		["the stored catalog password", OPDS_ID, { username: "mia", password: opds.password }],
+		["the stored catalog login", OPDS_ID, { username: opds.username, password: opds.password }],
+	])("refuses %s as the own key and keeps the pairing for another key", async (_what, id, credentials) => {
 		const p = await confirmedWithPeer();
-		await expect(
+		const send = (typed: PairCredentials) =>
 			p.a.sealConnections(p.handle, {
-				items: [{ id: OPDS_ID, label: "Kavita" }],
+				items: [{ id, label: "Comics" }],
 				device: "Desktop",
-				credentials: { [OPDS_ID]: credentials },
-			}),
-		).rejects.toThrow("does not fit");
+				credentials: { [id]: typed },
+			});
+		const refused = await send(credentials).catch((err: unknown) => err);
+		expect(refused).toBeInstanceOf(PairOwnKeyError);
+		expect(pairOwnKeyRefused(refused)).toBe(id);
 		expect(p.confirmSend).not.toHaveBeenCalled();
+		const other = id === ID ? OTHER : { username: "mia", password: "her-own-password" };
+		expect(await send(other)).toEqual(expect.any(String));
+	});
+
+	it("ends the pairing after a few own-key refusals, so they cannot probe the stored key", async () => {
+		const p = await confirmedWithPeer();
+		const send = (secretAccessKey: string) =>
+			p.a.sealConnections(p.handle, {
+				items: [{ id: ID, label: "Comics" }],
+				device: "Desktop",
+				credentials: { [ID]: { accessKeyId: s3.accessKeyId, secretAccessKey } },
+			});
+		for (const guess of ["one", "two"]) {
+			await expect(send(guess)).rejects.toBeInstanceOf(PairOwnKeyError);
+		}
+		await expect(send("three")).rejects.toBeInstanceOf(PairRefusedError);
+		await expect(send("four")).rejects.toBeInstanceOf(PairRefusedError);
+	});
+
+	it("reads the own-key refusal from a message that crossed IPC", () => {
+		const err = new Error(`Error invoking remote method 'pair': Error: E_PAIR_OWN_KEY ${ID}`);
+		expect(pairOwnKeyRefused(err)).toBe(ID);
+		expect(pairOwnKeyRefused(new Error("E_PAIR_REFUSED"))).toBeNull();
+		expect(pairOwnKeyRefused("E_PAIR_OWN_KEY a1b2")).toBeNull();
 	});
 
 	it("refuses a key for a connection that is not sent, and any key between own devices", async () => {
@@ -246,8 +275,9 @@ describe("sending a connection with a different key (LESE-368)", () => {
 	});
 
 	it("scrubs the credentials of every config it is given from a label", () => {
-		const sent = withPairCredentials(s3, OTHER);
-		if (!sent) throw new Error("no config");
+		const checked = checkPairCredentials(s3, OTHER);
+		if (!checked.ok) throw new Error("no config");
+		const sent = checked.config;
 		const label = `a ${s3.secretAccessKey} b ${OTHER.secretAccessKey} c ${s3.accessKeyId}`;
 		expect(scrubPairLabel(label, [s3, sent], "s3.example.com")).toBe("a  b  c");
 	});
@@ -270,7 +300,7 @@ describe("receiving from a sender before LESE-368", () => {
 describe("testing a different key", () => {
 	it("tests the stored connection with the typed key and answers only ok and a text", async () => {
 		const testConfig = vi.fn(async () => ({
-			ok: true,
+			ok: true as const,
 			detail: "This key can list comics/marvel/",
 		}));
 		const { engine } = engineWith({ testConfig });
@@ -282,7 +312,11 @@ describe("testing a different key", () => {
 	});
 
 	it("answers the stored secret like any other key, so the answer cannot reveal it", async () => {
-		const testConfig = vi.fn(async () => ({ ok: false, detail: "The name or password is wrong" }));
+		const testConfig = vi.fn(async () => ({
+			ok: false as const,
+			part: "credentials" as const,
+			detail: "The name or password is wrong",
+		}));
 		const { engine } = engineWith({ testConfig });
 		const own = { username: "mia", password: opds.password };
 		expect(await engine.testWith(OPDS_ID, own)).toEqual(
@@ -292,11 +326,12 @@ describe("testing a different key", () => {
 	});
 
 	it("answers without a request for an unknown connection or a key that does not fit", async () => {
-		const testConfig = vi.fn(async () => ({ ok: true, detail: "" }));
+		const testConfig = vi.fn(async () => ({ ok: true as const, detail: "" }));
 		const { engine } = engineWith({ testConfig });
 		expect(await engine.testWith("a1b2c3d4e5f6ffff", OTHER)).toMatchObject({ ok: false });
 		expect(await engine.testWith(ID, { username: "mia", password: "x" })).toMatchObject({
 			ok: false,
+			part: "credentials",
 		});
 		expect(testConfig).not.toHaveBeenCalled();
 	});

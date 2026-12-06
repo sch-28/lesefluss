@@ -1,3 +1,4 @@
+import { CREDENTIAL_MAX } from "../../../../packages/core/src/connectors";
 import type {
 	PairBinding,
 	PairCredentials,
@@ -72,7 +73,7 @@ const binding = (value: unknown): PairBinding | undefined => {
 	if (b.scope !== "account") refuse();
 	return { scope: "account", initiator: account(b.initiator), responder: account(b.responder) };
 };
-// The lengths ConnectorConfigSchema takes; an empty OPDS name or password is a catalog without login.
+// An empty OPDS name or password is a catalog without login.
 const loose = (value: unknown, max: number): string => {
 	if (typeof value !== "string" || value.length > max) refuse();
 	return value;
@@ -81,10 +82,16 @@ const credentials = (value: unknown): PairCredentials => {
 	const keys = Object.keys(record(value));
 	if (keys.includes("accessKeyId")) {
 		const c = exactly(value, ["accessKeyId", "secretAccessKey"]);
-		return { accessKeyId: text(c.accessKeyId, 128), secretAccessKey: text(c.secretAccessKey, 256) };
+		return {
+			accessKeyId: text(c.accessKeyId, CREDENTIAL_MAX.accessKeyId),
+			secretAccessKey: text(c.secretAccessKey, CREDENTIAL_MAX.secretAccessKey),
+		};
 	}
 	const c = exactly(value, ["username", "password"]);
-	return { username: loose(c.username, 256), password: loose(c.password, 1024) };
+	return {
+		username: loose(c.username, CREDENTIAL_MAX.username),
+		password: loose(c.password, CREDENTIAL_MAX.password),
+	};
 };
 
 const sharedFrom = (value: unknown): PairSharedFrom => {

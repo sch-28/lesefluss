@@ -276,6 +276,7 @@ export const syncKeys = {
 	/** Books the server left out of the last pull because this build cannot read them. */
 	withheldBooks: ["sync", "withheld-books"] as const,
 	serverOlder: ["sync", "server-older"] as const,
+	serverSharesConnectors: ["sync", "server-shares-connectors"] as const,
 };
 
 export const socialKeys = {

@@ -65,4 +65,35 @@ describe("ConnectionRow (LESE-365)", () => {
 		view = await render(<ConnectionRow connection={connection("Shelf", true)} {...handlers()} />);
 		expect(view.queryButton("Edit Shelf")).toBeNull();
 	});
+
+	it("names who shared a received connection and offers no Share on it (LESE-368)", async () => {
+		const onShare = vi.fn();
+		const received = {
+			...connection("Comics", true),
+			sharedBy: "user-jan",
+			sharedByConnectorId: "a1b2c3d4e5f60001",
+			sharedByName: "Jan",
+		};
+		view = await render(<ConnectionRow connection={received} {...handlers()} onShare={onShare} />);
+		expect(view.container.textContent).toContain("Shared by Jan · S3");
+		expect(view.queryButton("Share Comics with someone")).toBeNull();
+	});
+
+	it("shares her own connection set up here", async () => {
+		const onShare = vi.fn();
+		view = await render(
+			<ConnectionRow connection={connection("Shelf", true)} {...handlers()} onShare={onShare} />,
+		);
+		await click(view.getButton("Share Shelf with someone"));
+		expect(onShare).toHaveBeenCalledOnce();
+		view.unmount();
+		view = await render(
+			<ConnectionRow connection={connection("Attic", false)} {...handlers()} onShare={onShare} />,
+		);
+		expect(view.queryButton("Share Attic with someone")).toBeNull();
+		view.unmount();
+		// No onShare is how a server without connector sharing hides it.
+		view = await render(<ConnectionRow connection={connection("Shelf", true)} {...handlers()} />);
+		expect(view.queryButton("Share Shelf with someone")).toBeNull();
+	});
 });

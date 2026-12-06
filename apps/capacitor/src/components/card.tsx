@@ -9,6 +9,7 @@ export const CARD_SURFACE = "rounded-xl border border-border bg-card text-card-f
 export const CARD = `${CARD_SURFACE} p-4`;
 
 /** A card of rows that reach its edges, divided by hairlines; each row insets itself 16. */
+export const WARNING_SURFACE = "rounded-xl border border-warning/40 bg-warning/10 text-foreground";
 export const LIST_CARD = `${CARD_SURFACE} divide-y divide-border overflow-hidden`;
 
 /** The title under a book cover, in every grid and shelf: two lines at most, never a reserved second line. */

@@ -193,10 +193,15 @@ export type DesktopSerial = {
  * the handshake and of every connection sent or received stay there, and main
  * asks with its own dialog before it sends anything.
  */
+type Bridged<K extends keyof PairEngine> = (
+	...args: Parameters<PairEngine[K]>
+) => Promise<Awaited<ReturnType<PairEngine[K]>>>;
+
 export type DesktopPairing = {
-	[K in keyof PairEngine]: (
-		...args: Parameters<PairEngine[K]>
-	) => Promise<Awaited<ReturnType<PairEngine[K]>>>;
+	[K in Exclude<keyof PairEngine, "testWith">]: Bridged<K>;
+} & {
+	/** Absent from a preload older than LESE-368.3. */
+	testWith?: Bridged<"testWith">;
 };
 
 export type DesktopBridge = {
