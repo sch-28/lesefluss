@@ -65,8 +65,7 @@ export function bookInsertValues(
 		source: book.source ?? null,
 		catalogId: book.catalogId ?? null,
 		sourceUrl: book.sourceUrl ?? null,
-		sourceConnectorId: book.sourcePath ? (book.sourceConnectorId ?? null) : null,
-		sourcePath: book.sourceConnectorId ? (book.sourcePath ?? null) : null,
+		...pushedStoragePlace(userId, book, origin),
 		finishedAt: pushedFinishedAt(book, now),
 		finishedUpdatedAt: book.finishedUpdatedAt
 			? new Date(Math.min(book.finishedUpdatedAt, now))
@@ -103,6 +102,17 @@ export function bookInsertValues(
 		pageOptionsUpdatedAt:
 			book.pageOptionsUpdatedAt != null ? new Date(Math.min(book.pageOptionsUpdatedAt, now)) : null,
 	};
+}
+
+/**
+ * A copy never stores a storage place: a member's push could otherwise point
+ * her copy at any path of a connection she holds under the owner's id.
+ */
+function pushedStoragePlace(userId: string, book: SyncBook, origin?: BookOrigin) {
+	if (!book.sourceConnectorId || !book.sourcePath || (origin && origin.originUserId !== userId)) {
+		return { sourceConnectorId: null, sourcePath: null };
+	}
+	return { sourceConnectorId: book.sourceConnectorId, sourcePath: book.sourcePath };
 }
 
 /**
@@ -376,8 +386,9 @@ export const bookUpsertSetPreservingMetadata: PgUpdateSetSource<typeof syncBooks
 	catalogId: sql`COALESCE(excluded.catalog_id, sync_books.catalog_id)`,
 	sourceUrl: sql`COALESCE(excluded.source_url, sync_books.source_url)`,
 	// Set once, as a pair: a later push never re-points a book at another file.
-	sourceConnectorId: sql`COALESCE(sync_books.source_connector_id, excluded.source_connector_id)`,
-	sourcePath: sql`CASE WHEN sync_books.source_connector_id IS NULL THEN excluded.source_path ELSE sync_books.source_path END`,
+	// A copy holds none: the pull sends it its origin owner's place.
+	sourceConnectorId: sql`CASE WHEN sync_books.origin_user_id <> sync_books.user_id THEN NULL ELSE COALESCE(sync_books.source_connector_id, excluded.source_connector_id) END`,
+	sourcePath: sql`CASE WHEN sync_books.origin_user_id <> sync_books.user_id THEN NULL WHEN sync_books.source_connector_id IS NULL THEN excluded.source_path ELSE sync_books.source_path END`,
 	// A newer finish revision wins, a cleared finish included. A push without
 	// one (a client that pre-dates it, or a book never marked) only fills a
 	// missing finish, so it can never undo a newer Mark as not finished.

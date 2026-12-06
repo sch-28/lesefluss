@@ -13,7 +13,7 @@ import {
 import { isUniqueViolation } from "~/lib/db-errors";
 import type { BookOrigin } from "~/lib/origin";
 import { SocialError } from "./errors";
-import { pageBookSource, sharedOriginalOf } from "./page-book-copy";
+import { pageBookSource, pageCopySourceOf } from "./page-book-copy";
 
 export type CopyInput = {
 	sourceUserId: string;
@@ -114,14 +114,19 @@ async function reserveCopyQuota(tx: Tx, input: CopyInput): Promise<void> {
 	}
 }
 
-/** What a copy is made from: a text book, or for a buddy read a page book whose origin file a copy may read. */
+/**
+ * What a copy is made from: a text book, or for a buddy read a page book
+ * whose origin owner shares its file or its storage place (a storage copy).
+ */
 async function copySourceRow(tx: Tx, input: CopyInput, now: Date) {
 	const text = await shareableSource(tx, input.sourceUserId, input.sourceBookId);
-	if (text) return { ...text, positionUnit: "word" };
+	if (text) return { ...text, positionUnit: "word", hasStoragePlace: false };
 	if (input.via !== "buddy_read") return null;
 	const page = await pageBookSource(tx, input.sourceUserId, input.sourceBookId);
-	if (!page || !(await sharedOriginalOf(tx, page, page.sourceSha256, now))) return null;
-	return page;
+	if (!page) return null;
+	const readable = await pageCopySourceOf(tx, page, page.sourceSha256, now);
+	if (!readable) return null;
+	return { ...page, hasStoragePlace: readable.storagePlace !== null };
 }
 
 /**
@@ -136,7 +141,12 @@ export async function copyBookForUser(tx: Tx, input: CopyInput): Promise<CopyRes
 	const source = await copySourceRow(tx, input, now);
 	if (!source) throw new SocialError("unavailable");
 	// A sync pull would withhold the copy from this client: a row it never sees, on its quota.
-	if (input.capabilities && !canReceiveBook(source, input.capabilities)) {
+	const recipientView = {
+		viewerId: input.recipientId,
+		originUserId: source.originUserId,
+		hasStoragePlace: source.hasStoragePlace,
+	};
+	if (input.capabilities && !canReceiveBook(source, input.capabilities, recipientView)) {
 		throw new SocialError("update_required");
 	}
 	// Before the live-copy check: the sync push holds the same lock across its own

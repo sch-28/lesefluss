@@ -56,6 +56,7 @@ import { contentQuotaBytes, contentUsage } from "~/lib/content-quota";
 import { catchUpCopies } from "~/lib/copy-revisions";
 import { originKey } from "~/lib/origin";
 import { checkLimit } from "~/lib/rate-limit";
+import { type StorageCopyPlace, storageCopyPlaces } from "~/lib/social/page-book-copy";
 import { withheldFrom } from "~/lib/sync-capability-gate";
 
 /** The one budget every pull and push of an account shares. */
@@ -232,6 +233,26 @@ function markupFields(
 	return withContent ? { markup: stored.markup } : stored;
 }
 
+/** A copy's place is its origin owner's (`storageCopyPlaces`), never one stored on the copy. */
+function storagePlaceFields(
+	b: {
+		bookId: string;
+		originUserId: string;
+		sourceConnectorId: string | null;
+		sourcePath: string | null;
+	},
+	userId: string,
+	storagePlaces: ReadonlyMap<string, StorageCopyPlace>,
+): Pick<
+	SyncResponseBook,
+	"sourceConnectorId" | "sourcePath" | "sourceConnectorLabel" | "sourceOwnerId"
+> {
+	if (b.originUserId !== userId) return storagePlaces.get(b.bookId) ?? {};
+	return b.sourceConnectorId && b.sourcePath
+		? { sourceConnectorId: b.sourceConnectorId, sourcePath: b.sourcePath }
+		: {};
+}
+
 async function readUserSyncData(
 	tx: Tx,
 	userId: string,
@@ -360,8 +381,9 @@ async function readUserSyncData(
 		.from(syncSpeedTests)
 		.where(eq(syncSpeedTests.userId, userId));
 	const usedBytes = await contentUsage(tx, userId);
+	const storagePlaces = await storageCopyPlaces(tx, userId, new Date(asOf));
 
-	const withheld = withheldFrom(allBooks, capabilities);
+	const withheld = withheldFrom(allBooks, capabilities, { viewerId: userId, storagePlaces });
 	const readable = <T extends { bookId: string | null }>(rows: T[]) =>
 		withheld.size === 0 ? rows : rows.filter((r) => r.bookId === null || !withheld.has(r.bookId));
 	// A withheld book's deletion still reaches the client, as a tombstone that
@@ -467,9 +489,7 @@ async function readUserSyncData(
 				source: b.source,
 				catalogId: b.catalogId,
 				sourceUrl: b.sourceUrl,
-				...(b.sourceConnectorId && b.sourcePath
-					? { sourceConnectorId: b.sourceConnectorId, sourcePath: b.sourcePath }
-					: {}),
+				...(tombstoneOfWithheld ? {} : storagePlaceFields(b, userId, storagePlaces)),
 				finishedAt: b.finishedAt ? toMs(b.finishedAt) : null,
 				finishedUpdatedAt: b.finishedUpdatedAt ? toMs(b.finishedUpdatedAt) : null,
 				firstSittingAt: b.firstSittingAt ? toMs(b.firstSittingAt) : null,

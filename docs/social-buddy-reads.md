@@ -37,16 +37,16 @@ so sign-out clears it.
   joiner's own newest live page book with the same `source_sha256` (no copy). Otherwise the inviter
   must not be suspended and the copy comes from the host's row, else any member's still-shareable
   row (`copyBookForUser`, `via: "buddy_read"`). A page copy is made only from a member whose book
-  is the read's origin while the owner's file is shared (`sharedOriginalOf`); without one the join
-  fails with `needs_same_file`. `finish_armed` starts true unless the linked book is already
-  finished (its stored `finished_at`), so only a finish after joining counts. A `finished_at`
-  from after joining finishes a member, armed or not. For a book finished before joining (a
-  re-read, which keeps its finish) the end is its position by the old rule
-  (`isLegacyFinishedPosition`), and it counts once armed: a re-reader is armed when a push shows
-  them away from the end, so they never have to mark the book not finished. A re-read done
-  between two pushes (offline, or faster than the push debounce) shows the server no position
-  away from the end; such a re-reader finishes only by Mark as not finished and then Mark as
-  finished (an accepted limit).
+  is the read's origin while the owner shares its synced file or its storage place
+  (`pageCopySourceOf`); without either the join fails with `needs_same_file`. `finish_armed`
+  starts true unless the linked book is already finished (its stored `finished_at`), so only a
+  finish after joining counts. A `finished_at` from after joining finishes a member, armed or
+  not. For a book finished before joining (a re-read, which keeps its finish) the end is its
+  position by the old rule (`isLegacyFinishedPosition`), and it counts once armed: a re-reader is
+  armed when a push shows them away from the end, so they never have to mark the book not
+  finished. A re-read done between two pushes (offline, or faster than the push debounce) shows
+  the server no position away from the end; such a re-reader finishes only by Mark as not
+  finished and then Mark as finished (an accepted limit).
 - Page files (`page-book-copy.ts`): a synced original is its owner's. A buddy-read copy may
   download it (`originalReadableByCopy`) only while its holder is an active member with that copy
   in a read on that origin, neither side blocks the other, the owner still keeps a live book of
@@ -54,6 +54,15 @@ so sign-out clears it.
   file is taken down, and the owner is neither banned nor restricted from sharing. A copy never
   stores the file in its own account. A member's Keep one merge moves the membership to the kept
   book (`recordMergedInto` in `sync-book-upsert.ts`).
+- Storage copies: a page copy of an origin whose owner's kept book has a storage place
+  (`source_connector_id`, `source_path`). The copy row stores no place: a push never writes one
+  on a row the user does not originate. Each pull resolves it from the owner's kept book under the
+  same sharing rules as the file, plus no block either way (`storageCopyPlaces`), and sends
+  `sourceConnectorId`, `sourcePath`, `sourceOwnerId` (whose connection the place belongs to) and
+  `sourceConnectorLabel` (the owner's live connection label while the holder is an active member
+  of a read on that origin with the copy, else null; never the connection's address).
+  Such a copy needs the `storage-copies` capability: an older app gets `update_required` on
+  accept and the copy withheld from its pull.
 - Reads: `listBuddyReads`, `getBuddyRead` (participants filtered by ban and blocks toward the
   viewer, relationship per participant, `approximate` when word counts differ, pending invites for
   the host), `getBuddyReadProgress` (read-only marker payload, other members only).

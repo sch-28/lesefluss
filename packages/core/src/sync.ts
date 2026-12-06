@@ -841,6 +841,17 @@ export type SyncResponseBook = SyncBook & {
 	/** The book is another account's, shared to this one: only the origin's owner revises it. */
 	isCopy?: boolean;
 	/**
+	 * On a storage copy, with the owner's `sourceConnectorId` and `sourcePath`:
+	 * the owner's name for that connection while this account reads the book
+	 * with them, else null. Never its address.
+	 */
+	sourceConnectorLabel?: string | null;
+	/**
+	 * On a storage copy, with its place: the account whose storage it is. A
+	 * place binds only to a connection that account gave this one.
+	 */
+	sourceOwnerId?: string;
+	/**
 	 * With the content of a later revision than the one the client stated it
 	 * holds (`SYNC_HAVE_REVS_HEADER`): the maps that lead there, one per step,
 	 * oldest first.

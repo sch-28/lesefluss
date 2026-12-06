@@ -8,6 +8,7 @@ import {
 	parseHaveRevs,
 	parseSyncCapabilities,
 	SERVER_SYNC_CAPABILITIES,
+	STORAGE_COPIES_CAPABILITY,
 	serverSharesConnectors,
 	serverTakesCollectionEntries,
 	serverTakesConnectors,
@@ -129,6 +130,33 @@ describe("a pushed tokenizer version", () => {
 		expect(accepts(2)).toBe(true);
 		expect(accepts(3)).toBe(false);
 		expect(accepts(0)).toBe(false);
+	});
+});
+
+describe("storage copies", () => {
+	const page = { positionUnit: "page" };
+	const reader = new Set<string>(CLIENT_SYNC_CAPABILITIES);
+	const view = (originUserId: string, hasStoragePlace: boolean) => ({
+		viewerId: "mia",
+		originUserId,
+		hasStoragePlace,
+	});
+
+	it("a copy with a storage place reaches only a client that reads storage copies", () => {
+		expect(canReceiveBook(page, reader, view("owen", true))).toBe(false);
+		expect(
+			canReceiveBook(page, new Set([...reader, STORAGE_COPIES_CAPABILITY]), view("owen", true)),
+		).toBe(true);
+	});
+
+	it("an own storage book or a copy without a place needs nothing more", () => {
+		expect(canReceiveBook(page, reader, view("mia", true))).toBe(true);
+		expect(canReceiveBook(page, reader, view("owen", false))).toBe(true);
+	});
+
+	it("the server accepts storage copies before the client lists them", () => {
+		expect(SERVER_SYNC_CAPABILITIES).toContain(STORAGE_COPIES_CAPABILITY);
+		expect(CLIENT_SYNC_CAPABILITIES).not.toContain(STORAGE_COPIES_CAPABILITY);
 	});
 });
 
