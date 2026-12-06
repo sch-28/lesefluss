@@ -163,6 +163,8 @@ export const topShiftTracker = () => {
 		afterChange = { ...ref, top: topOf(ref.node, ref.offset) };
 	}).observe(flow, { childList: true });
 	document.addEventListener("scrollend", snap, { capture: true });
+	// Ahead of the layout's own scroll handler: a change it makes mid-scroll is measured from here.
+	document.addEventListener("scroll", snap, { capture: true });
 	const frame = () => {
 		track.maxShift = Math.max(track.maxShift, shiftOf(afterChange));
 		afterChange = null;

@@ -5,7 +5,6 @@ import { type YieldToBrowser, yieldToBrowser } from "./idle";
 import { insetPerJump, openingAbove } from "./jump-target";
 import {
 	claimRoot,
-	firstWordWhere,
 	lineRectOf,
 	type MountedSection,
 	type NavigationSink,
@@ -15,7 +14,9 @@ import {
 	sectionsEmitter,
 } from "./layout";
 import { watchScrollPresses } from "./scroll-presses";
+import { createSpacers } from "./scroll-spacers";
 import { FILL_VIEWPORTS, trackScrollSpeed } from "./scroll-speed";
+import { sampleAt, wordsBetween } from "./scroll-words";
 
 export const MAX_MOUNTED_SECTIONS = 8;
 
@@ -38,8 +39,8 @@ type Side = "above" | "below";
 
 /**
  * Real DOM per section, no virtualization. Below the screen sections come and go at any time;
- * above it only at idle (no finger down, no scroll running), with scrollTop compensated in the
- * same task, so text on screen never moves.
+ * above it they mount only at idle (no finger down, no scroll running), with scrollTop compensated
+ * in the same task, so text on screen never moves. A running scroll drops them into spacers.
  */
 export function createScrollLayout(
 	renderer: BookRenderer,
@@ -54,6 +55,8 @@ export function createScrollLayout(
 	const sections = sectionsEmitter(() => mounted);
 	let sink: NavigationSink | null = null;
 	let moving = false;
+	let downward = true;
+	let lastTop = 0;
 	/** scrollTop right after the layout's own compensation: the scroll events it causes are not the user's. */
 	let ownTop: number | null = null;
 	/** Where the last user scroll ended: Chrome can send one more scroll event there, which moves nothing. */
@@ -62,11 +65,13 @@ export function createScrollLayout(
 	let destroyed = false;
 	const sizes = new Map<Element, string>();
 	const speed = trackScrollSpeed();
+	const spacers = createSpacers(doc);
 	const releaseRoot = claimRoot(renderer, () => {
 		destroyed = true;
 		sink = null;
 		resize.disconnect();
 		for (const section of [...mounted]) unmount(section);
+		spacers.clear();
 		flow.remove();
 	});
 	const viewport = doc.createElement("div");
@@ -100,17 +105,18 @@ export function createScrollLayout(
 			flow.append(section.el);
 			mounted.push(section);
 		} else {
-			flow.prepend(section.el);
+			if (spacers.adjacent() === section.index) spacers.restore(section);
+			else flow.prepend(section.el);
 			mounted.unshift(section);
 		}
 		resize.observe(section.el);
 		sections.emit();
 	};
 
-	const unmount = (section: MountedSection) => {
+	const unmount = (section: MountedSection, leave = () => section.el.remove()) => {
 		resize.unobserve(section.el);
 		sizes.delete(section.el);
-		section.el.remove();
+		leave();
 		mounted = mounted.filter((s) => s !== section);
 		sections.emit();
 	};
@@ -129,7 +135,7 @@ export function createScrollLayout(
 		const box = flow.getBoundingClientRect();
 		return side === "below"
 			? box.bottom - viewport.getBoundingClientRect().bottom
-			: viewTop() - box.top;
+			: viewTop() - (spacers.count() ? mounted[0].el.getBoundingClientRect() : box).top;
 	};
 
 	const neighbour = (side: Side) => {
@@ -141,7 +147,10 @@ export function createScrollLayout(
 
 	const wanted = (): { side: Side; index: number } | null => {
 		const ahead = speed.fillViewports(isIdle()) * height();
-		const sides: Side[] = isIdle() ? ["below", "above"] : ["below"];
+		// A running scroll fills only ahead of it, and upward only into a spacer: a refill behind
+		// it would drop what it just restored, and so on while the scroll runs.
+		const back: Side[] = spacers.adjacent() === null ? [] : ["above"];
+		const sides: Side[] = isIdle() ? ["below", "above"] : downward ? ["below"] : back;
 		for (const side of sides) {
 			const index = neighbour(side);
 			if (index !== null && textLeft(side) < ahead) return { side, index };
@@ -161,9 +170,9 @@ export function createScrollLayout(
 		const box = viewport.getBoundingClientRect();
 		if (side === "below") {
 			const [first, next] = mounted;
-			if (!isIdle()) return false;
 			if (!next || next.el.getBoundingClientRect().top > box.top - clearance) return true;
-			compensated(next, () => unmount(first));
+			if (isIdle()) compensated(next, () => unmount(first));
+			else unmount(first, () => spacers.hold(first, next));
 			return true;
 		}
 		const last = mounted.at(-1);
@@ -174,18 +183,26 @@ export function createScrollLayout(
 		return true;
 	};
 
+	/** Spacers go once the scroll rests, before anything mounts there: a fill at rest never meets one. */
+	const dropSpacers = () => {
+		if (spacers.count()) compensated(mounted[0], spacers.clear);
+	};
+
 	/** Building a section is a task of its own and placing it another, so a fling sees no long task. */
 	async function fill() {
 		for (;;) {
+			if (isIdle()) dropSpacers();
 			const want = wanted();
 			if (destroyed || !want || !makeRoom(want.side)) return;
 			await yieldNow();
 			if (destroyed) return;
 			const section = build(want.index);
 			await yieldNow();
+			if (isIdle()) dropSpacers();
 			if (destroyed || neighbour(want.side) !== want.index || !makeRoom(want.side)) continue;
 			if (want.side === "below") place(section, "below");
-			else if (isIdle()) compensated(mounted[0], () => place(section, "above"));
+			else if (isIdle() || spacers.adjacent() === want.index)
+				compensated(mounted[0], () => place(section, "above"));
 			else return;
 		}
 	}
@@ -199,6 +216,8 @@ export function createScrollLayout(
 	const isOwnScroll = () => ownTop !== null && Math.abs(viewport.scrollTop - ownTop) < 1;
 
 	const onScroll = () => {
+		const from = lastTop;
+		lastTop = viewport.scrollTop;
 		if (isOwnScroll()) {
 			restedTop = null;
 			return void speed.rebase(viewport.scrollTop);
@@ -206,6 +225,7 @@ export function createScrollLayout(
 		ownTop = null;
 		if (viewport.scrollTop === restedTop) return;
 		restedTop = null;
+		if (lastTop !== from) downward = lastTop > from;
 		moving = true;
 		speed.scrolled(viewport.scrollTop);
 		sink?.scroll();
@@ -252,6 +272,7 @@ export function createScrollLayout(
 
 	const mountAround = (word: number) => {
 		for (const section of [...mounted]) unmount(section);
+		spacers.clear();
 		place(build(sectionOfWord(model, word).index), "below");
 		return mounted[0];
 	};
@@ -287,6 +308,7 @@ export function createScrollLayout(
 	};
 
 	function goToWord(kept: KeptWord): number | null {
+		dropSpacers();
 		const section = sectionHolding(mounted, kept.word) ?? mountAround(kept.word);
 		const inset = insetOf(kept);
 		const offsetPx = offsetInView(section, kept);
@@ -317,24 +339,7 @@ export function createScrollLayout(
 		return aimed;
 	}
 
-	/** The first word in `section` whose line is at least half below `y`. */
-	const firstBelow = (section: MountedSection, y: number) => {
-		const { startWord, endWord } = section.textMap.section;
-		return firstWordWhere(startWord, endWord, (w) => {
-			const rect = lineRectOf(section, w);
-			return !rect || rect.top + rect.height / 2 >= y;
-		});
-	};
-
-	function sample(top = viewTop()): KeptWord | null {
-		for (const section of mounted) {
-			if (section.el.getBoundingClientRect().bottom <= top) continue;
-			const word = firstBelow(section, top);
-			const rect = word < section.textMap.section.endWord ? lineRectOf(section, word) : null;
-			if (rect) return { word, offsetPx: rect.top - top };
-		}
-		return null;
-	}
+	const sample = (top = viewTop()): KeptWord | null => sampleAt(mounted, top);
 
 	return {
 		render: (host) => host.append(viewport),
@@ -347,18 +352,13 @@ export function createScrollLayout(
 			const rect = section && lineRectOf(section, word);
 			return rect ? rect.top - viewTop() : null;
 		},
-		visibleWords() {
-			// Words under the browse strip are covered, so they are not on screen.
-			const first = sample(viewTop() + (options.jumpInsetPx?.() ?? 0));
-			if (!first) return null;
-			const bottom = viewport.getBoundingClientRect().bottom;
-			let end = first.word + 1;
-			for (const section of mounted) {
-				if (section.el.getBoundingClientRect().top >= bottom) break;
-				end = Math.max(end, firstBelow(section, bottom));
-			}
-			return { start: first.word, end };
-		},
+		// Words under the browse strip are covered, so they are not on screen.
+		visibleWords: () =>
+			wordsBetween(
+				mounted,
+				viewTop() + (options.jumpInsetPx?.() ?? 0),
+				viewport.getBoundingClientRect().bottom,
+			),
 		rectsFor: (span) => rectsInSections(mounted, span),
 		onUserNavigate(next) {
 			sink = next;

@@ -140,6 +140,8 @@ const BUDGETS: Record<string, number> = {
 	"layouts/jump-target.ts": 40,
 	"layouts/scroll-presses.ts": 100,
 	"layouts/scroll-speed.ts": 40,
+	"layouts/scroll-spacers.ts": 45,
+	"layouts/scroll-words.ts": 40,
 	"layouts/touch-presses.ts": 70,
 	"model/book-model.ts": 220,
 	"model/section-cuts.ts": 130,
