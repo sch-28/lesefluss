@@ -8,7 +8,7 @@ import { webLinkAt } from "../../shell/rsvp-mode";
 import { buildBookModel, wordAtOrAfterChar } from "../book-model";
 
 const text = [
-	"See https://example.org/bare, then (https://not.linked) and http://plain.example/x?y=1.",
+	"See https://example.org/bare, then (https://bracket.example/p) and http://plain.example/x?y=1.",
 	"Read https://example.com/docs here.",
 	"Just https:// alone.",
 	"Styled https://em.example/x and jump https://internal.example/y here.",
@@ -45,12 +45,13 @@ const links = () =>
 	model.markup.marks.map((m) => [m.type === "link" && m.href, text.slice(m.start, m.end)]);
 
 describe("bare URLs in a book-format book", () => {
-	it("links each bare URL without its trailing punctuation, and leaves a URL the book links alone", () => {
+	it('links each bare URL, one after "(" too (LESE-382), without its brackets and trailing punctuation, and leaves a URL the book links alone', () => {
 		expect(links()).toEqual([
 			["https://example.com/docs", "https://example.com"],
 			[false, "https://em.example/x"],
 			[false, "https://internal.example/y"],
 			["https://example.org/bare", "https://example.org/bare"],
+			["https://bracket.example/p", "https://bracket.example/p"],
 			["http://plain.example/x?y=1", "http://plain.example/x?y=1"],
 			["https://em.example/x", "https://em.example/x"],
 		]);
@@ -82,6 +83,7 @@ describe("bare URLs in a book-format book", () => {
 		const hrefs = [...root.querySelectorAll("a.lf-link")].map((a) => a.getAttribute("href"));
 		expect(hrefs).toEqual([
 			"https://example.org/bare",
+			"https://bracket.example/p",
 			"http://plain.example/x?y=1",
 			"https://example.com/docs",
 			"https://em.example/x",
@@ -90,5 +92,31 @@ describe("bare URLs in a book-format book", () => {
 		const bareWord = wordAtOrAfterChar(model.wordChars, text.indexOf("https://example.org"));
 		expect(webLinkAt(model, bareWord)).toBe("https://example.org/bare");
 		expect(webLinkAt(model, bareWord - 1)).toBeUndefined();
+		const bracketWord = wordAtOrAfterChar(model.wordChars, text.indexOf("(https://bracket"));
+		expect(webLinkAt(model, bracketWord)).toBe("https://bracket.example/p");
+		expect(webLinkAt(model, bracketWord - 1)).toBeUndefined();
+		expect(webLinkAt(model, bracketWord + 1)).toBeUndefined();
+	});
+
+	it("leaves the word before a book link that starts at its space unlinked (LESE-382)", () => {
+		const plain = "foo bar baz.";
+		const link = {
+			type: "link",
+			href: "https://x.example/b",
+			start: textOffset(3),
+			end: textOffset(7),
+		};
+		const linked = buildBookModel(
+			plain,
+			serializeBookMarkup(
+				markupOf({ blocks: [block("paragraph", { start: 0, end: plain.length })], marks: [link] }),
+			),
+			WordIndex.build(plain),
+		);
+		expect([0, 1, 2].map((w) => webLinkAt(linked, w))).toEqual([
+			undefined,
+			"https://x.example/b",
+			undefined,
+		]);
 	});
 });

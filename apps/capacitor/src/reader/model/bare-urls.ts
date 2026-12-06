@@ -1,7 +1,7 @@
 import { type Mark, textOffset } from "@lesefluss/core";
 
-/** The classic reader's bare URL, trimmed of trailing punctuation as it trimmed it. */
-const BARE_URL = /(?<!\S)https?:\/\/\S+/gi;
+/** The classic reader's bare URL, trimmed of trailing punctuation as it trimmed it; one right after "(" counts too. */
+const BARE_URL = /(?<![^\s(])https?:\/\/\S+/gi;
 const TRAILING_PUNCT = /[.,;:!?)\]}>'"]+$/;
 const LINK_TYPES = new Set<Mark["type"]>(["link", "internalLink", "footnoteRef"]);
 

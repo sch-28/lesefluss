@@ -40,7 +40,8 @@ import {
 	textAlignVars,
 } from "../../hooks/use-appearance-settings";
 import RsvpSettingsForm from "../settings/rsvp-settings-form";
-import { FOCAL_FONT_MULTIPLIER } from "./focal-font";
+import { FOCAL_FONT_MULTIPLIER, focalWordFit } from "./focal-font";
+import { linkedWordParts } from "./linked-word";
 import { useRsvpBandLayout } from "./rsvp-band-layout";
 import RsvpControls from "./rsvp-controls";
 import { useRsvpSwipe } from "./rsvp-swipe";
@@ -408,6 +409,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 	// so its focal letter coincides with the container center, so context
 	// (centered on container) and focal letter share an axis.
 	const shiftCh = orpIndex + 0.5;
+	const wordFit = focalWordFit(word.length, orpIndex, settings.xOffset);
 	const wordShiftCh = word.length / 2 - shiftCh;
 
 	return (
@@ -455,7 +457,9 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 				    the scroll distance. */}
 				<div className="rsvp-overlay-root">
 					<div className="rsvp-display-inner">
-						<div className="rsvp-focal-line" style={{ left: `${settings.xOffset}%` }} />
+						{!wordFit.wraps && (
+							<div className="rsvp-focal-line" style={{ left: `${settings.xOffset}%` }} />
+						)}
 
 						{((isPlaying && effectiveWpm > 0) || swipe.isFlashing) && (
 							<div
@@ -503,33 +507,30 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 													) : (
 														i > 0 && " "
 													)}
-													<button
-														type="button"
-														data-idx={ci}
-														className={
-															linkHrefAt?.(ci)
-																? "rsvp-context-word rsvp-context-link"
-																: "rsvp-context-word"
-														}
-													>
-														{cw}
-													</button>
+													<ContextWord word={cw} idx={ci} linked={!!linkHrefAt?.(ci)} />
 												</React.Fragment>
 											))}
 										</div>
 									</div>
 								)}
 								<span
-									className="rsvp-word-line"
-									style={{
-										// Paused: shift word-line to xOffset% of display (container
-										// stays centered). Playing: focal-shift only. `cqw` is
-										// container-query width relative to `.rsvp-display-inner`
-										// (which sets `container-type: inline-size` and caps at 700px).
-										transform: isShowingPlayback
-											? `translateX(${wordShiftCh}ch)`
-											: `translateX(calc(${settings.xOffset - X_OFFSET_CENTER}cqw + ${wordShiftCh}ch))`,
-									}}
+									className={
+										wordFit.wraps ? "rsvp-word-line rsvp-word-line--wrap" : "rsvp-word-line"
+									}
+									style={
+										{
+											"--rsvp-word-size": wordFit.fontSize,
+											// Paused: shift word-line to xOffset% of display (container
+											// stays centered). Playing: focal-shift only. `cqw` is
+											// container-query width relative to `.rsvp-display-inner`
+											// (which sets `container-type: inline-size` and caps at 700px).
+											transform: wordFit.wraps
+												? undefined
+												: isShowingPlayback
+													? `translateX(${wordShiftCh}ch)`
+													: `translateX(calc(${settings.xOffset - X_OFFSET_CENTER}cqw + ${wordShiftCh}ch))`,
+										} as React.CSSProperties
+									}
 								>
 									<span className="rsvp-before">{before}</span>
 									<span
@@ -554,17 +555,7 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 												) : (
 													i > 0 && " "
 												)}
-												<button
-													type="button"
-													data-idx={ci}
-													className={
-														linkHrefAt?.(ci)
-															? "rsvp-context-word rsvp-context-link"
-															: "rsvp-context-word"
-													}
-												>
-													{cw}
-												</button>
+												<ContextWord word={cw} idx={ci} linked={!!linkHrefAt?.(ci)} />
 											</React.Fragment>
 										))}
 										...
@@ -685,5 +676,22 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 		</>
 	);
 });
+
+function ContextWord({ word, idx, linked }: { word: string; idx: number; linked: boolean }) {
+	if (!linked)
+		return (
+			<button type="button" data-idx={idx} className="rsvp-context-word">
+				{word}
+			</button>
+		);
+	const [lead, link, trail] = linkedWordParts(word);
+	return (
+		<button type="button" data-idx={idx} className="rsvp-context-word rsvp-context-link">
+			{lead}
+			<span className="rsvp-context-link-text">{link}</span>
+			{trail}
+		</button>
+	);
+}
 
 export default React.memo(RsvpView);
