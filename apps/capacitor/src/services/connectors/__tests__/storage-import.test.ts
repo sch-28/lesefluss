@@ -316,7 +316,7 @@ describe("importing a folder", () => {
 			files: [{ ...file("2.cbz"), sourcePath: "2.cbz#e#pse=5.%2Fq%2F%7BpageNumber%7D" }],
 			describeError: importErrorMessage,
 		});
-		expect(result).toMatchObject({ imported: 0, alreadyHad: 1 });
+		expect(result).toMatchObject({ imported: 0, alreadyHad: 1, bookIds: ["had-2"] });
 		expect(fetch).not.toHaveBeenCalled();
 	});
 
@@ -333,7 +333,12 @@ describe("importing a folder", () => {
 			mode: "download",
 			describeError: importErrorMessage,
 		});
-		expect(result).toMatchObject({ imported: 1, alreadyHad: 2, failures: [] });
+		expect(result).toMatchObject({
+			imported: 1,
+			alreadyHad: 2,
+			failures: [],
+			bookIds: ["book-1", "had-2", "had-3"],
+		});
 		expect(fetch).toHaveBeenCalledTimes(2);
 		expect(pipeline.commitStagedImport).toHaveBeenCalledTimes(1);
 		expect(pipeline.adoptBookSource).toHaveBeenCalledWith("had-3", "c1", "3.cbz");

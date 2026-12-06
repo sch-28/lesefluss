@@ -44,6 +44,12 @@ const download = vi.hoisted(() => {
 	return { DownloadStop, downloadOriginalFile: vi.fn() };
 });
 vi.mock("@/services/sync/original-download", () => download);
+vi.mock("@/services/social/friends", () => ({
+	useRelationships: () => ({ data: { friends: [] }, isPending: false }),
+}));
+vi.mock("@/services/db/hooks/use-connectors", () => ({
+	connectorHooks: { useConnections: () => ({ data: [] }) },
+}));
 
 const { PagePlaceholder } = await import("../page-placeholder");
 
@@ -353,6 +359,26 @@ describe("downloading the synced copy", () => {
 			const view = await showCopy();
 			expect(view.queryButton("Download")).not.toBeNull();
 			expect(view.queryButton("Add the file")).not.toBeNull();
+		});
+
+		it("LESE-368.9: makes Get access the main action when access is what the copy lacks", async () => {
+			sync.isLoggedIn = true;
+			const variantOf = (view: Awaited<ReturnType<typeof show>>, name: string) =>
+				view.getButton(name).getAttribute("data-variant");
+			const view = await render(
+				<PagePlaceholder
+					book={{ ...copy, copyOwnerId: "owen", copyConnectorLabel: "Owen's comics" }}
+					position={1_000}
+					pageCount={3}
+					file={{ pages: null, away: { notConnected: null, copyPlace: "needs-access" } }}
+				/>,
+			);
+			expect(variantOf(view, "Get access")).toBe("default");
+			expect(variantOf(view, "Download")).toBe("secondary");
+			expect(variantOf(view, "Add the file")).toBe("secondary");
+			document.body.innerHTML = "";
+			const plain = await showCopy();
+			expect(variantOf(plain, "Download")).toBe("default");
 		});
 
 		it("downloads with the size the server names, and says when the friend's file is gone", async () => {

@@ -1,4 +1,4 @@
-import type { ConnectorKind } from "@lesefluss/core";
+import { type ConnectorKind, isSafeStoragePath } from "@lesefluss/core";
 import { type AttachOutcome, addFileToPageBook } from "../book-import/page-book-link";
 import { assertCanStore } from "../book-import/sources/plan-import";
 import { bookKeys } from "../db/hooks/query-keys";
@@ -107,35 +107,6 @@ export function storagePlaceOf(
 	}
 	const row = placeConnectionOf(book, connections);
 	return row && book.copyPath ? { connectorId: row.id, path: book.copyPath } : null;
-}
-
-const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-
-function decodedOrRaw(path: string): string {
-	try {
-		return decodeURIComponent(path);
-	} catch {
-		return path;
-	}
-}
-
-function hasUnsafeSegment(path: string): boolean {
-	return path.split("/").some((segment) => segment === "" || segment === "." || segment === "..");
-}
-
-/**
- * Whether a place's path stays a plain file path, encoded or not: no scheme,
- * backslash, or empty, "." or ".." segment. An OPDS place is a catalog path
- * (one leading and one trailing "/" allowed) before its query and entry; staying inside the folder or
- * the catalog is the source's own check (`fileAt`).
- */
-export function isSafeStoragePath(path: string | null | undefined, kind: ConnectorKind): boolean {
-	if (!path) return false;
-	const target =
-		kind === "opds" ? (path.split(/[?#]/, 1)[0] ?? "").replace(/^\//, "").replace(/\/$/, "") : path;
-	return [target, decodedOrRaw(target)].every(
-		(form) => !form.includes("\\") && !SCHEME.test(form) && !hasUnsafeSegment(form),
-	);
 }
 
 /**

@@ -9,6 +9,8 @@ const state = vi.hoisted(() => ({
 		isPending: false,
 	},
 	share: vi.fn(),
+	hasPlaces: false,
+	storageFrom: undefined as ReadonlySet<string> | undefined,
 }));
 
 vi.mock("@lesefluss/ui/drawer", async () => {
@@ -20,7 +22,28 @@ vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children?: React.ReactNode }) => <a href="/">{children}</a>,
 }));
 vi.mock("@/services/social/collection-share-copy", () => ({
-	sharedEntriesOf: () => [{ title: "Guards! Guards!", number: 1 }],
+	sharedEntriesOf: (_slots: unknown, storageFrom?: ReadonlySet<string>) => {
+		if (storageFrom) state.storageFrom = storageFrom;
+		return [
+			{
+				title: "Guards! Guards!",
+				number: 1,
+				...(state.hasPlaces && storageFrom?.has("a1b2c3d4")
+					? { storage: { connectorId: "a1b2c3d4", path: "watch/guards.cbz" } }
+					: {}),
+			},
+		];
+	},
+}));
+vi.mock("@/services/db/hooks/use-connectors", () => ({
+	connectorHooks: {
+		useConnections: () => ({
+			data: [
+				{ id: "a1b2c3d4", sharedBy: null },
+				{ id: "99887766", sharedBy: "someone" },
+			],
+		}),
+	},
 }));
 vi.mock("@/services/social/collection-shares", () => ({
 	collectionShareFailureMessage: () => "failed",
@@ -87,6 +110,8 @@ describe("sharing a list with a friend", () => {
 			isPending: false,
 		};
 		state.share.mockReset();
+		state.hasPlaces = false;
+		state.storageFrom = undefined;
 	});
 	afterEach(() => view?.unmount());
 
@@ -137,5 +162,46 @@ describe("sharing a list with a friend", () => {
 		await act(async () => radio("anna")?.click());
 		expect(missing()).toBe("");
 		expect(view.getButton("Share with Anna").disabled).toBe(false);
+	});
+
+	describe("where the books are in storage", () => {
+		const storageSwitch = () =>
+			view.container.querySelector<HTMLButtonElement>("#share-collection-storage-switch");
+		const shareWithAnna = async () => {
+			await act(async () => radio("anna")?.click());
+			await act(async () => view.getButton("Share with Anna").click());
+		};
+
+		it("offers no switch when no book is in her own storage", async () => {
+			view = await show();
+			expect(storageSwitch()).toBeNull();
+		});
+
+		it("sends no place unless she switches it on, and then says friends see the paths", async () => {
+			state.hasPlaces = true;
+			state.shares = { data: { sent: [], received: [], rightsConfirmed: true }, isPending: false };
+			view = await show();
+			expect(storageSwitch()?.getAttribute("aria-checked")).toBe("false");
+			const row = view.container.querySelector('[data-testid="share-collection-storage"]');
+			expect(row?.textContent).toContain("Include where books are in your storage");
+			expect(row?.textContent).toContain("file path");
+			expect(row?.textContent).toContain("never your keys");
+			await shareWithAnna();
+			expect(state.share.mock.calls[0]?.[0].entries[0]).not.toHaveProperty("storage");
+		});
+
+		it("sends each book's place once switched on", async () => {
+			state.hasPlaces = true;
+			state.shares = { data: { sent: [], received: [], rightsConfirmed: true }, isPending: false };
+			view = await show();
+			await act(async () => storageSwitch()?.click());
+			expect(storageSwitch()?.getAttribute("aria-checked")).toBe("true");
+			expect([...(state.storageFrom ?? [])]).toEqual(["a1b2c3d4"]);
+			await shareWithAnna();
+			expect(state.share.mock.calls[0]?.[0].entries[0].storage).toEqual({
+				connectorId: "a1b2c3d4",
+				path: "watch/guards.cbz",
+			});
+		});
 	});
 });

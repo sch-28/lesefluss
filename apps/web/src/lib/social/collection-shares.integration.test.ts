@@ -235,6 +235,29 @@ describe.skipIf(!hasDb)("collection sharing (integration)", () => {
 		expect(Object.keys(row?.entries?.[0] ?? {}).sort()).toEqual(["matchKey", "number", "title"]);
 	});
 
+	test("a storage place reaches the recipient only when the sender included it, and only its connection and path", async () => {
+		const body = list(bob);
+		const place = { connectorId: "a1b2c3d4", path: "comics/fellowship.cbz" };
+		const { shareId } = await shareCollection(alice, {
+			...body,
+			entries: [
+				{ ...entries[0], storage: { ...place, secretAccessKey: "do-not-keep" } },
+				...entries.slice(1),
+			],
+		} as never);
+		const snapshot = await readCollectionShare(bob, shareId);
+		expect(snapshot.entries[0]?.storage).toEqual(place);
+		expect(snapshot.entries.slice(1).every((e) => !("storage" in e))).toBe(true);
+		const row = await shareRow(shareId);
+		expect(JSON.stringify(row)).not.toContain("do-not-keep");
+
+		await shareCollection(alice, body);
+		const again = await readCollectionShare(bob, shareId);
+		expect(again.entries.every((e) => !("storage" in e))).toBe(true);
+		// Alice's later tests share up to the daily limit.
+		await db.delete(socialCollectionShare).where(eq(socialCollectionShare.id, shareId));
+	});
+
 	test("the same file gets a different digest in every share", async () => {
 		const toBob = await shareCollection(alice, list(bob));
 		const toCarol = await shareCollection(alice, list(carol));

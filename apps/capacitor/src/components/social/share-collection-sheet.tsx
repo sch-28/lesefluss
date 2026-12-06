@@ -13,12 +13,14 @@ import {
 } from "@lesefluss/ui/drawer";
 import { RadioGroup, RadioGroupItem } from "@lesefluss/ui/radio-group";
 import { SocialAvatar } from "@lesefluss/ui/social-avatar";
+import { Switch } from "@lesefluss/ui/switch";
 import { Link } from "@tanstack/react-router";
 import { Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { toast } from "@/components/toast";
 import type { CollectionSlot } from "@/pages/library/ordered-collection";
+import { connectorHooks } from "@/services/db/hooks/use-connectors";
 import { sharedEntriesOf } from "@/services/social/collection-share-copy";
 import {
 	collectionShareFailureMessage,
@@ -56,7 +58,19 @@ export function ShareCollectionSheet({
 	/** Opened from "Read together": the ask starts ticked. */
 	asksToReadTogether?: boolean;
 }) {
-	const entries = useMemo(() => sharedEntriesOf(slots), [slots]);
+	const connections = connectorHooks.useConnections();
+	const ownConnectionIds = useMemo(
+		() => new Set((connections.data ?? []).filter((c) => !c.sharedBy).map((c) => c.id)),
+		[connections.data],
+	);
+	const [includeStorage, setIncludeStorage] = useState(false);
+	const withStorage = useMemo(
+		() => sharedEntriesOf(slots, ownConnectionIds),
+		[slots, ownConnectionIds],
+	);
+	const canIncludeStorage = withStorage?.some((e) => e.storage) ?? false;
+	const plainEntries = useMemo(() => sharedEntriesOf(slots), [slots]);
+	const entries = includeStorage && canIncludeStorage ? withStorage : plainEntries;
 	const relationships = useRelationships(isOpen && entries !== null);
 	const shares = useCollectionShares(isOpen && entries !== null);
 	const share = useShareCollection();
@@ -75,6 +89,7 @@ export function ShareCollectionSheet({
 		setNeedsConsent(false);
 		setConfirmRights(false);
 		setReadTogether(asksToReadTogether);
+		setIncludeStorage(false);
 		setError(null);
 		setIsConfirmingStop(false);
 	}, [isOpen, collectionId]);
@@ -186,8 +201,8 @@ export function ShareCollectionSheet({
 							<p className="m-0 text-muted-foreground text-sm" data-testid="share-collection-what">
 								Your friend gets the list: {formatCount(entries.length)}{" "}
 								{entries.length === 1 ? "title" : "titles"}, numbers and the order, plus a match key
-								per entry so their own files link up. No files, no pictures, no storage links. Later
-								edits reach them only when you share again.
+								per entry so their own files link up. No files, no pictures, and no storage links
+								unless you include them below. Later edits reach them only when you share again.
 							</p>
 							<RadioGroup
 								aria-label="Share with"
@@ -246,6 +261,29 @@ export function ShareCollectionSheet({
 									</span>
 								</span>
 							</label>
+							{canIncludeStorage && (
+								<label
+									htmlFor="share-collection-storage-switch"
+									className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-3 text-sm has-[:disabled]:opacity-60"
+									data-testid="share-collection-storage"
+								>
+									<span className="min-w-0 flex-1">
+										<span className="font-medium">Include where books are in your storage</span>
+										<span className="mt-1 block text-muted-foreground text-xs">
+											Your friend sees each book's file path and which of your storages it is in,
+											never your keys. A friend you shared that storage with can add the books from
+											it.
+										</span>
+									</span>
+									<Switch
+										id="share-collection-storage-switch"
+										checked={includeStorage}
+										onCheckedChange={setIncludeStorage}
+										disabled={isBusy}
+										aria-label="Include where books are in your storage"
+									/>
+								</label>
+							)}
 							{asksConsent && (
 								<label
 									className="flex items-start gap-3 rounded-md border border-border p-3 text-sm"

@@ -14,12 +14,14 @@ import {
 	GripVertical,
 	HardDriveDownload,
 	Info,
+	KeyRound,
 	LayoutGrid,
 	Library,
 	List,
 	Pencil,
 	Play,
 	Plus,
+	Settings,
 	Trash2,
 } from "lucide-react";
 import type React from "react";
@@ -43,6 +45,7 @@ import { connectorHooks } from "../../services/db/hooks/use-connectors";
 import type { Book, CollectionEntry } from "../../services/db/schema";
 import { canKeepOriginals } from "../../services/originals";
 import { isFirstLoad } from "../../services/query-client";
+import type { SharedEntryPlace } from "../../services/social/shared-list-storage";
 import { formatPercent } from "../../utils/format-percent";
 import { type DetailAction, DetailShell } from "../_shared/detail-shell";
 import CardMoreButton from "./card-more-button";
@@ -68,6 +71,7 @@ import {
 } from "./ordered-collection";
 import { useCollectionSharing } from "./use-collection-sharing";
 import { useLibraryItems } from "./use-library-items";
+import { useSharedListPlaces } from "./use-shared-list-places";
 import { WatchedFolderNote } from "./watched-folder-note";
 
 type EntriesView = "covers" | "list";
@@ -133,6 +137,8 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 	const movable = useMemo(() => movableSlots(slots), [slots]);
 	const shown = isReordering ? movable : slots;
 	const sharing = useCollectionSharing(collection, slots);
+	const listPlaces = useSharedListPlaces(sharing.heldShare, entries);
+	const senderName = sharing.heldShare?.sender?.name ?? "your friend";
 
 	const isLoading =
 		isLibraryLoading ||
@@ -277,7 +283,9 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 				},
 			];
 		}
+		const place = slot.kind === "entry" ? listPlaces.placeOf(slot.entry.id) : null;
 		return [
+			...(slot.kind === "entry" ? placeActions(slot.entry, place) : []),
 			{ label: "Import", icon: Download, onSelect: openImport },
 			...moves,
 			...(slot.kind === "entry"
@@ -291,6 +299,36 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 					]
 				: []),
 		];
+	};
+
+	const placeActions = (
+		entry: CollectionEntry,
+		place: SharedEntryPlace | null,
+	): ActionSheetItem[] => {
+		if (isReordering || !place) return [];
+		switch (place.kind) {
+			case "add":
+				return [
+					{
+						label: listPlaces.addingId === entry.id ? "Adding…" : `Add from ${place.label}`,
+						icon: HardDriveDownload,
+						disabled: listPlaces.addingId !== null,
+						onSelect: () => listPlaces.add(entry, place),
+					},
+				];
+			case "needs-access":
+				return [{ label: "Get access", icon: KeyRound, onSelect: listPlaces.getAccess }];
+			case "not-here":
+				return [
+					{
+						label: `Set up ${place.label} here`,
+						icon: Settings,
+						onSelect: () => navigate({ to: "/tabs/settings/storage" }),
+					},
+				];
+			case "file-missing":
+				return [];
+		}
 	};
 
 	const onSlot = (slot: CollectionSlot) => {
@@ -341,6 +379,13 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 	// Reordering opens the menu with a tap; a gap's one action runs at once.
 	const menuButtonFor = (slot: CollectionSlot) =>
 		isReordering || slot.kind === "gap" ? undefined : () => setMenuFor(slot);
+	const placeLine = (slot: CollectionSlot): PlaceLine | null => {
+		if (slot.kind !== "entry") return null;
+		const place = listPlaces.placeOf(slot.entry.id);
+		if (!place) return null;
+		if (listPlaces.addingId === slot.entry.id) return { short: "Adding…", long: "Adding…" };
+		return placeLineOf(place, senderName);
+	};
 
 	return (
 		<DetailShell
@@ -459,6 +504,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 								<CoverTile
 									slot={slot}
 									number={numberOf(slot)}
+									place={placeLine(slot)}
 									cover={slot.kind === "book" ? (covers.get(slot.row.book.id) ?? null) : null}
 									isCurrent={slot.kind === "book" && slot.row.book.id === current?.book.id}
 									isReordering={isReordering}
@@ -498,6 +544,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 								<EntryRow
 									slot={slot}
 									number={numberOf(slot)}
+									place={placeLine(slot)}
 									isCurrent={slot.kind === "book" && slot.row.book.id === current?.book.id}
 									isReordering={isReordering}
 									onClick={() => onSlot(slot)}
@@ -518,6 +565,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 				items={menuFor ? menuItems(menuFor) : []}
 			/>
 			{sharing.sheet}
+			{listPlaces.sheet}
 			{sizeConfirm.dialog}
 		</DetailShell>
 	);
@@ -589,9 +637,40 @@ function CoverFan({
 	);
 }
 
+/** What a place without a book can do with where the sender's list says it is kept. */
+type PlaceLine = { short: string; long: string; tone?: "action" | "fixable" };
+
+const PLACE_TONE = {
+	action: "font-medium text-primary",
+	fixable: "font-medium text-foreground",
+} as const;
+
+function placeLineOf(place: SharedEntryPlace, sender: string): PlaceLine {
+	switch (place.kind) {
+		case "add":
+			return { short: `Add from ${place.label}`, long: `Add from ${place.label}`, tone: "action" };
+		case "needs-access":
+			return {
+				short: "Needs access",
+				long: `Needs access to ${sender}'s storage`,
+				tone: "fixable",
+			};
+		case "not-here":
+			return {
+				short: "Not connected here",
+				long: `In ${place.label}, not connected here`,
+				tone: "fixable",
+			};
+		case "file-missing":
+			return { short: "File not found", long: `File not found in ${place.label}` };
+	}
+}
+
 type SlotProps = {
 	slot: CollectionSlot;
 	number: string | null;
+	/** Set on a shared list's place without a book that names where it is kept. */
+	place?: PlaceLine | null;
 	isCurrent: boolean;
 	isReordering: boolean;
 	onClick: () => void;
@@ -620,6 +699,7 @@ function ReadMark({ book }: { book: Book }) {
 function CoverTile({
 	slot,
 	number,
+	place,
 	cover,
 	isCurrent,
 	isReordering,
@@ -640,7 +720,7 @@ function CoverTile({
 				type="button"
 				onClick={onClick}
 				data-testid={isMissing ? "collection-missing" : "collection-book"}
-				aria-label={[number, title ?? (isMissing ? "Not in library" : null)]
+				aria-label={[number, title ?? (isMissing ? "Not in library" : null), place?.long]
 					.filter(Boolean)
 					.join(" ")}
 				className="flex w-full select-none flex-col rounded-sm border-0 bg-transparent p-0 text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
@@ -678,7 +758,9 @@ function CoverTile({
 									{number}
 								</span>
 							)}
-							<span>Not in library</span>
+							<span className={cn("line-clamp-3", place?.tone && PLACE_TONE[place.tone])}>
+								{place?.short ?? "Not in library"}
+							</span>
 						</>
 					)}
 					{isReordering && (
@@ -697,7 +779,7 @@ function CoverTile({
 	);
 }
 
-function EntryRow({ slot, number, isCurrent, isReordering, onClick, onMenu }: SlotProps) {
+function EntryRow({ slot, number, place, isCurrent, isReordering, onClick, onMenu }: SlotProps) {
 	const book = slot.kind === "book" ? slot.row.book : null;
 	const title =
 		slot.kind === "gap"
@@ -708,7 +790,7 @@ function EntryRow({ slot, number, isCurrent, isReordering, onClick, onMenu }: Sl
 				);
 	const status = book ? bookStatus(book) : null;
 	const sub = !book
-		? "Not in library"
+		? (place?.long ?? "Not in library")
 		: status === "finished"
 			? "Finished"
 			: status === "reading"
@@ -740,7 +822,11 @@ function EntryRow({ slot, number, isCurrent, isReordering, onClick, onMenu }: Sl
 					>
 						{title}
 					</span>
-					{sub && <span className={cn(LIST_ROW_SUB, "truncate")}>{sub}</span>}
+					{sub && (
+						<span className={cn(LIST_ROW_SUB, "truncate", place?.tone && PLACE_TONE[place.tone])}>
+							{sub}
+						</span>
+					)}
 				</span>
 				{status === "finished" && <Check className="text-primary" aria-hidden />}
 			</button>

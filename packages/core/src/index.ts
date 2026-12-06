@@ -26,6 +26,7 @@ export * from "./series-key";
 export * from "./settings";
 export * from "./social";
 export * from "./speed-model";
+export * from "./storage-path";
 export * from "./streak";
 export * from "./sync";
 export * from "./sync-blobs";

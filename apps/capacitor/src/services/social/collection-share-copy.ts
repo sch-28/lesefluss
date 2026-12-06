@@ -4,29 +4,57 @@ import {
 	type CollectionShareSnapshot,
 	collectionShareMatcher,
 	SHA256_HEX,
+	type SharedStoragePlace,
+	sharedStoragePlace,
 } from "@lesefluss/core";
 import type { CollectionSlot } from "../../pages/library/ordered-collection";
 import type { SharedCopyPlace } from "../db/queries/shared-collection-copy";
+import type { Book } from "../db/schema";
 
 type SentEntry = CollectionShareBody["entries"][number];
 
 /**
- * What a share sends of a collection: each place's title, number and, where the
- * sender has the file, its hash for the server to key. Null when the list is
- * empty or longer than a share may be.
+ * A book's place in one of the sender's own connections, as a share may carry
+ * it: a book from a connection someone else shared with her is not hers to
+ * point friends to, and a path the share body would refuse is left out.
  */
-export function sharedEntriesOf(slots: readonly CollectionSlot[]): SentEntry[] | null {
+function storagePlaceToShare(
+	book: Book,
+	ownConnectionIds: ReadonlySet<string>,
+): SharedStoragePlace | null {
+	if (book.isCopy || book.deleted || book.positionUnit !== "page") return null;
+	if (!book.sourceConnectorId || !ownConnectionIds.has(book.sourceConnectorId)) return null;
+	const place = sharedStoragePlace.safeParse({
+		connectorId: book.sourceConnectorId,
+		path: book.sourcePath,
+	});
+	return place.success ? place.data : null;
+}
+
+/**
+ * What a share sends of a collection: each place's title, number and, where the
+ * sender has the file, its hash for the server to key. With `storageFrom` (her
+ * own connections' ids) a book's place in one of them goes along too. Null
+ * when the list is empty or longer than a share may be.
+ */
+export function sharedEntriesOf(
+	slots: readonly CollectionSlot[],
+	storageFrom?: ReadonlySet<string>,
+): SentEntry[] | null {
 	const entries: SentEntry[] = [];
 	for (const slot of slots) {
 		if (slot.kind === "gap") continue;
 		const source = slot.kind === "book" ? slot.row.book : slot.entry;
 		const title = source.title.trim();
 		if (!title) continue;
+		const storage =
+			storageFrom && slot.kind === "book" ? storagePlaceToShare(slot.row.book, storageFrom) : null;
 		entries.push({
 			title,
 			number: slot.index,
 			sourceSha256:
 				source.sourceSha256 && SHA256_HEX.test(source.sourceSha256) ? source.sourceSha256 : null,
+			...(storage ? { storage } : {}),
 		});
 	}
 	return entries.length === 0 || entries.length > COLLECTION_SHARE_ENTRIES_MAX ? null : entries;

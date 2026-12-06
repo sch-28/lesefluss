@@ -62,6 +62,52 @@ describe("sharedEntriesOf", () => {
 	});
 });
 
+describe("sharedEntriesOf with storage places", () => {
+	const OWN = "a1b2c3d4";
+	const placed = (title: string, over: Parameters<typeof makeBook>[0] = {}): CollectionSlot => ({
+		kind: "book",
+		row: {
+			book: makeBook({
+				id: title,
+				title,
+				positionUnit: "page",
+				sourceConnectorId: OWN,
+				sourcePath: `comics/${title}.cbz`,
+				...over,
+			}),
+			seriesIndex: 1,
+			position: null,
+			shownIndex: 1,
+		},
+		index: 1,
+	});
+
+	it("sends no place unless the sender includes them", () => {
+		expect(sharedEntriesOf([placed("One")])?.[0]).not.toHaveProperty("storage");
+	});
+
+	it("sends a book's connection and path from her own connections, and nothing else of it", () => {
+		const [entry] = sharedEntriesOf([placed("One")], new Set([OWN])) ?? [];
+		expect(entry?.storage).toEqual({ connectorId: OWN, path: "comics/One.cbz" });
+		expect(Object.keys(entry?.storage ?? {}).sort()).toEqual(["connectorId", "path"]);
+	});
+
+	it("leaves out a place in a connection shared with her, a copy's place, a text book and a path the server refuses", () => {
+		const entries = sharedEntriesOf(
+			[
+				placed("Theirs", { sourceConnectorId: "99887766" }),
+				placed("Copy", { isCopy: true }),
+				placed("Text", { positionUnit: "word" }),
+				placed("Escape", { sourcePath: "comics/../secret.cbz" }),
+				placed("Address", { sourcePath: "https://host/x.cbz" }),
+				entrySlot("Entry", 6),
+			],
+			new Set([OWN]),
+		);
+		expect(entries?.every((e) => !("storage" in e))).toBe(true);
+	});
+});
+
 describe("resolveSharedPlaces", () => {
 	it("links the reader's own book of the same file and leaves the rest without a book", async () => {
 		const digest = await collectionShareMatcher(KEY);

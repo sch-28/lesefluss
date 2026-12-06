@@ -4,6 +4,7 @@ import type {
 	CollectionShareRespondBody,
 	CollectionShareSnapshot,
 	CollectionShares,
+	ReceivedCollectionShare,
 } from "@lesefluss/core";
 import {
 	COLLECTION_ENTRY_TITLE_MAX,
@@ -263,6 +264,25 @@ export function useCollectionShares(enabled = true) {
 		queryFn: listCollectionShares,
 		enabled,
 		...socialQueryDefaults,
+	});
+}
+
+/** One read per visit at most: each counts against the server's hourly read limit. */
+const SNAPSHOT_STALE_MS = 10 * 60_000;
+
+/** The sender's list behind a held copy, read only while `enabled`. */
+export function useHeldShareSnapshot(
+	share: Pick<ReceivedCollectionShare, "shareId" | "updatedAt"> | null,
+	enabled: boolean,
+) {
+	return useQuery({
+		queryKey: socialKeys.collectionShareSnapshot(share?.shareId ?? "", share?.updatedAt ?? 0),
+		queryFn: () => collectionSharesClient.read(share?.shareId ?? ""),
+		enabled: enabled && !!share,
+		...socialQueryDefaults,
+		staleTime: SNAPSHOT_STALE_MS,
+		refetchOnWindowFocus: false,
+		refetchOnMount: true,
 	});
 }
 

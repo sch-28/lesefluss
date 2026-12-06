@@ -54,14 +54,15 @@ const SHELF: Connection = {
 	keysRemembered: false,
 };
 
-async function waitFor(view: Rendered, check: () => boolean, what: string) {
-	for (let i = 0; i < 200; i++) {
-		if (check()) return;
+/** Bounded by time, not ticks: sealing runs real crypto, which a loaded full run slows down. */
+async function waitFor(view: Rendered, check: () => boolean, what: string, timeoutMs = 4_000) {
+	const deadline = Date.now() + timeoutMs;
+	while (!check()) {
+		if (Date.now() > deadline) throw new Error(`never saw ${what}, at: ${view.text()}`);
 		await act(async () => {
-			await new Promise((r) => setTimeout(r, 0));
+			await new Promise((r) => setTimeout(r, 5));
 		});
 	}
-	throw new Error(`never saw ${what}, at: ${view.text()}`);
 }
 
 async function type(field: HTMLInputElement, value: string) {
@@ -136,7 +137,7 @@ describe("PairDialog sharing with someone (LESE-368)", () => {
 		expect(received.peer).toEqual(JAN);
 		expect(sealConnections).toHaveBeenCalledOnce();
 		view.unmount();
-	});
+	}, 15_000);
 
 	it("brings the key form back with the field marked when her own key is typed as a different one", async () => {
 		const { view, mia } = await janShares();
@@ -157,7 +158,7 @@ describe("PairDialog sharing with someone (LESE-368)", () => {
 		expect(inputLabelled(view, "Access key ID").getAttribute("aria-invalid")).toBe("true");
 		expect(mia.current.step).toBe("paired");
 		view.unmount();
-	});
+	}, 15_000);
 
 	it("offers Test only where the engine can test a typed key", async () => {
 		for (const testWith of [true, false]) {
