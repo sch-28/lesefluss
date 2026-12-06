@@ -1,7 +1,15 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Rendered, render } from "../../test/render";
 
 const plans = vi.hoisted(() => ({ data: undefined as unknown[] | undefined }));
+const pending = {
+	kind: "goals",
+	minutesRead: 5.6,
+	minutesNeeded: 10.2,
+	fraction: 0.55,
+	isMet: false,
+};
+const summary = vi.hoisted(() => ({ current: null as unknown }));
 
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children, to: _to, ...props }: React.ComponentProps<"a"> & { to: string }) => (
@@ -13,13 +21,7 @@ vi.mock("../../services/db/hooks", () => ({
 }));
 vi.mock("../../services/stats/today-goal-summary", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../../services/stats/today-goal-summary")>()),
-	summarizeTodayGoals: () => ({
-		kind: "goals",
-		minutesRead: 5.6,
-		minutesNeeded: 10.2,
-		fraction: 0.55,
-		isMet: false,
-	}),
+	summarizeTodayGoals: () => summary.current,
 }));
 
 const { HeaderGoalRing } = await import("../header-goal-ring");
@@ -29,6 +31,9 @@ afterEach(() => {
 	view?.unmount();
 	view = undefined;
 	plans.data = undefined;
+});
+beforeEach(() => {
+	summary.current = pending;
 });
 
 describe("HeaderGoalRing", () => {
@@ -46,6 +51,23 @@ describe("HeaderGoalRing", () => {
 		expect(link?.querySelector("svg")?.getAttribute("width")).toBe("36");
 		expect(view.container.querySelector('[data-testid="header-goal-minutes"]')?.textContent).toBe(
 			"5",
+		);
+	});
+
+	it("shows every minute read past the goal, in the number and the label", async () => {
+		summary.current = {
+			kind: "goals",
+			minutesRead: 40,
+			minutesNeeded: 30,
+			fraction: 1,
+			isMet: true,
+		};
+		plans.data = [];
+		view = await render(<HeaderGoalRing />);
+		const link = view.container.querySelector('[data-testid="header-goal-ring"]');
+		expect(link?.getAttribute("aria-label")).toBe("Today's goal, 40 of 30 min");
+		expect(view.container.querySelector('[data-testid="header-goal-minutes"]')?.textContent).toBe(
+			"40",
 		);
 	});
 

@@ -52,12 +52,38 @@ describe("summarizeTodayGoals", () => {
 		expect(summary.kind).toBe("goals");
 	});
 
-	it("caps each goal at its own need, and a met goal counts in full", () => {
+	it("caps each goal at its own need while another goal is still open", () => {
 		const summary = summarizeTodayGoals([
 			plan({ dailyMinutes: 20, readMinutes: 45, isTodayMet: true }),
 			plan({ dailyMinutes: 10, readMinutes: 0 }),
 		]);
 		expect(summary).toMatchObject({ minutesRead: 20, minutesNeeded: 30, isMet: false });
+		if (summary.kind === "goals") expect(formatGoalProgress(summary)).toBe("20 of 30 min");
+	});
+
+	it("counts every minute read once every goal is met", () => {
+		const summary = summarizeTodayGoals([
+			plan({ dailyMinutes: 20, readMinutes: 45, isTodayMet: true }),
+			plan({ dailyMinutes: 10, readMinutes: 12, isTodayMet: true }),
+		]);
+		expect(summary).toMatchObject({ minutesRead: 57, fraction: 1, isMet: true });
+		if (summary.kind === "goals") expect(formatGoalProgress(summary)).toBe("57 of 30 min");
+	});
+
+	it("shows the full amount past the goal, with a full ring", () => {
+		const summary = summarizeTodayGoals([
+			plan({ dailyMinutes: 30, readMinutes: 40, isTodayMet: true }),
+		]);
+		expect(summary).toMatchObject({ minutesRead: 40, fraction: 1, isMet: true });
+		if (summary.kind === "goals") expect(formatGoalProgress(summary)).toBe("40 of 30 min");
+	});
+
+	it("shows a met word goal at least at its need", () => {
+		const summary = summarizeTodayGoals([
+			plan({ targetMinutes: 12, readMinutes: 9, isTodayMet: true }),
+		]);
+		if (summary.kind === "goals") expect(formatGoalProgress(summary)).toBe("12 of 12 min");
+		expect(summary.kind).toBe("goals");
 	});
 
 	it("is met once every goal is met", () => {
@@ -83,6 +109,18 @@ describe("formatGoalProgress", () => {
 		);
 		expect(formatGoalProgress({ minutesRead: 0, minutesNeeded: 120, isMet: true })).toBe(
 			"2h of 2h",
+		);
+	});
+
+	it("never caps the minutes read at the need", () => {
+		expect(formatGoalProgress({ minutesRead: 40.7, minutesNeeded: 30, isMet: true })).toBe(
+			"40 of 30 min",
+		);
+		expect(formatGoalProgress({ minutesRead: 75, minutesNeeded: 30, isMet: true })).toBe(
+			"1h\u00a015m of 30\u00a0min",
+		);
+		expect(formatGoalProgress({ minutesRead: 42, minutesNeeded: 30, isMet: false })).toBe(
+			"42 of 30 min",
 		);
 	});
 });

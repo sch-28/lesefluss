@@ -378,8 +378,8 @@ export function liveToday(
 
 /**
  * A minute goal's figure as formatGoalProgress shows it on every other screen, in
- * hours once it reaches an hour; a percent goal's in percent of the book. A met percent goal
- * shows its target rather than overshooting it.
+ * hours once it reaches an hour; a percent goal's in percent of the book. Neither stops at
+ * its target; a met goal shows at least its target.
  */
 export function todayFigure(today: LiveToday): { done: string; target: string } {
 	if (today.targetMinutes != null) {
@@ -387,7 +387,9 @@ export function todayFigure(today: LiveToday): { done: string; target: string } 
 		if (Math.max(read, needed) < 60) return { done: String(read), target: `${needed} min` };
 		return { done: formatMinutes(read), target: formatMinutes(needed) };
 	}
-	const done = today.isMet ? today.targetPercent : today.progressPercent;
+	const done = today.isMet
+		? Math.max(today.targetPercent, today.progressPercent)
+		: today.progressPercent;
 	return { done: formatPercent(done, 1), target: formatPercent(today.targetPercent, 1) };
 }
 

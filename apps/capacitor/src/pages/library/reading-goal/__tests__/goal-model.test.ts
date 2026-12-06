@@ -273,10 +273,30 @@ describe("minute goals", () => {
 		expect(todayFigure(liveToday(plan, 10, WORDS))).toEqual({ done: "45 min", target: "1h 30m" });
 	});
 
-	it("keeps a percent goal's figure in percent, clamped at the target once met", () => {
+	it("keeps a percent goal's figure in percent, past the target once met, the fill full", () => {
 		const plan = makePlan({ position: 50, sessions: [session(1, 0, 50)], now: at(1, 21) });
 		expect(todayFigure(liveToday(plan, 50, WORDS))).toEqual({ done: "5%", target: "10%" });
-		expect(todayFigure(liveToday(plan, 130, WORDS))).toEqual({ done: "10%", target: "10%" });
+		const past = liveToday(plan, 130, WORDS);
+		expect(todayFigure(past)).toEqual({ done: "13%", target: "10%" });
+		expect(past.fraction).toBe(1);
+	});
+
+	it("shows a minute goal's full minutes past the goal, the fill full", () => {
+		const goal = makeGoal({ mode: "pace", dailyPercent: 20, dailyMinutes: 30 });
+		const sitting = (minutes: number) =>
+			makePlan({
+				goal,
+				position: 10,
+				sessions: [{ ...session(1, 0, 10), durationMs: minutes * 60_000 }],
+				now: at(1, 21),
+			});
+		const today = liveToday(sitting(40), 10, WORDS);
+		expect(todayFigure(today)).toEqual({ done: "40", target: "30 min" });
+		expect(today.fraction).toBe(1);
+		expect(todayFigure(liveToday(sitting(75), 10, WORDS))).toEqual({
+			done: "1h 15m",
+			target: "30 min",
+		});
 	});
 });
 

@@ -458,6 +458,19 @@ describe("SessionSummarySheet", () => {
 		);
 	});
 
+	it("shows a minute goal's full minutes past the goal, in hours past an hour", async () => {
+		goalPlan = plan({
+			dailyMinutes: 30,
+			isTodayMet: true,
+			progressToday: { words: 0, percent: 0, minutes: 75 },
+		});
+		view = await render(<SessionSummarySheet />);
+		await readAndClose(15 * MIN);
+		expect(document.querySelector("[data-testid=summary-goal]")?.textContent).toBe(
+			"Goal 1h\u00a015m / 30\u00a0minMet",
+		);
+	});
+
 	it("shows the sitting, today and a minute goal in Stats' hours past an hour", async () => {
 		periodMinutes = 80;
 		goalPlan = plan({
