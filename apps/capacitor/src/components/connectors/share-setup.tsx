@@ -92,6 +92,7 @@ export function ShareSetup({
 	submitLabel,
 	busy = false,
 	testWith,
+	checkOwnKey,
 	onSubmit,
 }: {
 	connections: Connection[];
@@ -101,6 +102,8 @@ export function ShareSetup({
 	busy?: boolean;
 	/** Absent where the engine cannot test a typed key; the Test button is then hidden. */
 	testWith?: (id: string, credentials: PairCredentials) => Promise<TestResult>;
+	/** Absent on an older desktop preload; the engine then refuses an own key only at sending. */
+	checkOwnKey?: (id: string, credentials: PairCredentials) => Promise<boolean>;
 	onSubmit: (draft: ShareDraft) => void;
 }) {
 	const id = useId();
@@ -109,6 +112,7 @@ export function ShareSetup({
 		Object.fromEntries((ownKeyAt ?? []).map((at) => [at, { first: OWN_KEY_FIELD_ERROR }])),
 	);
 	const [tests, setTests] = useState<Record<string, TestResult | "testing">>({});
+	const [checking, setChecking] = useState(false);
 	const own = shareable(connections);
 	const received = connections.filter((c) => c.sharedBy);
 	const picked = own.filter((c) => draft.chosen.includes(c.id));
@@ -125,21 +129,52 @@ export function ShareSetup({
 		});
 	};
 
+	/** The picked connections whose typed key is the stored one; a refused check leaves it to the engine's own. */
+	const ownKeysOf = async (ids: readonly string[]): Promise<string[]> => {
+		if (!checkOwnKey) return [];
+		const typed = sharePlan({ ...draft, chosen: [...ids] }, connections).credentials ?? {};
+		const own = await Promise.all(
+			Object.entries(typed).map(([at, credentials]) =>
+				checkOwnKey(at, credentials).then(
+					(is) => (is ? at : null),
+					() => null,
+				),
+			),
+		);
+		return own.filter((at): at is string => at !== null);
+	};
+	const markOwnKeys = (ids: readonly string[]) =>
+		setErrors((e) => ({
+			...e,
+			...Object.fromEntries(ids.map((at) => [at, { first: OWN_KEY_FIELD_ERROR }])),
+		}));
+
 	const test = async (c: Connection) => {
 		if (!testWith) return;
 		const credentials = sharePlan({ ...draft, chosen: [c.id] }, connections).credentials?.[c.id];
 		if (!credentials) return;
 		setTests((t) => ({ ...t, [c.id]: "testing" }));
+		if ((await ownKeysOf([c.id])).length > 0) {
+			markOwnKeys([c.id]);
+			setTests(({ [c.id]: _, ...rest }) => rest);
+			return;
+		}
 		const result = await testWith(c.id, credentials).catch(
 			(): TestResult => ({ ok: false, part: "response", detail: "Could not test the key" }),
 		);
 		setTests((t) => ({ ...t, [c.id]: result }));
 	};
 
-	const submit = () => {
+	const submit = async () => {
 		const found = missing(draft, picked);
 		setErrors(found);
-		if (Object.keys(found).length === 0) onSubmit(draft);
+		if (Object.keys(found).length > 0) return;
+		if (draft.key === "other") {
+			setChecking(true);
+			const own = await ownKeysOf(picked.map((c) => c.id)).finally(() => setChecking(false));
+			if (own.length > 0) return markOwnKeys(own);
+		}
+		onSubmit(draft);
 	};
 
 	return (
@@ -147,7 +182,7 @@ export function ShareSetup({
 			className="flex flex-col gap-4"
 			onSubmit={(e) => {
 				e.preventDefault();
-				submit();
+				void submit();
 			}}
 		>
 			<div className="flex flex-col gap-2">
@@ -205,7 +240,11 @@ export function ShareSetup({
 							? result.detail
 							: undefined;
 					return (
-						<fieldset key={c.id} className="m-0 flex flex-col gap-3 border-0 p-0">
+						<fieldset
+							key={c.id}
+							disabled={checking}
+							className="m-0 flex flex-col gap-3 border-0 p-0"
+						>
 							<legend className="mb-2 p-0 font-medium text-sm">Key for {c.label}</legend>
 							<TextField
 								id={`${id}-${c.id}-first`}
@@ -251,8 +290,8 @@ export function ShareSetup({
 			</div>
 
 			<div className={PAIR_ACTIONS}>
-				<Button type="submit" disabled={busy || picked.length === 0}>
-					{busy && <Loader2 className="animate-spin" />}
+				<Button type="submit" disabled={busy || checking || picked.length === 0}>
+					{(busy || checking) && <Loader2 className="animate-spin" />}
 					{submitLabel}
 				</Button>
 			</div>

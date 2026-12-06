@@ -34,7 +34,7 @@ const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(
  * names only the owner's account, so the name comes from her friend list;
  * the label falls back to the owner's storage when the server sends none.
  */
-function useCopyPlaceNames(
+export function useCopyPlaceNames(
 	book: Pick<Book, "copyOwnerId" | "copyConnectorLabel">,
 	enabled = true,
 ): { owner: string; label: string } {

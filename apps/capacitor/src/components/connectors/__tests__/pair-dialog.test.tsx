@@ -85,11 +85,12 @@ const button = (name: string) =>
 	[...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === name) ?? null;
 
 /** Jan shares from the dialog; Mia joins with a session of her own. */
-async function janShares(opts: { testWith?: boolean } = {}) {
+async function janShares(opts: { testWith?: boolean; checkOwnKey?: boolean } = {}) {
 	const r = relay({ initiator: JAN, responder: MIA });
 	const jan = engineWith({ [ID]: s3 });
 	const sealConnections = vi.spyOn(jan.engine, "sealConnections");
 	if (opts.testWith === false) delete (jan.engine as Partial<DesktopPairing>).testWith;
+	if (opts.checkOwnKey === false) delete (jan.engine as Partial<DesktopPairing>).checkOwnKey;
 	world.engine = jan.engine;
 	world.transport = r.transport;
 	const mia = new PairSession({
@@ -118,6 +119,18 @@ async function miaJoins(view: Rendered, mia: PairSession) {
 	await waitFor(view, () => pageText().includes("Does Mia's screen show"), "the check");
 }
 
+describe("PairDialog wording (LESE-377)", () => {
+	it("fits receiving a friend's storage, not only devices of one account", async () => {
+		world.engine = engineWith({}).engine;
+		for (const start of [{ mode: "choose" }, { mode: "enter" }] as const) {
+			const view = await render(<PairDialog start={start} connections={[]} onClose={vi.fn()} />);
+			expect(pageText()).toContain("receive storage a friend shares with you");
+			expect(pageText()).not.toContain("must be signed in to the same account");
+			view.unmount();
+		}
+	});
+});
+
 describe("PairDialog sharing with someone (LESE-368)", () => {
 	it("asks for the key and shows the warning before the code, then sends once both confirm", async () => {
 		const { view, mia, sealConnections } = await janShares();
@@ -139,8 +152,26 @@ describe("PairDialog sharing with someone (LESE-368)", () => {
 		view.unmount();
 	}, 15_000);
 
-	it("brings the key form back with the field marked when her own key is typed as a different one", async () => {
-		const { view, mia } = await janShares();
+	it("marks her own key typed as a different one before the code is shown (LESE-377)", async () => {
+		const { view } = await janShares();
+		const other = document.querySelector<HTMLElement>('[role="radio"][value="other"]');
+		if (!other) throw new Error("no different-key option");
+		await click(other);
+		await type(inputLabelled(view, "Access key ID"), "AKIAOTHER");
+		await type(inputLabelled(view, "Secret access key"), s3.secretAccessKey);
+		await click(button("Show code") as HTMLElement);
+		await waitFor(
+			view,
+			() => inputLabelled(view, "Access key ID").getAttribute("aria-invalid") === "true",
+			"the field error",
+		);
+		expect(document.querySelector('[data-testid="pair-code"]')).toBeNull();
+		expect(button("Show code")).not.toBeNull();
+		view.unmount();
+	});
+
+	it("brings the key form back with the field marked when an older preload lets her own key through to sending", async () => {
+		const { view, mia } = await janShares({ checkOwnKey: false });
 		const other = document.querySelector<HTMLElement>('[role="radio"][value="other"]');
 		if (!other) throw new Error("no different-key option");
 		await click(other);

@@ -201,6 +201,7 @@ const bridge = {
 		sealConfirm: (...args) => pairCall("sealConfirm", args),
 		sealConnections: (...args) => pairCall("sealConnections", args),
 		testWith: (...args) => pairCall("testWith", args),
+		checkOwnKey: (...args) => pairCall("checkOwnKey", args),
 		open: (...args) => pairCall("open", args),
 		saveReceived: (...args) => pairCall("saveReceived", args),
 		close: (...args) => pairCall("close", args),

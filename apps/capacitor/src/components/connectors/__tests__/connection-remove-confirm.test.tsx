@@ -29,7 +29,10 @@ vi.mock("@/services/db/hooks", () => ({
 	},
 }));
 const getBooks = vi.fn(async () => books);
-vi.mock("@/services/db/queries", () => ({ queries: { getBooks: () => getBooks() } }));
+const getListPlaceBookIds = vi.fn(async () => new Set<string>());
+vi.mock("@/services/db/queries", () => ({
+	queries: { getBooks: () => getBooks(), getListPlaceBookIds: () => getListPlaceBookIds() },
+}));
 vi.mock("@/pages/library/bulk-summary", async (original) => ({
 	...(await original<typeof import("@/pages/library/bulk-summary")>()),
 	bulkSummary: () => ({ headline: "", hasFailures: false }),
@@ -112,7 +115,62 @@ describe("removing a connection (LESE-370)", () => {
 	});
 
 	it("says nothing about books when none came from it", () => {
-		expect(connectionRemoveText(0, 0)).not.toContain("book");
-		expect(connectionRemoveText(2, 0)).toContain("they are downloaded and stay");
+		const none = { fromIt: 0, notDownloaded: 0, inLists: 0, copies: 0 };
+		expect(connectionRemoveText(none)).not.toContain("book");
+		expect(connectionRemoveText({ ...none, fromIt: 2 })).toContain("they are downloaded and stay");
+	});
+
+	it("never counts or removes a friend's storage copy; it stays and needs access again (LESE-377)", async () => {
+		const all = books;
+		const copy = book("cp", {
+			sourceConnectorId: null,
+			sourcePath: null,
+			isCopy: true,
+			copyOwnerId: "owen",
+			copyConnectorId: "owen-c1",
+			copyPath: "comics/cp.cbz",
+		});
+		books = [copy];
+		const received = {
+			id: "row-9",
+			label: "Owen's comics",
+			sharedBy: "owen",
+			sharedByConnectorId: "owen-c1",
+		} as Connection;
+		view = await render(<ConnectionRemoveConfirm connection={received} onClose={() => {}} />);
+		expect(view.text()).not.toContain("came from it");
+		expect(view.text()).toContain("1 book you read with friends stays and needs access again.");
+		expect(view.container.querySelector('input[type="checkbox"]')).toBeNull();
+		await click(view.getButton("Remove"));
+		await flush();
+		expect(removeConnection).toHaveBeenCalledWith("row-9", expect.anything());
+		expect(runBulk).not.toHaveBeenCalled();
+		books = all;
+	});
+
+	it("keeps a book that holds a place in a list (LESE-377)", async () => {
+		getListPlaceBookIds.mockResolvedValue(new Set(["s1"]));
+		try {
+			view = await render(<ConnectionRemoveConfirm connection={nas} onClose={() => {}} />);
+			await flush();
+			expect(view.text()).toContain("1 not downloaded is in a list and stays in it.");
+			expect(view.text()).toContain("Remove the 1 book not downloaded here, on every device");
+			await click(view.getButton("Remove"));
+			await flush();
+			expect(runBulk).toHaveBeenCalledWith({ kind: "delete" }, [books[1]]);
+		} finally {
+			getListPlaceBookIds.mockResolvedValue(new Set());
+		}
+	});
+
+	it("keeps a list's book when Remove comes before the list places load (LESE-377)", async () => {
+		getListPlaceBookIds
+			.mockImplementationOnce(() => new Promise<Set<string>>(() => {}))
+			.mockResolvedValueOnce(new Set(["s1"]));
+		view = await render(<ConnectionRemoveConfirm connection={nas} onClose={() => {}} />);
+		expect(view.text()).toContain("Remove the 2 books not downloaded here, on every device");
+		await click(view.getButton("Remove"));
+		await flush();
+		expect(runBulk).toHaveBeenCalledWith({ kind: "delete" }, [books[1]]);
 	});
 });

@@ -19,6 +19,7 @@ export const PAIR_OPS = [
 	"sealConfirm",
 	"sealConnections",
 	"testWith",
+	"checkOwnKey",
 	"open",
 	"saveReceived",
 	"close",
@@ -190,6 +191,8 @@ export function createPairCallHandler(
 				takeKeyTest();
 				return engine.testWith(id, typed);
 			}
+			case "checkOwnKey":
+				return engine.checkOwnKey(text(a, 64), credentials(b));
 			case "open":
 				return engine.open(text(a), text(b, MAX_BLOB));
 			case "saveReceived": {

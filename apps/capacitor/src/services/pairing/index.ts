@@ -15,6 +15,7 @@ export {
 	type ReceiveChoice,
 	type ReceivePlan,
 	type ReceiveResult,
+	replaceText,
 	saveReceived,
 } from "./receive";
 export { PairSession, type PairState } from "./session";

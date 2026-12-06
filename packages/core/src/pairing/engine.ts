@@ -163,6 +163,12 @@ export type PairEngine = {
 	): Promise<string | null>;
 	/** Whether a different key can list the stored connection's folder. */
 	testWith(id: string, credentials: PairCredentials): Promise<PairKeyTest>;
+	/**
+	 * Whether a typed key is the stored one, asked before the code is shown.
+	 * Each new key spends one of the connection's typed-key sends; sealing the
+	 * key checked last spends none again.
+	 */
+	checkOwnKey(id: string, credentials: PairCredentials): Promise<boolean>;
 	open(handle: string, blob: string): Promise<PairOpened>;
 	/**
 	 * Saves the keys of one connection opened before; the page writes the row.
@@ -228,6 +234,13 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 		typedKeySendsAt.set(id, recent);
 		return recent;
 	};
+	const lastCheckedKey = new Map<string, string>();
+	const keyText = (credentials: PairCredentials) =>
+		"accessKeyId" in credentials
+			? JSON.stringify(["s3", credentials.accessKeyId, credentials.secretAccessKey])
+			: JSON.stringify(["opds", credentials.username, credentials.password]);
+	const spentOnCheck = (id: string, credentials: PairCredentials) =>
+		lastCheckedKey.get(id) === keyText(credentials);
 
 	const get = (handle: string): Pairing => {
 		const pairing = typeof handle === "string" ? pairings.get(handle) : undefined;
@@ -416,15 +429,17 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			const channel = channelOf(pairing);
 			if (pairing.sealing) return fail(handle);
 			const now = (deps.now ?? Date.now)();
+			// The key checkOwnKey answered last tells nothing new, so it spends no send again.
+			const unchecked = overridden.filter((id) => !spentOnCheck(id, credentials[id]));
 			// Checked before the keys are compared, so a spent connection answers nothing about its key.
 			if (
-				overridden.some(
+				unchecked.some(
 					(id) => recentTypedKeySends(id, now).length >= MAX_TYPED_KEY_SENDS_PER_CONNECTION,
 				)
 			) {
 				return fail(handle);
 			}
-			for (const id of overridden) recentTypedKeySends(id, now).push(now);
+			for (const id of unchecked) recentTypedKeySends(id, now).push(now);
 			pairing.sealing = true;
 			try {
 				let plaintext: string;
@@ -454,6 +469,20 @@ export function createPairEngine(deps: PairEngineDeps): PairEngine {
 			} finally {
 				pairing.sealing = false;
 			}
+		},
+
+		async checkOwnKey(id, credentials) {
+			const stored = await deps.loadConfig(id);
+			if (!stored) return false;
+			if (!spentOnCheck(id, credentials)) {
+				const now = (deps.now ?? Date.now)();
+				const sends = recentTypedKeySends(id, now);
+				if (sends.length >= MAX_TYPED_KEY_SENDS_PER_CONNECTION) throw new PairRefusedError();
+				sends.push(now);
+				lastCheckedKey.set(id, keyText(credentials));
+			}
+			const checked = checkPairCredentials(stored, credentials);
+			return !checked.ok && checked.problem === "own-key";
 		},
 
 		async testWith(id, credentials) {

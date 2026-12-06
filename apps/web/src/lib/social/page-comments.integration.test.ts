@@ -182,6 +182,25 @@ describe.skipIf(!hasDb)("page comments (integration)", () => {
 		expect(pageComments(await asRosa())).toHaveLength(0);
 	});
 
+	test("a member ahead is named at the page she is on, not the second page of her double page", async () => {
+		await setPosition(rosa, "pg000002", 2_000);
+		const piaRow = and(eq(buddyReadMember.buddyReadId, readId), eq(buddyReadMember.userId, pia));
+		const [before] = await db
+			.select({ furthestWord: buddyReadMember.furthestWord })
+			.from(buddyReadMember)
+			.where(piaRow);
+		// Pia's double page showed pages 8 and 9: her furthest reached page 9, her position is page 8.
+		await db.update(buddyReadMember).set({ furthestWord: 9_000 }).where(piaRow);
+		try {
+			expect((await asRosa()).ahead?.[0]?.furthestWord).toBe(8_000);
+		} finally {
+			await db
+				.update(buddyReadMember)
+				.set({ furthestWord: before?.furthestWord ?? 0 })
+				.where(piaRow);
+		}
+	});
+
 	test("a shown page is heeded only from a page book, never to unlock a text book's comments early", async () => {
 		const setUnit = (positionUnit: "word" | "page") =>
 			db

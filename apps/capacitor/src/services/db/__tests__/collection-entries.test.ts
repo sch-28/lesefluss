@@ -124,6 +124,20 @@ describe("link-up when the book arrives", () => {
 		expect(liveMembers(shelf.id)).toHaveLength(1);
 	});
 
+	it("tells which books hold a list entry's place while they stay in that list (LESE-377)", async () => {
+		const shelf = await collections.createCollection("Shared", 1);
+		await entries.addCollectionEntry(shelf.id, { title: "Dune", sourceSha256: SHA }, 5);
+		insertBook("aaaaaaaa", { source_sha256: SHA });
+		insertBook("bbbbbbbb", { source_sha256: OTHER_SHA });
+		await reconcileCollections();
+		expect(await entries.getListPlaceBookIds()).toEqual(new Set(["aaaaaaaa"]));
+
+		raw.exec("UPDATE collection_books SET deleted = 1");
+		expect(await entries.getListPlaceBookIds()).toEqual(new Set());
+		raw.exec("UPDATE collection_books SET deleted = 0; UPDATE collections SET deleted = 1");
+		expect(await entries.getListPlaceBookIds()).toEqual(new Set());
+	});
+
 	it("matches by series and number when there is no fingerprint", async () => {
 		const shelf = await collections.createCollection("Favourites", 1);
 		const entry = await entries.addCollectionEntry(

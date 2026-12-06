@@ -13,6 +13,11 @@ export type ReceivePlan =
 	| { kind: "replace"; row: ConnectorRow; oldHost: string; newHost: string }
 	| { kind: "refused"; problem: string };
 
+export const replaceText = ({ oldHost, newHost }: { oldHost: string; newHost: string }) =>
+	oldHost === newHost
+		? `Same address (${newHost}), only the key changes`
+		: `Now ${oldHost}, then ${newHost}`;
+
 /**
  * The row a received connection lands on. From another account: her live row
  * from the same sender and the sender's same connection, never one of her own

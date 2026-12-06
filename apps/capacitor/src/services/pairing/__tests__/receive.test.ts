@@ -1,7 +1,7 @@
 import type { PairOffered } from "@lesefluss/core/pairing";
 import { describe, expect, it } from "vitest";
 import type { ConnectorRow } from "../../db/schema";
-import { planAll, type ReceiveDeps, saveReceived } from "../receive";
+import { planAll, type ReceiveDeps, replaceText, saveReceived } from "../receive";
 
 const offered = (over: Partial<PairOffered> = {}): PairOffered => ({
 	id: "a1b2c3d4e5f60001",
@@ -287,5 +287,16 @@ describe("a received connection carried to her own device", () => {
 			sharedByConnectorId: "0123456789abcdef",
 			sharedByName: "Mara",
 		});
+	});
+});
+
+describe("the replace line (LESE-377)", () => {
+	it("says only the key changes when the address stays, and both addresses otherwise", () => {
+		expect(replaceText({ oldHost: "localhost:9368", newHost: "localhost:9368" })).toBe(
+			"Same address (localhost:9368), only the key changes",
+		);
+		expect(replaceText({ oldHost: "s3.old.example", newHost: "s3.new.example" })).toBe(
+			"Now s3.old.example, then s3.new.example",
+		);
 	});
 });

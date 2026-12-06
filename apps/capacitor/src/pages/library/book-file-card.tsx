@@ -1,4 +1,6 @@
 import { Card } from "@/components/card";
+import { useCopyPlaceNames } from "@/components/connectors/copy-access";
+import { hasCopyPlace } from "@/services/connectors/streamed-book";
 import { formatBytes } from "@/utils/format-bytes";
 import { formatCount } from "@/utils/format-number";
 import type { Connection } from "../../services/connectors/connections";
@@ -20,6 +22,8 @@ export function BookFileCard({ book }: { book: Book }) {
 	// The journey above shows the dates once the book has one, the chapter list below the chapter count.
 	const { journey } = useBookJourney(book);
 	const { data: connections } = connectorHooks.useConnections();
+	const isPlacedCopy = hasCopyPlace(book);
+	const copyPlace = useCopyPlaceNames(book, isPlacedCopy);
 	const rows: Array<[string, string]> = [
 		["Format", formatOf(book)],
 		[
@@ -34,7 +38,12 @@ export function BookFileCard({ book }: { book: Book }) {
 		rows.push(["Added", formatDate(book.addedAt)]);
 		if (book.finishedAt != null) rows.push(["Finished", formatDate(book.finishedAt)]);
 	}
-	rows.push(["Source", describeSource(book, connections)]);
+	rows.push([
+		"Source",
+		isPlacedCopy
+			? `${copyPlace.label}, shared by ${copyPlace.owner}`
+			: describeSource(book, connections),
+	]);
 
 	return (
 		<Card title="About this file" className="mt-4">

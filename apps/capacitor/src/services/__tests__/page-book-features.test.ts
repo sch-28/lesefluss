@@ -5,7 +5,7 @@ import { pageBookmarkRows } from "../../reader/shell/page-bookmark-rows";
 import { pageSpan } from "../../reader/shell/use-page-bookmarks";
 import { makeBook } from "../../test/book-fixture";
 import type { Bookmark } from "../db/schema";
-import { pageCountOf, pageProgressLabel } from "../page-books";
+import { pageCountOf, pageProgressLabel, sourceFormatOf } from "../page-books";
 import { finishedCardData } from "../share-card/card-data";
 
 const PAGES = 200;
@@ -106,5 +106,22 @@ describe("a page book in the library", () => {
 		expect(comic.sortKey.words).toBeNull();
 		expect(novel.facets.wordCount).toBe(90_000);
 		expect(novel.sortKey.words).toBe(90_000);
+	});
+});
+
+describe("a page book's format (LESE-377)", () => {
+	const streamed = { positionUnit: "page", fileFormat: "txt" };
+	it("names a streamed book's format from its path when it kept no original", () => {
+		expect(sourceFormatOf({ ...streamed, sourcePath: "/Comics/Saga 01.CBZ" })).toBe("cbz");
+		expect(sourceFormatOf({ ...streamed, copyPath: "/x/a.pdf", sourcePath: "/y/b.cbr" })).toBe(
+			"pdf",
+		);
+		expect(sourceFormatOf({ ...streamed, sourcePath: "/x/notes.md" })).toBe("txt");
+	});
+
+	it("keeps a stored format over the path", () => {
+		expect(sourceFormatOf({ positionUnit: "page", fileFormat: "cbr", sourcePath: "/a.pdf" })).toBe(
+			"cbr",
+		);
 	});
 });

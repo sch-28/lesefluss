@@ -35,6 +35,7 @@ import {
 	type ReceivePlan,
 	type ReceiveResult,
 	receiveDeps,
+	replaceText,
 	saveReceived,
 	serverPairTransport,
 } from "@/services/pairing";
@@ -44,6 +45,7 @@ import { serverNow } from "@/services/sync/server-clock";
 import { formatCountdown } from "@/utils/date-utils";
 import { formatCount } from "@/utils/format-number";
 import { PAIR_ACTIONS, type ShareDraft, ShareSetup, shareable, sharePlan } from "./share-setup";
+import { StorageOffNote } from "./storage-off-note";
 import { WarningLine } from "./warning-line";
 
 export type PairStart =
@@ -118,7 +120,7 @@ export function PairDialog({
 				<p className={MUTED}>
 					{sharing
 						? "Sign in first to share with a friend."
-						: "Sign in first, on both devices, with the same account. Then connect them here."}
+						: "Sign in first. Your own devices connect with one account; a friend's storage comes to the account you sign in with."}
 				</p>
 				<div className={PAIR_ACTIONS}>
 					<Button
@@ -144,8 +146,8 @@ export function PairDialog({
 		body = (
 			<>
 				<p className={MUTED}>
-					Show a code here and scan it with the other device, or enter the code the other device
-					shows.
+					Show a code here and scan it with the other device, or enter the code your other device or
+					friend shows.
 				</p>
 				<div className={PAIR_ACTIONS}>
 					<Button variant="outline" onClick={() => setPicked({ mode: "enter" })}>
@@ -187,13 +189,16 @@ export function PairDialog({
 					? "Only a friend can use the code. Your keys go to them end to end encrypted; Lesefluss cannot read them."
 					: sender
 						? "Keys come end to end encrypted; Lesefluss cannot read them."
-						: "Both devices must be signed in to the same account. Your keys go to the other device end to end encrypted; Lesefluss cannot read them."
+						: PAIR_DESCRIPTION
 			}
 		>
 			{body}
 		</Modal>
 	);
 }
+
+const PAIR_DESCRIPTION =
+	"Connect your devices signed in to one account, or receive storage a friend shares with you. Keys travel end to end encrypted; Lesefluss cannot read them.";
 
 function PairRun({
 	start,
@@ -231,6 +236,7 @@ function PairRun({
 				}
 				submitLabel="Show code"
 				testWith={keyTester()}
+				checkOwnKey={ownKeyChecker()}
 				onSubmit={(draft) => {
 					lastShare.current = draft;
 					setShare(draft);
@@ -257,6 +263,13 @@ function keyTester() {
 	const engine = getPairEngine();
 	if (typeof engine?.testWith !== "function") return undefined;
 	return engine.testWith.bind(engine);
+}
+
+/** An older desktop preload has no checkOwnKey; the engine then refuses an own key at sending. */
+function ownKeyChecker() {
+	const engine = getPairEngine();
+	if (typeof engine?.checkOwnKey !== "function") return undefined;
+	return engine.checkOwnKey.bind(engine);
 }
 
 /** One session for its whole life: mounted once a code exists or one is to be shown. */
@@ -585,6 +598,7 @@ function ShareSend({
 						ownKeyAt={phase.ids}
 						submitLabel="Send"
 						testWith={keyTester()}
+						checkOwnKey={ownKeyChecker()}
 						onSubmit={(next) => void send(next)}
 					/>
 				</>
@@ -762,7 +776,7 @@ function Review({
 						{chosen.has(o.id) && plan?.kind === "replace" && (
 							<ToggleRow
 								title="Replace the setup on this device"
-								subtitle={`Now ${plan.oldHost}, then ${plan.newHost}`}
+								subtitle={replaceText(plan)}
 								checked={replace.has(o.id)}
 								onCheckedChange={(on) => toggle(setReplace, o.id, on)}
 							/>
@@ -849,6 +863,7 @@ function Saved({ results, onClose }: { results: ReceiveResult[]; onClose: () => 
 					</li>
 				))}
 			</ul>
+			{results.some((r) => r.ok) && <StorageOffNote />}
 			<div className={PAIR_ACTIONS}>
 				<Button onClick={onClose}>Done</Button>
 			</div>

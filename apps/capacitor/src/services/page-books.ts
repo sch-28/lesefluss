@@ -1,4 +1,5 @@
 import { POSITIONS_PER_PAGE } from "@lesefluss/core";
+import { extensionOf } from "./connectors/formats";
 
 /** A book read as its pages, with no text: the reader opens it without loading content. */
 export const isPageBook = (book: { positionUnit?: string | null }) => book.positionUnit === "page";
@@ -21,11 +22,25 @@ type FormatFields = {
 	positionUnit?: string | null;
 	fileFormat: string;
 	originalFormat?: string | null;
+	sourcePath?: string | null;
+	copyPath?: string | null;
+};
+
+const PAGE_FILE_FORMATS: ReadonlySet<string> = new Set(["pdf", "cbz", "cbr"]);
+
+/** A book streamed from storage never kept its original, so only its path names the format. */
+const pathFormatOf = (path: string | null | undefined) => {
+	const ext = path ? extensionOf(path) : "";
+	return PAGE_FILE_FORMATS.has(ext) ? ext : null;
 };
 
 /** The file the book came from: a synced page book's fileFormat is the "txt" of its empty text row. */
-export const sourceFormatOf = (book: FormatFields) =>
-	(isPageBook(book) && book.originalFormat) || book.fileFormat;
+export const sourceFormatOf = (book: FormatFields) => {
+	if (!isPageBook(book)) return book.fileFormat;
+	if (book.originalFormat) return book.originalFormat;
+	if (book.fileFormat !== "txt") return book.fileFormat;
+	return pathFormatOf(book.copyPath ?? book.sourcePath) ?? book.fileFormat;
+};
 
 export const shownFormatOf = (book: FormatFields) => sourceFormatOf(book).toUpperCase();
 

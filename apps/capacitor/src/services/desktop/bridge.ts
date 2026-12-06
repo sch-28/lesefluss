@@ -198,10 +198,12 @@ type Bridged<K extends keyof PairEngine> = (
 ) => Promise<Awaited<ReturnType<PairEngine[K]>>>;
 
 export type DesktopPairing = {
-	[K in Exclude<keyof PairEngine, "testWith">]: Bridged<K>;
+	[K in Exclude<keyof PairEngine, "testWith" | "checkOwnKey">]: Bridged<K>;
 } & {
 	/** Absent from a preload older than LESE-368.3. */
 	testWith?: Bridged<"testWith">;
+	/** Absent from a preload older than LESE-377. */
+	checkOwnKey?: Bridged<"checkOwnKey">;
 };
 
 export type DesktopBridge = {

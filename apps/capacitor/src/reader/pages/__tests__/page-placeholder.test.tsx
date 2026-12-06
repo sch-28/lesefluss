@@ -374,11 +374,34 @@ describe("downloading the synced copy", () => {
 				/>,
 			);
 			expect(variantOf(view, "Get access")).toBe("default");
-			expect(variantOf(view, "Download")).toBe("secondary");
 			expect(variantOf(view, "Add the file")).toBe("secondary");
 			document.body.innerHTML = "";
 			const plain = await showCopy();
 			expect(variantOf(plain, "Download")).toBe("default");
+		});
+
+		it("offers no Download for a storage copy, whose file is never on the server (LESE-377)", async () => {
+			sync.isLoggedIn = true;
+			const placed = {
+				...copy,
+				copyOwnerId: "owen",
+				copyConnectorId: "a1b2c3d4",
+				copyPath: "comics/one.cbz",
+				copyConnectorLabel: "Owen's comics",
+			};
+			for (const copyPlace of ["needs-access", "file-missing", "no-longer-shared"] as const) {
+				const view = await render(
+					<PagePlaceholder
+						book={placed}
+						position={1_000}
+						pageCount={3}
+						file={{ pages: null, away: { notConnected: null, copyPlace } }}
+					/>,
+				);
+				expect(view.queryButton("Download")).toBeNull();
+				expect(view.queryButton("Add the file")).not.toBeNull();
+				document.body.innerHTML = "";
+			}
 		});
 
 		it("downloads with the size the server names, and says when the friend's file is gone", async () => {

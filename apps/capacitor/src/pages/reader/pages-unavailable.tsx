@@ -9,6 +9,7 @@ import { useKeepFocus } from "@/hooks/use-keep-focus";
 import { ERROR_TOASTS } from "@/pages/library/import-errors";
 import { type AttachOutcome, addFileToPageBook } from "@/services/book-import/page-book-link";
 import { pickFileFromPicker } from "@/services/book-import/sources/file-picker";
+import { hasCopyPlace } from "@/services/connectors/streamed-book";
 import { useCloudStorage, useSyncedFiles } from "@/services/db/hooks/use-cloud-storage";
 import type { Book } from "@/services/db/schema";
 import { canKeepOriginals } from "@/services/originals";
@@ -105,7 +106,10 @@ export function PagesUnavailable({ book, label, notConnected, copyPlace }: Props
 	useEffect(() => () => abort.current?.abort(), []);
 	const { bytes: syncedBytes, pending: listPending } = useSyncedCopyBytes(book);
 	const { isLoggedIn } = useSyncContext();
-	const downloadBytes = syncedBytes ?? (book.isCopy && isLoggedIn && book.sourceSha256 ? 0 : null);
+	// A storage copy's file is only in its owner's storage, never on the server.
+	const isStorageCopy = !!copyPlace || hasCopyPlace(book);
+	const downloadBytes =
+		syncedBytes ?? (book.isCopy && !isStorageCopy && isLoggedIn && book.sourceSha256 ? 0 : null);
 	const isOnline = useIsOnline();
 	const focus = useKeepFocus<HTMLDivElement>(`${state.kind}:${listPending}`);
 

@@ -1,3 +1,4 @@
+import type { PairCredentials } from "@lesefluss/core/pairing";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { Connection } from "@/services/connectors/connections";
@@ -146,6 +147,57 @@ describe("ShareSetup (LESE-368)", () => {
 		);
 		expect(view.text()).toContain(OWN_KEY_FIELD_ERROR);
 		expect(inputLabelled(view, "Access key ID").getAttribute("aria-invalid")).toBe("true");
+	});
+
+	it("refuses a typed own key at Show code and at Test, before any code (LESE-377)", async () => {
+		const onSubmit = vi.fn();
+		const testWith = vi.fn();
+		const checkOwnKey = vi.fn(
+			async (_id: string, c: PairCredentials) => "accessKeyId" in c && c.accessKeyId === "MINE",
+		);
+		const view = await render(
+			<ShareSetup
+				connections={[OWN]}
+				initial={{ ...otherKey, typed: { [OWN.id]: { first: "MINE", second: "secret" } } }}
+				submitLabel="Show code"
+				testWith={testWith}
+				checkOwnKey={checkOwnKey}
+				onSubmit={onSubmit}
+			/>,
+		);
+		await click(view.getButton("Show code"));
+		expect(checkOwnKey).toHaveBeenCalledWith(OWN.id, {
+			accessKeyId: "MINE",
+			secretAccessKey: "secret",
+		});
+		expect(onSubmit).not.toHaveBeenCalled();
+		expect(view.text()).toContain(OWN_KEY_FIELD_ERROR);
+		expect(inputLabelled(view, "Access key ID").getAttribute("aria-invalid")).toBe("true");
+
+		await click(view.getButton("Test"));
+		expect(testWith).not.toHaveBeenCalled();
+		expect(view.text()).toContain(OWN_KEY_FIELD_ERROR);
+
+		await type(inputLabelled(view, "Access key ID"), "OTHER");
+		await click(view.getButton("Show code"));
+		expect(onSubmit).toHaveBeenCalledTimes(1);
+	});
+
+	it("goes on when the check cannot answer, leaving the own key to the engine (LESE-377)", async () => {
+		const onSubmit = vi.fn();
+		const view = await render(
+			<ShareSetup
+				connections={[OWN]}
+				initial={{ ...otherKey, typed: { [OWN.id]: { first: "MINE", second: "secret" } } }}
+				submitLabel="Show code"
+				checkOwnKey={vi.fn(async () => {
+					throw new Error("refused");
+				})}
+				onSubmit={onSubmit}
+			/>,
+		);
+		await click(view.getButton("Show code"));
+		expect(onSubmit).toHaveBeenCalledTimes(1);
 	});
 
 	it("marks every connection whose typed key was refused as the own one", async () => {

@@ -245,6 +245,23 @@ export type SeriesPlace = {
 	deleted: boolean;
 };
 
+/** Books that took a list entry's place and are still in that list. */
+export async function getListPlaceBookIds(): Promise<Set<string>> {
+	const rows = await db
+		.selectDistinct({ bookId: collectionBooks.bookId })
+		.from(collectionEntries)
+		.innerJoin(
+			collectionBooks,
+			and(
+				eq(collectionBooks.collectionId, collectionEntries.collectionId),
+				eq(collectionBooks.bookId, collectionEntries.linkedBookId),
+			),
+		)
+		.innerJoin(collections, eq(collections.id, collectionEntries.collectionId))
+		.where(and(eq(collectionBooks.deleted, false), eq(collections.deleted, false)));
+	return new Set(rows.map((r) => r.bookId));
+}
+
 /** What `planEntryLinks` reads: live entries, their collections and memberships (tombstones too), the live books that are not chapters and every series place. */
 export async function getEntryLinkRows(): Promise<{
 	entries: CollectionEntry[];

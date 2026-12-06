@@ -153,7 +153,7 @@ describe("the books a connection streams (LESE-370)", () => {
 		expect(notDownloaded.map((b) => b.id)).toEqual(["s"]);
 	});
 
-	it("counts the copies a received connection streams for its sharer's books (LESE-368.8)", () => {
+	it("keeps the copies a received connection streams for its sharer's books apart, never to remove (LESE-377)", () => {
 		const received = { id: "row-9", sharedBy: "owen", sharedByConnectorId: "owen-c1" };
 		const asCopy = (id: string, over: Partial<Book> = {}) =>
 			book(id, {
@@ -169,14 +169,17 @@ describe("the books a connection streams (LESE-370)", () => {
 		const keptCopy = asCopy("ck", { filePath: "/files/ck.cbz" });
 		const otherSharer = asCopy("cm", { copyOwnerId: "mallory" });
 		const sameIdOwn = book("own", { sourceConnectorId: "owen-c1" });
-		const { fromIt, notDownloaded } = connectionBooks(received, [
+		const listBook = book("ls", { sourceConnectorId: "row-9", sourcePath: "comics/ls.cbz" });
+		const { fromIt, notDownloaded, copies } = connectionBooks(received, [
 			streamedCopy,
 			keptCopy,
 			otherSharer,
 			sameIdOwn,
+			listBook,
 		]);
-		expect(fromIt.map((b) => b.id)).toEqual(["cs", "ck"]);
-		expect(notDownloaded.map((b) => b.id)).toEqual(["cs"]);
-		expect(connectionBooks({ id: "owen-c1" }, [streamedCopy]).fromIt).toEqual([]);
+		expect(copies.map((b) => b.id)).toEqual(["cs", "ck"]);
+		expect(fromIt.map((b) => b.id)).toEqual(["ls"]);
+		expect(notDownloaded.map((b) => b.id)).toEqual(["ls"]);
+		expect(connectionBooks({ id: "owen-c1" }, [streamedCopy]).copies).toEqual([]);
 	});
 });

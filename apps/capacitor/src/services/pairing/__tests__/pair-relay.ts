@@ -190,6 +190,7 @@ export function engineWith(
 		saveReceived: (h, id, i) => e.saveReceived(h, id, i),
 		close: async (h) => e.close(h),
 		testWith: (id, c) => e.testWith(id, c),
+		checkOwnKey: (id, c) => e.checkOwnKey(id, c),
 	};
 	return { engine, saved };
 }

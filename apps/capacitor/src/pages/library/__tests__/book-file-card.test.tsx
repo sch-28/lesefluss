@@ -17,6 +17,13 @@ vi.mock("../../../services/db/hooks/use-connectors", () => ({
 	},
 }));
 
+vi.mock("../../../services/social/friends", () => ({
+	useRelationships: () => ({
+		data: { friends: [{ userId: "ada", name: "Ada", handle: "ada" }] },
+		isPending: false,
+	}),
+}));
+
 const { BookFileCard } = await import("../book-file-card");
 
 const DAY = 86_400_000;
@@ -84,6 +91,42 @@ describe("BookFileCard", () => {
 		);
 		expect(view.text()).toContain("CBZ");
 		expect(view.text()).not.toContain("TXT");
+	});
+
+	it("names a storage copy's format from its path, and its owner's storage as the source (LESE-377)", async () => {
+		stats = { firstReadAt: null, lastReadAt: null };
+		const copy = makeBook({
+			...book,
+			positionUnit: "page",
+			fileFormat: "txt",
+			originalFormat: null,
+			isCopy: true,
+			copyOwnerId: "ada",
+			copyConnectorId: "a1b2c3d4",
+			copyPath: "library/c368-comic-A.CBZ",
+			copyConnectorLabel: "Ada MinIO",
+		});
+		view = await render(<BookFileCard book={copy} />);
+		expect(view.text()).toContain("CBZ");
+		expect(view.text()).not.toContain("TXT");
+		expect(view.text()).toContain("Ada MinIO, shared by Ada");
+		expect(view.text()).not.toContain("Imported file");
+		view.unmount();
+		view = await render(<BookFileCard book={{ ...copy, copyPath: "library/notes.pdf" }} />);
+		expect(view.text()).toContain("PDF");
+		view.unmount();
+		view = await render(
+			<BookFileCard
+				book={{
+					...copy,
+					copyPath: null,
+					copyConnectorId: null,
+					copyConnectorLabel: null,
+					copyPlaceWithheld: true,
+				}}
+			/>,
+		);
+		expect(view.text()).toContain("Ada's storage, shared by Ada");
 	});
 
 	it("names the storage connection a book came from (LESE-335)", async () => {

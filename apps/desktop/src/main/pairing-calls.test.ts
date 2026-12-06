@@ -303,6 +303,23 @@ describe("pair:call between two accounts (LESE-368)", () => {
 		await expect(handler({ op: "testWith", args: [ID] })).rejects.toThrow("E_PAIR_CALL");
 	});
 
+	it("checks a typed own key on main, with the same shape checks (LESE-377)", async () => {
+		const handler = createPairCallHandler(
+			createPairEngine({
+				loadConfig: async (id) => (id === ID ? s3 : null),
+				saveConfig: async () => {},
+			}),
+		);
+		expect(await handler({ op: "checkOwnKey", args: [ID, OTHER] })).toBe(false);
+		expect(
+			await handler({ op: "checkOwnKey", args: [ID, { ...OTHER, accessKeyId: s3.accessKeyId }] }),
+		).toBe(true);
+		await expect(
+			handler({ op: "checkOwnKey", args: [ID, { ...OTHER, region: "x" }] }),
+		).rejects.toThrow("E_PAIR_CALL");
+		await expect(handler({ op: "checkOwnKey", args: [ID] })).rejects.toThrow("E_PAIR_CALL");
+	});
+
 	it("refuses pairing key tests beyond a few per minute", async () => {
 		let now = 0;
 		const testConfig = vi.fn(async () => ({ ok: true as const, detail: "Found 3 books" }));

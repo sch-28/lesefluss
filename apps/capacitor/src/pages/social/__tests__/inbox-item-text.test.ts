@@ -1,6 +1,6 @@
 import type { InboxItem } from "@lesefluss/core";
 import { describe, expect, it } from "vitest";
-import { inboxItemText } from "../inbox";
+import { inboxItemText, sharedListLine } from "../inbox";
 
 const received = (state: "pending" | "accepted", readTogether?: true): InboxItem => ({
 	id: "n1",
@@ -31,5 +31,15 @@ describe("a shared list in the inbox", () => {
 
 	it("says nothing of reading together without an ask", () => {
 		expect(inboxItemText(received("pending"))).toBe("shared a list of books with you.");
+	});
+});
+
+describe("a shared list's card", () => {
+	it("says the list holds no files when it has no storage places", () => {
+		expect(sharedListLine(2, false)).toBe("2 titles · no files, only the list");
+	});
+
+	it("says it includes where books are in the sender's storage when it has some", () => {
+		expect(sharedListLine(1, true)).toBe("1 title · includes where books are in their storage");
 	});
 });

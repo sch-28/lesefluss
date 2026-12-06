@@ -60,6 +60,7 @@ export function getPairEngine(): DesktopPairing | null {
 			sealConfirm: (handle) => engine.sealConfirm(handle),
 			sealConnections: (handle, input) => engine.sealConnections(handle, input),
 			testWith: (id, credentials) => engine.testWith(id, credentials),
+			checkOwnKey: (id, credentials) => engine.checkOwnKey(id, credentials),
 			open: (handle, blob) => engine.open(handle, blob),
 			saveReceived: (handle, id, input) => engine.saveReceived(handle, id, input),
 			close: async (handle) => engine.close(handle),

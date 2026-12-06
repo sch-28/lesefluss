@@ -1,25 +1,50 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useState } from "react";
 import { bookCount, bulkSummary } from "@/pages/library/bulk-summary";
 import { type Connection, connectionBooks } from "@/services/connectors/connections";
 import { queryHooks } from "@/services/db/hooks";
+import { collectionKeys } from "@/services/db/hooks/query-keys";
 import { queries } from "@/services/db/queries";
 import { ConfirmDialog } from "../confirm-dialog";
 import { toast } from "../toast";
 
-const NONE = { fromIt: [], notDownloaded: [] };
+const NONE = { fromIt: [], notDownloaded: [], copies: [] };
+const NO_PLACES: ReadonlySet<string> = new Set();
 
-export function connectionRemoveText(fromIt: number, notDownloaded: number): string {
+export type RemoveCounts = {
+	fromIt: number;
+	notDownloaded: number;
+	/** Not downloaded, but holding a place in a list: they stay. */
+	inLists: number;
+	copies: number;
+};
+
+export function connectionRemoveText({
+	fromIt,
+	notDownloaded,
+	inLists,
+	copies,
+}: RemoveCounts): string {
 	const lead =
 		"Its keys are deleted from this device and it is removed from your other devices. Nothing in your storage changes.";
-	if (fromIt === 0) return lead;
 	const kept = fromIt - notDownloaded;
 	const books =
-		notDownloaded === 0
-			? `${bookCount(fromIt)} in your library came from it; they are downloaded and stay.`
-			: kept === 0
-				? `${bookCount(fromIt)} in your library came from it, none downloaded: they can't open without it.`
-				: `${bookCount(fromIt)} in your library came from it. ${kept} downloaded ${kept === 1 ? "stays" : "stay"}; ${notDownloaded} can't open without it.`;
-	return `${lead} ${books}`;
+		fromIt === 0
+			? ""
+			: notDownloaded === 0
+				? ` ${bookCount(fromIt)} in your library came from it; they are downloaded and stay.`
+				: kept === 0
+					? ` ${bookCount(fromIt)} in your library came from it, none downloaded: they can't open without it.`
+					: ` ${bookCount(fromIt)} in your library came from it. ${kept} downloaded ${kept === 1 ? "stays" : "stay"}; ${notDownloaded} can't open without it.`;
+	const lists =
+		inLists === 0
+			? ""
+			: ` ${inLists} not downloaded ${inLists === 1 ? "is" : "are"} in a list and ${inLists === 1 ? "stays" : "stay"} in it.`;
+	const shared =
+		copies === 0
+			? ""
+			: ` ${bookCount(copies)} you read with friends ${copies === 1 ? "stays" : "stay"} and ${copies === 1 ? "needs" : "need"} access again.`;
+	return `${lead}${books}${lists}${shared}`;
 }
 
 /**
@@ -43,25 +68,35 @@ export function ConnectionRemoveConfirm({
 		if (id) setWithBooks(true);
 	}, [id]);
 
-	const { fromIt, notDownloaded } = useMemo(
+	const { fromIt, notDownloaded, copies } = useMemo(
 		() => (connection ? connectionBooks(connection, books?.books ?? []) : NONE),
 		[connection, books],
 	);
+	const { data: listPlaces = NO_PLACES } = useQuery({
+		queryKey: collectionKeys.listPlaces,
+		queryFn: queries.getListPlaceBookIds,
+		enabled: connection !== null && notDownloaded.length > 0,
+		staleTime: 0,
+	});
+	// Deleting a book that took a list entry's place would take that place out of the list.
+	const removable = notDownloaded.filter((b) => !listPlaces.has(b.id));
 
 	const confirm = () => {
 		if (!connection) return;
 		const label = connection.label;
-		const picked = new Set(withBooks ? notDownloaded.map((b) => b.id) : []);
+		const picked = new Set(withBooks ? removable.map((b) => b.id) : []);
 		onClose();
 		remove.mutate(connection.id, {
 			onSuccess: async () => {
-				// Read again: a download that landed since the click keeps its book.
-				const doomed =
+				// Read again: a download that landed since the click keeps its book, and a click
+				// before the list places loaded must not take a book out of its list.
+				const [current, listPlaces] =
 					picked.size === 0
-						? []
-						: connectionBooks(connection, await queries.getBooks()).notDownloaded.filter((b) =>
-								picked.has(b.id),
-							);
+						? [[], NO_PLACES]
+						: await Promise.all([queries.getBooks(), queries.getListPlaceBookIds()]);
+				const doomed = connectionBooks(connection, current).notDownloaded.filter(
+					(b) => picked.has(b.id) && !listPlaces.has(b.id),
+				);
 				if (doomed.length === 0) {
 					toast.success(`${label} removed. Your files are untouched.`);
 					return;
@@ -84,12 +119,17 @@ export function ConnectionRemoveConfirm({
 				if (!open) onClose();
 			}}
 			title={`Remove ${connection?.label ?? "connection"}?`}
-			description={connectionRemoveText(fromIt.length, notDownloaded.length)}
+			description={connectionRemoveText({
+				fromIt: fromIt.length,
+				notDownloaded: notDownloaded.length,
+				inLists: notDownloaded.length - removable.length,
+				copies: copies.length,
+			})}
 			confirmLabel="Remove"
 			destructive
 			onConfirm={confirm}
 		>
-			{notDownloaded.length > 0 && (
+			{removable.length > 0 && (
 				<label
 					htmlFor={checkboxId}
 					className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
@@ -101,7 +141,7 @@ export function ConnectionRemoveConfirm({
 						onChange={(e) => setWithBooks(e.target.checked)}
 						className="size-4 shrink-0 accent-destructive"
 					/>
-					Remove the {bookCount(notDownloaded.length)} not downloaded here, on every device
+					Remove the {bookCount(removable.length)} not downloaded here, on every device
 				</label>
 			)}
 		</ConfirmDialog>

@@ -448,6 +448,8 @@ export type InboxSubject =
 			copyCollectionId?: string | null;
 			/** The sender also asked to read the list together. */
 			readTogether?: true;
+			/** The list says where some of its books are in the sender's storage. */
+			storagePlaces?: true;
 	  };
 
 export type InboxItem = {
@@ -962,7 +964,7 @@ export type DiscussionPage = {
 	furthestWord: number;
 	showEverything: boolean;
 	shareAllHighlights: boolean;
-	/** Authors of the hidden items with how far each has read, furthest first; absent from older servers. */
+	/** Authors of the hidden items with how far each has read (a page book: the page each is on), furthest first; absent from older servers. */
 	ahead?: { author: SocialIdentity; furthestWord: number }[];
 };
 

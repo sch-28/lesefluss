@@ -250,10 +250,16 @@ describe.skipIf(!hasDb)("collection sharing (integration)", () => {
 		expect(snapshot.entries.slice(1).every((e) => !("storage" in e))).toBe(true);
 		const row = await shareRow(shareId);
 		expect(JSON.stringify(row)).not.toContain("do-not-keep");
+		const inboxSubject = async () =>
+			(await listInbox(bob, null)).items.find(
+				(i) => i.subject?.kind === "collection_share" && i.subject.shareId === shareId,
+			)?.subject;
+		expect(await inboxSubject()).toMatchObject({ storagePlaces: true });
 
 		await shareCollection(alice, body);
 		const again = await readCollectionShare(bob, shareId);
 		expect(again.entries.every((e) => !("storage" in e))).toBe(true);
+		expect(await inboxSubject()).not.toHaveProperty("storagePlaces");
 		// Alice's later tests share up to the daily limit.
 		await db.delete(socialCollectionShare).where(eq(socialCollectionShare.id, shareId));
 	});

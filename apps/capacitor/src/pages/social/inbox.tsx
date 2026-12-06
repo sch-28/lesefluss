@@ -136,7 +136,22 @@ function ShareBookCard({ book }: { book: ShareItemBook }) {
 
 type BuddyReadInviteSubject = Extract<InboxSubject, { kind: "buddy_read_invite" }>;
 
-function SharedListCard({ name, entryCount }: { name: string; entryCount: number }) {
+export function sharedListLine(entryCount: number, storagePlaces: boolean): string {
+	const titles = `${formatCount(entryCount)} ${entryCount === 1 ? "title" : "titles"}`;
+	return storagePlaces
+		? `${titles} · includes where books are in their storage`
+		: `${titles} · no files, only the list`;
+}
+
+function SharedListCard({
+	name,
+	entryCount,
+	storagePlaces,
+}: {
+	name: string;
+	entryCount: number;
+	storagePlaces: boolean;
+}) {
 	return (
 		<div className="mt-2 flex items-center gap-3 rounded-md border border-border p-2">
 			<span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
@@ -145,8 +160,7 @@ function SharedListCard({ name, entryCount }: { name: string; entryCount: number
 			<span className="min-w-0 flex-1">
 				<span className="block truncate font-medium text-foreground text-sm">{name}</span>
 				<span className="block text-muted-foreground text-xs">
-					{formatCount(entryCount)} {entryCount === 1 ? "title" : "titles"} · no files, only the
-					list
+					{sharedListLine(entryCount, storagePlaces)}
 				</span>
 			</span>
 		</div>
@@ -345,7 +359,11 @@ function InboxRow({
 				</button>
 				{share && <ShareBookCard book={share.book} />}
 				{list && list.state !== "unavailable" && (
-					<SharedListCard name={list.name} entryCount={list.entryCount} />
+					<SharedListCard
+						name={list.name}
+						entryCount={list.entryCount}
+						storagePlaces={list.storagePlaces === true}
+					/>
 				)}
 				{list && item.actor && list.state !== "unavailable" && (
 					<div className="mt-2 flex gap-2">

@@ -43,6 +43,7 @@ export async function collectionShareSubjectsFor(
 			entryCount: share.entryCount,
 			copyCollectionId: state === "accepted" ? share.copyCollectionId : null,
 			...(share.readTogetherBy === share.senderId ? { readTogether: true as const } : {}),
+			...(share.entries?.some((e) => e.storage) ? { storagePlaces: true as const } : {}),
 		});
 	}
 	return out;

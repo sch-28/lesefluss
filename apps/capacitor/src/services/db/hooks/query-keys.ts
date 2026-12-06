@@ -31,6 +31,7 @@ export const collectionKeys = {
 	entries: (collectionId: string) => ["books", "collections", "entries", collectionId] as const,
 	importSeries: (seriesKey: string) =>
 		["books", "collections", "import-series", seriesKey] as const,
+	listPlaces: ["books", "collections", "list-places"] as const,
 };
 
 /** Under `["books"]` like collections, so a sync pull's book invalidation also refreshes shelves. */

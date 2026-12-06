@@ -119,7 +119,7 @@ describe.skipIf(!hasDb)("storage copies (integration)", () => {
 	async function pulledCopy(capabilities = APP): Promise<SyncResponseBook | undefined> {
 		return (await pull(mia, capabilities)).books.find((b) => b.bookId === miaBook);
 	}
-	async function push(as: string, books: Partial<SyncBook>[]) {
+	async function push(as: string, books: Partial<SyncBook>[], extra: Partial<SyncPayload> = {}) {
 		const payload = {
 			books,
 			settings: null,
@@ -127,6 +127,7 @@ describe.skipIf(!hasDb)("storage copies (integration)", () => {
 			glossaryEntries: [],
 			series: [],
 			readingSessions: [],
+			...extra,
 		} as unknown as SyncPayload;
 		const res = await syncHandlers.POST({
 			request: new Request("https://lesefluss.test/api/sync", {
@@ -245,6 +246,39 @@ describe.skipIf(!hasDb)("storage copies (integration)", () => {
 		const own = (await pull(owen)).books.find((b) => b.bookId === "ff000001");
 		expect(own).toMatchObject({ sourceConnectorId: CONNECTOR, sourcePath: PATH });
 		expect(own).not.toHaveProperty("sourceConnectorLabel");
+	});
+
+	test("removing the connection a friend shared keeps her copy and her place in the read (LESE-377)", async () => {
+		const at = Date.now();
+		const received = {
+			connectorId: "e5f6a7b8",
+			kind: "s3" as const,
+			label: "Owen's comics",
+			displayHost: "s3.example.test",
+			plainHttp: false,
+			createdAt: at,
+			sharedBy: owen,
+			sharedByConnectorId: CONNECTOR,
+			sharedByName: "Owen",
+		};
+		await push(mia, [], { connectors: [{ ...received, deleted: false, updatedAt: at }] });
+		await push(mia, [], { connectors: [{ ...received, deleted: true, updatedAt: at + 1 }] });
+		const [member] = await db
+			.select({ state: buddyReadMember.state })
+			.from(buddyReadMember)
+			.where(and(eq(buddyReadMember.buddyReadId, readId), eq(buddyReadMember.userId, mia)));
+		expect(member?.state).toBe("active");
+		const [copy] = await db
+			.select({ deleted: syncBooks.deleted })
+			.from(syncBooks)
+			.where(and(eq(syncBooks.userId, mia), eq(syncBooks.bookId, miaBook)));
+		expect(copy?.deleted).toBe(false);
+		const link = await db
+			.select()
+			.from(syncBookCopy)
+			.where(and(eq(syncBookCopy.userId, mia), eq(syncBookCopy.bookId, miaBook)));
+		expect(link).toHaveLength(1);
+		expect(await pulledCopy()).toMatchObject({ isCopy: true, sourcePath: PATH });
 	});
 
 	test("a friend with the same file joins with her own book, no copy", async () => {

@@ -282,6 +282,43 @@ describe("sending a connection with a different key (LESE-368)", () => {
 		expect(await guess(s3.secretAccessKey)).toBeInstanceOf(PairOwnKeyError);
 	});
 
+	it("tells an own key before the code, from the same budget as sending (LESE-377)", async () => {
+		let now = 1_000_000;
+		const shared = engineWith({ now: () => now, confirmSend: async () => false });
+		const { engine } = shared;
+		expect(await engine.checkOwnKey(ID, { ...OTHER, secretAccessKey: s3.secretAccessKey })).toBe(
+			true,
+		);
+		expect(await engine.checkOwnKey(ID, OTHER)).toBe(false);
+		expect(await engine.checkOwnKey(OPDS_ID, { username: "mia", password: opds.password })).toBe(
+			true,
+		);
+		expect(await engine.checkOwnKey("ffffffffffffffff", OTHER)).toBe(false);
+		// Asking the same key again, and sending it after, spends nothing more.
+		expect(await engine.checkOwnKey(ID, OTHER)).toBe(false);
+		const send = async () => {
+			const p = await confirmedWithPeer("account", shared);
+			const result = await p.a.sealConnections(p.handle, {
+				items: [{ id: ID, label: "Comics" }],
+				device: "Desktop",
+				credentials: { [ID]: OTHER },
+			});
+			p.a.close(p.handle);
+			return result;
+		};
+		for (let i = 0; i < 6; i++) expect(await send()).toBeNull();
+		for (let i = 0; i < 4; i++) {
+			expect(await engine.checkOwnKey(ID, { ...OTHER, secretAccessKey: `guess-${i}` })).toBe(false);
+		}
+		await expect(
+			engine.checkOwnKey(ID, { ...OTHER, secretAccessKey: "guess-4" }),
+		).rejects.toBeInstanceOf(PairRefusedError);
+		now += 60 * 60_000;
+		expect(await engine.checkOwnKey(ID, { ...OTHER, secretAccessKey: s3.secretAccessKey })).toBe(
+			true,
+		);
+	});
+
 	it("reads the own-key refusal from a message that crossed IPC", () => {
 		const err = new Error(`Error invoking remote method 'pair': Error: E_PAIR_OWN_KEY ${ID}`);
 		expect(pairOwnKeyRefused(err)).toEqual([ID]);

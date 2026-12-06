@@ -933,10 +933,11 @@ async function aheadOf(
 	return rows
 		.flatMap((r) => {
 			const author = identity(r.userId);
-			// A page book has no revisions, so its synced position needs no shift to compare.
+			// A page book's member is named at the page she is on: her furthest also counts the
+			// second page of a double page and pages she went back from. It has no revisions to shift.
 			const book = state.current.find((m) => m.userId === r.userId)?.book;
-			const now = book?.positionUnit === "page" ? book.wordPosition : 0;
-			const furthest = toViewer(Math.max(r.furthestWord, now)).position;
+			const furthest =
+				book?.positionUnit === "page" ? book.wordPosition : toViewer(r.furthestWord).position;
 			return author ? [{ author, furthestWord: furthest }] : [];
 		})
 		.sort((a, b) => b.furthestWord - a.furthestWord);

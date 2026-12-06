@@ -180,18 +180,19 @@ type ConnectionBook = Pick<
  * The books that came from a connection, and those of them that only stream
  * from it: page books with no copy on this device, which no longer open once
  * it is gone. A text book keeps its words in the library and stays readable.
- * A received connection also counts the copies its sharer's books stream through it.
+ * `copies`: a received connection's storage copies of its sharer's books. They
+ * are the sharer's, never removed with it, and go back to Needs access.
  */
 export function connectionBooks<B extends ConnectionBook>(
 	connection: { id: string; sharedBy?: string | null; sharedByConnectorId?: string | null },
 	books: readonly B[],
-): { fromIt: B[]; notDownloaded: B[] } {
-	const fromIt = books.filter((b) => !b.deleted && !!placeConnectionOf(b, [connection]));
+): { fromIt: B[]; notDownloaded: B[]; copies: B[] } {
+	const through = books.filter((b) => !b.deleted && !!placeConnectionOf(b, [connection]));
+	const fromIt = through.filter((b) => !b.isCopy);
 	return {
 		fromIt,
-		notDownloaded: fromIt.filter(
-			(b) => isPageBook(b) && !b.filePath && !!(b.isCopy ? b.copyPath : b.sourcePath),
-		),
+		notDownloaded: fromIt.filter((b) => isPageBook(b) && !b.filePath && !!b.sourcePath),
+		copies: through.filter((b) => b.isCopy),
 	};
 }
 
