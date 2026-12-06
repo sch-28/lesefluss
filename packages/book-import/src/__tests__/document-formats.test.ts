@@ -68,9 +68,33 @@ describe("book-format TXT", () => {
 	});
 
 	it("leaves a chapter-like line inside a paragraph as text", async () => {
-		const r = await parseWith(txtFormatParser, "book.txt", "She read\nChapter 9\naloud.");
+		const r = await parseWith(txtFormatParser, "book.txt", "She read\nChapter 9\naloud.\n\nEnd.");
 		expect(r.markup?.headings).toEqual([]);
-		expect(r.content).toBe("She read\nChapter 9\naloud.");
+		expect(r.content).toBe("She read\nChapter 9\naloud.\n\nEnd.");
+	});
+
+	it("makes each line a paragraph in a file with one long line per paragraph and no blank lines (LESE-382)", async () => {
+		const long = (n: number) => `Paragraph ${n} ${"runs on and on ".repeat(8).trim()}.`;
+		const r = await parseWith(
+			txtFormatParser,
+			"book.txt",
+			`${long(1)}\nShort reply.\nChapter 2\n${long(3)}\n`,
+		);
+		expect(r.content).toBe(`${long(1)}\n\nShort reply.\n\nChapter 2\n\n${long(3)}`);
+		expect(r.markup?.blocks.filter((b) => b.kind === "paragraph")).toHaveLength(4);
+		expect(r.markup?.chapters.map((c) => c.title)).toEqual(["Chapter 2"]);
+	});
+
+	it("makes each short line a paragraph in a file without any blank line (LESE-382)", async () => {
+		const r = await parseWith(txtFormatParser, "book.txt", "Hello?\nWho is there?\nOnly me.\n");
+		expect(r.content).toBe("Hello?\n\nWho is there?\n\nOnly me.");
+	});
+
+	it("keeps a hard-wrapped paragraph one paragraph (LESE-382)", async () => {
+		const wrapped = "It was a bright cold day in April,\nand the clocks were striking thirteen.";
+		const r = await parseWith(txtFormatParser, "book.txt", `${wrapped}\n\nNext.`);
+		expect(r.content).toBe(`${wrapped}\n\nNext.`);
+		expect(r.markup?.blocks.filter((b) => b.kind === "paragraph")).toHaveLength(2);
 	});
 });
 

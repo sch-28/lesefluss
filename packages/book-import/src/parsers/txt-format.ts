@@ -17,10 +17,15 @@ const CHAPTER_LINE = new RegExp(
 	"i",
 );
 
+/** Hard-wrapped text wraps its lines below this; a longer line is a whole paragraph. */
+const WRAPPED_LINE_MAX = 100;
+
 /**
  * The book-format TXT importer: blank lines end a paragraph, every other line
  * break stays a line break inside it, and a line alone in its paragraph that
- * reads like "Chapter 3" or "Part II" becomes a heading and a chapter.
+ * reads like "Chapter 3" or "Part II" becomes a heading and a chapter. A block
+ * with a line too long to be hard-wrapped, or a file without any blank line,
+ * puts one paragraph on each line.
  */
 export const txtFormatParser: Parser = {
 	id: "txt-format",
@@ -32,11 +37,7 @@ export const txtFormatParser: Parser = {
 		const source = new TextDecoder("utf-8").decode(input.bytes).replace(/\r\n?/g, "\n");
 		const parsed = blankDocument(options?.domParser?.() ?? new DOMParser());
 		const { doc } = parsed;
-		for (const paragraph of source.split(/\n[ \t]*\n/)) {
-			const lines = paragraph.split("\n").map((line) => line.trim());
-			while (lines.length && !lines[0]) lines.shift();
-			while (lines.length && !lines[lines.length - 1]) lines.pop();
-			if (lines.length === 0) continue;
+		for (const lines of paragraphsOf(source)) {
 			const heading =
 				lines.length === 1
 					? PART_LINE.test(lines[0])
@@ -59,3 +60,19 @@ export const txtFormatParser: Parser = {
 		});
 	},
 };
+
+function* paragraphsOf(source: string): Generator<string[]> {
+	const blocks = source
+		.split(/\n[ \t]*\n/)
+		.map((block) => block.split("\n").map((line) => line.trim()))
+		.filter((lines) => lines.some(Boolean));
+	for (const lines of blocks) {
+		while (!lines[0]) lines.shift();
+		while (!lines[lines.length - 1]) lines.pop();
+		if (blocks.length === 1 || lines.some((line) => line.length > WRAPPED_LINE_MAX))
+			for (const line of lines) {
+				if (line) yield [line];
+			}
+		else yield lines;
+	}
+}

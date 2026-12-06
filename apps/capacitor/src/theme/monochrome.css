@@ -619,6 +619,14 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 .rsvp-word-line {
 	white-space: nowrap;
 	display: block;
+	font-size: var(--rsvp-word-size, 1em);
+}
+
+.rsvp-word-line--wrap {
+	width: 92cqw;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	text-align: center;
 }
 
 .rsvp-before,
@@ -638,6 +646,8 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 }
 .rsvp-context-link {
 	color: var(--primary, #c94b2a);
+}
+.rsvp-context-link-text {
 	text-decoration: underline;
 	text-underline-offset: 2px;
 }
@@ -901,6 +911,9 @@ html.eink :is(.reader-progress-bar--collapsed, .reader-progress-bar--resting)
 }
 
 .rsvp-context-word {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	text-align: inherit;
 	background: transparent;
 	border: none;
 	color: inherit;

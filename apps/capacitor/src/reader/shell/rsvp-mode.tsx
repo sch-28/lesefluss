@@ -27,10 +27,15 @@ type Props = {
 };
 
 /** The web link over `word`; RsvpView's context opens a tapped one. */
-export function webLinkAt({ markup, wordChars }: BookModel, word: number): string | undefined {
-	const char = wordChars[word];
+export function webLinkAt(
+	{ text, markup, wordChars }: BookModel,
+	word: number,
+): string | undefined {
+	const start = wordChars[word];
+	let end = start;
+	while (end < text.length && !/\s/.test(text[end])) end++;
 	for (const mark of markup.marks) {
-		if (mark.type === "link" && mark.start <= char && char < mark.end) return mark.href;
+		if (mark.type === "link" && mark.start < end && start < mark.end) return mark.href;
 	}
 	return undefined;
 }
