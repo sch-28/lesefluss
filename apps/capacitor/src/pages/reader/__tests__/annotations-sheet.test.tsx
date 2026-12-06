@@ -23,6 +23,7 @@ async function open(
 	extra: {
 		chapters?: Chapter[];
 		goToPercent?: { wordCount: number; onGoTo: (word: number) => void };
+		keepsContentsTab?: boolean;
 	} = {},
 ) {
 	view = await render(
@@ -66,6 +67,16 @@ describe("AnnotationsSheet", () => {
 		expect(titleId ? document.getElementById(titleId)?.textContent : null).toBe("Bookmarks");
 		expect(dialog?.querySelector('[aria-label="Annotations"]')).toBeNull();
 		expect(dialog?.textContent).toContain("No bookmarks");
+	});
+
+	it("a PDF without an outline keeps an empty Contents tab and the menu's title (LESE-372)", async () => {
+		await open(vi.fn(), vi.fn(), undefined, false, { chapters: [], keepsContentsTab: true });
+		const dialog = document.body.querySelector('[role="dialog"]');
+		const titleId = dialog?.getAttribute("aria-labelledby");
+		expect(titleId ? document.getElementById(titleId)?.textContent : null).toBe(
+			"Contents and annotations",
+		);
+		expect(dialog?.querySelector('[aria-label="Annotations"]')).not.toBeNull();
 	});
 
 	it("LESE-350: a comic with contents keeps its tabs", async () => {

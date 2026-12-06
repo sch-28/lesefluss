@@ -176,7 +176,9 @@ describe("a backup with a file over 500 MB", () => {
 		}
 	});
 
-	it("names the book whose file could not be read", () => {
-		expect(manifest.leftOut).toEqual([{ bookId: "gone0001", title: "Scan 2019" }]);
+	it("names the book whose file is missing, and why", () => {
+		expect(manifest.leftOut).toEqual([
+			{ bookId: "gone0001", title: "Scan 2019", reason: "not_here" },
+		]);
 	});
 });

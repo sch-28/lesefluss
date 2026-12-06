@@ -50,8 +50,8 @@ const loadCover = (name: string) =>
 		pending.push({ name, resolve, reject: () => reject(new Error("BROKEN_ARCHIVE")) });
 	});
 
-function Rows({ names }: { names: string[] }) {
-	const previews = useInViewLoads<string | null>(2);
+function Rows({ names, timeoutMs }: { names: string[]; timeoutMs?: number }) {
+	const previews = useInViewLoads<string | null>(2, timeoutMs);
 	return (
 		<div>
 			{names.map((name) => (
@@ -107,7 +107,9 @@ describe("cover previews in the storage browser (LESE-363)", () => {
 		const view = await render(<Rows names={["1.cbz", "2.cbz"]} />);
 		const box = (name: string) => rowOf(view.container, name).querySelector(":scope > span");
 		expect(box("1.cbz")?.className).toContain("h-10 w-7");
-		expect(box("1.cbz")?.querySelector("svg")).not.toBeNull();
+		expect(
+			box("1.cbz")?.querySelector('[data-testid="storage-file-cover-loading"]'),
+		).not.toBeNull();
 		await show(["1.cbz", "2.cbz"]);
 		await act(async () => {
 			pending[0].resolve("data:image/png;base64,AA");
@@ -122,6 +124,17 @@ describe("cover previews in the storage browser (LESE-363)", () => {
 		const failed = rowOf(view.container, "2.cbz");
 		expect(failed.querySelector("input")?.disabled).toBe(false);
 		expect(failed.textContent).toContain("CBZ · 2 MB");
+	});
+
+	it("gives up on a stuck cover so the rows after it still load (LESE-372)", async () => {
+		const view = await render(<Rows names={["1.cbz", "2.cbz", "3.cbz"]} timeoutMs={20} />);
+		await show(["1.cbz", "2.cbz", "3.cbz"]);
+		expect(pending.map((p) => p.name)).toEqual(["1.cbz", "2.cbz"]);
+		await act(() => new Promise((resolve) => setTimeout(resolve, 40)));
+		expect(pending.map((p) => p.name)).toEqual(["1.cbz", "2.cbz", "3.cbz"]);
+		const box = rowOf(view.container, "1.cbz").querySelector(":scope > span");
+		expect(box?.querySelector('[data-testid="storage-file-cover-loading"]')).toBeNull();
+		expect(box?.querySelector("svg")).not.toBeNull();
 	});
 
 	it("queues every row where there is no IntersectionObserver", async () => {

@@ -6,13 +6,32 @@ import type { ByteSource } from "../originals/paths";
 import { withSyncLock } from "../sync/index";
 import { type ArchiveChannel, BackupArchive, openArchiveChannel } from "./archive-client";
 import { type BackupSink, createNativeSink, createWebSink } from "./sinks";
-import { type BackupProgress, writeBackup } from "./write-backup";
+import {
+	type BackupProgress,
+	type LeftOutBook,
+	type LeftOutReason,
+	writeBackup,
+} from "./write-backup";
+
+/** Books whose file is not in the backup, one line per title and reason; `count` > 1 for library copies of one title. */
+export type { LeftOutReason };
+export type LeftOutLine = { title: string; reason: LeftOutReason; count: number };
+
+export function leftOutLines(books: readonly LeftOutBook[]): LeftOutLine[] {
+	const lines = new Map<string, LeftOutLine>();
+	for (const { title, reason = "not_here" } of books) {
+		const key = `${reason}\u0000${title}`;
+		const line = lines.get(key);
+		if (line) line.count++;
+		else lines.set(key, { title, reason, count: 1 });
+	}
+	return [...lines.values()];
+}
 
 export type BackupJob =
 	| { status: "idle" }
 	| { status: "running"; progress: BackupProgress }
-	/** `leftOut`: the titles of books whose file is not in the backup. */
-	| { status: "done"; fileName: string; bytes: number; leftOut: string[] }
+	| { status: "done"; fileName: string; bytes: number; leftOut: LeftOutLine[] }
 	| { status: "failed"; message: string };
 
 export type BackupDeps = {
@@ -113,7 +132,7 @@ async function runBackup(deps: BackupDeps): Promise<void> {
 		);
 		const bytes = await ownArchive.finish();
 		ownController.signal.throwIfAborted();
-		const leftOut = (manifest.leftOut ?? []).map((book) => book.title);
+		const leftOut = leftOutLines(manifest.leftOut ?? []);
 		setJob({ status: "done", fileName, bytes, leftOut });
 	} catch (err) {
 		await archive?.abort();

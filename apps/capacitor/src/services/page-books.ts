@@ -17,6 +17,18 @@ export const isReadInPages = (
 		sitting.wordsRead === 0 &&
 		sitting.wpmAvg === null);
 
+type FormatFields = {
+	positionUnit?: string | null;
+	fileFormat: string;
+	originalFormat?: string | null;
+};
+
+/** The file the book came from: a synced page book's fileFormat is the "txt" of its empty text row. */
+export const sourceFormatOf = (book: FormatFields) =>
+	(isPageBook(book) && book.originalFormat) || book.fileFormat;
+
+export const shownFormatOf = (book: FormatFields) => sourceFormatOf(book).toUpperCase();
+
 /** Only a book with words can open as text, in RSVP or in read aloud. */
 export const hasWords = (book: { positionUnit?: string | null }) => !isPageBook(book);
 

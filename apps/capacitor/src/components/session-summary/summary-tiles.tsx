@@ -79,7 +79,8 @@ export function TimeTile({ activeMs, todayMinutes }: { activeMs: number; todayMi
 	return (
 		<Tile icon={<Clock className="size-3" />} label="Time" testId="summary-time">
 			<Value>{Math.max(1, Math.floor(activeMs / 60_000))} min</Value>
-			<Caption>Today {todayMinutes} min</Caption>
+			{/* All books: a reading goal counts only its own book, so this may be more than a goal shows (LESE-372). */}
+			<Caption>Today {todayMinutes} min, all books</Caption>
 		</Tile>
 	);
 }

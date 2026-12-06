@@ -410,7 +410,7 @@ describe("restoring a backup", () => {
 		});
 		const zip = await JSZip.loadAsync(await file.arrayBuffer());
 		expect(JSON.parse((await zip.file("manifest.json")?.async("string")) ?? "{}").leftOut).toEqual([
-			{ bookId: "c0c0c0c2", title: "Scan 2019" },
+			{ bookId: "c0c0c0c2", title: "Scan 2019", reason: "not_here" },
 		]);
 
 		const native = vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);

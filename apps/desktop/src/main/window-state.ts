@@ -52,14 +52,36 @@ export function chooseBounds(
 	return result;
 }
 
-export function trackWindowState(win: BrowserWindow, save: (state: SavedState) => void): void {
+type TrackedWindow = Pick<
+	BrowserWindow,
+	"getBounds" | "getNormalBounds" | "isMaximized" | "isMinimized" | "isFullScreen" | "isDestroyed"
+> & { on(event: string, listener: () => void): unknown };
+
+/**
+ * `reportsMaximized: false` on a compositor whose maximised flag is not the user's
+ * (Hyprland reports floating and tiled windows as maximised): the state is then never
+ * saved as maximised, and every size counts as the window's own.
+ */
+export function trackWindowState(
+	win: TrackedWindow,
+	save: (state: SavedState) => void,
+	{ reportsMaximized = true }: { reportsMaximized?: boolean } = {},
+): void {
 	let timer: ReturnType<typeof setTimeout> | null = null;
+	const isMaximized = () => reportsMaximized && win.isMaximized();
+	// getNormalBounds() stays at the first size on Wayland, so the un-maximised rect is kept
+	// here, read once the debounce has settled: mid-maximise, a resize may still report unmaximised.
+	let normal: Rect | null = null;
+	const noteBounds = () => {
+		if (win.isDestroyed() || isMaximized() || win.isFullScreen() || win.isMinimized()) return;
+		normal = win.getBounds();
+	};
 	const saveNow = () => {
 		if (win.isDestroyed()) return;
-		// The un-maximised rect, so unmaximising after a restart lands where it was.
-		const b = win.getNormalBounds();
+		noteBounds();
+		const b = normal ?? win.getNormalBounds();
 		try {
-			save({ x: b.x, y: b.y, width: b.width, height: b.height, maximized: win.isMaximized() });
+			save({ x: b.x, y: b.y, width: b.width, height: b.height, maximized: isMaximized() });
 		} catch (err) {
 			console.warn("window-state: save failed:", err);
 		}
@@ -68,8 +90,7 @@ export function trackWindowState(win: BrowserWindow, save: (state: SavedState) =
 		if (timer) clearTimeout(timer);
 		timer = setTimeout(saveNow, SAVE_DEBOUNCE_MS);
 	};
-	for (const event of ["resize", "move", "maximize", "unmaximize"] as const)
-		win.on(event as "resize", scheduleSave);
+	for (const event of ["resize", "move", "maximize", "unmaximize"]) win.on(event, scheduleSave);
 	win.on("close", () => {
 		if (timer) clearTimeout(timer);
 		saveNow();

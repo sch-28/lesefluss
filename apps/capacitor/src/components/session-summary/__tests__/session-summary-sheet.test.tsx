@@ -433,7 +433,7 @@ describe("SessionSummarySheet", () => {
 		expect(row?.textContent).toBe("Today 15 / 11 minMet");
 		expect(row?.getAttribute("data-met")).toBe("true");
 		expect(document.querySelector("[data-testid=summary-time]")?.textContent).toBe(
-			"Time15 minToday 52 min",
+			"Time15 minToday 52 min, all books",
 		);
 	});
 

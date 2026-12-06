@@ -65,6 +65,8 @@ interface AnnotationsSheetProps {
 	hasWords?: boolean;
 	/** A text book's percent field over the tabs; a jump like a chapter's. */
 	goToPercent?: { wordCount: number; onGoTo: (word: number) => void };
+	/** A PDF can have an outline, so it keeps the Contents tab, empty, like its text view; a comic has none. */
+	keepsContentsTab?: boolean;
 	/** Absent in RSVP, which never browses. */
 	browse?: { isBrowsing: boolean; onToggle: () => void };
 	/** Where focus goes when it closes; the default is the element focused before it opened. */
@@ -96,12 +98,13 @@ const AnnotationsSheet: React.FC<AnnotationsSheetProps> = ({
 	onAddEntry,
 	hasWords = true,
 	goToPercent,
+	keepsContentsTab = false,
 	browse,
 	onCloseAutoFocus,
 }) => {
 	const hasContents = chapters.length > 0;
 	// Go to percent lives on the Contents tab, so a book without contents keeps the tab for it.
-	const hasContentsTab = hasContents || goToPercent !== undefined;
+	const hasContentsTab = hasContents || goToPercent !== undefined || keepsContentsTab;
 	const hasChapters = seriesId != null;
 	const hasBookmarks = bookmarks.length > 0;
 	const hasHighlights = highlights.length > 0;

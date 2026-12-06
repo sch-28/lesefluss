@@ -60,8 +60,12 @@ export type BackupManifest = {
 	/** The sha256 of every file under `blobs/`, each written once however many books hold it. */
 	blobs?: string[];
 	/** Books whose file is not in the backup though they have or need one: on this device it was unreadable, or a page book's file is elsewhere. */
-	leftOut?: { bookId: string; title: string }[];
+	leftOut?: LeftOutBook[];
 };
+
+/** Why a book's file is not in the backup; absent in a manifest from before LESE-372. */
+export type LeftOutReason = "streamed" | "not_here" | "too_large" | "unreadable";
+export type LeftOutBook = { bookId: string; title: string; reason?: LeftOutReason };
 
 export type WriteBackupOptions = {
 	appVersion: string;
@@ -200,7 +204,7 @@ export async function writeBackup(
 	}
 	// Originals go last, so the size budget they check already holds every book's text and images.
 	const bookRows: unknown[] = [];
-	const leftOut: { bookId: string; title: string }[] = [];
+	const leftOut: LeftOutBook[] = [];
 	for (const [i, book] of books.entries()) {
 		const wrote = kept.get(book.id);
 		if (!wrote) {
@@ -210,13 +214,16 @@ export async function writeBackup(
 		await yieldToUi();
 		signal?.throwIfAborted();
 		// The text above already holds a text book whole; a lost original only costs a re-parse.
-		const original =
+		const fileResult =
 			wrote.content && openOriginal && book.filePath
 				? await writeBookOriginal(archive, book, book.filePath, openOriginal, written, {
 						signal,
 						onShare: (share) => report(i, share),
 					})
-				: null;
+				: ({
+						leftOut: book.sourceConnectorId && !book.filePath ? "streamed" : "not_here",
+					} as const);
+		const original = "sha256" in fileResult ? { sha256: fileResult.sha256 } : null;
 		counts.originals += original ? 1 : 0;
 		bookRows.push(
 			pages.book(
@@ -233,8 +240,8 @@ export async function writeBackup(
 				book,
 			),
 		);
-		if (!original && (book.filePath || book.positionUnit === "page")) {
-			leftOut.push({ bookId: book.id, title: book.title });
+		if ("leftOut" in fileResult && (book.filePath || book.positionUnit === "page")) {
+			leftOut.push({ bookId: book.id, title: book.title, reason: fileResult.leftOut });
 		}
 		report(i + 1);
 	}
@@ -328,17 +335,17 @@ async function writeBookOriginal(
 	openOriginal: NonNullable<WriteBackupOptions["openOriginal"]>,
 	written: Written,
 	{ signal, onShare }: { signal?: AbortSignal; onShare(share: number): void },
-): Promise<{ sha256: string } | null> {
-	const failed = (err: unknown) => {
+): Promise<{ sha256: string } | { leftOut: LeftOutReason }> {
+	const failed = (err: unknown, reason: LeftOutReason = "unreadable") => {
 		signal?.throwIfAborted();
 		log.warn("backup", "an original was left out of the backup:", err);
-		return null;
+		return { leftOut: reason };
 	};
 	let source: ByteSource;
 	try {
 		source = await openOriginal(filePath);
 	} catch (err) {
-		return failed(err);
+		return failed(err, "not_here");
 	}
 	const format = book.fileFormat;
 	// Past either a restore refuses the file, or the whole backup.
@@ -346,7 +353,7 @@ async function writeBookOriginal(
 		source.size > originalCap(format) ||
 		archive.bytesWritten + source.size > MAX_BACKUP_BYTES - BACKUP_TAIL_BYTES
 	) {
-		return failed(new Error("ORIGINAL_TOO_LARGE"));
+		return failed(new Error("ORIGINAL_TOO_LARGE"), "too_large");
 	}
 	if (TEXT_FORMATS.has(format) && source.size <= TEXT_IMPORT_MAX_BYTES) {
 		let bytes: Uint8Array;
@@ -375,7 +382,7 @@ async function writeBookOriginal(
 		}
 	}
 	if (written.originals.has(sha256)) return { sha256 };
-	if (written.brokenOriginals.has(sha256)) return null;
+	if (written.brokenOriginals.has(sha256)) return { leftOut: "unreadable" };
 	const hasher = await openStreamHasher();
 	let matches: boolean;
 	let hashFailed = false;

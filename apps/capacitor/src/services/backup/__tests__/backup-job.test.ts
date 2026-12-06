@@ -98,12 +98,13 @@ describe("backup job", () => {
 		expect(sinks[0].delivered).toBe(2);
 	});
 
-	it("ends with the titles of the books whose file the backup left out", async () => {
+	it("ends with the books whose file the backup left out, each title and reason once (LESE-372)", async () => {
 		write.impl = async (zip) => {
 			await zip.add("manifest.json", { kind: "text", value: "{}" });
 			return {
 				leftOut: [
-					{ bookId: "a", title: "One Piece 01" },
+					{ bookId: "a", title: "One Piece 01", reason: "streamed" },
+					{ bookId: "a2", title: "One Piece 01", reason: "streamed" },
 					{ bookId: "b", title: "Scan 2019" },
 				],
 			};
@@ -111,7 +112,10 @@ describe("backup job", () => {
 		await startBackup(deps());
 		expect(getBackupJob()).toMatchObject({
 			status: "done",
-			leftOut: ["One Piece 01", "Scan 2019"],
+			leftOut: [
+				{ title: "One Piece 01", reason: "streamed", count: 2 },
+				{ title: "Scan 2019", reason: "not_here", count: 1 },
+			],
 		});
 	});
 

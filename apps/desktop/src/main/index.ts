@@ -43,7 +43,7 @@ import {
 	hideMainWindow,
 	isMainWindowInFront,
 } from "./window";
-import { chooseWindowFrame } from "./window-frame";
+import { chooseWindowFrame, isHyprland } from "./window-frame";
 import { chooseBounds, parseSaved, trackWindowState } from "./window-state";
 
 // Before anything reads userData: tests get a throwaway profile, and a dev run must
@@ -163,7 +163,9 @@ if (!app.requestSingleInstanceLock()) {
 			});
 			watchForAbandonedTransactions(win);
 			watchForPageReload(win);
-			trackWindowState(win, (windowState) => writePrefs(userData, { windowState }));
+			trackWindowState(win, (windowState) => writePrefs(userData, { windowState }), {
+				reportsMaximized: !isHyprland(process.env.XDG_CURRENT_DESKTOP),
+			});
 
 			const bindHotkey = (accelerator: string) => {
 				const status = setToggleHotkey(accelerator, toggleMainWindow);

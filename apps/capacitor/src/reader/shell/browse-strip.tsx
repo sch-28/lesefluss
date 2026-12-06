@@ -1,6 +1,8 @@
 import { Compass } from "lucide-react";
 import { BrowseButtons, type BrowseButtonsProps as Props } from "./browse-buttons";
 
+export const BROWSING_LABEL = "Browsing · not saved";
+
 export function wordPercent(word: number, wordCount: number) {
 	return wordCount > 0 ? Math.min(100, (word / wordCount) * 100) : 0;
 }
@@ -19,9 +21,7 @@ export function BrowseStrip(props: Props) {
 		>
 			<span className="reader-browse-strip-label" aria-hidden>
 				<Compass />
-				{/* A phone has no room for the whole label beside the buttons; "not saved" is what counts. */}
-				<span className="sm:hidden">Not saved</span>
-				<span className="max-sm:hidden">Browsing · not saved</span>
+				<span>{BROWSING_LABEL}</span>
 			</span>
 			<BrowseButtons {...props} />
 		</fieldset>

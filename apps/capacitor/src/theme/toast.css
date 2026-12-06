@@ -275,3 +275,23 @@ html.eink .toast-action {
 .toast-action + .toast-action {
 	margin-left: 2px;
 }
+
+/* Dialogs and sheets centre over the content column too, so they never straddle the sidebar's edge
+ * (LESE-372). Unlayered, so it beats the primitives' Tailwind classes; their max-width still caps
+ * a dialog, the width keeps it inside a narrow column (a window tiled to half a screen). */
+@media (min-width: 768px) {
+	body:has([data-desktop-sidebar])
+		:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+		left: calc(50% + var(--side-nav-w) / 2);
+		width: calc(100% - var(--side-nav-w) - 2rem);
+	}
+}
+
+@media (min-width: 768px) {
+	body:has([data-desktop-sidebar])
+		[data-slot="drawer-content"][data-vaul-drawer-direction="bottom"] {
+		left: calc(var(--side-nav-w) + 1rem);
+		right: 1rem;
+		width: auto;
+	}
+}

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	chooseBounds,
 	DEFAULT_HEIGHT,
@@ -6,6 +7,7 @@ import {
 	MIN_HEIGHT,
 	MIN_WIDTH,
 	parseSaved,
+	trackWindowState,
 } from "./window-state";
 
 const PRIMARY = { workArea: { x: 0, y: 0, width: 1920, height: 1080 } };
@@ -56,5 +58,84 @@ describe("parseSaved", () => {
 			height: 700,
 			maximized: false,
 		});
+	});
+});
+
+type Rect = { x: number; y: number; width: number; height: number };
+
+// Like Electron on Wayland: getNormalBounds() never moves off the first size.
+function fakeWindow(first: Rect) {
+	const emitter = new EventEmitter();
+	const state = { bounds: first, maximized: false };
+	const win = {
+		on: (event: string, listener: () => void) => emitter.on(event, listener),
+		getBounds: () => state.bounds,
+		getNormalBounds: () => first,
+		isMaximized: () => state.maximized,
+		isMinimized: () => false,
+		isFullScreen: () => false,
+		isDestroyed: () => false,
+	};
+	return {
+		win,
+		resize(bounds: Rect) {
+			state.bounds = bounds;
+			emitter.emit("resize");
+		},
+		maximize(bounds: Rect) {
+			state.maximized = true;
+			state.bounds = bounds;
+			emitter.emit("maximize");
+		},
+		close: () => emitter.emit("close"),
+	};
+}
+
+describe("trackWindowState", () => {
+	const FIRST = { x: 0, y: 0, width: 1054, height: 1084 };
+	const SCREEN = { x: 0, y: 0, width: 2560, height: 1440 };
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	it("saves the size the window was resized to, not the stale normal bounds", () => {
+		const saved: unknown[] = [];
+		const window = fakeWindow(FIRST);
+		trackWindowState(window.win, (state) => saved.push(state));
+		window.resize({ x: 10, y: 20, width: 1280, height: 900 });
+		vi.runAllTimers();
+		expect(saved.at(-1)).toEqual({ x: 10, y: 20, width: 1280, height: 900, maximized: false });
+	});
+
+	it("keeps the un-maximised size and saves the maximised state on close", () => {
+		const saved: unknown[] = [];
+		const window = fakeWindow(FIRST);
+		trackWindowState(window.win, (state) => saved.push(state));
+		window.resize({ x: 10, y: 20, width: 1280, height: 900 });
+		vi.runAllTimers();
+		window.maximize(SCREEN);
+		window.close();
+		expect(saved.at(-1)).toEqual({ x: 10, y: 20, width: 1280, height: 900, maximized: true });
+	});
+
+	it("never saves a maximised state the compositor reports for every window (Hyprland)", () => {
+		const saved: unknown[] = [];
+		const window = fakeWindow(FIRST);
+		trackWindowState(window.win, (state) => saved.push(state), { reportsMaximized: false });
+		window.maximize({ x: 0, y: 0, width: 1012, height: 722 });
+		window.resize({ x: 0, y: 0, width: 1920, height: 1080 });
+		window.close();
+		expect(saved.at(-1)).toEqual({ x: 0, y: 0, width: 1920, height: 1080, maximized: false });
+	});
+
+	it("does not take a resize that lands before the maximised flag for the normal size (X11)", () => {
+		const saved: unknown[] = [];
+		const window = fakeWindow(FIRST);
+		trackWindowState(window.win, (state) => saved.push(state));
+		window.resize({ x: 10, y: 20, width: 1280, height: 900 });
+		vi.runAllTimers();
+		window.resize(SCREEN);
+		window.maximize(SCREEN);
+		vi.runAllTimers();
+		expect(saved.at(-1)).toEqual({ x: 10, y: 20, width: 1280, height: 900, maximized: true });
 	});
 });

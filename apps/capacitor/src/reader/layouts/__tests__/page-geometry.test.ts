@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { chunkStarts, pageCountOf, pageGeometry, tapZone } from "../page-geometry";
 
 describe("page geometry", () => {
-	it("is one column the reader's width on a phone", () => {
+	it("is one column the reader's width on a phone; the next page starts a margin past the clip (LESE-372)", () => {
 		const g = pageGeometry(390, 16);
-		expect(g).toMatchObject({ width: 390, margin: 16, columnsPerPage: 1, columnGap: 0 });
+		expect(g).toMatchObject({ width: 390, margin: 16, columnsPerPage: 1, columnGap: 16 });
 		expect(g.columnWidth).toBe(358);
-		expect(g.pageStride).toBe(358);
+		expect(g.pageStride).toBe(358 + 16);
 		expect(g.pageWidth).toBe(358);
 	});
 

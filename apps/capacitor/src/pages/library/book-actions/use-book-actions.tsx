@@ -300,7 +300,7 @@ export function useBookActions({ surface, onSelect, onDeleted, extras }: Options
 
 async function exportFileOf(book: Book): Promise<void> {
 	try {
-		if ((await exportOriginal(book)) === "missing") toast.info("The file is not on this device");
+		if ((await exportOriginal(book)) === "missing") toast.info("This file isn't on this device");
 	} catch {
 		toast.error("Couldn't export the file");
 	}

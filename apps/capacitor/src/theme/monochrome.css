@@ -261,6 +261,14 @@
 	max-width: calc(var(--reader-column, 100%) - 32px);
 }
 
+/* On touch the ends stay out of Android's back-gesture edge (24-32dp), so a drag from page 1 or the
+ * last page moves the slider instead of leaving the reader (LESE-372). */
+@media (pointer: coarse) {
+	.reader-page-bar-row {
+		width: calc(100% - 64px);
+	}
+}
+
 .reader-page-bar-row > .reader-scrub-bubble {
 	bottom: calc(100% + 18px);
 }
@@ -1427,24 +1435,37 @@ body.theme-sepia .cover-image-shimmer {
 *:focus-within {
 	scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
 }
-::-webkit-scrollbar {
-	width: 8px;
-	height: 8px;
+@media (pointer: fine) {
+	::-webkit-scrollbar {
+		width: 8px;
+		height: 8px;
+	}
+	::-webkit-scrollbar-track {
+		background: transparent;
+	}
+	::-webkit-scrollbar-thumb {
+		background-color: transparent;
+		border-radius: 4px;
+		transition: background-color 0.2s ease;
+	}
+	:hover::-webkit-scrollbar-thumb,
+	:focus-within::-webkit-scrollbar-thumb {
+		background-color: rgba(128, 128, 128, 0.45);
+	}
+	::-webkit-scrollbar-thumb:hover {
+		background-color: rgba(128, 128, 128, 0.7);
+	}
 }
-::-webkit-scrollbar-track {
-	background: transparent;
-}
-::-webkit-scrollbar-thumb {
-	background-color: transparent;
-	border-radius: 4px;
-	transition: background-color 0.2s ease;
-}
-:hover::-webkit-scrollbar-thumb,
-:focus-within::-webkit-scrollbar-thumb {
-	background-color: rgba(128, 128, 128, 0.45);
-}
-::-webkit-scrollbar-thumb:hover {
-	background-color: rgba(128, 128, 128, 0.7);
+
+/* Any of these makes Chromium draw a classic bar, which takes a gutter off every list row;
+ * a touch screen keeps its own overlay indicator (LESE-372). */
+@media (pointer: coarse) {
+	*,
+	*:hover,
+	*:focus-within {
+		scrollbar-width: auto;
+		scrollbar-color: auto;
+	}
 }
 
 .reader-buddy-markers {
@@ -1619,8 +1640,7 @@ body.theme-sepia .cover-image-shimmer {
 	min-width: 0;
 	margin: 0;
 	/* The row keeps to the chrome's column, as the header does: the window, from a wide window up. */
-	padding: 0 max(8px, (100% - var(--reader-column, 100%)) / 2 + 4px) 0
-		max(16px, (100% - var(--reader-column, 100%)) / 2 + 4px);
+	padding: 0 max(16px, (100% - var(--reader-column, 100%)) / 2 + 4px);
 	border: 0;
 	border-bottom: 1px solid var(--border);
 	background: var(--reader-bg);

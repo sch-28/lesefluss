@@ -83,9 +83,9 @@ describe("the phone guard", () => {
 					width: windowPx,
 					margin: 20,
 					columnsPerPage: 1,
-					columnGap: 0,
+					columnGap: 20,
 					columnWidth: windowPx - 40,
-					pageStride: windowPx - 40,
+					pageStride: windowPx - 20,
 				});
 				expect(scrollColumnPx(windowPx, 16, 20, textWidth)).toBe(readerColumnWidthPx(16, 20));
 			}

@@ -54,8 +54,11 @@ const { runPercent, useStorageBrowser } = await import("../use-storage-browser")
 type Browser = ReturnType<typeof useStorageBrowser>;
 let browser: Browser;
 let percents: number[] = [];
+// Each test its own connection: the browser remembers a connection's last folder.
+let mounts = 0;
+let connectionId = "c1";
 function Probe() {
-	browser = useStorageBrowser("c1", "Shelf");
+	browser = useStorageBrowser(connectionId, "Shelf");
 	if (browser.run) percents.push(browser.run.percent);
 	return null;
 }
@@ -65,6 +68,7 @@ afterEach(() => view?.unmount());
 beforeEach(async () => {
 	vi.clearAllMocks();
 	percents = [];
+	connectionId = `c${++mounts}`;
 	view = await render(<Probe />);
 	await flush();
 });
@@ -193,6 +197,16 @@ describe("the storage browser's states (LESE-365)", () => {
 		await act(async () => finish({ ...listing, entries: [fileOf("9.cbz")] }));
 		expect(browser.entries.map((e) => e.name)).toEqual(["9.cbz"]);
 		expect(browser.loading).toBe(false);
+	});
+
+	it("comes back to the last folder after leaving, as after an import's Add book page (LESE-372)", async () => {
+		await act(async () => browser.open({ location: "comics/part-7/", title: "part-7" }));
+		view?.unmount();
+		vi.mocked(source.list).mockClear();
+		view = await render(<Probe />);
+		await flush();
+		expect(browser.trail.map((c) => c.title)).toEqual(["Shelf", "part-7"]);
+		expect(source.list).toHaveBeenCalledWith("comics/part-7/", null);
 	});
 
 	it("fills the bar by the batch, never back to empty when the next file starts", async () => {

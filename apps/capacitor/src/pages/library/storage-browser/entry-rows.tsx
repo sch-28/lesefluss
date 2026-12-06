@@ -112,6 +112,11 @@ export function FileRow({
 						className="size-full object-cover"
 						data-testid="storage-file-cover"
 					/>
+				) : preview && !preview.loaded ? (
+					<span
+						className="size-full animate-pulse rounded-sm bg-muted"
+						data-testid="storage-file-cover-loading"
+					/>
 				) : (
 					<FileText className="size-5 text-muted-foreground" />
 				)}

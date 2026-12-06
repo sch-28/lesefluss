@@ -17,7 +17,7 @@ export interface PageGeometry {
 	margin: number;
 	columnsPerPage: number;
 	columnWidth: number;
-	/** The gutter between two columns of a page; 0 for one column. */
+	/** The gutter between two columns; with one column, the margin between two pages. */
 	columnGap: number;
 	/** Distance between two column starts. */
 	columnStride: number;
@@ -43,13 +43,15 @@ export function pageGeometry(
 		textWidth: settings.textWidth ?? DEFAULT_SETTINGS.READER_TEXT_WIDTH,
 		layout: "page",
 	});
-	const columnStride = g.columnWidth + g.gap;
+	// With no gutter the next page would start at the clip's edge, where a glyph's overhang shows (LESE-372).
+	const columnGap = g.columns > 1 ? g.gap : g.margin;
+	const columnStride = g.columnWidth + columnGap;
 	return {
 		width: g.blockWidth + 2 * g.margin,
 		margin: g.margin,
 		columnsPerPage: g.columns,
 		columnWidth: g.columnWidth,
-		columnGap: g.gap,
+		columnGap,
 		columnStride,
 		pageStride: g.columns * columnStride,
 		pageWidth: g.blockWidth,

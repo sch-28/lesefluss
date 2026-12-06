@@ -1,7 +1,7 @@
 import { Button } from "@lesefluss/ui/button";
 import { cn } from "@lesefluss/ui/utils";
 import { Keyboard } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { KeyCaps } from "@/components/command-palette";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { toast } from "@/components/toast";
@@ -45,10 +45,24 @@ function Keycaps({ accelerator }: { accelerator: string }) {
 	);
 }
 
+/** Break opportunities after each "/", so a long path wraps between its folders, never mid-name. */
+function withPathBreaks(line: string) {
+	return line.split("/").map((part, i) => (
+		// biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string, never reordered
+		<Fragment key={i}>
+			{i > 0 && "/"}
+			{i > 0 && <wbr />}
+			{part}
+		</Fragment>
+	));
+}
+
 function BindLine({ line }: { line: string }) {
 	return (
 		<div className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-background py-1 pr-1 pl-3">
-			<code className="min-w-0 flex-1 break-all font-mono text-foreground text-xs">{line}</code>
+			<code className="min-w-0 flex-1 break-words font-mono text-foreground text-xs">
+				{withPathBreaks(line)}
+			</code>
 			<Button
 				variant="ghost"
 				size="sm"

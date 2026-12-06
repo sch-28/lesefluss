@@ -81,6 +81,15 @@ function mergePage(
 	];
 }
 
+/** The last folder per connection, so the browser comes back there after an import's Add book page. */
+const lastTrails = new Map<string, Crumb[]>();
+
+/** The remembered trail when it starts at this root; a search is not kept. */
+function keptTrail(connectionId: string, root: Crumb): Crumb[] {
+	const kept = lastTrails.get(connectionId)?.filter((crumb) => !crumb.isSearch);
+	return kept?.length && kept[0].location === root.location ? [root, ...kept.slice(1)] : [root];
+}
+
 /**
  * Where the browser is: its trail of folders or feeds, the entries of the
  * current one, the picked files and the import that runs. The trail stays in
@@ -145,10 +154,10 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 		storageSourceFor(connectionId)
 			.then((src) => {
 				if (!alive) return;
-				const root = { location: src.root, title: connectionLabel };
+				const start = keptTrail(connectionId, { location: src.root, title: connectionLabel });
 				setSource(src);
-				setTrail([root]);
-				void load(src, root, null);
+				setTrail(start);
+				void load(src, start[start.length - 1], null);
 			})
 			.catch((err) => {
 				if (!alive) return;
@@ -164,6 +173,7 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 
 	const goTo = (next: Crumb[]) => {
 		if (!source || run) return;
+		lastTrails.set(connectionId, next);
 		setTrail(next);
 		setEntries([]);
 		setCursor(null);

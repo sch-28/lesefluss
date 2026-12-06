@@ -75,6 +75,17 @@ describe("BookFileCard", () => {
 		expect(view.text()).not.toContain("from CBR");
 	});
 
+	it("names a synced page book's original format, not its empty text row's (LESE-372)", async () => {
+		stats = { firstReadAt: null, lastReadAt: null };
+		view = await render(
+			<BookFileCard
+				book={{ ...book, positionUnit: "page", fileFormat: "txt", originalFormat: "cbz" }}
+			/>,
+		);
+		expect(view.text()).toContain("CBZ");
+		expect(view.text()).not.toContain("TXT");
+	});
+
 	it("names the storage connection a book came from (LESE-335)", async () => {
 		stats = { firstReadAt: null, lastReadAt: null };
 		const source = (sourceConnectorId: string | null) =>

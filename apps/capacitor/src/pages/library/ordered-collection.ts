@@ -175,22 +175,23 @@ export function seriesAuthor(rows: readonly OrderedRow[]): string | null {
 
 /**
  * The series page's one action: go on with the book under way, else start the
- * first one not finished, else open #1 again.
+ * first one not finished, else open the first again. A book without a #N gets
+ * no number in the label: the caller names it by its title.
  */
 export function nextInSeries(
 	rows: readonly OrderedRow[],
 ): { row: OrderedRow; label: string } | null {
-	const numbered = (verb: string, row: OrderedRow, i: number) => ({
+	const numbered = (verb: string, row: OrderedRow) => ({
 		row,
-		label: `${verb} ${formatSeriesNumber(row.shownIndex ?? i + 1)}`,
+		label: row.shownIndex === null ? verb : `${verb} ${formatSeriesNumber(row.shownIndex)}`,
 	});
 	const statuses = rows.map(({ book }) => bookStatus(book));
 	const reading = statuses.indexOf("reading");
-	if (reading >= 0) return numbered("Continue", rows[reading] as OrderedRow, reading);
+	if (reading >= 0) return numbered("Continue", rows[reading] as OrderedRow);
 	const unread = statuses.findIndex((s) => s !== "finished" && s !== "dropped");
-	if (unread >= 0) return numbered("Start", rows[unread] as OrderedRow, unread);
+	if (unread >= 0) return numbered("Start", rows[unread] as OrderedRow);
 	const first = rows[0];
-	return first ? numbered("Open", first, 0) : null;
+	return first ? numbered("Open", first) : null;
 }
 
 export type CollectionSlot = { kind: "book"; row: OrderedRow; index: number | null } | MissingSlot;

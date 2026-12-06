@@ -1,5 +1,6 @@
+import { pushLastResortBackHandler } from "@lesefluss/ui/overlay-back";
 import { cn } from "@lesefluss/ui/utils";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { hasOpenOverlay } from "@/commands/guard";
 import {
 	isFullscreenSupported,
@@ -15,9 +16,17 @@ export type ReaderFullscreen = {
 	exit: () => void;
 };
 
-/** Fullscreen: leaving it, by any way, pauses RSVP. */
+/** Fullscreen: leaving it, by any way, pauses RSVP. Android back leaves it before the book. */
 export function useReaderFullscreen(playback: Pick<Playback, "rsvp">): ReaderFullscreen | null {
 	const screen = useFullscreen({ onExit: () => playback.rsvp?.handle.current?.pause() });
+	const { isFullscreen, exit } = screen;
+	useEffect(() => {
+		if (!isFullscreen || !isFullscreenSupported()) return;
+		return pushLastResortBackHandler(() => {
+			exit();
+			return true;
+		});
+	}, [isFullscreen, exit]);
 	if (!isFullscreenSupported()) return null;
 	return {
 		isOn: screen.isFullscreen,

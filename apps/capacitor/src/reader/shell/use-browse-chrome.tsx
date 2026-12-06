@@ -5,17 +5,15 @@ import { useState } from "react";
 import { goBack } from "@/components/app-shell/go-back";
 import { formatPercent } from "@/utils/format-percent";
 import type { PositionController } from "../position/types";
-import { BrowseBarRow, BrowseStrip, wordPercent } from "./browse-strip";
+import { BROWSING_LABEL, BrowseBarRow, BrowseStrip, wordPercent } from "./browse-strip";
 import type { BookOutline } from "./outline";
 
 type Controller = Pick<PositionController, "kept" | "browseAnchor" | "back" | "readFromHere">;
 
 /**
- * The browse controls and the leave question. In Scroll the strip goes to the frame's strip slot;
- * in Page view nothing lies over the page: `title` names the state in the header and `barRow` sits
- * on the bottom bar, held open. Leaving the book while browsing asks first (header back and
- * Android back only; a background, swipe-away or kill leaves the saved place as it is).
- * Keeping the saved place needs no write: while browsing the position is the anchor.
+ * The browse controls and the leave question. Scroll: the strip goes to the frame's strip slot.
+ * Page view: `title` names the state in the header, `barRow` sits on the held-open bottom bar.
+ * Header and Android back ask first; a background, swipe-away or kill keeps the saved place.
  */
 export function useBrowseChrome(
 	controller: Controller | undefined,
@@ -46,10 +44,9 @@ export function useBrowseChrome(
 	const dialog = (
 		<Dialog open={spots !== null} onOpenChange={(open) => !open && setSpots(null)}>
 			{spots && (
-				// Back, Escape or a tap outside closes it and stays in the book.
 				<DialogContent
 					data-testid="leave-browse-dialog"
-					className="max-w-sm sm:max-w-sm"
+					className="max-w-[min(24rem,calc(100%-2rem))] sm:max-w-sm"
 					showCloseButton={false}
 					aria-describedby={undefined}
 					// Neither button first: Enter right after it opens must not leave the book.
@@ -60,6 +57,9 @@ export function useBrowseChrome(
 				>
 					<DialogTitle>You're browsing</DialogTitle>
 					<DialogFooter>
+						<Button variant="ghost" onClick={() => setSpots(null)}>
+							Stay in the book
+						</Button>
 						<Button variant="outline" onClick={leave}>
 							Keep {spots.saved}
 						</Button>
@@ -79,7 +79,7 @@ export function useBrowseChrome(
 	return {
 		ask,
 		barRow,
-		title: barRow ? "Browsing · not saved" : undefined,
+		title: barRow ? BROWSING_LABEL : undefined,
 		chrome: (
 			<>
 				{strip}

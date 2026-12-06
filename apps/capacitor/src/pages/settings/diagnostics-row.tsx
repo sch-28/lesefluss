@@ -1,10 +1,9 @@
 import { cn } from "@lesefluss/ui/utils";
 import { Bug, ChevronDown, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
+import { copyWithToast } from "@/components/copy-with-toast";
 import { LIST_ROW } from "@/components/list-row";
-import { toast } from "@/components/toast";
 import { type DeviceDiagnostics, getDeviceDiagnostics } from "@/services/telemetry";
-import { copyToClipboard } from "@/utils/clipboard";
 import { probeSafeArea, type SafeAreaProbe } from "@/utils/safe-area";
 
 function viewportLine(): string | null {
@@ -68,9 +67,7 @@ export function DiagnosticsRow() {
 		: "Loading...";
 
 	const copy = async () => {
-		const ok = await copyToClipboard(report);
-		if (ok) toast.success("Diagnostics copied");
-		else toast.error("Could not copy diagnostics");
+		await copyWithToast(report, "Diagnostics copied", "Could not copy diagnostics");
 	};
 
 	return (

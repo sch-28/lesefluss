@@ -139,6 +139,11 @@ describe("ordered collection", () => {
 		expect(nextInSeries([])).toBeNull();
 	});
 
+	it("invents no #1 for a collection without series numbers (LESE-372)", () => {
+		const unnumbered = { ...row("a", 1), shownIndex: null };
+		expect(nextInSeries([unnumbered])?.label).toBe("Start");
+	});
+
 	it("names the author once when the books share one", () => {
 		const by = (id: string, author: string | null) => ({
 			...row(id, 1),

@@ -1,6 +1,7 @@
 import { Progress } from "@lesefluss/ui/progress";
 import { Switch } from "@lesefluss/ui/switch";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Loader2 } from "lucide-react";
 import { useCallback, useId, useState, useSyncExternalStore } from "react";
 import { Card } from "@/components/card";
 import { type DownloadTotal, useDownloadSizeConfirm } from "@/components/download-size-confirm";
@@ -201,6 +202,8 @@ function KeepOfflineCard({
 	const isKept = !!book.filePath;
 	const isWorking = state.kind === "downloading" || state.kind === "adding";
 	const isHeld = state.kind === "inDownloadAll";
+	// The copy reports 100% before its fingerprint check and save, which take seconds on a big file.
+	const isSaving = state.kind === "adding" && state.pct >= 100;
 	const failedMessage = state.kind === "failed" ? state.message : freeError;
 
 	const turnOn = () => {
@@ -234,13 +237,15 @@ function KeepOfflineCard({
 			? state.total > 0
 				? `Downloading · ${formatBytePair(state.received, state.total)}`
 				: "Downloading…"
-			: state.kind === "adding"
-				? `Adding the file · ${state.pct}%`
-				: isKept && keptBytes
-					? `Keep offline · ${formatBytes(keptBytes)}`
-					: !isKept && storageBytes
-						? `Keep offline · ${formatBytes(storageBytes)}`
-						: "Keep offline";
+			: isSaving
+				? "Saving…"
+				: state.kind === "adding"
+					? `Adding the file · ${state.pct}%`
+					: isKept && keptBytes
+						? `Keep offline · ${formatBytes(keptBytes)}`
+						: !isKept && storageBytes
+							? `Keep offline · ${formatBytes(storageBytes)}`
+							: "Keep offline";
 	const progress =
 		state.kind === "downloading"
 			? (state.received / Math.max(1, state.total)) * 100
@@ -252,7 +257,16 @@ function KeepOfflineCard({
 		<Card className={className}>
 			<div ref={focus.box} className="flex flex-col gap-2" data-testid="keep-offline">
 				<div className="flex items-center justify-between gap-3">
-					<label htmlFor={switchId} className={`${LIST_ROW_LABEL} min-w-0 font-medium`}>
+					<label
+						htmlFor={switchId}
+						className={`${LIST_ROW_LABEL} flex min-w-0 items-center gap-2 font-medium`}
+					>
+						{isSaving && (
+							<Loader2
+								className="size-4 shrink-0 animate-spin text-muted-foreground"
+								aria-hidden="true"
+							/>
+						)}
 						{title}
 					</label>
 					<Switch

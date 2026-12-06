@@ -135,6 +135,16 @@ describe("BookSessions", () => {
 		expect(v.queryButton(/^Delete all/)).toBeNull();
 	});
 
+	it("titles a page book's rows with pages, as its session detail does (LESE-372)", async () => {
+		state.rows = [{ ...session("p", at(7, 9)), mode: "page", wordsRead: 0, wpmAvg: null }];
+		view = await render(
+			<BookSessions book={{ ...book, positionUnit: "page", wordCount: 50_000 }} />,
+		);
+		await flush();
+		expect(view.text()).toContain("Page 2 → Page 4");
+		expect(view.text()).not.toContain("%");
+	});
+
 	it("has no Stats link when every session is listed", async () => {
 		state.rows = [session("a", at(7, 9))];
 		const v = await show();

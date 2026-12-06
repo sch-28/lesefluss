@@ -20,6 +20,20 @@ export function pushBackHandler(handler: BackHandler): () => void {
 	};
 }
 
+const lastResorts: BackHandler[] = [];
+
+/**
+ * A state under every overlay and mode, such as the reader's fullscreen: back leaves it only
+ * when nothing else takes the press, and it is not an overlay (the reading time still counts).
+ */
+export function pushLastResortBackHandler(handler: BackHandler): () => void {
+	lastResorts.push(handler);
+	return () => {
+		const at = lastResorts.lastIndexOf(handler);
+		if (at !== -1) lastResorts.splice(at, 1);
+	};
+}
+
 /** Whether any overlay (or other back-consuming state) is open right now. */
 export function hasOpenOverlay(): boolean {
 	return handlers.length > 0;
@@ -27,8 +41,10 @@ export function hasOpenOverlay(): boolean {
 
 /** True when an overlay handled the press and the router should not. */
 export function consumeBackPress(): boolean {
-	for (let i = handlers.length - 1; i >= 0; i--) {
-		if (handlers[i]()) return true;
+	for (const stack of [handlers, lastResorts]) {
+		for (let i = stack.length - 1; i >= 0; i--) {
+			if (stack[i]()) return true;
+		}
 	}
 	return false;
 }

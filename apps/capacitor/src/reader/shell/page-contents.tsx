@@ -1,14 +1,15 @@
 import { useTheme } from "@/contexts/theme-context";
 import AnnotationsSheet from "@/pages/reader/annotations-sheet";
 import { chapterIndexAt } from "@/pages/reader/use-scrub-progress";
-import type { Chapter } from "@/services/db/schema";
+import type { Book, Chapter } from "@/services/db/schema";
+import { sourceFormatOf } from "@/services/page-books";
 import type { PageBookmarks } from "./use-page-bookmarks";
 
 const noop = () => {};
 
-/** The contents of a book shown as pages, with a page book's bookmarks; a jump browses there. */
+/** The contents of a book shown as pages, with a page book's bookmarks; a jump browses there. `pageOf` is 0-based. */
 export function PageContents({
-	bookId,
+	book,
 	chapters,
 	bookmarks,
 	isOpen,
@@ -17,13 +18,12 @@ export function PageContents({
 	pageOf,
 	onJump,
 }: {
-	bookId: string;
+	book: Book;
 	chapters: Chapter[];
 	bookmarks: PageBookmarks | null;
 	isOpen: boolean;
 	onClose: () => void;
 	position: number;
-	/** The 0-based page a position is on. */
 	pageOf: (word: number) => number;
 	onJump: (word: number) => void;
 }) {
@@ -49,10 +49,11 @@ export function PageContents({
 			highlights={[]}
 			onJumpHighlight={noop}
 			glossary={[]}
-			currentBookId={bookId}
+			currentBookId={book.id}
 			onOpenEntry={noop}
 			onAddEntry={noop}
 			hasWords={false}
+			keepsContentsTab={sourceFormatOf(book) === "pdf"}
 		/>
 	);
 }

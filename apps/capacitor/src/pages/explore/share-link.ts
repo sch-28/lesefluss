@@ -1,8 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { Share } from "@capacitor/share";
-import { toast } from "../../components/toast";
+import { copyWithToast } from "../../components/copy-with-toast";
 import { claimedOrigin } from "../../services/deep-links/parse";
-import { copyToClipboard } from "../../utils/clipboard";
 
 /**
  * Link to a catalog book in the web build. It opens for anyone, with or
@@ -19,8 +18,7 @@ export async function shareLink(title: string, url: string, dialogTitle: string)
 		await Share.share({ title, url, dialogTitle }).catch(() => {});
 		return;
 	}
-	if (await copyToClipboard(url)) toast.success("Link copied");
-	else toast.error("Couldn't copy the link");
+	await copyWithToast(url, "Link copied", "Couldn't copy the link");
 }
 
 export function shareCatalogBook(book: { id: string; title: string }): Promise<void> {

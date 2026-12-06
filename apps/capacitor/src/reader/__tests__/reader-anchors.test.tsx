@@ -214,9 +214,8 @@ describe("footnotes and in-book links", () => {
 		const back = view.getButton(/^Back to \d+%, the saved place$/);
 		const strip = back.closest("[data-browse-strip]") as HTMLElement;
 		expect(strip.getAttribute("aria-label")).toBe("Browsing, position not saved");
-		expect(strip.textContent).toContain("Browsing · not saved");
-		expect(strip.querySelector(".sm\\:hidden")?.textContent, "a phone keeps what counts").toBe(
-			"Not saved",
+		expect(strip.querySelector(".reader-browse-strip-label")?.textContent).toBe(
+			"Browsing · not saved",
 		);
 		expect(view.getButton("Read here, save this place").textContent).toBe("Read here");
 		const text = view.container.querySelector("[data-testid=reader-text]") as HTMLElement;
@@ -382,13 +381,14 @@ describe("I12e: leaving the book while browsing (LESE-277)", () => {
 		expect(goBack).toHaveBeenCalledTimes(1);
 	});
 
-	it("header back asks with only a title and two buttons; a tap outside closes it and keeps browsing, saving nothing", async () => {
+	it("header back asks with only a title and three buttons; a tap outside closes it and keeps browsing, saving nothing", async () => {
 		await browsing();
 		await click(view?.getButton("Back") as HTMLElement);
 		const browsed = formatPercent(wordPercent(targetWord, index.wordCount));
 		expect(dialog()?.querySelector("h2")?.textContent).toBe("You're browsing");
 		expect(dialog()?.querySelector("p")).toBeNull();
 		expect([...(dialog()?.querySelectorAll("button") ?? [])].map((b) => b.textContent)).toEqual([
+			"Stay in the book",
 			"Keep 1%",
 			`Save ${browsed}`,
 		]);
@@ -397,6 +397,17 @@ describe("I12e: leaving the book while browsing (LESE-277)", () => {
 		await act(async () => {
 			overlay.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
 		});
+		await flush();
+		expect(dialog()).toBeNull();
+		expect(goBack).not.toHaveBeenCalled();
+		expect(controller()?.browseAnchor()?.word).toBe(startWord);
+		expect(saved()).toBe(0);
+	});
+
+	it("Stay in the book closes the question and keeps browsing, saving nothing (LESE-372)", async () => {
+		await browsing();
+		await click(view?.getButton("Back") as HTMLElement);
+		await click(dialogButton("Stay in the book"));
 		await flush();
 		expect(dialog()).toBeNull();
 		expect(goBack).not.toHaveBeenCalled();

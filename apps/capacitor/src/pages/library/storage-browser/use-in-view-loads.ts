@@ -6,12 +6,26 @@ export type InViewLoad<T> = { status: "done"; value: T } | { status: "failed" };
 
 type Load<T> = (signal: AbortSignal) => Promise<T>;
 
+function withTimeout<T>(load: Load<T>, signal: AbortSignal, timeoutMs?: number): Promise<T> {
+	const own = new AbortController();
+	const timer =
+		timeoutMs === undefined
+			? undefined
+			: setTimeout(() => own.abort(new Error("timed out")), timeoutMs);
+	signal.addEventListener("abort", () => own.abort(signal.reason), { once: true });
+	return new Promise<T>((resolve, reject) => {
+		own.signal.addEventListener("abort", () => reject(own.signal.reason), { once: true });
+		load(own.signal).then(resolve, reject);
+	}).finally(() => clearTimeout(timer));
+}
+
 /**
  * Per-row data loaded only once its row comes into view, `concurrency` at a
  * time, each key once. A row that scrolls away before its turn is dropped
- * from the queue until it comes back. Unmounting aborts what runs.
+ * from the queue until it comes back. Unmounting aborts what runs. A load past
+ * `timeoutMs` fails and frees its slot, so one stuck row never stalls the rows after it.
  */
-export function useInViewLoads<T>(concurrency: number) {
+export function useInViewLoads<T>(concurrency: number, timeoutMs?: number) {
 	const [results, setResults] = useState<ReadonlyMap<string, InViewLoad<T>>>(new Map());
 	const loads = useRef(new Map<string, Load<T>>());
 	const refs = useRef(new Map<string, (el: Element | null) => void>());
@@ -40,7 +54,7 @@ export function useInViewLoads<T>(concurrency: number) {
 			if (!load || started.current.has(key)) continue;
 			started.current.add(key);
 			running.current += 1;
-			load(signal)
+			withTimeout(load, signal, timeoutMs)
 				.then(
 					(value): InViewLoad<T> => ({ status: "done", value }),
 					(): InViewLoad<T> => ({ status: "failed" }),
@@ -52,7 +66,7 @@ export function useInViewLoads<T>(concurrency: number) {
 					pump();
 				});
 		}
-	}, [concurrency]);
+	}, [concurrency, timeoutMs]);
 
 	const want = useCallback(
 		(key: string, visible: boolean) => {

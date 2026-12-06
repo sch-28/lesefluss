@@ -4,7 +4,7 @@ import { formatCount } from "@/utils/format-number";
 import type { Connection } from "../../services/connectors/connections";
 import { connectorHooks } from "../../services/db/hooks/use-connectors";
 import type { Book } from "../../services/db/schema";
-import { isPageBook, pageCountOf } from "../../services/page-books";
+import { isPageBook, pageCountOf, shownFormatOf } from "../../services/page-books";
 import { formatDate } from "../../utils/date-utils";
 import { useBookJourney } from "./book-journey";
 
@@ -56,7 +56,7 @@ export function BookFileCard({ book }: { book: Book }) {
  * converted it holds both fingerprints, so only there does it say so.
  */
 function formatOf(book: Book): string {
-	const format = book.fileFormat.toUpperCase();
+	const format = shownFormatOf(book);
 	const converted =
 		book.originalFormat === "cbz" &&
 		book.originalSha256 != null &&

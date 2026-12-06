@@ -66,7 +66,7 @@ describe("Export file (LESE-262.8 ac-4)", () => {
 		entry.onSelect();
 		await flush();
 		expect(state.exportOriginal).toHaveBeenCalledWith(comic);
-		expect(state.info).toHaveBeenCalledWith("The file is not on this device");
+		expect(state.info).toHaveBeenCalledWith("This file isn't on this device");
 		expect(state.mutate).not.toHaveBeenCalled();
 	});
 

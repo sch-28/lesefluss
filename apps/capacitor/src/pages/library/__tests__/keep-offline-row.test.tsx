@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeBook } from "@/test/book-fixture";
 import { click, flush, type Rendered, render } from "@/test/render";
@@ -112,6 +113,16 @@ describe("Keep offline in Book details", () => {
 		await click(toggle() as HTMLElement);
 		expect(signal?.aborted).toBe(true);
 		expect(view.text()).toContain("Streams as you read");
+	});
+
+	it("says it is saving once the copy is at 100%, not a still 100% (LESE-372)", async () => {
+		keepOfflineRuns.set(streamed.id, { kind: "adding", pct: 60 });
+		view = await render(<KeepOfflineRow book={streamed} />);
+		expect(view.text()).toContain("Adding the file · 60%");
+		await act(async () => keepOfflineRuns.set(streamed.id, { kind: "adding", pct: 100 }));
+		expect(view.text()).toContain("Saving…");
+		expect(view.text()).not.toContain("100%");
+		expect(view.container.querySelector(".animate-spin")).not.toBeNull();
 	});
 
 	it("while its collection's Download all holds it, shows on and can't start a second download", async () => {

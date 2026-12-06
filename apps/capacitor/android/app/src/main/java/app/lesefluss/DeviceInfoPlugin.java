@@ -22,6 +22,7 @@ public class DeviceInfoPlugin extends Plugin {
         result.put("manufacturer", Build.MANUFACTURER);
         result.put("brand", Build.BRAND);
         result.put("model", Build.MODEL);
+        result.put("sdkInt", Build.VERSION.SDK_INT);
         call.resolve(result);
     }
 }

@@ -149,7 +149,7 @@ export function PageChrome({
 			</ChromeFrame>
 			{hasSheet && view && (
 				<PageContents
-					bookId={book.id}
+					book={book}
 					chapters={outline.chapters}
 					bookmarks={bookmarks}
 					isOpen={sheets.sheets.annotations}

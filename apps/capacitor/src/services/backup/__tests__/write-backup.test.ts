@@ -369,6 +369,32 @@ describe("writeBackup", () => {
 		}
 	});
 
+	it("says a streamed page book's file stays in your storage (LESE-372)", async () => {
+		await addBookWithContent(
+			book("5ca1ab1e", { fileFormat: "cbz", positionUnit: "page", sourceConnectorId: "c0ffee01" }),
+			"",
+			null,
+			null,
+			null,
+			null,
+		);
+		try {
+			const { archive } = memoryArchive();
+			await archive.open("s.zip", new Date());
+			const manifest = await writeBackup(archive, { appVersion: "x", now: new Date() });
+			await archive.finish();
+			expect(manifest.leftOut).toContainEqual({
+				bookId: "5ca1ab1e",
+				title: "Book 5ca1ab1e",
+				reason: "streamed",
+			});
+		} finally {
+			raw.exec(
+				`DELETE FROM book_content WHERE book_id = '5ca1ab1e'; DELETE FROM books WHERE id = '5ca1ab1e';`,
+			);
+		}
+	});
+
 	it("leaves out a file that comes up short partway", async () => {
 		const { archive } = memoryArchive();
 		await archive.open("b.zip", new Date());
@@ -379,7 +405,9 @@ describe("writeBackup", () => {
 		});
 		await archive.finish();
 		expect(short.counts.originals).toBe(0);
-		expect(short.leftOut).toEqual([{ bookId: "b1b1b1b1", title: "Book b1b1b1b1" }]);
+		expect(short.leftOut).toEqual([
+			{ bookId: "b1b1b1b1", title: "Book b1b1b1b1", reason: "unreadable" },
+		]);
 	});
 
 	it("leaves out and names a file larger than a restore takes, without reading it", async () => {
@@ -397,7 +425,9 @@ describe("writeBackup", () => {
 		});
 		await archive.finish();
 		expect(tooBig.counts.originals).toBe(0);
-		expect(tooBig.leftOut).toEqual([{ bookId: "b1b1b1b1", title: "Book b1b1b1b1" }]);
+		expect(tooBig.leftOut).toEqual([
+			{ bookId: "b1b1b1b1", title: "Book b1b1b1b1", reason: "too_large" },
+		]);
 	});
 
 	it("leaves out and names a file that would make the backup too large to restore", async () => {
@@ -411,7 +441,9 @@ describe("writeBackup", () => {
 		});
 		await archive.finish();
 		expect(full.counts.originals).toBe(0);
-		expect(full.leftOut).toEqual([{ bookId: "b1b1b1b1", title: "Book b1b1b1b1" }]);
+		expect(full.leftOut).toEqual([
+			{ bookId: "b1b1b1b1", title: "Book b1b1b1b1", reason: "too_large" },
+		]);
 	});
 
 	it("leaves out a book deleted while the backup ran, text and row alike", async () => {

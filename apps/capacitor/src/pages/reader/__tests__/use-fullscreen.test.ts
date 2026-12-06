@@ -139,3 +139,29 @@ describe("fullscreen in the Android app", () => {
 		expect(db.save).not.toHaveBeenCalled();
 	});
 });
+
+describe("Android back in fullscreen (LESE-372)", () => {
+	afterEach(() => {
+		mounted?.unmount();
+		mounted = null;
+	});
+
+	it("leaves fullscreen and saves it off, and only the next back leaves the book", async () => {
+		db.settings = { readerFullscreen: true };
+		db.save = vi.fn((patch: object) => Object.assign(db.settings, patch));
+		await onPlatform("android");
+		const { useReaderFullscreen } = await import("../../../reader/shell/fullscreen-frame");
+		const { consumeBackPress } = await import("@lesefluss/ui/overlay-back");
+		const pause = vi.fn();
+		const Probe = () => {
+			useReaderFullscreen({ rsvp: { handle: { current: { pause } } } } as never);
+			return null;
+		};
+		mounted = await render(createElement(Probe));
+		act(() => expect(consumeBackPress()).toBe(true));
+		expect(db.save).toHaveBeenCalledWith({ readerFullscreen: false });
+		expect(pause).toHaveBeenCalledTimes(1);
+		await mounted.rerender(createElement(Probe));
+		expect(consumeBackPress()).toBe(false);
+	});
+});

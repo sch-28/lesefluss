@@ -1,10 +1,8 @@
-import { toast } from "../../components/toast";
-import { copyToClipboard } from "../../utils/clipboard";
+import { copyWithToast } from "../../components/copy-with-toast";
 
 /** Copies the selected text as it reads; nothing is saved. */
 export async function copySelection(text: string): Promise<void> {
 	const trimmed = text.trim();
 	if (!trimmed) return;
-	if (await copyToClipboard(trimmed)) toast.success("Copied");
-	else toast.error("Could not copy the text");
+	await copyWithToast(trimmed, "Copied", "Could not copy the text");
 }

@@ -546,11 +546,18 @@ describe("Export page", () => {
 			status: "done",
 			fileName: "lesefluss-backup-2026-11-27.zip",
 			bytes: 2048,
-			leftOut: ["One Piece 01", "Scan 2019"],
+			leftOut: [
+				{ title: "One Piece 01", reason: "streamed", count: 2 },
+				{ title: "Scan 2019", reason: "too_large", count: 1 },
+			],
 		};
 		view = await renderPage(exportPage);
-		const line = view.container.querySelector("[data-testid=backup-left-out]");
-		expect(line?.textContent).toBe("2 files not included: One Piece 01, Scan 2019");
+		const block = view.container.querySelector("[data-testid=backup-left-out]");
+		expect(block?.querySelector("p")?.textContent).toBe("3 files not included:");
+		expect([...(block?.querySelectorAll("li") ?? [])].map((li) => li.textContent)).toEqual([
+			"One Piece 01 (2 copies) · streamed from your storage",
+			"Scan 2019 · too large for a backup",
+		]);
 
 		view.unmount();
 		state.backupJob = { ...(state.backupJob as object), leftOut: [] };

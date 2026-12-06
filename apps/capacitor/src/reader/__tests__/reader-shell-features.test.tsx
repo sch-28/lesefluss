@@ -517,6 +517,14 @@ describe("the reader's features", () => {
 			await act(async () => command("reader.fullscreen")?.run());
 			expect(element).toBeNull();
 			expect(await menuItem(view, "Fullscreen")).toBeTruthy();
+			await click(await menuItem(view, "Fullscreen"));
+			const { consumeBackPress, hasOpenOverlay } = await import("@lesefluss/ui/overlay-back");
+			expect(hasOpenOverlay(), "fullscreen is no overlay: the reading time counts").toBe(false);
+			await act(async () =>
+				expect(consumeBackPress(), "back leaves fullscreen (LESE-372)").toBe(true),
+			);
+			expect(element).toBeNull();
+			expect(consumeBackPress(), "the next back leaves the book").toBe(false);
 			expect(view.text(), "the view stays on the word").toContain("p0w3");
 			expect(db.updateBook).not.toHaveBeenCalled();
 		} finally {

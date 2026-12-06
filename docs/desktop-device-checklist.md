@@ -35,5 +35,5 @@ For each of KDE Plasma on Wayland, GNOME on Wayland, Hyprland, and X11 with i3:
 
 - [ ] NOT RUN · A real S3 provider (AWS, Backblaze B2 or Cloudflare R2) and a NAS over plain http on the LAN: Test connection, list, import a comic of more than 500 MB, Keep offline.
 - [ ] NOT RUN · A real OPDS catalog (Komga or Calibre-Web) with a password.
-- [ ] NOT RUN · Changing a connection's address without entering the keys again shows it as Not connected here.
+- [ ] NOT RUN · Android or web only: changing a connection's address without entering the keys again shows it as Not connected here. The desktop app has no Edit for a connection by design (its keys never come back to the page, `KEYS_READ_BACK = !IS_DESKTOP` in `services/connectors/secure-store.ts`), so this line is skipped there.
 - [ ] NOT RUN · Connect another device with a phone (LESE-364): the desktop shows the code, the phone scans it; both show the same check word. Send asks in a native dialog that names the check word, Cancel there sends nothing. Received on the desktop, the keys land in the keyring (`connectors.json`), never in the page; each connection is tested and shows its result.

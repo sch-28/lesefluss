@@ -27,6 +27,8 @@ import {
 	cancelBackup,
 	deliverBackup,
 	getBackupJob,
+	type LeftOutLine,
+	type LeftOutReason,
 	resetBackup,
 	startBackup,
 	useBackupJob,
@@ -172,12 +174,7 @@ function BackupState({
 					{IS_WEB ? "Backup downloaded" : "Backup ready"} · {formatBytes(job.bytes)}
 				</p>
 				<p className={`${BACKUP_MUTED} break-all`}>{job.fileName}</p>
-				{job.leftOut.length > 0 ? (
-					<p className={`${BACKUP_LINE} break-words`} data-testid="backup-left-out">
-						{formatCount(job.leftOut.length)} {job.leftOut.length === 1 ? "file" : "files"} not
-						included: {job.leftOut.join(", ")}
-					</p>
-				) : null}
+				{job.leftOut.length > 0 ? <LeftOutList lines={job.leftOut} /> : null}
 				<div className={BACKUP_ACTIONS}>
 					<Button onClick={onDeliver}>{IS_WEB ? "Download again" : "Save or share"}</Button>
 					<Button variant="ghost" onClick={() => void resetBackup()}>
@@ -318,5 +315,32 @@ function ExportForm({
 				{isExporting ? "Exporting..." : "Export highlights"}
 			</Button>
 		</>
+	);
+}
+
+const LEFT_OUT_REASON: Record<LeftOutReason, string> = {
+	streamed: "streamed from your storage",
+	not_here: "file not on this device",
+	too_large: "too large for a backup",
+	unreadable: "file could not be read",
+};
+
+function LeftOutList({ lines }: { lines: readonly LeftOutLine[] }) {
+	const files = lines.reduce((sum, line) => sum + line.count, 0);
+	return (
+		<div className={BACKUP_LINE} data-testid="backup-left-out">
+			<p className="m-0">
+				{formatCount(files)} {files === 1 ? "file" : "files"} not included:
+			</p>
+			<ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
+				{lines.map((line) => (
+					<li key={`${line.reason}:${line.title}`} className="break-words">
+						{line.title}
+						{line.count > 1 ? ` (${line.count} copies)` : ""}
+						<span className="text-muted-foreground"> · {LEFT_OUT_REASON[line.reason]}</span>
+					</li>
+				))}
+			</ul>
+		</div>
 	);
 }

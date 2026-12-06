@@ -244,7 +244,7 @@ function Browser({
 	const picked = files.filter((f) => browser.picked.has(f.key) && !f.unavailable);
 	const isOpds = connection.kind === "opds";
 	const bar = useFixedBarHeight();
-	const previews = useInViewLoads<string | null>(PREVIEWS_AT_ONCE);
+	const previews = useInViewLoads<string | null>(PREVIEWS_AT_ONCE, COVER_TIMEOUT_MS);
 	const folderStats = useInViewLoads<FolderStats>(PREVIEWS_AT_ONCE);
 	const source = browser.source;
 	const statsOf = source?.folderStats?.bind(source);
@@ -414,6 +414,7 @@ function Browser({
 
 /** Each preview and folder count is a few requests; more at once would crowd out the import. */
 const PREVIEWS_AT_ONCE = 2;
+const COVER_TIMEOUT_MS = 30_000;
 
 const hasCoverPreview = (file: StorageFile) =>
 	!file.unavailable && /^(cbz|pdf)$/.test(extensionOf(file.name));
