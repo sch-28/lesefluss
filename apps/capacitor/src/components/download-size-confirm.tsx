@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { formatBytes } from "@/utils/format-bytes";
 import { ConfirmDialog } from "./confirm-dialog";
 
@@ -29,7 +29,7 @@ type Pending = { total: DownloadTotal; resolve: (ok: boolean) => void };
  * Asks before a download above LARGE_DOWNLOAD_BYTES. `confirmSize` resolves true at once for a
  * smaller download; render `dialog` once in the page.
  */
-export function useDownloadSizeConfirm(): {
+export function useDownloadSizeConfirm(what: "books" | "book" = "books"): {
 	confirmSize: (total: DownloadTotal) => Promise<boolean>;
 	dialog: ReactNode;
 } {
@@ -45,6 +45,9 @@ export function useDownloadSizeConfirm(): {
 		setPending(null);
 		current?.resolve(ok);
 	}, []);
+
+	// A run waiting on the answer outlives the page; leaving it unanswered must not hang the run.
+	useEffect(() => () => pendingRef.current?.resolve(false), []);
 
 	const confirmSize = useCallback((total: DownloadTotal) => {
 		if (total.bytes < LARGE_DOWNLOAD_BYTES) return Promise.resolve(true);
@@ -64,7 +67,7 @@ export function useDownloadSizeConfirm(): {
 				if (!open) settle(false);
 			}}
 			title={`Download ${label}?`}
-			description={`These books are kept on this device and take ${label} of its space. On mobile data that is a lot to download.`}
+			description={`${what === "book" ? "This book is kept on this device and takes" : "These books are kept on this device and take"} ${label} of its space. On mobile data that is a lot to download.`}
 			confirmLabel="Download"
 			onConfirm={() => settle(true)}
 		/>

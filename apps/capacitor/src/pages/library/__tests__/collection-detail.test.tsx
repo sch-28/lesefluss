@@ -50,6 +50,18 @@ vi.mock("../use-library-items", () => ({
 	useLibraryItems: () => ({ books: state.books, covers: new Map(), isLoading: false }),
 }));
 
+const reach = vi.hoisted(() => ({ here: false }));
+vi.mock("../../../services/connectors/streamed-book", async (original) => ({
+	...(await original<typeof import("../../../services/connectors/streamed-book")>()),
+	storageReachOf: () => (reach.here ? "here" : "none"),
+}));
+vi.mock("../../../services/originals", () => ({ canKeepOriginals: () => true }));
+const keep = vi.hoisted(() => ({ keepOffline: vi.fn(async () => {}) }));
+vi.mock("../keep-offline-row", async (original) => ({
+	...(await original<typeof import("../keep-offline-row")>()),
+	...keep,
+}));
+
 const { default: CollectionDetail } = await import("../collection-detail");
 
 const collection = (overrides: Record<string, unknown> = {}) => ({
@@ -95,6 +107,7 @@ const entry = (id: string, seriesIndex: number | null): CollectionEntry => ({
 let view: Rendered | undefined;
 beforeEach(() => {
 	vi.clearAllMocks();
+	reach.here = false;
 	localStorage.clear();
 	state.books = [
 		makeBook({ id: "a", title: "Guards! Guards!", status: "finished" }),
@@ -125,6 +138,43 @@ const buttonNamed = (name: string) =>
 	[...document.body.querySelectorAll<HTMLButtonElement>("button")].find(
 		(b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim() === name,
 	) as HTMLButtonElement;
+
+describe("a collection entry (LESE-367)", () => {
+	it("shows its number once, on the cover, and its title without the file's order number", async () => {
+		state.books[0] = { ...state.books[0], title: "001. Guards! Guards!" };
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		const first = document.body.querySelector<HTMLElement>("[data-testid=collection-book]");
+		expect(first?.querySelector("[data-testid=entry-number]")?.textContent).toBe("#1");
+		expect(first?.textContent).toBe("#1Guards! Guards!");
+		expect(first?.textContent).not.toContain("001");
+		expect(tiles()[0]).toBe("#1 Guards! Guards!");
+	});
+
+	it("reaches Book details and Keep offline in two taps from its menu", async () => {
+		reach.here = true;
+		state.books[0] = {
+			...state.books[0],
+			sourceConnectorId: "s1",
+			sourcePath: "comics/1.cbz",
+			filePath: null,
+		};
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		await act(async () => buttonNamed("More for Guards! Guards!").click());
+		await flush();
+		expect(buttonNamed("Book details")).toBeTruthy();
+		await act(async () => buttonNamed("Keep offline").click());
+		expect(keep.keepOffline).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "a" }),
+			expect.anything(),
+		);
+		await act(async () => buttonNamed("More for Guards! Guards!").click());
+		await flush();
+		await act(async () => buttonNamed("Book details").click());
+		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/library/book/$id", params: { id: "a" } });
+	});
+});
 
 describe("CollectionDetail", () => {
 	it("shows its stats, Continue, description and every entry with read state in #N order (AC-1)", async () => {

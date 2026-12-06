@@ -11,6 +11,7 @@ import type { SpreadOptions } from "../pages/use-spreads";
 import { FileView } from "./file-view";
 import type { PagesView } from "./layout-views/pages";
 import type { StripView } from "./layout-views/strip";
+import { OpeningPages } from "./pages-status";
 import { useBookPages } from "./use-book-pages";
 import { useShownPages } from "./use-shown-pages";
 import { useWebtoonOffer } from "./use-webtoon-offer";
@@ -55,7 +56,7 @@ export function FilePages(props: Props) {
 				)}
 			</div>
 		);
-	if (!renderer) return <div className="flex-1" data-testid="reader-pages" />;
+	if (!renderer) return <OpeningPages />;
 	return (
 		<>
 			<FileView

@@ -31,4 +31,20 @@ describe("DetailShell loading", () => {
 		expect(view.getButton("Share").disabled).toBe(true);
 		expect(view.container.querySelector("h1")).toBeNull();
 	});
+
+	it("draws a page's own cover art while loading, so the loaded hero wraps the same way (LESE-367)", async () => {
+		view = await render(
+			<DetailShell
+				cover={null}
+				coverArt={<div data-testid="fan" className="mx-6 w-28" />}
+				title=""
+				isLoading
+				primaryAction={{ label: "Read", onClick: vi.fn() }}
+			/>,
+		);
+		const busy = view.container.querySelector('[aria-busy="true"]');
+		expect(busy?.className).toContain("flex-wrap");
+		expect(busy?.querySelector('[data-testid="fan"]')).not.toBeNull();
+		expect(busy?.querySelector(".aspect-2\\/3")).toBeNull();
+	});
 });

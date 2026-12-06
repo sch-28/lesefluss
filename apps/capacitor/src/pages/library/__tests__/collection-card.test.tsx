@@ -30,7 +30,8 @@ describe("CollectionCard", () => {
 		const card = view.container.querySelector("[data-testid=library-collection-card]");
 		expect(card?.getAttribute("aria-label")).toBe("Discworld, collection");
 		const details = document.getElementById(card?.getAttribute("aria-describedby") ?? "");
-		expect(details?.textContent).toBe("2 books · 1 / 2 read");
+		// The grid's cover badge carries the count, so its line leaves it out.
+		expect(details?.textContent).toBe(surface === "grid" ? "1 / 2 read" : "2 books · 1 / 2 read");
 	});
 
 	it("says whose list a friend's shared copy is", async () => {
@@ -48,7 +49,7 @@ describe("CollectionCard", () => {
 		);
 		const card = view.container.querySelector("[data-testid=library-collection-card]");
 		const details = document.getElementById(card?.getAttribute("aria-describedby") ?? "");
-		expect(details?.textContent).toBe("2 books · 1 / 2 read · from Anna");
+		expect(details?.textContent).toBe("1 / 2 read · from Anna");
 	});
 
 	it("opens the menu from its more button without opening the collection", async () => {

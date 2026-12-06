@@ -110,6 +110,28 @@ describe("a collection from the user's storage, all at once (LESE-362)", () => {
 		expect(state.kept).toEqual(["a", "b"]);
 	});
 
+	it("Download all shows the total before the first download, and a no stops it", async () => {
+		state.sizes = { "comics/a.cbz": 600, "comics/b.cbz": 400 };
+		const seen: unknown[] = [];
+		const declined = await keepCollectionOffline([comic("a"), comic("b")], {
+			describeError,
+			confirmSize: async (total) => {
+				seen.push(total);
+				expect(state.kept).toEqual([]);
+				return false;
+			},
+		});
+		expect(seen).toEqual([{ bytes: 1000, isPartial: false }]);
+		expect(state.kept).toEqual([]);
+		expect(declined).toEqual({ succeeded: 0, failures: [], cancelled: true });
+		const agreed = await keepCollectionOffline([comic("a"), comic("b")], {
+			describeError,
+			confirmSize: async () => true,
+		});
+		expect(state.kept).toEqual(["a", "b"]);
+		expect(agreed.succeeded).toBe(2);
+	});
+
 	it("Cancel stops after the book in flight, which is not listed as failed", async () => {
 		const controller = new AbortController();
 		state.during = (id) => {

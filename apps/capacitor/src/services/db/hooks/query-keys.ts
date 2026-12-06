@@ -110,6 +110,11 @@ export const connectorKeys = {
 	all: ["settings", "connectors"] as const,
 };
 
+/** Outside `["settings"]` and `["books"]`: a sync pull or a library refresh never asks the storage again. */
+export const storageFileKeys = {
+	size: (bookId: string) => ["storage-file", "size", bookId] as const,
+};
+
 export const readingSessionKeys = {
 	/** All reading sessions across all books. */
 	all: ["reading-sessions"] as const,

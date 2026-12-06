@@ -27,6 +27,7 @@ import {
 import { queryHooks } from "../../services/db/hooks";
 import { bookKeys } from "../../services/db/hooks/query-keys";
 import type { Book } from "../../services/db/schema";
+import { hasWords } from "../../services/page-books";
 
 /** Upgrade book is the owner's, on a book an older importer made from an original kept here. */
 export function offersReimport(book: Book): boolean {
@@ -42,9 +43,9 @@ function checksContents(book: Book): boolean {
 	);
 }
 
-/** Only the owner's version 1 book can miss words version 2 counts. */
+/** Only the owner's version 1 book can miss words version 2 counts; a page book has none to miss. */
 function checksMissingWords(book: Book): boolean {
-	return canRetokenize(book);
+	return hasWords(book) && canRetokenize(book);
 }
 
 // The card's loaded height at phone width; a wider page wraps its text in fewer lines.

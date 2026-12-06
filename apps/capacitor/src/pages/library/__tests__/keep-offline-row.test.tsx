@@ -1,3 +1,4 @@
+import { QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeBook } from "@/test/book-fixture";
 import { click, flush, type Rendered, render } from "@/test/render";
@@ -18,15 +19,40 @@ vi.mock("@/services/db/hooks/use-connectors", () => ({
 	connectorHooks: { useConnections: () => ({ data: [] }) },
 }));
 vi.mock("@/services/originals", () => ({ canKeepOriginals: () => true }));
+const size = vi.hoisted(() => ({
+	storageBytesOf: vi.fn(async () => ({ bytes: 0, isPartial: true })),
+}));
+vi.mock("@/services/connectors/collection-offline", () => size);
+const toasts = vi.hoisted(() => ({
+	success: vi.fn(),
+	error: vi.fn(),
+	loading: vi.fn(),
+	dismiss: vi.fn(),
+}));
+vi.mock("@/components/toast", () => ({ toast: toasts }));
+vi.mock("@/components/confirm-dialog", () => ({
+	ConfirmDialog: (p: { open: boolean; title: string; onConfirm?: () => void }) =>
+		p.open ? (
+			<div>
+				<p>{p.title}</p>
+				<button type="button" onClick={p.onConfirm}>
+					Download
+				</button>
+			</div>
+		) : null,
+}));
 vi.mock("@/services/sync/original-upload", () => ({
 	getUploadView: () => (state.uploading ? { phase: "uploading" } : null),
 	subscribeUploads: () => () => {},
 	originalFileBytes: async () => 2_000_000,
 }));
 
-const { KeepOfflineRow, keepFailedMessage } = await import("../keep-offline-row");
+const { KeepOfflineRow, keepFailedMessage, keepOffline, keepOfflineRuns } = await import(
+	"../keep-offline-row"
+);
 
 const MB = 1024 * 1024;
+const GB = 1024 * MB;
 const streamed = makeBook({
 	id: "atlas",
 	positionUnit: "page",
@@ -40,11 +66,13 @@ let view: Rendered | undefined;
 afterEach(() => {
 	view?.unmount();
 	view = undefined;
+	keepOfflineRuns.reset();
 });
 beforeEach(() => {
 	state.reach = "here";
 	state.uploading = false;
 	vi.clearAllMocks();
+	size.storageBytesOf.mockResolvedValue({ bytes: 0, isPartial: true });
 });
 
 const toggle = () => view?.container.querySelector<HTMLElement>('[role="switch"]') ?? null;
@@ -54,12 +82,15 @@ describe("Keep offline in Book details", () => {
 		state.reach = "checking";
 		view = await render(<KeepOfflineRow book={streamed} />);
 		expect(view.container.querySelector('[data-testid="reserved-card"]')).not.toBeNull();
+		expect(
+			view.container.querySelector("[data-testid=reserved-card] [inert]")?.textContent,
+		).toContain("Keep offline");
 		state.reach = "not-here";
 		await view.rerender(<KeepOfflineRow book={{ ...streamed }} />);
 		expect(view.container.innerHTML).toBe("");
 		state.reach = "here";
 		await view.rerender(<KeepOfflineRow book={{ ...streamed }} />);
-		expect(view.text()).toContain("Reads from your storage as you go");
+		expect(view.text()).toContain("Streams as you read");
 		expect(toggle()?.getAttribute("aria-checked")).toBe("false");
 	});
 
@@ -80,7 +111,17 @@ describe("Keep offline in Book details", () => {
 
 		await click(toggle() as HTMLElement);
 		expect(signal?.aborted).toBe(true);
-		expect(view.text()).toContain("Reads from your storage as you go");
+		expect(view.text()).toContain("Streams as you read");
+	});
+
+	it("while its collection's Download all holds it, shows on and can't start a second download", async () => {
+		keepOfflineRuns.set(streamed.id, { kind: "inDownloadAll" });
+		view = await render(<KeepOfflineRow book={streamed} />);
+		expect(toggle()?.getAttribute("aria-checked")).toBe("true");
+		expect(toggle()?.hasAttribute("disabled")).toBe(true);
+		expect(view.text()).toContain("Download all in its collection is downloading it");
+		await keepOffline(streamed, { confirmSize: async () => true, queryClient: new QueryClient() });
+		expect(keep.keepBookOffline).not.toHaveBeenCalled();
 	});
 
 	it("says once why it failed and that nothing was kept", async () => {
@@ -103,6 +144,52 @@ describe("Keep offline in Book details", () => {
 		state.uploading = true;
 		view = await render(<KeepOfflineRow book={kept} />);
 		expect(toggle()?.hasAttribute("disabled")).toBe(true);
+	});
+});
+
+describe("Keep offline's size and a download left behind (LESE-367)", () => {
+	it("shows the size first and asks above about 1 GB before it downloads", async () => {
+		size.storageBytesOf.mockResolvedValue({ bytes: 2 * GB, isPartial: false });
+		keep.keepBookOffline.mockImplementation(() => new Promise(() => {}));
+		view = await render(<KeepOfflineRow book={streamed} />);
+		await flush();
+		expect(view.text()).toContain("Keep offline · 2 GB");
+		await click(toggle() as HTMLElement);
+		await flush();
+		expect(view.text()).toContain("Download 2 GB?");
+		expect(keep.keepBookOffline).not.toHaveBeenCalled();
+		await click(view.getButton("Download"));
+		await flush();
+		expect(keep.keepBookOffline).toHaveBeenCalled();
+	});
+
+	it("keeps downloading when Book details is left, says when it is done, and shows it again on return", async () => {
+		let signal: AbortSignal | undefined;
+		let done: (outcome: string) => void = () => {};
+		keep.keepBookOffline.mockImplementation(
+			(_book, options: { signal: AbortSignal; onProgress: (p: object) => void }) => {
+				signal = options.signal;
+				options.onProgress({ received: MB / 2, total: MB, copied: null });
+				return new Promise((resolve) => {
+					done = resolve;
+				});
+			},
+		);
+		view = await render(<KeepOfflineRow book={streamed} />);
+		await click(toggle() as HTMLElement);
+		await flush();
+		view.unmount();
+		view = await render(<KeepOfflineRow book={streamed} />);
+		expect(view.text()).toContain("Downloading ·");
+		view.unmount();
+		view = undefined;
+		expect(signal?.aborted).toBe(false);
+		done("attached");
+		await flush();
+		expect(toasts.success).toHaveBeenCalledWith(
+			`${streamed.title} is kept on this device`,
+			expect.anything(),
+		);
 	});
 });
 

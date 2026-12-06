@@ -35,7 +35,7 @@ export function scopeCards(
 	if (cards.length === 0)
 		return { items: [...items], hiddenCount: 0, cardCount: 0, inCollection: NONE };
 	const cardIds = new Set(cards.map((c) => c.id));
-	const members = new Map<string, LibraryItem[]>();
+	const members = new Map<string, { item: LibraryItem; number: number | null }[]>();
 	const inCollection = new Map<string, string>();
 	const kept: LibraryItem[] = [];
 	let hiddenCount = 0;
@@ -50,7 +50,7 @@ export function scopeCards(
 		}
 		for (const m of inCards) {
 			const list = members.get(m.collectionId) ?? [];
-			list.push(item);
+			list.push({ item, number: m.number });
 			members.set(m.collectionId, list);
 		}
 		inCollection.set(item.book.id, `In ${linkLabel(inCards[0])}`);
@@ -65,7 +65,9 @@ export function scopeCards(
 				new Map(
 					[...members].map(([id, list]) => [
 						id,
-						list.flatMap((i) => (i.kind === "book" ? [i.book] : [])),
+						inCollectionOrder(list).flatMap(({ item }) =>
+							item.kind === "book" ? [item.book] : [],
+						),
 					]),
 				),
 				now,
@@ -78,8 +80,23 @@ export function scopeCards(
 	};
 }
 
+/** The collection page's order: numbered members by #N, the rest after them as the library sorts them. */
+function inCollectionOrder<T extends { number: number | null }>(list: readonly T[]): T[] {
+	return [...list].sort((a, b) =>
+		a.number === b.number
+			? 0
+			: a.number === null
+				? 1
+				: b.number === null
+					? -1
+					: a.number - b.number,
+	);
+}
+
 /** "44 books · 80 more inside 1 collection card": the list shows the first, cards hold the rest. */
 export function cardHint(items: readonly LibraryItem[], hidden: number, cards: number): string {
 	const shown = items.filter((i) => i.kind === "book").length;
-	return `${bookCount(shown)} · ${hidden} more inside ${cards} collection ${cards === 1 ? "card" : "cards"}`;
+	const inCards = `collection ${cards === 1 ? "card" : "cards"}`;
+	if (shown === 0) return `${bookCount(hidden)} inside ${cards} ${inCards}`;
+	return `${bookCount(shown)} · ${hidden} more inside ${cards} ${inCards}`;
 }

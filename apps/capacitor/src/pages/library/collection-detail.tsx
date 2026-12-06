@@ -12,6 +12,7 @@ import {
 	Check,
 	Download,
 	GripVertical,
+	HardDriveDownload,
 	Info,
 	LayoutGrid,
 	Library,
@@ -27,20 +28,27 @@ import { ActionSheet, type ActionSheetItem } from "../../components/action-sheet
 import { CARD_TITLE } from "../../components/card";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
 import CoverImage from "../../components/cover-image";
+import { useDownloadSizeConfirm } from "../../components/download-size-confirm";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "../../components/list-row";
 import { SectionHeader } from "../../components/section-header";
 import { CollectionReadCards } from "../../components/social/collection-read-card";
 import { TintedCover } from "../../components/tinted-cover";
 import { useMediaQuery } from "../../hooks/use-media-query";
 import { usePersistentString } from "../../hooks/use-persistent-string";
+import { storageReachOf } from "../../services/connectors/streamed-book";
 import { queryHooks } from "../../services/db/hooks";
 import { bookKeys } from "../../services/db/hooks/query-keys";
+import { connectorHooks } from "../../services/db/hooks/use-connectors";
 import type { Book, CollectionEntry } from "../../services/db/schema";
+import { canKeepOriginals } from "../../services/originals";
 import { isFirstLoad } from "../../services/query-client";
 import { formatPercent } from "../../utils/format-percent";
 import { type DetailAction, DetailShell } from "../_shared/detail-shell";
+import CardMoreButton from "./card-more-button";
 import { collectionCoverSrc } from "./collection-cover";
 import { CollectionOfflineCard } from "./collection-offline-card";
+import { entryTitle } from "./entry-title";
+import { isKeepBusy, keepOffline, keepOfflineRuns } from "./keep-offline-row";
 import {
 	type CollectionSlot,
 	collectionSlots,
@@ -95,6 +103,8 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 	const [view, setView] = usePersistentString(ENTRIES_VIEW_KEY, isEntriesView, "covers");
 	const [isReordering, setReordering] = useState(false);
 	const [menuFor, setMenuFor] = useState<CollectionSlot | null>(null);
+	const connections = connectorHooks.useConnections().data;
+	const sizeConfirm = useDownloadSizeConfirm("book");
 	const [dragFrom, setDragFrom] = useState<number | null>(null);
 	const [dropAt, setDropAt] = useState<{ index: number; after: boolean } | null>(null);
 
@@ -165,6 +175,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 		return (
 			<DetailShell
 				cover={null}
+				coverArt={<CoverFan books={[]} covers={covers} picture={null} />}
 				title={isGone ? "Collection" : ""}
 				width="grid"
 				isLoading={!isGone}
@@ -189,7 +200,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 		next && rows.length > 0
 			? {
 					label: next.label,
-					detail: next.row.book.title,
+					detail: entryTitle(next.row.book.title, next.row.shownIndex),
 					icon: Play,
 					onClick: () => openBook(next.row.book),
 				}
@@ -232,8 +243,28 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 				]
 			: [];
 		if (slot.kind === "book") {
+			const book = slot.row.book;
+			const keepState = keepOfflineRuns.get(book.id).kind;
+			const canKeep =
+				!book.filePath && canKeepOriginals() && storageReachOf(book, connections) === "here";
 			return [
-				{ label: "Open", icon: BookOpen, onSelect: () => openBook(slot.row.book) },
+				{ label: "Open", icon: BookOpen, onSelect: () => openBook(book) },
+				{
+					label: "Book details",
+					icon: Info,
+					onSelect: () => navigate({ to: "/tabs/library/book/$id", params: { id: book.id } }),
+				},
+				...(canKeep
+					? [
+							{
+								label: isKeepBusy(keepState) ? "Downloading for offline…" : "Keep offline",
+								icon: HardDriveDownload,
+								disabled: isKeepBusy(keepState),
+								onSelect: () =>
+									void keepOffline(book, { confirmSize: sizeConfirm.confirmSize, queryClient: qc }),
+							},
+						]
+					: []),
 				...moves,
 				{
 					label: `Remove from ${isSeries ? "series" : "collection"}`,
@@ -304,6 +335,9 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 				: `g:${slot.index}`;
 	const numberOf = (slot: CollectionSlot) =>
 		isOrdered && slot.index !== null ? formatSeriesNumber(slot.index) : null;
+	// Reordering opens the menu with a tap; a gap's one action runs at once.
+	const menuButtonFor = (slot: CollectionSlot) =>
+		isReordering || slot.kind === "gap" ? undefined : () => setMenuFor(slot);
 
 	return (
 		<DetailShell
@@ -426,6 +460,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 									isCurrent={slot.kind === "book" && slot.row.book.id === current?.book.id}
 									isReordering={isReordering}
 									onClick={() => onSlot(slot)}
+									onMenu={menuButtonFor(slot)}
 								/>
 							</li>
 						))}
@@ -463,6 +498,7 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 									isCurrent={slot.kind === "book" && slot.row.book.id === current?.book.id}
 									isReordering={isReordering}
 									onClick={() => onSlot(slot)}
+									onMenu={menuButtonFor(slot)}
 								/>
 							</li>
 						))}
@@ -475,17 +511,19 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 				onOpenChange={(open) => {
 					if (!open) setMenuFor(null);
 				}}
-				title={menuFor ? slotTitle(menuFor) : undefined}
+				title={menuFor ? slotTitle(menuFor, isOrdered) : undefined}
 				items={menuFor ? menuItems(menuFor) : []}
 			/>
 			{sharing.sheet}
+			{sizeConfirm.dialog}
 		</DetailShell>
 	);
 };
 
-function slotTitle(slot: CollectionSlot): string {
-	if (slot.kind === "book") return slot.row.book.title;
-	if (slot.kind === "entry") return slot.entry.title;
+function slotTitle(slot: CollectionSlot, isOrdered: boolean): string {
+	const badge = isOrdered ? slot.index : null;
+	if (slot.kind === "book") return entryTitle(slot.row.book.title, badge);
+	if (slot.kind === "entry") return entryTitle(slot.entry.title, badge);
 	return formatSeriesNumber(slot.index);
 }
 
@@ -554,13 +592,14 @@ type SlotProps = {
 	isCurrent: boolean;
 	isReordering: boolean;
 	onClick: () => void;
+	onMenu?: () => void;
 };
 
 function ReadMark({ book }: { book: Book }) {
 	const status = bookStatus(book);
 	if (status === "finished") {
 		return (
-			<span className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
+			<span className="absolute right-1 bottom-1 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground">
 				<Check className="size-3" aria-label="Finished" />
 			</span>
 		);
@@ -582,61 +621,88 @@ function CoverTile({
 	isCurrent,
 	isReordering,
 	onClick,
+	onMenu,
 }: SlotProps & { cover: string | null }) {
 	const title =
-		slot.kind === "gap" ? null : slot.kind === "book" ? slot.row.book.title : slot.entry.title;
+		slot.kind === "gap"
+			? null
+			: entryTitle(
+					slot.kind === "book" ? slot.row.book.title : slot.entry.title,
+					number ? slot.index : null,
+				);
 	const isMissing = slot.kind !== "book";
 	return (
-		<button
-			type="button"
-			onClick={onClick}
-			data-testid={isMissing ? "collection-missing" : "collection-book"}
-			aria-label={[number, title ?? (isMissing ? "Not in library" : null)]
-				.filter(Boolean)
-				.join(" ")}
-			className="flex w-full select-none flex-col rounded-sm border-0 bg-transparent p-0 text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-		>
-			<span
-				className={cn(
-					"relative block aspect-2/3 w-full overflow-hidden rounded-sm",
-					isMissing
-						? "flex flex-col items-center justify-center gap-1 border border-border border-dashed p-1 text-center text-muted-foreground text-xs"
-						: "border border-border bg-muted",
-					isCurrent && "ring-2 ring-primary ring-offset-2 ring-offset-background",
-				)}
+		<div className="relative">
+			<button
+				type="button"
+				onClick={onClick}
+				data-testid={isMissing ? "collection-missing" : "collection-book"}
+				aria-label={[number, title ?? (isMissing ? "Not in library" : null)]
+					.filter(Boolean)
+					.join(" ")}
+				className="flex w-full select-none flex-col rounded-sm border-0 bg-transparent p-0 text-left text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
 			>
-				{slot.kind === "book" ? (
-					<>
-						<CoverImage src={cover} alt="" fallback={<TintedCover title={slot.row.book.title} />} />
-						<ReadMark book={slot.row.book} />
-					</>
-				) : (
-					<>
-						{number && <span className="font-semibold">{number}</span>}
-						<span>Not in library</span>
-					</>
-				)}
-				{isReordering && (
-					<span className="absolute top-1 left-1 rounded-sm bg-background/80 p-0.5 text-foreground">
-						<GripVertical className="size-4" />
-					</span>
-				)}
-			</span>
-			<span className={cn(CARD_TITLE, "px-0.5 pt-1")}>
-				{[number, title].filter(Boolean).join(" ")}
-			</span>
-		</button>
+				<span
+					className={cn(
+						"relative block aspect-2/3 w-full overflow-hidden rounded-sm",
+						isMissing
+							? "flex flex-col items-center justify-center gap-1 border border-border border-dashed p-1 text-center text-muted-foreground text-xs"
+							: "border border-border bg-muted",
+						isCurrent && "ring-2 ring-primary ring-offset-2 ring-offset-background",
+					)}
+				>
+					{slot.kind === "book" ? (
+						<>
+							<CoverImage
+								src={cover}
+								alt=""
+								fallback={<TintedCover title={slot.row.book.title} />}
+							/>
+							{number && (
+								<span
+									className="absolute bottom-1.5 left-1.5 rounded-sm bg-background/85 px-1 font-semibold text-2xs text-foreground tabular-nums"
+									data-testid="entry-number"
+								>
+									{number}
+								</span>
+							)}
+							<ReadMark book={slot.row.book} />
+						</>
+					) : (
+						<>
+							{number && (
+								<span className="font-semibold" data-testid="entry-number">
+									{number}
+								</span>
+							)}
+							<span>Not in library</span>
+						</>
+					)}
+					{isReordering && (
+						<span className="absolute top-1 left-1 rounded-sm bg-background/80 p-0.5 text-foreground">
+							<GripVertical className="size-4" />
+						</span>
+					)}
+				</span>
+				{/* A gap's tile says it all inside; the empty line keeps the grid's rows even. */}
+				<span className={cn(CARD_TITLE, "px-0.5 pt-1")}>{title ?? "\u00a0"}</span>
+			</button>
+			{onMenu && title && (
+				<CardMoreButton title={title} onMenu={onMenu} className="absolute top-1.5 right-1.5" />
+			)}
+		</div>
 	);
 }
 
-function EntryRow({ slot, number, isCurrent, isReordering, onClick }: SlotProps) {
+function EntryRow({ slot, number, isCurrent, isReordering, onClick, onMenu }: SlotProps) {
 	const book = slot.kind === "book" ? slot.row.book : null;
 	const title =
 		slot.kind === "gap"
 			? "Not in library"
-			: slot.kind === "book"
-				? slot.row.book.title
-				: slot.entry.title;
+			: entryTitle(
+					slot.kind === "book" ? slot.row.book.title : slot.entry.title,
+					number ? slot.index : null,
+				);
 	const status = book ? bookStatus(book) : null;
 	const sub = !book
 		? "Not in library"
@@ -646,34 +712,37 @@ function EntryRow({ slot, number, isCurrent, isReordering, onClick }: SlotProps)
 				? formatPercent(readingProgress(book))
 				: (book.author ?? "");
 	return (
-		<button
-			type="button"
-			onClick={onClick}
-			data-testid={book ? "collection-book" : "collection-missing"}
-			className={cn(
-				LIST_ROW,
-				"w-full border-0 bg-transparent px-0 text-left hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none",
-			)}
-		>
-			{isReordering && <GripVertical className="text-muted-foreground" />}
-			{number && (
-				<span className="w-10 shrink-0 text-muted-foreground text-sm tabular-nums">{number}</span>
-			)}
-			<span className="flex min-w-0 flex-1 flex-col">
-				<span
-					className={cn(
-						LIST_ROW_LABEL,
-						"truncate",
-						!book && "text-muted-foreground",
-						isCurrent && "font-semibold",
-					)}
-				>
-					{title}
+		<div className="flex items-center gap-2">
+			<button
+				type="button"
+				onClick={onClick}
+				data-testid={book ? "collection-book" : "collection-missing"}
+				className={cn(
+					LIST_ROW,
+					"min-w-0 flex-1 border-0 bg-transparent px-0 text-left hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none",
+				)}
+			>
+				{isReordering && <GripVertical className="text-muted-foreground" />}
+				{number && (
+					<span className="w-10 shrink-0 text-muted-foreground text-sm tabular-nums">{number}</span>
+				)}
+				<span className="flex min-w-0 flex-1 flex-col">
+					<span
+						className={cn(
+							LIST_ROW_LABEL,
+							"truncate",
+							!book && "text-muted-foreground",
+							isCurrent && "font-semibold",
+						)}
+					>
+						{title}
+					</span>
+					{sub && <span className={cn(LIST_ROW_SUB, "truncate")}>{sub}</span>}
 				</span>
-				{sub && <span className={cn(LIST_ROW_SUB, "truncate")}>{sub}</span>}
-			</span>
-			{status === "finished" && <Check className="text-primary" aria-hidden />}
-		</button>
+				{status === "finished" && <Check className="text-primary" aria-hidden />}
+			</button>
+			{onMenu && <CardMoreButton title={title} onMenu={onMenu} className="shrink-0" />}
+		</div>
 	);
 }
 

@@ -71,4 +71,15 @@ describe("the download size confirm (LESE-365)", () => {
 		await click(view.getButton("Cancel"));
 		await expect(answer).resolves.toBe(false);
 	});
+
+	it("answers no when its page goes while it asks, so the waiting download ends (LESE-367)", async () => {
+		view = await render(<Probe />);
+		let answer: Promise<boolean> = Promise.resolve(true);
+		await act(async () => {
+			answer = confirmSize({ bytes: 2 * 1024 ** 3, isPartial: false });
+		});
+		view.unmount();
+		view = undefined;
+		await expect(answer).resolves.toBe(false);
+	});
 });

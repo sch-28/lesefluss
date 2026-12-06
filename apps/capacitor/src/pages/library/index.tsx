@@ -59,7 +59,7 @@ import { useBookDeviceActions } from "../../hooks/use-book-device-actions";
 import { useLocalDayNow } from "../../hooks/use-local-day";
 import { useMediaQuery, WIDE_QUERY } from "../../hooks/use-media-query";
 import { usePersistentString } from "../../hooks/use-persistent-string";
-import { checkWatchedFolders, watchSummaryToast } from "../../services/connectors/folder-watch";
+import { checkWatchedFolders, manualWatchToast } from "../../services/connectors/folder-watch";
 import { queryHooks } from "../../services/db/hooks";
 import { bookImportMutationKey, bookKeys, serialKeys } from "../../services/db/hooks/query-keys";
 import type { BulkAction } from "../../services/db/hooks/use-bulk-books";
@@ -381,8 +381,8 @@ const Library: React.FC = () => {
 		if (!hasWatchedFolders) return;
 		setIsCheckingFolders(true);
 		try {
-			const said = watchSummaryToast(await checkWatchedFolders());
-			if (said) toast[said.kind](said.message);
+			const said = manualWatchToast(await checkWatchedFolders());
+			toast[said.kind](said.message);
 		} finally {
 			setIsCheckingFolders(false);
 		}

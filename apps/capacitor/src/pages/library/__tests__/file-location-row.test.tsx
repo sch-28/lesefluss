@@ -103,6 +103,23 @@ describe("File location (LESE-270.5)", () => {
 		expect(view?.text()).toContain("Uses no sync space.");
 	});
 
+	it("says a kept book's file is on this device too, as Keep offline does (LESE-367)", async () => {
+		env.sync = { ...env.sync, state: { kind: "off", bytes: 10, space: null }, isStored: false };
+		view = await render(
+			<FileLocationRow book={{ ...book, filePath: "originals/1.cbz" }} isLoggedIn />,
+		);
+		expect(view.text()).toContain("Keep offline holds a copy on this device");
+		expect(view.text()).not.toContain("Reads from your storage");
+	});
+
+	it("holds its place with its own card while the connections load", async () => {
+		env.connections = undefined;
+		view = await render(<FileLocationRow book={book} isLoggedIn />);
+		expect(
+			view.container.querySelector("[data-testid=reserved-card] [inert]")?.textContent,
+		).toContain("File location");
+	});
+
 	it("chooses neither option while the server's list is still out", async () => {
 		env.sync = { ...env.sync, state: { kind: "no-list", bytes: 10 }, isListed: false };
 		await show();

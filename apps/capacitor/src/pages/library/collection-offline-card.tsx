@@ -1,8 +1,14 @@
 import { Button } from "@lesefluss/ui/button";
 import { Progress } from "@lesefluss/ui/progress";
 import { HardDriveDownload } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Card } from "@/components/card";
+import {
+	type DownloadTotal,
+	sizeLabel,
+	useDownloadSizeConfirm,
+} from "@/components/download-size-confirm";
 import { ReservedCard } from "@/components/reserved-card";
+import { toast } from "@/components/toast";
 import { NO_PROGRESS, type SequentialProgress } from "@/services/batch/run-sequential";
 import {
 	collectionOfflineSplit,
@@ -13,42 +19,131 @@ import {
 import { connectorHooks } from "@/services/db/hooks/use-connectors";
 import type { Book, Collection } from "@/services/db/schema";
 import { canKeepOriginals } from "@/services/originals";
-import { keepFailedMessage, keepRefusedMessage } from "./keep-offline-row";
+import {
+	isKeepBusy,
+	keepFailedMessage,
+	keepOfflineRuns,
+	keepRefusedMessage,
+} from "./keep-offline-row";
+import { createRunStore } from "./run-store";
+
+type Action = "keep" | "free";
+
+type Failure = { id: string; title: string; reason: string };
 
 type RunState =
 	| { kind: "idle" }
-	| { kind: "running"; action: "keep" | "free"; progress: SequentialProgress }
-	| {
-			kind: "done";
-			action: "keep" | "free";
-			failures: { id: string; title: string; reason: string }[];
-			error: string | null;
-	  };
+	| { kind: "running"; action: Action; progress: SequentialProgress; size: DownloadTotal | null }
+	| { kind: "done"; action: Action; failures: Failure[]; error: string | null };
+
+/** Per collection id: a run goes on when its page is left. */
+export const collectionOfflineRuns = createRunStore<RunState>({ kind: "idle" });
 
 const keepError = (err: unknown) =>
 	err instanceof KeepRefused
 		? keepRefusedMessage(err.outcome)
 		: keepFailedMessage(err instanceof Error ? err.message : "");
 
-type Action = "keep" | "free";
-
 const FAILED_HEADING: Record<Action, string> = { keep: "downloaded", free: "freed" };
 
 function statusText(state: RunState, kept: number, streamed: number): string {
 	if (state.kind === "running") {
 		const { done, total, current } = state.progress;
-		if (total === 0) return state.action === "keep" ? "Checking the free space…" : "Freeing…";
+		if (total === 0)
+			return state.action === "keep" ? "Checking the size and free space…" : "Freeing…";
 		const verb = state.action === "keep" ? "Downloading" : "Freeing";
-		return `${verb} ${Math.min(done + 1, total)} of ${total}${current ? ` · ${current}` : ""}`;
+		const size = state.size ? ` (${sizeLabel(state.size)})` : "";
+		return `${verb} ${Math.min(done + 1, total)} of ${total}${size}${current ? ` · ${current}` : ""}`;
 	}
-	if (kept === 0) return "Its books read from your storage as you go.";
+	if (kept === 0)
+		return `${streamed === 1 ? "1 book streams" : `${streamed} books stream`} from your storage as you read.`;
 	if (streamed === 0) return "All its books are on this device and read without a connection.";
 	return `${kept} of ${kept + streamed} books are on this device.`;
 }
 
+function finish(
+	collection: Collection,
+	action: Action,
+	failures: { item: Book; reason: string }[],
+	error: string | null = null,
+) {
+	collectionOfflineRuns.set(collection.id, {
+		kind: "done",
+		action,
+		failures: failures.map(({ item, reason }) => ({ id: item.id, title: item.title, reason })),
+		error,
+	});
+	// The card says how it ended; a page left meanwhile gets a toast instead.
+	if (collectionOfflineRuns.isWatched(collection.id)) return;
+	const heading = action === "keep" ? "Download all" : "Stream all";
+	if (error) toast.error(`${heading} in ${collection.name} stopped: ${error}`);
+	else if (failures.length > 0)
+		toast.warning(
+			`${heading} in ${collection.name} finished; ${failures.length === 1 ? "1 book was" : `${failures.length} books were`} not ${FAILED_HEADING[action]}. The collection lists why.`,
+		);
+	else toast.success(`${heading} in ${collection.name} finished`);
+}
+
+async function downloadAll(
+	collection: Collection,
+	books: readonly Book[],
+	confirmSize: (total: DownloadTotal) => Promise<boolean>,
+) {
+	const key = collection.id;
+	if (collectionOfflineRuns.get(key).kind === "running") return;
+	const controller = collectionOfflineRuns.begin(key);
+	// A book kept on its own already is left to that download; the rest are held so
+	// Book details and the entry menu can't start a second download of them.
+	const held = books.filter((book) => !isKeepBusy(keepOfflineRuns.get(book.id).kind));
+	const release = (book: Book) => {
+		if (keepOfflineRuns.get(book.id).kind === "inDownloadAll")
+			keepOfflineRuns.set(book.id, { kind: "idle" });
+	};
+	for (const book of held) keepOfflineRuns.set(book.id, { kind: "inDownloadAll" });
+	let size: DownloadTotal | null = null;
+	collectionOfflineRuns.set(key, { kind: "running", action: "keep", progress: NO_PROGRESS, size });
+	try {
+		const result = await keepCollectionOffline(held, {
+			signal: controller.signal,
+			describeError: keepError,
+			confirmSize: (total) => {
+				size = total;
+				return confirmSize(total);
+			},
+			onProgress: (progress) => {
+				for (const book of held.slice(0, progress.done)) release(book);
+				collectionOfflineRuns.set(key, { kind: "running", action: "keep", progress, size });
+			},
+		});
+		finish(collection, "keep", result.failures);
+	} catch (err) {
+		finish(collection, "keep", [], controller.signal.aborted ? null : keepError(err));
+	} finally {
+		for (const book of held) release(book);
+	}
+}
+
+async function streamAll(collection: Collection, books: readonly Book[]) {
+	const key = collection.id;
+	if (collectionOfflineRuns.get(key).kind === "running") return;
+	collectionOfflineRuns.set(key, {
+		kind: "running",
+		action: "free",
+		progress: NO_PROGRESS,
+		size: null,
+	});
+	const result = await streamCollectionAgain(books, {
+		describeError: () => "The file could not be removed. Try again.",
+		onProgress: (progress) =>
+			collectionOfflineRuns.set(key, { kind: "running", action: "free", progress, size: null }),
+	});
+	finish(collection, "free", result.failures);
+}
+
 /**
  * On a collection imported from the user's storage: Download all keeps every
- * streamed book on this device, Stream all frees them again.
+ * streamed book on this device, Stream all frees them again. A run goes on
+ * when the page is left, and the page shows it again on the way back.
  */
 export function CollectionOfflineCard({
 	collection,
@@ -58,99 +153,92 @@ export function CollectionOfflineCard({
 	books: readonly Book[];
 }) {
 	const { data: connections } = connectorHooks.useConnections();
-	const [state, setState] = useState<RunState>({ kind: "idle" });
-	const abort = useRef<AbortController | null>(null);
-	useEffect(() => () => abort.current?.abort(), []);
+	const state = collectionOfflineRuns.useRun(collection.id);
+	const sizeConfirm = useDownloadSizeConfirm();
 	if (!collection.sourceConnectorId || !collection.sourcePath || !canKeepOriginals()) return null;
-	if (connections === undefined) return <ReservedCard isPending height="4rem" className="mt-4" />;
+	if (connections === undefined) {
+		const assumed = collectionOfflineSplit(books, [
+			{ id: collection.sourceConnectorId, connectedHere: true },
+		]);
+		return (
+			<ReservedCard
+				isPending
+				className="mt-4"
+				shape={
+					<OfflineCardView
+						state={state}
+						streamed={assumed.streamed.length}
+						kept={assumed.kept.length}
+					/>
+				}
+			/>
+		);
+	}
 	const { streamed, kept } = collectionOfflineSplit(books, connections);
 	if (streamed.length === 0 && kept.length === 0 && state.kind !== "running") return null;
-
-	const finish = (
-		action: Action,
-		failures: { item: Book; reason: string }[],
-		error: string | null = null,
-	) =>
-		setState({
-			kind: "done",
-			action,
-			failures: failures.map(({ item, reason }) => ({ id: item.id, title: item.title, reason })),
-			error,
-		});
-
-	const keepAll = async () => {
-		const controller = new AbortController();
-		abort.current = controller;
-		setState({ kind: "running", action: "keep", progress: NO_PROGRESS });
-		try {
-			const result = await keepCollectionOffline(streamed, {
-				signal: controller.signal,
-				describeError: keepError,
-				onProgress: (progress) => setState({ kind: "running", action: "keep", progress }),
-			});
-			finish("keep", result.failures);
-		} catch (err) {
-			finish("keep", [], controller.signal.aborted ? null : keepError(err));
-		}
-	};
-
-	const streamAll = async () => {
-		setState({ kind: "running", action: "free", progress: NO_PROGRESS });
-		const result = await streamCollectionAgain(kept, {
-			describeError: () => "The file could not be removed. Try again.",
-			onProgress: (progress) => setState({ kind: "running", action: "free", progress }),
-		});
-		finish("free", result.failures);
-	};
-
-	const isRunning = state.kind === "running";
-	const status = statusText(state, kept.length, streamed.length);
-
 	return (
-		<div
-			className="mt-4 flex flex-col gap-2 rounded-md bg-muted p-3 text-sm"
-			data-testid="collection-offline"
-		>
-			<div className="flex min-h-10 items-start gap-2 text-muted-foreground">
-				<HardDriveDownload className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-				<span className="min-w-0 flex-1" aria-live="polite">
-					{status}
-				</span>
-				{isRunning ? (
-					state.action === "keep" && (
-						<Button
-							variant="ghost"
-							size="sm"
-							className="-my-1 shrink-0"
-							onClick={() => abort.current?.abort()}
-						>
-							Cancel
+		<>
+			<OfflineCardView
+				className="mt-4"
+				state={state}
+				streamed={streamed.length}
+				kept={kept.length}
+				onDownloadAll={() => void downloadAll(collection, streamed, sizeConfirm.confirmSize)}
+				onStreamAll={() => void streamAll(collection, kept)}
+				onCancel={() => collectionOfflineRuns.abort(collection.id)}
+			/>
+			{sizeConfirm.dialog}
+		</>
+	);
+}
+
+function OfflineCardView({
+	state,
+	streamed,
+	kept,
+	className,
+	onDownloadAll,
+	onStreamAll,
+	onCancel,
+}: {
+	state: RunState;
+	streamed: number;
+	kept: number;
+	className?: string;
+	onDownloadAll?: () => void;
+	onStreamAll?: () => void;
+	onCancel?: () => void;
+}) {
+	const isRunning = state.kind === "running";
+	const status = statusText(state, kept, streamed);
+	const actions = isRunning
+		? state.action === "keep" && (
+				<Button variant="outline" size="sm" onClick={onCancel}>
+					Cancel
+				</Button>
+			)
+		: (streamed > 0 || kept > 0) && (
+				<>
+					{streamed > 0 && (
+						<Button variant="outline" size="sm" onClick={onDownloadAll}>
+							Download all
 						</Button>
-					)
-				) : (
-					<>
-						{streamed.length > 0 && (
-							<Button
-								variant="ghost"
-								size="sm"
-								className="-my-1 shrink-0"
-								onClick={() => void keepAll()}
-							>
-								Download all
-							</Button>
-						)}
-						{kept.length > 0 && (
-							<Button
-								variant="ghost"
-								size="sm"
-								className="-my-1 shrink-0"
-								onClick={() => void streamAll()}
-							>
-								Stream all
-							</Button>
-						)}
-					</>
-				)}
+					)}
+					{kept > 0 && (
+						<Button variant="outline" size="sm" onClick={onStreamAll}>
+							Stream all
+						</Button>
+					)}
+				</>
+			);
+	return (
+		<Card className={className} data-testid="collection-offline">
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+				<p className="m-0 flex min-w-0 flex-1 items-start gap-2 text-muted-foreground text-sm">
+					<HardDriveDownload className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+					<span aria-live="polite">{status}</span>
+				</p>
+				{actions && <div className="flex flex-wrap gap-2 sm:shrink-0">{actions}</div>}
 			</div>
 			{isRunning && state.progress.total > 0 && (
 				<Progress
@@ -160,14 +248,14 @@ export function CollectionOfflineCard({
 				/>
 			)}
 			{state.kind === "done" && (state.error || state.failures.length > 0) && (
-				<div role="alert" className="text-destructive">
+				<div role="alert" className="text-destructive text-sm">
 					{state.error ?? (
 						<>
-							<p>
+							<p className="m-0">
 								{state.failures.length === 1 ? "1 book was" : `${state.failures.length} books were`}{" "}
 								not {FAILED_HEADING[state.action]}:
 							</p>
-							<ul className="mt-1 list-disc pl-5">
+							<ul className="mt-1 mb-0 list-disc pl-5">
 								{state.failures.map((failure) => (
 									<li key={failure.id}>
 										{failure.title}: {failure.reason}
@@ -178,6 +266,6 @@ export function CollectionOfflineCard({
 					)}
 				</div>
 			)}
-		</div>
+		</Card>
 	);
 }

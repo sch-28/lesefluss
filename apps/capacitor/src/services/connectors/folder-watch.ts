@@ -239,10 +239,10 @@ export async function unwatchFolder(collectionId: string): Promise<void> {
 	scheduleSyncPush();
 }
 
+type WatchToast = { kind: "success" | "warning" | "info"; message: string };
+
 /** What a check tells the reader, when it has something to tell. */
-export function watchSummaryToast(
-	summary: WatchSummary,
-): { kind: "success" | "warning"; message: string } | null {
+export function watchSummaryToast(summary: WatchSummary): WatchToast | null {
 	if (summary.unreachable > 0) {
 		return {
 			kind: "warning",
@@ -262,4 +262,19 @@ export function watchSummaryToast(
 		};
 	}
 	return null;
+}
+
+/** A check the reader asked for always answers, also when nothing is new. */
+export function manualWatchToast(summary: WatchSummary): WatchToast {
+	const said = watchSummaryToast(summary);
+	if (said) return said;
+	if (summary.failed > 0)
+		return {
+			kind: "warning",
+			message:
+				summary.failed === 1
+					? "A new file in a watched folder couldn't be added"
+					: `${summary.failed} new files in watched folders couldn't be added`,
+		};
+	return { kind: "info", message: "No new files in your watched folders" };
 }

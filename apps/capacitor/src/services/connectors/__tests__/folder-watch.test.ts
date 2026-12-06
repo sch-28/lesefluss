@@ -90,6 +90,7 @@ const {
 	unwatchFolder,
 	watchFolder,
 	watchStatusOf,
+	manualWatchToast,
 } = await import("../folder-watch");
 const { intoOrderedCollection } = await import("../storage-import");
 const {
@@ -417,5 +418,19 @@ describe("watching a folder (LESE-270.6)", () => {
 		state.files = ["comics/part-7/2.cbz"];
 		await checkWatchedFolders();
 		expect(state.imported).toEqual([]);
+	});
+});
+
+describe("Check folders, asked for by the reader (LESE-367)", () => {
+	it("always answers: nothing new, files that failed, or what the check found", () => {
+		expect(manualWatchToast({ added: 0, failed: 0, unreachable: 0 })).toEqual({
+			kind: "info",
+			message: "No new files in your watched folders",
+		});
+		expect(manualWatchToast({ added: 0, failed: 2, unreachable: 0 }).kind).toBe("warning");
+		expect(manualWatchToast({ added: 3, failed: 0, unreachable: 0 })).toEqual({
+			kind: "success",
+			message: "Added 3 new books from watched folders",
+		});
 	});
 });

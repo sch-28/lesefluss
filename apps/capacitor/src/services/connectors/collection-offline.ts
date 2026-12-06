@@ -38,39 +38,52 @@ export function collectionOfflineSplit(
 	};
 }
 
+/** What the books' files weigh in all; `isPartial` when the storage could not size one, so the total is a floor. */
+export type StorageTotal = { bytes: number; isPartial: boolean };
+
 export type CollectionOfflineOptions = {
 	signal?: AbortSignal;
 	onProgress?: (progress: SequentialProgress) => void;
 	describeError: (err: unknown) => string;
+	/** Called with the total before the first download; false starts none. */
+	confirmSize?: (total: StorageTotal) => Promise<boolean>;
 };
 
-/** What the storage says the books' files weigh. A file it cannot size counts as nothing here: its own download checks it and lists it when it fails. */
-async function storageBytesOf(books: readonly Book[], signal?: AbortSignal): Promise<number> {
+/** What the storage says the books' files weigh. A file it cannot size counts as nothing in `bytes`: its own download checks it and lists it when it fails. */
+export async function storageBytesOf(
+	books: readonly Book[],
+	signal?: AbortSignal,
+): Promise<StorageTotal> {
 	const sources = new Map<string, Promise<StorageSource>>();
-	let total = 0;
+	let bytes = 0;
+	let isPartial = false;
 	for (const book of books) {
 		if (signal?.aborted) throw new Error("CANCELLED");
 		const connectorId = book.sourceConnectorId ?? "";
 		const source = sources.get(connectorId) ?? storageSourceFor(connectorId);
 		sources.set(connectorId, source);
 		const size = await source.then((s) => s.sizeOf(storageFileOf(s, book))).catch(() => null);
-		total += size ?? 0;
+		if (size == null) isPartial = true;
+		else bytes += size;
 	}
-	return total;
+	return { bytes, isPartial };
 }
 
 /**
  * Download all: Keep offline for each book, one after another. The free space
- * is checked for all of them before the first download (`STORAGE_FULL`);
+ * is checked for all of them before the first download (`STORAGE_FULL`), then
+ * `confirmSize` sees the total;
  * one book failing never stops the rest. A cancel stops after the book in
  * flight, whose interrupted download is not a failure.
  */
 export async function keepCollectionOffline(
 	books: readonly Book[],
-	{ signal, onProgress, describeError }: CollectionOfflineOptions,
+	{ signal, onProgress, describeError, confirmSize }: CollectionOfflineOptions,
 ): Promise<SequentialResult<Book>> {
 	const needed = await storageBytesOf(books, signal);
-	assertCanStore(needed, { hasStore: !!platformBackend(), freeBytes: await freeBytes() });
+	assertCanStore(needed.bytes, { hasStore: !!platformBackend(), freeBytes: await freeBytes() });
+	if (confirmSize && !(await confirmSize(needed)))
+		return { succeeded: 0, failures: [], cancelled: true };
 	let interrupted: Book | null = null;
 	const result = await runSequential({
 		items: books,

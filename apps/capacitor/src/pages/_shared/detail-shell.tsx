@@ -46,7 +46,7 @@ export interface DetailShellProps {
 	// Hero
 	cover: string | null | undefined;
 	coverFallback?: React.ReactNode;
-	/** Replaces the single cover, as a collection's fan of covers does; it keeps the cover's box. */
+	/** Replaces the single cover, as a collection's fan of covers does; also drawn while loading. */
 	coverArt?: React.ReactNode;
 	/** A page whose body is a cover grid takes the grid width. */
 	width?: PageWidth;
@@ -179,9 +179,12 @@ export const DetailShell: React.FC<DetailShellProps> = ({
 
 			{isLoading ? (
 				<DetailFrame width={width}>
-					<section className="flex gap-4" aria-busy="true">
-						<div className="aspect-2/3 w-28 shrink-0 rounded-md border border-border bg-muted" />
-						<div className="flex flex-1 items-center justify-center">
+					{/* The loaded hero's boxes and wrap, so its cover lands where this one stood. */}
+					<section className="flex flex-wrap gap-4" aria-busy="true">
+						{coverArt ?? (
+							<div className="aspect-2/3 w-28 shrink-0 rounded-md border border-border bg-muted" />
+						)}
+						<div className="flex min-w-0 flex-[1_1_10rem] items-center justify-center">
 							<Loader2 className="size-8 animate-spin text-muted-foreground" />
 						</div>
 					</section>

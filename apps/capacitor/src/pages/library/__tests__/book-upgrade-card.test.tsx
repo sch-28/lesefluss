@@ -279,13 +279,15 @@ describe("BookUpgradeCard without an original", () => {
 		);
 	});
 
-	it("is not checked for anyone but the owner, a serial chapter or a version 2 book", async () => {
+	it("is not checked for anyone but the owner, a serial chapter, a version 2 book or a page book", async () => {
 		for (const book of [
 			{ ...plain, isCopy: true },
 			{ ...plain, seriesId: "s1" },
 			{ ...plain, tokenizerVersion: 2 },
+			{ ...plain, positionUnit: "page" as const },
 		]) {
 			view = await render(<BookUpgradeCard book={book} />);
+			expect(view.container.querySelector("[data-testid=reserved-card]")).toBeNull();
 			await settle();
 			expect(view.text()).toBe("");
 			view.unmount();

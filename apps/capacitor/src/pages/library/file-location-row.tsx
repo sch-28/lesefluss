@@ -67,13 +67,19 @@ function moveFailedMessage(code: string): string {
 export function FileLocationRow({ book, isLoggedIn }: { book: Book; isLoggedIn: boolean }) {
 	const connections = connectorHooks.useConnections().data;
 	if (!hasStoragePlace(book) || book.isCopy) return null;
+	const canSync = isLoggedIn && SYNC_ENABLED;
 	return (
-		<ReservedCard isPending={connections === undefined} height="9rem" className="mt-4">
+		<ReservedCard
+			isPending={connections === undefined}
+			shape={<FileLocationCard book={book} isLoggedIn={canSync} label={null} reach="checking" />}
+			className="mt-4"
+		>
 			<FileLocationCard
 				book={book}
-				isLoggedIn={isLoggedIn && SYNC_ENABLED}
+				isLoggedIn={canSync}
 				label={connections?.find((c) => c.id === book.sourceConnectorId)?.label ?? null}
 				reach={storageReachOf(book, connections)}
+				className="mt-4"
 			/>
 		</ReservedCard>
 	);
@@ -84,11 +90,13 @@ function FileLocationCard({
 	isLoggedIn,
 	label,
 	reach,
+	className,
 }: {
 	book: Book;
 	isLoggedIn: boolean;
 	label: string | null;
 	reach: ReturnType<typeof storageReachOf>;
+	className?: string;
 }) {
 	const groupId = useId();
 	const queryClient = useQueryClient();
@@ -195,7 +203,7 @@ function FileLocationCard({
 			: null;
 
 	return (
-		<Card className="mt-4">
+		<Card className={className}>
 			<div ref={focus.box} className="flex flex-col gap-3" data-testid="file-location">
 				<p id={groupId} className={`${LIST_ROW_LABEL} m-0 font-medium`}>
 					File location
@@ -219,7 +227,9 @@ function FileLocationCard({
 							location === "not-connected"
 								? `${label ?? "Its connection"} isn't set up on this device.`
 								: choice === "yours"
-									? "Reads from your storage. Uses no sync space."
+									? book.filePath
+										? "The file is in your storage, and Keep offline holds a copy on this device. Uses no sync space."
+										: "Reads from your storage. Uses no sync space."
 									: isStored && reach !== "here"
 										? "Can be chosen on a device where this connection is set up."
 										: "Removes the copy in Lesefluss storage once the file in your storage is checked."

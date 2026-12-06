@@ -18,8 +18,11 @@ vi.mock("@/services/db/hooks/use-connectors", () => ({
 	connectorHooks: { useConnections: () => ({ data: connections.data }) },
 }));
 vi.mock("@/services/originals", () => ({ canKeepOriginals: () => true }));
+const toasts = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }));
+vi.mock("@/components/toast", () => ({ toast: toasts }));
 
-const { CollectionOfflineCard } = await import("../collection-offline-card");
+const { CollectionOfflineCard, collectionOfflineRuns } = await import("../collection-offline-card");
+const { keepOfflineRuns } = await import("../keep-offline-row");
 const { KeepRefused } = await import("@/services/connectors/collection-offline");
 
 const comic = (id: string, filePath: string | null = null) =>
@@ -42,6 +45,8 @@ let view: Rendered | undefined;
 afterEach(() => {
 	view?.unmount();
 	view = undefined;
+	collectionOfflineRuns.reset();
+	keepOfflineRuns.reset();
 });
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -103,10 +108,44 @@ describe("Download all on a collection from the user's storage (LESE-362)", () =
 		expect(view.text()).toContain("Vol 2: No room.");
 	});
 
+	it("holds its books so nothing else downloads them twice, and leaves one kept on its own alone", async () => {
+		let progress: (p: object) => void = () => {};
+		let finish: (result: object) => void = () => {};
+		run.keepCollectionOffline.mockImplementation(
+			(_books: Book[], options: { onProgress: (p: object) => void }) => {
+				progress = options.onProgress;
+				return new Promise((resolve) => {
+					finish = resolve;
+				});
+			},
+		);
+		keepOfflineRuns.set("1", { kind: "downloading", received: 0, total: 10 });
+		view = await render(
+			<CollectionOfflineCard
+				collection={collection}
+				books={[comic("1"), comic("2"), comic("3")]}
+			/>,
+		);
+		await click(button("Download all") as HTMLElement);
+		expect(run.keepCollectionOffline.mock.calls[0][0].map((b: Book) => b.id)).toEqual(["2", "3"]);
+		expect(keepOfflineRuns.get("1").kind).toBe("downloading");
+		expect(keepOfflineRuns.get("2").kind).toBe("inDownloadAll");
+		expect(keepOfflineRuns.get("3").kind).toBe("inDownloadAll");
+		progress({ done: 1, total: 2, current: "Vol 3" });
+		expect(keepOfflineRuns.get("2").kind).toBe("idle");
+		expect(keepOfflineRuns.get("3").kind).toBe("inDownloadAll");
+		finish({ succeeded: 2, failures: [], cancelled: false });
+		await flush();
+		expect(keepOfflineRuns.get("3").kind).toBe("idle");
+	});
+
 	it("holds its place while the connections load", async () => {
 		connections.data = undefined;
 		view = await render(<CollectionOfflineCard collection={collection} books={[comic("1")]} />);
 		expect(view.container.querySelector('[data-testid="reserved-card"]')).not.toBeNull();
+		expect(
+			view.container.querySelector("[data-testid=reserved-card] [inert]")?.textContent,
+		).toContain("Download all");
 	});
 
 	it("says why a book was refused in the words of its own Keep offline row", async () => {
@@ -144,5 +183,63 @@ describe("Download all on a collection from the user's storage (LESE-362)", () =
 		await flush();
 		expect(run.streamCollectionAgain.mock.calls[0][0].map((b: Book) => b.id)).toEqual(["1"]);
 		expect(view.container.querySelector('[role="alert"]')).toBeNull();
+	});
+
+	it("names who streams when no book is kept yet", async () => {
+		view = await render(
+			<CollectionOfflineCard collection={collection} books={[comic("1"), comic("2")]} />,
+		);
+		expect(view.text()).toContain("2 books stream from your storage as you read.");
+		await view.rerender(<CollectionOfflineCard collection={collection} books={[comic("1")]} />);
+		expect(view.text()).toContain("1 book streams from your storage as you read.");
+	});
+
+	it("asks the size first and shows it while it downloads (LESE-367)", async () => {
+		let confirmed: Promise<boolean> | undefined;
+		run.keepCollectionOffline.mockImplementation(
+			(
+				_books: Book[],
+				options: {
+					confirmSize: (t: { bytes: number; isPartial: boolean }) => Promise<boolean>;
+					onProgress: (p: object) => void;
+				},
+			) => {
+				confirmed = options.confirmSize({ bytes: 3 * 1024 ** 2, isPartial: false });
+				options.onProgress({ done: 0, total: 2, current: "Vol 1" });
+				return new Promise(() => {});
+			},
+		);
+		view = await render(
+			<CollectionOfflineCard collection={collection} books={[comic("1"), comic("2")]} />,
+		);
+		await click(button("Download all") as HTMLElement);
+		await expect(confirmed).resolves.toBe(true);
+		expect(view.text()).toContain("Downloading 1 of 2 (3 MB) · Vol 1");
+	});
+
+	it("goes on when the page is left, shows it again on return and says when it ends unseen", async () => {
+		let signal: AbortSignal | undefined;
+		let finish: (result: object) => void = () => {};
+		run.keepCollectionOffline.mockImplementation(
+			(books: Book[], options: { signal: AbortSignal; onProgress: (p: object) => void }) => {
+				signal = options.signal;
+				options.onProgress({ done: 0, total: books.length, current: "Vol 1" });
+				return new Promise((resolve) => {
+					finish = resolve;
+				});
+			},
+		);
+		const books = [comic("1"), comic("2")];
+		view = await render(<CollectionOfflineCard collection={collection} books={books} />);
+		await click(button("Download all") as HTMLElement);
+		view.unmount();
+		view = await render(<CollectionOfflineCard collection={collection} books={books} />);
+		expect(view.text()).toContain("Downloading 1 of 2 · Vol 1");
+		view.unmount();
+		view = undefined;
+		expect(signal?.aborted).toBe(false);
+		finish({ succeeded: 2, failures: [], cancelled: false });
+		await flush();
+		expect(toasts.success).toHaveBeenCalledWith("Download all in Saga finished");
 	});
 });

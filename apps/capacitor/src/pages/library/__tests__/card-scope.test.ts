@@ -98,10 +98,24 @@ describe("scopeCards", () => {
 	});
 });
 
+describe("a card's cover stack (LESE-367)", () => {
+	it("follows the collection's order, not the library's, unnumbered books last", () => {
+		const order = new Map([
+			["a", [detail(discworld, 2)]],
+			["b", [detail(discworld, null)]],
+			["c", [detail(discworld, 1)]],
+		]);
+		const s = scopeCards(items, [discworld], order, { searching: false, filtering: false });
+		const card = s.items.find((i) => i.kind === "collection");
+		expect(card?.kind === "collection" && card.books.map((b) => b.id)).toEqual(["c", "a", "b"]);
+	});
+});
+
 describe("cardHint", () => {
 	it("counts the books the list shows and the ones the cards hold", () => {
 		const items = buildLibraryItems([makeBook({ id: "a" }), makeBook({ id: "b" })], [], new Map());
 		expect(cardHint(items, 80, 1)).toBe("2 books · 80 more inside 1 collection card");
 		expect(cardHint(items.slice(0, 1), 3, 2)).toBe("1 book · 3 more inside 2 collection cards");
+		expect(cardHint([], 105, 1)).toBe("105 books inside 1 collection card");
 	});
 });

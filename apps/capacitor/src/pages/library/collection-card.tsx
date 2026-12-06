@@ -15,7 +15,7 @@ type Props = {
 	name: string;
 	/** "from Anna" on a copy of a friend's list. */
 	owner?: string;
-	/** Its books in the library; the first three make the stacked covers. */
+	/** Its books in the library, in the collection's order; the first three make the stacked covers. */
 	books: readonly Book[];
 	finished: number;
 	covers: ReadonlyMap<string, string>;
@@ -41,10 +41,15 @@ const CollectionCard: React.FC<Props> = ({
 	const handlers = useLongPress({ onTap: onOpen, onMenu });
 	const id = useId();
 	const detailsId = `${id}-details`;
-	const details = [bookCount(books.length), `${finished} / ${books.length} read`, owner]
+	const isGrid = surface === "grid";
+	// The grid's cover badge already says how many books it holds.
+	const details = [
+		isGrid ? null : bookCount(books.length),
+		`${finished} / ${books.length} read`,
+		owner,
+	]
 		.filter(Boolean)
 		.join(" · ");
-	const isGrid = surface === "grid";
 	const stack = picture ? [] : books.slice(0, 3);
 
 	return (
