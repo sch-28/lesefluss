@@ -1,9 +1,6 @@
 import { type Mark, textOffset } from "@lesefluss/core";
 import type { LinkRange } from "../../services/db/schema";
-
-/** The 2.x reader's bare URL, trimmed of trailing punctuation as it trimmed it. */
-const BARE_URL = /(?<!\S)https?:\/\/\S+/gi;
-const TRAILING_PUNCT = /[.,;:!?)\]}>'"]+$/;
+import { bareUrlLinks } from "./bare-urls";
 
 const wordEnd = (text: string, from: number) => {
 	const gap = text.slice(from).search(/\s/);
@@ -33,14 +30,5 @@ export function legacyLinks(
 			start: textOffset(wordChars[l.startWord]),
 			end: textOffset(wordEnd(text, wordChars[l.endWord])),
 		}));
-	const storedCount = marks.length;
-	for (const m of text.matchAll(BARE_URL)) {
-		const url = m[0].replace(TRAILING_PUNCT, "");
-		const start = m.index;
-		const end = start + url.length;
-		if (url.length <= "https://".length) continue;
-		if (marks.slice(0, storedCount).some((l) => l.start < end && start < l.end)) continue;
-		marks.push({ type: "link", href: url, start: textOffset(start), end: textOffset(end) });
-	}
-	return marks;
+	return [...marks, ...bareUrlLinks(text, marks)];
 }

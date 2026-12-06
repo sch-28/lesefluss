@@ -7,6 +7,7 @@ import {
 	textOffset,
 	type WordIndex,
 } from "@lesefluss/core";
+import { bareUrlLinks } from "./bare-urls";
 import { type LegacyColumns, legacyMarkup } from "./legacy-markup";
 import { blockAlignedCut, byStart, RangeSplitter, wordAtOrAfterChar } from "./section-cuts";
 
@@ -56,7 +57,11 @@ export function buildBookModel(
 	for (let w = 0; w < wordChars.length; w++) wordChars[w] = wordIndex.charOf(w);
 	const parsed = markupJson && parseBookMarkup(markupJson, text);
 	const { markup, hidden, titles } = parsed
-		? { markup: parsed, hidden: headingMarkers(text, parsed.headings), titles: undefined }
+		? {
+				markup: { ...parsed, marks: [...parsed.marks, ...bareUrlLinks(text, parsed.marks)] },
+				hidden: headingMarkers(text, parsed.headings),
+				titles: undefined,
+			}
 		: legacyMarkup(text, wordChars, legacy);
 	const sections = buildSections(text, markup, wordChars, maxWords);
 	const markupRejected = Boolean(markupJson) && !parsed;
