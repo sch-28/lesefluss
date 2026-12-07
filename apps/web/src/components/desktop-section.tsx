@@ -7,7 +7,7 @@ const RELEASES = "https://github.com/sch-28/lesefluss/releases";
  * release CI has attached them. Until then the page offers no download link, so
  * none can point at a file that does not exist yet.
  */
-export const DESKTOP_RELEASE: string | null = null;
+export const DESKTOP_RELEASE: string | null = "3.0.0";
 
 type DesktopBuild = {
 	id: string;
