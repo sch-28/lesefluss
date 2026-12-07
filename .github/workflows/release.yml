@@ -11,7 +11,8 @@ permissions:
 jobs:
   build:
     needs: [desktop-sign, desktop-windows]
-    runs-on: ubuntu-latest
+    # ImageMagick on ubuntu-latest (26.04) drops paths from the splash icon SVG in gen-icons.sh.
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
 
