@@ -9,6 +9,7 @@ const world = vi.hoisted(() => ({
 	addSharedEntryFromStorage: vi.fn(),
 	toast: { success: vi.fn(), warning: vi.fn() },
 	connections: [] as unknown[],
+	fingerprint: vi.fn(async (_id: string) => "f".repeat(64)),
 }));
 
 vi.mock("../../../services/social/collection-shares", () => ({
@@ -29,6 +30,9 @@ vi.mock("../../../services/db/hooks/use-connectors", () => ({
 vi.mock("../../../components/connectors/copy-access", () => ({ GetAccessSheet: () => null }));
 vi.mock("../../../components/toast", () => ({ toast: world.toast }));
 vi.mock("../../../services/sync", () => ({ scheduleSyncPush: vi.fn() }));
+vi.mock("../../../services/connectors/storage-fingerprint", () => ({
+	fingerprintStorageBook: world.fingerprint,
+}));
 
 const { useSharedListPlaces } = await import("../use-shared-list-places");
 
@@ -109,6 +113,8 @@ describe("useSharedListPlaces", () => {
 			}),
 		);
 		expect(world.toast.success).toHaveBeenCalledWith("Added from Anna's comics.");
+		// Reading the list together matches this book on the server only by its file's fingerprint (LESE-389).
+		expect(world.fingerprint).toHaveBeenCalledWith("book-1");
 	});
 
 	it("needs access when the sender gave this account no connection", async () => {

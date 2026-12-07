@@ -12,7 +12,7 @@ import {
 import {
 	isReadFromStorage,
 	StorageReadNote,
-	storageReadBlocker,
+	useStorageReadBlocker,
 } from "@/pages/library/storage-read-note";
 import { queryHooks } from "@/services/db/hooks";
 import { syncKeys } from "@/services/db/hooks/query-keys";
@@ -50,6 +50,7 @@ export function StartBuddyReadPicker({
 	const books = (library?.books ?? []).filter((b) => !b.originKey || !running.has(b.originKey));
 	const { data: cloudStorage } = useCloudStorage(picked !== null);
 	const syncedFiles = useSyncedFiles(picked !== null && !hasWords(picked) && !picked.isCopy);
+	const storageReadBlocker = useStorageReadBlocker(picked, picked !== null);
 	const blocker = picked
 		? buddyReadBlockerFor(
 				picked,
@@ -113,9 +114,7 @@ export function StartBuddyReadPicker({
 					isLoggedIn
 					bookId={picked.id}
 					bookTitle={picked.title}
-					blocker={
-						storageReadBlocker(picked) ?? (blocker ? BUDDY_READ_BLOCKER_TEXT[blocker] : null)
-					}
+					blocker={storageReadBlocker ?? (blocker ? BUDDY_READ_BLOCKER_TEXT[blocker] : null)}
 					note={
 						isReadFromStorage(picked) ? <StorageReadNote book={picked} fallback={note} /> : note
 					}

@@ -2,6 +2,11 @@ import { Button } from "@lesefluss/ui/button";
 import { type ReactNode, useState } from "react";
 import { PairDialog } from "@/components/connectors/pair-dialog";
 import { shareable } from "@/components/connectors/share-setup";
+import {
+	needsStorageFingerprint,
+	StorageFingerprintNote,
+	useStorageFingerprints,
+} from "@/components/connectors/storage-fingerprint-note";
 import { hasStoragePlace } from "@/services/connectors/streamed-book";
 import { connectorHooks } from "@/services/db/hooks/use-connectors";
 import { useServerSharesConnectors } from "@/services/db/hooks/use-server-shares-connectors";
@@ -19,15 +24,19 @@ type StorageBook = Pick<
 	| "isCopy"
 >;
 
-export const NO_FINGERPRINT_BLOCKER =
-	"Open it once so Lesefluss knows the file. Then friends can read it with you.";
-
 /** An own storage book friends read from her storage, through a connection shared with them. */
 export const isReadFromStorage = (book: StorageBook) => hasStoragePlace(book) && !book.isCopy;
 
-/** Friends' copies are matched to the file by its fingerprint, known once it was read whole. */
-export const storageReadBlocker = (book: StorageBook): string | null =>
-	isReadFromStorage(book) && !book.sourceSha256 ? NO_FINGERPRINT_BLOCKER : null;
+/**
+ * Friends' copies are matched to the file by its fingerprint. A book without one
+ * has its file read from the storage while the start sheet is open; until then
+ * the sheet shows how far that got, or what went wrong with a Retry.
+ */
+export function useStorageReadBlocker(book: StorageBook | null, isOpen: boolean): ReactNode {
+	const ids = book && needsStorageFingerprint(book) ? [book.id] : [];
+	const { state, retry } = useStorageFingerprints(ids, isOpen);
+	return state.kind === "ready" ? null : <StorageFingerprintNote state={state} onRetry={retry} />;
+}
 
 /**
  * The start sheet's note for a book from the host's storage: friends read it

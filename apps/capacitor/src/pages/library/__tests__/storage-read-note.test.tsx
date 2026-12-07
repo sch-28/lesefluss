@@ -27,8 +27,10 @@ vi.mock("@/components/connectors/pair-dialog", () => ({
 	},
 }));
 
-const { NO_FINGERPRINT_BLOCKER, StorageReadNote, isReadFromStorage, storageReadBlocker } =
-	await import("../storage-read-note");
+const { StorageReadNote, isReadFromStorage } = await import("../storage-read-note");
+const { needsStorageFingerprint } = await import(
+	"@/components/connectors/storage-fingerprint-note"
+);
 
 const atlas = makeBook({
 	id: "atlas",
@@ -83,12 +85,12 @@ describe("the buddy-read start sheet on a storage book (LESE-368.8)", () => {
 		expect(view.text()).toBe("Friends get a copy.");
 	});
 
-	it("can't start before the file was opened once, and leaves other books alone", () => {
-		expect(storageReadBlocker({ ...atlas, sourceSha256: null })).toBe(NO_FINGERPRINT_BLOCKER);
-		expect(NO_FINGERPRINT_BLOCKER).toContain("Open it once so Lesefluss knows the file.");
-		expect(storageReadBlocker(atlas)).toBeNull();
+	it("reads the file's fingerprint only for an own storage book without one (LESE-389)", () => {
+		expect(needsStorageFingerprint({ ...atlas, sourceSha256: null })).toBe(true);
+		expect(needsStorageFingerprint({ ...atlas, sourceSha256: null, isCopy: true })).toBe(false);
+		expect(needsStorageFingerprint(atlas)).toBe(false);
 		const pageBook = makeBook({ positionUnit: "page" });
-		expect(storageReadBlocker(pageBook)).toBeNull();
+		expect(needsStorageFingerprint(pageBook)).toBe(false);
 		expect(isReadFromStorage(pageBook)).toBe(false);
 		expect(isReadFromStorage({ ...atlas, isCopy: true })).toBe(false);
 	});

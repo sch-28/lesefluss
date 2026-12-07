@@ -228,8 +228,8 @@ export async function fingerprintRemoteFile(
 		signal,
 		onBytes,
 	}: { signal?: AbortSignal; onBytes?: (read: number, total: number) => void } = {},
-): Promise<{ sha256: string; total: number }> {
-	const { head, total } = await probeFile(source, file, signal);
+): Promise<{ sha256: string; total: number; format: StreamFormat | "cbr" | null }> {
+	const { head, total, format } = await probeFile(source, file, signal);
 	if (total > FINGERPRINT_MAX_BYTES) throw new Error("IMPORT_TOO_LARGE");
 	const hasher = createSha256();
 	hasher.update(head);
@@ -247,5 +247,5 @@ export async function fingerprintRemoteFile(
 		read += length;
 		onBytes?.(read, total);
 	}
-	return { sha256: hasher.hex(), total };
+	return { sha256: hasher.hex(), total, format };
 }

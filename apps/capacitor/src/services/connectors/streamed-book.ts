@@ -156,7 +156,7 @@ export function storageFileOf(
 }
 
 /** A pulled row says `txt` until its file lands. */
-const knownFormatOf = (book: Pick<Book, "originalFormat" | "fileFormat">) =>
+export const knownFormatOf = (book: Pick<Book, "originalFormat" | "fileFormat">) =>
 	book.originalFormat ?? (book.fileFormat === "txt" ? null : book.fileFormat);
 
 /** What streaming needs of the open book: its page count and format decide whether a full read proves its fingerprint. */

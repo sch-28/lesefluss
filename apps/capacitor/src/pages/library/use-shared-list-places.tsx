@@ -4,6 +4,7 @@ import type React from "react";
 import { useMemo, useState } from "react";
 import { GetAccessSheet } from "../../components/connectors/copy-access";
 import { toast } from "../../components/toast";
+import { fingerprintStorageBook } from "../../services/connectors/storage-fingerprint";
 import { bookKeys } from "../../services/db/hooks/query-keys";
 import { connectorHooks } from "../../services/db/hooks/use-connectors";
 import type { CollectionEntry } from "../../services/db/schema";
@@ -62,9 +63,13 @@ export function useSharedListPlaces(
 			path: place.path,
 			describeError: importErrorMessage,
 		})
-			.then(() => {
+			.then((bookId) => {
 				toast.success(`Added from ${place.label}.`);
 				scheduleSyncPush();
+				// The list's places match this book on the server only by its file's fingerprint.
+				fingerprintStorageBook(bookId).catch((err: unknown) =>
+					log.warn("social", "fingerprint after add from storage failed:", err),
+				);
 			})
 			.catch((err: unknown) => {
 				log.warn("social", "add from storage failed:", err);
