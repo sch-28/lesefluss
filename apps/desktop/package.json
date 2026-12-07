@@ -1,6 +1,6 @@
 {
 	"name": "@lesefluss/desktop",
-	"version": "3.1.0",
+	"version": "3.0.0",
 	"private": true,
 	"description": "Lesefluss for Linux and Windows: the app in an Electron window.",
 	"homepage": "https://lesefluss.app",
