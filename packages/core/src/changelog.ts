@@ -80,7 +80,7 @@ export const changelog: ChangelogEntry[] = [
 	},
 	{
 		date: "2026-12-07",
-		title: "Page books on your other devices",
+		title: "Comics and PDFs on your other devices",
 		tags: ["App"],
 		icon: "refresh-cw",
 		changes: [
