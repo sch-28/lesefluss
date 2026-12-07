@@ -110,6 +110,7 @@ const {
 	stopKeepingOffline,
 	storagePlaceOf,
 	storageReachOf,
+	streamBlockOf,
 	streamedBookFile,
 } = await import("../streamed-book");
 
@@ -432,5 +433,59 @@ describe("a catalog's file is named as the book was imported", () => {
 		expect(sniffFormat(zipWithoutMimetype, "Dune")).toBe("cbz");
 		const pulled = makeBook({ ...book, title: "Dune", originalFormat: null, fileFormat: "txt" });
 		expect(storageFileOf(catalog as never, pulled).name).toBe("Dune");
+	});
+});
+
+describe("whether a kept book can stream again (LESE-391)", () => {
+	const withPages = source as typeof source & { pageStream?: (path: string) => unknown };
+
+	it("streams a PDF within the cap", async () => {
+		expect(await streamBlockOf(book)).toBeNull();
+	});
+
+	it("can't stream a CBR, a file past the cap or a storage that sends only whole files", async () => {
+		const rar = new Uint8Array(MB);
+		rar.set([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07], 0);
+		state.file = rar;
+		expect(await streamBlockOf({ ...book, sourcePath: "comics/atlas.cbr" })).toBe("cbr");
+		state.file = pdf(MB);
+		const readBytes = source.readBytes;
+		const head = pdf(64 * 1024);
+		source.readBytes = async () => ({
+			status: 206,
+			contentRange: `bytes 0-${head.byteLength - 1}/${600 * MB}`,
+			bytes: head,
+			overflow: false,
+			body: "",
+		});
+		try {
+			expect(await streamBlockOf(book)).toBe("too-large");
+		} finally {
+			source.readBytes = readBytes;
+		}
+		state.whole = true;
+		expect(await streamBlockOf(book)).toBe("no-ranges");
+	});
+
+	it("streams a comic the catalog serves page by page", async () => {
+		state.whole = true;
+		withPages.pageStream = vi.fn(() => ({ count: 4, readPage: vi.fn() }));
+		try {
+			expect(await streamBlockOf({ ...book, sourcePath: "books/2#b2#pse=4.p" })).toBeNull();
+		} finally {
+			withPages.pageStream = undefined;
+		}
+	});
+
+	it("throws when the storage can't be asked", async () => {
+		const readBytes = source.readBytes;
+		source.readBytes = async () => {
+			throw new Error("SOURCE_UNREACHABLE");
+		};
+		try {
+			await expect(streamBlockOf(book)).rejects.toThrow("SOURCE_UNREACHABLE");
+		} finally {
+			source.readBytes = readBytes;
+		}
 	});
 });

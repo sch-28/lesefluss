@@ -120,28 +120,40 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 		setInLibrary(new Set([...known.keys()].map(sourceIdentityOf)));
 	}, [connectionId]);
 
-	const load = useCallback(async (src: StorageSource, crumb: Crumb, from: string | null) => {
-		const ticket = ++listing.current;
-		setLoading(true);
-		setError(null);
-		try {
-			const page = await src.list(crumb.location, from);
-			if (ticket !== listing.current) return;
-			setEntries((prev) => (from ? mergePage(prev, page.entries, src.sortsByName) : page.entries));
-			setCursor(page.cursor);
-		} catch (err) {
-			if (ticket !== listing.current) return;
-			logFailure("list failed", err);
-			setError(importErrorMessage(err));
-			// A failed next page keeps its cursor, so Load more tries it again.
-			if (!from) {
-				setEntries([]);
-				setCursor(null);
+	const load = useCallback(
+		async (
+			src: StorageSource,
+			crumb: Crumb,
+			from: string | null,
+			onGone?: () => void,
+		): Promise<void> => {
+			const ticket = ++listing.current;
+			setLoading(true);
+			setError(null);
+			try {
+				const page = await src.list(crumb.location, from);
+				if (ticket !== listing.current) return;
+				if (onGone && page.entries.length === 0) return onGone();
+				setEntries((prev) =>
+					from ? mergePage(prev, page.entries, src.sortsByName) : page.entries,
+				);
+				setCursor(page.cursor);
+			} catch (err) {
+				if (ticket !== listing.current) return;
+				if (onGone && err instanceof Error && err.message === "SOURCE_NOT_FOUND") return onGone();
+				logFailure("list failed", err);
+				setError(importErrorMessage(err));
+				// A failed next page keeps its cursor, so Load more tries it again.
+				if (!from) {
+					setEntries([]);
+					setCursor(null);
+				}
+			} finally {
+				if (ticket === listing.current) setLoading(false);
 			}
-		} finally {
-			if (ticket === listing.current) setLoading(false);
-		}
-	}, []);
+		},
+		[],
+	);
 
 	useEffect(() => {
 		let alive = true;
@@ -154,10 +166,18 @@ export function useStorageBrowser(connectionId: string, connectionLabel: string)
 		storageSourceFor(connectionId)
 			.then((src) => {
 				if (!alive) return;
-				const start = keptTrail(connectionId, { location: src.root, title: connectionLabel });
+				const root = { location: src.root, title: connectionLabel };
+				const start = keptTrail(connectionId, root);
 				setSource(src);
 				setTrail(start);
-				void load(src, start[start.length - 1], null);
+				// A remembered folder that is gone or empty now opens the root instead.
+				const backToRoot = () => {
+					if (!alive) return;
+					lastTrails.delete(connectionId);
+					setTrail([root]);
+					void load(src, root, null);
+				};
+				void load(src, start[start.length - 1], null, start.length > 1 ? backToRoot : undefined);
 			})
 			.catch((err) => {
 				if (!alive) return;

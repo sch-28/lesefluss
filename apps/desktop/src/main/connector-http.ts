@@ -12,6 +12,7 @@ import {
 import { PAGE_FILE_CAPS } from "../../../../packages/core/src/page-files";
 import type { ConnectorHead, ConnectorOpen } from "../shared/ipc-contract";
 import { E_CONNECTOR_REFUSED, parseConnectorConfig } from "./connector-store";
+import type { KeyTestBudget } from "./key-test-budget";
 
 export const E_CONNECTOR_NETWORK = "E_CONNECTOR_NETWORK";
 
@@ -293,6 +294,10 @@ export type ConnectorHttpDeps = {
 	 */
 	lookup: HostLookup;
 	now?: () => Date;
+	/** Taken by each draft open, the page's Test connection; unset for main's own key tests, which take it themselves. */
+	draftTests?: KeyTestBudget;
+	/** Ids the page saved keys under and has not opened since: their first open is a key test too. */
+	untestedIds?: Set<string>;
 };
 
 /**
@@ -304,6 +309,8 @@ export function createConnectorHttp({
 	fetch,
 	lookup,
 	now = () => new Date(),
+	draftTests,
+	untestedIds,
 }: ConnectorHttpDeps) {
 	const streams = new Map<string, OpenStream>();
 	const keyOf = (owner: number, stream: string) => `${owner}:${stream}`;
@@ -358,6 +365,11 @@ export function createConnectorHttp({
 			const key = keyOf(owner, call.stream);
 			if (streams.has(key) || countOf(owner) >= MAX_STREAMS_PER_PAGE)
 				throw new Error(E_CONNECTOR_REFUSED);
+			const untestedId =
+				"id" in call.connection && untestedIds?.has(call.connection.id) ? call.connection.id : null;
+			if (("draft" in call.connection || untestedId) && draftTests && !draftTests.take())
+				throw new Error(E_CONNECTOR_REFUSED);
+			if (untestedId) untestedIds?.delete(untestedId);
 			const open: OpenStream = {
 				owner,
 				abort: new AbortController(),

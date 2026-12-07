@@ -13,9 +13,11 @@ import type { StorageSource } from "./storage-source";
 import {
 	hasStoragePlace,
 	keepBookOffline,
+	type StreamBlock,
 	stopKeepingOffline,
 	storageFileOf,
 	storageReachOf,
+	streamBlockOf,
 } from "./streamed-book";
 
 /** Keep offline found the storage's file is no longer this book, or the book left the library. */
@@ -112,16 +114,36 @@ export async function keepCollectionOffline(
 	};
 }
 
-/** Stream all: every kept book forgets its file on this device and reads from the storage again. */
-export function streamCollectionAgain(
+/** A kept book Stream all left on this device, and why. */
+export type StayedBook = { item: Book; why: StreamBlock };
+
+export type StreamAllResult = SequentialResult<Book> & { stayed: StayedBook[] };
+
+/** The storage could not be asked whether a kept book streams, so its file stays. */
+export const STREAM_CHECK_FAILED = "STREAM_CHECK_FAILED";
+
+/**
+ * Stream all: every kept book that can be read from the storage again forgets
+ * its file on this device. One that can't (a CBR, a file past the stream cap,
+ * a storage without ranges) stays kept and is listed in `stayed`.
+ */
+export async function streamCollectionAgain(
 	books: readonly Book[],
 	{ onProgress, describeError }: Omit<CollectionOfflineOptions, "signal">,
-): Promise<SequentialResult<Book>> {
-	return runSequential({
+): Promise<StreamAllResult> {
+	const stayed: StayedBook[] = [];
+	const result = await runSequential({
 		items: books,
 		label: (book) => book.title,
 		describeError,
 		onProgress,
-		run: (book) => stopKeepingOffline(book.id),
+		run: async (book) => {
+			const why = await streamBlockOf(book).catch(() => {
+				throw new Error(STREAM_CHECK_FAILED);
+			});
+			if (why) stayed.push({ item: book, why });
+			else await stopKeepingOffline(book.id);
+		},
 	});
+	return { ...result, succeeded: result.succeeded - stayed.length, stayed };
 }

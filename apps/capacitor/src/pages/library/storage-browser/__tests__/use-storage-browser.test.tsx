@@ -209,6 +209,42 @@ describe("the storage browser's states (LESE-365)", () => {
 		expect(source.list).toHaveBeenCalledWith("comics/part-7/", null);
 	});
 
+	it.each([
+		["gone", () => Promise.reject(new Error("SOURCE_NOT_FOUND"))],
+		["empty", async () => ({ ...listing, entries: [] })],
+	])("opens the root when the remembered folder is %s now (LESE-391)", async (_, gone) => {
+		await act(async () => browser.open({ location: "comics/part-7/", title: "part-7" }));
+		view?.unmount();
+		vi.mocked(source.list).mockClear();
+		vi.mocked(source.list).mockImplementationOnce(gone as never);
+		view = await render(<Probe />);
+		await flush();
+		expect(browser.trail.map((c) => c.title)).toEqual(["Shelf"]);
+		expect(vi.mocked(source.list).mock.calls).toEqual([
+			["comics/part-7/", null],
+			["comics/", null],
+		]);
+		expect(browser.error).toBeNull();
+		expect(browser.entries.map((e) => e.name)).toEqual(["1.cbz", "2.cbz"]);
+		view?.unmount();
+		vi.mocked(source.list).mockClear();
+		view = await render(<Probe />);
+		await flush();
+		expect(vi.mocked(source.list).mock.calls).toEqual([["comics/", null]]);
+	});
+
+	it("keeps the remembered folder through a passing outage (LESE-391)", async () => {
+		await act(async () => browser.open({ location: "comics/part-7/", title: "part-7" }));
+		view?.unmount();
+		vi.mocked(source.list).mockClear();
+		vi.mocked(source.list).mockRejectedValueOnce(new Error("SOURCE_OFFLINE"));
+		view = await render(<Probe />);
+		await flush();
+		expect(browser.trail.map((c) => c.title)).toEqual(["Shelf", "part-7"]);
+		expect(browser.error).not.toBeNull();
+		expect(vi.mocked(source.list).mock.calls).toEqual([["comics/part-7/", null]]);
+	});
+
 	it("fills the bar by the batch, never back to empty when the next file starts", async () => {
 		type Opts = {
 			onProgress: (p: { done: number; total: number; current: string }) => void;

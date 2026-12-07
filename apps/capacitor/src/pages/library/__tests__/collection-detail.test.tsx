@@ -79,11 +79,22 @@ vi.mock("../keep-offline-row", async (original) => ({
 	...keep,
 }));
 
-const fingerprint = vi.hoisted(() => ({ run: vi.fn(async (_id: string) => "f".repeat(64)) }));
-vi.mock("../../../services/connectors/storage-fingerprint", async (original) => ({
-	...(await original<typeof import("../../../services/connectors/storage-fingerprint")>()),
-	fingerprintStorageBook: fingerprint.run,
+const fingerprint = vi.hoisted(() => ({
+	run: vi.fn(async (_id: string) => "f".repeat(64)),
+	failed: new Map<string, string>(),
 }));
+vi.mock("../../../services/connectors/storage-fingerprint", async (original) => {
+	const actual =
+		await original<typeof import("../../../services/connectors/storage-fingerprint")>();
+	return {
+		...actual,
+		fingerprintStorageBook: fingerprint.run,
+		fingerprintRunOf: (id: string) => {
+			const code = fingerprint.failed.get(id);
+			return code ? { kind: "failed", code } : actual.fingerprintRunOf(id);
+		},
+	};
+});
 vi.mock("../../../components/social/collection-read-card", () => ({
 	CollectionReadCards: () => null,
 }));
@@ -135,6 +146,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	reach.here = false;
 	sharing.together = [];
+	fingerprint.failed.clear();
 	listPlaces.byEntry.clear();
 	localStorage.clear();
 	state.books = [
@@ -221,6 +233,18 @@ describe("reading a list together with streamed storage books (LESE-389)", () =>
 		view = await render(<CollectionDetail id="c1" />);
 		await flush();
 		expect(fingerprint.run.mock.calls.map(([id]) => id)).toEqual(["a"]);
+	});
+
+	it("names the book a failed read was for, and what the read is for (LESE-391)", async () => {
+		streamedBooks();
+		fingerprint.failed.set("a", "SOURCE_NOT_FOUND");
+		sharing.together = [{ shareId: "s1", friend: null, state: "active" }];
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		const note = document.body.querySelector("[data-testid=storage-fingerprint-failed]");
+		expect(note?.textContent).toContain(
+			'For reading together, "Guards! Guards!" couldn\'t be read.',
+		);
 	});
 
 	it("reads nothing on a list nobody reads together", async () => {

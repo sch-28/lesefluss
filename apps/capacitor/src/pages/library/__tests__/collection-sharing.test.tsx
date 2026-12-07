@@ -177,6 +177,15 @@ describe("sharing on a collection's page", () => {
 		expect(state.share.mock.calls[0]?.[0]).toMatchObject({ readTogether: true });
 	});
 
+	it("offers Read together on an unordered collection too (LESE-391)", async () => {
+		view = await render(<Page ordered={false} />);
+		await click("Read together");
+		const ask = view.container.querySelector(
+			'[data-testid="share-collection-together"] input',
+		) as HTMLInputElement;
+		expect(ask.checked).toBe(true);
+	});
+
 	it("a plain share sends no ask", async () => {
 		view = await render(<Page />);
 		await click("Share collection");

@@ -245,6 +245,27 @@ export function streamedBookFile(
 	};
 }
 
+/** Why a kept book can't be read from the user's storage again, so freeing its file would leave it unreadable. */
+export type StreamBlock = "cbr" | "too-large" | "no-ranges";
+
+const STREAM_BLOCK_OF: Record<string, StreamBlock> = {
+	STREAM_KEEP_OFFLINE: "cbr",
+	IMPORT_TOO_LARGE: "too-large",
+	SOURCE_NO_RANGES: "no-ranges",
+};
+
+/** Opens the book's storage file the way the reader does; null when it streams, any other failure throws. */
+export async function streamBlockOf(book: StreamedBook): Promise<StreamBlock | null> {
+	try {
+		await streamedBookFile(book).format();
+		return null;
+	} catch (err) {
+		const block = STREAM_BLOCK_OF[err instanceof Error ? err.message : ""];
+		if (!block) throw err;
+		return block;
+	}
+}
+
 export type KeepOfflineOptions = {
 	signal?: AbortSignal;
 	/** The download's bytes so far, of `total`, then the copy into the app's files as a share. */

@@ -98,7 +98,9 @@ const {
 	getCollectionBookIds,
 	getCollectionMembers,
 	getCollections,
+	getWatchedCollections,
 	setCollectionDisplay,
+	setCollectionWatched,
 	setMembershipOrder,
 } = await import("../../db/queries/collections");
 const { deleteBook, hardDeleteBook } = await import("../../db/queries/books");
@@ -200,6 +202,18 @@ describe("watching a folder (LESE-270.6)", () => {
 		const [collection] = await getCollections();
 		expect(collection).toMatchObject({ id, display: null, sourcePath: FOLDER.path });
 		expect(await getCollectionBookIds(id)).toEqual(["b1", "b2"]);
+	});
+
+	it("watching another folder into a series moves its watch there, off the old folder (LESE-391)", async () => {
+		const id = await intoOrderedCollection("part-7", [], FOLDER, { series: true });
+		await setCollectionWatched(id, true);
+		const other = { connectorId: FOLDER.connectorId, path: "comics/other/" };
+		expect(await watchFolder(other, "Part-7", { series: true })).toBe(id);
+		const watched = await getWatchedCollections();
+		expect(watched.map((c) => [c.id, c.sourcePath])).toEqual([[id, other.path]]);
+		state.files = ["comics/other/1.cbz"];
+		await checkWatchedFolders(id);
+		expect(state.imported.map((run) => run.folderPath)).toEqual([other.path]);
 	});
 
 	it("shows a folder's collection as one card by default", async () => {

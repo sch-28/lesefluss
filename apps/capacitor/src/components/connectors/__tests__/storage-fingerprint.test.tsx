@@ -149,6 +149,7 @@ const { _resetFingerprintRunsForTests, fingerprintRunOf, fingerprintStorageBook 
 const { useStorageReadBlocker } = await import("@/pages/library/storage-read-note");
 const { StartBuddyReadSheet } = await import("@/pages/library/book-buddy-read");
 const { ShareCollectionSheet } = await import("@/components/social/share-collection-sheet");
+const { fingerprintFailureText } = await import("@/components/connectors/storage-fingerprint-note");
 
 /** A PDF of `size` bytes whose content differs per offset, so a skipped or doubled part changes its hash. */
 function pdf(size: number): Uint8Array {
@@ -478,5 +479,15 @@ describe("sharing a list that holds a streamed storage book (LESE-389)", () => {
 		expect(view.getButton("Share with Anna").disabled).toBe(true);
 		await click(view.getButton("Retry"));
 		await settle(() => view?.getButton("Share with Anna").disabled === false);
+	});
+});
+
+describe("a storage read's failure text (LESE-391)", () => {
+	it("asks for the storage's name and password, never a catalog's", () => {
+		const text = fingerprintFailureText("SOURCE_LOGIN_NEEDED");
+		expect(text).toBe(
+			"Your storage needs a name and password. Add them in Settings → Your storage.",
+		);
+		expect(text.toLowerCase()).not.toContain("catalog");
 	});
 });

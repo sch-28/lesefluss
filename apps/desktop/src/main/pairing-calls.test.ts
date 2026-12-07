@@ -6,7 +6,8 @@ import {
 	type PairCode,
 	type PairSendQuestion,
 } from "../../../../packages/core/src/pairing";
-import { createPairCallHandler, KEY_TEST_WINDOW_MS, KEY_TESTS_PER_WINDOW } from "./pairing-calls";
+import { createKeyTestBudget, KEY_TEST_WINDOW_MS, KEY_TESTS_PER_WINDOW } from "./key-test-budget";
+import { createPairCallHandler } from "./pairing-calls";
 
 const SECRET_KEY = "wJalrXUtnFEMI-K7MDENG-bPxRfiCYEXAMPLEKEY";
 const ID = "a1b2c3d4e5f60001";
@@ -329,7 +330,7 @@ describe("pair:call between two accounts (LESE-368)", () => {
 				saveConfig: async () => {},
 				testConfig,
 			}),
-			{ now: () => now },
+			{ keyTests: createKeyTestBudget(() => now) },
 		);
 		const test = () => handler({ op: "testWith", args: [ID, OTHER] });
 		for (let i = 0; i < KEY_TESTS_PER_WINDOW; i++) await test();

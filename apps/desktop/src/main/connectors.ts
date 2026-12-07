@@ -9,6 +9,7 @@ import { type ConnectorStore, createConnectorStore, isConnectorKey } from "./con
 import { DEV_URL } from "./dev-env";
 import { e2eKeyring } from "./e2e-hooks";
 import { senderWindow } from "./ipc";
+import { type KeyTestBudget, pageKeyTests } from "./key-test-budget";
 import { safeStorageCipher } from "./keyring";
 import { isAppNavigation } from "./navigation";
 import { APP_ORIGIN } from "./protocol";
@@ -30,8 +31,10 @@ export function connectorStore(): ConnectorStore {
 
 const idOf = (payload: unknown) => (payload as { id?: unknown } | null)?.id;
 
-export function newConnectorHttp() {
+export function newConnectorHttp(draftTests?: KeyTestBudget, untestedIds?: Set<string>) {
 	return createConnectorHttp({
+		draftTests,
+		untestedIds,
 		config: (id) => connectorStore().get(id),
 		fetch: createCheckedFetch((address) => !isLinkLocalAddress(address)),
 		lookup: async (hostname) =>
@@ -40,7 +43,9 @@ export function newConnectorHttp() {
 }
 
 export function registerConnectorHandlers(): void {
-	const http = newConnectorHttp();
+	// Saving keys and opening them by id would otherwise test keys past the budget.
+	const untestedIds = new Set<string>();
+	const http = newConnectorHttp(pageKeyTests, untestedIds);
 	const watched = new Set<number>();
 	const ownerOf = (sender: WebContents) => {
 		if (!watched.has(sender.id)) {
@@ -60,10 +65,12 @@ export function registerConnectorHandlers(): void {
 		return sender.id;
 	};
 
-	ipcMain.handle(CHANNELS.connectorsSave, (event, payload: unknown) => {
+	ipcMain.handle(CHANNELS.connectorsSave, async (event, payload: unknown) => {
 		senderWindow(event);
 		const config = (payload as { config?: unknown } | null)?.config;
-		return connectorStore().save(idOf(payload), config);
+		const id = idOf(payload);
+		await connectorStore().save(id, config);
+		if (typeof id === "string") untestedIds.add(id);
 	});
 	ipcMain.handle(CHANNELS.connectorsGet, async (event, payload: unknown) => {
 		senderWindow(event);

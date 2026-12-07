@@ -264,6 +264,10 @@ describe("SessionSummarySheet", () => {
 		expect(document.querySelector("[data-testid=summary-speed-delta]")?.textContent).toBe(
 			"↑50 vs avg",
 		);
+		// The chip wraps under the speed at 360 px instead of running over the tile (LESE-391).
+		expect(
+			document.querySelector("[data-testid=summary-speed-line]")?.className.split(" "),
+		).toContain("flex-wrap");
 	});
 
 	it("shows an RSVP sitting's speed and the time it saved", async () => {

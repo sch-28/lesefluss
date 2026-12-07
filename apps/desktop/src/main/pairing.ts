@@ -3,6 +3,7 @@ import { createPairEngine, type PairSendQuestion } from "../../../../packages/co
 import { CHANNELS } from "../shared/ipc-contract";
 import { connectorStore, newConnectorHttp } from "./connectors";
 import { senderWindow } from "./ipc";
+import { pageKeyTests } from "./key-test-budget";
 import { createPairKeyTest } from "./pair-key-test";
 import { sendQuestionText } from "./pair-send-question";
 import { createPairCallHandler } from "./pairing-calls";
@@ -37,7 +38,7 @@ export function registerPairingHandlers(): void {
 		confirmSend: (question) => confirmSendDialog(caller, question),
 		testConfig: createPairKeyTest(newConnectorHttp()),
 	});
-	const call = createPairCallHandler(engine);
+	const call = createPairCallHandler(engine, { keyTests: pageKeyTests });
 	ipcMain.handle(CHANNELS.pairCall, (event, payload: unknown) => {
 		caller = senderWindow(event);
 		return call(payload);

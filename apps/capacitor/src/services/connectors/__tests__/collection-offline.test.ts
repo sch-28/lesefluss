@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
 	kept: [] as string[],
 	freed: [] as string[],
 	outcome: {} as Record<string, "attached" | "different" | "gone" | Error>,
+	blocks: {} as Record<string, "cbr" | "too-large" | "no-ranges" | Error>,
 	/** Called while a book downloads, to act mid-run. */
 	during: null as ((bookId: string) => void) | null,
 }));
@@ -28,6 +29,11 @@ vi.mock("../streamed-book", async (original) => ({
 		if (outcome instanceof Error) throw outcome;
 		if (outcome === "attached") state.kept.push(book.id);
 		return outcome;
+	}),
+	streamBlockOf: vi.fn(async (book: Book) => {
+		const block = state.blocks[book.id];
+		if (block instanceof Error) throw block;
+		return block ?? null;
 	}),
 	stopKeepingOffline: vi.fn(async (id: string) => {
 		if (id === "broken") throw new Error("nope");
@@ -60,6 +66,7 @@ beforeEach(() => {
 	state.kept = [];
 	state.freed = [];
 	state.outcome = {};
+	state.blocks = {};
 	state.during = null;
 });
 
@@ -152,5 +159,25 @@ describe("a collection from the user's storage, all at once (LESE-362)", () => {
 		);
 		expect(state.freed).toEqual(["a", "c"]);
 		expect(result.failures.map((f) => f.item.id)).toEqual(["broken"]);
+	});
+
+	it("Stream all keeps the books that can't stream and says why (LESE-391)", async () => {
+		state.blocks = { rar: "cbr", huge: "too-large", offline: new Error("SOURCE_UNREACHABLE") };
+		const result = await streamCollectionAgain(
+			[comic("a"), comic("rar"), comic("huge"), comic("offline")].map((b) => ({
+				...b,
+				filePath: "x",
+			})),
+			{ describeError },
+		);
+		expect(state.freed).toEqual(["a"]);
+		expect(result.succeeded).toBe(1);
+		expect(result.stayed.map((s) => [s.item.id, s.why])).toEqual([
+			["rar", "cbr"],
+			["huge", "too-large"],
+		]);
+		expect(result.failures.map((f) => [f.item.id, f.reason])).toEqual([
+			["offline", "STREAM_CHECK_FAILED"],
+		]);
 	});
 });

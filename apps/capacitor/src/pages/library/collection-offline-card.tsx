@@ -14,11 +14,15 @@ import {
 	collectionOfflineSplit,
 	KeepRefused,
 	keepCollectionOffline,
+	STREAM_CHECK_FAILED,
+	type StayedBook,
 	streamCollectionAgain,
 } from "@/services/connectors/collection-offline";
+import type { StreamBlock } from "@/services/connectors/streamed-book";
 import { connectorHooks } from "@/services/db/hooks/use-connectors";
 import type { Book, Collection } from "@/services/db/schema";
 import { canKeepOriginals } from "@/services/originals";
+import { bookTitle } from "@/utils/entry-title";
 import {
 	isKeepBusy,
 	keepFailedMessage,
@@ -31,10 +35,12 @@ type Action = "keep" | "free";
 
 type Failure = { id: string; title: string; reason: string };
 
+type Stayed = { id: string; title: string; why: StreamBlock };
+
 type RunState =
 	| { kind: "idle" }
 	| { kind: "running"; action: Action; progress: SequentialProgress; size: DownloadTotal | null }
-	| { kind: "done"; action: Action; failures: Failure[]; error: string | null };
+	| { kind: "done"; action: Action; failures: Failure[]; stayed: Stayed[]; error: string | null };
 
 /** Per collection id: a run goes on when its page is left. */
 export const collectionOfflineRuns = createRunStore<RunState>({ kind: "idle" });
@@ -45,6 +51,20 @@ const keepError = (err: unknown) =>
 		: keepFailedMessage(err instanceof Error ? err.message : "");
 
 const FAILED_HEADING: Record<Action, string> = { keep: "downloaded", free: "freed" };
+
+const STAYED_WHY: Record<StreamBlock, string> = {
+	cbr: "a CBR comic can't be read from your storage",
+	"too-large": "the file is too large to read through from your storage",
+	"no-ranges": "your storage only hands out whole files",
+};
+
+const freeError = (err: unknown) =>
+	err instanceof Error && err.message === STREAM_CHECK_FAILED
+		? "Your storage could not be reached, so it stays on this device."
+		: "The file could not be removed. Try again.";
+
+const booksStayed = (count: number) =>
+	`${count === 1 ? "1 book stays" : `${count} books stay`} on this device because ${count === 1 ? "it can't" : "they can't"} stream`;
 
 function statusText(state: RunState, kept: number, streamed: number): string {
 	if (state.kind === "running") {
@@ -66,20 +86,28 @@ function finish(
 	action: Action,
 	failures: { item: Book; reason: string }[],
 	error: string | null = null,
+	stayedBooks: readonly StayedBook[] = [],
 ) {
+	const stayed = stayedBooks.map(({ item, why }) => ({ id: item.id, title: bookTitle(item), why }));
 	collectionOfflineRuns.set(collection.id, {
 		kind: "done",
 		action,
 		failures: failures.map(({ item, reason }) => ({ id: item.id, title: item.title, reason })),
+		stayed,
 		error,
 	});
 	// The card says how it ended; a page left meanwhile gets a toast instead.
 	if (collectionOfflineRuns.isWatched(collection.id)) return;
 	const heading = action === "keep" ? "Download all" : "Stream all";
+	const notDone =
+		failures.length > 0
+			? `${failures.length === 1 ? "1 book was" : `${failures.length} books were`} not ${FAILED_HEADING[action]}`
+			: null;
+	const stays = stayed.length > 0 ? booksStayed(stayed.length) : null;
 	if (error) toast.error(`${heading} in ${collection.name} stopped: ${error}`);
-	else if (failures.length > 0)
+	else if (notDone || stays)
 		toast.warning(
-			`${heading} in ${collection.name} finished; ${failures.length === 1 ? "1 book was" : `${failures.length} books were`} not ${FAILED_HEADING[action]}. The collection lists why.`,
+			`${heading} in ${collection.name} finished. ${[notDone, stays].filter(Boolean).join(". ")}. The collection lists why.`,
 		);
 	else toast.success(`${heading} in ${collection.name} finished`);
 }
@@ -133,11 +161,11 @@ async function streamAll(collection: Collection, books: readonly Book[]) {
 		size: null,
 	});
 	const result = await streamCollectionAgain(books, {
-		describeError: () => "The file could not be removed. Try again.",
+		describeError: freeError,
 		onProgress: (progress) =>
 			collectionOfflineRuns.set(key, { kind: "running", action: "free", progress, size: null }),
 	});
-	finish(collection, "free", result.failures);
+	finish(collection, "free", result.failures, null, result.stayed);
 }
 
 /**
@@ -211,6 +239,9 @@ function OfflineCardView({
 }) {
 	const isRunning = state.kind === "running";
 	const status = statusText(state, kept, streamed);
+	// Every kept book already said it can't stream, so another Stream all would do nothing.
+	const allStayed =
+		state.kind === "done" && state.action === "free" && !state.error && state.stayed.length >= kept;
 	const actions = isRunning
 		? state.action === "keep" && (
 				<Button variant="outline" size="sm" onClick={onCancel}>
@@ -224,7 +255,7 @@ function OfflineCardView({
 							Download all
 						</Button>
 					)}
-					{kept > 0 && (
+					{kept > 0 && !allStayed && (
 						<Button variant="outline" size="sm" onClick={onStreamAll}>
 							Stream all
 						</Button>
@@ -264,6 +295,18 @@ function OfflineCardView({
 							</ul>
 						</>
 					)}
+				</div>
+			)}
+			{state.kind === "done" && !state.error && state.stayed.length > 0 && (
+				<div className="text-muted-foreground text-sm" data-testid="collection-offline-stayed">
+					<p className="m-0">{booksStayed(state.stayed.length)}:</p>
+					<ul className="mt-1 mb-0 list-disc pl-5">
+						{state.stayed.map((book) => (
+							<li key={book.id}>
+								{book.title}: {STAYED_WHY[book.why]}
+							</li>
+						))}
+					</ul>
 				</div>
 			)}
 		</Card>

@@ -5,7 +5,9 @@ import { getBook, getSourcePathsSeen, rememberSkippedSources } from "../db/queri
 import {
 	type CollectionFolder,
 	getCollectionBookIds,
+	getCollectionByFolder,
 	getWatchedCollections,
+	setCollectionFolder,
 	setCollectionWatched,
 } from "../db/queries/collections";
 import { queryClient } from "../query-client";
@@ -222,6 +224,7 @@ export function checkWatchedFoldersOnOpen(onDone: (summary: WatchSummary) => voi
 /**
  * Watch on: the folder's collection (the one an import of it made, else a new
  * one named after it) gets the folder's new files from now on, starting now.
+ * A series joined from another folder is watched at this one, never its old one.
  */
 export async function watchFolder(
 	folder: CollectionFolder,
@@ -229,6 +232,7 @@ export async function watchFolder(
 	shape?: CollectionShape,
 ): Promise<string> {
 	const id = await intoOrderedCollection(name, [], folder, shape);
+	if ((await getCollectionByFolder(folder))?.id !== id) await setCollectionFolder(id, folder);
 	await setCollectionWatched(id, true);
 	refreshLibrary();
 	scheduleSyncPush();

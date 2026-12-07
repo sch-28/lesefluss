@@ -18,6 +18,7 @@ import {
 	E_CONNECTOR_REFUSED,
 	isConnectorKey,
 } from "./connector-store";
+import { createKeyTestBudget, KEY_TESTS_PER_WINDOW } from "./key-test-budget";
 import { isSecretKey } from "./secret-keys";
 import { type Cipher, createSecretStore, KEYRING_REQUIRED } from "./secret-store";
 
@@ -76,7 +77,12 @@ function answer(status: number, chunks: Uint8Array[] = [], headers: Record<strin
 	return { state, response: new Response(status === 204 ? null : body, { status, headers }) };
 }
 
-function setup(configs: Record<string, ConnectorConfig>, respond?: () => Response) {
+function setup(
+	configs: Record<string, ConnectorConfig>,
+	respond?: () => Response,
+	draftTests?: ReturnType<typeof createKeyTestBudget>,
+	untestedIds?: Set<string>,
+) {
 	const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
 		respond ? respond() : answer(200, [new TextEncoder().encode("ok")]).response,
 	);
@@ -85,6 +91,8 @@ function setup(configs: Record<string, ConnectorConfig>, respond?: () => Respons
 		fetch: fetch as unknown as typeof globalThis.fetch,
 		lookup,
 		now: () => new Date("2026-11-30T12:00:00Z"),
+		draftTests,
+		untestedIds,
 	});
 	return { http, fetch };
 }
@@ -305,6 +313,30 @@ describe("requests from the page", () => {
 		expect(fetch).toHaveBeenCalledOnce();
 		const headers = fetch.mock.calls[0][1]?.headers as Record<string, string>;
 		expect(headers.authorization).toMatch(/Credential=AKIDEXAMPLE\//);
+	});
+
+	it("takes a draft's Test connection from the key-test budget pairing shares (LESE-391)", async () => {
+		const budget = createKeyTestBudget(() => 0);
+		for (let i = 1; i < KEY_TESTS_PER_WINDOW; i++) expect(budget.take()).toBe(true);
+		const { http, fetch } = setup({ c1: s3 }, undefined, budget);
+		await http.open(1, call({ stream: "t1", connection: { draft: s3 }, url: DRAFT_LIST }));
+		await refused(http.open(1, call({ stream: "t2", connection: { draft: s3 }, url: DRAFT_LIST })));
+		expect(fetch).toHaveBeenCalledOnce();
+		await http.open(1, call({ stream: "t3" }));
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect(budget.take()).toBe(false);
+	});
+
+	it("takes a just-saved connection's first open from the same budget, so save-then-open is no free key test (LESE-391)", async () => {
+		const budget = createKeyTestBudget(() => 0);
+		for (let i = 1; i < KEY_TESTS_PER_WINDOW; i++) expect(budget.take()).toBe(true);
+		const untested = new Set(["c1", "c2"]);
+		const { http, fetch } = setup({ c1: s3, c2: s3 }, undefined, budget, untested);
+		await http.open(1, call({ stream: "s1" }));
+		await http.open(1, call({ stream: "s2" }));
+		await refused(http.open(1, call({ stream: "s3", connection: { id: "c2" } })));
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect([...untested]).toEqual(["c2"]);
 	});
 
 	it("refuses a draft aimed past its one listing, before any request", async () => {

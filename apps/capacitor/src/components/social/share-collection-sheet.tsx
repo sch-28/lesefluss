@@ -90,6 +90,9 @@ export function ShareCollectionSheet({
 	// A friend's copy matches a place only by its file's fingerprint, so books
 	// streamed from storage get theirs before the list goes out.
 	const fingerprints = useStorageFingerprints(unfingerprinted, isOpen);
+	// Books that got their fingerprint drop out of the list, but their read's height stays held.
+	const [readShapeCount, setReadShapeCount] = useState(0);
+	if (unfingerprinted.length > readShapeCount) setReadShapeCount(unfingerprinted.length);
 	const isFingerprinted = fingerprints.state.kind === "ready";
 	const sharedSlots = useMemo(
 		() => withFingerprints(slots, fingerprints.shas),
@@ -123,6 +126,7 @@ export function ShareCollectionSheet({
 		setIncludeStorage(false);
 		setError(null);
 		setIsConfirmingStop(false);
+		setReadShapeCount(0);
 	}, [isOpen, collectionId]);
 
 	const friends = relationships.data?.friends ?? [];
@@ -354,27 +358,47 @@ export function ShareCollectionSheet({
 											: "Stop sharing"}
 								</span>
 							</Button>
-							{/* The read's note takes the hint line's place, so neither pushes the other down. */}
-							{isFingerprinted ? (
-								<p
-									className="m-0 min-h-5 text-muted-foreground text-sm"
-									data-testid="share-collection-missing"
-									aria-live="polite"
-								>
-									{missing}
-								</p>
-							) : (
-								<StorageFingerprintNote
-									state={fingerprints.state}
-									onRetry={fingerprints.retry}
-									failedLead={(bookId) => {
-										const slot = slots.find((s) => s.kind === "book" && s.row.book.id === bookId);
-										return slot?.kind === "book"
-											? `Couldn't read "${slot.row.book.title}".`
-											: undefined;
-									}}
-								/>
-							)}
+							{/* The hint line takes the read's note's place over its hidden shape, so the sheet keeps its height when the read ends. */}
+							<div className="grid *:col-start-1 *:row-start-1">
+								{readShapeCount > 0 && (
+									<div
+										aria-hidden="true"
+										inert
+										className="invisible"
+										data-testid="share-collection-read-shape"
+									>
+										<StorageFingerprintNote
+											state={{
+												kind: "running",
+												percent: 0,
+												done: readShapeCount - 1,
+												count: readShapeCount,
+											}}
+											onRetry={() => {}}
+										/>
+									</div>
+								)}
+								{isFingerprinted ? (
+									<p
+										className="m-0 min-h-5 text-muted-foreground text-sm"
+										data-testid="share-collection-missing"
+										aria-live="polite"
+									>
+										{missing}
+									</p>
+								) : (
+									<StorageFingerprintNote
+										state={fingerprints.state}
+										onRetry={fingerprints.retry}
+										failedLead={(bookId) => {
+											const slot = slots.find((s) => s.kind === "book" && s.row.book.id === bookId);
+											return slot?.kind === "book"
+												? `Couldn't read "${slot.row.book.title}".`
+												: undefined;
+										}}
+									/>
+								)}
+							</div>
 							{error && (
 								<p className="m-0 text-destructive text-sm" role="alert">
 									{error}

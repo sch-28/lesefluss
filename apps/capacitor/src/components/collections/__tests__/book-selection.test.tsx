@@ -66,6 +66,13 @@ async function shiftClick(el: HTMLElement) {
 }
 
 describe("BookSelection", () => {
+	it("shows a storage book's display title, without its file's order number (LESE-391)", async () => {
+		const stored = makeBook({ id: "s1", title: "027. Saga", sourceConnectorId: "c1", addedAt: 9 });
+		view = await render(<Harness books={[stored, ...library]} />);
+		expect(row("s1").textContent).toContain("Saga");
+		expect(row("s1").textContent).not.toContain("027");
+	});
+
 	it("searches title and author, and keeps picks across searches", async () => {
 		view = await render(<Harness />);
 		expect(rowIds()).toEqual(["b1", "b2", "b3", "b4"]);

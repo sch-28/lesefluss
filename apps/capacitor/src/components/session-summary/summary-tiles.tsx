@@ -156,7 +156,11 @@ export function SpeedTile({
 			label={stats.isRsvp ? "RSVP speed" : "Speed"}
 			testId="summary-speed"
 		>
-			<span className="flex items-baseline gap-2">
+			{/* At 360 px the chip takes its own line rather than run over the tile's edge. */}
+			<span
+				className="flex flex-wrap items-baseline gap-x-2 gap-y-1"
+				data-testid="summary-speed-line"
+			>
 				<Value>{stats.wpm ?? "–"}</Value>
 				<span className="text-2xs text-muted-foreground">wpm</span>
 				{delta !== null && (

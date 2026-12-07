@@ -7,6 +7,7 @@ import type {
 	PairSharedFrom,
 } from "../../../../packages/core/src/pairing";
 import { validateHandle } from "../../../../packages/core/src/social";
+import { createKeyTestBudget, type KeyTestBudget } from "./key-test-budget";
 
 /** The engine operations the page may call; anything else is refused. */
 export const PAIR_OPS = [
@@ -33,10 +34,6 @@ const MAX_TEXT = 200;
 const MAX_BLOB = 96 * 1024;
 
 export const E_PAIR_CALL = "E_PAIR_CALL";
-
-/** Key tests a page may run per window; each one is a login attempt against the stored endpoint. */
-export const KEY_TESTS_PER_WINDOW = 10;
-export const KEY_TEST_WINDOW_MS = 60_000;
 
 function refuse(): never {
 	throw new Error(`${E_PAIR_CALL}: refused a pairing call`);
@@ -123,14 +120,10 @@ const sendItem = (value: unknown): PairSendItem => {
  */
 export function createPairCallHandler(
 	engine: PairEngine,
-	{ now = Date.now }: { now?: () => number } = {},
+	{ keyTests = createKeyTestBudget() }: { keyTests?: KeyTestBudget } = {},
 ) {
-	let keyTests: number[] = [];
 	const takeKeyTest = () => {
-		const t = now();
-		keyTests = keyTests.filter((at) => t - at < KEY_TEST_WINDOW_MS);
-		if (keyTests.length >= KEY_TESTS_PER_WINDOW) refuse();
-		keyTests.push(t);
+		if (!keyTests.take()) refuse();
 	};
 	return async (payload: unknown): Promise<unknown> => {
 		const { op, args } = record(payload);

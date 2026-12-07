@@ -11,6 +11,20 @@ const state = vi.hoisted(() => ({
 	share: vi.fn(),
 	hasPlaces: false,
 	storageFrom: undefined as ReadonlySet<string> | undefined,
+	needsRead: false,
+	fingerprints: { kind: "ready" } as
+		| { kind: "ready" }
+		| { kind: "running"; percent: number | null; done: number; count: number },
+}));
+
+vi.mock("@/components/connectors/storage-fingerprint-note", async (original) => ({
+	...(await original<typeof import("@/components/connectors/storage-fingerprint-note")>()),
+	needsStorageFingerprint: () => state.needsRead,
+	useStorageFingerprints: () => ({
+		state: state.fingerprints,
+		shas: new Map(),
+		retry: () => {},
+	}),
 }));
 
 vi.mock("@lesefluss/ui/drawer", async () => {
@@ -112,6 +126,8 @@ describe("sharing a list with a friend", () => {
 		state.share.mockReset();
 		state.hasPlaces = false;
 		state.storageFrom = undefined;
+		state.needsRead = false;
+		state.fingerprints = { kind: "ready" };
 	});
 	afterEach(() => view?.unmount());
 
@@ -162,6 +178,44 @@ describe("sharing a list with a friend", () => {
 		await act(async () => radio("anna")?.click());
 		expect(missing()).toBe("");
 		expect(view.getButton("Share with Anna").disabled).toBe(false);
+	});
+
+	it("keeps its height when the storage read ends: the hint line takes the note's place (LESE-391)", async () => {
+		const slots = [{ kind: "book", row: { book: { id: "b1", title: "Guards! Guards!" } } }];
+		const sheet = () => (
+			<ShareCollectionSheet
+				isOpen
+				onClose={() => {}}
+				collectionId="c1"
+				collectionName="City Watch"
+				slots={slots as never}
+			/>
+		);
+		state.needsRead = true;
+		state.fingerprints = { kind: "running", percent: 40, done: 0, count: 1 };
+		view = await render(sheet());
+		const shape = () => view.container.querySelector('[data-testid="share-collection-read-shape"]');
+		const cell = shape()?.parentElement;
+		expect(cell?.className).toContain("*:row-start-1");
+		expect(shape()?.className).toContain("invisible");
+		const shown = () => [...(cell?.children ?? [])].filter((child) => child !== shape());
+		expect(shown().map((child) => child.getAttribute("data-testid"))).toEqual([
+			"storage-fingerprint-running",
+		]);
+		expect(missing()).toBeUndefined();
+		expect(view.getButton("Share").disabled).toBe(true);
+
+		state.needsRead = false;
+		state.fingerprints = { kind: "ready" };
+		await view.rerender(sheet());
+		expect(shape()?.parentElement).toBe(cell);
+		expect(shape()?.textContent).toContain("Reading the file from your storage once");
+		expect(shown().map((child) => child.getAttribute("data-testid"))).toEqual([
+			"share-collection-missing",
+		]);
+		expect(cell?.querySelector('[data-testid="share-collection-missing"]')?.textContent).toBe(
+			"Pick a friend to share with.",
+		);
 	});
 
 	describe("where the books are in storage", () => {

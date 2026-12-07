@@ -175,7 +175,12 @@ describe("Download all on a collection from the user's storage (LESE-362)", () =
 	});
 
 	it("Stream all frees the kept books", async () => {
-		run.streamCollectionAgain.mockResolvedValue({ succeeded: 1, failures: [], cancelled: false });
+		run.streamCollectionAgain.mockResolvedValue({
+			succeeded: 1,
+			failures: [],
+			cancelled: false,
+			stayed: [],
+		});
 		view = await render(
 			<CollectionOfflineCard collection={collection} books={[comic("1", "x"), comic("2")]} />,
 		);
@@ -183,6 +188,72 @@ describe("Download all on a collection from the user's storage (LESE-362)", () =
 		await flush();
 		expect(run.streamCollectionAgain.mock.calls[0][0].map((b: Book) => b.id)).toEqual(["1"]);
 		expect(view.container.querySelector('[role="alert"]')).toBeNull();
+	});
+
+	it("hides Stream all once every kept book said it can't stream (LESE-391)", async () => {
+		const books = [comic("1", "x"), comic("2", "x")];
+		run.streamCollectionAgain.mockImplementation(async (kept: Book[]) => ({
+			succeeded: 0,
+			failures: [],
+			cancelled: false,
+			stayed: kept.map((item) => ({ item, why: "cbr" })),
+		}));
+		view = await render(<CollectionOfflineCard collection={collection} books={books} />);
+		await click(button("Stream all") as HTMLElement);
+		await flush();
+		expect(
+			view.container.querySelector('[data-testid="collection-offline-stayed"]'),
+		).not.toBeNull();
+		expect(button("Stream all")).toBeFalsy();
+	});
+
+	it("Stream all says how many books stayed and why, on the card or in a toast (LESE-391)", async () => {
+		const books = [comic("1", "x"), comic("2", "x"), comic("3", "x")];
+		run.streamCollectionAgain.mockImplementation(
+			async (kept: Book[], opts: { describeError: (err: unknown) => string }) => ({
+				succeeded: 0,
+				failures: [{ item: kept[2], reason: opts.describeError(new Error("STREAM_CHECK_FAILED")) }],
+				cancelled: false,
+				stayed: [
+					{ item: kept[0], why: "cbr" },
+					{ item: kept[1], why: "too-large" },
+				],
+			}),
+		);
+		view = await render(<CollectionOfflineCard collection={collection} books={books} />);
+		await click(button("Stream all") as HTMLElement);
+		await flush();
+		const stayed = view.container.querySelector('[data-testid="collection-offline-stayed"]');
+		expect(stayed?.textContent).toContain("2 books stay on this device because they can't stream");
+		expect(stayed?.textContent).toContain("Vol 1: a CBR comic can't be read from your storage");
+		expect(stayed?.textContent).toContain(
+			"Vol 2: the file is too large to read through from your storage",
+		);
+		expect(view.container.querySelector('[role="alert"]')?.textContent).toContain(
+			"Vol 3: Your storage could not be reached, so it stays on this device.",
+		);
+		expect(toasts.warning).not.toHaveBeenCalled();
+		expect(button("Stream all")).toBeTruthy();
+
+		view.unmount();
+		view = undefined;
+		collectionOfflineRuns.reset();
+		run.streamCollectionAgain.mockImplementation(async (kept: Book[]) => {
+			view?.unmount();
+			view = undefined;
+			return {
+				succeeded: 0,
+				failures: [],
+				cancelled: false,
+				stayed: [{ item: kept[0], why: "no-ranges" }],
+			};
+		});
+		view = await render(<CollectionOfflineCard collection={collection} books={books} />);
+		await click(button("Stream all") as HTMLElement);
+		await flush();
+		expect(toasts.warning).toHaveBeenCalledWith(
+			"Stream all in Saga finished. 1 book stays on this device because it can't stream. The collection lists why.",
+		);
 	});
 
 	it("names who streams when no book is kept yet", async () => {
