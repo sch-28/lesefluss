@@ -14,7 +14,7 @@ import {
 	sectionsEmitter,
 } from "./layout";
 import { watchScrollPresses } from "./scroll-presses";
-import { createSpacers } from "./scroll-spacers";
+import { createReserve } from "./scroll-spacers";
 import { FILL_VIEWPORTS, trackScrollSpeed } from "./scroll-speed";
 import { sampleAt, wordsBetween } from "./scroll-words";
 
@@ -39,8 +39,8 @@ type Side = "above" | "below";
 
 /**
  * Real DOM per section, no virtualization. Below the screen sections come and go at any time;
- * above it they mount only at idle (no finger down, no scroll running), with scrollTop compensated
- * in the same task, so text on screen never moves. A running scroll drops them into spacers.
+ * above it they leave into and come back out of a blank reserve of the same room, so text on
+ * screen never moves and no scrollTop write cancels a fling. Only a drained reserve takes a write.
  */
 export function createScrollLayout(
 	renderer: BookRenderer,
@@ -65,13 +65,13 @@ export function createScrollLayout(
 	let destroyed = false;
 	const sizes = new Map<Element, string>();
 	const speed = trackScrollSpeed();
-	const spacers = createSpacers(doc);
+	const reserve = createReserve(doc, flow);
 	const releaseRoot = claimRoot(renderer, () => {
 		destroyed = true;
 		sink = null;
 		resize.disconnect();
 		for (const section of [...mounted]) unmount(section);
-		spacers.clear();
+		reserve.el.remove();
 		flow.remove();
 	});
 	const viewport = doc.createElement("div");
@@ -100,17 +100,24 @@ export function createScrollLayout(
 		return { index, el, textMap };
 	};
 
+	/** Returns how far the text below moved, which only happens above when the reserve ran short. */
 	const place = (section: MountedSection, side: Side) => {
+		let moved = 0;
 		if (side === "below") {
 			flow.append(section.el);
 			mounted.push(section);
 		} else {
-			if (spacers.adjacent() === section.index) spacers.restore(section);
-			else flow.prepend(section.el);
+			moved = reserve.restore(section, mounted[0]);
 			mounted.unshift(section);
 		}
 		resize.observe(section.el);
 		sections.emit();
+		return moved;
+	};
+
+	const holdFirst = () => {
+		const [first, next] = mounted;
+		unmount(first, () => reserve.hold(first, next));
 	};
 
 	const unmount = (section: MountedSection, leave = () => section.el.remove()) => {
@@ -121,11 +128,7 @@ export function createScrollLayout(
 		sections.emit();
 	};
 
-	/** Keeps `anchor`'s top where it was across `change`, by rect deltas so fractional heights do not creep. */
-	const compensated = (anchor: MountedSection, change: () => void) => {
-		const before = anchor.el.getBoundingClientRect().top;
-		change();
-		const delta = anchor.el.getBoundingClientRect().top - before;
+	const compensate = (delta: number) => {
 		if (delta === 0) return;
 		viewport.scrollTop += delta;
 		ownTop = viewport.scrollTop;
@@ -135,7 +138,7 @@ export function createScrollLayout(
 		const box = flow.getBoundingClientRect();
 		return side === "below"
 			? box.bottom - viewport.getBoundingClientRect().bottom
-			: viewTop() - (spacers.count() ? mounted[0].el.getBoundingClientRect() : box).top;
+			: viewTop() - mounted[0].el.getBoundingClientRect().top;
 	};
 
 	const neighbour = (side: Side) => {
@@ -147,9 +150,9 @@ export function createScrollLayout(
 
 	const wanted = (): { side: Side; index: number } | null => {
 		const ahead = speed.fillViewports(isIdle()) * height();
-		// A running scroll fills only ahead of it, and upward only into a spacer: a refill behind
-		// it would drop what it just restored, and so on while the scroll runs.
-		const back: Side[] = spacers.adjacent() === null ? [] : ["above"];
+		// A running scroll fills only ahead of it, and upward only out of the reserve: a refill
+		// behind it would drop what it just restored, and so on while the scroll runs.
+		const back: Side[] = reserve.height() > 0 ? ["above"] : [];
 		const sides: Side[] = isIdle() ? ["below", "above"] : downward ? ["below"] : back;
 		for (const side of sides) {
 			const index = neighbour(side);
@@ -169,10 +172,8 @@ export function createScrollLayout(
 		const clearance = FILL_VIEWPORTS * height();
 		const box = viewport.getBoundingClientRect();
 		if (side === "below") {
-			const [first, next] = mounted;
-			if (!next || next.el.getBoundingClientRect().top > box.top - clearance) return true;
-			if (isIdle()) compensated(next, () => unmount(first));
-			else unmount(first, () => spacers.hold(first, next));
+			const next = mounted[1];
+			if (next && next.el.getBoundingClientRect().top <= box.top - clearance) holdFirst();
 			return true;
 		}
 		const last = mounted.at(-1);
@@ -183,26 +184,23 @@ export function createScrollLayout(
 		return true;
 	};
 
-	/** Spacers go once the scroll rests, before anything mounts there: a fill at rest never meets one. */
-	const dropSpacers = () => {
-		if (spacers.count()) compensated(mounted[0], spacers.clear);
+	const fitRoom = () => {
+		if (mounted[0]) compensate(reserve.fit(model.sections[mounted[0].index], mounted[0]));
 	};
 
 	/** Building a section is a task of its own and placing it another, so a fling sees no long task. */
 	async function fill() {
 		for (;;) {
-			if (isIdle()) dropSpacers();
+			if (isIdle()) fitRoom();
 			const want = wanted();
 			if (destroyed || !want || !makeRoom(want.side)) return;
 			await yieldNow();
 			if (destroyed) return;
 			const section = build(want.index);
 			await yieldNow();
-			if (isIdle()) dropSpacers();
 			if (destroyed || neighbour(want.side) !== want.index || !makeRoom(want.side)) continue;
 			if (want.side === "below") place(section, "below");
-			else if (isIdle() || spacers.adjacent() === want.index)
-				compensated(mounted[0], () => place(section, "above"));
+			else if (isIdle() || reserve.height() > 0) compensate(place(section, "above"));
 			else return;
 		}
 	}
@@ -272,8 +270,9 @@ export function createScrollLayout(
 
 	const mountAround = (word: number) => {
 		for (const section of [...mounted]) unmount(section);
-		spacers.clear();
+		reserve.clear();
 		place(build(sectionOfWord(model, word).index), "below");
+		fitRoom();
 		return mounted[0];
 	};
 
@@ -283,9 +282,9 @@ export function createScrollLayout(
 	 */
 	const ensureRoom = (section: MountedSection, topOf: () => number | undefined, room: number) => {
 		const above = neighbour("above");
-		const top = topOf();
-		if (above !== null && top !== undefined && top - flow.getBoundingClientRect().top < room)
-			place(build(above), "above");
+		const textAbove =
+			(topOf() ?? Number.POSITIVE_INFINITY) - mounted[0].el.getBoundingClientRect().top;
+		if (above !== null && textAbove < room) place(build(above), "above");
 		const below = neighbour("below");
 		const at = topOf();
 		if (
@@ -297,7 +296,8 @@ export function createScrollLayout(
 		while (mounted.length > maxMounted) {
 			const first = mounted[0];
 			const last = mounted[mounted.length - 1];
-			unmount(section.index - first.index > last.index - section.index ? first : last);
+			if (section.index - first.index > last.index - section.index) holdFirst();
+			else unmount(last);
 		}
 	};
 
@@ -308,7 +308,7 @@ export function createScrollLayout(
 	};
 
 	function goToWord(kept: KeptWord): number | null {
-		dropSpacers();
+		fitRoom();
 		const section = sectionHolding(mounted, kept.word) ?? mountAround(kept.word);
 		const inset = insetOf(kept);
 		const offsetPx = offsetInView(section, kept);

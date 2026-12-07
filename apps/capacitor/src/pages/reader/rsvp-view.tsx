@@ -41,7 +41,7 @@ import {
 } from "../../hooks/use-appearance-settings";
 import RsvpSettingsForm from "../settings/rsvp-settings-form";
 import { FOCAL_FONT_MULTIPLIER, focalWordFit } from "./focal-font";
-import { linkedWordParts } from "./linked-word";
+import { linkedWordParts, urlBreakParts } from "./linked-word";
 import { useRsvpBandLayout } from "./rsvp-band-layout";
 import RsvpControls from "./rsvp-controls";
 import { useRsvpSwipe } from "./rsvp-swipe";
@@ -532,7 +532,9 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 										} as React.CSSProperties
 									}
 								>
-									<span className="rsvp-before">{before}</span>
+									<span className="rsvp-before">
+										{wordFit.wraps ? <UrlBreaks text={before} /> : before}
+									</span>
 									<span
 										className={
 											linkHrefAt?.(wordIndex) ? "rsvp-focal rsvp-focal--link" : "rsvp-focal"
@@ -540,7 +542,9 @@ const RsvpView = forwardRef<RsvpViewHandle, RsvpViewProps>(function RsvpView(
 									>
 										{focal}
 									</span>
-									<span className="rsvp-after">{after}</span>
+									<span className="rsvp-after">
+										{wordFit.wraps ? <UrlBreaks text={after} /> : after}
+									</span>
 								</span>
 								{visibleContext && visibleContext.next.length > 0 && (
 									<div
@@ -688,10 +692,22 @@ function ContextWord({ word, idx, linked }: { word: string; idx: number; linked:
 	return (
 		<button type="button" data-idx={idx} className="rsvp-context-word rsvp-context-link">
 			{lead}
-			<span className="rsvp-context-link-text">{link}</span>
+			<span className="rsvp-context-link-text">
+				<UrlBreaks text={link} />
+			</span>
 			{trail}
 		</button>
 	);
+}
+
+function UrlBreaks({ text }: { text: string }) {
+	return urlBreakParts(text).map((part, i) => (
+		// biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string
+		<React.Fragment key={i}>
+			{i > 0 && <wbr />}
+			{part}
+		</React.Fragment>
+	));
 }
 
 export default React.memo(RsvpView);

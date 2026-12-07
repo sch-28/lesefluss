@@ -9,3 +9,8 @@ export function linkedWordParts(word: string): [lead: string, linked: string, tr
 	if (trail.length === rest.length) return ["", word, ""];
 	return [lead, rest.slice(0, rest.length - trail.length), trail];
 }
+
+/** A URL cut after each run of its separators (/ . ? & = #), where a line may wrap before it breaks mid-word. */
+export function urlBreakParts(text: string): string[] {
+	return text.split(/(?<=[/.?&=#])(?=[^/.?&=#])/);
+}

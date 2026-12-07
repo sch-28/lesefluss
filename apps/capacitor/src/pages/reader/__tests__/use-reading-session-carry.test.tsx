@@ -47,6 +47,8 @@ beforeEach(() => {
 	vi.useFakeTimers({
 		toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
 	});
+	// A sitting splits at local midnight; a real clock near it fails these runs.
+	vi.setSystemTime(new Date(2026, 0, 15, 12, 0));
 	persistRow.mockClear();
 	sittingCarries.clear();
 	position = 0;

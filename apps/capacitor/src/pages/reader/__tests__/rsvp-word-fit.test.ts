@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { focalWordFit } from "../focal-font";
-import { linkedWordParts } from "../linked-word";
+import { linkedWordParts, urlBreakParts } from "../linked-word";
 
 describe("linkedWordParts (LESE-382)", () => {
 	it.each([
@@ -31,5 +31,27 @@ describe("focalWordFit (LESE-382)", () => {
 
 	it("wraps a word that would shrink below a readable size, at that size", () => {
 		expect(focalWordFit(60, 4, 50)).toEqual({ fontSize: "min(1em, 4.00cqw)", wraps: true });
+	});
+});
+
+describe("urlBreakParts (LESE-383)", () => {
+	it("cuts a URL after each run of separators and keeps every character", () => {
+		const url = "https://example.org/a/very-long?x=1&y=2#top";
+		expect(urlBreakParts(url)).toEqual([
+			"https://",
+			"example.",
+			"org/",
+			"a/",
+			"very-long?",
+			"x=",
+			"1&",
+			"y=",
+			"2#",
+			"top",
+		]);
+	});
+
+	it("leaves a word without separators whole", () => {
+		expect(urlBreakParts("documentation")).toEqual(["documentation"]);
 	});
 });

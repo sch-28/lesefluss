@@ -5,6 +5,7 @@ import { assertRenderInvariant } from "../../dom/render-invariant";
 import { renderSection } from "../../dom/render-section";
 import { SectionTextMap } from "../../dom/word-ranges";
 import { webLinkAt } from "../../shell/rsvp-mode";
+import { bareUrlLinks } from "../bare-urls";
 import { buildBookModel, wordAtOrAfterChar } from "../book-model";
 
 const text = [
@@ -54,6 +55,19 @@ describe("bare URLs in a book-format book", () => {
 			["https://bracket.example/p", "https://bracket.example/p"],
 			["http://plain.example/x?y=1", "http://plain.example/x?y=1"],
 			["https://em.example/x", "https://em.example/x"],
+		]);
+	});
+
+	it('links a URL right after "[" or "<" like one after "(", the bracket left plain (LESE-383)', () => {
+		const plain =
+			"See [https://square.example/a] and <https://angle.example/b>, not xhttps://glued.example/c.";
+		const found = bareUrlLinks(plain, []).map((m) => [
+			m.type === "link" && m.href,
+			plain.slice(m.start, m.end),
+		]);
+		expect(found).toEqual([
+			["https://square.example/a", "https://square.example/a"],
+			["https://angle.example/b", "https://angle.example/b"],
 		]);
 	});
 

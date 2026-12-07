@@ -126,14 +126,16 @@ export type TopShifts = {
  */
 export const topShiftTracker = () => {
 	const flow = document.querySelector(".lf-reader") as HTMLElement;
+	const mountedCount = () => flow.querySelectorAll(":scope > .lf-section").length;
 	const viewport = document.querySelector(".lf-scroll") as HTMLElement;
 	const track = {
 		topChanges: 0,
 		trims: 0,
 		prepends: 0,
-		maxMounted: flow.childElementCount,
+		maxMounted: 0,
 		maxShift: 0,
 	};
+	track.maxMounted = mountedCount();
 	type Ref = { node: Node; offset: number; top: number };
 	let ref: Ref | null = null;
 	/** Its own ref: a scrollend between the change and the next frame re-snaps `ref`. */
@@ -153,10 +155,15 @@ export const topShiftTracker = () => {
 	const shiftOf = (at: Ref | null) =>
 		at?.node.isConnected ? Math.abs(topOf(at.node, at.offset) - at.top) : 0;
 	new MutationObserver((records) => {
-		const atTop = records.filter((r) => r.previousSibling === null);
+		// The scroll layout's reserve box stays first: a section right after it is at the top.
+		const atTop = records.filter(
+			(r) =>
+				r.previousSibling === null ||
+				(r.previousSibling as Element).classList?.contains("lf-spacer"),
+		);
 		track.trims += atTop.filter((r) => r.removedNodes.length > 0).length;
 		track.prepends += atTop.filter((r) => r.addedNodes.length > 0).length;
-		track.maxMounted = Math.max(track.maxMounted, flow.childElementCount);
+		track.maxMounted = Math.max(track.maxMounted, mountedCount());
 		if (atTop.length === 0 || !ref) return;
 		track.topChanges++;
 		track.maxShift = Math.max(track.maxShift, shiftOf(ref));
