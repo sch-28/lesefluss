@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { SpeedBucket, WpmTrend } from "../aggregate";
 import type { CalendarDay } from "../calendar";
 import {
@@ -7,14 +7,6 @@ import {
 	summariseSpeedBuckets,
 	summariseWpmTrend,
 } from "../summaries";
-
-const ORIGINAL_TZ = process.env.TZ;
-beforeAll(() => {
-	process.env.TZ = "Europe/Berlin";
-});
-afterAll(() => {
-	process.env.TZ = ORIGINAL_TZ;
-});
 
 describe("summariseDays", () => {
 	function calDay(dateKey: string, minutes: number, isInMonth = true): CalendarDay {
