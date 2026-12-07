@@ -19,6 +19,7 @@
 		"e2e:run": "playwright test -c e2e/playwright.config.ts"
 	},
 	"devDependencies": {
+		"@lesefluss/core": "workspace:*",
 		"@playwright/test": "^1.60.0",
 		"@types/node": "^22.5.4",
 		"electron": "42.11.18",

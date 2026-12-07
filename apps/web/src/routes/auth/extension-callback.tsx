@@ -1,29 +1,26 @@
 import { Button } from "@lesefluss/ui/button";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
+import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
 import * as React from "react";
-import { isAllowedExtensionRedirectUri } from "~/lib/allowed-origins";
-import { auth } from "~/lib/auth";
+import {
+	type ExtensionSearch,
+	ExtensionSearchSchema,
+	extensionCallbackFor,
+} from "~/lib/extension-handoff";
 import { seo } from "~/utils/seo";
 
-const getExtensionToken = createServerFn({ method: "GET" }).handler(async () => {
-	const request = getRequest();
-	const session = await auth.api.getSession({ headers: request.headers });
-	return session?.session.token ?? null;
-});
+const getExtensionCallback = createServerFn({ method: "GET" })
+	.inputValidator((data: unknown) => ExtensionSearchSchema.parse(data))
+	.handler(async ({ data }) => {
+		setResponseHeader("Cache-Control", "no-store");
+		return extensionCallbackFor(data, getRequest().headers);
+	});
 
-function buildCallbackUrl(redirectUri: string, token: string, state: string | undefined): string {
-	const url = new URL(redirectUri);
-	const params = new URLSearchParams({ token });
+function buildRouteSearch({ redirectUri, state, challenge }: ExtensionSearch): string {
+	const params = new URLSearchParams({ redirect_uri: redirectUri ?? "" });
 	if (state) params.set("state", state);
-	url.hash = params.toString();
-	return url.toString();
-}
-
-function buildRouteSearch(redirectUri: string, state: string | undefined): string {
-	const params = new URLSearchParams({ redirect_uri: redirectUri });
-	if (state) params.set("state", state);
+	if (challenge) params.set("challenge", challenge);
 	return `/auth/extension-callback?${params.toString()}`;
 }
 
@@ -33,39 +30,29 @@ export const Route = createFileRoute("/auth/extension-callback")({
 			title: "Returning to Lesefluss Extension",
 			isNoindex: true,
 		}),
-	validateSearch: (
-		search: Record<string, unknown>,
-	): { redirectUri: string | null; state?: string } => ({
+	headers: () => ({ "Cache-Control": "no-store" }),
+	validateSearch: (search: Record<string, unknown>): ExtensionSearch => ({
 		redirectUri: typeof search.redirect_uri === "string" ? search.redirect_uri : null,
 		...(typeof search.state === "string" ? { state: search.state } : {}),
+		...(typeof search.challenge === "string" ? { challenge: search.challenge } : {}),
 	}),
 	beforeLoad: async ({ search }) => {
-		if (!search.redirectUri || !isAllowedExtensionRedirectUri(search.redirectUri)) {
-			return { kind: "error" as const };
+		const result = await getExtensionCallback({ data: search });
+		if (result.kind === "signed-out") {
+			throw redirect({ to: "/login", search: { redirect: buildRouteSearch(search) } });
 		}
-
-		const token = await getExtensionToken();
-		if (!token) {
-			throw redirect({
-				to: "/login",
-				search: { redirect: buildRouteSearch(search.redirectUri, search.state) },
-			});
-		}
-		return {
-			kind: "ok" as const,
-			redirectUri: search.redirectUri,
-			state: search.state,
-			token,
-		};
+		return result;
 	},
-	loader: ({ context }) => context,
+	loader: ({ context }) =>
+		context.kind === "ok"
+			? { kind: "ok" as const, callbackUrl: context.callbackUrl }
+			: { kind: "error" as const },
 	component: ExtensionCallback,
 });
 
 function ExtensionCallback() {
 	const data = Route.useLoaderData();
-	const callbackUrl =
-		data.kind === "ok" ? buildCallbackUrl(data.redirectUri, data.token, data.state) : undefined;
+	const callbackUrl = data.kind === "ok" ? data.callbackUrl : undefined;
 
 	React.useEffect(() => {
 		if (callbackUrl) window.location.href = callbackUrl;

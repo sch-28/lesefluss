@@ -47,6 +47,19 @@ async function followDevicePositionScrolls(page: Page): Promise<number[]> {
 	return reader.recordedScrolls(page);
 }
 
+/** A screen on through the app's own PageDown; a focused view would leave the key to the browser's scroll. */
+async function screenScrollScrolls(page: Page): Promise<number[]> {
+	await reader.waitPastJumpGuard(page);
+	await reader.recordScrolls(page);
+	await page.evaluate(() => {
+		(document.activeElement as HTMLElement | null)?.blur();
+		window.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }));
+	});
+	await expect.poll(async () => (await reader.recordedScrolls(page)).length).toBeGreaterThan(0);
+	await page.waitForTimeout(600);
+	return reader.recordedScrolls(page);
+}
+
 test.describe("prefers-reduced-motion: reduce", () => {
 	test.use({ contextOptions: { reducedMotion: "reduce" } });
 
@@ -103,15 +116,22 @@ test.describe("prefers-reduced-motion: reduce", () => {
 		const scrolls = await followDevicePositionScrolls(page);
 		expect(scrolls[0], "the first scroll already landed").toBe(scrolls.at(-1));
 	});
+
+	test("a screen scroll (PageDown) lands at once", async ({ page }) => {
+		await seedAndOpen(page);
+		const scrolls = await screenScrollScrolls(page);
+		expect(scrolls[0], "the first scroll already landed").toBe(scrolls.at(-1));
+	});
 });
 
 test.describe("prefers-reduced-motion: no-preference", () => {
 	test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
-	// LESE-313: the reader shows a device's position in one step; a glide is new follow work.
-	test.fixme("a smooth jump (a BLE device's position) glides", async ({ page }) => {
+	// A device's position lands in one step whatever the preference (LESE-313), so the
+	// recorder's control is the one scroll that still glides: a screen on (LESE-392).
+	test("a screen scroll (PageDown) glides", async ({ page }) => {
 		await seedAndOpen(page);
-		const scrolls = await followDevicePositionScrolls(page);
+		const scrolls = await screenScrollScrolls(page);
 		expect(scrolls[0], "the first frame is only part of the way").not.toBe(scrolls.at(-1));
 	});
 });

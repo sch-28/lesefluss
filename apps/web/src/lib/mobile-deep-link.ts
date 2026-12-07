@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { APIError } from "better-auth/api";
 import { z } from "zod";
 import { auth } from "./auth";
 import {
@@ -75,10 +76,12 @@ export async function mobileDeepLinkFor(
 	if (!session) return { kind: "signed-out" };
 	if (!confirmed && !startedByTheApp(search, headers))
 		return { kind: "confirm", email: session.user.email };
-	return {
-		kind: "ok",
-		deepLink: buildMobileDeepLink(base, await credentialFor(challenge, headers), state),
-	};
+	const credential = await credentialFor(challenge, headers).catch((err: unknown) => {
+		if (err instanceof APIError) return null;
+		throw err;
+	});
+	if (!credential) return { kind: "refused", reason: "request" };
+	return { kind: "ok", deepLink: buildMobileDeepLink(base, credential, state) };
 }
 
 async function credentialFor(

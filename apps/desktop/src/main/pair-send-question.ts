@@ -1,4 +1,4 @@
-import type { PairSendLine, PairSendQuestion } from "../../../../packages/core/src/pairing";
+import type { PairSendLine, PairSendQuestion } from "@lesefluss/core/pairing";
 
 function keyLine({ access, keyEnd }: PairSendLine): string {
 	return access === "own-key" ? "your own key" : `a different key (ending …${keyEnd ?? ""})`;

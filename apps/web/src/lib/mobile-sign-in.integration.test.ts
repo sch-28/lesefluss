@@ -45,6 +45,8 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 		"./mobile-deep-link"
 	);
 	const { decideDeviceLinkRequest } = await import("./device-link");
+	const { extensionCallbackFor } = await import("./extension-handoff");
+	const { HANDOFF_MINT_LIMIT } = await import("./mobile-handoff");
 
 	const base = process.env.BETTER_AUTH_URL as string;
 	const email = `test-mobile-${randomUUID().slice(0, 8)}@example.com`;
@@ -107,7 +109,21 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 		return deepLinkParams(result.deepLink).get("code");
 	};
 
+	/** A browser signed in on its own session, apart from the shared one. */
+	const signInBrowser = async (as = email) => {
+		const res = await send("/sign-in/email", { origin: APP_ORIGIN, body: { email: as, password } });
+		expect(res.status).toBe(200);
+		const cookie = res.headers
+			.getSetCookie()
+			.map((c) => c.split(";")[0])
+			.join("; ");
+		const { token } = (await res.json()) as { token: string };
+		return { headers: new Headers({ cookie, "sec-fetch-site": "none" }), token };
+	};
+	const otherEmails: string[] = [];
+
 	afterAll(async () => {
+		for (const other of otherEmails) await db.delete(user).where(eq(user.email, other));
 		await db.delete(user).where(eq(user.email, email));
 		await db.delete(verification).where(like(verification.identifier, "mobile-handoff:%"));
 	});
@@ -477,6 +493,140 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 			const { access_token } = (await res.json()) as { access_token: string };
 			expect(access_token).not.toBe(browserToken);
 			expect(await sessionEmail(access_token)).toBe(email);
+		});
+	});
+	describe("one-time code binding and limits (LESE-392)", () => {
+		test("a code dies with the browser session that minted it", async () => {
+			const browser = await signInBrowser();
+			const { verifier, challenge } = pkcePair();
+			const result = await mobileDeepLinkFor({ state: "b1", challenge }, browser.headers);
+			const code = deepLinkParams(result.kind === "ok" ? result.deepLink : "").get("code");
+			expect(code).toBeTruthy();
+			await db.delete(session).where(eq(session.token, browser.token));
+			expect((await exchange(code, verifier)).status).toBe(400);
+		});
+
+		test("a code from a session that is still live redeems as before", async () => {
+			const browser = await signInBrowser();
+			const { verifier, challenge } = pkcePair();
+			const result = await mobileDeepLinkFor({ state: "b2", challenge }, browser.headers);
+			const code = deepLinkParams(result.kind === "ok" ? result.deepLink : "").get("code");
+			expect((await exchange(code, verifier)).status).toBe(200);
+		});
+
+		test("an admin's impersonation session hands nothing to an app", async () => {
+			const browser = await signInBrowser();
+			await db
+				.update(session)
+				.set({ impersonatedBy: "some-admin" })
+				.where(eq(session.token, browser.token));
+			const refused = { kind: "refused", reason: "request" };
+			const { challenge } = pkcePair();
+			expect(await mobileDeepLinkFor({ state: "b3", challenge }, browser.headers)).toEqual(refused);
+			expect(await mobileDeepLinkFor({ state: "b4" }, browser.headers)).toEqual(refused);
+		});
+
+		test("minting is limited per account, codes and legacy sessions together", async () => {
+			const other = `test-mobile-limit-${randomUUID().slice(0, 8)}@example.com`;
+			otherEmails.push(other);
+			expect(
+				(
+					await send("/sign-up/email", {
+						origin: base,
+						body: { email: other, password, name: "L" },
+					})
+				).status,
+			).toBe(200);
+			await db.update(user).set({ emailVerified: true }).where(eq(user.email, other));
+			const browser = await signInBrowser(other);
+			for (let i = 0; i < HANDOFF_MINT_LIMIT.max - 1; i++) {
+				const result = await mobileDeepLinkFor(
+					{ state: `l${i}`, challenge: pkcePair().challenge },
+					browser.headers,
+				);
+				expect(result.kind).toBe("ok");
+			}
+			expect((await mobileDeepLinkFor({ state: "legacy" }, browser.headers)).kind).toBe("ok");
+			expect(
+				await mobileDeepLinkFor(
+					{ state: "over", challenge: pkcePair().challenge },
+					browser.headers,
+				),
+			).toEqual({ kind: "refused", reason: "request" });
+			// Another account is not held back by this one's hand-overs.
+			expect((await mintCode("free", pkcePair().challenge))?.length).toBeGreaterThan(0);
+		});
+	});
+
+	describe("extension sign-in (LESE-392)", () => {
+		const REDIRECT = `https://${"a".repeat(32)}.chromiumapp.org/`;
+		const callbackParams = (url: string) => {
+			expect(url.startsWith(`${REDIRECT}#`)).toBe(true);
+			return new URLSearchParams(new URL(url).hash.slice(1));
+		};
+
+		test("gives an extension that sent a challenge a code only its verifier redeems", async () => {
+			const { verifier, challenge } = pkcePair();
+			const result = await extensionCallbackFor(
+				{ redirectUri: REDIRECT, state: "e1", challenge },
+				browserHeaders("cross-site"),
+			);
+			const params = callbackParams(result.kind === "ok" ? result.callbackUrl : "");
+			expect(params.get("state")).toBe("e1");
+			expect(params.has("token")).toBe(false);
+			const code = params.get("code");
+			expect(
+				(await exchange(code, pkcePair().verifier, `chrome-extension://${"a".repeat(32)}`)).status,
+			).toBe(400);
+
+			const again = await extensionCallbackFor(
+				{ redirectUri: REDIRECT, state: "e2", challenge },
+				browserHeaders("cross-site"),
+			);
+			const fresh = callbackParams(again.kind === "ok" ? again.callbackUrl : "").get("code");
+			const res = await exchange(fresh, verifier, `chrome-extension://${"a".repeat(32)}`);
+			expect(res.status).toBe(200);
+			const { token } = (await res.json()) as { token: string };
+			expect(token).not.toBe(browserToken);
+			expect(await sessionEmail(token)).toBe(email);
+		});
+
+		test("gives the released extension, which sends no challenge, a session of its own, never the browser's", async () => {
+			const result = await extensionCallbackFor(
+				{ redirectUri: REDIRECT, state: "e3" },
+				browserHeaders("cross-site"),
+			);
+			const params = callbackParams(result.kind === "ok" ? result.callbackUrl : "");
+			expect(params.get("state")).toBe("e3");
+			const token = params.get("token") ?? "";
+			expect(token).not.toBe("");
+			expect(token).not.toBe(browserToken);
+			expect(await sessionEmail(token)).toBe(email);
+		});
+
+		test("refuses a redirect that is not an extension's, or a malformed challenge", async () => {
+			const error = { kind: "error" };
+			for (const redirectUri of [
+				null,
+				"https://evil.example/",
+				"https://x.chromiumapp.org.evil/",
+			]) {
+				expect(await extensionCallbackFor({ redirectUri, state: "e4" }, browserHeaders())).toEqual(
+					error,
+				);
+			}
+			expect(
+				await extensionCallbackFor(
+					{ redirectUri: REDIRECT, state: "e5", challenge: "short" },
+					browserHeaders(),
+				),
+			).toEqual(error);
+		});
+
+		test("sends a signed-out browser to sign in first", async () => {
+			expect(
+				await extensionCallbackFor({ redirectUri: REDIRECT, state: "e6" }, new Headers()),
+			).toEqual({ kind: "signed-out" });
 		});
 	});
 });

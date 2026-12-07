@@ -78,6 +78,8 @@ Page books, comics and file sync (LESE-264.8). Lines marked (3.1) ship with comi
 - [ ] **(staging)** A 2.x build signed in to the same account never lists the page book, and syncing it changes nothing on the 3.0 device. (LESE-262.29)
 - [ ] **(staging)** On the second device the synced page book has no file: opening it says "This file isn't on this device" and "Your place, page 12 of N, is kept."; Add the file with a different PDF says it is a different file and nothing changes; Add the file with the same PDF shows Adding the file, then page 12 drawn. (LESE-264.2)
 - [ ] **(staging)** Import the same scanned PDF normally on the second device instead: the import notice offers Attach, and after it the library still has one copy, opening at page 12. (LESE-264.2)
+- [ ] (3.1) A long strip (webtoon CBZ) on the Pixel, zoomed to the maximum: scroll the strip top to bottom; it stays smooth and `dumpsys meminfo` stays within the page view's memory budget (Budgets > Memory), no blank or crashed page. (LESE-319)
+- [ ] (3.1) Page look on a scanned PDF and a comic (Aa > More page options > Page colours): Dark turns a text page light-on-dark and leaves a picture page in its colours; Sepia tints only text pages; dragging Contrast and Page brightness changes the page live and both are kept after reopening; the page and the place never move. On the Boox only Contrast shows. (LESE-283)
 - [ ] **(staging)** Import one scanned PDF on both devices before either syncs, read each a bit, sync both: the library asks "You already have this book"; Keep one leaves one book at the further page with both devices' bookmarks, the same on the other device after sync; Keep both does not ask again. (LESE-264.2)
 - [ ] (3.1) **(staging)** Book details of a page book (emulator): Sync this file shows the size and the free sync space; turned on it shows Preparing, then Uploading with the MB rising, then Synced; the second device then shows the pages. The reader stays smooth while a 300 MB file uploads. (LESE-264.4)
 - [ ] (3.1) **(staging)** Mid-upload: swipe the app away and start it again, the row continues from the MB it had (logcat shows no part 1 again); airplane mode shows Paused · no connection, and leaving airplane mode continues the upload on its own. (LESE-264.4)
@@ -150,6 +152,8 @@ Page books, comics and file sync (LESE-264.8). Lines marked (3.1) ship with comi
 - [ ] Android back closes a selection, RSVP, read aloud, search and browse first, then leaves the reader. (LESE-92.7, LESE-92.14, LESE-92.15) **Emulator: ok.** Browse does not end on back: it asks Save this place / Keep N% / Stay in the book (LESE-277).
 - [ ] Manual fullscreen on and off. (LESE-92.15)
 - [ ] Native read aloud: the view follows the spoken word. (LESE-92.7)
+- [ ] Fullscreen on, then rotate the phone both ways in the new reader: it stays fullscreen (no header, no system bars), and the band beside the page has the page's colour, not black or white; in light, dark and sepia. (LESE-392)
+- [ ] (3.1) Settings > Reader > Screen: Keep screen on keeps the screen awake past the screen timeout while a book is open and lets it sleep after closing the book; Orientation Portrait or Landscape holds while reading and Auto returns on close. Settings > General > System theme: switch the phone's dark mode with the app open; the app follows without a restart, and a chosen theme wins. (LESE-286)
 - [ ] During read aloud, scroll by hand: it detaches, the position does not move. (LESE-92.7)
 - [ ] Leave the reader mid read aloud: the position mirrors the spoken word. (LESE-92.7)
 - [ ] Read aloud, background the app, let it speak a few sentences, tap Stop in the media notification, reopen the app: the reader shows the last spoken word, and scrolling then moves and saves the view's word. (§17 I23, LESE-240, LESE-134.3)
@@ -184,6 +188,8 @@ Page books, comics and file sync (LESE-264.8). Lines marked (3.1) ship with comi
 - [ ] Unknown, oversized and zip-bomb EPUBs: rejected with a report; the report row fits at 390 px. (LESE-85.3)
 - [ ] TXT, MD, HTML and an outlined PDF: chapters show. (LESE-85.4)
 - [ ] Backup export: the share sheet opens. Restore on a fresh install: books, highlights, positions back; a styled book with figures looks as before. (LESE-85.12, LESE-134.3) **Emulator: ok.** Restore over the same install, not a fresh one.
+- [ ] (3.1) Share several files at once to Lesefluss (an EPUB, a PDF and a CBZ from Files): each imports one after another; past 20 files a toast names the skipped ones. "Open with" lists Lesefluss for a CBZ. (LESE-286)
+- [ ] Android backup and device transfer leave out the key store: `adb shell bmgr backupnow app.lesefluss.dev` and restore on a fresh install (or a device-to-device transfer on Android 12+): books and settings come back, `run-as app.lesefluss.dev ls files/secure-store` is empty or missing, and connector keys ask to be entered again. (LESE-326)
 - [ ] Restore an old v1 backup: works. (LESE-85.12)
 - [ ] Restore a backup from a newer app version: refused with a message. (LESE-85.12)
 - [ ] Open a legacy EPUB that has an original and no images, wait about 3 s: the images appear, the position holds. (LESE-109.2)

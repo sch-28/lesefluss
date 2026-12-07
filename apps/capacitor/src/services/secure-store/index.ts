@@ -8,16 +8,16 @@ const SYNC_SECRETS = ["sync_token", "sync_auth_verifier", "sync_pending_sign_out
 
 /**
  * Mirrors isSecretKey in apps/desktop/src/main/secret-keys.ts, which refuses any
- * other key; a connector id there is 1-64 characters of [A-Za-z0-9_-].
+ * other key. Connector passwords live in services/connectors/secure-store.
  */
-export type SecretKey = (typeof SYNC_SECRETS)[number] | `connector-secret:${string}`;
+export type SecretKey = (typeof SYNC_SECRETS)[number];
 
 export type SecretStore = {
 	get(key: SecretKey): Promise<string | null>;
 	/** Throws {@link SecretStorageUnavailableError} when it cannot store the value encrypted. */
 	set(key: SecretKey, value: string): Promise<void>;
 	remove(key: SecretKey): Promise<void>;
-	/** Removes every secret: sign-in, pending sign-outs and connector passwords. */
+	/** Removes every secret: sign-in and pending sign-outs. */
 	clear(): Promise<void>;
 };
 
@@ -34,8 +34,7 @@ export class SecretStorageUnavailableError extends Error {
 	}
 }
 
-const isSecretName = (key: string) =>
-	(SYNC_SECRETS as readonly string[]).includes(key) || key.startsWith("connector-secret:");
+const isSecretName = (key: string) => (SYNC_SECRETS as readonly string[]).includes(key);
 
 function desktopStore(secrets: DesktopSecrets): SecretStore {
 	return {

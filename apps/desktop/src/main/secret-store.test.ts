@@ -45,7 +45,7 @@ describe("secret store", () => {
 	it("fails closed without a keyring and writes nothing", async () => {
 		const { store } = fresh(noKeyring);
 		await expect(store.set("sync_token", "tok")).rejects.toThrow(KEYRING_REQUIRED);
-		await expect(store.set("connector-secret:abc", "pw")).rejects.toThrow(KEYRING_REQUIRED);
+		await expect(store.set("sync_pending_sign_out", "[]")).rejects.toThrow(KEYRING_REQUIRED);
 		expect(readdirSync(dir)).toEqual([]);
 	});
 
@@ -113,12 +113,12 @@ describe("secret store", () => {
 		await Promise.all([
 			store.set("sync_token", "a"),
 			store.set("sync_auth_verifier", "b"),
-			store.set("connector-secret:x", "c"),
+			store.set("sync_pending_sign_out", "c"),
 		]);
 		const reread = createSecretStore(file, reversed);
 		expect(await reread.get("sync_token")).toBe("a");
 		expect(await reread.get("sync_auth_verifier")).toBe("b");
-		expect(await reread.get("connector-secret:x")).toBe("c");
+		expect(await reread.get("sync_pending_sign_out")).toBe("c");
 	});
 
 	it("refuses a key that is not a secret", async () => {
@@ -129,20 +129,14 @@ describe("secret store", () => {
 });
 
 describe("secret keys", () => {
-	it("allows the sync credentials and connector secrets only", () => {
-		for (const key of [
-			"sync_token",
-			"sync_auth_verifier",
-			"sync_pending_sign_out",
-			"connector-secret:a1_B-",
-		]) {
+	it("allows the sync credentials only", () => {
+		for (const key of ["sync_token", "sync_auth_verifier", "sync_pending_sign_out"]) {
 			expect(isSecretKey(key)).toBe(true);
 		}
 		for (const key of [
 			"sync_user_email",
-			"connector-secret:",
-			"connector-secret:../x",
-			`connector-secret:${"a".repeat(65)}`,
+			// Connector passwords never went through this store (LESE-392).
+			"connector-secret:nas",
 			"__proto__",
 			42,
 			null,

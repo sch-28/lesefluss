@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { NotFound } from "@/components/app-shell/not-found";
 import { useSyncContext } from "@/contexts/sync-context-value";
 import { useTheme } from "@/contexts/theme-context";
@@ -12,6 +12,7 @@ import { PdfPageShell } from "./pdf-page-shell";
 import { ReaderOpening } from "./reader-opening";
 import { TextBookShell } from "./text-book-shell";
 import { useRsvpRequest } from "./use-rsvp-start";
+import { useWindowPageColor } from "./use-window-page-color";
 import { useBookWithFile, useOriginalOnDevice } from "./view-row";
 import "../dom/reader.css";
 
@@ -27,6 +28,8 @@ export default function ReaderShell({
 	const { data: book, isPending: isBookPending } = queryHooks.useBook(id);
 	const { isSyncing } = useSyncContext();
 	const { theme } = useTheme();
+	const shellRef = useRef<HTMLDivElement>(null);
+	useWindowPageColor(shellRef, theme);
 	const rsvpRequest = useRsvpRequest(isRsvpStart);
 	const view = useReaderView(id);
 	const withFile = useBookWithFile(book);
@@ -46,6 +49,7 @@ export default function ReaderShell({
 	// Which kind of view the book takes is known only from its row, so nothing of its content loads before it.
 	return (
 		<div
+			ref={shellRef}
 			className={`reader-theme-${theme} flex h-dvh flex-col bg-background`}
 			data-testid="reader-shell"
 			data-book-id={id}

@@ -2,6 +2,8 @@ import {
 	type AuthHandoffStorage,
 	beginAuthHandoff,
 	consumeAuthHandoffState,
+	createPkcePair,
+	exchangeHandoffCode,
 	finalizeVerifiedAuthHandoffLogin,
 } from "@lesefluss/core/auth-handoff";
 import { browser } from "wxt/browser";
@@ -51,10 +53,12 @@ export async function clearAuthSession(): Promise<void> {
 
 export async function signIn(): Promise<AuthSession> {
 	const state = await beginAuthHandoff(extensionAuthStorage, { stateKey: STATE_KEY });
+	const pkce = await createPkcePair();
 	const redirectUri = browser.identity.getRedirectURL();
 	const url = new URL(apiUrl("/auth/extension-callback"));
 	url.searchParams.set("redirect_uri", redirectUri);
 	url.searchParams.set("state", state);
+	url.searchParams.set("challenge", pkce.challenge);
 
 	let callbackUrl: string | undefined;
 	try {
@@ -78,16 +82,20 @@ export async function signIn(): Promise<AuthSession> {
 	if (!expectedState || callback.state !== expectedState) {
 		throw new Error("Sign-in state verification failed.");
 	}
+	const token =
+		"code" in callback.credential
+			? await exchangeHandoffCode(LESEFLUSS_URL, callback.credential.code, pkce.verifier)
+			: callback.credential.token;
 
 	const { email } = await finalizeVerifiedAuthHandoffLogin(extensionAuthStorage, {
-		token: callback.token,
+		token,
 		syncUrl: LESEFLUSS_URL,
 		stateKey: STATE_KEY,
 		userEmailKey: USER_EMAIL_KEY,
 		tokenKey: TOKEN_KEY,
 	});
 
-	return { token: callback.token, email };
+	return { token, email };
 }
 
 export async function signOut(): Promise<void> {

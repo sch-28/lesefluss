@@ -267,6 +267,20 @@ describe.skipIf(!hasDb)("synced book images (integration)", () => {
 		await db.delete(syncBooks).where(inArray(syncBooks.bookId, ["mism0001", "mism0002"]));
 	});
 
+	test("refuses an image that declares more pixels than any device should decode (LESE-392)", async () => {
+		const bomb = png(20_000, 20_000, `bomb-${run}`);
+		const largestScan = png(5_000, 10_000, `scan-${run}`);
+		await insertBook(owner, "pixl0001", [sha(bomb), sha(largestScan)]);
+		expect((await upload(owner, bomb)).finalized).toBe(422);
+		expect((await upload(owner, largestScan)).finalized).toBe(200);
+		const stored = await db
+			.select({ sha256: syncBlobs.sha256 })
+			.from(syncBlobs)
+			.where(inArray(syncBlobs.sha256, [sha(bomb), sha(largestScan)]));
+		expect(stored.map((r) => r.sha256)).toEqual([sha(largestScan)]);
+		await db.delete(syncBooks).where(eq(syncBooks.bookId, "pixl0001"));
+	});
+
 	test("an upload a device never finalized cannot be finalized by another account", async () => {
 		await insertBook(owner, "foreign1", [imageSha]);
 		const res = await prepare(owner, {

@@ -148,6 +148,10 @@ const finalizeBody = z.object({ uploadId: z.uuid() });
 
 type Verified = { mime: SyncBlobMime; width: number; height: number };
 
+// A few hundred KB of PNG can declare 20000 x 20000 px, which every device that
+// shows the book would try to decode. Well above a 600 dpi A4 scan (35 MP).
+export const SYNC_BLOB_MAX_PIXELS = 50_000_000;
+
 function verify(
 	bytes: Buffer,
 	claim: { sha256: string; bytes: number; mime: string },
@@ -157,7 +161,7 @@ function verify(
 	const mime = sniffImageType(bytes);
 	if (mime !== claim.mime || !(SYNC_BLOB_MIMES as readonly string[]).includes(mime)) return null;
 	const size = sniffImageDimensions(bytes);
-	if (!size) return null;
+	if (!size || size.width * size.height > SYNC_BLOB_MAX_PIXELS) return null;
 	return { mime: mime as SyncBlobMime, width: size.width, height: size.height };
 }
 
