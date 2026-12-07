@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { seedLibrary } from "./helpers/library-books";
+import { expectSidebarRow, seedLibrary } from "./helpers/library-books";
 import { resetStorage } from "./helpers/seed";
 
 // A 1262x606 window is a 1280x720 laptop screen minus browser chrome: the shortest desktop the
@@ -41,9 +41,7 @@ async function createCollection(page: Page, name: string) {
 	await page.getByRole("textbox", { name: "Name" }).fill(name);
 	await page.getByRole("button", { name: "Riverkeep Bo Lind" }).click();
 	await page.getByRole("button", { name: "Create with 1 book" }).click();
-	await expect(
-		page.getByRole("region", { name: "Collections" }).getByRole("link", { name: `${name} 1` }),
-	).toBeVisible();
+	await expectSidebarRow(page.getByRole("region", { name: "Collections" }), name, 1);
 }
 
 /** Opens the page header's ⋯ and checks the menu opens anchored, whole, inside the window. */
@@ -64,7 +62,7 @@ test("collection and series header menus open anchored and on screen", async ({ 
 	await createCollection(page, "Holiday");
 	await page
 		.getByRole("region", { name: "Collections" })
-		.getByRole("link", { name: "Holiday 1" })
+		.getByRole("link", { name: "Holiday", exact: true })
 		.click();
 	await expect(page).toHaveURL(/\/tabs\/library\/collections\/[^/?]+$/);
 	await expect(libraryNavLink(page)).toHaveAttribute("data-active", "false");
@@ -75,7 +73,10 @@ test("collection and series header menus open anchored and on screen", async ({ 
 	await expectHeaderMenuOnScreen(page, "Holiday", "Edit collection");
 	await page.keyboard.press("Escape");
 
-	await page.getByRole("region", { name: "Series" }).getByRole("link", { name: "Tide 2" }).click();
+	await page
+		.getByRole("region", { name: "Series" })
+		.getByRole("link", { name: "Tide", exact: true })
+		.click();
 	await expect(page.getByRole("heading", { name: "Tide", level: 1 })).toBeVisible();
 	await expect(libraryNavLink(page)).toHaveAttribute("data-active", "false");
 	await expectHeaderMenuOnScreen(page, "Tide", "Edit series");
@@ -101,10 +102,10 @@ test("every sidebar heading and its + stay in view with several lists", async ({
 	}
 
 	const collections = page.getByRole("region", { name: "Collections" });
-	await collections.getByRole("link", { name: "Shelf four 1" }).click();
+	await collections.getByRole("link", { name: "Shelf four", exact: true }).click();
 	await expect(page).toHaveURL(/\/tabs\/library\/collections\/[^/?]+$/);
 	await page.reload();
-	await expect(collections.getByRole("link", { name: "Shelf four 1" })).toBeInViewport({
+	await expect(collections.getByRole("link", { name: "Shelf four", exact: true })).toBeInViewport({
 		ratio: 1,
 	});
 });

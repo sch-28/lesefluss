@@ -109,7 +109,9 @@ for (const viewport of [
 
 			await goTo(page, "/tabs/library/book/$id", bookId);
 			const row = page.getByTestId("keep-offline");
-			await expect(row).toContainText("Reads from your storage as you go");
+			await expect(row).toContainText(
+				"Streams as you read. Turn on to download it to this device.",
+			);
 			const toggle = row.getByRole("switch");
 			await expect(toggle).not.toBeChecked();
 			await toggle.click();
@@ -119,7 +121,9 @@ for (const viewport of [
 
 			await toggle.click();
 			await expect(toggle).not.toBeChecked();
-			await expect(row).toContainText("Reads from your storage as you go");
+			await expect(row).toContainText(
+				"Streams as you read. Turn on to download it to this device.",
+			);
 			const before = bucket.ranged.length;
 			await goTo(page, "/tabs/reader/$id", bookId);
 			await expect(drawnPage(page)).toBeVisible({ timeout: 30_000 });

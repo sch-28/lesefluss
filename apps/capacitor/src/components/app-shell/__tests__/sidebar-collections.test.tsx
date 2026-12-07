@@ -108,11 +108,21 @@ describe("SidebarCollections", () => {
 		expect(rendered?.getButton("New collection").className).toMatch(/(^| )opacity-0( |$)/);
 	});
 
-	it("reveals the + of a section with rows on hover or focus only", async () => {
+	it("under a mouse, keeps the + of a section with rows quiet until hover or keyboard focus", async () => {
 		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
 		const create = rendered?.getButton("New collection") as HTMLElement;
 		expect(create.className).toMatch(/(^| )opacity-0( |$)/);
 		expect(create.className).toContain("group-hover/header:opacity-100");
+		expect(create.className).toContain("focus-visible:opacity-100");
+		expect(create.className).toContain("group-has-[:focus-visible]/header:opacity-100");
+	});
+
+	it("keeps the + tappable at rest and shown wherever hover is missing (LESE-384)", async () => {
+		rendered = await render(<SidebarCollections isCollapsed={false} onExpand={vi.fn()} />);
+		const create = rendered?.getButton("New collection") as HTMLElement;
+		expect(create.className).not.toContain("pointer-events-none");
+		expect(create.className).toContain("pointer-coarse:opacity-100");
+		expect(create.className).toContain("[@media(hover:none)]:opacity-100");
 	});
 
 	it("collapsed with no collection, shows no rail icon", async () => {

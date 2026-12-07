@@ -1,5 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
-import { bookCard, openTable, seedLibrary, tableTitles } from "./helpers/library-books";
+import {
+	bookCard,
+	expectSidebarRow,
+	openTable,
+	seedLibrary,
+	tableTitles,
+} from "./helpers/library-books";
 import { resetStorage } from "./helpers/seed";
 
 const BOOKS = [
@@ -28,9 +34,9 @@ async function openHolidayCollection(page: Page) {
 	await page.getByRole("button", { name: "Create with 2 books" }).click();
 
 	// Every row keeps its book count and its options button.
-	await expect(sidebar.getByRole("link", { name: "Holiday 2", exact: true })).toBeVisible();
+	await expectSidebarRow(sidebar, "Holiday", 2);
 	await expect(sidebar.getByRole("button", { name: "Holiday options" })).toBeVisible();
-	await sidebar.getByRole("link", { name: "Holiday 2", exact: true }).click();
+	await sidebar.getByRole("link", { name: "Holiday", exact: true }).click();
 	await expect(page).toHaveURL(/\/tabs\/library\/collections\/[^/?]+$/);
 	await page.getByRole("button", { name: "Show in library" }).click();
 	await expect(page).toHaveURL(/collection=/);
@@ -60,7 +66,7 @@ test.describe("on desktop", () => {
 			"aria-current",
 			"page",
 		);
-		await expect(nav.getByRole("link", { name: "Holiday 2", exact: true })).toHaveAttribute(
+		await expect(nav.getByRole("link", { name: "Holiday", exact: true })).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
@@ -68,7 +74,7 @@ test.describe("on desktop", () => {
 		await page.goForward();
 		await expect(page).toHaveURL(/collection=/);
 		// The library filtered to the collection marks the same row current.
-		await expect(nav.getByRole("link", { name: "Holiday 2", exact: true })).toHaveAttribute(
+		await expect(nav.getByRole("link", { name: "Holiday", exact: true })).toHaveAttribute(
 			"aria-current",
 			"page",
 		);
@@ -106,8 +112,8 @@ test.describe("on desktop", () => {
 
 	test("two books of one series form an ordered series collection", async ({ page }) => {
 		const series = page.getByRole("region", { name: "Series" });
-		await expect(series.getByRole("link", { name: "Tide 2" })).toBeVisible();
-		await series.getByRole("link", { name: "Tide 2" }).click();
+		await expectSidebarRow(series, "Tide", 2);
+		await series.getByRole("link", { name: "Tide", exact: true }).click();
 
 		await expect(page.getByRole("heading", { name: "Tide", level: 1 })).toBeVisible();
 		const first = page.getByRole("button", { name: "Northlight", exact: true });
@@ -156,7 +162,7 @@ test.describe("on desktop", () => {
 				.evaluateAll((els) => els.map((e) => e.getAttribute("data-book-title")));
 		const sortRow = (name: string) =>
 			page.getByRole("button", { name, exact: true }).and(page.locator("[data-selected]"));
-		await series.getByRole("link", { name: "Tide 2" }).click();
+		await series.getByRole("link", { name: "Tide", exact: true }).click();
 		await expect(page.getByRole("heading", { name: "Tide", level: 1 })).toBeVisible();
 		for (const name of ["Filter", "Sort", "View"])
 			await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
@@ -178,7 +184,7 @@ test.describe("on desktop", () => {
 		await expect(sortRow("Title")).toHaveCount(0);
 		await page.keyboard.press("Escape");
 
-		await series.getByRole("link", { name: "Tide 2" }).click();
+		await series.getByRole("link", { name: "Tide", exact: true }).click();
 		await page.getByRole("button", { name: "Sort", exact: true }).click();
 		await expect(sortRow("Series order")).toBeVisible();
 	});

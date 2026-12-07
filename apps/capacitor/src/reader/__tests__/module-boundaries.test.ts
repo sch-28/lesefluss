@@ -256,7 +256,7 @@ const BUDGETS: Record<string, number> = {
 	"position/types.ts": 132,
 	"shell/bar-cues.ts": 35,
 	"shell/book-anchors.tsx": 75,
-	"shell/browse-strip.tsx": 48,
+	"shell/browse-strip.tsx": 49,
 	"shell/browse-buttons.tsx": 45,
 	"shell/browse-strip-inset.ts": 10,
 	"shell/book-outline.ts": 70,

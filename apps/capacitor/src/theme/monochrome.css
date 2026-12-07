@@ -1676,9 +1676,9 @@ body.theme-sepia .cover-image-shimmer {
 	border-bottom: 0;
 }
 
-/* A phone has no room for the button icons beside the label and a "Page N of M" back button. */
+/* A phone's strip shows no icons: the label and a "Page N of M" back button need the room. */
 @media (width < 40rem) {
-	.reader-browse-strip:not(.reader-browse-strip--bar) button svg {
+	.reader-browse-strip:not(.reader-browse-strip--bar) svg {
 		display: none;
 	}
 }

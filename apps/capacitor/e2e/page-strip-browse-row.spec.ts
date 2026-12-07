@@ -13,6 +13,7 @@ const pageBelowRow = (page: Page, label: string) =>
 	}, label);
 
 for (const size of [
+	{ width: 360, height: 780 },
 	{ width: 390, height: 844 },
 	{ width: 1280, height: 800 },
 ]) {

@@ -103,14 +103,14 @@ describe("the desktop sidebar's footer (LESE-369)", () => {
 		}
 	});
 
-	it("keeps the Command palette on a touch screen, without Keyboard shortcuts", async () => {
+	it("shows neither keyboard tool on a touch screen (LESE-384)", async () => {
 		hasFinePointer = false;
 		await sidebarAt("/tabs/library");
 		hasFinePointer = true;
 		const tools = rendered?.container.querySelector('[data-testid="sidebar-tools"]');
 		expect(
 			[...(tools?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-label")),
-		).toEqual(["Command palette", "Collapse sidebar"]);
+		).toEqual(["Collapse sidebar"]);
 	});
 
 	it("marks the current page with a soft fill, not a red text or bar", async () => {

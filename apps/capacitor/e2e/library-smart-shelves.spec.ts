@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openFilterPicker, seedLibrary } from "./helpers/library-books";
+import { expectSidebarRow, openFilterPicker, seedLibrary } from "./helpers/library-books";
 import { resetStorage } from "./helpers/seed";
 
 const BOOKS = [
@@ -39,7 +39,7 @@ test("the shelf + starts from the current filter and saves a shelf that counts a
 	await page.getByRole("textbox", { name: "Shelf name" }).fill("Ada");
 	await page.getByRole("button", { name: "Create shelf" }).click();
 	await expect(page.getByRole("heading", { name: "New smart shelf" })).toBeHidden();
-	await expect(shelves.getByRole("link", { name: /^Ada .*2$/ })).toBeVisible();
+	await expectSidebarRow(shelves, "Ada", 2);
 
 	// The save opens the shelf: its own rule is shown but not removable (LESE-211.33 d-1).
 	const filterBar = page.getByTestId("filter-bar");
@@ -54,7 +54,7 @@ test("the shelf + starts from the current filter and saves a shelf that counts a
 	await clear.click();
 	await expect(cards).toHaveCount(BOOKS.length);
 
-	await shelves.getByRole("link", { name: /^Ada .*2$/ }).click();
+	await shelves.getByRole("link", { name: "Ada", exact: true }).click();
 	await expect(cards).toHaveCount(2);
 	await expect(page.locator('[data-book-title="Riverkeep"]')).toHaveCount(0);
 });
@@ -65,10 +65,10 @@ test("a shelf's count follows the library live", async ({ page }) => {
 	await shelves.getByRole("button", { name: "New smart shelf" }).click();
 	await page.getByRole("textbox", { name: "Shelf name" }).fill("Bo");
 	await page.getByRole("button", { name: "Create shelf" }).click();
-	await expect(shelves.getByRole("link", { name: /^Bo .*1$/ })).toBeVisible();
+	await expectSidebarRow(shelves, "Bo", 1);
 
 	await page.locator('[data-book-title="Riverkeep"]').click({ button: "right" });
 	await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
 	await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
-	await expect(shelves.getByRole("link", { name: /^Bo .*0$/ })).toBeVisible();
+	await expectSidebarRow(shelves, "Bo", 0);
 });

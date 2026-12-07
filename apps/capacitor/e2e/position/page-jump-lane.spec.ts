@@ -162,8 +162,17 @@ test.describe("position harness, page lane", () => {
 		await nextFrame(page);
 		const savedBefore = (await saves(page)).length;
 		const startX = (await stripX(page)).target;
-		const stride = await page.evaluate(
-			() => document.querySelector(".lf-pages-clip")?.getBoundingClientRect().width ?? 0,
+		// One page on is the clip's width plus the gap the next page starts after (LESE-372).
+		const stride = await page.evaluate(() => {
+			const clip = document.querySelector(".lf-pages-clip");
+			const chunk = clip?.querySelector<HTMLElement>('[style*="column-gap"]');
+			const gap = chunk ? Number.parseFloat(getComputedStyle(chunk).columnGap) || 0 : 0;
+			return (clip?.getBoundingClientRect().width ?? 0) + gap;
+		});
+		expect(stride, "the page pitch includes a page gap").toBeGreaterThan(
+			await page.evaluate(
+				() => document.querySelector(".lf-pages-clip")?.getBoundingClientRect().width ?? 0,
+			),
 		);
 		for (const step of route) await page.keyboard.press(step > 0 ? "ArrowRight" : "ArrowLeft");
 

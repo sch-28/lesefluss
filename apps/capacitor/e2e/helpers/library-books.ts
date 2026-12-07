@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildEpubBuffer } from "@lesefluss/book-import/test-fixtures/build-epub";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 export type LibraryBook = {
 	title: string;
@@ -103,4 +103,13 @@ export async function tagInTable(page: Page, title: string, tags: string[]): Pro
 	}
 	await page.keyboard.press("Escape");
 	await expect(cell).toContainText(tags[tags.length - 1] ?? "");
+}
+
+/** A sidebar row's link, named without its count, and the count shown beside it. */
+export async function expectSidebarRow(section: Locator, name: string, count: number) {
+	const row = section
+		.getByRole("listitem")
+		.filter({ has: section.page().getByRole("link", { name, exact: true }) });
+	await expect(row.getByRole("link", { name, exact: true })).toBeVisible();
+	await expect(row.getByTestId("sidebar-row-slot")).toHaveText(String(count));
 }

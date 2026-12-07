@@ -8,8 +8,8 @@ export function wordPercent(word: number, wordCount: number) {
 }
 
 /**
- * The browsing state under the header in Scroll: lies over the top of the text, so showing
- * or hiding it moves no line. Only ends browse, through the controller.
+ * The browsing state under the header in Scroll, over the top of the text: showing it moves no
+ * line. Only ends browse, through the controller.
  */
 export function BrowseStrip(props: Props) {
 	return (
@@ -21,7 +21,8 @@ export function BrowseStrip(props: Props) {
 		>
 			<span className="reader-browse-strip-label" aria-hidden>
 				<Compass />
-				<span>{BROWSING_LABEL}</span>
+				<span className="sm:hidden">Not saved</span>
+				<span className="max-sm:hidden">{BROWSING_LABEL}</span>
 			</span>
 			<BrowseButtons {...props} />
 		</fieldset>

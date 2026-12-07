@@ -70,7 +70,7 @@ const BulkActionBar: React.FC<Props> = ({ selection }) => {
 						{selection.allVisibleSelected ? "Deselect all" : `Select all ${selection.visibleCount}`}
 					</Button>
 				</div>
-				<div className="flex items-stretch border-border border-t xl:items-center xl:gap-1 xl:border-t-0 xl:border-l xl:pl-2">
+				<div className="flex flex-wrap items-stretch border-border border-t xl:flex-nowrap xl:items-center xl:gap-1 xl:border-t-0 xl:border-l xl:pl-2">
 					{MAIN_ACTIONS.map(({ label, icon: Icon, sheet }) => (
 						<BarAction
 							key={sheet}
@@ -119,7 +119,7 @@ const BarAction: React.FC<{
 		disabled={disabled}
 		onClick={onClick}
 		className={cn(
-			"flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md px-1 py-1 text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 xl:min-h-9 xl:flex-none xl:flex-row xl:gap-2 xl:px-3 xl:text-sm",
+			"flex min-h-12 flex-1 flex-col items-center justify-center gap-1 rounded-md px-1 py-1 text-xs outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 xl:min-h-9 xl:flex-none xl:flex-row xl:gap-2 xl:px-3 xl:text-sm",
 			destructive ? "text-destructive" : "text-foreground",
 		)}
 	>

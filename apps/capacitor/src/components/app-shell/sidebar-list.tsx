@@ -19,6 +19,10 @@ export const SIDEBAR_ROW_LINK =
 const REVEALED =
 	"pointer-events-none opacity-0 transition-opacity duration-150 focus-visible:pointer-events-auto focus-visible:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100";
 
+/** Quiet at rest under a mouse but always clickable there, since nothing lies beneath it; shown wherever hover is missing. */
+const QUIET =
+	"opacity-0 transition-opacity duration-150 focus-visible:opacity-100 pointer-coarse:opacity-100 [@media(hover:none)]:opacity-100";
+
 /**
  * The count and the row's `...` share one fixed-width cell and only crossfade,
  * so hovering a row never moves its name or count.
@@ -122,8 +126,8 @@ export function SidebarSection({
 					aria-label={createLabel}
 					title={createLabel}
 					className={cn(
-						!isEmpty && REVEALED,
-						"inline-flex size-6 items-center justify-center rounded-md text-sidebar-foreground/60 outline-none hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring/50 group-hover/header:pointer-events-auto group-hover/header:opacity-100 group-has-[:focus-visible]/header:pointer-events-auto group-has-[:focus-visible]/header:opacity-100",
+						!isEmpty && QUIET,
+						"inline-flex size-6 items-center justify-center rounded-md text-sidebar-foreground/60 outline-none hover:bg-sidebar-foreground/10 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring/50 group-hover/header:opacity-100 group-has-[:focus-visible]/header:opacity-100",
 					)}
 				>
 					<Plus className="size-4" />

@@ -128,21 +128,23 @@ export function DesktopSidebar() {
 				data-testid="sidebar-tools"
 			>
 				<SidebarGoalCard isCollapsed={isCollapsed} />
-				<SidebarTool
-					icon={CommandIcon}
-					label="Command palette"
-					commandId="global.palette"
-					isCollapsed={isCollapsed}
-					onClick={() => paletteOpen.set(true)}
-				/>
 				{hasKeyboardTools && (
-					<SidebarTool
-						icon={Keyboard}
-						label="Keyboard shortcuts"
-						commandId="global.shortcuts"
-						isCollapsed={isCollapsed}
-						onClick={() => shortcutSheetOpen.set(true)}
-					/>
+					<>
+						<SidebarTool
+							icon={CommandIcon}
+							label="Command palette"
+							commandId="global.palette"
+							isCollapsed={isCollapsed}
+							onClick={() => paletteOpen.set(true)}
+						/>
+						<SidebarTool
+							icon={Keyboard}
+							label="Keyboard shortcuts"
+							commandId="global.shortcuts"
+							isCollapsed={isCollapsed}
+							onClick={() => shortcutSheetOpen.set(true)}
+						/>
+					</>
 				)}
 				<SidebarTool
 					icon={isCollapsed ? ChevronRight : ChevronLeft}
