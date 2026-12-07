@@ -340,6 +340,8 @@ describe("book-format limits", () => {
 		expect(calls).toBeLessThan(50);
 	});
 
+	// A spread push of the blocks overflows the stack from about 128k paragraphs (Node 22);
+	// 160k keeps a margin. An input that large outlasts the 5 s default under gate load.
 	it("imports a text of more paragraphs than one call's arguments can hold", async () => {
 		const text = Array.from({ length: 160_000 }, (_, i) => `P${i}.`).join("\n\n");
 		const r = await txtFormatParser.parse({
@@ -348,7 +350,7 @@ describe("book-format limits", () => {
 			fileName: "x.txt",
 		});
 		expect(r.content).toContain("P159999.");
-	});
+	}, 30_000);
 
 	it("ignores selectors that match by walking a subtree", async () => {
 		const html =
