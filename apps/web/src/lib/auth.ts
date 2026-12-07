@@ -6,7 +6,7 @@ import { admin, bearer, deviceAuthorization } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { db } from "~/db";
 import * as authSchema from "~/db/auth-schema";
-import { getTrustedAuthOrigins } from "./allowed-origins";
+import { AUTH_BASE_PATH, getTrustedAuthOrigins, isDesktopPasswordSignIn } from "./allowed-origins";
 import { DISABLED_AUTH_PATHS } from "./auth-disabled-paths";
 import { authRateRules, SIGN_IN_PATH, unaddressedSignInRefusal } from "./auth-rate-rules";
 import { CLIENT_ADDRESS_HEADER } from "./client-address";
@@ -18,6 +18,24 @@ function requireEnv(name: string): string {
 	const value = process.env[name];
 	if (!value) throw new Error(`${name} is required`);
 	return value;
+}
+
+// The desktop's password sign-in trusts app://localhost, and better-auth matches an app://
+// pattern by prefix, so any target it would check (body or query) is refused, not admitted.
+const REDIRECT_TARGET_FIELDS = [
+	"callbackURL",
+	"redirectTo",
+	"errorCallbackURL",
+	"newUserCallbackURL",
+] as const;
+
+function carriesRedirectTarget(ctx: {
+	body?: Record<string, unknown>;
+	query?: Record<string, unknown>;
+}): boolean {
+	return REDIRECT_TARGET_FIELDS.some(
+		(field) => ctx.body?.[field] !== undefined || ctx.query?.[field] !== undefined,
+	);
 }
 
 // Server-only - never import this file in client components.
@@ -75,6 +93,12 @@ export const auth = betterAuth({
 	hooks: {
 		before: createAuthMiddleware(async (ctx) => {
 			if (ctx.path !== SIGN_IN_PATH) return;
+			if (ctx.request && isDesktopPasswordSignIn(ctx.request) && carriesRedirectTarget(ctx)) {
+				throw new APIError("FORBIDDEN", {
+					message: "Invalid callbackURL",
+					code: "INVALID_CALLBACK_URL",
+				});
+			}
 			const retryAfter = unaddressedSignInRefusal(ctx.headers, ctx.body?.email);
 			if (retryAfter !== null) {
 				throw new APIError(
@@ -87,7 +111,7 @@ export const auth = betterAuth({
 	},
 	secret: requireEnv("BETTER_AUTH_SECRET"),
 	baseURL: requireEnv("BETTER_AUTH_URL"),
-	basePath: "/api/auth",
+	basePath: AUTH_BASE_PATH,
 	trustedOrigins: getTrustedAuthOrigins,
 	socialProviders: {
 		google: {

@@ -409,12 +409,48 @@ describe.skipIf(!hasDb)("mobile sign-in (LESE-249)", async () => {
 			});
 		});
 
-		test("the desktop window's origin is not trusted for a password sign-in: CORS only", async () => {
+		test("the desktop window signs in with email and password for a new bearer session (LESE-387)", async () => {
 			const res = await send("/sign-in/email", {
 				origin: DESKTOP_ORIGIN,
 				body: { email, password },
 			});
-			await expectRefused(res, "INVALID_ORIGIN");
+			expect(res.status).toBe(200);
+			const { token } = (await res.json()) as { token: string };
+			expect(token).not.toBe(browserToken);
+			expect(await sessionEmail(token)).toBe(email);
+		});
+
+		test("the desktop window's password sign-in takes no redirect target", async () => {
+			for (const target of [
+				{ callbackURL: `${DESKTOP_ORIGIN}/x` },
+				{ callbackURL: "/library" },
+				{ errorCallbackURL: `${DESKTOP_ORIGIN}/x` },
+				{ newUserCallbackURL: `${DESKTOP_ORIGIN}/x` },
+				{ redirectTo: `${DESKTOP_ORIGIN}/x` },
+			]) {
+				const res = await send("/sign-in/email", {
+					origin: DESKTOP_ORIGIN,
+					body: { email, password, ...target },
+				});
+				await expectRefused(res, "INVALID_CALLBACK_URL");
+			}
+		});
+
+		test("the desktop window's origin stays untrusted for a reset link and a sign-up", async () => {
+			await expectRefused(
+				await send("/request-password-reset", {
+					origin: DESKTOP_ORIGIN,
+					body: { email, redirectTo: `${DESKTOP_ORIGIN}/reset-password` },
+				}),
+				"INVALID_REDIRECT_URL",
+			);
+			await expectRefused(
+				await send("/sign-up/email", {
+					origin: DESKTOP_ORIGIN,
+					body: { email: `x-${email}`, password, name: "x" },
+				}),
+				"INVALID_ORIGIN",
+			);
 		});
 
 		test("the phone sign-in runs from the desktop window: code, approval on the phone, session", async () => {

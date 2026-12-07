@@ -28,9 +28,7 @@ test("browser sign-in opens the system browser and redeems the returned code wit
 	const server = await fakeSyncServer(page);
 	await reachLibrary(page);
 	await openCloudSync(page);
-	await expect(page.getByRole("button", { name: /Sign in with email and password/ })).toHaveCount(
-		0,
-	);
+	await expect(page.getByRole("button", { name: /Sign in with email and password/ })).toBeVisible();
 	await page.getByRole("button", { name: /Continue in your browser/ }).click();
 
 	const signIn = await browserSignInUrl(app);

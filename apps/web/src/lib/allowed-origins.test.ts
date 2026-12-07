@@ -106,4 +106,28 @@ describe("better-auth trusted origins (LESE-249)", () => {
 		expect(getTrustedAuthOrigins()).not.toContain("app://localhost");
 		expect(getTrustedAuthOrigins(fromOrigin("app://localhost"))).not.toContain("app://localhost");
 	});
+
+	it("trusts the desktop app's origin for its password sign-in POST only (LESE-387)", () => {
+		// The test DOM's Request drops a forbidden origin header.
+		const request = (url: string, origin: string, method = "POST") =>
+			({ url, method, headers: new Map([["origin", origin]]) }) as unknown as Request;
+		const signIn = "https://lesefluss.test/api/auth/sign-in/email";
+		expect(getTrustedAuthOrigins(request(signIn, "app://localhost"))).toContain("app://localhost");
+		expect(getTrustedAuthOrigins(request(signIn, "app://localhost.evil"))).not.toContain(
+			"app://localhost.evil",
+		);
+		expect(getTrustedAuthOrigins(request(signIn, "app://localhost", "GET"))).not.toContain(
+			"app://localhost",
+		);
+		for (const path of [
+			"/api/auth/request-password-reset",
+			"/api/auth/sign-up/email",
+			"/api/auth/send-verification-email",
+			"/api/auth/sign-in/email/x",
+		]) {
+			expect(
+				getTrustedAuthOrigins(request(`https://lesefluss.test${path}`, "app://localhost")),
+			).not.toContain("app://localhost");
+		}
+	});
 });

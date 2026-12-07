@@ -97,9 +97,8 @@ function SecondaryOption({
 /**
  * Native sign-in. The browser (covers Google, Discord and sign-up) and the
  * phone code are the main paths; email + password in the app is the fallback
- * for devices with neither. Native builds only: the web build is signed in by
- * the site's own cookie session. The desktop has no password form: the server
- * never trusts its window's origin (app://localhost) for one.
+ * for devices with neither. Native builds and the desktop app only: the web
+ * build is signed in by the site's own cookie session.
  */
 export function SignInOptions({
 	beforeBrowserSignIn,
@@ -211,27 +210,27 @@ export function SignInOptions({
 			<PrimaryOption {...primary} />
 			{secondary && <SecondaryOption {...secondary} />}
 
-			{!IS_DESKTOP && (
-				<div className="mt-2 flex flex-col items-center gap-1">
-					<p className="m-0 text-muted-foreground text-xs">No browser or phone at hand?</p>
-					<Button
-						type="button"
-						variant="ghost"
-						wrapLabel
-						className="max-w-full text-center"
-						aria-expanded={isEmailFormOpen}
-						aria-controls={isEmailFormOpen ? `${id}-email-form` : undefined}
-						disabled={isPending}
-						onClick={() => {
-							setIsEmailFormOpen((open) => !open);
-							setError(null);
-						}}
-					>
-						Sign in with email and password
-						<ChevronDown className={cn("transition-transform", isEmailFormOpen && "rotate-180")} />
-					</Button>
-				</div>
-			)}
+			<div className="mt-2 flex flex-col items-center gap-1">
+				<p className="m-0 text-muted-foreground text-xs">
+					{IS_DESKTOP ? "Rather sign in right here?" : "No browser or phone at hand?"}
+				</p>
+				<Button
+					type="button"
+					variant="ghost"
+					wrapLabel
+					className="max-w-full text-center"
+					aria-expanded={isEmailFormOpen}
+					aria-controls={isEmailFormOpen ? `${id}-email-form` : undefined}
+					disabled={isPending}
+					onClick={() => {
+						setIsEmailFormOpen((open) => !open);
+						setError(null);
+					}}
+				>
+					Sign in with email and password
+					<ChevronDown className={cn("transition-transform", isEmailFormOpen && "rotate-180")} />
+				</Button>
+			</div>
 
 			{isEmailFormOpen && (
 				<form

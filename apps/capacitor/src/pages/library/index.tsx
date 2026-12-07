@@ -8,7 +8,6 @@ import { Link, useLocation, useNavigate, useSearch } from "@tanstack/react-route
 import {
 	ArrowUpDown,
 	BookOpen,
-	BookText,
 	Compass,
 	Cpu,
 	Filter as FilterIcon,
@@ -117,6 +116,7 @@ import PasteTextModal from "./paste-text-modal";
 import PasteUrlModal from "./paste-url-modal";
 import { searchTextOf } from "./query-syntax";
 import { SearchAutocomplete } from "./search-autocomplete";
+import { SerialActions } from "./serial-actions";
 import SeriesCard from "./series-card";
 import SeriesListItem from "./series-list-item";
 import { ShelfConditionEditor } from "./shelf-condition-editor";
@@ -225,7 +225,6 @@ const Library: React.FC = () => {
 
 	const imports = useLibraryImports(collectionId);
 	const readingList = useReadingListImport();
-	const deleteSeriesMutation = queryHooks.useDeleteSeries();
 
 	const isGlobalImporting = useIsMutating({ mutationKey: bookImportMutationKey }) > 0;
 
@@ -314,8 +313,6 @@ const Library: React.FC = () => {
 	const [urlModalOpen, setUrlModalOpen] = useState(false);
 
 	const [pendingTransferBook, setPendingTransferBook] = useState<Book | null>(null);
-
-	const [pendingDeleteSeries, setPendingDeleteSeries] = useState<Series | null>(null);
 
 	// Reload when route becomes active (back from reader) so progress bars update.
 	// Series aggregates also refresh: a chapter just read bumps latestRead and
@@ -462,18 +459,6 @@ const Library: React.FC = () => {
 			isImporting: imports.isImporting || isTransferring,
 		}),
 	);
-
-	const handleDeleteSeries = (s: Series) => {
-		setSelectedSeries(null);
-		setPendingDeleteSeries(s);
-	};
-
-	const handleDeleteSeriesConfirm = () => {
-		if (!pendingDeleteSeries) return;
-		const s = pendingDeleteSeries;
-		setPendingDeleteSeries(null);
-		deleteSeriesMutation.mutate(s);
-	};
 
 	const handleTransferDismiss = () => {
 		setPendingTransferBook(null);
@@ -1437,30 +1422,7 @@ const Library: React.FC = () => {
 				description={syncError ?? undefined}
 			/>
 
-			<ActionSheet
-				open={!!selectedSeries}
-				onOpenChange={(open) => {
-					if (!open) setSelectedSeries(null);
-				}}
-				title={selectedSeries?.title}
-				items={[
-					{
-						label: "Details",
-						icon: BookText,
-						onSelect: () => {
-							if (selectedSeries)
-								navigate({ to: "/tabs/library/series/$id", params: { id: selectedSeries.id } });
-						},
-					},
-					{
-						label: "Delete series",
-						destructive: true,
-						onSelect: () => {
-							if (selectedSeries) handleDeleteSeries(selectedSeries);
-						},
-					},
-				]}
-			/>
+			<SerialActions serial={selectedSeries} onClose={() => setSelectedSeries(null)} />
 
 			<ActionSheet
 				open={!!cardMenu}
@@ -1508,22 +1470,6 @@ const Library: React.FC = () => {
 				onDeleted={(id) => {
 					if (collectionId === id) navigate({ to: "/tabs/library", search: {} });
 				}}
-			/>
-
-			<ConfirmDialog
-				open={!!pendingDeleteSeries}
-				onOpenChange={(open) => {
-					if (!open) setPendingDeleteSeries(null);
-				}}
-				title="Delete series?"
-				description={
-					pendingDeleteSeries
-						? `"${pendingDeleteSeries.title}" and all its chapters will be removed from your library.`
-						: undefined
-				}
-				confirmLabel="Delete"
-				destructive
-				onConfirm={handleDeleteSeriesConfirm}
 			/>
 		</div>
 	);

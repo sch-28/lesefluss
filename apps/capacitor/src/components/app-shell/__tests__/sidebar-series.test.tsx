@@ -57,6 +57,10 @@ vi.mock("../../collections/collection-actions", () => ({
 	CollectionActions: ({ collection }: { collection: CollectionWithCount | null }) =>
 		collection ? <div data-testid="collection-actions">{collection.id}</div> : null,
 }));
+vi.mock("../../../pages/library/serial-actions", () => ({
+	SerialActions: ({ serial }: { serial: { id: string; title: string } | null }) =>
+		serial ? <div data-testid="serial-actions">{`${serial.id}:${serial.title}`}</div> : null,
+}));
 vi.mock("../../toast", () => ({ toast: { success: vi.fn() } }));
 
 const { SidebarSeries } = await import("../sidebar-series");
@@ -165,16 +169,32 @@ describe("SidebarSeries", () => {
 		expect(allSeriesLink()?.textContent).toBe("All series");
 	});
 
-	it("gives a book series the collection menu, a serial none", async () => {
+	it("gives a book series the collection menu and a serial its own menu, by button or right-click", async () => {
 		collections = [series("dune", 6)];
 		serials = [{ id: "wn", title: "Worm", author: null, coverImage: null }];
 		chapterCounts = new Map([["wn", 304]]);
 		rendered = await render(<SidebarSeries isCollapsed={false} />);
-		expect(rendered.container.querySelector("[aria-label='Worm options']")).toBeNull();
+		const serialMenu = () =>
+			rendered?.container.querySelector("[data-testid=serial-actions]")?.textContent;
+		const collectionMenu = () =>
+			rendered?.container.querySelector("[data-testid=collection-actions]")?.textContent;
+
 		await click(rendered.getButton("Series dune options"));
-		expect(rendered.container.querySelector("[data-testid=collection-actions]")?.textContent).toBe(
-			"dune",
-		);
+		expect(collectionMenu()).toBe("dune");
+		expect(serialMenu()).toBeUndefined();
+
+		await click(rendered.getButton("Worm options"));
+		expect(serialMenu()).toBe("wn:Worm");
+
+		rendered.unmount();
+		rendered = await render(<SidebarSeries isCollapsed={false} />);
+		const serialRow = rendered.container.querySelectorAll("[data-testid=sidebar-series]")[1];
+		const contextMenu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+		await act(async () => {
+			serialRow?.dispatchEvent(contextMenu);
+		});
+		expect(contextMenu.defaultPrevented).toBe(true);
+		expect(serialMenu()).toBe("wn:Worm");
 	});
 
 	it("shows the first five, then All series", async () => {

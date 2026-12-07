@@ -4,6 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Layers, ScrollText } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
+import { SerialActions } from "../../pages/library/serial-actions";
 import {
 	type SeriesEntry,
 	SIDEBAR_SERIES_LIMIT,
@@ -37,9 +38,12 @@ export function SidebarSeries({ isCollapsed }: { isCollapsed: boolean }) {
 	const [dropId, setDropId] = useState<string | null>(null);
 	const { data: collections = [] } = queryHooks.useCollections();
 	const [menuFor, setMenuFor] = useState<CollectionWithCount | null>(null);
-	// A serial has no edit page and one destructive action, so only book series get the menu.
-	const menuCollection = (entry: SeriesEntry) =>
-		entry.kind === "book" ? collections.find((c) => c.id === entry.id) : undefined;
+	const [serialMenuFor, setSerialMenuFor] = useState<SeriesEntry | null>(null);
+	const openMenu = (entry: SeriesEntry): (() => void) | undefined => {
+		if (entry.kind === "serial") return () => setSerialMenuFor(entry);
+		const collection = collections.find((c) => c.id === entry.id);
+		return collection ? () => setMenuFor(collection) : undefined;
+	};
 
 	const takesBooks = (e: React.DragEvent, entry: SeriesEntry) =>
 		entry.kind === "book" && carries(e.dataTransfer, BOOKS_DRAG_TYPE);
@@ -97,24 +101,30 @@ export function SidebarSeries({ isCollapsed }: { isCollapsed: boolean }) {
 			hasActiveRow={activeKey !== undefined}
 			isEmpty={!isPending && entries.length === 0}
 			extra={
-				<CollectionActions
-					collection={menuFor}
-					collections={menuFor ? [menuFor] : []}
-					allCollections={collections}
-					onClose={() => setMenuFor(null)}
-				/>
+				<>
+					<CollectionActions
+						collection={menuFor}
+						collections={menuFor ? [menuFor] : []}
+						allCollections={collections}
+						onClose={() => setMenuFor(null)}
+					/>
+					<SerialActions
+						serial={serialMenuFor && { id: serialMenuFor.id, title: serialMenuFor.name }}
+						onClose={() => setSerialMenuFor(null)}
+					/>
+				</>
 			}
 		>
 			{shown.map((e) => {
-				const collection = menuCollection(e);
+				const onMenu = openMenu(e);
 				return (
 					<li
 						key={seriesEntryKey(e)}
 						data-testid="sidebar-series"
 						onContextMenu={(ev) => {
-							if (!collection) return;
+							if (!onMenu) return;
 							ev.preventDefault();
-							setMenuFor(collection);
+							onMenu();
 						}}
 						onDragOver={(ev) => {
 							if (!takesBooks(ev, e)) return;
@@ -151,11 +161,7 @@ export function SidebarSeries({ isCollapsed }: { isCollapsed: boolean }) {
 							)}
 							<span className="min-w-0 flex-1 truncate">{e.name}</span>
 						</Link>
-						<SidebarRowSlot
-							count={e.count}
-							menuLabel={`${e.name} options`}
-							onMenu={collection ? () => setMenuFor(collection) : undefined}
-						/>
+						<SidebarRowSlot count={e.count} menuLabel={`${e.name} options`} onMenu={onMenu} />
 					</li>
 				);
 			})}
