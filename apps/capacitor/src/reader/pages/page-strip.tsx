@@ -49,7 +49,7 @@ type Props = {
 
 /**
  * Every page one under another as wide as the view allows, for webtoons. A page
- * not measured yet stands at the opening page's shape; when its size lands, the
+ * not measured yet stands at the measured pages' usual shape; when its size lands, the
  * place at the top is kept, as the strip's own scroll. Only pages near the
  * screen are drawn.
  */
@@ -70,7 +70,6 @@ export function PageStrip(props: Props) {
 	const [range, readRange] = useStripRange(host, laidOut, opening);
 	const { pageCount, laidZoom, level, fitWidth, width, geometry, frame } = useStripGeometry(
 		renderer,
-		opening,
 		range,
 		box,
 		zoom,

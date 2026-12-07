@@ -164,8 +164,11 @@ describe("a streamed comic in the strip (LESE-331)", () => {
 			});
 	};
 	/** 200 pages 400 px wide of three heights, so an estimate from the opening page is off. */
-	const mountStreamed = async (start: number) => {
-		const readPage = vi.fn(async (index: number) => pngHeader(400, 600 + (index % 3) * 300));
+	const mountStreamed = async (
+		start: number,
+		heightOf = (index: number) => 600 + (index % 3) * 300,
+	) => {
+		const readPage = vi.fn(async (index: number) => pngHeader(400, heightOf(index)));
 		const renderer = streamRenderer({ count: 200, readPage }, 200);
 		let strip: StripHandle | null = null;
 		await render(
@@ -196,6 +199,18 @@ describe("a streamed comic in the strip (LESE-331)", () => {
 		expect(pages).toContain(50);
 		expect(pages.length).toBeLessThan(15);
 		expect(pages.every((index) => index >= 44 && index <= 58)).toBe(true);
+	});
+
+	it("stands a page not loaded yet at the loaded pages' usual height, not a wide cover's, so a fling passes as many pages as when they are loaded (LESE-393)", async () => {
+		const { handle, requested } = await mountStreamed(0, (index) => (index === 0 ? 200 : 1000));
+		expect(requested().size).toBeLessThan(15);
+		expect(handle.pagesMaxTop() + 800).toBe(200 + 199 * 1000);
+		const flung = handle.yOf({ page: 0, fraction: 0 }) + 20 * 1000;
+		await act(async () => {
+			handle.viewport.scrollTop = flung;
+			handle.viewport.dispatchEvent(new Event("scroll"));
+		});
+		expect(handle.placeAtTop().page, "20 page heights down is 20 pages on").toBe(20);
 	});
 
 	it("C9y: a jump far into the comic requests the pages there, and their sizes landing keep the place at the top", async () => {

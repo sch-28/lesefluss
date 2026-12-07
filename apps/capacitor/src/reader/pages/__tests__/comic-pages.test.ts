@@ -268,6 +268,47 @@ describe("opening a comic's pages", () => {
 		await pages.close();
 	});
 
+	it("streamed, measures two pages at once and never reads one whose measure was dropped while it waited (LESE-393)", async () => {
+		const source = await comicSource(
+			["1.png", "2.png", "3.png", "4.png"].map((name) => page(name)),
+		);
+		const held: (() => void)[] = [];
+		let reads = 0;
+		let isHolding = false;
+		const streamed: PagesFile = {
+			key: "stream:c:a.cbz",
+			isStreamed: true,
+			format: async () => "cbz",
+			open: async () => ({
+				size: source.size,
+				read: async (offset: number, length: number) => {
+					reads++;
+					if (isHolding) await new Promise<void>((resolve) => held.push(resolve));
+					return source.read(offset, length);
+				},
+			}),
+			hold: () => () => {},
+		};
+		const pages = await openComicPages(streamed);
+		isHolding = true;
+		reads = 0;
+		const passed = new AbortController();
+		const measuring = [pages.measure(0), pages.measure(1)];
+		const dropped = pages.measure(2, passed.signal);
+		const landed = pages.measure(3);
+		await vi.waitFor(() => expect(held).toHaveLength(2));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(reads, "a third measure waits").toBe(2);
+		passed.abort();
+		isHolding = false;
+		for (const release of held.splice(0)) release();
+		await expect(dropped).rejects.toMatchObject({ name: "AbortError" });
+		await Promise.all([...measuring, landed]);
+		expect(pages.size(2), "the dropped page was never read").toBeNull();
+		expect(pages.size(3)).toEqual({ width: 800, height: 1200 });
+		await pages.close();
+	});
+
 	it("refuses a page that is not an image by its bytes, whatever its name", async () => {
 		io.read.mockResolvedValue(
 			await comicSource([page("1.png", new TextEncoder().encode("<svg></svg>"))]),

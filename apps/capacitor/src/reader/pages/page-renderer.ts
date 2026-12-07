@@ -36,7 +36,8 @@ export type PageRenderer = {
 	readonly drawsAtOnce?: number;
 	/** The size of `index` once measured, else null. */
 	size(index: number): PageSize | null;
-	measure(index: number): Promise<PageSize>;
+	/** A measure still waiting for its read when `signal` aborts rejects with an AbortError and reads nothing. */
+	measure(index: number, signal?: AbortSignal): Promise<PageSize>;
 	/** No page draws sharper past this scale, as an image past its own size. */
 	readonly sharpestAt?: number;
 	/** Rejects with an AbortError once `signal` aborts. */

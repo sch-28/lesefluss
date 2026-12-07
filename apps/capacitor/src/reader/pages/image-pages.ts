@@ -1,7 +1,7 @@
 import type { ComicArchive } from "@lesefluss/book-import/comic/archive";
-import { PAGE_HEAD_BYTES, pageImageOf } from "@lesefluss/book-import/comic/page-image";
 import type { ByteSource } from "@/services/originals/paths";
 import { abortError, drawImage } from "./comic-draw";
+import { comicMeasure } from "./comic-measure";
 import { MAX_PARALLEL_DRAWS } from "./draw-lanes";
 import { drawTextPage } from "./fxl-frame";
 import { drawPage } from "./image-page";
@@ -54,16 +54,8 @@ function comicRenderer(
 	const sizes: (PageSize | null)[] = new Array(pageCount).fill(null);
 	// An aborted read or decode cannot be stopped, so a draw past the limit waits for one instead of piling up.
 	const limited = createLimit(MAX_PARALLEL_DRAWS);
-	const measure = async (index: number) => {
-		const known = sizes[index] ?? textPages?.sizes.get(index);
-		if (known) return known;
-		let image = pageImageOf(await comic.readPageHead(index, PAGE_HEAD_BYTES));
-		if (!image && comic.pages[index].size > PAGE_HEAD_BYTES)
-			image = pageImageOf(await limited(() => comic.readPage(index)));
-		if (!image) throw new Error("COMIC_PAGE_NOT_IMAGE");
-		sizes[index] = image.size;
-		return image.size;
-	};
+	const size = (index: number) => sizes[index] ?? textPages?.sizes.get(index) ?? null;
+	const measure = comicMeasure(comic, sizes, size, limited, isStreamed);
 	const bytesOf = async (index: number, signal: AbortSignal) => {
 		if (signal.aborted) throw abortError();
 		const bytes = await comic.readPage(index);
@@ -79,7 +71,7 @@ function comicRenderer(
 		doublePages: comic.doublePages,
 		...(isStreamed && { isStreamed }),
 		drawsAtOnce: MAX_PARALLEL_DRAWS,
-		size: (index) => sizes[index] ?? textPages?.sizes.get(index) ?? null,
+		size,
 		measure,
 		sharpestAt: 1,
 		draw: (index, scale, signal) =>

@@ -15,28 +15,28 @@ export function useStripSizes(renderer: PageRenderer, near: StripRange) {
 	const [opened] = useState(near.middle);
 	const { from, radius } = measureWindow(renderer, near, opened);
 	useEffect(() => {
-		let isLive = true;
 		let frame = 0;
+		const movedOn = new AbortController();
 		const renew = () =>
 			setSizes((was) => (isSameSizes(was, sizesOf(renderer)) ? was : sizesOf(renderer)));
 		const landed = () => {
 			if (frame) return;
 			frame = requestAnimationFrame(() => {
 				frame = 0;
-				if (isLive) renew();
+				if (!movedOn.signal.aborted) renew();
 			});
 		};
 		renew();
 		(async () => {
 			for (const index of nearestFirst(from, renderer.pageCount, radius)) {
-				if (!isLive) return;
+				if (movedOn.signal.aborted) return;
 				if (renderer.size(index)) continue;
-				await renderer.measure(index).catch(() => null);
+				await renderer.measure(index, movedOn.signal).catch(() => null);
 				landed();
 			}
 		})();
 		return () => {
-			isLive = false;
+			movedOn.abort();
 			cancelAnimationFrame(frame);
 		};
 	}, [renderer, from, radius]);

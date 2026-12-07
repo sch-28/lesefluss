@@ -370,6 +370,26 @@ describe("the render scheduler", () => {
 		]);
 	});
 
+	it("drops a measure still waiting for its read when its page is dropped (LESE-393)", async () => {
+		const { renderer } = fakeRenderer(50);
+		const signals: AbortSignal[] = [];
+		const waiting = {
+			...renderer,
+			size: () => null,
+			measure: (_index: number, signal?: AbortSignal) => {
+				if (signal) signals.push(signal);
+				return new Promise<PageSize>(() => {});
+			},
+		};
+		const scheduler = createRenderScheduler(waiting, () => {}, { delayMs: 1e9 });
+		scheduler.show(0, at1);
+		await flush();
+		expect(signals).toHaveLength(1);
+		expect(signals[0].aborted).toBe(false);
+		scheduler.close();
+		expect(signals[0].aborted).toBe(true);
+	});
+
 	it("a page whose size is no number fails instead of staying blank", async () => {
 		const sizeOf = () => ({ width: Number.POSITIVE_INFINITY, height: 100 });
 		const { renderer, draws } = fakeRenderer(50, { sizeOf });

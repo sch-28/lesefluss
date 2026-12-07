@@ -105,7 +105,7 @@ export function createRenderScheduler(
 			else queueMicrotask(() => fail(job));
 			return;
 		}
-		renderer.measure(index).then(
+		renderer.measure(index, job.abort.signal).then(
 			() => {
 				if (job.abort.signal.aborted || closed) return;
 				onChange();

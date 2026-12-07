@@ -47,6 +47,16 @@ export function smallComic(): PageBookFixture {
 	});
 }
 
+/** Sixty tall comic pages after a wide cover, for a strip streamed from storage. */
+export function streamComic(): PageBookFixture {
+	const pages = 60;
+	return cached("stream-comic.cbz", "stream-comic", pages, (zip) => {
+		zip.add("pages/001.png", png(1200, 600, 0));
+		for (let page = 1; page < pages; page++)
+			zip.add(`pages/${String(page + 1).padStart(3, "0")}.png`, png(600, 1500, page));
+	});
+}
+
 /** A webtoon: 80 strips of 800 x 3200 that read as one, for the Scroll layout. */
 export function webtoon(): PageBookFixture {
 	const pages = 80;

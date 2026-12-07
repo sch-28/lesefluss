@@ -114,7 +114,7 @@ export function rotatedRenderer(renderer: PageRenderer, rotation: PageRotation):
 			const size = renderer.size(index);
 			return size && rotatedSize(size, rotation);
 		},
-		measure: async (index) => rotatedSize(await renderer.measure(index), rotation),
+		measure: async (index, signal) => rotatedSize(await renderer.measure(index, signal), rotation),
 		sharpestAt: renderer.sharpestAt,
 		draw: (index, scale, signal) => drawRotated(renderer, rotation, index, scale, signal),
 		...(renderer.drawArea && {
