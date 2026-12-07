@@ -21,6 +21,8 @@ type ReaderSpec = {
 	dataState?: "loading";
 	/** The PDF's view, a per-device choice the reader keeps in localStorage. */
 	view?: "text" | "pages";
+	/** The page layout picked for the book; without a pick a page book follows the text layout, Scroll by default. */
+	pageLayout?: "single";
 	/** Before the reader opens: routes and init scripts. */
 	prepare?: (page: Page) => Promise<void>;
 	/** What the reader shows once open, before `act`. */
@@ -396,6 +398,8 @@ const SPECS: ReaderSpec[] = [
 		book: "pdf",
 		since: PDF_PAGES_AND_SHOW_ROW,
 		view: "pages",
+		// The you-are-here mark and the turn buttons this screen waits for are the one-page layout's.
+		pageLayout: "single",
 		opened: pagesOpened,
 	},
 	{
@@ -415,6 +419,8 @@ const SPECS: ReaderSpec[] = [
 		book: "pdf",
 		since: PDF_PAGES_AND_SHOW_ROW,
 		view: "pages",
+		// The you-are-here mark and the turn buttons this screen waits for are the one-page layout's.
+		pageLayout: "single",
 		opened: pagesOpened,
 		act: async (page) => {
 			await openAppearance(page);
@@ -445,10 +451,11 @@ export function newReaderScreens(opts: {
 			await ensureLibrary(page, ctx, READER_STATE, { dirty: true });
 			const id = bookOf(ctx, spec.book ?? "prose");
 			await page.evaluate(
-				({ id, view }) => {
+				({ id, view, pageLayout }) => {
 					if (view) localStorage.setItem(`lesefluss:reader-view:${id}`, JSON.stringify({ view }));
+					if (pageLayout) localStorage.setItem(`lesefluss:page-layout:${id}`, pageLayout);
 				},
-				{ id, view: spec.view },
+				{ id, view: spec.view, pageLayout: spec.pageLayout },
 			);
 			await page.addInitScript({ content: NAME_SHIM });
 			await spec.prepare?.(page);

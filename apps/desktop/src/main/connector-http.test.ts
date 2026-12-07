@@ -18,7 +18,7 @@ import {
 	E_CONNECTOR_REFUSED,
 	isConnectorKey,
 } from "./connector-store";
-import { createKeyTestBudget, KEY_TESTS_PER_WINDOW } from "./key-test-budget";
+import { createKeyTestBudget, E_KEY_TEST_LIMIT, KEY_TESTS_PER_WINDOW } from "./key-test-budget";
 import { isSecretKey } from "./secret-keys";
 import { type Cipher, createSecretStore, KEYRING_REQUIRED } from "./secret-store";
 
@@ -320,7 +320,9 @@ describe("requests from the page", () => {
 		for (let i = 1; i < KEY_TESTS_PER_WINDOW; i++) expect(budget.take()).toBe(true);
 		const { http, fetch } = setup({ c1: s3 }, undefined, budget);
 		await http.open(1, call({ stream: "t1", connection: { draft: s3 }, url: DRAFT_LIST }));
-		await refused(http.open(1, call({ stream: "t2", connection: { draft: s3 }, url: DRAFT_LIST })));
+		await expect(
+			http.open(1, call({ stream: "t2", connection: { draft: s3 }, url: DRAFT_LIST })),
+		).rejects.toThrow(new Error(E_KEY_TEST_LIMIT));
 		expect(fetch).toHaveBeenCalledOnce();
 		await http.open(1, call({ stream: "t3" }));
 		expect(fetch).toHaveBeenCalledTimes(2);
@@ -334,7 +336,9 @@ describe("requests from the page", () => {
 		const { http, fetch } = setup({ c1: s3, c2: s3 }, undefined, budget, untested);
 		await http.open(1, call({ stream: "s1" }));
 		await http.open(1, call({ stream: "s2" }));
-		await refused(http.open(1, call({ stream: "s3", connection: { id: "c2" } })));
+		await expect(http.open(1, call({ stream: "s3", connection: { id: "c2" } }))).rejects.toThrow(
+			new Error(E_KEY_TEST_LIMIT),
+		);
 		expect(fetch).toHaveBeenCalledTimes(2);
 		expect([...untested]).toEqual(["c2"]);
 	});

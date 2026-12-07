@@ -138,8 +138,6 @@ const FINGERPRINT_FAILURES: Record<string, string> = {
 	IMPORT_TOO_LARGE: "The file is too large to read through from your storage.",
 	FINGERPRINT_OTHER_FILE: "The file in your storage is not the one this book was made from.",
 	FINGERPRINT_NOT_SENT: "The file was read, but it didn't reach the server. Try again.",
-	SOURCE_LOGIN_NEEDED:
-		"Your storage needs a name and password. Add them in Settings → Your storage.",
 };
 
 export const fingerprintFailureText = (code: string) => {
@@ -148,6 +146,24 @@ export const fingerprintFailureText = (code: string) => {
 	const reason = importErrorReason(code);
 	return reason ? `${reason}.` : "Couldn't read the file from your storage. Try again.";
 };
+
+const READ_FAILURE_CODES = [
+	...Object.keys(FINGERPRINT_FAILURES),
+	"SOURCE_NOT_SET_UP",
+	"SOURCE_UNREACHABLE",
+	"SOURCE_LOGIN_NEEDED",
+	"SOURCE_LOGIN_REJECTED",
+	"SOURCE_NO_PERMISSION",
+	"SOURCE_NOT_FOUND",
+	"SOURCE_BAD_ANSWER",
+	"SOURCE_REFUSED",
+	"",
+];
+
+/** The code whose failure text is longest, for a hidden note that holds the height a failure takes. */
+export const LONGEST_FINGERPRINT_FAILURE = READ_FAILURE_CODES.reduce((longest, code) =>
+	fingerprintFailureText(code).length > fingerprintFailureText(longest).length ? code : longest,
+);
 
 /** The quiet line while the file is read, or what went wrong with a Retry; nothing once ready. */
 export function StorageFingerprintNote({

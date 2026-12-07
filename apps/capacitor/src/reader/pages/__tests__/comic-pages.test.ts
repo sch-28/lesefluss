@@ -309,6 +309,96 @@ describe("opening a comic's pages", () => {
 		await pages.close();
 	});
 
+	const heldStream = async (names: string[]) => {
+		const source = await comicSource(names.map((name) => page(name)));
+		const state = { held: [] as (() => void)[], offsets: [] as number[], isHolding: false };
+		const file: PagesFile = {
+			key: "stream:c:a.cbz",
+			isStreamed: true,
+			format: async () => "cbz",
+			open: async () => ({
+				size: source.size,
+				read: async (offset: number, length: number) => {
+					state.offsets.push(offset);
+					if (state.isHolding) await new Promise<void>((resolve) => state.held.push(resolve));
+					return source.read(offset, length);
+				},
+			}),
+			hold: () => () => {},
+		};
+		return { file, state };
+	};
+
+	it("streamed, measures of one page share its read, and one dropped by its caller goes on for the other (LESE-395)", async () => {
+		const { file, state } = await heldStream(["1.png", "2.png", "3.png"]);
+		const pages = await openComicPages(file);
+		state.isHolding = true;
+		state.offsets = [];
+		const blocking = [pages.measure(0), pages.measure(1)];
+		await vi.waitFor(() => expect(state.held).toHaveLength(2));
+		const passed = new AbortController();
+		const dropped = pages.measure(2, passed.signal);
+		const still = pages.measure(2);
+		passed.abort();
+		state.isHolding = false;
+		for (const release of state.held.splice(0)) release();
+		await expect(dropped).rejects.toMatchObject({ name: "AbortError" });
+		expect(await still).toEqual({ width: 800, height: 1200 });
+		await Promise.all(blocking);
+		expect(
+			state.offsets,
+			"page 3 read once (header and head), for the measure still wanted",
+		).toHaveLength(6);
+
+		const other = await heldStream(["1.png", "2.png", "3.png"]);
+		const fresh = await openComicPages(other.file);
+		other.state.offsets = [];
+		const both = await Promise.all([
+			fresh.measure(1),
+			fresh.measure(1, new AbortController().signal),
+		]);
+		expect(both[0]).toEqual(both[1]);
+		expect(other.state.offsets, "two measures of one page, one read").toHaveLength(2);
+		await fresh.close();
+		await pages.close();
+	});
+
+	it("streamed, reads the landed page first once the passed pages' measures are dropped, in the place of a passed measure it shares (LESE-395)", async () => {
+		const names = ["1.png", "2.png", "3.png", "4.png", "5.png"];
+		const offsetsOf = async (index: number) => {
+			const { file, state } = await heldStream(names);
+			const alone = await openComicPages(file);
+			state.offsets = [];
+			await alone.measure(index);
+			await alone.close();
+			return state.offsets;
+		};
+		const passedReads = [...(await offsetsOf(0)), ...(await offsetsOf(1))];
+		const landedReads = await offsetsOf(2);
+		const neighbourReads = await offsetsOf(4);
+		const { file, state } = await heldStream(names);
+		const pages = await openComicPages(file);
+		state.isHolding = true;
+		state.offsets = [];
+		const blocking = [pages.measure(0), pages.measure(1)];
+		await vi.waitFor(() => expect(state.held).toHaveLength(2));
+		const passed = new AbortController();
+		const dropped = [pages.measure(2, passed.signal), pages.measure(3, passed.signal)];
+		const shown = new AbortController();
+		const landed = pages.measure(2, shown.signal);
+		const neighbour = pages.measure(4, shown.signal);
+		passed.abort();
+		state.isHolding = false;
+		for (const release of state.held.splice(0)) release();
+		await Promise.allSettled(dropped);
+		await Promise.all([...blocking, landed, neighbour]);
+		expect(
+			state.offsets.filter((offset) => !passedReads.includes(offset)),
+			"after the two measures already reading, the landed page, then its neighbour; the passed page 4 is not read",
+		).toEqual([...landedReads, ...neighbourReads]);
+		await pages.close();
+	});
+
 	it("refuses a page that is not an image by its bytes, whatever its name", async () => {
 		io.read.mockResolvedValue(
 			await comicSource([page("1.png", new TextEncoder().encode("<svg></svg>"))]),

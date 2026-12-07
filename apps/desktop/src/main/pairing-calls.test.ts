@@ -6,7 +6,12 @@ import {
 	type PairCode,
 	type PairSendQuestion,
 } from "../../../../packages/core/src/pairing";
-import { createKeyTestBudget, KEY_TEST_WINDOW_MS, KEY_TESTS_PER_WINDOW } from "./key-test-budget";
+import {
+	createKeyTestBudget,
+	E_KEY_TEST_LIMIT,
+	KEY_TEST_WINDOW_MS,
+	KEY_TESTS_PER_WINDOW,
+} from "./key-test-budget";
 import { createPairCallHandler } from "./pairing-calls";
 
 const SECRET_KEY = "wJalrXUtnFEMI-K7MDENG-bPxRfiCYEXAMPLEKEY";
@@ -334,7 +339,7 @@ describe("pair:call between two accounts (LESE-368)", () => {
 		);
 		const test = () => handler({ op: "testWith", args: [ID, OTHER] });
 		for (let i = 0; i < KEY_TESTS_PER_WINDOW; i++) await test();
-		await expect(test()).rejects.toThrow("E_PAIR_CALL");
+		await expect(test()).rejects.toThrow(new Error(E_KEY_TEST_LIMIT));
 		expect(testConfig).toHaveBeenCalledTimes(KEY_TESTS_PER_WINDOW);
 		now += KEY_TEST_WINDOW_MS;
 		expect(await test()).toMatchObject({ ok: true });

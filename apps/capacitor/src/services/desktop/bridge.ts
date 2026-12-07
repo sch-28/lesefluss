@@ -156,7 +156,7 @@ export type DesktopConnectorHead = {
  * The user's storage, reached from the main process (LESE-126.9). Main keeps
  * each connection's keys in the keyring and signs every request itself; the
  * page sees a connection without its credentials. Errors name E_NO_KEYRING,
- * E_CONNECTOR_CONFIG, E_CONNECTOR_REFUSED or E_CONNECTOR_NETWORK.
+ * E_CONNECTOR_CONFIG, E_CONNECTOR_REFUSED, E_CONNECTOR_NETWORK or E_KEY_TEST_LIMIT.
  */
 export type DesktopConnectors = {
 	save(id: string, config: unknown): Promise<void>;

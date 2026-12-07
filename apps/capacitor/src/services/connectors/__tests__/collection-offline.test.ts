@@ -43,9 +43,8 @@ vi.mock("../streamed-book", async (original) => ({
 vi.mock("../../originals", () => ({ platformBackend: () => ({}) }));
 vi.mock("../../originals/stream", () => ({ freeBytes: async () => state.freeBytes }));
 
-const { collectionOfflineSplit, keepCollectionOffline, streamCollectionAgain } = await import(
-	"../collection-offline"
-);
+const { collectionOfflineSplit, keepCollectionOffline, StreamCheckFailed, streamCollectionAgain } =
+	await import("../collection-offline");
 
 const comic = (id: string, extra: Partial<Book> = {}) =>
 	makeBook({
@@ -179,5 +178,17 @@ describe("a collection from the user's storage, all at once (LESE-362)", () => {
 		expect(result.failures.map((f) => [f.item.id, f.reason])).toEqual([
 			["offline", "STREAM_CHECK_FAILED"],
 		]);
+	});
+
+	it("keeps why the storage could not be asked with the failure (LESE-395)", async () => {
+		state.blocks = { gone: new Error("SOURCE_NOT_FOUND") };
+		const whys: string[] = [];
+		await streamCollectionAgain([{ ...comic("gone"), filePath: "x" }], {
+			describeError: (err) => {
+				whys.push(err instanceof StreamCheckFailed ? err.why : "");
+				return "x";
+			},
+		});
+		expect(whys).toEqual(["SOURCE_NOT_FOUND"]);
 	});
 });

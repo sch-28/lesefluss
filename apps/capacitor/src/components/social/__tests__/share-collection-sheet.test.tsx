@@ -14,7 +14,8 @@ const state = vi.hoisted(() => ({
 	needsRead: false,
 	fingerprints: { kind: "ready" } as
 		| { kind: "ready" }
-		| { kind: "running"; percent: number | null; done: number; count: number },
+		| { kind: "running"; percent: number | null; done: number; count: number }
+		| { kind: "failed"; code: string; bookId: string },
 }));
 
 vi.mock("@/components/connectors/storage-fingerprint-note", async (original) => ({
@@ -80,6 +81,9 @@ vi.mock("@/services/social/friends", () => ({
 vi.mock("@/components/toast", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const { ShareCollectionSheet } = await import("../share-collection-sheet");
+const { fingerprintFailureText, LONGEST_FINGERPRINT_FAILURE } = await import(
+	"@/components/connectors/storage-fingerprint-note"
+);
 
 const sentToBen = {
 	shareId: "s1",
@@ -216,6 +220,48 @@ describe("sharing a list with a friend", () => {
 		expect(cell?.querySelector('[data-testid="share-collection-missing"]')?.textContent).toBe(
 			"Pick a friend to share with.",
 		);
+	});
+
+	it("holds a failed read's Retry in its hidden shape, so the sheet keeps its height when the read fails (LESE-395)", async () => {
+		const slots = [
+			{ kind: "book", row: { book: { id: "b1", title: "Men at Arms" } } },
+			{ kind: "book", row: { book: { id: "b2", title: "Guards! Guards!" } } },
+		];
+		const sheet = () => (
+			<ShareCollectionSheet
+				isOpen
+				onClose={() => {}}
+				collectionId="c1"
+				collectionName="City Watch"
+				slots={slots as never}
+			/>
+		);
+		state.needsRead = true;
+		state.fingerprints = { kind: "running", percent: 40, done: 0, count: 2 };
+		view = await render(sheet());
+		const shape = () => view.container.querySelector('[data-testid="share-collection-read-shape"]');
+		expect(shape()?.className).toContain("*:row-start-1");
+		const failedShape = shape()?.querySelector('[data-testid="storage-fingerprint-failed"]');
+		expect(failedShape?.textContent).toContain('Couldn\'t read "Guards! Guards!".');
+		expect(failedShape?.querySelector("button")?.textContent).toBe("Retry");
+
+		state.fingerprints = { kind: "failed", code: "SOURCE_UNREACHABLE", bookId: "b1" };
+		await view.rerender(sheet());
+		const cell = shape()?.parentElement;
+		const shown = [...(cell?.children ?? [])].filter((child) => child !== shape());
+		expect(shown.map((child) => child.getAttribute("data-testid"))).toEqual([
+			"storage-fingerprint-failed",
+		]);
+		expect(shape()?.querySelector('[data-testid="storage-fingerprint-running"]')).not.toBeNull();
+		expect(shape()?.textContent).toContain(fingerprintFailureText(LONGEST_FINGERPRINT_FAILURE));
+		expect(fingerprintFailureText(LONGEST_FINGERPRINT_FAILURE).length).toBeGreaterThanOrEqual(
+			fingerprintFailureText("SOURCE_UNREACHABLE").length,
+		);
+
+		state.needsRead = false;
+		state.fingerprints = { kind: "ready" };
+		await view.rerender(sheet());
+		expect(shape()?.textContent).toContain('Couldn\'t read "Guards! Guards!".');
 	});
 
 	describe("where the books are in storage", () => {

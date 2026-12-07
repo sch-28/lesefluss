@@ -23,7 +23,7 @@ vi.mock("@/components/toast", () => ({ toast: toasts }));
 
 const { CollectionOfflineCard, collectionOfflineRuns } = await import("../collection-offline-card");
 const { keepOfflineRuns } = await import("../keep-offline-row");
-const { KeepRefused } = await import("@/services/connectors/collection-offline");
+const { KeepRefused, StreamCheckFailed } = await import("@/services/connectors/collection-offline");
 
 const comic = (id: string, filePath: string | null = null) =>
 	makeBook({
@@ -205,6 +205,36 @@ describe("Download all on a collection from the user's storage (LESE-362)", () =
 			view.container.querySelector('[data-testid="collection-offline-stayed"]'),
 		).not.toBeNull();
 		expect(button("Stream all")).toBeFalsy();
+	});
+
+	it("Stream all names a missing file or a needed login apart from an unreachable storage (LESE-395)", async () => {
+		const books = [comic("1", "x"), comic("2", "x"), comic("3", "x")];
+		const checkFailed = (code: string) => new StreamCheckFailed(new Error(code));
+		run.streamCollectionAgain.mockImplementation(
+			async (kept: Book[], opts: { describeError: (err: unknown) => string }) => ({
+				succeeded: 0,
+				failures: [
+					{ item: kept[0], reason: opts.describeError(checkFailed("SOURCE_NOT_FOUND")) },
+					{ item: kept[1], reason: opts.describeError(checkFailed("SOURCE_LOGIN_NEEDED")) },
+					{ item: kept[2], reason: opts.describeError(checkFailed("SOURCE_UNREACHABLE")) },
+				],
+				cancelled: false,
+				stayed: [],
+			}),
+		);
+		view = await render(<CollectionOfflineCard collection={collection} books={books} />);
+		await click(button("Stream all") as HTMLElement);
+		await flush();
+		const alert = view.container.querySelector('[role="alert"]')?.textContent;
+		expect(alert).toContain(
+			"Vol 1: The file is no longer in your storage, so it stays on this device.",
+		);
+		expect(alert).toContain(
+			"Vol 2: Your storage needs a name and password, so it stays on this device.",
+		);
+		expect(alert).toContain(
+			"Vol 3: Your storage could not be reached, so it stays on this device.",
+		);
 	});
 
 	it("Stream all says how many books stayed and why, on the card or in a toast (LESE-391)", async () => {

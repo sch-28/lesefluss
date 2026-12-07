@@ -28,7 +28,9 @@ export const sourceError = (code: SourceErrorCode) => new Error(code);
 /** What a transport failure means to the reader: never sent, or no answer. */
 export function sourceErrorOf(err: unknown): Error {
 	if (err instanceof ConnectorHttpError) {
-		return sourceError(err.kind === "refused" ? "SOURCE_REFUSED" : "SOURCE_UNREACHABLE");
+		return sourceError(
+			err.kind === "network" || err.kind === "cors" ? "SOURCE_UNREACHABLE" : "SOURCE_REFUSED",
+		);
 	}
 	return err instanceof Error ? err : sourceError("SOURCE_UNREACHABLE");
 }

@@ -122,6 +122,15 @@ export type StreamAllResult = SequentialResult<Book> & { stayed: StayedBook[] };
 /** The storage could not be asked whether a kept book streams, so its file stays. */
 export const STREAM_CHECK_FAILED = "STREAM_CHECK_FAILED";
 
+export class StreamCheckFailed extends Error {
+	/** The storage's error code, e.g. SOURCE_NOT_FOUND; empty when it gave none. */
+	readonly why: string;
+	constructor(cause: unknown) {
+		super(STREAM_CHECK_FAILED);
+		this.why = cause instanceof Error ? cause.message : "";
+	}
+}
+
 /**
  * Stream all: every kept book that can be read from the storage again forgets
  * its file on this device. One that can't (a CBR, a file past the stream cap,
@@ -138,8 +147,8 @@ export async function streamCollectionAgain(
 		describeError,
 		onProgress,
 		run: async (book) => {
-			const why = await streamBlockOf(book).catch(() => {
-				throw new Error(STREAM_CHECK_FAILED);
+			const why = await streamBlockOf(book).catch((cause: unknown) => {
+				throw new StreamCheckFailed(cause);
 			});
 			if (why) stayed.push({ item: book, why });
 			else await stopKeepingOffline(book.id);

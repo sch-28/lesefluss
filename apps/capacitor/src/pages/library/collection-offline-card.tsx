@@ -16,6 +16,7 @@ import {
 	keepCollectionOffline,
 	STREAM_CHECK_FAILED,
 	type StayedBook,
+	StreamCheckFailed,
 	streamCollectionAgain,
 } from "@/services/connectors/collection-offline";
 import type { StreamBlock } from "@/services/connectors/streamed-book";
@@ -58,10 +59,22 @@ const STAYED_WHY: Record<StreamBlock, string> = {
 	"no-ranges": "your storage only hands out whole files",
 };
 
-const freeError = (err: unknown) =>
-	err instanceof Error && err.message === STREAM_CHECK_FAILED
-		? "Your storage could not be reached, so it stays on this device."
-		: "The file could not be removed. Try again.";
+const STREAM_CHECK_WHY: Record<string, string> = {
+	SOURCE_NOT_FOUND: "The file is no longer in your storage, so it stays on this device.",
+	SOURCE_NOT_SET_UP:
+		"This connection isn't set up on this device, so it stays here. Add its keys in Settings → Your storage.",
+	SOURCE_LOGIN_NEEDED:
+		"Your storage needs a name and password, so it stays on this device. Add them in Settings → Your storage.",
+	SOURCE_LOGIN_REJECTED:
+		"Your storage turned down the login, so it stays on this device. Check it in Settings → Your storage.",
+};
+
+function freeError(err: unknown): string {
+	if (!(err instanceof Error) || err.message !== STREAM_CHECK_FAILED)
+		return "The file could not be removed. Try again.";
+	const why = err instanceof StreamCheckFailed ? err.why : "";
+	return STREAM_CHECK_WHY[why] ?? "Your storage could not be reached, so it stays on this device.";
+}
 
 const booksStayed = (count: number) =>
 	`${count === 1 ? "1 book stays" : `${count} books stay`} on this device because ${count === 1 ? "it can't" : "they can't"} stream`;

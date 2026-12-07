@@ -19,6 +19,7 @@ import { Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
+	LONGEST_FINGERPRINT_FAILURE,
 	needsStorageFingerprint,
 	StorageFingerprintNote,
 	useStorageFingerprints,
@@ -57,6 +58,16 @@ const withFingerprints = (
 		return { ...slot, row: { ...slot.row, book: { ...slot.row.book, sourceSha256: sha } } };
 	});
 
+function longestTitledBook(slots: readonly CollectionSlot[], ids: readonly string[]): string {
+	let longest = { id: "", length: -1 };
+	for (const s of slots) {
+		if (s.kind !== "book" || !ids.includes(s.row.book.id)) continue;
+		if (s.row.book.title.length > longest.length)
+			longest = { id: s.row.book.id, length: s.row.book.title.length };
+	}
+	return longest.id;
+}
+
 /** Shares a collection as a list, in the order it shows, with one friend, or sends them its newer state. */
 export function ShareCollectionSheet({
 	isOpen,
@@ -93,6 +104,16 @@ export function ShareCollectionSheet({
 	// Books that got their fingerprint drop out of the list, but their read's height stays held.
 	const [readShapeCount, setReadShapeCount] = useState(0);
 	if (unfingerprinted.length > readShapeCount) setReadShapeCount(unfingerprinted.length);
+	const [readShapeBookId, setReadShapeBookId] = useState("");
+	const longestUnread = longestTitledBook(
+		slots,
+		readShapeBookId ? [...unfingerprinted, readShapeBookId] : unfingerprinted,
+	);
+	if (longestUnread !== readShapeBookId) setReadShapeBookId(longestUnread);
+	const failedLeadOf = (bookId: string) => {
+		const slot = slots.find((s) => s.kind === "book" && s.row.book.id === bookId);
+		return slot?.kind === "book" ? `Couldn't read "${slot.row.book.title}".` : undefined;
+	};
 	const isFingerprinted = fingerprints.state.kind === "ready";
 	const sharedSlots = useMemo(
 		() => withFingerprints(slots, fingerprints.shas),
@@ -364,7 +385,7 @@ export function ShareCollectionSheet({
 									<div
 										aria-hidden="true"
 										inert
-										className="invisible"
+										className="invisible grid *:col-start-1 *:row-start-1"
 										data-testid="share-collection-read-shape"
 									>
 										<StorageFingerprintNote
@@ -375,6 +396,16 @@ export function ShareCollectionSheet({
 												count: readShapeCount,
 											}}
 											onRetry={() => {}}
+										/>
+										{/* A failed read adds its Retry; the longest title's failure holds that height too. */}
+										<StorageFingerprintNote
+											state={{
+												kind: "failed",
+												code: LONGEST_FINGERPRINT_FAILURE,
+												bookId: readShapeBookId,
+											}}
+											onRetry={() => {}}
+											failedLead={failedLeadOf}
 										/>
 									</div>
 								)}
@@ -390,12 +421,7 @@ export function ShareCollectionSheet({
 									<StorageFingerprintNote
 										state={fingerprints.state}
 										onRetry={fingerprints.retry}
-										failedLead={(bookId) => {
-											const slot = slots.find((s) => s.kind === "book" && s.row.book.id === bookId);
-											return slot?.kind === "book"
-												? `Couldn't read "${slot.row.book.title}".`
-												: undefined;
-										}}
+										failedLead={failedLeadOf}
 									/>
 								)}
 							</div>

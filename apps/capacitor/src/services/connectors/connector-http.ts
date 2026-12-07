@@ -33,8 +33,8 @@ export type ConnectorResponse = {
 	headers: { contentType: string | null; contentLength: string | null; location: string | null };
 };
 
-/** `network`: no answer at all; `cors`: the browser hid the answer (web only); `refused`: never sent. */
-export type ConnectorHttpErrorKind = "network" | "cors" | "refused";
+/** `network`: no answer at all; `cors`: the browser hid the answer (web only); `refused`: never sent; `limited`: the desktop's key tests for the minute are used up. */
+export type ConnectorHttpErrorKind = "network" | "cors" | "refused" | "limited";
 
 export class ConnectorHttpError extends Error {
 	constructor(
@@ -154,6 +154,8 @@ function shellError(err: unknown, signal?: AbortSignal): Error {
 	// An error crosses IPC as "Error invoking remote method '…': Error: E_CONNECTOR_REFUSED".
 	if (err instanceof Error && err.message.includes("E_CONNECTOR_REFUSED"))
 		return new ConnectorHttpError("refused", "Request refused");
+	if (err instanceof Error && err.message.includes(KEY_TEST_LIMIT))
+		return new ConnectorHttpError("limited", "Too many key tests");
 	return new ConnectorHttpError("network", "No answer from the server");
 }
 
@@ -303,6 +305,15 @@ export async function connectorRequest(req: ConnectorRequest): Promise<Connector
 	}
 }
 
+/** The desktop's error when its shared budget of key tests is used up for the minute. */
+export const KEY_TEST_LIMIT = "E_KEY_TEST_LIMIT";
+
+export const KEY_TEST_LIMITED: TestResult = {
+	ok: false,
+	part: "limit",
+	detail: "Too many tries. Wait a moment, then test again.",
+};
+
 export function describeHttpError(err: unknown, host: string): TestResult {
 	if (err instanceof ConnectorHttpError && err.kind === "cors") {
 		return {
@@ -314,6 +325,7 @@ export function describeHttpError(err: unknown, host: string): TestResult {
 	if (err instanceof ConnectorHttpError && err.kind === "refused") {
 		return { ok: false, part: "address", detail: "This address may not be used" };
 	}
+	if (err instanceof ConnectorHttpError && err.kind === "limited") return KEY_TEST_LIMITED;
 	return { ok: false, part: "address", detail: `Could not reach ${host}` };
 }
 

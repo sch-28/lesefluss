@@ -9,7 +9,12 @@ vi.mock("../../desktop", () => ({
 }));
 
 import { draftUrlAllowed, urlAllowed } from "../../../../../desktop/src/main/connector-http";
-import { connectorDownload, connectorReadBytes, connectorRequest } from "../connector-http";
+import {
+	connectorDownload,
+	connectorReadBytes,
+	connectorRequest,
+	describeHttpError,
+} from "../connector-http";
 import { listFolderUrl, objectUrl, s3Source } from "../s3-source";
 import { loadConnectorConfig, saveConnectorConfig } from "../secrets";
 import type { S3Config } from "../types";
@@ -192,6 +197,26 @@ describe("requests on the desktop go through the shell", () => {
 			throw new Error("Error invoking remote method 'connectors:open': Error: E_CONNECTOR_NETWORK");
 		});
 		await expect(connectorRequest(req)).rejects.toMatchObject({ kind: "network" });
+	});
+
+	it("says to wait, not that the address is wrong, when the key tests for the minute are used up (LESE-395)", async () => {
+		const { connectors } = fakeShell([]);
+		connectors.open = vi.fn(async () => {
+			throw new Error("Error invoking remote method 'connectors:open': Error: E_KEY_TEST_LIMIT");
+		});
+		const err = await connectorRequest({
+			connection: { draft: s3 },
+			url: s3ListUrl(s3),
+			method: "GET" as const,
+			headers: {},
+			plainHttpHost: null,
+		}).catch((e: unknown) => e);
+		expect(err).toMatchObject({ kind: "limited" });
+		expect(describeHttpError(err, "s3.example.com")).toEqual({
+			ok: false,
+			part: "limit",
+			detail: "Too many tries. Wait a moment, then test again.",
+		});
 	});
 });
 

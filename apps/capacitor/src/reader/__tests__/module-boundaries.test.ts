@@ -224,6 +224,7 @@ const BUDGETS: Record<string, number> = {
 	"pages/strip-window.ts": 45,
 	"pages/draw-lanes.ts": 60,
 	"pages/limit.ts": 20,
+	"pages/shared-reads.ts": 40,
 	"pages/use-strip-zoom.ts": 110,
 	"pages/use-strip-pinch.ts": 95,
 	"pages/use-double-tap.ts": 40,

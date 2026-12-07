@@ -2,6 +2,7 @@ import type { ComicArchive } from "@lesefluss/book-import/comic/archive";
 import { PAGE_HEAD_BYTES, pageImageOf } from "@lesefluss/book-import/comic/page-image";
 import { createLimit } from "./limit";
 import type { PageSize } from "./page-renderer";
+import { sharedReads } from "./shared-reads";
 
 const STREAMED_MEASURES = 2;
 
@@ -20,9 +21,7 @@ export function comicMeasure(
 	// measures of pages a fling passed would hold back the pages it lands on.
 	const heads = createLimit(isStreamed ? STREAMED_MEASURES : Number.POSITIVE_INFINITY);
 	const headOf = (index: number) => () => comic.readPageHead(index, PAGE_HEAD_BYTES);
-	return async (index: number, signal?: AbortSignal): Promise<PageSize> => {
-		const size = known(index);
-		if (size) return size;
+	const readSize = async (index: number, signal?: AbortSignal): Promise<PageSize> => {
 		let image = pageImageOf(await heads(headOf(index), signal));
 		if (!image && comic.pages[index].size > PAGE_HEAD_BYTES)
 			image = pageImageOf(await limited(() => comic.readPage(index), signal));
@@ -30,4 +29,6 @@ export function comicMeasure(
 		sizes[index] = image.size;
 		return image.size;
 	};
+	const read = sharedReads(readSize);
+	return async (index: number, signal?: AbortSignal) => known(index) ?? read(index, signal);
 }

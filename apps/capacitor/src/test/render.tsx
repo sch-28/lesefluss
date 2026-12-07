@@ -58,7 +58,9 @@ export async function render(ui: React.ReactElement): Promise<Rendered> {
 	mounted.add(unmount);
 
 	const queryButton = (name: string | RegExp) =>
-		[...container.querySelectorAll("button")].find((b) => matches(b, name)) ?? null;
+		[...container.querySelectorAll("button")].find(
+			(b) => !b.closest("[inert]") && matches(b, name),
+		) ?? null;
 
 	return {
 		container,

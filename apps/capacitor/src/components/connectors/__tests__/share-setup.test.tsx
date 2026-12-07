@@ -135,6 +135,26 @@ describe("ShareSetup (LESE-368)", () => {
 		expect(view.text()).toContain("Key not accepted");
 	});
 
+	it("says to wait when the desktop's key tests for the minute are used up (LESE-395)", async () => {
+		const testWith = vi.fn(async () => {
+			throw new Error("Error invoking remote method 'pair:call': Error: E_KEY_TEST_LIMIT");
+		});
+		const view = await render(
+			<ShareSetup
+				connections={[OWN]}
+				initial={otherKey}
+				submitLabel="Show code"
+				testWith={testWith}
+				onSubmit={vi.fn()}
+			/>,
+		);
+		await type(inputLabelled(view, "Access key ID"), "AKIAFORMIA");
+		await type(inputLabelled(view, "Secret access key"), "secret");
+		await click(view.getButton("Test"));
+		expect(view.text()).toContain("Test: Too many tries. Wait a moment, then test again.");
+		expect(view.text()).not.toContain("Could not test the key");
+	});
+
 	it("shows an own-key refusal at the field it came from", async () => {
 		const view = await render(
 			<ShareSetup

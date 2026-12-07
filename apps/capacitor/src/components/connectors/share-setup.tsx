@@ -10,6 +10,7 @@ import { ToggleRow } from "@/components/app-shell/toggle-row";
 import { LIST_CARD, WARNING_SURFACE } from "@/components/card";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "@/components/list-row";
 import { CONNECTOR_KIND_LABEL, type Connection } from "@/services/connectors/connections";
+import { KEY_TEST_LIMIT, KEY_TEST_LIMITED } from "@/services/connectors/connector-http";
 import type { TestResult } from "@/services/connectors/types";
 import { sharedByText } from "./connection-row";
 import { TestOutcome, TextField } from "./connection-sheet";
@@ -160,7 +161,10 @@ export function ShareSetup({
 			return;
 		}
 		const result = await testWith(c.id, credentials).catch(
-			(): TestResult => ({ ok: false, part: "response", detail: "Could not test the key" }),
+			(err: unknown): TestResult =>
+				err instanceof Error && err.message.includes(KEY_TEST_LIMIT)
+					? KEY_TEST_LIMITED
+					: { ok: false, part: "response", detail: "Could not test the key" },
 		);
 		setTests((t) => ({ ...t, [c.id]: result }));
 	};

@@ -7,7 +7,7 @@ import type {
 	PairSharedFrom,
 } from "../../../../packages/core/src/pairing";
 import { validateHandle } from "../../../../packages/core/src/social";
-import { createKeyTestBudget, type KeyTestBudget } from "./key-test-budget";
+import { createKeyTestBudget, E_KEY_TEST_LIMIT, type KeyTestBudget } from "./key-test-budget";
 
 /** The engine operations the page may call; anything else is refused. */
 export const PAIR_OPS = [
@@ -123,7 +123,7 @@ export function createPairCallHandler(
 	{ keyTests = createKeyTestBudget() }: { keyTests?: KeyTestBudget } = {},
 ) {
 	const takeKeyTest = () => {
-		if (!keyTests.take()) refuse();
+		if (!keyTests.take()) throw new Error(E_KEY_TEST_LIMIT);
 	};
 	return async (payload: unknown): Promise<unknown> => {
 		const { op, args } = record(payload);

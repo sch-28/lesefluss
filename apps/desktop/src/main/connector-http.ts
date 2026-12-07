@@ -12,7 +12,7 @@ import {
 import { PAGE_FILE_CAPS } from "../../../../packages/core/src/page-files";
 import type { ConnectorHead, ConnectorOpen } from "../shared/ipc-contract";
 import { E_CONNECTOR_REFUSED, parseConnectorConfig } from "./connector-store";
-import type { KeyTestBudget } from "./key-test-budget";
+import { E_KEY_TEST_LIMIT, type KeyTestBudget } from "./key-test-budget";
 
 export const E_CONNECTOR_NETWORK = "E_CONNECTOR_NETWORK";
 
@@ -368,7 +368,7 @@ export function createConnectorHttp({
 			const untestedId =
 				"id" in call.connection && untestedIds?.has(call.connection.id) ? call.connection.id : null;
 			if (("draft" in call.connection || untestedId) && draftTests && !draftTests.take())
-				throw new Error(E_CONNECTOR_REFUSED);
+				throw new Error(E_KEY_TEST_LIMIT);
 			if (untestedId) untestedIds?.delete(untestedId);
 			const open: OpenStream = {
 				owner,

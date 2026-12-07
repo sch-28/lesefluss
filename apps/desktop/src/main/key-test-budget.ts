@@ -2,6 +2,9 @@
 export const KEY_TESTS_PER_WINDOW = 10;
 export const KEY_TEST_WINDOW_MS = 60_000;
 
+/** Thrown when the budget is used up, so the page can say to wait rather than that the address is wrong. */
+export const E_KEY_TEST_LIMIT = "E_KEY_TEST_LIMIT";
+
 export type KeyTestBudget = { take(): boolean };
 
 export function createKeyTestBudget(now: () => number = Date.now): KeyTestBudget {

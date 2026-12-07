@@ -10,7 +10,8 @@ export type TestFailurePart =
 	| "permission"
 	| "bucket"
 	| "cors"
-	| "response";
+	| "response"
+	| "limit";
 
 export type TestResult =
 	| { ok: true; detail: string }

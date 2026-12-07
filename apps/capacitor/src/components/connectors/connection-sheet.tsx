@@ -156,6 +156,7 @@ const PART_LABEL: Record<TestFailurePart, string> = {
 	bucket: "Bucket",
 	cors: "Browser access",
 	response: "Answer",
+	limit: "Test",
 };
 
 const KIND_OPTIONS = [

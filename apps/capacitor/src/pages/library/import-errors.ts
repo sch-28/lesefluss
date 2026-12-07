@@ -98,7 +98,7 @@ export const ERROR_TOASTS: Record<string, { msg: string; color: "warning" | "dan
 	},
 	SOURCE_UNREACHABLE: { msg: "Couldn't reach your storage. Nothing was saved", color: "warning" },
 	SOURCE_LOGIN_NEEDED: {
-		msg: "This catalog needs a name and password. Add them in Settings → Your storage",
+		msg: "Your storage needs a name and password. Add them in Settings → Your storage",
 		color: "warning",
 	},
 	SOURCE_LOGIN_REJECTED: {
