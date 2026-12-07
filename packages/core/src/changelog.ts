@@ -95,10 +95,12 @@ export const changelog: ChangelogEntry[] = [
 		changes: [
 			"Goals count everything you read, also past your target",
 			"Smoother scroll flings, plain web addresses as links, line breaks kept in newly imported TXT books and true fullscreen on Android",
+			"Your reading position is saved more safely: when the app is closed or swiped away, at the end of an RSVP run, and when two devices read the same book",
+			"The web app runs under a stricter security policy",
 		],
 	},
 	{
-		date: "2026-11-21",
+		date: "2026-12-07",
 		title: "Books in clean typography",
 		tags: ["App"],
 		highlight: true,
@@ -111,7 +113,7 @@ export const changelog: ChangelogEntry[] = [
 		],
 	},
 	{
-		date: "2026-11-21",
+		date: "2026-12-07",
 		title: "Backup and restore",
 		tags: ["App"],
 		highlight: true,
@@ -124,7 +126,7 @@ export const changelog: ChangelogEntry[] = [
 		],
 	},
 	{
-		date: "2026-11-21",
+		date: "2026-12-07",
 		title: "Books that get updates",
 		tags: ["App", "ESP32"],
 		highlight: true,
@@ -135,7 +137,7 @@ export const changelog: ChangelogEntry[] = [
 		],
 	},
 	{
-		date: "2026-11-21",
+		date: "2026-12-07",
 		title: "The new reader",
 		tags: ["App"],
 		icon: "type",
@@ -151,7 +153,7 @@ export const changelog: ChangelogEntry[] = [
 		],
 	},
 	{
-		date: "2026-11-21",
+		date: "2026-12-07",
 		title: "PDFs as pages",
 		tags: ["App"],
 		icon: "library-big",
@@ -160,16 +162,6 @@ export const changelog: ChangelogEntry[] = [
 			"A PDF can switch between its text and its original pages under Show in Aa, on the same place in the book",
 			"The PDF stays on your device. On another device, add the same file and it opens at the page you reached",
 			"A backup also carries your page books' files, so a restore opens them right away",
-		],
-	},
-	{
-		date: "2026-11-21",
-		title: "Fixes",
-		tags: ["App"],
-		icon: "check",
-		changes: [
-			"Your reading position is saved more safely: when the app is closed or swiped away, at the end of an RSVP run, and when two devices read the same book",
-			"The web app runs under a stricter security policy",
 		],
 	},
 	{
