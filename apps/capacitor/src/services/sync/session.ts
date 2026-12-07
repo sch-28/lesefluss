@@ -3,6 +3,7 @@ import {
 	type AuthHandoffStorage,
 	beginAuthHandoff,
 	consumeAuthHandoffState,
+	createPkcePair,
 	finalizeVerifiedAuthHandoffLogin,
 } from "@lesefluss/core";
 import { syncKeys } from "../db/hooks/query-keys";
@@ -17,7 +18,6 @@ import { clearReportedCollectionCovers } from "./collection-cover-refusal";
 import { clearContentQuota, clearQuotaBlock } from "./content-quota";
 import { clearLocalRevisionsReady } from "./local-revisions";
 import { clearMergedLists } from "./merged-lists";
-import { createPkcePair } from "./pkce";
 import { clearServerContentIds } from "./server-content-cache";
 import { clearServerOlder } from "./server-older";
 import { clearWithheldBooks } from "./withheld-books";

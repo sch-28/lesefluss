@@ -140,3 +140,41 @@ export async function finalizeVerifiedAuthHandoffLogin(
 		throw err;
 	}
 }
+
+function base64url(bytes: Uint8Array): string {
+	return btoa(String.fromCharCode(...bytes))
+		.replace(/\+/g, "-")
+		.replace(/\//g, "_")
+		.replace(/=+$/, "");
+}
+
+/** RFC 7636 S256: a random verifier and the base64url SHA-256 challenge the server stores. */
+export async function createPkcePair(): Promise<{ verifier: string; challenge: string }> {
+	const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+	return { verifier, challenge: base64url(new Uint8Array(digest)) };
+}
+
+/** The server refused the code or answered without a session; a network failure throws as fetch does. */
+export class HandoffCodeRefusedError extends Error {}
+
+/** Redeems a sign-in callback's one-time code with the verifier only this sign-in holds. */
+export async function exchangeHandoffCode(
+	syncUrl: string,
+	code: string,
+	verifier: string,
+	fetchImpl: typeof fetch = fetch,
+): Promise<string> {
+	const res = await fetchImpl(`${syncUrl}/api/auth/mobile-handoff/exchange`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ code, verifier }),
+	});
+	const data: unknown = await res.json().catch(() => null);
+	const token =
+		typeof data === "object" && data !== null ? (data as { token?: unknown }).token : undefined;
+	if (!res.ok) throw new HandoffCodeRefusedError(`Sign-in code was refused (${res.status})`);
+	if (typeof token !== "string" || !token)
+		throw new HandoffCodeRefusedError("Sign-in returned no session.");
+	return token;
+}

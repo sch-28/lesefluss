@@ -1,9 +1,5 @@
 import { BlockList, isIP } from "node:net";
-import {
-	type SerialPost,
-	serialFetchUrl,
-	serialPostAllowed,
-} from "../../../../packages/core/src/serial-fetch";
+import { type SerialPost, serialFetchUrl, serialPostAllowed } from "@lesefluss/core/serial-fetch";
 import type { SerialFetchCall, SerialFetchResult } from "../shared/ipc-contract";
 
 export const E_SERIAL_REFUSED = "E_SERIAL_REFUSED";

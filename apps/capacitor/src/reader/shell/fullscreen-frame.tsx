@@ -11,6 +11,8 @@ import type { BarCues } from "./bar-cues";
 import { useBarShown } from "./use-bar-shown";
 import type { Playback } from "./use-playback";
 
+const PORTRAIT_QUERY = "(orientation: portrait)";
+
 export type ReaderFullscreen = {
 	isOn: boolean;
 	hidesHeader: boolean;
@@ -30,11 +32,19 @@ export function useReaderFullscreen(
 	const [isBarShown] = useBarShown(screen.revealsOnTap ? cues : null);
 	useEffect(() => {
 		if (!isFullscreen || !isFullscreenSupported()) return;
-		cues?.cue("hide");
-		return pushLastResortBackHandler(() => {
+		const hide = () => cues?.cue("hide");
+		hide();
+		// A rotation relays the page out and may bring the bars; fullscreen stays as it was.
+		const orientation = window.matchMedia?.(PORTRAIT_QUERY);
+		orientation?.addEventListener("change", hide);
+		const popBack = pushLastResortBackHandler(() => {
 			exit();
 			return true;
 		});
+		return () => {
+			orientation?.removeEventListener("change", hide);
+			popBack();
+		};
 	}, [isFullscreen, exit, cues]);
 	if (!isFullscreenSupported()) return null;
 	const hides = hidesHeader && !(screen.revealsOnTap && playback.rsvp);

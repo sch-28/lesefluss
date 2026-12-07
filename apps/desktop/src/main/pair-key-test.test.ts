@@ -1,5 +1,5 @@
+import type { ConnectorConfig } from "@lesefluss/core/connectors";
 import { describe, expect, it, vi } from "vitest";
-import type { ConnectorConfig } from "../../../../packages/core/src/connectors";
 import { createConnectorHttp } from "./connector-http";
 import { createPairKeyTest } from "./pair-key-test";
 

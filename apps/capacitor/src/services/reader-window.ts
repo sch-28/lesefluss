@@ -6,6 +6,7 @@ interface ReaderWindowPlugin {
 	setBrightness(options: { value: number }): Promise<void>;
 	setOrientation(options: { orientation: ReaderOrientation }): Promise<void>;
 	setImmersive(options: { on: boolean }): Promise<void>;
+	setPageColor(options: { color: string }): Promise<void>;
 }
 
 export const IS_READER_WINDOW_SUPPORTED = Capacitor.getPlatform() === "android";
@@ -41,4 +42,20 @@ export function setWindowOrientation(orientation: ReaderOrientation): void {
 
 export function setWindowImmersive(on: boolean): void {
 	ReaderWindowNative?.setImmersive({ on }).catch(warn("immersive"));
+}
+
+/** The colour Android paints beside the page in fullscreen, where a side cutout keeps its band. */
+export function setWindowPageColor(color: string): void {
+	ReaderWindowNative?.setPageColor({ color }).catch(warn("page colour"));
+}
+
+/** `#rrggbb` for any CSS colour the WebView paints (oklch included), or null where none paints. */
+export function toHexColor(cssColor: string): string | null {
+	const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+	if (!context || !cssColor) return null;
+	context.fillStyle = cssColor;
+	context.fillRect(0, 0, 1, 1);
+	const [r, g, b, alpha] = context.getImageData(0, 0, 1, 1).data;
+	if (alpha === 0) return null;
+	return `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }

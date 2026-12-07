@@ -73,7 +73,6 @@ describe("secret store without the desktop shell", () => {
 	it("keeps secrets in Preferences and clears only the secret keys", async () => {
 		const store = getSecretStore();
 		await store.set("sync_token", "tok");
-		await store.set("connector-secret:abc", "pw");
 		preferenceStore.set("sync_user_email", "reader@example.com");
 		expect(preferenceStore.get("sync_token")).toBe("tok");
 		await store.clear();

@@ -30,6 +30,7 @@ import { cors } from "~/lib/cors-middleware";
 import { takenDownBookIds } from "~/lib/moderation/takedown";
 import type { BookOrigin } from "~/lib/origin";
 import { releaseUnreferencedOriginalsOf } from "~/lib/originals/service";
+import { readBodyCapped } from "~/lib/public-form";
 import { anchorsAtRowRevisions } from "~/lib/revision-remap";
 import { requireAuth } from "~/lib/session-middleware";
 import { settleBuddyReads } from "~/lib/social/buddy-reads";
@@ -109,6 +110,26 @@ async function withoutDuplicateOrigins(
 // Rows per statement: a push may carry more rows than fit Postgres' 65535 bound parameters.
 const SYNC_CHUNK_SIZE = 1000;
 
+// A first sync sends every book's content in one push, so the cap sits above the
+// default content quota (500 MiB) and just under V8's longest string (2^29 - 24 chars),
+// where request.json() gave up before; it bounds what one request can make the server buffer.
+const DEFAULT_SYNC_PUSH_MAX_BYTES = 511 * 1024 * 1024;
+
+function syncPushMaxBytes(): number {
+	const fromEnv = Number(process.env.SYNC_PUSH_MAX_BYTES);
+	return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : DEFAULT_SYNC_PUSH_MAX_BYTES;
+}
+
+async function readPushBody(request: Request): Promise<{ body: unknown } | Response> {
+	const text = await readBodyCapped(request, syncPushMaxBytes());
+	if (text === null) return Response.json({ error: "Payload too large" }, { status: 413 });
+	try {
+		return { body: JSON.parse(text) };
+	} catch {
+		return Response.json({ error: "Invalid JSON" }, { status: 400 });
+	}
+}
+
 /** Rows not tied to any of `bookIds`; book-less rows (global glossary entries) included. */
 function outsideBooks(column: AnyPgColumn, bookIds: string[]): SQL | undefined {
 	if (bookIds.length === 0) return undefined;
@@ -175,10 +196,9 @@ export const Route = createFileRoute("/api/sync")({
 				const limited = enforceSyncRateLimit(userId);
 				if (limited) return limited;
 
-				const body = await request.json();
-
-				// Validate input
-				const parsed = SyncPushSchema.safeParse(body);
+				const read = await readPushBody(request);
+				if (read instanceof Response) return read;
+				const parsed = SyncPushSchema.safeParse(read.body);
 				if (!parsed.success) {
 					return Response.json(
 						{ error: "Invalid payload", issues: parsed.error.issues },

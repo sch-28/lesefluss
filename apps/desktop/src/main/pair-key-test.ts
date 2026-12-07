@@ -5,8 +5,8 @@ import {
 	OPDS_ACCEPT,
 	s3ListUrl,
 	type TestAnswer,
-} from "../../../../packages/core/src/connectors";
-import type { PairKeyTest } from "../../../../packages/core/src/pairing";
+} from "@lesefluss/core/connectors";
+import type { PairKeyTest } from "@lesefluss/core/pairing";
 import type { ConnectorHttp } from "./connector-http";
 
 // No page's webContents has this id, so its streams never mix with a page's.

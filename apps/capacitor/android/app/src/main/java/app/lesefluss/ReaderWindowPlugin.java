@@ -2,7 +2,10 @@ package app.lesefluss;
 
 import android.app.Activity;
 import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
+import android.graphics.Color;
 import android.os.Build;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -28,6 +31,7 @@ public class ReaderWindowPlugin extends Plugin {
 
     private float brightness = SYSTEM_BRIGHTNESS;
     private boolean immersive = false;
+    private Integer pageColor = null;
 
     @Override
     public void load() {
@@ -67,8 +71,39 @@ public class ReaderWindowPlugin extends Plugin {
         getBridge().executeOnMainThread(() -> {
             immersive = on;
             applyImmersive(on);
+            applyPageColor();
             call.resolve();
         });
+    }
+
+    /** `color` as `#rrggbb`: the band beside the page in landscape fullscreen, where a side cutout keeps its padding. */
+    @PluginMethod
+    public void setPageColor(PluginCall call) {
+        int parsed;
+        try {
+            parsed = Color.parseColor(call.getString("color", ""));
+        } catch (IllegalArgumentException e) {
+            call.reject("Not a colour");
+            return;
+        }
+        getBridge().executeOnMainThread(() -> {
+            pageColor = parsed;
+            applyPageColor();
+            call.resolve();
+        });
+    }
+
+    private void applyPageColor() {
+        Activity activity = getActivity();
+        if (activity == null) return;
+        int color = immersive && pageColor != null ? pageColor : windowBackground(activity);
+        activity.getWindow().getDecorView().setBackgroundColor(color);
+    }
+
+    private static int windowBackground(Activity activity) {
+        TypedValue value = new TypedValue();
+        activity.getTheme().resolveAttribute(android.R.attr.windowBackground, value, true);
+        return value.data;
     }
 
     private void applyImmersive(boolean on) {
@@ -113,6 +148,22 @@ public class ReaderWindowPlugin extends Plugin {
         return false;
     }
 
+    /**
+     * The activity handles rotation itself, and Capacitor's SystemBars repaints the decor with the
+     * window background on the same change; posted, this runs after it.
+     */
+    @Override
+    protected void handleOnConfigurationChanged(Configuration newConfig) {
+        super.handleOnConfigurationChanged(newConfig);
+        Activity activity = getActivity();
+        if (!immersive || activity == null) return;
+        activity.getWindow().getDecorView().post(() -> {
+            if (!immersive) return;
+            applyImmersive(true);
+            applyPageColor();
+        });
+    }
+
     // The window keeps its override while paused; the reader's brightness is
     // given back as the app leaves the screen and taken again on return.
     @Override
@@ -124,7 +175,10 @@ public class ReaderWindowPlugin extends Plugin {
     protected void handleOnResume() {
         applyBrightness(brightness);
         // Below API 30 the hidden bars are visibility flags Android clears when the window loses focus.
-        if (immersive) applyImmersive(true);
+        if (immersive) {
+            applyImmersive(true);
+            applyPageColor();
+        }
     }
 
     private void applyBrightness(float value) {

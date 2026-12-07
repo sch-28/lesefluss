@@ -230,6 +230,34 @@ describe("the fullscreen header (LESE-373)", () => {
 		expect(isHidden()).toBe(true);
 	});
 
+	it("keeps fullscreen through a rotation: the header the relayout brought goes again (LESE-392)", async () => {
+		db.settings = { readerFullscreen: true };
+		const listeners = new Set<() => void>();
+		Object.defineProperty(window, "matchMedia", {
+			value: (query: string) => ({
+				matches: false,
+				addEventListener: (_: string, fn: () => void) => {
+					if (query === "(orientation: portrait)") listeners.add(fn);
+				},
+				removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+			}),
+			configurable: true,
+		});
+		await onPlatform("android");
+		const { cues, isHidden, screen, Probe } = await mountHeader();
+		db.save = (patch) => Object.assign(db.settings, patch);
+		act(() => cues.cue("show"));
+		act(() => {
+			for (const rotate of listeners) rotate();
+		});
+		expect(screen.current?.isOn).toBe(true);
+		expect(isHidden()).toBe(true);
+		act(() => screen.current?.exit());
+		await mounted?.rerender(createElement(Probe));
+		expect(screen.current?.isOn).toBe(false);
+		expect(listeners.size, "out of fullscreen a rotation is the reader's own").toBe(0);
+	});
+
 	it("keeps the header in RSVP on touch, where a tap never reaches the bars", async () => {
 		db.settings = { readerFullscreen: true };
 		await onPlatform("android");

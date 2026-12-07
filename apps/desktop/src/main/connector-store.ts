@@ -2,7 +2,7 @@ import {
 	type ConnectorConfig,
 	isS3PathStyle,
 	parseConnectorConfig,
-} from "../../../../packages/core/src/connectors";
+} from "@lesefluss/core/connectors";
 import type { SecretStore } from "./secret-store";
 
 /** Any request, connection or stream main will not serve; never says which check failed. */

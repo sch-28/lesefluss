@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api";
 import { z } from "zod";
+import { checkLimit } from "./rate-limit";
 
 // The hand-over from /auth/mobile-callback carries a single-use code, not a session:
 // whatever catches the link (the App Link, the dev scheme, the fallback page's intent)
@@ -28,7 +29,29 @@ export function challengeFor(verifier: string): string {
 	return sha256(verifier).toString("base64url");
 }
 
-const StoredHandoff = z.object({ userId: z.string().min(1), challenge: z.string() });
+// Per user, shared by every way a sign-in leaves the browser for an app.
+export const HANDOFF_MINT_LIMIT = { max: 20, windowMs: 10 * 60 * 1000 };
+
+type MintingSession = {
+	session: { id: string; impersonatedBy?: string | null };
+	user: { id: string };
+};
+
+// An admin's impersonation session stays in the browser: handing it to an app would
+// outlive the admin's "stop impersonating".
+function assertMayHandOver(session: MintingSession): void {
+	if (session.session.impersonatedBy) throw new APIError("FORBIDDEN");
+	if (!checkLimit(`mobile-handoff:${session.user.id}`, HANDOFF_MINT_LIMIT).ok) {
+		throw new APIError("TOO_MANY_REQUESTS", { message: "Too many sign-in hand-overs" });
+	}
+}
+
+// sessionId: the browser session that minted the code; the code dies with it (sign-out, revoke).
+const StoredHandoff = z.object({
+	userId: z.string().min(1),
+	sessionId: z.string().min(1),
+	challenge: z.string(),
+});
 
 function parseStoredHandoff(value: string): z.infer<typeof StoredHandoff> | null {
 	try {
@@ -56,11 +79,13 @@ export const mobileHandoff = () =>
 					metadata: { SERVER_ONLY: true },
 				},
 				async (ctx) => {
+					assertMayHandOver(ctx.context.session);
 					const code = randomBytes(32).toString("base64url");
 					await ctx.context.internalAdapter.createVerificationValue({
 						identifier: identifierFor(code),
 						value: JSON.stringify({
 							userId: ctx.context.session.user.id,
+							sessionId: ctx.context.session.session.id,
 							challenge: ctx.body.challenge,
 						}),
 						expiresAt: new Date(Date.now() + CODE_LIFETIME_MS),
@@ -74,6 +99,7 @@ export const mobileHandoff = () =>
 				"/mobile-handoff/legacy-session",
 				{ method: "POST", use: [sessionMiddleware], metadata: { SERVER_ONLY: true } },
 				async (ctx) => {
+					assertMayHandOver(ctx.context.session);
 					const session = await ctx.context.internalAdapter.createSession(
 						ctx.context.session.user.id,
 					);
@@ -101,6 +127,14 @@ export const mobileHandoff = () =>
 					const expected = Buffer.from(stored.challenge);
 					const actual = Buffer.from(challengeFor(ctx.body.verifier));
 					if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+						throw invalidCode();
+					}
+					const live = await ctx.context.internalAdapter.listSessions(stored.userId);
+					const now = Date.now();
+					const isMinterLive = live.some(
+						(s) => s.id === stored.sessionId && new Date(s.expiresAt).getTime() > now,
+					);
+					if (!isMinterLive) {
 						throw invalidCode();
 					}
 					const session = await ctx.context.internalAdapter.createSession(stored.userId);
