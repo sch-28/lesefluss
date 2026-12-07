@@ -31,7 +31,7 @@ export const softwareApplicationSchema = jsonLd({
 	"@type": "SoftwareApplication",
 	name: "Lesefluss",
 	applicationCategory: "BookApplication",
-	operatingSystem: "Android, Web",
+	operatingSystem: "Android, Web, Linux, Windows",
 	url: SITE_URL,
 	image: `${SITE_URL}/og.jpeg`,
 	description:

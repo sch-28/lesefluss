@@ -48,7 +48,7 @@ export const Route = createFileRoute("/")({
 		...seo({
 			title: "Lesefluss - Speed Reading App & Device",
 			description:
-				"Read books and web novels 2 to 4 times faster with RSVP. Import EPUB, PDF, or any URL. Browse free classics or follow web novels from AO3, Royal Road, ScribbleHub and Wuxiaworld. Web app, Android app, and an optional DIY ESP32 reader, all in sync.",
+				"Read books and web novels 2 to 4 times faster with RSVP. Import EPUB, PDF, or any URL. Browse free classics or follow web novels from AO3, Royal Road, ScribbleHub and Wuxiaworld. Web app, Android app, desktop app for Linux and Windows, and an optional DIY ESP32 reader, all in sync.",
 			path: "/",
 		}),
 		scripts: [softwareApplicationSchema],
@@ -333,10 +333,10 @@ function Home() {
 				</div>
 			</section>
 
-			{/* ── 8. Web app + Extension ───────────────────────────────── */}
+			{/* ── 8. Web app, desktop app + Extension ──────────────────── */}
 			<section className="bg-muted/40 py-20">
 				<div className="mx-auto max-w-5xl px-6">
-					<div className="grid gap-4 lg:grid-cols-2">
+					<div className="grid gap-4 lg:grid-cols-3">
 						<div className="rounded-2xl border border-border bg-card p-6" data-aos="fade-up">
 							<div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10">
 								<Globe className="h-4 w-4 text-primary" />
@@ -358,6 +358,27 @@ function Home() {
 							className="rounded-2xl border border-border bg-card p-6"
 							data-aos="fade-up"
 							data-aos-delay="80"
+						>
+							<div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10">
+								<Monitor className="h-4 w-4 text-primary" />
+							</div>
+							<h3 className="mb-2 font-semibold">Desktop app</h3>
+							<p className="mb-5 text-muted-foreground text-sm leading-relaxed">
+								Lesefluss in its own window on Linux and Windows, synced with your phone. Tray,
+								keyboard shortcut, and drag and drop for your books.
+							</p>
+							<Link
+								to="/download"
+								className="inline-flex items-center gap-1.5 font-semibold text-foreground text-sm hover:underline"
+							>
+								Download for desktop →
+							</Link>
+						</div>
+
+						<div
+							className="rounded-2xl border border-border bg-card p-6"
+							data-aos="fade-up"
+							data-aos-delay="160"
 						>
 							<div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10">
 								<Puzzle className="h-4 w-4 text-primary" />
