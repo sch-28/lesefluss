@@ -18,8 +18,14 @@ import { Link } from "@tanstack/react-router";
 import { Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import {
+	needsStorageFingerprint,
+	StorageFingerprintNote,
+	useStorageFingerprints,
+} from "@/components/connectors/storage-fingerprint-note";
 import { toast } from "@/components/toast";
 import type { CollectionSlot } from "@/pages/library/ordered-collection";
+import { fingerprintRunOf } from "@/services/connectors/storage-fingerprint";
 import { connectorHooks } from "@/services/db/hooks/use-connectors";
 import { sharedEntriesOf } from "@/services/social/collection-share-copy";
 import {
@@ -40,6 +46,14 @@ function stopSharingConsequence(share: SentCollectionShare): string {
 			: `The offer is withdrawn; ${name} can no longer add the list.`;
 	return share.together ? `${copy} Reading it together ends too.` : copy;
 }
+
+const withFingerprints = (slots: readonly CollectionSlot[]): readonly CollectionSlot[] =>
+	slots.map((slot) => {
+		if (slot.kind !== "book" || slot.row.book.sourceSha256) return slot;
+		const run = fingerprintRunOf(slot.row.book.id);
+		if (run?.kind !== "done") return slot;
+		return { ...slot, row: { ...slot.row, book: { ...slot.row.book, sourceSha256: run.sha256 } } };
+	});
 
 /** Shares an ordered collection as a list with one friend, or sends them its newer state. */
 export function ShareCollectionSheet({
@@ -64,12 +78,25 @@ export function ShareCollectionSheet({
 		[connections.data],
 	);
 	const [includeStorage, setIncludeStorage] = useState(false);
+	const unfingerprinted = useMemo(
+		() =>
+			slots.flatMap((s) =>
+				s.kind === "book" && needsStorageFingerprint(s.row.book) ? [s.row.book.id] : [],
+			),
+		[slots],
+	);
+	// A friend's copy matches a place only by its file's fingerprint, so books
+	// streamed from storage get theirs before the list goes out.
+	const fingerprints = useStorageFingerprints(unfingerprinted, isOpen);
+	const isFingerprinted = fingerprints.state.kind === "ready";
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the new fingerprints are all in once ready
+	const sharedSlots = useMemo(() => withFingerprints(slots), [slots, isFingerprinted]);
 	const withStorage = useMemo(
-		() => sharedEntriesOf(slots, ownConnectionIds),
-		[slots, ownConnectionIds],
+		() => sharedEntriesOf(sharedSlots, ownConnectionIds),
+		[sharedSlots, ownConnectionIds],
 	);
 	const canIncludeStorage = withStorage?.some((e) => e.storage) ?? false;
-	const plainEntries = useMemo(() => sharedEntriesOf(slots), [slots]);
+	const plainEntries = useMemo(() => sharedEntriesOf(sharedSlots), [sharedSlots]);
 	const entries = includeStorage && canIncludeStorage ? withStorage : plainEntries;
 	const relationships = useRelationships(isOpen && entries !== null);
 	const shares = useCollectionShares(isOpen && entries !== null);
@@ -104,10 +131,11 @@ export function ShareCollectionSheet({
 	const isBusy = share.isPending || revoke.isPending;
 	// An older server does not say; its 428 on the first share asks instead.
 	const asksConsent = needsConsent || shares.data?.rightsConfirmed === false;
-	const canSubmit = recipient !== null && !isBusy && (!asksConsent || confirmRights);
+	const canSubmit =
+		recipient !== null && !isBusy && isFingerprinted && (!asksConsent || confirmRights);
 	const canAskTogether = !existing?.together;
 	const missing =
-		isBusy || canSubmit
+		isBusy || canSubmit || !isFingerprinted
 			? null
 			: recipient === null
 				? "Pick a friend to share with."
@@ -322,6 +350,7 @@ export function ShareCollectionSheet({
 											: "Stop sharing"}
 								</span>
 							</Button>
+							<StorageFingerprintNote state={fingerprints.state} onRetry={fingerprints.retry} />
 							<p
 								className="m-0 min-h-5 text-muted-foreground text-sm"
 								data-testid="share-collection-missing"

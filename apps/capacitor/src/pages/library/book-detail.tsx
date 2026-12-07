@@ -77,7 +77,7 @@ import { FileSyncRow } from "./file-sync-row";
 import { KeepOfflineRow } from "./keep-offline-row";
 import { openReaderLabel } from "./open-reader-label";
 import { GoalCard } from "./reading-goal/goal-card";
-import { isReadFromStorage, StorageReadNote, storageReadBlocker } from "./storage-read-note";
+import { isReadFromStorage, StorageReadNote, useStorageReadBlocker } from "./storage-read-note";
 import TransferModal from "./transfer-modal";
 import { useBookDetailReady } from "./use-book-detail-ready";
 import { useAuthorSeriesSuggestion } from "./use-book-series";
@@ -157,6 +157,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 	const syncedFiles = useSyncedFiles(
 		canBuddyRead && isBuddyReadOpen && !!book && !hasWords(book) && !book.isCopy,
 	);
+	const storageReadBlocker = useStorageReadBlocker(book ?? null, canBuddyRead && isBuddyReadOpen);
 
 	// Everything below this line MUST stay above the `if (isPending)` /
 	// `if (!book)` early returns. Hooks called only on the loaded-book path
@@ -495,7 +496,7 @@ const LibraryBookDetail: React.FC<Props> = ({ id: propId }) => {
 				bookId={book.id}
 				bookTitle={book.title}
 				blocker={
-					storageReadBlocker(book) ??
+					storageReadBlocker ??
 					(buddyReadBlocker ? BUDDY_READ_BLOCKER_TEXT[buddyReadBlocker] : null)
 				}
 				note={

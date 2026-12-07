@@ -141,7 +141,7 @@ export function shareBlockerFor(
  * Why a buddy read cannot start on this book yet. A page book's entry syncs
  * without text, so nothing here blocks it: its synced file only decides whether
  * friends without the file get a copy (`pageBuddyReadNote`). A book in the
- * user's storage has its own blocker (`storageReadBlocker`).
+ * user's storage has its own blocker (`useStorageReadBlocker`).
  */
 export function buddyReadBlockerFor(
 	book: Pick<Book, "id" | "seriesId" | "positionUnit"> & Parameters<typeof isSyncEligible>[0],
@@ -183,7 +183,7 @@ export function StartBuddyReadSheet({
 	isLoggedIn: boolean;
 	bookId: string;
 	bookTitle: string;
-	blocker: string | null;
+	blocker: React.ReactNode;
 	note?: React.ReactNode;
 }) {
 	const router = useRouter();

@@ -30,6 +30,11 @@ import { entryTitle } from "@/utils/entry-title";
 import { ActionSheet, type ActionSheetItem } from "../../components/action-sheet";
 import { CARD_TITLE } from "../../components/card";
 import { formatSeriesNumber } from "../../components/collections/series-numbering";
+import {
+	needsStorageFingerprint,
+	StorageFingerprintNote,
+	useStorageFingerprints,
+} from "../../components/connectors/storage-fingerprint-note";
 import CoverImage from "../../components/cover-image";
 import { useDownloadSizeConfirm } from "../../components/download-size-confirm";
 import { LIST_ROW, LIST_ROW_LABEL, LIST_ROW_SUB } from "../../components/list-row";
@@ -137,6 +142,10 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 	const movable = useMemo(() => movableSlots(slots), [slots]);
 	const shown = isReordering ? movable : slots;
 	const sharing = useCollectionSharing(collection, slots);
+	// Reading the list together matches both readers' books by their files' fingerprints.
+	const unfingerprinted =
+		sharing.together.length > 0 ? memberBooks.filter(needsStorageFingerprint).map((b) => b.id) : [];
+	const fingerprints = useStorageFingerprints(unfingerprinted, unfingerprinted.length > 0);
 	const listPlaces = useSharedListPlaces(sharing.heldShare, entries);
 	const senderName = sharing.heldShare?.sender?.name ?? "your friend";
 
@@ -434,6 +443,11 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 			{sharing.updateBanner}
 			<WatchedFolderNote collection={collection} />
 			<CollectionOfflineCard collection={collection} books={memberBooks} />
+			{fingerprints.state.kind !== "ready" && (
+				<div className="mt-6" data-testid="collection-read-fingerprint">
+					<StorageFingerprintNote state={fingerprints.state} onRetry={fingerprints.retry} />
+				</div>
+			)}
 			<CollectionReadCards
 				items={sharing.together}
 				onOpenBook={openBookById}

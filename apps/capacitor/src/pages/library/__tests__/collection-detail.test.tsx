@@ -32,13 +32,14 @@ vi.mock("../../../services/db/hooks", () => {
 		},
 	};
 });
+const sharing = vi.hoisted(() => ({ together: [] as unknown[] }));
 vi.mock("../use-collection-sharing", () => ({
 	useCollectionSharing: () => ({
 		headerAction: null,
 		sharedBy: null,
 		updateBanner: null,
 		sheet: null,
-		together: [],
+		together: sharing.together,
 		togetherActions: [],
 		heldShare: null,
 	}),
@@ -76,6 +77,15 @@ const keep = vi.hoisted(() => ({ keepOffline: vi.fn(async () => {}) }));
 vi.mock("../keep-offline-row", async (original) => ({
 	...(await original<typeof import("../keep-offline-row")>()),
 	...keep,
+}));
+
+const fingerprint = vi.hoisted(() => ({ run: vi.fn(async (_id: string) => "f".repeat(64)) }));
+vi.mock("../../../services/connectors/storage-fingerprint", async (original) => ({
+	...(await original<typeof import("../../../services/connectors/storage-fingerprint")>()),
+	fingerprintStorageBook: fingerprint.run,
+}));
+vi.mock("../../../components/social/collection-read-card", () => ({
+	CollectionReadCards: () => null,
 }));
 
 const { default: CollectionDetail } = await import("../collection-detail");
@@ -124,6 +134,7 @@ let view: Rendered | undefined;
 beforeEach(() => {
 	vi.clearAllMocks();
 	reach.here = false;
+	sharing.together = [];
 	listPlaces.byEntry.clear();
 	localStorage.clear();
 	state.books = [
@@ -190,6 +201,33 @@ describe("a collection entry (LESE-367)", () => {
 		await flush();
 		await act(async () => buttonNamed("Book details").click());
 		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/library/book/$id", params: { id: "a" } });
+	});
+});
+
+describe("reading a list together with streamed storage books (LESE-389)", () => {
+	const streamedBooks = () => {
+		state.books = state.books.map((b, i) => ({
+			...b,
+			positionUnit: "page" as const,
+			sourceConnectorId: "s1",
+			sourcePath: `comics/${i}.pdf`,
+			sourceSha256: i === 0 ? null : "b".repeat(64),
+		}));
+	};
+
+	it("fingerprints the books without one, so the panel finds them on the server", async () => {
+		streamedBooks();
+		sharing.together = [{ shareId: "s1", friend: null, state: "active" }];
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		expect(fingerprint.run.mock.calls.map(([id]) => id)).toEqual(["a"]);
+	});
+
+	it("reads nothing on a list nobody reads together", async () => {
+		streamedBooks();
+		view = await render(<CollectionDetail id="c1" />);
+		await flush();
+		expect(fingerprint.run).not.toHaveBeenCalled();
 	});
 });
 
