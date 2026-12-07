@@ -10,7 +10,9 @@ export type ChangelogIcon =
 	| "check"
 	| "type"
 	| "archive-restore"
-	| "refresh-cw";
+	| "refresh-cw"
+	| "hard-drive"
+	| "users";
 
 /** Show me target: an app route with its search, or `rsvp` for RSVP in the last book read. */
 export type ChangelogLink = `/${string}` | "rsvp";
@@ -32,6 +34,69 @@ export type ChangelogEntry = {
 export const changelogEntryKey = (entry: ChangelogEntry) => `${entry.date} ${entry.title}`;
 
 export const changelog: ChangelogEntry[] = [
+	{
+		date: "2026-12-07",
+		title: "Lesefluss on your computer",
+		tags: ["App"],
+		highlight: true,
+		icon: "monitor",
+		summary: "A desktop app for Linux and Windows, synced with your phone.",
+		changes: ["Lesefluss runs on Linux and Windows in its own window, synced with your phone"],
+	},
+	{
+		date: "2026-12-07",
+		title: "Read from your own storage",
+		tags: ["App"],
+		highlight: true,
+		icon: "hard-drive",
+		summary: "Read comics and PDFs straight from your S3 bucket or OPDS server.",
+		link: "/tabs/settings/storage",
+		changes: [
+			"Read comics and PDFs straight from your S3 bucket or OPDS server, and watch its folders for new books",
+			"Move your connections to another device with a QR code",
+		],
+	},
+	{
+		date: "2026-12-07",
+		title: "Collections with their own page",
+		tags: ["App"],
+		highlight: true,
+		icon: "library-big",
+		summary: "Every collection has its own page, and the reader offers the next book in it.",
+		link: "/tabs/library",
+		changes: [
+			"Every collection has its own page with progress and Continue, and the reader offers the next book in it",
+		],
+	},
+	{
+		date: "2026-12-07",
+		title: "Reading together",
+		tags: ["App"],
+		icon: "users",
+		changes: [
+			"Buddy reads and page comments work on comics and PDFs",
+			"Share a collection or your storage with a friend and read it together",
+		],
+	},
+	{
+		date: "2026-12-07",
+		title: "Page books on your other devices",
+		tags: ["App"],
+		icon: "refresh-cw",
+		changes: [
+			"Turn on Sync this file in Book details to open a comic or PDF on your other devices",
+		],
+	},
+	{
+		date: "2026-12-07",
+		title: "Fixes",
+		tags: ["App"],
+		icon: "check",
+		changes: [
+			"Goals count everything you read, also past your target",
+			"Smoother scroll flings, plain web addresses as links, line breaks kept in newly imported TXT books and true fullscreen on Android",
+		],
+	},
 	{
 		date: "2026-11-21",
 		title: "Books in clean typography",

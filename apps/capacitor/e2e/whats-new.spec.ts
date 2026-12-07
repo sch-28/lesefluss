@@ -42,7 +42,7 @@ test("Show me over the open book closes the popup and opens that page", async ({
 	await openBookFromLibrary(page, title);
 
 	await openAfterUpdate(page);
-	await page.getByRole("button", { name: "Show me: Backup and restore" }).click();
+	await page.getByRole("button", { name: "Show me: Read from your own storage" }).click();
 	await expect(page.getByTestId("whats-new")).toBeHidden();
-	await expect(page).toHaveURL(/\/tabs\/settings\/export$/);
+	await expect(page).toHaveURL(/\/tabs\/settings\/storage$/);
 });

@@ -26,11 +26,13 @@ import {
 	ChevronDown,
 	ChevronRight,
 	Gauge,
+	HardDrive,
 	LibraryBig,
 	type LucideIcon,
 	Monitor,
 	RefreshCw,
 	Type,
+	Users,
 	Volume2,
 } from "lucide-react";
 import type React from "react";
@@ -55,6 +57,8 @@ const ICONS: Record<ChangelogIcon, LucideIcon> = {
 	type: Type,
 	"archive-restore": ArchiveRestore,
 	"refresh-cw": RefreshCw,
+	"hard-drive": HardDrive,
+	users: Users,
 };
 
 function entriesNewerThan(date: string): ChangelogEntry[] {
@@ -254,7 +258,11 @@ const WhatsNewModal: React.FC = () => {
 			<Description className="sr-only">
 				{manualOpen ? "Every change to the app." : "What changed since you last opened the app."}
 			</Description>
-			<div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2" data-testid="whats-new-scroll">
+			<div
+				key={manualOpen ? "all" : "recent"}
+				className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2"
+				data-testid="whats-new-scroll"
+			>
 				{manualOpen ? (
 					<FullChangelog entries={ALL_RELEVANT_ENTRIES} />
 				) : (

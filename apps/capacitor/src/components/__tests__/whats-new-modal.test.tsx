@@ -36,8 +36,8 @@ vi.mock("@lesefluss/core", async (importOriginal) => {
 			}),
 			entry("RSVP tile", "2026-11-15", { highlight: true, icon: "volume-2", link: "rsvp" }),
 			entry("Same day one", "2026-11-15", { icon: "monitor" }),
-			entry("Same day two", "2026-11-15"),
-			entry("Same day three", "2026-11-15", { icon: "check" }),
+			entry("Same day two", "2026-11-15", { icon: "hard-drive" }),
+			entry("Same day three", "2026-11-15", { icon: "users" }),
 			entry("Website only", "2026-11-15", { tags: ["Website"] }),
 			entry("Older release", "2026-10-29"),
 		],
@@ -105,6 +105,9 @@ describe("WhatsNewModal", () => {
 		expect(list).toContain("Same day one");
 		expect(list).toContain("Same day three");
 		expect(list).not.toContain("Website only");
+		const listEl = document.querySelector("[data-testid=whats-new-also-new]");
+		expect(listEl?.querySelector("svg.lucide-hard-drive")).not.toBeNull();
+		expect(listEl?.querySelector("svg.lucide-users")).not.toBeNull();
 		expect(errors.mock.calls.flat().join(" ")).not.toContain("same key");
 	});
 
@@ -175,6 +178,16 @@ describe("WhatsNewModal", () => {
 		await click(button("Full changelog"));
 		expect(tileTitles()).toEqual([]);
 		expect(popup()?.textContent).toContain("Older release");
+	});
+
+	it("Full changelog starts at the top even after Also new scrolled the sheet", async () => {
+		view = await render(<WhatsNewModal />);
+		const scroll = () => document.querySelector<HTMLElement>("[data-testid=whats-new-scroll]");
+		const recent = scroll();
+		if (recent) recent.scrollTop = 228;
+		await click(button("Full changelog"));
+		expect(scroll()).not.toBe(recent);
+		expect(scroll()?.scrollTop).toBe(0);
 	});
 
 	it("is a bottom sheet on a phone", async () => {
