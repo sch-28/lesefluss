@@ -135,6 +135,11 @@ export function importErrorMessage(err: unknown): string {
 	return ERROR_TOASTS[err.message]?.msg ?? "Couldn't import this file";
 }
 
+/** Why it failed, without the import's "Nothing was saved" and the advice after it, for flows that save nothing anyway; null for an unknown code. */
+export function importErrorReason(code: string): string | null {
+	return ERROR_TOASTS[code]?.msg.replace(/\. Nothing was saved\b.*$/, "") ?? null;
+}
+
 const URL_ERRORS: Record<string, string> = {
 	INVALID_URL: "That doesn't look like a link. Paste the full address, starting with https://.",
 	FETCH_FAILED: "Couldn't load this page. Check the link and your connection, then try again.",

@@ -25,7 +25,6 @@ import {
 } from "@/components/connectors/storage-fingerprint-note";
 import { toast } from "@/components/toast";
 import type { CollectionSlot } from "@/pages/library/ordered-collection";
-import { fingerprintRunOf } from "@/services/connectors/storage-fingerprint";
 import { connectorHooks } from "@/services/db/hooks/use-connectors";
 import { sharedEntriesOf } from "@/services/social/collection-share-copy";
 import {
@@ -47,15 +46,18 @@ function stopSharingConsequence(share: SentCollectionShare): string {
 	return share.together ? `${copy} Reading it together ends too.` : copy;
 }
 
-const withFingerprints = (slots: readonly CollectionSlot[]): readonly CollectionSlot[] =>
+const withFingerprints = (
+	slots: readonly CollectionSlot[],
+	shas: ReadonlyMap<string, string>,
+): readonly CollectionSlot[] =>
 	slots.map((slot) => {
 		if (slot.kind !== "book" || slot.row.book.sourceSha256) return slot;
-		const run = fingerprintRunOf(slot.row.book.id);
-		if (run?.kind !== "done") return slot;
-		return { ...slot, row: { ...slot.row, book: { ...slot.row.book, sourceSha256: run.sha256 } } };
+		const sha = shas.get(slot.row.book.id);
+		if (!sha) return slot;
+		return { ...slot, row: { ...slot.row, book: { ...slot.row.book, sourceSha256: sha } } };
 	});
 
-/** Shares an ordered collection as a list with one friend, or sends them its newer state. */
+/** Shares a collection as a list, in the order it shows, with one friend, or sends them its newer state. */
 export function ShareCollectionSheet({
 	isOpen,
 	onClose,
@@ -89,8 +91,10 @@ export function ShareCollectionSheet({
 	// streamed from storage get theirs before the list goes out.
 	const fingerprints = useStorageFingerprints(unfingerprinted, isOpen);
 	const isFingerprinted = fingerprints.state.kind === "ready";
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the new fingerprints are all in once ready
-	const sharedSlots = useMemo(() => withFingerprints(slots), [slots, isFingerprinted]);
+	const sharedSlots = useMemo(
+		() => withFingerprints(slots, fingerprints.shas),
+		[slots, fingerprints.shas],
+	);
 	const withStorage = useMemo(
 		() => sharedEntriesOf(sharedSlots, ownConnectionIds),
 		[sharedSlots, ownConnectionIds],
@@ -350,14 +354,27 @@ export function ShareCollectionSheet({
 											: "Stop sharing"}
 								</span>
 							</Button>
-							<StorageFingerprintNote state={fingerprints.state} onRetry={fingerprints.retry} />
-							<p
-								className="m-0 min-h-5 text-muted-foreground text-sm"
-								data-testid="share-collection-missing"
-								aria-live="polite"
-							>
-								{missing}
-							</p>
+							{/* The read's note takes the hint line's place, so neither pushes the other down. */}
+							{isFingerprinted ? (
+								<p
+									className="m-0 min-h-5 text-muted-foreground text-sm"
+									data-testid="share-collection-missing"
+									aria-live="polite"
+								>
+									{missing}
+								</p>
+							) : (
+								<StorageFingerprintNote
+									state={fingerprints.state}
+									onRetry={fingerprints.retry}
+									failedLead={(bookId) => {
+										const slot = slots.find((s) => s.kind === "book" && s.row.book.id === bookId);
+										return slot?.kind === "book"
+											? `Couldn't read "${slot.row.book.title}".`
+											: undefined;
+									}}
+								/>
+							)}
 							{error && (
 								<p className="m-0 text-destructive text-sm" role="alert">
 									{error}

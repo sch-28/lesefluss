@@ -12,17 +12,36 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("../../../services/db/hooks", () => ({
 	queryHooks: { useDeleteSeries: () => ({ mutate: deleteSeries }) },
 }));
+const books = new Map<string, { id: string; seriesId: string | null }>();
+vi.mock("../../../services/db/queries/books", () => ({
+	getBook: async (id: string) => books.get(id),
+}));
 vi.mock(
 	"@lesefluss/ui/drawer",
 	async () => (await import("../../../test/overlay-mocks")).drawerModule,
 );
 vi.mock("../../../components/confirm-dialog", () => ({
-	ConfirmDialog: (p: { open: boolean; description?: string; onConfirm?: () => void }) =>
+	ConfirmDialog: (p: {
+		open: boolean;
+		description?: string;
+		onConfirm?: () => void;
+		onOpenChange: (open: boolean) => void;
+		onCloseAutoFocus?: (event: Event) => void;
+	}) =>
 		p.open ? (
 			<div>
 				{p.description}
 				<button type="button" onClick={p.onConfirm}>
 					Confirm delete
+				</button>
+				<button
+					type="button"
+					onClick={() => {
+						p.onOpenChange(false);
+						p.onCloseAutoFocus?.(new Event("focusoutside", { cancelable: true }));
+					}}
+				>
+					Cancel delete
 				</button>
 			</div>
 		) : null,
@@ -36,6 +55,7 @@ let view: Rendered | undefined;
 beforeEach(() => {
 	vi.clearAllMocks();
 	pathname = "/tabs/library";
+	books.clear();
 });
 afterEach(() => {
 	view?.unmount();
@@ -79,5 +99,43 @@ describe("SerialActions", () => {
 		await click(view.getButton("Confirm delete"));
 		deleteSeries.mock.calls[0]?.[1].onSuccess();
 		expect(navigate).not.toHaveBeenCalled();
+	});
+
+	it("leaves the reader when the open chapter is the deleted serial's (LESE-390)", async () => {
+		books.set("ch1", { id: "ch1", seriesId: "wn" });
+		books.set("other", { id: "other", seriesId: null });
+		pathname = "/tabs/reader/ch1";
+		view = await render(<SerialActions serial={worm} onClose={vi.fn()} />);
+		await click(view.getButton("Delete series"));
+		await click(view.getButton("Confirm delete"));
+		await vi.waitFor(() => expect(deleteSeries).toHaveBeenCalled());
+		deleteSeries.mock.calls[0]?.[1].onSuccess();
+		expect(navigate).toHaveBeenCalledWith({ to: "/tabs/library", search: {}, replace: true });
+		view.unmount();
+
+		navigate.mockClear();
+		deleteSeries.mockClear();
+		pathname = "/tabs/reader/other";
+		view = await render(<SerialActions serial={worm} onClose={vi.fn()} />);
+		await click(view.getButton("Delete series"));
+		await click(view.getButton("Confirm delete"));
+		await vi.waitFor(() => expect(deleteSeries).toHaveBeenCalled());
+		deleteSeries.mock.calls[0]?.[1].onSuccess();
+		expect(navigate).not.toHaveBeenCalled();
+	});
+
+	it("gives focus back to the row's menu button after the dialog (LESE-390)", async () => {
+		const rowButton = document.createElement("button");
+		document.body.append(rowButton);
+		rowButton.focus();
+		try {
+			view = await render(<SerialActions serial={worm} onClose={vi.fn()} />);
+			await click(view.getButton("Delete series"));
+			(document.activeElement as HTMLElement | null)?.blur();
+			await click(view.getButton("Cancel delete"));
+			expect(document.activeElement).toBe(rowButton);
+		} finally {
+			rowButton.remove();
+		}
 	});
 });

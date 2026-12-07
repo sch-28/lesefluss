@@ -70,37 +70,52 @@ afterEach(() => {
 });
 
 describe("removing a connection (LESE-370)", () => {
-	it("counts its books and removes only those not downloaded, by default", async () => {
+	const tickBox = () =>
+		click(
+			view?.container.querySelector<HTMLInputElement>('input[type="checkbox"]') as HTMLInputElement,
+		);
+
+	it("counts its books and keeps every one of them by default (LESE-390)", async () => {
 		view = await render(<ConnectionRemoveConfirm connection={nas} onClose={() => {}} />);
 		expect(view.text()).toContain(
-			"3 books in your library came from it. 1 downloaded stays; 2 can't open without it.",
+			"3 books in your library came from it. 1 downloaded stays; 2 can't open without it. They stay in your library unless you tick the box below.",
 		);
 		expect(view.text()).toContain("Nothing in your storage changes.");
 		const box = view.container.querySelector<HTMLInputElement>('input[type="checkbox"]');
-		expect(box?.checked).toBe(true);
+		expect(box?.checked).toBe(false);
 		expect(view.text()).toContain("Remove the 2 books not downloaded here, on every device");
 		await click(view.getButton("Remove"));
 		await flush();
 		expect(removeConnection).toHaveBeenCalledWith("c1", expect.anything());
+		expect(runBulk).not.toHaveBeenCalled();
+	});
+
+	it("removes only the books not downloaded when the box is ticked", async () => {
+		view = await render(<ConnectionRemoveConfirm connection={nas} onClose={() => {}} />);
+		await tickBox();
+		await click(view.getButton("Remove"));
+		await flush();
 		expect(runBulk).toHaveBeenCalledWith({ kind: "delete" }, [books[0], books[1]]);
 	});
 
 	it("keeps a book downloaded after the click", async () => {
 		getBooks.mockResolvedValueOnce([books[0], { ...books[1], filePath: "/f/s2.cbz" }, books[2]]);
 		view = await render(<ConnectionRemoveConfirm connection={nas} onClose={() => {}} />);
+		await tickBox();
 		await click(view.getButton("Remove"));
 		await flush();
 		expect(runBulk).toHaveBeenCalledWith({ kind: "delete" }, [books[0]]);
 	});
 
-	it("keeps every book when the box is cleared", async () => {
+	it("starts unticked again when opened again", async () => {
 		view = await render(<ConnectionRemoveConfirm connection={nas} onClose={() => {}} />);
-		await click(
-			view.container.querySelector<HTMLInputElement>('input[type="checkbox"]') as HTMLInputElement,
+		await tickBox();
+		await view.rerender(<ConnectionRemoveConfirm connection={null} onClose={() => {}} />);
+		await view.rerender(<ConnectionRemoveConfirm connection={nas} onClose={() => {}} />);
+		await flush();
+		expect(view.container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(
+			false,
 		);
-		await click(view.getButton("Remove"));
-		expect(removeConnection).toHaveBeenCalled();
-		expect(runBulk).not.toHaveBeenCalled();
 	});
 
 	it("offers no box and removes no book when all of them are downloaded", async () => {
@@ -155,6 +170,10 @@ describe("removing a connection (LESE-370)", () => {
 			await flush();
 			expect(view.text()).toContain("1 not downloaded is in a list and stays in it.");
 			expect(view.text()).toContain("Remove the 1 book not downloaded here, on every device");
+			expect(view.text()).toContain(
+				"The other 1 stays in your library unless you tick the box below.",
+			);
+			await tickBox();
 			await click(view.getButton("Remove"));
 			await flush();
 			expect(runBulk).toHaveBeenCalledWith({ kind: "delete" }, [books[1]]);
@@ -169,6 +188,7 @@ describe("removing a connection (LESE-370)", () => {
 			.mockResolvedValueOnce(new Set(["s1"]));
 		view = await render(<ConnectionRemoveConfirm connection={nas} onClose={() => {}} />);
 		expect(view.text()).toContain("Remove the 2 books not downloaded here, on every device");
+		await tickBox();
 		await click(view.getButton("Remove"));
 		await flush();
 		expect(runBulk).toHaveBeenCalledWith({ kind: "delete" }, [books[1]]);

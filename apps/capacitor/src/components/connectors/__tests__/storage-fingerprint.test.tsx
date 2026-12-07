@@ -301,10 +301,85 @@ describe("starting a buddy read on a streamed storage book (LESE-389)", () => {
 		view = await render(<StartSheet book={streamed()} />);
 		await settle(() => view?.queryButton("Retry") !== null);
 		expect(view.text()).toContain("Couldn't reach your storage.");
+		// Full width on a phone, as wide as its label from md up (handbook: desktop buttons).
+		expect(view.getButton("Retry").className).toContain("md:self-start");
 		expect(view.queryButton("Start buddy read")).toBeNull();
 		await click(view.getButton("Retry"));
 		await settle(() => view?.queryButton("Start buddy read") !== null);
 		expect(state.books.get("runaways")?.sourceSha256).toBe(sha256Of(state.file));
+	});
+
+	it("reads again on return when the read broke while the app was in the background (LESE-390)", async () => {
+		let visibility: DocumentVisibilityState = "visible";
+		const spy = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+		const goTo = async (next: DocumentVisibilityState) => {
+			visibility = next;
+			await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+		};
+		try {
+			let open = () => {};
+			state.gate = new Promise((resolve) => {
+				open = resolve;
+			});
+			view = await render(<StartSheet book={streamed()} />);
+			await goTo("hidden");
+			state.failNext = "SOURCE_UNREACHABLE";
+			open();
+			state.gate = null;
+			await settle(() => fingerprintRunOf("runaways")?.kind === "failed");
+			expect(view.text()).toContain("Reading the file from your storage once");
+			expect(view.text()).not.toContain("Couldn't reach your storage");
+			expect(view.queryButton("Retry")).toBeNull();
+			await goTo("visible");
+			await settle(() => view?.queryButton("Start buddy read") !== null);
+			expect(view.text()).not.toContain("Couldn't reach your storage");
+			expect(state.books.get("runaways")?.sourceSha256).toBe(sha256Of(state.file));
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it("shows the failure when the read on return fails too, and never retries a missing file (LESE-390)", async () => {
+		let visibility: DocumentVisibilityState = "visible";
+		const spy = vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+		const goTo = async (next: DocumentVisibilityState) => {
+			visibility = next;
+			await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+		};
+		try {
+			let open = () => {};
+			state.gate = new Promise((resolve) => {
+				open = resolve;
+			});
+			view = await render(<StartSheet book={streamed()} />);
+			await goTo("hidden");
+			state.failNext = "SOURCE_UNREACHABLE";
+			open();
+			await settle(() => fingerprintRunOf("runaways")?.kind === "failed");
+			expect(view.queryButton("Retry")).toBeNull();
+			state.gate = new Promise((resolve) => {
+				open = resolve;
+			});
+			await goTo("visible");
+			state.failNext = "SOURCE_UNREACHABLE";
+			open();
+			state.gate = null;
+			await settle(() => view?.queryButton("Retry") !== null);
+			expect(view.text()).toContain("Couldn't reach your storage.");
+
+			state.gate = new Promise((resolve) => {
+				open = resolve;
+			});
+			await click(view.getButton("Retry"));
+			await goTo("hidden");
+			state.failNext = "SOURCE_NOT_FOUND";
+			open();
+			state.gate = null;
+			await settle(() => view?.queryButton("Retry") !== null);
+			expect(view.text()).toContain("This file is no longer there.");
+		} finally {
+			spy.mockRestore();
+		}
 	});
 
 	it("keeps the finished fingerprint when the sheet is left while the file is read", async () => {
@@ -399,7 +474,7 @@ describe("sharing a list that holds a streamed storage book (LESE-389)", () => {
 			view?.container.querySelector<HTMLButtonElement>('[role="radio"]')?.click(),
 		);
 		await settle(() => view?.queryButton("Retry") !== null);
-		expect(view.text()).toContain("The file is no longer at its place in your storage.");
+		expect(view.text()).toContain("This file is no longer there.");
 		expect(view.getButton("Share with Anna").disabled).toBe(true);
 		await click(view.getButton("Retry"));
 		await settle(() => view?.getButton("Share with Anna").disabled === false);

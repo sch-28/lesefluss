@@ -1,10 +1,11 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { BookText, Trash2 } from "lucide-react";
 import type React from "react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ActionSheet } from "../../components/action-sheet";
 import { ConfirmDialog } from "../../components/confirm-dialog";
 import { queryHooks } from "../../services/db/hooks";
+import { getBook } from "../../services/db/queries/books";
 import type { Series } from "../../services/db/schema";
 
 type SerialRef = Pick<Series, "id" | "title">;
@@ -18,15 +19,35 @@ export const SerialActions: React.FC<{
 	const deleteSeries = queryHooks.useDeleteSeries();
 	const navigate = useNavigate();
 	const location = useLocation();
+	// The menu and the dialog both close before focus would return, so it goes back to the row's button by hand.
+	const trigger = useRef<HTMLElement | null>(null);
+	useLayoutEffect(() => {
+		if (serial && document.activeElement instanceof HTMLElement) {
+			trigger.current = document.activeElement;
+		}
+	}, [serial]);
+	const returnFocus = (event: Event) => {
+		if (!trigger.current?.isConnected) return;
+		event.preventDefault();
+		trigger.current.focus();
+	};
 
-	const confirmDelete = () => {
+	const confirmDelete = async () => {
 		if (!deleting) return;
 		const target = deleting;
 		setDeleting(null);
+		// Asked before the delete: it removes the chapters for good.
+		const readerId = /^\/tabs\/reader\/([^/]+)/.exec(location.pathname)?.[1];
+		const isReadingIt = readerId
+			? await getBook(readerId).then(
+					(book) => book?.seriesId === target.id,
+					() => false,
+				)
+			: false;
 		deleteSeries.mutate(target, {
 			onSuccess: () => {
 				const page = `/tabs/library/series/${target.id}`;
-				if (location.pathname === page || location.pathname.startsWith(`${page}/`)) {
+				if (isReadingIt || location.pathname === page || location.pathname.startsWith(`${page}/`)) {
 					navigate({ to: "/tabs/library", search: {}, replace: true });
 				}
 			},
@@ -72,7 +93,8 @@ export const SerialActions: React.FC<{
 				}
 				confirmLabel="Delete"
 				destructive
-				onConfirm={confirmDelete}
+				onConfirm={() => void confirmDelete()}
+				onCloseAutoFocus={returnFocus}
 			/>
 		</>
 	);

@@ -23,7 +23,7 @@ import type { DetailAction, HeaderAction } from "../_shared/detail-shell";
 import type { CollectionSlot } from "./ordered-collection";
 
 type CollectionSharing = {
-	/** Share, on the reader's own ordered collection while signed in. */
+	/** Share, on the reader's own collection while signed in. */
 	headerAction: HeaderAction | null;
 	/** "Shared by ..." on a copy of a friend's list. */
 	sharedBy: string | null;
@@ -39,9 +39,10 @@ type CollectionSharing = {
 };
 
 /**
- * The sharing side of a collection's page: the share sheet of the reader's own
- * ordered collection, and on a copy of a friend's list who sent it, the update
- * they sent since and its removal after a takedown.
+ * The sharing side of a collection's page: the share sheet of the reader's
+ * own collection (an unordered one goes in the order it shows), and on a copy
+ * of a friend's list who sent it, the update they sent since and its removal
+ * after a takedown.
  */
 export function useCollectionSharing(
 	collection: Pick<Collection, "id" | "name" | "ordered"> | undefined,
@@ -108,7 +109,7 @@ export function useCollectionSharing(
 		disabled: setTogether.isPending,
 		onClick: () => askTogether(a.shareId, a.name),
 	}));
-	if (isLoggedIn && collection.ordered && !received && sent.length === 0) {
+	if (isLoggedIn && !received && sent.length === 0) {
 		togetherActions.push({
 			label: "Read together",
 			icon: Users,
@@ -130,7 +131,7 @@ export function useCollectionSharing(
 	const sender = received?.sender?.name;
 	return {
 		headerAction:
-			isLoggedIn && collection.ordered && !received
+			isLoggedIn && !received
 				? {
 						label: "Share collection",
 						icon: Share2,

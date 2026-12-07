@@ -445,7 +445,14 @@ const CollectionDetail: React.FC<Props> = ({ id }) => {
 			<CollectionOfflineCard collection={collection} books={memberBooks} />
 			{fingerprints.state.kind !== "ready" && (
 				<div className="mt-6" data-testid="collection-read-fingerprint">
-					<StorageFingerprintNote state={fingerprints.state} onRetry={fingerprints.retry} />
+					<StorageFingerprintNote
+						state={fingerprints.state}
+						onRetry={fingerprints.retry}
+						failedLead={(bookId) => {
+							const title = memberBooks.find((b) => b.id === bookId)?.title;
+							return title ? `For reading together, "${title}" couldn't be read.` : undefined;
+						}}
+					/>
 				</div>
 			)}
 			<CollectionReadCards

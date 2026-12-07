@@ -46,7 +46,8 @@ export function FriendPickerSheet({
 	error: string | null;
 	onSubmit: (userIds: string[]) => void;
 }) {
-	const relationships = useRelationships(isOpen && !blocker);
+	// A text blocker stays; a node is the storage read under way, so the friends load meanwhile.
+	const relationships = useRelationships(isOpen && typeof blocker !== "string");
 	const [selected, setSelected] = useState<string[]>([]);
 	useEffect(() => {
 		if (isOpen) setSelected([]);

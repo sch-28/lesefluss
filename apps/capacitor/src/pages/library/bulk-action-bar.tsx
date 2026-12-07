@@ -87,9 +87,10 @@ const BulkActionBar: React.FC<Props> = ({ selection }) => {
 						disabled={isIdle}
 						onClick={() => selection.openSheet("actions")}
 					/>
+					{/* Only on the one-line desktop bar: wrapped below it, the line would end up at a row's edge. */}
 					<Separator
 						orientation="vertical"
-						className="my-2 xl:mx-1 xl:my-0 xl:h-6 xl:self-center"
+						className="hidden xl:mx-1 xl:block xl:h-6 xl:self-center"
 					/>
 					<BarAction
 						label="Delete"

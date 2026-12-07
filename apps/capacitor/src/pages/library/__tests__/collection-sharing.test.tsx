@@ -117,9 +117,9 @@ describe("sharing on a collection's page", () => {
 	});
 	afterEach(() => view?.unmount());
 
-	it("offers Share only on an ordered collection of a signed-in reader", async () => {
+	it("offers Share on any own collection of a signed-in reader, unordered too (LESE-390)", async () => {
 		view = await render(<Page ordered={false} />);
-		expect(view.queryButton("Share collection")).toBeNull();
+		expect(view.queryButton("Share collection")).not.toBeNull();
 		view.unmount();
 		state.isLoggedIn = false;
 		view = await render(<Page />);

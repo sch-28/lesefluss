@@ -23,7 +23,7 @@ import { retryOriginalUpload, startOriginalUpload } from "@/services/sync/origin
 import { formatBytePair } from "@/utils/format-bytes";
 import { SyncRowSub, syncTitle, useFileSyncState } from "./file-sync-row";
 import type { FileSyncState } from "./file-sync-state";
-import { ERROR_TOASTS } from "./import-errors";
+import { importErrorReason } from "./import-errors";
 
 type Choice = "yours" | "lesefluss";
 
@@ -51,11 +51,7 @@ const MOVE_REFUSED = {
 function moveFailedMessage(code: string): string {
 	if (code === "SOURCE_NO_RANGES")
 		return "Your storage can't send this file in parts, so it can't be checked. The copy in Lesefluss storage stays.";
-	const why = (ERROR_TOASTS[code]?.msg ?? "The file in your storage couldn't be read").replace(
-		/\. Nothing was saved\b.*$/,
-		"",
-	);
-	return `${why}. The copy in Lesefluss storage stays.`;
+	return `${importErrorReason(code) ?? "The file in your storage couldn't be read"}. The copy in Lesefluss storage stays.`;
 }
 
 /**

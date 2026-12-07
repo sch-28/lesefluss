@@ -228,7 +228,8 @@ hint, and nothing is copied.
 
 ### Collection share
 
-An ordered collection sent to one accepted friend as a list (`social_collection_share`): its name
+A collection sent to one accepted friend as a list (`social_collection_share`), an unordered one
+in the order it shows; the friend's copy is always ordered. It carries its name
 and, per place, title, number, order and a digest of the file keyed for this one share. No files
 or pictures; storage links (connection and path) only when the sender includes them; never keys.
 A place without the friend's book offers **Add from** the [shared connection](#shared-connection)

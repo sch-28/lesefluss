@@ -27,7 +27,7 @@ import {
 	subscribeUploads,
 } from "@/services/sync/original-upload";
 import { formatBytePair, formatBytes } from "@/utils/format-bytes";
-import { ERROR_TOASTS } from "./import-errors";
+import { importErrorReason } from "./import-errors";
 import { createRunStore } from "./run-store";
 
 type KeepState =
@@ -53,11 +53,7 @@ export function keepRefusedMessage(outcome: Exclude<AttachOutcome, "attached">):
 
 /** Why Keep offline failed, ending once on "Nothing was kept" in place of the import message's "Nothing was saved" and any advice after it. */
 export function keepFailedMessage(code: string): string {
-	const why = (ERROR_TOASTS[code]?.msg ?? "The download didn't finish").replace(
-		/\. Nothing was saved\b.*$/,
-		"",
-	);
-	return `${why}. Nothing was kept.`;
+	return `${importErrorReason(code) ?? "The download didn't finish"}. Nothing was kept.`;
 }
 
 function useIsUploading(bookId: string): boolean {

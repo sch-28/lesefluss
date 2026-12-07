@@ -40,16 +40,21 @@ export function connectionRemoveText({
 		inLists === 0
 			? ""
 			: ` ${inLists} not downloaded ${inLists === 1 ? "is" : "are"} in a list and ${inLists === 1 ? "stays" : "stay"} in it.`;
+	const removable = notDownloaded - inLists;
+	const stay =
+		removable === 0
+			? ""
+			: ` ${removable === notDownloaded ? "They stay" : `The other ${removable} ${removable === 1 ? "stays" : "stay"}`} in your library unless you tick the box below.`;
 	const shared =
 		copies === 0
 			? ""
 			: ` ${bookCount(copies)} you read with friends ${copies === 1 ? "stays" : "stay"} and ${copies === 1 ? "needs" : "need"} access again.`;
-	return `${lead}${books}${lists}${shared}`;
+	return `${lead}${books}${lists}${stay}${shared}`;
 }
 
 /**
- * Removing a connection books stream from: the confirm counts them and, by
- * default, removes those with no copy here the way a book delete does.
+ * Removing a connection books stream from: the confirm counts them and, only
+ * when the user ticks it, removes those with no copy here the way a book delete does.
  */
 export function ConnectionRemoveConfirm({
 	connection,
@@ -62,10 +67,10 @@ export function ConnectionRemoveConfirm({
 	const remove = queryHooks.useRemoveConnection();
 	const bulk = queryHooks.useBulkBookActions();
 	const { data: books } = queryHooks.useBooks({ enabled: connection !== null });
-	const [withBooks, setWithBooks] = useState(true);
+	const [withBooks, setWithBooks] = useState(false);
 	const id = connection?.id;
 	useEffect(() => {
-		if (id) setWithBooks(true);
+		if (id) setWithBooks(false);
 	}, [id]);
 
 	const { fromIt, notDownloaded, copies } = useMemo(
